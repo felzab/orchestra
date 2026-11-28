@@ -563,7 +563,7 @@ def test_an_agent_not_yet_judged_is_refused_naming_what_settles_it(fleet: Fleet)
 
 
 def test_a_stopped_agent_whose_written_report_does_not_read_lands_only_once_judged(fleet: Fleet) -> None:
-    """A landed agent's report can no longer be judged, so the findings of one the stop hook gave up on would be lost."""
+    """A landed agent's report can no longer be judged, so the findings of one its stop hook gave up on are lost."""
     commit(agent(fleet), "Docs: A note", {"notes.txt": "second\n"})
     route(fleet, "A-F1", "WORKER")
     valid = text("writer", "WORKER", fixed="A-F1.")
