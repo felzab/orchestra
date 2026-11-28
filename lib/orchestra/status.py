@@ -32,6 +32,7 @@ from orchestra import (
     config,
     context,
     diff,
+    findings,
     init,
     log,
     model,
@@ -283,7 +284,13 @@ def overview(snap: Snapshot, *, now: bool = True, caller: str | None = None) -> 
         quiet, why = context.ended(agent, snap.clock, caller)
         if why:
             suspect += 1
-            lines.append(_row("suspect", f"{_who(agent)}: running, but {why}"))
+            # A transcript read shows the agent no longer works, so the verb that settles it is named; one not found may
+            # be an agent at work, which the not-resumable path settles.
+            settle = ""
+            if quiet is not None:
+                verb = f"`orchestra judge {agent.name}` banks its report"
+                settle = "; " + (verb if findings.readable(snap.state, agent) else _discard(agent.name))
+            lines.append(_row("suspect", f"{_who(agent)}: running, but {why}{settle}"))
         else:
             lines.append(_row("running", f"{_who(agent)}: transcript written {quiet} min ago"))
     reported = by["reported"]
@@ -308,17 +315,18 @@ def overview(snap: Snapshot, *, now: bool = True, caller: str | None = None) -> 
         if by[status]:
             lines.append(_row(status, ", ".join(agent.name for agent in by[status])))
     due, due_count = _guarded("due", lambda: [_row("due", _item(item)) for item in snap.reads.due])
+    # Named apart from the `findings` module, which the suspect rows above read.
     try:
-        unclosed, findings = _findings(snap.state, snap.root)
+        unclosed, finding_rows = _findings(snap.state, snap.root)
     except Refused as refused:
-        unclosed, findings = None, [_row("unclosed", f"unknown: {refused}")]
+        unclosed, finding_rows = None, [_row("unclosed", f"unknown: {refused}")]
     ci, _ = _guarded("CI", lambda: _ci(snap))
     drift, drifted = _guarded("drift", lambda: _drift(snap))
     # Planned ahead, such as the review, it is no drift until the session ends; `--end` names it then.
     planned, _ = _guarded("planned", lambda: [_row("planned", said) for said in [_named(snap.reads.untaken)] if said])
     armed, _ = _guarded("override", lambda: [_row("override", said) for said in [_armed(snap.state)] if said])
     standing, _ = _guarded("waiting", lambda: _standing(snap))
-    lines += [*due, *findings, *ci, *drift, *planned, *armed, *standing, *_now(snap.state, shown=now)]
+    lines += [*due, *finding_rows, *ci, *drift, *planned, *armed, *standing, *_now(snap.state, shown=now)]
     parts = [
         f"{len(by['running'])} running" + (f" ({suspect} suspect)" if suspect else ""),
         f"{len(reported)} to judge",

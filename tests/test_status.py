@@ -254,9 +254,14 @@ def test_a_row_is_marked_for_a_re_plan_once_routed_to_three_agents_and_never_for
 
 
 def test_a_running_record_the_harness_contradicts_is_suspect_with_its_reason(project: Path, built: Path) -> None:
+    """A transcript read shows the agent stopped, so the row names the verb settling it: its judge where its
+    report reads, else its discard; one with no transcript found may be at work, and is named no verb."""
+    report.path(built, "ENDED").write_bytes(text("auditor", "ENDED").encode())
     lines = _lines(inprocess("status", cwd=project))
-    assert "suspect   QUIET (writer, round 1): running, but its transcript is silent 20 min mid-turn, past 15" in lines
-    assert "suspect   ENDED (auditor, round 1): running, but its transcript's last message ends its turn" in lines
+    quiet = "suspect   QUIET (writer, round 1): running, but its transcript is silent 20 min mid-turn, past 15"
+    assert f"{quiet}; `orchestra prune --discard QUIET` settles it once you have saved what it holds" in lines
+    ended = "suspect   ENDED (auditor, round 1): running, but its transcript's last message ends its turn"
+    assert f"{ended}; `orchestra judge ENDED` banks its report" in lines
     write_agent(built, model.Agent("LOST", "writer", "running", ids=("a9",)))
     lines = _lines(inprocess("status", cwd=project))
     assert "suspect   LOST (writer, round 0): running, but no transcript found for a9" in lines
