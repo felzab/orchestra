@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-28
+
 ### Added
 
 - `judge`'s new flag `--unanswered` banks a `BLOCKED` or `NEEDS-ANSWER` report as it stands once
@@ -367,6 +369,7 @@ The fixes from the first project session that ran on the plugin.
 - The `orchestra` program and its hooks, five agent types, sixteen lenses and nine slash commands.
 
 [unreleased]: https://github.com/felzab/orchestra/commits/main
+[0.5.0]: https://github.com/felzab/orchestra/pull/5
 [0.4.0]: https://github.com/felzab/orchestra/pull/4
 [0.3.0]: https://github.com/felzab/orchestra/pull/3
 [0.2.0]: https://github.com/felzab/orchestra/pull/2
