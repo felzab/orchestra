@@ -150,12 +150,12 @@ def waiting(state: Path, agent: model.Agent, root: Path, *, discard: bool = Fals
             if (branch := gone(agent, root)) is not None:
                 return (
                     f"{lost} would be lost, and with its worktree gone ({branch}) no resume repairs it:"
-                    f" `orchestra judge {agent.name}` names each line to repair, and `orchestra override` lets your"
-                    f" repair of the report through; {discarded}"
+                    f" `orchestra judge {agent.name} --verdict <line>` names each line to repair; your edit of the"
+                    f' report is refused once, and `orchestra override "<reason>"` lets the next through; {discarded}'
                 )
             return (
-                f"{lost} would be lost: resume it to repair the report, then `orchestra judge {agent.name}`, which"
-                f" names each line to repair; {discarded}"
+                f"{lost} would be lost: resume it to repair the report, then `orchestra judge {agent.name} --verdict"
+                f" <line>`, which names each line to repair; {discarded}"
             )
         if held.status in report.STOPPED:
             return None

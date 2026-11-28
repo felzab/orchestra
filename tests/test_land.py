@@ -578,7 +578,7 @@ def test_a_stopped_agent_whose_written_report_does_not_read_lands_only_once_judg
     model.update_agent(fleet.state, "WORKER", lambda held: replace(held, status="stopped", reason=reason))
     assert (
         f"WORKER is stopped ({reason}), and its round 1 report does not read, so its findings would be lost: resume"
-        " it to repair the report, then `orchestra judge WORKER`, which names each line to repair;"
+        " it to repair the report, then `orchestra judge WORKER --verdict <line>`, which names each line to repair;"
         " `orchestra prune --discard WORKER` drops them with its work"
     ) in _refused(fleet)
     write(fleet.state, "reports/WORKER.md", valid)
