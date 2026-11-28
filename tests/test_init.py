@@ -592,9 +592,32 @@ def test_doctor_fails_a_pointer_naming_a_folder_gone(project: Path) -> None:
     done = inprocess("doctor", cwd=project)
     assert done.returncode == 1, done.stdout
     assert (
-        f"FAILED   this branch's pointer, {store.pointer(common, 'main')}, names {_state(project)}, which does not"
+        f"FAILED   branch main's pointer, {store.pointer(common, 'main')}, names {_state(project)}, which does not"
         " exist: write the session's folder where it now is into the pointer, or restore that folder"
     ) in done.stdout.splitlines()
+
+
+def test_a_pointer_written_by_hand_in_windows_powershell_is_read_or_named(project: Path) -> None:
+    """Windows PowerShell 5.1's `Set-Content -Encoding utf8` marks a pointer it writes, and its `>` writes UTF-16."""
+    assert inprocess("init", "s1", cwd=project).returncode == 0
+    common = Path(git(project, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    pointer = store.pointer(common, "main")
+    # Read as naming no folder, a marked pointer was overwritten by a new session beside the one it names.
+    pointer.write_bytes(f"﻿{_state(project)}\r\n".encode())
+    marked = inprocess("init", "s2", cwd=project)
+    assert marked.returncode == 2, marked.stderr
+    assert f"branch main already holds the session {_state(project)}: resume it" in marked.stderr
+    assert not (_state(project).parent / "s2").exists()
+    pointer.write_bytes(f"{_state(project)}\r\n".encode("utf-16"))
+    said = (
+        f"branch main's pointer, {pointer}, is no UTF-8, and it holds one UTF-8 path, the session's folder: write it"
+        " again as UTF-8, in Windows PowerShell with `Set-Content -Encoding utf8`, since `>` there writes UTF-16"
+    )
+    wide = inprocess("init", "s2", cwd=project)
+    assert (wide.returncode, wide.stderr) == (2, f"orchestra init: {said}\n")
+    doctor = inprocess("doctor", cwd=project)
+    assert doctor.returncode == 1, doctor.stderr
+    assert f"FAILED   {said}" in doctor.stdout.splitlines()
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the mode would drop a Windows folder's inherited access")
