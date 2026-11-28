@@ -467,6 +467,10 @@ def test_a_dispatch_whose_call_names_another_model_than_its_brief_is_refused(pro
     verdict, why = asked(model="opus", effort="medium")
     assert verdict == "deny"
     assert "names effort medium: write `Model: opus`" in str(why)
+    # A call naming only an effort is told the brief's own model, on a line that then sets no effort.
+    verdict, why = asked(effort="medium")
+    assert verdict == "deny"
+    assert "names effort medium: write `Model: opus` (a model alias, which sets no effort," in str(why)
     # An alias on the `Model:` line passes the check in a project with no profile of that name, and sets no effort.
     lined("sonnet")
     verdict, updated = asked(model="sonnet")
@@ -480,16 +484,30 @@ def test_a_dispatch_whose_call_names_another_model_than_its_brief_is_refused(pro
     verdict, updated = asked(model="fable")
     assert verdict == "allow"
     assert (field(updated, "model"), field(updated, "effort")) == ("fable", "high")
-    # A refusal on another reason names the model too, so an override of it is seen to pass another model.
-    path.write_bytes(path.read_bytes() + b"\n")
-    verdict, why = asked(model="sonnet")
-    assert (verdict, why) == (
+
+
+def test_an_overridden_dispatch_refusal_names_the_model_and_runs_the_call_as_written(
+    project: Path, state: Path
+) -> None:
+    """An override of a refusal on the brief's stamp ran another model, and neither the refusal nor its log named it."""
+    profiles = {"default": {"model": "opus", "effort": "high"}}
+    write_config(project, {"stateRoot": (project.parent / "state").as_posix(), "models": profiles})
+    briefed(project, "R", "researcher", checked=False)
+    call = {"description": "R", "prompt": "R", "subagent_type": "orchestra:researcher", "model": "sonnet"}
+    assert decision(hook("PreToolUse", project, tool_name="Agent", tool_input=call)[1]) == (
         "deny",
         "R's brief is not checked, or changed since its check: run `orchestra brief R --check`; R's brief gives it"
-        " fable at high effort, its `Model:` line judgement, and this call names model sonnet: write `Model: sonnet`"
+        " opus at high effort, the `default` profile, and this call names model sonnet: write `Model: sonnet`"
         " (a model alias, which sets no effort, or a profile of `models`) into its brief and run"
         " `orchestra brief R --check`, or dispatch it naming no `model` or `effort`",
     )
+    # A waived refusal runs the call as written: the profile fills only the effort it leaves out.
+    assert run("override", "the owner chose sonnet", cwd=project).returncode == 0
+    verdict, updated = decision(hook("PreToolUse", project, tool_name="Agent", tool_input=call)[1])
+    assert verdict == "allow"
+    assert (field(updated, "model"), field(updated, "effort")) == ("sonnet", "high")
+    used = [entry.text for entry in log.entries(state) if entry.text.startswith("used on")]
+    assert "names model sonnet" in used[-1]
 
 
 def test_a_dispatch_its_record_does_not_allow_is_refused(project: Path, state: Path) -> None:

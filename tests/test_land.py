@@ -551,7 +551,10 @@ def test_an_agent_not_yet_judged_is_refused_naming_what_settles_it(fleet: Fleet)
     said = "WORKER's round 1 report is not judged: `orchestra judge WORKER` banks its findings first"
     assert said in _refused(fleet)
     model.update_agent(fleet.state, "WORKER", lambda held: replace(held, outcome="BLOCKED"))
-    assert "WORKER stopped BLOCKED: answer it by message, and judge the report it writes" in _refused(fleet)
+    assert (
+        "WORKER stopped BLOCKED: answer it by message, and judge the report it writes, or"
+        " `orchestra judge WORKER --unanswered` banks it as it stands once its question is settled elsewhere"
+    ) in _refused(fleet)
     # A stopped agent's report that reads is judged too; one never written holds nothing back.
     write(fleet.state, "reports/WORKER.md", text("writer", "WORKER"))
     model.update_agent(fleet.state, "WORKER", lambda held: replace(held, status="stopped", reason="usage limit"))
