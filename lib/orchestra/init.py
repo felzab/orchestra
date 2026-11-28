@@ -476,6 +476,15 @@ def _harness(here: config.Checkout, settings: config.Config) -> list[str]:
         state: Path | None = store.state_dir(held=here)
     except Refused:
         state = None
+        # A pointer naming a folder gone, as the `DIFFERS` line's move leaves it until the pointer is rewritten,
+        # finds no session for any command; with no pointer, there is none yet.
+        held = store.pointer(here.common_dir, here.branch) if here.branch is not None else None
+        if held is not None and held.is_file():
+            named = store.read_bytes(held).decode("utf-8").strip()
+            lines.append(
+                f"FAILED   this branch's pointer, {held}, names {named}, which does not exist: write the session's"
+                " folder where it now is into the pointer, or restore that folder"
+            )
     if state is not None and granted(here.root, state.parent):
         lines.append(f"ok       {state.parent} is a working directory")
     elif state is not None:

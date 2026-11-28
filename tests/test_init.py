@@ -583,6 +583,20 @@ def test_doctor_names_a_state_root_that_no_longer_holds_the_session(
     assert differs.format(packaged) in inprocess("doctor", cwd=project).stdout.splitlines()
 
 
+def test_doctor_fails_a_pointer_naming_a_folder_gone(project: Path) -> None:
+    """Midway through the move the `DIFFERS` line names, the folder is gone and no command finds the session."""
+    assert inprocess("init", "s1", cwd=project).returncode == 0
+    folder = _state(project).parent
+    folder.rename(folder.with_name("moved"))
+    common = Path(git(project, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    done = inprocess("doctor", cwd=project)
+    assert done.returncode == 1, done.stdout
+    assert (
+        f"FAILED   this branch's pointer, {store.pointer(common, 'main')}, names {_state(project)}, which does not"
+        " exist: write the session's folder where it now is into the pointer, or restore that folder"
+    ) in done.stdout.splitlines()
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="the mode would drop a Windows folder's inherited access")
 def test_init_makes_the_state_root_its_owners_alone(project: Path) -> None:
     """The XDG base directory specification makes a missing data folder 0700, out of other users' reach."""
