@@ -493,22 +493,26 @@ def _harness(here: config.Checkout, settings: config.Config) -> list[str]:
 def _differs(here: config.Checkout, state: Path, configured: Path) -> str:
     """The `DIFFERS` line: the two ways to bring the session's programme and the configured root together."""
     folder = state.parent
+    moved = configured / folder.name
     # `state_dir` refused a checkout with no branch, so the pointer it read has one.
     pointer = store.pointer(here.common_dir, typing.cast("str", here.branch))
     appdata = os.environ.get("LOCALAPPDATA")
     packaged = ""
     if appdata and config.within(folder, Path(appdata)):
-        # Claude's Windows app writes a new folder under AppData to its package's store, so the folder Explorer
-        # shows at the plain path lacks the files the app wrote (learn.microsoft.com, MSIX "behind the scenes").
-        stored = Path(appdata, "Packages", "<Claude's package>", "LocalCache", "Local")
+        # Windows writes what a packaged app creates under AppData to the app's own store, and only that, so a
+        # folder a terminal made stays at the plain path (learn.microsoft.com, MSIX "behind the scenes"). The
+        # package is Claude's desktop app's, as the changelog names it.
+        stored = Path(appdata, "Packages", "Claude_pzs8sxrjxfjjc", "LocalCache", "Local")
         packaged = (
-            f", taking it from the same place under {stored}, since the folder Explorer shows at {folder} lacks"
-            " rulings.jsonl,"
+            f" (where Claude's desktop app made it, from the same place under {stored}, since the folder Explorer"
+            f" shows at {folder} then lacks the files the app wrote)"
         )
     return (
-        f"DIFFERS  `stateRoot` resolves to {configured}, and this session's state is under {folder.parent}: move the"
-        f" programme folder {folder} under {configured}{packaged} and write {configured / folder.name / state.name}"
-        f" into this branch's pointer, {pointer}; or set `stateRoot` to {folder.parent}"
+        f"DIFFERS  `stateRoot` resolves to {configured}, and this session's state is under {folder.parent}: with no"
+        f" agent running, move the programme folder {folder} under {configured}{packaged}, write each session's new"
+        f" path into each pointer in {pointer.parent} that names one of its sessions (this branch's, {pointer},"
+        f" takes {moved / state.name}), and add {moved} to `permissions.{DIRECTORIES}` in"
+        f" {config.SETTINGS_LOCAL.as_posix()}; or set `stateRoot` to {folder.parent}"
     )
 
 
