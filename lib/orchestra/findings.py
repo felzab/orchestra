@@ -176,8 +176,8 @@ def waiting(state: Path, agent: model.Agent, root: Path, *, discard: bool = Fals
 def _unanswered(name: str) -> str:
     """The `judge --unanswered` form, its flag after the dispositions.
 
-    Before Python 3.12 argparse ends a `*` positional at the first option, so dispositions typed after any option
-    exit 2 as unrecognized arguments; 3.12 takes them anywhere.
+    Before Python 3.12.7, and on 3.13.0, argparse ends a `*` positional at the first option, so dispositions typed
+    after any option exit 2 as unrecognized arguments; 3.12.7 and 3.13.1 take them anywhere (gh-59317).
     """
     return f"`orchestra judge {name} F<n>=... --verdict <line> --unanswered`"
 
