@@ -441,19 +441,45 @@ def _start(where: Where, given: Record, agent: model.Agent, root: Path, kind: st
     elif not brief.stamped(state, agent):
         why = f"{name}'s brief is not checked, or changed since its check: run `orchestra brief {name} --check`"
     else:
-        why = unknown
+        why = unknown or _disagrees(name, head, given, profile)
     if why is not None and not _waived(where, f"the dispatch of {name} ({why})"):
         return _deny(why)
-    updated: Record = {**given, "name": name, "prompt": _prompt(state, root, agent)}
-    if profile is not None:
-        updated["model"] = profile.model
-        if profile.effort is not None:
-            updated["effort"] = profile.effort
+    # The profile fills what the call leaves out; a call naming another value was refused above unless waived.
+    # A value that is not a string, such as a null, is left out too, so it cannot erase the profile's.
+    wanted = {"model": profile.model, "effort": profile.effort} if profile else {}
+    filled = {key: value for key, value in wanted.items() if value is not None and not isinstance(given.get(key), str)}
+    updated: Record = {**given, **filled, "name": name, "prompt": _prompt(state, root, agent)}
     if kind in report.COMMITTING:
         # A named call starts a teammate in the coordinator's checkout where agent teams are on,
         # unless the call itself carries `isolation` (sub-agents.md); the definition's own does not count.
         updated["isolation"] = "worktree"
     return _allow(updated)
+
+
+def _disagrees(name: str, head: brief.Header, given: Record, profile: config.Model | None) -> str | None:
+    """Why a call naming another model or effort than its brief gives is refused; None where it names neither.
+
+    A call's own `model` and `effort` outrank every other source (sub-agents.md, "Choose a model" and "Choose
+    an effort level"), and an allow's reason reaches only the debug log (hooks.md, PreToolUse decision
+    control): replacing them would run the agent on a model nobody asked for with nothing shown, so the
+    refusal is how the coordinator learns the brief decides.
+    """
+    if profile is None:
+        return None
+    wanted = {"model": profile.model, "effort": profile.effort}
+    named = {key: given[key] for key, value in wanted.items() if value is not None and isinstance(given.get(key), str)}
+    asked = [f"{key} {value}" for key, value in named.items() if value != wanted[key]]
+    if not asked:
+        return None
+    gives = profile.model + (f" at {profile.effort} effort" if profile.effort else "")
+    source = f"its `{brief.MODEL}:` line {head.model}" if head.model else f"the `{brief.DEFAULT}` profile"
+    # The line to write names the model the call asked for, or the brief's where the call asked only an effort.
+    chosen = named.get("model", profile.model)
+    return (
+        f"{name}'s brief gives it {gives}, {source}, and this call names {' and '.join(asked)}: write"
+        f" `{brief.MODEL}: {chosen}` (a model alias, or a profile of `models`) into its brief and run"
+        f" `orchestra brief {name} --check`, or dispatch it naming no `model` or `effort`"
+    )
 
 
 def _prompt(state: Path, root: Path, agent: model.Agent) -> str:
