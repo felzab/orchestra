@@ -122,22 +122,35 @@ def unreached(agent: model.Agent, root: Path, listed: Callable[[], dict[str, Pat
     )
 
 
-def waiting(state: Path, agent: model.Agent, root: Path) -> str | None:
+def waiting(state: Path, agent: model.Agent, root: Path, *, discard: bool = False) -> str | None:
     """Why an agent no longer working stays as it is: its report waits to be judged, or its question answered.
 
     A `stopped` agent's report, written before a limit, a takeover or a refused stop ended it, is judged
-    too where it reads and asks nothing, as is a `running` one's whose stop hook never ran; one that does
-    not read holds nothing back, so it can be settled. A record `is_live` holds live cannot be judged, so
-    its report holds nothing back either: only a discard settles it. A report stopped on a question that
-    no answer can reach, its worktree gone from those the checkout at `root` lists, is judged as it stands,
-    as `judge --unanswered` judges one whose question is settled elsewhere.
+    too where it reads and asks nothing, as is a `running` one's whose stop hook never ran; one never
+    written holds nothing back; one written that does not read holds the agent until it reads or is
+    discarded, `discard` being the coordinator's word that its findings go with the work. A record `is_live`
+    holds live cannot be judged, so its report holds nothing back either: only a discard settles it. A
+    report stopped on a question that no answer can reach, its worktree gone from those the checkout at
+    `root` lists, is judged as it stands, as `judge --unanswered` judges one whose question is settled elsewhere.
     """
     if agent.status == "stopped" or (agent.status == "running" and not is_live(agent)):
         round_ = max(agent.reports, default=1)
-        held = _latest(state, agent)
-        if held is None or held.status in report.STOPPED:
-            return None
+        path = report.path(state, agent.name, round_)
         why = f" ({agent.reason})" if agent.reason else ""
+        try:
+            held = report.read(path, agent.type)
+        except Refused:
+            # A report never written has nothing to bank; one written that does not read holds findings a landing or
+            # a prune would lose, unless the coordinator discards them with the work.
+            if discard or not path.is_file():
+                return None
+            return (
+                f"{agent.name} is {agent.status}{why}, and its round {round_} report does not read, so its findings"
+                f" would be lost: resume it to repair the report, then `orchestra judge {agent.name}`, which names each"
+                f" line to repair; `orchestra prune --discard {agent.name}` drops them with its work"
+            )
+        if held.status in report.STOPPED:
+            return None
         return (
             f"{agent.name} is {agent.status}{why}, and its round {round_} report reads:"
             f" `orchestra judge {agent.name}` banks its findings first"
