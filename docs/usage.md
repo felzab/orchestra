@@ -377,8 +377,11 @@ does not know is refused, naming its path in the file.
 - **`models`** maps a profile's name to a `model` alias (`opus`, `sonnet`, `haiku` or `fable`) and an
   optional `effort` (`low`, `medium`, `high`, `xhigh` or `max`). An agent gets the profile its
   brief's `Model:` line names, such as `Model: mechanical`, and `default` where the brief has no such
-  line; a name the configuration does not hold is refused. With no `default`, the dispatch sets no
-  model and Claude Code chooses.
+  line. The line may name a model alias instead, such as `Model: sonnet`, which gives that model and
+  no effort where no profile holds the name; a name that is neither is refused. The dispatch refuses
+  an Agent call whose `model` or `effort` differs from what the brief gives, rather than replace it,
+  and fills in only what the call leaves out. With no `default` and no `Model:` line, the dispatch
+  sets no model: the call's own passes through, or Claude Code chooses.
 - **`contextCeiling`** is the context, in tokens, past which a hook refuses the coordinator's message
   that would resume an agent once the agent's prompt cache has lapsed, since such a resume writes the
   agent's whole context to the cache again. A resume within five minutes of the agent's transcript
