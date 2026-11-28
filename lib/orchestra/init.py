@@ -220,7 +220,7 @@ def _state_root(folder: Path, root: Path, session: Path) -> Path:
     if where is not None:
         raise Refused(
             f"`stateRoot` resolves to {folder}, {where}: set it to a folder of its own outside the checkout"
-            f" in {config.CONFIG_FILE.as_posix()}, or remove it for the platform's folder for application data"
+            f" in {config.CONFIG_FILE.as_posix()}, or remove it for the default folder"
         )
     return folder / session
 
