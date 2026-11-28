@@ -63,7 +63,8 @@ def test_a_question_asked_again_closes_the_first_which_takes_no_ruling(project: 
     assert model.read_rulings(state)[1].number is None
     twice = inprocess("ask", "A third", "--supersedes", "1", cwd=project)
     assert twice.returncode == 2
-    assert "question 1 was asked again as question 2 already: supersede that one" in twice.stderr
+    said = "question 1 is marked replaced by question 2 already, which nothing clears: `--supersedes 2` replaces"
+    assert f"{said} the latest" in twice.stderr
     assert inprocess("rule", "2", "Yes.", cwd=project).returncode == 0
 
 
@@ -143,9 +144,27 @@ def test_a_ruling_found_to_replace_another_marks_it_with_no_words(project: Path,
     assert marked.stdout.splitlines()[-1] == "ruling 102 on question 2, superseding question 1 and its ruling 101"
     held = model.read_rulings(state)
     assert (held[1].superseded_by, held[2].words, held[2].number) == (2, "Drop it.", 102)
+    # The mark stands for good, so a call on the replaced question, or the mark made again, is told it holds.
+    ledger = model.rulings_path(state).read_bytes()
     refused = inprocess("rule", "1", "x", cwd=project)
-    assert refused.returncode == 2
-    assert "question 1 was asked again as question 2: rule on that one" in refused.stderr
+    assert (refused.returncode, refused.stderr) == (
+        2,
+        "orchestra rule: question 1 is marked replaced by question 2's ruling 102 already, which nothing clears: a"
+        " changed ruling is a new question, asked with `--supersedes 2`\n",
+    )
+    swapped = inprocess("rule", "1", "--supersedes", "2", cwd=project)
+    assert (swapped.returncode, swapped.stderr) == (
+        2,
+        "orchestra rule: question 1 is marked replaced by question 2's ruling 102 already, which nothing clears:"
+        " nothing is left to do\n",
+    )
+    again = inprocess("rule", "2", "--supersedes", "1", cwd=project)
+    assert (again.returncode, again.stderr) == (
+        2,
+        "orchestra rule: question 1 is marked replaced by question 2 already, which nothing clears: drop"
+        " `--supersedes 1`, which has nothing left to do\n",
+    )
+    assert model.rulings_path(state).read_bytes() == ledger
     assert inprocess("ask", "Question 3?", cwd=project).returncode == 0
     unruled = inprocess("rule", "3", "--supersedes", "2", cwd=project)
     assert unruled.returncode == 2

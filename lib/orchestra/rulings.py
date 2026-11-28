@@ -133,7 +133,13 @@ def _replace(held: dict[int, model.Ruling], olds: list[int], by: int) -> list[mo
             raise Refused(f"`--supersedes {old}` names the question itself: name the one whose ruling it replaces")
         # A ruled question may be replaced too, so the ruling it held is marked as replaced.
         if (later := held[old].superseded_by) is not None:
-            raise Refused(f"question {old} was asked again as question {later} already: supersede that one")
+            # `ask` numbers its question past every held one, so only `rule` replaces by one held: there the mark,
+            # which nothing clears, already says all it can, and a new question replaces the latest of the chain.
+            if by in held:
+                then = f"drop `--supersedes {old}`" + (", which has nothing left to do" if later == by else "")
+            else:
+                then = f"`--supersedes {later}` replaces the latest"
+            raise Refused(f"question {old} is marked replaced by question {later} already, which nothing clears: {then}")
         replaced.append(dataclasses.replace(held[old], superseded_by=by))
     return replaced
 
@@ -164,8 +170,17 @@ def _rule(args: argparse.Namespace, state: Path) -> int:
         if args.ask not in held:
             raise Refused(f"no question {args.ask} in this programme: `orchestra ask` lists the open ones")
         asked = held[args.ask]
-        if asked.superseded_by is not None:
-            raise Refused(f"question {args.ask} was asked again as question {asked.superseded_by}: rule on that one")
+        if (later := asked.superseded_by) is not None:
+            # Only a question asked again stands unruled; one ruled stands for this one, by `rule --supersedes` or not.
+            if (standing := held[later].number if later in held else None) is None:
+                raise Refused(f"question {args.ask} was asked again as question {later}: rule on that one")
+            then = (
+                f"a changed ruling is a new question, asked with `--supersedes {later}`" if text else "nothing is left to do"
+            )
+            raise Refused(
+                f"question {args.ask} is marked replaced by question {later}'s ruling {standing} already, which nothing"
+                f" clears: {then}"
+            )
         if not text:
             # Only a ruling already given can be found to replace another; an unruled one takes the owner's words.
             if asked.number is None:
