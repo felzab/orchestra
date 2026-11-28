@@ -449,11 +449,13 @@ them with its brief, from the primary checkout as they are on disk, like the con
 ## Where the state lives
 
 A session's state is the folder `<stateRoot>/<programme>/<session>/`, outside the repository. The
-default `stateRoot` is the `orchestra` folder in the platform's folder for a user's application
-data: `%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on macOS, and `$XDG_DATA_HOME` or
-`~/.local/share` elsewhere. Uninstalling the plugin leaves it in place. Under the desktop app on
-Windows, the folder can sit in the app's own packaged AppData instead, where Windows redirects a
-packaged app's writes; the first line of `orchestra status` names the folder in use.
+default `stateRoot` is the `orchestra` folder in `~/Library/Application Support` on macOS, and in
+`$XDG_DATA_HOME` or `~/.local/share` elsewhere, Windows included (`%USERPROFILE%\.local\share`, where
+Claude Code's own native install keeps its data). On Windows it stays out of `AppData` by default,
+since Windows keeps each new file that Claude's desktop app creates under `AppData` in the app's
+private store, which no process outside the app sees and its uninstall deletes; an `XDG_DATA_HOME`
+set under `AppData` brings that back. Uninstalling the plugin or the desktop app leaves the folder in
+place, and the first line of `orchestra status` names the folder in use.
 
 `init` writes the folder's path into `<git common dir>/orchestra/<branch>`, the branch name
 URL-quoted, a file no commit carries and every worktree of the clone shares, so every command finds
