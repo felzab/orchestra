@@ -77,6 +77,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `orchestra doctor` read "every check holds" where the branch's pointer names a folder that no
   longer exists, as it does midway through the move above. It now fails that pointer, naming the
   folder and the two ways on: write the folder's new path into the pointer, or restore the folder.
+  Every other command refusing such a pointer names the same two ways, where it advised a new branch.
+- A pointer written by hand in Windows PowerShell 5.1 now reads or is refused by name. One that
+  `Set-Content -Encoding utf8` wrote, with a byte order mark first, named no folder, so every command
+  refused it, `init` overwrote it with a new session, and an away session's hooks let a question
+  through. One that `>` wrote, in UTF-16, crashed every command, `doctor` included; it is now
+  refused, naming the file and that it holds one UTF-8 path.
 
 ## [0.4.0] - 2026-11-21
 
