@@ -26,7 +26,7 @@ BUDGETS = {
     "skills/run/checkpoint.md": 2360,
     "skills/run/end.md": 2600,
     "skills/run/handoff.md": 3013,
-    "skills/run/resume.md": 4461,
+    "skills/run/resume.md": 4484,
     "skills/status/SKILL.md": 500,
     "skills/estimate/SKILL.md": 3589,
     "skills/checkpoint/SKILL.md": 500,

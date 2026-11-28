@@ -1235,7 +1235,8 @@ def test_a_writer_stopped_on_a_question_whose_worktree_stands_waits_on_its_answe
     assert (judged.returncode, judged.stderr) == (
         2,
         "orchestra judge: W stopped NEEDS-ANSWER: which queue takes it?. Answer it by message, and judge the report"
-        " it writes; `orchestra judge W --unanswered` banks it as it stands once its question is settled elsewhere\n",
+        " it writes; `orchestra judge W F<n>=... --verdict <line> --unanswered` banks it as it stands once its question"
+        " is settled elsewhere\n",
     )
 
 
@@ -1256,8 +1257,10 @@ def test_a_question_settled_elsewhere_is_judged_unanswered_and_its_worktree_then
     dispositions = ("F1=route:owner", "F2=route:owner")
     refused = run("judge", "W", *dispositions, "--verdict", "v", cwd=project)
     assert refused.returncode == 2
-    assert "`orchestra judge W --unanswered` banks it as it stands" in refused.stderr, refused.stderr
-    judged = run("judge", "W", *dispositions, "--unanswered", "--verdict", "settled by W2", cwd=project)
+    shown = "`orchestra judge W F<n>=... --verdict <line> --unanswered` banks it as it stands"
+    assert shown in refused.stderr, refused.stderr
+    # Typed in the order shown, which Python 3.11's argparse needs: it takes no disposition after an option.
+    judged = run("judge", "W", *dispositions, "--verdict", "settled by W2", "--unanswered", cwd=project)
     assert judged.returncode == 0, judged.stderr
     assert model.read_agent(state, "W").status == "judged"
     # The log tells a question retired on the coordinator's word from an answered one.
