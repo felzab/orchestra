@@ -210,7 +210,7 @@ def test_a_call_naming_a_replaced_ruling_is_sent_to_the_one_that_stands(project:
     assert (other.returncode, other.stderr) == (
         2,
         "orchestra rule: question 1 is marked replaced by question 2's ruling 102 already, which nothing clears: a"
-        " replaced ruling replaces none, so name question 2 in its place\n",
+        " replaced ruling replaces none\n",
     )
     assert model.rulings_path(state).read_bytes() == ledger
     assert inprocess("ask", "Question 4?", cwd=project).returncode == 0

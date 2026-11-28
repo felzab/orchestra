@@ -149,8 +149,9 @@ def named(path: Path) -> str:
         raise Refused(f"no orchestra session on {branch}: run `orchestra init <session>` on its branch") from None
     except UnicodeDecodeError:
         raise Refused(
-            f"branch {branch}'s pointer, {path}, is no UTF-8, and it holds one UTF-8 path, the session's folder: write"
-            " it again as UTF-8, in Windows PowerShell with `Set-Content -Encoding utf8`, since `>` there writes UTF-16"
+            f"branch {branch}'s pointer, {path}, is not UTF-8, though it must hold the session's folder as one"
+            " UTF-8 path: write it again as UTF-8, in Windows PowerShell with `Set-Content -Encoding utf8`, since"
+            " `>` there writes UTF-16"
         ) from None
 
 

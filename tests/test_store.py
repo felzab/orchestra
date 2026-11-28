@@ -134,15 +134,16 @@ def test_a_pointer_written_by_hand_reads_or_is_refused_by_name(tmp_path: Path, m
     )
     state.mkdir(parents=True)
     # `Set-Content -Encoding utf8` writes a byte order mark first, which `strip` keeps.
-    pointer.write_bytes(f"﻿{state}\r\n".encode())
+    pointer.write_bytes(f"\ufeff{state}\r\n".encode())
     assert store.state_dir(root) == state
     # Its `>` writes UTF-16, which no UTF-8 decode reads.
     pointer.write_bytes(f"{state}\r\n".encode("utf-16"))
     with pytest.raises(Refused) as utf16:
         store.state_dir(root)
     assert str(utf16.value) == (
-        f"branch main's pointer, {pointer}, is no UTF-8, and it holds one UTF-8 path, the session's folder: write it"
-        " again as UTF-8, in Windows PowerShell with `Set-Content -Encoding utf8`, since `>` there writes UTF-16"
+        f"branch main's pointer, {pointer}, is not UTF-8, though it must hold the session's folder as one UTF-8"
+        " path: write it again as UTF-8, in Windows PowerShell with `Set-Content -Encoding utf8`, since `>` there"
+        " writes UTF-16"
     )
 
 

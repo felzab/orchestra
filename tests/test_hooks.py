@@ -1457,7 +1457,7 @@ def test_a_pointer_written_with_a_byte_order_mark_still_refuses_a_question_away(
     """Windows PowerShell 5.1's `Set-Content -Encoding utf8` marks the pointer, and a question waits for nobody."""
     assert run("mode", "away", "07:30", cwd=project).returncode == 0
     common = Path(git(project, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-    store.pointer(common, "main").write_bytes(f"﻿{state}\r\n".encode())
+    store.pointer(common, "main").write_bytes(f"\ufeff{state}\r\n".encode())
     assert decision(hook("PreToolUse", project, HELPER, QUESTION)[1]) == ("deny", events.AWAY_QUESTION)
 
 

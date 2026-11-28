@@ -603,15 +603,16 @@ def test_a_pointer_written_by_hand_in_windows_powershell_is_read_or_named(projec
     common = Path(git(project, "rev-parse", "--path-format=absolute", "--git-common-dir"))
     pointer = store.pointer(common, "main")
     # Read as naming no folder, a marked pointer was overwritten by a new session beside the one it names.
-    pointer.write_bytes(f"﻿{_state(project)}\r\n".encode())
+    pointer.write_bytes(f"\ufeff{_state(project)}\r\n".encode())
     marked = inprocess("init", "s2", cwd=project)
     assert marked.returncode == 2, marked.stderr
     assert f"branch main already holds the session {_state(project)}: resume it" in marked.stderr
     assert not (_state(project).parent / "s2").exists()
     pointer.write_bytes(f"{_state(project)}\r\n".encode("utf-16"))
     said = (
-        f"branch main's pointer, {pointer}, is no UTF-8, and it holds one UTF-8 path, the session's folder: write it"
-        " again as UTF-8, in Windows PowerShell with `Set-Content -Encoding utf8`, since `>` there writes UTF-16"
+        f"branch main's pointer, {pointer}, is not UTF-8, though it must hold the session's folder as one UTF-8"
+        " path: write it again as UTF-8, in Windows PowerShell with `Set-Content -Encoding utf8`, since `>` there"
+        " writes UTF-16"
     )
     wide = inprocess("init", "s2", cwd=project)
     assert (wide.returncode, wide.stderr) == (2, f"orchestra init: {said}\n")

@@ -183,8 +183,8 @@ def _rule(args: argparse.Namespace, state: Path) -> int:
             elif set(args.supersedes) <= {later, args.ask}:
                 then = "nothing is left to do"
             else:
-                # A question the call names besides stays unmarked, and the ruling that stands is the one to mark it.
-                then = f"a replaced ruling replaces none, so name question {later} in its place"
+                # A question the call names besides stays unmarked: a replaced ruling marks none, down a chain too.
+                then = "a replaced ruling replaces none"
             raise Refused(
                 f"question {args.ask} is marked replaced by question {later}'s ruling {standing} already, which nothing"
                 f" clears: {then}"

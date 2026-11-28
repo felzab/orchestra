@@ -82,7 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Set-Content -Encoding utf8` wrote, with a byte order mark first, named no folder, so every command
   refused it, `init` overwrote it with a new session, and an away session's hooks let a question
   through. One that `>` wrote, in UTF-16, crashed every command, `doctor` included; it is now
-  refused, naming the file and that it holds one UTF-8 path.
+  refused, naming the file and that it must hold one UTF-8 path.
 
 ## [0.4.0] - 2026-11-21
 
