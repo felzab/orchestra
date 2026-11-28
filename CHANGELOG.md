@@ -34,7 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - the coordinator repeats `--supersedes` for each ruling a question replaces, marks one found
     replaced afterwards with `rule`, and leaves one replaced in part unmarked;
   - the estimate's table holds the review's `use` drive and its reading of the fixes, and its
-    critical path counts a hop between each two blocks at the `hop` line's figures;
+    critical path counts a hop after each block that lands, at the `hop` line's figures;
   - a brief's `Model:` line may name a model alias, such as `sonnet`, and the Agent call that
     dispatches it names no `model` or `effort`.
 

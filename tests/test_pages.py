@@ -25,10 +25,10 @@ BUDGETS = {
     "skills/run/review.md": 5674,
     "skills/run/checkpoint.md": 2360,
     "skills/run/end.md": 2600,
-    "skills/run/handoff.md": 2976,
+    "skills/run/handoff.md": 3013,
     "skills/run/resume.md": 4461,
     "skills/status/SKILL.md": 500,
-    "skills/estimate/SKILL.md": 3574,
+    "skills/estimate/SKILL.md": 3589,
     "skills/checkpoint/SKILL.md": 500,
     "skills/away/SKILL.md": 2366,
     "skills/back/SKILL.md": 1550,
@@ -95,7 +95,7 @@ RULES = {
     # fixes, no hop.
     "skills/estimate/SKILL.md": (
         "the `use` drive and the reading of the fixes ([review.md](../run/review.md) steps 7 and 8)",
-        "counting a hop between each two of its blocks at the `hop` line's figures",
+        "Sum it counting a hop after each block that lands, at the `hop` line's figures",
     ),
 }
 # Claude Code re-attaches each invoked skill's body after a compaction, cut to its first 5,000 tokens, while a
