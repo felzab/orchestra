@@ -552,7 +552,7 @@ def test_an_agent_not_yet_judged_is_refused_naming_what_settles_it(fleet: Fleet)
     assert said in _refused(fleet)
     model.update_agent(fleet.state, "WORKER", lambda held: replace(held, outcome="BLOCKED"))
     assert "WORKER stopped BLOCKED: answer it by message, and judge the report it writes" in _refused(fleet)
-    # A stopped agent's report that reads is judged too; one that does not read holds nothing back.
+    # A stopped agent's report that reads is judged too; one never written holds nothing back.
     write(fleet.state, "reports/WORKER.md", text("writer", "WORKER"))
     model.update_agent(fleet.state, "WORKER", lambda held: replace(held, status="stopped", reason="usage limit"))
     said = "WORKER is stopped (usage limit), and its round 1 report reads: `orchestra judge WORKER` banks"
@@ -560,6 +560,29 @@ def test_an_agent_not_yet_judged_is_refused_naming_what_settles_it(fleet: Fleet)
     model.update_agent(fleet.state, "WORKER", lambda held: replace(held, status="judged"))
     code, _, err = fleet.run("land", "WORKER")
     assert code == 0, err
+
+
+def test_a_stopped_agent_whose_written_report_does_not_read_lands_only_once_judged(fleet: Fleet) -> None:
+    """A landed agent's report can no longer be judged, so the findings of one its stop hook gave up on are lost."""
+    commit(agent(fleet), "Docs: A note", {"notes.txt": "second\n"})
+    route(fleet, "A-F1", "WORKER")
+    valid = text("writer", "WORKER", fixed="A-F1.")
+    harm = "Harm: a crash tears the file. Likelihood: rare, on a power cut.\n"
+    assert harm in valid
+    write(fleet.state, "reports/WORKER.md", valid.replace(harm, ""))
+    reason = "its report was refused 2 times"
+    model.update_agent(fleet.state, "WORKER", lambda held: replace(held, status="stopped", reason=reason))
+    assert (
+        f"WORKER is stopped ({reason}), and its round 1 report does not read, so its findings would be lost: resume"
+        " it to repair the report, then `orchestra judge WORKER`, which names each line to repair;"
+        " `orchestra prune --discard WORKER` drops them with its work"
+    ) in _refused(fleet)
+    write(fleet.state, "reports/WORKER.md", valid)
+    code, _, err = fleet.run("judge", "WORKER", "F1=route:owner", "F2=route:owner", "--verdict", "repaired")
+    assert code == 0, err
+    code, out, err = fleet.run("land", "WORKER")
+    assert code == 0, err
+    assert f"FIXED A-F1 by {git(fleet.root, 'rev-parse', '--short', 'HEAD')}" in out, out
 
 
 def test_a_merge_left_in_progress_is_refused_naming_its_abort(fleet: Fleet) -> None:

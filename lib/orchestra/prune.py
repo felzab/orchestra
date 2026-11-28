@@ -147,10 +147,11 @@ def _busy(state: Path, root: Path, agent: model.Agent, *, discard: bool) -> str 
 
     A tree its agent may be working in is never moved, a folder git dropped included, nor one whose report
     waits: a pruned agent's report can no longer be judged, nor its question answered. A `running` record
-    no transcript shows is kept unless discarded, the coordinator's own word, since nothing else settles it.
+    no transcript shows is kept unless discarded, the coordinator's own word, since nothing else settles it;
+    so is a stopped one whose written report does not read, whose findings the discard drops with its work.
     """
     unread = None if discard else _unread(agent)
-    return context.working(agent) or unread or findings.waiting(state, agent, root)
+    return context.working(agent) or unread or findings.waiting(state, agent, root, discard=discard)
 
 
 def _discarded(agent: model.Agent, rows: list[str], out: Outcome) -> str | None:

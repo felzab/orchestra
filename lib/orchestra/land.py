@@ -80,8 +80,8 @@ def fixed_rows(state: Path, names: list[str]) -> list[str]:
 
     The latest round alone speaks, since it names every row the branch fixes: an earlier round's claim
     on a row routed back since would otherwise close it again. A report that does not read names
-    nothing, since a stopped agent's broken report does not hold its landing back; the rows it would
-    have named are then printed as still routed.
+    nothing, since only a report never written reaches a landing unread: `findings.waiting` holds back
+    one written that does not read; the rows it would have named are then printed as still routed.
     """
     named: set[str] = set()
     for name in names:
