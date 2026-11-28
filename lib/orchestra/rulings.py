@@ -170,6 +170,15 @@ def _rule(args: argparse.Namespace, state: Path) -> int:
             # Only a ruling already given can be found to replace another; an unruled one takes the owner's words.
             if asked.number is None:
                 raise Refused(f"question {args.ask} has no ruling yet: give the owner's words")
+            # Rulings are numbered in order, so the replacing one is the later: a later one named is a swapped call,
+            # which would mark the standing ruling replaced with no way back.
+            for old in args.supersedes:
+                if old in held and (number := held[old].number) is not None and number > asked.number:
+                    raise Refused(
+                        f"question {old}'s ruling {number} is later than question {args.ask}'s ruling {asked.number},"
+                        f" and a ruling replaces only an earlier one: `orchestra rule {old} --supersedes {args.ask}`"
+                        " marks the earlier replaced"
+                    )
             found.append(asked)
             return _replace(held, args.supersedes, args.ask)
         if asked.number is not None:
