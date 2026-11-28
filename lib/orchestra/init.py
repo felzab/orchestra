@@ -85,7 +85,7 @@ def init(args: argparse.Namespace) -> int:
     if args.rulings_from is not None and args.rulings_from < 1:
         raise Refused("--rulings-from takes a ruling number, 1 or more")
     pointer = store.pointer(here.common_dir, here.branch)
-    if pointer.exists() and (held := Path(store.read_bytes(pointer).decode("utf-8").strip())).is_dir():
+    if pointer.exists() and (held := Path(store.named(pointer))).is_dir():
         raise Refused(
             f"branch {here.branch} already holds the session {held}: resume it, or cut a new branch for a new session"
         )
@@ -474,17 +474,14 @@ def _harness(here: config.Checkout, settings: config.Config) -> list[str]:
     try:
         # The session's state, whose programme folder `init` grants; before `init` there is none to check.
         state: Path | None = store.state_dir(held=here)
-    except Refused:
+    except Refused as refused:
         state = None
-        # A pointer naming a folder gone, as the `DIFFERS` line's move leaves it until the pointer is rewritten,
-        # finds no session for any command; with no pointer, there is none yet.
+        # A pointer naming a folder gone, as the `DIFFERS` line's move leaves it until the pointer is rewritten, or
+        # one not UTF-8, finds no session for any command, and store's refusal says which; with no pointer, there is
+        # no session yet.
         held = store.pointer(here.common_dir, here.branch) if here.branch is not None else None
         if held is not None and held.is_file():
-            named = store.read_bytes(held).decode("utf-8").strip()
-            lines.append(
-                f"FAILED   this branch's pointer, {held}, names {named}, which does not exist: write the session's"
-                " folder where it now is into the pointer, or restore that folder"
-            )
+            lines.append(f"FAILED   {refused}")
     if state is not None and granted(here.root, state.parent):
         lines.append(f"ok       {state.parent} is a working directory")
     elif state is not None:

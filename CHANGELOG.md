@@ -14,10 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `judge`'s new flag `--unanswered` banks a `BLOCKED` or `NEEDS-ANSWER` report as it stands once
   its question is settled elsewhere, by a successor or a ruling. The flag follows the dispositions,
   as in `orchestra judge NAME F1=route:ending --verdict "<line>" --unanswered`, since before Python
-  3.12 a disposition typed after an option exits 2. Without the flag such a report is still refused
-  while its agent can be answered, and the refusal and the line `land` and `prune` print now name
-  the flag. A researcher's, an auditor's or a verifier's report stopped on a question, which has no
-  worktree, could before be cleared only by answering it.
+  3.12.7, and on 3.13.0, a disposition typed after an option exits 2. Without the flag such a
+  report is still refused while its agent can be answered, and the refusal and the line `land` and
+  `prune` print now name the flag. A researcher's, an auditor's or a verifier's report stopped on a
+  question, which has no worktree, could before be cleared only by answering it.
 - `orchestra rule 2 --supersedes 1` marks question 1's ruling replaced by question 2's, with question
   2's words in the same call or, once question 2 is ruled, with none. With none the call is refused
   where question 1's ruling is the later one, the two numbers swapped, since nothing clears the mark.
@@ -77,6 +77,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `orchestra doctor` read "every check holds" where the branch's pointer names a folder that no
   longer exists, as it does midway through the move above. It now fails that pointer, naming the
   folder and the two ways on: write the folder's new path into the pointer, or restore the folder.
+  Every other command refusing such a pointer names the same two ways, where it advised a new branch.
+- A pointer written by hand in Windows PowerShell 5.1 now reads or is refused by name. One that
+  `Set-Content -Encoding utf8` wrote, with a byte order mark first, named no folder, so every command
+  refused it, `init` overwrote it with a new session, and an away session's hooks let a question
+  through. One that `>` wrote, in UTF-16, crashed every command, `doctor` included; it is now
+  refused, naming the file and that it holds one UTF-8 path.
 
 ## [0.4.0] - 2026-11-21
 

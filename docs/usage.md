@@ -164,8 +164,9 @@ fails, naming each one:
 - `worktree.baseRef` is `"head"`, and the session's state is a working directory of the session;
 - an ignore rule covers `.claude/worktrees/`, without which each agent's worktree is a change in the
   checkout that a landing refuses;
-- `stateRoot` is under no `.claude` folder, and resolves to the folder holding the session's state,
-  which a changed setting or a packaged app's folder redirect breaks;
+- `stateRoot` is under no `.claude` folder, the branch's pointer, one UTF-8 path, names a folder that
+  exists, and `stateRoot` resolves to the folder holding the session's state, which a changed setting
+  or a packaged app's folder redirect breaks;
 - `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is unset where the configuration names models, since it puts
   every agent on one model;
 - `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` is unset, since an agent run in the foreground gets its id

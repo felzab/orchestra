@@ -110,7 +110,8 @@ def _away(*, held: Path | bool) -> bool:
     if not isinstance(held, Path):
         return held
     try:
-        state = Path(held.read_bytes().decode("utf-8").strip())
+        # As `store.named` reads it: a byte order mark, which `strip` keeps, would name no state and read as not away.
+        state = Path(held.read_bytes().decode("utf-8-sig").strip())
     except (OSError, UnicodeDecodeError):
         return True
     return (state / AWAY).exists()

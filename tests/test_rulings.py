@@ -198,6 +198,36 @@ def test_a_swapped_call_on_a_question_asked_again_is_told_its_mark(project: Path
     assert model.rulings_path(state).read_bytes() == ledger
 
 
+def test_a_call_naming_a_replaced_ruling_is_sent_to_the_one_that_stands(project: Path, state: Path) -> None:
+    """A tail saying the aim is met, or to drop the id, would leave a standing ruling the owner replaced unmarked."""
+    for ask, words in ((1, "Keep it."), (2, "Drop it."), (3, "Keep the floor.")):
+        assert inprocess("ask", f"Question {ask}?", cwd=project).returncode == 0
+        assert inprocess("rule", str(ask), words, cwd=project).returncode == 0
+    assert inprocess("rule", "2", "--supersedes", "1", cwd=project).returncode == 0
+    ledger = model.rulings_path(state).read_bytes()
+    # Question 3 is still unmarked, so the aim is not met.
+    other = inprocess("rule", "1", "--supersedes", "3", cwd=project)
+    assert (other.returncode, other.stderr) == (
+        2,
+        "orchestra rule: question 1 is marked replaced by question 2's ruling 102 already, which nothing clears: a"
+        " replaced ruling replaces none, so name question 2 in its place\n",
+    )
+    assert model.rulings_path(state).read_bytes() == ledger
+    assert inprocess("ask", "Question 4?", cwd=project).returncode == 0
+    ledger = model.rulings_path(state).read_bytes()
+    # Ruled now, question 4's ruling is the latest, so it replaces question 2's, which stands for question 1's.
+    newest = inprocess("rule", "4", "Drop the floor.", "--supersedes", "1", cwd=project)
+    assert (newest.returncode, newest.stderr) == (
+        2,
+        "orchestra rule: question 1 is marked replaced by question 2 already, which nothing clears: `--supersedes 2`"
+        " replaces the latest\n",
+    )
+    assert model.rulings_path(state).read_bytes() == ledger
+    followed = inprocess("rule", "4", "Drop the floor.", "--supersedes", "2", cwd=project)
+    assert followed.returncode == 0, followed.stderr
+    assert model.read_rulings(state)[2].superseded_by == 4
+
+
 @pytest.mark.parametrize(
     ("args", "said"),
     [

@@ -1453,6 +1453,14 @@ def test_an_away_session_refuses_its_own_prompts_and_questions_and_records_each(
     assert hook("PermissionRequest", project, BASH) == (0, None)
 
 
+def test_a_pointer_written_with_a_byte_order_mark_still_refuses_a_question_away(project: Path, state: Path) -> None:
+    """Windows PowerShell 5.1's `Set-Content -Encoding utf8` marks the pointer, and a question waits for nobody."""
+    assert run("mode", "away", "07:30", cwd=project).returncode == 0
+    common = Path(git(project, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    store.pointer(common, "main").write_bytes(f"﻿{state}\r\n".encode())
+    assert decision(hook("PreToolUse", project, HELPER, QUESTION)[1]) == ("deny", events.AWAY_QUESTION)
+
+
 def test_an_agents_prompt_is_refused_away_after_the_lease_moves(project: Path, state: Path) -> None:
     """An agent outlives its coordinator's `/clear` or a takeover, and nobody is there for its prompt."""
     briefed(project, "A", "auditor")
