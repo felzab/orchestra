@@ -105,6 +105,55 @@ def test_a_ruling_of_another_session_asked_again_names_that_session(project: Pat
     assert own.stdout.splitlines()[-1].startswith("queued question 3, superseding question 2 and its ruling 102:")
 
 
+def test_a_question_asked_again_for_two_rulings_marks_both_replaced(project: Path, state: Path) -> None:
+    """One answer often replaces two rulings, and one left unmarked reads as standing to whoever reads the rulings."""
+    for ask, words in ((1, "Keep it."), (2, "Keep the floor.")):
+        assert inprocess("ask", f"Question {ask}?", cwd=project).returncode == 0
+        assert inprocess("rule", str(ask), words, cwd=project).returncode == 0
+    # A list with one id refused writes nothing, the id before it included.
+    missing = inprocess("ask", "Again?", "--supersedes", "1", "--supersedes", "9", cwd=project)
+    assert missing.returncode == 2
+    assert "--supersedes 9 names no question in this programme" in missing.stderr
+    assert list(model.read_rulings(state)) == [1, 2]
+    assert model.read_rulings(state)[1].superseded_by is None
+    both = inprocess("ask", "Drop both?", "--supersedes", "1", "--supersedes", "2", cwd=project)
+    assert both.returncode == 0, both.stderr
+    said = "queued question 3, superseding question 1 and its ruling 101, superseding question 2 and its ruling 102"
+    assert both.stdout.splitlines()[-1] == f"{said}: Drop both?"
+    held = model.read_rulings(state)
+    assert (held[1].superseded_by, held[2].superseded_by) == (3, 3)
+
+
+def test_a_ruling_found_to_replace_another_marks_it_with_no_words(project: Path, state: Path) -> None:
+    """A ruling cannot be ruled twice, so one found to replace another only once given is marked by `rule` itself."""
+    for ask, words in ((1, "Keep it."), (2, "Drop it.")):
+        assert inprocess("ask", f"Question {ask}?", cwd=project).returncode == 0
+        assert inprocess("rule", str(ask), words, cwd=project).returncode == 0
+    marked = inprocess("rule", "2", "--supersedes", "1", cwd=project)
+    assert marked.returncode == 0, marked.stderr
+    assert marked.stdout.splitlines()[-1] == "ruling 102 on question 2, superseding question 1 and its ruling 101"
+    held = model.read_rulings(state)
+    assert (held[1].superseded_by, held[2].words, held[2].number) == (2, "Drop it.", 102)
+    refused = inprocess("rule", "1", "x", cwd=project)
+    assert refused.returncode == 2
+    assert "question 1 was asked again as question 2: rule on that one" in refused.stderr
+    assert inprocess("ask", "Question 3?", cwd=project).returncode == 0
+    unruled = inprocess("rule", "3", "--supersedes", "2", cwd=project)
+    assert unruled.returncode == 2
+    assert "question 3 has no ruling yet: give the owner's words" in unruled.stderr
+    assert model.read_rulings(state)[2].superseded_by is None
+    ruled = inprocess("rule", "3", "Drop the floor too.", "--supersedes", "2", cwd=project)
+    assert ruled.returncode == 0, ruled.stderr
+    said = "ruling 103 on question 3, superseding question 2 and its ruling 102: Drop the floor too."
+    assert ruled.stdout.splitlines()[-1] == said
+    assert [entry.text for entry in log.entries(state) if entry.kind == "rule"][-1] == said
+    held = model.read_rulings(state)
+    assert (held[2].superseded_by, held[3].words) == (3, "Drop the floor too.")
+    itself = inprocess("rule", "3", "--supersedes", "3", cwd=project)
+    assert itself.returncode == 2
+    assert "`--supersedes 3` names the question itself" in itself.stderr
+
+
 @pytest.mark.parametrize(
     ("args", "said"),
     [
