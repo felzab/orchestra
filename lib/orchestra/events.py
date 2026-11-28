@@ -686,9 +686,11 @@ def _settle(state: Path, root: Path, agent: model.Agent, session: str | None) ->
     """The verb that settles an agent no resume reaches, ahead of its successor's dispatch; empty where it is judged.
 
     No answer reaches it, so `judge` takes its report as it stands, a question included, and a judged record
-    holds nothing a successor's brief needs. A round stopped before its report reads, which `judge` refuses,
-    has nothing to bank. `prune` settles it where it is `stopped` and the branch it names is gone, and says what
-    keeps it where the branch stands; elsewhere only its discard settles it, which is the coordinator's word.
+    holds nothing a successor's brief needs. A round stopped before it wrote its report has nothing to bank; one
+    whose written report does not read, which `judge` refuses, `prune` keeps until the report is repaired and
+    judged or discarded (`findings.waiting`). Otherwise `prune` settles it where it is `stopped` and the branch
+    it names is gone, and says what keeps it where the branch stands; elsewhere only its discard settles it,
+    which is the coordinator's word.
     """
     if agent.status in findings.JUDGED:
         return ""

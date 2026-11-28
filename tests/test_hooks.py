@@ -1260,6 +1260,10 @@ def test_a_question_settled_elsewhere_is_judged_unanswered_and_its_worktree_then
     judged = run("judge", "W", "--unanswered", *dispositions, "--verdict", "settled by W2", cwd=project)
     assert judged.returncode == 0, judged.stderr
     assert model.read_agent(state, "W").status == "judged"
+    # The log tells a question retired on the coordinator's word from an answered one.
+    assert [entry.text for entry in log.entries(state) if entry.kind == log.JUDGE] == [
+        "W: 2 routed, 0 closed; settled by W2; judged --unanswered, NEEDS-ANSWER: which queue takes it?"
+    ]
     assert hook("Stop", project, stop_hook_active=False, background_tasks=[])[1] is None
     # Its branch holds nothing past the session's, so the plain prune removes the tree the question kept.
     pruned = run("prune", cwd=project)

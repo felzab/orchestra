@@ -144,10 +144,18 @@ def waiting(state: Path, agent: model.Agent, root: Path, *, discard: bool = Fals
             # a prune would lose, unless the coordinator discards them with the work.
             if discard or not path.is_file():
                 return None
+            lost = f"{agent.name} is {agent.status}{why}, and its round {round_} report does not read, so its findings"
+            discarded = f"`orchestra prune --discard {agent.name}` drops them with its work"
+            # No resume reaches a writer or a driver whose worktree is gone, so the repair is the coordinator's.
+            if (branch := gone(agent, root)) is not None:
+                return (
+                    f"{lost} would be lost, and with its worktree gone ({branch}) no resume repairs it:"
+                    f" `orchestra judge {agent.name}` names each line to repair, and `orchestra override` lets your"
+                    f" repair of the report through; {discarded}"
+                )
             return (
-                f"{agent.name} is {agent.status}{why}, and its round {round_} report does not read, so its findings"
-                f" would be lost: resume it to repair the report, then `orchestra judge {agent.name}`, which names each"
-                f" line to repair; `orchestra prune --discard {agent.name}` drops them with its work"
+                f"{lost} would be lost: resume it to repair the report, then `orchestra judge {agent.name}`, which"
+                f" names each line to repair; {discarded}"
             )
         if held.status in report.STOPPED:
             return None
@@ -447,7 +455,8 @@ def judge(args: argparse.Namespace, state: Path, owner: Callable[[str], str], ro
     held = report.read(report.path(state, agent.name, round_), agent.type)
     # A question no answer can reach, its agent's worktree gone, or one the coordinator says is settled elsewhere,
     # leaves the report as it stands to be judged.
-    if held.status in report.STOPPED and not args.unanswered and gone(agent, root) is None:
+    unanswered = held.status in report.STOPPED and gone(agent, root) is None
+    if unanswered and not args.unanswered:
         raise Refused(
             f"{agent.name} stopped {held.status}: {held.reason}. Answer it by message, and judge the report it writes;"
             f" `orchestra judge {agent.name} --unanswered` banks it as it stands once its question is settled elsewhere"
@@ -480,7 +489,12 @@ def judge(args: argparse.Namespace, state: Path, owner: Callable[[str], str], ro
     )
     routed = sum(event.status == "ROUTED" for event in events)
     closed = sum(event.status in model.CLOSED for event in events)
-    log.record(state, log.JUDGE, f"{report.stem(agent.name, round_)}: {routed} routed, {closed} closed; {verdict}")
+    # A question retired on the coordinator's word is named after the verdict, as an override names its reason;
+    # the text before the first colon stays the report's stem, which `events._disclosure_only` reads.
+    waived = f"; judged --unanswered, {held.status}: {held.reason}" if unanswered else ""
+    log.record(
+        state, log.JUDGE, f"{report.stem(agent.name, round_)}: {routed} routed, {closed} closed; {verdict}{waived}"
+    )
     lines = [said(event) for event in events if event.kind != "bank"]
     # The raw lines too, since a row's anchor is on its bank line, which a later route or close replaces in the fold.
     records = store.read_jsonl(state / store.FINDINGS)

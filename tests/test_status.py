@@ -259,7 +259,8 @@ def test_a_running_record_the_harness_contradicts_is_suspect_with_its_reason(pro
     report.path(built, "ENDED").write_bytes(text("auditor", "ENDED").encode())
     lines = _lines(inprocess("status", cwd=project))
     quiet = "suspect   QUIET (writer, round 1): running, but its transcript is silent 20 min mid-turn, past 15"
-    assert f"{quiet}; `orchestra prune --discard QUIET` settles it once you have saved what it holds" in lines
+    discard = "`orchestra prune --discard QUIET` settles one you will not resume, once you have saved what it holds"
+    assert f"{quiet}; {discard}" in lines
     ended = "suspect   ENDED (auditor, round 1): running, but its transcript's last message ends its turn"
     assert f"{ended}; `orchestra judge ENDED` banks its report" in lines
     write_agent(built, model.Agent("LOST", "writer", "running", ids=("a9",)))
