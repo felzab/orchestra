@@ -150,12 +150,12 @@ def waiting(state: Path, agent: model.Agent, root: Path, *, discard: bool = Fals
             if (branch := gone(agent, root)) is not None:
                 return (
                     f"{lost} would be lost, and with its worktree gone ({branch}) no resume repairs it:"
-                    f" `orchestra judge {agent.name}` names each line to repair, and `orchestra override` lets your"
-                    f" repair of the report through; {discarded}"
+                    f" `orchestra judge {agent.name} --verdict <line>` names each line to repair; your edit of the"
+                    f' report is refused once, and `orchestra override "<reason>"` lets the next through; {discarded}'
                 )
             return (
-                f"{lost} would be lost: resume it to repair the report, then `orchestra judge {agent.name}`, which"
-                f" names each line to repair; {discarded}"
+                f"{lost} would be lost: resume it to repair the report, then `orchestra judge {agent.name} --verdict"
+                f" <line>`, which names each line to repair; {discarded}"
             )
         if held.status in report.STOPPED:
             return None
@@ -169,8 +169,17 @@ def waiting(state: Path, agent: model.Agent, root: Path, *, discard: bool = Fals
         unjudged(agent)
         or unreached(agent, root)
         or f"{agent.name} stopped {agent.outcome}: answer it by message, and judge the report it writes, or"
-        f" `orchestra judge {agent.name} --unanswered` banks it as it stands once its question is settled elsewhere"
+        f" {_unanswered(agent.name)} banks it as it stands once its question is settled elsewhere"
     )
+
+
+def _unanswered(name: str) -> str:
+    """The `judge --unanswered` form, its flag after the dispositions.
+
+    Before Python 3.12 argparse ends a `*` positional at the first option, so dispositions typed after any option
+    exit 2 as unrecognized arguments; 3.12 takes them anywhere.
+    """
+    return f"`orchestra judge {name} F<n>=... --verdict <line> --unanswered`"
 
 
 def _latest(state: Path, agent: model.Agent) -> report.Report | None:
@@ -459,7 +468,7 @@ def judge(args: argparse.Namespace, state: Path, owner: Callable[[str], str], ro
     if unanswered and not args.unanswered:
         raise Refused(
             f"{agent.name} stopped {held.status}: {held.reason}. Answer it by message, and judge the report it writes;"
-            f" `orchestra judge {agent.name} --unanswered` banks it as it stands once its question is settled elsewhere"
+            f" {_unanswered(agent.name)} banks it as it stands once its question is settled elsewhere"
         )
     verifier = agent.type == "verifier"
     given = _given(args.dispositions, verifier=verifier)

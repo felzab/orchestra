@@ -510,10 +510,15 @@ def test_a_report_waiting_keeps_its_agents_tree_discarded_or_not(fleet: Fleet) -
     git(fleet.root, "worktree", "remove", "--force", str(cut))
     assert (
         "kept worktree-agent-k4 (CUT): CUT is stopped, and its round 1 report does not read, so its findings would be"
-        " lost, and with its worktree gone (worktree-agent-k4) no resume repairs it: `orchestra judge CUT` names each"
-        " line to repair, and `orchestra override` lets your repair of the report through;"
+        " lost, and with its worktree gone (worktree-agent-k4) no resume repairs it: `orchestra judge CUT --verdict"
+        " <line>` names each line to repair; your edit of the report is refused once, and `orchestra override"
+        ' "<reason>"` lets the next through;'
         " `orchestra prune --discard CUT` drops them with its work"
     ) in fleet.run("prune")[1]
+    # The judge it names, typed with its verdict, reaches the read that names the lines; `--verdict` is required.
+    code, out, err = fleet.run("judge", "CUT", "--verdict", "repair")
+    assert code == 2, (out, err)
+    assert "CUT.md breaks the report's grammar:" in err, err
     model.update_agent(fleet.state, "WAITS", lambda held: replace(held, status="judged"))
     code, out, err = fleet.run("prune")
     assert code == 0, (out, err)

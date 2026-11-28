@@ -12,10 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `judge`'s new flag `--unanswered` banks a `BLOCKED` or `NEEDS-ANSWER` report as it stands once
-  its question is settled elsewhere, by a successor or a ruling. Without the flag such a report is
-  still refused while its agent can be answered, and the refusal and the line `land` and `prune`
-  print now name the flag. A researcher's, an auditor's or a verifier's report stopped on a question,
-  which has no worktree, could before be cleared only by answering it.
+  its question is settled elsewhere, by a successor or a ruling. The flag follows the dispositions,
+  as in `orchestra judge NAME F1=route:ending --verdict "<line>" --unanswered`, since before Python
+  3.12 a disposition typed after an option exits 2. Without the flag such a report is still refused
+  while its agent can be answered, and the refusal and the line `land` and `prune` print now name
+  the flag. A researcher's, an auditor's or a verifier's report stopped on a question, which has no
+  worktree, could before be cleared only by answering it.
 - `orchestra rule 2 --supersedes 1` marks question 1's ruling replaced by question 2's, with question
   2's words in the same call or, once question 2 is ruled, with none. With none the call is refused
   where question 1's ruling is the later one, the two numbers swapped, since nothing clears the mark.
@@ -29,13 +31,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Windows keeps each new file Claude's desktop app creates under `AppData` in the app's private
   store, which other programs do not see at that path and the app's uninstall deletes. Sessions
   already recorded keep their folders through their branch's pointer, and `orchestra doctor` reports
-  each one, naming the move, until it is moved or `stateRoot` is set to its folder. A Windows user
-  with a programme under the old root moves its folder to the new one before the programme's next
-  `init`, rewrites each `<git common dir>/orchestra/<branch>` file that names it, and grants the new
-  folder in `additionalDirectories`, or sets `stateRoot` to the old folder. For a session the
-  desktop app recorded, that folder is in the app's package store,
+  the session of the branch checked out, naming the move, until it is moved or `stateRoot` is set
+  to the old root. A Windows user with a programme under the old root moves its folder to the new
+  one, with no agent running and before the programme's next `init`, rewrites each
+  `<git common dir>/orchestra/<branch>` file that names one of its sessions, and grants the new
+  folder in `additionalDirectories`, or sets `stateRoot` to the old root, `%LOCALAPPDATA%\orchestra`.
+  For a session the desktop app recorded, the folder to move is in the app's package store,
   `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\orchestra`, and Explorer's view of
-  `%LOCALAPPDATA%\orchestra` lacks its rulings.
+  `%LOCALAPPDATA%\orchestra` lacks the files the app wrote.
 - Off Windows, `init` creates the state root at mode 0700, as the XDG Base Directory specification
   asks, so other users of a shared host cannot read a programme's state; a root that already exists
   keeps its mode.
@@ -48,8 +51,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - the estimate's table holds the review's `use` drive and its reading of the fixes, and its
     critical path counts a hop after each block that lands, at the `hop` line's figures or those
     the handoff records;
-  - a model the owner names goes on the brief's `Model:` line, and the Agent call that dispatches
-    it names no `model` or `effort`.
+  - a model the owner names goes on the brief's `Model:` line and stands over the rule that keeps
+    finding work on `default`, the owner told once what a cheaper one may miss; an effort the owner
+    names goes in a profile of `models`, or on the Agent call where the line names an alias, and
+    otherwise the call names no `model` or `effort`.
 
 ### Fixed
 
@@ -65,6 +70,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A dispatch refused for another reason, such as an unchecked brief, also names a `model` or
   `effort` that differs from its brief's, so the log line of an `orchestra override` that lets it
   through names both.
+- `status --measure`'s `hop` line timed every landing since the last writer's dispatch up to the
+  next, so a slice that landed early was charged its siblings' work, and a landing before a review
+  the whole review. It now times the last landing alone, and a review's `tree` line ends the hop
+  unmeasured.
+- `orchestra doctor` read "every check holds" where the branch's pointer names a folder that no
+  longer exists, as it does midway through the move above. It now fails that pointer, naming the
+  folder and the two ways on: write the folder's new path into the pointer, or restore the folder.
 
 ## [0.4.0] - 2026-11-21
 

@@ -553,7 +553,8 @@ def test_an_agent_not_yet_judged_is_refused_naming_what_settles_it(fleet: Fleet)
     model.update_agent(fleet.state, "WORKER", lambda held: replace(held, outcome="BLOCKED"))
     assert (
         "WORKER stopped BLOCKED: answer it by message, and judge the report it writes, or"
-        " `orchestra judge WORKER --unanswered` banks it as it stands once its question is settled elsewhere"
+        " `orchestra judge WORKER F<n>=... --verdict <line> --unanswered` banks it as it stands once its question is"
+        " settled elsewhere"
     ) in _refused(fleet)
     # A stopped agent's report that reads is judged too; one never written holds nothing back.
     write(fleet.state, "reports/WORKER.md", text("writer", "WORKER"))
@@ -577,7 +578,7 @@ def test_a_stopped_agent_whose_written_report_does_not_read_lands_only_once_judg
     model.update_agent(fleet.state, "WORKER", lambda held: replace(held, status="stopped", reason=reason))
     assert (
         f"WORKER is stopped ({reason}), and its round 1 report does not read, so its findings would be lost: resume"
-        " it to repair the report, then `orchestra judge WORKER`, which names each line to repair;"
+        " it to repair the report, then `orchestra judge WORKER --verdict <line>`, which names each line to repair;"
         " `orchestra prune --discard WORKER` drops them with its work"
     ) in _refused(fleet)
     write(fleet.state, "reports/WORKER.md", valid)

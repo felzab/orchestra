@@ -563,20 +563,38 @@ def test_doctor_names_a_state_root_that_no_longer_holds_the_session(
     held = project.parent / "state"
     common = Path(git(project, "rev-parse", "--path-format=absolute", "--git-common-dir"))
     pointer = store.pointer(common, "main")
+    # Every session of the programme keeps a pointer, and a move under a running agent takes its paths away.
     differs = (
-        f"DIFFERS  `stateRoot` resolves to {moved}, and this session's state is under {held}: move the programme"
-        f" folder {held / 'project'} under {moved}{{}} and write {moved / 'project' / 's1'} into this branch's"
-        f" pointer, {pointer}; or set `stateRoot` to {held}"
+        f"DIFFERS  `stateRoot` resolves to {moved}, and this session's state is under {held}: with no agent running,"
+        f" move the programme folder {held / 'project'} under {moved}{{}}, write each session's new path into each"
+        f" pointer in {pointer.parent} that names one of its sessions (this branch's, {pointer}, takes"
+        f" {moved / 'project' / 's1'}), and add {moved / 'project'} to `permissions.additionalDirectories` in"
+        f" .claude/settings.local.json; or set `stateRoot` to {held}"
     )
     assert differs.format("") in done.stdout.splitlines()
-    # A folder Claude's Windows app made under AppData lies in its package's store, which Explorer does not show.
+    # A folder Claude's Windows app made under AppData lies in its package's store, which Explorer does not show;
+    # one a terminal made does not, so the clause is the condition's.
     monkeypatch.setenv("LOCALAPPDATA", str(project.parent))
-    stored = project.parent / "Packages" / "<Claude's package>" / "LocalCache" / "Local"
+    stored = project.parent / "Packages" / "Claude_pzs8sxrjxfjjc" / "LocalCache" / "Local"
     packaged = (
-        f", taking it from the same place under {stored}, since the folder Explorer shows at {held / 'project'}"
-        " lacks rulings.jsonl,"
+        f" (where Claude's desktop app made it, from the same place under {stored}, since the folder Explorer shows"
+        f" at {held / 'project'} then lacks the files the app wrote)"
     )
     assert differs.format(packaged) in inprocess("doctor", cwd=project).stdout.splitlines()
+
+
+def test_doctor_fails_a_pointer_naming_a_folder_gone(project: Path) -> None:
+    """Midway through the move the `DIFFERS` line names, the folder is gone and no command finds the session."""
+    assert inprocess("init", "s1", cwd=project).returncode == 0
+    folder = _state(project).parent
+    folder.rename(folder.with_name("moved"))
+    common = Path(git(project, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    done = inprocess("doctor", cwd=project)
+    assert done.returncode == 1, done.stdout
+    assert (
+        f"FAILED   this branch's pointer, {store.pointer(common, 'main')}, names {_state(project)}, which does not"
+        " exist: write the session's folder where it now is into the pointer, or restore that folder"
+    ) in done.stdout.splitlines()
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the mode would drop a Windows folder's inherited access")

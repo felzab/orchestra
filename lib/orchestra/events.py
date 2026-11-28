@@ -480,8 +480,9 @@ def _disagrees(name: str, head: brief.Header, given: Record, profile: config.Mod
     chosen = named.get("model", profile.model)
     return (
         f"{name}'s brief gives it {gives}, {source}, and this call names {' and '.join(asked)}: write"
-        f" `{brief.MODEL}: {chosen}` (a model alias, which sets no effort, or a profile of `models`) into its brief"
-        f" and run `orchestra brief {name} --check`, or dispatch it naming no `model` or `effort`"
+        f" `{brief.MODEL}: {chosen}` (a profile of `models` where one has that name, otherwise a model alias, which"
+        f" sets no effort) into its brief and run `orchestra brief {name} --check`, or dispatch it naming no `model`"
+        " or `effort`"
     )
 
 
