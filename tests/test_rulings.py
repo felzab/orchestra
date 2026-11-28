@@ -182,6 +182,22 @@ def test_a_ruling_found_to_replace_another_marks_it_with_no_words(project: Path,
     assert "`--supersedes 3` names the question itself" in itself.stderr
 
 
+def test_a_swapped_call_on_a_question_asked_again_is_told_its_mark(project: Path, state: Path) -> None:
+    """The swapped call's advice, `rule 2 --supersedes 1`, is itself refused once question 2 was asked again."""
+    for ask, words in ((1, "Keep it."), (2, "Drop it.")):
+        assert inprocess("ask", f"Question {ask}?", cwd=project).returncode == 0
+        assert inprocess("rule", str(ask), words, cwd=project).returncode == 0
+    assert inprocess("ask", "Question 2 again?", "--supersedes", "2", cwd=project).returncode == 0
+    ledger = model.rulings_path(state).read_bytes()
+    swapped = inprocess("rule", "1", "--supersedes", "2", cwd=project)
+    assert (swapped.returncode, swapped.stderr) == (
+        2,
+        "orchestra rule: question 2 is marked replaced by question 3 already, which nothing clears: drop"
+        " `--supersedes 2`\n",
+    )
+    assert model.rulings_path(state).read_bytes() == ledger
+
+
 @pytest.mark.parametrize(
     ("args", "said"),
     [

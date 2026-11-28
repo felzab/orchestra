@@ -188,7 +188,14 @@ def _rule(args: argparse.Namespace, state: Path) -> int:
             # Rulings are numbered in order, so the replacing one is the later: a later one named is a swapped call,
             # which would mark the standing ruling replaced with no way back.
             for old in args.supersedes:
-                if old in held and (number := held[old].number) is not None and number > asked.number:
+                # A question already replaced gets `_replace`'s refusal, which names its mark, since the advice below
+                # would meet that refusal itself.
+                if (
+                    old in held
+                    and (number := held[old].number) is not None
+                    and number > asked.number
+                    and held[old].superseded_by is None
+                ):
                     raise Refused(
                         f"question {old}'s ruling {number} is later than question {args.ask}'s ruling {asked.number},"
                         f" and a ruling replaces only an earlier one: `orchestra rule {old} --supersedes {args.ask}`"
