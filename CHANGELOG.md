@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `judge`'s new flag `--unanswered` banks a `BLOCKED` or `NEEDS-ANSWER` report as it stands once
+  its question is settled elsewhere, by a successor or a ruling. Without the flag such a report is
+  still refused while its agent can be answered, and the refusal and the line `land` and `prune`
+  print now name the flag. A researcher's, an auditor's or a verifier's report stopped on a question,
+  which has no worktree, could before be cleared only by answering it.
+- `orchestra rule 2 --supersedes 1` marks question 1's ruling replaced by question 2's, with question
+  2's words in the same call or, once question 2 is ruled, with none.
+
+### Changed
+
+- On Windows the default state root is `orchestra` in `$XDG_DATA_HOME` or `~/.local/share`, as on
+  Linux and as Claude Code's own native install keeps its data, no longer in `%LOCALAPPDATA%`. Windows
+  keeps each new file Claude's desktop app creates under `AppData` in the app's private store, which
+  no process outside the app sees and the app's uninstall deletes. Sessions already recorded keep
+  their folders through their branch's pointer. A Windows user with a programme under the old root
+  moves its folder to the new one before the programme's next `init`, rewrites each
+  `<git common dir>/orchestra/<branch>` file that names it, and grants the new folder in
+  `additionalDirectories`, or sets `stateRoot` to the old folder.
+- A running record `status` marks suspect, whose transcript shows the agent no longer works, names
+  the verb that settles it: judging it where its report reads, otherwise
+  `orchestra prune --discard NAME` once what it holds is saved.
+- The pages:
+  - the coordinator repeats `--supersedes` for each ruling a question replaces, marks one found
+    replaced afterwards with `rule`, and leaves one replaced in part unmarked;
+  - the estimate's table holds the review's `use` drive and its reading of the fixes, and its
+    critical path counts a hop between each two blocks at the `hop` line's figures.
+
+### Fixed
+
+- `--supersedes` on `orchestra ask` takes every question it is given, where a repeated one kept only the
+  last without a word.
+- A stopped agent whose report was written but does not read no longer lands, or goes at a plain
+  `prune`, with its findings never banked: it is held until its report reads and is judged, or until
+  `orchestra prune --discard NAME` drops the findings with its work. An agent that never wrote a
+  report lands as before.
+
 ## [0.4.0] - 2026-11-21
 
 The fixes from the third project session that ran on the plugin.
