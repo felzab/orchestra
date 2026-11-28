@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BUDGETS = {
     "skills/run/SKILL.md": 14918,
     "skills/run/start.md": 2597,
-    "skills/run/brief.md": 4941,
+    "skills/run/brief.md": 5189,
     "skills/run/review.md": 5674,
     "skills/run/checkpoint.md": 2360,
     "skills/run/end.md": 2600,

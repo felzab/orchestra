@@ -50,8 +50,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - the estimate's table holds the review's `use` drive and its reading of the fixes, and its
     critical path counts a hop after each block that lands, at the `hop` line's figures or those
     the handoff records;
-  - a model the owner names goes on the brief's `Model:` line, and the Agent call that dispatches
-    it names no `model` or `effort`.
+  - a model the owner names goes on the brief's `Model:` line and stands over the rule that keeps
+    finding work on `default`, the owner told once what a cheaper one may miss; an effort the owner
+    names goes in a profile of `models`, or on the Agent call where the line names an alias, and
+    otherwise the call names no `model` or `effort`.
 
 ### Fixed
 
