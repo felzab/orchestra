@@ -1257,7 +1257,7 @@ def test_a_question_settled_elsewhere_is_judged_unanswered_and_its_worktree_then
     refused = run("judge", "W", *dispositions, "--verdict", "v", cwd=project)
     assert refused.returncode == 2
     assert "`orchestra judge W --unanswered` banks it as it stands" in refused.stderr, refused.stderr
-    judged = run("judge", "W", "--unanswered", *dispositions, "--verdict", "settled by W2", cwd=project)
+    judged = run("judge", "W", *dispositions, "--unanswered", "--verdict", "settled by W2", cwd=project)
     assert judged.returncode == 0, judged.stderr
     assert model.read_agent(state, "W").status == "judged"
     # The log tells a question retired on the coordinator's word from an answered one.
@@ -1275,7 +1275,7 @@ def test_a_question_settled_elsewhere_is_judged_unanswered_and_its_worktree_then
     asked = text("researcher", "R", status="NEEDS-ANSWER: which queue takes it?")
     report.path(state, "R").write_bytes(asked.encode())
     changed(state, "R", status="reported", outcome="NEEDS-ANSWER")
-    judged = run("judge", "R", "--unanswered", *dispositions, "--verdict", "settled by a ruling", cwd=project)
+    judged = run("judge", "R", *dispositions, "--unanswered", "--verdict", "settled by a ruling", cwd=project)
     assert judged.returncode == 0, judged.stderr
     assert model.read_agent(state, "R").status == "judged"
 
