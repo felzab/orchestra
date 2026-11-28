@@ -118,6 +118,35 @@ def test_the_pointer_resolves_from_a_second_worktree(tmp_path: Path, make_repo: 
     assert store.state_dir(root) == state
 
 
+def test_a_pointer_written_by_hand_reads_or_is_refused_by_name(tmp_path: Path, make_repo: MakeRepo) -> None:
+    """A pointer rewritten after a move, as `doctor` asks, is often typed in Windows PowerShell 5.1."""
+    root = make_repo(tmp_path / "clone")
+    state = tmp_path / "state" / "p" / "s"
+    common = Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    pointer = store.pointer(common, "main")
+    store.write_text(pointer, f"{state}\n")
+    # Midway through the move, the advice is the move's next step, not a new session beside the moved one.
+    with pytest.raises(Refused) as gone:
+        store.state_dir(root)
+    assert str(gone.value) == (
+        f"branch main's pointer, {pointer}, names {state}, which does not exist: write the session's folder where it"
+        " now is into the pointer, or restore that folder"
+    )
+    state.mkdir(parents=True)
+    # `Set-Content -Encoding utf8` writes a byte order mark first, which `strip` keeps.
+    pointer.write_bytes(f"\ufeff{state}\r\n".encode())
+    assert store.state_dir(root) == state
+    # Its `>` writes UTF-16, which no UTF-8 decode reads.
+    pointer.write_bytes(f"{state}\r\n".encode("utf-16"))
+    with pytest.raises(Refused) as utf16:
+        store.state_dir(root)
+    assert str(utf16.value) == (
+        f"branch main's pointer, {pointer}, is not UTF-8, though it must hold the session's folder as one UTF-8"
+        " path: write it again as UTF-8, in Windows PowerShell with `Set-Content -Encoding utf8`, since `>` there"
+        " writes UTF-16"
+    )
+
+
 # --- the lease ------------------------------------------------------------------------------------
 
 OWNER = "session-owner"

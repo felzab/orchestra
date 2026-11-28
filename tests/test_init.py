@@ -546,16 +546,86 @@ def test_doctor_fails_a_state_root_under_a_claude_folder(project: Path) -> None:
     assert f"FAILED   `stateRoot` is {root}, under a .claude folder" in done.stdout
 
 
-def test_doctor_names_a_state_root_that_no_longer_holds_the_session(project: Path) -> None:
-    """The pointer still finds the session, but the next `init` would put its state elsewhere."""
+def test_doctor_names_a_state_root_that_no_longer_holds_the_session(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The pointer still finds the session, but the next `init` would put its state elsewhere.
+
+    Its advice is the move or the old root: a root outside AppData, which the line advised, is the new default.
+    """
     assert inprocess("init", "s1", cwd=project).returncode == 0
     assert "DIFFERS" not in inprocess("doctor", cwd=project).stdout
     moved = project.parent / "elsewhere"
     write_config(project, {"stateRoot": moved.as_posix()})
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
     done = inprocess("doctor", cwd=project)
     assert done.returncode == 1
     held = project.parent / "state"
-    assert f"DIFFERS  `stateRoot` resolves to {moved}, and this session's state is under {held}:" in done.stdout
+    common = Path(git(project, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    pointer = store.pointer(common, "main")
+    # Every session of the programme keeps a pointer, and a move under a running agent takes its paths away.
+    differs = (
+        f"DIFFERS  `stateRoot` resolves to {moved}, and this session's state is under {held}: with no agent running,"
+        f" move the programme folder {held / 'project'} under {moved}{{}}, write each session's new path into each"
+        f" pointer in {pointer.parent} that names one of its sessions (this branch's, {pointer}, takes"
+        f" {moved / 'project' / 's1'}), and add {moved / 'project'} to `permissions.additionalDirectories` in"
+        f" .claude/settings.local.json; or set `stateRoot` to {held}"
+    )
+    assert differs.format("") in done.stdout.splitlines()
+    # A folder Claude's Windows app made under AppData lies in its package's store, which Explorer does not show;
+    # one a terminal made does not, so the clause is the condition's.
+    monkeypatch.setenv("LOCALAPPDATA", str(project.parent))
+    stored = project.parent / "Packages" / "Claude_pzs8sxrjxfjjc" / "LocalCache" / "Local"
+    packaged = (
+        f" (where Claude's desktop app made it, from the same place under {stored}, since the folder Explorer shows"
+        f" at {held / 'project'} then lacks the files the app wrote)"
+    )
+    assert differs.format(packaged) in inprocess("doctor", cwd=project).stdout.splitlines()
+
+
+def test_doctor_fails_a_pointer_naming_a_folder_gone(project: Path) -> None:
+    """Midway through the move the `DIFFERS` line names, the folder is gone and no command finds the session."""
+    assert inprocess("init", "s1", cwd=project).returncode == 0
+    folder = _state(project).parent
+    folder.rename(folder.with_name("moved"))
+    common = Path(git(project, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    done = inprocess("doctor", cwd=project)
+    assert done.returncode == 1, done.stdout
+    assert (
+        f"FAILED   branch main's pointer, {store.pointer(common, 'main')}, names {_state(project)}, which does not"
+        " exist: write the session's folder where it now is into the pointer, or restore that folder"
+    ) in done.stdout.splitlines()
+
+
+def test_a_pointer_written_by_hand_in_windows_powershell_is_read_or_named(project: Path) -> None:
+    """Windows PowerShell 5.1's `Set-Content -Encoding utf8` marks a pointer it writes, and its `>` writes UTF-16."""
+    assert inprocess("init", "s1", cwd=project).returncode == 0
+    common = Path(git(project, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    pointer = store.pointer(common, "main")
+    # Read as naming no folder, a marked pointer was overwritten by a new session beside the one it names.
+    pointer.write_bytes(f"\ufeff{_state(project)}\r\n".encode())
+    marked = inprocess("init", "s2", cwd=project)
+    assert marked.returncode == 2, marked.stderr
+    assert f"branch main already holds the session {_state(project)}: resume it" in marked.stderr
+    assert not (_state(project).parent / "s2").exists()
+    pointer.write_bytes(f"{_state(project)}\r\n".encode("utf-16"))
+    said = (
+        f"branch main's pointer, {pointer}, is not UTF-8, though it must hold the session's folder as one UTF-8"
+        " path: write it again as UTF-8, in Windows PowerShell with `Set-Content -Encoding utf8`, since `>` there"
+        " writes UTF-16"
+    )
+    wide = inprocess("init", "s2", cwd=project)
+    assert (wide.returncode, wide.stderr) == (2, f"orchestra init: {said}\n")
+    doctor = inprocess("doctor", cwd=project)
+    assert doctor.returncode == 1, doctor.stderr
+    assert f"FAILED   {said}" in doctor.stdout.splitlines()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the mode would drop a Windows folder's inherited access")
+def test_init_makes_the_state_root_its_owners_alone(project: Path) -> None:
+    """The XDG base directory specification makes a missing data folder 0700, out of other users' reach."""
+    assert inprocess("init", "s1", cwd=project).returncode == 0
+    assert (_state(project).parent.parent.stat().st_mode & 0o777) == 0o700
 
 
 def test_a_note_is_stamped_by_the_clock_from_its_words_or_stdin(project: Path) -> None:

@@ -85,7 +85,7 @@ def init(args: argparse.Namespace) -> int:
     if args.rulings_from is not None and args.rulings_from < 1:
         raise Refused("--rulings-from takes a ruling number, 1 or more")
     pointer = store.pointer(here.common_dir, here.branch)
-    if pointer.exists() and (held := Path(store.read_bytes(pointer).decode("utf-8").strip())).is_dir():
+    if pointer.exists() and (held := Path(store.named(pointer))).is_dir():
         raise Refused(
             f"branch {here.branch} already holds the session {held}: resume it, or cut a new branch for a new session"
         )
@@ -97,6 +97,11 @@ def init(args: argparse.Namespace) -> int:
             f" with `--programme <name>`, or join that one with `--programme {programme}`"
         )
     base, base_commit, source = _base(here.root, here.branch, args.base, settings.base)
+    if os.name != "nt":
+        # The root itself, since `parents` makes missing parents without the mode: the XDG base directory
+        # specification has a missing data folder made 0700, which keeps every programme from other users. Not
+        # on Windows, where from Python 3.13 the mode drops the folder's inherited access entries.
+        state.parent.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     state.parent.mkdir(parents=True, exist_ok=True)
     try:
         state.mkdir()
@@ -220,7 +225,7 @@ def _state_root(folder: Path, root: Path, session: Path) -> Path:
     if where is not None:
         raise Refused(
             f"`stateRoot` resolves to {folder}, {where}: set it to a folder of its own outside the checkout"
-            f" in {config.CONFIG_FILE.as_posix()}, or remove it for the platform's folder for application data"
+            f" in {config.CONFIG_FILE.as_posix()}, or remove it for the default folder"
         )
     return folder / session
 
@@ -467,25 +472,54 @@ def _harness(here: config.Checkout, settings: config.Config) -> list[str]:
             " refused: set it outside one"
         )
     try:
-        # The session's programme folder, which `init` grants; before `init` there is none to check.
-        folder: Path | None = store.state_dir(held=here).parent
-    except Refused:
-        folder = None
-    if folder is not None and granted(here.root, folder):
-        lines.append(f"ok       {folder} is a working directory")
-    elif folder is not None:
+        # The session's state, whose programme folder `init` grants; before `init` there is none to check.
+        state: Path | None = store.state_dir(held=here)
+    except Refused as refused:
+        state = None
+        # A pointer naming a folder gone, as the `DIFFERS` line's move leaves it until the pointer is rewritten, or
+        # one not UTF-8, finds no session for any command, and store's refusal says which; with no pointer, there is
+        # no session yet.
+        held = store.pointer(here.common_dir, here.branch) if here.branch is not None else None
+        if held is not None and held.is_file():
+            lines.append(f"FAILED   {refused}")
+    if state is not None and granted(here.root, state.parent):
+        lines.append(f"ok       {state.parent} is a working directory")
+    elif state is not None:
         lines.append(
-            f"MISSING  {folder} as a working directory, so an agent's report write prompts:"
+            f"MISSING  {state.parent} as a working directory, so an agent's report write prompts:"
             f" add it to `permissions.{DIRECTORIES}` in {config.SETTINGS_LOCAL.as_posix()}"
         )
     # The pointer finds this session from anywhere, but the next `init` reads `stateRoot`: a root changed since,
-    # or one a packaged app such as Claude's Windows app redirects, puts that session elsewhere.
-    if folder is not None and not config.within(folder, configured):
-        lines.append(
-            f"DIFFERS  `stateRoot` resolves to {configured}, and this session's state is under {folder.parent}:"
-            " set `stateRoot` to a folder that resolves alike in every process, outside AppData"
-        )
+    # or the old Windows default under AppData, puts the programme's next session, and its rulings, elsewhere.
+    if state is not None and not config.within(state.parent, configured):
+        lines.append(_differs(here, state, configured))
     return lines
+
+
+def _differs(here: config.Checkout, state: Path, configured: Path) -> str:
+    """The `DIFFERS` line: the two ways to bring the session's programme and the configured root together."""
+    folder = state.parent
+    moved = configured / folder.name
+    # `state_dir` refused a checkout with no branch, so the pointer it read has one.
+    pointer = store.pointer(here.common_dir, typing.cast("str", here.branch))
+    appdata = os.environ.get("LOCALAPPDATA")
+    packaged = ""
+    if appdata and config.within(folder, Path(appdata)):
+        # Windows writes what a packaged app creates under AppData to the app's own store, and only that, so a
+        # folder a terminal made stays at the plain path (learn.microsoft.com, MSIX "behind the scenes"). The
+        # package is Claude's desktop app's, as the changelog names it.
+        stored = Path(appdata, "Packages", "Claude_pzs8sxrjxfjjc", "LocalCache", "Local")
+        packaged = (
+            f" (where Claude's desktop app made it, from the same place under {stored}, since the folder Explorer"
+            f" shows at {folder} then lacks the files the app wrote)"
+        )
+    return (
+        f"DIFFERS  `stateRoot` resolves to {configured}, and this session's state is under {folder.parent}: with no"
+        f" agent running, move the programme folder {folder} under {configured}{packaged}, write each session's new"
+        f" path into each pointer in {pointer.parent} that names one of its sessions (this branch's, {pointer},"
+        f" takes {moved / state.name}), and add {moved} to `permissions.{DIRECTORIES}` in"
+        f" {config.SETTINGS_LOCAL.as_posix()}; or set `stateRoot` to {folder.parent}"
+    )
 
 
 def _preflight(here: config.Checkout, check: config.Preflight) -> str | None:

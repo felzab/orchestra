@@ -441,19 +441,49 @@ def _start(where: Where, given: Record, agent: model.Agent, root: Path, kind: st
     elif not brief.stamped(state, agent):
         why = f"{name}'s brief is not checked, or changed since its check: run `orchestra brief {name} --check`"
     else:
-        why = unknown
+        why = None
+    # Read whatever the chain found, so an override waived on another reason, and its log line, name the model too.
+    why = "; ".join(reason for reason in (why, unknown or _disagrees(name, head, given, profile)) if reason) or None
     if why is not None and not _waived(where, f"the dispatch of {name} ({why})"):
         return _deny(why)
-    updated: Record = {**given, "name": name, "prompt": _prompt(state, root, agent)}
-    if profile is not None:
-        updated["model"] = profile.model
-        if profile.effort is not None:
-            updated["effort"] = profile.effort
+    # The profile fills what the call leaves out; a call naming another value was refused above unless waived.
+    # A value that is not a string, such as a null, is left out too, so it cannot erase the profile's.
+    wanted = {"model": profile.model, "effort": profile.effort} if profile else {}
+    filled = {key: value for key, value in wanted.items() if value is not None and not isinstance(given.get(key), str)}
+    updated: Record = {**given, **filled, "name": name, "prompt": _prompt(state, root, agent)}
     if kind in report.COMMITTING:
         # A named call starts a teammate in the coordinator's checkout where agent teams are on,
         # unless the call itself carries `isolation` (sub-agents.md); the definition's own does not count.
         updated["isolation"] = "worktree"
     return _allow(updated)
+
+
+def _disagrees(name: str, head: brief.Header, given: Record, profile: config.Model | None) -> str | None:
+    """Why a call naming another model or effort than its brief gives is refused; None where it names neither.
+
+    A call's own `model` and `effort` outrank the definition's (sub-agents.md, "Choose a model" and "Choose an
+    effort level"); only a mod's `agent.spawn` hook outranks the call's model and `CLAUDE_CODE_EFFORT_LEVEL` its
+    effort. An allow's reason reaches only the debug log (hooks.md, PreToolUse decision control): replacing
+    them would run the agent on a model nobody asked for with nothing shown, so the refusal is how the
+    coordinator learns the brief decides.
+    """
+    if profile is None:
+        return None
+    wanted = {"model": profile.model, "effort": profile.effort}
+    named = {key: given[key] for key, value in wanted.items() if value is not None and isinstance(given.get(key), str)}
+    asked = [f"{key} {value}" for key, value in named.items() if value != wanted[key]]
+    if not asked:
+        return None
+    gives = profile.model + (f" at {profile.effort} effort" if profile.effort else "")
+    source = f"its `{brief.MODEL}:` line {head.model}" if head.model else f"the `{brief.DEFAULT}` profile"
+    # The line to write names the model the call asked for, or the brief's where the call asked only an effort.
+    chosen = named.get("model", profile.model)
+    return (
+        f"{name}'s brief gives it {gives}, {source}, and this call names {' and '.join(asked)}: write"
+        f" `{brief.MODEL}: {chosen}` (a profile of `models` where one has that name, otherwise a model alias, which"
+        f" sets no effort) into its brief and run `orchestra brief {name} --check`, or dispatch it naming no `model`"
+        " or `effort`"
+    )
 
 
 def _prompt(state: Path, root: Path, agent: model.Agent) -> str:
@@ -605,8 +635,8 @@ def _resume(where: Where, given: Record) -> str | None:
         why = unjudged
     elif agent.outcome not in report.STOPPED or agent.status not in ("reported", "running"):
         # A report stopped on a question is no ceiling's: its answer is the one message that closes the round,
-        # and while its worktree stands `judge`, `land` and `prune --discard` wait for that answer, so a
-        # successor could take nothing.
+        # and while its worktree stands `judge`, `land` and `prune --discard` wait for that answer, unless
+        # `judge --unanswered` retires it, so a successor could take nothing.
         # `running` lets a resend through whose first send failed; a usage stop keeps the old outcome but waits
         # on no answer, so the ceiling applies again.
         size, ceiling = context.size(agent, where.session), config.load(root).context_ceiling
@@ -657,9 +687,11 @@ def _settle(state: Path, root: Path, agent: model.Agent, session: str | None) ->
     """The verb that settles an agent no resume reaches, ahead of its successor's dispatch; empty where it is judged.
 
     No answer reaches it, so `judge` takes its report as it stands, a question included, and a judged record
-    holds nothing a successor's brief needs. A round stopped before its report reads, which `judge` refuses,
-    has nothing to bank. `prune` settles it where it is `stopped` and the branch it names is gone, and says what
-    keeps it where the branch stands; elsewhere only its discard settles it, which is the coordinator's word.
+    holds nothing a successor's brief needs. A round stopped before it wrote its report has nothing to bank; one
+    whose written report does not read, which `judge` refuses, `prune` keeps until the report is repaired and
+    judged or discarded (`findings.waiting`). Otherwise `prune` settles it where it is `stopped` and the branch
+    it names is gone, and says what keeps it where the branch stands; elsewhere only its discard settles it,
+    which is the coordinator's word.
     """
     if agent.status in findings.JUDGED:
         return ""

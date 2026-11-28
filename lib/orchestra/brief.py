@@ -3,7 +3,8 @@
 The tool writes the header, so no value in it is typed, and a writer's `Owns:` with the files its
 slice's line in PLAN.md names in backticks; the coordinator fills `Rows:`, `Writes:`, `Lens:` and
 any `Owns:` left empty, adds `Model: <profile>` where the agent needs a profile of the configuration's
-`models` other than `default`, and writes the four sections below them; or writes all of that to a
+`models` other than `default`, or a model alias such as `Model: sonnet`, and writes the four sections
+below them; or writes all of that to a
 file first and gives it as `--body`, which writes the brief and checks it in one call. `--check`
 judges only what has a fixed shape, and stamps the agent's record with the SHA-256 of the brief's
 bytes, so an edit made after the check leaves the brief unchecked.
@@ -30,7 +31,8 @@ from orchestra import DONE, REFUSED, Refused, cli, config, findings, model, repo
 
 BRIEFS = "briefs"
 LISTS = ("Owns", "Rows", "Writes", "Lens")
-# The optional label naming the agent's model profile; the configuration's `default` profile where it is absent.
+# The optional label naming the agent's model profile, or a model alias; the configuration's `default` profile
+# where it is absent.
 MODEL = "Model"
 DEFAULT = "default"
 SECTIONS = ("GOAL", "WORK", "PREMISES", "TRAPS")
@@ -175,7 +177,7 @@ class Header:
     rows: tuple[str, ...]
     writes: tuple[str, ...]
     lens: tuple[str, ...]
-    # The model profile the `Model:` line names; None where the brief has none.
+    # The model profile or model alias the `Model:` line names; None where the brief has none.
     model: str | None
     # Each list label the header carries, with its value as written.
     labels: dict[str, str]
@@ -250,18 +252,23 @@ def header(state: Path, name: str) -> Header:
 def profile(head: Header, settings: config.Config) -> config.Model | None:
     """The model profile the brief names, else `default`; None where the configuration holds no `default`.
 
-    Refused where the brief names a profile the configuration lacks, which would leave the agent on a
+    The `Model:` line names a profile of the configuration's `models` or, where none holds that name, a
+    model alias, which gives that model and no effort, so a model the owner names can be written down in
+    a project with no profile for it. Refused where it names neither, which would leave the agent on a
     model nobody chose.
     """
     if head.model is None:
         return settings.models.get(DEFAULT)
-    if head.model not in settings.models:
-        known = ", ".join(sorted(settings.models)) or "none"
-        raise Refused(
-            f"`{MODEL}:` names the profile {head.model}, which `models` in {config.CONFIG_FILE.as_posix()} lacks;"
-            f" its profiles: {known}"
-        )
-    return settings.models[head.model]
+    if head.model in settings.models:
+        return settings.models[head.model]
+    aliases = typing.get_args(config.Alias)
+    if head.model in aliases:
+        return config.Model(typing.cast("config.Alias", head.model))
+    known = ", ".join(sorted(settings.models)) or "none"
+    raise Refused(
+        f"`{MODEL}:` names {head.model}, which is neither a profile of `models` in {config.CONFIG_FILE.as_posix()}"
+        f" nor a model alias; its profiles: {known}; the aliases: {', '.join(aliases)}"
+    )
 
 
 def digest(data: bytes) -> str:
@@ -618,7 +625,7 @@ def _collisions(state: Path, root: Path, agent: model.Agent, head: Header) -> li
 
 
 def _profile_faults(root: Path, head: Header) -> list[str]:
-    """The `Model:` line's profile, where the configuration lacks it."""
+    """The `Model:` line, where it names neither a profile of the configuration nor a model alias."""
     try:
         profile(head, config.load(root))
     except Refused as refused:

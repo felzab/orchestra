@@ -490,7 +490,8 @@ def test_a_report_waiting_keeps_its_agents_tree_discarded_or_not(fleet: Fleet) -
         in (fleet.run("prune")[1])
     )
     assert [model.read_agent(fleet.state, name).status for name in ("WAITS", "ASKS")] == ["reported", "reported"]
-    # A stopped agent's report that reads waits too, discarded or not; one that does not read holds nothing back.
+    # A stopped agent's report that reads waits too, discarded or not; one written that does not read waits until
+    # discarded, which drops its findings with the work.
     halted = add_agent(fleet, "HALTED", "k3", "stopped")
     ran(fleet, "k3")
     write(fleet.state, "reports/HALTED.md", report_text("writer", "HALTED"))
@@ -499,7 +500,25 @@ def test_a_report_waiting_keeps_its_agents_tree_discarded_or_not(fleet: Fleet) -
         said = "HALTED is stopped (usage limit), and its round 1 report reads: `orchestra judge HALTED` banks its"
         assert f"kept {halted} (HALTED): {said} findings first" in fleet.run(*args)[1]
     write(fleet.state, "reports/HALTED.md", "cut off mid-wri")
+    said = "HALTED is stopped (usage limit), and its round 1 report does not read, so its findings would be lost"
+    assert f"kept {halted} (HALTED): {said}" in fleet.run("prune")[1]
     assert f"removed {halted} and worktree-agent-k3 (HALTED)" in fleet.run("prune", "--discard", "HALTED")[1]
+    # With its worktree gone no resume repairs the report, so the refusal names the coordinator's repair instead.
+    cut = add_agent(fleet, "CUT", "k4", "stopped")
+    ran(fleet, "k4")
+    write(fleet.state, "reports/CUT.md", "cut off mid-wri")
+    git(fleet.root, "worktree", "remove", "--force", str(cut))
+    assert (
+        "kept worktree-agent-k4 (CUT): CUT is stopped, and its round 1 report does not read, so its findings would be"
+        " lost, and with its worktree gone (worktree-agent-k4) no resume repairs it: `orchestra judge CUT --verdict"
+        " <line>` names each line to repair; your edit of the report is refused once, and `orchestra override"
+        ' "<reason>"` lets the next through;'
+        " `orchestra prune --discard CUT` drops them with its work"
+    ) in fleet.run("prune")[1]
+    # The judge it names, typed with its verdict, reaches the read that names the lines; `--verdict` is required.
+    code, out, err = fleet.run("judge", "CUT", "--verdict", "repair")
+    assert code == 2, (out, err)
+    assert "CUT.md breaks the report's grammar:" in err, err
     model.update_agent(fleet.state, "WAITS", lambda held: replace(held, status="judged"))
     code, out, err = fleet.run("prune")
     assert code == 0, (out, err)

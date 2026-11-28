@@ -377,7 +377,13 @@ def _made(folder: Path, build: Callable[[Path], None], make_repo: MakeRepo) -> P
                 raise AssertionError(f"making {folder} failed: {failed.read_bytes().decode()}") from None
             assert time.monotonic() < deadline, f"no worker finished making {folder}"
             time.sleep(0.05)
-        return Path(done.read_bytes().decode())
+        while True:
+            try:
+                return Path(done.read_bytes().decode())
+            except PermissionError:
+                # Windows can refuse an open while the builder's rename is still moving the mark into place.
+                assert time.monotonic() < deadline, f"no worker could read {done}"
+                time.sleep(0.05)
     try:
         root = make_repo(folder / "project")
         write_config(root, {"stateRoot": "../state"})

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from conftest import MakeSession, claude_stub, git, inprocess, line, transcript, usage_answer, write_agent, write_config
-from orchestra import brief, ci, log, model, override, report, status, store
+from orchestra import brief, ci, diff, log, model, override, report, status, store
 from test_hooks import _session as hooks_session  # pyright: ignore[reportPrivateUsage]
 from test_hooks import briefed, changed, dispatched, run
 from test_report import text
@@ -254,9 +254,15 @@ def test_a_row_is_marked_for_a_re_plan_once_routed_to_three_agents_and_never_for
 
 
 def test_a_running_record_the_harness_contradicts_is_suspect_with_its_reason(project: Path, built: Path) -> None:
+    """A transcript read shows the agent stopped, so the row names the verb settling it: its judge where its
+    report reads, else its discard; one with no transcript found may be at work, and is named no verb."""
+    report.path(built, "ENDED").write_bytes(text("auditor", "ENDED").encode())
     lines = _lines(inprocess("status", cwd=project))
-    assert "suspect   QUIET (writer, round 1): running, but its transcript is silent 20 min mid-turn, past 15" in lines
-    assert "suspect   ENDED (auditor, round 1): running, but its transcript's last message ends its turn" in lines
+    quiet = "suspect   QUIET (writer, round 1): running, but its transcript is silent 20 min mid-turn, past 15"
+    discard = "`orchestra prune --discard QUIET` settles one you will not resume, once you have saved what it holds"
+    assert f"{quiet}; {discard}" in lines
+    ended = "suspect   ENDED (auditor, round 1): running, but its transcript's last message ends its turn"
+    assert f"{ended}; `orchestra judge ENDED` banks its report" in lines
     write_agent(built, model.Agent("LOST", "writer", "running", ids=("a9",)))
     lines = _lines(inprocess("status", cwd=project))
     assert "suspect   LOST (writer, round 0): running, but no transcript found for a9" in lines
@@ -431,15 +437,16 @@ def test_measure_names_the_longest_chain_of_slices_still_to_do_and_each_tied_wit
     assert chain() == ["chain     2 slice(s) deep, first to last: S3, S2"]
 
 
-def test_measure_gives_the_minutes_from_each_landing_to_the_next_writers_dispatch(project: Path, built: Path) -> None:
-    def hop() -> list[str]:
-        return [line for line in _lines(inprocess("status", "--measure", cwd=project)) if line.startswith("hop")]
+def _hop(project: Path) -> list[str]:
+    return [line for line in _lines(inprocess("status", "--measure", cwd=project)) if line.startswith("hop")]
 
+
+def test_measure_gives_the_minutes_from_each_landing_to_the_next_writers_dispatch(project: Path, built: Path) -> None:
     for name in ("W0", "W1", "W2", "W3", "W4"):
         write_agent(built, model.Agent(name, "writer", "running"))
     write_agent(built, model.Agent("READ", "auditor", "running"))
     write_agent(built, model.Agent("PROBE", "driver", "running"))
-    assert hop() == ["hop       no landing has been followed by a writer's dispatch yet"]
+    assert _hop(project) == ["hop       no landing has been followed by a writer's dispatch yet"]
     # A dispatch with no landing before it is no hop, and a landing with no dispatch after it is none yet.
     _dispatch(built, "W0", 60)
     _logged(built, "land", "W1 landed as abc1234", 50)
@@ -452,7 +459,34 @@ def test_measure_gives_the_minutes_from_each_landing_to_the_next_writers_dispatc
     _dispatch(built, "W4", 20)
     _logged(built, "land", "W4 landed as 0123456", 5)
     _dispatch(built, "READ", 2)
-    assert hop() == ["hop       2 hop(s) from a landing to the next writer's dispatch, median 7 min, longest 10 min"]
+    said = "2 hop(s) from a landing to the next writer's dispatch, median 7 min, longest 10 min"
+    assert _hop(project) == [f"hop       {said}"]
+
+
+def test_measure_charges_parallel_landings_one_hop_from_the_last(project: Path, built: Path) -> None:
+    """A slice that landed early waits on its siblings, which is their work, not a hand-over left idle."""
+    for name in ("W1", "W2", "W3"):
+        write_agent(built, model.Agent(name, "writer", "running"))
+    _logged(built, "land", "W1 landed as abc1234", 30)
+    _logged(built, "land", "W2 landed as def5678", 20)
+    _dispatch(built, "W3", 18)
+    assert _hop(project) == [
+        "hop       1 hop(s) from a landing to the next writer's dispatch, median 2 min, longest 2 min"
+    ]
+
+
+def test_measure_charges_no_hop_across_a_review(project: Path, built: Path) -> None:
+    """A review opens with its `tree` line, and its readers' work up to the fixes' writer is no hand-over."""
+    for name in ("W1", "W2", "W3"):
+        write_agent(built, model.Agent(name, "writer", "running"))
+    _logged(built, "land", "W1 landed as abc1234", 40)
+    _logged(built, diff.KIND, str(built / "trees" / "abc1234"), 38)
+    _dispatch(built, "W2", 10)
+    _logged(built, "land", "W2 landed as def5678", 8)
+    _dispatch(built, "W3", 5)
+    assert _hop(project) == [
+        "hop       1 hop(s) from a landing to the next writer's dispatch, median 3 min, longest 3 min"
+    ]
 
 
 def test_measure_lists_what_waits_and_the_context_of_each_agent_holding_rows(project: Path, built: Path) -> None:

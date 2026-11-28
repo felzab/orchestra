@@ -128,19 +128,31 @@ def state_dir(cwd: Path | None = None, held: Checkout | None = None) -> Path:
 
 
 def pointed(path: Path) -> Path:
-    """The state a branch's pointer names; refused where the pointer or its folder is missing."""
-    branch = unquote(path.name)
-    try:
-        named = read_bytes(path).decode("utf-8").strip()
-    except FileNotFoundError:
-        raise Refused(f"no orchestra session on {branch}: run `orchestra init <session>` on its branch") from None
-    state = Path(named)
+    """The state a branch's pointer names; refused where the pointer is missing or no UTF-8, or its folder is gone."""
+    state = Path(named(path))
     if not state.is_dir():
+        # A programme folder moved, as `doctor`'s `DIFFERS` line asks, leaves the pointer naming where it was.
         raise Refused(
-            f"branch {branch}'s session is {state}, which does not exist: restore that folder,"
-            " or cut a new branch and run `orchestra init <session>`"
+            f"branch {unquote(path.name)}'s pointer, {path}, names {state}, which does not exist: write the session's"
+            " folder where it now is into the pointer, or restore that folder"
         )
     return state
+
+
+def named(path: Path) -> str:
+    """The path a branch's pointer holds, as written; refused where the pointer is missing or no UTF-8."""
+    branch = unquote(path.name)
+    try:
+        # `utf-8-sig` drops the byte order mark an editor or Windows PowerShell's `Set-Content -Encoding utf8` writes.
+        return read_bytes(path).decode("utf-8-sig").strip()
+    except FileNotFoundError:
+        raise Refused(f"no orchestra session on {branch}: run `orchestra init <session>` on its branch") from None
+    except UnicodeDecodeError:
+        raise Refused(
+            f"branch {branch}'s pointer, {path}, is not UTF-8, though it must hold the session's folder as one"
+            " UTF-8 path: write it again as UTF-8, in Windows PowerShell with `Set-Content -Encoding utf8`, since"
+            " `>` there writes UTF-16"
+        ) from None
 
 
 def _patient(act: Callable[[], T], path: Path, deadline: float) -> T:

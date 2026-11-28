@@ -19,16 +19,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # The most bytes each page under these folders may hold, counted as git stores it.
 BUDGETS = {
-    "skills/run/SKILL.md": 14629,
+    "skills/run/SKILL.md": 14918,
     "skills/run/start.md": 2597,
-    "skills/run/brief.md": 4723,
+    "skills/run/brief.md": 5189,
     "skills/run/review.md": 5674,
     "skills/run/checkpoint.md": 2360,
     "skills/run/end.md": 2600,
-    "skills/run/handoff.md": 2976,
-    "skills/run/resume.md": 4445,
+    "skills/run/handoff.md": 3013,
+    "skills/run/resume.md": 4484,
     "skills/status/SKILL.md": 500,
-    "skills/estimate/SKILL.md": 3371,
+    "skills/estimate/SKILL.md": 3589,
     "skills/checkpoint/SKILL.md": 500,
     "skills/away/SKILL.md": 2366,
     "skills/back/SKILL.md": 1550,
@@ -90,6 +90,12 @@ RULES = {
     "skills/run/SKILL.md": (
         "a dispatch waits for nothing but its `after:` edges and its files",
         "To give a running writer a file outside its `Owns:`, edit its brief's `Owns:`, run `orchestra brief",
+    ),
+    # Every estimate a second reader read on 27 and 28 November came early: no `use` drive, no reading of the
+    # fixes, no hop.
+    "skills/estimate/SKILL.md": (
+        "the `use` drive and the reading of the fixes ([review.md](../run/review.md) steps 7 and 8)",
+        "Sum it counting a hop after each block that lands, at the `hop` line's figures",
     ),
 }
 # Claude Code re-attaches each invoked skill's body after a compaction, cut to its first 5,000 tokens, while a

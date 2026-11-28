@@ -12,7 +12,7 @@
       "default": null
     },
     "stateRoot": {
-      "description": "The folder every programme's state lives under. `~` is the home folder; a relative path is read from the primary checkout. Null is `orchestra` in the platform's folder for a user's application data: %LOCALAPPDATA% on Windows, ~/Library/Application Support on macOS, $XDG_DATA_HOME or ~/.local/share elsewhere. Never under a `.claude` folder, whose files an agent cannot write without a prompt.",
+      "description": "The folder every programme's state lives under. `~` is the home folder; a relative path is read from the primary checkout. Null is `orchestra` in ~/Library/Application Support on macOS, and in $XDG_DATA_HOME or ~/.local/share elsewhere, Windows included. Never under a `.claude` folder, whose files an agent cannot write without a prompt. On Windows it is outside AppData by default, since Claude's desktop app keeps every new file it creates under AppData in its own private store, which no other process sees and its uninstall deletes; an $XDG_DATA_HOME under AppData brings that back.",
       "type": ["string", "null"],
       "default": null
     },
@@ -27,7 +27,7 @@
       "default": "main"
     },
     "models": {
-      "description": "Model profiles by name; the dispatch hook gives an agent the profile its brief names, `default` otherwise, and none where this holds no `default`.",
+      "description": "Model profiles by name; the dispatch hook gives an agent the profile its brief names or the model alias it names, `default` otherwise, and none where this holds no `default`.",
       "type": "object",
       "default": {},
       "additionalProperties": {

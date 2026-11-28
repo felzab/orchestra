@@ -76,7 +76,8 @@ def unjudged(agent: model.Agent) -> str | None:
     """Why the agent's latest report is judged before anything moves the agent on; None where none waits.
 
     `judge` reads the latest round alone, and refuses an agent landed or pruned, so a report passed over
-    is never banked. A report stopped on a question waits on its answer instead, which resumes the agent.
+    is never banked. A report stopped on a question waits on its answer instead, which resumes the agent, or
+    `judge --unanswered` banks it as it stands once its question is settled elsewhere.
     """
     if agent.status != "reported" or agent.outcome in report.STOPPED:
         return None
@@ -121,21 +122,43 @@ def unreached(agent: model.Agent, root: Path, listed: Callable[[], dict[str, Pat
     )
 
 
-def waiting(state: Path, agent: model.Agent, root: Path) -> str | None:
+def waiting(state: Path, agent: model.Agent, root: Path, *, discard: bool = False) -> str | None:
     """Why an agent no longer working stays as it is: its report waits to be judged, or its question answered.
 
     A `stopped` agent's report, written before a limit, a takeover or a refused stop ended it, is judged
-    too where it reads and asks nothing, as is a `running` one's whose stop hook never ran; one that does
-    not read holds nothing back, so it can be settled. A record `is_live` holds live cannot be judged, so
-    its report holds nothing back either: only a discard settles it. A report stopped on a question that
-    no answer can reach, its worktree gone from those the checkout at `root` lists, is judged as it stands.
+    too where it reads and asks nothing, as is a `running` one's whose stop hook never ran; one never
+    written holds nothing back; one written that does not read holds the agent until it reads or is
+    discarded, `discard` being the coordinator's word that its findings go with the work. A record `is_live`
+    holds live cannot be judged, so its report holds nothing back either: only a discard settles it. A
+    report stopped on a question that no answer can reach, its worktree gone from those the checkout at
+    `root` lists, is judged as it stands, as `judge --unanswered` judges one whose question is settled elsewhere.
     """
     if agent.status == "stopped" or (agent.status == "running" and not is_live(agent)):
         round_ = max(agent.reports, default=1)
-        held = _latest(state, agent)
-        if held is None or held.status in report.STOPPED:
-            return None
+        path = report.path(state, agent.name, round_)
         why = f" ({agent.reason})" if agent.reason else ""
+        try:
+            held = report.read(path, agent.type)
+        except Refused:
+            # A report never written has nothing to bank; one written that does not read holds findings a landing or
+            # a prune would lose, unless the coordinator discards them with the work.
+            if discard or not path.is_file():
+                return None
+            lost = f"{agent.name} is {agent.status}{why}, and its round {round_} report does not read, so its findings"
+            discarded = f"`orchestra prune --discard {agent.name}` drops them with its work"
+            # No resume reaches a writer or a driver whose worktree is gone, so the repair is the coordinator's.
+            if (branch := gone(agent, root)) is not None:
+                return (
+                    f"{lost} would be lost, and with its worktree gone ({branch}) no resume repairs it:"
+                    f" `orchestra judge {agent.name} --verdict <line>` names each line to repair; your edit of the"
+                    f' report is refused once, and `orchestra override "<reason>"` lets the next through; {discarded}'
+                )
+            return (
+                f"{lost} would be lost: resume it to repair the report, then `orchestra judge {agent.name} --verdict"
+                f" <line>`, which names each line to repair; {discarded}"
+            )
+        if held.status in report.STOPPED:
+            return None
         return (
             f"{agent.name} is {agent.status}{why}, and its round {round_} report reads:"
             f" `orchestra judge {agent.name}` banks its findings first"
@@ -145,8 +168,18 @@ def waiting(state: Path, agent: model.Agent, root: Path) -> str | None:
     return (
         unjudged(agent)
         or unreached(agent, root)
-        or f"{agent.name} stopped {agent.outcome}: answer it by message, and judge the report it writes"
+        or f"{agent.name} stopped {agent.outcome}: answer it by message, and judge the report it writes, or"
+        f" {_unanswered(agent.name)} banks it as it stands once its question is settled elsewhere"
     )
+
+
+def _unanswered(name: str) -> str:
+    """The `judge --unanswered` form, its flag after the dispositions.
+
+    Before Python 3.12.7, and on 3.13.0, argparse ends a `*` positional at the first option, so dispositions typed
+    after any option exit 2 as unrecognized arguments; 3.12.7 and 3.13.1 take them anywhere (gh-59317).
+    """
+    return f"`orchestra judge {name} F<n>=... --verdict <line> --unanswered`"
 
 
 def _latest(state: Path, agent: model.Agent) -> report.Report | None:
@@ -373,6 +406,11 @@ def add(verb: str, parser: argparse.ArgumentParser) -> None:
             help=f"one for each finding, {FORM}; a verifier's report names each row it judged, <NAME>-F<n>=...",
         )
         parser.add_argument("--verdict", required=True, help="one line on the report, kept in the agent's record")
+        parser.add_argument(
+            "--unanswered",
+            action="store_true",
+            help="bank a BLOCKED or NEEDS-ANSWER report as it stands, its question settled elsewhere",
+        )
     elif verb == "show":
         parser.add_argument("rows", nargs="+", metavar="ROW", help="<NAME>-F<n>, or <NAME>.<round>-F<n>")
     elif verb == "route":
@@ -424,10 +462,13 @@ def judge(args: argparse.Namespace, state: Path, owner: Callable[[str], str], ro
         raise Refused("--verdict takes one line on the report")
     round_ = max(agent.reports, default=1)
     held = report.read(report.path(state, agent.name, round_), agent.type)
-    # A question no answer can reach, its agent's worktree gone, leaves the report as it stands to be judged.
-    if held.status in report.STOPPED and gone(agent, root) is None:
+    # A question no answer can reach, its agent's worktree gone, or one the coordinator says is settled elsewhere,
+    # leaves the report as it stands to be judged.
+    unanswered = held.status in report.STOPPED and gone(agent, root) is None
+    if unanswered and not args.unanswered:
         raise Refused(
-            f"{agent.name} stopped {held.status}: {held.reason}. Answer it by message, and judge the report it writes"
+            f"{agent.name} stopped {held.status}: {held.reason}. Answer it by message, and judge the report it writes;"
+            f" {_unanswered(agent.name)} banks it as it stands once its question is settled elsewhere"
         )
     verifier = agent.type == "verifier"
     given = _given(args.dispositions, verifier=verifier)
@@ -457,7 +498,12 @@ def judge(args: argparse.Namespace, state: Path, owner: Callable[[str], str], ro
     )
     routed = sum(event.status == "ROUTED" for event in events)
     closed = sum(event.status in model.CLOSED for event in events)
-    log.record(state, log.JUDGE, f"{report.stem(agent.name, round_)}: {routed} routed, {closed} closed; {verdict}")
+    # A question retired on the coordinator's word is named after the verdict, as an override names its reason;
+    # the text before the first colon stays the report's stem, which `events._disclosure_only` reads.
+    waived = f"; judged --unanswered, {held.status}: {held.reason}" if unanswered else ""
+    log.record(
+        state, log.JUDGE, f"{report.stem(agent.name, round_)}: {routed} routed, {closed} closed; {verdict}{waived}"
+    )
     lines = [said(event) for event in events if event.kind != "bank"]
     # The raw lines too, since a row's anchor is on its bank line, which a later route or close replaces in the fold.
     records = store.read_jsonl(state / store.FINDINGS)

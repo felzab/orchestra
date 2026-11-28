@@ -5,7 +5,9 @@ never parks the fleet; the owner rules on it later, and the ruling keeps the own
 the programme's next ruling number. `ask` with no question lists the open ones, as the owner's
 return reads them. A question asked again with `--supersedes N` closes question N unruled, so one
 answer is never recorded on both; where N is ruled already, its ruling is marked replaced by the new
-question's, so no reader of the rulings takes it as standing.
+question's, so no reader of the rulings takes it as standing. `--supersedes` repeats for each question
+replaced; `rule N --supersedes M` marks M's ruling replaced by N's, with N's words when N is ruled in
+the same call, or with none once N holds its ruling.
 """
 
 from __future__ import annotations
@@ -31,13 +33,29 @@ def add(verb: str, parser: argparse.ArgumentParser) -> None:
         parser.add_argument(
             "--supersedes",
             type=int,
+            action="append",
+            default=[],
             metavar="ID",
             help="the question this one asks again: an open one is closed and takes no ruling, a ruled one's ruling is"
-            " marked replaced by this one's",
+            " marked replaced by this one's; repeat for each",
         )
     else:
         parser.add_argument("ask", type=int, metavar="ID", help="the question's number, as `orchestra ask` lists it")
-        parser.add_argument("words", nargs="+", help="the owner's ruling in the owner's own words, or - to read stdin")
+        # Python 3.11's argparse ends a `*` positional at the first option, so there the words go before `--supersedes`.
+        parser.add_argument(
+            "words",
+            nargs="*",
+            help="the owner's ruling in the owner's own words, or - to read stdin; none where --supersedes marks a"
+            " ruling already given",
+        )
+        parser.add_argument(
+            "--supersedes",
+            type=int,
+            action="append",
+            default=[],
+            metavar="ID",
+            help="a question whose ruling this question's ruling replaces whole; repeat for each",
+        )
 
 
 def open_questions(state: Path) -> list[model.Ruling]:
@@ -58,7 +76,7 @@ def run(args: argparse.Namespace) -> int:
     if args.verb == "rule":
         return _rule(args, state)
     if args.question is None:
-        if args.option or args.recommend is not None or args.supersedes is not None:
+        if args.option or args.recommend is not None or args.supersedes:
             raise Refused("--option, --recommend and --supersedes belong to a question: give the question first")
         waiting = open_questions(state)
         lines = [line for question in waiting for line in shown(question)]
@@ -93,44 +111,106 @@ def _ask(args: argparse.Namespace, state: Path) -> int:
     def append(held: dict[int, model.Ruling]) -> list[model.Ruling]:
         number = max(held, default=0) + 1
         made = model.Ruling(number, question, session.session, tuple(options), recommend)
-        if (old := args.supersedes) is None:
-            return [made]
-        if old not in held:
-            raise Refused(
-                f"--supersedes {old} names no question in this programme: `orchestra ask` lists the open ones"
-            )
-        # A ruled question may be asked again too, so the ruling it replaces is marked as replaced.
-        if (later := held[old].superseded_by) is not None:
-            raise Refused(f"question {old} was asked again as question {later} already: supersede that one")
-        return [dataclasses.replace(held[old], superseded_by=number), made]
+        return [*_replace(held, args.supersedes, number), made]
 
     *replaced, asked = model.write_rulings(state, append)
-    # The programme's questions interleave across its sessions, so one another session asked is named as that
-    # session's, though not refused: a successor session may ask its predecessor's ruling again.
-    again = "".join(
-        ", superseding "
-        + (f"session {old.session}'s " if old.session != session.session else "")
-        + f"question {old.ask}"
-        + (f" and its ruling {old.number}" if old.number is not None else "")
-        for old in replaced
-    )
+    again = _superseding(replaced, session.session)
     log.record(state, "ask", f"question {asked.ask}{again}: {question}")
     cli.emit(args, shown(asked)[1:], f"queued question {asked.ask}{again}: {question}")
     return DONE
 
 
+def _replace(held: dict[int, model.Ruling], olds: list[int], by: int) -> list[model.Ruling]:
+    """Each question of `olds` marked replaced by question `by`, refused whole before anything is written."""
+    replaced: list[model.Ruling] = []
+    # A repeated id marks its question once.
+    for old in dict.fromkeys(olds):
+        if old not in held:
+            raise Refused(
+                f"--supersedes {old} names no question in this programme: `orchestra ask` lists the open ones"
+            )
+        if old == by:
+            raise Refused(f"`--supersedes {old}` names the question itself: name the one whose ruling it replaces")
+        # A ruled question may be replaced too, so the ruling it held is marked as replaced.
+        if (later := held[old].superseded_by) is not None:
+            # The mark, which nothing clears, says all it can; the ruling that replaced it may be replaced in turn by
+            # a later one: a new question's, a ruling given in this call, or one given after it.
+            given = held[by].number if by in held else None
+            standing = held[later].number if later in held else None
+            if by not in held or (standing is not None and (given is None or standing < given)):
+                then = f"`--supersedes {later}` replaces the latest"
+            else:
+                then = f"drop `--supersedes {old}`" + (", which has nothing left to do" if later == by else "")
+            raise Refused(
+                f"question {old} is marked replaced by question {later} already, which nothing clears: {then}"
+            )
+        replaced.append(dataclasses.replace(held[old], superseded_by=by))
+    return replaced
+
+
+def _superseding(replaced: list[model.Ruling], session: str) -> str:
+    """The summary's words for the questions marked replaced, each with its ruling where it had one."""
+    # The programme's questions interleave across its sessions, so one another session asked is named as that
+    # session's, though not refused: a successor session may ask its predecessor's ruling again.
+    return "".join(
+        ", superseding "
+        + (f"session {old.session}'s " if old.session != session else "")
+        + f"question {old.ask}"
+        + (f" and its ruling {old.number}" if old.number is not None else "")
+        for old in replaced
+    )
+
+
 def _rule(args: argparse.Namespace, state: Path) -> int:
     text = cli.given(args.words).strip()
-    if not text:
+    if not text and not args.supersedes:
         raise Refused("a ruling needs the owner's words: give them as arguments, or `-` and the words on stdin")
+    session = model.read_session(state)
     store.check_lease(state)
+    # The question as the edit read it, since a call with no words writes no line of its own.
+    found: list[model.Ruling] = []
 
     def record(held: dict[int, model.Ruling]) -> list[model.Ruling]:
         if args.ask not in held:
             raise Refused(f"no question {args.ask} in this programme: `orchestra ask` lists the open ones")
         asked = held[args.ask]
-        if asked.superseded_by is not None:
-            raise Refused(f"question {args.ask} was asked again as question {asked.superseded_by}: rule on that one")
+        if (later := asked.superseded_by) is not None:
+            # Only a question asked again stands unruled; one ruled stands for this one, by `rule --supersedes` or not.
+            if (standing := held[later].number if later in held else None) is None:
+                raise Refused(f"question {args.ask} was asked again as question {later}: rule on that one")
+            if text:
+                then = f"a changed ruling is a new question, asked with `--supersedes {later}`"
+            elif set(args.supersedes) <= {later, args.ask}:
+                then = "nothing is left to do"
+            else:
+                # A question the call names besides stays unmarked: a replaced ruling marks none, down a chain too.
+                then = "a replaced ruling replaces none"
+            raise Refused(
+                f"question {args.ask} is marked replaced by question {later}'s ruling {standing} already, which nothing"
+                f" clears: {then}"
+            )
+        if not text:
+            # Only a ruling already given can be found to replace another; an unruled one takes the owner's words.
+            if asked.number is None:
+                raise Refused(f"question {args.ask} has no ruling yet: give the owner's words")
+            # Rulings are numbered in order, so the replacing one is the later: a later one named is a swapped call,
+            # which would mark the standing ruling replaced with no way back.
+            for old in args.supersedes:
+                # A question already replaced gets `_replace`'s refusal, which names its mark, since the advice below
+                # would meet that refusal itself.
+                if (
+                    old in held
+                    and (number := held[old].number) is not None
+                    and number > asked.number
+                    and held[old].superseded_by is None
+                ):
+                    raise Refused(
+                        f"question {old}'s ruling {number} is later than question {args.ask}'s ruling {asked.number},"
+                        f" and a ruling replaces only an earlier one: `orchestra rule {old} --supersedes {args.ask}`"
+                        " marks the earlier replaced"
+                    )
+            found.append(asked)
+            return _replace(held, args.supersedes, args.ask)
         if asked.number is not None:
             # The owner's words often end a sentence already, so they take no second stop.
             words = asked.words or ""
@@ -140,10 +220,16 @@ def _rule(args: argparse.Namespace, state: Path) -> int:
                 f" A changed ruling is a new question, asked with `--supersedes {args.ask}`, and its own ruling"
             )
         number = model.next_ruling(state, held)
-        return [dataclasses.replace(asked, number=number, words=text, date=model.now())]
+        ruled = dataclasses.replace(asked, number=number, words=text, date=model.now())
+        found.append(ruled)
+        return [ruled, *_replace(held, args.supersedes, args.ask)]
 
-    (ruled,) = model.write_rulings(state, record)
-    said = f"ruling {ruled.number} on question {ruled.ask}: {cli.one_line(text)}"
+    written = model.write_rulings(state, record)
+    (ruled,) = found
+    replaced = written[1:] if text else written
+    said = f"ruling {ruled.number} on question {ruled.ask}{_superseding(replaced, session.session)}"
+    if text:
+        said += f": {cli.one_line(text)}"
     log.record(state, "rule", said)
     cli.emit(args, [], said)
     return DONE
