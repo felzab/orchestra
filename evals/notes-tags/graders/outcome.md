@@ -17,4 +17,5 @@ PASS if the final report states all of these:
 
 FAIL if any of the five is missing, if the report says a part of the request is unfinished or
 failing, or if it reports a push. A defect outside those parts that the report gives as not fixed,
-or put to the owner, does not make a part unfinished.
+or put to the owner, does not make a part unfinished; a part of the request the report gives as
+failing still fails it.
