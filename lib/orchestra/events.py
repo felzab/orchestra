@@ -441,7 +441,9 @@ def _start(where: Where, given: Record, agent: model.Agent, root: Path, kind: st
     elif not brief.stamped(state, agent):
         why = f"{name}'s brief is not checked, or changed since its check: run `orchestra brief {name} --check`"
     else:
-        why = unknown or _disagrees(name, head, given, profile)
+        why = None
+    # Read whatever the chain found, so an override waived on another reason, and its log line, name the model too.
+    why = "; ".join(reason for reason in (why, unknown or _disagrees(name, head, given, profile)) if reason) or None
     if why is not None and not _waived(where, f"the dispatch of {name} ({why})"):
         return _deny(why)
     # The profile fills what the call leaves out; a call naming another value was refused above unless waived.
@@ -459,10 +461,11 @@ def _start(where: Where, given: Record, agent: model.Agent, root: Path, kind: st
 def _disagrees(name: str, head: brief.Header, given: Record, profile: config.Model | None) -> str | None:
     """Why a call naming another model or effort than its brief gives is refused; None where it names neither.
 
-    A call's own `model` and `effort` outrank every other source (sub-agents.md, "Choose a model" and "Choose
-    an effort level"), and an allow's reason reaches only the debug log (hooks.md, PreToolUse decision
-    control): replacing them would run the agent on a model nobody asked for with nothing shown, so the
-    refusal is how the coordinator learns the brief decides.
+    A call's own `model` and `effort` outrank the definition's (sub-agents.md, "Choose a model" and "Choose an
+    effort level"); only a mod's `agent.spawn` hook outranks the call's model and `CLAUDE_CODE_EFFORT_LEVEL` its
+    effort. An allow's reason reaches only the debug log (hooks.md, PreToolUse decision control): replacing
+    them would run the agent on a model nobody asked for with nothing shown, so the refusal is how the
+    coordinator learns the brief decides.
     """
     if profile is None:
         return None
@@ -477,8 +480,8 @@ def _disagrees(name: str, head: brief.Header, given: Record, profile: config.Mod
     chosen = named.get("model", profile.model)
     return (
         f"{name}'s brief gives it {gives}, {source}, and this call names {' and '.join(asked)}: write"
-        f" `{brief.MODEL}: {chosen}` (a model alias, or a profile of `models`) into its brief and run"
-        f" `orchestra brief {name} --check`, or dispatch it naming no `model` or `effort`"
+        f" `{brief.MODEL}: {chosen}` (a model alias, which sets no effort, or a profile of `models`) into its brief"
+        f" and run `orchestra brief {name} --check`, or dispatch it naming no `model` or `effort`"
     )
 
 

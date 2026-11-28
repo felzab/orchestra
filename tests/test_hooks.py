@@ -452,8 +452,8 @@ def test_a_dispatch_whose_call_names_another_model_than_its_brief_is_refused(pro
     assert (verdict, why) == (
         "deny",
         "R's brief gives it opus at high effort, the `default` profile, and this call names model fable: write"
-        " `Model: fable` (a model alias, or a profile of `models`) into its brief and run `orchestra brief R --check`,"
-        " or dispatch it naming no `model` or `effort`",
+        " `Model: fable` (a model alias, which sets no effort, or a profile of `models`) into its brief and run"
+        " `orchestra brief R --check`, or dispatch it naming no `model` or `effort`",
     )
     assert parses(next(span for span in str(why).split("`") if span.startswith("orchestra ")))
     verdict, why = asked(model="sonnet")
@@ -480,6 +480,16 @@ def test_a_dispatch_whose_call_names_another_model_than_its_brief_is_refused(pro
     verdict, updated = asked(model="fable")
     assert verdict == "allow"
     assert (field(updated, "model"), field(updated, "effort")) == ("fable", "high")
+    # A refusal on another reason names the model too, so an override of it is seen to pass another model.
+    path.write_bytes(path.read_bytes() + b"\n")
+    verdict, why = asked(model="sonnet")
+    assert (verdict, why) == (
+        "deny",
+        "R's brief is not checked, or changed since its check: run `orchestra brief R --check`; R's brief gives it"
+        " fable at high effort, its `Model:` line judgement, and this call names model sonnet: write `Model: sonnet`"
+        " (a model alias, which sets no effort, or a profile of `models`) into its brief and run"
+        " `orchestra brief R --check`, or dispatch it naming no `model` or `effort`",
+    )
 
 
 def test_a_dispatch_its_record_does_not_allow_is_refused(project: Path, state: Path) -> None:
