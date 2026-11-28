@@ -133,12 +133,14 @@ def _replace(held: dict[int, model.Ruling], olds: list[int], by: int) -> list[mo
             raise Refused(f"`--supersedes {old}` names the question itself: name the one whose ruling it replaces")
         # A ruled question may be replaced too, so the ruling it held is marked as replaced.
         if (later := held[old].superseded_by) is not None:
-            # `ask` numbers its question past every held one, so only `rule` replaces by one held: there the mark,
-            # which nothing clears, already says all it can, and a new question replaces the latest of the chain.
-            if by in held:
-                then = f"drop `--supersedes {old}`" + (", which has nothing left to do" if later == by else "")
-            else:
+            # The mark, which nothing clears, says all it can; the ruling that replaced it may be replaced in turn by
+            # a later one: a new question's, a ruling given in this call, or one given after it.
+            given = held[by].number if by in held else None
+            standing = held[later].number if later in held else None
+            if by not in held or (standing is not None and (given is None or standing < given)):
                 then = f"`--supersedes {later}` replaces the latest"
+            else:
+                then = f"drop `--supersedes {old}`" + (", which has nothing left to do" if later == by else "")
             raise Refused(
                 f"question {old} is marked replaced by question {later} already, which nothing clears: {then}"
             )
@@ -176,11 +178,13 @@ def _rule(args: argparse.Namespace, state: Path) -> int:
             # Only a question asked again stands unruled; one ruled stands for this one, by `rule --supersedes` or not.
             if (standing := held[later].number if later in held else None) is None:
                 raise Refused(f"question {args.ask} was asked again as question {later}: rule on that one")
-            then = (
-                f"a changed ruling is a new question, asked with `--supersedes {later}`"
-                if text
-                else "nothing is left to do"
-            )
+            if text:
+                then = f"a changed ruling is a new question, asked with `--supersedes {later}`"
+            elif set(args.supersedes) <= {later, args.ask}:
+                then = "nothing is left to do"
+            else:
+                # A question the call names besides stays unmarked, and the ruling that stands is the one to mark it.
+                then = f"a replaced ruling replaces none, so name question {later} in its place"
             raise Refused(
                 f"question {args.ask} is marked replaced by question {later}'s ruling {standing} already, which nothing"
                 f" clears: {then}"
