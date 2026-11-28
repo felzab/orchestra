@@ -314,7 +314,8 @@ orchestra rule 1 "Keep it for one release."
 the coordinator shows you, so answer by that number; a question asked again with `--supersedes`
 closes the one it replaces, or, where that one has a ruling already, marks the ruling replaced;
 `--supersedes` repeats for each question replaced, and `orchestra rule 2 --supersedes 1`, with no
-words, marks question 1's ruling replaced by question 2's once that turns out.
+words, marks question 1's ruling replaced by question 2's, for a ruling found only afterwards to
+replace another.
 
 ## The configuration file
 
@@ -379,9 +380,11 @@ does not know is refused, naming its path in the file.
   brief's `Model:` line names, such as `Model: mechanical`, and `default` where the brief has no such
   line. The line may name a model alias instead, such as `Model: sonnet`, which gives that model and
   no effort where no profile holds the name; a name that is neither is refused. The dispatch refuses
-  an Agent call whose `model` or `effort` differs from what the brief gives, rather than replace it,
-  and fills in only what the call leaves out. With no `default` and no `Model:` line, the dispatch
-  sets no model: the call's own passes through, or Claude Code chooses.
+  an Agent call whose `model` or `effort` differs from one the brief sets, rather than replace it,
+  and fills in only what the call leaves out. `CLAUDE_CODE_EFFORT_LEVEL`, where set, outranks a
+  profile's effort and the call's ([subagents](https://code.claude.com/docs/en/sub-agents), "Choose
+  an effort level"). With no `default` and no `Model:` line, the dispatch sets no model: the call's
+  own passes through, or Claude Code chooses.
 - **`contextCeiling`** is the context, in tokens, past which a hook refuses the coordinator's message
   that would resume an agent once the agent's prompt cache has lapsed, since such a resume writes the
   agent's whole context to the cache again. A resume within five minutes of the agent's transcript
@@ -456,11 +459,11 @@ them with its brief, from the primary checkout as they are on disk, like the con
 A session's state is the folder `<stateRoot>/<programme>/<session>/`, outside the repository. The
 default `stateRoot` is the `orchestra` folder in `~/Library/Application Support` on macOS, and in
 `$XDG_DATA_HOME` or `~/.local/share` elsewhere, Windows included (`%USERPROFILE%\.local\share`, where
-Claude Code's own native install keeps its data). On Windows it stays out of `AppData` by default,
-since Windows keeps each new file that Claude's desktop app creates under `AppData` in the app's
-private store, which no process outside the app sees and its uninstall deletes; an `XDG_DATA_HOME`
-set under `AppData` brings that back. Uninstalling the plugin or the desktop app leaves the folder in
-place, and the first line of `orchestra status` names the folder in use.
+Claude Code's own native install keeps its versions). On Windows it stays out of `AppData` by
+default, since Windows keeps each new file that Claude's desktop app creates under `AppData` in the
+app's private store, which other programs do not see at that path and its uninstall deletes; an
+`XDG_DATA_HOME` set under `AppData` brings that back. Uninstalling the plugin or the desktop app
+leaves the folder in place, and the first line of `orchestra status` names the folder in use.
 
 `init` writes the folder's path into `<git common dir>/orchestra/<branch>`, the branch name
 URL-quoted, a file no commit carries and every worktree of the clone shares, so every command finds
