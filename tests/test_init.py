@@ -546,16 +546,44 @@ def test_doctor_fails_a_state_root_under_a_claude_folder(project: Path) -> None:
     assert f"FAILED   `stateRoot` is {root}, under a .claude folder" in done.stdout
 
 
-def test_doctor_names_a_state_root_that_no_longer_holds_the_session(project: Path) -> None:
-    """The pointer still finds the session, but the next `init` would put its state elsewhere."""
+def test_doctor_names_a_state_root_that_no_longer_holds_the_session(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The pointer still finds the session, but the next `init` would put its state elsewhere.
+
+    Its advice is the move or the old root: a root outside AppData, which the line advised, is the new default.
+    """
     assert inprocess("init", "s1", cwd=project).returncode == 0
     assert "DIFFERS" not in inprocess("doctor", cwd=project).stdout
     moved = project.parent / "elsewhere"
     write_config(project, {"stateRoot": moved.as_posix()})
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
     done = inprocess("doctor", cwd=project)
     assert done.returncode == 1
     held = project.parent / "state"
-    assert f"DIFFERS  `stateRoot` resolves to {moved}, and this session's state is under {held}:" in done.stdout
+    common = Path(git(project, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    pointer = store.pointer(common, "main")
+    differs = (
+        f"DIFFERS  `stateRoot` resolves to {moved}, and this session's state is under {held}: move the programme"
+        f" folder {held / 'project'} under {moved}{{}} and write {moved / 'project' / 's1'} into this branch's"
+        f" pointer, {pointer}; or set `stateRoot` to {held}"
+    )
+    assert differs.format("") in done.stdout.splitlines()
+    # A folder Claude's Windows app made under AppData lies in its package's store, which Explorer does not show.
+    monkeypatch.setenv("LOCALAPPDATA", str(project.parent))
+    stored = project.parent / "Packages" / "<Claude's package>" / "LocalCache" / "Local"
+    packaged = (
+        f", taking it from the same place under {stored}, since the folder Explorer shows at {held / 'project'}"
+        " lacks rulings.jsonl,"
+    )
+    assert differs.format(packaged) in inprocess("doctor", cwd=project).stdout.splitlines()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the mode would drop a Windows folder's inherited access")
+def test_init_makes_the_state_root_its_owners_alone(project: Path) -> None:
+    """The XDG base directory specification makes a missing data folder 0700, out of other users' reach."""
+    assert inprocess("init", "s1", cwd=project).returncode == 0
+    assert (_state(project).parent.parent.stat().st_mode & 0o777) == 0o700
 
 
 def test_a_note_is_stamped_by_the_clock_from_its_words_or_stdin(project: Path) -> None:
