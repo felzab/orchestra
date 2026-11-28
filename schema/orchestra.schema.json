@@ -27,7 +27,7 @@
       "default": "main"
     },
     "models": {
-      "description": "Model profiles by name; the dispatch hook gives an agent the profile its brief names, `default` otherwise, and none where this holds no `default`.",
+      "description": "Model profiles by name; the dispatch hook gives an agent the profile its brief names or the model alias it names, `default` otherwise, and none where this holds no `default`.",
       "type": "object",
       "default": {},
       "additionalProperties": {

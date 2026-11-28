@@ -503,6 +503,17 @@ def test_a_report_waiting_keeps_its_agents_tree_discarded_or_not(fleet: Fleet) -
     said = "HALTED is stopped (usage limit), and its round 1 report does not read, so its findings would be lost"
     assert f"kept {halted} (HALTED): {said}" in fleet.run("prune")[1]
     assert f"removed {halted} and worktree-agent-k3 (HALTED)" in fleet.run("prune", "--discard", "HALTED")[1]
+    # With its worktree gone no resume repairs the report, so the refusal names the coordinator's repair instead.
+    cut = add_agent(fleet, "CUT", "k4", "stopped")
+    ran(fleet, "k4")
+    write(fleet.state, "reports/CUT.md", "cut off mid-wri")
+    git(fleet.root, "worktree", "remove", "--force", str(cut))
+    assert (
+        "kept worktree-agent-k4 (CUT): CUT is stopped, and its round 1 report does not read, so its findings would be"
+        " lost, and with its worktree gone (worktree-agent-k4) no resume repairs it: `orchestra judge CUT` names each"
+        " line to repair, and `orchestra override` lets your repair of the report through;"
+        " `orchestra prune --discard CUT` drops them with its work"
+    ) in fleet.run("prune")[1]
     model.update_agent(fleet.state, "WAITS", lambda held: replace(held, status="judged"))
     code, out, err = fleet.run("prune")
     assert code == 0, (out, err)

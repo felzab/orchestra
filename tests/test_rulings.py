@@ -129,6 +129,15 @@ def test_a_ruling_found_to_replace_another_marks_it_with_no_words(project: Path,
     for ask, words in ((1, "Keep it."), (2, "Drop it.")):
         assert inprocess("ask", f"Question {ask}?", cwd=project).returncode == 0
         assert inprocess("rule", str(ask), words, cwd=project).returncode == 0
+    # The two numbers swapped would mark the standing ruling replaced by the older one, which nothing undoes.
+    ledger = model.rulings_path(state).read_bytes()
+    swapped = inprocess("rule", "1", "--supersedes", "2", cwd=project)
+    assert (swapped.returncode, swapped.stderr) == (
+        2,
+        "orchestra rule: question 2's ruling 102 is later than question 1's ruling 101, and a ruling replaces only an"
+        " earlier one: `orchestra rule 2 --supersedes 1` marks the earlier replaced\n",
+    )
+    assert model.rulings_path(state).read_bytes() == ledger
     marked = inprocess("rule", "2", "--supersedes", "1", cwd=project)
     assert marked.returncode == 0, marked.stderr
     assert marked.stdout.splitlines()[-1] == "ruling 102 on question 2, superseding question 1 and its ruling 101"

@@ -452,8 +452,8 @@ def test_a_dispatch_whose_call_names_another_model_than_its_brief_is_refused(pro
     assert (verdict, why) == (
         "deny",
         "R's brief gives it opus at high effort, the `default` profile, and this call names model fable: write"
-        " `Model: fable` (a model alias, or a profile of `models`) into its brief and run `orchestra brief R --check`,"
-        " or dispatch it naming no `model` or `effort`",
+        " `Model: fable` (a model alias, which sets no effort, or a profile of `models`) into its brief and run"
+        " `orchestra brief R --check`, or dispatch it naming no `model` or `effort`",
     )
     assert parses(next(span for span in str(why).split("`") if span.startswith("orchestra ")))
     verdict, why = asked(model="sonnet")
@@ -467,6 +467,10 @@ def test_a_dispatch_whose_call_names_another_model_than_its_brief_is_refused(pro
     verdict, why = asked(model="opus", effort="medium")
     assert verdict == "deny"
     assert "names effort medium: write `Model: opus`" in str(why)
+    # A call naming only an effort is told the brief's own model, on a line that then sets no effort.
+    verdict, why = asked(effort="medium")
+    assert verdict == "deny"
+    assert "names effort medium: write `Model: opus` (a model alias, which sets no effort," in str(why)
     # An alias on the `Model:` line passes the check in a project with no profile of that name, and sets no effort.
     lined("sonnet")
     verdict, updated = asked(model="sonnet")
@@ -480,6 +484,30 @@ def test_a_dispatch_whose_call_names_another_model_than_its_brief_is_refused(pro
     verdict, updated = asked(model="fable")
     assert verdict == "allow"
     assert (field(updated, "model"), field(updated, "effort")) == ("fable", "high")
+
+
+def test_an_overridden_dispatch_refusal_names_the_model_and_runs_the_call_as_written(
+    project: Path, state: Path
+) -> None:
+    """An override of a refusal on the brief's stamp ran another model, and neither the refusal nor its log named it."""
+    profiles = {"default": {"model": "opus", "effort": "high"}}
+    write_config(project, {"stateRoot": (project.parent / "state").as_posix(), "models": profiles})
+    briefed(project, "R", "researcher", checked=False)
+    call = {"description": "R", "prompt": "R", "subagent_type": "orchestra:researcher", "model": "sonnet"}
+    assert decision(hook("PreToolUse", project, tool_name="Agent", tool_input=call)[1]) == (
+        "deny",
+        "R's brief is not checked, or changed since its check: run `orchestra brief R --check`; R's brief gives it"
+        " opus at high effort, the `default` profile, and this call names model sonnet: write `Model: sonnet`"
+        " (a model alias, which sets no effort, or a profile of `models`) into its brief and run"
+        " `orchestra brief R --check`, or dispatch it naming no `model` or `effort`",
+    )
+    # A waived refusal runs the call as written: the profile fills only the effort it leaves out.
+    assert run("override", "the owner chose sonnet", cwd=project).returncode == 0
+    verdict, updated = decision(hook("PreToolUse", project, tool_name="Agent", tool_input=call)[1])
+    assert verdict == "allow"
+    assert (field(updated, "model"), field(updated, "effort")) == ("sonnet", "high")
+    used = [entry.text for entry in log.entries(state) if entry.text.startswith("used on")]
+    assert "names model sonnet" in used[-1]
 
 
 def test_a_dispatch_its_record_does_not_allow_is_refused(project: Path, state: Path) -> None:
@@ -1229,9 +1257,13 @@ def test_a_question_settled_elsewhere_is_judged_unanswered_and_its_worktree_then
     refused = run("judge", "W", *dispositions, "--verdict", "v", cwd=project)
     assert refused.returncode == 2
     assert "`orchestra judge W --unanswered` banks it as it stands" in refused.stderr, refused.stderr
-    judged = run("judge", "W", "--unanswered", *dispositions, "--verdict", "settled by W2", cwd=project)
+    judged = run("judge", "W", *dispositions, "--unanswered", "--verdict", "settled by W2", cwd=project)
     assert judged.returncode == 0, judged.stderr
     assert model.read_agent(state, "W").status == "judged"
+    # The log tells a question retired on the coordinator's word from an answered one.
+    assert [entry.text for entry in log.entries(state) if entry.kind == log.JUDGE] == [
+        "W: 2 routed, 0 closed; settled by W2; judged --unanswered, NEEDS-ANSWER: which queue takes it?"
+    ]
     assert hook("Stop", project, stop_hook_active=False, background_tasks=[])[1] is None
     # Its branch holds nothing past the session's, so the plain prune removes the tree the question kept.
     pruned = run("prune", cwd=project)
@@ -1243,7 +1275,7 @@ def test_a_question_settled_elsewhere_is_judged_unanswered_and_its_worktree_then
     asked = text("researcher", "R", status="NEEDS-ANSWER: which queue takes it?")
     report.path(state, "R").write_bytes(asked.encode())
     changed(state, "R", status="reported", outcome="NEEDS-ANSWER")
-    judged = run("judge", "R", "--unanswered", *dispositions, "--verdict", "settled by a ruling", cwd=project)
+    judged = run("judge", "R", *dispositions, "--unanswered", "--verdict", "settled by a ruling", cwd=project)
     assert judged.returncode == 0, judged.stderr
     assert model.read_agent(state, "R").status == "judged"
 

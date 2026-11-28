@@ -271,6 +271,11 @@ def test_a_model_line_picks_a_profile_and_an_unknown_one_is_refused(project: Pat
         "`Model:` names slow, which is neither a profile of `models` in .claude/orchestra.json nor a model alias;"
         " its profiles: default, quick; the aliases: sonnet, opus, haiku, fable"
     ]
+    # A profile named after an alias is read before the alias, so the line keeps the profile's effort.
+    profiles["opus"] = {"model": "opus", "effort": "high"}
+    write_config(project, {"stateRoot": (project.parent / "state").as_posix(), "models": profiles})
+    path.write_bytes(path.read_bytes().replace(b"Model: slow", b"Model: opus"))
+    assert brief.profile(brief.parse(path.read_bytes().decode()), config.load(project)) == config.Model("opus", "high")
 
 
 def test_a_writes_entry_reaching_the_checkout_the_state_or_the_home_folder_is_refused(

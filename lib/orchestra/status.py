@@ -289,7 +289,12 @@ def overview(snap: Snapshot, *, now: bool = True, caller: str | None = None) -> 
             settle = ""
             if quiet is not None:
                 verb = f"`orchestra judge {agent.name}` banks its report"
-                settle = "; " + (verb if findings.readable(snap.state, agent) else _discard(agent.name))
+                # Its own words, not `_discard`'s: an agent cut off mid-work may be resumed, and the discard drops it.
+                discard = (
+                    f"`orchestra prune --discard {agent.name}` settles one you will not resume, once you have saved"
+                    " what it holds"
+                )
+                settle = "; " + (verb if findings.readable(snap.state, agent) else discard)
             lines.append(_row("suspect", f"{_who(agent)}: running, but {why}{settle}"))
         else:
             lines.append(_row("running", f"{_who(agent)}: transcript written {quiet} min ago"))
