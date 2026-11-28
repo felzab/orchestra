@@ -605,8 +605,8 @@ def _resume(where: Where, given: Record) -> str | None:
         why = unjudged
     elif agent.outcome not in report.STOPPED or agent.status not in ("reported", "running"):
         # A report stopped on a question is no ceiling's: its answer is the one message that closes the round,
-        # and while its worktree stands `judge`, `land` and `prune --discard` wait for that answer, so a
-        # successor could take nothing.
+        # and while its worktree stands `judge`, `land` and `prune --discard` wait for that answer, unless
+        # `judge --unanswered` retires it, so a successor could take nothing.
         # `running` lets a resend through whose first send failed; a usage stop keeps the old outcome but waits
         # on no answer, so the ceiling applies again.
         size, ceiling = context.size(agent, where.session), config.load(root).context_ceiling

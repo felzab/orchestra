@@ -21,9 +21,10 @@ from typing import Any, cast
 import pytest
 
 from conftest import LIB, MakeRepo, MakeSession, git, inprocess, write_agent, write_config
-from orchestra import context, events, findings, hooks, log, model, process, queue, report, store
+from orchestra import context, events, findings, hooks, log, model, process, prune, queue, report, store
 from test_context import line, transcript
 from test_pages import parses
+from test_prune import wait_gone
 from test_report import text
 
 SID = "c0ffee00-0000-4000-8000-000000000001"
@@ -1149,8 +1150,45 @@ def test_a_writer_stopped_on_a_question_whose_worktree_stands_waits_on_its_answe
     assert (judged.returncode, judged.stderr) == (
         2,
         "orchestra judge: W stopped NEEDS-ANSWER: which queue takes it?. Answer it by message, and judge the report"
-        " it writes\n",
+        " it writes; `orchestra judge W --unanswered` banks it as it stands once its question is settled elsewhere\n",
     )
+
+
+def test_a_question_settled_elsewhere_is_judged_unanswered_and_its_worktree_then_goes(
+    project: Path, state: Path
+) -> None:
+    """The coordinator's word retires a question its successor or a ruling settled, worktree or none.
+
+    A researcher, an auditor or a verifier has no worktree, so the flag is the only way its question is retired
+    without an answer.
+    """
+    briefed(project, "W", "writer", owns="lib/a.py")
+    dispatched(project, "W", "writer", "w1")
+    tree = project.parent / "trees" / "agent-w1"
+    git(project, "worktree", "add", "-b", "worktree-agent-w1", str(tree))
+    report.path(state, "W").write_bytes(text("writer", "W", status="NEEDS-ANSWER: which queue takes it?").encode())
+    changed(state, "W", status="reported", outcome="NEEDS-ANSWER", branch="worktree-agent-w1")
+    dispositions = ("F1=route:owner", "F2=route:owner")
+    refused = run("judge", "W", *dispositions, "--verdict", "v", cwd=project)
+    assert refused.returncode == 2
+    assert "`orchestra judge W --unanswered` banks it as it stands" in refused.stderr, refused.stderr
+    judged = run("judge", "W", "--unanswered", *dispositions, "--verdict", "settled by W2", cwd=project)
+    assert judged.returncode == 0, judged.stderr
+    assert model.read_agent(state, "W").status == "judged"
+    assert hook("Stop", project, stop_hook_active=False, background_tasks=[])[1] is None
+    # Its branch holds nothing past the session's, so the plain prune removes the tree the question kept.
+    pruned = run("prune", cwd=project)
+    assert pruned.returncode == 0, pruned.stdout + pruned.stderr
+    assert f"removed {tree} and worktree-agent-w1 (W)" in pruned.stdout, pruned.stdout
+    wait_gone(tree.parent / prune.TRASH)
+    briefed(project, "R", "researcher")
+    dispatched(project, "R", "researcher", "r1")
+    asked = text("researcher", "R", status="NEEDS-ANSWER: which queue takes it?")
+    report.path(state, "R").write_bytes(asked.encode())
+    changed(state, "R", status="reported", outcome="NEEDS-ANSWER")
+    judged = run("judge", "R", "--unanswered", *dispositions, "--verdict", "settled by a ruling", cwd=project)
+    assert judged.returncode == 0, judged.stderr
+    assert model.read_agent(state, "R").status == "judged"
 
 
 def test_notes_after_now_md_leave_it_current_and_as_many_decisions_or_other_entries_do_not(

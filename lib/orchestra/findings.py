@@ -76,7 +76,8 @@ def unjudged(agent: model.Agent) -> str | None:
     """Why the agent's latest report is judged before anything moves the agent on; None where none waits.
 
     `judge` reads the latest round alone, and refuses an agent landed or pruned, so a report passed over
-    is never banked. A report stopped on a question waits on its answer instead, which resumes the agent.
+    is never banked. A report stopped on a question waits on its answer instead, which resumes the agent, or
+    `judge --unanswered` banks it as it stands once its question is settled elsewhere.
     """
     if agent.status != "reported" or agent.outcome in report.STOPPED:
         return None
@@ -128,7 +129,8 @@ def waiting(state: Path, agent: model.Agent, root: Path) -> str | None:
     too where it reads and asks nothing, as is a `running` one's whose stop hook never ran; one that does
     not read holds nothing back, so it can be settled. A record `is_live` holds live cannot be judged, so
     its report holds nothing back either: only a discard settles it. A report stopped on a question that
-    no answer can reach, its worktree gone from those the checkout at `root` lists, is judged as it stands.
+    no answer can reach, its worktree gone from those the checkout at `root` lists, is judged as it stands,
+    as `judge --unanswered` judges one whose question is settled elsewhere.
     """
     if agent.status == "stopped" or (agent.status == "running" and not is_live(agent)):
         round_ = max(agent.reports, default=1)
@@ -145,7 +147,8 @@ def waiting(state: Path, agent: model.Agent, root: Path) -> str | None:
     return (
         unjudged(agent)
         or unreached(agent, root)
-        or f"{agent.name} stopped {agent.outcome}: answer it by message, and judge the report it writes"
+        or f"{agent.name} stopped {agent.outcome}: answer it by message, and judge the report it writes, or"
+        f" `orchestra judge {agent.name} --unanswered` banks it as it stands once its question is settled elsewhere"
     )
 
 
@@ -373,6 +376,11 @@ def add(verb: str, parser: argparse.ArgumentParser) -> None:
             help=f"one for each finding, {FORM}; a verifier's report names each row it judged, <NAME>-F<n>=...",
         )
         parser.add_argument("--verdict", required=True, help="one line on the report, kept in the agent's record")
+        parser.add_argument(
+            "--unanswered",
+            action="store_true",
+            help="bank a BLOCKED or NEEDS-ANSWER report as it stands, its question settled elsewhere",
+        )
     elif verb == "show":
         parser.add_argument("rows", nargs="+", metavar="ROW", help="<NAME>-F<n>, or <NAME>.<round>-F<n>")
     elif verb == "route":
@@ -424,10 +432,12 @@ def judge(args: argparse.Namespace, state: Path, owner: Callable[[str], str], ro
         raise Refused("--verdict takes one line on the report")
     round_ = max(agent.reports, default=1)
     held = report.read(report.path(state, agent.name, round_), agent.type)
-    # A question no answer can reach, its agent's worktree gone, leaves the report as it stands to be judged.
-    if held.status in report.STOPPED and gone(agent, root) is None:
+    # A question no answer can reach, its agent's worktree gone, or one the coordinator says is settled elsewhere,
+    # leaves the report as it stands to be judged.
+    if held.status in report.STOPPED and not args.unanswered and gone(agent, root) is None:
         raise Refused(
-            f"{agent.name} stopped {held.status}: {held.reason}. Answer it by message, and judge the report it writes"
+            f"{agent.name} stopped {held.status}: {held.reason}. Answer it by message, and judge the report it writes;"
+            f" `orchestra judge {agent.name} --unanswered` banks it as it stands once its question is settled elsewhere"
         )
     verifier = agent.type == "verifier"
     given = _given(args.dispositions, verifier=verifier)
