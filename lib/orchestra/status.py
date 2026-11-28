@@ -690,24 +690,28 @@ def _chain(reads: Reads) -> list[str]:
 
 
 def _hops(entries: list[log.Entry], agents: list[model.Agent]) -> list[str]:
-    """The minutes from each `land` line of the log to the next writer's `dispatch` line: what a landing leaves
-    idle on the path the plan's slices take.
+    """The minutes from the last `land` line of the log before each writer's `dispatch` line: what a landing
+    leaves idle on the path the plan's slices take.
 
     Only a writer's dispatch ends a hop, since a reader or a driver sent meanwhile moves no slice on, and
-    ending the hop there would leave the idle link unmeasured.
+    ending the hop there would leave the idle link unmeasured. Landings in parallel count one hop, from the
+    last, since an earlier one waited on its siblings' work; a `tree` line, which opens a review, ends the
+    hop unmeasured, since the review up to the fixes' writer is work too.
     """
     writers = {agent.name for agent in agents if agent.type == "writer"}
     hops: list[float] = []
-    landed: list[datetime.datetime] = []
+    landed: datetime.datetime | None = None
     for entry in entries:
         if (at := _parsed(entry.time)) is None:
             continue
         if entry.kind == "land":
-            landed.append(at)
+            landed = at
+        elif entry.kind == diff.KIND:
+            landed = None
         # The line reads `<NAME> as <id> on <model>`, and a name holds no space.
-        elif entry.kind == log.DISPATCH and entry.text.partition(" ")[0] in writers:
-            hops += [(at - since).total_seconds() / 60 for since in landed]
-            landed = []
+        elif entry.kind == log.DISPATCH and entry.text.partition(" ")[0] in writers and landed is not None:
+            hops.append((at - landed).total_seconds() / 60)
+            landed = None
     if not hops:
         return [_row("hop", "no landing has been followed by a writer's dispatch yet")]
     said = f"median {statistics.median(hops):.0f} min, longest {max(hops):.0f} min"

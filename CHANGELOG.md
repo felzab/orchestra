@@ -67,6 +67,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A dispatch refused for another reason, such as an unchecked brief, also names a `model` or
   `effort` that differs from its brief's, so the log line of an `orchestra override` that lets it
   through names both.
+- `status --measure`'s `hop` line timed every landing since the last writer's dispatch up to the
+  next, so a slice that landed early was charged its siblings' work, and a landing before a review
+  the whole review. It now times the last landing alone, and a review's `tree` line ends the hop
+  unmeasured.
 
 ## [0.4.0] - 2026-11-21
 
