@@ -142,7 +142,7 @@ class Gate:
 @dataclass(frozen=True)
 class Config:
     schema: str | None = field(default=None, metadata={KEY: "$schema"})
-    # None is the platform's own folder for a user's application data, `default_state_root`.
+    # None is the default folder, `default_state_root`.
     state_root: str | None = None
     base: str = "main"
     models: dict[str, Model] = field(default_factory=dict[str, Model])
@@ -172,15 +172,17 @@ class Config:
 
 
 def default_state_root() -> Path:
-    """The platform's folder for a user's application data, `orchestra` under it.
+    """`orchestra` in `~/Library/Application Support` on macOS, else in `$XDG_DATA_HOME` or `~/.local/share`.
 
     Never under a `.claude` folder, whose every file an agent's write prompts for or is refused, and
-    never in the plugin's own data folder, which its uninstall deletes.
+    never in the plugin's own data folder, which its uninstall deletes. On Windows it is outside
+    `AppData` by default: a packaged app such as Claude's desktop app has every new file a process of
+    its own creates there written to the package's private store, which no process outside the package
+    sees and the app's uninstall deletes. So Windows takes the XDG folder, as Claude Code's own native
+    install does (`.local/share/claude` in the user's profile); an `XDG_DATA_HOME` set under `AppData`
+    brings the redirect back.
     """
-    if sys.platform == "win32":
-        held = os.environ.get("LOCALAPPDATA", "")
-        base = Path(held) if Path(held).is_absolute() else Path.home() / "AppData" / "Local"
-    elif sys.platform == "darwin":
+    if sys.platform == "darwin":
         base = Path.home() / "Library" / "Application Support"
     else:
         # The specification has a relative value ignored.

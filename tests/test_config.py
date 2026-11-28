@@ -30,17 +30,35 @@ FULL: dict[str, object] = {
 }
 
 
-def test_the_default_state_root_is_the_platforms_folder_for_user_data(
+@pytest.mark.parametrize(
+    ("platform", "folder"),
+    [
+        ("win32", (".local", "share")),
+        ("linux", (".local", "share")),
+        ("darwin", ("Library", "Application Support")),
+    ],
+)
+def test_the_default_state_root_is_outside_appdata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str, folder: tuple[str, ...]
+) -> None:
+    """Never under `AppData`, whose new files Claude's packaged desktop app keeps in its own store."""
+    home = tmp_path / "home"
+    # Windows' `Path.home()` reads USERPROFILE and every other platform's reads HOME.
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("LOCALAPPDATA", str(home / "AppData" / "Local"))
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.setattr(sys, "platform", platform)
+    assert config.Config().state_root_path(tmp_path / "project") == home.joinpath(*folder, "orchestra")
+
+
+def test_an_absolute_xdg_data_home_holds_the_state_on_windows_too(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Never under `~/.claude`, whose every file an agent's write prompts for."""
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
-    if sys.platform == "darwin":
-        base = Path.home() / "Library" / "Application Support"
-    else:
-        base = tmp_path
-    assert config.Config().state_root_path(tmp_path / "project") == base / "orchestra"
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "AppData" / "Local"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert config.Config().state_root_path(tmp_path / "project") == tmp_path / "data" / "orchestra"
 
 
 def test_a_full_file_is_read_whole(tmp_path: Path) -> None:
