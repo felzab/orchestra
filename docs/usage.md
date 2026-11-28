@@ -312,7 +312,9 @@ orchestra rule 1 "Keep it for one release."
 
 `orchestra ask` alone lists the open questions. Each carries the number the state gives it, which
 the coordinator shows you, so answer by that number; a question asked again with `--supersedes`
-closes the one it replaces, or, where that one has a ruling already, marks the ruling replaced.
+closes the one it replaces, or, where that one has a ruling already, marks the ruling replaced;
+`--supersedes` repeats for each question replaced, and `orchestra rule 2 --supersedes 1`, with no
+words, marks question 1's ruling replaced by question 2's once that turns out.
 
 ## The configuration file
 
