@@ -425,6 +425,63 @@ def test_a_dispatch_is_refused_until_its_brief_is_checked_then_filled(project: P
     assert str(field(prompt, "prompt")).splitlines()[-1] == f"Addendum: {addendum}"
 
 
+@pytest.mark.usefixtures("state")
+def test_a_dispatch_whose_call_names_another_model_than_its_brief_is_refused(project: Path) -> None:
+    """The brief alone sets the model: a call naming another one, replaced by the profile's, ran on it unseen."""
+    path = briefed(project, "R", "researcher")
+    call: dict[str, object] = {"description": "R", "prompt": "R", "subagent_type": "orchestra:researcher"}
+
+    def asked(**values: object) -> tuple[object, object]:
+        return decision(hook("PreToolUse", project, tool_name="Agent", tool_input=call | values)[1])
+
+    original = path.read_bytes()
+
+    def lined(chosen: str) -> None:
+        """The brief given a `Model:` line naming `chosen`, and checked."""
+        path.write_bytes(original.replace(b"\nOwns:", f"\nModel: {chosen}\nOwns:".encode(), 1))
+        done = run("brief", "R", "--check", cwd=project)
+        assert done.returncode == 0, done.stdout
+
+    # With no `models` key nothing but the call names a model, so it passes through.
+    verdict, updated = asked(model="fable")
+    assert verdict == "allow"
+    assert field(updated, "model") == "fable"
+    profiles = {"default": {"model": "opus", "effort": "high"}, "judgement": {"model": "fable", "effort": "high"}}
+    write_config(project, {"stateRoot": (project.parent / "state").as_posix(), "models": profiles})
+    verdict, why = asked(model="fable")
+    assert (verdict, why) == (
+        "deny",
+        "R's brief gives it opus at high effort, the `default` profile, and this call names model fable: write"
+        " `Model: fable` (a model alias, or a profile of `models`) into its brief and run `orchestra brief R --check`,"
+        " or dispatch it naming no `model` or `effort`",
+    )
+    assert parses(next(span for span in str(why).split("`") if span.startswith("orchestra ")))
+    verdict, why = asked(model="sonnet")
+    assert verdict == "deny"
+    assert "names model sonnet: write `Model: sonnet`" in str(why)
+    # A call agreeing with the profile, naming no model, or naming none by a null runs at the profile's values.
+    for values in ({"model": "opus"}, {}, {"model": None}):
+        verdict, updated = asked(**values)
+        assert verdict == "allow", values
+        assert (field(updated, "model"), field(updated, "effort")) == ("opus", "high"), values
+    verdict, why = asked(model="opus", effort="medium")
+    assert verdict == "deny"
+    assert "names effort medium: write `Model: opus`" in str(why)
+    # An alias on the `Model:` line passes the check in a project with no profile of that name, and sets no effort.
+    lined("sonnet")
+    verdict, updated = asked(model="sonnet")
+    assert verdict == "allow"
+    assert field(updated, "model") == "sonnet"
+    assert "effort" not in cast("dict[str, object]", updated)
+    lined("judgement")
+    verdict, why = asked(model="sonnet")
+    assert verdict == "deny"
+    assert str(why).startswith("R's brief gives it fable at high effort, its `Model:` line judgement,")
+    verdict, updated = asked(model="fable")
+    assert verdict == "allow"
+    assert (field(updated, "model"), field(updated, "effort")) == ("fable", "high")
+
+
 def test_a_dispatch_its_record_does_not_allow_is_refused(project: Path, state: Path) -> None:
     """A dispatch as another type would hand an auditor's brief a worktree, and a second one would take over a
     running agent's report."""

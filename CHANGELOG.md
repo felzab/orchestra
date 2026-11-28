@@ -34,7 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - the coordinator repeats `--supersedes` for each ruling a question replaces, marks one found
     replaced afterwards with `rule`, and leaves one replaced in part unmarked;
   - the estimate's table holds the review's `use` drive and its reading of the fixes, and its
-    critical path counts a hop between each two blocks at the `hop` line's figures.
+    critical path counts a hop between each two blocks at the `hop` line's figures;
+  - a brief's `Model:` line may name a model alias, such as `sonnet`, and the Agent call that
+    dispatches it names no `model` or `effort`.
 
 ### Fixed
 
@@ -44,6 +46,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `prune`, with its findings never banked: it is held until its report reads and is judged, or until
   `orchestra prune --discard NAME` drops the findings with its work. An agent that never wrote a
   report lands as before.
+- In a project whose `models` holds `default`, an Agent call's `model` and `effort` were replaced by
+  the brief's profile in silence, so an agent asked for on Sonnet or Fable ran on Opus. The dispatch
+  now refuses a call naming another model or effort than its brief gives, and a brief's `Model:` line
+  may name a model alias.
 
 ## [0.4.0] - 2026-11-21
 

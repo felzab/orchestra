@@ -260,11 +260,16 @@ def test_a_model_line_picks_a_profile_and_an_unknown_one_is_refused(project: Pat
     path.write_bytes(path.read_bytes().replace(b"\nOwns:", b"\nModel: quick\nOwns:"))
     assert check(project, "A")[0] == 0
     assert brief.profile(brief.parse(path.read_bytes().decode()), settings) == config.Model("sonnet", "low")
-    path.write_bytes(path.read_bytes().replace(b"Model: quick", b"Model: slow"))
+    # A model alias names its model where no profile holds that name, so the owner's choice can be written down.
+    path.write_bytes(path.read_bytes().replace(b"Model: quick", b"Model: fable"))
+    assert check(project, "A")[0] == 0
+    assert brief.profile(brief.parse(path.read_bytes().decode()), settings) == config.Model("fable")
+    path.write_bytes(path.read_bytes().replace(b"Model: fable", b"Model: slow"))
     code, lines = check(project, "A")
     assert code == 2
     assert lines[:-1] == [
-        "`Model:` names the profile slow, which `models` in .claude/orchestra.json lacks; its profiles: default, quick"
+        "`Model:` names slow, which is neither a profile of `models` in .claude/orchestra.json nor a model alias;"
+        " its profiles: default, quick; the aliases: sonnet, opus, haiku, fable"
     ]
 
 
