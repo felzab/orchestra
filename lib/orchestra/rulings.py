@@ -139,7 +139,9 @@ def _replace(held: dict[int, model.Ruling], olds: list[int], by: int) -> list[mo
                 then = f"drop `--supersedes {old}`" + (", which has nothing left to do" if later == by else "")
             else:
                 then = f"`--supersedes {later}` replaces the latest"
-            raise Refused(f"question {old} is marked replaced by question {later} already, which nothing clears: {then}")
+            raise Refused(
+                f"question {old} is marked replaced by question {later} already, which nothing clears: {then}"
+            )
         replaced.append(dataclasses.replace(held[old], superseded_by=by))
     return replaced
 
@@ -175,7 +177,9 @@ def _rule(args: argparse.Namespace, state: Path) -> int:
             if (standing := held[later].number if later in held else None) is None:
                 raise Refused(f"question {args.ask} was asked again as question {later}: rule on that one")
             then = (
-                f"a changed ruling is a new question, asked with `--supersedes {later}`" if text else "nothing is left to do"
+                f"a changed ruling is a new question, asked with `--supersedes {later}`"
+                if text
+                else "nothing is left to do"
             )
             raise Refused(
                 f"question {args.ask} is marked replaced by question {later}'s ruling {standing} already, which nothing"

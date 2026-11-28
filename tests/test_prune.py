@@ -511,7 +511,7 @@ def test_a_report_waiting_keeps_its_agents_tree_discarded_or_not(fleet: Fleet) -
     assert (
         "kept worktree-agent-k4 (CUT): CUT is stopped, and its round 1 report does not read, so its findings would be"
         " lost, and with its worktree gone (worktree-agent-k4) no resume repairs it: `orchestra judge CUT --verdict"
-        ' <line>` names each line to repair; your edit of the report is refused once, and `orchestra override'
+        " <line>` names each line to repair; your edit of the report is refused once, and `orchestra override"
         ' "<reason>"` lets the next through;'
         " `orchestra prune --discard CUT` drops them with its work"
     ) in fleet.run("prune")[1]
