@@ -15,41 +15,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   print now name the flag. A researcher's, an auditor's or a verifier's report stopped on a question,
   which has no worktree, could before be cleared only by answering it.
 - `orchestra rule 2 --supersedes 1` marks question 1's ruling replaced by question 2's, with question
-  2's words in the same call or, once question 2 is ruled, with none.
+  2's words in the same call or, once question 2 is ruled, with none. With none the call is refused
+  where question 1's ruling is the later one, the two numbers swapped, since nothing clears the mark.
+- A brief's `Model:` line may name a model alias (`opus`, `sonnet`, `haiku` or `fable`), which
+  gives that model and no effort where no profile of `models` holds the name.
 
 ### Changed
 
 - On Windows the default state root is `orchestra` in `$XDG_DATA_HOME` or `~/.local/share`, as on
-  Linux and as Claude Code's own native install keeps its data, no longer in `%LOCALAPPDATA%`. Windows
-  keeps each new file Claude's desktop app creates under `AppData` in the app's private store, which
-  no process outside the app sees and the app's uninstall deletes. Sessions already recorded keep
-  their folders through their branch's pointer. A Windows user with a programme under the old root
-  moves its folder to the new one before the programme's next `init`, rewrites each
-  `<git common dir>/orchestra/<branch>` file that names it, and grants the new folder in
-  `additionalDirectories`, or sets `stateRoot` to the old folder.
-- A running record `status` marks suspect, whose transcript shows the agent no longer works, names
-  the verb that settles it: judging it where its report reads, otherwise
-  `orchestra prune --discard NAME` once what it holds is saved.
+  Linux and where Claude Code's own native install keeps its versions, no longer in `%LOCALAPPDATA%`.
+  Windows keeps each new file Claude's desktop app creates under `AppData` in the app's private
+  store, which other programs do not see at that path and the app's uninstall deletes. Sessions
+  already recorded keep their folders through their branch's pointer, and `orchestra doctor` reports
+  each one, naming the move, until it is moved or `stateRoot` is set to its folder. A Windows user
+  with a programme under the old root moves its folder to the new one before the programme's next
+  `init`, rewrites each `<git common dir>/orchestra/<branch>` file that names it, and grants the new
+  folder in `additionalDirectories`, or sets `stateRoot` to the old folder. For a session the
+  desktop app recorded, that folder is in the app's package store,
+  `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\orchestra`, and Explorer's view of
+  `%LOCALAPPDATA%\orchestra` lacks its rulings.
+- Off Windows, `init` creates the state root at mode 0700, as the XDG Base Directory specification
+  asks, so other users of a shared host cannot read a programme's state; a root that already exists
+  keeps its mode.
+- `status` ends the row of a running record it marks suspect with the verb that settles it, where a
+  transcript shows the agent no longer works: judging it where its report reads, otherwise
+  `orchestra prune --discard NAME` for one you will not resume, once what it holds is saved.
 - The pages:
   - the coordinator repeats `--supersedes` for each ruling a question replaces, marks one found
     replaced afterwards with `rule`, and leaves one replaced in part unmarked;
   - the estimate's table holds the review's `use` drive and its reading of the fixes, and its
-    critical path counts a hop after each block that lands, at the `hop` line's figures;
-  - a brief's `Model:` line may name a model alias, such as `sonnet`, and the Agent call that
-    dispatches it names no `model` or `effort`.
+    critical path counts a hop after each block that lands, at the `hop` line's figures or those
+    the handoff records;
+  - a model the owner names goes on the brief's `Model:` line, and the Agent call that dispatches
+    it names no `model` or `effort`.
 
 ### Fixed
 
-- `--supersedes` on `orchestra ask` takes every question it is given, where a repeated one kept only the
-  last without a word.
+- `--supersedes` on `orchestra ask` takes every question it is given, where the flag given more than
+  once kept only the last without a word.
 - A stopped agent whose report was written but does not read no longer lands, or goes at a plain
   `prune`, with its findings never banked: it is held until its report reads and is judged, or until
   `orchestra prune --discard NAME` drops the findings with its work. An agent that never wrote a
   report lands as before.
 - In a project whose `models` holds `default`, an Agent call's `model` and `effort` were replaced by
-  the brief's profile in silence, so an agent asked for on Sonnet or Fable ran on Opus. The dispatch
-  now refuses a call naming another model or effort than its brief gives, and a brief's `Model:` line
-  may name a model alias.
+  the brief's profile in silence, so an agent asked for on Sonnet or Fable ran on its profile's
+  model. The dispatch now refuses a call naming another model or effort than its brief gives.
+- A dispatch refused for another reason, such as an unchecked brief, also names a `model` or
+  `effort` that differs from its brief's, so the log line of an `orchestra override` that lets it
+  through names both.
 
 ## [0.4.0] - 2026-11-21
 
