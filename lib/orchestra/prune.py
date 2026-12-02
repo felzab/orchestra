@@ -32,7 +32,7 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from orchestra import DONE, REMAINS, cli, config, context, findings, log, model, process, report, store
+from orchestra import DONE, REMAINS, brief, cli, config, context, findings, log, model, process, report, store
 from orchestra.config import Checkout
 
 # Where the harness puts an agent's worktree, `agent-<id>`, under the primary checkout.
@@ -549,7 +549,14 @@ def run(args: argparse.Namespace) -> int:
     # Refused before a tree moves rather than at the first record written after it.
     store.check_lease(state)
     if args.discard is not None:
-        model.read_agent(state, args.discard)
+        held = model.read_agent(state, args.discard)
+        if held.status == "briefed" and not held.ids:
+            # Never dispatched, it holds nothing but its brief, and a pruned record would keep its name for good.
+            brief.forget(state, held.name)
+            said = f"removed {held.name}'s record and brief: it was never dispatched, so its name is free again"
+            log.record(state, "prune", said)
+            cli.emit(args, [said], "prune: removed 1, kept 0")
+            return DONE
     only = None if args.discard is None else {args.discard}
     out = prune(here, state, only, ending=args.ending, discard=args.discard is not None)
     lines = out.failed + out.lines

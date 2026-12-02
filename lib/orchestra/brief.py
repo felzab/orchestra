@@ -319,11 +319,11 @@ def run(args: argparse.Namespace) -> int:
     slice_ = args.slice if args.slice is not None or args.type == SLICED else NONE
     if not args.type or not slice_ or not slice_.strip():
         raise Refused("a new brief needs --type, and --slice for a writer; `--check` checks one written")
-    # Read before anything is written, so a body that cannot be read leaves no record and no brief behind;
-    # one the check refuses leaves both, and the refusal says so.
+    # Read before anything is written, so a body that cannot be read leaves no record and no brief behind; one the
+    # check refuses leaves none either, so the same call runs again once the body is repaired.
     body = None if args.body is None else _body(args.body)
     made = write(state, here.root, args, cli.one_line(slice_), body)
-    return made if body is None else check(args, state, here.root, args.name, written=True)
+    return made if body is None else check(args, state, here.root, args.name, written=args.body)
 
 
 def _body(path: Path) -> list[str]:
@@ -666,12 +666,23 @@ def _read(state: Path, name: str) -> bytes:
         ) from None
 
 
-def check(args: argparse.Namespace, state: Path, root: Path, name: str, *, written: bool = False) -> int:
-    """The brief checked and stamped, or each fault named; `written` where this call wrote it from a body.
+def forget(state: Path, name: str) -> None:
+    """A record never dispatched removed with its brief and its messages file, so its name can be briefed again."""
+    path = brief_path(state, name)
+    for held in (path, path.with_name(f"{name}.messages.md"), model.agent_path(state, name)):
+        store.remove(held)
 
-    A second `--body` call is refused, since the brief exists, so a refused one says how to go on.
+
+def check(args: argparse.Namespace, state: Path, root: Path, name: str, *, written: Path | None = None) -> int:
+    """The brief checked and stamped, or each fault named; `written` the body file where this call wrote it from one.
+
+    A brief this call wrote and the check refuses is removed with its record, since a name whose brief exists can
+    be briefed no more: the body file holds all of it, so the same call runs again once the body is repaired.
+    A pruned record's brief is refused, since no dispatch takes it.
     """
     agent = model.read_agent(state, name)
+    if agent.status == "pruned":
+        raise Refused(f"{name} is pruned, so no dispatch takes its brief: brief its successor under another name")
     data = _read(state, name)
     text = data.decode("utf-8", "replace")
     lines = text.splitlines()
@@ -685,10 +696,11 @@ def check(args: argparse.Namespace, state: Path, root: Path, name: str, *, writt
     path = brief_path(state, name)
     if faults:
         summary = f"{name}'s brief is not checked: {len(faults)} fault(s), {path}"
-        if written:
-            summary += (
-                f"; it is written there, so edit it and run `orchestra brief {name} --check`,"
-                f" or settle it with `orchestra prune --discard {name}`"
+        if written is not None:
+            forget(state, name)
+            summary = (
+                f"{name}'s brief is not checked: {len(faults)} fault(s), so nothing of it is kept: repair {written}"
+                " and run the same command again"
             )
         cli.emit(args, faults, summary)
         return REFUSED
