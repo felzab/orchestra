@@ -928,7 +928,10 @@ def waits(reads: Reads, clock: datetime.datetime, *, paths: bool = False) -> lis
         writing = [
             agent
             for agent in agents
-            if agent.status == "running" and agent.type in report.COMMITTING and agent.name in heads
+            if agent.status != "briefed"
+            and agent.type in report.COMMITTING
+            and agent.name in heads
+            and findings.is_live(agent)
         ]
         for name, (files, after) in untaken.items():
             held = [
@@ -987,7 +990,7 @@ def _ci_minutes(state: Path) -> list[str]:
 def end(snap: Snapshot) -> tuple[list[str], str]:
     checks: list[tuple[str, Callable[[], str | None]]] = [
         ("no unclosed finding", lambda: _unclosed(snap.state)),
-        ("nothing running", lambda: _named(agent.name for agent in snap.agents if context.working(agent))),
+        ("nothing running", lambda: _named(agent.name for agent in snap.agents if findings.at_work(agent))),
         # A report waiting, or a round stopped unfinished, leaves no row, no branch and no queue item behind.
         ("every report judged", lambda: _named(f"{a.name} ({a.status})" for a in snap.agents if a.status in UNJUDGED)),
         ("no unlanded branch", lambda: _unlanded(snap)),

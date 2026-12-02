@@ -1146,7 +1146,12 @@ def _read(state: Path) -> None:
 
 
 def _busy(where: Where, agents: list[model.Agent]) -> bool:
-    """Whether a background task runs, or an agent's transcript says it may still be working, read in that order."""
+    """Whether a background task runs, or an agent's transcript says it may still be working, read in that order.
+
+    A transcript, not `findings.at_work`: a `running` record no transcript shows is held live where acting on it
+    could lose work, but here only a transcript is evidence of work, and a session nobody watches must never stall
+    unseen behind a record of a session that died.
+    """
     tasks = where.data.get("background_tasks")
     if isinstance(tasks, list) and len(typing.cast("list[object]", tasks)) > 0:
         return True

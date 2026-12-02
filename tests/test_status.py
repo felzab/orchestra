@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from conftest import MakeSession, claude_stub, git, inprocess, line, transcript, usage_answer, write_agent, write_config
-from orchestra import brief, ci, diff, log, model, override, process, report, status, store
+from orchestra import brief, ci, diff, findings, log, model, override, process, report, status, store
 from test_hooks import _session as hooks_session  # pyright: ignore[reportPrivateUsage]
 from test_hooks import briefed, changed, dispatched, run
 from test_report import text
@@ -296,6 +296,30 @@ def test_a_reported_agent_is_to_judge_only_where_judge_takes_it_and_named_with_j
     assert "to judge  BUSY (auditor, round 1, DONE)" in _lines(inprocess("status", cwd=project))
 
 
+def test_every_reader_holds_a_taken_over_agent_still_at_work_and_a_running_record_no_transcript_shows_live(
+    project: Path, built: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A takeover leaves an agent at work `stopped`, and a record whose transcript is not found may be at work.
+
+    `judge`, `land` and `prune` held both; `route`, `brief --check` and `status --end` did not.
+    """
+    write_agent(built, model.Agent("TAKEN", "writer", "stopped", ids=("a5",), reports={1: "r"}))
+    _brief(built, "TAKEN", "writer", "S3", "tests/")
+    _ran(project, "a5", minutes=0.5)
+    write_agent(built, model.Agent("LOST", "writer", "running", ids=("a9",), reports={1: "r"}))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(project.parent / "claude-config"))
+    assert set(findings.live(built)) == {"FRESH", "TAKEN", "LOST", "STRAY"}
+    model.write_findings(built, lambda _: [model.FindingEvent("X-F1", "route", "ROUTED", owner="TAKEN")])
+    refused = inprocess("route", "ending", "X-F1", cwd=project)
+    assert refused.returncode == 2
+    assert "X-F1 is routed to TAKEN, which is stopped" in refused.stderr
+    ended = " ".join(_lines(inprocess("status", "--end", cwd=project)))
+    assert "NOT held  nothing running:" in ended
+    named = ended.split("NOT held  nothing running:", 1)[1].split("held", 1)[0]
+    assert "TAKEN" in named
+    assert "LOST" in named
+
+
 def test_now_md_past_its_bound_is_said(project: Path, built: Path) -> None:
     text = "# Now\n\nNext action: " + "x" * 3000 + "\n"
     store.write_text(built / store.NOW, text)
@@ -518,14 +542,18 @@ def test_measure_charges_no_hop_across_a_review(project: Path, built: Path) -> N
 
 
 def test_measure_lists_what_waits_and_the_context_of_each_agent_holding_rows(project: Path, built: Path) -> None:
-    """A slice no agent took reads free unless a running writer's brief owns one of its files."""
+    """A slice no agent took reads free unless a writer still at work holds one of its files in its brief.
+
+    QUIET's transcript is silent mid-turn past 15 minutes, so it no longer works and holds nothing, as `brief
+    --check` holds it.
+    """
     plan = PLAN.replace("- [ ] S3 tests/\n", "- [ ] S3 tests/\n- [ ] S7 `docs/`\n")
     store.write_text(built / store.PLAN, plan)
     lines = _lines(inprocess("status", "--measure", cwd=project))
     held = "1 of its files is in the `Owns:` of {}, a writer running for 30 min: `docs/`"
     assert [line for line in lines if line.startswith("waits")] == [
         "waits     slice S3, which no agent took: its files are free",
-        f"waits     slice S7, which no agent took: {held.format('FRESH')}; {held.format('QUIET')}",
+        f"waits     slice S7, which no agent took: {held.format('FRESH')}",
         "waits     #2 (when landed:FRESH) push once FRESH lands: waits on FRESH, running for 30 min",
     ]
     assert [line for line in lines if line.startswith("holds")] == [

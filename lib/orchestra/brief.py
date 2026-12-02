@@ -583,7 +583,7 @@ def _unlanded(root: Path, branch: str, agents: list[model.Agent], name: str) -> 
 
 
 def _live(state: Path, others: list[model.Agent]) -> list[model.Agent]:
-    """The other agents whose work is under way: running and not ended, or briefed with a check that still holds.
+    """The other agents whose work is under way, as `findings.is_live` holds them, the briefed with a check that holds.
 
     A briefed agent whose check holds is about to be dispatched, so two briefs checked before either
     is dispatched are compared with each other.
@@ -591,7 +591,7 @@ def _live(state: Path, others: list[model.Agent]) -> list[model.Agent]:
     return [
         other
         for other in others
-        if (other.status == "running" and findings.is_live(other))
+        if (other.status != "briefed" and findings.is_live(other))
         or (other.status == "briefed" and stamped(state, other))
     ]
 

@@ -202,12 +202,26 @@ def is_live(agent: model.Agent, session: str | None = None) -> bool:
     transcript then shows the turn ended and falls silent, which `context.ended` judges; a transcript
     that cannot be read shows nothing, so the record is believed, as `prune` believes it, rather than
     hand a live agent's rows to a second owner. A hook passes its input's `session`, as `context.ended` takes it.
+    A takeover leaves an agent still at work `stopped`, so a `stopped` record is live while its transcript shows a
+    turn under way; one whose transcript cannot be read is believed stopped.
     """
-    if agent.status != "running":
+    if agent.status not in ("running", "stopped"):
         return agent.status == "briefed"
     quiet, why = context.ended(agent, datetime.datetime.now().astimezone(), session)
     # No minutes is no transcript read, which shows nothing either way, as a harness keeping them elsewhere leaves.
-    return quiet is None or why is None
+    return agent.status == "running" if quiet is None else why is None
+
+
+def at_work(agent: model.Agent, session: str | None = None) -> bool:
+    """Whether the agent may still be working: `is_live` past its brief, or a turn its transcript shows under way.
+
+    What a session's end reads for "nothing running". A `running` record whose transcript cannot be found counts as
+    at work, as `route` and `prune` hold it, and so does a resumed agent whose record still reads its last report,
+    as `judge` and `land` hold it.
+    """
+    if agent.status == "briefed":
+        return False
+    return is_live(agent, session) or context.working(agent, session) is not None
 
 
 def unfinished(agent: model.Agent, session: str | None = None) -> str | None:
@@ -215,7 +229,8 @@ def unfinished(agent: model.Agent, session: str | None = None) -> str | None:
 
     The one predicate `judge` and `status` read, so a report `status` lists to judge is one `judge` takes.
     """
-    if is_live(agent, session):
+    # A taken-over `stopped` agent at work is named by its transcript below, which says when it counts as ended.
+    if agent.status in LIVE and is_live(agent, session):
         return f"{agent.name} is {agent.status}, so its report may be unfinished: judge it once it reports"
     # A takeover leaves a live agent `stopped`, and it fills its report as it goes; a resumed one reads `reported`
     # until its stop hook runs.
