@@ -196,16 +196,15 @@ def test_a_turn_handed_back_through_its_tool_has_ended_and_any_other_call_is_mid
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
     now = datetime.datetime.now().astimezone()
     handed = line("assistant", "m2", calls="SubagentHandback")
-    ends = {
-        "a1": (line("user"), line("assistant", "m1", calls=True), result("m1"), handed, result("m2")),
-        "a2": (line("user"), handed),
-    }
+    ends = {"a1": (line("user"), line("assistant", "m1", calls=True), result("m1"), handed, result("m2"))}
     for ident, lines in ends.items():
         transcript(config, ident, *lines, minutes=1.5)
         agent = model.Agent("A", "writer", "reported", ids=(ident,))
         assert context.ended(agent, now) == (1, "its transcript's last message ends its turn")
         assert context.working(agent) is None
     goes_on = {
+        # Not yet answered, the handback may still be refused, and the agent then goes on.
+        "a2": (line("user"), handed),
         "a3": (line("user"), line("assistant", "m1", calls=True), result("m1")),
         "a4": (line("user"), handed, result("m2", error=True)),
         "a5": (line("user"), line("assistant", "m2", calls="SubagentHandback"), line("assistant", "m2", calls=True)),
@@ -214,6 +213,62 @@ def test_a_turn_handed_back_through_its_tool_has_ended_and_any_other_call_is_mid
         transcript(config, ident, *lines, minutes=1.5)
         agent = model.Agent("A", "writer", "reported", ids=(ident,))
         assert context.ended(agent, now) == (1, None)
+        assert context.mid_turn(agent)
+
+
+def called(ident: str, tool: str, use: str) -> bytes:
+    """One line of message `ident` calling `tool` as the call `use`, as the harness writes each block of a message."""
+    block: dict[str, object] = {"type": "tool_use", "id": use, "name": tool, "input": {}}
+    message: dict[str, object] = {"role": "assistant", "id": ident, "model": "claude-test", "content": [block]}
+    entry: dict[str, object] = {"isSidechain": True, "sessionId": "s", "type": "assistant", "message": message}
+    return json.dumps(entry).encode() + b"\n"
+
+
+def answered(use: str, *, error: bool = False, ends: bool = False) -> bytes:
+    """The result the harness writes for the call `use`; `ends` marks a handback's, as Claude Code 2.1.330 does."""
+    block = {"type": "tool_result", "tool_use_id": use, "content": "ok"} | ({"is_error": True} if error else {})
+    entry = {"isSidechain": True, "type": "user", "message": {"role": "user", "content": [block]}}
+    return json.dumps(entry | ({"toolEndsTurn": True} if ends else {})).encode() + b"\n"
+
+
+# The line a `SubagentStop` hook's refusal writes after a handback, which carries no message and resumes nothing.
+REFUSED = json.dumps({"type": "attachment", "attachment": {"type": "hook_blocking_error"}}).encode() + b"\n"
+
+
+def test_a_handback_beside_another_call_in_its_message_ends_the_turn_at_once_whatever_the_record(
+    config: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Seen on 2 December: a writer's last message edited its report and handed it back in one message.
+
+    A handback delivered ends the agent for good: a stop hook's refusal after it is written as an attachment that
+    resumes nothing, so a `running` record left by that refusal reads as ended at once, not after 15 silent minutes.
+    """
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
+    now = datetime.datetime.now().astimezone()
+    edit, back = called("m2", "Edit", "toolu_e"), called("m2", "SubagentHandback", "toolu_h")
+    ends = {
+        "b1": (line("user"), edit, back, answered("toolu_e"), answered("toolu_h", ends=True)),
+        "b2": (line("user"), back, answered("toolu_h", ends=True), REFUSED),
+        "b3": (line("user"), edit, back, answered("toolu_e", error=True), answered("toolu_h")),
+    }
+    for ident, lines in ends.items():
+        transcript(config, ident, *lines, minutes=0.5)
+        for status in ("reported", "running"):
+            agent = model.Agent("A", "writer", status, ids=(ident,))
+            assert context.ended(agent, now) == (0, "its transcript's last message ends its turn"), (ident, status)
+            assert context.working(agent) is None
+            assert not context.mid_turn(agent)
+    goes_on = {
+        # The handback not yet answered, or refused, leaves the agent to go on.
+        "c1": (line("user"), edit, back, answered("toolu_e")),
+        "c2": (line("user"), edit, back, answered("toolu_e"), answered("toolu_h", error=True)),
+        # A message after the handback's result, such as a resume, is a turn under way.
+        "c3": (line("user"), back, answered("toolu_h"), line("user")),
+    }
+    for ident, lines in goes_on.items():
+        transcript(config, ident, *lines, minutes=0.5)
+        agent = model.Agent("A", "writer", "reported", ids=(ident,))
+        assert context.ended(agent, now) == (0, None), ident
         assert context.mid_turn(agent)
 
 
