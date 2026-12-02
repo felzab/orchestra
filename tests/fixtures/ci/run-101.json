@@ -1,0 +1,12 @@
+{
+  "id": 101,
+  "name": "ci",
+  "path": ".github/workflows/ci.yml",
+  "status": "completed",
+  "conclusion": "success",
+  "head_sha": "@SHA@",
+  "event": "pull_request",
+  "created_at": "2025-04-02T08:00:00Z",
+  "run_started_at": "2025-04-02T08:00:00Z",
+  "updated_at": "2025-04-02T08:06:00Z"
+}
