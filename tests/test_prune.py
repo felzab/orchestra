@@ -547,6 +547,33 @@ def test_a_report_waiting_keeps_its_agents_tree_discarded_or_not(fleet: Fleet) -
     assert asks.exists()
 
 
+def test_a_trash_folder_an_earlier_deleter_removes_mid_move_is_made_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An earlier prune's detached deleter removes the trash folder once it has emptied it, which can fall between
+    the folder's making and the rename: read as the tree gone, its branch was then refused by git (seen in CI)."""
+    tree = tmp_path / "agent-a1"
+    tree.mkdir()
+    (tree / "work.txt").write_bytes(b"x\n")
+    real = Path.rename
+    raced: list[Path] = []
+
+    def rename(self: Path, target: Path) -> Path:
+        if not raced:
+            raced.append(target)
+            target.parent.rmdir()
+        return real(self, target)
+
+    monkeypatch.setattr(Path, "rename", rename)
+    moved = prune._trash(tree)  # pyright: ignore[reportPrivateUsage]
+    assert len(raced) == 1
+    assert not tree.exists()
+    assert (moved / "work.txt").read_bytes() == b"x\n"
+    # A tree truly gone is still told apart.
+    with pytest.raises(FileNotFoundError):
+        prune._trash(tmp_path / "agent-gone")  # pyright: ignore[reportPrivateUsage]
+
+
 def test_a_report_arriving_during_a_prune_keeps_its_record(fleet: Fleet) -> None:
     """The stop hook can set a record `reported` after the prune judged it; set `pruned`, that report could never
     be judged.

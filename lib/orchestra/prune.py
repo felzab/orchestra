@@ -40,6 +40,8 @@ WORKTREES = Path(".claude", "worktrees")
 # Beside the trees it holds, so the rename never crosses a volume; a project ignoring its worktrees
 # folder ignores this too.
 TRASH = ".orchestra-trash"
+# How often a tree is moved into a trash folder an earlier prune's deleter removed meanwhile, which it does once.
+TRASH_TRIES = 3
 # Written beside a trash entry the deleter gave up on, holding why; the next prune names it.
 FAILED = ".failed"
 # How often the deleter asks again for a file Windows refuses, a scanner or an indexer holding it.
@@ -213,12 +215,24 @@ def _kept(root: Path, session: str, branch: str | None, tree: Tree | None, rows:
 
 
 def _trash(tree: Path) -> Path:
-    """The tree renamed into the trash beside it; OSError where a process holds a file in it."""
+    """The tree renamed into the trash beside it; FileNotFoundError where the tree is gone, and OSError where a process
+    holds a file in it.
+
+    An earlier prune's detached deleter removes the trash folder once it has emptied it, once, which can fall between
+    the folder's making and the rename, so a rename refused while the tree stands makes the folder again.
+    """
     folder = tree.parent / TRASH
-    folder.mkdir(exist_ok=True)
     target = folder / f"{tree.name}-{uuid.uuid4().hex[:8]}"
-    tree.rename(target)
-    return target
+    for tries_left in reversed(range(TRASH_TRIES)):
+        folder.mkdir(exist_ok=True)
+        try:
+            tree.rename(target)
+        except FileNotFoundError:
+            if tries_left == 0 or not tree.exists():
+                raise
+        else:
+            return target
+    raise AssertionError("unreachable: the last try returns or raises")
 
 
 def _clear(agent: model.Agent, mine: list[Tree], keep: str | None, out: Outcome, moved: list[Tree]) -> list[str] | None:
