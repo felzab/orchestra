@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import json
 import sys
 from pathlib import Path
 
@@ -179,6 +180,41 @@ def test_the_calling_sessions_folder_is_searched_before_the_whole_tree(
     monkeypatch.delenv(store.SESSION_ID)
     now = datetime.datetime.now().astimezone()
     assert [context.ended(agent, now, session)[0] for session in ("mine", None)] == [5, 0]
+
+
+def result(ident: str, *, error: bool = False) -> bytes:
+    """The line the harness writes with a tool's result, answering the call `line(..., calls=...)` made in `ident`."""
+    block = {"type": "tool_result", "tool_use_id": f"toolu_{ident}", "content": [{"type": "text", "text": "ok"}]}
+    message = {"role": "user", "content": [block | ({"is_error": True} if error else {})]}
+    return json.dumps({"isSidechain": True, "sessionId": "s", "type": "user", "message": message}).encode() + b"\n"
+
+
+def test_a_turn_handed_back_through_its_tool_has_ended_and_any_other_call_is_mid_turn(
+    config: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In auto mode Claude Code ends a subagent with a `SubagentHandback` call carrying its report, then its result."""
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
+    now = datetime.datetime.now().astimezone()
+    handed = line("assistant", "m2", calls="SubagentHandback")
+    ends = {
+        "a1": (line("user"), line("assistant", "m1", calls=True), result("m1"), handed, result("m2")),
+        "a2": (line("user"), handed),
+    }
+    for ident, lines in ends.items():
+        transcript(config, ident, *lines, minutes=1.5)
+        agent = model.Agent("A", "writer", "reported", ids=(ident,))
+        assert context.ended(agent, now) == (1, "its transcript's last message ends its turn")
+        assert context.working(agent) is None
+    goes_on = {
+        "a3": (line("user"), line("assistant", "m1", calls=True), result("m1")),
+        "a4": (line("user"), handed, result("m2", error=True)),
+        "a5": (line("user"), line("assistant", "m2", calls="SubagentHandback"), line("assistant", "m2", calls=True)),
+    }
+    for ident, lines in goes_on.items():
+        transcript(config, ident, *lines, minutes=1.5)
+        agent = model.Agent("A", "writer", "reported", ids=(ident,))
+        assert context.ended(agent, now) == (1, None)
+        assert context.mid_turn(agent)
 
 
 def test_a_tail_holding_only_the_last_messages_later_lines_reads_on_to_its_first(
