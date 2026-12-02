@@ -32,6 +32,9 @@ INPUT = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens
 # The Bash tool's longest foreground call is ten minutes, so a working agent writes its transcript at
 # least that often; five more minutes are the margin.
 SILENT_MINUTES = 15
+# The tool Claude Code gives a subagent in auto mode from 2.1.271 to deliver its final report (tools-reference.md),
+# whose call ends the subagent's turn where a final message calling no tool ended it before.
+HANDBACK = "SubagentHandback"
 # The tails of a transcript read for its last message, each wider one only where the one before holds
 # none of it whole, and the whole file last: a turn's end reads every agent's, so the first is small.
 FIRST_BYTES = 1 << 16
@@ -147,30 +150,53 @@ def _messages(path: Path, offset: int) -> list[dict[str, object]]:
     return found
 
 
+def _blocks(message: dict[str, object]) -> list[dict[str, object]]:
+    content = message.get("content")
+    return [as_object(block) for block in typing.cast("list[object]", content)] if isinstance(content, list) else []
+
+
 def _turn_ended(path: Path) -> bool:
-    """Whether the transcript's last message is the agent's own and calls no tool, which ends its turn."""
+    """Whether the transcript's last message is the agent's own and ends its turn: it calls no tool, or only `HANDBACK`.
+
+    Only the results of those handback calls may follow it, as the harness writes them once the report is delivered.
+    One marked an error leaves the agent to go on.
+    """
     size = path.stat().st_size
     messages: list[dict[str, object]] = []
     for span in (FIRST_BYTES, TAIL_BYTES, size):
         messages = _messages(path, max(0, size - span))
         if span >= size:
             break
-        # A tail opening on the last message's own lines may have cut off an earlier block of it.
-        first, last = (messages[0], messages[-1]) if messages else ({}, {})
-        cut = first.get("role") == last.get("role") == "assistant" and first.get("id") == last.get("id")
+        # A tail opening on the last assistant message's own lines may have cut off an earlier block of it.
+        own = [message for message in messages if message.get("role") == "assistant"]
+        first, last = (messages[0], own[-1]) if own else ({}, {})
+        cut = first.get("role") == "assistant" and first.get("id") == last.get("id")
         if messages and not cut:
             break
-    if not messages or messages[-1].get("role") != "assistant":
+    answers: list[dict[str, object]] = []
+    while messages and messages[-1].get("role") == "user":
+        answers.append(messages.pop())
+    if not messages:
         return False
     last = messages[-1]
     # One assistant message reaches the transcript as several lines sharing its id.
-    blocks: list[object] = []
+    blocks: list[dict[str, object]] = []
     for message in reversed(messages):
         if message.get("role") != "assistant" or message.get("id") != last.get("id"):
             break
-        content = message.get("content")
-        blocks += typing.cast("list[object]", content) if isinstance(content, list) else []
-    return not any(as_object(block).get("type") == "tool_use" for block in blocks)
+        blocks += _blocks(message)
+    called = [block for block in blocks if block.get("type") == "tool_use"]
+    if any(block.get("name") != HANDBACK for block in called):
+        return False
+    ids = {block.get("id") for block in called}
+    return all(
+        (results := _blocks(answer))
+        and all(
+            result.get("type") == "tool_result" and result.get("tool_use_id") in ids and not result.get("is_error")
+            for result in results
+        )
+        for answer in answers
+    )
 
 
 def ended(agent: model.Agent, clock: datetime.datetime, session: str | None = None) -> tuple[int | None, str | None]:
@@ -232,7 +258,10 @@ def working(agent: model.Agent, session: str | None = None) -> str | None:
 
 
 def mid_turn(agent: model.Agent, session: str | None = None) -> bool:
-    """Whether the agent's transcript shows a turn under way, its last message calling a tool and not yet silent."""
+    """Whether the agent's transcript shows a turn under way, its last message calling a tool and not yet silent.
+
+    A call of `HANDBACK` alone ends the turn rather than continuing it.
+    """
     _, why, written, done = _judged(agent, datetime.datetime.now().astimezone(), session)
     return why is None and written is not None and not done
 

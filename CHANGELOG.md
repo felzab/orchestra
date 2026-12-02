@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-02
+
+### Fixed
+
+- An agent that ends by handing its report back through Claude Code's `SubagentHandback` tool, as
+  every locally run subagent in auto mode does from Claude Code 2.1.271, now counts as ended at
+  once. Its transcript ends with that call and its result, which read as a turn under way, so
+  `judge`, `land`, `prune` and `status` waited until it had been silent for 15 minutes. A
+  transcript whose last message calls any other tool, or whose handback the harness answered with
+  an error, still reads as mid-turn.
+
 ## [0.5.0] - 2026-11-28
 
 ### Added
@@ -387,6 +398,7 @@ The fixes from the first project session that ran on the plugin.
 - The `orchestra` program and its hooks, five agent types, sixteen lenses and nine slash commands.
 
 [unreleased]: https://github.com/felzab/orchestra/commits/main
+[0.5.1]: https://github.com/felzab/orchestra/pull/6
 [0.5.0]: https://github.com/felzab/orchestra/pull/5
 [0.4.0]: https://github.com/felzab/orchestra/pull/4
 [0.3.0]: https://github.com/felzab/orchestra/pull/3

@@ -196,15 +196,19 @@ def line(
     ident: str | None = None,
     read: int | None = None,
     *,
-    calls: bool = False,
+    calls: bool | str = False,
     model: str = "claude-test",
     **outer: object,
 ) -> bytes:
-    """One transcript line, the harness's own keys around a message; an assistant's that `calls` a tool."""
+    """One transcript line, the harness's own keys around a message; an assistant's that `calls` a tool.
+
+    `calls` names the tool, Bash where it is True; the call's id is `toolu_` and the message's id.
+    """
     message: dict[str, object] = {"role": role, "content": []}
     if role == "assistant":
         blocks: list[object] = [{"type": "text", "text": "done"}]
-        blocks += [{"type": "tool_use", "name": "Bash", "input": {}}] if calls else []
+        tool = calls if isinstance(calls, str) else "Bash"
+        blocks += [{"type": "tool_use", "id": f"toolu_{ident}", "name": tool, "input": {}}] if calls else []
         message |= {"id": ident, "model": model, "usage": usage(read or 0), "content": blocks}
     entry = {"agentId": "a1", "isSidechain": True, "sessionId": "s", "type": role, "message": message, **outer}
     return json.dumps(entry).encode() + b"\n"
