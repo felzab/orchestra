@@ -180,6 +180,10 @@ def test_the_calling_sessions_folder_is_searched_before_the_whole_tree(
     monkeypatch.delenv(store.SESSION_ID)
     now = datetime.datetime.now().astimezone()
     assert [context.ended(agent, now, session)[0] for session in ("mine", None)] == [5, 0]
+    # Windows' clock before Python 3.13 ticks every 15.6 ms, behind the precise one a file's time is stamped from,
+    # so a transcript just written can read as written after the clock's `now`: it is quiet 0 minutes, never -1.
+    written = datetime.datetime.fromtimestamp(newer.stat().st_mtime).astimezone()
+    assert context.ended(agent, written - datetime.timedelta(seconds=1))[0] == 0
 
 
 def result(ident: str, *, error: bool = False) -> bytes:

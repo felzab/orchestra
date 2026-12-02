@@ -242,7 +242,9 @@ def _judged(
     except OSError as error:
         return None, f"its transcript cannot be read: {error}", None, False
     done = how is not None
-    quiet = int((clock - written).total_seconds() // 60)
+    # Windows' clock before Python 3.13 ticks every 15.6 ms, behind the precise one a file's time is stamped from, so a
+    # transcript just written can read as written after `clock`: that is no time quiet, never a negative one.
+    quiet = max(0, int((clock - written).total_seconds() // 60))
     silent = quiet > SILENT_MINUTES
     # A delivered handback ends the agent whatever its stop hook then says, since no refusal resumes it.
     if done and (silent or agent.status != "running" or how == HANDBACK):
