@@ -277,6 +277,19 @@ def coordinator(clock: datetime.datetime, state: Path, root: Path, caller: str |
     return [_title(snap), *lines], summary
 
 
+def _settle_suspect(state: Path, agent: model.Agent) -> str:
+    """The verb that settles a `running` record whose transcript shows the agent no longer works."""
+    if findings.readable(state, agent):
+        return f"`orchestra judge {agent.name}` banks its report"
+    if report.path(state, agent.name, max(agent.reports, default=1)).is_file():
+        # No successor can repair another agent's report, so the resume is named before the discard.
+        repair = "a message resumes it to repair its report, which no context ceiling refuses"
+        return f"{repair}, or `orchestra prune --discard {agent.name}`"
+    # Its own words, not `_discard`'s: an agent cut off mid-work may be resumed, and the discard drops it.
+    discard = f"`orchestra prune --discard {agent.name}`"
+    return f"{discard} settles one you will not resume, once you have saved what it holds"
+
+
 def overview(snap: Snapshot, *, now: bool = True, caller: str | None = None) -> tuple[list[str], str]:
     lines, _ = _guarded("away", lambda: _away(snap.state))
     by: dict[str, list[model.Agent]] = {status: [] for status in model.AGENT_STATUSES}
@@ -291,15 +304,7 @@ def overview(snap: Snapshot, *, now: bool = True, caller: str | None = None) -> 
             suspect += 1
             # A transcript read shows the agent no longer works, so the verb that settles it is named; one not found may
             # be an agent at work, which the not-resumable path settles.
-            settle = ""
-            if quiet is not None:
-                verb = f"`orchestra judge {agent.name}` banks its report"
-                # Its own words, not `_discard`'s: an agent cut off mid-work may be resumed, and the discard drops it.
-                discard = (
-                    f"`orchestra prune --discard {agent.name}` settles one you will not resume, once you have saved"
-                    " what it holds"
-                )
-                settle = "; " + (verb if findings.readable(snap.state, agent) else discard)
+            settle = "" if quiet is None else f"; {_settle_suspect(snap.state, agent)}"
             lines.append(_row("suspect", f"{_who(agent)}: running, but {why}{settle}"))
         else:
             lines.append(_row("running", f"{_who(agent)}: transcript written {quiet} min ago"))

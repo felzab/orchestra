@@ -269,6 +269,11 @@ def test_a_running_record_the_harness_contradicts_is_suspect_with_its_reason(pro
     write_agent(built, model.Agent("LOST", "writer", "running", ids=("a9",)))
     lines = _lines(inprocess("status", cwd=project))
     assert "suspect   LOST (writer, round 0): running, but no transcript found for a9" in lines
+    # A report written that does not read is the agent's alone to repair, which a resume past the ceiling may do.
+    report.path(built, "ENDED").write_bytes(text("auditor", "ENDED").replace("## Done", "## Dne").encode())
+    lines = _lines(inprocess("status", cwd=project))
+    repair = "a message resumes it to repair its report, which no context ceiling refuses"
+    assert f"{ended}; {repair}, or `orchestra prune --discard ENDED`" in " ".join(lines), lines
 
 
 def test_a_reported_agent_is_to_judge_only_where_judge_takes_it_and_named_with_judges_reason_where_not(
