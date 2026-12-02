@@ -193,8 +193,17 @@ def test_each_event_is_one_registration_calling_the_launcher_by_the_plugin_root(
         matchers[event] = group.get("matcher")
     # Each tool a `PreToolUse` handler judges, written out rather than read from the code, so a tool dropped
     # from both the code and the registration still turns this red.
-    judged = ["Agent", "Edit", "Write", "NotebookEdit", "SendMessage", "AskUserQuestion", "ExitPlanMode"]
-    assert ["Agent", *events.WRITERS, "SendMessage", *hooks.ASKING] == judged
+    judged = [
+        "Agent",
+        "Edit",
+        "Write",
+        "NotebookEdit",
+        "SendMessage",
+        "AskUserQuestion",
+        "ExitPlanMode",
+        "SubagentHandback",
+    ]
+    assert ["Agent", *events.WRITERS, "SendMessage", *hooks.ASKING, context.HANDBACK] == judged
     assert matchers == {
         "PreToolUse": "|".join(judged),
         # Every prompt, a background agent's included, so a session away never waits on one.
@@ -949,6 +958,71 @@ def test_a_stop_is_refused_while_the_report_breaks_its_grammar_then_let_through_
     agent = model.read_agent(state, "A")
     assert agent.status == "stopped"
     assert str(agent.reason).startswith("its report was refused 2 times")
+
+
+def handback(project: Path, ident: str, kind: str) -> dict[str, object]:
+    """A `SubagentHandback` call's `PreToolUse` input inside an agent, its report as the call's `message`."""
+    return inside(project, ident, kind, tool_name=context.HANDBACK, tool_input={"message": "the report"})
+
+
+def test_a_handback_is_refused_naming_each_line_while_the_report_breaks_its_grammar_then_let_through_stopped(
+    project: Path, state: Path
+) -> None:
+    """Claude Code tells an agent whose handback a hook denies that its report was not delivered (hooks.md).
+
+    The stop hook's refusal never reached an agent once its handback was delivered, so the report is read here.
+    """
+    briefed(project, "A", "auditor")
+    dispatched(project, "A", "auditor", "a1")
+    for _ in range(events.REFUSALS):
+        code, said = hook("PreToolUse", project, handback(project, "a1", "auditor"))
+        assert code == 0
+        verdict, reason = decision(said)
+        assert verdict == "deny"
+        assert f"no report at {report.path(state, 'A')}" in str(reason)
+        assert "SubagentHandback again" in str(reason)
+    assert model.read_agent(state, "A").status == "running"
+    # A refusal past the count teaches nothing, so the handback goes through and the stop marks the agent.
+    assert hook("PreToolUse", project, handback(project, "a1", "auditor")) == (0, None)
+    assert hook("SubagentStop", project, inside(project, "a1", "auditor", last_assistant_message="")) == (0, None)
+    agent = model.read_agent(state, "A")
+    assert agent.status == "stopped"
+    assert str(agent.reason).startswith(f"its report was refused {events.REFUSALS} times")
+    # A report that reads is handed back with no word.
+    briefed(project, "B", "auditor")
+    dispatched(project, "B", "auditor", "a2")
+    report.path(state, "B").write_bytes(text("auditor", "B").encode())
+    assert hook("PreToolUse", project, handback(project, "a2", "auditor")) == (0, None)
+
+
+def test_a_stop_after_a_delivered_handback_marks_the_agent_stopped_naming_each_line_and_blocks_nothing(
+    project: Path, state: Path
+) -> None:
+    """Seen six times on 2 December: a block after a delivered handback was written as an attachment, read by nobody.
+
+    The agent had ended, its record stayed `running`, and nothing named the lines to repair.
+    """
+    briefed(project, "A", "auditor")
+    dispatched(project, "A", "auditor", "a1")
+    use: dict[str, object] = {"type": "tool_use", "id": "toolu_h", "name": context.HANDBACK, "input": {}}
+    message: dict[str, object] = {"role": "assistant", "id": "m1", "model": "claude-test", "content": [use]}
+    given = {"type": "tool_result", "tool_use_id": "toolu_h", "content": "delivered"}
+    path = transcript(
+        project.parent / "claude-config",
+        "a1",
+        line("user"),
+        json.dumps({"type": "assistant", "message": message}).encode() + b"\n",
+        json.dumps({"type": "user", "toolEndsTurn": True, "message": {"role": "user", "content": [given]}}).encode()
+        + b"\n",
+    )
+    fields = inside(project, "a1", "auditor", last_assistant_message="", agent_transcript_path=str(path))
+    assert hook("SubagentStop", project, fields) == (0, None)
+    agent = model.read_agent(state, "A")
+    assert agent.status == "stopped"
+    assert f"no report at {report.path(state, 'A')}" in str(agent.reason)
+    assert "it handed it back, so no refusal reaches it" in str(agent.reason)
+    (entry,) = [entry for entry in log.entries(state) if entry.kind == "stopped"]
+    assert entry.text.startswith("A: its report does not read")
 
 
 def test_a_second_report_with_no_resume_between_makes_an_item_queued_for_it_due(project: Path, state: Path) -> None:

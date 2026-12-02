@@ -384,6 +384,8 @@ def pre_tool_use(where: Where) -> str | None:
     if tool in ASKING:
         return _deny(AWAY_QUESTION) if _refused_away(where) else None
     try:
+        if tool == context.HANDBACK:
+            return _handback(where)
         if tool == "Agent":
             return _dispatch(where, given)
         if isinstance(tool, str) and tool in WRITERS:
@@ -889,8 +891,65 @@ def _keep_message(state: Path, name: str, text: str) -> None:
 # --- SubagentStop and StopFailure -----------------------------------------------------------------
 
 
+def _handback(where: Where) -> str | None:
+    """An agent's handback refused while its report breaks its grammar, naming each line, as its stop would be.
+
+    In auto mode Claude Code ends a subagent once it delivers its report through `context.HANDBACK`, and a stop
+    hook's refusal after that resumes nothing (`subagent_stop`), so the report is read before the delivery. A
+    denied handback tells the agent its report was not delivered, and to call again (hooks.md, "PreToolUse ask
+    decisions in auto mode"). Each refusal counts toward `REFUSALS` with the stop's, past which the handback
+    goes through and the stop marks the agent `stopped`; one `orchestra override --agent NAME` lets it through.
+    """
+    agent, state = where.agent, where.state
+    if agent is None or state is None:
+        return None
+    _record_branch(where, agent)
+    path = report.path(state, agent.name, _round(agent))
+    said = report.check(path, agent.type, where.cwd if agent.type in report.COMMITTING else None)
+    if not said or _refusals(state, agent) >= REFUSALS:
+        return None
+    if _waived(where, f"the handback of {agent.name} ({said[0]})"):
+        return None
+    log.record(state, "stop", f"{agent.name} round {_round(agent)}: {said[0]}")
+    faults = "\n".join(f"- {violation}" for violation in said)
+    return _deny(
+        f"Your report at {path} cannot be read yet, so it was not handed back. Repair each line, then call"
+        f" {context.HANDBACK} again:\n{faults}"
+    )
+
+
+def _handed_back(where: Where, agent: model.Agent) -> bool:
+    """Whether the agent's turn ended delivering its report through `context.HANDBACK`, which no refusal resumes.
+
+    Read from the transcript the input names (hooks.md, "SubagentStop input"), else the one `context` finds.
+    """
+    given = where.data.get("agent_transcript_path")
+    path = Path(given) if isinstance(given, str) and given else context.transcript(agent, where.session)
+    try:
+        return path is not None and context.handed_back(path)
+    except OSError:
+        return False
+
+
+def _waived_handback(state: Path, agent: model.Agent) -> bool:
+    """Whether an override let this run's handback through, which its stop then lets through unread too."""
+    since = agent.since.get("running")
+    start = datetime.datetime.fromisoformat(since) if since else None
+    prefix = f"used on the handback of {agent.name} ("
+    return any(
+        entry.kind == "override"
+        and entry.text.startswith(prefix)
+        and (start is None or datetime.datetime.fromisoformat(entry.time) >= start)
+        for entry in log.entries(state)
+    )
+
+
 def subagent_stop(where: Where) -> str | None:
-    """A limit stop marked `stopped`; any other stop refused while the report breaks its grammar."""
+    """A limit stop marked `stopped`; any other stop refused while the report breaks its grammar.
+
+    A stop after a delivered handback cannot be refused, since Claude Code resumes no agent after one: its report
+    breaking the grammar marks it `stopped`, each line to repair in its reason, so `status` lists it to resume.
+    """
     agent, state = where.agent, where.state
     if agent is None or state is None:
         return None
@@ -907,7 +966,15 @@ def subagent_stop(where: Where) -> str | None:
         if _refusals(state, agent) >= REFUSALS:
             _stopped(state, agent, f"its report was refused {REFUSALS} times: {said[0]}")
             return None
-        if not _waived(where, f"the stop of {name} ({said[0]})"):
+        if _handed_back(where, agent):
+            if not _waived_handback(state, agent):
+                # Every line in the log, since the record's reason is cut short.
+                faults = "; ".join(map(str, said))
+                log.record(state, "stop", f"{name} round {round_}: {faults}")
+                why = "its report does not read, and it handed it back, so no refusal reaches it"
+                _stopped(state, agent, f"{why}: {faults}")
+                return None
+        elif not _waived(where, f"the stop of {name} ({said[0]})"):
             log.record(state, "stop", f"{name} round {round_}: {said[0]}")
             faults = "\n".join(f"- {violation}" for violation in said)
             reason = f"Your report at {path} cannot be read yet. Repair each line, then stop again:\n{faults}"

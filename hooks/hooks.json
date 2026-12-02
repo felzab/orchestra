@@ -3,7 +3,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Agent|Edit|Write|NotebookEdit|SendMessage|AskUserQuestion|ExitPlanMode",
+        "matcher": "Agent|Edit|Write|NotebookEdit|SendMessage|AskUserQuestion|ExitPlanMode|SubagentHandback",
         "hooks": [
           {
             "type": "command",
