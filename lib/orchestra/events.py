@@ -653,7 +653,7 @@ def _resume(where: Where, given: Record) -> str | None:
         if size is not None and size > ceiling and (cold := _cold(agent, where.session)) is not None:
             why = (
                 f"{name}'s context is {size:,} tokens, over {named}, and {cold}: a resume writes it all to the cache"
-                " again, so dispatch a successor briefed with what is left"
+                f" again, so {_settle(state, root, agent, where.session)}dispatch a successor briefed with what is left"
             )
     if why is not None and not _waived(where, f"the resume of {name}"):
         return _deny(why)

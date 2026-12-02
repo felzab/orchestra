@@ -812,6 +812,14 @@ def test_a_resume_past_the_context_ceiling_is_refused_naming_the_figure_once_its
         " last written 6 min ago, past the 5-min cache: a resume writes it all to the cache again, so dispatch a"
         " successor briefed with what is left",
     )
+    # One not yet judged is settled first, as a resume refused for a worktree gone names it, or its report is lost.
+    changed(state, "A", status="stopped")
+    report.path(state, "A").write_bytes(text("auditor", "A").encode())
+    said = hook("PreToolUse", project, tool_name="SendMessage", tool_input={"to": "A", "message": "fix F1"})[1]
+    assert str(decision(said)[1]).endswith(
+        "again, so `orchestra judge A` banks its report, then dispatch a successor briefed with what is left"
+    )
+    changed(state, "A", status="judged")
     # Written a moment inside the cache's lifetime, the same resume goes ahead.
     transcript(config_dir, "a1", line("assistant", "m1", 150_000), minutes=events.CACHE_MINUTES - 0.5)
     said = hook("PreToolUse", project, tool_name="SendMessage", tool_input={"to": "A", "message": "fix F1"})[1]
