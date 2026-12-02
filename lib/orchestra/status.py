@@ -15,6 +15,7 @@ import datetime
 import functools
 import itertools
 import json
+import re
 import shutil
 import statistics
 import subprocess
@@ -76,6 +77,8 @@ CHAINS_SHOWN = 3
 USAGE_RUN = ("-p", "/usage", "--safe-mode", "--no-session-persistence", "--output-format", "stream-json", "--verbose")
 # The state file keeping the last reading, and how long it is printed again rather than read anew.
 USAGE = "usage.json"
+# A commit's name as a ticked slice's line or a close's evidence spells it: 7 to 40 hexadecimal digits alone.
+HEX_RE = re.compile(r"(?<![0-9A-Za-z])[0-9a-fA-F]{7,40}(?![0-9A-Za-z])")
 # The folder Windows installs packaged apps in, Claude's desktop app among them, whose program is no Claude Code.
 PACKAGED_APPS = "WindowsApps"
 USAGE_FRESH = datetime.timedelta(minutes=5)
@@ -414,29 +417,39 @@ def _drift(snap: Snapshot) -> list[str]:
     A ticked slice's line names the files it wrote in backticks, `` - [x] <SLICE> `<file>`... ``, which
     owns them as a brief would: the coordinator makes the edits it can spell out itself, with no brief.
     Only a backticked path owns, since any other word, such as a reader's slice described in prose,
-    would own the folder of its name.
+    would own the folder of its name. A commit of the session the coordinator made itself, a fix or a
+    discarded agent's work it carried, owns the files it changed where a ticked slice's line names it in
+    backticks or a `FIXED` close names it as evidence (`_committed`). An agent settled with nothing landed
+    drifts nothing, wherever it was briefed.
     """
     reads = snap.reads
     lines: list[str] = []
     planned = reads.ticks
-    owned = [
+    named = [
         name
         for section, ticked, text in reads.plan
         if section == model.SLICES and ticked
         for name in model.CODE_RE.findall(text.partition(" ")[2])
     ]
+    branch = f"refs/heads/{snap.session.branch}"
+    try:
+        closes = [event.evidence or "" for event in model.read_findings(snap.state).values() if event.status == "FIXED"]
+    except Refused:
+        # A torn findings file is named by the unclosed rows' line; the drift reads the plan's lines alone then.
+        closes = []
+    owned = [*named, *_committed(snap.root, snap.session.base_commit, branch, [*named, *closes])]
     for agent in snap.agents:
         header = reads.briefs[agent.name]
         if isinstance(header, Refused):
             lines.append(_row("drift", f"agent {agent.name}: its brief cannot be read ({header})"))
             continue
         # A reader or a driver briefed with no slice works outside the plan, which is no drift: neither lands work.
-        if header.slice not in planned and not (header.slice == brief.NONE and agent.type != brief.SLICED):
+        outside = header.slice not in planned and not (header.slice == brief.NONE and agent.type != brief.SLICED)
+        if outside and not queue.landed_nothing(agent):
             lines.append(_row("drift", f"agent {agent.name}: on no slice of PLAN.md (its slice is {header.slice!r})"))
         # An agent settled with nothing landed, discarded or pruned before its work, excuses no change.
         if agent.status in model.SETTLED and not queue.landed_nothing(agent):
             owned += header.owns
-    branch = f"refs/heads/{snap.session.branch}"
     # `-z` gives each change as its status letter and its path, in fields of their own; under `--no-renames`
     # a move is a deletion and an addition, so `D` names every path the session moved or deleted.
     fields = config.git(snap.root, "diff", "--name-status", "--no-renames", "-z", snap.session.base_commit, branch)
@@ -444,7 +457,12 @@ def _drift(snap: Snapshot) -> list[str]:
     changed = list(zip(parts[::2], parts[1::2], strict=False))
     for _, path in changed:
         if not brief.owned(owned, path):
-            lines.append(_row("drift", f"{path}: changed since the base, and no landed brief or ticked slice owns it"))
+            lines.append(
+                _row(
+                    "drift",
+                    f"{path}: changed since the base, and no landed brief, ticked slice or named commit owns it",
+                )
+            )
     # A path a landing moved stays on the lines still to do, where `waits` and the overlaps read it as written.
     gone = {path for letter, path in changed if letter == "D"}
     for name, files, _ in reads.planned:
@@ -455,6 +473,33 @@ def _drift(snap: Snapshot) -> list[str]:
                 if path in gone
             ]
     return lines + _parallel(reads)
+
+
+def _committed(root: Path, base: str, branch: str, texts: list[str]) -> list[str]:
+    """Each path changed by a commit of the session, from `base` to `branch`, that one of `texts` names.
+
+    A name is a run of 7 to 40 hexadecimal digits standing alone, as `git log --oneline` prints a commit, read
+    against the session's own commits, so a word or another branch's commit owns nothing. A merge owns what it
+    brought onto the branch, its change from its first parent.
+    """
+    words = {word.lower() for text in texts for word in HEX_RE.findall(text)}
+    if not words:
+        return []
+    commits = config.git(root, "rev-list", f"{base}..{branch}").split()
+    chosen = [sha for sha in commits if any(sha.startswith(word) for word in words)]
+    if not chosen:
+        return []
+    listed = config.git(
+        root,
+        "log",
+        "--no-walk=unsorted",
+        "--no-renames",
+        "--diff-merges=first-parent",
+        "--name-only",
+        "--format=",
+        *chosen,
+    )
+    return sorted({path for path in listed.splitlines() if path})
 
 
 def _parallel(reads: Reads) -> list[str]:

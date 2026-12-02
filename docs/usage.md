@@ -256,7 +256,10 @@ under the plan's `## Ending`, runs at `/orchestra:end`.
 To see where the session stands:
 
 - **`/orchestra:status`** shows the agents by status, the reports not judged, what is due, the
-  unclosed rows, the last CI reading and the drift from the plan.
+  unclosed rows, the last CI reading and the drift from the plan. A file the session changed drifts
+  unless a landed brief owns it, a ticked slice's line names it in backticks, or it was changed by a
+  commit of the session that a ticked slice's line names in backticks or a `FIXED` close names as
+  evidence, as the coordinator's own fixes and the commits it carried from a discarded agent are.
 - **`PLAN.md` and `NOW.md`** in [the state folder](#where-the-state-lives) hold the slices with
   their files, each ticked once it lands, and the next action with why it is next.
 - **The coordinator runs any other command you ask for**, such as `orchestra findings`, which lists

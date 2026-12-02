@@ -151,14 +151,17 @@ def test_the_overview_says_what_runs_what_waits_and_what_drifted(project: Path, 
     assert not any("#2" in line for line in lines)
     assert "unclosed  nobody (OPEN): DONE-F1" in lines
     assert "unclosed  HELD: DONE-F2 (routed to 3 agents: re-plan it), DONE-F3" in lines
-    assert "drift     docs/stray.md: changed since the base, and no landed brief or ticked slice owns it" in lines
+    assert (
+        "drift     docs/stray.md: changed since the base, and no landed brief, ticked slice or named commit owns it"
+        in lines
+    )
     # A driver whose branch nothing names may hold commits, so it is never read as done.
     model.update_agent(built, "HELD", lambda held: dataclasses.replace(held, branch=None))
     unknown = "branch unknown; `orchestra prune --discard HELD` settles it once you have saved what it holds"
     assert f"to land   HELD (driver, round 1, DONE): {unknown}" in _lines(inprocess("status", cwd=project))
     # The coordinator's own edits, named in backticks on its ticked slice's line, are no drift; prose owns nothing.
     assert [line for line in lines if line.startswith("drift     ") and "changed since" in line] == [
-        "drift     docs/stray.md: changed since the base, and no landed brief or ticked slice owns it"
+        "drift     docs/stray.md: changed since the base, and no landed brief, ticked slice or named commit owns it"
     ]
     assert "drift     agent STRAY: on no slice of PLAN.md (its slice is 'S9')" in lines
     # A slice planned ahead, such as the review, is no drift while the session runs; `--end` names it.
@@ -624,11 +627,45 @@ def test_a_discarded_agents_slice_reads_planned_and_its_owns_excuses_no_drift(pr
     _agent(built, gone, slice_="S3", owns="docs/stray.md")
     lines = _lines(inprocess("status", cwd=project))
     assert "planned   S3" in lines
-    assert "drift     docs/stray.md: changed since the base, and no landed brief or ticked slice owns it" in lines
+    assert (
+        "drift     docs/stray.md: changed since the base, and no landed brief, ticked slice or named commit owns it"
+        in lines
+    )
     untaken = "S3: no agent took it; dispatch it, tick it if you did it, or remove its line"
     assert f"NOT held  no planned slice untaken: {untaken}" in _lines(inprocess("status", "--end", cwd=project))
     measured = _lines(inprocess("status", "--measure", cwd=project))
     assert "waits     slice S3, which no agent took: its files are free" in measured
+
+
+def test_a_commit_a_fixed_close_or_a_ticked_line_names_owns_its_files_and_a_discarded_probe_drifts_nothing(
+    project: Path, built: Path
+) -> None:
+    """Seen on 2 December: the coordinator's own fixes, closed `FIXED <commit>`, and the commits it carried from
+    discarded agents read as drift for ever, and so did a discarded probe on no slice."""
+    shas: dict[str, str] = {}
+    for name in ("fixed", "carried", "loose"):
+        (project / "docs" / f"{name}.md").write_bytes(b"x\n")
+        git(project, "add", f"docs/{name}.md")
+        git(project, "commit", "-m", name)
+        shas[name] = git(project, "rev-parse", "HEAD").strip()
+    model.write_findings(
+        built,
+        lambda _: [
+            model.FindingEvent("DONE-F5", "bank", "OPEN"),
+            model.FindingEvent("DONE-F5", "close", "FIXED", evidence=f"fixed by {shas['fixed'][:9]} (the docs line)"),
+        ],
+    )
+    plan = PLAN.replace("- [ ] S3 tests/\n", f"- [ ] S3 tests/\n- [x] CARRY `{shas['carried'][:9]}`\n")
+    store.write_text(built / store.PLAN, plan)
+    write_agent(built, model.Agent("PROBE", "writer", "pruned", reports={1: "r"}, reason=model.DISCARDED))
+    _brief(built, "PROBE", "writer", "PROBE", "docs/probe.md")
+    lines = _lines(inprocess("status", cwd=project))
+    drifted = [line for line in lines if line.startswith("drift")]
+    assert (
+        "drift     docs/loose.md: changed since the base, and no landed brief, ticked slice or named commit owns it"
+        in drifted
+    )
+    assert not any("fixed.md" in line or "carried.md" in line or "PROBE" in line for line in drifted), drifted
 
 
 def test_a_wide_slice_names_each_holding_writer_once_with_a_count(project: Path, built: Path) -> None:
