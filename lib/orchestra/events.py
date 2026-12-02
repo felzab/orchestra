@@ -635,19 +635,25 @@ def _resume(where: Where, given: Record) -> str | None:
     elif (unjudged := findings.unjudged(agent)) is not None:
         # `judge` reads an agent's latest round alone, so a round begun before it would leave this one's unread.
         why = unjudged
-    elif agent.outcome not in report.STOPPED or agent.status not in ("reported", "running"):
+    elif (agent.outcome not in report.STOPPED or agent.status not in ("reported", "running")) and not _repair(
+        state, agent
+    ):
         # A report stopped on a question is no ceiling's: its answer is the one message that closes the round,
         # and while its worktree stands `judge`, `land` and `prune --discard` wait for that answer, unless
-        # `judge --unanswered` retires it, so a successor could take nothing.
+        # `judge --unanswered` retires it, so a successor could take nothing. Nor is a report that does not read:
+        # no successor can repair it, and its findings are lost with the agent's discard.
         # `running` lets a resend through whose first send failed; a usage stop keeps the old outcome but waits
         # on no answer, so the ceiling applies again.
-        size, ceiling = context.size(agent, where.session), config.load(root).context_ceiling
+        path = context.transcript(agent, where.session)
+        made = context.calls(path) if path is not None else []
+        size = context.tokens(made[-1]) if made else None
+        held_model = made[-1].get("model") if made else None
+        ceiling, named = config.ceiling(config.load(root), root, held_model if isinstance(held_model, str) else None)
         # Read last, so a resume under the ceiling globs no transcript twice.
         if size is not None and size > ceiling and (cold := _cold(agent, where.session)) is not None:
             why = (
-                f"{name}'s context is {size:,} tokens, over the configuration's contextCeiling of {ceiling:,}, and"
-                f" {cold}: a resume writes it all to the cache again, so dispatch a successor briefed with what is"
-                " left"
+                f"{name}'s context is {size:,} tokens, over {named}, and {cold}: a resume writes it all to the cache"
+                " again, so dispatch a successor briefed with what is left"
             )
     if why is not None and not _waived(where, f"the resume of {name}"):
         return _deny(why)
@@ -664,6 +670,12 @@ def _resume(where: Where, given: Record) -> str | None:
     else:
         told = f"This is round {following}: write its report to {path}, titled `round {following}`."
     return _allow({**given, "message": f"{message.rstrip()}\n\n{told}"})
+
+
+def _repair(state: Path, agent: model.Agent) -> bool:
+    """Whether the agent's latest report is written and does not read, which only the agent itself can repair."""
+    path = report.path(state, agent.name, _round(agent))
+    return path.is_file() and not findings.readable(state, agent)
 
 
 def _cold(agent: model.Agent, session: str | None) -> str | None:

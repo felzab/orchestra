@@ -44,6 +44,9 @@ SETTINGS_LOCAL = Path(".claude", "settings.local.json")
 # The auto-compact window's settings key, and the variable that outranks every settings key (model-config.md).
 WINDOW = "autoCompactWindow"
 WINDOW_ENV = "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
+# The context ceiling where neither `contextCeiling` nor an auto-compact window sets one: the window a session
+# compacts at where a model holds no 1M context (model-config.md).
+CEILING = 200_000
 
 StepKind = Literal["install", "regenerate", "check"]
 # An Agent call's `model` takes an alias alone, never a full model id (sub-agents.md, "Choose a model").
@@ -146,10 +149,9 @@ class Config:
     state_root: str | None = None
     base: str = "main"
     models: dict[str, Model] = field(default_factory=dict[str, Model])
-    # The context, in tokens, past which a resume is refused: a resume sends the whole context again.
-    # 200,000 is the window a session compacts at where a model holds no 1M context (model-config.md),
-    # so an agent past it carries more than a standard window would have kept.
-    context_ceiling: int = field(default=200_000, metadata={POSITIVE: True})
+    # The context, in tokens, past which a resume is refused: a resume sends the whole context again. None is
+    # `ceiling`'s default, the window the agent compacts at.
+    context_ceiling: int | None = field(default=None, metadata={POSITIVE: True})
     queues: tuple[str, ...] = ()
     preflight: tuple[Preflight, ...] = ()
     land: Land = Land()
@@ -241,6 +243,20 @@ def window(root: Path, model: str | None) -> int | None:
         if found is not None:
             return found if isinstance(found, int) and not isinstance(found, bool) else None
     return None
+
+
+def ceiling(settings: Config, root: Path, model: str | None) -> tuple[int, str]:
+    """The context past which a resume of an agent on `model` is refused, and the words naming where it comes from.
+
+    `contextCeiling` where set; else the auto-compact window in force, since an agent within it carries no more
+    than its session keeps; else `CEILING`. A ceiling under the window refused nearly every writer of one long
+    session, whose contexts ran from 238,000 to 375,000 tokens under a 500,000-token window.
+    """
+    if settings.context_ceiling is not None:
+        return settings.context_ceiling, f"the configuration's contextCeiling of {settings.context_ceiling:,}"
+    if (held := window(root, model)) is not None:
+        return held, f"the context ceiling of {held:,}, the auto-compact window its settings set"
+    return CEILING, f"the default context ceiling of {CEILING:,}, where no auto-compact window is set"
 
 
 def _tokens(value: str) -> int | None:

@@ -98,7 +98,7 @@ def test_a_full_file_is_read_whole(tmp_path: Path) -> None:
         ({"ci": {"findings": ["(unclosed"]}}, "`ci.findings[0]` is no regular expression"),
         ({"ci": {"waitMinutes": 0}}, "`ci.waitMinutes` must be more than 0"),
         ({"ci": {"waitMinutes": True}}, "`ci.waitMinutes` must be a number, not true"),
-        ({"contextCeiling": 2.5e5}, "`contextCeiling` must be a whole number, not 250000.0"),
+        ({"contextCeiling": 2.5e5}, "`contextCeiling` must be a whole number or null, not 250000.0"),
         (
             {"land": {"steps": [{"kind": "check", "when": ["src/", "lib/*.py"], "run": ["make"]}]}},
             "`land.steps[0].when[1]` is compared as written, so it takes no `*`",

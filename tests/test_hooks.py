@@ -823,6 +823,53 @@ def test_a_resume_past_the_context_ceiling_is_refused_naming_the_figure_once_its
     assert decision(said)[0] == "allow"
 
 
+def test_a_resume_to_repair_a_report_that_does_not_read_passes_the_ceiling(project: Path, state: Path) -> None:
+    """Seen five times on 2 December: no successor can repair another agent's report, so the agent alone can.
+
+    Over the ceiling, each such agent was discarded and its commits carried by hand instead.
+    """
+    write_config(project, {"stateRoot": (project.parent / "state").as_posix(), "contextCeiling": 100_000})
+    briefed(project, "A", "auditor")
+    dispatched(project, "A", "auditor", "a1")
+    stale = events.CACHE_MINUTES + 1
+    transcript(project.parent / "claude-config", "a1", line("assistant", "m1", 150_000), minutes=stale)
+    sent = {"to": "A", "message": "Repair F2's first paragraph."}
+    report.path(state, "A").write_bytes(text("auditor", "A").replace("## Done", "## Dne").encode())
+    changed(state, "A", status="stopped", reason="its report does not read")
+    said = hook("PreToolUse", project, tool_name="SendMessage", tool_input=sent)[1]
+    assert decision(said)[0] == "allow"
+    # One whose report reads is resumed for more work, which a successor can take.
+    report.path(state, "A").write_bytes(text("auditor", "A").encode())
+    changed(state, "A", status="stopped", reason="usage limit")
+    said = hook("PreToolUse", project, tool_name="SendMessage", tool_input=sent)[1]
+    assert str(decision(said)[1]).startswith("A's context is 150,474 tokens, over the configuration's contextCeiling")
+
+
+def test_the_default_ceiling_is_the_auto_compact_window_in_force_else_200k(project: Path, state: Path) -> None:
+    """The ceiling stood at 200,000 under a 500,000-token window, so most writers of a long session passed it."""
+    briefed(project, "A", "auditor")
+    dispatched(project, "A", "auditor", "a1")
+    stale = events.CACHE_MINUTES + 1
+    sent = {"to": "A", "message": "fix F1"}
+    for read, window, refused in (
+        (250_000, None, "over the default context ceiling of 200,000, where no auto-compact window is set"),
+        (300_000, 500_000, None),
+        (600_000, 500_000, "over the context ceiling of 500,000, the auto-compact window its settings set"),
+    ):
+        # `init` writes its own window into the local settings, which win over the project's.
+        local = project / ".claude" / "settings.local.json"
+        settings = {key: value for key, value in json.loads(local.read_bytes()).items() if key != "autoCompactWindow"}
+        local.write_bytes(json.dumps(settings | ({} if window is None else {"autoCompactWindow": window})).encode())
+        transcript(project.parent / "claude-config", "a1", line("assistant", "m1", read), minutes=stale)
+        changed(state, "A", status="judged")
+        verdict, reason = decision(hook("PreToolUse", project, tool_name="SendMessage", tool_input=sent)[1])
+        if refused is None:
+            assert verdict == "allow", read
+        else:
+            assert verdict == "deny", read
+            assert refused in str(reason)
+
+
 def test_a_writer_stopped_on_a_question_past_the_ceiling_is_answered_and_a_finished_one_is_not_resumed(
     project: Path, state: Path
 ) -> None:

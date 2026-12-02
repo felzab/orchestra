@@ -393,7 +393,9 @@ does not know is refused, naming its path in the file.
   last being written, a subagent's cache lifetime by default
   ([prompt caching](https://code.claude.com/docs/en/prompt-caching), "Which TTL each request gets"),
   reads that context from the cache and goes ahead, as does the answer to an agent stopped on a
-  question and still waiting on it. The default is 200,000.
+  question and still waiting on it, and a message to an agent whose report does not read, which no
+  successor can repair. The default is the auto-compact window the settings set, which `init` sets
+  to 500,000 where none is set, else 200,000.
 - **`queues`** adds owners a row can be routed to besides an agent, beyond the built-in `owner`,
   `ending` and `handoff`.
 - **`preflight`** lists commands that must exit 0 before a session can work, each with `run`, the
