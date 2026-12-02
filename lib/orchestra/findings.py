@@ -210,6 +210,20 @@ def is_live(agent: model.Agent, session: str | None = None) -> bool:
     return quiet is None or why is None
 
 
+def unfinished(agent: model.Agent, session: str | None = None) -> str | None:
+    """Why `judge` cannot take the agent's report yet, as `judge` refuses it; None where its turn has ended.
+
+    The one predicate `judge` and `status` read, so a report `status` lists to judge is one `judge` takes.
+    """
+    if is_live(agent, session):
+        return f"{agent.name} is {agent.status}, so its report may be unfinished: judge it once it reports"
+    # A takeover leaves a live agent `stopped`, and it fills its report as it goes; a resumed one reads `reported`
+    # until its stop hook runs.
+    if why := context.working(agent, session):
+        return f"{agent.name} may still be working ({why}): judge it once its turn ends"
+    return None
+
+
 def live(state: Path, session: str | None = None) -> dict[str, str]:
     """Each agent `is_live` holds live, by name, with its status: one transcript read for each running agent."""
     return {agent.name: agent.status for agent in model.agents(state) if is_live(agent, session)}
@@ -450,13 +464,10 @@ def _given(values: list[str], *, verifier: bool) -> dict[str, Disposition]:
 
 def judge(args: argparse.Namespace, state: Path, owner: Callable[[str], str], root: Path) -> int:
     agent = model.read_agent(state, args.name)
-    if is_live(agent):
-        raise Refused(f"{agent.name} is {agent.status}, so its report may be unfinished: judge it once it reports")
     if agent.status in JUDGED:
         raise Refused(f"{agent.name}'s report is judged already ({agent.status}): `orchestra findings` lists its rows")
-    # A takeover leaves a live agent `stopped`, and it fills its report as it goes.
-    if why := context.working(agent):
-        raise Refused(f"{agent.name} may still be working ({why}): judge it once its turn ends")
+    if why := unfinished(agent):
+        raise Refused(why)
     verdict = cli.one_line(args.verdict)
     if not verdict:
         raise Refused("--verdict takes one line on the report")

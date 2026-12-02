@@ -268,6 +268,26 @@ def test_a_running_record_the_harness_contradicts_is_suspect_with_its_reason(pro
     assert "suspect   LOST (writer, round 0): running, but no transcript found for a9" in lines
 
 
+def test_a_reported_agent_is_to_judge_only_where_judge_takes_it_and_named_with_judges_reason_where_not(
+    project: Path, built: Path
+) -> None:
+    """Seen on 2 December: `status` listed EDGE-SWITCH-2 to judge in the minute `judge` refused it as still working."""
+    _agent(built, model.Agent("BUSY", "auditor", "reported", ids=("a7",), reports={1: "r"}, outcome="DONE"))
+    report.path(built, "BUSY").write_bytes(text("auditor", "BUSY").encode())
+    _ran(project, "a7", minutes=0.5)
+    lines = _lines(inprocess("status", cwd=project))
+    assert not any(line.startswith("to judge  BUSY") for line in lines)
+    (row,) = [line for line in lines if " BUSY (" in line]
+    refused = inprocess("judge", "BUSY", "--verdict", "x", cwd=project)
+    assert refused.returncode != 0
+    said = row.split("): ", 1)[1]
+    assert said.startswith("BUSY may still be working (its transcript is mid-turn"), row
+    assert said in refused.stderr
+    # Once its turn ends, both take it.
+    _ran(project, "a7", minutes=0.5, ended=True)
+    assert "to judge  BUSY (auditor, round 1, DONE)" in _lines(inprocess("status", cwd=project))
+
+
 def test_now_md_past_its_bound_is_said(project: Path, built: Path) -> None:
     text = "# Now\n\nNext action: " + "x" * 3000 + "\n"
     store.write_text(built / store.NOW, text)

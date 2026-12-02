@@ -301,7 +301,11 @@ def overview(snap: Snapshot, *, now: bool = True, caller: str | None = None) -> 
     reported = by["reported"]
     waiting = [agent for agent in reported if agent.outcome in report.STOPPED]
     lines += [_row(str(agent.outcome), f"{_who(agent)}: its report waits on you") for agent in waiting]
-    lines += [_row("to judge", _who(agent)) for agent in reported if agent not in waiting]
+    # `judge`'s own predicate, so a report listed to judge is one it takes; the reason it gives for one it does not.
+    for agent in reported:
+        if agent not in waiting:
+            why = findings.unfinished(agent, caller)
+            lines.append(_row("to judge", _who(agent)) if why is None else _row("reported", f"{_who(agent)}: {why}"))
     lines += [_row("to resume", f"{_who(agent)}: {agent.reason or 'no reason recorded'}") for agent in by["stopped"]]
     # A judged agent is done unless its branch holds commits the session branch lacks: one line names the done.
     try:
