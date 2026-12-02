@@ -20,8 +20,8 @@ from typing import Any, cast
 
 import pytest
 
-from conftest import LIB, MakeRepo, MakeSession, git, inprocess, write_agent, write_config
-from orchestra import context, events, findings, hooks, log, model, process, prune, queue, report, store
+from conftest import LIB, MakeRepo, MakeSession, drive_form, git, inprocess, write_agent, write_config
+from orchestra import config, context, events, findings, hooks, log, model, process, prune, queue, report, store
 from test_context import line, transcript
 from test_pages import parses
 from test_prune import wait_gone
@@ -193,8 +193,17 @@ def test_each_event_is_one_registration_calling_the_launcher_by_the_plugin_root(
         matchers[event] = group.get("matcher")
     # Each tool a `PreToolUse` handler judges, written out rather than read from the code, so a tool dropped
     # from both the code and the registration still turns this red.
-    judged = ["Agent", "Edit", "Write", "NotebookEdit", "SendMessage", "AskUserQuestion", "ExitPlanMode"]
-    assert ["Agent", *events.WRITERS, "SendMessage", *hooks.ASKING] == judged
+    judged = [
+        "Agent",
+        "Edit",
+        "Write",
+        "NotebookEdit",
+        "SendMessage",
+        "AskUserQuestion",
+        "ExitPlanMode",
+        "SubagentHandback",
+    ]
+    assert ["Agent", *events.WRITERS, "SendMessage", *hooks.ASKING, context.HANDBACK] == judged
     assert matchers == {
         "PreToolUse": "|".join(judged),
         # Every prompt, a background agent's included, so a session away never waits on one.
@@ -210,6 +219,7 @@ def test_each_event_is_one_registration_calling_the_launcher_by_the_plugin_root(
         "UserPromptSubmit": None,
     }
     assert (hooks.POINTERS, hooks.AWAY) == (store.POINTERS, store.AWAY)
+    assert config.DRIVE_FORM_RE.pattern == hooks.DRIVE_FORM
 
 
 def test_a_session_with_no_fleet_loads_no_state_module_and_runs_no_git(project: Path) -> None:
@@ -802,6 +812,14 @@ def test_a_resume_past_the_context_ceiling_is_refused_naming_the_figure_once_its
         " last written 6 min ago, past the 5-min cache: a resume writes it all to the cache again, so dispatch a"
         " successor briefed with what is left",
     )
+    # One not yet judged is settled first, as a resume refused for a worktree gone names it, or its report is lost.
+    changed(state, "A", status="stopped")
+    report.path(state, "A").write_bytes(text("auditor", "A").encode())
+    said = hook("PreToolUse", project, tool_name="SendMessage", tool_input={"to": "A", "message": "fix F1"})[1]
+    assert str(decision(said)[1]).endswith(
+        "again, so `orchestra judge A` banks its report, then dispatch a successor briefed with what is left"
+    )
+    changed(state, "A", status="judged")
     # Written a moment inside the cache's lifetime, the same resume goes ahead.
     transcript(config_dir, "a1", line("assistant", "m1", 150_000), minutes=events.CACHE_MINUTES - 0.5)
     said = hook("PreToolUse", project, tool_name="SendMessage", tool_input={"to": "A", "message": "fix F1"})[1]
@@ -812,6 +830,53 @@ def test_a_resume_past_the_context_ceiling_is_refused_naming_the_figure_once_its
     write_config(project, {"stateRoot": (project.parent / "state").as_posix(), "contextCeiling": 200_000})
     said = hook("PreToolUse", project, tool_name="SendMessage", tool_input={"to": "A", "message": "fix F1"})[1]
     assert decision(said)[0] == "allow"
+
+
+def test_a_resume_to_repair_a_report_that_does_not_read_passes_the_ceiling(project: Path, state: Path) -> None:
+    """Seen five times on 2 December: no successor can repair another agent's report, so the agent alone can.
+
+    Over the ceiling, each such agent was discarded and its commits carried by hand instead.
+    """
+    write_config(project, {"stateRoot": (project.parent / "state").as_posix(), "contextCeiling": 100_000})
+    briefed(project, "A", "auditor")
+    dispatched(project, "A", "auditor", "a1")
+    stale = events.CACHE_MINUTES + 1
+    transcript(project.parent / "claude-config", "a1", line("assistant", "m1", 150_000), minutes=stale)
+    sent = {"to": "A", "message": "Repair F2's first paragraph."}
+    report.path(state, "A").write_bytes(text("auditor", "A").replace("## Done", "## Dne").encode())
+    changed(state, "A", status="stopped", reason="its report does not read")
+    said = hook("PreToolUse", project, tool_name="SendMessage", tool_input=sent)[1]
+    assert decision(said)[0] == "allow"
+    # One whose report reads is resumed for more work, which a successor can take.
+    report.path(state, "A").write_bytes(text("auditor", "A").encode())
+    changed(state, "A", status="stopped", reason="usage limit")
+    said = hook("PreToolUse", project, tool_name="SendMessage", tool_input=sent)[1]
+    assert str(decision(said)[1]).startswith("A's context is 150,474 tokens, over the configuration's contextCeiling")
+
+
+def test_the_default_ceiling_is_the_auto_compact_window_in_force_else_200k(project: Path, state: Path) -> None:
+    """The ceiling stood at 200,000 under a 500,000-token window, so most writers of a long session passed it."""
+    briefed(project, "A", "auditor")
+    dispatched(project, "A", "auditor", "a1")
+    stale = events.CACHE_MINUTES + 1
+    sent = {"to": "A", "message": "fix F1"}
+    for read, window, refused in (
+        (250_000, None, "over the default context ceiling of 200,000, where no auto-compact window is set"),
+        (300_000, 500_000, None),
+        (600_000, 500_000, "over the context ceiling of 500,000, the auto-compact window its settings set"),
+    ):
+        # `init` writes its own window into the local settings, which win over the project's.
+        local = project / ".claude" / "settings.local.json"
+        settings = {key: value for key, value in json.loads(local.read_bytes()).items() if key != "autoCompactWindow"}
+        local.write_bytes(json.dumps(settings | ({} if window is None else {"autoCompactWindow": window})).encode())
+        transcript(project.parent / "claude-config", "a1", line("assistant", "m1", read), minutes=stale)
+        changed(state, "A", status="judged")
+        verdict, reason = decision(hook("PreToolUse", project, tool_name="SendMessage", tool_input=sent)[1])
+        if refused is None:
+            assert verdict == "allow", read
+        else:
+            assert verdict == "deny", read
+            assert refused in str(reason)
 
 
 def test_a_writer_stopped_on_a_question_past_the_ceiling_is_answered_and_a_finished_one_is_not_resumed(
@@ -949,6 +1014,71 @@ def test_a_stop_is_refused_while_the_report_breaks_its_grammar_then_let_through_
     agent = model.read_agent(state, "A")
     assert agent.status == "stopped"
     assert str(agent.reason).startswith("its report was refused 2 times")
+
+
+def handback(project: Path, ident: str, kind: str) -> dict[str, object]:
+    """A `SubagentHandback` call's `PreToolUse` input inside an agent, its report as the call's `message`."""
+    return inside(project, ident, kind, tool_name=context.HANDBACK, tool_input={"message": "the report"})
+
+
+def test_a_handback_is_refused_naming_each_line_while_the_report_breaks_its_grammar_then_let_through_stopped(
+    project: Path, state: Path
+) -> None:
+    """Claude Code tells an agent whose handback a hook denies that its report was not delivered (hooks.md).
+
+    The stop hook's refusal never reached an agent once its handback was delivered, so the report is read here.
+    """
+    briefed(project, "A", "auditor")
+    dispatched(project, "A", "auditor", "a1")
+    for _ in range(events.REFUSALS):
+        code, said = hook("PreToolUse", project, handback(project, "a1", "auditor"))
+        assert code == 0
+        verdict, reason = decision(said)
+        assert verdict == "deny"
+        assert f"no report at {report.path(state, 'A')}" in str(reason)
+        assert "SubagentHandback again" in str(reason)
+    assert model.read_agent(state, "A").status == "running"
+    # A refusal past the count teaches nothing, so the handback goes through and the stop marks the agent.
+    assert hook("PreToolUse", project, handback(project, "a1", "auditor")) == (0, None)
+    assert hook("SubagentStop", project, inside(project, "a1", "auditor", last_assistant_message="")) == (0, None)
+    agent = model.read_agent(state, "A")
+    assert agent.status == "stopped"
+    assert str(agent.reason).startswith(f"its report was refused {events.REFUSALS} times")
+    # A report that reads is handed back with no word.
+    briefed(project, "B", "auditor")
+    dispatched(project, "B", "auditor", "a2")
+    report.path(state, "B").write_bytes(text("auditor", "B").encode())
+    assert hook("PreToolUse", project, handback(project, "a2", "auditor")) == (0, None)
+
+
+def test_a_stop_after_a_delivered_handback_marks_the_agent_stopped_naming_each_line_and_blocks_nothing(
+    project: Path, state: Path
+) -> None:
+    """Seen six times on 2 December: a block after a delivered handback was written as an attachment, read by nobody.
+
+    The agent had ended, its record stayed `running`, and nothing named the lines to repair.
+    """
+    briefed(project, "A", "auditor")
+    dispatched(project, "A", "auditor", "a1")
+    use: dict[str, object] = {"type": "tool_use", "id": "toolu_h", "name": context.HANDBACK, "input": {}}
+    message: dict[str, object] = {"role": "assistant", "id": "m1", "model": "claude-test", "content": [use]}
+    given = {"type": "tool_result", "tool_use_id": "toolu_h", "content": "delivered"}
+    path = transcript(
+        project.parent / "claude-config",
+        "a1",
+        line("user"),
+        json.dumps({"type": "assistant", "message": message}).encode() + b"\n",
+        json.dumps({"type": "user", "toolEndsTurn": True, "message": {"role": "user", "content": [given]}}).encode()
+        + b"\n",
+    )
+    fields = inside(project, "a1", "auditor", last_assistant_message="", agent_transcript_path=str(path))
+    assert hook("SubagentStop", project, fields) == (0, None)
+    agent = model.read_agent(state, "A")
+    assert agent.status == "stopped"
+    assert f"no report at {report.path(state, 'A')}" in str(agent.reason)
+    assert "it handed it back, so no refusal reaches it" in str(agent.reason)
+    (entry,) = [entry for entry in log.entries(state) if entry.kind == "stopped"]
+    assert entry.text.startswith("A: its report does not read")
 
 
 def test_a_second_report_with_no_resume_between_makes_an_item_queued_for_it_due(project: Path, state: Path) -> None:
@@ -1458,6 +1588,14 @@ def test_a_pointer_written_with_a_byte_order_mark_still_refuses_a_question_away(
     assert run("mode", "away", "07:30", cwd=project).returncode == 0
     common = Path(git(project, "rev-parse", "--path-format=absolute", "--git-common-dir"))
     store.pointer(common, "main").write_bytes(f"\ufeff{state}\r\n".encode())
+    assert decision(hook("PreToolUse", project, HELPER, QUESTION)[1]) == ("deny", events.AWAY_QUESTION)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Git Bash's drive form is read on Windows alone")
+def test_a_pointer_in_git_bashs_drive_form_still_refuses_a_question_away(project: Path, state: Path) -> None:
+    assert run("mode", "away", "07:30", cwd=project).returncode == 0
+    common = Path(git(project, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    store.pointer(common, "main").write_bytes(f"{drive_form(state)}\n".encode())
     assert decision(hook("PreToolUse", project, HELPER, QUESTION)[1]) == ("deny", events.AWAY_QUESTION)
 
 

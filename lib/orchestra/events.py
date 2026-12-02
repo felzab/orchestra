@@ -384,6 +384,8 @@ def pre_tool_use(where: Where) -> str | None:
     if tool in ASKING:
         return _deny(AWAY_QUESTION) if _refused_away(where) else None
     try:
+        if tool == context.HANDBACK:
+            return _handback(where)
         if tool == "Agent":
             return _dispatch(where, given)
         if isinstance(tool, str) and tool in WRITERS:
@@ -633,19 +635,25 @@ def _resume(where: Where, given: Record) -> str | None:
     elif (unjudged := findings.unjudged(agent)) is not None:
         # `judge` reads an agent's latest round alone, so a round begun before it would leave this one's unread.
         why = unjudged
-    elif agent.outcome not in report.STOPPED or agent.status not in ("reported", "running"):
+    elif (agent.outcome not in report.STOPPED or agent.status not in ("reported", "running")) and not _repair(
+        state, agent
+    ):
         # A report stopped on a question is no ceiling's: its answer is the one message that closes the round,
         # and while its worktree stands `judge`, `land` and `prune --discard` wait for that answer, unless
-        # `judge --unanswered` retires it, so a successor could take nothing.
+        # `judge --unanswered` retires it, so a successor could take nothing. Nor is a report that does not read:
+        # no successor can repair it, and its findings are lost with the agent's discard.
         # `running` lets a resend through whose first send failed; a usage stop keeps the old outcome but waits
         # on no answer, so the ceiling applies again.
-        size, ceiling = context.size(agent, where.session), config.load(root).context_ceiling
+        path = context.transcript(agent, where.session)
+        made = context.calls(path) if path is not None else []
+        size = context.tokens(made[-1]) if made else None
+        held_model = made[-1].get("model") if made else None
+        ceiling, named = config.ceiling(config.load(root), root, held_model if isinstance(held_model, str) else None)
         # Read last, so a resume under the ceiling globs no transcript twice.
         if size is not None and size > ceiling and (cold := _cold(agent, where.session)) is not None:
             why = (
-                f"{name}'s context is {size:,} tokens, over the configuration's contextCeiling of {ceiling:,}, and"
-                f" {cold}: a resume writes it all to the cache again, so dispatch a successor briefed with what is"
-                " left"
+                f"{name}'s context is {size:,} tokens, over {named}, and {cold}: a resume writes it all to the cache"
+                f" again, so {_settle(state, root, agent, where.session)}dispatch a successor briefed with what is left"
             )
     if why is not None and not _waived(where, f"the resume of {name}"):
         return _deny(why)
@@ -662,6 +670,12 @@ def _resume(where: Where, given: Record) -> str | None:
     else:
         told = f"This is round {following}: write its report to {path}, titled `round {following}`."
     return _allow({**given, "message": f"{message.rstrip()}\n\n{told}"})
+
+
+def _repair(state: Path, agent: model.Agent) -> bool:
+    """Whether the agent's latest report is written and does not read, which only the agent itself can repair."""
+    path = report.path(state, agent.name, _round(agent))
+    return path.is_file() and not findings.readable(state, agent)
 
 
 def _cold(agent: model.Agent, session: str | None) -> str | None:
@@ -889,8 +903,65 @@ def _keep_message(state: Path, name: str, text: str) -> None:
 # --- SubagentStop and StopFailure -----------------------------------------------------------------
 
 
+def _handback(where: Where) -> str | None:
+    """An agent's handback refused while its report breaks its grammar, naming each line, as its stop would be.
+
+    In auto mode Claude Code ends a subagent once it delivers its report through `context.HANDBACK`, and a stop
+    hook's refusal after that resumes nothing (`subagent_stop`), so the report is read before the delivery. A
+    denied handback tells the agent its report was not delivered, and to call again (hooks.md, "PreToolUse ask
+    decisions in auto mode"). Each refusal counts toward `REFUSALS` with the stop's, past which the handback
+    goes through and the stop marks the agent `stopped`; one `orchestra override --agent NAME` lets it through.
+    """
+    agent, state = where.agent, where.state
+    if agent is None or state is None:
+        return None
+    _record_branch(where, agent)
+    path = report.path(state, agent.name, _round(agent))
+    said = report.check(path, agent.type, where.cwd if agent.type in report.COMMITTING else None)
+    if not said or _refusals(state, agent) >= REFUSALS:
+        return None
+    if _waived(where, f"the handback of {agent.name} ({said[0]})"):
+        return None
+    log.record(state, "stop", f"{agent.name} round {_round(agent)}: {said[0]}")
+    faults = "\n".join(f"- {violation}" for violation in said)
+    return _deny(
+        f"Your report at {path} cannot be read yet, so it was not handed back. Repair each line, then call"
+        f" {context.HANDBACK} again:\n{faults}"
+    )
+
+
+def _handed_back(where: Where, agent: model.Agent) -> bool:
+    """Whether the agent's turn ended delivering its report through `context.HANDBACK`, which no refusal resumes.
+
+    Read from the transcript the input names (hooks.md, "SubagentStop input"), else the one `context` finds.
+    """
+    given = where.data.get("agent_transcript_path")
+    path = Path(given) if isinstance(given, str) and given else context.transcript(agent, where.session)
+    try:
+        return path is not None and context.handed_back(path)
+    except OSError:
+        return False
+
+
+def _waived_handback(state: Path, agent: model.Agent) -> bool:
+    """Whether an override let this run's handback through, which its stop then lets through unread too."""
+    since = agent.since.get("running")
+    start = datetime.datetime.fromisoformat(since) if since else None
+    prefix = f"used on the handback of {agent.name} ("
+    return any(
+        entry.kind == "override"
+        and entry.text.startswith(prefix)
+        and (start is None or datetime.datetime.fromisoformat(entry.time) >= start)
+        for entry in log.entries(state)
+    )
+
+
 def subagent_stop(where: Where) -> str | None:
-    """A limit stop marked `stopped`; any other stop refused while the report breaks its grammar."""
+    """A limit stop marked `stopped`; any other stop refused while the report breaks its grammar.
+
+    A stop after a delivered handback cannot be refused, since Claude Code resumes no agent after one: its report
+    breaking the grammar marks it `stopped`, each line to repair in its reason, so `status` lists it to resume.
+    """
     agent, state = where.agent, where.state
     if agent is None or state is None:
         return None
@@ -907,7 +978,15 @@ def subagent_stop(where: Where) -> str | None:
         if _refusals(state, agent) >= REFUSALS:
             _stopped(state, agent, f"its report was refused {REFUSALS} times: {said[0]}")
             return None
-        if not _waived(where, f"the stop of {name} ({said[0]})"):
+        if _handed_back(where, agent):
+            if not _waived_handback(state, agent):
+                # Every line in the log, since the record's reason is cut short.
+                faults = "; ".join(map(str, said))
+                log.record(state, "stop", f"{name} round {round_}: {faults}")
+                why = "its report does not read, and it handed it back, so no refusal reaches it"
+                _stopped(state, agent, f"{why}: {faults}")
+                return None
+        elif not _waived(where, f"the stop of {name} ({said[0]})"):
             log.record(state, "stop", f"{name} round {round_}: {said[0]}")
             faults = "\n".join(f"- {violation}" for violation in said)
             reason = f"Your report at {path} cannot be read yet. Repair each line, then stop again:\n{faults}"
@@ -1067,7 +1146,12 @@ def _read(state: Path) -> None:
 
 
 def _busy(where: Where, agents: list[model.Agent]) -> bool:
-    """Whether a background task runs, or an agent's transcript says it may still be working, read in that order."""
+    """Whether a background task runs, or an agent's transcript says it may still be working, read in that order.
+
+    A transcript, not `findings.at_work`: a `running` record no transcript shows is held live where acting on it
+    could lose work, but here only a transcript is evidence of work, and a session nobody watches must never stall
+    unseen behind a record of a session that died.
+    """
     tasks = where.data.get("background_tasks")
     if isinstance(tasks, list) and len(typing.cast("list[object]", tasks)) > 0:
         return True

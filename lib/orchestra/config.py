@@ -44,6 +44,11 @@ SETTINGS_LOCAL = Path(".claude", "settings.local.json")
 # The auto-compact window's settings key, and the variable that outranks every settings key (model-config.md).
 WINDOW = "autoCompactWindow"
 WINDOW_ENV = "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
+# Git Bash's spelling of a Windows drive's path, `/c/Users/x` for `C:\Users\x` (MSYS2's "Filesystem Paths").
+DRIVE_FORM_RE = re.compile(r"/(?P<drive>[A-Za-z])(?:/(?P<rest>.*))?")
+# The context ceiling where neither `contextCeiling` nor an auto-compact window sets one: the window a session
+# compacts at where a model holds no 1M context (model-config.md).
+CEILING = 200_000
 
 StepKind = Literal["install", "regenerate", "check"]
 # An Agent call's `model` takes an alias alone, never a full model id (sub-agents.md, "Choose a model").
@@ -146,10 +151,9 @@ class Config:
     state_root: str | None = None
     base: str = "main"
     models: dict[str, Model] = field(default_factory=dict[str, Model])
-    # The context, in tokens, past which a resume is refused: a resume sends the whole context again.
-    # 200,000 is the window a session compacts at where a model holds no 1M context (model-config.md),
-    # so an agent past it carries more than a standard window would have kept.
-    context_ceiling: int = field(default=200_000, metadata={POSITIVE: True})
+    # The context, in tokens, past which a resume is refused: a resume sends the whole context again. None is
+    # `ceiling`'s default, the window the agent compacts at.
+    context_ceiling: int | None = field(default=None, metadata={POSITIVE: True})
     queues: tuple[str, ...] = ()
     preflight: tuple[Preflight, ...] = ()
     land: Land = Land()
@@ -164,11 +168,11 @@ class Config:
         if self.state_root is None:
             return default_state_root()
         # Resolved, so no `..` reaches the paths written into the settings, a brief or a prompt.
-        return (root / Path(self.state_root).expanduser()).resolve()
+        return (root / native(self.state_root).expanduser()).resolve()
 
     def claude_path(self, root: Path) -> Path | None:
         """The configured Claude Code program, read as `stateRoot` is; None where none is configured."""
-        return None if self.claude is None else (root / Path(self.claude).expanduser()).resolve()
+        return None if self.claude is None else (root / native(self.claude).expanduser()).resolve()
 
 
 def default_state_root() -> Path:
@@ -187,13 +191,25 @@ def default_state_root() -> Path:
     else:
         # The specification has a relative value ignored.
         held = os.environ.get("XDG_DATA_HOME", "")
-        base = Path(held) if held and Path(held).is_absolute() else Path.home() / ".local" / "share"
+        base = native(held) if held and native(held).is_absolute() else Path.home() / ".local" / "share"
     return base / "orchestra"
 
 
 def claude_dir() -> Path:
     """Claude Code's folder of the user's own: `CLAUDE_CONFIG_DIR` where it is set, else `~/.claude`."""
-    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    held = os.environ.get("CLAUDE_CONFIG_DIR")
+    return native(held) if held else Path.home() / ".claude"
+
+
+def native(text: str, *, windows: bool = sys.platform == "win32") -> Path:
+    """A path a person or a shell gave, read on Windows in Git Bash's drive form too: `/c/Users/x` as `C:/Users/x`.
+
+    `bin/orchestra` hands every argument over as typed, so Git Bash converts no path, and Windows reads
+    `/c/Users/x` as `\\c\\Users\\x` on the current drive. Only that drive form is read; any other path is as given.
+    """
+    if windows and (held := DRIVE_FORM_RE.fullmatch(text)):
+        return Path(f"{held['drive'].upper()}:/{held['rest'] or ''}")
+    return Path(text)
 
 
 def settings_files(root: Path) -> list[Path]:
@@ -241,6 +257,20 @@ def window(root: Path, model: str | None) -> int | None:
         if found is not None:
             return found if isinstance(found, int) and not isinstance(found, bool) else None
     return None
+
+
+def ceiling(settings: Config, root: Path, model: str | None) -> tuple[int, str]:
+    """The context past which a resume of an agent on `model` is refused, and the words naming where it comes from.
+
+    `contextCeiling` where set; else the auto-compact window in force, since an agent within it carries no more
+    than its session keeps; else `CEILING`. A ceiling under the window refused nearly every writer of one long
+    session, whose contexts ran from 238,000 to 375,000 tokens under a 500,000-token window.
+    """
+    if settings.context_ceiling is not None:
+        return settings.context_ceiling, f"the configuration's contextCeiling of {settings.context_ceiling:,}"
+    if (held := window(root, model)) is not None:
+        return held, f"the context ceiling of {held:,}, the auto-compact window its settings set"
+    return CEILING, f"the default context ceiling of {CEILING:,}, where no auto-compact window is set"
 
 
 def _tokens(value: str) -> int | None:
@@ -292,7 +322,7 @@ def program(command: tuple[str, ...], cwd: Path) -> str | None:
     """The program a command runs, as a path: a name with a separator read from `cwd`, else found on PATH."""
     name = command[0]
     if "/" in name or "\\" in name:
-        path = (cwd / name).resolve()
+        path = (cwd / native(name)).resolve()
         return str(path) if path.is_file() else None
     return shutil.which(name)
 

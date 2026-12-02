@@ -547,6 +547,13 @@ def test_an_agent_not_yet_judged_is_refused_naming_what_settles_it(fleet: Fleet)
     for status in ("briefed", "running"):
         model.update_agent(fleet.state, "WORKER", lambda held, status=status: replace(held, status=status))
         assert f"WORKER is {status} and has not reported: land it once its report is judged" in _refused(fleet)
+    # A `running` record whose turn ended and fell silent lost its stop hook: its report is judged, not awaited.
+    write(fleet.state, "reports/WORKER.md", text("writer", "WORKER"))
+    ran(fleet, "a1", minutes=20)
+    model.update_agent(fleet.state, "WORKER", lambda held: replace(held, status="running"))
+    assert "WORKER is running, and its round 1 report reads: `orchestra judge WORKER` banks" in _refused(fleet)
+    (fleet.state / "reports" / "WORKER.md").unlink()
+    ran(fleet, "a1")
     model.update_agent(fleet.state, "WORKER", lambda held: replace(held, status="reported", outcome="DONE"))
     said = "WORKER's round 1 report is not judged: `orchestra judge WORKER` banks its findings first"
     assert said in _refused(fleet)

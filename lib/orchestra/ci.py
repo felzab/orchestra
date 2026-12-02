@@ -20,6 +20,7 @@ import json
 import re
 import sys
 import time
+import typing
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -36,6 +37,10 @@ GH_FAILURES = 3
 PASSED = frozenset({"success", "neutral", "skipped"})
 # The app whose check runs are workflow jobs, which their workflow run already reports.
 ACTIONS_APP = "github-actions"
+# A job's check run names its workflow run in its address, `.../actions/runs/<run id>/job/<job id>`.
+JOB_RE = re.compile(r"/actions/runs/(?P<run>[0-9]+)/job/")
+# How long a wait goes on with nothing at all on the commit before it names the stall and ends.
+STALL_MINUTES = 10.0
 # The state of a commit status that has not concluded.
 PENDING = "pending"
 RUN_FIELDS = "databaseId,workflowName,status,conclusion,headSha,event,createdAt,startedAt,updatedAt"
@@ -230,6 +235,11 @@ def listing(root: Path, sha: str) -> list[Item]:
 
     A commit status is GitHub's older interface beside check runs, which a CI outside Actions, a
     coverage service or a deploy preview may report through alone.
+
+    The runs come from two sources, since GitHub's index behind `gh run list --commit`, the `head_sha` filter of
+    its runs list, was seen holding no run of a commit for over an hour while the run had concluded: that list,
+    and the workflow run each job's check run on the commit names, read by its id. A job whose run cannot be
+    read is kept as a check of its own, so a run neither source lists still holds the read open or fails it.
     """
     items = [
         Item(
@@ -245,13 +255,19 @@ def listing(root: Path, sha: str) -> list[Item]:
         for run in _json(root, "run", "list", "--commit", sha, "--limit", "200", "--json", RUN_FIELDS)
         if run.get("headSha") == sha
     ]
+    listed = {item.id for item in items}
     pages = _json(
         root, "api", f"repos/{{owner}}/{{repo}}/commits/{sha}/check-runs?per_page=100", "--paginate", "--slurp"
     )
+    jobs: dict[str, list[Any]] = {}
     for page in pages:
         for check in page.get("check_runs", []):
             app: Any = check.get("app") or {}
             if app.get("slug") == ACTIONS_APP:
+                # A job whose address names no run is reported by its run, as every job was before.
+                named = JOB_RE.search(str(check.get("details_url") or ""))
+                if named is not None and named["run"] not in listed:
+                    jobs.setdefault(named["run"], []).append(check)
                 continue
             items.append(
                 Item(
@@ -264,6 +280,23 @@ def listing(root: Path, sha: str) -> list[Item]:
                     check.get("completed_at"),
                 )
             )
+    for run_id, checks in jobs.items():
+        run = _run(root, run_id, sha)
+        if run is not None:
+            items.append(run)
+            continue
+        items += [
+            Item(
+                "check",
+                str(check["id"]),
+                str(check.get("name") or ""),
+                str(check.get("status") or ""),
+                check.get("conclusion") or None,
+                check.get("started_at"),
+                check.get("completed_at"),
+            )
+            for check in checks
+        ]
     # The combined status holds each context's latest status: `pending`, or one of the conclusions
     # `success`, `failure` and `error` (GitHub's REST reference, "Commit statuses"). Each state is a
     # status of its own, created when it was set, so its times measure no run and none are kept.
@@ -284,6 +317,30 @@ def listing(root: Path, sha: str) -> list[Item]:
                 )
             )
     return items
+
+
+def _run(root: Path, run_id: str, sha: str) -> Item | None:
+    """The workflow run of that id, read from GitHub's REST API; None where it cannot be read or heads another commit.
+
+    Its `name` is the workflow's unless the workflow sets `run-name`, which `ci.workflow` would then not match.
+    """
+    try:
+        held: object = _json(root, "api", f"repos/{{owner}}/{{repo}}/actions/runs/{run_id}")
+    except Refused:
+        return None
+    run: dict[str, Any] = typing.cast("dict[str, Any]", held) if isinstance(held, dict) else {}
+    if run.get("head_sha") != sha:
+        return None
+    return Item(
+        "run",
+        str(run.get("id") or run_id),
+        str(run.get("name") or ""),
+        str(run.get("status") or ""),
+        run.get("conclusion") or None,
+        run.get("run_started_at") or run.get("created_at"),
+        run.get("updated_at"),
+        str(run.get("event") or ""),
+    )
 
 
 def runs_no_ci(root: Path, sha: str, workflow: str | None) -> bool:
@@ -310,22 +367,31 @@ def _waiting(items: list[Item], workflow: str | None, *, no_ci: bool) -> str | N
     return None
 
 
-def collect(
-    root: Path, sha: str, workflow: str | None, wait: float | None, *, no_ci: bool = False
-) -> tuple[list[Item], str | None]:
-    """The commit's items once every one has concluded, and None; at the bound, those read and what waits.
+class Collected(NamedTuple):
+    items: list[Item]
+    # What the read still waits on at the bound or the stall; None once every item has concluded.
+    waiting: str | None = None
+    # Whether nothing at all appeared on the commit for `STALL_MINUTES`, which ended the wait before its bound.
+    stalled: bool = False
+
+
+def collect(root: Path, sha: str, workflow: str | None, wait: float | None, *, no_ci: bool = False) -> Collected:
+    """The commit's items once every one has concluded; at the bound or a stall, those read and what waits.
 
     Without a bound a read that is not concluded is refused. Waiting, the set is taken once two reads
     a poll apart agree, since a check such as code scanning is created only after the run it reads
-    has concluded; at the bound one concluded read is taken.
+    has concluded; at the bound one concluded read is taken. Each change in what the wait waits on is
+    said on stderr, and a wait on which nothing at all has appeared for `STALL_MINUTES` ends there, since a
+    push that started no run, or a lookup GitHub's index has not caught up with, shows nothing more later.
     """
     if wait is None:
         items = listing(root, sha)
         if (waiting := _waiting(items, workflow, no_ci=no_ci)) is not None:
             raise Refused(f"{sha[:9]}: {waiting}: read it once it has concluded, or with --wait")
-        return items, None
-    deadline = time.monotonic() + wait * 60
-    failures, items, before = 0, list[Item](), None
+        return Collected(items)
+    start = time.monotonic()
+    deadline = start + wait * 60
+    failures, items, before, said = 0, list[Item](), None, None
     while True:
         try:
             items = listing(root, sha)
@@ -339,9 +405,14 @@ def collect(
             waiting = _waiting(items, workflow, no_ci=no_ci)
             now = frozenset(items) if waiting is None else None
             if now is not None and (now == before or time.monotonic() >= deadline):
-                return items, None
+                return Collected(items)
             if waiting is not None and time.monotonic() >= deadline:
-                return items, waiting
+                return Collected(items, waiting)
+            if waiting is not None and waiting != said:
+                print(f"waiting on {sha[:9]}: {waiting}", file=sys.stderr)
+                said = waiting
+            if not items and waiting is not None and time.monotonic() - start >= STALL_MINUTES * 60:
+                return Collected(items, waiting, stalled=True)
             before = now
         time.sleep(max(0.0, min(POLL_SECONDS, deadline - time.monotonic())))
 
@@ -449,6 +520,12 @@ def failed_jobs(root: Path, run: str, held: Patterns) -> tuple[dict[str, Job], f
     listed: list[Any] = view.get("jobs") or []
     passed = frozenset(str(job.get("name")) for job in listed if job.get("conclusion") in PASSED)
     jobs = parse(_gh(root, "run", "view", run, "--log-failed").decode("utf-8", "replace"), held)
+    # `--log-failed` prints failed steps alone, so a job that failed outside one, such as a service container that
+    # never started, is read from the listing. A cancelled job is how fail-fast stops the siblings of one that failed.
+    for job in listed:
+        name = str(job.get("name"))
+        if job.get("conclusion") not in (*PASSED, "cancelled", None) and name not in jobs:
+            jobs[name] = Job()
     # A failed run whose log names no job, such as one that never started, is no failure to miss.
     return jobs or {f"run {run}": Job()}, passed
 
@@ -507,7 +584,14 @@ def read(args: argparse.Namespace) -> int:
     # Refused now rather than after a wait whose reading another session's lease would refuse to keep.
     store.check_lease(state)
     none = runs_no_ci(root, sha, workflow)
-    items, waiting = collect(root, sha, workflow, settings.ci.wait_minutes if args.wait else None, no_ci=none)
+    items, waiting, stalled = collect(root, sha, workflow, settings.ci.wait_minutes if args.wait else None, no_ci=none)
+    if stalled:
+        said = (
+            f"stalled at {sha[:9]}: no workflow run, check run or status has appeared in {STALL_MINUTES:g} min:"
+            " check that the push started CI, with `gh pr checks` or the repository's Actions page"
+        )
+        cli.emit(args, [], said, tail=True)
+        return REMAINS
     if waiting is not None:
         lines = [_item_line(item) for item in items]
         bound = f"{settings.ci.wait_minutes:g}"

@@ -459,6 +459,27 @@ def test_discard_removes_one_agents_tree_and_branch_whatever_they_hold(fleet: Fl
     assert fleet.run("route", "ending", "LIVE-F1")[0] == 0
 
 
+def test_a_name_limits_the_prune_to_that_agent_and_its_help_says_so(fleet: Fleet) -> None:
+    """Seen on 2 December: `orchestra prune NAME` on a judged driver ended with "unrecognized arguments"."""
+    one = add_agent(fleet, "ONE", "n1", "judged")
+    two = add_agent(fleet, "TWO", "n2", "judged")
+    code, out, err = fleet.run("prune", "ONE")
+    assert code == 0, (out, err)
+    assert f"removed {one} and worktree-agent-n1 (ONE)" in out
+    assert out.splitlines()[-1] == "prune: removed 1, kept 0"
+    assert two.exists()
+    assert model.read_agent(fleet.state, "TWO").status == "judged"
+    # Without `--discard` it keeps what holds work, as a whole prune does.
+    kept = add_agent(fleet, "KEPT", "n3", "judged", {"other.txt": "work\n"})
+    code, out, _ = fleet.run("prune", "KEPT")
+    assert code == 0
+    assert f"kept {kept} (KEPT): 1 commit(s) of it are not on main" in out
+    assert fleet.run("prune", "NOBODY")[0] == 2
+    assert fleet.run("prune", "ONE", "--discard", "TWO")[0] == 2
+    helped = fleet.run("prune", "--help")[1]
+    assert "the one agent to prune, kept as a whole prune keeps it" in " ".join(helped.split())
+
+
 def test_a_discard_of_a_landed_agent_keeps_its_landing_due(fleet: Fleet) -> None:
     """Its work landed, so an item queued for its landing stays due rather than read as never landing."""
     tree = add_agent(fleet, "DONE", "m1", "landed")
@@ -524,6 +545,33 @@ def test_a_report_waiting_keeps_its_agents_tree_discarded_or_not(fleet: Fleet) -
     assert code == 0, (out, err)
     assert f"removed {waits} and worktree-agent-k1 (WAITS)" in out
     assert asks.exists()
+
+
+def test_a_trash_folder_an_earlier_deleter_removes_mid_move_is_made_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An earlier prune's detached deleter removes the trash folder once it has emptied it, which can fall between
+    the folder's making and the rename: read as the tree gone, its branch was then refused by git (seen in CI)."""
+    tree = tmp_path / "agent-a1"
+    tree.mkdir()
+    (tree / "work.txt").write_bytes(b"x\n")
+    real = Path.rename
+    raced: list[Path] = []
+
+    def rename(self: Path, target: Path) -> Path:
+        if not raced:
+            raced.append(target)
+            target.parent.rmdir()
+        return real(self, target)
+
+    monkeypatch.setattr(Path, "rename", rename)
+    moved = prune._trash(tree)  # pyright: ignore[reportPrivateUsage]
+    assert len(raced) == 1
+    assert not tree.exists()
+    assert (moved / "work.txt").read_bytes() == b"x\n"
+    # A tree truly gone is still told apart.
+    with pytest.raises(FileNotFoundError):
+        prune._trash(tmp_path / "agent-gone")  # pyright: ignore[reportPrivateUsage]
 
 
 def test_a_report_arriving_during_a_prune_keeps_its_record(fleet: Fleet) -> None:

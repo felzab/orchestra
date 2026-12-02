@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import MakeRepo, git, inprocess, write_agent, write_config
+from conftest import MakeRepo, drive_form, git, inprocess, write_agent, write_config
 from orchestra import cli, config, init, model, report, store
 from test_report import text
 
@@ -595,6 +595,27 @@ def test_doctor_fails_a_pointer_naming_a_folder_gone(project: Path) -> None:
         f"FAILED   branch main's pointer, {store.pointer(common, 'main')}, names {_state(project)}, which does not"
         " exist: write the session's folder where it now is into the pointer, or restore that folder"
     ) in done.stdout.splitlines()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Git Bash's drive form is read on Windows alone")
+def test_a_pointer_in_git_bashs_drive_form_keeps_its_session(project: Path) -> None:
+    """Read as naming no folder, the pointer would be overwritten by a new session beside the one it names."""
+    assert inprocess("init", "s1", cwd=project).returncode == 0
+    common = Path(git(project, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    store.write_text(store.pointer(common, "main"), f"{drive_form(_state(project))}\n")
+    again = inprocess("init", "s2", cwd=project)
+    assert again.returncode == 2, again.stderr
+    assert f"branch main already holds the session {_state(project)}: resume it" in again.stderr
+    assert not (_state(project).parent / "s2").exists()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Git Bash's drive form is read on Windows alone")
+def test_a_working_directory_listed_in_git_bashs_drive_form_is_granted(project: Path) -> None:
+    """Claude Code 2.1.330 reads `/c/Users/x` in `additionalDirectories` as `C:/Users/x`: seen granting a read."""
+    folder = project.parent / "state"
+    granted = {"permissions": {init.DIRECTORIES: [drive_form(folder)]}}
+    store.write_text(project / config.SETTINGS_LOCAL, json.dumps(granted))
+    assert init.granted(project, folder / "programme")
 
 
 def test_a_pointer_written_by_hand_in_windows_powershell_is_read_or_named(project: Path) -> None:

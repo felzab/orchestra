@@ -35,6 +35,8 @@ SILENT_MINUTES = 15
 # The tool Claude Code gives a subagent in auto mode from 2.1.271 to deliver its final report (tools-reference.md),
 # whose call ends the subagent's turn where a final message calling no tool ended it before.
 HANDBACK = "SubagentHandback"
+# How a turn ends where its last message calls no tool, as every turn ended before `HANDBACK`.
+TEXT = "text"
 # The tails of a transcript read for its last message, each wider one only where the one before holds
 # none of it whole, and the whole file last: a turn's end reads every agent's, so the first is small.
 FIRST_BYTES = 1 << 16
@@ -155,11 +157,19 @@ def _blocks(message: dict[str, object]) -> list[dict[str, object]]:
     return [as_object(block) for block in typing.cast("list[object]", content)] if isinstance(content, list) else []
 
 
-def _turn_ended(path: Path) -> bool:
-    """Whether the transcript's last message is the agent's own and ends its turn: it calls no tool, or only `HANDBACK`.
+def handed_back(path: Path) -> bool:
+    """Whether the agent's turn ended delivering its report through `HANDBACK`, which only a message resumes."""
+    return ending(path) == HANDBACK
 
-    Only the results of those handback calls may follow it, as the harness writes them once the report is delivered.
-    One marked an error leaves the agent to go on.
+
+def ending(path: Path) -> str | None:
+    """How the transcript's last message ends the agent's turn: `HANDBACK`, or `TEXT` calling no tool; None mid-turn.
+
+    A last message that calls `HANDBACK`, beside any other call of the same message, ends the turn once the
+    harness has written that call's result with no error: Claude Code ends the subagent on delivering its report
+    (`toolEndsTurn` on that result, seen with 2.1.330), and a refused one leaves it to call again. Only results of
+    that message's calls may follow; a stop hook's refusal, written after it as an attachment that carries no
+    message, resumes nothing. A last message calling no tool ends the turn only where no result follows it.
     """
     size = path.stat().st_size
     messages: list[dict[str, object]] = []
@@ -177,7 +187,7 @@ def _turn_ended(path: Path) -> bool:
     while messages and messages[-1].get("role") == "user":
         answers.append(messages.pop())
     if not messages:
-        return False
+        return None
     last = messages[-1]
     # One assistant message reaches the transcript as several lines sharing its id.
     blocks: list[dict[str, object]] = []
@@ -186,17 +196,18 @@ def _turn_ended(path: Path) -> bool:
             break
         blocks += _blocks(message)
     called = [block for block in blocks if block.get("type") == "tool_use"]
-    if any(block.get("name") != HANDBACK for block in called):
-        return False
+    if not called:
+        return None if answers else TEXT
+    results = [result for answer in answers for result in _blocks(answer)]
     ids = {block.get("id") for block in called}
-    return all(
-        (results := _blocks(answer))
-        and all(
-            result.get("type") == "tool_result" and result.get("tool_use_id") in ids and not result.get("is_error")
-            for result in results
-        )
-        for answer in answers
-    )
+    # Anything after the message but its calls' results, such as a resume's message, is a turn under way.
+    if not all(_blocks(answer) for answer in answers) or not all(
+        result.get("type") == "tool_result" and result.get("tool_use_id") in ids for result in results
+    ):
+        return None
+    handbacks = {block.get("id") for block in called if block.get("name") == HANDBACK}
+    delivered = [result for result in results if result.get("tool_use_id") in handbacks]
+    return HANDBACK if delivered and not any(result.get("is_error") for result in delivered) else None
 
 
 def ended(agent: model.Agent, clock: datetime.datetime, session: str | None = None) -> tuple[int | None, str | None]:
@@ -207,8 +218,9 @@ def ended(agent: model.Agent, clock: datetime.datetime, session: str | None = No
     last report did until its hook runs. A turn that ended has ended where the record says the agent
     stopped. Under a `running` record it has ended only once silent past `SILENT_MINUTES` too: the stop
     hook runs after the turn's last line, and refuses a stop whose report does not yet read, and a
-    message whose blocks stream may show a finished block first. One silent past `SILENT_MINUTES`
-    mid-turn is a process that died mid-call.
+    message whose blocks stream may show a finished block first. A turn ended by a delivered `HANDBACK`
+    has ended at once, since Claude Code resumes no subagent after it, the stop hook's refusal included.
+    One silent past `SILENT_MINUTES` mid-turn is a process that died mid-call.
     """
     quiet, why, _, _ = _judged(agent, clock, session)
     return quiet, why
@@ -226,12 +238,16 @@ def _judged(
         return None, f"no transcript found for {', '.join(agent.ids) or 'an agent with no id recorded'}", None, False
     try:
         written = datetime.datetime.fromtimestamp(path.stat().st_mtime).astimezone()
-        done = _turn_ended(path)
+        how = ending(path)
     except OSError as error:
         return None, f"its transcript cannot be read: {error}", None, False
-    quiet = int((clock - written).total_seconds() // 60)
+    done = how is not None
+    # Windows' clock before Python 3.13 ticks every 15.6 ms, behind the precise one a file's time is stamped from, so a
+    # transcript just written can read as written after `clock`: that is no time quiet, never a negative one.
+    quiet = max(0, int((clock - written).total_seconds() // 60))
     silent = quiet > SILENT_MINUTES
-    if done and (silent or agent.status != "running"):
+    # A delivered handback ends the agent whatever its stop hook then says, since no refusal resumes it.
+    if done and (silent or agent.status != "running" or how == HANDBACK):
         return quiet, "its transcript's last message ends its turn", written, done
     if silent:
         return quiet, f"its transcript is silent {quiet} min mid-turn, past {SILENT_MINUTES}", written, done

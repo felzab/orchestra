@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import cast
@@ -42,6 +43,9 @@ PLUGIN = "orchestra:"
 POINTERS = "orchestra"
 # The file marking a session away in its state: `store.AWAY`, spelled here as `POINTERS` is.
 AWAY = "away.json"
+# Git Bash's drive form, `/c/Users/x`, which a pointer written by hand there holds: `config.DRIVE_FORM_RE`'s
+# pattern, spelled here as `POINTERS` is.
+DRIVE_FORM = r"/(?P<drive>[A-Za-z])(?:/(?P<rest>.*))?"
 # The tools that wait on a person's answer whatever the permissions allow, denied while the owner is away.
 ASKING = ("AskUserQuestion", "ExitPlanMode")
 # The events that decide nothing but while the session is away, besides a `PreToolUse` of an `ASKING` tool.
@@ -111,9 +115,12 @@ def _away(*, held: Path | bool) -> bool:
         return held
     try:
         # As `store.named` reads it: a byte order mark, which `strip` keeps, would name no state and read as not away.
-        state = Path(held.read_bytes().decode("utf-8-sig").strip())
+        named = held.read_bytes().decode("utf-8-sig").strip()
     except (OSError, UnicodeDecodeError):
         return True
+    # As `config.native` reads it: Windows reads `/c/Users/x` as `\\c\\Users\\x` on the current drive.
+    drive = re.fullmatch(DRIVE_FORM, named) if sys.platform == "win32" else None
+    state = Path(f"{drive['drive'].upper()}:/{drive['rest'] or ''}") if drive else Path(named)
     return (state / AWAY).exists()
 
 

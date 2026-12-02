@@ -131,20 +131,23 @@ def test_a_body_file_is_written_below_the_header_and_the_brief_checked_in_the_sa
         2,
         "orchestra brief: --check takes the name alone: the header already names the type and the slice\n",
     )
-    # A body naming its own `Owns:` keeps it, and one with a fault is written and refused as a check refuses it.
+    # A body with a fault is refused as a check refuses it, and leaves nothing behind (seen on 2 December: the
+    # brief and the record a refused call kept burnt the name EDGE-SWITCH-1), so the same call runs again.
     body.write_bytes(f"Owns: lib/b.py (new)\nRows: none\nWrites: none\nLens:\n\n{BODY}".encode())
     done = inprocess("brief", "B", "--type", "writer", "--slice", "S1", "--body", str(body), cwd=project)
     assert done.returncode == 2
     assert done.stdout.splitlines()[1:] == [
         "`Lens:` has no value: name what it holds, or write `none`",
-        # The same call again is refused, since the brief exists, so the refusal says how to go on.
-        f"B's brief is not checked: 1 fault(s), {state / 'briefs' / 'B.md'}; it is written there, so edit it and"
-        " run `orchestra brief B --check`, or settle it with `orchestra prune --discard B`",
+        f"B's brief is not checked: 1 fault(s), so nothing of it is kept: repair {body} and run the same command again",
     ]
+    assert not (state / "briefs" / "B.md").exists()
+    assert not (state / "briefs" / "B.messages.md").exists()
+    assert not model.agent_path(state, "B").exists()
+    # A body naming its own `Owns:` keeps it.
+    body.write_bytes(f"Owns: lib/b.py (new)\nRows: none\nWrites: none\nLens: none\n\n{BODY}".encode())
+    done = inprocess("brief", "B", "--type", "writer", "--slice", "S1", "--body", str(body), cwd=project)
+    assert done.returncode == 0, done.stdout + done.stderr
     assert brief.header(state, "B").owns == ("lib/b.py",)
-    settled = inprocess("prune", "--discard", "B", cwd=project)
-    assert settled.returncode == 0, settled.stdout + settled.stderr
-    assert model.read_agent(state, "B").status == "pruned"
     # A body typing a line of the header the verb writes is refused before anything is written.
     body.write_bytes(f"Base: main at 1234567\nRows: none\n\n{BODY}".encode())
     done = inprocess("brief", "C", "--type", "writer", "--slice", "S1", "--body", str(body), cwd=project)
@@ -152,6 +155,48 @@ def test_a_body_file_is_written_below_the_header_and_the_brief_checked_in_the_sa
     assert "holds `Base: main at 1234567`: leave the header's first three lines to the verb" in done.stderr
     assert not (state / "briefs" / "C.md").exists()
     assert not model.agent_path(state, "C").exists()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Git Bash's drive form is read on Windows alone")
+@pytest.mark.usefixtures("state")
+def test_a_body_given_in_git_bashs_drive_form_is_read(project: Path, tmp_path: Path) -> None:
+    """Seen on 2 December: `--body /c/Users/...` ended "[Errno 2] No such file or directory"; `C:/Users/...` worked.
+
+    The launcher hands every argument over as typed, so Git Bash converts none of them.
+    """
+    body = tmp_path / "body.md"
+    body.write_bytes(f"Owns: none\nRows: none\nWrites: none\nLens: none\n\n{BODY}".encode())
+    drive, rest = body.as_posix().split(":", 1)
+    done = inprocess("brief", "A", "--type", "auditor", "--body", f"/{drive.lower()}{rest}", cwd=project)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_path_in_git_bashs_drive_form_reads_as_its_windows_form_there_alone() -> None:
+    assert config.native("/c/Users/a b/x.md", windows=True) == Path("C:/Users/a b/x.md")
+    assert config.native("/d", windows=True) == Path("D:/")
+    assert config.native("C:/Users/x.md", windows=True) == Path("C:/Users/x.md")
+    assert config.native("/cd/x", windows=True) == Path("/cd/x")
+    assert config.native("relative/x.md", windows=True) == Path("relative/x.md")
+    assert config.native("/c/Users/x.md", windows=False) == Path("/c/Users/x.md")
+
+
+def test_a_discarded_brief_never_dispatched_frees_its_name_and_a_pruned_brief_is_never_checked(
+    project: Path, state: Path
+) -> None:
+    """Seen on 2 December: `prune --discard EDGE-SWITCH-1` printed "removed 0, kept 0", marked the name pruned for good,
+    and a later `brief --check` passed a brief whose dispatch the hook then refused."""
+    assert inprocess("brief", "A", "--type", "auditor", cwd=project).returncode == 0
+    done = inprocess("prune", "--discard", "A", cwd=project)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "removed A's record and brief: it was never dispatched, so its name is free again" in done.stdout
+    assert not model.agent_path(state, "A").exists()
+    assert not (state / "briefs" / "A.md").exists()
+    assert inprocess("brief", "A", "--type", "auditor", cwd=project).returncode == 0
+    # A record pruned after its dispatch keeps its name, and its brief is never checked again.
+    model.update_agent(state, "A", lambda held: dataclasses.replace(held, status="pruned", ids=("a1",)))
+    done = inprocess("brief", "A", "--check", cwd=project)
+    assert done.returncode == 2
+    assert "A is pruned, so no dispatch takes its brief: brief its successor under another name" in done.stderr
 
 
 def test_a_reader_or_a_driver_is_briefed_outside_the_plan_with_no_slice_and_a_writer_on_none_is_drift(

@@ -1,0 +1,31 @@
+[
+  {
+    "total_count": 2,
+    "check_runs": [
+      {
+        "id": 11,
+        "name": "lint",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2025-04-02T08:01:00Z",
+        "completed_at": "2025-04-02T08:05:00Z",
+        "details_url": "https://github.com/owner/project/actions/runs/101/job/1101",
+        "app": {
+          "slug": "github-actions"
+        }
+      },
+      {
+        "id": 12,
+        "name": "test",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2025-04-02T08:01:00Z",
+        "completed_at": "2025-04-02T08:06:00Z",
+        "details_url": "https://github.com/owner/project/actions/runs/101/job/1102",
+        "app": {
+          "slug": "github-actions"
+        }
+      }
+    ]
+  }
+]

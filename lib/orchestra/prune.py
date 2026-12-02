@@ -32,7 +32,7 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from orchestra import DONE, REMAINS, cli, config, context, findings, log, model, process, report, store
+from orchestra import DONE, REMAINS, Refused, brief, cli, config, context, findings, log, model, process, report, store
 from orchestra.config import Checkout
 
 # Where the harness puts an agent's worktree, `agent-<id>`, under the primary checkout.
@@ -40,6 +40,8 @@ WORKTREES = Path(".claude", "worktrees")
 # Beside the trees it holds, so the rename never crosses a volume; a project ignoring its worktrees
 # folder ignores this too.
 TRASH = ".orchestra-trash"
+# How often a tree is moved into a trash folder an earlier prune's deleter removed meanwhile, which it does once.
+TRASH_TRIES = 3
 # Written beside a trash entry the deleter gave up on, holding why; the next prune names it.
 FAILED = ".failed"
 # How often the deleter asks again for a file Windows refuses, a scanner or an indexer holding it.
@@ -213,12 +215,24 @@ def _kept(root: Path, session: str, branch: str | None, tree: Tree | None, rows:
 
 
 def _trash(tree: Path) -> Path:
-    """The tree renamed into the trash beside it; OSError where a process holds a file in it."""
+    """The tree renamed into the trash beside it; FileNotFoundError where the tree is gone, and OSError where a process
+    holds a file in it.
+
+    An earlier prune's detached deleter removes the trash folder once it has emptied it, once, which can fall between
+    the folder's making and the rename, so a rename refused while the tree stands makes the folder again.
+    """
     folder = tree.parent / TRASH
-    folder.mkdir(exist_ok=True)
     target = folder / f"{tree.name}-{uuid.uuid4().hex[:8]}"
-    tree.rename(target)
-    return target
+    for tries_left in reversed(range(TRASH_TRIES)):
+        folder.mkdir(exist_ok=True)
+        try:
+            tree.rename(target)
+        except FileNotFoundError:
+            if tries_left == 0 or not tree.exists():
+                raise
+        else:
+            return target
+    raise AssertionError("unreachable: the last try returns or raises")
 
 
 def _clear(agent: model.Agent, mine: list[Tree], keep: str | None, out: Outcome, moved: list[Tree]) -> list[str] | None:
@@ -534,6 +548,12 @@ def main(entries: list[str]) -> int:
 
 def add(_verb: str, parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
+        "name",
+        nargs="?",
+        metavar="NAME",
+        help="the one agent to prune, kept as a whole prune keeps it; every agent where none is named",
+    )
+    parser.add_argument(
         "--ending", action="store_true", help="also remove each frozen tree `diff --tree` made, at the session's end"
     )
     parser.add_argument(
@@ -548,9 +568,21 @@ def run(args: argparse.Namespace) -> int:
     state = store.state_dir(held=here)
     # Refused before a tree moves rather than at the first record written after it.
     store.check_lease(state)
+    if args.name is not None and args.discard is not None and args.name != args.discard:
+        raise Refused(f"`prune {args.name} --discard {args.discard}` names two agents: a discard names its one")
+    if args.name is not None:
+        model.read_agent(state, args.name)
     if args.discard is not None:
-        model.read_agent(state, args.discard)
-    only = None if args.discard is None else {args.discard}
+        held = model.read_agent(state, args.discard)
+        if held.status == "briefed" and not held.ids:
+            # Never dispatched, it holds nothing but its brief, and a pruned record would keep its name for good.
+            brief.forget(state, held.name)
+            said = f"removed {held.name}'s record and brief: it was never dispatched, so its name is free again"
+            log.record(state, "prune", said)
+            cli.emit(args, [said], "prune: removed 1, kept 0")
+            return DONE
+    named = args.discard if args.discard is not None else args.name
+    only = None if named is None else {named}
     out = prune(here, state, only, ending=args.ending, discard=args.discard is not None)
     lines = out.failed + out.lines
     kept = sum(line.startswith("kept ") for line in out.lines)

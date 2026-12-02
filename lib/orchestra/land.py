@@ -358,7 +358,8 @@ def land(here: Checkout, state: Path, name: str, args: argparse.Namespace) -> in
     if branch is None:
         raise Stop(2, f"{name} has no branch: its record names none and the harness's file names none")
     # A landed agent's report can no longer be judged, so a report is judged before its agent lands.
-    if agent.status in findings.LIVE:
+    # A `running` record whose turn ended and fell silent lost its stop hook: `findings.waiting` names its judging.
+    if agent.status in findings.LIVE and findings.is_live(agent):
         raise Stop(2, f"{name} is {agent.status} and has not reported: land it once its report is judged")
     if why := context.working(agent):
         raise Stop(2, f"{name} may still be working ({why}), so its branch may still move: land it once its turn ends")

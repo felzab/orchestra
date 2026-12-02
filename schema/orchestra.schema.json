@@ -17,7 +17,7 @@
       "default": null
     },
     "claude": {
-      "description": "The Claude Code program `orchestra status --measure` runs to read the usage limits, used only where `claude` is not on PATH. `~` is the home folder; a relative path is read from the primary checkout. The desktop app's bundled program lies in a folder named for its version, so a path to it goes stale at each update. Null finds `claude` on PATH alone.",
+      "description": "The Claude Code program `orchestra status --measure` runs to read the usage limits, used only where `claude` is not on PATH and no Claude Code runs the command, as the desktop app's own does. `~` is the home folder; a relative path is read from the primary checkout. The desktop app's bundled program lies in a folder named for its version, so a path to it goes stale at each update. Null finds `claude` on PATH alone.",
       "type": ["string", "null"],
       "default": null
     },
@@ -48,9 +48,9 @@
       }
     },
     "contextCeiling": {
-      "description": "The context, in tokens, past which the dispatch hook refuses to resume an agent once its prompt cache has lapsed, five minutes after its transcript was last written, since such a resume writes the whole context to the cache again. The default is the 200K window a session compacts at where a model holds no 1M context.",
-      "type": "integer",
-      "default": 200000,
+      "description": "The context, in tokens, past which the dispatch hook refuses to resume an agent once its prompt cache has lapsed, five minutes after its transcript was last written, since such a resume writes the whole context to the cache again. A resume answering a question, or repairing a report that does not read, is never refused. Unset or null, it is the auto-compact window the settings set, else 200000, the window a session compacts at where a model holds no 1M context.",
+      "type": ["integer", "null"],
+      "default": null,
       "exclusiveMinimum": 0
     },
     "queues": {

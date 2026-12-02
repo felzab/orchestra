@@ -256,7 +256,10 @@ under the plan's `## Ending`, runs at `/orchestra:end`.
 To see where the session stands:
 
 - **`/orchestra:status`** shows the agents by status, the reports not judged, what is due, the
-  unclosed rows, the last CI reading and the drift from the plan.
+  unclosed rows, the last CI reading and the drift from the plan. A file the session changed drifts
+  unless a landed brief owns it, a ticked slice's line names it in backticks, or it was changed by a
+  commit of the session that a ticked slice's line names in backticks or a `FIXED` close names as
+  evidence, as the coordinator's own fixes and the commits it carried from a discarded agent are.
 - **`PLAN.md` and `NOW.md`** in [the state folder](#where-the-state-lives) hold the slices with
   their files, each ticked once it lands, and the next action with why it is next.
 - **The coordinator runs any other command you ask for**, such as `orchestra findings`, which lists
@@ -393,7 +396,9 @@ does not know is refused, naming its path in the file.
   last being written, a subagent's cache lifetime by default
   ([prompt caching](https://code.claude.com/docs/en/prompt-caching), "Which TTL each request gets"),
   reads that context from the cache and goes ahead, as does the answer to an agent stopped on a
-  question and still waiting on it. The default is 200,000.
+  question and still waiting on it, and a message to an agent whose report does not read, which no
+  successor can repair. The default is the auto-compact window the settings set, which `init` sets
+  to 500,000 where none is set, else 200,000.
 - **`queues`** adds owners a row can be routed to besides an agent, beyond the built-in `owner`,
   `ending` and `handoff`.
 - **`preflight`** lists commands that must exit 0 before a session can work, each with `run`, the
@@ -434,7 +439,9 @@ does not know is refused, naming its path in the file.
   alone is the verdict: 0 is green, and any other is red. It runs as long as it takes, with no time
   limit, so the coordinator runs it in the background.
 - **`claude`** is the Claude Code program that reads [the usage limits](#the-usage-limits) where
-  `claude` is not on PATH, read as `stateRoot` is.
+  `claude` is not on PATH and no Claude Code runs the command, read as `stateRoot` is. Inside the
+  desktop app the command finds the app's own Claude Code above itself, so the key is not needed
+  there.
 
 ## The project's addenda
 

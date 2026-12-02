@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import LIB, MakeRepo, git
+from conftest import LIB, MakeRepo, drive_form, git
 from orchestra import Refused, store
 
 # Each writer appends its lines one call at a time, so twenty writers interleave throughout.
@@ -115,6 +115,17 @@ def test_the_pointer_resolves_from_a_second_worktree(tmp_path: Path, make_repo: 
     other = tmp_path / "other"
     git(root, "worktree", "add", "-b", "agent-branch", str(other))
     assert store.state_dir(other) == state
+    assert store.state_dir(root) == state
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Git Bash's drive form is read on Windows alone")
+def test_a_pointer_written_in_git_bashs_drive_form_reads(tmp_path: Path, make_repo: MakeRepo) -> None:
+    """Git Bash's `pwd` prints `/c/Users/...`, which a pointer rewritten there by hand after a move holds."""
+    root = make_repo(tmp_path / "clone")
+    state = tmp_path / "state" / "p" / "s"
+    state.mkdir(parents=True)
+    common = Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    store.write_text(store.pointer(common, "main"), f"{drive_form(state)}\n")
     assert store.state_dir(root) == state
 
 

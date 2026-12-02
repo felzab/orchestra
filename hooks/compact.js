@@ -22,6 +22,8 @@ const DESCRIPTION =
 // What the tool answers once the compaction is scheduled.
 const SCHEDULED = 'scheduled: end your turn, and the conversation compacts once it has ended'
 // `store.POINTERS`: the folder in git's common directory holding each branch's pointer to its state.
+// Git Bash's drive form, `/c/Users/x`, which a pointer written by hand there holds: `config.DRIVE_FORM_RE`.
+const DRIVE_FORM = /^\/([A-Za-z])(?:\/(.*))?$/
 const POINTERS = 'orchestra'
 
 // A compaction the main loop asked for in the running turn, run when that turn ends.
@@ -48,6 +50,13 @@ export function quote(branch) {
 // The state folder the primary checkout's branch names, as `store.state_dir` finds it; null where there is none.
 // `config.checkout` takes the common directory from `git rev-parse` and the branch from the first worktree
 // `git worktree list --porcelain` prints, which is the primary checkout's.
+// A pointer's path as `config.native` reads it: in the drive form, `C:/Users/x`, where the session's root has a
+// drive, as on Windows, which otherwise reads `/c/Users/x` as `\c\Users\x` on the current drive.
+export function native(path, root) {
+  const held = /^([A-Za-z]:|\\\\)/.test(root) ? DRIVE_FORM.exec(path) : null
+  return held === null ? path : `${held[1].toUpperCase()}:/${held[2] ?? ''}`
+}
+
 export async function stateOf($) {
   // `$.session.root`: "the session's project root, absolute", which a shell `cd` does not move.
   const cwd = await $.session.root()
@@ -61,7 +70,7 @@ export async function stateOf($) {
   const pointer = `${common.stdout.trim()}/${POINTERS}/${quote(head.slice('branch refs/heads/'.length))}`
   // `$.fs.exists`: "Returns whether the path exists"; `$.fs.read` then returns the pointer's text.
   if (!(await $.fs.exists(pointer))) return null
-  const state = (await $.fs.read(pointer)).trim()
+  const state = native((await $.fs.read(pointer)).trim(), cwd)
   return state !== '' && (await $.fs.exists(state)) ? state : null
 }
 

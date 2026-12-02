@@ -48,7 +48,7 @@ with (here / "calls").open("ab") as calls:
 if args[:2] == ["run", "list"]:
     key = "runs"
 elif args[:1] == ["api"]:
-    key = "checks" if "check-runs" in args[1] else "statuses"
+    key = "run" if "actions/runs/" in args[1] else "checks" if "check-runs" in args[1] else "statuses"
 else:
     key = "log" if "--log-failed" in args else "view"
 answers = here / "answers"
@@ -333,6 +333,23 @@ def test_a_project_running_no_ci_reads_none_and_one_holding_a_workflow_waits_for
     assert "no workflow run, check run or status exists" in err, err
 
 
+def test_a_run_the_filtered_run_list_misses_is_read_through_its_jobs_check_runs(tmp_path: Path, repo: Path) -> None:
+    """Seen on 2 December: GitHub's `head_sha` filter listed no run for a `pull_request` run for over an hour, while
+    the commit's 13 check runs, each a job of that run naming it in its address, were all there."""
+    project = Project(repo)
+    (tmp_path / "bin" / "answers" / "runs").write_bytes(b"[]")
+    project.answer(checks="checks-actions.json", run="run-101.json")
+    code, out, err = project.run()
+    assert code == 0, (out, err)
+    assert "success   run ci 101 (pull_request), 6.0 min" in out.splitlines()
+    # Each job's check run is its run's, so it is read once, through the run.
+    assert (
+        out.splitlines()[-1]
+        == f"success at {project.sha[:9]}: 1 runs, checks and statuses, 0 failed; 0 NEW, 0 expected"
+    )
+    assert sum("actions/runs/101" in call for call in _calls(tmp_path)) == 1
+
+
 # --- a wait ---------------------------------------------------------------------------------------
 
 # A bound of 3 s: long enough for two reads a poll apart, short enough for a case.
@@ -363,6 +380,29 @@ def test_a_wait_names_a_run_that_never_appears_and_writes_no_reading(repo: Path)
     assert "ci" not in project.kinds()
 
 
+def test_a_wait_on_which_nothing_appears_names_the_stall_and_ends_before_its_bound(
+    tmp_path: Path, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Seen on 2 December: `ci --wait` read "no workflow run, check run or status exists" with no word for as long
+    as it ran. A wait now says what it waits on as that changes, and ends once nothing has appeared for a while."""
+    monkeypatch.setattr(ci, "POLL_SECONDS", 0.2)
+    monkeypatch.setattr(ci, "STALL_MINUTES", 0.01)
+    project = Project(repo, {"ci": {**CI, "waitMinutes": 5}})
+    (project.root / ".github" / "workflows").mkdir(parents=True)
+    (project.root / ".github" / "workflows" / "ci.yml").write_bytes(b"on: push\n")
+    git(project.root, "add", "-A")
+    git(project.root, "commit", "-m", "a workflow")
+    git(project.root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    (tmp_path / "bin" / "answers" / "runs").write_bytes(b"[]")
+    project.answer(checks="checks-none.json")
+    sha = git(project.root, "rev-parse", "HEAD")
+    code, out, err = project.run("--wait")
+    assert code == 1, (out, err)
+    assert out.splitlines()[-1].startswith(f"stalled at {sha[:9]}: no workflow run, check run or status has appeared")
+    assert "waiting on " in err
+    assert ci.readings(project.state) == []
+
+
 def test_a_commit_status_is_read_beside_the_runs_and_checks(tmp_path: Path, repo: Path) -> None:
     """A CI outside Actions may report through a status alone, which would otherwise read as no CI at all."""
     project = Project(repo, {"ci": {}})
@@ -381,6 +421,31 @@ def test_a_commit_status_is_read_beside_the_runs_and_checks(tmp_path: Path, repo
 
 
 # --- expect ---------------------------------------------------------------------------------------
+
+
+def test_a_job_that_failed_with_no_failed_step_is_new_beside_an_expected_red(tmp_path: Path, repo: Path) -> None:
+    """`--log-failed` prints only failed steps, so a job failed before or between them, such as one whose service
+    container never started, is absent from it: read from the log alone, its run read as expected.
+
+    A cancelled job is left out: fail-fast cancels the siblings of a job that failed, as a cancelled run is.
+    """
+    project = Project(repo)
+    project.answer(runs="runs-failed.json", checks="checks-none.json", view="view-failed.json", log="failed.log")
+    answers = tmp_path / "bin" / "answers"
+    stamp = "2025-04-02T08:03:41.2718281Z"
+    log = f"lint\tRun\t{stamp} ##[error]config.yml:3: key 'timeout' is set twice\n"
+    (answers / "log").write_bytes(log.encode())
+    jobs = [("lint", "failure"), ("services", "failure"), ("matrix-b", "cancelled"), ("format", "success")]
+    view = json.loads((FIXTURES / "view-failed.json").read_bytes())
+    view["jobs"] = [{"name": name, "conclusion": conclusion} for name, conclusion in jobs]
+    (answers / "view").write_bytes(json.dumps(view).encode())
+    project.expect(("lint", "is set twice"))
+    code, out, _ = project.run()
+    assert code == 1, out
+    lines = out.splitlines()
+    assert "expected  lint: is set twice" in lines
+    assert f"NEW       services: {ci.UNRECOGNISED}" in lines
+    assert "matrix-b" not in out
 
 
 def test_expect_records_each_specific_new_line_that_the_next_read_expects(repo: Path) -> None:

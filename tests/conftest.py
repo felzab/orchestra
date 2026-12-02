@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from orchestra import __main__ as entry
-from orchestra import model, store
+from orchestra import model, process, store
 
 LIB = Path(__file__).resolve().parents[1] / "lib"
 # What `make_repo` gives a case: a call making a repository at the folder it names.
@@ -133,6 +133,8 @@ def claude_on_path(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest
     folder = tmp_path_factory.mktemp("claude")
     claude_stub(folder)
     monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{os.environ.get('PATH', '')}")
+    # Nor the Claude Code the suite itself may run under, which `status --measure` finds above its own process.
+    monkeypatch.setattr(process, "ancestors", list)
     return folder
 
 
@@ -239,6 +241,12 @@ def write_agent(state: Path, agent: model.Agent) -> None:
     """A record written whole, stamped in its status unless it already is, as a verb or a hook leaves one."""
     since = agent.since if agent.status in agent.since else {**agent.since, agent.status: model.now()}
     store.write_json(model.agent_path(state, agent.name), model.to_record(dataclasses.replace(agent, since=since)))
+
+
+def drive_form(path: Path) -> str:
+    """The path as Git Bash prints it on Windows: `C:/Users/x` as `/c/Users/x`."""
+    drive, rest = path.as_posix().split(":", 1)
+    return f"/{drive.lower()}{rest}"
 
 
 def write_config(root: Path, settings: dict[str, object]) -> None:

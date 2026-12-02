@@ -7,6 +7,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-02
+
+The fixes from the ninth session of the build that ran on 0.5.1.
+
+### Fixed
+
+- A stop hook's refusal never reached an agent that had handed its report back through
+  `SubagentHandback`, since Claude Code resumes no subagent after one: six of seven refusals in one
+  session were written into the transcript as an attachment that nobody read, the agent ended with
+  its report malformed and its record `running`, and no line to repair was named anywhere. A hook on
+  `SubagentHandback` now reads the report first and refuses the handback while the report breaks its
+  grammar, naming each line; Claude Code then tells the agent its report was not delivered. A stop
+  after a delivered handback whose report does not read marks the agent `stopped`, every line named
+  in its reason and in the log.
+- A turn ended by a delivered handback now counts as ended at once, under a `running` record too,
+  and also where the same message called another tool beside the handback, as one writer's last
+  message edited its report and handed it back. `judge` and `land` refused such agents for 15
+  minutes. A handback not yet answered, or answered with an error, still reads as mid-turn.
+- `status` lists a report to judge only where `judge` takes it, through one predicate; a reported
+  agent whose transcript shows a turn under way is listed with `judge`'s own reason.
+- `orchestra ci` read a commit's workflow runs only through GitHub's `head_sha` filter, which
+  returned no run of a pull request's commit for over an hour, and it skipped every check run of
+  GitHub Actions. It now also reads each run that a job's check run names, and `ci --wait` says what
+  it waits on and ends as stalled once nothing at all has appeared for 10 minutes.
+- A `brief --body` call its check refuses keeps nothing, so the same call runs again once the body
+  is repaired. `prune --discard` of an agent briefed and never dispatched removes it and frees its
+  name, and `brief --check` refuses a pruned agent's brief. Before, a refused brief's name was lost.
+- On Windows a path in Git Bash's drive form, `/c/Users/...`, is read as `C:/Users/...` for
+  `brief --body`, the configuration's `stateRoot` and `claude`, the variables `CLAUDE_CONFIG_DIR`
+  and `XDG_DATA_HOME`, a branch's pointer written by hand, an `additionalDirectories` entry, and
+  the program a landing step, the gate or a preflight names. `--body` failed with "No such file
+  or directory"; a pointer in that form named no session, so the away hook let a question through,
+  the compact tool was refused, and `init` wrote a second session over the first.
+- `status --measure` inside Claude's desktop app finds the Claude Code the command runs under,
+  which the app puts on no PATH, so the usage limits are read there with no configuration.
+- The files of a commit the coordinator made itself, a fix or the work of a discarded agent it
+  carried, no longer read as drift once a `FIXED` close or a ticked slice's line names the commit,
+  and a discarded agent on no slice is no drift.
+- A takeover leaves an agent still at work `stopped`, and every reader now holds it at work while
+  its transcript shows a turn under way: `route`, `brief --check` and `status`'s list of what
+  waits read the status alone, so a second writer could be briefed onto its files. `status --end`
+  no longer says nothing runs while a `running` record's transcript cannot be found.
+- `orchestra ci` judges a job that failed outside a step, such as one whose service container
+  never started, as NEW: the failed-step log never names it, so beside another job's expected red
+  the run read as expected.
+- `land` sends a `running` record whose turn ended and fell silent, its stop hook lost, to `judge`
+  instead of waiting for a report that never comes, and a resume refused past the context ceiling
+  names the verb that settles the record before its successor's dispatch.
+- `orchestra prune NAME` prunes that one agent as a whole prune would; it ended with "unrecognized
+  arguments".
+
+### Changed
+
+- `contextCeiling` defaults to the auto-compact window the settings set, which `init` sets to
+  500,000, and to 200,000 only where none is set; under the old default nearly every writer of one
+  long session passed it. A message to an agent whose report does not read is never refused by the
+  ceiling, since no successor can repair another agent's report.
+
 ## [0.5.1] - 2026-12-02
 
 ### Fixed
@@ -398,6 +456,7 @@ The fixes from the first project session that ran on the plugin.
 - The `orchestra` program and its hooks, five agent types, sixteen lenses and nine slash commands.
 
 [unreleased]: https://github.com/felzab/orchestra/commits/main
+[0.5.2]: https://github.com/felzab/orchestra/pull/7
 [0.5.1]: https://github.com/felzab/orchestra/pull/6
 [0.5.0]: https://github.com/felzab/orchestra/pull/5
 [0.4.0]: https://github.com/felzab/orchestra/pull/4

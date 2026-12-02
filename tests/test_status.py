@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from conftest import MakeSession, claude_stub, git, inprocess, line, transcript, usage_answer, write_agent, write_config
-from orchestra import brief, ci, diff, log, model, override, report, status, store
+from orchestra import brief, ci, diff, findings, log, model, override, process, report, status, store
 from test_hooks import _session as hooks_session  # pyright: ignore[reportPrivateUsage]
 from test_hooks import briefed, changed, dispatched, run
 from test_report import text
@@ -151,14 +151,17 @@ def test_the_overview_says_what_runs_what_waits_and_what_drifted(project: Path, 
     assert not any("#2" in line for line in lines)
     assert "unclosed  nobody (OPEN): DONE-F1" in lines
     assert "unclosed  HELD: DONE-F2 (routed to 3 agents: re-plan it), DONE-F3" in lines
-    assert "drift     docs/stray.md: changed since the base, and no landed brief or ticked slice owns it" in lines
+    assert (
+        "drift     docs/stray.md: changed since the base, and no landed brief, ticked slice or named commit owns it"
+        in lines
+    )
     # A driver whose branch nothing names may hold commits, so it is never read as done.
     model.update_agent(built, "HELD", lambda held: dataclasses.replace(held, branch=None))
     unknown = "branch unknown; `orchestra prune --discard HELD` settles it once you have saved what it holds"
     assert f"to land   HELD (driver, round 1, DONE): {unknown}" in _lines(inprocess("status", cwd=project))
     # The coordinator's own edits, named in backticks on its ticked slice's line, are no drift; prose owns nothing.
     assert [line for line in lines if line.startswith("drift     ") and "changed since" in line] == [
-        "drift     docs/stray.md: changed since the base, and no landed brief or ticked slice owns it"
+        "drift     docs/stray.md: changed since the base, and no landed brief, ticked slice or named commit owns it"
     ]
     assert "drift     agent STRAY: on no slice of PLAN.md (its slice is 'S9')" in lines
     # A slice planned ahead, such as the review, is no drift while the session runs; `--end` names it.
@@ -266,6 +269,55 @@ def test_a_running_record_the_harness_contradicts_is_suspect_with_its_reason(pro
     write_agent(built, model.Agent("LOST", "writer", "running", ids=("a9",)))
     lines = _lines(inprocess("status", cwd=project))
     assert "suspect   LOST (writer, round 0): running, but no transcript found for a9" in lines
+    # A report written that does not read is the agent's alone to repair, which a resume past the ceiling may do.
+    report.path(built, "ENDED").write_bytes(text("auditor", "ENDED").replace("## Done", "## Dne").encode())
+    lines = _lines(inprocess("status", cwd=project))
+    repair = "a message resumes it to repair its report, which no context ceiling refuses"
+    assert f"{ended}; {repair}, or `orchestra prune --discard ENDED`" in " ".join(lines), lines
+
+
+def test_a_reported_agent_is_to_judge_only_where_judge_takes_it_and_named_with_judges_reason_where_not(
+    project: Path, built: Path
+) -> None:
+    """Seen on 2 December: `status` listed EDGE-SWITCH-2 to judge in the minute `judge` refused it as still working."""
+    _agent(built, model.Agent("BUSY", "auditor", "reported", ids=("a7",), reports={1: "r"}, outcome="DONE"))
+    report.path(built, "BUSY").write_bytes(text("auditor", "BUSY").encode())
+    _ran(project, "a7", minutes=0.5)
+    lines = _lines(inprocess("status", cwd=project))
+    assert not any(line.startswith("to judge  BUSY") for line in lines)
+    (row,) = [line for line in lines if " BUSY (" in line]
+    refused = inprocess("judge", "BUSY", "--verdict", "x", cwd=project)
+    assert refused.returncode != 0
+    said = row.split("): ", 1)[1]
+    assert said.startswith("BUSY may still be working (its transcript is mid-turn"), row
+    assert said in refused.stderr
+    # Once its turn ends, both take it.
+    _ran(project, "a7", minutes=0.5, ended=True)
+    assert "to judge  BUSY (auditor, round 1, DONE)" in _lines(inprocess("status", cwd=project))
+
+
+def test_every_reader_holds_a_taken_over_agent_still_at_work_and_a_running_record_no_transcript_shows_live(
+    project: Path, built: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A takeover leaves an agent at work `stopped`, and a record whose transcript is not found may be at work.
+
+    `judge`, `land` and `prune` held both; `route`, `brief --check` and `status --end` did not.
+    """
+    write_agent(built, model.Agent("TAKEN", "writer", "stopped", ids=("a5",), reports={1: "r"}))
+    _brief(built, "TAKEN", "writer", "S3", "tests/")
+    _ran(project, "a5", minutes=0.5)
+    write_agent(built, model.Agent("LOST", "writer", "running", ids=("a9",), reports={1: "r"}))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(project.parent / "claude-config"))
+    assert set(findings.live(built)) == {"FRESH", "TAKEN", "LOST", "STRAY"}
+    model.write_findings(built, lambda _: [model.FindingEvent("X-F1", "route", "ROUTED", owner="TAKEN")])
+    refused = inprocess("route", "ending", "X-F1", cwd=project)
+    assert refused.returncode == 2
+    assert "X-F1 is routed to TAKEN, which is stopped" in refused.stderr
+    ended = " ".join(_lines(inprocess("status", "--end", cwd=project)))
+    assert "NOT held  nothing running:" in ended
+    named = ended.split("NOT held  nothing running:", 1)[1].split("held", 1)[0]
+    assert "TAKEN" in named
+    assert "LOST" in named
 
 
 def test_now_md_past_its_bound_is_said(project: Path, built: Path) -> None:
@@ -490,14 +542,18 @@ def test_measure_charges_no_hop_across_a_review(project: Path, built: Path) -> N
 
 
 def test_measure_lists_what_waits_and_the_context_of_each_agent_holding_rows(project: Path, built: Path) -> None:
-    """A slice no agent took reads free unless a running writer's brief owns one of its files."""
+    """A slice no agent took reads free unless a writer still at work holds one of its files in its brief.
+
+    QUIET's transcript is silent mid-turn past 15 minutes, so it no longer works and holds nothing, as `brief
+    --check` holds it.
+    """
     plan = PLAN.replace("- [ ] S3 tests/\n", "- [ ] S3 tests/\n- [ ] S7 `docs/`\n")
     store.write_text(built / store.PLAN, plan)
     lines = _lines(inprocess("status", "--measure", cwd=project))
     held = "1 of its files is in the `Owns:` of {}, a writer running for 30 min: `docs/`"
     assert [line for line in lines if line.startswith("waits")] == [
         "waits     slice S3, which no agent took: its files are free",
-        f"waits     slice S7, which no agent took: {held.format('FRESH')}; {held.format('QUIET')}",
+        f"waits     slice S7, which no agent took: {held.format('FRESH')}",
         "waits     #2 (when landed:FRESH) push once FRESH lands: waits on FRESH, running for 30 min",
     ]
     assert [line for line in lines if line.startswith("holds")] == [
@@ -604,11 +660,45 @@ def test_a_discarded_agents_slice_reads_planned_and_its_owns_excuses_no_drift(pr
     _agent(built, gone, slice_="S3", owns="docs/stray.md")
     lines = _lines(inprocess("status", cwd=project))
     assert "planned   S3" in lines
-    assert "drift     docs/stray.md: changed since the base, and no landed brief or ticked slice owns it" in lines
+    assert (
+        "drift     docs/stray.md: changed since the base, and no landed brief, ticked slice or named commit owns it"
+        in lines
+    )
     untaken = "S3: no agent took it; dispatch it, tick it if you did it, or remove its line"
     assert f"NOT held  no planned slice untaken: {untaken}" in _lines(inprocess("status", "--end", cwd=project))
     measured = _lines(inprocess("status", "--measure", cwd=project))
     assert "waits     slice S3, which no agent took: its files are free" in measured
+
+
+def test_a_commit_a_fixed_close_or_a_ticked_line_names_owns_its_files_and_a_discarded_probe_drifts_nothing(
+    project: Path, built: Path
+) -> None:
+    """Seen on 2 December: the coordinator's own fixes, closed `FIXED <commit>`, and the commits it carried from
+    discarded agents read as drift for ever, and so did a discarded probe on no slice."""
+    shas: dict[str, str] = {}
+    for name in ("fixed", "carried", "loose"):
+        (project / "docs" / f"{name}.md").write_bytes(b"x\n")
+        git(project, "add", f"docs/{name}.md")
+        git(project, "commit", "-m", name)
+        shas[name] = git(project, "rev-parse", "HEAD").strip()
+    model.write_findings(
+        built,
+        lambda _: [
+            model.FindingEvent("DONE-F5", "bank", "OPEN"),
+            model.FindingEvent("DONE-F5", "close", "FIXED", evidence=f"fixed by {shas['fixed'][:9]} (the docs line)"),
+        ],
+    )
+    plan = PLAN.replace("- [ ] S3 tests/\n", f"- [ ] S3 tests/\n- [x] CARRY `{shas['carried'][:9]}`\n")
+    store.write_text(built / store.PLAN, plan)
+    write_agent(built, model.Agent("PROBE", "writer", "pruned", reports={1: "r"}, reason=model.DISCARDED))
+    _brief(built, "PROBE", "writer", "PROBE", "docs/probe.md")
+    lines = _lines(inprocess("status", cwd=project))
+    drifted = [line for line in lines if line.startswith("drift")]
+    assert (
+        "drift     docs/loose.md: changed since the base, and no landed brief, ticked slice or named commit owns it"
+        in drifted
+    )
+    assert not any("fixed.md" in line or "carried.md" in line or "PROBE" in line for line in drifted), drifted
 
 
 def test_a_wide_slice_names_each_holding_writer_once_with_a_count(project: Path, built: Path) -> None:
@@ -872,6 +962,44 @@ def test_measure_runs_the_configured_claude_only_where_none_is_on_path(
     # Once one is on PATH, as an installer puts it, the configured program is not read at all.
     monkeypatch.setenv("PATH", f"{claude_on_path}{os.pathsep}{os.environ['PATH']}")
     assert _usage(project)[0].endswith(f" by {shutil.which('claude')} (found on PATH)")
+
+
+def test_measure_runs_the_claude_program_this_command_runs_under_where_none_is_on_path(
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Seen on 2 December: inside the desktop app `claude` is on no PATH, and the program the session runs on is
+    `claude.exe` in a folder named for its version, so every reading said "usage unknown".
+
+    The desktop app's own program above it, read as `.../WindowsApps/Claude_<version>/app/claude.exe`, is no
+    Claude Code, so a program in the folder Windows installs packaged apps in is passed over.
+    """
+    assert inprocess("init", "s1", cwd=project).returncode == 0
+    monkeypatch.setenv("PATH", str(Path(str(shutil.which("git"))).parent))
+    program = claude_stub(tmp_path / "claude-code" / "2.1.330")
+    shell = Path(str(shutil.which("git")))
+    app = tmp_path / "WindowsApps" / "Claude_6.28899.6.0_x64__pzs8sxrjxfjjc" / "app" / "claude.exe"
+    monkeypatch.setattr(process, "ancestors", lambda: [shell, app])
+    named = "usage     unknown: `claude` is not on PATH, and .claude/orchestra.json names no `claude` program"
+    assert _usage(project)[0].startswith(named)
+    monkeypatch.setattr(process, "ancestors", lambda: [shell, program, app])
+    lines = _usage(project)
+    assert lines[0].endswith(f" by {program} (the Claude Code this command runs under)")
+    assert len(lines) == 4
+    # A configured program stands where none runs this command.
+    (project.parent / "state" / "project" / "s1" / status.USAGE).unlink()
+    monkeypatch.setattr(process, "ancestors", lambda: [shell, app])
+    write_config(project, {"stateRoot": (tmp_path / "state").as_posix(), "claude": str(program)})
+    assert _usage(project)[0].endswith(f" by {program} (configured in .claude/orchestra.json)")
+
+
+# Read before any case runs, since every case stands `ancestors` in with an empty list.
+ANCESTORS = process.ancestors
+
+
+def test_the_programs_above_this_process_are_read_nearest_first() -> None:
+    held = ANCESTORS()
+    assert held, "no program above the test's own process was read"
+    assert all(path.is_absolute() for path in held)
 
 
 def test_measure_keeps_no_word_of_a_failed_usage_runs_errors(project: Path, claude_on_path: Path) -> None:

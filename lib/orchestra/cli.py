@@ -32,7 +32,7 @@ VERBS: dict[str, tuple[str, str]] = {
     "close": ("findings", "close rows on evidence"),
     "findings": ("findings", "every unclosed row by owner"),
     "land": ("land", "merge an agent's branch, run the configured steps and close the rows it fixed"),
-    "prune": ("prune", "remove every landed or commit-less agent's worktree and branch"),
+    "prune": ("prune", "remove every landed or commit-less agent's worktree and branch, or one agent's"),
     "ci": ("ci", "read every run, check and status of the pushed commit, record expected reds, or run the gate"),
     "queue": ("queue", "something to do when CI concludes, an agent lands or an agent reports"),
     "ask": ("rulings", "queue a question for the owner with its options"),
