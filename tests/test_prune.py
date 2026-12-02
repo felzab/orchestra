@@ -459,6 +459,27 @@ def test_discard_removes_one_agents_tree_and_branch_whatever_they_hold(fleet: Fl
     assert fleet.run("route", "ending", "LIVE-F1")[0] == 0
 
 
+def test_a_name_limits_the_prune_to_that_agent_and_its_help_says_so(fleet: Fleet) -> None:
+    """Seen on 2 December: `orchestra prune NAME` on a judged driver ended with "unrecognized arguments"."""
+    one = add_agent(fleet, "ONE", "n1", "judged")
+    two = add_agent(fleet, "TWO", "n2", "judged")
+    code, out, err = fleet.run("prune", "ONE")
+    assert code == 0, (out, err)
+    assert f"removed {one} and worktree-agent-n1 (ONE)" in out
+    assert out.splitlines()[-1] == "prune: removed 1, kept 0"
+    assert two.exists()
+    assert model.read_agent(fleet.state, "TWO").status == "judged"
+    # Without `--discard` it keeps what holds work, as a whole prune does.
+    kept = add_agent(fleet, "KEPT", "n3", "judged", {"other.txt": "work\n"})
+    code, out, _ = fleet.run("prune", "KEPT")
+    assert code == 0
+    assert f"kept {kept} (KEPT): 1 commit(s) of it are not on main" in out
+    assert fleet.run("prune", "NOBODY")[0] == 2
+    assert fleet.run("prune", "ONE", "--discard", "TWO")[0] == 2
+    helped = fleet.run("prune", "--help")[1]
+    assert "the one agent to prune, kept as a whole prune keeps it" in " ".join(helped.split())
+
+
 def test_a_discard_of_a_landed_agent_keeps_its_landing_due(fleet: Fleet) -> None:
     """Its work landed, so an item queued for its landing stays due rather than read as never landing."""
     tree = add_agent(fleet, "DONE", "m1", "landed")

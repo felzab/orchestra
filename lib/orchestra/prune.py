@@ -32,7 +32,7 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from orchestra import DONE, REMAINS, brief, cli, config, context, findings, log, model, process, report, store
+from orchestra import DONE, REMAINS, Refused, brief, cli, config, context, findings, log, model, process, report, store
 from orchestra.config import Checkout
 
 # Where the harness puts an agent's worktree, `agent-<id>`, under the primary checkout.
@@ -534,6 +534,12 @@ def main(entries: list[str]) -> int:
 
 def add(_verb: str, parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
+        "name",
+        nargs="?",
+        metavar="NAME",
+        help="the one agent to prune, kept as a whole prune keeps it; every agent where none is named",
+    )
+    parser.add_argument(
         "--ending", action="store_true", help="also remove each frozen tree `diff --tree` made, at the session's end"
     )
     parser.add_argument(
@@ -548,6 +554,10 @@ def run(args: argparse.Namespace) -> int:
     state = store.state_dir(held=here)
     # Refused before a tree moves rather than at the first record written after it.
     store.check_lease(state)
+    if args.name is not None and args.discard is not None and args.name != args.discard:
+        raise Refused(f"`prune {args.name} --discard {args.discard}` names two agents: a discard names its one")
+    if args.name is not None:
+        model.read_agent(state, args.name)
     if args.discard is not None:
         held = model.read_agent(state, args.discard)
         if held.status == "briefed" and not held.ids:
@@ -557,7 +567,8 @@ def run(args: argparse.Namespace) -> int:
             log.record(state, "prune", said)
             cli.emit(args, [said], "prune: removed 1, kept 0")
             return DONE
-    only = None if args.discard is None else {args.discard}
+    named = args.discard if args.discard is not None else args.name
+    only = None if named is None else {named}
     out = prune(here, state, only, ending=args.ending, discard=args.discard is not None)
     lines = out.failed + out.lines
     kept = sum(line.startswith("kept ") for line in out.lines)
