@@ -44,6 +44,8 @@ SETTINGS_LOCAL = Path(".claude", "settings.local.json")
 # The auto-compact window's settings key, and the variable that outranks every settings key (model-config.md).
 WINDOW = "autoCompactWindow"
 WINDOW_ENV = "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
+# Git Bash's spelling of a Windows drive's path, `/c/Users/x` for `C:\Users\x` (MSYS2's "Filesystem Paths").
+DRIVE_FORM_RE = re.compile(r"/(?P<drive>[A-Za-z])(?:/(?P<rest>.*))?")
 # The context ceiling where neither `contextCeiling` nor an auto-compact window sets one: the window a session
 # compacts at where a model holds no 1M context (model-config.md).
 CEILING = 200_000
@@ -166,11 +168,11 @@ class Config:
         if self.state_root is None:
             return default_state_root()
         # Resolved, so no `..` reaches the paths written into the settings, a brief or a prompt.
-        return (root / Path(self.state_root).expanduser()).resolve()
+        return (root / native(self.state_root).expanduser()).resolve()
 
     def claude_path(self, root: Path) -> Path | None:
         """The configured Claude Code program, read as `stateRoot` is; None where none is configured."""
-        return None if self.claude is None else (root / Path(self.claude).expanduser()).resolve()
+        return None if self.claude is None else (root / native(self.claude).expanduser()).resolve()
 
 
 def default_state_root() -> Path:
@@ -189,13 +191,25 @@ def default_state_root() -> Path:
     else:
         # The specification has a relative value ignored.
         held = os.environ.get("XDG_DATA_HOME", "")
-        base = Path(held) if held and Path(held).is_absolute() else Path.home() / ".local" / "share"
+        base = native(held) if held and native(held).is_absolute() else Path.home() / ".local" / "share"
     return base / "orchestra"
 
 
 def claude_dir() -> Path:
     """Claude Code's folder of the user's own: `CLAUDE_CONFIG_DIR` where it is set, else `~/.claude`."""
-    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    held = os.environ.get("CLAUDE_CONFIG_DIR")
+    return native(held) if held else Path.home() / ".claude"
+
+
+def native(text: str, *, windows: bool = sys.platform == "win32") -> Path:
+    """A path a person or a shell gave, read on Windows in Git Bash's drive form too: `/c/Users/x` as `C:/Users/x`.
+
+    `bin/orchestra` hands every argument over as typed, so Git Bash converts no path, and Windows reads
+    `/c/Users/x` as `\\c\\Users\\x` on the current drive. Only that drive form is read; any other path is as given.
+    """
+    if windows and (held := DRIVE_FORM_RE.fullmatch(text)):
+        return Path(f"{held['drive'].upper()}:/{held['rest'] or ''}")
+    return Path(text)
 
 
 def settings_files(root: Path) -> list[Path]:

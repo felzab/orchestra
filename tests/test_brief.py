@@ -157,6 +157,29 @@ def test_a_body_file_is_written_below_the_header_and_the_brief_checked_in_the_sa
     assert not model.agent_path(state, "C").exists()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Git Bash's drive form is read on Windows alone")
+@pytest.mark.usefixtures("state")
+def test_a_body_given_in_git_bashs_drive_form_is_read(project: Path, tmp_path: Path) -> None:
+    """Seen on 2 December: `--body /c/Users/...` ended "[Errno 2] No such file or directory"; `C:/Users/...` worked.
+
+    The launcher hands every argument over as typed, so Git Bash converts none of them.
+    """
+    body = tmp_path / "body.md"
+    body.write_bytes(f"Owns: none\nRows: none\nWrites: none\nLens: none\n\n{BODY}".encode())
+    drive, rest = body.as_posix().split(":", 1)
+    done = inprocess("brief", "A", "--type", "auditor", "--body", f"/{drive.lower()}{rest}", cwd=project)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_path_in_git_bashs_drive_form_reads_as_its_windows_form_there_alone() -> None:
+    assert config.native("/c/Users/a b/x.md", windows=True) == Path("C:/Users/a b/x.md")
+    assert config.native("/d", windows=True) == Path("D:/")
+    assert config.native("C:/Users/x.md", windows=True) == Path("C:/Users/x.md")
+    assert config.native("/cd/x", windows=True) == Path("/cd/x")
+    assert config.native("relative/x.md", windows=True) == Path("relative/x.md")
+    assert config.native("/c/Users/x.md", windows=False) == Path("/c/Users/x.md")
+
+
 def test_a_discarded_brief_never_dispatched_frees_its_name_and_a_pruned_brief_is_never_checked(
     project: Path, state: Path
 ) -> None:

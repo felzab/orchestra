@@ -300,7 +300,7 @@ def add(_verb: str, parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--body",
-        type=Path,
+        type=config.native,
         metavar="FILE",
         help="a file holding the lists and the four sections: written below the header, then the brief checked",
     )
