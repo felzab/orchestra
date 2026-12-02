@@ -423,6 +423,31 @@ def test_a_commit_status_is_read_beside_the_runs_and_checks(tmp_path: Path, repo
 # --- expect ---------------------------------------------------------------------------------------
 
 
+def test_a_job_that_failed_with_no_failed_step_is_new_beside_an_expected_red(tmp_path: Path, repo: Path) -> None:
+    """`--log-failed` prints only failed steps, so a job failed before or between them, such as one whose service
+    container never started, is absent from it: read from the log alone, its run read as expected.
+
+    A cancelled job is left out: fail-fast cancels the siblings of a job that failed, as a cancelled run is.
+    """
+    project = Project(repo)
+    project.answer(runs="runs-failed.json", checks="checks-none.json", view="view-failed.json", log="failed.log")
+    answers = tmp_path / "bin" / "answers"
+    stamp = "2025-04-02T08:03:41.2718281Z"
+    log = f"lint\tRun\t{stamp} ##[error]config.yml:3: key 'timeout' is set twice\n"
+    (answers / "log").write_bytes(log.encode())
+    jobs = [("lint", "failure"), ("services", "failure"), ("matrix-b", "cancelled"), ("format", "success")]
+    view = json.loads((FIXTURES / "view-failed.json").read_bytes())
+    view["jobs"] = [{"name": name, "conclusion": conclusion} for name, conclusion in jobs]
+    (answers / "view").write_bytes(json.dumps(view).encode())
+    project.expect(("lint", "is set twice"))
+    code, out, _ = project.run()
+    assert code == 1, out
+    lines = out.splitlines()
+    assert "expected  lint: is set twice" in lines
+    assert f"NEW       services: {ci.UNRECOGNISED}" in lines
+    assert "matrix-b" not in out
+
+
 def test_expect_records_each_specific_new_line_that_the_next_read_expects(repo: Path) -> None:
     """No row is written for a job's summary or for the stand-in of a job no pattern reads: a row
     matching it would expect every later failure of that job."""

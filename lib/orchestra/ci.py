@@ -520,6 +520,12 @@ def failed_jobs(root: Path, run: str, held: Patterns) -> tuple[dict[str, Job], f
     listed: list[Any] = view.get("jobs") or []
     passed = frozenset(str(job.get("name")) for job in listed if job.get("conclusion") in PASSED)
     jobs = parse(_gh(root, "run", "view", run, "--log-failed").decode("utf-8", "replace"), held)
+    # `--log-failed` prints failed steps alone, so a job that failed outside one, such as a service container that
+    # never started, is read from the listing. A cancelled job is how fail-fast stops the siblings of one that failed.
+    for job in listed:
+        name = str(job.get("name"))
+        if job.get("conclusion") not in (*PASSED, "cancelled", None) and name not in jobs:
+            jobs[name] = Job()
     # A failed run whose log names no job, such as one that never started, is no failure to miss.
     return jobs or {f"run {run}": Job()}, passed
 
