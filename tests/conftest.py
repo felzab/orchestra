@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from orchestra import __main__ as entry
-from orchestra import model, store
+from orchestra import model, process, store
 
 LIB = Path(__file__).resolve().parents[1] / "lib"
 # What `make_repo` gives a case: a call making a repository at the folder it names.
@@ -133,6 +133,8 @@ def claude_on_path(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest
     folder = tmp_path_factory.mktemp("claude")
     claude_stub(folder)
     monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{os.environ.get('PATH', '')}")
+    # Nor the Claude Code the suite itself may run under, which `status --measure` finds above its own process.
+    monkeypatch.setattr(process, "ancestors", list)
     return folder
 
 

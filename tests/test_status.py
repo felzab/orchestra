@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from conftest import MakeSession, claude_stub, git, inprocess, line, transcript, usage_answer, write_agent, write_config
-from orchestra import brief, ci, diff, log, model, override, report, status, store
+from orchestra import brief, ci, diff, log, model, override, process, report, status, store
 from test_hooks import _session as hooks_session  # pyright: ignore[reportPrivateUsage]
 from test_hooks import briefed, changed, dispatched, run
 from test_report import text
@@ -892,6 +892,44 @@ def test_measure_runs_the_configured_claude_only_where_none_is_on_path(
     # Once one is on PATH, as an installer puts it, the configured program is not read at all.
     monkeypatch.setenv("PATH", f"{claude_on_path}{os.pathsep}{os.environ['PATH']}")
     assert _usage(project)[0].endswith(f" by {shutil.which('claude')} (found on PATH)")
+
+
+def test_measure_runs_the_claude_program_this_command_runs_under_where_none_is_on_path(
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Seen on 2 December: inside the desktop app `claude` is on no PATH, and the program the session runs on is
+    `claude.exe` in a folder named for its version, so every reading said "usage unknown".
+
+    The desktop app's own program above it, read as `.../WindowsApps/Claude_<version>/app/claude.exe`, is no
+    Claude Code, so a program in the folder Windows installs packaged apps in is passed over.
+    """
+    assert inprocess("init", "s1", cwd=project).returncode == 0
+    monkeypatch.setenv("PATH", str(Path(str(shutil.which("git"))).parent))
+    program = claude_stub(tmp_path / "claude-code" / "2.1.330")
+    shell = Path(str(shutil.which("git")))
+    app = tmp_path / "WindowsApps" / "Claude_6.28899.6.0_x64__pzs8sxrjxfjjc" / "app" / "claude.exe"
+    monkeypatch.setattr(process, "ancestors", lambda: [shell, app])
+    named = "usage     unknown: `claude` is not on PATH, and .claude/orchestra.json names no `claude` program"
+    assert _usage(project)[0].startswith(named)
+    monkeypatch.setattr(process, "ancestors", lambda: [shell, program, app])
+    lines = _usage(project)
+    assert lines[0].endswith(f" by {program} (the Claude Code this command runs under)")
+    assert len(lines) == 4
+    # A configured program stands where none runs this command.
+    (project.parent / "state" / "project" / "s1" / status.USAGE).unlink()
+    monkeypatch.setattr(process, "ancestors", lambda: [shell, app])
+    write_config(project, {"stateRoot": (tmp_path / "state").as_posix(), "claude": str(program)})
+    assert _usage(project)[0].endswith(f" by {program} (configured in .claude/orchestra.json)")
+
+
+# Read before any case runs, since every case stands `ancestors` in with an empty list.
+ANCESTORS = process.ancestors
+
+
+def test_the_programs_above_this_process_are_read_nearest_first() -> None:
+    held = ANCESTORS()
+    assert held, "no program above the test's own process was read"
+    assert all(path.is_absolute() for path in held)
 
 
 def test_measure_keeps_no_word_of_a_failed_usage_runs_errors(project: Path, claude_on_path: Path) -> None:

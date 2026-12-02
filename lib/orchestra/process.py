@@ -9,6 +9,7 @@ unredirected writes to that console and is lost, so every caller redirects each 
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,14 @@ NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 # as a virtual environment's python.exe starts the real interpreter as its child. The new console and
 # its own process group keep a Ctrl+C meant for the caller from reaching it.
 DETACHED = NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
+# The most processes above this one `ancestors` reads: a session's tools run a few levels below it.
+ANCESTORS = 16
+# Win32's `TH32CS_SNAPPROCESS`, `INVALID_HANDLE_VALUE` and `PROCESS_QUERY_LIMITED_INFORMATION`.
+SNAPPROCESS = 0x2
+INVALID_HANDLE = 2**64 - 1 if sys.maxsize > 2**32 else 2**32 - 1
+QUERY_LIMITED = 0x1000
+# `OpenProcess`'s `bInheritHandle`: no process this one starts inherits the handle.
+INHERIT_NONE = 0
 
 
 def run(
@@ -57,6 +66,106 @@ def run(
         check=False,
         creationflags=NO_WINDOW,
     )
+
+
+def ancestors(limit: int = ANCESTORS) -> list[Path]:
+    """The program of each process above this one, nearest first; those that cannot be read left out.
+
+    Read from Windows' process snapshot (Win32's "Taking a Snapshot and Viewing Processes"), Linux's `/proc`, or
+    `ps` elsewhere. A process that ended may have its id taken by another, so the walk stops at a repeated id.
+    """
+    try:
+        if sys.platform == "win32":
+            return _windows_ancestors(limit)
+        return _posix_ancestors(limit)
+    except (OSError, ValueError):
+        return []
+
+
+def _posix_ancestors(limit: int) -> list[Path]:
+    found: list[Path] = []
+    pid, seen = os.getppid(), set[int]()
+    while pid > 1 and pid not in seen and len(found) < limit:
+        seen.add(pid)
+        proc = Path("/proc") / str(pid)
+        if proc.is_dir():
+            # The command's name in the second field may hold spaces and parentheses, so the fields after the last
+            # `)` are read: the state, then the parent's id (proc_pid_stat(5)).
+            parent = int(proc.joinpath("stat").read_bytes().rsplit(b")", 1)[1].split()[1])
+            program = str((proc / "exe").readlink())
+        else:
+            done = run(("ps", "-o", "ppid=", "-o", "comm=", "-p", str(pid)))
+            ppid, _, program = done.stdout.decode("utf-8", "replace").strip().partition(" ")
+            parent = int(ppid)
+        if program.startswith("/"):
+            found.append(Path(program.strip()))
+        pid = parent
+    return found
+
+
+if sys.platform == "win32":
+    import ctypes
+    from ctypes import wintypes
+
+    class _Entry(ctypes.Structure):
+        """Win32's `PROCESSENTRY32W`."""
+
+        _fields_ = (
+            ("dwSize", wintypes.DWORD),
+            ("cntUsage", wintypes.DWORD),
+            ("th32ProcessID", wintypes.DWORD),
+            ("th32DefaultHeapID", ctypes.c_size_t),
+            ("th32ModuleID", wintypes.DWORD),
+            ("cntThreads", wintypes.DWORD),
+            ("th32ParentProcessID", wintypes.DWORD),
+            ("pcPriClassBase", ctypes.c_long),
+            ("dwFlags", wintypes.DWORD),
+            ("szExeFile", wintypes.WCHAR * 260),
+        )
+
+    def _windows_ancestors(limit: int) -> list[Path]:
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        kernel.CreateToolhelp32Snapshot.argtypes = (wintypes.DWORD, wintypes.DWORD)
+        kernel.Process32FirstW.argtypes = (wintypes.HANDLE, ctypes.POINTER(_Entry))
+        kernel.Process32NextW.argtypes = (wintypes.HANDLE, ctypes.POINTER(_Entry))
+        kernel.OpenProcess.restype = wintypes.HANDLE
+        kernel.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        kernel.QueryFullProcessImageNameW.argtypes = (
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            wintypes.LPWSTR,
+            ctypes.POINTER(wintypes.DWORD),
+        )
+        kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+        snapshot = kernel.CreateToolhelp32Snapshot(SNAPPROCESS, 0)
+        if not snapshot or snapshot == INVALID_HANDLE:
+            raise ctypes.WinError(ctypes.get_last_error())
+        parents: dict[int, int] = {}
+        try:
+            entry = _Entry()
+            entry.dwSize = ctypes.sizeof(_Entry)
+            more = kernel.Process32FirstW(snapshot, ctypes.byref(entry))
+            while more:
+                parents[int(entry.th32ProcessID)] = int(entry.th32ParentProcessID)
+                more = kernel.Process32NextW(snapshot, ctypes.byref(entry))
+        finally:
+            kernel.CloseHandle(snapshot)
+        found: list[Path] = []
+        pid, seen = parents.get(os.getpid(), 0), set[int]()
+        while pid and pid not in seen and len(found) < limit:
+            seen.add(pid)
+            handle = kernel.OpenProcess(QUERY_LIMITED, INHERIT_NONE, pid)
+            if handle:
+                try:
+                    size = wintypes.DWORD(32_768)
+                    name = ctypes.create_unicode_buffer(size.value)
+                    if kernel.QueryFullProcessImageNameW(handle, 0, name, ctypes.byref(size)):
+                        found.append(Path(name.value))
+                finally:
+                    kernel.CloseHandle(handle)
+            pid = parents.get(pid, 0)
+        return found
 
 
 def detach(argv: Sequence[str], *, cwd: Path, env: Mapping[str, str]) -> None:

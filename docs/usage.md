@@ -436,7 +436,9 @@ does not know is refused, naming its path in the file.
   alone is the verdict: 0 is green, and any other is red. It runs as long as it takes, with no time
   limit, so the coordinator runs it in the background.
 - **`claude`** is the Claude Code program that reads [the usage limits](#the-usage-limits) where
-  `claude` is not on PATH, read as `stateRoot` is.
+  `claude` is not on PATH and no Claude Code runs the command, read as `stateRoot` is. Inside the
+  desktop app the command finds the app's own Claude Code above itself, so the key is not needed
+  there.
 
 ## The project's addenda
 

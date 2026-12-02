@@ -76,6 +76,8 @@ CHAINS_SHOWN = 3
 USAGE_RUN = ("-p", "/usage", "--safe-mode", "--no-session-persistence", "--output-format", "stream-json", "--verbose")
 # The state file keeping the last reading, and how long it is printed again rather than read anew.
 USAGE = "usage.json"
+# The folder Windows installs packaged apps in, Claude's desktop app among them, whose program is no Claude Code.
+PACKAGED_APPS = "WindowsApps"
 USAGE_FRESH = datetime.timedelta(minutes=5)
 # Past this the `/usage` run is given up on. It stays short of the Bash tool's default limit of 120 s
 # (`BASH_DEFAULT_TIMEOUT_MS`, Claude Code's environment variables page), with room for the rest of the view,
@@ -742,10 +744,19 @@ def usage(state: Path, root: Path, clock: datetime.datetime) -> list[str]:
 
 
 def _claude(root: Path) -> tuple[str, str]:
-    """The Claude Code program, found on PATH as its installers put it, else the configured one; and which."""
+    """The Claude Code program, and how it was found: on PATH as its installers put it, else the one this command
+    runs under, else the configured one.
+
+    Claude's desktop app puts its own Claude Code on no PATH, in a folder named for its version, so a session's
+    command finds it above itself. The desktop app's own program, which Windows reads as `claude.exe` in the folder
+    it installs packaged apps in, is passed over, and so is any program named otherwise, such as macOS's `Claude`.
+    """
     found = shutil.which("claude")
     if found is not None:
         return found, "found on PATH"
+    for program in process.ancestors():
+        if program.stem == "claude" and PACKAGED_APPS not in program.parts and program.is_file():
+            return str(program), "the Claude Code this command runs under"
     named = config.CONFIG_FILE.as_posix()
     configured = config.load(root).claude_path(root)
     if configured is None:
