@@ -32,7 +32,7 @@ from typing import Any, BinaryIO, TypeVar
 from urllib.parse import quote, unquote
 
 from orchestra import Refused
-from orchestra.config import Checkout, checkout
+from orchestra.config import Checkout, checkout, native
 
 # What a JSON file or a JSONL line holds once parsed.
 Record = dict[str, Any]
@@ -129,7 +129,8 @@ def state_dir(cwd: Path | None = None, held: Checkout | None = None) -> Path:
 
 def pointed(path: Path) -> Path:
     """The state a branch's pointer names; refused where the pointer is missing or no UTF-8, or its folder is gone."""
-    state = Path(named(path))
+    # A pointer rewritten by hand in Git Bash holds its drive form, `/c/Users/...`.
+    state = native(named(path))
     if not state.is_dir():
         # A programme folder moved, as `doctor`'s `DIFFERS` line asks, leaves the pointer naming where it was.
         raise Refused(

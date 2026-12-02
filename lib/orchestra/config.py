@@ -322,7 +322,7 @@ def program(command: tuple[str, ...], cwd: Path) -> str | None:
     """The program a command runs, as a path: a name with a separator read from `cwd`, else found on PATH."""
     name = command[0]
     if "/" in name or "\\" in name:
-        path = (cwd / name).resolve()
+        path = (cwd / native(name)).resolve()
         return str(path) if path.is_file() else None
     return shutil.which(name)
 

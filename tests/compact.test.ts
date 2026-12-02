@@ -1,7 +1,7 @@
 // The compact mod's rules, run by `claude plugin test` with Claude Code's answers stubbed (plugins/mods/test.md).
 import { expect, mock, test } from 'claude-code/testing'
 
-import { quote } from '../hooks/compact.js'
+import { native, quote } from '../hooks/compact.js'
 
 const TOOL = 'mcp__orchestra__compact'
 const SCHEDULED = { result: 'scheduled: end your turn, and the conversation compacts once it has ended' }
@@ -32,6 +32,7 @@ type Options = {
   guarded?: boolean
   stays?: boolean
   rejects?: boolean
+  drive?: boolean
 }
 
 // Claude Code's answers for a checkout whose primary branch is `fix/a b`: `pointed` is whether that branch has a
@@ -39,7 +40,8 @@ type Options = {
 // false where no git starts, `drop` a refusal of the mod's prompt, and `others` an agent's and a precompute
 // compaction settling after the main one while `/compact` runs. `tokens` is the context's last reading, null for
 // none; `guarded` runs `/compact` with no `session.compact` hook, as where the built-in guard loads, and `stays`
-// keeps the context's reading after it; `rejects` makes `/compact` reject.
+// keeps the context's reading after it; `rejects` makes `/compact` reject. `drive` puts the checkout on a Windows
+// drive and the pointer in Git Bash's drive form, `/c/state/fleet`, where only `C:/state/fleet` names the state.
 function stub(
   t: any,
   on: any,
@@ -54,6 +56,7 @@ function stub(
     guarded = false,
     stays = false,
     rejects = false,
+    drive = false,
   }: Options = {},
 ) {
   const clock = mock.clock(on)
@@ -64,7 +67,7 @@ function stub(
   let live: number | undefined = tokens ?? undefined
   on('tool.register', () => ({ value: { tool: TOOL } }))
   on('session.start', () => ({ cwd: '/work' }))
-  on('session.root', () => ({ value: '/work' }))
+  on('session.root', () => ({ value: drive ? 'C:\\work' : '/work' }))
   on('process.run', ($: any, e: any) => {
     if (!git) return { deny: 'git: not found' }
     const listed = e.argv.includes('worktree')
@@ -75,8 +78,10 @@ function stub(
   })
   // A path reaches the stub made absolute, on Windows with a drive and backslashes, so its end is compared.
   const at = (path: string, wanted: string) => path.replaceAll('\\', '/').endsWith(wanted)
-  on('fs.exists', ($: any, e: any) => ({ value: pointed && (at(e.path, POINTER) || (!stale && at(e.path, STATE))) }))
-  on('fs.read', () => ({ value: `${STATE}\n` }))
+  // The drive form misread ends `C:/c/state/fleet` on Windows and `/c/state/fleet` elsewhere, which neither matches.
+  const named = (path: string) => at(path, drive ? `C:${STATE}` : STATE)
+  on('fs.exists', ($: any, e: any) => ({ value: pointed && (at(e.path, POINTER) || (!stale && named(e.path))) }))
+  on('fs.read', () => ({ value: drive ? `/c${STATE}\n` : `${STATE}\n` }))
   // The breakdown comes only when asked for, as `$.session.usage({ breakdown })` gives it.
   on('session.usage', ($: any, e: any) => ({
     value: {
@@ -188,6 +193,22 @@ test("a pointer whose state folder is gone is refused as no state", async ($, on
   await complete()
   await clock.settle()
   expect(seen.commands).toEqual([])
+})
+
+test("a pointer in Git Bash's drive form names its state from a Windows checkout", async ($, on) => {
+  const { clock, seen, complete } = stub($, on, { drive: true })
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: 'C:\\work' })
+  expect(await $.tool.call({ tool: TOOL })).toEqual(SCHEDULED)
+  await complete()
+  await clock.settle()
+  expect(seen.commands).toEqual(['compact'])
+})
+
+test('the drive form is read only from a checkout on a drive', () => {
+  expect(native('/c/Users/a b', 'C:\\work')).toBe('C:/Users/a b')
+  expect(native('/d', 'D:/work')).toBe('D:/')
+  expect(native('/cd/x', 'C:\\work')).toBe('/cd/x')
+  expect(native('/c/Users/x', '/work')).toBe('/c/Users/x')
 })
 
 test('a check that cannot run git is refused with its reason, and schedules nothing', async ($, on) => {

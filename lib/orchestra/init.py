@@ -85,7 +85,7 @@ def init(args: argparse.Namespace) -> int:
     if args.rulings_from is not None and args.rulings_from < 1:
         raise Refused("--rulings-from takes a ruling number, 1 or more")
     pointer = store.pointer(here.common_dir, here.branch)
-    if pointer.exists() and (held := Path(store.named(pointer))).is_dir():
+    if pointer.exists() and (held := config.native(store.named(pointer))).is_dir():
         raise Refused(
             f"branch {here.branch} already holds the session {held}: resume it, or cut a new branch for a new session"
         )
@@ -234,7 +234,8 @@ def granted(root: Path, folder: Path) -> bool:
     """Whether a settings file makes the folder, or one holding it, a working directory of the session."""
     listed = [config.setting(path, "permissions", DIRECTORIES) for path in config.settings_files(root)]
     return any(
-        isinstance(entry, str) and config.within(folder, root / Path(entry).expanduser())
+        # Claude Code reads an entry in Git Bash's drive form, `/c/Users/x`, as `C:/Users/x`.
+        isinstance(entry, str) and config.within(folder, root / config.native(entry).expanduser())
         for held in listed
         if isinstance(held, list)
         for entry in typing.cast("list[object]", held)

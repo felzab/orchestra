@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import write_config
+from conftest import drive_form, write_config
 from orchestra import Refused, config
 
 FULL: dict[str, object] = {
@@ -141,3 +141,10 @@ def test_a_path_below_a_folder_is_within_it_and_identical_only_to_the_folder_its
     # Another spelling of the folder is the folder.
     assert config.identical(tmp_path / "elsewhere" / ".." / "project", folder)
     assert not config.within(tmp_path, folder)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Git Bash's drive form is read on Windows alone")
+def test_a_program_named_in_git_bashs_drive_form_is_found(tmp_path: Path) -> None:
+    """A step, the gate or a preflight may name its program by a path typed in Git Bash."""
+    program = Path(sys.executable)
+    assert config.program((drive_form(program),), tmp_path) == str(program.resolve())

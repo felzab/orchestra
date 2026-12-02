@@ -20,8 +20,8 @@ from typing import Any, cast
 
 import pytest
 
-from conftest import LIB, MakeRepo, MakeSession, git, inprocess, write_agent, write_config
-from orchestra import context, events, findings, hooks, log, model, process, prune, queue, report, store
+from conftest import LIB, MakeRepo, MakeSession, drive_form, git, inprocess, write_agent, write_config
+from orchestra import config, context, events, findings, hooks, log, model, process, prune, queue, report, store
 from test_context import line, transcript
 from test_pages import parses
 from test_prune import wait_gone
@@ -219,6 +219,7 @@ def test_each_event_is_one_registration_calling_the_launcher_by_the_plugin_root(
         "UserPromptSubmit": None,
     }
     assert (hooks.POINTERS, hooks.AWAY) == (store.POINTERS, store.AWAY)
+    assert config.DRIVE_FORM_RE.pattern == hooks.DRIVE_FORM
 
 
 def test_a_session_with_no_fleet_loads_no_state_module_and_runs_no_git(project: Path) -> None:
@@ -1579,6 +1580,14 @@ def test_a_pointer_written_with_a_byte_order_mark_still_refuses_a_question_away(
     assert run("mode", "away", "07:30", cwd=project).returncode == 0
     common = Path(git(project, "rev-parse", "--path-format=absolute", "--git-common-dir"))
     store.pointer(common, "main").write_bytes(f"\ufeff{state}\r\n".encode())
+    assert decision(hook("PreToolUse", project, HELPER, QUESTION)[1]) == ("deny", events.AWAY_QUESTION)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Git Bash's drive form is read on Windows alone")
+def test_a_pointer_in_git_bashs_drive_form_still_refuses_a_question_away(project: Path, state: Path) -> None:
+    assert run("mode", "away", "07:30", cwd=project).returncode == 0
+    common = Path(git(project, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    store.pointer(common, "main").write_bytes(f"{drive_form(state)}\n".encode())
     assert decision(hook("PreToolUse", project, HELPER, QUESTION)[1]) == ("deny", events.AWAY_QUESTION)
 
 

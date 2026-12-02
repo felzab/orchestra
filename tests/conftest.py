@@ -243,6 +243,12 @@ def write_agent(state: Path, agent: model.Agent) -> None:
     store.write_json(model.agent_path(state, agent.name), model.to_record(dataclasses.replace(agent, since=since)))
 
 
+def drive_form(path: Path) -> str:
+    """The path as Git Bash prints it on Windows: `C:/Users/x` as `/c/Users/x`."""
+    drive, rest = path.as_posix().split(":", 1)
+    return f"/{drive.lower()}{rest}"
+
+
 def write_config(root: Path, settings: dict[str, object]) -> None:
     path = root / ".claude" / "orchestra.json"
     path.parent.mkdir(parents=True, exist_ok=True)
