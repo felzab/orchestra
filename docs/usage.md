@@ -406,8 +406,11 @@ does not know is refused, naming its path in the file.
 - **`land.steps`** lists what `land` runs after a merge that touched a path under one of a step's
   `when` paths: a file, or a folder where it ends in `/`. Each step has a `kind` and a `run`
   command, and runs from `cwd`, the root by default. Installs run first, then regenerations, then
-  checks. A regeneration names its outputs under `writes`, and a merge conflict in one of them is
-  answered by running the regeneration. A path holding `*`, under `when` or `writes`, is refused
+  checks. A regeneration names its outputs under `writes`, and every brief owns them, since the
+  landing writes them for each branch: no `Owns:` line needs to name them, and two briefs naming
+  them overlap in nothing. A merge that changes one of them, or conflicts in one, runs the
+  regeneration, which overwrites a hand edit there, and a later step whose `when` names a path the
+  regeneration changed runs too. A path holding `*`, under `when` or `writes`, is refused
   when the file is read, since paths are compared as written. A check that fails stops the
   landing. A step runs as long as it takes, with no time limit.
 - **`lenses.triggers`** declares where a lens is due in this project. Each trigger names a lens and
