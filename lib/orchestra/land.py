@@ -4,9 +4,10 @@
 the merge commit, `Merge <NAME> into <session branch>`, goes through the checkout's hooks as a merge.
 Each configured `land.steps` entry whose `when` names a path the merge touches runs, installs first,
 then regenerations, then checks. A regeneration also runs where the merge touches a path it writes, which
-every brief owns, so a conflict there is answered and a hand edit overwritten. Any other conflict, and any
-failing step, aborts the merge and leaves the tree as it was. Every stop before the merge commit leaves the
-session branch where it stood; `EXITS` gives each code.
+every brief owns, so a conflict there is answered and a hand edit overwritten; what it changes is touched
+as much as the branch's own paths. Any other conflict, and any failing step, aborts the merge and leaves
+the tree as it was. Every stop before the merge commit leaves the session branch where it stood; `EXITS`
+gives each code.
 """
 
 from __future__ import annotations
@@ -190,6 +191,9 @@ def _merge(root: Path, message: str, branch: str, steps: tuple[Step, ...], writt
             raise Stop(FAILED[step.kind], head, *_tail(done), recheck=step if step.kind == "check" else None)
         if step.writes:
             _git(root, "add", "-A", "--", *step.writes, code=7)
+            # What a regeneration changed is touched as much as what the branch did, so a later step whose
+            # `when` names it, such as a type check reading a regenerated client, runs on it.
+            touched.update(_names(root, "diff", "--cached", "--name-only", "HEAD", code=7))
         said.append(f"{step.kind} `{shown}`")
     if _names(root, "diff", "--name-only", "--diff-filter=U", code=7):
         raise Stop(3, "a conflict is still unresolved after the regenerations")
