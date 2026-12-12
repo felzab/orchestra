@@ -148,6 +148,18 @@ def _start(pattern: str) -> str:
     return pattern.partition("*")[0] if "*" in pattern else pattern.rstrip("/")
 
 
+def generated(pattern: str, outs: Iterable[str]) -> bool:
+    """Whether every path a pattern names lies under a regeneration's outputs, a file or a folder each.
+
+    The landing writes those outputs for every branch it merges, so every brief owns them, and no brief holds
+    them alone. A `*` right after an output's own name, as in `api/openapi*`, also names paths beside it.
+    """
+    spelled = pattern.replace("\\", "/").removeprefix("./")
+    start = _start(spelled)
+    folders = [out.rstrip("/") for out in outs]
+    return any(start.startswith(f"{out}/") or ("*" not in spelled and start == out) for out in folders)
+
+
 def overlap(one: str, other: str) -> bool:
     """Whether two patterns name a path in common, whether or not that path exists yet.
 
@@ -608,19 +620,31 @@ def _collisions(state: Path, root: Path, agent: model.Agent, head: Header) -> li
     ]
     agents = model.agents(state)
     others = [other for other in agents if other.name != agent.name]
+    # Every brief owns what a regeneration writes, so two briefs naming it share nothing: where either pattern
+    # names only such paths, every path the two share is one.
+    try:
+        outs = config.load(root).land.generated
+    except Refused:
+        # `_profile_faults` names the unreadable configuration; the overlaps are judged without outputs meanwhile.
+        outs = ()
+    mine = [pattern for pattern in head.owns if not generated(pattern, outs)]
     for other in _live(state, others):
         theirs = header(state, other.name)
         faults += [
-            f"`{mine}` overlaps {other.name}'s `{pattern}` ({other.status})"
-            for mine in head.owns
+            f"`{one}` overlaps {other.name}'s `{pattern}` ({other.status})"
+            for one in mine
             for pattern in theirs.owns
-            if overlap(mine, pattern)
+            if not generated(pattern, outs) and overlap(one, pattern)
         ]
         faults += [
             f"`{row}` is in {other.name}'s `Rows:` too ({other.status})" for row in head.rows if row in theirs.rows
         ]
     for who, paths in _unlanded(root, session.branch, agents, agent.name).items():
-        faults += [f"{path} is changed by {who}, unlanded" for path in sorted(paths) if owned(head.owns, path)]
+        faults += [
+            f"{path} is changed by {who}, unlanded"
+            for path in sorted(paths)
+            if owned(head.owns, path) and not generated(path, outs)
+        ]
     return faults + _held_rows(state, others, head)
 
 

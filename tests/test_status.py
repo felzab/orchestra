@@ -654,6 +654,20 @@ def test_a_writer_whose_branch_the_session_already_holds_lands_its_slice_only_wh
     assert (S1_DONE in measured, S2_FREE in measured, S2_HELD in measured) == (delivered, delivered, not delivered)
 
 
+def test_a_path_a_regeneration_writes_is_no_drift_and_no_two_slices_share_it(project: Path, built: Path) -> None:
+    """The landing writes a regeneration's outputs for every branch, so every brief owns them."""
+    settings = json.loads((project / ".claude" / "orchestra.json").read_bytes())
+    step = {"kind": "regenerate", "when": ["src/"], "run": ["generate"], "writes": ["docs/stray.md", "gen/"]}
+    write_config(project, {**settings, "land": {"steps": [step]}})
+    lines = _lines(inprocess("status", cwd=project))
+    assert not any(line.startswith("drift     docs/stray.md") for line in lines), lines
+    pair = "- [ ] S5 `gen/a.ts`, `src/b.py`\n- [ ] S6 `notes/x.md`, `gen/`\n"
+    assert _pairs(project, built, pair) == []
+    # A path beside the outputs is still shared.
+    said = "drift     slices S5 and S6 share 1 file(s), `notes/x.md` first"
+    assert _pairs(project, built, pair.replace("src/b.py", "notes/x.md"))[0].startswith(said)
+
+
 def test_a_discarded_agents_slice_reads_planned_and_its_owns_excuses_no_drift(project: Path, built: Path) -> None:
     """`prune --discard` settles an agent with nothing landed, so its slice is still to do and its files unowned."""
     gone = model.Agent("GONE", "writer", "pruned", reports={1: "r"}, reason=model.DISCARDED)

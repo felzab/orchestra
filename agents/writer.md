@@ -38,7 +38,7 @@ When your context opens with a summary of earlier work, re-read `${CLAUDE_PLUGIN
 
 ## Files you do not own
 
-The landing refuses a branch that changes a path outside `Owns:`. Where the work needs such a change, write the hunk to your scratch folder, naming the file, a unique anchor and the exact replacement text, and name it in the report.
+The landing refuses a branch that changes a path outside `Owns:`, but for a file it regenerates. Where the work needs such a change, write the hunk to your scratch folder, naming the file, a unique anchor and the exact replacement text, and name it in the report.
 
 ## Checks
 

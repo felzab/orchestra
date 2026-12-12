@@ -87,6 +87,11 @@ class Step:
 class Land:
     steps: tuple[Step, ...] = ()
 
+    @property
+    def generated(self) -> tuple[str, ...]:
+        """Every output a regeneration writes, which every brief owns, since the landing writes it for each."""
+        return tuple(out for step in self.steps if step.kind == "regenerate" for out in step.writes)
+
 
 @dataclass(frozen=True)
 class Trigger:

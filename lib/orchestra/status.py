@@ -460,8 +460,10 @@ def _drift(snap: Snapshot) -> list[str]:
     fields = config.git(snap.root, "diff", "--name-status", "--no-renames", "-z", snap.session.base_commit, branch)
     parts = fields.split("\0")
     changed = list(zip(parts[::2], parts[1::2], strict=False))
+    # Every brief owns what a regeneration writes, since the landing writes it for each branch.
+    outs = config.load(snap.root).land.generated
     for _, path in changed:
-        if not brief.owned(owned, path):
+        if not brief.owned(owned, path) and not brief.generated(path, outs):
             lines.append(
                 _row(
                     "drift",
@@ -477,7 +479,7 @@ def _drift(snap: Snapshot) -> list[str]:
                 for path in files
                 if path in gone
             ]
-    return lines + _parallel(reads)
+    return lines + _parallel(reads, outs)
 
 
 def _committed(root: Path, base: str, branch: str, texts: list[str]) -> list[str]:
@@ -507,16 +509,21 @@ def _committed(root: Path, base: str, branch: str, texts: list[str]) -> list[str
     return sorted({path for path in listed.splitlines() if path})
 
 
-def _parallel(reads: Reads) -> list[str]:
+def _parallel(reads: Reads, outs: tuple[str, ...]) -> list[str]:
     """Each two unfinished slices whose files overlap while neither is after the other, however many steps back.
 
     The plan and the estimate read such a pair as parallel, while `brief --check` refuses the second's
-    brief as long as the first's agent runs. A landed slice shares nothing, ticked or not.
+    brief as long as the first's agent runs. A landed slice shares nothing, ticked or not, and no slice
+    shares a regeneration's `outs`, which every brief owns, as `brief --check` reads them.
     """
     planned = reads.planned
     after = {name: named for name, _, named in planned}
     finished = reads.finished
-    unticked = [(name, files) for name, files, _ in planned if name not in finished and files]
+    unticked = [
+        (name, [path for path in files if not brief.generated(path, outs)])
+        for name, files, _ in planned
+        if name not in finished and files
+    ]
     reach = {name: _before(name, after) for name, _ in unticked}
     lines: list[str] = []
     for at, (one, mine) in enumerate(unticked):
