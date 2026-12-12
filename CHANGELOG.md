@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-12
+
+### Fixed
+
+- Every path under a `regenerate` step's `writes` is now owned by every brief, since the landing
+  writes it for each branch it merges. Before, the writer's page told writers to commit a
+  regenerated file with their change, while `land` refused that file unless the brief's `Owns:`
+  named it and `brief --check` refused two live briefs that both named it, so two parallel slices
+  changing one API contract could not both own its generated client. Now `land` and
+  `land --preview` count no such path as outside `Owns:`, `brief --check` finds no overlap and no
+  unlanded change in one, and `status` names no drift for one and no two slices sharing one.
+- A merge that changes a path a regeneration writes runs that regeneration, so a hand edit there is
+  overwritten, as a conflict there was already answered.
+- A step whose `when` names a path a regeneration changed at the landing now runs. The steps were
+  judged due from the paths the merge touched before any step ran, so a branch changing only a
+  backend's models moved its generated frontend client at the landing alone, and the frontend's
+  type check never read it.
+
 ## [0.5.2] - 2026-12-02
 
 The fixes from the ninth session of the build that ran on 0.5.1.
@@ -456,6 +474,7 @@ The fixes from the first project session that ran on the plugin.
 - The `orchestra` program and its hooks, five agent types, sixteen lenses and nine slash commands.
 
 [unreleased]: https://github.com/felzab/orchestra/commits/main
+[0.5.3]: https://github.com/felzab/orchestra/pull/8
 [0.5.2]: https://github.com/felzab/orchestra/pull/7
 [0.5.1]: https://github.com/felzab/orchestra/pull/6
 [0.5.0]: https://github.com/felzab/orchestra/pull/5
