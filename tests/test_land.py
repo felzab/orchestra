@@ -421,6 +421,23 @@ def test_a_conflict_under_a_folder_a_regeneration_writes_is_answered_by_regenera
     assert git(fleet.root, "show", "HEAD:docs/doc.json") == '{"a": 2, "b": 2}'
 
 
+def test_a_regenerated_file_is_owned_by_every_brief_and_a_hand_edit_to_it_is_regenerated(fleet: Fleet) -> None:
+    """The landing writes a regeneration's outputs for every branch, so no brief's `Owns:` need name them, and
+    a change to one makes the regeneration due, which overwrites what a hand wrote there."""
+    tree = agent(fleet)
+    path = fleet.state / "briefs" / "WORKER.md"
+    path.write_bytes(path.read_bytes().replace(f"Owns: {OWNED}".encode(), b"Owns: notes.txt"))
+    commit(tree, "Docs: A note and a hand edit", {"notes.txt": "second\n", "doc.json": '{"a": 9}\n'})
+    code, out, err = fleet.run("land", "WORKER", "--preview")
+    assert code == 0, err
+    assert out.splitlines()[-1] == "WORKER: 1 commit(s) to land, 0 path(s) outside its `Owns:`", out
+    code, out, err = fleet.run("land", "WORKER")
+    assert code == 0, err
+    assert "regenerate" in out.splitlines()[0], out
+    assert git(fleet.root, "show", "HEAD:doc.json") == '{"a": 1, "b": 1}'
+    assert git(fleet.root, "show", "HEAD:notes.txt") == "second"
+
+
 def test_a_conflict_no_regeneration_answers_aborts_naming_who_else_changes_the_path(fleet: Fleet) -> None:
     tree = agent(fleet)
     commit(tree, "Docs: A note", {"notes.txt": "agent\n"})

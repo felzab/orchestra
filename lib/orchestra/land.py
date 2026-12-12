@@ -3,9 +3,10 @@
 `git merge --no-ff` brings the branch in whole: the agent's commits keep the hooks they ran under, and
 the merge commit, `Merge <NAME> into <session branch>`, goes through the checkout's hooks as a merge.
 Each configured `land.steps` entry whose `when` names a path the merge touches runs, installs first,
-then regenerations, then checks. A conflict in a path a regeneration writes is answered by running it;
-any other conflict, and any failing step, aborts the merge and leaves the tree as it was. Every stop
-before the merge commit leaves the session branch where it stood; `EXITS` gives each code.
+then regenerations, then checks. A regeneration also runs where the merge touches a path it writes, which
+every brief owns, so a conflict there is answered and a hand edit overwritten. Any other conflict, and any
+failing step, aborts the merge and leaves the tree as it was. Every stop before the merge commit leaves the
+session branch where it stood; `EXITS` gives each code.
 """
 
 from __future__ import annotations
@@ -126,10 +127,12 @@ def preflight(root: Path, branch: str) -> None:
         )
 
 
-def outside(state: Path, name: str, root: Path, branch: str) -> list[str]:
+def outside(state: Path, name: str, root: Path, branch: str, outs: Collection[str]) -> list[str]:
+    """Each path the branch changes that its brief's `Owns:` does not name, but a regeneration's `outs`, every
+    brief's, since the landing writes them for each branch and overwrites a hand edit there."""
     owns = brief.header(state, name).owns
     changed = _names(root, "diff", "--name-only", "--no-renames", f"HEAD...{branch}")
-    return [path for path in changed if not brief.owned(owns, path)]
+    return [path for path in changed if not brief.owned(owns, path) and not _under(path, outs)]
 
 
 def _due(step: Step, touched: list[str]) -> bool:
@@ -171,11 +174,13 @@ def _merge(root: Path, message: str, branch: str, steps: tuple[Step, ...], writt
     regenerations = [step for step in steps if step.kind == "regenerate"]
     if unanswered := [path for path in conflicted if not any(_under(path, step.writes) for step in regenerations)]:
         raise Stop(3, *(f"CONFLICT in {path}" for path in unanswered))
-    touched = sorted({*_names(root, "diff", "--cached", "--name-only", "HEAD", code=7), *conflicted})
+    touched = {*_names(root, "diff", "--cached", "--name-only", "HEAD", code=7), *conflicted}
     said: list[str] = []
     for step in sorted(steps, key=lambda step: ORDER[step.kind]):
-        answers = step.kind == "regenerate" and any(_under(path, step.writes) for path in conflicted)
-        if not (_due(step, touched) or answers):
+        # A regeneration rewrites its outputs wherever the merge touches one: a conflict there is answered, and
+        # a hand edit, which every brief may make since every brief owns them, is overwritten.
+        rewrites = step.kind == "regenerate" and any(_under(path, step.writes) for path in touched)
+        if not (_due(step, sorted(touched)) or rewrites):
             continue
         shown = " ".join(step.run)
         written += step.writes
@@ -394,14 +399,15 @@ def land(here: Checkout, state: Path, name: str, args: argparse.Namespace) -> in
         )
         cli.emit(args, [*lines, *status.paced(state)], summary)
         return 0
-    if strays := outside(state, name, root, branch):
+    landing = config.load(root).land
+    if strays := outside(state, name, root, branch, landing.generated):
         raise Stop(
             2,
             f"{branch} changes {len(strays)} path(s) its brief's `Owns:` does not name:",
             *strays,
             "add each to the brief's `Owns:` if it is the agent's, or have the agent revert it",
         )
-    steps = config.load(root).land.steps
+    steps = landing.steps
     written: list[str] = []
     # Every record is read before the merge, so one that does not read refuses the landing while nothing has
     # changed, where the bookkeeping would stop on it after the merge commit. A conflict names who else changes its
@@ -442,7 +448,7 @@ def preview(here: Checkout, state: Path, name: str, args: argparse.Namespace) ->
         lines.append(f"{tree.path}: {prune.uncommitted(tree.path)} uncommitted file(s) git does not ignore")
     merged = _ok(root, "merge-base", "--is-ancestor", branch, "HEAD")
     lines.append("already merged into the session branch" if merged else "not merged into the session branch")
-    strays = outside(state, name, root, branch)
+    strays = outside(state, name, root, branch, config.load(root).land.generated)
     lines += [f"outside its `Owns:`: {path}" for path in strays]
     log_lines = _git(root, "log", "--format=%x00%h %s", "--name-only", "--no-renames", f"HEAD..{branch}")
     for entry in log_lines.split("\0")[1:]:

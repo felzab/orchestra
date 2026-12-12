@@ -97,7 +97,7 @@
               "run": { "description": "The command, its program first, one argument an item.", "type": "array", "minItems": 1, "items": { "type": "string" } },
               "cwd": { "description": "The folder it runs in, from the root.", "type": "string", "default": "." },
               "writes": {
-                "description": "A regeneration's outputs, compared as written, so with no `*`; a conflict in one is answered by running it.",
+                "description": "A regeneration's outputs, compared as written, so with no `*`. Every brief owns them; a change or a conflict in one is answered by running it.",
                 "type": "array",
                 "default": [],
                 "items": { "type": "string", "pattern": "^[^*]*$" }

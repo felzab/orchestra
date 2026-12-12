@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import json
 import sys
 from pathlib import Path
 
@@ -363,6 +364,56 @@ def test_an_overlap_with_a_running_or_a_checked_brief_is_refused(project: Path, 
         "`docs/*/page.md` overlaps NEXT's `docs/[id]/page.md` (briefed)",
         "`lib/new/x.py` overlaps RUN's `lib/**` (running)",
     ]
+
+
+def _regenerates(project: Path, *writes: str) -> None:
+    """The project's landing regenerates `writes`, its state root kept."""
+    settings = json.loads((project / ".claude" / "orchestra.json").read_bytes())
+    step = {"kind": "regenerate", "when": ["lib/"], "run": ["generate"], "writes": list(writes)}
+    write_config(project, {**settings, "land": {"steps": [step]}})
+
+
+def test_a_path_a_regeneration_writes_is_every_briefs_so_no_overlap_or_unlanded_change_there_is_refused(
+    project: Path, state: Path, tmp_path: Path
+) -> None:
+    """The landing writes a regeneration's outputs for each branch, so two briefs naming them share nothing."""
+    _regenerates(project, "docs/")
+    tree = tmp_path / "tree"
+    git(project, "worktree", "add", "-q", "-b", "worktree-agent-a1", str(tree))
+    (tree / "docs" / "[id]" / "page.md").write_bytes(b"regenerated\n")
+    git(tree, "commit", "-qam", "regenerate")
+    briefed(project, "RUN", owns="lib/**, docs/**")
+    model.update_agent(
+        state, "RUN", lambda held: dataclasses.replace(held, status="running", branch="worktree-agent-a1")
+    )
+    briefed(project, "A", owns="lib/a.py, docs/[id]/page.md")
+    code, lines = check(project, "A")
+    assert code == 2
+    # The overlap outside the outputs is still refused, so the check is not simply off.
+    assert lines[:-1] == ["`lib/a.py` overlaps RUN's `lib/**` (running)"]
+
+
+@pytest.mark.parametrize(
+    ("pattern", "outs", "generated"),
+    [
+        ("docs/", ("docs/",), True),
+        ("docs/**", ("docs",), True),
+        ("docs", ("docs/",), True),
+        ("./docs/a.md", ("docs/",), True),
+        ("docs\\*.md", ("docs",), True),
+        ("api/openapi.json", ("web/gen/", "api/openapi.json"), True),
+        # A `*` right after an output's name reaches paths beside it.
+        ("docs*", ("docs/",), False),
+        ("docs*/a.md", ("docs/",), False),
+        ("api/openapi.json.bak", ("api/openapi.json",), False),
+        ("**", ("docs/",), False),
+        ("docs/", (), False),
+    ],
+)
+def test_a_pattern_is_generated_where_every_path_it_names_lies_under_an_output(
+    pattern: str, outs: tuple[str, ...], *, generated: bool
+) -> None:
+    assert brief.generated(pattern, outs) is generated
 
 
 def test_a_path_an_unlanded_branch_changes_by_commit_or_by_edit_is_refused(
