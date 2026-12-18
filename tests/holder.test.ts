@@ -63,37 +63,30 @@ test('only the prompt and the phone count as the person, whatever else an event 
     'slack-ping': false,
     plugin: false,
   }
-  const start = typePage(null, 'start', false)
+  const start = typePage(null, 'start')
   for (const [kind, isTyped] of Object.entries(expected)) {
     expect([kind, isTypedCall(kind, start, 'open')]).toEqual([kind, isTyped])
   }
 })
 
 test("the model's calls count as typed two turns after a typed start, and never without one", () => {
-  let typed = beginTurn(typePage(null, 'start', false), 'one')
+  let typed = beginTurn(typePage(null, 'start'), 'one')
   for (const turn of ['two', 'three']) typed = typed && beginTurn(typed, turn)
   expect(isTypedCall(null, typed, 'open')).toBe(true)
   expect(isTypedCall(null, null, 'open')).toBe(false)
 })
 
-test('a start typed where the conversation is named already counts in its own turn alone', () => {
-  const typed = beginTurn(typePage(null, 'start', true), 'one')
-  expect(isTypedCall(null, typed, 'open')).toBe(true)
+test('a typed setup counts for config, in its own turn alone', () => {
+  const typed = beginTurn(typePage(null, 'setup'), 'one')
+  expect(isTypedCall(null, typed, 'config')).toBe(true)
+  expect(isTypedCall(null, typed, 'open')).toBe(false)
   expect(typed && beginTurn(typed, 'one')).toEqual(typed)
   expect(typed && beginTurn(typed, 'two')).toBe(null)
 })
 
-test('a typed setup counts for config, in its own turn alone', () => {
-  const typed = beginTurn(typePage(null, 'setup', false), 'one')
-  expect(isTypedCall(null, typed, 'config')).toBe(true)
-  expect(isTypedCall(null, typed, 'open')).toBe(false)
-  expect(typed && beginTurn(typed, 'two')).toBe(null)
-})
-
 test('a typed setup does not end a start that still counts', () => {
-  const start = beginTurn(typePage(null, 'start', false), 'one')
-  expect(typePage(start, 'setup', false)).toEqual(start)
-  expect(typePage(typePage(null, 'start', true), 'setup', true).page).toBe('setup')
+  const start = beginTurn(typePage(null, 'start'), 'one')
+  expect(typePage(start, 'setup')).toEqual(start)
 })
 
 // Going on beside another conversation
@@ -248,10 +241,12 @@ test('beside a work gone quiet a call goes on unasked and says in one sentence w
 
 test('the sentence names each helper that had not reported', async () => {
   const reported = { name: 'C', session: 'shop-1', state: 'reported', report: 'reports/C.1.md' }
-  const files = { [`${root}/shop/agents/C.json`]: text(reported) }
+  // Sent out again after its first report.
+  const again = { name: 'D', session: 'shop-1', state: 'running', report: 'reports/D.1.md' }
+  const files = { [`${root}/shop/agents/C.json`]: text(reported), [`${root}/shop/agents/D.json`]: text(again) }
   const { $, asked } = beside({ lastLineAt: minutesAgo(120), running: ['A', 'B'], files })
   const settled = await settleFolder($, callIn($), { kind: 'here' })
-  expect(settled.kind === 'free' && settled.note).toMatch(/; these helpers had not reported: A, B\.$/)
+  expect(settled.kind === 'free' && settled.note).toMatch(/; these helpers had not reported: A, B, D\.$/)
   expect(asked).toEqual([])
 })
 
@@ -301,7 +296,7 @@ test('a no changes no file, says where the work goes on, and ends what a typed s
   for (const [answers, answer] of cases) {
     const engine = beside({ answers })
     const before = [...engine.files]
-    await noteStart(engine.$, callIn(engine.$), 'start')
+    await noteStart(engine.$, 'start')
     expect(await settleFolder(engine.$, callIn(engine.$), goOn)).toEqual({ kind: 'no', answer })
     expect([...engine.files]).toEqual(before)
     expect(await countsAsTyped(engine.$, null, 'open')).toBe(false)
@@ -344,7 +339,7 @@ test('a yes counts for the conversation that was asked about, and not for one th
 test('a start typed anew ends a yes that was never used', async () => {
   const { $, asked } = beside({ answers: [holderStrings.goOnHere, holderStrings.leaveIt] })
   await settleFolder($, callIn($), { kind: 'new' })
-  await noteStart($, callIn($), 'start')
+  await noteStart($, 'start')
   expect((await settleFolder($, callIn($), { kind: 'new' })).kind).toBe('no')
   expect(asked.length).toBe(2)
 })
@@ -446,13 +441,18 @@ test('nobody goes on with a work whose record is damaged, and a new one can begi
   expect((await settleFolder($, callIn($), { kind: 'new' })).kind).toBe('free')
 })
 
-test('a file that another program holds does not count as old, and the answer names it', async () => {
-  const helperPath = `${root}/shop/agents/A.json`
-  for (const path of [heldPath, workPath, logPath, helperPath]) {
+test('a file or a folder that another program holds does not count as old, and the answer names it', async () => {
+  const [logs, helpers] = [`${root}/shop/log`, `${root}/shop/agents`]
+  for (const path of [heldPath, workPath, logPath, `${helpers}/A.json`, logs, helpers]) {
     const { $, asked, steps } = beside({ lastLineAt: minutesAgo(6), running: ['A'] })
-    const readFile = (asIs: string): Promise<string> =>
-      asIs === path ? Promise.reject(new Error(`$.fs.read(${path}) failed: EBUSY`)) : $.fs.read(asIs)
-    const shut = { ...$, fs: { ...$.fs, read: readFile } } as unknown as EngineInterface
+    const unless =
+      <T>(open: (asIs: string) => Promise<T>) =>
+      (asIs: string): Promise<T> =>
+        asIs === path ? Promise.reject(new Error(`${path} failed: EBUSY`)) : open(asIs)
+    const shut = {
+      ...$,
+      fs: { ...$.fs, read: unless($.fs.read), list: unless($.fs.list) },
+    } as unknown as EngineInterface
     const settled = await settleFolder(shut, callIn(shut), goOn)
     expect(settled.kind === 'declined' && settled.refusal.reason).toMatch(`${path} cannot be read: `)
     expect([asked, steps]).toEqual([[], []])
@@ -480,8 +480,8 @@ test('where no work stands, a call that changes the folder takes nothing', async
 test('a conversation that takes the folder is named with three keys, joins the session and has the tools', async () => {
   const engine = beside()
   const { $, state } = engine
-  await noteStart($, callIn($), 'start')
-  state.set('toldReplacedBy', 'old')
+  await noteStart($, 'start')
+  state.set('isReplaced', true)
   expect(await takeFolder($, callIn($), 'shop')).toEqual({ kind: 'written' })
   expect(read(engine, heldPath)).toEqual({ conversation: 'me', title: null, work: 'shop' })
   expect(read(engine, workPath)).toEqual({
@@ -494,7 +494,7 @@ test('a conversation that takes the folder is named with three keys, joins the s
     heldWork: 'shop',
     typedStart: null,
     folderYes: null,
-    toldReplacedBy: null,
+    isReplaced: false,
     offered: true,
   })
 })
@@ -564,14 +564,16 @@ test('a plain chat is a stranger, and a folder whose file is gone or damaged is 
   expect(await look($, callIn($))).toMatchObject({ kind: 'unknown', file: { path: heldPath, cause: 'broken' } })
 })
 
-test('a start typed in the conversation that is named does not bring the folder back once it is taken', async () => {
-  const { $, files } = beside()
+test('the newest word of the person decides between two conversations', async () => {
+  const { $, files } = beside({ lastLineAt: minutesAgo(6) })
   const first = callIn($, as('old'))
-  await noteStart($, first, 'start')
+  const settled = async () =>
+    (await settleFolder($, { ...first, isTyped: await countsAsTyped($, null, 'open') }, goOn)).kind
+  await noteStart($, 'start')
   await noteTurn($, 'one')
-  expect(await countsAsTyped($, null, 'open')).toBe(true)
-  await noteTurn($, 'two')
+  await takeFolder($, first, 'shop')
   files.set(heldPath, text({ conversation: 'third', title: null, work: 'shop' }))
-  await noteTurn($, 'three')
-  expect(await countsAsTyped($, null, 'open')).toBe(false)
+  expect(await settled()).toBe('declined')
+  await noteStart($, 'start')
+  expect(await settled()).toBe('free')
 })

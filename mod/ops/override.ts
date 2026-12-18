@@ -27,7 +27,7 @@ export function override($: EngineInterface): Operation {
 /** Only notes the reason: the dispatch passes the refusal and writes the log's line, with this reason in it. */
 async function runOverride($: EngineInterface, call: Call): Promise<Outcome> {
   const { text: reason, isMasked, fault } = await maskWords($, call, call.input.reason as string)
-  await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, { reason })
+  await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, reason)
   // Elsewhere the dispatch finds no log to write the line into.
   const isLogged = (await look($, call)).kind === 'holds'
   const said = [

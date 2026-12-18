@@ -32,7 +32,7 @@ export const commandStrings = {
   operations: 'These are the operations of orchestra. Type "/orchestra:do <operation> ?" to see the fields of one.',
   operation: (name: string, summary: string): string => `- ${name}: ${summary}`,
   noFields: 'It takes no fields.',
-  fields: 'Its fields, each typed as name=value:',
+  fields: `Its fields, each typed as name=value, and a list as name='["one", "two"]':`,
   field: ({ name, takes, isJson, isRequired, description }: Field): string =>
     [
       `- ${name}${isRequired ? ' (required)' : ''}: ${takes}${isJson ? ', typed as JSON in single quotes' : ''}`,
@@ -40,8 +40,8 @@ export const commandStrings = {
     ].join('. '),
 
   // A call that does not run
-  unknownOperation: (name: string): string =>
-    `Orchestra has no operation "${name}"; type /orchestra:do to see those it has.`,
+  /** Without the word that was typed, since somebody may have put a secret there. */
+  unknownOperation: 'Orchestra has no such operation; type /orchestra:do to see those it has.',
   malformed: (operation: string, reason: string, caller: Caller): string =>
     `"${operation}" did not run, and nothing was changed: ${closed(reason)}` +
     (caller === 'person' ? ` Type "/orchestra:do ${operation} ?" to see its fields.` : ''),
@@ -50,14 +50,6 @@ export const commandStrings = {
   isForPerson: 'Only the person may call it',
   isForCoordinator: 'Only the coordinator and the person may call it',
   isForAgents: 'Only an agent may call it',
-
-  // Taking the folder before a call runs. The folder's file may be written by then, so none says that nothing changed.
-  folderHeld: (operation: string, path: string): string =>
-    `"${operation}" did not run: another program holds ${path}. Try again in a moment.`,
-  folderLost: (operation: string): string =>
-    `"${operation}" did not run: another conversation took this folder in the meantime.`,
-  folderUnreadable: (operation: string, path: string, reason: string): string =>
-    `"${operation}" did not run: ${path} cannot be read: ${closed(reason)}`,
 
   // A fault
   /** `told` is the sentence on the fault, which need not name the operation: a held file or a refused call is none. */

@@ -1,6 +1,7 @@
 // Every operation there is, and what holds for each of them. A later session adds a file beside this one and its one line
 // to the list.
 import type { EngineInterface } from 'claude-code'
+import { isFromPerson } from '../core/holder.ts'
 import type { Answer, Caller, Hold, JsonObject, Operation, Outcome, Touch } from '../core/types.ts'
 import { begin } from './begin.ts'
 import { checked } from './checked.ts'
@@ -35,16 +36,20 @@ export const exitCodes = { ran: 0, failed: 1, refused: 1, malformed: 2 } as cons
   Answer['exitCode']
 >
 
-/** The person may call whatever the coordinator may. */
-export function mayCall({ callers }: Operation, caller: Caller): boolean {
-  return callers.includes(caller) || (caller === 'person' && callers.includes('coordinator'))
+/**
+ * The person may call whatever the coordinator may, and so may a script. What is the person's alone no script may, since
+ * a model can start one with `claude -p`.
+ */
+export function mayCall({ callers }: Operation, caller: Caller, origin: string | null): boolean {
+  if (caller !== 'person') return callers.includes(caller)
+  return callers.includes('coordinator') || (callers.includes('person') && isFromPerson(origin))
 }
 
-/** An operation the person alone may call has no tool, since a tool is called by a model. */
 /** The operation of this name, or `null`. */
 export const findOperation = ({ operations }: Registry, name: string): Operation | null =>
   operations.find((operation) => operation.name === name) ?? null
 
+/** An operation the person alone may call has no tool, since a tool is called by a model. */
 export const hasTool = ({ callers }: Operation): boolean => callers.some((caller) => caller !== 'person')
 
 export const changesOf = ({ changes }: Operation, input: JsonObject): Touch =>

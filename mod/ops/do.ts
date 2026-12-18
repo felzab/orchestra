@@ -10,12 +10,12 @@ import { resultFile, workFile, workFolder } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
 import type { LogKind } from '../core/records.ts'
 import { findSecrets, takeOut } from '../core/secrets.ts'
-import type { Answer, Call, Caller, JsonObject, Operation, Outcome, Refusal, Scope, Written } from '../core/types.ts'
+import type { Answer, Call, Caller, JsonObject, Operation, Outcome, Refusal, Scope } from '../core/types.ts'
 import { makeScope, seekHeldWork } from '../events/session.ts'
 import { countsAsTyped, findUnentered, look, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { readJson, writeText } from '../io/store.ts'
-import { endUnwritten, step } from '../io/work.ts'
+import { endUntaken, endUnwritten, step } from '../io/work.ts'
 import { commandStrings } from '../text/commands.ts'
 import { faultTexts } from '../text/faults.ts'
 import { fieldTexts } from '../text/fields.ts'
@@ -55,10 +55,10 @@ export async function answerTyped(
       return { text: listOperations(registry.operations), exitCode: exitCodes.ran }
     case 'fields': {
       const operation = findOperation(registry, typed.operation)
-      return operation === null ? unknown(typed.operation) : { text: describe(operation), exitCode: exitCodes.ran }
+      return operation === null ? unknown : { text: describe(operation), exitCode: exitCodes.ran }
     }
     case 'unknown':
-      return unknown(typed.operation)
+      return unknown
     case 'malformed':
       return malformed(typed.operation, typed.reason, 'person')
     case 'call':
@@ -80,7 +80,7 @@ export async function answerCall(
   const { input, caller, agentId, origin } = incoming
   const { signal, know } = run
   const operation = findOperation(registry, incoming.operation)
-  if (operation === null) return unknown(incoming.operation)
+  if (operation === null) return unknown
   let scope: Scope | null = null
   /** What stands in front of every answer, also of one the call does not come to the end for. */
   const notes: string[] = []
@@ -90,7 +90,7 @@ export async function answerCall(
   try {
     const misfit = findMisfit(operation.input, input) ?? operation.findMisfit?.(input) ?? null
     if (misfit !== null) return malformed(operation.name, misfit, caller)
-    if (!mayCall(operation, caller)) return await refused($, operation, forWhom(operation), caller)
+    if (!mayCall(operation, caller, origin)) return await refused($, operation, forWhom(operation, caller), caller)
 
     scope = await makeScope($, run)
     know(scope)
@@ -139,10 +139,7 @@ export function breakOff($: EngineInterface, operation: string | null, told: str
   return found && commandStrings.broke(found.name, told, null, found.byHand)
 }
 
-const unknown = (operation: string): Answer => ({
-  text: commandStrings.unknownOperation(operation),
-  exitCode: exitCodes.malformed,
-})
+const unknown: Answer = { text: commandStrings.unknownOperation, exitCode: exitCodes.malformed }
 
 /** The reason may hold the name of a field as it was given, and somebody may have put a secret there. */
 const malformed = (operation: string, reason: string, caller: Caller): Answer => ({
@@ -202,13 +199,14 @@ async function answerOf(
   }
 }
 
-function forWhom({ name, callers }: Operation): Refusal {
+function forWhom({ name, callers }: Operation, caller: Caller): Refusal {
   if (callers.includes('coordinator')) {
     return { reason: commandStrings.isForCoordinator, instead: null, isPassable: false }
   }
-  return callers.includes('person')
-    ? { reason: commandStrings.isForPerson, instead: `/orchestra:do ${name}`, isPassable: false }
-    : { reason: commandStrings.isForAgents, instead: null, isPassable: false }
+  if (!callers.includes('person')) return { reason: commandStrings.isForAgents, instead: null, isPassable: false }
+  // A script has typed just that already.
+  const instead = caller === 'person' ? null : `/orchestra:do ${name}`
+  return { reason: commandStrings.isForPerson, instead, isPassable: false }
 }
 
 // The folder
@@ -231,10 +229,8 @@ async function settle($: EngineInterface, operation: Operation, call: Call, unsa
   const isHolder = async (): Promise<boolean> => (await look($, call)).kind === 'holds'
   const wasHolder = await isHolder()
   try {
-    const taken = await step('take the folder', () => takeFolder($, call, work, note))
-    if (taken.kind !== 'written') {
-      return { text: notTaken(operation.name, taken, call.signal), exitCode: exitCodes.failed }
-    }
+    const untaken = endUntaken(await step('take the folder', () => takeFolder($, call, work, note)))
+    if (untaken !== null) return { text: untaken.text, exitCode: exitCodes.failed }
   } finally {
     // The file that names this conversation is written first, so it may do so though the rest did not go through.
     if (!wasHolder && (await isHolder())) await writeLine($, operation, call, 'wentOn', {}, unsaved)
@@ -242,17 +238,6 @@ async function settle($: EngineInterface, operation: Operation, call: Call, unsa
   const unentered = endUnwritten(await findUnentered($, call, work))
   if (unentered !== null) unsaved.push(unentered.text)
   return null
-}
-
-function notTaken(operation: string, taken: Exclude<Written, { kind: 'written' }>, signal: AbortSignal): string {
-  switch (taken.kind) {
-    case 'held':
-      return commandStrings.folderHeld(operation, taken.path)
-    case 'stopped':
-      return signal.aborted ? faultTexts.stopped : commandStrings.folderLost(operation)
-    case 'unreadable':
-      return commandStrings.folderUnreadable(operation, taken.file.path, taken.file.reason)
-  }
 }
 
 /**
@@ -292,10 +277,9 @@ async function passes(
   }
   // `override` passes the next refusal of the coordinator's, so an agent's leaves it standing.
   if (call.caller === 'agent') return false
-  const { value } = await $.state.get({ plugin: 'orchestra', key: 'passOnce' })
-  if (!value) return false
+  const { value: reason = null } = await $.state.get({ plugin: 'orchestra', key: 'passOnce' })
+  if (reason === null) return false
   await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, null)
-  const { reason } = value
   for (const { reason: refusal } of refusals) {
     await writeLine($, operation, call, 'overridden', { refusal, reason }, unsaved)
   }
