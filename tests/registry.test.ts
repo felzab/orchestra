@@ -5,7 +5,9 @@ import { keyOf } from '../mod/core/paths.ts'
 import type { Work } from '../mod/core/records.ts'
 import type { Answer, Caller, Hold, JsonObject, Operation, Outcome, Refusal, Touch } from '../mod/core/types.ts'
 import { findHeldWork, lastWorkOf, makeScope, refusedTools, registerTools } from '../mod/events/session.ts'
+import { answerCommand } from '../mod/events/command.ts'
 import { answerTool } from '../mod/events/tool.ts'
+import { beginTurn } from '../mod/events/turn.ts'
 import { forget } from '../mod/io/store.ts'
 import { answerCall, answerTyped, type Incoming, type Run } from '../mod/ops/do.ts'
 import { changesOf, exitCodes, hasTool, makeRegistry, mayCall, type Registry } from '../mod/ops/registry.ts'
@@ -31,6 +33,7 @@ function makeCaller(given: Given = {}, refuses: readonly string[] = []) {
   forget(`${data}/shop`)
   const $ = {
     ...engine.$,
+    session: { ...engine.$.session, root: () => Promise.resolve('/shop') },
     process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
     tool: {
       register: (spec: { name: string }) => {
@@ -160,6 +163,32 @@ test('a handler learns who called and what was given', async () => {
     ['agent', 'a0000000000000001', null, false],
     ['person', null, 'composer', true],
   ])
+})
+
+test('while its coordinator sets out, a conversation counts no call of its agents as typed', async () => {
+  const seen: unknown[] = []
+  const operation = planted(({ caller, isTyped }) => {
+    seen.push([caller, isTyped])
+    return Promise.resolve({ kind: 'ran', text: '' })
+  })
+  const engine = makeCaller()
+  engine.state.set('typedStart', { page: 'start', turnId: 'the-first', wasHolder: false })
+  await call(engine, operation, [], 'coordinator')
+  await call(engine, operation, [], 'agent')
+  expect(seen).toEqual([
+    ['coordinator', true],
+    ['agent', false],
+  ])
+})
+
+test('a conversation stays in its folder where a shell or an agent stands in another', async () => {
+  const places: string[] = []
+  const operation = planted(({ place }) => {
+    places.push(place.workspace)
+    return Promise.resolve({ kind: 'ran', text: '' })
+  })
+  await call(makeCaller({ cwd: '/shop/notes', files: { '/shop/notes/b.txt': '' } }), operation)
+  expect(places).toEqual(['/shop'])
 })
 
 // What a refusal says
@@ -313,6 +342,14 @@ test('the log says once that a conversation went on with the work', async () => 
   expect(logged(engine)).toEqual(['wentOn'])
 })
 
+test('a call does not run where another program holds the file that names the conversation', async () => {
+  const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
+  engine.holdFile(held, 'EPERM', 10_000)
+  const { text, exitCode } = await call(engine, changing('the work'), [], 'person')
+  expect(exitCode).toBe(1)
+  expect(text).toBe(`"planted" did not run: another program holds ${held}. Try again in a moment.`)
+})
+
 test('a script is declined beside a session without an end, for the work and for a value of the person', async () => {
   const script = { ...callOf('planted', 'person'), origin: 'sdk' }
   for (const changes of ['the work', "the person's values"] as const) {
@@ -330,7 +367,8 @@ test('a script that changes a value of the person never takes the folder', async
   const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
   const registry: Registry = { operations: [changing("the person's values")], holds: [] }
   const answer = await answerCall(engine.$, registry, { ...callOf('planted', 'person'), origin: 'sdk' }, run)
-  expect(answer.exitCode).toBe(0)
+  // Nor is it said that the other conversation steps back, since it keeps the folder.
+  expect(answer).toEqual({ text: 'done', exitCode: 0 })
   expect(engine.files.get(held)).toContain('"other"')
 })
 
@@ -366,11 +404,21 @@ test('an operation that breaks names its step, prints its recipe and is recorded
   expect(faultsIn(engine)).toHaveLength(1)
 })
 
-test('a refused operation prints no recipe and is no fault', async () => {
-  const engine = makeCaller()
+test('a refusal prints no recipe and is no fault, whoever refuses', async () => {
+  const engine = makeCaller(worked('other'))
   const refusal = { reason: 'The name is taken.', instead: null, isPassable: false } as const
   const { text } = await call(engine, answering({ kind: 'refused', refusal }))
   expect(text).toBe('Orchestra refused "planted". The name is taken.')
+  const others = [
+    await call(engine, ran, [holding(false)]),
+    await call(engine, { ...ran, callers: ['person'] }),
+    await call(engine, changing('the work')),
+  ]
+  for (const answer of others) {
+    expect(answer.exitCode).toBe(1)
+    expect(answer.text).toStartWith('Orchestra refused "planted".')
+    expect(answer.text).not.toContain('Do the first thing.')
+  }
   expect(faultsIn(engine)).toEqual([])
 })
 
@@ -442,6 +490,34 @@ test('the operations and the fields of one are listed', async () => {
   const fields = await answerTyped($, makeRegistry($), 'override ?', 'composer', run)
   expect(fields.exitCode).toBe(0)
   expect(fields.text).toContain('- reason (required): ')
+})
+
+test('a quote that is never closed ends the call with 2 and the place of the mistake', async () => {
+  const engine = makeCaller()
+  const before = [...engine.files]
+  const { text, exitCode } = await answerTyped(engine.$, makeRegistry(engine.$), 'open work="shop', 'composer', run)
+  expect(exitCode).toBe(2)
+  expect(text).toMatch(/"open" did not run.*"work" is never closed \(character \d+ after/)
+  expect([...engine.files]).toEqual(before)
+})
+
+test('a page of setting out counts from the turn it begins, where the person typed it', async () => {
+  const start = (kind: 'composer' | 'sdk') => ({
+    command: 'orchestra:start',
+    args: '',
+    origin: { kind },
+    presentation: { isFullscreen: false, columns: 80 },
+  })
+  const engine = makeCaller()
+  expect(await answerCommand(engine.$, start('composer'), run)).toBeNull()
+  await beginTurn(engine.$, { text: '', turnId: 'an-agent', agentId: 'a0000000000000001' }, run)
+  expect(engine.state.get('typedStart')).toMatchObject({ page: 'start', turnId: null })
+  await beginTurn(engine.$, { text: '', turnId: 'the-first' }, run)
+  expect(engine.state.get('typedStart')).toMatchObject({ page: 'start', turnId: 'the-first' })
+
+  const script = makeCaller()
+  await answerCommand(script.$, start('sdk'), run)
+  expect([script.state.get('offered'), script.state.get('typedStart')]).toEqual([true, undefined])
 })
 
 // The work a conversation holds
