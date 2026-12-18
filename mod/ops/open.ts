@@ -189,10 +189,9 @@ async function goOn(
   if (kept.kind === 'unreadable') return { kind: 'failed', text: nameFile(kept.file) }
   const lost = findLostWords(kept.kind === 'found' ? kept.value : '', request.sentences)
   const ofWords =
-    lost.length === 0
-      ? []
-      : [workTexts.wordsNotKept(path, lost), request.isMasked ? secretStrings.notKept : null, request.fault]
-  const { text } = ran([note, workTexts.openAlready(session.name, name), ...ofWords, unsaved?.text ?? null])
+    lost.length === 0 ? [] : [workTexts.wordsNotKept(path, lost), request.isMasked ? secretStrings.notKept : null]
+  const opened = workTexts.openAlready(session.name, name)
+  const { text } = ran([note, opened, ...ofWords, request.fault, unsaved?.text ?? null])
   return { kind: unsaved === null ? 'ran' : 'failed', text }
 }
 
