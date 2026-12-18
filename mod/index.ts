@@ -87,7 +87,8 @@ export const register: Register = (on) => {
     return answer ?? next(e)
   }).catch(async ($, e, next) => {
     const deny = breakOff($, operationOf(e.tool), await afterFault($, placeOfTool(e), next.error))
-    return deny === null ? next(e) : { deny }
+    if (deny === null) return next(e)
+    return { deny }
   })
 
   on('tool.offer', { provider: own }, async ($, e, next) => {

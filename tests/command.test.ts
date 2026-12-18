@@ -1,4 +1,4 @@
-import type { CommandRunInput } from 'claude-code'
+import type { CommandRunInput, SessionMeasureInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { commandStrings } from '../mod/text/commands.ts'
 
@@ -14,6 +14,14 @@ const typed = (command: string, args = ''): CommandRunInput => ({
 const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
 const tool = { tool: 'mcp__orchestra__status', provider, for: 'list' } as const
 const agent = { agent: 'orchestra:writer', description: 'Writes', source: 'plugin', provider }
+
+/** checks/payloads/windows/session.measure.with-rate-limits.json */
+const measured: SessionMeasureInput = {
+  context: { tokens: 35465, window: 1_000_000, percent: 4 },
+  rateLimits: [{ kind: 'seven_day', percentUsed: 50, resetsAt: '2030-01-01T00:00:00.000Z' }],
+  cost: { usd: 0.007249300000000001 },
+  changed: ['rateLimits'],
+}
 
 test('/orchestra:do without an operation lists them and ends with 0', async ($) => {
   const { text, exitCode } = await $.command.run(typed('orchestra:do', ' '))
@@ -48,6 +56,9 @@ test('a tool and an agent of another plugin are left as they are', async ($, on)
   expect((await $.agent.offer({ ...agent, provider: other })).isOffered).toBe(true)
 })
 
+/** No release sends a command without one: it stands for whatever breaks or runs out of its time past the dispatch. */
+const noOrigin = undefined as unknown as CommandRunInput['origin']
+
 // No test here gives the mod a disk, a clock or a process, so each of its handlers breaks at its first call.
 
 test('a broken command ends with 1 and prints how its work is done by hand', async ($) => {
@@ -57,9 +68,7 @@ test('a broken command ends with 1 and prints how its work is done by hand', asy
 })
 
 test('a fault outside an operation ends a command with 1 too, and not as if it had run', async ($) => {
-  // No release sends a command without its origin: it stands for whatever breaks or runs out of time past the dispatch.
-  const broken = (args: string) =>
-    $.command.run({ ...typed('orchestra:do', args), origin: undefined as unknown as CommandRunInput['origin'] })
+  const broken = (args: string) => $.command.run({ ...typed('orchestra:do', args), origin: noOrigin })
   const listing = await broken('')
   expect(listing.exitCode).toBe(1)
   expect(listing.text).toContain('could not answer this command')
@@ -70,6 +79,24 @@ test('a fault outside an operation ends a command with 1 too, and not as if it h
   // What was typed may be anything, so a word that is no operation is not said of a fault.
   expect((await broken('a-secret')).text).not.toContain('a-secret')
 })
+
+for (const [command, args, times] of [
+  ['orchestra:do', '', 0],
+  ['orchestra:do', 'status', 0],
+  // A page that goes on to a model holds no word of the fault, so there it is shown.
+  ['orchestra:start', '', 1],
+] as const) {
+  test(`a fault behind "${command} ${args}" is shown ${String(times)} times beside the answer`, async ($, on) => {
+    const shown: string[] = []
+    on('ui.log', (_$, e) => {
+      if (e.to !== 'debug') shown.push(e.text)
+      return { value: undefined }
+    })
+    on('command.run', () => ({ text: 'the page' }))
+    const { text } = await $.command.run({ ...typed(command, args), origin: noOrigin })
+    expect([text?.includes('Orchestra had a fault of its own'), shown.length]).toEqual([times === 0, times])
+  })
+}
 
 test('a tool that bears the prefix and is none of the operations goes on', async ($, on) => {
   on('tool.call', () => ({ result: 'from a server of that name' }))
@@ -86,7 +113,7 @@ test('what a broken handler stands in front of goes on', async ($, on) => {
   on('session.start', () => ({ cwd: 'beneath' }))
   on('turn.start', () => ({ turnId: 'beneath' }))
   on('session.end', () => ({ sessionId: 'beneath' }))
-  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  on('session.measure', () => ({ changed: ['cost'] }))
   expect((await $.tool.offer(tool)).isOffered).toBe(true)
   expect((await $.agent.offer(agent)).isOffered).toBe(true)
   expect((await $.command.run(typed('orchestra:start'))).text).toBe('the page')
@@ -94,5 +121,6 @@ test('what a broken handler stands in front of goes on', async ($, on) => {
   expect((await $.turn.start({ text: '', turnId: 't1' })).turnId).toBe('beneath')
   const ended = await $.session.end({ reason: 'other', sessionId: 's1', resume: { id: 's1' } })
   expect(ended.sessionId).toBe('beneath')
+  expect((await $.session.measure(measured)).changed).toEqual(['cost'])
   expect((await $.tool.call({ tool: 'mcp__orchestra__status' })).deny).toContain('1. Read the state files')
 })
