@@ -2,6 +2,7 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Scope } from '../mod/core/types.ts'
 import { maskWords } from '../mod/io/words.ts'
+import { faultTexts } from '../mod/text/faults.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { makeEngine, type Engine } from './engine.ts'
 
@@ -49,13 +50,18 @@ test('what Claude Code alone takes for a secret is replaced', async () => {
   expect(await maskWords($, scope, `Use ${unknown} for it, and again ${unknown}.`)).toEqual({
     text: `Use ${secretStrings.removed} for it, and again ${secretStrings.removed}.`,
     isMasked: true,
+    fault: null,
   })
 })
 
 test('what Claude Code passes over is replaced by its shape', async () => {
   const { $, handed } = withRedact(findNothing)
   const text = `Use ${known} for it.`
-  expect(await maskWords($, scope, text)).toEqual({ text: `Use ${secretStrings.removed} for it.`, isMasked: true })
+  expect(await maskWords($, scope, text)).toEqual({
+    text: `Use ${secretStrings.removed} for it.`,
+    isMasked: true,
+    fault: null,
+  })
   expect(handed).toEqual([text])
 })
 
@@ -64,13 +70,14 @@ test('a secret both find is replaced once', async () => {
   expect(await maskWords($, scope, `Authorization: Bearer ${known}`)).toEqual({
     text: `Authorization: ${secretStrings.removed}`,
     isMasked: true,
+    fault: null,
   })
 })
 
 test('words without a secret stay as they were written', async () => {
   const { $ } = withRedact(maskUnknown)
   for (const text of ['', 'Der Schlüssel zum Café 🙂\r\n\tist "grün".', 'It prints [REDACTED] where a name should be.'])
-    expect(await maskWords($, scope, text)).toEqual({ text, isMasked: false })
+    expect(await maskWords($, scope, text)).toEqual({ text, isMasked: false, fault: null })
 })
 
 test('a secret across a cut of a long text is replaced, and every other word stays', async () => {
@@ -89,14 +96,26 @@ test('where Claude Code cannot look, the shapes decide alone and the fault is wr
     throw new Error(`could not be masked: ${given}`)
   })
   const words = 'plain words '.repeat(10_000)
-  const { text, isMasked } = await maskWords($, scope, `${words}Use ${known} for it.`)
+  const { text, isMasked, fault } = await maskWords($, scope, `${words}Use ${known} for it.`)
   expect(isMasked).toBe(true)
   expect(text === `${words}Use ${secretStrings.removed} for it.`).toBe(true)
   const issues = [...engine.files].filter(([path]) => path.startsWith('/data/orchestra/issues/'))
   expect(issues.length).toBe(1)
-  expect(JSON.parse(issues[0]?.[1] ?? '{}')).toMatchObject({ count: 1 })
+  const issue = JSON.parse(issues[0]?.[1] ?? '{}') as { signature: string; count: number }
+  expect(issue.count).toBe(1)
+  expect(fault).toBe(faultTexts.recorded(null, issue.signature))
   for (const [, written] of engine.files) {
     expect(written.includes(known)).toBe(false)
     expect(written.includes('plain words')).toBe(false)
   }
+})
+
+test('where a rule keeps Claude Code from looking, the person is told, with a secret in the words or without', async () => {
+  const { $, engine } = withRedact(() => {
+    throw new Error('orchestra: $.session.redact: your organization does not allow it')
+  })
+  const fault = faultTexts.refused('$.session.redact')
+  expect(await maskWords($, scope, 'plain words')).toEqual({ text: 'plain words', isMasked: false, fault })
+  expect(await maskWords($, scope, known)).toEqual({ text: secretStrings.removed, isMasked: true, fault })
+  expect(engine.files.size).toBe(0)
 })
