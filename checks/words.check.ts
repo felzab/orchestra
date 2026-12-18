@@ -28,14 +28,17 @@ const read = (path: string) => readFileSync(new URL(path, root), 'utf8')
 
 /**
  * Whether a field holds sentences that stay beside what they describe: `summary` and `byHand` of an operation, and the
- * `description` of a schema. Its neighbours tell it from a field of the same name, as an option of a dialog has one.
+ * `title` and `description` of a schema. Its neighbours tell it from a field of the same name, as an option of a dialog
+ * has one. A schema may take its type from another by a spread.
  */
 function isSentenceField(node: ts.Node): boolean {
   if (!ts.isPropertyAssignment(node)) return false
   const name = node.name.getText()
-  const has = (...fields: string[]) =>
-    node.parent.properties.some((other) => fields.includes(other.name?.getText() ?? ''))
-  return name === 'description' ? has('type', 'enum', 'anyOf') : ['summary', 'byHand'].includes(name) && has('handler')
+  const neighbours = node.parent.properties
+  const has = (...fields: string[]) => neighbours.some((other) => fields.includes(other.name?.getText() ?? ''))
+  if (['summary', 'byHand'].includes(name)) return has('handler')
+  if (!['title', 'description'].includes(name)) return false
+  return has('type', 'enum', 'anyOf') || neighbours.some(ts.isSpreadAssignment)
 }
 
 /** A fault's text, which nobody is shown. An error of the mod's own may be a refusal, so its text counts. */
