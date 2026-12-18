@@ -106,7 +106,6 @@ export const recorded: Work = {
       conversations: [{ id: 'other', title: 'shop-1', since: '2026-01-02T03:04:05+00:00' }],
       start: '2026-01-02T03:04:05+00:00',
       end: null,
-      account: null,
       way: 'full',
       wayReason: null,
       changedLinesAtOpen: null,

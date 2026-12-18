@@ -22,27 +22,27 @@ const read = (given: Partial<SessionUsage>, engine = makeEngine()) => {
 }
 
 test("the week's share and its reset are read, whatever other window stands beside it", async () => {
-  const { week } = await read({ rateLimits: [fiveHours, weekAt(23.5)], ...replied })
+  const week = await read({ rateLimits: [fiveHours, weekAt(23.5)], ...replied })
   expect(week).toEqual({ kind: 'read', percent: 23.5, resetsAt })
   const unused = await read({ rateLimits: [{ kind: 'seven_day', percentUsed: 0 }] })
-  expect(unused.week).toEqual({ kind: 'read', percent: 0, resetsAt: null })
+  expect(unused).toEqual({ kind: 'read', percent: 0, resetsAt: null })
 })
 
 test('before the first reply the week is not read yet, which says nothing of the account', async () => {
-  expect((await read({ cost: { usd: 0 } })).week).toEqual({ kind: 'notReadYet' })
+  expect(await read({})).toEqual({ kind: 'notReadYet' })
 })
 
 test('an account without a weekly window is told from one that is not read yet', async () => {
-  expect((await read(replied)).week).toEqual({ kind: 'noWeeklyWindow' })
-  expect((await read({ rateLimits: [fiveHours] })).week).toEqual({ kind: 'noWeeklyWindow' })
+  expect(await read(replied)).toEqual({ kind: 'noWeeklyWindow' })
+  expect(await read({ rateLimits: [fiveHours] })).toEqual({ kind: 'noWeeklyWindow' })
 })
 
 test('a week that was seen and is missing after its reset is not read yet', async () => {
   const engine = makeEngine()
   await read({ rateLimits: [weekAt(96)], ...replied }, engine)
-  expect((await read(replied, engine)).week).toEqual({ kind: 'notReadYet' })
-  expect((await read({ rateLimits: [fiveHours], ...replied }, engine)).week).toEqual({ kind: 'notReadYet' })
-  expect((await read({ rateLimits: [weekAt(0)], ...replied }, engine)).week).toMatchObject({ kind: 'read', percent: 0 })
+  expect(await read(replied, engine)).toEqual({ kind: 'notReadYet' })
+  expect(await read({ rateLimits: [fiveHours], ...replied }, engine)).toEqual({ kind: 'notReadYet' })
+  expect(await read({ rateLimits: [weekAt(0)], ...replied }, engine)).toMatchObject({ kind: 'read', percent: 0 })
 })
 
 test('that a week was seen is written once', async () => {
@@ -56,12 +56,6 @@ test('that a week was seen is written once', async () => {
   for (const percent of [23, 24]) await readWeek(counted, { rateLimits: [weekAt(percent)] })
   await readWeek(counted, { rateLimits: [] })
   expect(written).toEqual([['weekSeen', true]])
-})
-
-test('the cost stands beside each of the answers, where Claude Code keeps one', async () => {
-  expect((await read({ cost: { usd: 1.25 } })).costUsd).toBe(1.25)
-  expect((await read({ cost: { usd: 0 }, rateLimits: [weekAt(5)] })).costUsd).toBe(0)
-  expect((await read(replied)).costUsd).toBeNull()
 })
 
 // The log
@@ -81,7 +75,6 @@ function logOf(conversation: string, end: string | null = null) {
     conversations: [{ id: conversation, title: null, since }],
     start: since,
     end,
-    account: null,
     way: 'full',
     wayReason: null,
     changedLinesAtOpen: null,

@@ -23,7 +23,6 @@ const session = (number: number, end: string | null): Work['sessions'][0] => ({
   conversations: [{ id: me, title: null, since: at }],
   start: at,
   end,
-  account: null,
   way: 'full',
   wayReason: null,
   changedLinesAtOpen: null,

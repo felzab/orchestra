@@ -18,7 +18,6 @@ const nothingSet: Layers = {
   rulings: [],
   project: {},
   person: {},
-  account: {},
   defaultBranch: 'trunk',
 }
 
@@ -38,8 +37,6 @@ const ruling = (number: number, given: Pick<Ruling, 'reach' | 'sets'>): Ruling =
 test('the schema holds these entries, each with its owner, and no other', () => {
   expect(owned('person')).toEqual([
     'usageStopPercent',
-    'spendStopUsd',
-    'continueAfterReset',
     'keepWorkingFilesDays',
     'faultReports',
     'publishPages',
@@ -50,7 +47,7 @@ test('the schema holds these entries, each with its owner, and no other', () => 
   ])
   expect(owned('both')).toEqual(['reviewFixRounds'])
   expect(owned('project')).toEqual(['base', 'gate', 'land.steps', 'tree.setup'])
-  expect(names).toHaveLength(15)
+  expect(names).toHaveLength(13)
 })
 
 test('the schema knows no key of 0.5.3 that was dropped', () => {
@@ -83,15 +80,6 @@ test('a value is taken from the first place that holds one', () => {
   expect(inForce({ ...layers, rulings: [] })).toEqual({ value: 3, source: 'project' })
   expect(inForce({ ...nothingSet, person: sets(4) })).toEqual({ value: 4, source: 'person' })
   expect(inForce(nothingSet)).toEqual({ value: 2, source: 'default' })
-})
-
-test('the usage stop is the one of the account signed in', () => {
-  const layers = { ...nothingSet, person: { usageStopPercent: 99 } }
-  expect(settingOf('usageStopPercent', layers)).toEqual({ value: 70, source: 'default' })
-  const signedIn = { ...layers, account: { usageStopPercent: 95 } }
-  expect(settingOf('usageStopPercent', signedIn)).toEqual({ value: 95, source: 'account' })
-  const unchosen = { ...layers, account: { usageStopPercent: null } }
-  expect(settingOf('usageStopPercent', unchosen)).toEqual({ value: 70, source: 'default' })
 })
 
 test('a ruling gives the value it sets and none its answer names', () => {
@@ -134,8 +122,7 @@ test("the person's file gives no value of the project's", () => {
   expect(settingOf('gate', { ...nothingSet, person: { gate: 'make' } })).toEqual({ value: null, source: 'default' })
   expect(settingOf('gate', { ...nothingSet, project: { gate: 'make' } })).toEqual({ value: 'make', source: 'project' })
   const misplaced = names.filter((name) => !countsIn('person', name))
-  expect(misplaced).toEqual(['usageStopPercent', ...owned('project')])
-  expect(names.filter((name) => countsIn('account', name))).toEqual(['usageStopPercent'])
+  expect(misplaced).toEqual(owned('project'))
 })
 
 test("a change touches the work as soon as one name is the project's or unknown", () => {
@@ -148,8 +135,6 @@ test("a change touches the work as soon as one name is the project's or unknown"
 const step = { command: 'pnpm run gate', paths: ['mod/**'] }
 const values: Readonly<Record<EntryName, { fit: readonly JsonValue[]; misfit: readonly JsonValue[] }>> = {
   usageStopPercent: { fit: [1, 100], misfit: [0, 101, 70.5] },
-  spendStopUsd: { fit: [0, 12.5], misfit: [-1] },
-  continueAfterReset: { fit: ['within-a-day', 'automatic', 'never'], misfit: ['always'] },
   keepWorkingFilesDays: { fit: [0, 3650], misfit: [-1, 3651, '30'] },
   faultReports: { fit: ['show-first', 'automatic', 'never'], misfit: ['ask'] },
   publishPages: { fit: ['always', 'ask', 'never'], misfit: [true] },

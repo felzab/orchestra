@@ -9,9 +9,7 @@ that is committed with it. `both`: it is yours, and a project may set it too.
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `usageStopPercent` | The share of the week's allowance, in percent, at which no new agent starts on the account signed in. 100 runs to the limit | a whole number from 1 to 100 | `70` | `person` |
-| `spendStopUsd` | The session's estimated cost, in US dollars, at which no new agent starts on an account with no weekly figure. 0 means no stop | a number, 0 or more | `0` | `person` |
-| `continueAfterReset` | Who continues a session that the usage stop held, once the week has reset. `within-a-day`: orchestra, where the reset was at most 24 hours ahead when it stopped, and otherwise it waits for you. `automatic`: always orchestra. `never`: it always waits for you | `within-a-day`, `automatic`, `never` | `within-a-day` | `person` |
+| `usageStopPercent` | The share of the week's allowance, in percent, at which no new agent starts. 100 runs to the limit | a whole number from 1 to 100 | `70` | `person` |
 | `keepWorkingFilesDays` | How many days a finished session's working files are kept | a whole number from 0 to 3650 | `7` | `person` |
 | `faultReports` | What happens to a report of a fault in orchestra's own code. `show-first`: you see each one, and it becomes a public GitHub issue only on your yes. `automatic`: it becomes one, and you are told. `never`: it stays a draft on this computer | `show-first`, `automatic`, `never` | `never` | `person` |
 | `publishPages` | Whether a page that puts a decision to you may be published to your own Claude account, where a phone can open it. `ask`: you are asked each time. `never`: the page stays a file | `always`, `ask`, `never` | `never` | `person` |
@@ -39,9 +37,7 @@ with the value in force and where it came from.
 
 The values stand in `my-settings.json`, which you can also edit by hand. It lies in the folder
 `orchestra` under `~/.local/share` on Windows and Linux and under `~/Library/Application Support` on
-macOS, or under the folder `XDG_DATA_HOME` names where that is set. `usageStopPercent` alone stands
-elsewhere, since each account has its own: in the account's file in the folder `accounts` beside
-`my-settings.json`.
+macOS, or under the folder `XDG_DATA_HOME` names where that is set.
 
 ## Changing a value of the project
 
@@ -69,7 +65,7 @@ The first of these that holds one:
 1. what you said for this session;
 2. what you said for this work;
 3. the project's file;
-4. your own file, or for `usageStopPercent` the file of the account signed in;
+4. your own file;
 5. the default.
 
 The project's file counts for the project's entries and for `reviewFixRounds` alone, so a repository

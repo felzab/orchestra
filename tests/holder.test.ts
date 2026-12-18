@@ -20,7 +20,6 @@ const session: Session = {
   conversations: [{ id: 'old', title: null, since: '2026-01-02T02:00:00+00:00' }],
   start: '2026-01-02T02:00:00+00:00',
   end: null,
-  account: null,
   way: 'full',
   wayReason: null,
   changedLinesAtOpen: null,
@@ -118,7 +117,7 @@ test('the person is not asked where the end is recorded, or where orchestra or t
   expect(judge({ ...atWork, clearedFrom: 'another' })).toBe('asks')
   expect(judge({ ...atWork, yesFor: 'old' })).toBe('goesOn')
   expect(judge({ ...atWork, yesFor: 'another' })).toBe('asks')
-  for (const reason of ['copy', 'git', 'outerRepository', 'account'] as const) {
+  for (const reason of ['copy', 'git', 'outerRepository'] as const) {
     expect(judge({ ...atWork, sentOn: { reason, at: shop.createdAt } })).toBe('goesOn')
   }
 })
@@ -356,7 +355,7 @@ test('a yes to a new work is kept for the conversation it was said of', async ()
 })
 
 test('no question where orchestra sent the person on, until a conversation goes on with the work', async () => {
-  for (const reason of ['copy', 'git', 'outerRepository', 'account'] as const) {
+  for (const reason of ['copy', 'git', 'outerRepository'] as const) {
     const { $, asked } = beside({ work: { sentOn: { reason, at: shop.createdAt } } })
     expect((await settleFolder($, callIn($), goOn)).kind).toBe('free')
     expect(asked).toEqual([])

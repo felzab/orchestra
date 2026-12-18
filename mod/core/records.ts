@@ -24,29 +24,6 @@ export interface Policy {
   readonly at: string
 }
 
-/**
- * One Claude account, in a file named by its digest: the SHA-256, in lower-case hex, of the signed-in address in lower
- * case. It holds no credential and nothing of the login record, and an address only where the person typed one as `name`.
- */
-export interface Account {
-  readonly firstSeen: string
-  readonly name: string | null
-  readonly usageStopPercent: number | null
-  /** Whether the person was asked for the stop. */
-  readonly stopAsked: boolean
-  /** `resetsAt` is missing where Claude Code did not say it. */
-  readonly lastReading: { readonly percent: number; readonly resetsAt?: string; readonly at: string } | null
-  readonly lastSignedIn: string
-}
-
-/** What is known of one configuration folder of Claude Code's. */
-export interface AccountFolder {
-  /** The digest of the account recognised last there. */
-  readonly account: string
-  /** The digest the last comparison with WSL was made for. */
-  readonly comparedWithWsl: string | null
-}
-
 export const writtenKinds = [
   'excludeLine',
   'git',
@@ -127,10 +104,8 @@ export interface Work {
 
 /** Orchestra itself sent the person to a new conversation, which therefore takes the folder without a question. */
 export interface SentOn {
-  readonly reason: 'copy' | 'git' | 'outerRepository' | 'account'
+  readonly reason: 'copy' | 'git' | 'outerRepository'
   readonly at: string
-  /** The account left, for the reason `account`. */
-  readonly from?: string
 }
 
 export interface Session {
@@ -141,7 +116,6 @@ export interface Session {
   readonly conversations: readonly Conversation[]
   readonly start: string
   readonly end: string | null
-  readonly account: string | null
   readonly way: 'small' | 'full'
   readonly wayReason: string | null
   /** `null` for "not counted". */
@@ -327,7 +301,6 @@ function object<T>(
 
 const text: Schema = { type: 'string' }
 const textOrNull = orNull(text)
-const flag: Schema = { type: 'boolean' }
 /** As `timeAt` writes it, or as Claude Code gives one, so that two moments can be compared. */
 const time: Schema = {
   type: 'string',
@@ -347,21 +320,6 @@ const policy = object<Policy>({
   work: text,
   at: time,
 })
-
-const account = object<Account>({
-  firstSeen: time,
-  name: textOrNull,
-  usageStopPercent: orNull({ type: 'integer', minimum: 1, maximum: 100 }),
-  stopAsked: flag,
-  lastReading: orNull(
-    object<NonNullable<Account['lastReading']>>({ percent: { type: 'number' }, resetsAt: time, at: time }, [
-      'resetsAt',
-    ]),
-  ),
-  lastSignedIn: time,
-})
-
-const accountFolder = object<AccountFolder>({ account: text, comparedWithWsl: textOrNull })
 
 const writtenThing = object<WrittenThing>({
   kind: { enum: writtenKinds },
@@ -398,7 +356,7 @@ const issue = object<Issue>({
 
 const issueDraft = object<IssueDraft>({ kind: text, title: text, sections: { type: 'object' } })
 
-const isThere = orNull(flag)
+const isThere = orNull({ type: 'boolean' })
 
 const work = object<Work>({
   format: { enum: [1] },
@@ -417,9 +375,7 @@ const work = object<Work>({
   createdAt: time,
   confirmed: timeOrNull,
   copiedFrom: textOrNull,
-  sentOn: orNull(
-    object<SentOn>({ reason: { enum: ['copy', 'git', 'outerRepository', 'account'] }, at: time, from: text }, ['from']),
-  ),
+  sentOn: orNull(object<SentOn>({ reason: { enum: ['copy', 'git', 'outerRepository'] }, at: time })),
   end: orNull(object<NonNullable<Work['end']>>({ at: time, how: { enum: ['done', 'stopped'] } })),
   sessions: listOf(
     object<Session>({
@@ -430,7 +386,6 @@ const work = object<Work>({
       conversations: listOf(object<Conversation>({ id: text, title: textOrNull, since: time })),
       start: time,
       end: timeOrNull,
-      account: textOrNull,
       way: { enum: ['small', 'full'] },
       wayReason: textOrNull,
       changedLinesAtOpen: orNull({ type: 'integer', minimum: 0 }),
@@ -546,8 +501,6 @@ const amendment = object<Amendment>({
 /** The schema of each file, or of each line of it, by its name in `files.ts`, so that a check can hold a page to them. */
 export const fileSchemas: Readonly<Record<string, Schema>> = {
   'policies/<id>.json': policy,
-  'accounts/<digest>.json': account,
-  'accounts/at-<key>.json': accountFolder,
   'written/<id>.json': writtenThing,
   'waiting/<workspace>/<work>-<id>.json': waitingEntry,
   'held/<workspace>.json': held,
@@ -617,8 +570,6 @@ function findBare({ sessions }: Plan): string | null {
 }
 
 export const asPolicy: Form<Policy> = formOf(policy)
-export const asAccount: Form<Account> = formOf(account)
-export const asAccountFolder: Form<AccountFolder> = formOf(accountFolder)
 export const asWrittenThing: Form<WrittenThing> = formOf(writtenThing)
 export const asWaitingEntry: Form<WaitingEntry> = formOf(waitingEntry)
 export const asHeld: Form<Held> = formOf(held)

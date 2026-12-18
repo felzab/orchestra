@@ -43,7 +43,6 @@ const standing = (rulings: readonly JsonObject[] = []): Record<string, string> =
         conversations: [{ id: 'me', title: null, since: start }],
         start,
         end: null,
-        account: null,
         way: 'full',
         wayReason: null,
         changedLinesAtOpen: null,
@@ -126,9 +125,7 @@ test('with no file at all the list holds every entry with its default, and nothi
   expect(text).toBe(
     [
       'Each setting with the value in force and, in brackets, where that value comes from:',
-      'usageStopPercent: 70 (default). No account has been recognised on this computer yet, so there is no account to set a stop for.',
-      'spendStopUsd: 0 (default)',
-      'continueAfterReset: within-a-day (default)',
+      'usageStopPercent: 70 (default)',
       'keepWorkingFilesDays: 7 (default)',
       'faultReports: never (default)',
       'publishPages: never (default)',
@@ -188,7 +185,7 @@ test('a text or a name with a line break in it makes no line of its own', async 
 
 test('a name nobody knows and an entry in the wrong file are named and change nothing', async () => {
   const desk = sit({
-    [mine]: '{"gate": "rm", "usageStopPercent": 99, "publishPages": "ask"}',
+    [mine]: '{"gate": "rm", "publishPages": "ask"}',
     [projects]: '{"$schema": "x", "claude": {"a": 1}, "keepWorkingFilesDays": 0, "base": "next"}',
   })
   const { ignored, refused, inForce: values } = await desk.settings()
@@ -197,13 +194,11 @@ test('a name nobody knows and an entry in the wrong file are named and change no
     [projects, 'claude'],
     [projects, 'keepWorkingFilesDays'],
     [mine, 'gate'],
-    [mine, 'usageStopPercent'],
   ])
   expect(ignored.map(({ text }) => text)).toEqual([
     `"claude" in ${projects} is no setting this version of orchestra knows, so it changes nothing.`,
     `"keepWorkingFilesDays" in ${projects} changes nothing: it is yours and not the project's. To set it, type /orchestra:do config set='{"keepWorkingFilesDays": <value>}'.`,
     `"gate" in ${mine} changes nothing: it is the project's. To set it, type /orchestra:do config set='{"gate": <value>}'.`,
-    `"usageStopPercent" in ${mine} changes nothing: each account has its own. To set it, type /orchestra:do config set='{"usageStopPercent": <value>}'.`,
   ])
   const given = entryNames.filter((name) => values[name].source !== 'default')
   expect(given.map((name) => [name, values[name]])).toEqual([
@@ -212,14 +207,9 @@ test('a name nobody knows and an entry in the wrong file are named and change no
   ])
 })
 
-test('the line of the weekly stop says nothing of an account where a ruling gives the value', async () => {
-  const { text } = await sit(standing([ruling({ usageStopPercent: 50 })])).run()
-  expect(lineOf(text, 'usageStopPercent')).toBe('usageStopPercent: 50 (session)')
-})
-
 // What cannot be read
 
-const cut = '{\n  "keepWorkingFilesDays": 30,\n  "spendSt'
+const cut = '{\n  "keepWorkingFilesDays": 30,\n  "usageSt'
 
 test('a file cut in half gives every entry its default, is named with the place, and is never written over', async () => {
   const desk = sit({ [mine]: cut })
@@ -231,18 +221,18 @@ test('a file cut in half gives every entry its default, is named with the place,
   expect(refused).toEqual([{ path: mine, key: null, text }])
   expect((await desk.run()).text.endsWith(`\n${text}`)).toBe(true)
 
-  expect(await desk.run({ spendStopUsd: 5 })).toEqual({ kind: 'failed', text: `${text} No setting was changed.` })
+  expect(await desk.run({ usageStopPercent: 5 })).toEqual({ kind: 'failed', text: `${text} No setting was changed.` })
   expect(desk.engine.files.get(mine)).toBe(cut)
   expect(desk.engine.steps).toEqual([])
 })
 
 test("a project's file that does not parse stops a change of both files, and none of the person's", async () => {
   const desk = sit({ [projects]: cut })
-  expect((await desk.run({ gate: 'make', spendStopUsd: 5 })).kind).toBe('failed')
+  expect((await desk.run({ gate: 'make', usageStopPercent: 5 })).kind).toBe('failed')
   expect([...desk.engine.files.entries()]).toEqual([[projects, cut]])
-  expect((await desk.run({ spendStopUsd: 5 })).kind).toBe('ran')
+  expect((await desk.run({ usageStopPercent: 5 })).kind).toBe('ran')
   expect(desk.engine.files.get(projects)).toBe(cut)
-  expect(parsed(desk, mine)).toEqual({ spendStopUsd: 5 })
+  expect(parsed(desk, mine)).toEqual({ usageStopPercent: 5 })
 })
 
 test('a file that is empty or holds no object is named as that', async () => {
@@ -252,10 +242,10 @@ test('a file that is empty or holds no object is named as that', async () => {
 })
 
 test('a refused value costs its own entry alone, and a change keeps it and all the others', async () => {
-  const desk = sit({ [mine]: '{"keepWorkingFilesDays": "30", "spendStopUsd": 20, "later": [1]}' })
+  const desk = sit({ [mine]: '{"keepWorkingFilesDays": "30", "usageStopPercent": 20, "later": [1]}' })
   const { inForce: values, refused } = await desk.settings()
   expect(values.keepWorkingFilesDays).toEqual({ value: 7, source: 'default' })
-  expect(values.spendStopUsd).toEqual({ value: 20, source: 'person' })
+  expect(values.usageStopPercent).toEqual({ value: 20, source: 'person' })
   expect(refused).toEqual([
     {
       path: mine,
@@ -266,7 +256,7 @@ test('a refused value costs its own entry alone, and a change keeps it and all t
   expect((await desk.run({ publishPages: 'ask' })).kind).toBe('ran')
   expect(parsed(desk, mine)).toEqual({
     keepWorkingFilesDays: '30',
-    spendStopUsd: 20,
+    usageStopPercent: 20,
     later: [1],
     publishPages: 'ask',
   })
@@ -286,7 +276,7 @@ test('no working file is deleted while what its entry says may stand in what cou
   expect(await may({})).toBe(true)
   expect(await may({ [mine]: cut })).toBe(false)
   expect(await may({ [mine]: '{"keepWorkingFilesDays": "30"}' })).toBe(false)
-  expect(await may({ [mine]: '{"spendStopUsd": "20"}' })).toBe(true)
+  expect(await may({ [mine]: '{"usageStopPercent": "20"}' })).toBe(true)
   // The project's file cannot hold the entry.
   expect(await may({ [projects]: cut })).toBe(true)
 
@@ -304,21 +294,21 @@ test('no working file is deleted while what its entry says may stand in what cou
 // Changing
 
 test('a change replaces the named value, keeps the others and answers with the old one and the new one', async () => {
-  const desk = sit({ [mine]: '{"keepWorkingFilesDays": 30, "spendStopUsd": 20}' })
+  const desk = sit({ [mine]: '{"keepWorkingFilesDays": 30, "usageStopPercent": 20}' })
   expect(await desk.run({ keepWorkingFilesDays: 60 })).toEqual({
     kind: 'ran',
     text: 'keepWorkingFilesDays: was 30 (person), is now 60 (person)',
   })
-  expect(parsed(desk, mine)).toEqual({ keepWorkingFilesDays: 60, spendStopUsd: 20 })
+  expect(parsed(desk, mine)).toEqual({ keepWorkingFilesDays: 60, usageStopPercent: 20 })
   expect(lineOf((await desk.run()).text, 'keepWorkingFilesDays')).toBe('keepWorkingFilesDays: 60 (person)')
 })
 
 test('null gives the default back and leaves no null in the file', async () => {
-  const desk = sit({ [mine]: '{"keepWorkingFilesDays": 30, "spendStopUsd": 20}' })
+  const desk = sit({ [mine]: '{"keepWorkingFilesDays": 30, "usageStopPercent": 20}' })
   expect((await desk.run({ keepWorkingFilesDays: null })).text).toBe(
     'keepWorkingFilesDays: was 30 (person), is now 7 (default)',
   )
-  expect(parsed(desk, mine)).toEqual({ spendStopUsd: 20 })
+  expect(parsed(desk, mine)).toEqual({ usageStopPercent: 20 })
 })
 
 test("the person's file holds no value that is the default", async () => {
@@ -328,7 +318,7 @@ test("the person's file holds no value that is the default", async () => {
 })
 
 test('one refused value or unknown name changes nothing of the whole call and is answered with what is allowed', async () => {
-  const desk = sit({ [mine]: '{"spendStopUsd": 20}' })
+  const desk = sit({ [mine]: '{"usageStopPercent": 20}' })
   const refusal = async (set: JsonObject) => {
     const { kind, text } = await desk.run({ publishPages: 'ask', ...set })
     expect(kind).toBe('malformed')
@@ -341,19 +331,7 @@ test('one refused value or unknown name changes nothing of the whole call and is
     '"set.keepWorkingFilesDays" takes a whole number from 0 to 3650',
   )
   expect((await refusal({ colour: null })).startsWith('there is no field "set.colour"; the fields are ')).toBe(true)
-  expect(desk.engine.files.get(mine)).toBe('{"spendStopUsd": 20}')
-  expect(desk.engine.steps).toEqual([])
-})
-
-test('with no account known the weekly stop is not changed, nor anything beside it', async () => {
-  const desk = sit({ [mine]: '{"spendStopUsd": 20}' })
-  for (const usageStopPercent of [95, null]) {
-    expect(await desk.run({ usageStopPercent, publishPages: 'ask' })).toEqual({
-      kind: 'failed',
-      text: `${configFileTexts.noAccount} Nothing was changed.`,
-    })
-  }
-  expect([...desk.engine.files.entries()]).toEqual([[mine, '{"spendStopUsd": 20}']])
+  expect(desk.engine.files.get(mine)).toBe('{"usageStopPercent": 20}')
   expect(desk.engine.steps).toEqual([])
 })
 

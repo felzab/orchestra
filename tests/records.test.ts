@@ -3,8 +3,6 @@ import type { FaultReport } from '../mod/core/fault.ts'
 import { dataFiles } from '../mod/core/files.ts'
 import { amendmentsFile, ledgerFolder, policiesFolder, workFile, workFolder, writtenFolder } from '../mod/core/paths.ts'
 import {
-  asAccount,
-  asAccountFolder,
   asAmendment,
   asHeld,
   asHelper,
@@ -24,8 +22,6 @@ import {
   writtenKinds,
 } from '../mod/core/records.ts'
 import type {
-  Account,
-  AccountFolder,
   Amendment,
   Held,
   Helper,
@@ -48,7 +44,6 @@ import { appendLine, changeJson, readEntries, readLines, writeJson } from '../mo
 import { makeEngine } from './engine.ts'
 
 const at = '2026-01-02T03:04:05+01:00'
-const digest = 'a'.repeat(64)
 
 // One value for each file, with every field it can have. An object whose fields are free is empty here.
 
@@ -60,15 +55,6 @@ const policy: Required<Policy> = {
   work: 'shop',
   at,
 }
-const account: Required<Account> = {
-  firstSeen: at,
-  name: 'private',
-  usageStopPercent: 70,
-  stopAsked: true,
-  lastReading: { percent: 12.5, resetsAt: '2030-01-01T00:00:00.000Z', at },
-  lastSignedIn: at,
-}
-const accountFolder: Required<AccountFolder> = { account: digest, comparedWithWsl: digest }
 const written: Required<WrittenThing> = {
   kind: 'projectConfig',
   target: '/shop/.claude/orchestra/config.json',
@@ -117,7 +103,7 @@ const work: Work = {
   createdAt: at,
   confirmed: at,
   copiedFrom: '/old-shop',
-  sentOn: { reason: 'account', at, from: digest },
+  sentOn: { reason: 'copy', at },
   end: { at, how: 'done' },
   sessions: [
     {
@@ -128,7 +114,6 @@ const work: Work = {
       conversations: [{ id: 'c1', title: 'Shop', since: at }],
       start: at,
       end: at,
-      account: digest,
       way: 'small',
       wayReason: 'One file changes.',
       changedLinesAtOpen: 0,
@@ -227,20 +212,6 @@ const cases: readonly Case[] = [
     optional: [],
   },
   {
-    file: 'accounts/<digest>.json',
-    form: asAccount,
-    value: account,
-    nullable: ['name', 'usageStopPercent', 'lastReading'],
-    optional: ['lastReading.resetsAt'],
-  },
-  {
-    file: 'accounts/at-<key>.json',
-    form: asAccountFolder,
-    value: accountFolder,
-    nullable: ['comparedWithWsl'],
-    optional: [],
-  },
-  {
     file: 'written/<id>.json',
     form: asWrittenThing,
     value: written,
@@ -272,11 +243,10 @@ const cases: readonly Case[] = [
       'sessions.0.base',
       'sessions.0.conversations.0.title',
       'sessions.0.end',
-      'sessions.0.account',
       'sessions.0.wayReason',
       'sessions.0.changedLinesAtOpen',
     ],
-    optional: ['sentOn.from'],
+    optional: [],
   },
   {
     file: '<work>/plan.json',
@@ -408,7 +378,7 @@ test('a field with a list of words takes those and no other', () => {
   expect(taken(asWork, work, 'end.how', ends)).toEqual(['done', 'stopped'])
   const kinds = ['build', 'research', 'question', 'review', 'plan']
   expect(taken(asWork, work, 'kind', [...kinds, 'other'])).toEqual(kinds)
-  const reasons = ['copy', 'git', 'outerRepository', 'account']
+  const reasons = ['copy', 'git', 'outerRepository']
   expect(taken(asWork, work, 'sentOn.reason', [...reasons, 'other'])).toEqual(reasons)
   expect(taken(asWork, work, 'sessions.0.way', ['small', 'full', 'other'])).toEqual(['small', 'full'])
   const planned = ['planned', 'running', 'ended', 'dropped']
@@ -426,7 +396,6 @@ test('a thing orchestra made outside its folders is of one of nine kinds', () =>
 })
 
 test('a number outside its range is refused', () => {
-  expect(taken(asAccount, account, 'usageStopPercent', [0, 1, 50.5, 100, 101])).toEqual([1, 100])
   expect(taken(asIssue, issue, 'count', [0, 1])).toEqual([1])
   expect(taken(asWork, work, 'sessions.0.number', [0, 1, 1.5])).toEqual([1])
   expect(taken(asWork, work, 'sessions.0.changedLinesAtOpen', [-1, 0])).toEqual([0])

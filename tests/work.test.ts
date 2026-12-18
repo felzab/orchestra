@@ -102,7 +102,6 @@ const session = (name: string, conversation: string, over: Partial<Session> = {}
   conversations: [{ id: conversation, title: null, since: before }],
   start: before,
   end: null,
-  account: null,
   way: 'full',
   wayReason: null,
   changedLinesAtOpen: null,

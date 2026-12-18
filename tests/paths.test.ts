@@ -71,7 +71,6 @@ const work = '<data>/<work>'
 const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | 'isInWork'>, string>> = {
   settingsFile: paths.settingsFile(roots),
   policiesFolder: paths.policiesFolder(roots),
-  accountsFolder: paths.accountsFolder(roots),
   writtenFolder: paths.writtenFolder(roots),
   issuesFolder: paths.issuesFolder(roots),
   doctorDataFolder: paths.doctorDataFolder(roots),

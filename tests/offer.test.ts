@@ -74,7 +74,6 @@ async function folderOf(conversation: string, sessionEnd: string | null) {
     conversations: [{ id: conversation, title: null, since }],
     start: since,
     end: sessionEnd,
-    account: null,
     way: 'full',
     wayReason: null,
     changedLinesAtOpen: null,

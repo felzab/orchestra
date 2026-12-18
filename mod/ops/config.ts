@@ -1,15 +1,7 @@
 import type { EngineInterface } from 'claude-code'
-import { configSchema, countsIn, isEntry, touchOf, type EntryName } from '../core/config.ts'
+import { configSchema, countsIn, isEntry, touchOf, type EntryName, type SettingsFile } from '../core/config.ts'
 import type { Call, JsonObject, Operation, Outcome } from '../core/types.ts'
-import {
-  changeSettings,
-  entryNames,
-  readSettings,
-  settingsPath,
-  type Changed,
-  type Settings,
-  type SettingsFile,
-} from '../io/config.ts'
+import { changeSettings, entryNames, readSettings, settingsPath, type Changed, type Settings } from '../io/config.ts'
 import { logLine } from '../io/log.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { faultTexts } from '../text/faults.ts'
@@ -39,13 +31,11 @@ export function config($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: ({ set }) => {
       const names = typeof set === 'object' && set !== null ? Object.keys(set) : []
-      // With no account known such a call changes nothing, so it takes nobody's folder for the values beside it either.
-      return names.length === 0 || names.includes('usageStopPercent') ? 'nothing' : touchOf(names)
+      return names.length === 0 ? 'nothing' : touchOf(names)
     },
     handler: (call) => runConfig($, call),
     byHand: [
       "Change one of the person's values in my-settings.json with the Edit tool; docs/configuration.md lists them.",
-      "Change the weekly stop in the account's file under accounts/.",
       "Change one of the project's values in .claude/orchestra/config.json.",
     ],
   }
@@ -59,11 +49,7 @@ async function runConfig($: EngineInterface, call: Call): Promise<Outcome> {
 }
 
 function listOf({ inForce, refused }: Settings): string {
-  const lines = entryNames.map((name) => {
-    const line = configFileTexts.line(name, inForce[name])
-    const isStop = name === 'usageStopPercent' && inForce[name].source === 'default'
-    return isStop ? `${line}. ${configFileTexts.noAccount}` : line
-  })
+  const lines = entryNames.map((name) => configFileTexts.line(name, inForce[name]))
   return [configFileTexts.heading, ...lines, ...refused.map(({ text }) => text)].join('\n')
 }
 
@@ -74,9 +60,6 @@ async function change(
   names: readonly EntryName[],
   before: Settings,
 ): Promise<Outcome> {
-  const no = (...sentences: string[]): Outcome => ({ kind: 'failed', text: sentences.join(' ') })
-  if (names.includes('usageStopPercent')) return no(configFileTexts.noAccount, configFileTexts.nothingChanged)
-
   const inPersons = names.filter((name) => countsIn('person', name))
   const inProjects = names.filter((name) => !inPersons.includes(name))
   const parts = [
@@ -86,7 +69,9 @@ async function change(
   const inUse = parts.filter(({ mine }) => mine.length > 0)
   const paths = inUse.map(({ file }) => settingsPath(call, file))
   const broken = before.refused.filter(({ path, key }) => key === null && paths.includes(path))
-  if (broken.length > 0) return no(...broken.map(({ text }) => text), configFileTexts.noSettingChanged)
+  if (broken.length > 0) {
+    return { kind: 'failed', text: [...broken.map(({ text }) => text), configFileTexts.noSettingChanged].join(' ') }
+  }
 
   const saved: { name: EntryName; file: SettingsFile }[] = []
   const unsaved: string[] = []

@@ -21,7 +21,6 @@ const session = (name: string, end: string | null) => ({
   conversations: [],
   start,
   end,
-  account: null,
   way: 'full',
   wayReason: null,
   changedLinesAtOpen: null,

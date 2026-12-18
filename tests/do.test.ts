@@ -149,16 +149,6 @@ test("fields that do not go together take nobody's folder, whoever calls", async
   }
 })
 
-test("a change of settings that cannot be made takes nobody's folder", async () => {
-  const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
-  const before = [...engine.files]
-  const input = { set: { gate: 'pnpm gate', usageStopPercent: 95 } }
-  const { text, exitCode } = await answerCall(engine.$, makeRegistry(engine.$), callOf('config', 'person', input), run)
-  expect(exitCode).toBe(1)
-  expect(text).toEndWith('Nothing was changed.')
-  expect([...engine.files]).toEqual(before)
-})
-
 // The folder
 
 const changing = (changes: Touch) => planted(() => Promise.resolve({ kind: 'ran', text: 'done' }), changes)

@@ -9,21 +9,7 @@
       "minimum": 1,
       "maximum": 100,
       "default": 70,
-      "description": "The share of the week's allowance, in percent, at which no new agent starts on the account signed in; 100 runs to the limit.",
-      "x-owner": "person"
-    },
-    "spendStopUsd": {
-      "type": "number",
-      "minimum": 0,
-      "default": 0,
-      "description": "The session's estimated cost, in US dollars, at which no new agent starts on an account with no weekly figure; 0 means no stop.",
-      "x-owner": "person"
-    },
-    "continueAfterReset": {
-      "type": "string",
-      "enum": ["within-a-day", "automatic", "never"],
-      "default": "within-a-day",
-      "description": "Who continues a session that the usage stop held, once the week has reset: with `automatic` orchestra does, with `never` it waits for you, and with `within-a-day` orchestra does where the reset was at most 24 hours ahead when it stopped.",
+      "description": "The share of the week's allowance, in percent, at which no new agent starts; 100 runs to the limit.",
       "x-owner": "person"
     },
     "keepWorkingFilesDays": {

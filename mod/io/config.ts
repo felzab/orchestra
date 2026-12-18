@@ -2,7 +2,7 @@
 // costs no other, and one that does not parse is named and never written over.
 import type { EngineInterface } from 'claude-code'
 import { configSchema, countsIn, isEntry, settingOf } from '../core/config.ts'
-import type { EntryName, Layers, Setting } from '../core/config.ts'
+import type { EntryName, Layers, Setting, SettingsFile } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { findMisfit } from '../core/json-schema.ts'
 import { rulingsFile, settingsFile, workFile, workFolder, writtenFolder } from '../core/paths.ts'
@@ -37,9 +37,6 @@ export interface Settings {
   readonly unsure: readonly EntryName[]
 }
 
-/** The files a person or a project sets values in. */
-export type SettingsFile = 'project' | 'person'
-
 export const entryNames: readonly EntryName[] = Object.keys(configSchema.properties).filter(isEntry)
 
 export function settingsPath(scope: Scope, file: SettingsFile): string {
@@ -61,8 +58,6 @@ export async function readSettings($: EngineInterface, scope: Scope): Promise<Se
     rulings: ruled.rulings,
     project: project.values,
     person: person.values,
-    // Nothing recognises the account signed in yet.
-    account: {},
     defaultBranch: copy?.defaultBranch ?? null,
   }
   return {
@@ -131,8 +126,7 @@ function sortOut(path: string, file: SettingsFile, given: JsonObject): Layer {
       continue
     }
     if (!countsIn(file, key)) {
-      const owner = (['project', 'person'] as const).find((holder) => countsIn(holder, key)) ?? 'account'
-      ignored.push({ path, key, text: configFileTexts.misplaced(path, key, owner) })
+      ignored.push({ path, key, text: configFileTexts.misplaced(path, key, file) })
       continue
     }
     const misfit = findMisfit(configSchema, { [key]: value })

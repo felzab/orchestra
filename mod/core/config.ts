@@ -37,24 +37,7 @@ const entries = {
     minimum: 1,
     maximum: 100,
     default: 70,
-    description:
-      "The share of the week's allowance, in percent, at which no new agent starts on the account signed in; 100 runs to the limit.",
-    'x-owner': 'person',
-  },
-  spendStopUsd: {
-    type: 'number',
-    minimum: 0,
-    default: 0,
-    description:
-      "The session's estimated cost, in US dollars, at which no new agent starts on an account with no weekly figure; 0 means no stop.",
-    'x-owner': 'person',
-  },
-  continueAfterReset: {
-    type: 'string',
-    enum: ['within-a-day', 'automatic', 'never'],
-    default: 'within-a-day',
-    description:
-      'Who continues a session that the usage stop held, once the week has reset: with `automatic` orchestra does, with `never` it waits for you, and with `within-a-day` orchestra does where the reset was at most 24 hours ahead when it stopped.',
+    description: "The share of the week's allowance, in percent, at which no new agent starts; 100 runs to the limit.",
     'x-owner': 'person',
   },
   keepWorkingFilesDays: {
@@ -177,14 +160,13 @@ export function touchOf(names: readonly string[]): Touch {
   return arePersons ? "the person's values" : 'the work'
 }
 
-/** Where a value can stand: in one of the two files, or in the record of the account signed in. */
-export type Holder = 'project' | 'person' | 'account'
+/** The files a person or a project sets values in. */
+export type SettingsFile = 'project' | 'person'
 
-/** Whether an entry counts there. One that does not is named by `status` and changes nothing. */
-export function countsIn(holder: Holder, name: EntryName): boolean {
+/** Whether an entry counts in this file. One that does not is named by `status` and changes nothing. */
+export function countsIn(file: SettingsFile, name: EntryName): boolean {
   const owner = properties[name]['x-owner']
-  if (holder === 'project') return owner !== 'person'
-  return owner !== 'project' && holder === (name === 'usageStopPercent' ? 'account' : 'person')
+  return owner === file || owner === 'both'
 }
 
 /** What can hold a value. Each value was checked against the schema before. */
@@ -195,8 +177,6 @@ export interface Layers {
   readonly rulings: readonly Ruling[]
   readonly project: JsonObject
   readonly person: JsonObject
-  /** The record of the account signed in. */
-  readonly account: JsonObject
   /** The repository's default branch, where there is one. */
   readonly defaultBranch: string | null
 }
@@ -205,7 +185,7 @@ export interface Setting {
   /** `null` where nothing gives a value. */
   readonly value: JsonValue
   /** `session` and `work` are rulings with that reach. */
-  readonly source: 'session' | 'work' | Holder | 'default'
+  readonly source: 'session' | 'work' | SettingsFile | 'default'
 }
 
 /** The value of an entry that is in force, and where it came from: the first of these that holds one. */
@@ -219,13 +199,12 @@ export function settingOf(name: EntryName, layers: Layers): Setting {
         !withdrawn.has(ruling.number) &&
         ruling.sets?.[name] !== undefined,
     )?.sets?.[name]
-  const held = (holder: Holder) => (countsIn(holder, name) ? layers[holder][name] : undefined)
+  const held = (file: SettingsFile) => (countsIn(file, name) ? layers[file][name] : undefined)
   const inOrder: readonly (readonly [Setting['source'], JsonValue | undefined])[] = [
     ['session', ruled('session')],
     ['work', ruled('work')],
     ['project', held('project')],
     ['person', held('person')],
-    ['account', held('account')],
     ['default', name === 'base' ? layers.defaultBranch : properties[name].default],
   ]
   for (const [source, value] of inOrder) if (value !== undefined && value !== null) return { value, source }

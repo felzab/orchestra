@@ -48,7 +48,6 @@ const shop: Work = {
       conversations: [],
       start,
       end: null,
-      account: null,
       way: 'full',
       wayReason: null,
       changedLinesAtOpen: null,

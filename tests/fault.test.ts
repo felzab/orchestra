@@ -391,7 +391,7 @@ const work = {
   copiedFrom: null,
   sentOn: null,
   end: null,
-  sessions: [{ ...session, account: null, way: 'full', wayReason: null, changedLinesAtOpen: null }],
+  sessions: [{ ...session, way: 'full', wayReason: null, changedLinesAtOpen: null }],
 }
 
 /** A folder where `conversation` is named for the work 'shop', whose log has 21 lines, and the faults logged there. */
