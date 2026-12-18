@@ -454,6 +454,10 @@ request:
 - The counts are the same headless and in a terminal, by name and with schemas. The page typed without the
   plugin's prefix raises the event with the prefixed name.
 - Orchestra uses `command.run`, since the built-in guard of D2 passes over a person's handler of `skill.prompt`.
+- **Where the mod does not load, nothing withholds the agent types.** They come from the plugin's files and the gate from
+  its mod, so every plain chat is then offered them, which cost the probe's three 156 tokens. Seen with orchestra's own and the
+  `modules` entry taken out (2.1.352, Windows and WSL). The command pages were not listed to the model there, since
+  `disable-model-invocation` stands in the pages themselves.
 - **The prompt cache.** With the tools offered by name it does not start over: the page's turn read 33,442
   tokens from the cache and wrote 919 with `command.run`, and read 33,494 and wrote 919 with `skill.prompt`.
   With schemas, tried at `skill.prompt`, it read none and wrote 37,889.
