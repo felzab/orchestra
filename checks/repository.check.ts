@@ -1,7 +1,5 @@
 // Holds each command the project's settings deny for both shell tools. A rule for one tool leaves the other free, and
 // nothing says so: https://code.claude.com/docs/en/tools-reference, "PowerShell tool".
-//
-// Run from the repository's root: node --test "checks/**/*.check.ts"
 
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

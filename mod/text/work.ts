@@ -146,6 +146,7 @@ export const workSteps = {
   findNames: 'look for the names that are taken',
   readVersion: "read orchestra's own version",
   maskRequest: 'take secrets out of the request',
+  maskReason: 'take secrets out of the reason for the way of working',
   takeFolder: 'name this conversation for the folder',
   noteByHand: 'take in what was done by hand',
   sweep: 'delete what a crash left',

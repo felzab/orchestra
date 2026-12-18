@@ -20,7 +20,7 @@ loads before its first action, the test suite's seconds, and the evaluation's sc
 
 **P7 · Nothing only for agents, in its narrowed form (adds to G9).** The product exists for
 agents, so G9 applies here to the repository's own upkeep: a check that exists only because
-agents develop this plugin, and not because its users need it, lives in the agents' folder, or in
+agents develop this plugin, and not because its users need it, lives in `.claude/`, or in
 `checks/` where it reads the repository's files.
 
 **P8 · The settings outside the tree (adds to G11).** The hosting service's branch protection,

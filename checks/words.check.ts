@@ -1,7 +1,5 @@
 // Holds the words of the program's sentences, the guide pages and the command pages, and keeps every sentence a person
 // reads where these rules see it.
-//
-// Run from the repository's root: node --test "checks/**/*.check.ts"
 
 import assert from 'node:assert/strict'
 import { globSync, readFileSync } from 'node:fs'

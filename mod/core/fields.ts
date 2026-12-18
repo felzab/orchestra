@@ -1,6 +1,7 @@
 // Reads what stands behind a typed `/orchestra:do`.
 import { fieldTexts } from '../text/fields.ts'
 import { fieldOf, isOfType, typesOf } from './json-schema.ts'
+import { findSecrets, takeOut } from './secrets.ts'
 import type { InputSchema, JsonObject, JsonValue, Schema } from './types.ts'
 
 export type Typed =
@@ -109,10 +110,16 @@ class Scan {
     return this.at >= this.text.length
   }
 
-  /** The place as a person counts it, behind the command and its space, and what stands there. */
+  /**
+   * The place as a person counts it, behind the command and its space, and what stands there without its secrets. Those
+   * are looked for in the whole text, since the name that tells a password may stand before the place.
+   */
   place(at = this.at): [{ character: number; command: string }, string] {
     const { command, words } = this.page
-    return [{ character: at + 1 - words.length, command }, this.text.slice(at)]
+    const spans = findSecrets(this.text)
+      .filter(({ end }) => end > at)
+      .map(({ start, end }) => ({ start: Math.max(start - at, 0), end: end - at }))
+    return [{ character: at + 1 - words.length, command }, takeOut(this.text.slice(at), spans, fieldTexts.secret)]
   }
 }
 

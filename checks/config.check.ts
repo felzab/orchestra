@@ -1,7 +1,6 @@
 // Holds schema/config.schema.json, which an editor reads, equal to the schema in mod/core/config.ts, which the mod reads.
 // The two would part in silence otherwise, and an editor would pass a value the mod refuses.
 //
-// Run from the repository's root: node --test "checks/**/*.check.ts"
 // After a change of the schema: node --test --test-update-snapshots checks/config.check.ts
 
 import { join } from 'node:path'
