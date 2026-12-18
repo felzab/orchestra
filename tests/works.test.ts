@@ -5,6 +5,7 @@ import type { Work } from '../mod/core/records.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { findNames, findWorks } from '../mod/io/works.ts'
 import { nameTexts } from '../mod/text/names.ts'
+import { storeTexts } from '../mod/text/store.ts'
 import { makeEngine } from './engine.ts'
 
 const roots = { data: '/data/orchestra', cache: '/cache/orchestra', passedOver: [] }
@@ -115,7 +116,7 @@ test('a copy of a work is named and does not stand beside the work', async () =>
 test('where there is no data root yet there are no works and no names', async () => {
   const { $ } = holding({})
   expect(await findWorks($, scopeOf('/home/me/shop'))).toEqual({ items: [], unreadable: [] })
-  expect(await findNames($, roots)).toEqual({ works: [], others: [] })
+  expect(await findNames($, roots)).toEqual({ works: [], others: [], unreadable: [] })
 })
 
 test("the names that are taken are the works' and those of other folders with a file anywhere below", async () => {
@@ -131,8 +132,66 @@ test("the names that are taken are the works' and those of other folders with a 
   const { $, files } = holding(held, { linked: '/outside' })
   const before = [...files]
   const names = await findNames($, roots)
-  expect(names).toEqual({ works: ['shop'], others: ['features', 'follow-up', 'linked'] })
+  expect(names).toEqual({ works: ['shop'], others: ['features', 'follow-up', 'linked'], unreadable: [] })
   expect(refuseName('follow-up', { ...names, branches: [] })).toBe(nameTexts.other('follow-up'))
   expect(refuseName('cut-short', { ...names, branches: [] })).toBe(null)
   expect([...files]).toEqual(before)
+})
+
+/** What is answered once 20 seconds of the clock are over, where a call that reads one of these paths never comes back. */
+async function after20Seconds<T>(
+  files: Readonly<Record<string, string>>,
+  lost: readonly string[],
+  ask: ($: EngineInterface) => Promise<T>,
+): Promise<T | 'waits'> {
+  const { $ } = holding(files, { linked: '/outside' })
+  const unlessLost =
+    <A extends readonly unknown[], R>(read: (path: string, ...rest: A) => Promise<R>) =>
+    (path: string, ...rest: A): Promise<R> =>
+      lost.includes(path) ? new Promise<R>(() => undefined) : read(path, ...rest)
+  const fs = {
+    ...$.fs,
+    list: unlessLost((path: string) => $.fs.list(path)),
+    stat: unlessLost((path: string) => $.fs.stat(path)),
+    exists: unlessLost((path: string) => $.fs.exists(path)),
+  }
+  let answer: T | 'waits' = 'waits'
+  void ask({ ...$, fs } as unknown as EngineInterface).then((value) => {
+    answer = value
+  })
+  // Everything that comes back has done so by then, and the rest is waited for once.
+  for (let turn = 0; turn < 500; turn += 1) await Promise.resolve()
+  await $.clock.sleep(20_000)
+  for (let turn = 0; turn < 500; turn += 1) await Promise.resolve()
+  return answer
+}
+
+const slowAt = (path: string) => ({ path, line: null, cause: 'slow', reason: storeTexts.slow })
+
+test('a folder that does not come back is named after 20 seconds and hides no work', async () => {
+  const files = { 'shop/work.json': workNamed('shop'), 'old/a.txt': '', 'deep/below/a.txt': '', '/outside/a.txt': '' }
+  const [old, deep, linked] = ['old', 'deep', 'linked'].map((name) => `${roots.data}/${name}`) as [
+    string,
+    string,
+    string,
+  ]
+
+  const works = await after20Seconds(files, [linked], ($) => findWorks($, scopeOf('/home/me/shop')))
+  if (works === 'waits') throw new Error('the works are still waited for')
+  expect(namesOf(works.items)).toEqual(['shop'])
+  expect(works.unreadable).toEqual([slowAt(linked)])
+
+  const below = `${deep}/below`
+  const names = await after20Seconds(files, [`${old}/work.json`, below, linked], ($) => findNames($, roots))
+  const unreadable = [slowAt(old), slowAt(below)]
+  expect(names).toEqual({ works: ['shop'], others: ['linked'], unreadable })
+})
+
+test('a data root that does not come back is named, and not taken for an empty one', async () => {
+  const files = { 'shop/work.json': workNamed('shop') }
+  const unreadable = [slowAt(roots.data)]
+  const works = await after20Seconds(files, [roots.data], ($) => findWorks($, scopeOf('/home/me/shop')))
+  expect(works).toEqual({ items: [], unreadable })
+  const names = await after20Seconds(files, [roots.data], ($) => findNames($, roots))
+  expect(names).toEqual({ works: [], others: [], unreadable })
 })

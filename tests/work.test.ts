@@ -5,9 +5,11 @@ import type { Plan, PlannedSession, Session, Work } from '../mod/core/records.ts
 import { timeAt } from '../mod/core/time.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { forget } from '../mod/io/store.ts'
-import { answerCall, type Run } from '../mod/ops/do.ts'
+import { answerCall, answerTyped, type Run } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
+import { statusTexts } from '../mod/text/status.ts'
+import { storeTexts } from '../mod/text/store.ts'
 import { workSteps, workTexts } from '../mod/text/work.ts'
 import { type Engine, type Given, makeEngine } from './engine.ts'
 
@@ -21,17 +23,20 @@ const before = timeAt(now - 86_400_000)
 
 interface Folder extends Engine {
   readonly $: EngineInterface
-  /** What was asked of git and of the preconditions' programs. */
+  /** What was asked of git and of the preconditions' programs, and how each was started. */
   readonly ran: (readonly string[])[]
+  readonly ranWith: unknown[]
 }
 
-/** What a program prints and ends with; `null` for one that does not start. */
+/** What a program prints and ends with, or the end of Claude Code's own words for one that gives no exit code. */
 type Programs = (
   argv: readonly string[],
-) => { readonly exitCode: number; readonly stdout: string; readonly stderr?: string } | null
+) => { readonly exitCode: number; readonly stdout: string; readonly stderr?: string } | string
+
+const noProgram = 'failed to start: ENOENT'
 
 /** A folder `/shop` in which the conversation `me` runs, with no git unless `programs` says otherwise. */
-function folderOf(files: Given['files'] = {}, given: Given = {}, programs: Programs = () => null): Folder {
+function folderOf(files: Given['files'] = {}, given: Given = {}, programs: Programs = () => noProgram): Folder {
   // The store keeps what it last wrote in the module, where the test before may have left something.
   for (const name of ['shop', 'till', 'cafe']) forget(`${data}/${name}`)
   const engine = makeEngine({
@@ -44,21 +49,23 @@ function folderOf(files: Given['files'] = {}, given: Given = {}, programs: Progr
   // What the look at a conversation's start leaves where it holds no work.
   engine.state.set('heldWork', null)
   const ran: (readonly string[])[] = []
+  const ranWith: unknown[] = []
   const $ = {
     ...engine.$,
     plugin: { name: 'orchestra', root: '/plugin' },
     session: { ...engine.$.session, redact: (text: string) => Promise.resolve(text) },
     process: {
-      run: (argv: readonly string[]) => {
+      run: (argv: readonly string[], init: unknown) => {
         ran.push(argv)
+        ranWith.push(init)
         const answer = programs(argv)
-        return answer === null
-          ? Promise.reject(new Error(`$.process.run(${argv[0] ?? ''}) failed to start: ENOENT`))
+        return typeof answer === 'string'
+          ? Promise.reject(new Error(`$.process.run(${argv[0] ?? ''}) ${answer}`))
           : Promise.resolve({ stderr: '', ...answer })
       },
     },
   } as unknown as EngineInterface
-  return { ...engine, $, ran }
+  return { ...engine, $, ran, ranWith }
 }
 
 const run: Run = { signal: new AbortController().signal, know: () => undefined }
@@ -72,6 +79,10 @@ const withFiles = (folder: Folder, fs: Partial<EngineInterface['fs']>): Folder =
 /** A call the person typed, or one with another origin. */
 const call = ({ $ }: Pick<Folder, '$'>, operation: string, input: JsonObject, origin = 'composer'): Promise<Answer> =>
   answerCall($, makeRegistry($), { operation, input, caller: 'person', agentId: null, origin }, run)
+
+/** What the person typed, or took over from an answer. */
+const type = ({ $ }: Pick<Folder, '$'>, command: string): Promise<Answer> =>
+  answerTyped($, makeRegistry($), command.replace(/^\/orchestra:do /, ''), 'composer', run)
 
 const readWork = ({ files }: Pick<Engine, 'files'>, name = 'shop'): Work =>
   JSON.parse(files.get(`${data}/${name}/work.json`) ?? 'null') as Work
@@ -211,6 +222,31 @@ test('a second call in the same conversation makes no second session', async () 
   expect([...folder.files]).toEqual(files)
 })
 
+test('a second call says which of its words were not kept, and how they are added', async () => {
+  const folder = folderOf()
+  await call(folder, 'open', newShop)
+  const files = [...folder.files]
+  const token = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  const request = ['Make a shop.', 'It sells coffee\ntoo.', `Use ${token} for it.`]
+  const { text, exitCode } = await call(folder, 'open', { ...newShop, request })
+  expect(exitCode).toBe(0)
+  expect(text).toStartWith(workTexts.openAlready('shop-1', 'shop'))
+  expect(text).toContain('no operation of this version adds words to a request')
+  expect(text).toContain(`${shop}/request.md`)
+  expect(text).toContain(`\n> It sells coffee too.\n> Use ${secretStrings.removed} for it.`)
+  expect(text).not.toContain('> Make a shop.')
+  expect(text).toContain(secretStrings.notKept)
+  expect(text).not.toContain(token)
+  expect([...folder.files]).toEqual(files)
+
+  // A log that is held hides them no more than one that is not.
+  const held = folderOf(Object.fromEntries(files.filter(([path]) => !path.includes('/log/'))))
+  held.holdFile(`${shop}/log/0001.jsonl`, 'EPERM', 1000)
+  const again = await call(held, 'open', { ...newShop, request })
+  expect(again.exitCode).toBe(1)
+  expect(again.text).toContain('> It sells coffee too.')
+})
+
 test('a private key that was cut at its line ends is found whole, and said once', async () => {
   // Made up, and put together as the test runs, so that no scanner takes this file for a leak.
   const edge = (word: string): string => ['-----', word, ' PRIVATE ', 'KEY-----'].join('')
@@ -282,6 +318,41 @@ test('a file another program holds ends the call with 1 and its name', async () 
   expect(answer.text).toContain('not saved yet')
   // The request stands by now, and the person hears what it lacks.
   expect(answer.text).toContain(secretStrings.notKept)
+
+  // Once the file is free, the same call completes the work that this conversation began.
+  folder.holdFile(`${shop}/work.json`, 'EPERM', 0)
+  const again = await call(folder, 'open', { ...newShop, request: [`Use ${token} for it.`] })
+  expect(again).toEqual({ text: workTexts.openAlready('shop-1', 'shop'), exitCode: 0 })
+  expect(readWork(folder).sessions).toMatchObject([{ name: 'shop-1', end: null }])
+  expect(kindsOf(folder)).toEqual(['opened'])
+})
+
+test('a work that another conversation made of this name meanwhile gets no word of this one', async () => {
+  const plain = folderOf()
+  const others = JSON.stringify(work([session('shop-1', 'other')], { workspace: '/elsewhere' }))
+  const folder = withFiles(plain, {
+    rename: async (from, to) => {
+      await plain.$.fs.rename(from, to)
+      if (to === heldPath) plain.files.set(`${shop}/work.json`, others)
+    },
+  })
+  const { text, exitCode } = await call(folder, 'open', newShop)
+  expect(exitCode).toBe(1)
+  expect(text).toContain('already a work named "shop"')
+  expect(readWork(folder)).toMatchObject({ workspace: '/elsewhere', sessions: [{ start: before }] })
+  expect(folder.files.has(`${shop}/request.md`)).toBe(false)
+})
+
+test('where the data folder does not open a new work is refused with its name', async () => {
+  const plain = folderOf({ [`${data}/till/work.json`]: JSON.stringify(work([], { name: 'till' })) })
+  const folder = withFiles(plain, {
+    list: (path) =>
+      path === data ? Promise.reject(new Error(`$.fs.list(${data}) failed: EACCES`)) : plain.$.fs.list(path),
+  })
+  const { text, exitCode } = await call(folder, 'open', newShop)
+  expect(exitCode).toBe(1)
+  expect(text).toContain(`${data} cannot be read: `)
+  expect(folder.steps).toEqual([])
 })
 
 // `open`, a planned session
@@ -332,18 +403,18 @@ test('a session that cannot be opened is refused with the reason, and no file ch
   const cases: [Record<string, string>, JsonObject, string][] = [
     [files, { work: '../shop', session: 'shop-2' }, 'cannot be a work'],
     [files, { work: 'till', session: 'till-2' }, workTexts.noWork('till')],
-    [files, { work: 'shop', session: 'shop-1' }, workTexts.sessionOver('shop-1')],
-    [files, { work: 'shop', session: 'shop-9' }, workTexts.notPlanned('shop-9', ['shop-2'])],
+    [files, { work: 'shop', session: 'shop-1' }, workTexts.sessionOver('shop-1', 'shop')],
+    [files, { work: 'shop', session: 'shop-9' }, workTexts.notPlanned('shop-9', ['shop-2'], 'shop', '')],
     // A kill can come between the end of a session's record and its state in the plan.
     [
       { ...files, [`${shop}/plan.json`]: JSON.stringify(plan(planned('shop-1'))) },
       { work: 'shop', session: 'shop-1' },
-      workTexts.sessionOver('shop-1'),
+      workTexts.sessionOver('shop-1', 'shop'),
     ],
     [
       { ...files, [heldPath]: heldBy('me'), [`${shop}/work.json`]: openOne },
       { work: 'shop', session: 'shop-2' },
-      workTexts.otherOpen('shop-1'),
+      workTexts.otherOpen('shop-1', 'shop'),
     ],
     [
       { ...files, [`${shop}/work.json`]: JSON.stringify(work([], { end: ended })) },
@@ -416,6 +487,26 @@ test('the one work that was stopped is gone on with, and the answer says where i
   expect([...folder.files]).toEqual(files)
 })
 
+test('a work without a log was last worked on by the one that came before this conversation', async () => {
+  const given = { [heldPath]: heldBy('old'), [`${shop}/work.json`]: JSON.stringify(work([session('shop-1', 'old')])) }
+  const { text } = await call(folderOf(given), 'begin', {})
+  expect(text).toContain(`last worked on ${before.slice(0, 10)} at ${before.slice(11, 16)} in another conversation.`)
+})
+
+test('where the record is held, begin says that this conversation is not entered there yet', async () => {
+  const given = stopped(6)
+  const folder = folderOf(given)
+  folder.holdFile(`${shop}/work.json`, 'EPERM', 1000)
+  const { text, exitCode } = await call(folder, 'begin', {})
+  expect(exitCode).toBe(1)
+  expect(text).toContain(workTexts.goesOnInSession('shop', 'shop-1'))
+  expect(text).toContain(storeTexts.held(`${shop}/work.json`))
+
+  folder.holdFile(`${shop}/work.json`, 'EPERM', 0)
+  expect((await call(folder, 'begin', {})).exitCode).toBe(0)
+  expect(readWork(folder).sessions[0]?.conversations.map(({ id }) => id)).toEqual(['old', 'me'])
+})
+
 test('a session keeps its name whichever conversations go on with it', async () => {
   let files: Record<string, string> = stopped(6)
   for (const conversation of ['second', 'third']) {
@@ -432,7 +523,8 @@ test('a planned session is named with each precondition, and the one that ended 
   const preconditions = [
     { text: 'The last change is merged', command: ['git', 'merged'] },
     { text: 'The base is there', command: ['git', 'base'] },
-    { text: 'The tool is installed', command: ['no-such-tool'] },
+    { text: 'The tool is installed', command: ['no-such-tool', '--version'] },
+    { text: 'The tests pass', command: ['long-tests'] },
     { text: 'The sign-in is proven', requirement: 'REQ-5' },
   ]
   const next = planned('shop-2', { preconditions })
@@ -440,8 +532,10 @@ test('a planned session is named with each precondition, and the one that ended 
     ...betweenSessions(),
     [`${shop}/plan.json`]: JSON.stringify(plan(planned('shop-1', { state: 'ended' }), next)),
   }
-  const programs: Programs = ([program, question]) =>
-    program === 'git' ? { exitCode: question === 'base' ? 1 : 0, stdout: '' } : null
+  const programs: Programs = ([program, question]) => {
+    if (program === 'git') return { exitCode: question === 'base' ? 1 : 0, stdout: '' }
+    return program === 'long-tests' ? 'aborted: still running after 10000ms' : noProgram
+  }
   const folder = folderOf(given, {}, programs)
   const { text, exitCode } = await call(folder, 'begin', {})
   expect(exitCode).toBe(0)
@@ -450,18 +544,31 @@ test('a planned session is named with each precondition, and the one that ended 
       workTexts.next('shop-2'),
       '  - met: The last change is merged',
       '  - not met: The base is there',
-      workTexts.preconditionWithoutResult('The tool is installed'),
+      '  - not checked: The tool is installed (its command no-such-tool did not start)',
+      '  - not checked: The tests pass (its command did not end within 10 seconds)',
       workTexts.preconditionOfRequirement('The sign-in is proven', 'REQ-5'),
     ].join('\n'),
   )
-  expect(text).toContain(workTexts.goesOnBetween('shop'))
+  const started = folder.ran.findIndex(([program]) => program === 'long-tests')
+  expect(folder.ranWith[started]).toEqual({ cwd: '/shop', timeoutMs: 10_000 })
   expect(changedSince(folder, given)).toEqual([heldPath, logPath].sort())
 
-  await call(folder, 'open', { work: 'shop', session: 'shop-2' })
+  // The answer gives the command that opens the session, as it is typed.
+  const command = /\/orchestra:do open \S+ \S+(?=\.)/.exec(text)?.[0] ?? ''
+  expect((await type(folder, command)).text).toContain(workTexts.opened('shop-2', 'shop', shop))
   expect(readWork(folder).sessions.map(({ conversations }) => conversations.map(({ id }) => id))).toEqual([
     ['old'],
     ['me'],
   ])
+})
+
+test('between two sessions without a plan begin says how the next one is planned', async () => {
+  const given = betweenSessions()
+  const folder = folderOf({ ...given, [`${shop}/plan.json`]: JSON.stringify(plan()) })
+  const { text, exitCode } = await call(folder, 'begin', {})
+  expect(exitCode).toBe(0)
+  expect(text).toContain('No session of it is open and none is planned.')
+  expect(text).toContain(`${shop}/plan.json`)
 })
 
 test('with several works begin names them and takes none, until it is given a name', async () => {
@@ -483,6 +590,7 @@ test('with several works begin names them and takes none, until it is given a na
   ]) {
     expect(text).toContain(said)
   }
+  expect(text).toContain('/orchestra:do begin work=')
   expect(folder.steps).toEqual([])
 
   expect((await call(folder, 'begin', { work: 'cafe' })).text).toContain(workTexts.elsewhere('cafe', '/cafe'))
@@ -495,6 +603,14 @@ test('with several works begin names them and takes none, until it is given a na
   expect(kindsOf(folder)).toEqual(['opened', 'wentOn'])
 })
 
+test('a work that was copied away is named beside the one that is gone on with', async () => {
+  const gone = work([], { name: 'cafe', workspace: '/cafe', copiedFrom: '/shop' })
+  const folder = folderOf({ ...stopped(6), [`${data}/cafe/work.json`]: JSON.stringify(gone) })
+  const { text } = await call(folder, 'begin', {})
+  expect(text).toContain(workTexts.goesOnInSession('shop', 'shop-1'))
+  expect(text).toContain(workTexts.elsewhere('cafe', '/cafe'))
+})
+
 test('for new work begin asks and writes nothing, and open then asks no more', async () => {
   const given = stopped(1)
   const folder = folderOf(given, { answers: ['Go on here'] })
@@ -502,6 +618,8 @@ test('for new work begin asks and writes nothing, and open then asks no more', a
   expect(exitCode).toBe(0)
   expect(text).toContain('"shop" (build)')
   expect(text).toEndWith(workTexts.newWork)
+  // That conversation goes on until `open`.
+  expect(text).not.toContain('steps back')
   expect(folder.asked).toHaveLength(1)
   expect(folder.steps).toEqual([])
   expect((await call(folder, 'open', { ...newShop, work: 'till' })).exitCode).toBe(0)
@@ -583,11 +701,64 @@ test('a file that does not open is named after 20 seconds', async () => {
   expect(folder.steps).toEqual([])
 })
 
+test('a data folder that does not open ends begin with its name, and not as if no work waited', async () => {
+  const base = folderOf(stopped(6))
+  const listOr =
+    (list: EngineInterface['fs']['list']): EngineInterface['fs']['list'] =>
+    (path) =>
+      path === data ? list(path) : base.$.fs.list(path)
+  const cases: [string, Partial<EngineInterface['fs']>][] = [
+    ['it did not open within 20 seconds', { list: listOr(() => new Promise(() => undefined)) }],
+    ['(EACCES)', { list: listOr(() => Promise.reject(new Error(`$.fs.list(${data}) failed: EACCES`))) }],
+  ]
+  for (const [reason, fs] of cases) {
+    const folder = withFiles(base, fs)
+    const ended = call(folder, 'begin', {})
+    const done = { isDone: false }
+    void ended.finally(() => {
+      done.isDone = true
+    })
+    for (let second = 0; second < 1000 && !done.isDone; second += 1) {
+      await keyOf('/shop')
+      if (second > 20) await folder.$.clock.sleep(1000)
+    }
+    expect(done.isDone, reason).toBe(true)
+    const { text, exitCode } = await ended
+    expect(exitCode).toBe(1)
+    expect(text).toContain(`${data} cannot be read: `)
+    expect(text).toContain(reason)
+    expect(folder.steps).toEqual([])
+  }
+})
+
+test('status and doctor run and name a data folder that cannot be listed', async () => {
+  for (const code of ['EACCES', 'ENOTDIR']) {
+    const plain = folderOf({ [`${data}/till/work.json`]: JSON.stringify(work([], { name: 'till' })) })
+    // Nothing has looked for the work of this conversation yet, so the look comes before either of them.
+    plain.state.delete('heldWork')
+    const folder = withFiles(plain, {
+      list: (path) =>
+        path === data ? Promise.reject(new Error(`$.fs.list(${data}) failed: ${code}`)) : plain.$.fs.list(path),
+    })
+    for (const operation of ['status', 'doctor']) {
+      const { text } = await call(folder, operation, {})
+      expect(text).toContain(statusTexts.health)
+      expect(text).toContain(`- ${data} cannot be read: `)
+      expect(text).toContain(`(${code})`)
+    }
+  }
+})
+
 test('a work or a plan of a later orchestra is refused with the version, and no file changes', async () => {
   const later = { ...work([session('shop-1', 'old')]), format: 2, pluginVersion: '1.4.0', sessions: 'another form' }
   const cases: [Record<string, string>, string][] = [
     [{ ...stopped(6), [`${shop}/work.json`]: JSON.stringify(later) }, 'orchestra 1.4.0'],
     [{ ...stopped(6), [`${shop}/plan.json`]: '{"format":2,"pluginVersion":"1.4.0"}' }, 'orchestra 1.4.0'],
+    // This conversation holds the folder, so a refusal would leave a line in the log.
+    [
+      { ...stopped(6), [heldPath]: heldBy('me'), [`${shop}/plan.json`]: '{"format":2,"pluginVersion":"1.4.0"}' },
+      'orchestra 1.4.0',
+    ],
   ]
   for (const [given, version] of cases) {
     for (const [operation, input] of [
@@ -630,6 +801,17 @@ test('helpers without a report and files that cannot be read are named', async (
   expect(folder.files.get(`${shop}/plan.json`)).toBe(given[`${shop}/plan.json`])
 })
 
+test('the helpers of the work that is gone on with are named where the folder stood for another', async () => {
+  const folder = folderOf({
+    ...stopped(6),
+    [`${data}/till/work.json`]: JSON.stringify(work([session('till-1', 'other')], { name: 'till' })),
+    [`${data}/till/agents/H.json`]: '{"name":"H","session":"till-1","state":"ended","report":null}',
+  })
+  const { text } = await call(folder, 'begin', { work: 'till' })
+  expect(text).toStartWith("'shop' was last worked on in 'Booking 2'")
+  expect(text).toContain(workTexts.helpers('till', ['H']))
+})
+
 // What was done by hand
 
 const byHandPath = `${shop}/byhand.md`
@@ -657,6 +839,26 @@ test('a line that may word a ruling, or asks for something, is quoted for the pe
   expect(kindsOf(folder)).toEqual(['opened', 'byHand', 'wentOn'])
   expect(changedSince(folder, given)).toEqual([byHandPath, heldPath, logPath, `${shop}/work.json`].sort())
   expect(folder.ran.filter(([program]) => program !== 'git')).toEqual([])
+})
+
+test('a line that cannot be logged, or not taken out of its file, is shown and said to stand there', async () => {
+  const cases: [string, Record<string, string>, string, number, string[]][] = [
+    ['could not be entered in the log', stopped(6), logPath, 1, ['opened']],
+    // Without a session there is no log yet, which is no fault.
+    ['could not be entered in the log', { ...stopped(6), [`${shop}/work.json`]: JSON.stringify(work([])) }, '', 0, []],
+    ['could not be taken out of that file', stopped(6), byHandPath, 1, ['opened', 'byHand', 'wentOn']],
+  ]
+  for (const [said, files, held, code, kinds] of cases) {
+    const folder = folderOf({ ...files, [byHandPath]: `${plain}\n` })
+    folder.holdFile(held, 'EPERM', 1000)
+    const { text, exitCode } = await call(folder, 'begin', {})
+    expect(exitCode).toBe(code)
+    expect(text).toContain(`> ${plain.slice(2)}`)
+    expect(text).toContain(said)
+    expect(text).not.toContain(workTexts.byHandNoted(byHandPath))
+    expect(folder.files.get(byHandPath)).toBe(`${plain}\n`)
+    if (kinds.length > 0) expect(kindsOf(folder)).toEqual(kinds)
+  }
 })
 
 test('a line that comes into the file while it is taken in stays there', async () => {

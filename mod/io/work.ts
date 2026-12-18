@@ -86,7 +86,17 @@ export function refuse(reason: string): Outcome & { kind: 'refused' } {
 
 /** The sentence on a file that cannot be read. For one a later orchestra wrote, its form gives the whole of it. */
 export function nameFile({ path, line, cause, reason }: Unreadable): string {
-  return cause === 'newer' ? reason : workTexts.unreadable(path, line, reason)
+  return cause === 'newer' ? reason : workTexts.unreadable(path, line, reason) + workTexts.afterUnreadable(cause)
+}
+
+/**
+ * How a call ends on a file that cannot be read. The dispatch enters a refusal in the work's log, so two causes are none:
+ * no file of a work that a later orchestra wrote may change, and one that did not come back would be waited for once more.
+ */
+export function endUnreadable(file: Unreadable): Outcome {
+  return file.cause === 'newer' || file.cause === 'slow'
+    ? { kind: 'failed', text: nameFile(file) }
+    : refuse(nameFile(file))
 }
 
 /** How a call ends whose folder is not free for it. */
