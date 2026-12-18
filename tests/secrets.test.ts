@@ -117,7 +117,6 @@ test('a private key of PGP is taken out whole, and without its last line', () =>
 })
 
 test('a private key without its last line is taken out with its body, and the words after it stay', () => {
-  expect(clean(`The first line is ${line('BEGIN')} as always`)).toBe('The first line is # as always')
   const key = [
     line('BEGIN', 'RSA '),
     'Proc-Type: 4,ENCRYPTED',
@@ -465,9 +464,14 @@ test('the password in an address is taken out, and its name and place stay', () 
 })
 
 test('words on the two lines of a private key stay, and a key in a quotation goes whole', () => {
-  expect(clean(`A file opens with ${line('BEGIN')}, so refuse one that has no ${line('END')} line.`)).toBe(
-    `A file opens with #, so refuse one that has no ${line('END')} line.`,
-  )
+  for (const text of [
+    `The first line is ${line('BEGIN')} as always`,
+    `A file opens with ${line('BEGIN')}, so refuse one that has no ${line('END')} line.`,
+    `if (!pem.startsWith('${line('BEGIN', 'RSA ')}')) throw new Error('no private key')`,
+    `const pem = '${line('BEGIN')}\\n' + lines.join('\\n') + '\\n${line('END')}\\n'`,
+    `${line('BEGIN')}\n...\n${line('END')}`,
+  ])
+    expect(clean(text)).toBe(text)
   const quoted = [line('BEGIN'), body(64), body(20), line('END')].map((one) => `> ${one}`).join('\n')
   expect(clean(`${quoted}\nThanks`)).toBe('> #\nThanks')
 })

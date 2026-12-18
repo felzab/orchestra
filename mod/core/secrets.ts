@@ -49,6 +49,7 @@ const signedShape = /(?:(?<![\w-])|(?<=\\[nrt]))eyJ[\w-]{10,}\.[\w-]{4,}\.[\w-]{
 
 const headerShape = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/g
 const footerShape = /-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/
+const keyPart = /[A-Za-z0-9+/=]{16}/
 /** What follows a header whose last line is missing: its fields, the long lines, and a shorter one that ends them. */
 const bodyShape =
   /^(?:[A-Za-z0-9+/=]{16,})?(?:(?:(?:\s|\\[nr])+(?:(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset): [^\n]*|[A-Za-z0-9+/=]{16,}))+(?:(?:\s|\\[nr])+(?=[A-Za-z]*[0-9+/=])[A-Za-z0-9+/=]+)?)?/
@@ -204,16 +205,15 @@ export function findSecrets(text: string): readonly Span[] {
   ])
 }
 
+/** A header that no part of a key follows stands in code that reads such a file, or in a sentence on one. */
 function findPrivateKeys(text: string): readonly Span[] {
   const headers = [...text.matchAll(headerShape)]
-  return headers.map((header, index) => {
+  return headers.flatMap((header, index) => {
     const bodyStart = header.index + header[0].length
     const body = text.slice(bodyStart, headers[index + 1]?.index)
     const footer = footerShape.exec(body)
-    // Where no part of a key stands between the two lines, somebody writes about them.
-    const isKey = footer !== null && /[A-Za-z0-9+/=]{16}/.test(body.slice(0, footer.index))
-    const length = isKey ? footer.index + footer[0].length : (bodyShape.exec(body)?.[0].length ?? 0)
-    return { start: header.index, end: bodyStart + length }
+    const key = footer ? body.slice(0, footer.index + footer[0].length) : (bodyShape.exec(body)?.[0] ?? '')
+    return keyPart.test(key) ? [{ start: header.index, end: bodyStart + key.length }] : []
   })
 }
 
