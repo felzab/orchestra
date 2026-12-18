@@ -87,7 +87,10 @@ async function reach<T>($: EngineInterface, path: string, call: Promise<T>): Pro
   return answer.kind === 'refused' && answer.code === 'ENOENT' ? { kind: 'missing' } : shut(path, answer)
 }
 
-/** The text as it stands. An empty one is found: only a file of JSON is broken by it. */
+/**
+ * The text as it stands on the disk, without a change that is not saved yet. An empty one is found: only a file of JSON
+ * is broken by it.
+ */
 export function readText($: EngineInterface, path: string): Promise<Found<string>> {
   return reach($, path, $.fs.read(path))
 }
@@ -142,7 +145,7 @@ interface Remembered {
   readonly mtimeMs: number
 }
 
-/** The edits of each file that are not on the disk yet. */
+/** The edits of each file that are not on the disk yet. A reload of the mod drops them. */
 const unsaved = new Map<string, readonly Edit[]>()
 /** The last try of each file that has one under way. */
 const turns = new Map<string, Promise<unknown>>()
@@ -338,14 +341,14 @@ async function save($: EngineInterface, scope: Scope, path: string, draft: Draft
   }
 }
 
-/** Writes a file whole, whatever stands there. */
+/** Writes a file whole, over a broken one too. Where it waits for a held file, it lands over whatever stands there then. */
 export function writeText($: EngineInterface, scope: Scope, path: string, text: string): Promise<Written> {
   return save($, scope, path, { needsOld: false, apply: () => ({ kind: 'text', text }) })
 }
 
 const toText = (value: object): string => `${JSON.stringify(value, null, 2)}\n`
 
-/** Writes a new file whole. A file that may already stand is changed by `changeJson`. */
+/** The same for JSON. It is for a new file: one that may already stand is changed by `changeJson`. */
 export function writeJson($: EngineInterface, scope: Scope, path: string, value: object): Promise<Written> {
   return writeText($, scope, path, toText(value))
 }
@@ -355,9 +358,9 @@ export type Change<T> = { readonly [K in keyof T]?: T[K] | undefined }
 
 /**
  * Reads the file again, hands what it holds to `change` and writes the fields it answers with over the old ones. A
- * field `change` does not name stays, one the form does not know among them. `null` writes nothing and answers
- * `written`. `change` is called anew at each try, so it answers from `old` alone. Where it throws, its change is dropped and
- * the error thrown on.
+ * field `change` does not name stays, one the form does not know among them. Only the fields at the top are merged: a list
+ * or an object within is replaced whole. `null` writes nothing and answers `written`. `change` is called anew at each try,
+ * so it answers from `old` alone. Where it throws, its change is dropped and the error thrown on.
  */
 export function changeJson<T>(
   $: EngineInterface,
@@ -396,7 +399,10 @@ export function removeFile($: EngineInterface, scope: Scope, path: string): Prom
   return save($, scope, path, { needsOld: false, apply: () => ({ kind: 'text', text: null }) })
 }
 
-/** Reads each `.json` file of a folder. A folder that is missing holds none. */
+/**
+ * Reads each `.json` file of a folder. A folder that is missing holds none. The form has to take every sort of entry the
+ * folder holds, as `accounts/` and `issues/` hold two, or those of the other sort are named as broken.
+ */
 export async function readEntries<T>($: EngineInterface, folder: string, form: Form<T>): Promise<Gathered<Entry<T>>> {
   const listed = await reach($, folder, $.fs.list(folder))
   if (listed.kind === 'unreadable') return { items: [], unreadable: [listed.file] }
@@ -494,7 +500,10 @@ async function readLineFile<T>($: EngineInterface, path: string, form: Form<T>, 
   return found.kind === 'unreadable' ? { ...read, unreadable: [found.file, ...read.unreadable] } : read
 }
 
-/** Drops the open segments and the unsaved writes of a work's folder, since another conversation has written there. */
+/**
+ * Drops the open segments and the unsaved writes of a work's folder, since another conversation has written there. Call it
+ * once the folder is taken and before any write into it, which it would drop as well.
+ */
 export function forget(folder: string): void {
   const isBelow = (path: string): boolean => path.startsWith(`${folder}/`)
   for (const [path, edits] of unsaved) if (isBelow(path)) settle(path, edits, stopped)
