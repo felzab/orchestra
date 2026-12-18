@@ -59,6 +59,8 @@ jobs:
         env:
           CLAUDE_VERSION: ${{ matrix.claude }}
       - run: claude --version
+      - run: exit 1
+        if: matrix.os == 'macos-latest' && matrix.claude == '2.1.347'
       # Installs the pnpm of `packageManager`, the Node of `.node-version` and, by `pnpm install --frozen-lockfile`,
       # the packages.
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
