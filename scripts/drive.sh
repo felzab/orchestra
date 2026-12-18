@@ -15,7 +15,13 @@
 # loaded` goes first: where somebody is signed in, a model could answer in place of a mod that did not load.
 set -euo pipefail
 
-[ $# -eq 2 ] || { echo "usage: drive.sh <folder> beside|workspace|doctor|blocked" >&2; exit 64; }
+case $#:${2:-} in
+  2:beside | 2:workspace | 2:doctor | 2:blocked) ;;
+  *)
+    echo "usage: drive.sh <folder> beside|workspace|doctor|blocked" >&2
+    exit 64
+    ;;
+esac
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 mkdir "$1"
 folder=$(cd "$1" && pwd -P)
@@ -90,8 +96,5 @@ case $2 in
     expect 1 doctor
     grep '^- failed: ' "$folder/said.txt" | grep -qF "$folder/cache/orchestra/doctor/" ||
       fail "no failed step of doctor names $folder/cache"
-    ;;
-  *)
-    fail "there is no proof '$2'"
     ;;
 esac
