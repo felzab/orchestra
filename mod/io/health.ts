@@ -24,7 +24,6 @@ import {
   asIssue,
   asIssueDraft,
   asLedgerLine,
-  asLogLine,
   asPlan,
   asPolicy,
   asWaitingEntry,
@@ -133,6 +132,8 @@ function eitherOf<A, B>(field: string, withIt: Form<A>, without: Form<B>): Form<
 
 const asAnyIssue: Form<Issue | IssueDraft> = eitherOf('signature', asIssue, asIssueDraft)
 const asAnyAccount = eitherOf('account', asAccountFolder, asAccount)
+/** For the log, where only a line that is no valid JSON is named: to check the form of each took seconds in a year's log. */
+const asIs: Form<unknown> = (value) => ({ kind: 'fits', value })
 
 /**
  * Reads every file of orchestra's that concerns this folder, and gives those that cannot be read. `status` and `begin` both
@@ -182,6 +183,6 @@ function readWorkFiles($: EngineInterface, folder: string): readonly Promise<Gat
     readEntries($, agentsFolder(folder), asHelper),
     readLines($, amendmentsFile(folder), asAmendment),
     readLines($, ledgerFolder(folder), asLedgerLine),
-    readLines($, logFolder(folder), asLogLine),
+    readLines($, logFolder(folder), asIs),
   ]
 }

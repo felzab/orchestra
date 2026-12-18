@@ -250,6 +250,18 @@ test('each damaged file of a work that waits in the folder is named once', async
   }
 })
 
+test('each damaged file beside the works is named once', async () => {
+  for (const file of ['accounts/0a.json', 'written/a.json', `waiting/${key}/a.json`, 'issues/a.json']) {
+    const text = await printStatus(makeStatus({ ...oneOfEach, [`${data}/${file}`]: '{"cut' }))
+    expect(text.split(`- ${data}/${file} cannot be read: `), file).toHaveLength(2)
+  }
+})
+
+test('a line of a log that is valid JSON is not named, whatever it lacks', async () => {
+  const log = { [`${data}/cart/log/0001.jsonl`]: `{}\n${logLine('cart-1', today)}` }
+  expect(await printStatus(makeStatus({ ...oneOfEach, ...log }))).not.toContain('/log/')
+})
+
 // The health block: each line stands where its cause does, and nowhere else
 
 const causes: Readonly<Record<string, { readonly line: string; readonly plant: () => Promise<Engine> | Engine }>> = {
