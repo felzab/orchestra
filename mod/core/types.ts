@@ -1,14 +1,25 @@
 // The words the modules of the mod agree on. Types alone: nothing here runs.
-import type { EngineInterface, PromptOrigin } from 'claude-code'
+//
+// Claude Code reads which of its calls a mod makes by following `$`, and refuses a mod where it loses sight of it. `$` is
+// passed to a `function` declared in a file of the mod's own and imported by its name. It never stands in an object, in a
+// rest parameter or in a call through `import * as`, and never goes to a constant that holds a function or to a function
+// taken out of a list. So no type here holds it: it is the first parameter of each function that needs it, and a list
+// whose entries need it is built by a function that takes it, each entry closing over it.
+import type { PromptOrigin } from 'claude-code'
 
 export type JsonValue = string | number | boolean | null | readonly JsonValue[] | JsonObject
 export interface JsonObject {
   readonly [key: string]: JsonValue
 }
 
+/** A form reads a value that came from a file or a caller. It says in words what does not fit, and throws nothing. */
+export type Form<T> = (value: JsonValue) => Read<T>
+export type Read<T> =
+  { readonly kind: 'fits'; readonly value: T } | { readonly kind: 'misfit'; readonly reason: string }
+
 // An operation and a call of it
 
-/** Who calls: an agent by its id on the event, the coordinator by its absence, the person or a script by typing. */
+/** An agent has its id on the event and the coordinator has none. What is typed comes from the person or a script. */
 export type Caller = 'coordinator' | 'agent' | 'person'
 
 /** What a call changes. Whether it may run beside another conversation is decided from this alone. */
@@ -29,6 +40,7 @@ export interface Schema {
   readonly properties?: Readonly<Record<string, Schema>>
   readonly required?: readonly string[]
   readonly additionalProperties?: boolean
+  readonly anyOf?: readonly Schema[]
 }
 export type SchemaType = 'string' | 'integer' | 'number' | 'boolean' | 'object' | 'array' | 'null'
 
@@ -44,6 +56,7 @@ export interface Operation {
   readonly name: string
   readonly summary: string
   readonly input: InputSchema
+  /** Who may call it. The person may also call everything the coordinator may. */
   readonly callers: readonly Caller[]
   readonly changes: Touch | ((input: JsonObject) => Touch)
   readonly handler: (call: Call) => Promise<Outcome>
@@ -51,9 +64,23 @@ export interface Operation {
   readonly byHand: readonly string[]
 }
 
-/** One call, after its fields were checked. */
-export interface Call {
-  readonly $: EngineInterface
+/** What each handler of an event hands down, and with it each function that reads or writes. */
+export interface Scope {
+  readonly place: Place
+  /** Aborted when Claude Code has given up on the handler. Look at it after each wait, before a write. */
+  readonly signal: AbortSignal
+  readonly patience: Patience
+  /** Asked before each write under the data root and each new try of one. A `false` stops the write. */
+  readonly mayWrite: () => Promise<boolean>
+}
+
+/** What is left of the time one handler may spend waiting for files other programs hold. At 0 a step is tried once. */
+export interface Patience {
+  msLeft: number
+}
+
+/** One call, after its fields were checked against the schema. */
+export interface Call extends Scope {
   readonly input: JsonObject
   readonly caller: Caller
   readonly agentId: string | null
@@ -61,9 +88,6 @@ export interface Call {
   readonly origin: PromptOrigin['kind'] | null
   /** Whether it counts as typed by the person. */
   readonly isTyped: boolean
-  readonly place: Place
-  /** Aborted when Claude Code has given up on the handler. Look at it after each wait, before a write. */
-  readonly signal: AbortSignal
 }
 
 /** Where a conversation stands. */
@@ -85,12 +109,13 @@ export interface Roots {
   readonly passedOver: readonly string[]
 }
 
-/** What an operation came to. A malformed call never reaches a handler, and the registry alone answers it. */
 export type Outcome =
   | { readonly kind: 'ran'; readonly text: string }
   /** It did its work and the answer is no, as where a step of `doctor` did not pass. */
   | { readonly kind: 'failed'; readonly text: string }
   | { readonly kind: 'refused'; readonly refusal: Refusal }
+  /** The registry refuses what the schema can say. A handler says the rest, before it looks at anything else. */
+  | { readonly kind: 'malformed'; readonly reason: string }
 
 /** A refusal by rule. It is no fault. The registry words it for the one who called. */
 export interface Refusal {
@@ -107,6 +132,21 @@ export interface Answer {
   readonly text: string
   /** 0 the operation ran, 1 it was refused or failed, 2 the call was malformed. */
   readonly exitCode: 0 | 1 | 2
+}
+
+// Lists a later session adds a line to. An entry's place in its list is its place in the order.
+
+/** A part of what `status` prints or of the view `begin` answers with. */
+export interface Section {
+  readonly name: string
+  /** Gives its lines, or none where it has nothing to say. */
+  readonly lines: (scope: Scope) => Promise<readonly string[]>
+}
+
+/** Asked before a handler runs, once the fields, the caller and the folder are settled. The first refusal counts. */
+export interface Hold {
+  readonly name: string
+  readonly ask: (operation: Operation, call: Call) => Promise<Refusal | null>
 }
 
 // The store
@@ -128,8 +168,10 @@ export type Written =
   | { readonly kind: 'written' }
   /** Another program holds the file. The change is not saved yet and is tried again at the next write. */
   | { readonly kind: 'held'; readonly path: string }
-  /** A guard said no, as where another conversation has taken the folder. Nothing was written. */
+  /** `mayWrite` said no, as where another conversation has taken the folder. Nothing was written. */
   | { readonly kind: 'stopped' }
+  /** The file to be changed could not be read, so it stays as it is. */
+  | { readonly kind: 'unreadable'; readonly file: Unreadable }
 
 /** What a reading of many gives: what could be read, and what could not. */
 export interface Gathered<T> {

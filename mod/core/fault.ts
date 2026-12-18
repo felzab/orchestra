@@ -1,0 +1,34 @@
+// What orchestra says of a fault of its own: structured values and never free text.
+import { notBuilt } from './built.ts'
+import type { JsonObject } from './types.ts'
+
+/** Where an error came up. `payload` is the event's, of which the fault keeps names and types alone. */
+export interface FaultPlace {
+  readonly event: string
+  /** The operation, where one was running. */
+  readonly operation: string | null
+  readonly tool: string | null
+  readonly agentType: string | null
+  readonly permissionMode: string | null
+  readonly payload: unknown
+}
+
+export interface FaultReport {
+  /** The first 12 hex digits of the SHA-256 of the error's class, its first frame and the event. */
+  readonly signature: string
+  readonly versions: { readonly plugin: string; readonly claudeCode: string; readonly system: string }
+  readonly where: JsonObject
+  readonly what: JsonObject
+  readonly payload: JsonObject
+  /** The kinds of the last twenty log lines, each with its count. */
+  readonly around: Readonly<Record<string, number>>
+}
+
+export function describeFault(
+  error: unknown,
+  place: FaultPlace,
+  versions: FaultReport['versions'],
+  around: FaultReport['around'],
+): Promise<FaultReport> {
+  return notBuilt(error, place, versions, around)
+}

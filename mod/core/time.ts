@@ -1,0 +1,21 @@
+// The forms a moment and a random name have in orchestra's files.
+import { toHex } from './paths.ts'
+
+/** ISO 8601 with the offset of this computer's clock, to the second. */
+export function timeAt(milliseconds: number): string {
+  const moment = new Date(milliseconds)
+  const offset = -moment.getTimezoneOffset()
+  const local = new Date(milliseconds + offset * 60_000).toISOString().slice(0, 19)
+  const part = (minutes: number): string => String(Math.floor(minutes)).padStart(2, '0')
+  return `${local}${offset < 0 ? '-' : '+'}${part(Math.abs(offset) / 60)}:${part(Math.abs(offset) % 60)}`
+}
+
+/** The name of an entry in a folder of entries, without its ending: the moment in UTC and eight random hex digits. */
+export function entryId(milliseconds: number): string {
+  return `${new Date(milliseconds).toISOString().slice(0, 19).replace(/[-:]/g, '')}Z-${randomHex()}`
+}
+
+/** Eight random lower-case hex digits. */
+export function randomHex(): string {
+  return toHex(crypto.getRandomValues(new Uint8Array(4)))
+}
