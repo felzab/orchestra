@@ -33,6 +33,7 @@ function makeCaller(given: Given = {}, refuses: readonly string[] = []) {
   forget(`${data}/shop`)
   const $ = {
     ...engine.$,
+    session: { ...engine.$.session, root: () => Promise.resolve('/shop') },
     process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
     tool: {
       register: (spec: { name: string }) => {
@@ -162,6 +163,16 @@ test('a handler learns who called and what was given', async () => {
     ['agent', 'a0000000000000001', null, false],
     ['person', null, 'composer', true],
   ])
+})
+
+test('a conversation stays in its folder where a shell or an agent stands in another', async () => {
+  const places: string[] = []
+  const operation = planted(({ place }) => {
+    places.push(place.workspace)
+    return Promise.resolve({ kind: 'ran', text: '' })
+  })
+  await call(makeCaller({ cwd: '/shop/notes', files: { '/shop/notes/b.txt': '' } }), operation)
+  expect(places).toEqual(['/shop'])
 })
 
 // What a refusal says

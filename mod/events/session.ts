@@ -17,7 +17,8 @@ const patience = 29_000
 /** Where the conversation stands, for one handler. */
 export async function makeScope($: EngineInterface, signal: AbortSignal): Promise<Scope> {
   const roots = await findRoots($)
-  const [folder, conversation] = await Promise.all([$.session.cwd(), $.session.id()]).catch((error: unknown) => {
+  // `$.session.cwd()` would follow the shell's `cd`, and an agent into its worktree.
+  const [folder, conversation] = await Promise.all([$.session.root(), $.session.id()]).catch((error: unknown) => {
     throw new StepFailed('find the folder', error)
   })
   const { path } = await findWorkspace($, folder)
