@@ -102,3 +102,27 @@ test('what cannot be read is refused with its place', () => {
   ]
   for (const [args, reason] of refusals) expect(read(args)).toEqual(malformed(reason))
 })
+
+test('the place of a fault shows no sign of a secret, wherever the place lies', () => {
+  // Made up, and put together as the test runs, so that no scanner takes this file for a leak.
+  const key = ['sk', 'live', 'Zq7Rw2Lx9Tb4'.repeat(2)].join('_')
+  const password = 'Sommer' + '2026!'
+  const noField = 'a field is typed as name=value, and a value with spaces stands in double quotes'
+  const refusals: [string, string][] = [
+    [`open request=My password: ${password}`, `${noField} (character 17 after /orchestra:do: password: [a secret])`],
+    [`open request=password: ${password} please`, `${noField} (character 24 after /orchestra:do: [a secret] please)`],
+    [
+      `open request=Use ${key} for the payments`,
+      `${noField} (character 18 after /orchestra:do: [a secret] for the payments)`,
+    ],
+    [
+      `open request='["Use this" ${key}]'`,
+      `the value of "request" is no valid JSON (character 27 after /orchestra:do: [a secret]]')`,
+    ],
+    [
+      `open request=["My password is ${password}]`,
+      `the value of "request" is no valid JSON (character 15 after /orchestra:do: "My password is [a secret])`,
+    ],
+  ]
+  for (const [args, reason] of refusals) expect(read(args)).toEqual(malformed(reason))
+})

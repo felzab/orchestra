@@ -80,6 +80,16 @@ test('words without a secret stay as they were written', async () => {
     expect(await maskWords($, scope, text)).toEqual({ text, isMasked: false, fault: null })
 })
 
+test('what Claude Code alone finds counts from 8 signs on', async () => {
+  const hide = (word: string) => withRedact((text) => text.replace(word, '[REDACTED]')).$
+  const text = 'Passwords: at least 12 characters, as plumtree.'
+  for (const word of ['at', 'least 1'])
+    expect(await maskWords(hide(word), scope, text)).toEqual({ text, isMasked: false, fault: null })
+  expect((await maskWords(hide('plumtree'), scope, text)).text).toBe(
+    `Passwords: at least 12 characters, as ${secretStrings.removed}.`,
+  )
+})
+
 test('a secret across a cut of a long text is replaced, and every other word stays', async () => {
   const before = 'word '.repeat(19_997)
   const after = ' word'.repeat(30_000)

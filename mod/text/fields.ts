@@ -54,6 +54,8 @@ export const fieldTexts = {
   },
 
   // Where what was typed cannot be read
+  /** Stands in the place of a secret, where what was typed is shown. */
+  secret: '[a secret]',
   noField: (at: Spot, found: string) =>
     placed('a field is typed as name=value, and a value with spaces stands in double quotes', at, found),
   twice: (field: string, at: Spot, found: string) => placed(`"${field}" is given twice`, at, found),

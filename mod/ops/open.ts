@@ -74,6 +74,7 @@ export function open($: EngineInterface): Operation {
     handler: (call) => runOpen($, call),
     byHand: [
       "Make the work's folder in the data root, with work.json and request.md as docs/state.md describes them.",
+      `Write no key, password or other secret into either file, and put "${secretStrings.removed}" in its place.`,
       'For a planned session add its record to work.json and set its state in plan.json to running.',
       "Write this conversation into the folder's file in held/.",
     ],
@@ -121,6 +122,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   if (bar !== null) return bar
   const pluginVersion = await step(workSteps.readVersion, () => readVersion($))
   const request = await mask()
+  const reason = await step(workSteps.maskReason, () => maskReason($, call, given.wayReason))
 
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name)))
   // A record of an earlier call of this conversation's that waited for its file is on the disk by now.
@@ -139,7 +141,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     copiedFrom: null,
     sentOn: null,
     end: null,
-    sessions: [sessionOf(call, session, 1, at, given)],
+    sessions: [sessionOf(call, session, 1, at, { way, wayReason: reason.text })],
   }
   const unsaved =
     taken ??
@@ -155,8 +157,8 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   const { text } = ran([
     settled.note,
     unsaved === null ? workTexts.opened(session, name, folder) : unsaved.text,
-    request.isMasked ? secretStrings.notKept : null,
-    request.fault,
+    request.isMasked || reason.isMasked ? secretStrings.notKept : null,
+    request.fault ?? reason.fault,
   ])
   return { kind: unsaved === null ? 'ran' : 'failed', text }
 }
@@ -189,10 +191,9 @@ async function goOn(
   if (kept.kind === 'unreadable') return { kind: 'failed', text: nameFile(kept.file) }
   const lost = findLostWords(kept.kind === 'found' ? kept.value : '', request.sentences)
   const ofWords =
-    lost.length === 0
-      ? []
-      : [workTexts.wordsNotKept(path, lost), request.isMasked ? secretStrings.notKept : null, request.fault]
-  const { text } = ran([note, workTexts.openAlready(session.name, name), ...ofWords, unsaved?.text ?? null])
+    lost.length === 0 ? [] : [workTexts.wordsNotKept(path, lost), request.isMasked ? secretStrings.notKept : null]
+  const opened = workTexts.openAlready(session.name, name)
+  const { text } = ran([note, opened, ...ofWords, request.fault, unsaved?.text ?? null])
   return { kind: unsaved === null ? 'ran' : 'failed', text }
 }
 
@@ -246,6 +247,15 @@ async function maskRequest($: EngineInterface, call: Call, request: readonly str
   return { sentences: text.split('\r\n'), isMasked, fault }
 }
 
+/** The reason may quote the person, and it stands in the session's record. */
+function maskReason(
+  $: EngineInterface,
+  call: Call,
+  reason: string | null,
+): Promise<Omit<Masked, 'text'> & { readonly text: string | null }> {
+  return reason === null ? Promise.resolve({ text: null, isMasked: false, fault: null }) : maskWords($, call, reason)
+}
+
 async function readVersion($: EngineInterface): Promise<string> {
   const manifest = await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`)
   return (JSON.parse(manifest) as { readonly version: string }).version
@@ -261,6 +271,7 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
   if (settled.kind !== 'free') return endUnsettled(settled)
   const before = await findSession($, call, name, session)
   if ('kind' in before) return before
+  const masked = await step(workSteps.maskReason, () => maskReason($, call, how.wayReason))
 
   const folder = workFolder(call.place.roots, name)
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name)))
@@ -270,12 +281,13 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
   if ('kind' in now) return now
 
   const at = timeAt(await $.clock.now())
+  const way: Way = { way: how.way, wayReason: masked.text }
   const unsaved =
     (await save(workSteps.writeWork, () =>
       changeJson($, call, workFile(folder), asWork, (old) =>
         old === null || findOpenSession(old) !== null
           ? null
-          : { sessions: [...old.sessions, sessionOf(call, session, old.sessions.length + 1, at, how)] },
+          : { sessions: [...old.sessions, sessionOf(call, session, old.sessions.length + 1, at, way)] },
       ),
     )) ??
     (await save(workSteps.writePlan, () =>
@@ -285,10 +297,13 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
       }),
     )) ??
     (await save(workSteps.writeLog, () => logOpened($, call, folder, { name: session, way: how.way })))
-  if (unsaved !== null) return unsaved
+  // The reason stands nowhere where the session was open before.
+  const ofReason = [masked.isMasked && !now.isOpen ? secretStrings.notKept : null, masked.fault]
+  if (unsaved !== null) return { ...unsaved, text: ran([unsaved.text, ...ofReason]).text }
   return ran([
     settled.note,
     now.isOpen ? workTexts.openAlready(session, name) : workTexts.opened(session, name, folder),
+    ...ofReason,
   ])
 }
 
