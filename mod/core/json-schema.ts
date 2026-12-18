@@ -101,8 +101,8 @@ function isSame(one: JsonValue, other: JsonValue): boolean {
   )
 }
 
-/** In words, what a schema lets through. */
-function allowedBy(schema: Schema): string {
+/** In words, what a schema lets through, as `findMisfit` says it. */
+export function allowedBy(schema: Schema): string {
   if (schema.enum) {
     return fieldTexts.either(schema.enum.map((one) => (typeof one === 'string' ? one : JSON.stringify(one))))
   }
