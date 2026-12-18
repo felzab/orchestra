@@ -40,8 +40,8 @@ export const commandStrings = {
     ].join('. '),
 
   // A call that does not run
-  unknownOperation: (name: string): string =>
-    `Orchestra has no operation "${name}"; type /orchestra:do to see those it has.`,
+  /** Without the word that was typed, since somebody may have put a secret there. */
+  unknownOperation: 'Orchestra has no such operation; type /orchestra:do to see those it has.',
   malformed: (operation: string, reason: string, caller: Caller): string =>
     `"${operation}" did not run, and nothing was changed: ${closed(reason)}` +
     (caller === 'person' ? ` Type "/orchestra:do ${operation} ?" to see its fields.` : ''),

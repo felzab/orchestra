@@ -31,9 +31,9 @@ test('/orchestra:do without an operation lists them and ends with 0', async ($) 
   expect(exitCode).toBe(0)
 })
 
-test('/orchestra:do with an unknown operation names it and ends with 2', async ($) => {
+test('/orchestra:do with an unknown operation says so without the typed word, and ends with 2', async ($) => {
   const answer = await $.command.run(typed('orchestra:do', 'no-such-operation name=value'))
-  expect(answer).toEqual({ text: commandStrings.unknownOperation('no-such-operation'), exitCode: 2 })
+  expect(answer).toEqual({ text: commandStrings.unknownOperation, exitCode: 2 })
 })
 
 test('/orchestra:status is the operation status, whose fields it takes', async ($) => {

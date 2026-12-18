@@ -543,6 +543,19 @@ test('the operations and the fields of one are listed', async () => {
   expect(text).toContain('- set: an object, typed as JSON in single quotes. ')
 })
 
+test('a key typed where the operation belongs stands in no answer', async () => {
+  const { $ } = makeCaller()
+  // Put together as the test runs, so that no scanner takes this file for a leak.
+  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  for (const typed of [key, `key=${key}`, `${key} ?`]) {
+    const answer = await answerTyped($, makeRegistry($), typed, 'sdk', run)
+    expect(answer).toEqual({
+      text: 'Orchestra has no such operation; type /orchestra:do to see those it has.',
+      exitCode: 2,
+    })
+  }
+})
+
 test('a quote that is never closed ends the call with 2 and the place of the mistake', async () => {
   const engine = makeCaller()
   const before = [...engine.files]
