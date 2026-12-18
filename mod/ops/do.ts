@@ -90,7 +90,7 @@ export async function answerCall(
   try {
     const misfit = findMisfit(operation.input, input) ?? operation.findMisfit?.(input) ?? null
     if (misfit !== null) return malformed(operation.name, misfit, caller)
-    if (!mayCall(operation, caller)) return refused(operation, forWhom(operation), caller)
+    if (!mayCall(operation, caller)) return await refused($, operation, forWhom(operation), caller)
 
     scope = await makeScope($, run)
     know(scope)
@@ -150,10 +150,14 @@ const malformed = (operation: string, reason: string, caller: Caller): Answer =>
   exitCode: exitCodes.malformed,
 })
 
-const refused = ({ name }: Operation, refusal: Refusal, caller: Caller): Answer => ({
-  text: commandStrings.refused(name, refusal, caller),
-  exitCode: exitCodes.refused,
-})
+/**
+ * The answer to a call that stays refused. It uses up what `override` gave, which is for the next refusal alone: a later
+ * one would pass with a reason that was given for this. `override` passes none of an agent's, so those leave it.
+ */
+async function refused($: EngineInterface, { name }: Operation, refusal: Refusal, caller: Caller): Promise<Answer> {
+  if (caller !== 'agent') await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, null)
+  return { text: commandStrings.refused(name, refusal, caller), exitCode: exitCodes.refused }
+}
 
 const withNotes = (notes: readonly string[], { text, exitCode }: Answer): Answer => ({
   text: [...notes, text].join('\n\n'),
@@ -179,7 +183,7 @@ async function refuse(
   unsaved: string[],
 ): Promise<Answer> {
   await writeLine($, operation, call, 'refused', { reason: refusal.reason }, unsaved)
-  return refused(operation, refusal, call.caller)
+  return refused($, operation, refusal, call.caller)
 }
 
 async function answerOf(
@@ -219,7 +223,7 @@ async function settle($: EngineInterface, operation: Operation, call: Call, unsa
   if (!asks) return null
 
   const settled = await step('take the folder', () => settleFolder($, call, { kind: 'here' }))
-  if (settled.kind === 'declined') return refused(operation, settled.refusal, call.caller)
+  if (settled.kind === 'declined') return refused($, operation, settled.refusal, call.caller)
   if (settled.kind === 'no') return { text: settled.answer, exitCode: exitCodes.failed }
   // Nothing is taken for a value, so the note that the other conversation steps back would be wrong.
   const { work, note } = settled

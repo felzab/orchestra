@@ -479,31 +479,46 @@ test('override passes the next refusal of the coordinator once, and none of an a
   const codes: number[] = []
   for (const [caller, isPassable] of [
     ['agent', true],
-    ['coordinator', false],
     ['coordinator', true],
     ['coordinator', true],
   ] as const) {
     codes.push((await call(engine, ran, [holding(isPassable)], caller)).exitCode)
   }
-  expect(codes).toEqual([1, 1, 0, 1])
-  expect(logged(engine)).toEqual(['refused', 'refused', 'overridden', 'refused'])
+  expect(codes).toEqual([1, 0, 1])
+  expect(logged(engine)).toEqual(['refused', 'overridden', 'refused'])
 })
 
-test('one override passes every hold of a call, and none is used up for a call that stays refused', async () => {
+test('one override passes every hold of a call, and is used up by one that stays refused', async () => {
   const engine = makeCaller(worked(me))
-  const passOnce = { reason: 'the person agreed' }
-  engine.state.set('passOnce', passOnce)
+  engine.state.set('passOnce', { reason: 'the person agreed' })
   const other: Hold = {
     name: 'another hold',
     ask: () => Promise.resolve({ reason: 'The folder is shut.', instead: null, isPassable: false }),
   }
   const { text } = await call(engine, ran, [holding(true), other])
   expect(text).toContain('The folder is shut.')
-  expect(engine.state.get('passOnce')).toEqual(passOnce)
+  expect(engine.state.get('passOnce')).toBeNull()
   expect(logged(engine)).toEqual(['refused'])
+  engine.state.set('passOnce', { reason: 'the person agreed' })
   expect(await call(engine, ran, [holding(true), holding(true)])).toEqual(done)
   expect(engine.state.get('passOnce')).toBeNull()
   expect(logged(engine)).toEqual(['refused', 'overridden', 'overridden'])
+})
+
+test('each way a call of the coordinator can stay refused uses up the pass', async () => {
+  const refusal = { reason: 'The name is taken.', instead: null, isPassable: false } as const
+  const cases: [Given, Operation, Hold[]][] = [
+    [{}, { ...ran, callers: ['person'] }, []],
+    [worked('other'), changing('the work'), []],
+    [worked(me), answering({ kind: 'refused', refusal }), []],
+    [worked(me), ran, [holding(false)]],
+  ]
+  for (const [given, operation, holds] of cases) {
+    const engine = makeCaller(given)
+    engine.state.set('passOnce', { reason: 'the person agreed' })
+    expect((await call(engine, operation, holds)).exitCode).toBe(1)
+    expect(engine.state.get('passOnce')).toBeNull()
+  }
 })
 
 test('an unchecked session passes each refusal that may be passed, and no other', async () => {

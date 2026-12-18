@@ -1,5 +1,6 @@
 // The values the mod keeps in `$.state`, each declared here under the plugin's name, or `claude plugin validate` fails.
-// They outlive a reload of the mod and end with the conversation. Claude Code finds this file by its place:
+// They outlive a reload of the mod and are empty after `--resume`, `/resume` and `/clear`. Claude Code finds this file by
+// its place:
 // https://code.claude.com/docs/en/plugins/mods/reference, "Files"
 
 /** A yes to the question whether to go on in a folder where another conversation works. It counts for that one alone. */
@@ -18,7 +19,7 @@ export interface TypedStart {
   wasHolder: boolean
 }
 
-/** `override` was called: the next refusal it may pass is passed, with this reason in the log. */
+/** `override` was called: the next refusal is passed where it may be, with this reason in the log, and uses it up. */
 export interface PassOnce {
   reason: string
 }
