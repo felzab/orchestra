@@ -161,7 +161,7 @@ and the table holds:
 The list is not closed: the page adds that the guard passes over a user's hooks "in some other cases".
 By its [published source](https://github.com/anthropics/claude-code/tree/main/mods/sec-default) the
 guard also refuses calls orchestra makes: a write of a settings file, `.claude/settings.local.json`
-among them; `$.session.identity()`, which answers `deny`; and `$.tool.register`, where managed settings
+among them; `$.session.identity()`, which answers `deny` without the guard too (D13); and `$.tool.register`, where managed settings
 hold `allowedMcpServers`, even as an empty list. Where they hold a `WorktreeCreate` or `WorktreeRemove`
 hook, it also passes over `vcs.isolate`, `vcs.status` and `vcs.release`.
 
@@ -203,9 +203,9 @@ The exit codes are the same on all three systems, in
 - **What the type check proves.** It shows that a name and its arguments exist in that release, not that
   the call works. 2.1.332 fails it, since `ifVersion`, `$.fs.copy`, `$.fs.rename`, `$.fs.remove` and
   `$.session.load` are missing there. The check leaves out `vcs.isolate`, `vcs.status`, `vcs.release`,
-  `classic.UserPromptSubmit`, `agent.offer`, `state.set`, `$.state.get`, `$.tool.call`, `$.config.set`,
-  `$.ui.notify` and `$.fs.exists`. Those, and every surface that is no event or call, rest on the release in
-  their own row below, which is never later than 2.1.347, or on their own drive.
+  `classic.UserPromptSubmit`, `agent.offer`, `state.set`, `$.state.get`, `$.tool.call`, `$.tool.check`,
+  `$.session.cwd`, `$.config.set`, `$.ui.notify` and `$.fs.exists`. Those, and every surface that is no event
+  or call, rest on the release in their own row below, which is never later than 2.1.347, or on their own drive.
 - **One name is not shown at 2.1.347:** `agent.offer`. It was seen at 2.1.352 alone, and neither the
   documentation nor the changelog names its release.
 
@@ -699,7 +699,7 @@ cost Claude Code reports for it, converted.
 **What it found in 0.5.3's `skills/`**, all marked as flags, with no edit proposed:
 
 1. The page for a run and the page for the person's absence disagree on what is built while the person is
-   away.
+   away. Taken, with the second finding below.
 2. Every finding goes to a separate verifier, a step that newer models may not need. No change: 1.0 already
    limits second readers.
 3. Three claims about Claude Code carry no date. No change: 1.0 keeps such facts on this page, with their
@@ -710,7 +710,9 @@ cost Claude Code reports for it, converted.
 1. The verifier's page sends every finding to it, where the drafts spend a second reader only on an important
    finding without proof and on one about to be closed. Taken: the new definition does not carry the sentence.
 2. The drafts say both that a recommended option is built while the person is away and that nothing is built
-   against an earlier decision without the person's word. This is the first finding above again.
+   against an earlier decision without the person's word. Taken: where a question concerns an earlier
+   decision, the work follows that decision, and a better solution is built apart where it is small, ready for
+   a yes. Any other recommended option is built where it can be undone.
 3. The drafts say both that a small fix is made when it is found and that a change the person sees is asked
    first. Taken: a fix that only restores what was clearly intended is made and told; a new look or new
    wording is asked first.
@@ -722,8 +724,6 @@ cost Claude Code reports for it, converted.
    No change: a check that has a job is never removed under the first.
 7. One page says a question cites a goal by its number, another asks for plain words. No change: the second
    asks for plain words beside the number and does not forbid it.
-
-To be filled: what was decided on the building of a recommended option while the person is away.
 
 **A folder outside the working directory.** Without `--add-dir` the one look at the folder was refused, the
 run still exited 0, and no page was read. With it the page was read and both planted faults were reported.
@@ -1102,8 +1102,9 @@ The six kinds of command the handler refuses:
 - **Two harmless commands are refused as well** by the rules as they were tried: `git stash show -p` and
   `git clean -n`.
 
-So orchestra refuses four of the six: kinds 2 and 4 are tried here and not built, since the reason for each
-did not hold.
+**What orchestra builds from this.** It refuses four of the six: kinds 2 and 4 are not built, since the reason
+for each did not hold. Kind 1 is refused for Python on Windows alone, and `git clean -n` runs. An `rg` that
+reads a pipe and a `find` that works on its files get no limit.
 
 **The working folder.** The event holds `command`, `description`, `tool`, `tool_use_id` and, in an agent,
 `agentId`, and no working folder. `$.session.cwd()` in the handler gives it, in an agent its own worktree.
@@ -1186,8 +1187,8 @@ one that tries it, and "none" means that no drive on this page does.
 | --- | --- | --- | --- |
 | `$.tool.register` | [Add a tool](https://code.claude.com/docs/en/plugins/mods/api) | | D1, D14, D45, D82 |
 | `$.tool.call`, by which a mod calls `TaskStop` | [`tool: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.321 | D87 |
+| `$.tool.check`, which says whether a path is denied | [`tool: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.326 | D9 |
 | `$.tool.list` | [`tool: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D36 |
-| `$.command.register` | [Add a command](https://code.claude.com/docs/en/plugins/mods/api) | | D6, D14 |
 | `$.command.run` | [`command: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D71, D73, D75 |
 | `$.prompt.submit` | [Start a turn from a background job](https://code.claude.com/docs/en/plugins/mods/api) | | D70, D74 |
 | `$.fs`: `read`, `write`, `list`, `stat` and `exists` | [Reach files, processes, and the network](https://code.claude.com/docs/en/plugins/mods/api) | | D21, D22, D23 |
@@ -1204,6 +1205,7 @@ one that tries it, and "none" means that no drive on this page does.
 | `$.session.usage` | [Reach files, processes, and the network](https://code.claude.com/docs/en/plugins/mods/api) | | D13 |
 | `$.session.identity` | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.299 | D13 |
 | `$.session.version` | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D29 |
+| `$.session.cwd` | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D91 |
 | `$.session.compact` | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D13, D73 |
 | `$.session.load` | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.333 | D70, D71 |
 | `$.session.send` | [Send and receive messages between sessions](https://code.claude.com/docs/en/plugins/mods/api) | | D29 |
