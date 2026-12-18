@@ -144,7 +144,6 @@ async function findUnreadable($: EngineInterface, scope: Scope): Promise<readonl
   const held = await readHeld($, scope)
   const standing = held.kind === 'found' ? held.value.work : null
   const works = findWorks($, scope)
-  // Those of the work at hand are read beside the list of the works, so that its stuck record costs one wait.
   const gathered: readonly Gathered<unknown>[] = await Promise.all([
     works,
     works.then(({ items }) => readWaiting($, scope, items, standing)),

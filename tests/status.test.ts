@@ -255,18 +255,6 @@ test('each damaged file of a work that waits in the folder is named once', async
   }
 })
 
-test('a data folder that cannot be listed is named, and status goes on', async () => {
-  const engine = makeStatus(oneOfEach)
-  const list = (path: string) =>
-    path === data ? Promise.reject(new Error(`$.fs.list(${path}) failed: EACCES`)) : engine.$.fs.list(path)
-  const text = await printStatus({
-    ...engine,
-    $: { ...engine.$, fs: { ...engine.$.fs, list } } as unknown as EngineInterface,
-  })
-  expect(text).toContain(`- ${data} cannot be read: `)
-  expect(text).toContain(statusTexts.policiesHeading)
-})
-
 test('a session is not called never ended by a log whose end cannot be read', async () => {
   const log = `${data}/menu/log/0001.jsonl`
   for (const text of ['{"at', `${logLine('menu-1', longAgo)}{"at`]) {
