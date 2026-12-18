@@ -315,6 +315,8 @@ async function saveKept($: EngineInterface, scope: Scope, path: string): Promise
 }
 
 async function save($: EngineInterface, scope: Scope, path: string, draft: Draft): Promise<Written> {
+  // Before the edit is taken in, since a handler that was given up gets no answer and would leave it behind.
+  let from = await $.clock.now()
   const edit: Edit = { ...draft, scope, isKept: false, outcome: null }
   unsaved.set(path, [...(unsaved.get(path) ?? []), edit])
   await saveKept($, scope, path)
@@ -339,9 +341,13 @@ async function save($: EngineInterface, scope: Scope, path: string, draft: Draft
       if (outcome.kind === 'threw') throw outcome.error
       return outcome
     }
-    msLeft -= wait
-    scope.patience.msLeft -= wait
     await $.clock.sleep(wait)
+    // On a slow disk the tries take seconds of their own. A clock that was set back gives no time again.
+    const now = await $.clock.now()
+    const spent = Math.max(wait, now - from)
+    from = now
+    msLeft -= spent
+    scope.patience.msLeft -= spent
   }
 }
 
