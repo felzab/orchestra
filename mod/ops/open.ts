@@ -270,15 +270,16 @@ async function findSession(
   if (plan.kind === 'unreadable') return nameFile(plan.file)
 
   const open = findOpenSession(work.value)
-  if (open !== null) return open.name === session ? { isOpen: true } : workTexts.otherOpen(open.name)
-  if (sessions.some((one) => one.name === session)) return workTexts.sessionOver(session)
+  if (open !== null) return open.name === session ? { isOpen: true } : workTexts.otherOpen(open.name, name)
+  if (sessions.some((one) => one.name === session)) return workTexts.sessionOver(session, name)
   const planned = plan.kind === 'found' ? plan.value.sessions : []
   const entry = planned.find((one) => one.name === session)
   if (entry === undefined) {
     const names = planned.filter(({ state }) => state === 'planned').map((one) => one.name)
-    return workTexts.notPlanned(session, names)
+    return workTexts.notPlanned(session, names, name, planFile(folder))
   }
-  return entry.state === 'ended' || entry.state === 'dropped' ? workTexts.sessionOver(session) : { isOpen: false }
+  const isOver = entry.state === 'ended' || entry.state === 'dropped'
+  return isOver ? workTexts.sessionOver(session, name) : { isOpen: false }
 }
 
 // Both

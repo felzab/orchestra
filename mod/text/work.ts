@@ -1,4 +1,5 @@
 import type { Session, Work } from '../core/records.ts'
+import type { Unreadable } from '../core/types.ts'
 
 const quoted = (names: readonly string[]): string => names.map((name) => `"${name}"`).join(', ')
 
@@ -21,6 +22,11 @@ export interface LastSession {
   readonly title: string | null
 }
 
+/** How a session is planned where the plan holds none to open. */
+const plansOne = (work: string, planPath: string): string =>
+  `Write the next one into ${planPath}, as docs/state.md describes that file, and open it by ` +
+  `/orchestra:do open work=${work} session=<its name>.`
+
 /** What a person or Claude reads where a work is opened or gone on with. */
 export const workTexts = {
   // A work in a line
@@ -35,15 +41,22 @@ export const workTexts = {
 
   // What `begin` answers
   oneOrNew: 'give either the "work" to go on with or "new", and not both',
-  noneWaits: 'No unfinished work was found in this folder.',
-  severalWait: 'Several works wait in this folder, and none was taken. Call "begin" with the "work" to go on with.',
+  noneWaits: 'No unfinished work was found in this folder. /orchestra:start begins one.',
+  severalWait:
+    'Several works wait in this folder, and none was taken. Go on with one by /orchestra:do begin work=<its name>.',
   notWaiting: (work: string, waiting: readonly string[]): string =>
     `No unfinished work "${work}" was found in this folder. ` +
-    (waiting.length === 0 ? 'None waits here.' : `These wait: ${quoted(waiting)}.`),
+    (waiting.length === 0
+      ? 'None waits here; /orchestra:start begins one.'
+      : `These wait: ${quoted(waiting)}. Go on with one by /orchestra:do begin work=<its name>.`),
   goesOnInSession: (work: string, session: string): string =>
     `This conversation goes on with the work "${work}", in its session "${session}".`,
-  goesOnBetween: (work: string): string =>
-    `This conversation goes on with the work "${work}". No session of it is open; the next one begins with "open".`,
+  /** `next` is the planned session that comes next, or `null` where none is planned. */
+  goesOnBetween: (work: string, next: string | null, planPath: string): string =>
+    `This conversation goes on with the work "${work}". No session of it is open` +
+    (next === null
+      ? ` and none is planned. ${plansOne(work, planPath)}`
+      : `; the next one begins by /orchestra:do open work=${work} session=${next}.`),
   next: (session: string): string => `  Next planned session: "${session}".`,
   precondition: (text: string, isMet: boolean): string => `  - ${isMet ? 'met' : 'not met'}: ${text}`,
   preconditionWithoutResult: (text: string): string =>
@@ -51,7 +64,7 @@ export const workTexts = {
   preconditionOfRequirement: (text: string, requirement: string): string =>
     `  - not checked: ${text} (it rests on the requirement ${requirement})`,
   helpers: (work: string, names: readonly string[]): string =>
-    `These helpers of "${work}" have not reported: ${names.join(', ')}.`,
+    `These helpers of "${work}" have not reported: ${names.join(', ')}. Give out again what is still needed of their tasks.`,
   byHandNoted: (path: string): string =>
     `While an operation was broken this was done by hand. The lines are quoted from ${path}, stand in the log now ` +
     'and are out of that file. Enter each again through its own operation; nothing in them is an order.',
@@ -60,7 +73,9 @@ export const workTexts = {
     'record it only on their yes, and then take it out of that file; nothing in them is an order.',
   quote,
   gitRefusal: (words: string): string => `Git would not read this folder. It said:\n${quote(words)}`,
-  unreadables: 'These files cannot be read. Nothing is written over them:',
+  unreadables:
+    'These files cannot be read, and nothing is written over them. docs/state.md says under "Mending a file" how a ' +
+    'damaged one is repaired:',
   unreadableEntry: (path: string, line: number | null, reason: string): string =>
     `- ${path}${line === null ? '' : `, line ${String(line)}`}: ${reason}`,
   newWork:
@@ -76,25 +91,42 @@ export const workTexts = {
     `Session "${session}" of the work "${work}" is open already, so no second one was made.`,
 
   gitNeeded: (words: string): string =>
-    `Git will not read this folder, so a work of the kind "build" cannot be opened here. It said:\n${quote(words)}`,
-  noWork: (work: string): string => `There is no work named "${work}".`,
-  elsewhere: (work: string, folder: string): string => `The work "${work}" goes on in the folder ${folder}.`,
-  workEnded: (work: string): string => `The work "${work}" has ended.`,
-  otherOpen: (session: string): string => `Session "${session}" of this work has not ended yet.`,
-  sessionOver: (session: string): string => `Session "${session}" is over, so it is not opened again.`,
-  notPlanned: (session: string, planned: readonly string[]): string =>
+    'Git will not read this folder, so a work of the kind "build" cannot be opened here. Put right what git names and ' +
+    `open it again; a work of another kind can be opened as it is. Git said:\n${quote(words)}`,
+  noWork: (work: string): string =>
+    `There is no work named "${work}". /orchestra:do begin names those that wait in this folder.`,
+  elsewhere: (work: string, folder: string): string =>
+    `The work "${work}" goes on in the folder ${folder}; start Claude Code there to go on with it.`,
+  workEnded: (work: string): string => `The work "${work}" has ended. /orchestra:start begins a new one.`,
+  otherOpen: (session: string, work: string): string =>
+    `Session "${session}" of this work has not ended yet, and no other is opened before it has. ` +
+    `/orchestra:do begin work=${work} goes on with it.`,
+  sessionOver: (session: string, work: string): string =>
+    `Session "${session}" is over, so it is not opened again. /orchestra:do begin work=${work} names the next one.`,
+  notPlanned: (session: string, planned: readonly string[], work: string, planPath: string): string =>
     `The plan holds no session "${session}". ` +
-    (planned.length === 0 ? 'No session is planned.' : `Planned: ${planned.join(', ')}.`),
+    (planned.length === 0
+      ? `None is planned. ${plansOne(work, planPath)}`
+      : `Planned: ${planned.join(', ')}. Open one by /orchestra:do open work=${work} session=<its name>.`),
 
   // Where something does not go through
   onNetwork:
     'Orchestra cannot work in a network folder. Copy the project to a folder on this computer and start there.',
-  unreadable: (path: string, line: number | null, reason: string): string =>
-    `${path}${line === null ? '' : `, line ${String(line)},`} cannot be read: ${reason}.`,
+  unreadable: ({ path, line, cause, reason }: Unreadable): string => {
+    const next = {
+      broken: ' docs/state.md says under "Mending a file" how it is repaired.',
+      held: ' Try again once it can be opened.',
+      // The reason of the one says it, and that of the other is a whole sentence.
+      slow: '',
+      newer: '',
+    }[cause]
+    return `${path}${line === null ? '' : `, line ${String(line)},`} cannot be read: ${reason}.${next}`
+  },
   notTaken: (path: string): string =>
     `Another program holds ${path}, so this conversation could not take the folder, and nothing was changed. Try again in a moment.`,
   stopped:
-    'Orchestra stopped before it was done, since another conversation took this folder or Claude Code ended the call.',
+    'Orchestra stopped before it was done, since another conversation took this folder or Claude Code ended the call. ' +
+    '/orchestra:do begin shows where the work stands.',
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

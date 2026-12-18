@@ -160,7 +160,9 @@ async function goOn(
   const unsaved = [byHand.unsaved, logged].map(endUnwritten).filter((one) => one !== null)
   const said = ran([
     settled.note,
-    open === null ? workTexts.goesOnBetween(name) : workTexts.goesOnInSession(name, open.name),
+    open === null
+      ? workTexts.goesOnBetween(name, state.next?.name ?? null, planFile(folder))
+      : workTexts.goesOnInSession(name, open.name),
     await printSections($, call, 'begin', parts($, view)),
     ...unsaved.map(({ text }) => text),
   ])

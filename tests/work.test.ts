@@ -5,7 +5,7 @@ import type { Plan, PlannedSession, Session, Work } from '../mod/core/records.ts
 import { timeAt } from '../mod/core/time.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { forget } from '../mod/io/store.ts'
-import { answerCall, type Run } from '../mod/ops/do.ts'
+import { answerCall, answerTyped, type Run } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { workSteps, workTexts } from '../mod/text/work.ts'
@@ -72,6 +72,10 @@ const withFiles = (folder: Folder, fs: Partial<EngineInterface['fs']>): Folder =
 /** A call the person typed, or one with another origin. */
 const call = ({ $ }: Pick<Folder, '$'>, operation: string, input: JsonObject, origin = 'composer'): Promise<Answer> =>
   answerCall($, makeRegistry($), { operation, input, caller: 'person', agentId: null, origin }, run)
+
+/** What the person typed, or took over from an answer. */
+const type = ({ $ }: Pick<Folder, '$'>, command: string): Promise<Answer> =>
+  answerTyped($, makeRegistry($), command.replace(/^\/orchestra:do /, ''), 'composer', run)
 
 const readWork = ({ files }: Pick<Engine, 'files'>, name = 'shop'): Work =>
   JSON.parse(files.get(`${data}/${name}/work.json`) ?? 'null') as Work
@@ -332,18 +336,18 @@ test('a session that cannot be opened is refused with the reason, and no file ch
   const cases: [Record<string, string>, JsonObject, string][] = [
     [files, { work: '../shop', session: 'shop-2' }, 'cannot be a work'],
     [files, { work: 'till', session: 'till-2' }, workTexts.noWork('till')],
-    [files, { work: 'shop', session: 'shop-1' }, workTexts.sessionOver('shop-1')],
-    [files, { work: 'shop', session: 'shop-9' }, workTexts.notPlanned('shop-9', ['shop-2'])],
+    [files, { work: 'shop', session: 'shop-1' }, workTexts.sessionOver('shop-1', 'shop')],
+    [files, { work: 'shop', session: 'shop-9' }, workTexts.notPlanned('shop-9', ['shop-2'], 'shop', '')],
     // A kill can come between the end of a session's record and its state in the plan.
     [
       { ...files, [`${shop}/plan.json`]: JSON.stringify(plan(planned('shop-1'))) },
       { work: 'shop', session: 'shop-1' },
-      workTexts.sessionOver('shop-1'),
+      workTexts.sessionOver('shop-1', 'shop'),
     ],
     [
       { ...files, [heldPath]: heldBy('me'), [`${shop}/work.json`]: openOne },
       { work: 'shop', session: 'shop-2' },
-      workTexts.otherOpen('shop-1'),
+      workTexts.otherOpen('shop-1', 'shop'),
     ],
     [
       { ...files, [`${shop}/work.json`]: JSON.stringify(work([], { end: ended })) },
@@ -454,14 +458,24 @@ test('a planned session is named with each precondition, and the one that ended 
       workTexts.preconditionOfRequirement('The sign-in is proven', 'REQ-5'),
     ].join('\n'),
   )
-  expect(text).toContain(workTexts.goesOnBetween('shop'))
   expect(changedSince(folder, given)).toEqual([heldPath, logPath].sort())
 
-  await call(folder, 'open', { work: 'shop', session: 'shop-2' })
+  // The answer gives the command that opens the session, as it is typed.
+  const command = /\/orchestra:do open \S+ \S+(?=\.)/.exec(text)?.[0] ?? ''
+  expect((await type(folder, command)).text).toContain(workTexts.opened('shop-2', 'shop', shop))
   expect(readWork(folder).sessions.map(({ conversations }) => conversations.map(({ id }) => id))).toEqual([
     ['old'],
     ['me'],
   ])
+})
+
+test('between two sessions without a plan begin says how the next one is planned', async () => {
+  const given = betweenSessions()
+  const folder = folderOf({ ...given, [`${shop}/plan.json`]: JSON.stringify(plan()) })
+  const { text, exitCode } = await call(folder, 'begin', {})
+  expect(exitCode).toBe(0)
+  expect(text).toContain('No session of it is open and none is planned.')
+  expect(text).toContain(`${shop}/plan.json`)
 })
 
 test('with several works begin names them and takes none, until it is given a name', async () => {
@@ -483,6 +497,7 @@ test('with several works begin names them and takes none, until it is given a na
   ]) {
     expect(text).toContain(said)
   }
+  expect(text).toContain('/orchestra:do begin work=')
   expect(folder.steps).toEqual([])
 
   expect((await call(folder, 'begin', { work: 'cafe' })).text).toContain(workTexts.elsewhere('cafe', '/cafe'))
