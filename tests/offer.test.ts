@@ -1,7 +1,7 @@
 import type { CommandRunInput, EngineInterface, On, SessionMeasureInput, UsageUnit } from 'claude-code'
 import { type Engine, expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
-import { answerToolOffer, isOffered, setOffered } from '../mod/events/offer.ts'
+import { isOffered, setOffered } from '../mod/events/offer.ts'
 import { findHeldWork, makeScope } from '../mod/events/session.ts'
 import { makeEngine } from './engine.ts'
 
@@ -39,12 +39,20 @@ test('a conversation is offered the tools from the moment it is said until it is
   expect(await isOffered($)).toBe(false)
 })
 
-test('a changed answer on a tool holds from the next request on', async () => {
-  const beneath = (isOffered: boolean) => () => Promise.resolve({ isOffered })
-  const broken = () => Promise.reject(new Error('asked beneath'))
-  expect(await answerToolOffer(false, broken)).toEqual({ isOffered: false, breakPromptCache: true })
-  expect(await answerToolOffer(true, beneath(true))).toEqual({ isOffered: true, breakPromptCache: true })
-  expect(await answerToolOffer(true, beneath(false))).toEqual({ isOffered: false, breakPromptCache: true })
+test('a page under way and the end of a conversation each reach the next request', async ($, on) => {
+  answerBeneath(on)
+  const askedAgain: string[] = []
+  on('ui.invalidate', (_$, e) => {
+    askedAgain.push(e.event)
+    return { value: undefined }
+  })
+  // Without `breakPromptCache` a changed answer waits for a new conversation.
+  expect(await $.tool.offer(tool)).toEqual({ isOffered: false, breakPromptCache: true })
+  await $.command.run(typed('start'))
+  expect(askedAgain).toEqual(['tool.offer'])
+  expect(await $.tool.offer(tool)).toEqual({ isOffered: true, breakPromptCache: true })
+  await $.session.end(end)
+  expect(askedAgain).toEqual(['tool.offer', 'tool.offer'])
 })
 
 for (const page of ['start', 'setup', 'away', 'back', 'issue']) {
@@ -112,7 +120,7 @@ const start = async ($: EngineInterface): Promise<void> => {
   await findHeldWork($, await makeScope($, new AbortController().signal))
 }
 
-test('a conversation that is taken up again is offered the tools where its session has no end', async () => {
+test('a conversation that a new process takes up is offered the tools where its session has no end', async () => {
   const live = await folderOf(me, null)
   await start(live.$)
   expect(await isOffered(live.$)).toBe(true)

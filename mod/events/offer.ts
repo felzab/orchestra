@@ -23,6 +23,7 @@ export async function answerToolOffer(
   beneath: () => Promise<ToolOfferResult>,
 ): Promise<ToolOfferResult> {
   const answer = offered ? await beneath() : { isOffered: false }
-  // Without it a changed answer waits for a new conversation. Tools listed by name alone keep the prompt cache.
+  // Without it a changed answer waits for a new conversation. Tools that come by name alone were seen to keep the prompt
+  // cache: docs/platform.md, D15.
   return { ...answer, breakPromptCache: true }
 }
