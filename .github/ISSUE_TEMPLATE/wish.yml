@@ -1,0 +1,54 @@
+name: Wish
+description: Something orchestra should do, or do another way.
+title: "wish: "
+labels: ["wish"]
+body:
+  - type: input
+    id: kind
+    attributes:
+      label: Kind
+      description: Already filled in. Leave it as it is.
+      value: wish
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Orchestra, Claude Code and your system, as `/orchestra:status` shows them. Where that does not run, `claude plugin list` and `claude --version` in a terminal show the first two. Write "unknown" for what you cannot find.
+      placeholder: orchestra 1.0.0, Claude Code 2.1.352, Windows 11
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: The command, page or part of orchestra your wish is about.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened or what is asked
+      description: What you want to do, where orchestra falls short today, and how often you meet it. Remove tokens, paths and names you would not publish.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What orchestra should do instead.
+    validations:
+      required: true
+  - type: input
+    id: signature
+    attributes:
+      label: Signature
+      description: Already filled in. Leave it as it is.
+      value: none
+    validations:
+      required: true
+  - type: input
+    id: filed-by
+    attributes:
+      label: Filed by
+      description: Already filled in. Leave it as it is.
+      value: a person, on the website
+    validations:
+      required: true
