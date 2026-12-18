@@ -32,7 +32,8 @@ export const fieldTexts = {
   unknown: (field: string, known: readonly string[]) =>
     known.length === 0
       ? `there is no field ${JSON.stringify(field)}, and none is taken here`
-      : `there is no field ${JSON.stringify(field)}; the fields are ${listed(known, 'and')}`,
+      : `there is no field ${JSON.stringify(field)}; ` +
+        (known.length === 1 ? `the only one is ${JSON.stringify(known[0])}` : `the fields are ${listed(known, 'and')}`),
   anything: 'any value',
   either: (allowed: readonly string[]) => listed(allowed, 'or'),
   text: (least: number) => {

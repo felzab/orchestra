@@ -56,7 +56,7 @@ export function open($: EngineInterface): Operation {
           description:
             'The request in the words of the person, one text for each sentence; a block they pasted stays one text. A new work needs it.',
         },
-        way: { enum: ['small', 'full'], default: 'full', description: 'How the session works.' },
+        way: { enum: ['small', 'full'], default: 'full', description: 'How the session works. Without it, full.' },
         wayReason: { type: 'string', description: 'Why it works that way.' },
         session: { type: 'string', minLength: 1, description: 'The planned session to begin.' },
       },

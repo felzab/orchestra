@@ -20,7 +20,7 @@ import {
 } from '../io/config.ts'
 import { logLine } from '../io/log.ts'
 import { refuse } from '../io/work.ts'
-import { configFileTexts } from '../text/config-file.ts'
+import { configFileTexts, configPage } from '../text/config-file.ts'
 import { faultTexts } from '../text/faults.ts'
 import { storeTexts } from '../text/store.ts'
 
@@ -38,7 +38,7 @@ export function config($: EngineInterface): Operation {
       properties: {
         set: {
           type: 'object',
-          description: 'The names and their new values; null gives a default back.',
+          description: `The names and their new values, such as {"keepWorkingFilesDays": 30}; null gives a default back. ${configPage} says what each is for.`,
           properties: settable,
           additionalProperties: false,
         },

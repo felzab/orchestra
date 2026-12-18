@@ -67,7 +67,14 @@ async function describeHere($: EngineInterface, scope: Scope): Promise<readonly 
     `- ${describeWork(await readState($, scope, work.value), scope)}`,
     statusTexts.worksHere(title, conversation === scope.place.conversation),
     ...((await isUnchecked($, work.value)) ? [statusTexts.holdsUnchecked] : []),
+    ...((await holdsPass($)) ? [statusTexts.holdsPass] : []),
   ]
+}
+
+/** Whether the person gave a pass that no refusal has used yet. */
+async function holdsPass($: EngineInterface): Promise<boolean> {
+  const { value: reason = null } = await $.state.get({ plugin: 'orchestra', key: 'passOnce' })
+  return reason !== null
 }
 
 /** The other works of this folder, what the work at hand left open, and what an ended one left. */

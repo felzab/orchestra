@@ -20,7 +20,8 @@ export const statusTexts = {
   workNotKnown: (path: string): string =>
     `Which work stands in this folder is not known, since ${path} cannot be read.`,
   worksHere: (title: string | null, isThisOne: boolean): string =>
-    `- Conversation that works here: ${isThisOne ? 'this one' : inConversation(title)}`,
+    `- Conversation that works here: ${isThisOne ? 'this one' : `${inConversation(title)}. To go on in this one, type /orchestra:start.`}`,
+  holdsPass: '- The next refusal by rule is passed, once, since you gave a pass by /orchestra:do override.',
   holdsUnchecked:
     '- The rules do not refuse in this session; each refusal is only a line in the log. Type /orchestra:do unchecked state=off to let them refuse again.',
 

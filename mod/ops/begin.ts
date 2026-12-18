@@ -114,6 +114,11 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
       ? goOn($, call, name, found)
       : refuse(whyNotWaiting(call, name, waiting, unreadable))
   }
+  // Who works in the folder already is not asked which of its works they mean.
+  const standing = await look($, call)
+  if (standing.kind === 'holds' && waiting.some((work) => work.name === standing.held.work)) {
+    return goOn($, call, standing.held.work, found)
+  }
   const newer = await findNewer($, call, unreadable)
   const [first] = waiting
   if (first === undefined && newer !== null) return refuse(newer)

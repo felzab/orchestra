@@ -163,6 +163,7 @@ function change(path: string, fields: object): Files {
 test('status names one of each in its order, and leaves every file as it was', async () => {
   const engine = makeStatus(oneOfEach)
   engine.state.set('uncheckedSession', 'cart-1')
+  engine.state.set('passOnce', 'The path was checked')
   const before = [...engine.files]
   const text = await printStatus(engine)
   const block = text.indexOf(statusTexts.health)
@@ -170,8 +171,9 @@ test('status names one of each in its order, and leaves every file as it was', a
     [
       statusTexts.workHeading,
       '- "cart" (build): session "cart-1", in the small way, has not ended; last worked on 2026-02-02 at 03:00 in this conversation.',
-      "- Conversation that works here: 'Cart 2'",
+      "- Conversation that works here: 'Cart 2'. To go on in this one, type /orchestra:start.",
       statusTexts.holdsUnchecked,
+      statusTexts.holdsPass,
       '',
       statusTexts.waitsHeading,
       '- "menu" (build): session "menu-1", in the small way, has not ended; last worked on 2026-01-02 at 03:04 in this conversation.',
@@ -207,7 +209,7 @@ test('the conversation that works here is named by its title, as this one, or as
       await printStatus(makeStatus({ ...oneOfEach, [`${data}/held/${key}.json`]: holder(conversation, title) })),
     )?.[1]
   expect(await works(me, 'Cart 2')).toBe('this one')
-  expect(await works('other', null)).toBe('another conversation')
+  expect(await works('other', null)).toStartWith('another conversation. ')
 })
 
 test('what a kill left of the self-test is no work and no file that cannot be read', async () => {

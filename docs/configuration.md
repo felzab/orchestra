@@ -20,7 +20,7 @@ Nothing yet acts on these values: this version keeps them and shows them.
 | `strongestModelFor` | Which jobs may run on the strongest model, which can bill paid credits: none, the writing of plans and designs, or besides that the review of the riskiest part | `nothing`, `plans-and-designs`, `plans-designs-and-riskiest-review` | `nothing` | `person` |
 | `agentModel` | The model orchestra's agents run on, at high effort. Choose another than `opus` where your account may not use it. Which release `opus` means in the whole of Claude Code is set by the variable `ANTHROPIC_DEFAULT_OPUS_MODEL` | `opus`, `sonnet`, `haiku`, `fable` | `opus` | `person` |
 | `searchTimeLimitSeconds` | The time limit of a shell command that walks through files and names no limit of its own | a whole number from 10 to 600 | `120` | `person` |
-| `base` | The branch sessions start from | a branch's name | the repository's default branch | `project` |
+| `base` | The branch sessions start from. In a repository without a remote its default branch is not known, and the list of settings says none | a branch's name | the repository's default branch | `project` |
 | `gate` | The project's own check, run on the merged result | a command, or a list of commands with their paths | none | `project` |
 | `land.steps` | The commands run in an agent's own checkout before its work is merged, each where that work changed one of its paths | a list of commands with their paths | `[]` | `project` |
 | `tree.setup` | The command that makes an agent's fresh checkout able to run the project's tests, such as an install | a command | none | `project` |

@@ -842,6 +842,9 @@ test('with several works begin names them and takes none, until it is given a na
     workTexts.goesOnInSession('till', 'till-1', 'full'),
   )
   expect(readHeld(folder)).toMatchObject({ conversation: 'me', work: 'till' })
+  // From here on a bare one goes on with the work at hand, though another one waits.
+  expect((await call(folder, 'begin', {})).text).toContain(workTexts.goesOnInSession('till', 'till-1', 'full'))
+  expect(readHeld(folder)).toMatchObject({ conversation: 'me', work: 'till' })
   // The folder's other work is taken by the same conversation, which is worth a line of its log too.
   await call(folder, 'begin', { work: 'shop' })
   expect(kindsOf(folder)).toEqual(['opened', 'wentOn'])

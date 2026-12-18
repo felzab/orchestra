@@ -39,7 +39,7 @@ export const commandStrings = {
   fields: `Its fields, each typed as name=value, and a list as name='["one", "two"]':`,
   field: ({ name, takes, isJson, isRequired, description }: Field): string =>
     [
-      `- ${name}${isRequired ? ' (required)' : ''}: ${takes}${isJson ? ', typed as JSON in single quotes' : ''}`,
+      `- ${name}${isRequired ? ' (required)' : ''}: ${takes}${isJson ? ', typed as JSON in single quotes, with \\n for a line break' : ''}`,
       ...(description === '' ? [] : [description]),
     ].join('. '),
 

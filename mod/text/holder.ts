@@ -41,7 +41,7 @@ export const holderStrings = {
   yourWords: (words: string): string => `You answered: "${words}". Type /orchestra:start to be asked again.`,
   /** Stands behind the question itself, which nobody may have seen. */
   noAnswer:
-    "The question got no answer, so nothing was changed. Type /orchestra:start to be asked again. In don't-ask mode no question can be shown, so choose another mode first.",
+    "The question got no answer, so nothing was changed. Type /orchestra:start to be asked again. If you saw no question, Claude Code is in don't-ask mode, so choose another mode first.",
 
   lastWorkedOn: ({ work, title, at, helpers, staysUnfinished }: LastWork): string => {
     const when = at === null ? 'at a time that cannot be read' : moment(at)
@@ -60,7 +60,7 @@ export const holderStrings = {
     `This conversation gave up the folder when '${work}' went on in ${inConversation(title)}. ` +
     'Type /orchestra:start to go on here.',
   oneConversation:
-    'A script makes all its calls in one conversation: pass --resume <session-id>, with the id of its first call, to each later one.',
+    'If that is an earlier call of the same script, pass --resume <session-id> with the id of that call, since a script makes all its calls in one conversation.',
 
   /** For a file a later orchestra wrote, `reason` is the whole sentence. */
   shut: ({ path, cause, reason }: Unreadable): string =>

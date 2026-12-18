@@ -64,7 +64,8 @@ better, or took steps no page describes.
   changes nothing the person sees, can be undone, and keeps within the time they were told and their
   usage stop. A fix that only restores what was clearly intended, such as a wrong label, belongs
   here even where they see it. So does going on in the full way when a small change outgrows the small
-  way, as long as the new end stays within the time they were told; past it, ask once first.
+  way, as long as it adds nothing to what they get and keeps within the time they were told, if any;
+  otherwise ask once first.
 - **Ask first** where it is larger, adds to what they get, or gives them a new look or wording. It
   stays open until they answer.
 - **Never unasked:** what M8 names.

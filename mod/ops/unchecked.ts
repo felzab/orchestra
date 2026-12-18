@@ -19,7 +19,8 @@ export function unchecked($: EngineInterface): Operation {
         state: {
           enum: ['on', 'off'],
           default: 'on',
-          description: 'With on a refusal by rule is only a line in the log; with off the rules refuse again.',
+          description:
+            'With on a refusal by rule is only a line in the log; with off the rules refuse again. Without it, on.',
         },
       },
       additionalProperties: false,

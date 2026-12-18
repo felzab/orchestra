@@ -99,7 +99,7 @@ export const workTexts = {
   opened: (session: string, work: string, folder: string): string =>
     `Session "${session}" of the work "${work}" is open. Its files stand in ${folder}.`,
   openAlready: (session: string, work: string): string =>
-    `Session "${session}" of the work "${work}" is open already, so no second one was made.`,
+    `Session "${session}" of the work "${work}" is open already, so no second one was made. This conversation goes on with it.`,
   wordsAdded: (path: string): string => `What the request of the work did not hold yet was added to it, in ${path}.`,
 
   /** The last sentence keeps the dispatch from setting a full stop behind a command that git names. */
