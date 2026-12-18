@@ -12,8 +12,9 @@ name: drives
 # remove the token in the Claude account's settings too, since a copy works until then:
 # https://support.claude.com/en/articles/10310342-how-do-i-log-out-of-all-active-sessions
 #
-# A further drive is one more step at the end of the job `session`, as a call of scripts/candidate.sh with a folder of
-# its own. Only a step that calls the model gets the token, and each such step adds six sessions to the count above.
+# A further drive is one more step of the job `session`, as a call of scripts/candidate.sh with a folder of its own. It
+# goes before the steps that call the model, so that an ended token or a used-up allowance does not skip it, or after
+# them where it calls the model too. Only such a step gets the token, and each adds six sessions to the count above.
 on:
   push:
     branches: ["drive/**"]
@@ -73,13 +74,14 @@ jobs:
       # Without the mod its command would reach the model as a prompt, and a run without the token fails there at once.
       - name: The mod loaded
         run: bash scripts/candidate.sh "$RUNNER_TEMP/loaded" loaded
-      # No built-in tool is offered, so nothing the model calls can run a command beside the token.
+      # Read is the one built-in tool, so nothing the model calls can run a command beside the token.
+      # With none at all, Claude Code refuses the plugin's tools too.
       - name: One turn with the token
         run: |
           [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] ||
             { echo "The environment drives holds no secret CLAUDE_CODE_OAUTH_TOKEN." >&2; exit 1; }
           bash scripts/candidate.sh "$RUNNER_TEMP/turn" 'Reply with the word done.' \
-            --model haiku --max-turns 1 --tools "" </dev/null
+            --model haiku --max-turns 1 --tools Read </dev/null
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
