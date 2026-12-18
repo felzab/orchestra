@@ -328,6 +328,14 @@ test('the password in an address is taken out, and its name and place stay', () 
     expect(clean(text)).toBe(text)
 })
 
+test('words on the two lines of a private key stay, and a key in a quotation goes whole', () => {
+  expect(clean(`A file opens with ${line('BEGIN')}, so refuse one that has no ${line('END')} line.`)).toBe(
+    `A file opens with #, so refuse one that has no ${line('END')} line.`,
+  )
+  const quoted = [line('BEGIN'), body(64), body(20), line('END')].map((one) => `> ${one}`).join('\n')
+  expect(clean(`${quoted}\nThanks`)).toBe('> #\nThanks')
+})
+
 test('two shapes that overlap give one replacement', () => {
   const key = ['sk', 'live', body(24)].join('_')
   const text = `STRIPE_SECRET_KEY=${key}!x and ${signed}`

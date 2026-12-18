@@ -122,7 +122,9 @@ function findPrivateKeys(text: string): readonly Span[] {
     const bodyStart = header.index + header[0].length
     const body = text.slice(bodyStart, headers[index + 1]?.index)
     const footer = footerShape.exec(body)
-    const length = footer ? footer.index + footer[0].length : (bodyShape.exec(body)?.[0].length ?? 0)
+    // Where no part of a key stands between the two lines, somebody writes about them.
+    const isKey = footer !== null && /[A-Za-z0-9+/=]{16}/.test(body.slice(0, footer.index))
+    const length = isKey ? footer.index + footer[0].length : (bodyShape.exec(body)?.[0].length ?? 0)
     return { start: header.index, end: bodyStart + length }
   })
 }
