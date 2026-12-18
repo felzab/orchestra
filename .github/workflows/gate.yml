@@ -81,10 +81,9 @@ jobs:
         run: pnpm run unused
       - name: Checks
         run: |
+          pnpm run checks | tee "$RUNNER_TEMP/checks.txt"
           # Node exits 0 for a pattern that matches no file.
-          count=$(find checks -name '*.check.ts' | wc -l)
-          [ "$count" -gt 0 ] || { echo "No *.check.ts stands under checks/." >&2; exit 1; }
-          pnpm run checks
+          grep -Eq ' tests [1-9][0-9]*$' "$RUNNER_TEMP/checks.txt" || { echo "No check ran." >&2; exit 1; }
 
   zizmor:
     name: zizmor
