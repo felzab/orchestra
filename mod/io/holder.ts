@@ -30,6 +30,8 @@ export async function noteStart($: EngineInterface, scope: Scope, page: 'start' 
   const isHolder = held.kind === 'found' && held.value.conversation === scope.place.conversation
   const { value: old = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
   await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, typePage(old, page, isHolder))
+  // A yes that was never used would go on counting, however long the other conversation has been at work again.
+  if (page === 'start') await $.state.set({ plugin: 'orchestra', key: 'folderYes' }, null)
 }
 
 /** Run at the start of each turn of the main conversation: a typed command gets its turn, or stops counting. */
@@ -72,8 +74,8 @@ export async function settleFolder($: EngineInterface, call: Call, goal: Goal): 
   if (held.kind === 'missing') return free(goal, null)
   if (held.kind === 'unreadable') {
     if (held.file.cause !== 'broken') return decline(holderStrings.shut(held.file))
-    // A damaged file names nobody, which leaves open which work stands here, or whether this conversation was replaced.
-    const isOpenQuestion = heldWork === null ? goal.kind === 'here' : !call.isTyped
+    // A damaged file names nobody, which leaves open which work stands here and whether somebody is at work on it.
+    const isOpenQuestion = !call.isTyped || (heldWork === null && goal.kind === 'here')
     return isOpenQuestion ? decline(holderStrings.damaged(held.file)) : free(goal, heldWork)
   }
   if (held.value.conversation === call.place.conversation) return free(goal, held.value.work)
@@ -90,13 +92,17 @@ async function settleBeside(
   const folder = workFolder(call.place.roots, held.work)
   const record = await readJson($, workFile(folder), asWork)
   if (record.kind === 'missing') return free(goal, null)
-  if (record.kind === 'unreadable' && record.file.cause !== 'broken') return decline(holderStrings.shut(record.file))
+  if (record.kind === 'unreadable') {
+    if (record.file.cause !== 'broken') return decline(holderStrings.shut(record.file))
+    if (!isForOther(goal, held)) return decline(holderStrings.brokenWork(held.work, record.file))
+  }
   // What a damaged record says of an end is not known, so its session counts as open.
   const work: Work | null = record.kind === 'found' ? record.value : null
   const isFinished = work !== null && work.end !== null
   if (isFinished && goal.kind === 'here') return free(goal, null)
 
   const open = work === null ? null : findOpenSession(work)
+  const isOpen = work === null || open !== null
   const session = open ?? work?.sessions.at(-1)
   const lines = await readLines($, logFolder(folder), asLogLine, 1)
   const agents = await readEntries($, agentsFolder(folder), asHelper)
@@ -115,14 +121,14 @@ async function settleBeside(
     clearedFrom,
     yesFor: yes?.workspaceKey === call.place.workspaceKey ? yes.conversation : null,
     named: held.conversation,
-    isOpen: work === null || open !== null,
+    isOpen,
     sentOn: work?.sentOn ?? null,
     lastLineAt,
     running,
     isShut: shut !== undefined,
   })
   if (verdict === 'declined') {
-    const reason = holderStrings.declined(held.title)
+    const reason = isOpen ? holderStrings.declined(held.title) : holderStrings.gaveUp(held.work, held.title)
     return decline(call.origin === 'sdk' ? `${reason} ${holderStrings.oneConversation}` : reason)
   }
   if (verdict === 'unknown' && shut !== undefined) return decline(holderStrings.shut(shut))
@@ -130,12 +136,14 @@ async function settleBeside(
     const question = holderStrings.question(held.work, held.title, minutesBetween(lastLineAt, now), running)
     return askPerson($, call, goal, held, question)
   }
+  // Nobody steps back from a finished work.
+  if (isFinished) return free(goal, null)
   const note = holderStrings.lastWorkedOn({
     work: held.work,
     title: held.title,
     at: lastLine?.at ?? null,
     helpers: helpers.filter(hasNotReported).map((helper) => helper.name),
-    staysUnfinished: isForOther(goal, held) && !isFinished,
+    staysUnfinished: isForOther(goal, held),
   })
   return { ...free(goal, held.work), note }
 }
@@ -150,12 +158,15 @@ async function askPerson($: EngineInterface, call: Call, goal: Goal, held: Held,
   if (words === holderStrings.goOnHere) {
     const yes = { workspaceKey: call.place.workspaceKey, conversation: held.conversation }
     await $.state.set({ plugin: 'orchestra', key: 'folderYes' }, yes)
-    return free(goal, held.work)
+    // The dialog may have stood open for long. A conversation that came meanwhile gets a question of its own.
+    return settleFolder($, call, goal)
   }
   await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, null)
-  const answer = [holderStrings.goesOnThere(held.work, held.title)]
+  const isUnanswered = words.trim() === ''
+  // Where no dialog could open, the person has not read yet who is at work.
+  const answer = [isUnanswered ? question : holderStrings.goesOnThere(held.work, held.title)]
   if (isForOther(goal, held)) answer.push(holderStrings.ownFolder)
-  if (words.trim() === '') answer.push(holderStrings.noAnswer)
+  if (isUnanswered) answer.push(holderStrings.noAnswer)
   else if (words !== holderStrings.leaveIt) answer.push(holderStrings.yourWords(words))
   return { kind: 'no', answer: answer.join(' ') }
 }
@@ -177,15 +188,21 @@ const decline = (reason: string): Settled => ({
 /**
  * Takes the folder for a work. It writes this conversation into the folder's file, whole, over an unreadable one too, and
  * also for a work that has no `work.json` yet. Where the work has one, it adds the conversation to the session without a
- * recorded end and sets `sentOn` to `null`. Then it drops what the store remembers of the work, ends a typed `start` and
- * the kept yes, and offers the tools. The log line is the caller's, and so is reading the state again afterwards.
+ * recorded end, and sets `sentOn` to `null` unless it was named for the work already. It drops what the store remembers of
+ * the work, ends a typed `start` and the kept yes, and offers the tools. The log line is the caller's, and so is reading
+ * the state again afterwards.
+ *
+ * The folder's file alone decides the answer. `held` means that nothing was changed and nothing will be later, since the
+ * store keeps no refused write of that file. `written` means that the folder is taken, though the entry in `work.json` may
+ * follow with the store's next write.
  */
 export async function takeFolder($: EngineInterface, scope: Scope, work: string): Promise<Written> {
   const { conversation, roots } = scope.place
   const folder = workFolder(roots, work)
   const held = await readHeld($, scope)
   // Where it stands so already, nobody else has written here: the title stays, and so do the lines not saved yet.
-  if (held.kind !== 'found' || held.value.conversation !== conversation || held.value.work !== work) {
+  const wasNamed = held.kind === 'found' && held.value.conversation === conversation && held.value.work === work
+  if (!wasNamed) {
     const mine: Held = { conversation, title: null, work }
     const written = await writeJson($, scope, heldFile(scope.place), mine)
     if (written.kind !== 'written') return written
@@ -197,9 +214,11 @@ export async function takeFolder($: EngineInterface, scope: Scope, work: string)
   await $.state.set({ plugin: 'orchestra', key: 'toldReplacedBy' }, null)
   await setOffered($, true)
   const since = timeAt(await $.clock.now())
-  return changeJson($, scope, workFile(folder), asWork, (old) =>
-    old === null ? null : goOnWith(old, { id: conversation, title: null, since }),
+  const entered = await changeJson($, scope, workFile(folder), asWork, (old) =>
+    old === null ? null : goOnWith(old, { id: conversation, title: null, since }, wasNamed),
   )
+  // It is stopped where another conversation has been named by now, or Claude Code has given up on the handler.
+  return entered.kind === 'stopped' ? entered : { kind: 'written' }
 }
 
 /** The conversation this one was cleared from. It stands here since `$.state` is empty after a clear. */
