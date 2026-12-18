@@ -12,7 +12,7 @@ import { appendLine, readJson } from './store.ts'
  * Adds a line to the log of the work this conversation holds, with the time, its session and the conversation filled in.
  * It writes nothing and answers `null` where the folder's file names another conversation or none, and where the work has
  * no session yet: a log alone would make a folder of the work's name that `open` then refuses. Between two sessions the
- * line bears the name of the last.
+ * line bears the name of the last, but for `usage`, which is written of a session without an end alone.
  */
 export async function logLine(
   $: EngineInterface,
@@ -26,7 +26,10 @@ export async function logLine(
   const folder = workFolder(scope.place.roots, standing.held.work)
   const work = await readJson($, workFile(folder), asWork)
   if (work.kind === 'unreadable') return work
-  const session = work.kind === 'found' ? (findOpenSession(work.value) ?? work.value.sessions.at(-1)) : undefined
+  if (work.kind === 'missing') return null
+  // What is used between two sessions was not used by the last.
+  const last = kind === 'usage' ? undefined : work.value.sessions.at(-1)
+  const session = findOpenSession(work.value) ?? last
   if (session === undefined) return null
   const at = timeAt(await $.clock.now())
   const line = { at, kind, session: session.name, conversation: scope.place.conversation, ...fields }
