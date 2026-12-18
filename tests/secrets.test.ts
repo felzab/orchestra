@@ -38,6 +38,19 @@ const keys: Readonly<Record<string, string>> = {
   'a restricted key of Stripe': ['rk', 'test', body(99)].join('_'),
   'a key of Stripe for an organisation': ['sk', 'org', 'live', body(60)].join('_'),
   'a webhook secret of Stripe': ['whsec', body(32)].join('_'),
+  'a key of OpenAI for a project': ['sk', 'proj', `${body(40)}_${body(20)}-${body(60)}`].join('-'),
+  'a key of OpenAI for a service account': ['sk', 'svcacct', body(120)].join('-'),
+  'a key of OpenAI for an administrator': ['sk', 'admin', body(120)].join('-'),
+  'an older key of OpenAI': ['sk', body(48)].join('-'),
+  'a token of Hugging Face': ['hf', body(34)].join('_'),
+  'an older token of Hugging Face for an organisation': ['api', 'org', body(34)].join('_'),
+  'a token of Hugging Face from a sign-in': ['hf', 'oauth', signed].join('_'),
+  'a personal token of GitLab': ['glpat', body(20)].join('-'),
+  'a newer personal token of GitLab': [['glpat', body(40)].join('-'), '01', body(9)].join('.'),
+  'a deploy token of GitLab': ['gldt', body(20)].join('-'),
+  'a job token of GitLab': ['glcbt', `64_${body(20)}`].join('-'),
+  'a token of npm': ['npm', body(36)].join('_'),
+  'an API key of SendGrid': ['SG', body(22), body(43)].join('.'),
   'a signed token': signed,
 }
 
@@ -58,6 +71,12 @@ const nearMisses: Readonly<Record<string, string>> = {
   'a beginning of Google': `AIza, AQ.1, ya29.a0, 1//0 and GOCSPX-abc; AIza${body(34)}`,
   'a beginning of Slack': 'A token of a bot is xoxb-, one of an app xapp-1.',
   'a key of Stripe that may be public': ['pk', 'live', body(24)].join('_'),
+  'a class and a file whose names begin as a key of OpenAI':
+    'The classes sk-cube-grid and sk-project-overview-with-all-of-its-cards, and sk-proj-keys.md.',
+  'names that begin as a token of Hugging Face': 'hf_hub_download, hf_oauth_expiration_minutes and hf_transfer.',
+  'a beginning of GitLab': 'A token begins with glpat-, gldt- or glrt-, as glpat-example; glob-patterns-of-the-folder.',
+  'names that begin as a token of npm': 'npm_config_registry, npm_package_json and npm_lifecycle_event.',
+  'names with dots that begin as a key of SendGrid': 'SG.Form.Field and SG.shop_settings_of_all_pages.title',
   'a name that ends as a key of Stripe begins': 'The folder ask_live_internationalization and desk_test_notes.',
   'a signed token without its signature': signed.split('.').slice(0, 2).join('.'),
   'names with dots': 'See app.example.internationalization.settings and orchestra.example.com.',
@@ -186,6 +205,102 @@ const ordinary = [
   'Der Schlüssel heißt „Farbe“, 日本語, 🙂\r\n\tund bleibt.',
   '',
 ]
+
+test('the value behind a bearer header is found, and a stand-in for one passes', () => {
+  const value = `${body(20)}.~+/${body(6)}==`
+  expect(clean(`Authorization: Bearer ${value}`)).toBe('Authorization: Bearer #')
+  expect(clean(`curl -H "authorization: bearer ${value}" https://example.com`)).toBe(
+    'curl -H "authorization: bearer #" https://example.com',
+  )
+  expect(clean(`{ 'Authorization': 'Bearer ${value}' }`)).toBe("{ 'Authorization': 'Bearer #' }")
+  expect(clean(`headers["Authorization"] = "Bearer ${value}"`)).toBe('headers["Authorization"] = "Bearer #"')
+  expect(clean(`{"headers":"{\\"Authorization\\":\\"Bearer ${value}\\"}"}`)).toBe(
+    '{"headers":"{\\"Authorization\\":\\"Bearer #\\"}"}',
+  )
+  for (const text of [
+    'Authorization: Bearer <your-token-number-1>',
+    'Authorization: Bearer YOUR_API_KEY_GOES_HERE',
+    'curl -H "Authorization: Bearer $API_TOKEN_2" https://example.com',
+    'headers: { Authorization: `Bearer ${session.accessToken2}` }',
+    "headers.set('Authorization', 'Bearer ' + process.env.API_TOKEN_2)",
+    'Send "Authorization: Bearer" and the token; a bearer of version-2-tokens passes.',
+  ])
+    expect(clean(text)).toBe(text)
+})
+
+// Passwords told in a sentence
+
+const madeUp = ['Sommer' + '2026!', 'Sommer' + '2026', 'Blau' + '-Wal-77', 'xK9$' + 'mmQ2z']
+
+test('a password is found with up to five words before what says it, in English and in German', () => {
+  for (const said of [
+    'The password for the test system is',
+    'The password of our old test system was',
+    'The password I use for the shop is',
+    'The password Bob gave me is',
+    'The password for https://shop.example.com is',
+    'The password for the\ntest system is',
+    'The password (the old one) is:',
+    'The passwords on the server:',
+    'Password for staging:',
+    'Das Passwort für das Testsystem ist',
+    'Das Passwort der Testumgebung lautet',
+    'Das Passwort, das ich nutze, ist',
+    'Das Kennwort vom Router lautet:',
+    'Passwort für das WLAN:',
+  ])
+    for (const value of [...madeUp, 'sommer' + '2026'])
+      expect(clean(`${said} ${value}. Danke`)).toBe(`${said} #. Danke`)
+  const tooFar = `The password for the sign-in to our old system is ${body(12)}`
+  expect(clean(tooFar)).toBe(tooFar)
+})
+
+test('a password is found behind a bracket or a word with a colon, and behind "auf"', () => {
+  for (const said of ['Password (staging):', 'Password staging:', 'Passwort WLAN:', 'Setze das Passwort auf'])
+    for (const value of madeUp) expect(clean(`${said} ${value}, danke`)).toBe(`${said} #, danke`)
+})
+
+test('a password right behind its name is found by a sign or a capital beside its digit', () => {
+  for (const value of madeUp) {
+    expect(clean(`Log in with the password ${value}.`)).toBe('Log in with the password #.')
+    expect(clean(`Melde dich mit dem Passwort ${value} an.`)).toBe('Melde dich mit dem Passwort # an.')
+    expect(clean(`Run it with --password ${value} once`)).toBe('Run it with --password # once')
+    expect(clean(`CREATE USER shop WITH PASSWORD '${value}';`)).toBe("CREATE USER shop WITH PASSWORD '#';")
+  }
+})
+
+const aroundPasswords = [
+  'Store the password base64-encoded, never the password itself.',
+  'The password for step 2 is optional.',
+  'The password reset ticket is SHOP-12345, and the password policy for admins is in NIST-800-63B.',
+  'The password field in the form is password2, the password hash is SHA-256.',
+  'Password changed: 2026-12-18, password length: 8-to-64-signs.',
+  'Change the password to 12-characters-minimum and send the password to bob2@example.com.',
+  'The password on the page https://shop.example.com/login2 is hidden.',
+  'The password at localhost:30001234 is wrong. Read the password from config/keys2.json.',
+  'The password for user2@example.com is expired since 2026-12-18.',
+  'Rename the password resetPassword2() helper, and the password PasswordField2 with it.',
+  'Das Passwort für Schritt 2 ist freiwillig.',
+  'Das Passwort SHA-256-verschlüsselt speichern, das Passwort Base64-kodiert übertragen.',
+  'Setze das Passwort auf 12-stellig; das Passwort 12-Zeichen-Minimum gilt ab 2026.',
+  'Passwort geändert am: 18.12.2026, Passwort gültig bis zum: 2027-12-18T10:00:00Z',
+  'Das Passwort Schritt-2-Formular ist kaputt, siehe Passwort SHOP-1234.',
+  'Das Passwort für die Seite 2 ist falsch, das Passwort von Kunde2 ist abgelaufen.',
+  'Das Passwort in der Datei users2.json ist nur ein Platzhalter.',
+  'password: /^(?=.*[A-Z])(?=.*\\d).{8,}$/,',
+  'password: DataTypes.STRING(64), token: DataTypes.STRING(64)',
+  'password VARCHAR2(255) NOT NULL, password CHAR(60)',
+  'password String @db.VarChar(255)',
+  'Password string `json:"password" validate:"min=8"`',
+  'export async function resetPassword(token: string, password: string): Promise<ActionResult2> {',
+  '<label for="password">Password <span class="hint-2">(8 to 64 signs)</span></label>',
+  'user.setPassword(passwordEncoder.encode(request.getPassword2())); password ||= generatePassword2(16)',
+  '/* password for the tests: see fixtures/users2.json, password for v2: required since v2.3.1-beta */',
+]
+
+test('sentences and code around the name of a password pass untouched', () => {
+  for (const text of aroundPasswords) expect(clean(text)).toBe(text)
+})
 
 test('an ordinary sentence passes untouched', () => {
   for (const text of ordinary) expect(clean(text)).toBe(text)
