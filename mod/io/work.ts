@@ -85,8 +85,8 @@ export function refuse(reason: string): Outcome & { kind: 'refused' } {
 }
 
 /** The sentence on a file that cannot be read. For one a later orchestra wrote, its form gives the whole of it. */
-export function nameFile(file: Unreadable): string {
-  return file.cause === 'newer' ? file.reason : workTexts.unreadable(file)
+export function nameFile({ path, line, cause, reason }: Unreadable): string {
+  return cause === 'newer' ? reason : workTexts.unreadable(path, line, reason) + workTexts.afterUnreadable(cause)
 }
 
 /**

@@ -68,8 +68,9 @@ it is until you mend it.
    file open keeps orchestra from changing it.
 5. **Look whether it can be read.** In the project's folder type `/orchestra:do begin`, so that the work
    goes on there, and then `/orchestra:status`. Under "Health" it names each file of JSON it cannot read.
-   Typed in another folder it can miss one: of the work that goes on in its folder it looks at every such
-   file, of other works at `work.json` alone, and in `held/` and `waiting/` at what belongs to its folder.
+   Typed in another folder it can miss one: of the work that goes on in its folder it looks at every file
+   [with a fixed form](#what-stands-in-each-file), of other works at `work.json` alone, and in `held/` and
+   `waiting/` at what belongs to its folder.
 
 What every file of JSON has in common:
 

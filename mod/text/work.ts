@@ -126,15 +126,12 @@ export const workTexts = {
   // Where something does not go through
   onNetwork:
     'Orchestra cannot work in a network folder. Copy the project to a folder on this computer and start there.',
-  unreadable: ({ path, line, cause, reason }: Unreadable): string => {
-    const next = {
-      broken: ' docs/state.md says under "Mending a file" how it is repaired.',
-      held: ' Try again once it can be opened.',
-      // The reason of the one says it, and that of the other is a whole sentence.
-      slow: '',
-      newer: '',
-    }[cause]
-    return `${path}${line === null ? '' : `, line ${String(line)},`} cannot be read: ${reason}.${next}`
+  unreadable: (path: string, line: number | null, reason: string): string =>
+    `${path}${line === null ? '' : `, line ${String(line)},`} cannot be read: ${reason}.`,
+  /** What to do about it, behind that sentence. Of the other two causes the reason says it. */
+  afterUnreadable: (cause: Unreadable['cause']): string => {
+    if (cause === 'broken') return ' docs/state.md says under "Mending a file" how it is repaired.'
+    return cause === 'held' ? ' Try again once it can be opened.' : ''
   },
   notTaken: (path: string): string =>
     `Another program holds ${path}, so this conversation could not take the folder, and nothing was changed. Try again in a moment.`,
