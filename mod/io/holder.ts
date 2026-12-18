@@ -129,7 +129,8 @@ async function settleBeside(
   })
   if (verdict === 'declined') {
     const reason = isOpen ? holderStrings.declined(held.title) : holderStrings.gaveUp(held.work, held.title)
-    return decline(call.origin === 'sdk' ? `${reason} ${holderStrings.oneConversation}` : reason)
+    // A script whose conversation held the folder has gone on with it already, so it hears only who holds it now.
+    return decline(call.origin === 'sdk' && !hasHeld ? `${reason} ${holderStrings.oneConversation}` : reason)
   }
   if (verdict === 'unknown' && shut !== undefined) return decline(holderStrings.shut(shut))
   if (verdict === 'asks' && lastLineAt !== null) {

@@ -392,6 +392,23 @@ test('where the data folder does not open a new work is refused with its name', 
   expect(folder.steps).toEqual([])
 })
 
+test('a script that goes on with --resume hears who has the folder now, and nothing of --resume', async () => {
+  const first = folderOf()
+  expect((await call(first, 'open', newShop, 'sdk')).exitCode).toBe(0)
+  const files = { ...Object.fromEntries(first.files), [heldPath]: heldBy('other') }
+  const resumed = folderOf(files)
+  // The state is empty in the new process, so the work it held is looked for.
+  resumed.state.delete('heldWork')
+  const { text, exitCode } = await call(resumed, 'open', newShop, 'sdk')
+  expect(exitCode).toBe(1)
+  expect(text).toContain("'Booking 2' is working on this.")
+  expect(text).not.toContain('--resume')
+  expect(changedSince(resumed, files)).toEqual([])
+
+  const stranger = await call(folderOf(files, { conversation: 'third' }), 'open', newShop, 'sdk')
+  expect(stranger.text).toContain('--resume <session-id>')
+})
+
 // `open`, a planned session
 
 test('a planned session gets its record, and the plan says that it runs', async () => {
