@@ -775,7 +775,8 @@ than 0.5.3 without them. It passes the same graders. Its defects and breaches to
 the question was not put. Its defects alone are more, 7 against 4. The rule does not say which count decides, and
 adding the two is one reading of it.
 
-To be filled: what was decided from the comparison with plain Claude Code.
+**What was decided from the comparison with plain Claude Code.** In 1.0 small and harmless work is built directly, with
+one fresh check, and larger or riskier work goes the full way.
 
 ### D51
 
