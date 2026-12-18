@@ -61,7 +61,7 @@ drives have their verdict.
 | Drive | Claim | Where it was tried | Command | Exit code, or what was seen | Claude Code | Verdict |
 | --- | --- | --- | --- | --- | --- | --- |
 | D1 | The probe's mod loads on macOS, and its tool can be called | | | | | |
-| D2 | Where Claude Code's built-in guard loads, it passes over none of the native events orchestra hooks. It loads in two places: in a session on a Team or Enterprise login, for which this row gives what the documentation says, and on a machine with a managed settings file, for which it gives which of the probe's handlers and tools still answer, once with the file as it is and once with `allowedMcpServers` in it set to an empty list | | | | | |
+| D2 | Where Claude Code's built-in guard loads, it passes over none of the native events orchestra hooks, apart from `vcs.isolate` where managed settings hold a hook for worktrees. It loads in two places: in a session on a Team or Enterprise login, for which this row gives what the documentation says, and on a machine with a managed settings file, for which it gives which of the probe's handlers and tools still answer, once with the file as it is and once with `allowedMcpServers` in it set to an empty list | | | | | |
 | D3 | A session started in the desktop app from a saved environment that names the probe in `CLAUDE_CODE_PLUGIN_DIRS` loads it, or a plain session loads it from the folder's `.claude/skills/`. The probe's command then runs in the desktop app, in the editor extension and from the phone over Remote Control. Beside an installed plugin of the same name, the app follows the order documented for a terminal. Recorded: how the phone reaches such a session | | | | | |
 | D4 | `modules` in `hooks/hooks.json` can name `../mod/index.ts`: the mod loads, and `claude plugin validate --strict` accepts that form | | | | | |
 | D5 | The lowest release that holds every surface listed below, and whose `claude plugin validate --strict` accepts a mod of two files under `../mod`, one importing the other with its `.ts` ending, installs on hosted runners of three systems. The latest release accepts that mod there too. Recorded: what `claude plugin validate --strict` reads, at both releases, at a root that holds both a marketplace file and a plugin manifest | | | | | |
@@ -159,7 +159,8 @@ The list is not closed: the page adds that the guard passes over a user's hooks 
 By its [published source](https://github.com/anthropics/claude-code/tree/main/mods/sec-default) the
 guard also refuses calls orchestra makes: a write of a settings file, `.claude/settings.local.json`
 among them; `$.session.identity()`, which answers `deny`; and `$.tool.register`, where managed settings
-hold `allowedMcpServers`, even as an empty list.
+hold `allowedMcpServers`, even as an empty list. Where they hold a `WorktreeCreate` or `WorktreeRemove`
+hook, it also passes over `vcs.isolate`, `vcs.status` and `vcs.release`.
 
 **What the probe showed under a managed settings file.** To be filled: each handler and tool that
 answered, without `allowedMcpServers` and with it.
