@@ -99,7 +99,7 @@ drives have their verdict.
 | D26 | Recorded: what an install from a local marketplace copies into the plugin cache | Windows, in a configuration folder made for the trial | `claude plugin marketplace add <folder>`, then `claude plugin install <plugin>@<marketplace>` | Exit 0 both. From a local folder every file was copied except `.git`, ignored and untracked ones included (22 files, 107,210 bytes), yet the plugin runs from the source folder and not from the copy. From the same repository as a git source only the committed files were copied (19 files, 103,600 bytes), tests and evals among them. `claude plugin list` in the person's own configuration names no probe | 2.1.352 | holds |
 | D27 | Recorded: what the third dispatch returns where `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` is 2 | Windows | `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=2 claude -p` with three `Agent` calls, the first two still running | Exit 0. The third returns at once with `isError: true` and "Concurrent subagent limit reached. You can run 2 subagents at once. Do not retry. If the user wants more concurrent subagents, ask them to increase CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS." It raises no `agent.spawn`, so a mod sees it only in what `next(e)` returns at `tool.call`. A mod's own `$.agent.spawn` resolves to `{ deny }` with the same text. Once an agent has ended, the same call starts | 2.1.352 | holds; `$.agent.limits()` gives the limit beforehand: 2 here, and 20 with the variable unset |
 | D28 | Recorded: the wall time orchestra 0.5.3 adds to each tool call, as [the baseline](#the-baseline) gives it | Windows, and WSL in its own file system; headless, with the stand-in in the model's place | `python checks/baseline/speed.py <claude program> <plugin folder> <new folder> --pairs 5`, and the same with `--open`: 50 fixed tool calls a run, the plugin on and off alternately, five pairs after one that fills the caches | Exit 0 each time. Added to a call, as the median of the pairs (lowest to highest): with none of 0.5.3's own sessions open 54.8 ms (51.1 to 59.6) on Windows and 13.8 ms (13.2 to 25.4) in WSL; with one open 97.4 ms (96.7 to 105.1) and 38.2 ms (35.6 to 39.9). The cost lies on Edit and Write; Read and Bash gain next to nothing | 2.1.352 | holds |
-| D29 | Recorded: a real payload of every event orchestra uses, and what `$.session.send` and `$.session.version` answer | Windows and WSL | `claude -p` with the probe loaded, in live sessions with a real model and with the stand-in, and one terminal session on each side; then a script that replaces each path, id and date | 157 files, 82 from Windows and 75 from WSL, under [`checks/payloads/`](../checks/payloads). Recorded: `$.session.version()` gives `{ version, base, builtAt }`; `$.session.send` to a name nobody holds gives `isDelivered: false` with a reason, and to an agent that has just ended `isDelivered: true`, which starts it again. [Each event's file](#d29) | 2.1.352 on Windows, 2.1.346 in WSL | holds; the event of a merged pull request is D86's |
+| D29 | Recorded: a real payload of every event orchestra uses, and what `$.session.send` and `$.session.version` answer | Windows and WSL | `claude -p` with the probe loaded, in live sessions with a real model and with the stand-in, and one terminal session on each side; then a script that replaces each path, id and date | 157 files, 82 from Windows and 75 from WSL, under [`checks/payloads/`](../checks/payloads). Recorded: `$.session.version()` gives `{ version, base, builtAt }`; `$.session.send` to a name nobody holds gives `isDelivered: false` with a reason, and to an agent that has just ended `isDelivered: true`, which starts it again. [Each event's file](#d29) | 2.1.352 on Windows, 2.1.346 in WSL | holds for the events that have a file. `prompt.context`, `settings.read`, `mcp.connect`, `classic.UserPromptSubmit` and `state.set` have none; the session that builds the handler of one records it |
 | D30 | Each model alias resolves to a model on Amazon Bedrock, on Google Cloud's Agent Platform (Vertex) and on Microsoft Foundry | nowhere | none | Documentation only: every alias names a model on all three, and on Amazon Bedrock `sonnet` names the older Sonnet 4.5 ([Model aliases](https://code.claude.com/docs/en/model-config)). Each alias and the three passages below | none; the pages were read on 2026-12-18 | not drivable: no login with any of the three providers was available |
 | D31 | A plain folder can have a private history: a git directory outside the folder, a first commit, a worktree given to an agent, a merge checked out into the folder, and an undo, with no `.git` left in the folder. Recorded: the time the first commit takes | Windows and WSL, on the folder of D22 | `git --git-dir=<history> --work-tree=<folder>` for each step, run by the mod; an agent edits, creates, deletes and overwrites files in its worktree | Every step exits 0 on both. The agent's worktree was answered by the mod at `vcs.isolate`. After the undo the folder's files have the same hash as before the merge, and no `.git` is in it. Recorded, the first commit: 23.8 to 25.6 seconds on Windows, 11.1 to 14.7 in WSL. [Each step](#d31) | 2.1.352 on Windows, 2.1.346 in WSL | holds, with the worktree given by `vcs.isolate`; given by `cwd` alone, the agent could neither read nor change a file there. 1.0 builds nothing on it: where git is missing, orchestra sets it up in the folder itself |
 | D32 | A handler can open the program's own dialog with `$.ui.ask`, run `gh` through `$.process` to list issues, create one and add a reaction, and send a notification to the phone. A stand-in for `gh` records the calls, so no real issue is made | Windows, headless and in a terminal | `$.ui.ask` from the probe's command and from a `tool.call` handler; `gh` through `$.process`, with a stand-in for `gh` first on the path; `$.ui.notify`, and `$.tool.call` of `PushNotification` | The dialog's answer "Blue" was recorded from both places, and a terminal draws the dialog. The stand-in recorded the three calls, quotation marks and a line break intact, each with exit 0. `$.ui.notify` reaches a terminal only. `PushNotification`, called by the mod, answered `pushSent: false`, since Remote Control was off or the person was at the keyboard. [The detail](#d32) | 2.1.352 | holds for the dialog and `gh`. Moved to S5's sitting: a notification on the phone, which needs Remote Control and a person's phone; until it is seen, the coordinator's next turn tells the person |
@@ -671,8 +671,14 @@ unless a line says otherwise:
 
 ### D29
 
-Each file is `{ event, system, claudeCode, e, result }`, with `e` as Claude Code gave it. The names are the
-same in [`windows/`](../checks/payloads/windows) and [`wsl/`](../checks/payloads/wsl) but where a row says
+Each file holds `event`, `system`, `claudeCode` and `e`, the event as Claude Code gave it. Beside them stand:
+
+- `result`, what the handler got from `next(e)`, but not for `prompt.submit`, `session.compact`, `session.end`,
+  `session.measure`, `session.receive`, `session.start`, `turn.start`, `turn.complete` and the file `command.run`;
+- `origin`, which is `next.origin`, for `tool.call` and `tool.check`;
+- `version` and `root` for `session.start`, and `exitCode` for the file `command.run`.
+
+The names are the same in [`windows/`](../checks/payloads/windows) and [`wsl/`](../checks/payloads/wsl) but where a row says
 otherwise. Each name ends in `.json`.
 
 | Event | Files |
@@ -686,7 +692,7 @@ otherwise. Each name ends in `.json`.
 | `turn.start`, `turn.step` | `.main` and `.agent` of each |
 | `turn.complete` | `turn.complete.answer.main`, `.answer.agent`, `.error.main`, `.error.agent`, `.aborted.agent` |
 | `prompt.submit` | `prompt.submit.composer`, typed in a terminal; `.sdk`, `.peer`, `.task-notification` |
-| `command.run` | `command.run.page`, a command page that was typed; on Windows also `command.run`, the mod's own command |
+| `command.run` | `command.run.page`, a command page given to a headless run, so `origin.kind` is `sdk`; on Windows also `command.run`, the mod's own command typed in a terminal, with `composer`. No file holds a page that a person typed |
 | `session.start`, `session.load`, `session.compact` | the file of that name |
 | `session.end` | `session.end.clear`, `.other`, `.prompt_input_exit` |
 | `session.measure` | `session.measure.with-rate-limits`, `.without-rate-limits` |
@@ -695,10 +701,16 @@ otherwise. Each name ends in `.json`.
 | `vcs.isolate`, `vcs.status`, `vcs.release` | the file of that name |
 
 - **What was replaced.** Paths are `C:\example` and `/home/example/probe-run`, ids are numbered placeholders,
-  and the reset time of the weekly limit and a date a shell printed are 1 January 2030.
+  and the reset time of the weekly limit, a date a shell printed and the moment of a notification are 1 January 2030.
+  The share of the weekly limit is 50, and a hash that Claude Code adds to an agent's result is all zeros.
+- **Their releases.** Those in `wsl/` come from 2.1.346, one release below the lowest the plugin needs.
+- **Not tried:** whether a test under `claude plugin test` can import one of these files. The documentation names the
+  mod's own files and `.ts` helpers beside the test ([Write a test](https://code.claude.com/docs/en/plugins/mods/test)).
 - The `result` of the three `vcs` files is the probe's own answer, made in a plain folder. The API error was
   made by the stand-in with a 400.
-- `classic.UserPromptSubmit` and `state.set` have no file. Their fields are in the rows of D75 and D61.
+- **Five events have no file.** What was seen of their fields stands under D75 (`classic.UserPromptSubmit`), D61
+  (`state.set`), D19 (`mcp.connect`) and [D24](#d24) (`settings.read`), and for `prompt.context` in the row
+  [The signed-in account](#what-was-tried-beside-the-drives). A file of that last one needs a made-up address.
 - **`$.session.send` to an agent that has ended** starts it again through `agent.spawn`, with `resume` and the
   text as its prompt, and raises no `session.receive`. Where the call is made in the `agent.report` handler and
   the report is passed on, the main conversation still receives the unfinished report first. How it is held back

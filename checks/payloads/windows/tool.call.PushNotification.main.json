@@ -20,7 +20,7 @@
       "pushSent": false,
       "localSent": false,
       "disabledReason": "user_present",
-      "sentAt": "2026-12-18T09:31:31.683Z"
+      "sentAt": "2030-01-01T00:00:00.000Z"
     },
     "text": "Not sent — this terminal is active, so your output here already reaches the user; a separate notification would be redundant.",
     "isReadOnly": true

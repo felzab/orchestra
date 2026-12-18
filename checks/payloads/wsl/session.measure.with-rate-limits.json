@@ -11,7 +11,7 @@
     "rateLimits": [
       {
         "kind": "seven_day",
-        "percentUsed": 5,
+        "percentUsed": 50,
         "resetsAt": "2030-01-01T00:00:00.000Z"
       }
     ],
