@@ -31,7 +31,7 @@ export interface Asked {
 }
 
 export interface FaultReport {
-  /** The first 12 hex digits of the SHA-256 of the error's class, its first frame and the event. */
+  /** The first 12 hex digits of the SHA-256 of the error's class, its first frame, the event and the step it names. */
   readonly signature: string
   readonly versions: { readonly plugin: string; readonly claudeCode: string; readonly system: string }
   readonly where: JsonObject
@@ -79,9 +79,10 @@ export async function describeFault(
   const frames = causes.map(framesOf).findLast((found) => found.length > 0) ?? []
   const known = knownMessage(message)
   const first = frames[0] ?? known?.call ?? ''
+  const steps = causes.map(({ step }) => step).filter((step) => step !== '')
   const { event, operation, tool, payload } = place
   return {
-    signature: await digest([name, first, event].join('\n')),
+    signature: await digest([name, first, event, ...steps].join('\n')),
     versions,
     where: {
       event,
@@ -105,6 +106,8 @@ async function digest(text: string): Promise<string> {
 
 interface Cause extends Stackless {
   readonly stack: string
+  /** The step of an operation that it names, or an empty text. */
+  readonly step: string
 }
 
 /** The error and what caused it, the outermost first. */
@@ -120,7 +123,7 @@ function causesOf(error: unknown): readonly Cause[] {
 }
 
 function readError(error: unknown): Cause {
-  if (typeof error !== 'object' || error === null) return { name: typeof error, message: '', stack: '' }
+  if (typeof error !== 'object' || error === null) return { name: typeof error, message: '', stack: '', step: '' }
   const { name, message, stack } = error as Readonly<Record<string, unknown>>
   // Claude Code's own errors are of the class `Error` and bear their name in a field.
   const names = [error instanceof Error ? error.constructor.name : 'Error', name]
@@ -129,6 +132,7 @@ function readError(error: unknown): Cause {
     name: names.filter(isName).find((one) => one !== 'Error') ?? 'Error',
     message: typeof message === 'string' ? message : '',
     stack: typeof stack === 'string' ? stack : '',
+    step: error instanceof StepFailed ? error.step : '',
   }
 }
 

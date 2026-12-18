@@ -183,6 +183,14 @@ test('a failed call has the place of the step it broke, or else its own name', a
   expect(await signature(refusal('$.fs.list(/a) failed: ENOENT'))).not.toBe(await signature(read))
 })
 
+test('two steps that break in one helper have two signatures, and one step has one', async () => {
+  const signature = async (step: string, call: string) =>
+    (await describe(new StepFailed(step, refusal(`${call}(/a) failed: ENOENT`)))).signature
+  const read = await signature('read the plan', '$.fs.read')
+  expect(await signature('read the plan', '$.fs.read')).toBe(read)
+  expect(await signature('read the work', '$.fs.read')).not.toBe(read)
+})
+
 // What is no fault
 
 test('a call that Claude Code refuses, one a guard refuses and a held file are no faults', () => {
