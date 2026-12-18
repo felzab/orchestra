@@ -202,6 +202,11 @@ test('a name that is taken is refused and nothing is written', async () => {
       newShop,
       'already a work named "shop"',
     ],
+    [
+      folderOf({ [`${shop}/work.json`]: JSON.stringify(work([], { end: { at: before, how: 'done' } })) }),
+      newShop,
+      'already a work named "shop"',
+    ],
     [folderOf({ [`${shop}/request.md`]: '1. Mine.\n' }), newShop, 'not a work of this version'],
     [folderOf({}, {}, git), newShop, 'a branch "shop-3"'],
   ]
@@ -471,6 +476,41 @@ test('who types the command again that made the work of another conversation is 
   const { text, exitCode } = await call(folder, 'open', newShop)
   expect([exitCode, folder.asked]).toEqual([1, []])
   expect(text).toContain(workTexts.madeAlready('shop'))
+})
+
+test('nobody is asked about an open that is refused whatever they say', async () => {
+  const open = async (given: Parameters<typeof folderOf>[0], input: JsonObject, git?: Programs): Promise<string> => {
+    const folder = folderOf({ ...stopped(1), ...given }, { answers: ['Go on here'] }, git)
+    const { text, exitCode } = await call(folder, 'open', input)
+    expect([exitCode, folder.asked, folder.steps], JSON.stringify(input)).toEqual([1, [], []])
+    return text
+  }
+  const till = { ...newShop, work: 'till' }
+  expect(await open({}, { work: 'shop', session: 'shop-2' })).toContain(workTexts.otherOpen('shop-1', 'shop'))
+  expect(await open({}, { work: 'cafe', session: 'cafe-1' })).toContain(workTexts.noWork('cafe'))
+  expect(await open({ [`${data}/till/request.md`]: '1. Mine.\n' }, till)).toContain('not a work of this version')
+  const branch: Programs = (argv) => ({ exitCode: 0, stdout: argv.includes('refs/heads') ? 'till-3\n' : '' })
+  expect(await open({}, till, branch)).toContain('a branch "till-3"')
+  const later = { [`${shop}/plan.json`]: '{"format":2,"pluginVersion":"1.4.0"}' }
+  const begun = folderOf({ ...stopped(1), ...later }, { answers: ['Go on here'] })
+  expect((await call(begun, 'begin', {})).text).toContain('Update orchestra to go on with it.')
+  expect(begun.asked).toEqual([])
+})
+
+test('what has to hold before the next session stands behind its name, and the other works behind both', async () => {
+  const conditions = [{ text: 'The first one is merged', command: ['git', 'status'] }]
+  const folder = folderOf({
+    ...betweenSessions(),
+    [heldPath]: heldBy('me'),
+    [`${shop}/plan.json`]: JSON.stringify(plan(planned('shop-2', { preconditions: conditions }))),
+    [`${data}/till/work.json`]: JSON.stringify(work([], { name: 'till' })),
+  })
+  const { text } = await call(folder, 'begin', {})
+  const places = ['session=shop-2', workTexts.preconditions, workTexts.waitToo('shop', ['till'])].map((said) =>
+    text.indexOf(said),
+  )
+  expect(places).not.toContain(-1)
+  expect(places).toEqual(places.toSorted((one, other) => one - other))
 })
 
 test('a person who said yes to a new work is not asked again before it has the folder', async () => {
@@ -858,7 +898,7 @@ test('with several works begin names them and takes none, until it is given a na
   // From here on a bare one goes on with the work at hand, and names the other one.
   const bare = await call(folder, 'begin', {})
   expect(bare.text).toContain(workTexts.goesOnInSession('till', 'till-1', 'full'))
-  expect(bare.text).toContain(workTexts.waitToo(['shop']))
+  expect(bare.text).toContain(workTexts.waitToo('till', ['shop']))
   expect(readHeld(folder)).toMatchObject({ conversation: 'me', work: 'till' })
   // The folder's other work is taken by the same conversation, which is worth a line of its log too.
   await call(folder, 'begin', { work: 'shop' })

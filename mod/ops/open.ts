@@ -119,15 +119,15 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   const record = await readJson($, workFile(folder), asWork)
   if (record.kind === 'unreadable') return endUnreadable(record.file)
   const isAgain = record.kind === 'found' && (await isOpenHere($, call, record.value, name))
+  const known = record.kind === 'found' ? record.value : null
+  const look = (): Promise<Outcome | null> => step(workSteps.findNames, () => findBar($, call, given, known))
   // Nobody is asked about a folder that is not taken then. A script hears first who has the folder.
-  if (call.isTyped && record.kind === 'found' && !isAgain) {
-    const waits = record.value.end === null && (await isOfHere($, call, record.value, name))
-    return refuse(waits ? workTexts.madeAlready(name) : nameTexts.work(name))
-  }
+  const early = call.isTyped && !isAgain ? await look() : null
+  if (early !== null) return early
   const settled = await settleFolder($, call, isAgain ? { kind: 'named', work: name } : { kind: 'new' })
   if (settled.kind !== 'free') return endUnsettled(settled)
   if (isAgain) return goOn($, call, name, await mask(), settled.note)
-  const bar = await step(workSteps.findNames, () => findBar($, call, given))
+  const bar = call.isTyped ? null : await look()
   if (bar !== null) return bar
   const pluginVersion = await step(workSteps.readVersion, () => readVersion($))
   const request = await mask()
@@ -236,7 +236,13 @@ function addLostWords(kept: string | null, sentences: readonly string[], today: 
 }
 
 /** How the call ends where a work of this name cannot be made, or `null`. */
-async function findBar($: EngineInterface, call: Call, { name, kind }: NewWork): Promise<Outcome | null> {
+async function findBar(
+  $: EngineInterface,
+  call: Call,
+  { name, kind }: NewWork,
+  known: Work | null,
+): Promise<Outcome | null> {
+  if (known?.end === null && (await isOfHere($, call, known, name))) return refuse(workTexts.madeAlready(name))
   const { branches, gitRefusal } = await listBranches($, call.place.workspace)
   if (gitRefusal !== null && kind === 'build') return refuse(workTexts.gitNeeded(gitRefusal))
   const { items, unreadable } = await findNames($, call.place.roots, name)
@@ -294,12 +300,21 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
   if (!isSessionName(name, session)) {
     return refuse(workTexts.sessionForm(name, planFile(workFolder(call.place.roots, name))))
   }
+  const look = async (): Promise<Outcome | null> => {
+    const found = await findSession($, call, name, session)
+    if ('kind' in found) return found
+    const astray = await findAstray($, call.place.roots, name)
+    return astray === null ? null : endUnreadable(astray)
+  }
+  // As for a new work: the person is asked behind the look. Of a damaged record the look at the folder says more.
+  const record = await readJson($, workFile(workFolder(call.place.roots, name)), asWork)
+  const isEarly = call.isTyped && record.kind !== 'unreadable'
+  const early = isEarly ? await look() : null
+  if (early !== null) return early
   const settled = await settleFolder($, call, { kind: 'named', work: name })
   if (settled.kind !== 'free') return endUnsettled(settled)
-  const before = await findSession($, call, name, session)
-  if ('kind' in before) return before
-  const astray = await findAstray($, call.place.roots, name)
-  if (astray !== null) return endUnreadable(astray)
+  const bar = isEarly ? null : await look()
+  if (bar !== null) return bar
   const masked = await step(workSteps.maskReason, () => maskReason($, call, how.wayReason))
 
   const folder = workFolder(call.place.roots, name)

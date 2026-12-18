@@ -141,10 +141,11 @@ async function goOn(
   others: readonly string[] = [],
 ): Promise<Outcome> {
   const folder = workFolder(call.place.roots, name)
-  const settled = await settleFolder($, call, { kind: 'named', work: name })
-  if (settled.kind !== 'free') return endUnsettled(settled)
+  // Looked at first, so that nobody is asked about a folder that is not taken then.
   const plan = await readJson($, planFile(folder), asPlan)
   if (plan.kind === 'unreadable' && ['newer', 'slow'].includes(plan.file.cause)) return endUnreadable(plan.file)
+  const settled = await settleFolder($, call, { kind: 'named', work: name })
+  if (settled.kind !== 'free') return endUnsettled(settled)
 
   const standing = await look($, call)
   const isHolder = standing.kind === 'holds' && standing.held.work === name
@@ -172,8 +173,8 @@ async function goOn(
     open === null
       ? workTexts.goesOnBetween(name, planFile(folder), isPlanRead ? (state.next?.name ?? null) : undefined)
       : workTexts.goesOnInSession(name, open.name, open.way),
-    others.length === 0 ? null : workTexts.waitToo(others),
     await printSections($, call, 'begin', parts($, view)),
+    others.length === 0 ? null : workTexts.waitToo(name, others),
     byHand.fault,
     ...new Set(unsaved.map(({ text }) => text)),
   ])
