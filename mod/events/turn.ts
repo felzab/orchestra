@@ -11,8 +11,8 @@ import { isUnsought, makeScope, seekHeldWork } from './session.ts'
  */
 export async function takePrompt($: EngineInterface, e: PromptSubmitInput, run: Run): Promise<void> {
   const { value: typed = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
-  // Without the id of a running turn the one before is over, and so is a page that counts in its turn alone. One that was
-  // typed just now has no turn yet, and gets it at `turn.start`.
+  // Without the id of a running turn the one before is over, and a typed `setup` with it. One that was typed just now has
+  // no turn yet, and gets it at `turn.start`.
   if (e.turnId === undefined && typed !== null && typed.turnId !== null) await noteTurn($, 'the next')
   await lookForHolder($, run)
 }

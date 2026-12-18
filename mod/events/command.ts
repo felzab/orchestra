@@ -5,7 +5,6 @@ import { countsAsTyped, noteStart } from '../io/holder.ts'
 import { answerTyped, type Run } from '../ops/do.ts'
 import { findOperation, makeRegistry } from '../ops/registry.ts'
 import { setOffered } from './offer.ts'
-import { makeScope } from './session.ts'
 
 interface Page {
   /** The prefixed name, which Claude Code gives however the command was typed. */
@@ -46,9 +45,7 @@ export async function answerCommand($: EngineInterface, e: CommandRunInput, run:
   await setOffered($, true)
   const name = e.command.slice('orchestra:'.length)
   if ((name === 'start' || name === 'setup') && (await countsAsTyped($, e.origin.kind, name))) {
-    const scope = await makeScope($, run)
-    run.know(scope)
-    await noteStart($, scope, name)
+    await noteStart($, name)
   }
   return null
 }

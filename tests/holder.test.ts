@@ -296,7 +296,7 @@ test('a no changes no file, says where the work goes on, and ends what a typed s
   for (const [answers, answer] of cases) {
     const engine = beside({ answers })
     const before = [...engine.files]
-    await noteStart(engine.$, callIn(engine.$), 'start')
+    await noteStart(engine.$, 'start')
     expect(await settleFolder(engine.$, callIn(engine.$), goOn)).toEqual({ kind: 'no', answer })
     expect([...engine.files]).toEqual(before)
     expect(await countsAsTyped(engine.$, null, 'open')).toBe(false)
@@ -339,7 +339,7 @@ test('a yes counts for the conversation that was asked about, and not for one th
 test('a start typed anew ends a yes that was never used', async () => {
   const { $, asked } = beside({ answers: [holderStrings.goOnHere, holderStrings.leaveIt] })
   await settleFolder($, callIn($), { kind: 'new' })
-  await noteStart($, callIn($), 'start')
+  await noteStart($, 'start')
   expect((await settleFolder($, callIn($), { kind: 'new' })).kind).toBe('no')
   expect(asked.length).toBe(2)
 })
@@ -480,7 +480,7 @@ test('where no work stands, a call that changes the folder takes nothing', async
 test('a conversation that takes the folder is named with three keys, joins the session and has the tools', async () => {
   const engine = beside()
   const { $, state } = engine
-  await noteStart($, callIn($), 'start')
+  await noteStart($, 'start')
   state.set('isReplaced', true)
   expect(await takeFolder($, callIn($), 'shop')).toEqual({ kind: 'written' })
   expect(read(engine, heldPath)).toEqual({ conversation: 'me', title: null, work: 'shop' })
@@ -564,16 +564,16 @@ test('a plain chat is a stranger, and a folder whose file is gone or damaged is 
   expect(await look($, callIn($))).toMatchObject({ kind: 'unknown', file: { path: heldPath, cause: 'broken' } })
 })
 
-test('the newest word of the person decides, also within the turn of a start typed where the folder was held', async () => {
+test('the newest word of the person decides between two conversations', async () => {
   const { $, files } = beside({ lastLineAt: minutesAgo(6) })
   const first = callIn($, as('old'))
   const settled = async () =>
     (await settleFolder($, { ...first, isTyped: await countsAsTyped($, null, 'open') }, goOn)).kind
-  await noteStart($, first, 'start')
+  await noteStart($, 'start')
   await noteTurn($, 'one')
-  expect(await settled()).toBe('free')
+  await takeFolder($, first, 'shop')
   files.set(heldPath, text({ conversation: 'third', title: null, work: 'shop' }))
   expect(await settled()).toBe('declined')
-  await noteStart($, first, 'start')
+  await noteStart($, 'start')
   expect(await settled()).toBe('free')
 })

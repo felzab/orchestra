@@ -64,13 +64,8 @@ const run: Run = {
   know: () => undefined,
 }
 
-/** A prompt as Claude Code gives it, typed into an idle conversation unless `turnId` names the turn it is typed into. */
-const prompt = (turnId?: string): PromptSubmitInput => ({
-  text: 'go on',
-  wait: false,
-  origin: { kind: 'composer' },
-  ...(turnId === undefined ? {} : { turnId }),
-})
+/** A prompt as Claude Code gives it, typed into an idle conversation. */
+const prompt: PromptSubmitInput = { text: 'go on', wait: false, origin: { kind: 'composer' } }
 
 interface Started {
   readonly conversation?: string
@@ -117,7 +112,7 @@ async function started({ conversation = 'old', files = [], state = [], answers =
   const scope = await makeScope($, run)
   let turns = 0
   const turn = async () => {
-    await takePrompt($, prompt(), run)
+    await takePrompt($, prompt, run)
     await beginTurn($, { text: 'go on', turnId: `turn-${String((turns += 1))}` }, run)
   }
   const takeOver = (title: string | null, work = 'shop', conversation = 'new') =>
@@ -174,7 +169,7 @@ test('a replaced conversation says once where the work goes on, and which work h
 test('the note stands before the turn, whose first request does not wait for its start', async () => {
   const old = await holding()
   old.takeOver('Booking 2')
-  await takePrompt(old.$, prompt(), run)
+  await takePrompt(old.$, prompt, run)
   expect([old.shown, old.toModel.length, await isOffered(old.$)]).toEqual([[goesOn("'Booking 2'")], 1, false])
   await beginTurn(old.$, { text: 'go on', turnId: 'its-turn' }, run)
   expect([old.shown.length, old.toModel.length]).toEqual([1, 1])
@@ -187,13 +182,14 @@ test('a turn whose prompt orchestra itself sent, which no hook of its own hears,
   expect(old.shown).toEqual([goesOn("'Booking 2'")])
 })
 
-test('a start that a holder typed does not bring the folder back, not even within its turn', async () => {
+test('a start that a holder typed counts no more once its begin ran, and does not bring the folder back', async () => {
   const old = await holding()
-  await noteStart(old.$, old.scope, 'start')
-  await takePrompt(old.$, prompt(), run)
-  await beginTurn(old.$, { text: '', turnId: 'of-the-page' }, run)
+  await noteStart(old.$, 'start')
+  await old.turn()
+  expect((await tool(old, 'begin', {})).exitCode).toBe(0)
+  await old.turn()
   old.takeOver('Booking 2')
-  await takePrompt(old.$, prompt('of-the-page'), run)
+  await old.turn()
   expect(old.shown).toEqual([goesOn("'Booking 2'")])
   const before = [...old.files]
   expect((await tool(old, 'override', { reason: 'why' })).exitCode).toBe(1)
@@ -270,7 +266,7 @@ test('nothing is said where the file of the folder cannot be read or names nobod
 test('a typed start that still counts is told nothing', async () => {
   const starting = await holding()
   starting.takeOver('Booking 2')
-  await noteStart(starting.$, starting.scope, 'start')
+  await noteStart(starting.$, 'start')
   await starting.turn()
   await starting.turn()
   expect([starting.shown, await isOffered(starting.$)]).toEqual([[], true])
@@ -281,7 +277,7 @@ test('a page typed after the sentence has the tools, in its turn and in later on
   old.takeOver('Booking 2')
   await old.turn()
   await setOffered(old.$, true)
-  await noteStart(old.$, old.scope, 'setup')
+  await noteStart(old.$, 'setup')
   await old.turn()
   await old.turn()
   expect(await isOffered(old.$)).toBe(true)
@@ -324,7 +320,7 @@ async function resumed(files: Iterable<readonly [string, string]>) {
   const $ = { ...old.$, fs: { ...old.$.fs, list } } as unknown as EngineInterface
   let turns = 0
   const turn = async () => {
-    await takePrompt($, prompt(), run)
+    await takePrompt($, prompt, run)
     await beginTurn($, { text: 'go on', turnId: `again-${String((turns += 1))}` }, run)
   }
   return { ...old, $, listed, turn }
@@ -334,7 +330,7 @@ test('a conversation taken up again has its tools from its first turn, and looks
   const old = await resumed((await holding()).files)
   expect(await isOffered(old.$)).toBe(false)
   // Before the turn, since its first request does not wait for `turn.start`.
-  await takePrompt(old.$, prompt(), run)
+  await takePrompt(old.$, prompt, run)
   expect([await isOffered(old.$), old.state.get('heldWork')]).toEqual([true, 'shop'])
   await old.turn()
   expect([old.listed.length, old.shown]).toEqual([1, []])
@@ -370,7 +366,7 @@ test('a plain chat looks once where nothing has looked, and never after a real s
   begun.listed.length = 0
   const nothing = () => Promise.reject(new Error('a plain chat reads no file'))
   const closed = { ...begun.$, fs: { read: nothing, list: nothing, stat: nothing, exists: nothing } }
-  await takePrompt(closed as unknown as EngineInterface, prompt(), run)
+  await takePrompt(closed as unknown as EngineInterface, prompt, run)
   await beginTurn(closed as unknown as EngineInterface, { text: 'hello', turnId: 'first' }, run)
   expect(begun.listed).toEqual([])
 })
@@ -452,7 +448,7 @@ const typedCall = ({ scope }: Conversation): Call => ({
 test('the offer of the tools and a typed start outlive a reload', async () => {
   const me = await started({ conversation: 'me' })
   await setOffered(me.$, true)
-  await noteStart(me.$, me.scope, 'start')
+  await noteStart(me.$, 'start')
   expect(await afterReload(me, ({ $ }) => isOffered($))).toEqual([true, false])
   expect(await afterReload(me, ({ $ }) => countsAsTyped($, null, 'open'))).toEqual([true, false])
 })

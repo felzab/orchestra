@@ -26,19 +26,14 @@ export function readHeld($: EngineInterface, scope: Scope): Promise<Found<Held>>
 // Who typed a call
 
 /** Run when the person types one of the two commands after which the calls of the model count as typed. */
-export async function noteStart($: EngineInterface, scope: Scope, page: 'start' | 'setup'): Promise<void> {
-  if (page === 'start') {
-    const held = await readHeld($, scope)
-    // It needs no leave to go on. If another conversation takes the folder later, that is the person's newer word.
-    if (held.kind === 'found' && held.value.conversation === scope.place.conversation) return
-    // A yes that was never used would go on counting, however long the other conversation has been at work again.
-    await $.state.set({ plugin: 'orchestra', key: 'folderYes' }, null)
-  }
+export async function noteStart($: EngineInterface, page: 'start' | 'setup'): Promise<void> {
   const { value: old = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
   await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, typePage(old, page))
+  // A yes that was never used would go on counting, however long the other conversation has been at work again.
+  if (page === 'start') await $.state.set({ plugin: 'orchestra', key: 'folderYes' }, null)
 }
 
-/** Run at the start of each turn of the main conversation: a typed command gets its turn, or stops counting. */
+/** Run at the start of each turn of the main conversation: a typed page gets its turn, and a `setup` then ends with it. */
 export async function noteTurn($: EngineInterface, turnId: string): Promise<void> {
   const { value: typed = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
   if (typed !== null) await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, beginTurn(typed, turnId))
