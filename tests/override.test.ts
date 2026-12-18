@@ -5,6 +5,7 @@ import type { Work } from '../mod/core/records.ts'
 import type { Answer, Caller, Hold, JsonObject, Operation } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { commandStrings } from '../mod/text/commands.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { workTexts } from '../mod/text/work.ts'
@@ -112,6 +113,8 @@ test('override passes the first of two refusals, with its reason in the log, and
   expect(asked).toEqual({ text: statusTexts.passesNext(true), exitCode: 0 })
   expect((await call(engine, 'planted', { caller: 'coordinator' })).text).toBe('done')
   expect(logged(engine)).toEqual([{ kind: 'overridden', ...refusal, reason }])
+  // The model can call `override` unasked, so the person sees what it passed.
+  expect(engine.logged.map(({ text }) => text)).toEqual([commandStrings.passedOnce('planted', refusal.refusal, reason)])
   expect((await call(engine, 'planted', { caller: 'coordinator' })).exitCode).toBe(1)
 })
 
@@ -138,6 +141,17 @@ test('a secret in the reason reaches no log, and the person is told', async () =
   expect(text).toEndWith(secretStrings.notKept)
   await call(engine, 'planted')
   expect(logged(engine)).toEqual([{ kind: 'overridden', ...refusal, reason: `Use ${secretStrings.removed}.` }])
+})
+
+test('unchecked counts in no folder but the one whose work this conversation holds', async () => {
+  const engine = await makeWork(at, null)
+  await call(engine, 'unchecked')
+  const held = [...engine.files].find(([path]) => path.startsWith(`${data}/held/`))
+  if (held === undefined) throw new Error('nobody holds the folder')
+  engine.files.delete(held[0])
+  expect((await call(engine, 'planted')).exitCode).toBe(1)
+  engine.files.set(...held)
+  expect((await call(engine, 'planted')).exitCode).toBe(0)
 })
 
 test('unchecked makes a log line of each refusal in the open session, and with off the rules refuse again', async () => {

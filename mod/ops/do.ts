@@ -285,15 +285,20 @@ async function passes(
   await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, null)
   for (const { reason: refusal } of refusals) {
     await writeLine($, operation, call, 'overridden', { refusal, reason }, unsaved)
+    // The model can call `override` unasked, and it need not tell.
+    if (call.caller === 'coordinator') $.ui.log(commandStrings.passedOnce(operation.name, refusal, reason))
   }
   return true
 }
 
-/** Whether `unchecked` counts in the work this conversation holds or held. */
-async function isSwitchedOff($: EngineInterface, { place }: Scope): Promise<boolean> {
-  const { value: work } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
-  if (!work) return false
-  const read = await readJson($, workFile(workFolder(place.roots, work)), asWork)
+/**
+ * Whether `unchecked` counts here: in the folder whose work this conversation holds, and in no other it has gone to since,
+ * where neither the log nor `status` would say so.
+ */
+async function isSwitchedOff($: EngineInterface, scope: Scope): Promise<boolean> {
+  const standing = await look($, scope)
+  if (standing.kind !== 'holds') return false
+  const read = await readJson($, workFile(workFolder(scope.place.roots, standing.held.work)), asWork)
   return read.kind === 'found' && isUnchecked($, read.value)
 }
 

@@ -7,6 +7,8 @@ The last column says whose an entry is. `person`: it is yours and holds in every
 computer. `project`: it is the same for everybody who works on the project, and stands in a file
 that is committed with it. `both`: it is yours, and a project may set it too.
 
+Nothing yet acts on these values: this version keeps them and shows them.
+
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
 | `usageStopPercent` | The share of the week's allowance, in percent, at which no new agent starts. 100 runs to the limit | a whole number from 1 to 100 | `70` | `person` |
@@ -25,7 +27,7 @@ that is committed with it. `both`: it is yours, and a project may set it too.
 
 ## Changing a value of yours
 
-Say it in a session that runs orchestra ("keep working files for 30 days"), or type it:
+Say it in a conversation in which orchestra works ("keep working files for 30 days"), or type it:
 
 ```text
 /orchestra:do config set='{"keepWorkingFilesDays": 30}'
@@ -39,13 +41,15 @@ The values stand in `my-settings.json`, which you can also edit by hand. It lies
 `orchestra` under `~/.local/share` on Windows and Linux and under `~/Library/Application Support` on
 macOS, or under the folder `XDG_DATA_HOME` names where that is set. A script has to write this file: the
 command refuses to change a value of yours for one, since Claude can start a script. Where Claude itself
-changes a value, the conversation shows you the line with the old value and the new one.
+changes a value, the conversation shows you the line with the old value and the new one. Whoever may run
+commands on your computer, Claude among them, can write the file too, and then nothing shows it:
+`/orchestra:do config` always prints what is in force.
 
 ## Changing a value of the project
 
 Edit `.claude/orchestra/config.json` in the project and commit it. `/orchestra:do config set=...`
-changes it too, and writes the file with one entry a line, so a project that formats its JSON may
-reformat it after a change. The dot in a name such as `land.steps` is a part of the name:
+changes it too, but for `reviewFixRounds`, which it writes into your own file. It indents the file by
+two spaces, so a project that formats its JSON may reformat it after a change. The dot in a name such as `land.steps` is a part of the name:
 
 ```json
 {
@@ -64,12 +68,14 @@ install that your check needs belongs in `gate` as well.
 
 The first of these that holds one:
 
-1. what you said for this session;
-2. what you said for this work;
+1. what you said for this session alone, which nothing writes down yet;
+2. what you said for this work alone, which nothing writes down yet;
 3. the project's file;
 4. your own file;
 5. the default.
 
 The project's file counts for the project's entries and for `reviewFixRounds` alone, so a repository
 you cloned can change nothing else you chose. An entry in the wrong file and a name orchestra does
-not know change nothing, and `/orchestra:status` names them.
+not know change nothing, and `/orchestra:status` names them. Where a value is not allowed, it alone does
+not count and the next of these does; where a whole file cannot be read, none of its values counts.
+Orchestra names both in its next reply.

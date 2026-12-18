@@ -1,7 +1,23 @@
 import type { EngineInterface } from 'claude-code'
-import { configSchema, countsIn, isEntry, touchOf, type EntryName, type SettingsFile } from '../core/config.ts'
+import {
+  configSchema,
+  countsIn,
+  isEntry,
+  touchOf,
+  type EntryName,
+  type Setting,
+  type SettingsFile,
+} from '../core/config.ts'
 import type { Call, JsonObject, Operation, Outcome } from '../core/types.ts'
-import { changeSettings, entryNames, readSettings, settingsPath, type Changed, type Settings } from '../io/config.ts'
+import {
+  changeSettings,
+  entryNames,
+  isSame,
+  readSettings,
+  settingsPath,
+  type Changed,
+  type Settings,
+} from '../io/config.ts'
 import { logLine } from '../io/log.ts'
 import { refuse } from '../io/work.ts'
 import { configFileTexts } from '../text/config-file.ts'
@@ -77,29 +93,43 @@ async function change(
     return { kind: 'failed', text: [...broken.map(({ text }) => text), configFileTexts.noSettingChanged].join(' ') }
   }
 
+  /** The line on an entry of a file once it holds the given value, or gives its default back. */
+  const told = (file: SettingsFile, name: EntryName): { readonly line: string; readonly isNew: boolean } => {
+    const [old, unset, value = null] = [before.byFile[file][name], before.defaults[name], set[name]]
+    const isSet = value !== null && !(file === 'person' && isSame(value, unset.value))
+    const now: Setting = isSet ? { value, source: file } : unset
+    const path = settingsPath(call, file)
+    return before.refused.some((passed) => passed.path === path && passed.key === name)
+      ? { line: configFileTexts.mended(name, now), isNew: true }
+      : {
+          line: configFileTexts.changed(name, old, now),
+          isNew: !isSame(old.value, now.value) || old.source !== now.source,
+        }
+  }
   const saved: { name: EntryName; file: SettingsFile }[] = []
   const unsaved: string[] = []
   for (const { file, mine } of inUse) {
     const values = Object.fromEntries(mine.map((name) => [name, set[name] ?? null]))
     const written = await changeSettings($, call, file, values)
-    if (written.kind === 'written') saved.push(...mine.map((name) => ({ name, file })))
-    else unsaved.push(reasonOf(written))
+    if (written.kind !== 'written') {
+      unsaved.push(reasonOf(written))
+      continue
+    }
+    saved.push(...mine.map((name) => ({ name, file })))
+    if (call.caller !== 'coordinator') continue
+    // Claude Code asks nothing about a tool of orchestra's, and the model need not tell what it changed. So the person
+    // sees it before anything else can break or be stopped, and each by itself, since a terminal draws the first 2000
+    // characters of a line.
+    for (const { line, isNew } of mine.map((name) => told(file, name)))
+      if (isNew) $.ui.log(configFileTexts.byClaude(line))
   }
 
   const after = await readSettings($, call)
   const changes = saved.map(({ name, file }) => {
-    const old = before.byFile[file][name]
-    const now = after.byFile[file][name]
     const inForce = after.inForce[name]
-    const line = configFileTexts.changed(name, old, now)
-    return {
-      isNew: JSON.stringify(old) !== JSON.stringify(now),
-      line: inForce.source === now.source ? line : `${line}${configFileTexts.outranked(inForce)}`,
-    }
+    const { line } = told(file, name)
+    return inForce.source === after.byFile[file][name].source ? line : `${line}${configFileTexts.outranked(inForce)}`
   })
-  // Claude Code asks nothing about a tool of orchestra's, and the model need not tell what it changed.
-  const unseen = call.caller === 'coordinator' ? changes.filter(({ isNew }) => isNew) : []
-  if (unseen.length > 0) $.ui.log(configFileTexts.byClaude(unseen.map(({ line }) => line)))
   // It writes nothing where another conversation holds the folder.
   if (saved.length > 0) {
     const logged = await logLine($, call, 'configured', {
@@ -109,7 +139,7 @@ async function change(
   }
   return {
     kind: unsaved.length > 0 ? 'failed' : 'ran',
-    text: [...changes.map(({ line }) => line), ...unsaved].join('\n'),
+    text: [...changes, ...unsaved].join('\n'),
   }
 }
 

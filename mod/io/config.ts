@@ -29,6 +29,8 @@ export interface Settings {
   readonly inForce: Values
   /** What each file alone gives: its value, or the default where it holds none that counts. */
   readonly byFile: Readonly<Record<SettingsFile, Values>>
+  /** What counts where nobody set anything. */
+  readonly defaults: Values
   /** What somebody set and orchestra could not take. `status` says it, and the next reply says it once. */
   readonly refused: readonly PassedOver[]
   /** Names this release does not know, and entries in the wrong file. `status` alone says it. */
@@ -66,6 +68,7 @@ export async function readSettings($: EngineInterface, scope: Scope): Promise<Se
       project: valuesOf({ ...layers, rulings: [], person: {} }),
       person: valuesOf({ ...layers, rulings: [], project: {} }),
     },
+    defaults: valuesOf({ ...layers, rulings: [], project: {}, person: {} }),
     refused: [...project.refused, ...person.refused, ...ruled.refused],
     ignored: [...project.ignored, ...person.ignored],
     unsure: [...project.unsure, ...person.unsure, ...ruled.unsure],
@@ -231,8 +234,8 @@ export async function changeSettings(
     isMade = written.kind === 'written'
     return written
   } finally {
-    // It would mislead whoever takes things back.
-    if (!isMade) await removeFile($, scope, record)
+    // It would mislead whoever takes things back, also where the call was stopped, so this has a signal of its own.
+    if (!isMade) await removeFile($, { ...scope, signal: new AbortController().signal }, record)
   }
 }
 
@@ -242,7 +245,7 @@ function isLeftOut(file: SettingsFile, name: string, value: JsonValue): boolean 
   return file === 'person' && isEntry(name) && isSame(value, configSchema.properties[name].default)
 }
 
-const isSame = (one: JsonValue | undefined, other: JsonValue | undefined): boolean =>
+export const isSame = (one: JsonValue | undefined, other: JsonValue | undefined): boolean =>
   JSON.stringify(one) === JSON.stringify(other)
 
 async function noteProjectChange(

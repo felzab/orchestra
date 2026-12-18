@@ -57,7 +57,7 @@ export interface InputSchema extends Schema {
 }
 
 export interface Operation {
-  /** The one name of the operation, its tool and its typed form: a verb or verb-noun in kebab-case. */
+  /** The one name of the operation, its tool and its typed form: one or two lower-case words in kebab-case. */
   readonly name: string
   readonly summary: string
   readonly input: InputSchema

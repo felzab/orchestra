@@ -17,6 +17,6 @@ export const faultTexts = {
   /** `call` is Claude Code's own name for it, such as `$.env.set`. */
   refused: (call: string) => `Claude Code did not carry out ${call} for orchestra.`,
   held: (file: string) =>
-    `Another program holds the file "${file}", so orchestra could not change it. Close that program, or try again soon.`,
+    `Orchestra could not change "${file}": another program holds it, or this account may not change it. Try again soon.`,
   stopped: 'Orchestra was stopped before it was done.',
 }

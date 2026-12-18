@@ -258,7 +258,7 @@ test('beside a work going on the person is asked once, with the helpers whose wo
     [{ title: null, lastLineAt: minutesAgo(3) }, question('another conversation', '3 minutes')],
     [
       { lastLineAt: minutesAgo(6), running: ['A', 'B'] },
-      `${question("'Booking 2'", '6 minutes')} 2 of its helpers are still at work: A, B. What they have not committed stays in their own copies and is not part of the work.`,
+      `${question("'Booking 2'", '6 minutes')} 2 of its helpers are still at work: A, B. What they have not saved in git stays in their own copies and is not part of the work.`,
     ],
   ]
   for (const [given, expected] of cases) {

@@ -68,7 +68,8 @@ it is until you mend it.
    goes on there, and then `/orchestra:status`. Under "Health" it names each file of JSON it cannot read.
    Typed in another folder it can miss one: of each unfinished work of its folder it looks at every file
    [with a fixed form](#what-stands-in-each-file), of other works at `work.json` alone, and in `held/` and
-   `waiting/` at what belongs to its folder. Of a line in `log/` it says only whether it is valid JSON.
+   `waiting/` at what belongs to its folder. Of a line in `log/` it says only whether it is valid JSON, and `rulings.jsonl`
+   it reads of the work that goes on there alone.
 
 What every file of JSON has in common:
 
@@ -147,9 +148,9 @@ anew from [the example](#workworkjson):
 - `workspace` is the path of the project's folder: in git what `git rev-parse --show-toplevel` prints
   there, and otherwise the folder's own path. Where a part of the path is a link, write the path of the
   folder the link leads to; on Linux and macOS `pwd -P` prints it, and in PowerShell
-  `(Get-Item <folder>).Target`. Upper and lower case count: each name
+  `(Get-Item <folder>).Target`, with the folder that is the link itself. Upper and lower case count: each name
   is spelled as its folder lists it.
-- `sessions`, with each session's `name`, `start` and `conversations`, can be read from the log: each
+- `sessions`, with each session's `name`, `way`, `start` and `conversations`, can be read from the log: each
   line holds its time, its session and its conversation. The session that goes on has `null` as its
   `end`.
 - `end` is `null` while the work is unfinished.
@@ -209,7 +210,7 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | File | What it is for | Who writes it |
 | --- | --- | --- |
 | `<work>/work.json` | [The work itself](#workworkjson): its folder, its sessions and their conversations | Orchestra, from the first session on |
-| `<work>/plan.json` | [The plan](#workplanjson): the sessions the work is cut into | Nothing yet makes one. Orchestra sets a session's `state` in one that is there |
+| `<work>/plan.json` | [The plan](#workplanjson): the sessions the work is cut into | You. Orchestra sets a session's `state` in it |
 | `<work>/plan.md` | The plan as a page to read, made from `plan.json`. Mend that file and not this one | Nothing yet |
 | `<work>/request.md` | What you asked for, in your words: each sentence on a line of its own behind its number and a full stop. What you add later stands below under a heading with its date and goes on counting. Keep the numbers, since other files name them | Orchestra |
 | `<work>/byhand.md` | What was done by hand while a part of orchestra was broken, one thing on each line: `- <time> · <operation> · <what was done> · <evidence>` | You or Claude. Each `/orchestra:do begin` shows the lines and leaves them there. Claude enters each one by its own operation and then takes it out of the file |
@@ -368,7 +369,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `sessions[].conversations[].title` | text or `null` | The title orchestra last gave it |
 | `sessions[].conversations[].since` | a time | When it joined the session |
 | `sessions[].start` | a time | When the session began |
-| `sessions[].end` | a time or `null` | When it ended, `null` while it goes on |
+| `sessions[].end` | a time or `null` | When it ended, `null` while it goes on. Nothing yet writes it: once a session is finished, write the time yourself, and the next one can be opened |
 | `sessions[].way` | one of `small`, `full` | Whether it works in the short way for small changes or in the full one |
 | `sessions[].wayReason` | text or `null` | Why |
 | `sessions[].changedLinesAtOpen` | a whole number, 0 or more, or `null` | How many changed lines stood in the project when it began, `null` where nobody counted |

@@ -20,8 +20,10 @@ export const configFileTexts = {
     'https://github.com/felzab/orchestra/blob/main/docs/configuration.md#changing-a-value-of-yours says how the file is ' +
     'written by hand',
   /** What the person is shown of a change the coordinator made. */
-  byClaude: (lines: readonly string[]): string => ["Claude changed orchestra's settings:", ...lines].join('\n'),
+  byClaude: (line: string): string => `Claude changed a setting of orchestra's. ${line}`,
   changed: (name: string, old: Setting, now: Setting): string => `${name}: was ${sourced(old)}, is now ${sourced(now)}`,
+  /** The file held something under this name that orchestra could not take. */
+  mended: (name: string, now: Setting): string => `${name}: held a value that did not count, is now ${sourced(now)}`,
   /** Stands behind `changed` where a value that comes before the file's counts all the same. */
   outranked: (inForce: Setting): string => `, but ${sourced(inForce)} comes first and stays in force`,
   /** For a file that cannot be read: a project's value has taken the folder before anybody looks at it. */
@@ -42,7 +44,7 @@ export const configFileTexts = {
     `${path}${line === null ? '' : `, line ${String(line)},`} cannot be read: ${reason}. A setting given there does not count.`,
   /** `misfit` names the entry and what it takes. */
   refused: (path: string, misfit: string): string =>
-    `A value in ${path} does not count: ${misfit}. It costs no other setting.`,
+    `A value in ${path} does not count: ${misfit}. Your other settings still count.`,
   unknown: (path: string, name: string): string =>
     `${JSON.stringify(name)} in ${path} is no setting this version of orchestra knows, so it changes nothing.`,
   /** `file` is the one it stands in, where only the other counts. */

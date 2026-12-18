@@ -28,6 +28,10 @@ interface Field {
 }
 
 export const commandStrings = {
+  /** What the person is shown where a call of the model's passed a refusal. */
+  passedOnce: (operation: string, refusal: string, reason: string): string =>
+    `Claude passed a refusal of "${operation}" once. The refusal: ${closed(refusal)} Its reason: ${JSON.stringify(reason)}.`,
+
   // What is listed
   operations: 'These are the operations of orchestra. Type "/orchestra:do <operation> ?" to see the fields of one.',
   operation: (name: string, summary: string): string => `- ${name}: ${summary}`,
@@ -57,7 +61,7 @@ export const commandStrings = {
     [
       `"${operation}" did not finish. ${told}`,
       ...(step === null ? [] : [`It broke at this step: ${closed(step)}`]),
-      'Its work can be done by hand:',
+      'What to do without it:',
       ...byHand.map((line, index) => `${String(index + 1)}. ${line}`),
     ].join('\n'),
   sectionLeftOut: (name: string, told: string): string => `The part "${name}" broke and is left out. ${told}`,

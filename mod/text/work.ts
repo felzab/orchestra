@@ -136,7 +136,8 @@ export const workTexts = {
     return cause === 'held' ? ' Try again once it can be opened.' : ''
   },
   notTaken: (path: string): string =>
-    `Another program holds ${path}, so this conversation could not take the folder, and nothing was changed. Try again in a moment.`,
+    `Orchestra could not change ${path}: another program holds it, or this account may not change it. So this ` +
+    'conversation could not take the folder, and nothing was changed. Try again in a moment.',
   stopped:
     'Orchestra stopped before it was done, since another conversation took this folder or Claude Code ended the call. ' +
     '/orchestra:do begin shows where the work stands.',

@@ -249,7 +249,7 @@ test('a refused value costs its own entry alone, and a change keeps it and all t
     {
       path: mine,
       key: 'keepWorkingFilesDays',
-      text: `A value in ${mine} does not count: "keepWorkingFilesDays" takes a whole number from 0 to 3650. It costs no other setting.`,
+      text: `A value in ${mine} does not count: "keepWorkingFilesDays" takes a whole number from 0 to 3650. Your other settings still count.`,
     },
   ])
   expect((await desk.run({ publishPages: 'ask' })).kind).toBe('ran')
@@ -384,6 +384,23 @@ test("where the project's file cannot be written no record is left, the answer i
   expect(recordOf(desk)).toMatchObject({ value: { gate: 'make' }, work: 'shop', session: 'shop-1' })
 })
 
+test("a change that is stopped while it waits for the project's file leaves no record either", async () => {
+  const desk = sit({ ...standing(), [projects]: '{"base": "next"}' })
+  desk.engine.holdFile(projects, 'EPERM', 1000)
+  const stop = new AbortController()
+  const clock = {
+    ...desk.$.clock,
+    sleep: (milliseconds: number) => {
+      stop.abort()
+      return desk.engine.$.clock.sleep(milliseconds)
+    },
+  }
+  const $ = { ...desk.$, clock }
+  await config($).handler({ ...desk.call, signal: stop.signal, input: { set: { gate: 'make' } } })
+  expect(desk.engine.files.get(projects)).toBe('{"base": "next"}')
+  expect(recordsOf(desk)).toEqual([])
+})
+
 test("where the record cannot be written the project's file stays, and the answer asks for the change again", async () => {
   const desk = sit({ [projects]: '{"base": "next"}' })
   const { rename } = desk.$.fs
@@ -457,7 +474,10 @@ const beside = { ...standing(), [heldByAnother]: another }
  * files are given. `origin` is `null` for a call of the coordinator's own.
  */
 async function callBeside(origin: string | null, set: JsonObject, files: Readonly<Record<string, string>> = beside) {
-  const desk = sit({ '/shop/a.txt': '', ...files })
+  return callIn(sit({ '/shop/a.txt': '', ...files }), origin, set)
+}
+
+async function callIn(desk: ReturnType<typeof sit>, origin: string | null, set: JsonObject) {
   const $ = {
     ...desk.$,
     env: { get: (name: string) => Promise.resolve(name === 'HOME' ? '/home/ada' : undefined) },
@@ -522,9 +542,31 @@ test('the person is shown what the coordinator changed, and nothing of what they
     'publishPages: was never (default), is now always (person)',
   ]
   for (const line of lines) expect(text).toContain(line)
-  expect(shown).toEqual([["Claude changed orchestra's settings:", ...lines].join('\n')])
+  // Each by itself, since a terminal draws the beginning of a long line alone.
+  expect(shown).toEqual(lines.map(configFileTexts.byClaude))
   expect((await callBeside('composer', set, {})).shown).toEqual([])
   expect((await callBeside(null, { keepWorkingFilesDays: 7 }, {})).shown).toEqual([])
+})
+
+test('what the coordinator changed is shown though the next file breaks, and so is a value that did not count', async () => {
+  const desk = sit({ '/shop/a.txt': '' })
+  const { write } = desk.$.fs
+  Object.assign(desk.$.fs, {
+    write: (path: string, text: string) =>
+      path.startsWith(mine) ? Promise.reject(new Error('ENOSPC: no space left')) : write(path, text),
+  })
+  const set = { gate: 'make', publishPages: 'ask' }
+  const shownFirst = configFileTexts.byClaude('gate: was none (default), is now make (project)')
+  expect((await callIn(desk, null, set)).shown[0]).toBe(shownFirst)
+  for (const value of [7, null]) {
+    const { text, shown } = await callBeside(
+      null,
+      { keepWorkingFilesDays: value },
+      { [mine]: '{"keepWorkingFilesDays":"90"}' },
+    )
+    const line = 'keepWorkingFilesDays: held a value that did not count, is now 7 (default)'
+    expect([text, shown]).toEqual([line, [configFileTexts.byClaude(line)]])
+  }
 })
 
 test("beside another conversation the person's typed change of a value runs and takes no folder", async () => {

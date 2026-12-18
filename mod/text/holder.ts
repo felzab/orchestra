@@ -13,7 +13,7 @@ const ago = (minutes: number): string => {
 
 const helpersAtWork = (names: readonly string[]): string =>
   `${String(names.length)} of its helpers ${names.length === 1 ? 'is' : 'are'} still at work: ${names.join(', ')}. ` +
-  'What they have not committed stays in their own copies and is not part of the work.'
+  'What they have not saved in git stays in their own copies and is not part of the work.'
 
 export interface LastWork {
   readonly work: string

@@ -43,7 +43,7 @@ export async function maskWords(
 }
 
 /** What Claude Code alone finds and looks so is mostly a word, as "at" in "Passwords: at least 12 characters". */
-const isWord = /^(?:.{1,7}|[A-Z]?[a-z]+)$/s
+const isWord = /^(?:.{1,7}|\p{Lu}?\p{Ll}+)$/su
 
 const redactPlace = {
   event: 'session.redact',
