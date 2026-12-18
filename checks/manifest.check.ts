@@ -1,7 +1,5 @@
 // Holds in the two manifests and the hooks file what `claude plugin validate --strict` accepts either way, and holds CI
 // to the lowest release the plugin asks for.
-//
-// Run from the repository's root: node --test "checks/**/*.check.ts"
 
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

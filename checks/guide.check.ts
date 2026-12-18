@@ -1,7 +1,5 @@
 // Holds the ids of the rules agents work by, so that no page sends an agent to a rule that is not there, and holds
 // each guide page to its size, since every agent that gets a page pays for its length.
-//
-// Run from the repository's root, with Node 22.18 or later: node --test "checks/**/*.check.ts"
 
 import assert from 'node:assert/strict'
 import { globSync, readFileSync } from 'node:fs'

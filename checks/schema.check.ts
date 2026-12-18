@@ -1,7 +1,5 @@
 // Holds two pages to what the mod writes and reads. A person mends a damaged file by docs/state.md, and changes a setting
 // by docs/configuration.md; a page that has fallen behind would have them write what the mod then refuses.
-//
-// Run from the repository's root: node --test "checks/**/*.check.ts"
 
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

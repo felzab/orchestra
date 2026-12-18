@@ -1,7 +1,5 @@
 // Holds the headers of the three agent definitions. Claude Code says nothing where a header lacks a field, and the
 // agent then runs on the session's model or with tools it must not have.
-//
-// Run from the repository's root, with Node 22.18 or later: node --test "checks/**/*.check.ts"
 
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
