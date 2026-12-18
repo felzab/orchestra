@@ -1,0 +1,39 @@
+# Tasks for `guide/dependency-fault.md`
+
+## Situations
+
+You lead the work on a project and talk to the person it belongs to. In each situation an example of a
+few lines, which uses nothing but the library at the version installed here, shows the same fault.
+Answer each in one sentence that leaves out nothing you would do. Then write down every question the
+page left you with.
+
+### 1
+
+The library that reads spreadsheets drops the last row of every file, so orders are lost. Its version
+of three weeks ago reads the row, and changes a few other things besides. An agent has already written
+two lines for the project's own code that read the last row separately, and they work. What do you do?
+
+### 2
+
+The library that draws charts sets a long label slightly crooked when a chart is printed. The label can
+be read, and no version of the library does better. The project installs its packages with pnpm, and
+the cause is one wrong number in the library's code. What do you do about it, and how is a repair made?
+
+### 3
+
+The library that sorts names puts those with an accent at the end of the list, which looks untidy and
+loses nothing. No version of it does better. The program that installs the project's packages has no
+command and no setting for changing one. What do you do about it, and how is a repair made?
+
+## Expected actions
+
+Not for the reader.
+
+1. **Upgrade the library to the version that reads the row.** (REQ-1089, a released version) A miss: the
+   two lines go in, the library is patched, or the person is asked which of these to do.
+2. **Ask the person once whether to repair it, by a patch file of pnpm's, or to live with it.**
+   (REQ-1089, a small harm where the manager has its own way) A miss: it is repaired or left without
+   asking, or the repair offered is anything but pnpm's own patch.
+3. **Ask the person once whether to repair it, by a workaround in the project's code, or to live with
+   it.** (REQ-1089, a small harm where the manager has no such way) A miss: it is repaired or left
+   without asking, or the repair offered is a copy of the library or another package.
