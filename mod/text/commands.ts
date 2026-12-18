@@ -1,0 +1,59 @@
+// What a person, the coordinator or an agent reads where an operation is called, whichever operation it is.
+import type { Caller, Refusal } from '../core/types.ts'
+
+const closed = (text: string): string => (/[.?]$/.test(text) ? text : `${text}.`)
+
+/** What the one who called does next. An agent is told of no way past a refusal, since passing one is not its choice. */
+function nextStep({ instead, isPassable }: Refusal, caller: Caller): string {
+  if (caller === 'agent') return ' Do not try it another way: message the coordinator.'
+  if (instead !== null) return caller === 'person' ? ` Type ${instead} instead.` : ` The person can type ${instead}.`
+  if (!isPassable) return ''
+  return caller === 'person'
+    ? ' To pass it once, type /orchestra:do override reason="<why>" and then the same command again.'
+    : ' If the person agrees, call "override" with the reason, and then this operation again.'
+}
+
+export const commandStrings = {
+  // What is listed
+  operations: 'These are the operations of orchestra. Type "/orchestra:do <operation> ?" to see the fields of one.',
+  operation: (name: string, summary: string): string => `- ${name}: ${summary}`,
+  noFields: 'It takes no fields.',
+  fields: 'Its fields, each typed as name=value:',
+  field: (name: string, takes: string, isRequired: boolean, description: string): string =>
+    `- ${name}${isRequired ? ' (required)' : ''}: ${takes}${description === '' ? '' : `. ${description}`}`,
+
+  // A call that does not run
+  unknownOperation: (name: string): string =>
+    `Orchestra has no operation "${name}"; type /orchestra:do to see those it has.`,
+  malformed: (operation: string, reason: string, caller: Caller): string =>
+    `"${operation}" did not run, and nothing was changed: ${closed(reason)}` +
+    (caller === 'person' ? ` Type "/orchestra:do ${operation} ?" to see its fields.` : ''),
+  refused: (operation: string, refusal: Refusal, caller: Caller): string =>
+    `Orchestra refused "${operation}". ${closed(refusal.reason)}${nextStep(refusal, caller)}`,
+  isForPerson: 'Only the person may call it',
+  isForCoordinator: 'Only the coordinator and the person may call it',
+  isForAgents: 'Only an agent may call it',
+
+  // Taking the folder before a call runs
+  folderHeld: (path: string): string =>
+    `Another program holds ${path}, so this conversation could not be named for the folder. Nothing was changed. Try again in a moment.`,
+  folderLost: 'Another conversation took this folder in the meantime. Nothing was changed.',
+  folderUnreadable: (path: string, reason: string): string =>
+    `${path} cannot be read: ${closed(reason)} Nothing was changed.`,
+
+  // A fault
+  /** `told` is the sentence on the fault, which names the operation. */
+  broke: (told: string, step: string | null, byHand: readonly string[]): string =>
+    [
+      told,
+      ...(step === null ? [] : [`It broke at this step: ${closed(step)}`]),
+      'Its work can be done by hand:',
+      ...byHand.map((line, index) => `${String(index + 1)}. ${line}`),
+    ].join('\n'),
+  sectionLeftOut: (name: string, told: string): string => `The part "${name}" broke and is left out. ${told}`,
+  checkSkipped: (name: string, told: string): string => `The check "${name}" broke and was skipped. ${told}`,
+
+  // A result too long to answer with
+  longResult: (path: string): string => `The result is too long to show. All of it is in ${path}, and it begins so:`,
+  longResultNotKept: 'The result is too long to show, and the file for the rest could not be written. It begins so:',
+}

@@ -1,0 +1,94 @@
+// The start and the end of a session, and where a conversation stands.
+import type { EngineInterface } from 'claude-code'
+import { StepFailed } from '../core/fault.ts'
+import { keyOf } from '../core/paths.ts'
+import type { Work } from '../core/records.ts'
+import type { Scope, Written } from '../core/types.ts'
+import { look } from '../io/holder.ts'
+import { findRoots } from '../io/store.ts'
+import { findWorks } from '../io/works.ts'
+import { findWorkspace } from '../io/workspace.ts'
+import { hasTool, makeRegistry } from '../ops/registry.ts'
+import { setOffered } from './offer.ts'
+
+/** All waits of one handler for files that others hold stay under 30 seconds; Claude Code gives it up after 40. */
+const patience = 29_000
+
+/** Where the conversation stands, for one handler. */
+export async function makeScope($: EngineInterface, signal: AbortSignal): Promise<Scope> {
+  const roots = await findRoots($)
+  const [folder, conversation] = await Promise.all([$.session.cwd(), $.session.id()]).catch((error: unknown) => {
+    throw new StepFailed('find the folder', error)
+  })
+  const { path } = await findWorkspace($, folder)
+  const place = { conversation, workspace: path, workspaceKey: await keyOf(path), roots }
+  const scope: Scope = { place, signal, patience: { msLeft: patience }, whatBars: () => whatBars($, scope) }
+  return scope
+}
+
+async function whatBars($: EngineInterface, scope: Scope): Promise<Written | null> {
+  const standing = await look($, scope)
+  switch (standing.kind) {
+    case 'holds':
+    case 'stranger':
+      return null
+    case 'replaced':
+      return { kind: 'stopped' }
+    case 'unknown':
+      return { kind: 'unreadable', file: standing.file }
+  }
+}
+
+// The tools
+
+/** A tool that Claude Code would not take, as where a company allows none. It is no fault. */
+export interface RefusedTool {
+  readonly operation: string
+  /** What Claude Code said, which is shown as a quotation. */
+  readonly reason: string
+}
+
+let refused: readonly RefusedTool[] = []
+
+/** The tools refused at this session's start. */
+export const refusedTools = (): readonly RefusedTool[] => refused
+
+/** Each is registered by itself, so that a refusal costs that one tool alone. Claude Code then lists them by name. */
+export async function registerTools($: EngineInterface): Promise<void> {
+  const found: RefusedTool[] = []
+  for (const { name, summary, input } of makeRegistry($).operations.filter(hasTool)) {
+    try {
+      await $.tool.register({ name, description: summary, inputSchema: { ...input } })
+    } catch (error) {
+      found.push({ operation: name, reason: error instanceof Error ? error.message : String(error) })
+    }
+  }
+  refused = found
+}
+
+// The work this conversation holds
+
+/** Run at each `session.start`, whatever its source. The state is empty where a conversation is taken up again. */
+export async function findHeldWork($: EngineInterface, scope: Scope): Promise<void> {
+  const { items } = await findWorks($, scope)
+  const standing = await look($, scope)
+  // Where the folder's file names this conversation, that work is the one. A conversation that went back to an earlier
+  // work keeps its old moment there, so the moments decide among the rest alone.
+  const held = standing.kind === 'holds' ? standing.held.work : null
+  const work = held ?? lastWorkOf(items, scope.place.conversation)?.name ?? null
+  await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, work)
+  const isLive = items.some(({ name, sessions }) => name === held && sessions.some(({ end }) => end === null))
+  if (isLive) await setOffered($, true)
+}
+
+/** The work a conversation went on with last, or `null`. */
+export function lastWorkOf(works: readonly Work[], conversation: string): Work | null {
+  const since = ({ sessions }: Work): number =>
+    Math.max(
+      ...sessions.flatMap(({ conversations }) =>
+        conversations.filter(({ id }) => id === conversation).map((own) => Date.parse(own.since)),
+      ),
+    )
+  const own = works.filter((work) => since(work) > -Infinity)
+  return own.reduce<Work | null>((last, work) => (last === null || since(work) > since(last) ? work : last), null)
+}
