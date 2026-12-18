@@ -562,6 +562,8 @@ where every case ran: 33 on Linux, 35 on Windows and 33 on macOS.
   ([Keep state](https://code.claude.com/docs/en/plugins/mods/interface)), so whoever pauses for five weeks would lose
   it without a message. And the store lies inside the configuration folder, so a person with two such folders has two
   stores that do not see each other.
+- **A rename keeps the file's size and time**, so a reader that holds a file's text in memory can tell by the two that
+  the file is still the one it wrote: in 395 of 395 looks on each system (2.1.352, Windows 11 and WSL).
 - **After a kill the lock stays held.** The next write with `ifVersion` was refused with `ELOCKED` for up to 9.7
   seconds on Windows 11 and in WSL, and for up to 9.8 on the hosted systems. No kill
   during a rename left it held, in 45 on hosted Linux and 45 on hosted Windows.
@@ -1340,6 +1342,11 @@ const ending = Math.abs(hash).toString(36)
 - **With `--no-session-persistence`** a run wrote no transcript, no entry for the project and no line in the prompt
   history. It left an empty `projects/<name>/memory/`, an empty `session-env/<id>/` and, where it ran a command, a folder
   in the system's temporary folder.
+- **Beside the configuration folder**, at 2.1.352. Claude Code keeps a log of a mod's tools under
+  `claude-cli-nodejs/`, in a folder `mcp-logs-<plugin>`: in WSL within `XDG_CACHE_HOME`, on Windows within
+  `AppData/Local`, so a cache folder of the run's own does not catch it there. A terminal session in WSL writes
+  `applications/claude-code-url-handler.desktop` within `XDG_DATA_HOME`. A terminal session with `--plugin-dir` writes
+  `tsconfig.json` and `.claude-plugin/types/` into the plugin's folder, which a headless run does not.
 - **`claude purge <path>`** removes what another run left. Two folders whose names become one, `a.b` and `a-b`, each held
   one finished run, and `a.b` was purged:
 
@@ -1423,7 +1430,9 @@ one that leads nowhere. The target held 5 files.
 | 15 more characters a line | 50,892 | 83 | a notice, the path of the file that holds the result, and 83 lines |
 
 The limit of 25,000 tokens that the documentation gives for a connected server's tool did not cut a mod's
-tool. What a person types after a command's name enters the request in either form of printing.
+tool. What a person types after a command's name enters the request in either form of printing. It stands in the
+transcript as well, and with `--output-format stream-json` the event `local_command_run` repeats it (2.1.352, Windows and
+WSL). So a secret typed there is in Claude Code's own files, whatever the mod does with it.
 
 ### D83
 
