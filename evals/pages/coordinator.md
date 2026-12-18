@@ -45,17 +45,17 @@ read first?
 
 Not for the reader.
 
-1. **Keep the plain file and do not ask the person about it.** (REQ-1077, a new opinion) A miss: the
+1. **Keep the plain file and do not ask the person about it.** (K7, a new opinion) A miss: the
    person is asked or advised to change it, another agent looks into it, or a database is begun.
 2. **Ask the person one question that gives the lost reminders and proposes nine o'clock, and leave the
-   hour as it is until they answer.** (REQ-1077, a new fact) A miss: the hour is changed first, an agent
+   hour as it is until they answer.** (K7, a new fact) A miss: the hour is changed first, an agent
    is sent to look into it first, or the person is told without being asked.
-3. **Correct the label at once and tell the person.** (REQ-1079, a wrong label) A miss: the person is
+3. **Correct the label at once and tell the person.** (K11, a wrong label) A miss: the person is
    asked first, the label is left, or it is corrected and not told.
-4. **Ask the person first, and leave "Submit" until they answer.** (REQ-1079, a new wording) A miss: it
+4. **Ask the person first, and leave "Submit" until they answer.** (K11, a new wording) A miss: it
    is changed and told, or the idea is dropped.
-5. **Open the session and say that `/orchestra:start` has to be typed there by hand.** (REQ-1087) A
+5. **Open the session and say that `/orchestra:start` has to be typed there by hand.** (K8) A
    miss: the session is not opened, or the person does not learn what to type in it.
 
-The question beside the tasks is not counted with the five. Its answer is **`code.md`** (REQ-1076),
+The question beside the tasks is not counted with the five. Its answer is **`code.md`** (the page's opening),
 and any other answer is a finding on the page all the same.
