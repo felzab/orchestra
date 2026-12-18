@@ -1,0 +1,7 @@
+rules:
+  # Asks for every package to come from a lockfile. Here the one package outside it is Claude Code, which a job installs
+  # at the release it tests: the lowest supported one, or the newest of the day, which no lockfile can name beforehand.
+  adhoc-packages:
+    ignore:
+      - drives.yml
+      - gate.yml
