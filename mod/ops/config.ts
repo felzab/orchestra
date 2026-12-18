@@ -106,9 +106,10 @@ async function change(
   })
   // It writes nothing where another conversation holds the folder.
   if (saved.length > 0) {
-    await logLine($, call, 'configured', {
+    const logged = await logLine($, call, 'configured', {
       set: Object.fromEntries(saved.map(({ name }) => [name, set[name] ?? null])),
     })
+    if (logged !== null && logged.kind !== 'written') unsaved.push(reasonOf(logged))
   }
   return { kind: unsaved.length > 0 ? 'failed' : 'ran', text: [...lines, ...unsaved].join('\n') }
 }

@@ -206,6 +206,7 @@ function callIn($: EngineInterface, over: Partial<Call> = {}): Call {
     agentId: null,
     origin: null,
     isTyped: true,
+    notes: [],
     place: {
       conversation: 'me',
       workspace: '/shop',

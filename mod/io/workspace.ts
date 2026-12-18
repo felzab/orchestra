@@ -1,5 +1,6 @@
 // The folder a conversation runs in, in one spelling.
 import type { EngineInterface } from 'claude-code'
+import { reach } from './store.ts'
 
 export interface Workspace {
   /** The checkout's top, in a linked worktree that worktree's, or the folder outside git and where git refuses. */
@@ -24,13 +25,13 @@ export async function findWorkspace($: EngineInterface, folder: string): Promise
   const [common = '', top = ''] = printed.split('\n')
   const gitRefusal = common === '' ? refusal : null
   const isInGit = common !== '' || gitRefusal !== null
-  return { path: top === '' ? path : await spellPath($, top), isInGit, gitRefusal, isOnNetwork: false }
+  return { path: top === '' || top === path ? path : await spellPath($, top), isInGit, gitRefusal, isOnNetwork: false }
 }
 
 /**
  * One spelling for any path that is compared with another. What does not exist yet keeps its own spelling below the
  * last folder that does, and so does a network location, which Claude Code never touches. A link that leads nowhere is
- * thrown.
+ * thrown, and so is a path that does not come back.
  */
 export async function spellPath($: EngineInterface, path: string): Promise<string> {
   const { platform } = await $.session.info()
@@ -100,7 +101,11 @@ function readWindowsPath(path: string): string {
 /** Follows the links. `missing` holds the names at the end that do not exist. */
 async function followLinks($: EngineInterface, path: string): Promise<{ real: string; missing: readonly string[] }> {
   try {
-    const { realPath } = await $.fs.stat(path, { resolve: true })
+    const call = $.fs.stat(path, { resolve: true })
+    const answer = await reach($, path, call)
+    if (answer.kind === 'unreadable' && answer.file.cause === 'slow') throw new Error(`${path} did not come back`)
+    // It has its answer by now, and a refusal is thrown on in Claude Code's own words.
+    const { realPath } = await call
     if (realPath === undefined) throw new Error(`${path} leads nowhere`)
     return { real: realPath, missing: [] }
   } catch (error) {
@@ -114,23 +119,26 @@ async function followLinks($: EngineInterface, path: string): Promise<{ real: st
 
 /**
  * Takes each name as its folder lists it, since in WSL a Windows drive answers to any case and Claude Code gives back
- * the case that was asked for. Two folders that differ in case alone are both listed, and stay two.
+ * the case that was asked for. Two folders that differ in case alone are both listed, and stay two. The folders are
+ * asked side by side, so that several that do not come back cost the wait of one.
  */
 async function takeListedNames($: EngineInterface, path: string): Promise<string> {
   const [drive = ''] = /^[A-Za-z]:/.exec(path) ?? []
-  const names = path.slice(drive.length).split('/')
-  let at = `${drive.toUpperCase()}/`
-  for (const name of names.filter((one) => one !== '')) {
-    // A folder that nobody may list leaves the name as it was resolved.
-    const listed = await $.fs.list(at).then(
-      (entries) => entries.map((entry) => entry.name),
-      () => [name],
-    )
-    const alike = listed.filter((one) => one.toLowerCase() === name.toLowerCase())
+  const names = path
+    .slice(drive.length)
+    .split('/')
+    .filter((one) => one !== '')
+  const joined = (some: readonly string[]): string => some.reduce(below, `${drive.toUpperCase()}/`)
+  const take = async (name: string, depth: number): Promise<string> => {
+    const folder = joined(names.slice(0, depth))
+    const listed = await reach($, folder, $.fs.list(folder))
+    // One that nobody may list, or that does not come back, leaves the name as it was resolved.
+    const entries = listed.kind === 'found' ? listed.value.map((entry) => entry.name) : []
+    const alike = entries.filter((one) => one.toLowerCase() === name.toLowerCase())
     const [only = name] = alike
-    at = below(at, alike.length === 1 ? only : name)
+    return alike.length === 1 ? only : name
   }
-  return at
+  return joined(await Promise.all(names.map(take)))
 }
 
 const below = (folder: string, name: string): string => `${folder}${folder.endsWith('/') ? '' : '/'}${name}`

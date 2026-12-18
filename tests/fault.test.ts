@@ -78,7 +78,7 @@ test('a fault holds no path, no name and no key of anybody, wherever they stood'
   const errors = [
     new Error(all),
     new Error(all, { cause: all }),
-    new StepFailed(all, new Error(all)),
+    new StepFailed('write the request', new Error(all)),
     refusal(`$.fs.read(${all}) failed: ENOENT`),
     refusal(`$.process.run(${all}) failed to start: ENOENT: Command '${all}' not found`),
     new SyntaxError(`JSON Parse error: Unexpected identifier "${all}"`),
@@ -187,6 +187,18 @@ test('a failed call has the place of the step it broke, or else its own name', a
   expect((await describe(read)).what.frames).toEqual([])
   expect(await signature(refusal('$.fs.read(/b) failed: ENOENT'))).toBe(await signature(read))
   expect(await signature(refusal('$.fs.list(/a) failed: ENOENT'))).not.toBe(await signature(read))
+})
+
+test('two steps of one operation that fail alike leave two files, and each names its step', async () => {
+  const { $, issues } = makeFaultEngine()
+  const steps = ['write the request', 'write the record of the work']
+  for (const step of steps) {
+    const full = refusal('$.fs.write(/a) failed: ENOSPC')
+    await recordFault($, makeScope(), new StepFailed(step, full), { ...event, operation: 'open' })
+  }
+  const reports = issues().map(([, text]) => (JSON.parse(text) as Issue).report)
+  expect(reports.map(({ where }) => [where.operation, where.step])).toEqual(steps.map((step) => ['open', step]))
+  expect((await describe(new Error('x'))).where).not.toHaveProperty('step')
 })
 
 test('two steps that break in one helper have two signatures, and one step has one', async () => {

@@ -61,6 +61,15 @@ test('a secret in the reason for a way of working is not kept, and the person is
   }
 })
 
+test('the name of a field that is refused is shown without a secret', async () => {
+  for (const caller of ['person', 'coordinator'] as const) {
+    const { text, exitCode } = await call(folderOf(), 'open', { work: 'shop', [key]: 'x' }, caller)
+    expect(exitCode).toBe(2)
+    expect(text).toContain('there is no field')
+    expect(text).not.toContain(key)
+  }
+})
+
 test('a word of the request that Claude Code takes for a secret stays', async () => {
   const words = 'Passwords: at least 12 characters.'
   const folder = folderOf({}, (text) => Promise.resolve(text.replace(' at ', ' [REDACTED] ')))

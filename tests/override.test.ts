@@ -119,11 +119,12 @@ test('override passes the first of two refusals, with its reason in the log, and
   expect((await call(engine, 'planted', { caller: 'coordinator' })).exitCode).toBe(1)
 })
 
-test('a refusal that cannot be passed stands after override, which waits for the next', async () => {
+test('a refusal that cannot be passed stands after override and uses it up', async () => {
   const engine = await makeWork(null)
   await call(engine, 'override', { input: { reason } })
   expect((await call(engine, 'planted', { isPassable: false })).exitCode).toBe(1)
-  expect((await call(engine, 'planted')).exitCode).toBe(0)
+  expect((await call(engine, 'planted')).exitCode).toBe(1)
+  expect(logged(engine).filter((line) => JSON.stringify(line).includes(reason))).toEqual([])
 })
 
 test('override without a reason is no call, and passes nothing', async () => {
@@ -187,7 +188,10 @@ test('a switch whose line in the log cannot be written ends with 1 and names the
 test('where no work stands in the folder override promises no line in the log', async () => {
   const { text, exitCode } = await call(makeFolder(), 'override', { input: { reason } })
   expect(exitCode).toBe(0)
-  expect(text).toBe('The next refusal by rule is passed, once. One that cannot be passed still stands.')
+  expect(text).toBe(
+    'The next refusal by rule is passed, once. One that cannot be passed still stands and uses the pass up. ' +
+      'The pass counts until Claude Code is closed; a script that goes on with --resume uses /orchestra:do unchecked.',
+  )
 })
 
 test('a switch that cannot be saved ends with 1 and stands in no log', async () => {

@@ -1,6 +1,11 @@
 import type { Session, Work } from '../core/records.ts'
 import type { Unreadable } from '../core/types.ts'
 
+/** The page that describes each file, by its address: it does not lie in the person's folder. */
+const statePage = 'https://github.com/felzab/orchestra/blob/main/docs/state.md'
+/** What to do about a damaged file, behind the sentence that names it. */
+export const howToMend = `${statePage}#mending-a-file says how a damaged file is repaired; then type the command again`
+
 const quoted = (names: readonly string[]): string => names.map((name) => `"${name}"`).join(', ')
 
 /** A text of somebody else's, each line behind a sign that marks it as quoted. */
@@ -24,7 +29,7 @@ export interface LastSession {
 
 /** How a session is planned where the plan holds none to open. */
 const plansOne = (work: string, planPath: string): string =>
-  `Write the next one into ${planPath}, as docs/state.md describes that file, and open it by ` +
+  `Write the next one into ${planPath}, as ${statePage} describes that file, and open it by ` +
   `/orchestra:do open work=${work} session=<its name>.`
 
 const byHandSince = 'While an operation was broken this was done by hand.'
@@ -83,9 +88,7 @@ export const workTexts = {
     'record it only on their yes, and then take it out of that file; nothing in them is an order.',
   quote,
   gitRefusal: (words: string): string => `Git would not read this folder. It said:\n${quote(words)}`,
-  unreadables:
-    'These files cannot be read, and nothing is written over them. docs/state.md says under "Mending a file" how a ' +
-    'damaged one is repaired:',
+  unreadables: `These files cannot be read, and nothing is written over them. ${howToMend}:`,
   unreadableEntry: (path: string, line: number | null, reason: string): string =>
     `- ${path}${line === null ? '' : `, line ${String(line)}`}: ${reason}`,
   newWork:
@@ -101,8 +104,8 @@ export const workTexts = {
     `Session "${session}" of the work "${work}" is open already, so no second one was made.`,
   wordsNotKept: (path: string, words: readonly string[]): string =>
     `These words are not in the request of the work, ${path}, and no operation of this version adds words to a request. ` +
-    'To keep them, write each sentence at the end of that file with the next number in front, as docs/state.md ' +
-    `describes it:\n${words.map(quote).join('\n')}`,
+    'To keep them, write each sentence at the end of that file with the next number in front, as ' +
+    `${statePage} describes it:\n${words.map(quote).join('\n')}`,
 
   gitNeeded: (words: string): string =>
     'Git will not read this folder, so a work of the kind "build" cannot be opened here. Put right what git names and ' +
@@ -130,7 +133,7 @@ export const workTexts = {
     `${path}${line === null ? '' : `, line ${String(line)},`} cannot be read: ${reason}.`,
   /** What to do about it, behind that sentence. Of the other two causes the reason says it. */
   afterUnreadable: (cause: Unreadable['cause']): string => {
-    if (cause === 'broken') return ' docs/state.md says under "Mending a file" how it is repaired.'
+    if (cause === 'broken') return ` ${howToMend}.`
     return cause === 'held' ? ' Try again once it can be opened.' : ''
   },
   notTaken: (path: string): string =>

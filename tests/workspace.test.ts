@@ -1,6 +1,10 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import { keyOf } from '../mod/core/paths.ts'
 import { findWorkspace, listBranches, spellPath } from '../mod/io/workspace.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
+import { callOf, makeCaller, run } from './caller.ts'
 import { makeEngine } from './engine.ts'
 
 interface Computer {
@@ -40,9 +44,15 @@ function on(computer: Computer): EngineInterface {
       stdout === undefined ? (computer.refusal ?? outside) : 'fatal: this operation must be run in a work tree\n'
     return Promise.resolve({ exitCode: isWhole ? 0 : 128, stdout: stdout ?? '', stderr: isWhole ? '' : stderr })
   }
+  // In WSL a Windows drive lists a folder in whatever case it is asked for.
+  const list = (path: string) => {
+    const folders = computer.files.map((file) => file.slice(0, path.length))
+    const made = folders.find((folder) => folder.toLowerCase() === path.toLowerCase())
+    return $.fs.list(computer.platform === 'wsl' ? (made ?? path) : path)
+  }
   return {
     ...$,
-    fs: { ...$.fs, stat },
+    fs: { ...$.fs, stat, list },
     process: { run },
   } as unknown as EngineInterface
 }
@@ -123,6 +133,51 @@ test('a relative path in a folder that was deleted meanwhile is thrown', async (
 
 test('a drive that is not there is thrown', async () => {
   await expect(spellPath(on(windows), 'Q:\\Shop')).rejects.toThrow('ENOENT')
+})
+
+/** The seconds of the clock that a call takes to end, or `null` where it has not after three minutes. */
+async function secondsOf($: EngineInterface, call: Promise<unknown>): Promise<number | null> {
+  const start = await $.clock.now()
+  const ends: number[] = []
+  const note = async () => {
+    ends.push(await $.clock.now())
+  }
+  void call.then(note, note)
+  for (let second = 0; second < 180; second += 1) {
+    // A digest is waited for, since an operation waits for one too, which a chain of promises alone never lets through.
+    for (let turn = 0; turn < 20; turn += 1) await keyOf('/shop')
+    if (ends.length > 0) break
+    await $.clock.sleep(1000)
+  }
+  const [end = null] = ends
+  return end === null ? null : (end - start) / 1000
+}
+
+const never = () => new Promise<never>(() => undefined)
+
+test('folders that never list what they hold cost 20 seconds together, and each name stays as it was resolved', async () => {
+  const top = '/home/me/shop'
+  const computer = on({ platform: 'linux', files: [`${top}/a.txt`], git: { 'rev-parse': `.git\n${top}\n` } })
+  const $ = { ...computer, fs: { ...computer.fs, list: never } }
+  const found = findWorkspace($, top)
+  expect(await secondsOf($, found)).toBe(20)
+  expect((await found).path).toBe(top)
+})
+
+test('a folder that does not even say what it is ends the call after 20 seconds with its name', async () => {
+  const computer = on({ platform: 'linux', files: ['/home/me/shop/a.txt'] })
+  const $ = { ...computer, fs: { ...computer.fs, stat: never } }
+  const spelled = spellPath($, '/home/me/shop')
+  expect(await secondsOf($, spelled)).toBe(20)
+  await expect(spelled).rejects.toThrow('/home/me/shop')
+})
+
+test('begin ends where no folder ever lists what it holds', async () => {
+  const engine = makeCaller()
+  const $ = { ...engine.$, fs: { ...engine.$.fs, list: never } }
+  const ended = answerCall($, makeRegistry($), callOf('begin', 'person'), run)
+  expect(await secondsOf($, ended)).not.toBeNull()
+  expect((await ended).exitCode).toBe(1)
 })
 
 const checkout = { path: 'C:/Shop/Site', isInGit: true, gitRefusal: null, isOnNetwork: false }

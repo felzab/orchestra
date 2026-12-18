@@ -1,5 +1,7 @@
 // What stands in a file of JSON or of JSON lines, and which segment of a log or a ledger the next line goes into.
+import { configFileTexts } from '../text/config-file.ts'
 import { storeTexts } from '../text/store.ts'
+import { jsonFaultAt } from './fields.ts'
 import type { Form, Gathered, JsonValue, Read, Unreadable } from './types.ts'
 
 /** The size, in bytes, from which a segment takes no more lines. Claude Code reads and writes at most four times that. */
@@ -48,10 +50,18 @@ export function parseAs<T>(text: string, form: Form<T>): Read<T> {
   try {
     value = JSON.parse(json) as JsonValue
   } catch (error) {
-    const fault = error instanceof Error ? error.message : String(error)
+    const fault = placeOfFault(json) ?? (error instanceof Error ? error.message : String(error))
     return { kind: 'misfit', cause: 'broken', reason: storeTexts.noJson(fault) }
   }
   return form(value)
+}
+
+/** Where a text is no valid JSON, which the engine's own words do not say. One line alone is not numbered. */
+function placeOfFault(json: string): string | null {
+  const at = jsonFaultAt(json)
+  if (at === null) return null
+  const before = json.slice(0, at).split('\n')
+  return configFileTexts.place(json.includes('\n') ? before.length : null, (before.at(-1)?.length ?? 0) + 1)
 }
 
 /**

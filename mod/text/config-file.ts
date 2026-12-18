@@ -28,7 +28,9 @@ export const configFileTexts = {
   unread: (path: string, reason: string): string => `${path} cannot be read: ${reason}. It was not changed.`,
 
   // What does not count
-  place: (line: number, character: number): string => `line ${String(line)}, character ${String(character)}`,
+  /** `line` is `null` where there is one line alone, or where its number is said beside this. */
+  place: (line: number | null, character: number): string =>
+    `${line === null ? '' : `line ${String(line)}, `}character ${String(character)}`,
   noObject: 'the file holds no JSON object',
   unreadable: (path: string, reason: string): string =>
     `${path} cannot be read: ${reason}. None of its settings counts, and orchestra does not write over it.`,

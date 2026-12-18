@@ -9,14 +9,16 @@ import { allowedBy, findMisfit, typesOf } from '../core/json-schema.ts'
 import { resultFile, workFile, workFolder } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
 import type { LogKind } from '../core/records.ts'
+import { findSecrets, takeOut } from '../core/secrets.ts'
 import type { Answer, Call, Caller, JsonObject, Operation, Outcome, Refusal, Scope, Written } from '../core/types.ts'
 import { makeScope, seekHeldWork } from '../events/session.ts'
-import { countsAsTyped, look, settleFolder, takeFolder } from '../io/holder.ts'
+import { countsAsTyped, findUnentered, look, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { readJson, writeText } from '../io/store.ts'
-import { step } from '../io/work.ts'
+import { endUnwritten, step } from '../io/work.ts'
 import { commandStrings } from '../text/commands.ts'
 import { faultTexts } from '../text/faults.ts'
+import { fieldTexts } from '../text/fields.ts'
 import { changesOf, exitCodes, findOperation, makeRegistry, mayCall, type Registry } from './registry.ts'
 import { tellFault } from './sections.ts'
 import { tellRefusedSettings } from './status.ts'
@@ -82,19 +84,22 @@ export async function answerCall(
   let scope: Scope | null = null
   /** What stands in front of every answer, also of one the call does not come to the end for. */
   const notes: string[] = []
+  /** The sentences on what the dispatch itself could not save beside the operation. */
+  const unsaved: string[] = []
+  const finish = (answer: Answer): Answer => withUnsaved(unsaved, withNotes(notes, answer))
   try {
     const misfit = findMisfit(operation.input, input) ?? operation.findMisfit?.(input) ?? null
     if (misfit !== null) return malformed(operation.name, misfit, caller)
-    if (!mayCall(operation, caller)) return refused(operation, forWhom(operation), caller)
+    if (!mayCall(operation, caller)) return await refused($, operation, forWhom(operation), caller)
 
     scope = await makeScope($, run)
     know(scope)
     await seekHeldWork($, scope)
     // What a page lets the coordinator do in the person's name, it lets no agent do.
     const isTyped = caller !== 'agent' && (await countsAsTyped($, origin, operation.name))
-    const call: Call = { ...scope, input, caller, agentId, origin, isTyped }
-    const ended = await settle($, operation, call, notes)
-    if (ended !== null) return withNotes(notes, ended)
+    const call: Call = { ...scope, input, caller, agentId, origin, isTyped, notes }
+    const ended = await settle($, operation, call, unsaved)
+    if (ended !== null) return finish(ended)
 
     const refusals: Refusal[] = []
     for (const { name, ask } of registry.holds) {
@@ -107,18 +112,18 @@ export async function answerCall(
       }
     }
     const [refusal] = [...refusals.filter(({ isPassable }) => !isPassable), ...refusals]
-    if (refusal !== undefined && !(refusal.isPassable && (await passes($, operation, call, refusals)))) {
-      return withNotes(notes, await refuse($, operation, call, refusal))
+    if (refusal !== undefined && !(refusal.isPassable && (await passes($, operation, call, refusals, unsaved)))) {
+      return finish(await refuse($, operation, call, refusal, unsaved))
     }
-    const answer = await answerOf($, operation, call, await operation.handler(call))
+    const answer = await answerOf($, operation, call, await operation.handler(call), unsaved)
     notes.push(...(await tellRefusedSettings($, call, operation.name, answer)))
-    return await keepShort($, call, operation, withNotes(notes, answer))
+    return withUnsaved(unsaved, await keepShort($, call, operation, withNotes(notes, answer)))
   } catch (error) {
     // Where Claude Code has given up on the call, what it waits for rejects for that alone.
     if (signal.aborted) return { text: faultTexts.stopped, exitCode: exitCodes.failed }
     const told = await tellFault($, scope, error, incoming, operation.name)
     const broken = error instanceof StepFailed ? error.step : null
-    return withNotes(notes, {
+    return finish({
       text: commandStrings.broke(operation.name, told, broken, operation.byHand),
       exitCode: exitCodes.failed,
     })
@@ -139,34 +144,61 @@ const unknown = (operation: string): Answer => ({
   exitCode: exitCodes.malformed,
 })
 
+/** The reason may hold the name of a field as it was given, and somebody may have put a secret there. */
 const malformed = (operation: string, reason: string, caller: Caller): Answer => ({
-  text: commandStrings.malformed(operation, reason, caller),
+  text: commandStrings.malformed(operation, takeOut(reason, findSecrets(reason), fieldTexts.secret), caller),
   exitCode: exitCodes.malformed,
 })
 
-const refused = ({ name }: Operation, refusal: Refusal, caller: Caller): Answer => ({
-  text: commandStrings.refused(name, refusal, caller),
-  exitCode: exitCodes.refused,
-})
+/**
+ * The answer to a call that stays refused. It uses up what `override` gave, which is for the next refusal alone: a later
+ * one would pass with a reason that was given for this. `override` passes none of an agent's, so those leave it.
+ */
+async function refused($: EngineInterface, { name }: Operation, refusal: Refusal, caller: Caller): Promise<Answer> {
+  if (caller !== 'agent') await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, null)
+  return { text: commandStrings.refused(name, refusal, caller), exitCode: exitCodes.refused }
+}
 
 const withNotes = (notes: readonly string[], { text, exitCode }: Answer): Answer => ({
   text: [...notes, text].join('\n\n'),
   exitCode,
 })
 
-/** A refusal of the work's own rules is worth a line of its log, where this conversation holds the folder. */
-async function refuse($: EngineInterface, operation: Operation, call: Call, refusal: Refusal): Promise<Answer> {
-  await writeLine($, operation, call, 'refused', { reason: refusal.reason })
-  return refused(operation, refusal, call.caller)
+/**
+ * The answer with each file named behind it that a change of the dispatch's own still waits for. An operation may have
+ * named the same one for a line of its own.
+ */
+function withUnsaved(unsaved: readonly string[], { text, exitCode }: Answer): Answer {
+  if (unsaved.length === 0) return { text, exitCode }
+  const unsaid = [...new Set(unsaved)].filter((sentence) => !text.includes(sentence))
+  return { text: [text, ...unsaid].join('\n\n'), exitCode: exitCodes.failed }
 }
 
-async function answerOf($: EngineInterface, operation: Operation, call: Call, outcome: Outcome): Promise<Answer> {
+/** A refusal of the work's own rules is worth a line of its log, where this conversation holds the folder. */
+async function refuse(
+  $: EngineInterface,
+  operation: Operation,
+  call: Call,
+  refusal: Refusal,
+  unsaved: string[],
+): Promise<Answer> {
+  await writeLine($, operation, call, 'refused', { reason: refusal.reason }, unsaved)
+  return refused($, operation, refusal, call.caller)
+}
+
+async function answerOf(
+  $: EngineInterface,
+  operation: Operation,
+  call: Call,
+  outcome: Outcome,
+  unsaved: string[],
+): Promise<Answer> {
   switch (outcome.kind) {
     case 'ran':
     case 'failed':
       return { text: outcome.text, exitCode: exitCodes[outcome.kind] }
     case 'refused':
-      return refuse($, operation, call, outcome.refusal)
+      return refuse($, operation, call, outcome.refusal, unsaved)
   }
 }
 
@@ -181,11 +213,8 @@ function forWhom({ name, callers }: Operation): Refusal {
 
 // The folder
 
-/**
- * Takes the folder where the call needs it, and gives the answer that ends the call here, or `null`. `notes` gets the
- * sentence on the work last worked on there as soon as the folder has changed hands.
- */
-async function settle($: EngineInterface, operation: Operation, call: Call, notes: string[]): Promise<Answer | null> {
+/** Takes the folder where the call needs it, and gives the answer that ends the call here, or `null`. */
+async function settle($: EngineInterface, operation: Operation, call: Call, unsaved: string[]): Promise<Answer | null> {
   const changes = changesOf(operation, call.input)
   const isOfWork = changes === 'the work'
   // `open` knows which work it is about and settles the folder itself. A value of the person's is no part of the work:
@@ -194,7 +223,7 @@ async function settle($: EngineInterface, operation: Operation, call: Call, note
   if (!asks) return null
 
   const settled = await step('take the folder', () => settleFolder($, call, { kind: 'here' }))
-  if (settled.kind === 'declined') return refused(operation, settled.refusal, call.caller)
+  if (settled.kind === 'declined') return refused($, operation, settled.refusal, call.caller)
   if (settled.kind === 'no') return { text: settled.answer, exitCode: exitCodes.failed }
   // Nothing is taken for a value, so the note that the other conversation steps back would be wrong.
   const { work, note } = settled
@@ -202,16 +231,17 @@ async function settle($: EngineInterface, operation: Operation, call: Call, note
   const isHolder = async (): Promise<boolean> => (await look($, call)).kind === 'holds'
   const wasHolder = await isHolder()
   try {
-    const taken = await step('take the folder', () => takeFolder($, call, work))
-    if (taken.kind === 'written') return null
-    return { text: notTaken(operation.name, taken, call.signal), exitCode: exitCodes.failed }
+    const taken = await step('take the folder', () => takeFolder($, call, work, note))
+    if (taken.kind !== 'written') {
+      return { text: notTaken(operation.name, taken, call.signal), exitCode: exitCodes.failed }
+    }
   } finally {
     // The file that names this conversation is written first, so it may do so though the rest did not go through.
-    if (!wasHolder && (await isHolder())) {
-      if (note !== null) notes.push(note)
-      await writeLine($, operation, call, 'wentOn', {})
-    }
+    if (!wasHolder && (await isHolder())) await writeLine($, operation, call, 'wentOn', {}, unsaved)
   }
+  const unentered = endUnwritten(await findUnentered($, call, work))
+  if (unentered !== null) unsaved.push(unentered.text)
+  return null
 }
 
 function notTaken(operation: string, taken: Exclude<Written, { kind: 'written' }>, signal: AbortSignal): string {
@@ -225,16 +255,21 @@ function notTaken(operation: string, taken: Exclude<Written, { kind: 'written' }
   }
 }
 
-/** Writes a line of the work's log. One that cannot be written takes nothing from the call, so its fault is shown alone. */
+/**
+ * Writes a line of the work's log. One that breaks takes nothing from the call, so its fault is shown alone. For one that
+ * is not saved yet `unsaved` gets the sentence.
+ */
 async function writeLine(
   $: EngineInterface,
   operation: Operation,
   call: Call,
   kind: LogKind,
   fields: JsonObject,
+  unsaved: string[],
 ): Promise<void> {
   try {
-    await logLine($, call, kind, { operation: operation.name, ...fields })
+    const unwritten = endUnwritten(await logLine($, call, kind, { operation: operation.name, ...fields }))
+    if (unwritten !== null) unsaved.push(unwritten.text)
   } catch (error) {
     if (call.signal.aborted) throw error
     await tellFault($, call, error, call, operation.name, false)
@@ -249,9 +284,10 @@ async function passes(
   operation: Operation,
   call: Call,
   refusals: readonly Refusal[],
+  unsaved: string[],
 ): Promise<boolean> {
   if (await isUnchecked($, call)) {
-    for (const { reason: refusal } of refusals) await writeLine($, operation, call, 'unchecked', { refusal })
+    for (const { reason: refusal } of refusals) await writeLine($, operation, call, 'unchecked', { refusal }, unsaved)
     return true
   }
   // `override` passes the next refusal of the coordinator's, so an agent's leaves it standing.
@@ -260,7 +296,9 @@ async function passes(
   if (!value) return false
   await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, null)
   const { reason } = value
-  for (const { reason: refusal } of refusals) await writeLine($, operation, call, 'overridden', { refusal, reason })
+  for (const { reason: refusal } of refusals) {
+    await writeLine($, operation, call, 'overridden', { refusal, reason }, unsaved)
+  }
   return true
 }
 
