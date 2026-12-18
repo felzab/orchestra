@@ -68,7 +68,11 @@ function folderOf(files: Given['files'] = {}, given: Given = {}, programs: Progr
   return { ...engine, $, ran, ranWith }
 }
 
-const run: Run = { signal: new AbortController().signal, know: () => undefined }
+const run: Run = {
+  signal: new AbortController().signal,
+  budget: { remainingMs: 40_000 },
+  know: () => undefined,
+}
 
 /** The same folder with some of the calls on files replaced. */
 const withFiles = (folder: Folder, fs: Partial<EngineInterface['fs']>): Folder => ({

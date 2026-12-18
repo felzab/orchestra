@@ -260,7 +260,7 @@ None of these needs mending. Delete what you like while no conversation works on
 
 | File or folder | What it is for | Who writes it | When it goes |
 | --- | --- | --- | --- |
-| `results/<operation>-<time>.txt` | The whole text of an answer that was too long to show | Orchestra | At the first `/orchestra:do begin` once it is a day old |
+| `results/<operation>-<id>.txt` | The whole text of an answer that was too long to show | Orchestra | At the first `/orchestra:do begin` once it is a day old |
 | `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep its files | Orchestra | What lies in it, at the end of that test |
 | `trash/` | Folders on their way out: each is moved here and then deleted | Nothing yet | At once |
 | `<work>/<session>/scratch/<NAME>/` | The working files of a helper | Nothing yet | When you delete it |
