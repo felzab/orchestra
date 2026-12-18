@@ -245,7 +245,7 @@ async function tryEdits($: EngineInterface, scope: Scope, path: string): Promise
   }
   if (scope.signal.aborted) return stopped
   if (old.kind !== 'found') {
-    return old.kind === 'refused' ? { kind: 'held', path } : shut(path, old)
+    return old.kind === 'refused' && isRefusal(old.code) ? { kind: 'held', path } : shut(path, old)
   }
 
   let text = old.value

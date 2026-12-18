@@ -457,6 +457,17 @@ test('a change that waits goes on waiting while its file is empty', async () => 
   expect(JSON.parse(engine.files.get(policy) ?? '')).toEqual({ words: 'new', theirs: 1 })
 })
 
+test('a file that cannot be read for another reason is named at once, without a wait', async () => {
+  const { $ } = makeEngine({ files: { [policy]: '{"words":"old"}' } })
+  const waits: number[] = []
+  for (const end of ['failed: EISDIR', 'refused: over 4194304 bytes']) {
+    const read = () => Promise.reject(new Error(`orchestra: $.fs.read(x) ${end}`))
+    const odd = timeWaits({ ...$, fs: { ...$.fs, read } }, waits)
+    expect((await changeJson(odd, makeScope(), policy, asNote, () => ({ words: 'new' }))).kind).toBe('unreadable')
+  }
+  expect(waits).toEqual([])
+})
+
 test('a handler given up, or a folder taken, while the file is read writes nothing', async () => {
   const path = `${data}/meadow/work.json`
   const { $, files } = makeEngine({ files: { [path]: '{"words":"old"}' } })
