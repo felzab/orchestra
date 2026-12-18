@@ -2,7 +2,7 @@
 //
 // Its parts stand side by side: one that cannot be found out says so, and the others are printed all the same.
 import type { EngineInterface } from 'claude-code'
-import { countFaults, floorOf, isOlder } from '../core/health.ts'
+import { countFaults, releaseIn, isOlder } from '../core/health.ts'
 import {
   accountsFolder,
   agentsFolder,
@@ -12,7 +12,6 @@ import {
   logFolder,
   planFile,
   policiesFolder,
-  rulingsFile,
   waitingFolder,
   workFolder,
   writtenFolder,
@@ -28,7 +27,6 @@ import {
   asLogLine,
   asPlan,
   asPolicy,
-  asRuling,
   asWaitingEntry,
   asWrittenThing,
   type Issue,
@@ -39,6 +37,7 @@ import { refusedTools } from '../events/session.ts'
 import { faultTexts } from '../text/faults.ts'
 import { statusTexts } from '../text/status.ts'
 import { storeTexts } from '../text/store.ts'
+import { readSettings } from './config.ts'
 import { readVersions } from './fault.ts'
 import { readHeld } from './holder.ts'
 import { readEntries, readJson, readLines } from './store.ts'
@@ -55,14 +54,25 @@ async function describeHealth($: EngineInterface, scope: Scope): Promise<readonl
     ...passedOver.map((variable) => `- ${storeTexts.passedOver(variable)}`),
   ]
   const tools = refusedTools().map(({ operation, reason }) => statusTexts.toolRefused(operation, reason))
-  const [versions, refusals, faults, files, settings] = await Promise.all([
+  const [versions, refusals, faults, files, values, settings] = await Promise.all([
     partOf(statusTexts.partVersions, () => describeVersions($)),
     partOf(statusTexts.partRefusals, () => describeRefusals($)),
     partOf(statusTexts.partFaults, () => describeFaults($, scope)),
     partOf(statusTexts.partFiles, async () => (await findUnreadable($, scope)).map(statusTexts.fileUnreadable)),
+    partOf(statusTexts.partValues, () => describePassedOver($, scope)),
     partOf(statusTexts.partSettings, () => describeSettings($)),
   ])
-  return [statusTexts.health, ...versions, ...folders, ...tools, ...refusals, ...faults, ...files, ...settings]
+  return [
+    statusTexts.health,
+    ...versions,
+    ...folders,
+    ...tools,
+    ...refusals,
+    ...faults,
+    ...files,
+    ...values,
+    ...settings,
+  ]
 }
 
 async function partOf(name: string, find: () => Promise<readonly string[]>): Promise<readonly string[]> {
@@ -81,7 +91,7 @@ async function describeVersions($: EngineInterface): Promise<readonly string[]> 
   const manifest = JSON.parse(await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`)) as {
     engines?: Readonly<Record<string, string>>
   }
-  const floor = floorOf(manifest.engines?.['claude-code'] ?? '')
+  const floor = releaseIn(manifest.engines?.['claude-code'] ?? '')
   if (floor !== null && isOlder(claudeCode, floor)) lines.push(statusTexts.tooOld(claudeCode, floor))
   return lines
 }
@@ -95,6 +105,12 @@ async function describeFaults($: EngineInterface, { place }: Scope): Promise<rea
   const { items } = await readEntries($, issuesFolder(place.roots), asAnyIssue)
   const faults = countFaults(items.flatMap(({ value }) => ('signature' in value ? [value] : [])))
   return faults === null ? [] : [statusTexts.faults(faults)]
+}
+
+/** What in the two files of settings does not count, a file that does not parse among it. */
+async function describePassedOver($: EngineInterface, scope: Scope): Promise<readonly string[]> {
+  const { refused, ignored } = await readSettings($, scope)
+  return [...refused, ...ignored].map(({ text }) => `- ${text}`)
 }
 
 /** Claude Code's own settings that change how orchestra works. Of the variables only this one's value is shown. */
@@ -140,7 +156,7 @@ async function findUnreadable($: EngineInterface, scope: Scope): Promise<readonl
   return [...(held.kind === 'unreadable' ? [held.file] : []), ...gathered.flatMap(({ unreadable }) => unreadable)]
 }
 
-/** The files of a work but `work.json`, which is read among the works. */
+/** The files of a work but `work.json`, which is read among the works, and the rulings, among the settings. */
 function readWorkFiles($: EngineInterface, folder: string): readonly Promise<Gathered<unknown>>[] {
   return [
     readJson($, planFile(folder), asPlan).then((plan) => ({
@@ -148,7 +164,6 @@ function readWorkFiles($: EngineInterface, folder: string): readonly Promise<Gat
       unreadable: plan.kind === 'unreadable' ? [plan.file] : [],
     })),
     readEntries($, agentsFolder(folder), asHelper),
-    readLines($, rulingsFile(folder), asRuling),
     readLines($, amendmentsFile(folder), asAmendment),
     readLines($, ledgerFolder(folder), asLedgerLine),
     readLines($, logFolder(folder), asLogLine),

@@ -25,8 +25,12 @@ export function override($: EngineInterface): Operation {
 
 /** Only notes the reason: the dispatch passes the refusal and writes the log's line, with this reason in it. */
 async function runOverride($: EngineInterface, call: Call): Promise<Outcome> {
-  const { text: reason, isMasked } = await maskWords($, call, call.input.reason as string)
+  const { text: reason, isMasked, fault } = await maskWords($, call, call.input.reason as string)
   await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, { reason })
-  const text = isMasked ? `${statusTexts.passesNext} ${secretStrings.notKept}` : statusTexts.passesNext
-  return { kind: 'ran', text }
+  const said = [
+    statusTexts.passesNext,
+    ...(isMasked ? [secretStrings.notKept] : []),
+    ...(fault === null ? [] : [fault]),
+  ]
+  return { kind: 'ran', text: said.join(' ') }
 }

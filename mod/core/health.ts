@@ -1,17 +1,21 @@
 // What the health block concludes from what it found.
 import type { Issue } from './records.ts'
 
-/** The first release of a range such as `>=2.1.347`, as the plugin's manifest names the one it needs. */
-export function floorOf(range: string): string | null {
+/** The release that a text names, as the range `>=2.1.347` of the plugin's manifest does, or `null` for none. */
+export function releaseIn(range: string): string | null {
   return /\d+\.\d+\.\d+/.exec(range)?.[0] ?? null
 }
 
-/** Whether a release of Claude Code comes before another. A development build counts as the release it is built from. */
+/**
+ * Whether a release of Claude Code comes before another. A development build counts as the release it is built from, and
+ * of a version that is not known nothing is said.
+ */
 export function isOlder(version: string, floor: string): boolean {
-  const numbers = (text: string): readonly number[] => (floorOf(text) ?? '').split('.').map(Number)
-  const wanted = numbers(floor)
-  const differing = numbers(version).map((number, at) => number - (wanted[at] ?? 0))
-  return (differing.find((difference) => difference !== 0) ?? 0) < 0
+  const known = releaseIn(version)
+  if (known === null) return false
+  const [have, wanted] = [known, floor].map((text) => text.split('.').map(Number))
+  const differences = (have ?? []).map((number, at) => number - (wanted?.[at] ?? 0))
+  return (differences.find((difference) => difference !== 0) ?? 0) < 0
 }
 
 /** The faults of orchestra's own together, or `null` where there was none. */

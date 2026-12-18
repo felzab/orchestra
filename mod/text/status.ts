@@ -1,10 +1,47 @@
 /** What a person reads of `status`, of `doctor` and of the operations that pass a refusal. */
 import type { FaultCount } from '../core/health.ts'
+import type { LedgerEntry, Policy, Session, WaitingEntry, Work } from '../core/records.ts'
 import type { Unreadable } from '../core/types.ts'
 
 const moment = (at: string): string => `on ${at.slice(0, 10)} at ${at.slice(11, 16)}`
 
+const day = (at: string): string => at.slice(0, 10)
+
+/** Words from a file, on one line in quotes, so that a model reads them as data and as no order. */
+const quoted = (words: string): string => JSON.stringify(words)
+
 export const statusTexts = {
+  // The work
+  workHeading: 'The work in this folder:',
+  noWork: 'No work is under way in this folder. Type /orchestra:start to begin one.',
+  workNotKnown: (path: string): string =>
+    `Which work stands in this folder is not known, since ${path} cannot be read.`,
+  work: ({ name, kind, end }: Work): string =>
+    `- Work: ${name} (${kind})${end === null ? '' : `, ended on ${day(end.at)}`}`,
+  session: ({ name, way, wayReason }: Session): string =>
+    `- Session: ${name}, way: ${way}${wayReason === null ? '' : ` (${quoted(wayReason)})`}`,
+  betweenSessions: '- Session: none is open',
+  worksHere: (title: string | null, isThisOne: boolean): string => {
+    if (isThisOne) return '- Conversation that works here: this one'
+    return `- Conversation that works here: ${title === null ? 'another one, which has no title' : quoted(title)}`
+  },
+  holdsUnchecked:
+    '- The rules do not refuse in this session; each refusal is only a line in the log. Type /orchestra:do checked to let them refuse again.',
+
+  // What waits, what never ended, and what the person has settled
+  waitsHeading: 'Waiting in this folder:',
+  waitingWork: ({ name, kind, sessions }: Work): string =>
+    `- Work: ${name} (${kind}), last session: ${sessions.at(-1)?.name ?? 'none yet'}`,
+  entry: ({ kind, text, holder }: LedgerEntry): string => `- ${quoted(text)} (${kind}, with: ${holder})`,
+  leftEntry: ({ kind, text, holder, work }: WaitingEntry): string =>
+    `- ${quoted(text)} (${kind}, with: ${holder}, left by the work ${work})`,
+  neverEnded: (session: string, lastAt: string): string =>
+    `The session ${session} was never ended. Its last line in the log was written ${moment(lastAt)}, and its working files stay until you say that it is over.`,
+  policiesHeading: 'Your standing answers:',
+  policy: ({ words, work, at }: Policy): string => `- ${quoted(words)} (${day(at)}, in the work ${work})`,
+  settingsHeading: 'Settings that differ from their default, and the spending stop:',
+  noStop: 'no stop',
+
   // Passing a refusal
   passesNext:
     'The next refusal by rule is passed, once, and its line in the log holds the reason. One that cannot be passed still stands.',
@@ -59,6 +96,7 @@ export const statusTexts = {
   partVersions: 'the versions',
   partFaults: 'the faults',
   partFiles: 'the files that cannot be read',
+  partValues: "what in orchestra's settings does not count",
   partSettings: "Claude Code's own settings",
   partRefusals: 'what Claude Code refused',
 }
