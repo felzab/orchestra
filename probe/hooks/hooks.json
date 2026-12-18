@@ -1,0 +1,4 @@
+{
+  "description": "The probe's hooks module",
+  "modules": ["../mod/index.ts"]
+}

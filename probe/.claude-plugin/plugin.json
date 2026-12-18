@@ -1,0 +1,6 @@
+{
+  "name": "probe",
+  "version": "0.0.1",
+  "description": "Throwaway probe: records what each Claude Code event hands a mod, so that a claim is read from a state file.",
+  "author": { "name": "orchestra" }
+}
