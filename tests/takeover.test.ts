@@ -368,15 +368,15 @@ test('a plain chat looks once where nothing has looked, and never after a real s
   expect(begun.listed).toEqual([])
 })
 
-/** The conversation 'old' taken up again, where the `work.json` of one work gives this answer until `open` is called. */
+/** The conversation 'old' taken up again, where one file gives this answer until `open` is called. */
 async function resumedShut(
   files: Iterable<readonly [string, string]>,
   answer: ($: EngineInterface) => Promise<string>,
-  work = 'shop',
+  shut = `${data}/shop/work.json`,
 ) {
   const old = await resumed(files)
   let isShut = true
-  const read = (path: string) => (isShut && path.endsWith(`/${work}/work.json`) ? answer(old.$) : old.$.fs.read(path))
+  const read = (path: string) => (isShut && path === shut ? answer(old.$) : old.$.fs.read(path))
   const $ = { ...old.$, fs: { ...old.$.fs, read } } as unknown as EngineInterface
   const turn = (turnId: string) => beginTurn($, { text: 'go on', turnId }, run)
   return { ...old, $, turn, open: () => (isShut = false) }
@@ -400,9 +400,19 @@ test('where another program holds the record of the work, the next turn looks ag
 
   const { files } = await holding()
   files.set(`${data}/cafe/work.json`, JSON.stringify({ ...shop, name: 'cafe' }))
-  const besideIt = await resumedShut(files, refused, 'cafe')
+  const besideIt = await resumedShut(files, refused, `${data}/cafe/work.json`)
   await besideIt.turn('one')
   expect([besideIt.state.get('heldWork'), await isOffered(besideIt.$)]).toEqual(['shop', true])
+})
+
+test('where another program holds the file that names who works here, the next turn looks again', async () => {
+  const refused = () => Promise.reject(new Error('$.fs.read(held.json) failed: EBUSY'))
+  const old = await resumedShut((await holding()).files, refused, heldPath)
+  await old.turn('one')
+  expect([old.shown, old.state.get('heldWork')]).toEqual([[], undefined])
+  old.open()
+  await old.turn('two')
+  expect([old.state.get('heldWork'), await isOffered(old.$)]).toEqual(['shop', true])
 })
 
 test('a record that does not come back costs its 20 seconds at one turn alone', async () => {

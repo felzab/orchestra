@@ -24,6 +24,8 @@ const keys: Readonly<Record<string, string>> = {
   'a temporary access key of AWS': `ASIA${capitals(16)}`,
   'a bearer token of AWS': `ABIA${capitals(16)}`,
   'a credential for one context of AWS': `ACCA${capitals(16)}`,
+  'a long-term key of Bedrock': `ABSK${body(128)}`,
+  'a short-term key of Bedrock': ['bedrock', 'api', 'key', body(200)].join('-'),
   'an API key of Google': `AIza${body(35)}`,
   'an authorization key of Google': ['AQ', body(50)].join('.'),
   'a client secret of Google': ['GOCSPX', body(28)].join('-'),
@@ -62,12 +64,32 @@ for (const [name, key] of Object.entries(keys)) {
   })
 }
 
+test('a key is found behind a quote that JSON wrote as a number', () => {
+  const key = ['sk', 'proj', body(48)].join('-')
+  expect(clean(String.raw`{"args":"--token \u0027${key}\u0027"}`)).toBe(String.raw`{"args":"--token \u0027#\u0027"}`)
+})
+
+test('a private key whose first dashes were not marked is taken out whole', () => {
+  const key = [line('BEGIN').slice(1), body(64), body(64), line('END')].join('\n')
+  expect(clean(`Use\n${key}\nfor it.`)).toBe('Use\n#\nfor it.')
+})
+
+test('a text made to slow the look down ends within five seconds', () => {
+  const texts = ['_ghs_1_eyJ', 'sk-ant-', 'xoxb-'].map((part) => part.repeat(100_000))
+  const start = performance.now()
+  expect(texts.flatMap(findSecrets)).toEqual([])
+  expect(performance.now() - start).toBeLessThan(5000)
+})
+
 test('a token of GitLab is found by each of its beginnings', () => {
   for (const kind of 'pat oas dt rt rtr cbt jsrt ptt ft imt agent wt soat ffct'.split(' '))
     expect(clean([`gl${kind}`, body(20)].join('-'))).toBe('#')
 })
 
 const nearMisses: Readonly<Record<string, string>> = {
+  'placeholders in words':
+    'SLACK_BOT_TOKEN=xoxb-your-token, xapp-your-app-token, sk-ant-your-api-key-goes-here, sk-proj-your-project-key-goes-here',
+  'the name of a kind of key': 'ABSK and bedrock-api-key- begin the keys of Bedrock, as bedrock-api-key-example does.',
   'a beginning of Anthropic': 'A key of Anthropic begins with sk-ant-api03- and goes on for long.',
   'a beginning of GitHub': 'GitHub gives out ghp_, gho_, ghu_, ghs_, ghr_ and github_pat_ tokens, as ghp_example.',
   'a name that begins as the newer token of an app of GitHub': 'ghs_123456_eyJ.notes and ghs_123456_notes.md',

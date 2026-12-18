@@ -95,6 +95,8 @@ export async function findHeldWork($: EngineInterface, scope: Scope): Promise<vo
     await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, null)
     return
   }
+  // Another program holds the file. Nothing is noted, so the next turn looks again.
+  if (file.kind === 'unreadable' && file.file.cause === 'held') return
   const { items, unreadable } = await findWorks($, scope)
   const { conversation } = scope.place
   // Where the file names this conversation, that work is the one. A conversation that went back to an earlier work keeps

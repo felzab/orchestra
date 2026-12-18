@@ -86,7 +86,7 @@ export async function describeFault(
       event,
       ...(operation === null ? {} : { operation }),
       ...(steps.length === 0 ? {} : { step: steps.join(', ') }),
-      ...(tool === null ? {} : { tool: ownTool.test(tool) ? tool : 'a connected tool' }),
+      ...(tool === null ? {} : { tool: ownTool.test(tool) ? tool : 'another tool' }),
       ...(agentId === null ? {} : { agent: ownAgent.test(asked.agentType ?? '') ? asked.agentType : 'another agent' }),
       ...(asked.permissionMode === null ? {} : { permissionMode: asked.permissionMode }),
     },

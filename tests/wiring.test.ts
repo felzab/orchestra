@@ -1,4 +1,4 @@
-// What the registered mod does where nothing breaks: each case goes red where mod/index.ts leaves one of its parts out.
+// What the registered mod does where nothing breaks: the cases go red where mod/index.ts leaves one of its handlers out.
 import type { EngineInterface } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { answerFrom, data, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
@@ -112,6 +112,10 @@ for (const { what, conversation, isStarted, isInFolder, looks } of [
     for (let call = 0; call < 10; call += 1) await $.tool.call({ tool: 'mcp__orchestra__config' })
     await turn('two')
     expect(asked.filter((path) => path === data)).toHaveLength(looks)
-    if (!isInFolder) expect(asked.filter((path) => path.endsWith('/work.json'))).toEqual([])
+    if (isInFolder) return
+    expect(asked.filter((path) => path.endsWith('/work.json'))).toEqual([])
+    const before = asked.length
+    await turn('three')
+    expect(asked).toHaveLength(before)
   })
 }

@@ -7,16 +7,21 @@ export interface Span {
   readonly end: number
 }
 
+/** A key holds a digit. What has none is a placeholder, such as `sk-ant-your-api-key-goes-here`. The limit keeps a long text quick. */
+const withDigit = String.raw`(?=[\w-]{0,200}\d)`
+
 /** What each service publishes as the beginning of its keys and tokens. A key that may be public, as `pk_`, is none. */
 const prefixed = [
   // Anthropic
-  String.raw`sk-ant-[\w-]{20,}`,
+  String.raw`sk-ant-${withDigit}[\w-]{20,}`,
   // GitHub. An app's token is `ghs_<app>_<signed token>` since 2026.
   String.raw`github_pat_\w{20,}`,
-  String.raw`ghs_\d+_eyJ[\w-]+\.[\w-]+\.[\w-]+`,
+  String.raw`ghs_\d{1,20}_eyJ[\w-]{1,1000}\.[\w-]{1,1000}\.[\w-]+`,
   String.raw`gh[opusr]_[A-Za-z0-9]{20,}`,
-  // AWS: an access key, a temporary one, a bearer token and a credential for one context
+  // AWS: an access key, a temporary one, a bearer token, a credential for one context, and the two kinds of Bedrock's
   String.raw`(?:AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{16}(?![A-Za-z0-9])`,
+  String.raw`ABSK[A-Za-z0-9+/]{100,}={0,2}`,
+  String.raw`bedrock-api-key-[A-Za-z0-9+/=]{40,}`,
   // Google: the two kinds of API key, a client's secret, an access token and a refresh token
   String.raw`AIza[\w-]{35,}`,
   String.raw`AQ\.[\w-]{30,}`,
@@ -24,12 +29,12 @@ const prefixed = [
   String.raw`ya29\.[\w.-]{20,}[\w-]`,
   String.raw`1//[\w-]{30,}`,
   // Slack
-  String.raw`(?:xoxe\.)?(?:xox[a-z]|xapp|xwfp)-[\w%+/=-]{10,}`,
+  String.raw`(?:xoxe\.)?(?:xox[a-z]|xapp|xwfp)-(?=[\w%+/=-]{0,200}\d)[\w%+/=-]{10,}`,
   // Stripe, with the secret that signs its webhooks
   String.raw`[rs]k_(?:org_)?(?:live|test)_[A-Za-z0-9]{16,}`,
   String.raw`whsec_[A-Za-z0-9+/=]{16,}`,
   // OpenAI: a key of a project, of a service account and of an administrator, and the older one of a person
-  String.raw`sk-(?:proj|svcacct|admin)-[\w-]{20,}`,
+  String.raw`sk-(?:proj|svcacct|service|admin)-${withDigit}[\w-]{20,}`,
   String.raw`sk-[A-Za-z0-9]{40,}`,
   // Hugging Face: a token of a person, the older one of an organisation, and one a sign-in gives
   String.raw`(?:hf|api_org)_[A-Za-z0-9]{30,}`,
@@ -41,13 +46,18 @@ const prefixed = [
   String.raw`SG\.[\w-]{16,}\.[\w-]{32,}`,
 ]
 
-// A key begins where no word runs on into it. The `n` of a line end written out as `\n` is no word.
-const prefixShape = new RegExp(String.raw`(?:(?<![A-Za-z0-9])|(?<=\\[nrt]))(?:${prefixed.join('|')})`, 'g')
+// A key begins where no word runs on into it. The `n` of a line end written out as `\n` is no word, nor is a quote
+// that JSON wrote as `\u0027`.
+const prefixShape = new RegExp(
+  String.raw`(?:(?<![A-Za-z0-9])|(?<=\\[nrt]|\\u[0-9a-fA-F]{4}))(?:${prefixed.join('|')})`,
+  'g',
+)
 
 /** `eyJ` is how `{"` begins in the writing of a signed token (RFC 7515). */
-const signedShape = /(?:(?<![\w-])|(?<=\\[nrt]))eyJ[\w-]{10,}\.[\w-]{4,}\.[\w-]{16,}/g
+const signedShape = /(?:(?<![\w-])|(?<=\\[nrt]|\\u[0-9a-fA-F]{4}))eyJ[\w-]{10,}\.[\w-]{4,}\.[\w-]{16,}/g
 
-const headerShape = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/g
+/** Whoever marks a key with the mouse may miss the first dashes. */
+const headerShape = /-{0,5}BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/g
 const footerShape = /-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/
 const keyPart = /[A-Za-z0-9+/]{32}/
 /**

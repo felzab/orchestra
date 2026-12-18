@@ -108,7 +108,7 @@ test('a fault says where it came up, and calls by its name only what is public',
   })
   expect(await where('mcp__ledger__pay', 'ledger:clerk')).toEqual({
     event: 'turn.start',
-    tool: 'a connected tool',
+    tool: 'another tool',
     agent: 'another agent',
     permissionMode: 'plan',
   })
@@ -118,7 +118,7 @@ test('a fault says where it came up, and calls by its name only what is public',
   })
 })
 
-test('the fields of a payload are told by name and type, and those of a connected tool are not', async () => {
+test('the fields of a payload are told by name and type, and those of another tool are not', async () => {
   const shape = async (tool: string | null, payload: unknown) =>
     (await describe(new Error('x'), { tool, payload })).payload
   const typed = { tool: 'x', tool_use_id: 't', agentId: 'a', invoice: 3, lines: [] }
