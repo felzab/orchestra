@@ -129,7 +129,7 @@ test('with no file at all the list holds every entry with its default, and nothi
   expect(text).toBe(
     [
       'Each setting with the value in force and, in brackets, where that value comes from:',
-      'usageStopPercent: 70 (default). No account has been recognised on this computer yet, so there is no account to set a stop for: usageStopPercent stays at 70.',
+      'usageStopPercent: 70 (default). No account has been recognised on this computer yet, so there is no account to set a stop for.',
       'spendStopUsd: 0 (default)',
       'continueAfterReset: within-a-day (default)',
       'keepWorkingFilesDays: 7 (default)',
@@ -195,15 +195,20 @@ test('a name nobody knows and an entry in the wrong file are named and change no
   ])
   expect(ignored.map(({ text }) => text)).toEqual([
     `"claude" in ${projects} is no setting this version of orchestra knows, so it changes nothing.`,
-    `"keepWorkingFilesDays" in ${projects} changes nothing: it is yours and belongs in my-settings.json.`,
-    `"gate" in ${mine} changes nothing: it is the project's and belongs in .claude/orchestra/config.json.`,
-    `"usageStopPercent" in ${mine} changes nothing: each account has its own, in its file in the folder accounts.`,
+    `"keepWorkingFilesDays" in ${projects} changes nothing: it is yours and not the project's. To set it, type /orchestra:do config set='{"keepWorkingFilesDays": <value>}'.`,
+    `"gate" in ${mine} changes nothing: it is the project's. To set it, type /orchestra:do config set='{"gate": <value>}'.`,
+    `"usageStopPercent" in ${mine} changes nothing: each account has its own. To set it, type /orchestra:do config set='{"usageStopPercent": <value>}'.`,
   ])
   const given = entryNames.filter((name) => values[name].source !== 'default')
   expect(given.map((name) => [name, values[name]])).toEqual([
     ['publishPages', { value: 'ask', source: 'person' }],
     ['base', { value: 'next', source: 'project' }],
   ])
+})
+
+test('the line of the weekly stop says nothing of an account where a ruling gives the value', async () => {
+  const { text } = await sit(standing([ruling({ usageStopPercent: 50 })])).run()
+  expect(lineOf(text, 'usageStopPercent')).toBe('usageStopPercent: 50 (session)')
 })
 
 // What cannot be read
@@ -220,7 +225,7 @@ test('a file cut in half gives every entry its default, is named with the place,
   expect(refused).toEqual([{ path: mine, key: null, text }])
   expect((await desk.run()).text.endsWith(`\n${text}`)).toBe(true)
 
-  expect(await desk.run({ spendStopUsd: 5 })).toEqual({ kind: 'failed', text: `${text} Nothing was changed.` })
+  expect(await desk.run({ spendStopUsd: 5 })).toEqual({ kind: 'failed', text: `${text} No setting was changed.` })
   expect(desk.engine.files.get(mine)).toBe(cut)
   expect(desk.engine.steps).toEqual([])
 })
@@ -249,7 +254,7 @@ test('a refused value costs its own entry alone, and a change keeps it and all t
     {
       path: mine,
       key: 'keepWorkingFilesDays',
-      text: `A value in ${mine} does not count: "keepWorkingFilesDays" takes a whole number from 0 to 3650. The other settings there hold.`,
+      text: `A value in ${mine} does not count: "keepWorkingFilesDays" takes a whole number from 0 to 3650. It costs no other setting.`,
     },
   ])
   expect((await desk.run({ publishPages: 'ask' })).kind).toBe('ran')
@@ -282,6 +287,16 @@ test('nothing is deleted by an entry whose value may stand in what could not be 
   expect(await may({ [mine]: '{"spendStopUsd": "20"}' })).toEqual([true, true])
   // The project can only keep branches, so only that may be lost with its file.
   expect(await may({ [projects]: cut })).toEqual([true, false])
+
+  // A ruling comes before both files.
+  expect(await may(standing([ruling({ reviewFixRounds: 99 })]))).toEqual([true, true])
+  expect(await may(standing([ruling({ deleteMergedBranches: 'no' })]))).toEqual([true, false])
+  for (const file of ['shop/rulings.jsonl', 'shop/work.json', 'held/key.json']) {
+    const files = standing([ruling({ deleteMergedBranches: false })])
+    const path = `${data}/${file}`
+    const whole = files[path] ?? ''
+    expect([file, await may({ ...files, [path]: whole.slice(0, whole.length / 2) })]).toEqual([file, [false, false]])
+  }
 })
 
 // Changing
@@ -387,18 +402,52 @@ test("where the project's file cannot be written its record is there, and the an
   expect(parsed(desk, projects)).toEqual({ base: 'next', gate: 'make' })
 })
 
+test("where the record cannot be written the project's file stays, and the answer asks for the change again", async () => {
+  const desk = sit({ [projects]: '{"base": "next"}' })
+  const { rename } = desk.$.fs
+  let isHeld = true
+  desk.$.fs.rename = (from, to) =>
+    isHeld && to.startsWith(`${data}/written/`)
+      ? Promise.reject(new Error(`EPERM: operation not permitted, rename '${from}' -> '${to}' failed: EPERM`))
+      : rename(from, to)
+  const { kind, text } = await desk.run({ gate: 'make' })
+  expect(kind).toBe('failed')
+  expect(text).toBe(configFileTexts.unrecorded(`${data}/written`))
+  isHeld = false
+  await desk.run({ publishPages: 'ask' })
+  expect(parsed(desk, mine)).toEqual({ publishPages: 'ask' })
+  expect(parsed(desk, projects)).toEqual({ base: 'next' })
+  // A record of a change nobody made would mislead whoever takes things back.
+  expect([...desk.engine.files.keys()].filter((path) => path.includes('/written/'))).toEqual([])
+})
+
+test('a change that changes nothing makes no file and no record', async () => {
+  const desk = sit()
+  expect((await desk.run({ gate: null, keepWorkingFilesDays: 7 })).text).toBe(
+    'gate: was none (default), is now none (default)\nkeepWorkingFilesDays: was 7 (default), is now 7 (default)',
+  )
+  expect(desk.engine.steps).toEqual([])
+  const same = sit({ [projects]: '{"gate": "make"}' })
+  expect((await same.run({ gate: 'make' })).kind).toBe('ran')
+  expect(same.engine.steps).toEqual([])
+})
+
 test('two changes at one moment are both kept', async () => {
   const desk = sit()
   await Promise.all([desk.run({ keepWorkingFilesDays: 30 }), desk.run({ publishPages: 'ask' })])
   expect(parsed(desk, mine)).toEqual({ keepWorkingFilesDays: 30, publishPages: 'ask' })
 })
 
-test('a value that another one comes before is said to be saved and not in force', async () => {
-  const desk = sit({ [projects]: '{"reviewFixRounds": 3}' })
-  expect((await desk.run({ reviewFixRounds: 5 })).text).toBe(
-    'reviewFixRounds: 5 is saved, but 3 (project) comes first and stays in force',
-  )
+test("where another value comes first the answer gives the changed file's own old and new one, and the one in force", async () => {
+  const desk = sit({ [projects]: '{"reviewFixRounds": 3}', [mine]: '{"reviewFixRounds": 4}' })
+  const answerTo = async (reviewFixRounds: number | null) => (await desk.run({ reviewFixRounds })).text
+  const first = ', but 3 (project) comes first and stays in force'
+  expect(await answerTo(5)).toBe(`reviewFixRounds: was 4 (person), is now 5 (person)${first}`)
   expect(parsed(desk, mine)).toEqual({ reviewFixRounds: 5 })
+  expect(await answerTo(2)).toBe(`reviewFixRounds: was 5 (person), is now 2 (default)${first}`)
+  expect(await answerTo(6)).toBe(`reviewFixRounds: was 2 (default), is now 6 (person)${first}`)
+  expect(await answerTo(null)).toBe(`reviewFixRounds: was 6 (person), is now 2 (default)${first}`)
+  expect(parsed(desk, mine)).toEqual({})
 })
 
 test('a change is a line of the log where this conversation holds the folder, and of none beside another', async () => {
