@@ -85,8 +85,8 @@ test('a secret across a cut of a long text is replaced, and every other word sta
 })
 
 test('where Claude Code cannot look, the shapes decide alone and the fault is written once without the words', async () => {
-  const { $, engine } = withRedact(() => {
-    throw new Error('could not be masked')
+  const { $, engine } = withRedact((given) => {
+    throw new Error(`could not be masked: ${given}`)
   })
   const words = 'plain words '.repeat(10_000)
   const { text, isMasked } = await maskWords($, scope, `${words}Use ${known} for it.`)
