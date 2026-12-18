@@ -106,10 +106,10 @@ async function writeOver($: EngineInterface, scope: Scope, path: string): Promis
   return found.kind === 'found' && found.value === 'new' ? null : statusTexts.otherContent(path)
 }
 
-/** Each says that it has the file open, and keeps it so for about a second. */
+/** Each prints something once it has the file open, and keeps it so for about a second. */
 const readers = {
-  windows: ['cmd.exe', '/d', '/c', '(echo open& ping -n 2 127.0.0.1 >nul) <b.txt'],
-  others: ['sh', '-c', '{ echo open; sleep 1; } <b.txt'],
+  windows: ['cmd.exe', '/d', '/c', 'ping -n 2 127.0.0.1 <b.txt'],
+  others: ['sh', '-c', '{ echo; sleep 1; } <b.txt'],
 }
 
 /** On Windows the rename is refused meanwhile, and the store tries it again. */
