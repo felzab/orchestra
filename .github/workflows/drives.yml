@@ -5,11 +5,11 @@ name: drives
 # The six jobs `proofs` start without an approval: they get no token of the Claude account, call no model and cost no
 # usage.
 #
-# The six jobs `session` wait for an approval. A run takes this file from its own branch, so the boundary around the
-# token is the environment `drives`: GitHub hands its secret to no job before the reviewer approves. One approval starts
-# all six, since an approval is given for the environment and none of them waits for another. It runs six short Haiku
-# sessions on the account, one in each job. Approve once you have read all that the branch changes, since an approved
-# job can do anything with the token, and once the jobs `proofs` are green.
+# The six jobs `session` wait until all six `proofs` are green, and then for an approval. A run takes this file from its
+# own branch, so the boundary around the token is the environment `drives`: GitHub hands its secret to no job before the
+# reviewer approves. One approval starts all six, since an approval is given for the environment and none of them waits
+# for another. It runs six short Haiku sessions on the account, one in each job. Approve once you have read all that the
+# branch changes, since an approved job can do anything with the token.
 #
 # The token ends a year after it was made. After a suspected leak, delete the secret on GitHub and
 # remove the token in the Claude account's settings too, since a copy works until then:
@@ -56,7 +56,7 @@ jobs:
 
   session:
     name: session (${{ matrix.os }}, Claude Code ${{ matrix.claude }})
-    needs: release
+    needs: [release, proofs]
     environment: drives
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
