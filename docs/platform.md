@@ -1586,6 +1586,27 @@ and a `find` that works on its files get no limit.
 
 No other number between D1 and D91 that is missing from the table of the drives was ever given to one.
 
+## Documented ways come first
+
+What 1.0 builds on is chosen in this order:
+
+1. A way that Claude Code's documentation describes.
+2. A way that its type declarations alone describe. Anthropic publishes them, and the mods reference points to them. They
+   hold no promise that a name stays.
+3. Anything else only where no way of the first two kinds serves. It then stands in this table, with the reason, who
+   notices when Claude Code changes it, and what happens then.
+
+| What is kept | Why | Who notices a change | What happens then |
+| --- | --- | --- | --- |
+| The compaction window set in a running session ([D83](#d83)) | It writes no file of the person's. The call and the variable are documented, the effect in a running session is not | The program, which reads back the size in force | Compaction comes at the usual size: a cost and no fault |
+| Knowing by the tool `mcp__claude-artifacts__publish_files` that a page can be published ([D36](#d36)) | No other sign exists | The person: before the work begins, orchestra says where pages are not available | The file on the computer is used |
+| Mods in a `claude -p` run ([D79](#d79)) | The documentation announces that a bare run, in which no mod loads, will be the default, and names no flag against it | The first step of both workflows that drive Claude Code, at once | No driven run starts until it is repaired |
+| Which surfaces draw the `preview` of an option in the ask tool ([D40](#d40)) | Pictures side by side in the desktop app | The session: the question comes back as an error | The question is put again without it |
+| A timer that fires after the machine slept (D74) | Nothing else begins a session at a reset of the weekly limit or after a merge | The person | They type `/orchestra:start`. Nobody tries the timer after a sleep before the release |
+| The installed Edge, its folder and its flags ([D25](#d25)) | Pages are rendered on a machine without another browser | The test that renders a page, which also asserts that the browser's profile holds no account | Orchestra says once that it cannot render |
+| Tools offered by name without a new prompt cache ([D15](#d15)) | Nothing of orchestra's stands in a plain chat | Nobody | A cost of up to 37,889 tokens once a session |
+| The fence that reads a shell command's text | Windows has no sandbox | The program, which at each agent's report compares what changed with what the agent was given | A stray write is named and not stopped |
+
 ## The surfaces orchestra uses
 
 Every part of Claude Code that 1.0 builds on. The link's text is the heading to look under, or the
