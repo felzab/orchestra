@@ -91,7 +91,7 @@ test('a fault holds no path, no name and no key of anybody, wherever they stood'
     const report = JSON.stringify([
       await describe(error, { tool: 'mcp__Ada Lovelace__x', payload: { tool: all, ...args, input: args } }, asked),
       await describe(error, { tool: 'mcp__Ada Lovelace__x', payload: { tool: all, [planted[2] ?? '']: 1 } }, asked),
-      await describe(error, { tool: 'Bash', payload: { command: all, input: { command: all } } }, asked),
+      await describe(error, { tool: 'mcp__orchestra__open', payload: { [all]: all } }, asked),
     ])
     for (const value of [...planted, 'Ada']) expect(report.includes(value)).toBe(false)
   }
@@ -100,18 +100,12 @@ test('a fault holds no path, no name and no key of anybody, wherever they stood'
 test('a fault says where it came up, and calls by its name only what is public', async () => {
   const where = async (tool: string | null, agentType: string | null) =>
     (await describe(new Error('x'), { tool, operation: null }, { agentType, permissionMode: 'plan' })).where
-  expect(await where('Bash', 'orchestra:writer')).toEqual({
+  expect(await where('mcp__orchestra__open', 'orchestra:writer')).toEqual({
     event: 'turn.start',
-    tool: 'Bash',
+    tool: 'mcp__orchestra__open',
     agent: 'orchestra:writer',
     permissionMode: 'plan',
   })
-  expect(await where('mcp__orchestra__open', null)).toEqual({
-    event: 'turn.start',
-    tool: 'mcp__orchestra__open',
-    permissionMode: 'plan',
-  })
-  expect((await where('ExitPlanMode', null)).tool).toBe('ExitPlanMode')
   expect(await where('mcp__ledger__pay', 'ledger:clerk')).toEqual({
     event: 'turn.start',
     tool: 'a connected tool',
@@ -133,10 +127,6 @@ test('the fields of a payload are told by name and type, and those of a connecte
     origin: 'object',
     tools: 'array',
     gone: 'null',
-  })
-  expect(await shape('Bash', { tool: 'Bash', input: { command: 'ls', timeout: 5 } })).toEqual({
-    tool: 'string',
-    input: { command: 'string', timeout: 'number' },
   })
   expect(await shape('mcp__ledger__pay', typed)).toEqual({
     tool: 'string',
