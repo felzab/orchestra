@@ -37,7 +37,7 @@ function sections($: EngineInterface, call: Call): readonly Section[] {
   const works = findWorks($, call)
   const settings = readSettings($, call)
   return [
-    { name: 'work', lines: (scope) => describeHere($, scope) },
+    { name: 'work', lines: async (scope) => [...(await describeHere($, scope)), ...(await describePass($))] },
     { name: 'waiting', lines: (scope) => describeWaiting($, scope, works) },
     { name: 'stored yeses', lines: (scope) => describePolicies($, scope) },
     { name: 'settings', lines: () => describeSettings(settings) },
@@ -62,19 +62,20 @@ async function describeHere($: EngineInterface, scope: Scope): Promise<readonly 
   // A finished work stands in no folder any more.
   if (work.kind === 'missing' || work.value.end !== null) return [statusTexts.noWork]
   if (work.value.workspace !== scope.place.workspace) return [workTexts.elsewhere(name, work.value.workspace)]
+  const isThisOne = conversation === scope.place.conversation
   return [
     statusTexts.workHeading,
     `- ${describeWork(await readState($, scope, work.value), scope)}`,
-    statusTexts.worksHere(title, conversation === scope.place.conversation),
-    ...((await isUnchecked($, work.value)) ? [statusTexts.holdsUnchecked] : []),
-    ...((await holdsPass($)) ? [statusTexts.holdsPass] : []),
+    statusTexts.worksHere(title, isThisOne),
+    // In a conversation that lost the folder the rules refuse again.
+    ...(isThisOne && (await isUnchecked($, work.value)) ? [statusTexts.holdsUnchecked] : []),
   ]
 }
 
-/** Whether the person gave a pass that no refusal has used yet. */
-async function holdsPass($: EngineInterface): Promise<boolean> {
+/** The line on a pass that no refusal has used yet. It counts in a folder without a work too. */
+async function describePass($: EngineInterface): Promise<readonly string[]> {
   const { value: reason = null } = await $.state.get({ plugin: 'orchestra', key: 'passOnce' })
-  return reason !== null
+  return reason === null ? [] : [statusTexts.holdsPass]
 }
 
 /** The other works of this folder, what the work at hand left open, and what an ended one left. */

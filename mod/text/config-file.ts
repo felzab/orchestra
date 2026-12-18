@@ -47,7 +47,7 @@ export const configFileTexts = {
     `${path}${line === null ? '' : `, line ${String(line)},`} cannot be read: ${reason}. A setting given there does not count.`,
   /** `misfit` names the entry and what it takes. */
   refused: (path: string, misfit: string): string =>
-    `A value in ${path} does not count: ${misfit}. Your other settings still count.`,
+    `A value in ${path} does not count: ${misfit}. This stops no other setting from counting.`,
   unknown: (path: string, name: string): string =>
     `${JSON.stringify(name)} in ${path} is no setting this version of orchestra knows, so it changes nothing.`,
   /** `file` is the one it stands in, where only the other counts. */

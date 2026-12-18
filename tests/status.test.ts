@@ -172,7 +172,6 @@ test('status names one of each in its order, and leaves every file as it was', a
       statusTexts.workHeading,
       '- "cart" (build): session "cart-1", in the small way, has not ended; last worked on 2026-02-02 at 03:00 in this conversation.',
       "- Conversation that works here: 'Cart 2'. To go on in this one, type /orchestra:start.",
-      statusTexts.holdsUnchecked,
       statusTexts.holdsPass,
       '',
       statusTexts.waitsHeading,
@@ -194,6 +193,15 @@ test('status names one of each in its order, and leaves every file as it was', a
   expect(text.slice(block)).toContain('"queues" in /shop/.claude/orchestra/config.json is no setting')
   expect([...engine.files]).toEqual(before)
   expect(engine.steps).toEqual([])
+})
+
+test('the switch is shown where this conversation works, and a pass in a folder without a work too', async () => {
+  const mine = makeStatus({ ...oneOfEach, [`${data}/held/${key}.json`]: holder(me, 'Cart 2') })
+  mine.state.set('uncheckedSession', 'cart-1')
+  expect(await printStatus(mine)).toContain(statusTexts.holdsUnchecked)
+  const empty = makeStatus()
+  empty.state.set('passOnce', 'The path was checked')
+  expect(await printStatus(empty)).toContain(`${statusTexts.noWork}\n${statusTexts.holdsPass}`)
 })
 
 test('status in a folder without a work says so, and begins nothing', async () => {

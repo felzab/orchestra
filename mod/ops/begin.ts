@@ -117,7 +117,8 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   // Who works in the folder already is not asked which of its works they mean.
   const standing = await look($, call)
   if (standing.kind === 'holds' && waiting.some((work) => work.name === standing.held.work)) {
-    return goOn($, call, standing.held.work, found)
+    const others = waiting.map((work) => work.name).filter((other) => other !== standing.held.work)
+    return goOn($, call, standing.held.work, found, others)
   }
   const newer = await findNewer($, call, unreadable)
   const [first] = waiting
@@ -131,7 +132,14 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   return show([first === undefined ? workTexts.noneWaits : workTexts.severalWait])
 }
 
-async function goOn($: EngineInterface, call: Call, name: string, found: Gathered<Work>): Promise<Outcome> {
+/** `others` are the works to name beside this one, where nobody chose it by its name. */
+async function goOn(
+  $: EngineInterface,
+  call: Call,
+  name: string,
+  found: Gathered<Work>,
+  others: readonly string[] = [],
+): Promise<Outcome> {
   const folder = workFolder(call.place.roots, name)
   const settled = await settleFolder($, call, { kind: 'named', work: name })
   if (settled.kind !== 'free') return endUnsettled(settled)
@@ -164,6 +172,7 @@ async function goOn($: EngineInterface, call: Call, name: string, found: Gathere
     open === null
       ? workTexts.goesOnBetween(name, planFile(folder), isPlanRead ? (state.next?.name ?? null) : undefined)
       : workTexts.goesOnInSession(name, open.name, open.way),
+    others.length === 0 ? null : workTexts.waitToo(others),
     await printSections($, call, 'begin', parts($, view)),
     byHand.fault,
     ...new Set(unsaved.map(({ text }) => text)),

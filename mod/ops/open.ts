@@ -119,6 +119,11 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   const record = await readJson($, workFile(folder), asWork)
   if (record.kind === 'unreadable') return endUnreadable(record.file)
   const isAgain = record.kind === 'found' && (await isOpenHere($, call, record.value, name))
+  // Nobody is asked about a folder that is not taken then. A script hears first who has the folder.
+  if (call.isTyped && record.kind === 'found' && !isAgain) {
+    const waits = record.value.end === null && (await isOfHere($, call, record.value, name))
+    return refuse(waits ? workTexts.madeAlready(name) : nameTexts.work(name))
+  }
   const settled = await settleFolder($, call, isAgain ? { kind: 'named', work: name } : { kind: 'new' })
   if (settled.kind !== 'free') return endUnsettled(settled)
   if (isAgain) return goOn($, call, name, await mask(), settled.note)
@@ -171,12 +176,17 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   return { kind: unsaved === null ? 'ran' : 'failed', text }
 }
 
-/** Whether this conversation has opened the work before and its session has not ended. */
-async function isOpenHere($: EngineInterface, { place }: Call, work: Work, name: string): Promise<boolean> {
+/** Whether the record is of this work and of this folder. */
+async function isOfHere($: EngineInterface, { place }: Call, work: Work, name: string): Promise<boolean> {
   // A copy of a work's folder names the work it was copied from.
   if (work.workspace !== place.workspace || work.name !== name) return false
-  const isHere = findOpenSession(work)?.conversations.some(({ id }) => id === place.conversation) ?? false
-  return isHere && (await findAstray($, place.roots, name)) === null
+  return (await findAstray($, place.roots, name)) === null
+}
+
+/** Whether this conversation has opened the work before and its session has not ended. */
+async function isOpenHere($: EngineInterface, call: Call, work: Work, name: string): Promise<boolean> {
+  const isHere = findOpenSession(work)?.conversations.some(({ id }) => id === call.place.conversation) ?? false
+  return isHere && (await isOfHere($, call, work, name))
 }
 
 /** A second call in a session that stands: it makes good what a kill left out, and adds the words that are new. */

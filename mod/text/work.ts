@@ -49,6 +49,8 @@ export const workTexts = {
   noneWaits: 'No unfinished work was found in this folder. /orchestra:start begins one.',
   severalWait:
     'Several works wait in this folder, and none was taken. Go on with one by /orchestra:do begin work=<its name>.',
+  waitToo: (others: readonly string[]): string =>
+    `Beside it these wait here: ${quoted(others)}. Go on with one by /orchestra:do begin work=<its name>.`,
   notWaiting: (waiting: readonly string[]): string =>
     'No unfinished work of that name was found in this folder. ' +
     (waiting.length === 0
@@ -98,6 +100,9 @@ export const workTexts = {
     'a new work needs "kind" and "request" beside "work", and a planned session needs "session" and neither of the two',
   opened: (session: string, work: string, folder: string): string =>
     `Session "${session}" of the work "${work}" is open. Its files stand in ${folder}.`,
+  /** For somebody who types the command that made the work in another conversation. */
+  madeAlready: (work: string): string =>
+    `The work "${work}" was made in this folder before. Go on with it by /orchestra:do begin work=${work}.`,
   openAlready: (session: string, work: string): string =>
     `Session "${session}" of the work "${work}" is open already, so no second one was made. This conversation goes on with it.`,
   wordsAdded: (path: string): string => `What the request of the work did not hold yet was added to it, in ${path}.`,

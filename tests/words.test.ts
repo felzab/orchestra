@@ -84,7 +84,12 @@ test('what Claude Code alone finds counts from 8 signs on, and not where it is a
   const hide = (word: string) => withRedact((text) => text.replace(word, '[REDACTED]')).$
   const text = 'Passwords: at least 12 characters, as plumtree or plum3tree.'
   const german = 'Passwort: benötigt, Überprüfung folgt'
-  for (const word of ['benötigt', 'Überprüfung']) expect((await maskWords(hide(word), scope, german)).text).toBe(german)
+  for (const word of ['benötigt', 'Überprüfung'])
+    // An accent can be a sign of its own, as in text out of some PDF files.
+    for (const form of ['NFC', 'NFD'])
+      expect((await maskWords(hide(word.normalize(form)), scope, german.normalize(form))).text).toBe(
+        german.normalize(form),
+      )
   for (const word of ['at', 'least 1', 'plumtree', 'Passwords'])
     expect(await maskWords(hide(word), scope, text)).toEqual({ text, isMasked: false, fault: null })
   expect((await maskWords(hide('plum3tree'), scope, text)).text).toBe(

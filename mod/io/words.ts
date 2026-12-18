@@ -29,7 +29,7 @@ export async function maskWords(
     try {
       const masked = await $.session.redact(piece.text)
       for (const { start, end } of findMasked(piece.text, masked))
-        if (!isWord.test(piece.text.slice(start, end)))
+        if (!isWord.test(piece.text.slice(start, end).normalize('NFC')))
           spans.push({ start: piece.start + start, end: piece.start + end })
     } catch (error) {
       if (fault !== null) continue

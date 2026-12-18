@@ -30,7 +30,7 @@ interface Field {
 export const commandStrings = {
   /** What the person is shown where a call of the model's passed a refusal. */
   passedOnce: (operation: string, refusal: string, reason: string): string =>
-    `Claude passed a refusal of "${operation}" once. The refusal: ${closed(refusal)} Its reason: ${JSON.stringify(reason)}.`,
+    `Claude called "${operation}", and a refusal of it was passed, once. The refusal: ${closed(refusal)} The reason given for the pass: ${JSON.stringify(reason)}.`,
 
   // What is listed
   operations: 'These are the operations of orchestra. Type "/orchestra:do <operation> ?" to see the fields of one.',

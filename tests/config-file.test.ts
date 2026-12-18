@@ -249,7 +249,7 @@ test('a refused value costs its own entry alone, and a change keeps it and all t
     {
       path: mine,
       key: 'keepWorkingFilesDays',
-      text: `A value in ${mine} does not count: "keepWorkingFilesDays" takes a whole number from 0 to 3650. Your other settings still count.`,
+      text: `A value in ${mine} does not count: "keepWorkingFilesDays" takes a whole number from 0 to 3650. This stops no other setting from counting.`,
     },
   ])
   expect((await desk.run({ publishPages: 'ask' })).kind).toBe('ran')

@@ -196,7 +196,12 @@ test('a name that is taken is refused and nothing is written', async () => {
   const cases: [Folder, JsonObject, string][] = [
     [folderOf(), { ...newShop, work: key }, "This cannot be a work's name."],
     [folderOf(astray), { ...newShop, work: '../shop' }, "This cannot be a work's name."],
-    [folderOf({ [`${shop}/work.json`]: JSON.stringify(work([])) }), newShop, 'already a work named "shop"'],
+    [folderOf({ [`${shop}/work.json`]: JSON.stringify(work([])) }), newShop, workTexts.madeAlready('shop')],
+    [
+      folderOf({ [`${shop}/work.json`]: JSON.stringify(work([], { workspace: '/elsewhere' })) }),
+      newShop,
+      'already a work named "shop"',
+    ],
     [folderOf({ [`${shop}/request.md`]: '1. Mine.\n' }), newShop, 'not a work of this version'],
     [folderOf({}, {}, git), newShop, 'a branch "shop-3"'],
   ]
@@ -250,6 +255,7 @@ test('a second call adds the words that are new to the request, and says so', as
     expect(again.exitCode).toBe(1)
     expect(again.text).toContain(storeTexts.held(held))
     expect(again.text.includes(workTexts.wordsAdded(path))).toBe(added)
+    expect(again.text).toContain(secretStrings.notKept)
     expect(shut.files.get(path)).toBe(added ? grown : files[path])
   }
 })
@@ -458,6 +464,13 @@ test('a work that another conversation opens meanwhile keeps the folder', async 
   expect((await call(typed.folder, 'open', input)).exitCode).toBe(0)
   expect(typed.plain.asked).toHaveLength(1)
   expect(readHeld(typed.plain)).toMatchObject({ conversation: 'me', work: 'till' })
+})
+
+test('who types the command again that made the work of another conversation is not asked to take it over', async () => {
+  const folder = folderOf(stopped(1), { answers: ['Go on here'] })
+  const { text, exitCode } = await call(folder, 'open', newShop)
+  expect([exitCode, folder.asked]).toEqual([1, []])
+  expect(text).toContain(workTexts.madeAlready('shop'))
 })
 
 test('a person who said yes to a new work is not asked again before it has the folder', async () => {
@@ -842,8 +855,10 @@ test('with several works begin names them and takes none, until it is given a na
     workTexts.goesOnInSession('till', 'till-1', 'full'),
   )
   expect(readHeld(folder)).toMatchObject({ conversation: 'me', work: 'till' })
-  // From here on a bare one goes on with the work at hand, though another one waits.
-  expect((await call(folder, 'begin', {})).text).toContain(workTexts.goesOnInSession('till', 'till-1', 'full'))
+  // From here on a bare one goes on with the work at hand, and names the other one.
+  const bare = await call(folder, 'begin', {})
+  expect(bare.text).toContain(workTexts.goesOnInSession('till', 'till-1', 'full'))
+  expect(bare.text).toContain(workTexts.waitToo(['shop']))
   expect(readHeld(folder)).toMatchObject({ conversation: 'me', work: 'till' })
   // The folder's other work is taken by the same conversation, which is worth a line of its log too.
   await call(folder, 'begin', { work: 'shop' })

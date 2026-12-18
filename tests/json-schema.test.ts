@@ -47,6 +47,11 @@ test('what does not fit is named with what it allows, and without its value', ()
   for (const [value, misfit] of misfits) expect(findMisfit(order, value)).toBe(misfit)
 })
 
+test('where one field is known, the answer to another one names it', () => {
+  const one: Schema = { type: 'object', properties: { set: { type: 'object' } }, additionalProperties: false }
+  expect(findMisfit(one, { colour: 1 })).toBe('there is no field "colour"; the only one is "set"')
+})
+
 test('a keyword counts for its own type alone', () => {
   const either: Schema = { type: ['string', 'integer', 'null'], minLength: 2, pattern: '^[a-z]+$', maximum: 9 }
   for (const value of ['ab', 9, null]) expect(findMisfit(either, value)).toBe(null)
