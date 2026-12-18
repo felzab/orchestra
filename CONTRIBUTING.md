@@ -54,6 +54,14 @@ The first line ends with exit code 0 where the plugin's program loaded, and need
 runs one prompt and ends with Claude Code's own exit code. A prompt that a model answers needs you signed
 in and counts against your usage.
 
+`scripts/drive.sh` runs one of the proofs that GitHub's machines run for `.github/workflows/drives.yml`, and
+ends with exit code 0 where it holds. Give it a folder that does not exist yet. It needs no sign-in, and its
+heading lists the proofs. This one tests that orchestra can keep its files on your computer:
+
+```sh
+scripts/drive.sh ../orchestra-doctor doctor
+```
+
 `node scripts/claude.ts` runs Claude Code with whatever arguments follow it, and on Windows takes the
 one in WSL where Windows has none.
 
