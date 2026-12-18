@@ -1,4 +1,4 @@
-import type { EngineInterface, On } from 'claude-code'
+import type { EngineInterface } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import { timeAt } from '../mod/core/time.ts'
@@ -6,6 +6,7 @@ import type { Scope } from '../mod/core/types.ts'
 import { takeFolder } from '../mod/io/holder.ts'
 import { logLine } from '../mod/io/log.ts'
 import { forget } from '../mod/io/store.ts'
+import { answerFrom } from './caller.ts'
 import { type Engine, makeEngine } from './engine.ts'
 
 const root = '/data/orchestra'
@@ -136,30 +137,6 @@ test('a line that could not be saved yet outlives the next call of the conversat
 
 // No timer
 
-/** Answers the mod as Claude Code would, from the files in memory. On Windows `/shop` arrives as `C:\\shop`. */
-function answerFrom({ $ }: Engine, on: On): void {
-  const plain = (path = ''): string => path.replace(/^[A-Za-z]:/, '').replaceAll('\\', '/')
-  const tell = <T>(call: Promise<T>) =>
-    call.then(
-      (value) => ({ value }),
-      (error: unknown) => ({ deny: String(error) }),
-    )
-  on('fs.read', (_$, e) => tell($.fs.read(plain(e.path))))
-  on('fs.exists', (_$, e) => tell($.fs.exists(plain(e.path))))
-  on('fs.stat', (_$, e) => tell($.fs.stat(plain(e.path))))
-  on('fs.list', (_$, e) => tell($.fs.list(plain(e.path))))
-  on('fs.write', (_$, e) => tell($.fs.write(plain(e.path), e.text)))
-  on('fs.rename', (_$, e) => tell($.fs.rename(plain(e.from), plain(e.to))))
-  on('process.run', () => ({ deny: 'git failed to start: ENOENT' }))
-  on('session.info', () => ({ value: { transcriptPath: '', platform: 'linux' } }))
-  on('session.id', () => ({ value: 'me' }))
-  on('session.root', () => ({ value: '/shop' }))
-  on('session.start', () => ({ cwd: '/shop' }))
-  on('turn.start', (_$, e) => ({ turnId: e.turnId }))
-  on('command.run', () => ({ text: 'the page' }))
-  on('tool.offer', () => ({ isOffered: true }))
-}
-
 test('hours in which nothing happens leave the log of a live session as it is', async ($, on) => {
   const data = '/home/ada/.local/share/orchestra'
   const line = { at: start, kind: 'opened', session: 'shop-1', conversation: 'me' }
@@ -171,7 +148,7 @@ test('hours in which nothing happens leave the log of a live session as it is', 
       [`${data}/shop/log/0001.jsonl`]: `${JSON.stringify(line)}\n`,
     },
   })
-  answerFrom(engine, on)
+  answerFrom(engine, on, 'me')
   mock.env(on, { HOME: '/home/ada' })
   const clock = mock.clock(on, { now })
 

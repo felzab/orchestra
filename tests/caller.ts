@@ -1,5 +1,5 @@
 // A made-up call of an operation, for the tests of the dispatch and of what stands around it.
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, On } from 'claude-code'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Work } from '../mod/core/records.ts'
 import type { Answer, Caller, Hold, JsonObject, Operation, Outcome } from '../mod/core/types.ts'
@@ -132,3 +132,27 @@ export const worked = (conversation: string, change: Partial<Work['sessions'][0]
 /** What the person is shown beside the answers. */
 export const shownIn = ({ logged }: Pick<Engine, 'logged'>) =>
   logged.filter(({ to }) => to === 'transcript').map(({ text }) => text)
+
+/** Answers the mod as Claude Code would, from the files in memory. On Windows `/shop` arrives as `C:\\shop`. */
+export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, conversation: string): void {
+  const plain = (path = ''): string => path.replace(/^[A-Za-z]:/, '').replaceAll('\\', '/')
+  const tell = <T>(call: Promise<T>) =>
+    call.then(
+      (value) => ({ value }),
+      (error: unknown) => ({ deny: String(error) }),
+    )
+  on('fs.read', (_$, e) => tell($.fs.read(plain(e.path))))
+  on('fs.exists', (_$, e) => tell($.fs.exists(plain(e.path))))
+  on('fs.stat', (_$, e) => tell($.fs.stat(plain(e.path))))
+  on('fs.list', (_$, e) => tell($.fs.list(plain(e.path))))
+  on('fs.write', (_$, e) => tell($.fs.write(plain(e.path), e.text)))
+  on('fs.rename', (_$, e) => tell($.fs.rename(plain(e.from), plain(e.to))))
+  on('process.run', () => ({ deny: 'git failed to start: ENOENT' }))
+  on('session.info', () => ({ value: { transcriptPath: '', platform: 'linux' } }))
+  on('session.id', () => ({ value: conversation }))
+  on('session.root', () => ({ value: '/shop' }))
+  on('session.start', () => ({ cwd: '/shop' }))
+  on('turn.start', (_$, e) => ({ turnId: e.turnId }))
+  on('command.run', () => ({ text: 'the page' }))
+  on('tool.offer', () => ({ isOffered: true }))
+}
