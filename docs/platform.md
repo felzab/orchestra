@@ -41,7 +41,7 @@ no Python and nothing to install. Eight drives decide whether that stands.
 
 | Condition | Drives | What each drive showed | The fallback, if it fails | The fallback in force |
 | --- | --- | --- | --- | --- |
-| The program's files are written safely on a real disk, on Windows and Linux | D21, D23 | To be filled | The small records several conversations share move to `$.store`. If a session's own record is unsafe in files too, the runtime fails | To be filled |
+| The program's files are written safely on a real disk, on Windows and Linux | D21, D23 | On Windows and in WSL: D21 is refuted for a file that several conversations change in place, which a reader can find empty. A session's own record, written under a temporary name and renamed, showed no harm, once a rename that Windows refuses is tried again. D23: each spelling of a path that was tried resolves to one path; a symbolic link on Windows was not drivable. To be filled: the hosted systems | The small records several conversations share move to `$.store`. If a session's own record is unsafe in files too, the runtime fails | The small shared records and every lease go to `$.store`; a session's own record stays in files. To be filled: whether the hosted systems change this |
 | A folder is copied in acceptable time by some route a mod has | D22 | D22 holds: 378 MB are copied in 2.5 to 4.3 seconds by `robocopy` on Windows and in 0.6 to 1.3 seconds by `cp -R` in WSL, against the minute allowed | In a folder without git, agents write in the folder itself, one at a time for each path, after a copy of each file is saved. The runtime stands | None is needed |
 | Tests run in CI on three systems, and the lowest release the plugin needs installs there | D5, D6, D7 | All three hold: 2.1.347 installs on the three systems and accepts the mod there; `claude plugin test` and the headless command run there with no sign-in; the checks run under Node with nothing installed, and `claude plugin test` leaves them alone | The checks that read files are run by hand in each session and before each release, not in CI | None is needed |
 | The mod loads and works in a real headless session on macOS | D1, D33 | Both hold: on a hosted macOS runner the mod loads, and a real session of one turn, signed in by the token alone, calls its tool. The same holds on hosted Windows and Linux, and a pull request's run is refused the token | None on macOS: the runtime fails. Where D33 fails only on Windows or Linux, that system's driven runs are made on the maintainer's machine. Where only D33's part on the token fails, the runtime's verdict does not change, and every hosted run stops until that is repaired | None is needed |
@@ -83,9 +83,9 @@ drives have their verdict.
 | D18 | The `exitCode` a mod's command returns is the exit code of the headless run | Windows and WSL | `claude --plugin-dir <probe> -p '/probe exit <n>'` for 0, 1 and 2 | The shell read 0, 1 and 2: Git Bash and PowerShell on Windows, bash in WSL | 2.1.352 on Windows, 2.1.346 in WSL | holds. Under `--output-format stream-json` the field is ignored by the documentation, [Set the exit code of a non-interactive run](https://code.claude.com/docs/en/plugins/mods/api), which was not tried |
 | D19 | `$.mcp.call` reaches a connected server, and the mod can learn that server's name as the person chose it and as the server reports it | WSL | `$.mcp.call` on two stub servers, one over standard input and output and one over HTTP on a free port; then `mcp.connect`, `$.tool.list`, `tool.describe`, `claude mcp list` and `claude mcp get` read for both names | Exit 0. The stubs' logs hold the three calls. The name the person chose is in `mcp.connect`, with no model call; `$.tool.list` gives it only as it is spelled in a tool's name. The name a server reports for itself is in none of them, and a call under it is rejected. No dialog came up for a call, so orchestra's own question is the only one | 2.1.346 | refuted in one part: the name a server reports for itself cannot be read. In force: that kind of name is left off the list of private names, and `status` says so. The call and the person's own name hold |
 | D20 | Where a second hook rewrites the same `Agent` call, the mismatch is seen at `agent.spawn` | Windows | `claude -p` with the probe setting `model: opus` at `tool.call`, beside a second mod, and then beside a person's `PreToolUse` hook, that sets `haiku` and changes the prompt; in one more run the second mod changes the effort | Exit 0. The probe set `opus`; `agent.spawn` reported `haiku` and the changed opening of the prompt, for the second mod and for the settings hook. A changed effort was not there: the event carries none, and it showed only at the agent's `turn.step`. [The detail](#d20) | 2.1.352 | refuted in one part, the effort. In force: the program compares the effort at the agent's first `turn.step`. It holds for the model and the prompt |
-| D21 | Files written through `$.fs` are safe on a real disk: a rename over a file a reader holds open, two processes writing with `ifVersion`, twenty writers of one segment, a torn line, and a file of 4 MiB | | | | | |
+| D21 | Files written through `$.fs` are safe on a real disk: a rename over a file a reader holds open, two processes writing with `ifVersion`, twenty writers of one segment, a torn line, and a file of 4 MiB | Windows 11 on NTFS, and WSL's own ext4 | A script that starts headless runs of a small mod side by side, each `claude --plugin-dir <mod> -p '/drive <role>'`. A role writes, renames or reads through `$.fs` and returns 0 where it saw nothing wrong, 10 where it saw the harm and 11 where a write was refused; beside each case stands one without its protection | Rename: exit 0, no torn read in 166,200 (Windows) and 144,984 (WSL); on Windows, over a file another program holds open, exit 11, and 0 once the holder let go. `ifVersion`: no update lost in 6,000 and 8,000, but a reader found the file empty or half written, exit 10. Twenty writers: every line kept. A torn line: only that line is lost. 4 MiB: written and read back equal. [The detail](#d21) | 2.1.352 on Windows, 2.1.346 in WSL | refuted in two parts. A file written in place with `ifVersion` can be found empty by a reader, and torn after a crash; in force: the small records that several conversations share, and every lease, go to `$.store`, and a session's own record stays in files, written under a temporary name and renamed. On Windows a rename over a file held open is refused, with the old file whole; in force: it is tried again for at least 12 seconds, and then the person is told which file is held. The other parts hold. To be filled: the three hosted systems |
 | D22 | A folder of 378 MB is copied within a minute through `$.fs`, or through `robocopy` or `cp -R`. Recorded: which is faster, and by how much | Windows 11 on NTFS, and WSL's own ext4 | From inside the mod, in turn: `robocopy <from> <to> /E /XJ /R:0 /W:0 /NFL /NDL /NJH /NJS /NP` or `cp -R <from> <to>`, and `$.fs.list` with `$.fs.copy`; a made-up folder of 3,011 files, 377.8 MB, with no `.git` | Every round of every route took less than a minute. Windows, four rounds: `robocopy` 2.5 to 4.3 seconds, `$.fs` 8.0 to 44.6. WSL, five rounds: `cp -R` 0.6 to 1.3 seconds, `$.fs` 16.0 to 40.7. Recorded: the system's program is faster, 3.8 and 26 times by the median against `$.fs` with 16 copies at a time. [The detail](#d22) | 2.1.352 on Windows, 2.1.346 in WSL | holds; the route is the system's program, `robocopy` on Windows and `cp -Rp` elsewhere |
-| D23 | Every spelling of a path on a real disk resolves to one path: links, the long-path prefix, the drive's form, upper and lower case | | | | | |
+| D23 | Every spelling of a path on a real disk resolves to one path: links, the long-path prefix, the drive's form, upper and lower case | Windows 11 on NTFS, and WSL's own ext4 | The same script as in D21. Its mod takes off the long-path prefix, reads the drive's form, asks `$.fs.stat` with `resolve`, and then takes each name as its folder lists it | Exit 0 on both: each spelling tried gives the one path of its folder, and folders that differ stay apart. Claude Code's own answer alone is not enough, exit 10: on Windows it refuses the long-path prefix and looks for `/c/...` in another place, and in WSL it keeps a Windows drive's upper and lower case as typed. [Each spelling](#d23) | 2.1.352 on Windows, 2.1.346 in WSL | not drivable in one part: a symbolic link on Windows, which Windows lets nobody make without developer mode or an administrator's rights; a junction, its other kind of link, holds. Every other spelling holds, with the program reading the prefix and the drive's form before it asks Claude Code. To be filled: a hosted macOS runner |
 | D24 | `worktree.baseRef: "head"` is honoured from `.claude/settings.local.json`, and `.git/info/exclude` hides the worktree folder and that settings file | A throwaway clone on Windows and in WSL, the session's branch one commit ahead of the remote's `main` | `claude -p`, an agent dispatched with `isolation: "worktree"`, then `git worktree list --porcelain` and `git status --porcelain` | Exit 0. The worktree's base equals the tip of the session's branch, also after the branch moved; without the key it is the remote's `main`. With `.claude/worktrees/` and `.claude/settings.local.json` in `.git/info/exclude`, `git status --porcelain` prints nothing; without them, `?? .claude/` | 2.1.352 on Windows, 2.1.346 in WSL | holds; a key written while the session runs is [not honoured at once](#d24) |
 | D25 | A browser renders a local page headless to a picture of a given width, within a time limit. Recorded: the flags, and whether a headless run can hang | Windows with Edge; hosted runners with Chrome, Ubuntu 26.04 and macOS 26 on Arm | `<browser> --headless --user-data-dir=<fresh folder> --no-first-run --no-default-browser-check --disable-extensions <the system's flag> --hide-scrollbars --force-device-scale-factor=1 --window-size=<width>,900 --screenshot=<file> <file address>`, run by a script that ends it after a time limit | Exit 0 in each place, with pictures 390 and 1,280 pixels wide. Recorded: a headless run can hang. A page with an endless script never ended by itself in any of them; the script stopped it at its limit of 10 seconds, with no process left. [The flags](#d25), and [the hosted run](https://github.com/felzab/orchestra/actions/runs/50268266709) | none; Edge 159, Chrome 159 on Linux, Chrome 158 on macOS | holds, with the time limit set from outside |
 | D26 | Recorded: what an install from a local marketplace copies into the plugin cache | Windows, in a configuration folder made for the trial | `claude plugin marketplace add <folder>`, then `claude plugin install <plugin>@<marketplace>` | Exit 0 both. From a local folder every file was copied except `.git`, ignored and untracked ones included (22 files, 107,210 bytes), yet the plugin runs from the source folder and not from the copy. From the same repository as a git source only the committed files were copied (19 files, 103,600 bytes), tests and evals among them. `claude plugin list` in the person's own configuration names no probe | 2.1.352 | holds |
@@ -384,7 +384,38 @@ The event's input holds the alias as it was set, and its result holds the full m
 
 ### D21
 
-To be filled: each of the five cases on Windows, in WSL and on the three hosted systems.
+Exit codes first, then what was counted over all finished runs of the case. The last column is the control, the same
+case with its protection taken away.
+
+| Case | Windows | WSL | Without the protection |
+| --- | --- | --- | --- |
+| A rename while two readers never stop, at 4 KiB, 1 MiB and 4 MiB | 0; 7,200 replacements, 166,200 reads, none empty, part-written or missing | 0; 11,700 replacements, 144,984 reads, none | a plain write at 4 KiB: 2,623 of 7,208 reads empty on Windows, 288 of 5,048 in WSL |
+| A rename while another program holds the file open | 11, `EPERM`, whichever way the holder shares the file; the old file stays whole. Tried again, 0 once the holder lets go | 0, replaced at once; the holder reads the old version to its end | with one try alone the write is lost |
+| Two processes that count up one file with `ifVersion` | 0; 6,000 of 6,000 | 0; 8,000 of 8,000 | 906 of 1,800 left, and 657 of 1,200 |
+| Reading a file that is written in place with `ifVersion` | **10**; 4 KiB: 1,657 of 13,000 reads empty; 1 MiB: 923 of 1,992 empty or part-written | **10**; 4 KiB: 3,793 of 15,056 empty; 1 MiB: 502 of 1,656 | the first row is its counterpart |
+| Twenty callers in one process that add to one segment, a new one at 1 MiB | 0; 3,000 of 3,000 lines, in order | 0; 4,000 of 4,000 | without a queue 24 of 300 lines left, and 11 of 200 |
+| Twenty processes that add to one file with `ifVersion` | 0; 600 of 600 lines | 0; 800 of 800 | 9 of 600 left, and 8 of 400 |
+| A last line cut at each of its 35 inner bytes | 0; every whole line kept, the torn one named | 0, the same | a reader that allows for nothing fails at all 35 |
+| A writer killed while it renames | 0; 225 kills, no torn file and no finished write lost | 0; 150 kills, the same | a plain write is torn after 18 to 64 kills, and after 4 and 5 |
+| A writer killed while it writes in place with `ifVersion` | torn after 3 of 150 kills | torn after 7 of 90 | |
+| A file of 4 MiB | 0; 4,194,304 bytes read back equal, one byte more refused, the old file unharmed | 0, the same | |
+
+- **What the refused rename is.** Windows itself refuses it, since another program's rename over such a file is
+  refused in the same way. The mod's own two readers caused 401 refusals in 2,000 renames. The longest wait under
+  them was 1.2 seconds, and a program that never closes the file blocks the write for good.
+- **`$.store`**, the fallback: no update lost in 600 (Windows) and 400 (WSL), and no torn or lost value in 15 and
+  45 kills.
+- **After a kill the lock stays held.** The next write with `ifVersion` was refused with `ELOCKED` for up to 9.7
+  seconds, and with `$.store` for up to 9.8. So both are tried again for at least 12 seconds.
+- **Two configuration folders** (`CLAUDE_CONFIG_DIR`) take no turns with each other: 486 of 1,800 updates were lost
+  on Windows and 267 of 1,200 in WSL, with no error. `$.store` lies inside the configuration folder, so each has its
+  own. Orchestra assumes one such folder for each person and computer.
+- **Seen twice on Windows:** after a kill of a writer with `ifVersion`, no program could open that file for eight
+  minutes. It then came free, whole. The cause is not known.
+- **What the counts cannot show.** A torn read rarer than 1 in 55,000 on Windows or 1 in 48,000 in WSL would still
+  have gone unseen 1 time in 20. A power cut was not tried: each kill ended a process while the system went on.
+
+To be filled: the five cases on the three hosted systems.
 
 ### D22
 
@@ -409,7 +440,30 @@ Milliseconds a round. All routes ran in turn, and the order moved on by one each
 
 ### D23
 
-To be filled: each spelling on Windows, in WSL and on a hosted macOS runner.
+"One path" means that the spelling gave the same path as the folder's plain name. "Alone" is what Claude Code's own
+`$.fs.stat` answers with `resolve`, without the program's reading before it.
+
+| Spelling | Windows, and alone | WSL, and alone |
+| --- | --- | --- |
+| a separator at the end; dots and doubled separators; a relative path | one path; alone too | one path; alone too |
+| a junction | one path; alone too | does not exist there |
+| a symbolic link, and a link through a link | not tried, since Windows refused to make one | one path; alone too |
+| backslashes; the drive's letter in small | one path; alone too | does not apply |
+| the long-path prefix, also with slashes and over a junction; the device prefix | one path; alone refused, "a network location is not reached from here" | does not apply |
+| Git Bash's `/c/...` | one path; alone `ENOENT`, since it is read as `C:\c\...` | does not apply |
+| upper and lower case changed | one path; alone too | another folder on ext4, and kept apart |
+| a path of more than 260 characters, plain and with the prefix | one path; alone the prefix is refused | does not apply |
+| an accented name in other case | one path; alone too | not tried |
+| a Windows drive in other case, `/mnt/c/WINDOWS/system32` | does not apply | one path; alone it keeps the case as typed |
+| a link that leads nowhere | not tried | refused; alone it answers with no path |
+
+- **Folders that must stay two did:** two folders of one name in different places, and one accent written in two
+  ways, on both sides; `pair` and `Pair` in a Windows folder that tells case apart; `Real` and `real` in WSL. So case
+  is never folded blindly: each name is taken as its folder lists it.
+- **A network location** is refused by Claude Code in any spelling, `\\localhost\C$\Windows` too.
+- **The two controls** exit 10, as they should: Claude Code's answer alone, and two folders declared to be one.
+
+To be filled: each spelling on a hosted macOS runner.
 
 ### D24
 
@@ -1210,7 +1264,7 @@ one that tries it, and "none" means that no drive on this page does.
 | `$.prompt.submit` | [Start a turn from a background job](https://code.claude.com/docs/en/plugins/mods/api) | | D70, D74 |
 | `$.fs`: `read`, `write`, `list`, `stat` and `exists` | [Reach files, processes, and the network](https://code.claude.com/docs/en/plugins/mods/api) | | D21, D22, D23 |
 | `$.fs`: `rename`, `copy` and `remove`, and `ifVersion` on a write | [`fs: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.333 | D21, D22, D81 |
-| `$.store`, the fallback for small shared records | [Reach files, processes, and the network](https://code.claude.com/docs/en/plugins/mods/api) | 2.1.333 for `ifVersion` | none |
+| `$.store`, for the small shared records | [Reach files, processes, and the network](https://code.claude.com/docs/en/plugins/mods/api) | 2.1.333 for `ifVersion` | D21 |
 | `$.process` | [Reach files, processes, and the network](https://code.claude.com/docs/en/plugins/mods/api) | | D17, D32 |
 | `$.mcp.call` | [Reach files, processes, and the network](https://code.claude.com/docs/en/plugins/mods/api) | | D19 |
 | `$.settings.read` | [Read all settings, one source, or one key](https://code.claude.com/docs/en/plugins/mods/api) | 2.1.304 for one key | D9 |
