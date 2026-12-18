@@ -335,9 +335,11 @@ test('one refused value or unknown name changes nothing of the whole call and is
   expect(desk.engine.steps).toEqual([])
 })
 
+const recordsOf = ({ engine }: Desk) => [...engine.files.keys()].filter((path) => path.startsWith(`${data}/written/`))
+
 /** The one record in `written/`, and the record alone. */
 const recordOf = (desk: Desk): JsonValue => {
-  const names = [...desk.engine.files.keys()].filter((path) => path.startsWith(`${data}/written/`))
+  const names = recordsOf(desk)
   expect(names.length).toBe(1)
   return parsed(desk, names[0] ?? '')
 }
@@ -364,7 +366,7 @@ test("a change of the project's file is written down first, and names outside a 
   expect(renamed.slice(1)).toEqual([projects, mine])
 })
 
-test("where the project's file cannot be written its record is there, and the answer is no", async () => {
+test("where the project's file cannot be written no record is left, the answer is no, and the next try leaves one", async () => {
   const desk = sit({ ...standing(), [projects]: '{"base": "next"}' })
   desk.engine.holdFile(projects, 'EPERM', 1000)
   const { kind, text } = await desk.run({ gate: 'make' })
@@ -375,7 +377,12 @@ test("where the project's file cannot be written its record is there, and the an
     ),
   ).toBe(true)
   expect(desk.engine.files.get(projects)).toBe('{"base": "next"}')
-  expect(recordOf(desk)).toMatchObject({ work: 'shop', session: 'shop-1' })
+  expect(recordsOf(desk)).toEqual([])
+  expect(desk.engine.steps.filter((step) => step.startsWith('rename ') && step.includes('/written/'))).toHaveLength(1)
+
+  desk.engine.holdFile(projects, 'EPERM', 0)
+  expect((await desk.run({ gate: 'make' })).kind).toBe('ran')
+  expect(recordOf(desk)).toMatchObject({ value: { gate: 'make' }, work: 'shop', session: 'shop-1' })
 })
 
 test("where the record cannot be written the project's file stays, and the answer asks for the change again", async () => {
@@ -394,7 +401,7 @@ test("where the record cannot be written the project's file stays, and the answe
   expect(parsed(desk, mine)).toEqual({ publishPages: 'ask' })
   expect(parsed(desk, projects)).toEqual({ base: 'next' })
   // A record of a change nobody made would mislead whoever takes things back.
-  expect([...desk.engine.files.keys()].filter((path) => path.includes('/written/'))).toEqual([])
+  expect(recordsOf(desk)).toEqual([])
 })
 
 test('a change that changes nothing makes no file and no record', async () => {
