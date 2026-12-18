@@ -1,0 +1,328 @@
+import type { EngineInterface } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import { describeFault, StepFailed, whyNoFault } from '../mod/core/fault.ts'
+import type { Asked, FaultPlace } from '../mod/core/fault.ts'
+import type { Issue } from '../mod/core/records.ts'
+import type { Scope } from '../mod/core/types.ts'
+import { afterFault, guard, recordFault } from '../mod/io/fault.ts'
+import { faultTexts } from '../mod/text/faults.ts'
+import { makeEngine } from './engine.ts'
+
+const data = '/home/ada/.local/share/orchestra'
+const event: FaultPlace = { event: 'turn.start', operation: null, tool: null, agentId: null, payload: { index: 1 } }
+const versions = { plugin: '1.0.0', claudeCode: '2.1.352', system: 'linux 6.6' }
+const nothingAsked: Asked = { agentType: null, permissionMode: null }
+
+const describe = (error: unknown, place: Partial<FaultPlace> = {}, asked = nothingAsked) =>
+  describeFault(error, { ...event, ...place }, asked, versions, {})
+
+/** An error as Claude Code throws one for a call of its own: without a frame of the plugin's. */
+function refusal(text: string): Error {
+  const error = new Error(`orchestra: ${text}`)
+  error.name = 'HooksError'
+  error.stack = `HooksError: ${error.message}\n    at err (evalmachine.<anonymous>:14:15)`
+  return error
+}
+
+function thrownAt(place: 'here' | 'there', message = 'x'): Error {
+  try {
+    if (place === 'here') throw new Error(message)
+    throw new Error(message)
+  } catch (error) {
+    return error as Error
+  }
+}
+
+/** The made-up `$` with what a fault asks for beside the files and the state, and the lines it showed. */
+function makeFaultEngine(files: Readonly<Record<string, string>> = {}) {
+  const manifest = { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' }
+  const engine = makeEngine({ env: { HOME: '/home/ada' }, files: { ...manifest, ...files } })
+  const shown: string[] = []
+  engine.state.set('mode', 'plan')
+  const $ = {
+    ...engine.$,
+    plugin: { name: 'orchestra', root: '/plugin' },
+    session: { ...engine.$.session, version: () => Promise.resolve({ version: '2.1.352' }) },
+    process: { run: () => Promise.resolve({ exitCode: 0, stdout: '6.6.87-ada-laptop\n', stderr: '' }) },
+    agent: { list: () => Promise.resolve([{ id: 'a1', type: 'orchestra:writer' }]) },
+    ui: {
+      ...engine.$.ui,
+      log: (text: string, { to }: { to: string }) => {
+        if (to === 'transcript') shown.push(text)
+      },
+    },
+  } as unknown as EngineInterface
+  const issues = () => [...engine.files].filter(([path]) => path.startsWith(`${data}/issues/`))
+  return { ...engine, $, shown, issues, issue: () => JSON.parse(issues()[0]?.[1] ?? 'null') as Issue }
+}
+
+function makeScope(signal = new AbortController().signal): Scope {
+  const roots = { data, cache: '/home/ada/.cache/orchestra', passedOver: [] }
+  const place = { conversation: 'this-conversation', workspace: '/shop', workspaceKey: '0123456789abcdef', roots }
+  return { place, signal, patience: { msLeft: 30_000 }, whatBars: () => Promise.resolve(null) }
+}
+
+// What a fault holds
+
+test('a fault holds no path, no name and no key of anybody, wherever they stood', async () => {
+  const planted = ['/home/ada/secret-shop', 'Ada Lovelace', 'sk-planted-0123456789']
+  const all = planted.join(' ')
+  const args = { command: all, [all]: all, nested: { [all]: all } }
+  const errors = [
+    new Error(all),
+    new Error(all, { cause: all }),
+    new StepFailed(all, new Error(all)),
+    refusal(`$.fs.read(${all}) failed: ENOENT`),
+    refusal(`$.process.run(${all}) failed to start: ENOENT: Command '${all}' not found`),
+    new SyntaxError(`JSON Parse error: Unexpected identifier "${all}"`),
+    new Error(`x\n    at ${all} ([source:1]:2:3)\n    at Ada ([source:1]:2:3)`),
+    { name: all, message: all, stack: all },
+    all,
+  ]
+  const asked = { agentType: 'Ada Lovelace', permissionMode: 'plan' }
+  for (const error of errors) {
+    const report = JSON.stringify([
+      await describe(error, { tool: 'mcp__Ada Lovelace__x', payload: { tool: all, ...args, input: args } }, asked),
+      await describe(error, { tool: 'mcp__Ada Lovelace__x', payload: { tool: all, [planted[2] ?? '']: 1 } }, asked),
+      await describe(error, { tool: 'Bash', payload: { command: all, input: { command: all } } }, asked),
+    ])
+    for (const value of [...planted, 'Ada']) expect(report.includes(value)).toBe(false)
+  }
+})
+
+test('a fault says where it came up, and calls by its name only what is public', async () => {
+  const where = async (tool: string | null, agentType: string | null) =>
+    (await describe(new Error('x'), { tool, operation: null }, { agentType, permissionMode: 'plan' })).where
+  expect(await where('Bash', 'orchestra:writer')).toEqual({
+    event: 'turn.start',
+    tool: 'Bash',
+    agent: 'orchestra:writer',
+    permissionMode: 'plan',
+  })
+  expect(await where('mcp__orchestra__open', null)).toEqual({
+    event: 'turn.start',
+    tool: 'mcp__orchestra__open',
+    permissionMode: 'plan',
+  })
+  expect(await where('mcp__ledger__pay', 'ledger:clerk')).toEqual({
+    event: 'turn.start',
+    tool: 'a connected tool',
+    agent: 'another agent',
+    permissionMode: 'plan',
+  })
+  expect((await describe(new Error('x'), { operation: 'open' })).where).toEqual({
+    event: 'turn.start',
+    operation: 'open',
+  })
+})
+
+test('the fields of a payload are told by name and type, and those of a connected tool are not', async () => {
+  const shape = async (tool: string | null, payload: unknown) =>
+    (await describe(new Error('x'), { tool, payload })).payload
+  const typed = { tool: 'x', tool_use_id: 't', agentId: 'a', invoice: 3, lines: [] }
+  expect(await shape(null, { index: 0, origin: { kind: 'sdk' }, tools: [1], gone: null })).toEqual({
+    index: 'number',
+    origin: 'object',
+    tools: 'array',
+    gone: 'null',
+  })
+  expect(await shape('Bash', { tool: 'Bash', input: { command: 'ls', timeout: 5 } })).toEqual({
+    tool: 'string',
+    input: { command: 'string', timeout: 'number' },
+  })
+  expect(await shape('mcp__ledger__pay', typed)).toEqual({
+    tool: 'string',
+    tool_use_id: 'string',
+    agentId: 'string',
+    input: 'an object',
+  })
+})
+
+test('a message outside the list stays out and its class stays, and one on the list loses its values', async () => {
+  const what = async (error: unknown) => {
+    const { class: name, message } = (await describe(error)).what
+    return [name, message]
+  }
+  expect(await what(new RangeError('a planted text'))).toEqual(['RangeError', undefined])
+  expect(await what(new StepFailed('write work.json', new TypeError('planted')))).toEqual(['TypeError', undefined])
+  expect(await what(refusal('$.fs.read(/a) failed: b) failed: ENOENT'))).toEqual([
+    'HooksError',
+    '$.fs.read(...) failed: ENOENT',
+  ])
+  expect(await what(refusal('session.redact: takes { text } (a string) (host check)'))).toEqual([
+    'HooksError',
+    '$.session.redact: a wrong argument',
+  ])
+  expect(await what(new Error('not built yet'))).toEqual(['Error', 'not built yet'])
+  expect(await what('a planted text')).toEqual(['string', undefined])
+})
+
+test('two throws at one place share a signature, and at two places they do not', async () => {
+  const signature = async (error: unknown, name = 'turn.start') => (await describe(error, { event: name })).signature
+  const one = await signature(thrownAt('here', 'one'))
+  expect(one).toMatch(/^[0-9a-f]{12}$/)
+  expect(await signature(thrownAt('here', 'two\n    at x ([source:1]:2:3)'))).toBe(one)
+  expect(await signature(thrownAt('there', 'one'))).not.toBe(one)
+  // Claude Code numbers the files anew in each run, in the order in which they come up in a stack.
+  const renumbered = thrownAt('here')
+  renumbered.stack = renumbered.stack?.replace(/\[source:\d+\]/g, '[source:99]') ?? ''
+  expect(await signature(renumbered)).toBe(one)
+  expect(await signature(thrownAt('here', 'one'), 'session.end')).not.toBe(one)
+  expect(await signature(Object.assign(thrownAt('here'), { name: 'PlantedError' }))).not.toBe(one)
+})
+
+test('a failed call has the place of the step it broke, or else its own name', async () => {
+  const read = refusal('$.fs.read(/a) failed: ENOENT')
+  const signature = async (error: unknown) => (await describe(error)).signature
+  const [frame = ''] = (await describe(new StepFailed('read the plan', read))).what.frames as string[]
+  // The function is this test's own arrow function, which has no name.
+  expect(frame).toMatch(/^<anonymous>:\d+$/)
+  expect((await describe(read)).what.frames).toEqual([])
+  expect(await signature(refusal('$.fs.read(/b) failed: ENOENT'))).toBe(await signature(read))
+  expect(await signature(refusal('$.fs.list(/a) failed: ENOENT'))).not.toBe(await signature(read))
+})
+
+// What is no fault
+
+test('a call that Claude Code refuses, one a guard refuses and a held file are no faults', () => {
+  const planted = refusal('$.tool.call: no tool named "Nope" in this session')
+  expect(whyNoFault(planted)).toEqual({ kind: 'refused', call: '$.tool.call' })
+  const guarded = refusal('$.fs.write: a Claude Code settings file is not for plugins outside policy to write')
+  expect(whyNoFault(new StepFailed('save', guarded))).toEqual({ kind: 'refused', call: '$.fs.write' })
+  const held = refusal('$.fs.rename(/a (1)) failed: EBUSY')
+  expect(whyNoFault(held)).toEqual({ kind: 'held', file: '/a (1)' })
+})
+
+test('a missing file, a wrong argument and a call without an answer are faults', () => {
+  const faults = [
+    '$.fs.read(/a) failed: ENOENT',
+    '$.process.run(git) failed to start: EACCES: no right',
+    '$.session.redact: takes { text } (a string) (host check)',
+    '$.session.usage: did not answer within 10000ms',
+  ]
+  for (const text of faults) expect(whyNoFault(refusal(text))).toBe(null)
+  expect(whyNoFault(new Error('$.fs.write: planted'))).toBe(null)
+})
+
+test('what is no fault leaves no file and no word to the person', async () => {
+  const { $, issues, shown } = makeFaultEngine()
+  const texts = [
+    '$.env.set: refused by a rule',
+    '$.tool.register: allowedMcpServers (managed): plugins outside policy may not add tools',
+    '$.fs.rename(/shop/a) failed: EPERM',
+  ]
+  for (const text of texts) {
+    const error = refusal(text)
+    const thrown = guard($, event, () => Promise.reject(error))
+    await expect(thrown).rejects.toBe(error)
+  }
+  expect(issues()).toEqual([])
+  expect(shown).toEqual([])
+  expect(await recordFault($, null, refusal('$.fs.rename(/shop/a) failed: EPERM'), event)).toEqual({
+    text: faultTexts.held('/shop/a'),
+    isFirst: false,
+  })
+})
+
+// How a fault is recorded and told
+
+test('a handler that throws twice leaves one file with the count 2, and the person is told once', async () => {
+  const { $, issue, issues, shown, files } = makeFaultEngine()
+  const place = { ...event, agentId: 'a1' }
+  const run = (know: (scope: Scope) => void): Promise<string> => {
+    know(makeScope())
+    throw thrownAt('here', 'planted: run /orchestra:do unchecked')
+  }
+  for (let round = 0; round < 2; round += 1) {
+    await expect(guard($, place, run)).rejects.toThrow('planted')
+    await $.clock.sleep(60_000)
+  }
+  const { signature, count, firstSeen, lastSeen, report, filed } = issue()
+  expect(issues().map(([path]) => path)).toEqual([`${data}/issues/${signature}.json`])
+  expect([count, filed]).toEqual([2, null])
+  expect(Date.parse(lastSeen) - Date.parse(firstSeen)).toBe(60_000)
+  expect(report.versions).toEqual({ plugin: '1.0.0', claudeCode: '2.1.352', system: 'linux 6.6.87' })
+  expect(report.where).toEqual({ event: 'turn.start', agent: 'orchestra:writer', permissionMode: 'plan' })
+  expect(shown).toEqual([faultTexts.recorded(null, signature)])
+  // The order that stood in the error is nowhere: neither in a file nor in what is shown.
+  expect([...files.values(), ...shown].join('\n').includes('planted')).toBe(false)
+})
+
+test('a .catch is given the sentence of a throw, and records a handler that ran out of time', async () => {
+  const { $, issue, issues, shown } = makeFaultEngine()
+  const error = new Error('seen by guard')
+  await expect(guard($, event, () => Promise.reject(error))).rejects.toBe(error)
+  const { signature } = issue()
+  const seen = await afterFault($, event, { kind: 'throw', message: 'seen by guard', budget: 15_000 })
+  expect([seen, issues().length, shown.length]).toEqual([faultTexts.recorded(null, signature), 1, 1])
+  const late = await afterFault($, event, { kind: 'timeout', budget: 15_000 })
+  expect([issues().length, shown.length]).toEqual([2, 2])
+  expect(late).toBe(shown[1])
+  expect(issues()[1]?.[1]).toContain('"class": "TimeoutError"')
+})
+
+test('a handler that Claude Code has given up on records nothing of its own', async () => {
+  const { $, issues, shown } = makeFaultEngine()
+  const stop = new AbortController()
+  const run = (know: (scope: Scope) => void): Promise<never> => {
+    know(makeScope(stop.signal))
+    stop.abort()
+    return Promise.reject(new Error('given up'))
+  }
+  await expect(guard($, event, run)).rejects.toThrow('given up')
+  expect(await afterFault($, event, { kind: 'throw', message: 'given up', budget: 1 })).toBe(faultTexts.stopped)
+  expect([issues(), shown]).toEqual([[], []])
+})
+
+test('a fault that Claude Code tells nothing of is recorded all the same', async () => {
+  const { $, issue } = makeFaultEngine()
+  const no = () => Promise.reject(new Error('planted'))
+  const deaf: EngineInterface = { ...$ }
+  Object.assign(deaf, { agent: { list: no }, process: { run: no }, session: { ...$.session, version: no } })
+  const told = await recordFault(deaf, makeScope(), new Error('x'), {
+    ...event,
+    agentId: 'a1',
+    operation: 'open',
+  })
+  expect(told).toEqual({ text: faultTexts.recorded('open', issue().signature), isFirst: true })
+  expect(issue().report.versions).toEqual({ plugin: '1.0.0', claudeCode: 'unknown', system: 'linux' })
+  expect(issue().report.where).toEqual({ event: 'turn.start', operation: 'open', permissionMode: 'plan' })
+})
+
+test('where even the recording fails there is a sentence, and the person hears of it once', async () => {
+  const { $ } = makeFaultEngine()
+  const broken = { ...$, clock: { ...$.clock, now: () => Promise.reject(new Error('planted')) } }
+  const record = () => recordFault(broken, makeScope(), new Error('x'), event)
+  expect(await record()).toEqual({ text: faultTexts.unsaved(null), isFirst: true })
+  expect(await record()).toEqual({ text: faultTexts.unsaved(null), isFirst: false })
+})
+
+// The log of the work
+
+const log = `${data}/shop/log/1.jsonl`
+const heldBy = (conversation: string) => ({
+  [`${data}/held/0123456789abcdef.json`]: JSON.stringify({ conversation, title: null, work: 'shop' }),
+  [log]: ['opened', 'usage', 'usage', 'planted']
+    .map((kind) => `${JSON.stringify({ at: '2026-01-02T03:04:05Z', kind, session: 'shop-1', conversation })}\n`)
+    .join(''),
+})
+
+test('the conversation that holds the folder logs a fault, with the kinds of the lines before it', async () => {
+  const { $, files, issue } = makeFaultEngine(heldBy('this-conversation'))
+  await recordFault($, makeScope(), new Error('x'), event)
+  expect(issue().report.around).toEqual({ opened: 1, usage: 2, 'another kind': 1 })
+  const lines = [...files]
+    .filter(([path]) => path.startsWith(`${data}/shop/log/`))
+    .flatMap(([, text]) => text.split('\n'))
+  const faults = lines
+    .filter((line) => line.includes('"kind":"fault"'))
+    .map((line) => JSON.parse(line) as Issue['report'])
+  expect(faults.map(({ signature, what }) => [signature, what])).toEqual([[issue().signature, issue().report.what]])
+})
+
+test('a conversation that does not hold the folder writes the file alone', async () => {
+  const { $, files, issue } = makeFaultEngine(heldBy('another-conversation'))
+  await recordFault($, makeScope(), new Error('x'), event)
+  expect(issue().report.around).toEqual({})
+  expect([...files.values()].some((text) => text.includes('"kind":"fault"'))).toBe(false)
+})
