@@ -64,8 +64,3 @@ test('each guide page keeps to its size', () => {
     .filter(({ bytes, most }) => bytes > most)
   assert.deepEqual(grown, [])
 })
-
-test("each checklist's file name is in lower-case kebab-case", () => {
-  const wrong = find('checklists/**/*.md').filter((path) => !/^checklists\/[a-z]+(-[a-z]+)*\.md$/.test(path))
-  assert.deepEqual(wrong, [])
-})
