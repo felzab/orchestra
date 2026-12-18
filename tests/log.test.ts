@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { timeAt } from '../mod/core/time.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { logLine } from '../mod/io/log.ts'
+import { forget } from '../mod/io/store.ts'
 import { type Engine, makeEngine } from './engine.ts'
 
 const root = '/data/orchestra'
@@ -54,14 +55,17 @@ const scope: Scope = {
 }
 
 /** A folder where `conversation` is named for the work 'shop', with the record of that work or none. */
-const folderOf = (conversation: string, record: string | null): Engine =>
-  makeEngine({
+function folderOf(conversation: string, record: string | null): Engine {
+  // The store remembers the segment of the test before, which stood in other files.
+  forget(`${root}/shop`)
+  return makeEngine({
     now,
     files: {
       [`${root}/held/key.json`]: JSON.stringify({ conversation, title: null, work: 'shop' }),
       ...(record === null ? {} : { [`${root}/shop/work.json`]: record }),
     },
   })
+}
 
 const linesIn = ({ files }: Engine): unknown[] =>
   (files.get(logPath) ?? '')
