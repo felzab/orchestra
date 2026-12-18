@@ -81,7 +81,11 @@ function shut(path: string, answer: Exclude<Answer<never>, { kind: 'found' }>): 
   return { kind: 'unreadable', file: { path, line: null, cause, reason } }
 }
 
-async function reach<T>($: EngineInterface, path: string, call: Promise<T>): Promise<Found<T>> {
+/**
+ * What a call of `$.fs` that reads answers, with the same limit. A module that lists a folder, or looks whether something
+ * stands there, asks through it, so that a folder that does not come back is named and not waited for.
+ */
+export async function reach<T>($: EngineInterface, path: string, call: Promise<T>): Promise<Found<T>> {
   const answer = await waitFor($, call)
   if (answer.kind === 'found') return answer
   return answer.kind === 'refused' && answer.code === 'ENOENT' ? { kind: 'missing' } : shut(path, answer)
