@@ -1366,9 +1366,12 @@ claude -p "<make the call once>" --model haiku --output-format stream-json --ver
 - The call named a finished run whose jobs name no environment and carried no body, so it could approve
   nothing.
 - Claude Code exits 0 in all four runs, so a refusal is read from `permission_denials`.
+- **GitHub's other approving call.** The settings also deny `gh api *approveDeployments*`, and both tools refused
+  `gh api graphql` with that mutation written out in the command (2.1.352, Windows). `gh` was a stand-in there, so
+  nothing could reach GitHub.
 - **What the rules do not reach.** They match a command that begins with `gh api`, so the same call built
-  another way is not refused. Nor are two other calls: `gh api graphql` with `approveDeployments`, and a `PUT` on the
-  repository's environments, which can change the gate itself. The rules are a reminder and no boundary.
+  another way is not refused, a query read from a file among them. Nor is a `PUT` on the repository's environments,
+  which can change the gate itself. The rules are a reminder and no boundary.
 - This drive does not show whether the repository also holds the token as a secret outside its environments. It
   does not, as [D33](#d33) read.
 
