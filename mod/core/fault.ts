@@ -19,9 +19,15 @@ export interface FaultPlace {
   /** The operation, where one was running. */
   readonly operation: string | null
   readonly tool: string | null
+  /** `null` for the main conversation. */
+  readonly agentId: string | null
+  readonly payload: unknown
+}
+
+/** What Claude Code is asked for once there is a fault, each `null` where it gave no answer. */
+export interface Asked {
   readonly agentType: string | null
   readonly permissionMode: string | null
-  readonly payload: unknown
 }
 
 export interface FaultReport {
@@ -38,8 +44,9 @@ export interface FaultReport {
 export function describeFault(
   error: unknown,
   place: FaultPlace,
+  asked: Asked,
   versions: FaultReport['versions'],
   around: FaultReport['around'],
 ): Promise<FaultReport> {
-  return notBuilt(error, place, versions, around)
+  return notBuilt(error, place, asked, versions, around)
 }
