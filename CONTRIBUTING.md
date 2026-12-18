@@ -20,7 +20,8 @@ You need four programs. Python is not among them.
 - **pnpm 10 or later:** `npm install -g pnpm`. It fetches the exact release `package.json` names by
   itself. Version 9 stops with the misleading words "packages field missing or empty".
 - **[Claude Code](https://code.claude.com/docs/en/setup) 2.1.347 or later.** `claude --version` prints
-  yours. The desktop app alone puts no `claude` on the path of Windows: install it there, or in WSL.
+  yours. The desktop app puts no `claude` on the path of Windows. The scripts of this repository find the
+  app's own in a shell that the app started; for any other shell install it there, or in WSL.
 
 Then:
 
@@ -50,7 +51,8 @@ after a merge that changed it, it stops and says so: repeat step 2.
 
 `scripts/candidate.sh` starts Claude Code once, with your clone's plugin loaded for that run alone, and
 installs nothing. Its first argument is a folder outside every checkout, where the run works and
-orchestra keeps its files. On Windows call it in Git Bash, or in WSL where Windows has no `claude`.
+orchestra keeps its files. On Windows call it in Git Bash, or in WSL where neither Windows nor the shell
+has Claude Code.
 
 ```sh
 scripts/candidate.sh ../orchestra-try loaded
@@ -93,7 +95,8 @@ two, as in `node scripts/claude.ts plugin test .`.
 `pnpm run gate` runs the type check, the linter, Prettier, knip, which finds code and packages nothing
 uses, and the checks in `checks/`. `pnpm exec prettier --write .` repairs what Prettier reports. While
 you work, the table in [`.claude/orchestra/addenda/writer.md`](.claude/orchestra/addenda/writer.md) says
-which of them your change needs.
+which of them your change needs. For a change in `docs/` alone `pnpm run checks` is enough: CI runs the
+others.
 
 On each pull request CI runs the same checks on Windows, macOS and Linux, each with Claude Code 2.1.347
 and with its latest release, and reads the workflows for security faults. Its job `gate` is green only
@@ -150,6 +153,8 @@ Send one pull request per change, into `next`:
 4. Fill in the template. Until 1.0.0 is released, GitHub puts an older one into the description: replace it
    with the text of `.github/pull_request_template.md` from your clone.
 
+On your first pull request the checks start once the maintainer has approved them.
+
 Each commit subject reads `Scope: what is true now`, in at most 72 characters, since GitHub cuts a
 longer one short in its lists, for example `Docs: The install steps name the marketplace command`. The
 scope is one of these, or two joined by ` + ` for a commit that spans both:
@@ -177,14 +182,17 @@ says nothing about this tree and is run for no change.
 
 A change to a page in `guide/` or to a definition in `agents/` needs the two-reader test, which is no
 evaluation. [`.claude/rules/pages.md`](.claude/rules/pages.md) says how it goes, and its tasks lie in
-`evals/pages/`.
+`evals/pages/`. If you cannot run it, say so in the pull request under "Left undone".
 
 ## Releasing
 
-1.0.0 is the first release from this tree, and its steps are written with it. One step is settled and
-belongs to every release: moving the model the daily job is pinned to.
+1.0.0 is the first release from this tree, and its steps are written with it. Two steps are settled and
+belong to every release.
 
-The daily job is `.github/workflows/watch.yml`, which comes with 1.0.0. It evaluates each new release of
+**Move the development tools that Dependabot leaves alone:** pnpm in `packageManager` of `package.json`,
+Node in `.node-version`, and with a new major release of Node `@types/node`.
+
+**Move the model the daily job is pinned to.** The daily job is `.github/workflows/watch.yml`, which comes with 1.0.0. It evaluates each new release of
 Claude Code with one model, named by its full id. The definitions in `agents/` name their model by an
 alias such as `opus`, which Anthropic points at a newer model in time. From then on nothing evaluates
 the model the agents run on, until the pin follows. So at each release set the id in `watch.yml` to the
