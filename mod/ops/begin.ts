@@ -22,8 +22,10 @@ import {
   step,
   type WorkState,
 } from '../io/work.ts'
+import { maskWords, type Masked } from '../io/words.ts'
 import { findWorks } from '../io/works.ts'
 import { findWorkspace } from '../io/workspace.ts'
+import { secretStrings } from '../text/secrets.ts'
 import { workSteps, workTexts } from '../text/work.ts'
 import { printSections } from './sections.ts'
 
@@ -163,6 +165,8 @@ async function goOn(
       ? workTexts.goesOnBetween(name, state.next?.name ?? null, planFile(folder))
       : workTexts.goesOnInSession(name, open.name),
     await printSections($, call, 'begin', parts($, view)),
+    byHand.isMasked ? secretStrings.notKept : null,
+    byHand.fault,
     ...new Set(unsaved.map(({ text }) => text)),
   ])
   return unsaved.length === 0 ? said : { ...said, kind: 'failed' }
@@ -235,7 +239,7 @@ async function findNewer(
 
 // What was done by hand
 
-interface ByHand {
+interface ByHand extends Omit<Masked, 'text'> {
   readonly path: string
   /** The lines that stand in the log now. */
   readonly noted: readonly string[]
@@ -262,29 +266,34 @@ function isPlain(line: string): boolean {
 /**
  * Logs each plain line and then takes it out of the file, so that a kill between the two costs a second line in the log
  * and never the only one. A line that came into the file meanwhile stays for the next time.
+ *
+ * A secret goes before anything is logged or shown, and out of a line that stays in the file as well. The text is masked
+ * as a whole, since a private key runs over several lines.
  */
 async function takeInByHand($: EngineInterface, call: Call, path: string): Promise<ByHand> {
   const found = await readText($, path)
-  const lines = found.kind === 'found' ? readByHand(found.value) : []
+  const written = found.kind === 'found' ? found.value : ''
+  const { text: clean, isMasked, fault } = await maskWords($, call, written)
+  const lines = readByHand(clean)
   const noted: string[] = []
   const unlogged: string[] = []
   let unsaved: Written | null = null
   for (const text of lines.filter(isPlain)) {
-    const written = await logLine($, call, 'byHand', { text })
-    if (written?.kind === 'written') noted.push(text)
+    const logged = await logLine($, call, 'byHand', { text })
+    if (logged?.kind === 'written') noted.push(text)
     else {
-      // A work without a session has no log yet, so `written` is `null` there and nothing went wrong.
+      // A work without a session has no log yet, so `logged` is `null` there and nothing went wrong.
       unlogged.push(text)
-      unsaved ??= written
+      unsaved ??= logged
     }
   }
   let isTakenOut = true
-  if (noted.length > 0) {
+  if (noted.length > 0 || isMasked) {
     const isNoted = (line: string): boolean => readByHand(line).some((text) => noted.includes(text))
     const changed = await changeText($, call, path, (old) =>
       old === null
         ? null
-        : old
+        : (old.startsWith(written) ? clean + old.slice(written.length) : old)
             .split('\n')
             .filter((line) => !isNoted(line))
             .join('\n'),
@@ -300,6 +309,8 @@ async function takeInByHand($: EngineInterface, call: Call, path: string): Promi
     kept: lines.filter((line) => !isPlain(line)),
     unreadable: found.kind === 'unreadable' ? [found.file] : [],
     unsaved,
+    isMasked,
+    fault,
   }
 }
 
