@@ -1003,6 +1003,9 @@ advice](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering
 to prefer general instructions over prescriptive steps. The long pages had been written before that was weighed. Short
 pages, long pages and none were then compared on writers of code alone ([Short guide pages, long ones and
 none](#what-was-tried-beside-the-drives)): the short pages did as well as the long ones for less, so they stay short.
+Running with no pages was not worse either, by the rule fixed beforehand, and by its letter most of the page on code
+would leave the writer's prompt. The maintainer keeps that page whole all the same, since the one effect seen speaks for
+it: without pages one reader counted seven needless parts, in all four runs of one task, and with pages none.
 
 **What was decided from the comparison with plain Claude Code.** In 1.0 small and harmless work is built directly, with
 one fresh check, and larger or riskier work goes the full way.
