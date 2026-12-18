@@ -1,11 +1,11 @@
 // Holds `docs/platform.md` complete, so that nothing is built on a trial nobody made.
 //
-// Run from the repository's root: node --test "checks/**/*.check.ts"
+// Run from the repository's root, with Node 22.18 or later: node --test "checks/**/*.check.ts"
 // Read the count of tests as well as the exit code: Node exits 0 where the pattern matches no file, so a
 // renamed folder or check would read green.
 
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 const page = readFileSync(new URL('../docs/platform.md', import.meta.url), 'utf8')
@@ -86,8 +86,9 @@ test('a part is moved or not made only where it may be, and with its reason', ()
 })
 
 test('each verdict is one of the three, or is open where it may be', () => {
-  // "refuted" needs its fallback behind it, and "not drivable" its reason.
-  const verdict = /^(holds\b|(refuted|not drivable)\b\W+\w)/
+  // A refuted part makes the whole row refuted. "refuted" needs its fallback, which the page opens with "in
+  // force", and "not drivable" its reason.
+  const verdict = /^(holds\b(?!.*\brefuted\b)|refuted\b.*\bin force\b|not drivable\b\W+\w)/i
   const wrong = rows.filter((cells) => {
     const last = cells.at(-1) ?? ''
     const isOpen = UNTRIED.includes(cells[0]) && /^(waits for|moved to S5's sitting:) \w/i.test(last)
@@ -98,4 +99,22 @@ test('each verdict is one of the three, or is open where it may be', () => {
 
 test('no place on the page is marked as still to be filled', () => {
   assert.deepEqual(lines.filter(([, line]) => /to be filled/i.test(line)), [])
+})
+
+test('the verdict on the runtime is written', () => {
+  assert.match(page, /^\*\*The runtime:\*\* (stands|stands with a fallback|fails)\r?$/m)
+})
+
+test('each link within the page and into the tree leads somewhere', () => {
+  // GitHub's own way from a heading to its anchor.
+  const anchor = (heading: string) =>
+    '#' + heading.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-')
+  const anchors = new Set([...page.matchAll(/^#+ (.*)$/gm)].map(([, heading]) => anchor(heading)))
+  const targets = [...page.matchAll(/\]\((?!https?:)([^)]+)\)/g)].map(([, target]) => target)
+  const lost = targets.filter((target) =>
+    target.startsWith('#')
+      ? !anchors.has(target)
+      : !existsSync(new URL(target, new URL('../docs/', import.meta.url))),
+  )
+  assert.deepEqual(lost, [])
 })

@@ -38,8 +38,9 @@ was seen or only read. It describes no feature of the release you can install to
 - "Not made, the fallback is in force:" opens a part that nobody tries before the release, with the reason
   and the fallback. Only D13, D74 and D85 may say so.
 - [One check](../checks/platform.check.ts) fails while a drive has no row, an empty cell or another
-  verdict than these, while one of these three clauses stands anywhere else, and while a place on this page
-  is still marked as open.
+  verdict than these, while one of these three clauses stands anywhere else, while a place on this page
+  is still marked as open, while the verdict on the runtime is missing, and while a link within the page or into
+  the repository leads nowhere.
 
 ## The verdict on the runtime
 
