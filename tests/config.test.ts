@@ -4,6 +4,8 @@ import { findMisfit } from '../mod/core/json-schema.ts'
 import type { JsonObject, JsonValue } from '../mod/core/types.ts'
 
 const names = Object.keys(configSchema.properties).filter(isEntry)
+/** What does not fit in a file that holds this one value. */
+const misfitOf = (name: EntryName, value: JsonValue) => findMisfit(configSchema, { [name]: value })
 const owned = (owner: string) => names.filter((name) => configSchema.properties[name]['x-owner'] === owner)
 
 const nothingSet: Layers = {
@@ -49,7 +51,7 @@ test('each entry says what it decides and what it takes, and its default is one 
     const entry = configSchema.properties[name]
     expect(entry.type === undefined).toBe(false)
     expect(/^[A-Z].*[a-z]\.$/.test(entry.description)).toBe(true)
-    if (entry.default !== undefined) expect(findMisfit(entry, entry.default)).toBe(null)
+    if (entry.default !== undefined) expect(misfitOf(name, entry.default)).toBe(null)
   }
   const without = names.filter((name) => configSchema.properties[name].default === undefined)
   expect(without).toEqual(['base', 'gate', 'tree.setup', 'ci.workflow'])
@@ -198,20 +200,18 @@ const values: Readonly<Record<EntryName, { fit: readonly JsonValue[]; misfit: re
 
 test('each entry takes what its line names and refuses the rest', () => {
   for (const name of names) {
-    const refused = (value: JsonValue) => findMisfit(configSchema.properties[name], value) !== null
+    const refused = (value: JsonValue) => misfitOf(name, value) !== null
     expect([name, values[name].fit.filter(refused)]).toEqual([name, []])
     expect([name, values[name].misfit.filter((value) => !refused(value))]).toEqual([name, []])
   }
 })
 
-test('a word that an entry does not take is answered with those it takes', () => {
+test('a word that an entry does not take is answered with its name and those it takes', () => {
   for (const name of names) {
     const { enum: words } = configSchema.properties[name]
-    const reason = words === undefined ? '' : findMisfit(configSchema.properties[name], 'another word')
-    expect([name, words?.filter((word) => typeof word !== 'string' || !reason?.includes(word)) ?? []]).toEqual([
-      name,
-      [],
-    ])
+    if (words === undefined) continue
+    const reason = misfitOf(name, 'another word') ?? ''
+    expect([name, ...words].filter((word) => typeof word !== 'string' || !reason.includes(word))).toEqual([])
   }
 })
 
