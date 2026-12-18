@@ -1,11 +1,12 @@
 import type { EngineInterface } from 'claude-code'
 import { configSchema, countsIn, isEntry, touchOf, type EntryName } from '../core/config.ts'
-import type { Call, JsonObject, Operation, Outcome, Written } from '../core/types.ts'
+import type { Call, JsonObject, Operation, Outcome } from '../core/types.ts'
 import {
   changeSettings,
   entryNames,
   readSettings,
   settingsPath,
+  type Changed,
   type Settings,
   type SettingsFile,
 } from '../io/config.ts'
@@ -60,7 +61,8 @@ async function runConfig($: EngineInterface, call: Call): Promise<Outcome> {
 function listOf({ inForce, refused }: Settings): string {
   const lines = entryNames.map((name) => {
     const line = configFileTexts.line(name, inForce[name])
-    return name === 'usageStopPercent' ? `${line}. ${configFileTexts.noAccount}` : line
+    const isStop = name === 'usageStopPercent' && inForce[name].source === 'default'
+    return isStop ? `${line}. ${configFileTexts.noAccount}` : line
   })
   return [configFileTexts.heading, ...lines, ...refused.map(({ text }) => text)].join('\n')
 }
@@ -72,8 +74,8 @@ async function change(
   names: readonly EntryName[],
   before: Settings,
 ): Promise<Outcome> {
-  const nothing = (reason: string): Outcome => ({ kind: 'failed', text: `${reason} ${configFileTexts.nothingChanged}` })
-  if (names.includes('usageStopPercent')) return nothing(configFileTexts.noAccount)
+  const no = (...sentences: string[]): Outcome => ({ kind: 'failed', text: sentences.join(' ') })
+  if (names.includes('usageStopPercent')) return no(configFileTexts.noAccount, configFileTexts.nothingChanged)
 
   const inPersons = names.filter((name) => countsIn('person', name))
   const inProjects = names.filter((name) => !inPersons.includes(name))
@@ -84,7 +86,7 @@ async function change(
   const inUse = parts.filter(({ mine }) => mine.length > 0)
   const paths = inUse.map(({ file }) => settingsPath(call, file))
   const broken = before.refused.filter(({ path, key }) => key === null && paths.includes(path))
-  if (broken.length > 0) return nothing(broken.map(({ text }) => text).join(' '))
+  if (broken.length > 0) return no(...broken.map(({ text }) => text), configFileTexts.noSettingChanged)
 
   const saved: { name: EntryName; file: SettingsFile }[] = []
   const unsaved: string[] = []
@@ -95,14 +97,12 @@ async function change(
     else unsaved.push(reasonOf(written))
   }
 
-  const { inForce } = await readSettings($, call)
+  const after = await readSettings($, call)
   const lines = saved.map(({ name, file }) => {
-    const value = set[name] ?? null
-    const now = inForce[name]
-    const isOutranked = value !== null && now.source !== file && now.source !== 'default'
-    return isOutranked
-      ? configFileTexts.outranked(name, value, now)
-      : configFileTexts.changed(name, before.inForce[name], now)
+    const now = after.byFile[file][name]
+    const inForce = after.inForce[name]
+    const line = configFileTexts.changed(name, before.byFile[file][name], now)
+    return inForce.source === now.source ? line : `${line}${configFileTexts.outranked(inForce)}`
   })
   // It writes nothing where another conversation holds the folder.
   if (saved.length > 0) {
@@ -113,7 +113,8 @@ async function change(
   return { kind: unsaved.length > 0 ? 'failed' : 'ran', text: [...lines, ...unsaved].join('\n') }
 }
 
-function reasonOf(written: Exclude<Written, { kind: 'written' }>): string {
+function reasonOf(written: Exclude<Changed, { kind: 'written' }>): string {
+  if (written.kind === 'unrecorded') return configFileTexts.unrecorded(written.folder)
   if (written.kind === 'held') return storeTexts.held(written.path)
   if (written.kind === 'stopped') return faultTexts.stopped
   return configFileTexts.unread(written.file.path, written.file.reason)

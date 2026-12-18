@@ -13,15 +13,18 @@ export const configFileTexts = {
   // The list
   heading: 'Each setting with the value in force and, in brackets, where that value comes from:',
   line: (name: string, setting: Setting): string => `${name}: ${sourced(setting)}`,
-  noAccount:
-    'No account has been recognised on this computer yet, so there is no account to set a stop for: usageStopPercent stays at 70.',
+  noAccount: 'No account has been recognised on this computer yet, so there is no account to set a stop for.',
 
   // A change
   changed: (name: string, old: Setting, now: Setting): string => `${name}: was ${sourced(old)}, is now ${sourced(now)}`,
-  /** The value is saved, and one that comes before it counts all the same. */
-  outranked: (name: string, saved: JsonValue, now: Setting): string =>
-    `${name}: ${shown(saved)} is saved, but ${sourced(now)} comes first and stays in force`,
+  /** Stands behind `changed` where a value that comes before the file's counts all the same. */
+  outranked: (inForce: Setting): string => `, but ${sourced(inForce)} comes first and stays in force`,
   nothingChanged: 'Nothing was changed.',
+  /** For a file that cannot be read: a project's value has taken the folder before anybody looks at it. */
+  noSettingChanged: 'No setting was changed.',
+  unrecorded: (folder: string): string =>
+    'No setting of the project was changed. Orchestra writes each such change down first, and could not write it in ' +
+    `${folder}: another program holds the file, or this account may not change it. Run the command again.`,
   unread: (path: string, reason: string): string => `${path} cannot be read: ${reason}. It was not changed.`,
 
   // What does not count
@@ -33,15 +36,18 @@ export const configFileTexts = {
     `${path}${line === null ? '' : `, line ${String(line)},`} cannot be read: ${reason}. A setting given there does not count.`,
   /** `misfit` names the entry and what it takes. */
   refused: (path: string, misfit: string): string =>
-    `A value in ${path} does not count: ${misfit}. The other settings there hold.`,
+    `A value in ${path} does not count: ${misfit}. It costs no other setting.`,
   unknown: (path: string, name: string): string =>
     `"${name}" in ${path} is no setting this version of orchestra knows, so it changes nothing.`,
-  misplaced: (path: string, name: string, owner: 'project' | 'person' | 'account'): string =>
-    `"${name}" in ${path} changes nothing: ${
-      {
-        project: "it is the project's and belongs in .claude/orchestra/config.json",
-        person: 'it is yours and belongs in my-settings.json',
-        account: 'each account has its own, in its file in the folder accounts',
-      }[owner]
-    }.`,
+  misplaced: (path: string, name: string, owner: 'project' | 'person' | 'account'): string => {
+    const whose = {
+      project: "it is the project's",
+      person: "it is yours and not the project's",
+      account: 'each account has its own',
+    }[owner]
+    return (
+      `"${name}" in ${path} changes nothing: ${whose}. ` +
+      `To set it, type /orchestra:do config set='{"${name}": <value>}'.`
+    )
+  },
 }
