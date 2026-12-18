@@ -86,19 +86,14 @@ test('a value is taken from the first place that holds one', () => {
   const sets = (reviewFixRounds: number) => ({ reviewFixRounds })
   const layers = {
     ...nothingSet,
-    operation: sets(10),
-    brief: sets(8),
     rulings: [ruling(1, { reach: 'session', sets: sets(7) }), ruling(2, { reach: 'work', sets: sets(6) })],
     project: sets(3),
     person: sets(4),
   }
   const inForce = (given: Layers) => settingOf('reviewFixRounds', given)
-  expect(inForce(layers)).toEqual({ value: 10, source: 'operation' })
-  expect(inForce({ ...layers, operation: {} })).toEqual({ value: 8, source: 'brief' })
-  const ruled = { ...layers, operation: {}, brief: {} }
-  expect(inForce(ruled)).toEqual({ value: 7, source: 'session' })
-  expect(inForce({ ...ruled, rulings: layers.rulings.slice(1) })).toEqual({ value: 6, source: 'work' })
-  expect(inForce({ ...ruled, rulings: [] })).toEqual({ value: 3, source: 'project' })
+  expect(inForce(layers)).toEqual({ value: 7, source: 'session' })
+  expect(inForce({ ...layers, rulings: layers.rulings.slice(1) })).toEqual({ value: 6, source: 'work' })
+  expect(inForce({ ...layers, rulings: [] })).toEqual({ value: 3, source: 'project' })
   expect(inForce({ ...nothingSet, person: sets(4) })).toEqual({ value: 4, source: 'person' })
   expect(inForce(nothingSet)).toEqual({ value: 2, source: 'default' })
 })
