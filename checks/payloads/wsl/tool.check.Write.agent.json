@@ -1,0 +1,23 @@
+{
+  "event": "tool.check",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "tool": "Write",
+    "input": {
+      "file_path": "/home/example/probe-run/work/two.txt",
+      "content": "two"
+    },
+    "tool_use_id": "toolu_example0033",
+    "agentId": "a0000000000000009",
+    "approver": "host"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "decision": "ask",
+    "reason": "Claude requested permissions to write to /home/example/probe-run/work/two.txt, but you haven't granted it yet."
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "event": "tool.offer",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "tool": "Bash",
+    "provider": {
+      "plugin": "engine",
+      "tier": "core"
+    },
+    "for": "call",
+    "agentId": "a0000000000000001",
+    "subagentType": "general-purpose"
+  },
+  "result": {
+    "isOffered": true
+  }
+}

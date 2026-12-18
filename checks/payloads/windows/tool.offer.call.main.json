@@ -1,0 +1,16 @@
+{
+  "event": "tool.offer",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "tool": "Bash",
+    "provider": {
+      "plugin": "engine",
+      "tier": "core"
+    },
+    "for": "call"
+  },
+  "result": {
+    "isOffered": true
+  }
+}

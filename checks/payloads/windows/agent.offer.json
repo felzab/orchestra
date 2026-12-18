@@ -1,0 +1,17 @@
+{
+  "event": "agent.offer",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "agent": "claude",
+    "description": "Catch-all for any task that doesn't fit a more specific agent. FleetView's default when no agent name is typed.",
+    "source": "built-in",
+    "provider": {
+      "plugin": "engine",
+      "tier": "core"
+    }
+  },
+  "result": {
+    "isOffered": true
+  }
+}

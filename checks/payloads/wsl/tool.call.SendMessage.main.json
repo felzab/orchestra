@@ -1,0 +1,32 @@
+{
+  "event": "tool.call",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "to": "a0000000000000009",
+    "message": "Run the Bash command: cat one.txt . Then answer with the word again.",
+    "summary": "Ask helper to cat one.txt",
+    "tool": "SendMessage",
+    "tool_use_id": "toolu_example0034"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "success": true,
+      "message": "Resuming agent a000000",
+      "resumedAgentId": "a0000000000000009",
+      "revivedAgentId": "a0000000000000009",
+      "pin": {
+        "id": "a0000000000000009",
+        "name": "a0000000000000009",
+        "ref": "000009"
+      }
+    },
+    "text": "{\"success\":true,\"message\":\"Resuming agent a000000\",\"resumedAgentId\":\"a0000000000000009\",\"pin\":{\"id\":\"a0000000000000009\",\"name\":\"a0000000000000009\",\"ref\":\"000009\"}}",
+    "isReadOnly": true
+  }
+}

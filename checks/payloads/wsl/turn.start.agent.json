@@ -1,0 +1,10 @@
+{
+  "event": "turn.start",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "text": "Run the Bash command: echo one > one.txt . Then use the Write tool to write two.txt with the content two. Then use the PowerShell tool, if you have it, with the command Get-Date. Then answer with the word finished.",
+    "turnId": "00000000-0000-4000-8000-000000000050",
+    "agentId": "a0000000000000009"
+  }
+}

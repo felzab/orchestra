@@ -1,0 +1,22 @@
+{
+  "event": "tool.check",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "tool": "Bash",
+    "input": {
+      "command": "ls",
+      "description": "List files in the working directory"
+    },
+    "tool_use_id": "toolu_example0001",
+    "approver": "host",
+    "isReadOnly": true
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "decision": "allow"
+  }
+}

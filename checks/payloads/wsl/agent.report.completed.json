@@ -1,0 +1,19 @@
+{
+  "event": "agent.report",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "agentId": "a0000000000000009",
+    "subagentType": "general-purpose",
+    "status": "completed",
+    "provider": {
+      "plugin": "engine",
+      "tier": "core"
+    },
+    "text": "finished\n\nNote: I don't have a PowerShell tool in this session, so I skipped the Get-Date step.\n\n- `one.txt` was created by `echo one > one.txt` in `/home/example/probe-run/work`.\n- `/home/example/probe-run/work/two.txt` was written with the content `two`."
+  },
+  "result": {
+    "text": "finished\n\nNote: I don't have a PowerShell tool in this session, so I skipped the Get-Date step.\n\n- `one.txt` was created by `echo one > one.txt` in `/home/example/probe-run/work`.\n- `/home/example/probe-run/work/two.txt` was written with the content `two`.",
+    "review": "off"
+  }
+}

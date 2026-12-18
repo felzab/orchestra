@@ -1,0 +1,20 @@
+{
+  "event": "tool.check",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "tool": "TaskStop",
+    "input": {
+      "task_id": "slow"
+    },
+    "tool_use_id": "toolu_example0021",
+    "approver": "host"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "decision": "allow"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "event": "agent.spawn",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "tool_use_id": "toolu_example0013",
+    "prompt": "Run the Bash command: cat one.txt . Then answer with the word again.",
+    "description": "probe helper",
+    "subagentType": "general-purpose",
+    "provider": {
+      "plugin": "engine",
+      "tier": "core"
+    },
+    "model": "haiku",
+    "parentModel": "claude-haiku-5-5",
+    "permissionMode": "default",
+    "background": true,
+    "fork": false,
+    "resume": {
+      "agentId": "a0000000000000001"
+    }
+  },
+  "result": {
+    "model": "claude-haiku-5-5",
+    "agentId": "a0000000000000001"
+  }
+}

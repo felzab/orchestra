@@ -1,0 +1,25 @@
+{
+  "event": "tool.call",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "command": "Get-Date",
+    "description": "Show current date and time",
+    "tool": "PowerShell",
+    "tool_use_id": "toolu_example0002"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "stdout": "Tuesday, 1 January 2030 00:00:00",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false
+    },
+    "text": "Tuesday, 1 January 2030 00:00:00"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "event": "tool.call",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "command": "ls",
+    "description": "List files in current directory",
+    "tool": "Bash",
+    "tool_use_id": "toolu_example0024"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "stdout": "",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false,
+      "noOutputExpected": false
+    },
+    "text": "(Bash completed with no output)",
+    "isReadOnly": true
+  }
+}

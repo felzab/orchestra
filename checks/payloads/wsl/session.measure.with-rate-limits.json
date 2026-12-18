@@ -1,0 +1,27 @@
+{
+  "event": "session.measure",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "context": {
+      "tokens": 25686,
+      "window": 1000000,
+      "percent": 3
+    },
+    "rateLimits": [
+      {
+        "kind": "seven_day",
+        "percentUsed": 5,
+        "resetsAt": "2030-01-01T00:00:00.000Z"
+      }
+    ],
+    "cost": {
+      "usd": 0.0053135000000000005
+    },
+    "changed": [
+      "context",
+      "rateLimits",
+      "cost"
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "event": "tool.call",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "message": "ready\n\ndone",
+    "tool": "SubagentHandback",
+    "tool_use_id": "toolu_example0037",
+    "agentId": "a0000000000000015"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "success": true,
+      "message": "Report delivered to your caller."
+    },
+    "text": "{\"success\":true,\"message\":\"Report delivered to your caller.\"}"
+  }
+}

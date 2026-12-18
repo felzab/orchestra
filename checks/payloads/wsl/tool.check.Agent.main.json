@@ -1,0 +1,25 @@
+{
+  "event": "tool.check",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "tool": "Agent",
+    "input": {
+      "description": "probe helper",
+      "prompt": "Run the Bash command: echo one > one.txt . Then use the Write tool to write two.txt with the content two. Then use the PowerShell tool, if you have it, with the command Get-Date. Then answer with the word finished.",
+      "subagent_type": "general-purpose",
+      "model": "haiku",
+      "run_in_background": false
+    },
+    "tool_use_id": "toolu_example0031",
+    "approver": "host",
+    "isReadOnly": true
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "decision": "allow"
+  }
+}

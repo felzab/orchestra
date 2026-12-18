@@ -1,0 +1,28 @@
+{
+  "event": "tool.call",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "file_path": "/home/example/probe-run/work/two.txt",
+    "content": "two",
+    "tool": "Write",
+    "tool_use_id": "toolu_example0033",
+    "agentId": "a0000000000000009"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "type": "create",
+      "filePath": "/home/example/probe-run/work/two.txt",
+      "content": "two",
+      "structuredPatch": [],
+      "originalFile": null,
+      "userModified": false
+    },
+    "text": "File created successfully at: /home/example/probe-run/work/two.txt (file state is current in your context — no need to Read it back)"
+  }
+}

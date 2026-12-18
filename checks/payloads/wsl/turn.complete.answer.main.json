@@ -1,0 +1,21 @@
+{
+  "event": "turn.complete",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "answer": "done",
+    "durationMs": 12399,
+    "isAborted": false,
+    "turnId": "00000000-0000-4000-8000-000000000049",
+    "reason": "answer",
+    "usage": {
+      "input_tokens": 18,
+      "output_tokens": 1303,
+      "cache_read_input_tokens": 227207,
+      "cache_creation_input_tokens": 29986,
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 29986,
+      "model": "claude-haiku-5-5"
+    }
+  }
+}

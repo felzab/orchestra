@@ -1,0 +1,16 @@
+{
+  "event": "tool.offer",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "tool": "Agent",
+    "provider": {
+      "plugin": "engine",
+      "tier": "core"
+    },
+    "for": "list"
+  },
+  "result": {
+    "isOffered": true
+  }
+}

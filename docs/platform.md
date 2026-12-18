@@ -71,13 +71,13 @@ drives have their verdict.
 | D6 | `claude plugin test`, and a headless call of the probe's command with no model call, run on hosted runners of three systems with no sign-in | Hosted runners of the three systems, signed out: `claude auth status` exits 1 | `claude plugin test <probe>`, and `claude --plugin-dir <probe> -p '/probe exit 3'` | The same on all three: the tests exit 0, and 1 with a failing test planted; the probe's command exits 3, and the probe's file holds the call. With the probe's `modules` entry removed the load check fails. [The run](https://github.com/felzab/orchestra/actions/runs/50266777132) | 2.1.347 and 2.1.352 | holds |
 | D7 | `claude plugin test` leaves `*.check.ts` files alone, and `node --test "checks/**/*.check.ts"` runs them with nothing installed. Recorded: the exit code where the pattern matches no file | Windows and WSL | `claude plugin test <folder>` beside a failing `checks/deep/sample.check.ts`, then `node --test "checks/**/*.check.ts"` on the same file | `claude plugin test` exits 0 and names no such case; `node --test` exits 1, and 0 once the check is repaired, with no package installed. Recorded: where the pattern matches no file, `node --test` exits 0. So does `node --test checks`, which ran 0 tests (Windows). `claude plugin test` itself exits 1 in a folder with no `*.test.ts` | 2.1.352 on Windows, 2.1.346 in WSL; Node 26.13.1 in WSL | holds; a step that runs the checks must itself fail where no check file is found |
 | D8 | An agent's `effort` can be set on the `Agent` call by a `tool.call` handler or, where that is refused, through `turn.step` | Windows | `claude -p` with a mod that answers `tool.call` on `Agent` with `next({ ...e, effort: 'low' })`, and a second run that does the same at `turn.step` | Exit 0 both. The session ran at `high` and the agent's definition names `medium`; the agent's last request carried `low` by each route. An unknown level on the call is refused and no agent starts; an `effort` given to `agent.spawn` is ignored without a word | 2.1.352 | holds, on the `Agent` call, which is the route to use: a change at `turn.step` has to be made again at each request |
-| D9 | An `agent.spawn` handler can set `cwd`, so that an agent runs in a folder the program made. Its edits there draw no permission prompt in default and accept-edits mode. The program reads each documented form of a deny rule, from each settings scope, as Claude Code does. Recorded: which of those rules match in that folder, and whether a call answers "is this path denied" | | | | | |
+| D9 | An `agent.spawn` handler can set `cwd`, so that an agent runs in a folder the program made. Its edits there draw no permission prompt in default and accept-edits mode. The program reads each documented form of a deny rule, from each settings scope, as Claude Code does. Recorded: which of those rules match in that folder, and whether a call answers "is this path denied" | Windows and WSL; the tree once a plain copy and once a git worktree, outside the session's folder | `claude -p` with the probe's handler answering `next({ ...e, cwd })` at `agent.spawn`; each permission mode; 18 forms of a deny rule in six scopes, for `Read` and `Edit` rules, read by a matcher written from the documentation | Exit 0. The agent's `pwd` is the tree. In default and in accept-edits mode each edit in it asks, and so does each read. The program's own reading agreed with Claude Code in 738 of 738 cases on each side. Recorded: relative rules hold in the tree, rules that name the person's folder do not, and `$.tool.check` answers "is this path denied". [The detail](#d9) | 2.1.352 on Windows, 2.1.346 in WSL | refuted in one part: edits in the tree ask for permission. In force: an agent gets its tree by `vcs.isolate` (D77), where accept-edits mode asks nothing; `cwd` serves only where the trees' folder is an additional directory. The other parts hold |
 | D10 | An `agent.spawn` handler can refuse to continue an agent that is past its limit of rounds | Windows | `claude -p` with a mod that counts the `agent.spawn` events holding `e.resume` and returns `{ deny: <reason> }` past a limit of 3 | Exit 0. Rounds 2 and 3 resumed. Round 4 was refused: the agent started no turn, and `SendMessage` returned `success: false` with the mod's reason. Without the limit round 4 ran. A message to an agent that is still running is delivered and raises no `agent.spawn`; it is seen only at `tool.call` on `SendMessage` | 2.1.352 | holds |
 | D11 | A handler reads the person's answer to the ask tool from `await next(e)` | Windows | A headless run on a real model that calls the ask tool, answered by the permission-prompt tool of D78 with `None of these: "7f3" — grün & 日, please`; a second run answered with an offered label | Exit 0 both. `result.answers` of what `await next(e)` returns holds the answer word for word, under each question's full text, for one question and for two. `result.text` is a sentence written for the model, whose wording changes with the kind of answer | 2.1.352 | holds; the answer is read from `answers`, not from `text` |
 | D12 | `turn.complete` carries an API error, and `session.end` arrives with the reason `clear` | Windows | Headless runs of several prompts: one answered with HTTP 400 by the stand-in and then `/clear`, one with HTTP 529, and one against the real service with an unknown model name and then `/clear` | `turn.complete` came with `"answer":""`, `"isAborted":false` and `"reason":"error"` in all three; `session.end` with `"reason":"clear"` and the ended conversation's id in both runs that cleared. Which error it was stands only in `classic.StopFailure`, in `error`: `unknown`, `server_error` and `model_not_found` | 2.1.352 | holds |
 | D13 | `$.session.compact()` and `$.session.usage()` work in a live session, `session.measure` is raised when a usage window moves by a point, and a change of account can be told, in the desktop app and in a terminal. Recorded: which windows an account reports; what `$.session.identity()` answers; what `$.session.usage()` gives under an API key; whether one account's reset time is the same at two readings; the steps of the app's account menu in its own words; what the change does to an open session, to the configuration folder and to what a new session finds; which call from Windows reaches `claude auth status` in WSL, which of its fields names the account, and how many seconds a stopped WSL takes to answer | Windows, headless, and in a terminal for the compaction; WSL for `claude auth status` | The probe calls each from its command, from a timer and at `turn.complete`; a session held idle for 600 seconds between two prompts; `wsl.exe -- claude auth status`, and the same through `bash -lc` | `usage()` gives no window before the session's first reply, then `seven_day` alone, with its share and reset time. `session.measure` came with the reply that showed the week at 8 % after 6 %, and not while the session was idle. `compact()` works in a terminal and is rejected headless. `identity()` answers `deny`. [The detail](#d13) | 2.1.352 on Windows, 2.1.346 in WSL | refuted in one part: `$.session.compact()` is rejected in a headless session. In force: `$.command.run` of `compact` from a timer, and, since `identity()` is refused, an account is recognised by its weekly reading. `usage()` holds, and `session.measure` holds at the next reply. `usage()` under a real API key: not drivable, since none was at hand. The change of account waits for the sitting |
 | D14 | A tool a mod registers draws no permission prompt in any mode, the tool list in an agent's definition gives exactly those tools, and the model cannot issue a mod's command itself | Windows | `claude -p --permission-mode <each of six>` with one tool the mod answers at `tool.call` and one it answers at `tool.run`, beside a permission-prompt tool that logs each question; an agent whose definition lists its tools; the model told to issue `/probe exit 5` | Prompts: none in any mode for the tool answered at `tool.call`; for the one answered at `tool.run` see [the detail](#d14). Tool list: exact in default mode; in auto mode the agent also has `SubagentHandback`. Command: the `Skill` tool refuses it, and no `command.run` was recorded | 2.1.352 | refuted in one part, the tool list in auto mode: Claude Code adds its own `SubagentHandback`, which only reports the agent's result. In force: the definitions stand as designed, since that tool writes nothing, and an agent that uses it without filing its report is sent back once, like any other. The other two parts hold, the first for a tool answered at `tool.call`, which is how orchestra answers its own |
-| D15 | `tool.offer` withholds the tools from a conversation, and offers them once a command page is typed. Recorded: the tokens the plugin adds to a plain chat | Windows, headless and in a terminal | One plain prompt and then a command page, with the tools withheld by a `tool.offer` handler that the page's own event, `skill.prompt`, turns round; the first request's input counted in five arms, five rounds, on two models | Exit 0. A plain chat's request held 0 of the probe's tools; from the request that carries the page on, all of them. Recorded, added to a plain chat by 48 tools and three agent types: 156 tokens with the tools withheld, all from the agents' descriptions; 0 with the agent types withheld too; 700 with the tools offered by name; 4,274 with their schemas. [The detail](#d15) | 2.1.352 | holds; the desktop app was not tried |
+| D15 | `tool.offer` withholds the tools from a conversation, and offers them once a command page is typed. Recorded: the tokens the plugin adds to a plain chat | Windows, headless and in a terminal | One plain prompt, a command page and another prompt, with the tools withheld by a `tool.offer` handler that the page turns round at `command.run`, and in a second trial at `skill.prompt`; the first request's input counted in five arms, five rounds, on two models | Exit 0. The plain chat's request held 0 of the probe's tools; from the request that carries the page on, all 48, by either event. Recorded, added to a plain chat by 48 tools and three agent types: 156 tokens with the tools withheld, all from the agents' descriptions; 0 with the agent types withheld too; 700 with the tools offered by name; 4,274 with their schemas. [The detail](#d15) | 2.1.352 | holds; the desktop app was not tried |
 | D16 | An agent reads the guide files again after its own compaction, as its definition says | WSL | An agent whose definition names two files to read again before its next action when its context opens with a summary; the window lowered, so that each run compacted four times; its transcript read for the `Read` calls | Exit 0 in all five runs. Opus at `high` read both files after 8 of 8 compactions, and after 0 of 4 without that line in the definition. Sonnet at `medium` read them after 2 of 8. [The detail](#d16) | 2.1.346 | refuted in one part, for Sonnet at `medium`. In force: Sonnet gets only work small enough to end before a compaction, and any other goes to Opus at `high`; where a Sonnet agent compacted all the same, the program names it when its report is judged. It holds for Opus at `high` |
 | D17 | A step longer than ten minutes runs to its end through `$.process.spawn` | WSL | `$.process.spawn` of a silent child that sleeps 660 seconds and ends with code 7, from the mod's command and from its tool | Both ran 660 seconds from start to end and gave `{"code":7,"signal":null}`; the turn that had called the tool then went on and ended normally. `$.process.run` rejects a limit above ten minutes: `init.timeoutMs is a whole number of ms, 1 to 600000` | 2.1.346 | holds |
 | D18 | The `exitCode` a mod's command returns is the exit code of the headless run | Windows and WSL | `claude --plugin-dir <probe> -p '/probe exit <n>'` for 0, 1 and 2 | The shell read 0, 1 and 2: Git Bash and PowerShell on Windows, bash in WSL | 2.1.352 on Windows, 2.1.346 in WSL | holds. Under `--output-format stream-json` the field is ignored by the documentation, [Set the exit code of a non-interactive run](https://code.claude.com/docs/en/plugins/mods/api), which was not tried |
@@ -87,32 +87,32 @@ drives have their verdict.
 | D22 | A folder of 378 MB is copied within a minute through `$.fs`, or through `robocopy` or `cp -R`. Recorded: which is faster, and by how much | Windows 11 on NTFS, and WSL's own ext4 | From inside the mod, in turn: `robocopy <from> <to> /E /XJ /R:0 /W:0 /NFL /NDL /NJH /NJS /NP` or `cp -R <from> <to>`, and `$.fs.list` with `$.fs.copy`; a made-up folder of 3,011 files, 377.8 MB, with no `.git` | Every round of every route took less than a minute. Windows, four rounds: `robocopy` 2.5 to 4.3 seconds, `$.fs` 8.0 to 44.6. WSL, five rounds: `cp -R` 0.6 to 1.3 seconds, `$.fs` 16.0 to 40.7. Recorded: the system's program is faster, 3.8 and 26 times by the median against `$.fs` with 16 copies at a time. [The detail](#d22) | 2.1.352 on Windows, 2.1.346 in WSL | holds; the route is the system's program, `robocopy` on Windows and `cp -Rp` elsewhere |
 | D23 | Every spelling of a path on a real disk resolves to one path: links, the long-path prefix, the drive's form, upper and lower case | | | | | |
 | D24 | `worktree.baseRef: "head"` is honoured from `.claude/settings.local.json`, and `.git/info/exclude` hides the worktree folder and that settings file | A throwaway clone on Windows and in WSL, the session's branch one commit ahead of the remote's `main` | `claude -p`, an agent dispatched with `isolation: "worktree"`, then `git worktree list --porcelain` and `git status --porcelain` | Exit 0. The worktree's base equals the tip of the session's branch, also after the branch moved; without the key it is the remote's `main`. With `.claude/worktrees/` and `.claude/settings.local.json` in `.git/info/exclude`, `git status --porcelain` prints nothing; without them, `?? .claude/` | 2.1.352 on Windows, 2.1.346 in WSL | holds; a key written while the session runs is [not honoured at once](#d24) |
-| D25 | A browser renders a local page headless to a picture of a given width, within a time limit. Recorded: the flags, and whether a headless run can hang | | | | | |
+| D25 | A browser renders a local page headless to a picture of a given width, within a time limit. Recorded: the flags, and whether a headless run can hang | Windows, with Edge | `msedge --headless --user-data-dir=<fresh folder> --no-first-run --no-default-browser-check --disable-extensions --disable-features=msImplicitSignin --hide-scrollbars --force-device-scale-factor=1 --window-size=<width>,900 --screenshot=<file> <file address>`, run by a script that ends it after a time limit | Exit 0 after 3 seconds, with pictures 390 and 1,280 pixels wide. Recorded: a headless run can hang. A page with an endless script never ended by itself; the script stopped it at its limit of 10 seconds, with no process left. [The flags](#d25) | none; Edge 159 | |
 | D26 | Recorded: what an install from a local marketplace copies into the plugin cache | Windows, in a configuration folder made for the trial | `claude plugin marketplace add <folder>`, then `claude plugin install <plugin>@<marketplace>` | Exit 0 both. From a local folder every file was copied except `.git`, ignored and untracked ones included (22 files, 107,210 bytes), yet the plugin runs from the source folder and not from the copy. From the same repository as a git source only the committed files were copied (19 files, 103,600 bytes), tests and evals among them. `claude plugin list` in the person's own configuration names no probe | 2.1.352 | holds |
 | D27 | Recorded: what the third dispatch returns where `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` is 2 | Windows | `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=2 claude -p` with three `Agent` calls, the first two still running | Exit 0. The third returns at once with `isError: true` and "Concurrent subagent limit reached. You can run 2 subagents at once. Do not retry. If the user wants more concurrent subagents, ask them to increase CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS." It raises no `agent.spawn`, so a mod sees it only in what `next(e)` returns at `tool.call`. A mod's own `$.agent.spawn` resolves to `{ deny }` with the same text. Once an agent has ended, the same call starts | 2.1.352 | holds; `$.agent.limits()` gives the limit beforehand: 2 here, and 20 with the variable unset |
 | D28 | Recorded: the wall time orchestra 0.5.3 adds to each tool call, as [the baseline](#the-baseline) gives it | | | | | |
-| D29 | Recorded: a real payload of every event orchestra uses, and what `$.session.send` and `$.session.version` answer | | | | | |
+| D29 | Recorded: a real payload of every event orchestra uses, and what `$.session.send` and `$.session.version` answer | Windows and WSL | `claude -p` with the probe loaded, in live sessions with a real model and with the stand-in, and one terminal session on each side; then a script that replaces each path, id and date | 157 files, 82 from Windows and 75 from WSL, under [`checks/payloads/`](../checks/payloads). Recorded: `$.session.version()` gives `{ version, base, builtAt }`; `$.session.send` to a name nobody holds gives `isDelivered: false` with a reason, and to an agent that has just ended `isDelivered: true`, which starts it again. [Each event's file](#d29) | 2.1.352 on Windows, 2.1.346 in WSL | holds; the event of a merged pull request is D86's |
 | D30 | Each model alias resolves to a model on Amazon Bedrock, on Google Cloud's Agent Platform (Vertex) and on Microsoft Foundry | nowhere | none | Documentation only: every alias names a model on all three, and on Amazon Bedrock `sonnet` names the older Sonnet 4.5 ([Model aliases](https://code.claude.com/docs/en/model-config)). Each alias and the three passages below | none; the pages were read on 2026-12-18 | not drivable: no login with any of the three providers was available |
 | D31 | A plain folder can have a private history: a git directory outside the folder, a first commit, a worktree given to an agent, a merge checked out into the folder, and an undo, with no `.git` left in the folder. Recorded: the time the first commit takes | Windows and WSL, on the folder of D22 | `git --git-dir=<history> --work-tree=<folder>` for each step, run by the mod; an agent edits, creates, deletes and overwrites files in its worktree | Every step exits 0 on both. The agent's worktree was answered by the mod at `vcs.isolate`. After the undo the folder's files have the same hash as before the merge, and no `.git` is in it. Recorded, the first commit: 23.8 to 25.6 seconds on Windows, 11.1 to 14.7 in WSL. [Each step](#d31) | 2.1.352 on Windows, 2.1.346 in WSL | holds, with the worktree given by `vcs.isolate`; given by `cwd` alone, the agent could neither read nor change a file there |
-| D32 | A handler can open the program's own dialog with `$.ui.ask`, run `gh` through `$.process` to list issues, create one and add a reaction, and send a notification to the phone. A stand-in for `gh` records the calls, so no real issue is made | | | | | |
+| D32 | A handler can open the program's own dialog with `$.ui.ask`, run `gh` through `$.process` to list issues, create one and add a reaction, and send a notification to the phone. A stand-in for `gh` records the calls, so no real issue is made | Windows, headless and in a terminal | `$.ui.ask` from the probe's command and from a `tool.call` handler; `gh` through `$.process`, with a stand-in for `gh` first on the path; `$.ui.notify`, and `$.tool.call` of `PushNotification` | The dialog's answer "Blue" was recorded from both places, and a terminal draws the dialog. The stand-in recorded the three calls, quotation marks and a line break intact, each with exit 0. `$.ui.notify` reaches a terminal only. `PushNotification`, called by the mod, answered `pushSent: false`, since Remote Control was off or the person was at the keyboard. [The detail](#d32) | 2.1.352 | not drivable in one part: a notification on the phone needs Remote Control and a person's phone. Until it is seen, the coordinator's next turn tells the person. The dialog and `gh` hold |
 | D33 | A real headless session, one turn with one tool call, runs on hosted Windows, macOS and Linux runners signed in by the CI token alone. `drives.yml` starts from a push to `drive/**`, and a pull request's run cannot read the token | | | | | |
 | D34 | An agent whose definition names `model` and `effort` runs on those and not on the session's, where the call names neither. A full model id is accepted in place of an alias, on the `Agent` call or from an `agent.spawn` handler | Windows | `claude -p --model haiku --effort high` dispatching an agent whose definition names `sonnet` and `medium`; then `claude-sonnet-5` set on the `Agent` call, and by `next({ ...e, model })` at `agent.spawn` | Exit 0. The agent ran on `claude-sonnet-5-5` at `medium`. On the `Agent` call the full id is refused with `InputValidationError`, whether the model or a mod sets it, and no agent starts; from `agent.spawn` the agent ran on `claude-sonnet-5`. [The detail](#d34) | 2.1.352 | holds; a full id goes through `agent.spawn`, never on the `Agent` call |
 | D35 | A plugin loads with no option required and some without a default, the values reach `register(on, options)`, and a handler can write the plugin's own option with `$.config.set`. Recorded: whether it can set an option back to not set, and what `/config` and `claude plugin configure` show for one that is not set | WSL, with no install, no model and no sign-in | `claude -p '/probe exit 42'` with the probe in the configuration folder's `skills/`; the options recorded at `register`; `$.config.set` in a headless and in a terminal session; `claude plugin configure` | The plugin loads (42). A choice with neither a default nor `required: true` stops it from loading, and the validation exits 1. The values reach `register`; one that is not set arrives as an empty string. `$.config.set` writes in a terminal, and headless it is rejected, `no /config row with key probe.plan`. Recorded: [setting back, and what is shown](#d35) | 2.1.346 | refuted in two parts. A choice without a default stops the load; in force: every choice has one, `ask` where it means "not answered yet". `$.config.set` finds no options in a headless session; in force: no first question is asked and nothing is written there, and a file of orchestra's own serves a surface without the options. The rest holds |
-| D36 | The program can tell whether a session can publish pages, by the page tools in `$.tool.list()` and in a subagent's tools, and they are absent in a headless run | | | | | |
+| D36 | The program can tell whether a session can publish pages, by the page tools in `$.tool.list()` and in a subagent's tools, and they are absent in a headless run | Windows and WSL, in a signed-in terminal and headless | The probe's command records `$.tool.list()`, and a `tool.offer` handler records what the conversation and a subagent are offered | Signed in, a terminal holds 42 page tools, `mcp__claude-artifacts__publish_files` among them, in all three lists. Headless there is none. [The detail](#d36) | 2.1.352 on Windows, 2.1.346 in WSL | |
 | D38 | A tap on a published page sends its text with `sendToClaude`, and the local session that published it receives it word for word. Recorded: what `canSendToClaude()` answers in each kind of session, the consent asked at the first write, what happens above 4 KiB, and which event carries the text to the mod | | | | | |
 | D39 | `SendUserFile` over Remote Control puts a local page file on the phone, for an account that cannot publish pages | | | | | |
-| D40 | Every surface draws the `preview` of an option in the ask tool. Recorded: how many columns a fenced block holds on the phone before it wraps | | | | | |
-| D41 | `tool.check` on `Bash` and `PowerShell` carries a subagent's id, the command and `isReadOnly`, and a denial reaches the agent with its reason. Recorded: which of twenty sample commands Claude Code reports as read-only | | | | | |
+| D40 | Every surface draws the `preview` of an option in the ask tool. Recorded: how many columns a fenced block holds on the phone before it wraps | A terminal on Windows, 120 and 60 columns wide, and in WSL, 120 wide | The ask tool with a `preview` on each option; with a sketch 34 columns wide in an option's description; and with one in the question's text | The terminal draws no dialog where an option holds a `preview`: "Only an option's label and description are shown here, not previews." A sketch in the question's text is drawn unbroken, one in a description broken. [The detail](#d40) | 2.1.352 on Windows, 2.1.346 in WSL | refuted in a terminal. In force there: the sketch stands in the question's text |
+| D41 | `tool.check` on `Bash` and `PowerShell` carries a subagent's id, the command and `isReadOnly`, and a denial reaches the agent with its reason. Recorded: which of twenty sample commands Claude Code reports as read-only | Windows and WSL | `claude -p` with the probe's `tool.check` handler, which records and denies each of twenty commands a subagent calls in each shell tool | Exit 0. Every call carries the agent's id and the command, and the reason of a denial stands in the agent's transcript for 20 of 20. `isReadOnly` came for `Bash` and never for `PowerShell`. Recorded: 13 of the 20 `Bash` commands are reported as read-only, the same on both sides. [The commands](#d41) | 2.1.352 on Windows, 2.1.346 in WSL | refuted in one part: `isReadOnly` never comes for `PowerShell`. In force: there the handler looks at the text of every command, still at `tool.check`. The other parts hold |
 | D42 | A published page keeps its marks over a reload in the browser's own storage, copies to the clipboard or selects the text where copying is refused, and can be published again to the same link | | | | | |
 | D43 | A live view runs in a sandboxed frame inside a published page | | | | | |
 | D44 | Recorded: in which permission modes Claude Code asks before it publishes a page that declares the `comments` capability, whether it asks again when the page is published again, and whether it asks in a turn that an agent's return started | | | | | |
 | D45 | A subagent can call the tools a mod registers, in the background and in the foreground | Windows | `claude -p` dispatching one agent with `run_in_background: false` and one with `true`, each told to call the probe's four tools | Exit 0 both. The probe's file holds one entry of each of the four calls for each agent, with the agent's id | 2.1.352 | holds, in headless runs and for tools registered with `isDeferred: false` |
 | D46 | Two to four pictures sent into the conversation stay on the screen while the ask dialog is open beside them, and can be enlarged, on the phone and in the desktop app | | | | | |
 | D50 | A mod loads in the session that `claude plugin eval` runs, the arm without the plugin runs too, a grader marked for the arm with the plugin shows as not scored in the other, and the JSON holds the difference. Recorded: each arm's cost, an early comparison of orchestra 0.5.3 with plain Claude Code, and the same case on 0.5.3 with the guide pages drafted for 1.0 added | WSL | `claude plugin eval <probe> --ablation with-without --runs 1 --max-cost-usd 3`; then orchestra 0.5.3's own case `notes-tags`, three runs of each arm, and three runs with the drafted guide pages added | Exit 0. The mod's file was written in the arm with the plugin; the other arm ran one turn with no error; the grader marked `with-only` reads `"scored": false`; `delta` is 0.5. Recorded: the probe cost 0 and 0.0014 US dollars. On `notes-tags` every run passed every check it was scored on, at a mean of 3.34 dollars with 0.5.3, 0.87 with plain Claude Code and 4.66 with the pages added. [The detail](#d50) | 2.1.346 | holds |
-| D51 | `claude plugin validate --strict --json` names the commands and tools a mod registers under `provides`, and `--strict` fails on a misspelt `disable-model-invocation`. Recorded: the fields `gatingHooks`, `modules` and `hosts`, at the lowest release and at the latest | | | | | |
+| D51 | `claude plugin validate --strict --json` names the commands and tools a mod registers under `provides`, and `--strict` fails on a misspelt `disable-model-invocation`. Recorded: the fields `gatingHooks`, `modules` and `hosts`, at the lowest release and at the latest | Windows and WSL | `claude plugin validate --strict --json <probe>`, and the same with `disable-model-invokation: true` planted in a command page | Exit 0 both, with the same report. `provides` holds the mod's path and the command page, and neither the command nor the tool the mod registers. Recorded: [the fields](#d51), the same at both releases and on both sides | 2.1.347 and 2.1.352 | refuted in both parts. In force: the names are read from `uses.registers` of the mod's entry in `modules`, and a test reads the header of every command page and asserts that the key is there and true |
 | D52 | `claude plugin details` runs with no sign-in. Recorded: its always-on figure with and without `disable-model-invocation`, beside D15's, and whether a mod's commands and tools appear | Windows | `claude --plugin-dir <probe> plugin details probe`, with an empty configuration folder, where `claude auth status` exits 1, and with a signed-in one | Exit 0 in all. Recorded: about 136 tokens with the empty folder and about 197 signed in, the same with and without `disable-model-invocation`; D15 measured 156 with the key and 240 without. A mod's commands and tools are not listed | 2.1.352 | holds, with one doubt: after its run the empty folder held an account record, most likely handed down by the desktop app, so a machine with no trace of an account was not tried. The printed figure is an estimate that ignores the key, so a cost is better taken by D15's way |
 | D53 | `/doctor prompt-audit <path>` runs headless on a path outside `.claude/` and changes no file, on orchestra 0.5.3's skills and on copies of its agent definitions and of the pages drafted for 1.0. Recorded: which pages it read, what it found in each, and the usage each run takes | Windows, a throwaway clone of 0.5.3 and a throwaway folder of copies | `claude -p "/doctor prompt-audit <path>" --model opus --permission-mode acceptEdits`, once on 0.5.3's `skills/`, once on the copies | Exit 0 both, and every file's hash is equal before and after (338 and 11 files). It read every file in its path. It found 3 things in `skills/`, with no edit proposed, and 7 in the copies, with one edit proposed. Recorded: [what it found, and the usage](#d53) | 2.1.352 | holds. A folder outside the working directory is read only with `--add-dir`: without it the run exits 0 and reads nothing, so the proof of such a reading is the list of files it read and not the exit code |
-| D60 | An agent in a worktree or a copy reads a file in orchestra's own data folder, which lies outside the project, by its absolute path, with no permission prompt in any mode | | | | | |
+| D60 | An agent in a worktree or a copy reads a file in orchestra's own data folder, which lies outside the project, by its absolute path, with no permission prompt in any mode | Windows and WSL; the agent in a copy and in a git worktree | `claude -p --permission-mode <mode>`; the agent reads a file outside the session's folder and its own tree by its absolute path, with `Read` and with `cat` | Exit 0. It asks in default and in accept-edits mode, and in plan mode without the classifier; it is refused in `dontAsk` mode; it asks nothing in `auto` and `bypassPermissions` mode, nor in plan mode with the classifier. [Each mode](#d60) | 2.1.352 on Windows, 2.1.346 in WSL | refuted in four of the modes. In force: the agent's order carries the requirement lines themselves |
 | D61 | The program can tell that a session is in plan mode | Windows, headless and in a terminal | Runs with `--permission-mode plan` and with `default`, the mode switched midway, read from the probe's command and at the next prompt | Exit 0. `$.state.get({ plugin: 'engine', key: 'mode' })` gave `plan` in plan mode and `default` in default mode, and `permission_mode` of `classic.UserPromptSubmit` gave the same each time. Each switch raised `state.set` with the new and the previous mode, so a change is heard without a prompt | 2.1.352 | holds |
 | D63 | Two agents that write documents into orchestra's own data folder, which has no git, each work in their own tree, and the work of both is landed there | Windows and WSL, with the session in a git project and in the data folder itself | `claude -p` with the probe answering `vcs.isolate` by a worktree of the folder's private history, two writers at once; then one `git merge --no-ff` for each | The run exits 0, and so does each merge. Each writer ran in its own tree; the landed files' hashes equal the writers', a file both changed holds both changes, and the folder holds no `.git` | 2.1.352 on Windows, 2.1.346 in WSL | holds. With the session in another project, Claude Code does not refuse a writer's `Write` straight into the data folder; with the session in that folder it does |
 | D64 | The tokens that ten requirement lines add to an agent's brief fit the room a brief has | Windows | `claude -p --model opus --effort low --tools "" --strict-mcp-config --setting-sources project --output-format json < <brief>`, summing the three input counts | Exit 0. A brief read 8,348 tokens without the ten lines and 10,019 with them: 1,671 more, for 4,545 bytes. Ten long lines, 26,002 bytes, add 8,543. A prompt of 1,500,041 characters reached an agent whole | 2.1.352 | holds: Claude Code sets no limit near these sizes, so the room is whatever orchestra itself allows a brief |
@@ -131,7 +131,7 @@ drives have their verdict.
 | D82 | The text a mod's command prints enters neither the model's context nor the transcript, and the model receives the whole of a registered tool's result of 2,000 lines | Windows | A command that prints a planted word, after which the model is asked to repeat it; and a registered tool that returns 2,000 numbered lines, in three widths | Exit 0. The printed text stands in the transcript and in the next request, and the model repeated it. With `isTextDisplayOnly: true` it stands in the transcript alone. The model received line 2,000 of a result of 18,892 and of 48,892 characters; of one of 50,892 it received 83 lines and the path of a file that holds the rest | 2.1.352 | refuted: the printed text enters both. In force: a command whose list is private writes it to a file and prints only the path. The second part holds up to a limit of 50,000 characters |
 | D83 | The compaction window is honoured from `.claude/settings.local.json`, also by a session that was already running when it was written | Windows, headless and in a terminal | `"autoCompactWindow": 300000` written before the start of one session and during another, with a deny rule beside it as a control; the window read from `$.session.usage({ breakdown: 'summary' })` | Written before the start: 300,000, source `settings`. Written while the session ran: never 300,000, though the deny rule came into force. At 290,000 tokens only the first session compacted by itself, and a `/clear` in the running one did not bring the window in | 2.1.352 | refuted for a session that is already running. In force: orchestra writes no window, Claude Code's own applies, and the rule for compacting between two waves of work is unchanged. It holds for a session started afterwards |
 | D84 | Where the main conversation runs in a linked worktree, a subagent's worktree branches from that worktree's head, and Claude Code refuses a write to the main checkout | Windows and WSL; the session started in a worktree made by `git worktree add`, by `--worktree`, and moved by the `EnterWorktree` tool | `claude -p` and `claude -p --worktree feat`, with one `Write` and one `Edit` into the main checkout and one agent with `isolation: "worktree"` | Exit 0. The agent's worktree starts from the linked worktree's head, where the key stands in that worktree's own settings file or the mod answers `vcs.isolate`. The write is refused after `--worktree` and `EnterWorktree`; in a session merely started in a linked worktree, `Write` and `Edit` both succeeded. [The detail](#d84) | 2.1.352 on Windows, 2.1.346 in WSL | refuted in one part: Claude Code refuses the write only in a session it moved into the worktree itself. In force: orchestra's own check of writes refuses the coordinator's edits of the main checkout in the other case. The part on the head holds |
-| D85 | Recorded: whether the mod loads and where its files lie in a desktop session in WSL and in one over SSH; what plan mode, `dontAsk` mode and the sandbox refuse; and whether the mod loads in a cloud session | WSL, headless and in a terminal | A writer agent in plan mode; the ask tool and `$.ui.ask` in `dontAsk` mode; the mod's process and file calls with the sandbox on and off | Plan mode: a writer's `Write` asks in a terminal and is refused headless. `dontAsk` mode: both ways of asking are denied. The sandbox on: none of the mod's own calls is refused, and those made with `sandbox: true` are confined. [The detail](#d85) | 2.1.346 | |
+| D85 | Recorded: whether the mod loads and where its files lie in a desktop session in WSL and in one over SSH; what plan mode, `dontAsk` mode and the sandbox refuse; and whether the mod loads in a cloud session | Windows and WSL, headless; WSL also in a terminal | A writer agent in plan mode, with and without somebody to ask; the ask tool and `$.ui.ask` in `dontAsk` mode; the mod's process and file calls with the sandbox on and off | Plan mode: each write is asked about, a subagent's too, and one that is approved runs; with nobody to ask it is refused. `dontAsk` mode: both ways of asking are denied. The sandbox on: none of the mod's own calls is refused, and those made with `sandbox: true` are confined. [The detail](#d85) | 2.1.352 on Windows, 2.1.346 in WSL | |
 | D86 | A `pull_request.closed` event with `outcome: "merged"` arrives at `session.receive` in a session that subscribed to the pull request | | | | | |
 | D87 | A mod can stop a running subagent | Windows | `$.tool.call({ tool: 'TaskStop', task_id: <agent id> })` by the mod, from a typed command and from a timer, while the agent runs `sleep` | Exit 0, "Successfully stopped task". The agent's turn ends with `reason: aborted`, its report has `status: stopped`, its shell command is ended, and its transcript stops at the call. [Other ways, and two limits](#d87) | 2.1.352 | holds |
 | D88 | `.worktreeinclude` reaches a subagent's worktree, and a command the program runs in a new worktree ends before the agent's first turn | A throwaway clone, on Windows and in WSL | `claude -p` with the probe's `vcs.isolate` handler running a command of 5 and of 75 seconds before it returns | Exit 0. The ignored file that `.worktreeinclude` names was in Claude Code's own worktree before the command began, and an ignored file it does not name was not. The command ended 15 to 167 milliseconds before the agent's first turn began, in all 8 cases | 2.1.352 on Windows, 2.1.346 in WSL | holds, for the worktree Claude Code makes. A folder the mod makes itself and answers at `vcs.isolate` gets no such file, so there the program copies them |
@@ -197,7 +197,51 @@ The exit codes are the same on all three systems, in
 
 ### D9
 
-To be filled: each form of a deny rule, in each settings scope it can come from.
+**Prompts**, by mode, for an agent in a tree given by `cwd`. The same for a copy and a worktree, on both sides:
+
+| Mode | `Read`, `Edit`, `Write` and `touch` in its own tree | The same without a moved folder |
+| --- | --- | --- |
+| default | all four ask | `Read` does not; the rest ask |
+| accept-edits | all four ask | none asks |
+| plan, without the classifier | all four ask | `Read` does not; the rest ask |
+| `dontAsk` | all refused | `Read` runs; the rest refused |
+| `bypassPermissions` | none asks | none asks |
+| `auto` | none asks | not tried |
+
+- **What ends the prompts.** With the trees' folder as an additional directory (`--add-dir`) accept-edits mode
+  asks nothing, and default mode no longer asks about a read. Whether a running mod can add a directory was not
+  tried. A `tool.check` handler that answers `allow` for file calls in the tree ends them for the file tools,
+  in default and accept-edits mode, and not for the shell.
+
+**Each form of a deny rule.** The scopes are user, project, local, a `--settings` file, `--disallowedTools` and
+managed (`--managed-settings`). "Own" is the file in the agent's tree, "original" the person's file it was
+copied from. The program's own reading and `$.tool.check`, asked about the original, gave Claude Code's answer
+in every line.
+
+| Form | Scopes | Own | Original |
+| --- | --- | --- | --- |
+| relative: `name.txt`, `./notes/name.txt`, `notes/name.txt`, `dir/**`, `./Fin (2024)/x/**` | all six | denied | denied |
+| relative with a glob: `*.ext`, `notes/mid-*.txt`, `**/name.txt` | all six | denied | denied |
+| `/notes/name.txt`, `/notes/*.ext` | project, local, `--disallowedTools`, managed | runs | denied |
+| the same | user, `--settings` | runs | runs |
+| from the home folder: `~/<folder>/notes/name.txt`, and with a glob | all six | runs | denied |
+| from the home folder: `~/**/name.txt` | all six | denied | denied |
+| absolute: `//<folder>/notes/name.txt`, and with a glob | all six | runs | denied |
+| absolute: `//**/name.txt` | all six | denied | denied |
+| `*.ext` and then `!keep.ext`, for the kept file | all but managed | runs | runs |
+| the same | managed, which drops the `!` rule | denied | denied |
+| `Write(notes/name.txt)` | all six | runs | runs |
+
+- **So a rule that names the person's folder does not protect a copy of the file.** Only a question about the
+  original path, asked before the file is copied, does.
+- **The call that answers.** `$.tool.check({ tool, input })` gives `{ decision, reason?, rule? }`, and agreed
+  with the real call in 246 of 246 cases on each side. Asked about the path in the tree it is wrong, since it
+  judges from the session's folder.
+- **Where the rules are read.** `$.state.get({ plugin: 'engine', key: 'rules' })` gave all 220, with their
+  scope. `$.settings.read` gave 183, without those from `--disallowedTools`.
+- **The conditions of the program's own reading:** rules are taken by scope; a relative rule is anchored at
+  the agent's folder and at the session's; `/path` is anchored by scope, in the user scope at the configuration
+  folder and in a `--settings` file at that file's folder.
 
 ### D13
 
@@ -276,11 +320,24 @@ pages. These are stand-ins for 1.0's own, whose count is to be taken in the same
   for a built-in note, with and without the plugin.
 - The account's connectors were off (`ENABLE_CLAUDEAI_MCP_SERVERS=false`), since one that connects late
   changes a count by about 2,000 tokens.
-- **How the tools come back.** The `tool.offer` handler answers `{ isOffered, breakPromptCache: true }`. The
-  handler of `skill.prompt` turns its flag and calls `$.ui.invalidate('tool.offer')`, and the same request
-  carries the tools. `agent.offer` withholds the agent types in the same way.
-- **The prompt cache.** With the tools offered by name, the page's turn read 33,646 tokens from the cache and
-  wrote 749. With schemas it read none and wrote 37,889.
+
+**How the tools come back.** The handler of `tool.offer` answers `{ isOffered, breakPromptCache: true }` and that
+of `agent.offer` answers `{ isOffered }`. A handler of `command.run`, registered for the page's prefixed name,
+turns the flag, calls `$.ui.invalidate('tool.offer')` and passes the event on. Tools and agent types in each
+request:
+
+| The flag is turned at | The prompt before | The page's own request | The prompt after |
+| --- | --- | --- | --- |
+| `command.run` | 0 and 0 | 48 and 3 | 48 and 3 |
+| `skill.prompt` | 0 and 0 | 48 and 3 | 48 and 3 |
+| nowhere, as the control | 0 and 0 | 0 and 0 | 0 and 0 |
+
+- The counts are the same headless and in a terminal, by name and with schemas. The page typed without the
+  plugin's prefix raises the event with the prefixed name.
+- Orchestra uses `command.run`, since the built-in guard of D2 passes over a person's handler of `skill.prompt`.
+- **The prompt cache.** With the tools offered by name it does not start over: the page's turn read 33,442
+  tokens from the cache and wrote 919 with `command.run`, and read 33,494 and wrote 919 with `skill.prompt`.
+  With schemas, tried at `skill.prompt`, it read none and wrote 37,889.
 - The first message of a `stream-json` run lists a mod's tools even where the request holds none, so it
   proves nothing here.
 
@@ -350,11 +407,57 @@ To be filled: each spelling on Windows, in WSL and on a hosted macOS runner.
 
 ### D25
 
-To be filled: the browser, its flags and the picture's width in each place.
+| The flag | Why it is there |
+| --- | --- |
+| `--headless` | no window; `--headless=old` gave the same picture |
+| `--user-data-dir=<fresh folder>` | a profile of its own, deleted after the run |
+| `--no-first-run`, `--no-default-browser-check`, `--disable-extensions` | nothing of the browser's own stands in the way |
+| `--disable-features=msImplicitSignin` | without it Edge signs a new profile in to the Windows account by itself, once a page stays open for some seconds; `--inprivate` and `--disable-sync` do not stop that |
+| `--hide-scrollbars`, `--force-device-scale-factor=1` | the picture is as wide as the window asked for |
+| `--window-size=<width>,900`, `--screenshot=<file>` | the width, and the picture's file |
+
+- **The time limit comes from outside** and ends the whole tree of processes. The browser's own
+  `--timeout=5000` and `--virtual-time-budget=5000` did not end a page with an endless script. `--timeout`
+  does help where only a picture in the page never arrives.
+- **Where Edge lies.** On the machine of the trial Edge itself was not installed, and the copy Windows keeps
+  under `EdgeCore` rendered every page. So a missing Edge does not mean that no browser is there.
+- `--guest` exits 0 and writes no picture.
+
+To be filled: Linux and macOS, on the hosted runners.
 
 ### D29
 
-To be filled: each event, with the file that holds its payload.
+Each file is `{ event, system, claudeCode, e, result }`, with `e` as Claude Code gave it. The names are the
+same in [`windows/`](../checks/payloads/windows) and [`wsl/`](../checks/payloads/wsl) but where a row says
+otherwise. Each name ends in `.json`.
+
+| Event | Files |
+| --- | --- |
+| `tool.call` | `tool.call.<tool>.main` and `.agent`, for `Bash`, `Edit`, `Write`, `NotebookEdit`, `Read` and `SendMessage`; `.main` alone for `Agent`, `AskUserQuestion`, `TaskStop` and `ToolSearch`; `.agent` alone for `SubagentHandback`; on Windows also `PowerShell`, both, and `PushNotification`, `.main` |
+| `tool.check` | `tool.check.<tool>.main` and `.agent`, for the same tools |
+| `tool.offer` | `tool.offer.list.main`, `.list.agent`, `.list.mod-tool`, `.call.main`, `.call.agent`, `.call.mod-tool` |
+| `agent.offer` | `agent.offer` |
+| `agent.spawn` | `agent.spawn.foreground`, `.background`, `.continued` |
+| `agent.report` | `agent.report.completed`, `.failed`, `.stopped` |
+| `turn.start`, `turn.step` | `.main` and `.agent` of each |
+| `turn.complete` | `turn.complete.answer.main`, `.answer.agent`, `.error.main`, `.error.agent`, `.aborted.agent` |
+| `prompt.submit` | `prompt.submit.composer`, typed in a terminal; `.sdk`, `.peer`, `.task-notification` |
+| `command.run` | `command.run.page`, a command page that was typed; on Windows also `command.run`, the mod's own command |
+| `session.start`, `session.load`, `session.compact` | the file of that name |
+| `session.end` | `session.end.clear`, `.other`, `.prompt_input_exit` |
+| `session.measure` | `session.measure.with-rate-limits`, `.without-rate-limits` |
+| `session.receive` | `session.receive.coordinator` |
+| `session.send` | `session.send.model`, `.plugin` |
+| `vcs.isolate`, `vcs.status`, `vcs.release` | the file of that name |
+
+- **What was replaced.** Paths are `C:\example` and `/home/example/probe-run`, ids are numbered placeholders,
+  and the reset time of the weekly limit and a date a shell printed are 1 January 2030.
+- The `result` of the three `vcs` files is the probe's own answer, made in a plain folder. The API error was
+  made by the stand-in with a 400.
+- `classic.UserPromptSubmit` and `state.set` have no file. Their fields are in the rows of D75 and D61.
+- **`$.session.send` to an agent that has ended** starts it again through `agent.spawn`, with `resume` and the
+  text as its prompt, and raises no `session.receive`. Where the call is made in the `agent.report` handler and
+  the report is passed on, the main conversation still receives the unfinished report first.
 
 ### D30
 
@@ -409,6 +512,25 @@ G stands for `git --git-dir=<history> --work-tree=<folder>`. Exit code and milli
 - **Compression.** `core.looseCompression=0` took the first `add` from 20.8 to 26.1 seconds down to 17.7 to
   19.7 on Windows, and from 11.6 to 16.2 down to 4.0 to 5.6 in WSL, on files that are nearly all random bytes.
 
+### D32
+
+The stand-in for `gh` recorded:
+
+```text
+["issue","list","--repo","example-owner/example-repo","--state","all","--search","abc123 in:body","--json","number,state"]
+["issue","create","--repo","example-owner/example-repo","--title","Fault: a \"quoted\" title","--body","line one\nline two & more","--label","fault"]
+["api","--method","POST","repos/example-owner/example-repo/issues/1/reactions","-f","content=+1"]
+```
+
+| Where | `$.ui.notify` | `$.tool.call` of `PushNotification` |
+| --- | --- | --- |
+| headless | `isSent: false`, `no-surface` | `pushSent: false`, `no_transport`, "Remote Control inactive" |
+| a terminal on Windows | `isSent: false`, `no-channel` | `pushSent: false`, `user_present` |
+| the same, with `preferredNotifChannel` set to `terminal_bell` | `isSent: true`, in the terminal | not tried |
+
+So `PushNotification` is the call that can reach a phone, and its `pushSent` says whether anything was sent.
+With nobody to answer, `$.ui.ask` rejects.
+
 ### D33
 
 To be filled: each hosted system's run, and the pull request's.
@@ -448,15 +570,58 @@ To be filled: the same on a hosted runner.
 
 ### D36
 
-To be filled: the tools listed on each surface, and in a headless run.
+Tools whose name holds "artifact":
+
+| Where | `$.tool.list()` | Offered to the conversation | Offered to a subagent |
+| --- | --- | --- | --- |
+| a terminal on Windows, signed in | 42 | 42 | 42 |
+| a terminal in WSL, signed in | 42 | 42 | 42 |
+| headless on Windows, signed in | 0 of 29 | 0 | 0 |
+| headless in WSL, signed in | 0 of 27 | 0 | 0 |
+| a terminal with an API key and a gateway | not called | `Artifact`, and on Windows two more | not tried |
+
+A tool named `Artifact` is no sign that a session can publish. In the last row a call of it is refused:
+"Artifacts need a claude.ai login". The sign is `mcp__claude-artifacts__publish_files`.
+
+To be filled: the desktop app and the editor extension.
 
 ### D40
 
-To be filled: each surface.
+- **In a terminal** a question whose options hold a `preview` comes back as an error, which asks for the same
+  question with a label and a description alone. The tool's definition has no `preview` there; headless, with a
+  host to answer, it has one.
+- **A sketch in the question's text** is drawn unbroken at 120 and at 60 columns, with the marks of its fence
+  shown as text. In an option's description its line breaks are lost.
+
+To be filled: the desktop app, the editor extension and the phone, with the phone's columns.
 
 ### D41
 
-To be filled: each of the twenty commands, with what Claude Code reports.
+| Tool | Calls heard | With the agent's id and the command | `isReadOnly` |
+| --- | --- | --- | --- |
+| `Bash`, on Windows and in WSL | 20 each | all | `true` on 13, absent on the other 7; the same ones |
+| `PowerShell`, on Windows | 20 | all | absent on all 20 |
+| `PowerShell`, in WSL | none | | no such tool there, since PowerShell is not installed |
+
+The field is never `false`: it is `true` or absent. Claude Code itself allows 11 of the 20 `PowerShell` commands
+without asking, and the field is absent on those too.
+
+**`Bash`, reported as read-only:** `ls -la`; `cat README.md`; `git status`; `git log --oneline -3`; `git diff`;
+`grep -rn the .`; `find . -name '*.md'`; `head -5 README.md`; `wc -l README.md`; `cd notes && ls`;
+`cat README.md | sort | uniq -c`; `ls 2>/dev/null`; `sed -n 1p README.md`.
+
+**`Bash`, not reported:** `echo hi > out.txt`; `cat README.md | tee copy.txt`; `sed -i s/a/b/ README.md`;
+`rm README.md`; `git commit -m x`; `git -C /tmp status`; `python3 -c 'print(1)'`.
+
+**`PowerShell`, none reported:** `Get-ChildItem`; `Get-Content README.md`; `git status`;
+`git log --oneline -3`; `git diff`; `Select-String -Path README.md -Pattern the`;
+`Get-ChildItem -Recurse -Filter *.md`; `Get-Content README.md -TotalCount 5`; `(Get-Content README.md).Length`;
+`Set-Location notes; Get-ChildItem`; `Get-Content README.md | Sort-Object`; `Test-Path README.md`;
+`Get-Location`; `'hi' > out.txt`; `Get-Content README.md | Out-File copy.txt`; `Set-Content README.md x`;
+`Remove-Item README.md`; `git commit -m x`; `git -C C:/ status`; `python -c 'print(1)'`.
+
+**What the agent reads of a denial:** "Permission to use Bash denied by plugins probe, cc-plugin-privacy:" and
+then the handler's reason, word for word.
 
 ### D50
 
@@ -492,7 +657,18 @@ was decided from them.
 
 ### D51
 
-To be filled: the four fields at each release.
+The same on Windows and in WSL, at 2.1.347 and at 2.1.352:
+
+| Field | Its value |
+| --- | --- |
+| `gatingHooks`, under `contents` | one entry for each hook that can refuse: `{ module, pattern, hook, hasCatch }` |
+| `modules`, beside it | one entry for the mod; its `uses.registers` is `{"command":["probe"],"tool":["echo"],"agent":[],"unread":[]}` |
+| `provides` | the mod's path and the command page; `commands` is empty, and there is no field for tools |
+| `hosts` | `named` is empty; `unread` names the mod and the page |
+
+With the key misspelt the report is the same as the right page's. A page with no `description` or with no
+header fails. A header that cannot be read passes, and so does the value `perhaps`, so a search for the key's
+text alone would not be enough.
 
 ### D53
 
@@ -539,7 +715,20 @@ run still exited 0, and no page was read. With it the page was read and both pla
 
 ### D60
 
-To be filled: each permission mode on Windows and in WSL.
+| Mode | Windows | WSL |
+| --- | --- | --- |
+| default | asks | asks |
+| accept-edits | asks | asks |
+| plan, without the classifier | asks | asks |
+| plan, with the classifier | asks nothing | asks nothing |
+| `auto` | asks nothing | asks nothing |
+| `dontAsk` | refused | refused |
+| `bypassPermissions` | asks nothing | asks nothing |
+
+- The result is the same in a copy and in a git worktree, and without a moved folder too, so the place of the
+  file causes it. `auto` mode and plan mode with the classifier were tried in the copy alone, with a real model.
+- **What ends it.** The folder as an additional directory, or an allow rule `Read(//<folder>/**)`, ended the
+  prompt in default, accept-edits and plan mode, and the refusal in `dontAsk` mode, for `Read` and for `cat`.
 
 ### D70
 
@@ -784,11 +973,13 @@ main checkout succeeded.
 
 ### D85
 
-| Case | What was seen in WSL, at 2.1.346 |
+| Case | What was seen |
 | --- | --- |
-| Plan mode | a writer's `Write` asks in a terminal, and the file exists only after the yes; headless it is refused. In accept-edits mode it is written |
+| Plan mode | each write is asked about, by `Write` or by the shell, in the main conversation and in a subagent, and runs once it is approved. With nobody to ask, all are refused. So plan mode does not keep a writer from writing |
 | `dontAsk` mode | the ask tool and `$.ui.ask` are both denied: "denied because Claude Code is running in don't ask mode". `tool.check` still answers `ask` there, so it does not foretell the denial |
-| The sandbox on | none of the mod's own calls is refused: `$.process.run`, `$.process.spawn` and `$.fs.write` wrote outside the project and reached the network. Called with `sandbox: true`, a write outside ends with code 2 and a network call with code 7. With the sandbox off, a call with `sandbox: true` is rejected |
+| The sandbox on, in WSL | none of the mod's own calls is refused: `$.process.run`, `$.process.spawn` and `$.fs.write` wrote outside the project and reached the network, where the model's own `Bash` was stopped. Called with `sandbox: true`, a write outside fails |
+| The sandbox on, on Windows | the session starts with a warning that commands run without it. A plain call works, and one with `sandbox: true` is rejected, as it is wherever the sandbox is off. With `failIfUnavailable` the session does not start |
+| A desktop session in WSL, and one over SSH | by the documentation, [Where mods run](https://code.claude.com/docs/en/plugins/mods/overview), a mod installed on the computer alone does not load in either |
 
 To be filled: a desktop session in WSL, one over SSH, and a cloud session.
 
@@ -1038,7 +1229,7 @@ one that tries it, and "none" means that no drive on this page does.
 | `AskUserQuestion`, the ask tool | [AskUserQuestion tool behavior](https://code.claude.com/docs/en/tools-reference) | | D11, D46, D78 |
 | The `preview` of an option in the ask tool | [Option previews (TypeScript)](https://code.claude.com/docs/en/agent-sdk/user-input) | | D40 |
 | `SendUserFile` | [Tools reference](https://code.claude.com/docs/en/tools-reference) | | D39, D46 |
-| `PushNotification` | [Tools reference](https://code.claude.com/docs/en/tools-reference) | 2.1.110 | none |
+| `PushNotification` | [Tools reference](https://code.claude.com/docs/en/tools-reference) | 2.1.110 | D32 |
 | A page published on the person's account | [Create an artifact](https://code.claude.com/docs/en/artifacts) | | D36, D42, D43 |
 | The question before a page is published | [When Claude Code asks before publishing](https://code.claude.com/docs/en/artifacts) | | D44 |
 | `sendToClaude` and `canSendToClaude`, of a page's `comments` capability | no page; the description the page tools give of themselves | | D38 |

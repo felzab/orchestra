@@ -1,0 +1,9 @@
+{
+  "event": "turn.start",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "text": "Do exactly these tool calls, one at a time, in this order, then answer with the single word done. 1. Bash with the command `ls`. 2. PowerShell with the command `Get-Date` (skip it if you have no such tool). 3. Write the file a.txt with the content `alpha`. 4. Edit a.txt, replacing `alpha` with `beta`. 5. Write the file n.ipynb with the content {\"cells\":[{\"cell_type\":\"code\",\"id\":\"c1\",\"metadata\":{},\"source\":[\"1\"],\"outputs\":[],\"execution_count\":null}],\"metadata\":{},\"nbformat\":4,\"nbformat_minor\":5}. 6. Read n.ipynb. 7. NotebookEdit n.ipynb: replace the source of cell c1 with `2`. 8. AskUserQuestion with one question, `Which colour?`, header `Colour`, options Red and Blue, each with a description.",
+    "turnId": "00000000-0000-4000-8000-000000000001"
+  }
+}
