@@ -1,11 +1,12 @@
-// Holds docs/state.md to what the mod writes and reads. A person mends a damaged file by it, and a page that has fallen
-// behind would have them write what the mod then refuses.
+// Holds two pages to what the mod writes and reads. A person mends a damaged file by docs/state.md, and changes a setting
+// by docs/configuration.md; a page that has fallen behind would have them write what the mod then refuses.
 //
 // Run from the repository's root: node --test "checks/**/*.check.ts"
 
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { configSchema } from '../mod/core/config.ts'
 import { cacheFiles, dataFiles } from '../mod/core/files.ts'
 import { findMisfit } from '../mod/core/json-schema.ts'
 import { fileSchemas } from '../mod/core/records.ts'
@@ -103,4 +104,21 @@ test('each example in docs/state.md is one the mod can read', () => {
   const shown = new Set(found.map(([name]) => name))
   assert.deepEqual([...shown], ['held/<workspace>.json', '<work>/work.json', '<work>/ledger/<k>.jsonl'])
   for (const [name = '', example = ''] of found) assert.equal(misfits(name, example), null, name)
+})
+
+test('docs/configuration.md gives each setting with its default and whose it is', () => {
+  // A default that is no value, such as "the repository's default branch", stands without backticks.
+  const onPage = rowsIn(read('docs/configuration.md')).map(({ name, cells: [, , standard, owner] }) => ({
+    name,
+    standard: codeIn(standard).join() || null,
+    owner: codeIn(owner).join(),
+  }))
+  const inSchema = Object.entries<Schema & { readonly 'x-owner': string }>(configSchema.properties).map(
+    ([name, { default: value = null, 'x-owner': owner }]) => ({
+      name,
+      standard: typeof value === 'string' || value === null ? value : JSON.stringify(value),
+      owner,
+    }),
+  )
+  assert.deepEqual(onPage, inSchema)
 })
