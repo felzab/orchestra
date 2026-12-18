@@ -1,0 +1,154 @@
+import type { EngineInterface } from 'claude-code'
+import { configSchema } from '../core/config.ts'
+import { heldFile, ledgerFolder, policiesFolder, waitingFolder, workFile, workFolder } from '../core/paths.ts'
+import { asLedgerLine, asPolicy, asWaitingEntry, asWork, openEntries, type Work } from '../core/records.ts'
+import type { Answer, Call, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
+import { entryNames, readRefused, readSettings, type Settings } from '../io/config.ts'
+import { health } from '../io/health.ts'
+import { readHeld } from '../io/holder.ts'
+import { readEntries, readJson, readLines } from '../io/store.ts'
+import { describeWork, readState } from '../io/work.ts'
+import { findShut, findWorks } from '../io/works.ts'
+import { configFileTexts } from '../text/config-file.ts'
+import { statusTexts } from '../text/status.ts'
+import { workTexts } from '../text/work.ts'
+import { printSections, tellFault } from './sections.ts'
+import { isUnchecked } from './unchecked.ts'
+
+export function status($: EngineInterface): Operation {
+  return {
+    name: 'status',
+    summary: 'Prints where the work stands',
+    input: {
+      type: 'object',
+      properties: {},
+      additionalProperties: false,
+    },
+    callers: ['coordinator'],
+    changes: 'nothing',
+    handler: (call) => runStatus($, call),
+    byHand: [`${statusTexts.readStateFiles}: work.json, plan.json, held/ and log/.`],
+  }
+}
+
+/** What `status` prints, in this order. A later session adds its section in a file of its own and its line here. */
+function sections($: EngineInterface, call: Call): readonly Section[] {
+  // Each is read once for all the sections, since the one opens the record of every work there is and the other asks git.
+  const works = findWorks($, call)
+  const settings = readSettings($, call)
+  return [
+    { name: 'work', lines: async (scope) => [...(await describeHere($, scope, works)), ...(await describePass($))] },
+    { name: 'waiting', lines: (scope) => describeWaiting($, scope, works) },
+    { name: 'stored yeses', lines: (scope) => describePolicies($, scope) },
+    { name: 'settings', lines: () => describeSettings(settings) },
+    health($, works, settings),
+  ]
+}
+
+async function runStatus($: EngineInterface, call: Call): Promise<Outcome> {
+  return { kind: 'ran', text: await printSections($, call, 'status', sections($, call)) }
+}
+
+// A file that cannot be read costs the other sections nothing. The health block names it.
+
+async function describeHere(
+  $: EngineInterface,
+  scope: Scope,
+  works: Promise<Gathered<Work>>,
+): Promise<readonly string[]> {
+  const held = await readHeld($, scope)
+  if (held.kind === 'missing') return [statusTexts.noWork]
+  if (held.kind === 'unreadable') return [statusTexts.workNotKnown(heldFile(scope.place))]
+  const { work: name, title, conversation } = held.value
+  const path = workFile(workFolder(scope.place.roots, name))
+  const shut = findShut(scope, name, (await works).unreadable)
+  if (shut !== undefined) return [statusTexts.workNotKnown(shut.path)]
+  const work = await readJson($, path, asWork)
+  if (work.kind === 'unreadable') return [statusTexts.workNotKnown(path)]
+  // A finished work stands in no folder any more.
+  if (work.kind === 'missing' || work.value.end !== null) return [statusTexts.noWork]
+  if (work.value.workspace !== scope.place.workspace) return [workTexts.elsewhere(name, work.value.workspace)]
+  const isThisOne = conversation === scope.place.conversation
+  return [
+    statusTexts.workHeading,
+    `- ${describeWork(await readState($, scope, work.value), scope)}`,
+    statusTexts.worksHere(title, isThisOne),
+    // In a conversation that lost the folder the rules refuse again.
+    ...(isThisOne && (await isUnchecked($, work.value)) ? [statusTexts.holdsUnchecked] : []),
+  ]
+}
+
+/** The line on a pass that no refusal has used yet. It counts in a folder without a work too. */
+async function describePass($: EngineInterface): Promise<readonly string[]> {
+  const { value: reason = null } = await $.state.get({ plugin: 'orchestra', key: 'passOnce' })
+  return reason === null ? [] : [statusTexts.holdsPass]
+}
+
+/** The other works of this folder, what the work at hand left open, and what an ended one left. */
+async function describeWaiting(
+  $: EngineInterface,
+  scope: Scope,
+  works: Promise<Gathered<Work>>,
+): Promise<readonly string[]> {
+  const { roots } = scope.place
+  const [held, { items: waiting }] = await Promise.all([readHeld($, scope), works])
+  const standing = held.kind === 'found' ? held.value.work : null
+  // What an ended work left open has its own file in `waiting/`, and its ledger is written no more.
+  const atHand = waiting.find(({ name }) => name === standing)
+  const [states, ledger, left] = await Promise.all([
+    Promise.all(waiting.filter((work) => work !== atHand).map((work) => readState($, scope, work))),
+    atHand === undefined ? null : readLines($, ledgerFolder(workFolder(roots, atHand.name)), asLedgerLine),
+    readEntries($, waitingFolder(scope.place), asWaitingEntry),
+  ])
+  const lines = [
+    ...states.map((state) => `- ${describeWork(state, scope)}`),
+    ...openEntries(ledger?.items ?? []).map(statusTexts.entry),
+    ...left.items.map(({ value }) => statusTexts.leftEntry(value)),
+  ]
+  return lines.length === 0 ? [] : [statusTexts.waitsHeading, ...lines]
+}
+
+async function describePolicies($: EngineInterface, { place }: Scope): Promise<readonly string[]> {
+  const { items } = await readEntries($, policiesFolder(place.roots), asPolicy)
+  return items.length === 0 ? [] : [statusTexts.policiesHeading, ...items.map(({ value }) => statusTexts.policy(value))]
+}
+
+async function describeSettings(settings: Promise<Settings>): Promise<readonly string[]> {
+  const { inForce } = await settings
+  const lines = entryNames.flatMap((name) => {
+    const setting = inForce[name]
+    const isDefault = JSON.stringify(setting.value) === JSON.stringify(configSchema.properties[name].default)
+    return setting.source === 'default' || isDefault ? [] : [`- ${configFileTexts.line(name, setting)}`]
+  })
+  return lines.length === 0 ? [] : [statusTexts.settingsHeading, ...lines]
+}
+
+/**
+ * What somebody set in a file and orchestra could not take, beside the answer of an operation. Each sentence is said once
+ * in a conversation, and one the answer holds itself, as that of `config` does, counts as said. One whose cause was
+ * mended is forgotten, so that it is said again where the same value comes back.
+ *
+ * An agent is not told, since the person does not read its answers. An answer that did not go through leaves the look to
+ * the next one: its reason may be a file that does not open, for which this would wait once more. So does one that holds
+ * the health block, which names the settings itself.
+ */
+export async function tellRefusedSettings(
+  $: EngineInterface,
+  call: Call,
+  operation: string,
+  { text: said, exitCode }: Answer,
+): Promise<readonly string[]> {
+  if (call.caller === 'agent' || exitCode !== 0 || said.includes(statusTexts.health)) return []
+  try {
+    const { value: told = [] } = await $.state.get({ plugin: 'orchestra', key: 'toldSettings' })
+    const refused = (await readRefused($, call)).map(({ text }) => text)
+    if (refused.join('\n') !== told.join('\n')) {
+      await $.state.set({ plugin: 'orchestra', key: 'toldSettings' }, refused)
+    }
+    return refused.filter((text) => !told.includes(text) && !said.includes(text))
+  } catch (error) {
+    // The operation has run by now, and its answer stands.
+    if (call.signal.aborted) throw error
+    return [await tellFault($, call, error, call, operation)]
+  }
+}

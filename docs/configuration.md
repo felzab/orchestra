@@ -1,0 +1,106 @@
+# The configuration
+
+Every value you can set for orchestra, what it does, and how to change it. None has to be set: an
+entry without a value has its default.
+
+The last column says whose an entry is. `person`: it is yours and holds in every project on this
+computer. `project`: it is the same for everybody who works on the project, and stands in a file
+that is committed with it. `both`: it is yours, and a project may set it too.
+
+Nothing yet acts on these values: this version keeps them and shows them.
+
+| Entry | What it decides | Values | Default | Whose |
+| --- | --- | --- | --- | --- |
+| `usageStopPercent` | The share of the week's allowance, in percent, at which no new agent starts. 100 runs to the limit | a whole number from 1 to 100 | `70` | `person` |
+| `keepWorkingFilesDays` | How many days a finished session's working files are kept | a whole number from 0 to 3650 | `7` | `person` |
+| `faultReports` | What happens to a report of a fault in orchestra's own code. `show-first`: you see each one, and it becomes a public GitHub issue only on your yes. `automatic`: it becomes one, and you are told. `never`: it stays a draft on this computer | `show-first`, `automatic`, `never` | `never` | `person` |
+| `publishPages` | Whether a page that puts a decision to you may be published to your own Claude account, where a phone can open it. `ask`: you are asked each time. `never`: the page stays a file | `always`, `ask`, `never` | `never` | `person` |
+| `reviewFixRounds` | How many rounds of fixes a reviewed part gets before orchestra stops and asks you | a whole number from 1 to 10 | `2` | `both` |
+| `fixFindings` | What a session does with what its reviews find. `in-session`: it fixes it in the same session and asks you first only where the fix is too large or a feature of its own. `ask`: it fixes what is important and asks you about the rest. `important-only`: it fixes what is important and leaves the rest on the list | `in-session`, `ask`, `important-only` | `in-session` | `person` |
+| `strongestModelFor` | Which jobs may run on the strongest model, which can bill paid credits: none, the writing of plans and designs, or besides that the review of the riskiest part | `nothing`, `plans-and-designs`, `plans-designs-and-riskiest-review` | `nothing` | `person` |
+| `agentModel` | The model orchestra's agents run on, at high effort. Choose another than `opus` where your account may not use it. Which release `opus` means in the whole of Claude Code is set by the variable `ANTHROPIC_DEFAULT_OPUS_MODEL` | `opus`, `sonnet`, `haiku`, `fable` | `opus` | `person` |
+| `searchTimeLimitSeconds` | The time limit of a shell command that walks through files and names no limit of its own | a whole number from 10 to 600 | `120` | `person` |
+| `base` | The branch sessions start from. In a repository without a remote its default branch is not known, and the list of settings says none | a branch's name | the repository's default branch | `project` |
+| `gate` | The project's own check, run on the merged result | a command, or a list of commands with their paths | none | `project` |
+| `land.steps` | The commands run in an agent's own checkout before its work is merged, each where that work changed one of its paths | a list of commands with their paths | `[]` | `project` |
+| `tree.setup` | The command that makes an agent's fresh checkout able to run the project's tests, such as an install | a command | none | `project` |
+
+## Changing a value of yours
+
+Say it in a conversation in which orchestra works ("keep working files for 30 days"), or type it:
+
+```text
+/orchestra:do config set='{"keepWorkingFilesDays": 30}'
+```
+
+The reply gives the old value and the new one, and the new one counts from the next time it is read.
+`null` in place of a value gives the default back. `/orchestra:do config` alone prints every entry
+with the value in force and where it came from.
+
+The values stand in `my-settings.json`, which you can also edit by hand. It lies in the folder
+`orchestra` under `~/.local/share` on Windows and Linux and under `~/Library/Application Support` on
+macOS, or under the folder `XDG_DATA_HOME` names where that is set. A script has to write this file: the
+command refuses to change a value of yours for one, since Claude can start a script. Where Claude itself
+changes a value, the conversation shows you the line with the old value and the new one. Two ways show
+you nothing: a Claude that a script started changes a value, or somebody who may run commands on your
+computer, Claude among them, writes the file. `/orchestra:do config` always prints what is in force.
+
+## Changing a value of the project
+
+Edit `.claude/orchestra/config.json` in the project and commit it. `/orchestra:do config set=...`
+changes it too, but for `reviewFixRounds`, which it writes into your own file. It indents the file by
+two spaces, so a project that formats its JSON may reformat it after a change. The dot in a name such as `land.steps` is a part of the name:
+
+```json
+{
+  "gate": "npm ci && npm test",
+  "land.steps": [{ "command": "npm ci", "paths": ["package-lock.json"] }],
+  "tree.setup": "npm ci"
+}
+```
+
+What `tree.setup` and `land.steps` install stands in the agent's checkout alone, and `gate` runs in yours. So an
+install that your check needs belongs in `gate` as well.
+
+[The schema](../schema/config.schema.json) describes both files for an editor.
+
+## Calling orchestra from a script
+
+`claude -p "/orchestra:do <operation> <field>=<value>"` runs one operation and ends with
+
+- 0 where the operation ran;
+- 1 where it was refused or did not finish, and the output says why;
+- 2 where the call was written wrongly, and nothing was changed.
+
+Where orchestra did not load, Claude reads the line as a prompt, and that can end with 0 too. The line
+`/orchestra:do no-such-operation` ends with 2 only where it did load.
+
+`/orchestra:do begin` ends with 0 also where no work waits, or where several do and none was taken. So a
+script names the work, as in `/orchestra:do begin work=shop`, which ends with 1 where that one is not there.
+
+A script makes all its calls in one conversation, since orchestra refuses a change from a second one while
+the first one's session is open. Give the first call `--session-id` with a new UUID and each later one
+`--resume` with the same.
+
+Windows PowerShell 5.1 takes the double quotes out of what it hands to a program, so write each as `\"`
+there, and each single quote inside single quotes twice:
+
+```powershell
+claude -p '/orchestra:do config set=''{\"gate\":\"npm test\"}'''
+```
+
+## Which value counts
+
+The first of these that holds one:
+
+1. what you said for this session alone, which nothing writes down yet;
+2. what you said for this work alone, which nothing writes down yet;
+3. the project's file;
+4. your own file;
+5. the default.
+
+The project's file counts for the project's entries and for `reviewFixRounds` alone, so a repository
+you cloned can change nothing else you chose. An entry in the wrong file and a name orchestra does
+not know change nothing, and `/orchestra:status` names them. Where a value is not allowed, it alone does
+not count and the next of these does; where a whole file cannot be read, none of its values counts.
+Orchestra names both in its next reply.

@@ -1,0 +1,24 @@
+{
+  "name": "orchestra",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "scripts": {
+    "types": "node scripts/declarations.ts && tsc -p tsconfig.json && tsc -p tsconfig.node.json",
+    "lint": "node scripts/declarations.ts && eslint --max-warnings 0 .",
+    "format": "prettier --check .",
+    "unused": "knip --treat-config-hints-as-errors",
+    "checks": "node --test \"checks/**/*.check.ts\"",
+    "gate": "pnpm run types && pnpm run lint && pnpm run format && pnpm run unused && pnpm run checks"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.12",
+    "eslint": "10.16.0",
+    "eslint-plugin-check-file": "3.3.2",
+    "knip": "6.55.0",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
+  }
+}

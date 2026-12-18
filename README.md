@@ -1,5 +1,8 @@
 # orchestra
 
+This page and the [usage guide](docs/usage.md) describe release 0.5.3. The branch `next` holds 1.0,
+which is still being built, and [CONTRIBUTING.md](CONTRIBUTING.md) says how to try it.
+
 orchestra is a Claude Code plugin for work too large for one agent. Your Claude Code session becomes
 the coordinator: it splits the work into slices of files, writes a brief for each agent, and
 dispatches the agents, each writer in its own git worktree. It then judges every finding each agent
@@ -134,7 +137,7 @@ once no session needs it:
 
 - [The usage guide](docs/usage.md): starting a session, the agents and lenses, following a
   session, the configuration file and the away mode.
-- [Contributing](CONTRIBUTING.md), [the security policy](SECURITY.md) and
+- [Contributing](CONTRIBUTING.md), which says how to report a vulnerability, and
   [the code of conduct](CODE_OF_CONDUCT.md).
 - [The changelog](CHANGELOG.md).
 
