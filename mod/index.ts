@@ -6,7 +6,7 @@
 import type { Register } from 'claude-code'
 import type { FaultPlace } from './core/fault.ts'
 import { answerCommand, isAnswered } from './events/command.ts'
-import { isOffered } from './events/offer.ts'
+import { answerToolOffer, isOffered, setOffered } from './events/offer.ts'
 import { findHeldWork, makeScope, registerTools } from './events/session.ts'
 import { answerTool } from './events/tool.ts'
 import { beginTurn } from './events/turn.ts'
@@ -75,7 +75,7 @@ export const register: Register = (on) => {
 
   on('tool.offer', { provider: own }, async ($, e, next) => {
     const offered = await guard($, placeAt('tool.offer', e, e.agentId), () => isOffered($))
-    return offered ? next(e) : { isOffered: false }
+    return answerToolOffer(offered, () => next(e))
   }).catch(async ($, e, next) => {
     await afterFault($, placeAt('tool.offer', e, e.agentId), next.error)
     return next(e)
@@ -89,7 +89,7 @@ export const register: Register = (on) => {
     return next(e)
   })
 
-  on('session.measure', async ($, e, next) => {
+  on('session.measure', { changed: 'rateLimits' }, async ($, e, next) => {
     await guard($, placeAt('session.measure', e), async (know) => {
       // A plain chat is measured too, and orchestra does nothing there.
       if (!(await isOffered($))) return
@@ -106,7 +106,7 @@ export const register: Register = (on) => {
   on('session.end', async ($, e, next) => {
     await guard($, placeAt('session.end', e), () => {
       noteEnd(e.sessionId, e.reason)
-      return Promise.resolve()
+      return setOffered($, false)
     })
     return next(e)
   }).catch(async ($, e, next) => {
