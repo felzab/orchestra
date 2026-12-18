@@ -500,6 +500,11 @@ const helper = object<Helper>(
   ],
 )
 
+const ledgerEvent: Schema = {
+  type: 'object',
+  properties: { event: { enum: ['open', 'change', 'close'] } },
+  required: ['event'],
+}
 const ledgerOpen = object<LedgerOpen>({ ...entryFields, event: { enum: ['open'] } }, ['trigger'])
 const ledgerChange = object<LedgerChange>({ ...entryFields, event: { enum: ['change'] } }, [
   'kind',
@@ -641,8 +646,10 @@ const asLedgerOpen = formOf(ledgerOpen)
 const asLedgerChange = formOf(ledgerChange)
 const asLedgerClose = formOf(ledgerClose)
 
-/** Looks at `event` first, so that what does not fit is named for that event alone. */
+/** Looks at `event` first, so that what else does not fit is named for that event alone. */
 export const asLedgerLine: Form<LedgerLine> = (value) => {
+  const misfit = findMisfit(ledgerEvent, value)
+  if (misfit !== null) return broken(misfit)
   const event = isObject(value) ? value.event : undefined
   if (event === 'change') return asLedgerChange(value)
   if (event === 'close') return asLedgerClose(value)

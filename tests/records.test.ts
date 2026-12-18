@@ -495,6 +495,16 @@ test('a precondition is an object with a command or a requirement, and says so w
   expect(given({ text: 'The tests pass.', command: ['npm', 'test'], requirement: null })).toBe('')
 })
 
+test('a line of the ledger with an event nobody knows is refused with the three there are', () => {
+  for (const event of ['closed', null, undefined]) {
+    const reason = reasonOf(asLedgerLine(changeAt(closed, ['event'], event)))
+    expect(reason).toContain('"event"')
+    expect(reason).toContain('open, change or close')
+  }
+  expect(reasonOf(asLedgerLine(null))).toBe('the value takes an object')
+  expect(reasonOf(asLedgerLine(changeAt(closed, ['how'], undefined)))).toBe('"how" is missing; it takes a text')
+})
+
 test('an entry stays open over the sessions of a work until a line closes it', () => {
   const line = (fields: JsonObject): LedgerLine => {
     const read = asLedgerLine({ at, ...fields })
