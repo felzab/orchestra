@@ -4,7 +4,7 @@ import { findOpenSession } from '../core/holder.ts'
 import { byHandFile, planFile, workFile, workFolder } from '../core/paths.ts'
 import { asPlan, asWork, type Precondition, readByHand, type Work } from '../core/records.ts'
 import type { Call, JsonObject, Operation, Outcome, Scope, Section, Unreadable, Written } from '../core/types.ts'
-import { type Goal, look, readHeld, settleFolder, type Settled, takeFolder } from '../io/holder.ts'
+import { findUnentered, type Goal, look, readHeld, settleFolder, type Settled, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { changeText, readJson, readText, sweepLeftovers } from '../io/store.ts'
 import {
@@ -181,15 +181,6 @@ function withoutThis(work: Work, conversation: string): Work {
     return others.length === 0 ? session : { ...session, conversations: others }
   })
   return { ...work, sessions }
-}
-
-/** The record of the work as held where `takeFolder` could not enter this conversation there, which it does not say. */
-async function findUnentered($: EngineInterface, call: Call, name: string): Promise<Written | null> {
-  const path = workFile(workFolder(call.place.roots, name))
-  const work = await readJson($, path, asWork)
-  const open = work.kind === 'found' ? findOpenSession(work.value) : null
-  const isEntered = open?.conversations.some(({ id }) => id === call.place.conversation) ?? true
-  return isEntered ? null : { kind: 'held', path }
 }
 
 /**

@@ -8,6 +8,7 @@ import { makeRegistry, type Registry } from '../mod/ops/registry.ts'
 import { printSections } from '../mod/ops/sections.ts'
 import { commandStrings } from '../mod/text/commands.ts'
 import { faultTexts } from '../mod/text/faults.ts'
+import { storeTexts } from '../mod/text/store.ts'
 import {
   answering,
   broken,
@@ -369,6 +370,52 @@ test('a log that cannot be written takes nothing from a call', async () => {
   const taken = await typed(worked('other', { end: '2026-01-02T03:04:05+00:00' }), [], changing('the work'))
   expect(taken.exitCode).toBe(0)
   expect(taken.text).toEndWith('done')
+})
+
+test('a held log ends a call with 1 and its name, said once, wherever the dispatch writes a line', async () => {
+  const log = `${data}/shop/log/0001.jsonl`
+  const ended = { end: '2026-01-02T03:04:05+00:00' }
+  const agreed: [string, unknown] = ['passOnce', { reason: 'the person agreed' }]
+  const cases: [string, Given, [string, unknown][], Operation, Hold[]][] = [
+    ['done', worked('other', ended), [], changing('the work'), []],
+    ['Orchestra refused', worked(me), [], ran, [holding(false)]],
+    ['done', worked(me), [agreed], ran, [holding(true), holding(true)]],
+    ['done', worked(me, { unchecked: true }), [['heldWork', 'shop']], ran, [holding(true)]],
+    // An operation that names the file for a line of its own.
+    [
+      storeTexts.held(log),
+      worked(me),
+      [agreed],
+      answering({ kind: 'failed', text: storeTexts.held(log) }),
+      [holding(true)],
+    ],
+  ]
+  for (const [said, given, state, operation, holds] of cases) {
+    const engine = makeCaller(given)
+    for (const [key, value] of state) engine.state.set(key, value)
+    engine.holdFile(log, 'EPERM', 1000)
+    const { text, exitCode } = await call(engine, operation, holds, 'person')
+    expect(exitCode, said).toBe(1)
+    expect(text).toContain(said)
+    expect(text.split(storeTexts.held(log))).toHaveLength(2)
+  }
+})
+
+test('a held record of the work ends a call with 1 and its name, since it lacks this conversation', async () => {
+  const path = `${data}/shop/work.json`
+  const engine = makeCaller(worked('other'))
+  engine.holdFile(path, 'EPERM', 1000)
+  engine.state.set('folderYes', {
+    workspaceKey: held.slice(`${data}/held/`.length, -'.json'.length),
+    conversation: 'other',
+  })
+  const { text, exitCode } = await call(engine, changing('the work'), [], 'person')
+  expect(exitCode).toBe(1)
+  expect(text).toContain('done')
+  expect(text.split(storeTexts.held(path))).toHaveLength(2)
+
+  engine.holdFile(path, 'EPERM', 0)
+  expect((await call(engine, changing('the work'), [], 'person')).exitCode).toBe(0)
 })
 
 test('whoever takes the folder is told so, though the call then breaks', async () => {

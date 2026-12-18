@@ -229,6 +229,15 @@ export async function takeFolder(
   return entered.kind === 'stopped' ? entered : { kind: 'written' }
 }
 
+/** The record of the work as held where `takeFolder` could not enter this conversation there, which it does not say. */
+export async function findUnentered($: EngineInterface, { place }: Scope, work: string): Promise<Written | null> {
+  const path = workFile(workFolder(place.roots, work))
+  const record = await readJson($, path, asWork)
+  const open = record.kind === 'found' ? findOpenSession(record.value) : null
+  const isEntered = open?.conversations.some(({ id }) => id === place.conversation) ?? true
+  return isEntered ? null : { kind: 'held', path }
+}
+
 /** The conversation this one was cleared from. It stands here since `$.state` is empty after a clear. */
 let clearedFrom: string | null = null
 
