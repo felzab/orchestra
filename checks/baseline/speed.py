@@ -1,6 +1,6 @@
 """speed.py: the wall time a plugin adds to each tool call of one fixed scripted session, with it on and off in turn.
 
-    python speed.py <claude program> <plugin folder> <new empty folder> [--pairs 5] [--rounds 10] [--open]
+    python speed.py <claude program> <plugin folder> <new folder> [--pairs 5] [--rounds 10] [--open]
 
 A local server takes the model's place and asks for the same tool calls in the same order in every run: a round is
 Read, Edit, Write, Bash (reads only) and Bash (writes). It uses no account, no network and no usage. A call's time
@@ -8,7 +8,7 @@ runs from the end of the answer that asks for it to the arrival of the request t
 the tool, its hooks and Claude Code's own work, and no model time. The plugin's share is "on" less "off".
 --open gives each run's repository an open orchestra 0.5.3 session whose coordinator is the run itself.
 The first pair warms the caches and is not counted. Exit 1 where a call failed or a run held the wrong plugins.
-Needs Python 3.11 and git; the folder must lie outside every checkout.
+Needs Python 3.11 and git; the folder must not exist yet and must lie outside every checkout.
 """
 
 # It runs alone, also beside a plugin that has no `orchestra.process`, so it starts its programs itself.
@@ -192,10 +192,11 @@ def main():
     say.add_argument("--rounds", type=int, default=10)
     say.add_argument("--open", action="store_true")
     given = say.parse_args()
+    # Asked before the folder is made, so that a wrong program leaves none behind.
+    version = subprocess.run([given.claude, "--version"], capture_output=True, check=True).stdout.decode().strip()
     given.folder.mkdir(parents=True)
     server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    version = subprocess.run([given.claude, "--version"], capture_output=True, check=True).stdout.decode().strip()
     print(
         f"{version}; {sys.platform}; Python {sys.version.split()[0]};"
         f" {5 * given.rounds} calls a run; open: {given.open}"
@@ -210,7 +211,7 @@ def main():
                 pairs.append(pair)
     fields = list(pairs[0]["on"])
     for n, pair in enumerate(pairs, 1):
-        print(f"pair {n}, ms: " + "; ".join(f"{f} {pair['on'][f]:.0f}/{pair['off'][f]:.0f}" for f in fields))
+        print(f"pair {n}, ms, on/off: " + "; ".join(f"{f} {pair['on'][f]:.0f}/{pair['off'][f]:.0f}" for f in fields))
     print("added by the plugin, ms: median (lowest to highest) over the pairs; ratio on/off the same way")
     for f in fields:
         added = [p["on"][f] - p["off"][f] for p in pairs]

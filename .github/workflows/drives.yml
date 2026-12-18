@@ -5,8 +5,9 @@ name: drives
 # is the environment `drives`: GitHub hands its secret to no job before the reviewer approves. An
 # approval is given for the environment and not for one job, so no job that names it waits for
 # another: one click then starts them all. Approve once you have read what the branch changes in this
-# file and in `probe/`, since an approved job can do anything with the token, and once the job `load`
-# is green: it needs no approval, and shows whether the probe loads at all.
+# file and its whole `probe/`, which `main` does not hold, since an approved job can do anything with
+# the token, and once the job `load` is green: it needs no approval, and shows whether the probe loads
+# at all. One approval runs four short Haiku sessions on the account.
 #
 # The token ends a year after it was made. After a suspected leak, delete the secret on GitHub and
 # remove the token in the Claude account's settings too, since a copy works until then:

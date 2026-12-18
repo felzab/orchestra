@@ -53,7 +53,7 @@ test('each standing drive has one row, in order', () => {
   assert.deepEqual(rows.map(([id]) => id), STANDING)
 })
 
-test('no row has an empty cell', () => {
+test('no row has an empty cell or a bare pipe', () => {
   // A row of more cells holds a bare pipe, and GitHub then drops its last cells, the verdict first.
   const open = rows.filter(
     (cells) => cells.length !== COLUMNS || cells.some((cell) => !/[\p{L}\p{N}]/u.test(cell)),
@@ -71,7 +71,7 @@ test('only the drives that may wait do', () => {
   assert.deepEqual(waiting.map(([id]) => id), [])
 })
 
-test('a part is moved or not made only where it may be, and with its reason', () => {
+test('a part is moved or not made only where it may be, and says more than the clause', () => {
   const clauses: [RegExp, string[]][] = [
     [/\bmoved to S5's sitting\b(: \S)?/i, MOVED],
     [/\bnot made, the fallback is in force\b(: \S)?/i, NOT_MADE],
@@ -88,7 +88,7 @@ test('a part is moved or not made only where it may be, and with its reason', ()
 test('each verdict is one of the three, or is open where it may be', () => {
   // A refuted part makes the whole row refuted. "refuted" needs its fallback, which the page opens with "in
   // force", and "not drivable" its reason.
-  const verdict = /^(holds\b(?!.*\brefuted\b)|refuted\b.*\bin force\b|not drivable\b\W+\w)/i
+  const verdict = /^(holds\b(?!.*\brefuted\b)|refuted\b.*\bin force\b|not drivable\b[^:]*: \S)/i
   const wrong = rows.filter((cells) => {
     const last = cells.at(-1) ?? ''
     const isOpen = UNTRIED.includes(cells[0]) && /^(waits for|moved to S5's sitting:) \w/i.test(last)
@@ -98,7 +98,7 @@ test('each verdict is one of the three, or is open where it may be', () => {
 })
 
 test('no place on the page is marked as still to be filled', () => {
-  assert.deepEqual(lines.filter(([, line]) => /to be filled/i.test(line)), [])
+  assert.deepEqual(page.split(/\r?\n/).filter((line) => /to be filled/i.test(line)), [])
 })
 
 test('the verdict on the runtime is written', () => {
