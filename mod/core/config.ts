@@ -114,7 +114,11 @@ const entries = {
   },
   modelProfiles: {
     type: 'array',
-    items: { type: 'string', pattern: '^(judgement|mechanical)=\\S+$' },
+    items: {
+      type: 'string',
+      pattern: '^(judgement|mechanical)=\\S+$',
+      description: '`judgement=<model>` or `mechanical=<model>`.',
+    },
     default: [],
     description:
       'The model for a kind of work, as `judgement=<model>` (otherwise Opus at high effort) or `mechanical=<model>` (otherwise Sonnet at medium effort), for a provider where a short name gives an older model, as `sonnet` does on Amazon Bedrock, or in place of a model your account may not use.',
