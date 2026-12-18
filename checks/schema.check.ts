@@ -54,18 +54,17 @@ function partsOf(schema: Schema): { properties: [name: string, schema: Schema][]
   return { properties: merged, required: merged.map(([name]) => name).filter(isRequired) }
 }
 
-/** Each field on a line: its path, the words it is held to with `null` among them, and whether it may be missing. */
-function describe(field: string, words: readonly string[], mayBeMissing: boolean): string {
-  return `${field}: ${[...words].sort().join(', ')}${mayBeMissing ? '; may be missing' : ''}`
-}
+/** Each field on a line: its path and the words it is held to, `null` among them. */
+const describe = (field: string, words: readonly string[]) => `${field}: ${[...words].sort().join(', ')}`
 
 function fieldsOf(schema: Schema, inside = ''): string[] {
   const { properties, required } = partsOf(schema)
   return properties.flatMap(([name, field]) => {
     const path = `${inside}${name}`
-    const words = [...(field.enum ?? []).map(String), ...([field.type].flat().includes('null') ? ['null'] : [])]
+    // The mod takes an empty field as `null` and as missing alike, so the page says `null` for both.
+    const words = [...(field.enum ?? []).map(String), ...(required.includes(name) ? [] : ['null'])]
     const below = field.items ? fieldsOf(field.items, `${path}[].`) : fieldsOf(field, `${path}.`)
-    return [describe(path, words, !required.includes(name)), ...below]
+    return [describe(path, words), ...below]
   })
 }
 
@@ -79,9 +78,7 @@ test('docs/state.md gives the fields of each file that has a form, and of no oth
 for (const [name, schema] of Object.entries(fileSchemas)) {
   test(`docs/state.md gives the fields of ${name} as they are`, () => {
     const rows = rowsIn(under(forms, `### \`${name}\``))
-    const onPage = rows.map(({ name: field, cells: [takes = ''] }) =>
-      describe(field, codeIn(takes), takes.endsWith('; may be missing')),
-    )
+    const onPage = rows.map(({ name: field, cells: [takes] }) => describe(field, codeIn(takes)))
     assert.deepEqual(onPage.sort(), fieldsOf(schema).sort())
   })
 }

@@ -68,8 +68,8 @@ What every file of JSON has in common:
 
 - Text stands in straight double quotes. Between two fields stands a comma, and none after the last. A
   `"` or a `\` inside a text is written `\"` or `\\`.
-- Every field has to be there, but for one marked "may be missing". Where nothing is known, write
-  `null`, if the field takes it.
+- A field that takes `null` can be empty: write `null`, or leave the field out, which means the same.
+  Every other field has to be there.
 - A time has its date, its time to the second and its distance from UTC: `2026-01-02T03:04:05+01:00`.
 - A path is absolute and has forward slashes, on Windows too: `C:/Users/ada/shop`.
 - A file that ends in `.jsonl` holds one whole JSON object on each line, with no comma between the
@@ -268,7 +268,7 @@ The file holds no password and no key, and a mail address only where you typed o
 | `stopAsked` | true or false | Whether you were asked for that share |
 | `lastReading` | an object or `null` | The week's usage as it was last read |
 | `lastReading.percent` | a number | The share that was used |
-| `lastReading.resetsAt` | a time | When the week begins anew |
+| `lastReading.resetsAt` | a time or `null` | When the week begins anew, `null` where Claude Code did not say |
 | `lastReading.at` | a time | When it was read |
 | `lastSignedIn` | a time | When the account was last signed in here |
 
@@ -285,7 +285,7 @@ The file holds no password and no key, and a mail address only where you typed o
 | --- | --- | --- |
 | `kind` | one of `excludeLine`, `git`, `gitConfig`, `copiedFolder`, `projectConfig`, `page`, `issue`, `pullRequest`, `comment` | What was made: in this order a line in git's exclude file, a git repository, a setting of git, a copy of a folder, a value in the project's configuration, a published page, and on GitHub an issue, a pull request or a comment |
 | `target` | text | The path or the link of it |
-| `value` | any value | What was written there |
+| `value` | any value or `null` | What was written there |
 | `work` | text or `null` | The work it was done for |
 | `session` | text or `null` | The session it was done in |
 | `at` | a time | When |
@@ -302,7 +302,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `kind` | text | What sort of entry it is |
 | `text` | text | What is to be done |
 | `holder` | text | Who has to do it |
-| `trigger` | text; may be missing | What it waits for |
+| `trigger` | text or `null` | What it waits for |
 | `work` | text | The work that ended |
 | `movedAt` | a time | When the work ended and the entry came here |
 
@@ -367,7 +367,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `sentOn` | an object or `null` | Set while orchestra has sent you on to a new conversation, which then goes on without a question. `null` is always safe |
 | `sentOn.reason` | one of `copy`, `git`, `outerRepository`, `account` | Why: the folder was copied, git was installed, the repository lies further up, or you changed the account |
 | `sentOn.at` | a time | When |
-| `sentOn.from` | text; may be missing | The digest of the account you left |
+| `sentOn.from` | text or `null` | The digest of the account you left |
 | `end` | an object or `null` | The end of the whole work, `null` while it is unfinished |
 | `end.at` | a time | When it ended |
 | `end.how` | one of `done`, `stopped` | Whether every session was finished, or you ended it before that |
@@ -450,8 +450,8 @@ Each precondition has a `command`, a `requirement` or both.
 | `sessions[].specification` | text or `null` | The path, inside the work's folder, of what it has to build |
 | `sessions[].preconditions` | a list | What has to hold before it begins |
 | `sessions[].preconditions[].text` | text | The condition in words |
-| `sessions[].preconditions[].command` | a list of texts, at least one; may be missing | A program and its arguments. It holds where the program ends with exit code 0 |
-| `sessions[].preconditions[].requirement` | text; may be missing | The id of a requirement that has to be met |
+| `sessions[].preconditions[].command` | a list of texts, at least one, or `null` | A program and its arguments. It holds where the program ends with exit code 0 |
+| `sessions[].preconditions[].requirement` | text or `null` | The id of a requirement that has to be met |
 
 ### `<work>/rulings.jsonl`
 
@@ -507,12 +507,12 @@ on.
 | `id` | text of the form L-7 | The entry's id. One entry has it on all its lines, and no other entry ever gets it |
 | `at` | a time | When the line was written |
 | `event` | one of `open`, `change`, `close` | What the line does |
-| `kind` | text; may be missing | On `open` it is needed: what sort of entry it is, such as `finding`, `action`, `step`, `upstream` or `question` |
-| `text` | text; may be missing | On `open` it is needed: what is to be done |
-| `holder` | text; may be missing | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or a helper's name |
-| `trigger` | text; may be missing | What an action waits for, such as `ci`, or `landed:<NAME>` for the work of a helper |
-| `how` | text; may be missing | On `close` it is needed: how the entry ended |
-| `evidence` | text; may be missing | On `close` it is needed: what shows it |
+| `kind` | text or `null` | On `open` it is needed: what sort of entry it is, such as `finding`, `action`, `step`, `upstream` or `question` |
+| `text` | text or `null` | On `open` it is needed: what is to be done |
+| `holder` | text or `null` | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or a helper's name |
+| `trigger` | text or `null` | What an action waits for, such as `ci`, or `landed:<NAME>` for the work of a helper |
+| `how` | text or `null` | On `close` it is needed: how the entry ended |
+| `evidence` | text or `null` | On `close` it is needed: what shows it |
 
 An entry that was opened and closed:
 
@@ -529,16 +529,16 @@ An entry that was opened and closed:
 | `session` | text | The name of the session that sent it out |
 | `state` | one of `dispatched`, `running`, `reported`, `ended`, `failed`, `stopped` | How far it is. With `running`, orchestra asks before another conversation takes the folder, if the last line of the log is less than an hour old |
 | `report` | text or `null` | The path of its report, `null` while there is none |
-| `agentId` | text or `null`; may be missing | Claude Code's id of it |
-| `type` | text; may be missing | The type of agent |
-| `job` | text or `null`; may be missing | What it was sent out for |
-| `item` | text or `null`; may be missing | The item of the plan it works on |
-| `model` | text; may be missing | The model it runs on |
-| `effort` | text; may be missing | How much effort the model gives |
-| `tree` | text or `null`; may be missing | The folder of its own copy of the project |
-| `branch` | text or `null`; may be missing | The branch it works on |
-| `tip` | text or `null`; may be missing | The last commit on that branch |
-| `rounds` | a whole number, 0 or more; may be missing | The number of its rounds |
-| `dispatchedAt` | a time; may be missing | When it was sent out |
-| `lastEventAt` | a time or `null`; may be missing | When something was last heard of it |
-| `created` | a list; may be missing | What was made for it, such as its copy and its branch |
+| `agentId` | text or `null` | Claude Code's id of it |
+| `type` | text or `null` | The type of agent |
+| `job` | text or `null` | What it was sent out for |
+| `item` | text or `null` | The item of the plan it works on |
+| `model` | text or `null` | The model it runs on |
+| `effort` | text or `null` | How much effort the model gives |
+| `tree` | text or `null` | The folder of its own copy of the project |
+| `branch` | text or `null` | The branch it works on |
+| `tip` | text or `null` | The last commit on that branch |
+| `rounds` | a whole number, 0 or more, or `null` | The number of its rounds |
+| `dispatchedAt` | a time or `null` | When it was sent out |
+| `lastEventAt` | a time or `null` | When something was last heard of it |
+| `created` | a list or `null` | What was made for it, such as its copy and its branch |
