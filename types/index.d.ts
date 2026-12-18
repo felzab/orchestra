@@ -30,7 +30,7 @@ declare module 'claude-code' {
       offered: boolean
       /** Whether a weekly window was seen. Claude Code leaves it out between the week's reset and the next reply. */
       weekSeen: boolean
-      /** The work this conversation holds or held, `null` for none. It is not set before the first look for it. */
+      /** The work this conversation holds or held, `null` for none. It is not set before a look for it had an answer. */
       heldWork: string | null
       typedStart: TypedStart | null
       folderYes: FolderYes | null
