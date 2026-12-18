@@ -9,7 +9,7 @@ import { allowedBy, findMisfit } from '../core/json-schema.ts'
 import { resultFile, workFile, workFolder } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
 import type { Answer, Call, Caller, JsonObject, Operation, Outcome, Refusal, Scope, Written } from '../core/types.ts'
-import { makeScope } from '../events/session.ts'
+import { makeScope, seekHeldWork } from '../events/session.ts'
 import { recordFault } from '../io/fault.ts'
 import { countsAsTyped, look, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
@@ -82,6 +82,7 @@ export async function answerCall(
 
     scope = await makeScope($, signal)
     know(scope)
+    await seekHeldWork($, scope)
     // What a page lets the coordinator do in the person's name, it lets no agent do.
     const isTyped = caller !== 'agent' && (await countsAsTyped($, origin, operation.name))
     const call: Call = { ...scope, input, caller, agentId, origin, isTyped }
