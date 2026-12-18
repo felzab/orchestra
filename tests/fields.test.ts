@@ -92,6 +92,11 @@ test('what cannot be read is refused with its place', () => {
       'the value of "request" is no valid JSON (character 22 after /orchestra:do: ] count=1)',
     ],
     ['open {"work": shop}', 'this is no valid JSON (character 15 after /orchestra:do: shop})'],
+    ['open {"work":\u00a0"a"}', 'this is no valid JSON (character 14 after /orchestra:do: \u00a0"a"})'],
+    [
+      'open request=["One.",\u00a0"Two."]',
+      'the value of "request" is no valid JSON (character 22 after /orchestra:do: \u00a0"Two."])',
+    ],
     ['open {"work": "a"', 'this is no valid JSON (character 18 after /orchestra:do, at the end)'],
     ['open {"work": "a"} count=1', 'nothing may follow the JSON object (character 20 after /orchestra:do: count=1)'],
   ]

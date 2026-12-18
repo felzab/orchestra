@@ -7,6 +7,8 @@ export interface Given {
   readonly files?: Readonly<Record<string, string>>
   readonly now?: number
   readonly cwd?: string
+  /** The folder the session was started in, which stays where a shell's `cd` moves `cwd`. */
+  readonly root?: string
   readonly conversation?: string
   readonly platform?: 'macos' | 'windows' | 'wsl' | 'linux'
   /** The variables of the process. */
@@ -131,6 +133,7 @@ export function makeEngine(given: Given = {}): Engine {
       info: () => answer(() => ({ transcriptPath: '', platform: given.platform ?? 'linux' })),
       id: () => answer(() => given.conversation ?? 'this-conversation'),
       cwd: () => answer(() => given.cwd ?? '/shop'),
+      root: () => answer(() => given.root ?? '/shop'),
     },
     ui: {
       ask: (question: string) =>

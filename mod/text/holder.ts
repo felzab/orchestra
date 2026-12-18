@@ -1,7 +1,7 @@
 // What a person reads where another conversation is named in their folder.
 import type { Unreadable } from '../core/types.ts'
 
-const inConversation = (title: string | null): string => (title === null ? 'another conversation' : `'${title}'`)
+export const inConversation = (title: string | null): string => (title === null ? 'another conversation' : `'${title}'`)
 
 const ago = (minutes: number): string => {
   if (minutes === 0) return 'less than a minute ago'

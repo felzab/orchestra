@@ -89,6 +89,15 @@ test('between two sessions a line bears the name of the last', async () => {
   expect(linesIn(engine)).toMatchObject([{ session: 'shop-2' }])
 })
 
+test('the usage is a line of a session without an end alone', async () => {
+  const between = folderOf('me', work([session('shop-1', start)]))
+  expect(await logLine(between.$, scope, 'usage', { percent: 24 })).toBe(null)
+  expect(between.steps).toEqual([])
+  const live = folderOf('me', work([session('shop-1', start), session('shop-2', null)]))
+  await logLine(live.$, scope, 'usage', { percent: 24 })
+  expect(linesIn(live)).toMatchObject([{ kind: 'usage', session: 'shop-2' }])
+})
+
 test('nothing is written by a conversation that is not named, nor for a work that has no record', async () => {
   const none = async (engine: Engine, $: EngineInterface = engine.$): Promise<void> => {
     expect(await logLine($, scope, 'configured', {})).toBe(null)
@@ -144,7 +153,7 @@ function answerFrom({ $ }: Engine, on: On): void {
   on('process.run', () => ({ deny: 'git failed to start: ENOENT' }))
   on('session.info', () => ({ value: { transcriptPath: '', platform: 'linux' } }))
   on('session.id', () => ({ value: 'me' }))
-  on('session.cwd', () => ({ value: '/shop' }))
+  on('session.root', () => ({ value: '/shop' }))
   on('session.start', () => ({ cwd: '/shop' }))
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
   on('command.run', () => ({ text: 'the page' }))

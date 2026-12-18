@@ -41,6 +41,8 @@ function folderOf(files: Given['files'] = {}, given: Given = {}, programs: Progr
     ...given,
     files: { '/shop/a.txt': '', '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}', ...files },
   })
+  // What the look at a conversation's start leaves where it holds no work.
+  engine.state.set('heldWork', null)
   const ran: (readonly string[])[] = []
   const $ = {
     ...engine.$,
@@ -273,10 +275,13 @@ test('a step that breaks is named', async () => {
 test('a file another program holds ends the call with 1 and its name', async () => {
   const folder = folderOf()
   folder.holdFile(`${shop}/work.json`, 'EPERM', 1000)
-  const answer = await call(folder, 'open', newShop)
+  const token = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  const answer = await call(folder, 'open', { ...newShop, request: [`Use ${token} for it.`] })
   expect(answer.exitCode).toBe(1)
   expect(answer.text).toContain(`${shop}/work.json`)
   expect(answer.text).toContain('not saved yet')
+  // The request stands by now, and the person hears what it lacks.
+  expect(answer.text).toContain(secretStrings.notKept)
 })
 
 // `open`, a planned session
@@ -674,10 +679,11 @@ test('in a network folder both answer with one sentence and write nothing', asyn
     ['begin', {}],
     ['begin', { new: true }],
     ['open', newShop],
+    ['open', { work: 'shop', session: 'shop-2' }],
   ] as const) {
     const folder = folderOf(
       {},
-      { cwd: '//server/share/shop', platform: 'windows', env: { USERPROFILE: 'C:/Users/ada' } },
+      { root: '//server/share/shop', platform: 'windows', env: { USERPROFILE: 'C:/Users/ada' } },
     )
     expect(await call(folder, operation, input)).toEqual({
       text: 'Orchestra cannot work in a network folder. Copy the project to a folder on this computer and start there.',
