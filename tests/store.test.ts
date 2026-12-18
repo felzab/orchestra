@@ -601,6 +601,15 @@ test('lines that are not saved yet are read behind those of the disk', async () 
   expect(numbersOf((await readLines(engine.$, folder, asLine)).items)).toEqual([2, 3])
 })
 
+test('a segment that holds blank lines alone takes the next line', async () => {
+  const folder = `${data}/canal/log`
+  const { $, files } = makeEngine({ files: { [`${folder}/0001.jsonl`]: '\n' } })
+  expect(await readLines($, folder, asLine)).toEqual({ items: [], unreadable: [] })
+  expect(await appendLine($, makeScope(), folder, { n: 1 })).toEqual({ kind: 'written' })
+  expect(files.get(`${folder}/0001.jsonl`)).toBe('\n{"n":1}\n')
+  expect(await readLines($, folder, asLine)).toEqual({ items: [{ n: 1 }], unreadable: [] })
+})
+
 for (const [who, conversation, isTaken] of [
   ['the same conversation', 'this-conversation', false],
   ['a conversation that went on after a clear', 'the-next-conversation', false],

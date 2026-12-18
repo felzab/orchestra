@@ -446,7 +446,7 @@ export async function appendLine($: EngineInterface, scope: Scope, path: string,
   const file = isLineFile(path) ? path : await nextPlace($, path, bytes)
   if (typeof file !== 'string') return file
   const apply = (old: string | null): Edited =>
-    old?.trim() === ''
+    old === ''
       ? { kind: 'unreadable', file: { path: file, line: null, cause: 'broken', reason: storeTexts.empty } }
       : { kind: 'text', text: addLine(old, text) }
   return save($, scope, file, { needsOld: true, apply, line: text })
