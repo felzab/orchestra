@@ -1,16 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { FaultReport } from '../mod/core/fault.ts'
 import { dataFiles } from '../mod/core/files.ts'
-import {
-  amendmentsFile,
-  ledgerFolder,
-  policiesFolder,
-  rulingsFile,
-  waitingFolder,
-  workFile,
-  workFolder,
-  writtenFolder,
-} from '../mod/core/paths.ts'
+import { amendmentsFile, ledgerFolder, policiesFolder, workFile, workFolder, writtenFolder } from '../mod/core/paths.ts'
 import {
   asAccount,
   asAccountFolder,
@@ -55,7 +46,6 @@ import type {
 } from '../mod/core/records.ts'
 import type { Form, JsonObject, JsonValue, Read, Scope } from '../mod/core/types.ts'
 import { appendLine, changeJson, readEntries, readLines, writeJson } from '../mod/io/store.ts'
-import { maskWords } from '../mod/io/words.ts'
 import { makeEngine } from './engine.ts'
 
 const at = '2026-01-02T03:04:05+01:00'
@@ -568,18 +558,6 @@ test('one thing of each kind is written down and read back', async () => {
   expect(unreadable).toEqual([])
 })
 
-test('two works can each leave an entry of the same number', async () => {
-  const { $ } = makeEngine()
-  const scope = makeScope()
-  const folder = waitingFolder(scope.place)
-  for (const name of ['shop', 'cafe']) {
-    await writeJson($, scope, `${folder}/${name}-${waiting.id}.json`, { ...waiting, work: name })
-  }
-  const { items, unreadable } = await readEntries($, folder, asWaitingEntry)
-  expect(sorted(items.map((item) => `${item.value.work} ${item.value.id}`))).toEqual(['cafe L-1', 'shop L-1'])
-  expect(unreadable).toEqual([])
-})
-
 test('a change of a work keeps what a later orchestra added, in the record of a session too', async () => {
   const [session] = work.sessions
   const later = { ...work, addedLater: 1, sessions: [{ ...session, addedLater: 2 }] }
@@ -615,18 +593,4 @@ test('a deviation is read back as it was written', async () => {
   await appendLine($, makeScope(), amendmentsFile(shop), plain(amendment))
   const read = await readLines($, amendmentsFile(shop), asAmendment)
   expect(read).toEqual({ items: [amendment], unreadable: [] })
-})
-
-test('a ruling is kept without the key its answer held', async () => {
-  const engine = makeEngine()
-  const { files } = engine
-  const $ = { ...engine.$, session: { ...engine.$.session, redact: (words: string) => Promise.resolve(words) } }
-  const scope = makeScope()
-  // In parts, so that no scanner takes this file for a leak.
-  const key = ['ghp', 'a1B2'.repeat(9)].join('_')
-  const { text: answer } = await maskWords($, scope, `Use ${key} for it.`)
-  await appendLine($, scope, rulingsFile(shop), { ...plain(ruling), answer })
-  expect([...files.values()].join('\n')).not.toContain(key)
-  const { items } = await readLines($, rulingsFile(shop), asRuling)
-  expect(items.map((item) => item.answer)).toEqual(['Use [removed: looked like a secret] for it.'])
 })

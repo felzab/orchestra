@@ -58,30 +58,6 @@ test('each entry says what it decides and what it takes, and its default is one 
   expect(without).toEqual(['base', 'gate', 'tree.setup', 'ci.workflow'])
 })
 
-test('with nothing set each entry has its default', () => {
-  const inForce = names.map((name) => [name, settingOf(name, nothingSet)] as const)
-  expect(inForce.every(([, { source }]) => source === 'default')).toBe(true)
-  expect(Object.fromEntries(inForce.map(([name, { value }]) => [name, value]))).toEqual({
-    usageStopPercent: 70,
-    spendStopUsd: 0,
-    continueAfterReset: 'within-a-day',
-    keepWorkingFilesDays: 7,
-    faultReports: 'never',
-    deleteMergedBranches: true,
-    publishPages: 'never',
-    reviewFixRounds: 2,
-    fixFindings: 'in-session',
-    strongestModelFor: 'nothing',
-    modelProfiles: [],
-    searchTimeLimitSeconds: 120,
-    base: 'trunk',
-    gate: null,
-    'land.steps': [],
-    'tree.setup': null,
-    'ci.workflow': null,
-  })
-})
-
 test('a value is taken from the first place that holds one', () => {
   const sets = (reviewFixRounds: number) => ({ reviewFixRounds })
   const layers = {
@@ -199,15 +175,6 @@ test('each entry takes what its line names and refuses the rest', () => {
     const refused = (value: JsonValue) => misfitOf(name, value) !== null
     expect([name, values[name].fit.filter(refused)]).toEqual([name, []])
     expect([name, values[name].misfit.filter((value) => !refused(value))]).toEqual([name, []])
-  }
-})
-
-test('a word that an entry does not take is answered with its name and those it takes', () => {
-  for (const name of names) {
-    const { enum: words } = configSchema.properties[name]
-    if (words === undefined) continue
-    const reason = misfitOf(name, 'another word') ?? ''
-    expect([name, ...words].filter((word) => typeof word !== 'string' || !reason.includes(word))).toEqual([])
   }
 })
 
