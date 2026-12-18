@@ -435,3 +435,47 @@ test('the sweep leaves a work alone once another conversation has the folder', a
   )
   expect(engine.files.has(path)).toBe(true)
 })
+
+const otherFile = `${data}/policies/other.json`
+const none = (): null => null
+
+/** The scope of a conversation that went on in the same process, as after a `/clear`. */
+function asConversation(scope: Scope, conversation: string): Scope {
+  return { ...scope, place: { ...scope.place, conversation } }
+}
+
+test('a line not saved yet goes on waiting while nobody can say who has the folder', async () => {
+  const path = `${data}/weir/log/0001.jsonl`
+  const engine = makeEngine()
+  const file = { path: `${data}/held/a.json`, line: null, cause: 'held', reason: 'x' } as const
+  let bar: Written | null = null
+  const maker = makeScope(() => bar, 0)
+  await appendLine(holdUntil(engine, path, Infinity), maker, `${data}/weir/log`, { n: 1 })
+  bar = { kind: 'unreadable', file }
+  await writeText(engine.$, makeScope(), otherFile, 'x')
+  expect([engine.files.has(path), engine.logged]).toEqual([false, []])
+  bar = null
+  await writeText(engine.$, makeScope(), otherFile, 'y')
+  expect(engine.files.get(path)).toBe('{"n":1}\n')
+})
+
+for (const [who, conversation, isTaken] of [
+  ['the same conversation', 'this-conversation', false],
+  ['a conversation that went on after a clear', 'the-next-conversation', false],
+  ['the record of a fault, which nothing bars,', 'this-conversation', true],
+] as const) {
+  const lands = conversation === 'this-conversation' && !isTaken
+  test(`a line not saved yet is ${lands ? 'written' : 'dropped'} where ${who} writes next${isTaken ? ' and the folder was taken' : ''}`, async () => {
+    const folder = `${data}/mill-${String(isTaken)}-${conversation}/log`
+    const path = `${folder}/0001.jsonl`
+    const engine = makeEngine({ files: { [path]: '{"n":1}\n' } })
+    let hasFolder = true
+    const maker = makeScope(() => (hasFolder ? null : { kind: 'stopped' }), 0)
+    expect((await appendLine(holdUntil(engine, path, Infinity), maker, folder, { n: 2 })).kind).toBe('held')
+    hasFolder = !isTaken
+    const writer = asConversation(makeScope(none, 0), conversation)
+    for (const text of ['x', 'y']) await writeText(engine.$, writer, otherFile, text)
+    expect(engine.files.get(path)).toBe(lands ? '{"n":1}\n{"n":2}\n' : '{"n":1}\n')
+    expect(engine.logged).toEqual(lands ? [] : [{ text: storeTexts.dropped(path), to: 'debug' }])
+  })
+}
