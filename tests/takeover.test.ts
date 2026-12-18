@@ -340,7 +340,8 @@ async function resumed(files: Iterable<readonly [string, string]>) {
 test('a conversation taken up again has its tools from its first turn, and looks for its work once', async () => {
   const old = await resumed((await holding()).files)
   expect(await isOffered(old.$)).toBe(false)
-  await old.turn()
+  // Before the turn, since its first request does not wait for `turn.start`.
+  await takePrompt(old.$, prompt(), run)
   expect([await isOffered(old.$), old.state.get('heldWork')]).toEqual([true, 'shop'])
   await old.turn()
   expect([old.listed.length, old.shown]).toEqual([1, []])
