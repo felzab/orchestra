@@ -502,8 +502,8 @@ test('a session that cannot be opened is refused with the reason, and no file ch
   const cases: [Record<string, string>, JsonObject, string][] = [
     [files, { work: '../shop', session: 'shop-2' }, 'cannot be a work'],
     [
-      { ...files, [`${shop}/plan.json`]: JSON.stringify(plan(planned('Phase 2'))) },
-      { work: 'shop', session: 'Phase 2' },
+      { ...files, [`${shop}/plan.json`]: JSON.stringify(plan(planned('shop-x'))) },
+      { work: 'shop', session: 'shop-x' },
       'are named "shop-plan", or "shop-1", "shop-2" and so on',
     ],
     [
@@ -673,6 +673,15 @@ test('a session keeps its name whichever conversations go on with it', async () 
   const { sessions } = readWork(folderOf(files))
   expect(sessions.map(({ name }) => name)).toEqual(['shop-1'])
   expect(sessions[0]?.conversations.map(({ id }) => id)).toEqual(['old', 'second', 'third'])
+})
+
+test('a work is found though the file that names the conversation of its folder was deleted by hand', async () => {
+  const folder = folderOf(stopped(1))
+  folder.files.delete(heldPath)
+  const { text, exitCode } = await call(folder, 'begin', {})
+  expect(exitCode).toBe(0)
+  expect(text).toBe(workTexts.goesOnInSession('shop', 'shop-1', 'full'))
+  expect(readHeld(folder)).toMatchObject({ conversation: 'me', work: 'shop' })
 })
 
 test('a planned session is named with each command, which is not run, and the one that ended is left as it was', async () => {
@@ -1103,6 +1112,11 @@ test("where git refuses to read the folder begin shows git's words, and open mak
   expect(refused.text).toContain('> fatal: detected dubious ownership\n> add an exception\n\nOnce git reads the folder')
   expect(folder.steps).toEqual([])
   expect((await call(folder, 'open', { ...newShop, kind: 'research' })).exitCode).toBe(0)
+
+  // Outside git there is nothing to put right, so there a work that builds is opened too.
+  const none = 'fatal: not a git repository (or any of the parent directories): .git'
+  const outside = folderOf({}, {}, () => ({ exitCode: 128, stdout: '', stderr: none }))
+  expect((await call(outside, 'open', newShop)).exitCode).toBe(0)
 })
 
 test('a folder whose file is held is not taken, then or later', async () => {
