@@ -17,7 +17,7 @@ import { readHeld } from './holder.ts'
 import { changeJson, readJson, readLines, readText, writeJson } from './store.ts'
 
 /** Something in a file that does not count. */
-export interface PassedOver {
+interface PassedOver {
   readonly path: string
   /** The name that stands in the file, or `null` where the whole file or a line of it cannot be read. */
   readonly key: string | null
