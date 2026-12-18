@@ -1,4 +1,4 @@
-import type { CommandRunInput, EngineInterface, On } from 'claude-code'
+import type { CommandRunInput, EngineInterface, On, SessionMeasureInput, UsageUnit } from 'claude-code'
 import { type Engine, expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import { answerToolOffer, isOffered, setOffered } from '../mod/events/offer.ts'
@@ -131,12 +131,16 @@ test('a chat that typed setup and holds no session keeps the tools when the mod 
 
 // A plain chat
 
-test('a plain chat is offered nothing, and its events ask the disk and other programs nothing', async ($, on) => {
-  answerBeneath(on)
+/** Stands in for the computer, whose disk and programs answer nothing, and lists each call of them. */
+function listCalls(on: On): string[] {
+  on('session.info', () => ({ value: { transcriptPath: '', platform: 'linux' } }))
+  on('session.cwd', () => ({ value: '/shop' }))
+  on('session.id', () => ({ value: me }))
+  on('env.get', (_$, e) => ({ value: e.name === 'HOME' ? '/home/ada' : undefined }))
   const asked: string[] = []
   const deny = (call: string) => () => {
     asked.push(call)
-    return { deny: 'a plain chat asks nothing' }
+    return { deny: 'it is only listed' }
   }
   on('fs.exists', deny('fs.exists'))
   on('fs.read', deny('fs.read'))
@@ -146,17 +150,35 @@ test('a plain chat is offered nothing, and its events ask the disk and other pro
   on('fs.rename', deny('fs.rename'))
   on('fs.remove', deny('fs.remove'))
   on('process.run', deny('process.run'))
+  return asked
+}
+
+/** checks/payloads/windows/session.measure.with-rate-limits.json */
+const measured = (changed: UsageUnit[]): SessionMeasureInput => ({
+  context: { tokens: 35465, window: 1_000_000, percent: 4 },
+  rateLimits: [{ kind: 'seven_day', percentUsed: 50, resetsAt: '2030-01-01T00:00:00.000Z' }],
+  cost: { usd: 0.007249300000000001 },
+  changed,
+})
+
+test('a plain chat is offered nothing, and its events ask the disk and other programs nothing', async ($, on) => {
+  answerBeneath(on)
+  const asked = listCalls(on)
   expect(await offers($)).toEqual([false, false])
   await $.turn.start({ text: 'hello', turnId: 't1' })
-  // checks/payloads/windows/session.measure.with-rate-limits.json
-  await $.session.measure({
-    context: { tokens: 35465, window: 1_000_000, percent: 4 },
-    rateLimits: [{ kind: 'seven_day', percentUsed: 50, resetsAt: '2030-01-01T00:00:00.000Z' }],
-    cost: { usd: 0.007249300000000001 },
-    changed: ['context', 'rateLimits', 'cost'],
-  })
+  await $.session.measure(measured(['context', 'rateLimits', 'cost']))
   await $.session.end(end)
   expect(asked).toEqual([])
+})
+
+test('a measurement in which no window moved asks nothing either, where the tools are offered', async ($, on) => {
+  answerBeneath(on)
+  const asked = listCalls(on)
+  await $.command.run(typed('away'))
+  await $.session.measure(measured(['context', 'cost']))
+  expect(asked).toEqual([])
+  await $.session.measure(measured(['context', 'rateLimits', 'cost']))
+  expect(asked).not.toEqual([])
 })
 
 test('the start of a plain chat writes nothing, also in a folder where another conversation works', async () => {
