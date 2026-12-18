@@ -44,4 +44,8 @@ function runClaude(args: string[]): number {
 }
 
 process.exitCode = runClaude(process.argv.slice(2))
-if (process.exitCode === notFound) console.error('scripts/claude.ts: no claude on the path, and on Windows none in WSL')
+if (process.exitCode === notFound) {
+  const missing =
+    process.platform === 'win32' ? "claude.exe on the path, nor npm's, and none in WSL" : 'claude on the path'
+  console.error(`scripts/claude.ts: no ${missing}`)
+}
