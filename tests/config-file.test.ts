@@ -166,7 +166,8 @@ test("each value is taken from its file and from a ruling on this folder's work"
 })
 
 test('a ruling of a work that has ended gives no value, and a refused one is named', async () => {
-  const files = standing([ruling({ reviewFixRounds: 9 })])
+  const files = standing([{ ...ruling({ reviewFixRounds: 9 }), reach: 'work' }])
+  expect(await inForce(sit(files), 'reviewFixRounds')).toEqual({ value: 9, source: 'work' })
   const path = `${data}/shop/work.json`
   files[path] = (files[path] ?? '').replace('"end":null,"sessions"', `"end":{"at":"${start}","how":"done"},"sessions"`)
   expect((files[path] ?? '').includes('"how":"done"')).toBe(true)
