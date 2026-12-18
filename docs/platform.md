@@ -24,6 +24,8 @@ was seen or only read. It describes no feature of the release you can install to
     in force.
   - **not drivable**: it could not be tried, and the cell says why. Where no part could be tried, the
     command is "none".
+- A drive that was given up before it was tried reads **withdrawn** in place of a verdict, with the reason, and its
+  other cells may be empty. Nothing is built on what it claims.
 - A row whose parts ended differently takes the worst verdict: refuted before not drivable, and not
   drivable before holds. The cell names each part that does not hold, with that part's own verdict.
 - "Recorded:" in a claim opens a measurement or an open question. It is answered, and never makes a
@@ -33,7 +35,7 @@ was seen or only read. It describes no feature of the release you can install to
   that need the sitting.
 - [One check](../checks/platform.check.ts) fails while a drive has no row, an empty cell or another
   verdict than these, while any other row waits, and while a place on this page is still marked as
-  open.
+  open. D89 and D90 alone may be withdrawn in their rows.
 
 ## The verdict on the runtime
 
@@ -136,8 +138,8 @@ drives have their verdict.
 | D86 | A `pull_request.closed` event with `outcome: "merged"` arrives at `session.receive` in a session that subscribed to the pull request | | | | | |
 | D87 | A mod can stop a running subagent | Windows | `$.tool.call({ tool: 'TaskStop', task_id: <agent id> })` by the mod, from a typed command and from a timer, while the agent runs `sleep` | Exit 0, "Successfully stopped task". The agent's turn ends with `reason: aborted`, its report has `status: stopped`, its shell command is ended, and its transcript stops at the call. [Other ways, and two limits](#d87) | 2.1.352 | holds |
 | D88 | `.worktreeinclude` reaches a subagent's worktree, and a command the program runs in a new worktree ends before the agent's first turn | A throwaway clone, on Windows and in WSL | `claude -p` with the probe's `vcs.isolate` handler running a command of 5 and of 75 seconds before it returns | Exit 0. The ignored file that `.worktreeinclude` names was in Claude Code's own worktree before the command began, and an ignored file it does not name was not. The command ended 15 to 167 milliseconds before the agent's first turn began, in all 8 cases | 2.1.352 on Windows, 2.1.346 in WSL | holds, for the worktree Claude Code makes. A folder the mod makes itself and answers at `vcs.isolate` gets no such file, so there the program copies them |
-| D89 | On the person's own yes, a session in the desktop app opens the next one with the app's `start_session`. The title given shows in the app's list, the mod's handler makes the new session begin as if the command had been typed, and the ended session stays in the list. Recorded: what the app does on a yes given in a dialog, whether a session can read the name of its saved environment, and the tokens of the ended session's last turn | | | | | |
-| D90 | With the phone attached over Remote Control, the next session is opened by `start_session` or by Remote Control's own route. It loads the plugin and runs its command, and the ended session stays in the phone's list. Recorded: whether `start_session` works from a session the person opened and from one that another session opened, and what the phone shows of a session the app proposes | | | | | |
+| D89 | On the person's own yes, a session in the desktop app opens the next one with the app's `start_session`. The title given shows in the app's list, the mod's handler makes the new session begin as if the command had been typed, and the ended session stays in the list. Recorded: what the app does on a yes given in a dialog, whether a session can read the name of its saved environment, and the tokens of the ended session's last turn | | | | | withdrawn: the person opens the next session in the desktop app, so nothing of orchestra's calls `start_session`, which no page describes |
+| D90 | With the phone attached over Remote Control, the next session is opened by `start_session` or by Remote Control's own route. It loads the plugin and runs its command, and the ended session stays in the phone's list. Recorded: whether `start_session` works from a session the person opened and from one that another session opened, and what the phone shows of a session the app proposes | | | | | withdrawn with D89: from the phone the person opens the next session by Remote Control's own route |
 | D91 | A `tool.call` handler on `Bash` can put `timeout <seconds>` in front of each program that walks files, and leaves every other command as it is. A search that would run on then ends with exit code 124 and leaves no process, and one added line names the setting, also where the search is piped. Permission rules match as before, and `timeout` is the coreutils program in Git Bash and in WSL. The same handler refuses the six kinds of command listed below, and lets each one's near miss run. Recorded: what the Bash tool itself does with the same slow search, whether the event carries the call's working folder, at what length a command's text is cut short, and whether a hosted macOS runner has `timeout` | Windows in Git Bash, and WSL; a hosted macOS runner for `timeout` alone | A `tool.call` handler on `Bash` that puts `timeout <seconds>` in front of each program that walks files; `find <folder> -exec sleep` over the 3,011 files of D22; one planted command and one near miss for each of the six kinds | Where the call's own time limit is above the search's: exit 124 after 121.1 seconds (Windows) and 120.3 (WSL) with a limit of 120, the line each time, no process left. The permission rules match as before, `timeout` is the coreutils program on both, and other commands are left as they are. All six kinds are refused and each near miss runs. In WSL `timeout 120 rg` exits 127, and `timeout 120 grep -r` finds other files. [The detail, and what was recorded](#d91) | 2.1.352 on Windows, 2.1.346 in WSL | refuted in one part: in WSL `grep`, `find` and `rg` are functions of the shell there, which `timeout` cannot start. In force: no `timeout` is put in front of a command. A search runs as it was typed, and one that passes the Bash tool's own limit is stopped with `TaskStop` ([tried beside the drives](#what-was-tried-beside-the-drives)). The rest holds, with the call's own `timeout` raised above the limit by the handler |
 
 ## What was tried beside the drives
@@ -1518,7 +1520,8 @@ and a `find` that works on its files get no limit.
 | D37 | A published page's own store | Withdrawn: orchestra does not use that store |
 | D62 | A plan and its build in one conversation, with a compaction between them | Withdrawn: a build begins in a clean conversation, which D70 to D73 try |
 
-No other number between D1 and D91 that is missing from the table was ever given to a drive.
+D89 and D90 were withdrawn as well, and keep their rows in the table of the drives. No other number between D1 and D91
+that is missing from that table was ever given to a drive.
 
 ## The surfaces orchestra uses
 
@@ -1576,7 +1579,6 @@ this page tries it.
 | `agent.report` | [`'agent.report'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D29, An agent's end held back |
 | `turn.step` | [Follow a turn](https://code.claude.com/docs/en/plugins/mods/events) | | D8 |
 | `turn.complete` | [Follow a turn](https://code.claude.com/docs/en/plugins/mods/events) | | D12 |
-| `prompt.submit` | [Rewrite or add to a prompt](https://code.claude.com/docs/en/plugins/mods/events) | | D89 |
 | `prompt.context`, whose block `userEmail` names the signed-in account | [`'prompt.context'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | The signed-in account |
 | `settings.read`, by which a mod gives `worktree.baseRef` with no settings file | [Change one setting from a `settings.read` hook](https://code.claude.com/docs/en/plugins/mods/events) | 2.1.304 for Claude Code's own read | A worktree Claude Code makes for an agent |
 | `command.run`, which answers a mod's command | [Add a command](https://code.claude.com/docs/en/plugins/mods/api) | | D6, D18, D82, A typed stop |
@@ -1662,13 +1664,12 @@ Tried in [D21](#d21) and not built on: `$.store`, and `ifVersion` on a write ove
 | A page published on the person's account | [Create an artifact](https://code.claude.com/docs/en/artifacts) | | D36, D42, D43 |
 | The question before a page is published | [When Claude Code asks before publishing](https://code.claude.com/docs/en/artifacts) | | D44 |
 | `sendToClaude` and `canSendToClaude`, of a page's `comments` capability | no page; the description the page tools give of themselves | | D38 |
-| The desktop app's saved environments | [Set environment variables for local sessions](https://code.claude.com/docs/en/desktop) | | D3, D89 |
-| The desktop app's `start_session` | [Ask Claude to open another session](https://code.claude.com/docs/en/desktop) | | D89, D90 |
+| The desktop app's saved environments | [Set environment variables for local sessions](https://code.claude.com/docs/en/desktop) | | D3 |
 | The desktop app's `set_session_title` | no page; the tool's own description | | D75 |
 | The desktop app's `get_session` | no page; the tool's own description | | D75 |
 | A desktop session in WSL | [Start a WSL session](https://code.claude.com/docs/en/desktop-wsl) | | D85 |
 | A desktop session over SSH | [Connect to a remote machine and start a session](https://code.claude.com/docs/en/desktop-ssh) | | D85 |
-| Remote Control, from the phone | [Start a new session from your phone or browser](https://code.claude.com/docs/en/remote-control) | 2.1.51 for `claude remote-control` | D3, D39, D72, D90 |
+| Remote Control, from the phone | [Start a new session from your phone or browser](https://code.claude.com/docs/en/remote-control) | 2.1.51 for `claude remote-control` | D3, D39, D72 |
 | The editor extension | [Use Claude Code in VS Code](https://code.claude.com/docs/en/vs-code) | 2.0.0 | D3, D36, D71 |
 | A cloud session, which orchestra does not serve | [Use Claude Code in the cloud](https://code.claude.com/docs/en/claude-code-on-the-web) | | D85 |
 | `/clear`, and the name a session keeps after it | [Manage context within a session](https://code.claude.com/docs/en/sessions) | | D70, D72, D75 |
