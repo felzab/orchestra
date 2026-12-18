@@ -1,28 +1,35 @@
-// Which names a work may have.
+// Which names a work and its sessions may have.
 import { nameTexts } from '../text/names.ts'
 import { ownFolders } from './files.ts'
 
-/** What is there already. */
-export interface Taken {
-  /** The works in the data root. */
-  readonly works: readonly string[]
-  /** The folders there that hold files but no `work.json`, such as an old programme's. */
-  readonly others: readonly string[]
-  /** The project's branches, none outside git. */
-  readonly branches: readonly string[]
+/** A folder in the data root, and whether it holds a work or other files, such as an old programme's. */
+export interface NamedFolder {
+  readonly name: string
+  readonly value: 'work' | 'other'
+}
+
+/** Why no work can have this name, whatever there is already, or `null`. Asked before the name becomes a path. */
+export function refuseName(name: string): string | null {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+){0,2}$/.test(name)) return nameTexts.form
+  return ownFolders.includes(name) ? nameTexts.own(name) : null
 }
 
 /**
- * Why a new work cannot have this name, or `null` where it can. Upper and lower case count as one here, since on
- * Windows and on a Mac a folder `Shop`, and a branch `Shop-3`, stand in the way of `shop`.
+ * Why a new work cannot have this name beside the folders of that name and the project's branches, or `null` where it can.
+ * Upper and lower case count as one here, since on Windows and on a Mac a folder `Shop`, and a branch `Shop-3`, stand in
+ * the way of `shop`.
  */
-export function refuseName(name: string, taken: Taken): string | null {
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+){0,2}$/.test(name)) return nameTexts.form(name)
-  if (ownFolders.includes(name)) return nameTexts.own(name)
-  if (taken.works.some((work) => work.toLowerCase() === name)) return nameTexts.work(name)
-  const other = taken.others.find((folder) => folder.toLowerCase() === name)
-  if (other !== undefined) return nameTexts.other(other)
+export function refuseTaken(
+  name: string,
+  [folder]: readonly NamedFolder[],
+  branches: readonly string[],
+): string | null {
+  if (folder !== undefined) return folder.value === 'work' ? nameTexts.work(name) : nameTexts.other(folder.name)
   const session = new RegExp(`^${name}-\\d+$`, 'i')
-  const branch = taken.branches.find((one) => session.test(one))
+  const branch = branches.find((one) => session.test(one))
   return branch === undefined ? null : nameTexts.branch(branch)
 }
+
+/** Whether a session of this work may have the name. `work` has the form of a name. */
+export const isSessionName = (work: string, session: string): boolean =>
+  new RegExp(`^${work}-(?:plan|[1-9]\\d*)$`).test(session)

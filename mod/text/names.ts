@@ -1,7 +1,6 @@
 /** Why a work cannot have a name, and why a folder is passed over. */
 export const nameTexts = {
-  form: (name: string) =>
-    `"${name}" cannot be a work's name. A name is one to three words in lower-case letters and digits, joined by hyphens, such as "booking-page".`,
+  form: 'This cannot be a work\'s name. A name is one to three words in lower-case letters and digits, joined by hyphens, such as "booking-page".',
   own: (name: string) => `Orchestra keeps files of its own under the name "${name}", so the work needs another one.`,
   work: (name: string) =>
     `There is already a work named "${name}", in this project or another, so this one needs another name.`,

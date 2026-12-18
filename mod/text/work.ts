@@ -4,7 +4,7 @@ import { inConversation } from './holder.ts'
 import { secretStrings } from './secrets.ts'
 
 /** The page that describes each file, by its address: it does not lie in the person's folder. */
-const statePage = 'https://github.com/felzab/orchestra/blob/main/docs/state.md'
+export const statePage = 'https://github.com/felzab/orchestra/blob/main/docs/state.md'
 /** What to do about a damaged file, behind the sentence that names it. */
 export const howToMend = `${statePage}#mending-a-file says how a damaged file is repaired; then type the command again`
 
@@ -100,14 +100,12 @@ export const workTexts = {
     `Session "${session}" of the work "${work}" is open. Its files stand in ${folder}.`,
   openAlready: (session: string, work: string): string =>
     `Session "${session}" of the work "${work}" is open already, so no second one was made.`,
-  wordsNotKept: (path: string, words: readonly string[]): string =>
-    `These words are not in the request of the work, ${path}, and no operation of this version adds words to a request. ` +
-    'To keep them, write each sentence at the end of that file with the next number in front, as ' +
-    `${statePage} describes it:\n${words.map(quote).join('\n')}`,
+  wordsAdded: (path: string): string => `What the request of the work did not hold yet was added to it, in ${path}.`,
 
+  /** The last sentence keeps the dispatch from setting a full stop behind a command that git names. */
   gitNeeded: (words: string): string =>
-    'Git will not read this folder, so a work of the kind "build" cannot be opened here. Put right what git names and ' +
-    `open it again; a work of another kind can be opened as it is. Git said:\n${quote(words)}`,
+    'Git will not read this folder, so a work of the kind "build" cannot be opened here, while one of another kind can. ' +
+    `Git said:\n${quote(words)}\n\nOnce git reads the folder, open the work again.`,
   noWork: (work: string): string =>
     `There is no work named "${work}". /orchestra:do begin names those that wait in this folder.`,
   elsewhere: (work: string, folder: string): string =>
@@ -118,8 +116,11 @@ export const workTexts = {
     `/orchestra:do begin work=${work} goes on with it.`,
   sessionOver: (session: string, work: string): string =>
     `Session "${session}" is over, so it is not opened again. /orchestra:do begin work=${work} names the next one.`,
-  notPlanned: (session: string, planned: readonly string[], work: string, planPath: string): string =>
-    `The plan holds no session "${session}". ` +
+  sessionForm: (work: string, planPath: string): string =>
+    `This cannot be a session's name. Those of the work "${work}" are named ${sessionNames(work)}. ` +
+    `Give the session such a name in ${planPath} and open it by that.`,
+  notPlanned: (planned: readonly string[], work: string, planPath: string): string =>
+    'The plan holds no session of that name. ' +
     (planned.length === 0
       ? nonePlanned(work, planPath)
       : `Planned: ${planned.join(', ')}. Open one by /orchestra:do open work=${work} session=<its name>.`),
