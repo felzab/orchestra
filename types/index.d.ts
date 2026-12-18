@@ -1,4 +1,36 @@
 // The values the mod keeps in `$.state`, each declared here under the plugin's name, or `claude plugin validate` fails.
-// None is kept yet. Claude Code finds this file by its place:
+// They outlive a reload of the mod and end with the conversation. Claude Code finds this file by its place:
 // https://code.claude.com/docs/en/plugins/mods/reference, "Files"
-declare module 'claude-code' {}
+
+/** A yes to the question whether to go on in a folder where another conversation works. It counts for that one alone. */
+export interface FolderYes {
+  workspaceKey: string
+  /** The conversation that was named there when the person said yes. */
+  conversation: string
+}
+
+/** A typed `start` still counts for the calls that follow it, until the conversation takes the folder or hears a no. */
+export interface TypedStart {
+  /** The turn it was typed in. Where the conversation already held the folder, it counts in that turn alone. */
+  turnId: string
+  wasHolder: boolean
+}
+
+/** `override` was called: the next refusal it may pass is passed, with this reason in the log. */
+export interface PassOnce {
+  reason: string
+}
+
+declare module 'claude-code' {
+  interface PluginState {
+    orchestra: {
+      /** Whether this conversation is offered orchestra's tools and agents. */
+      offered: boolean
+      typedStart: TypedStart | null
+      folderYes: FolderYes | null
+      passOnce: PassOnce | null
+      /** The signatures of the faults this conversation was told of. */
+      toldFaults: string[]
+    }
+  }
+}
