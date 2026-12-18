@@ -20,7 +20,7 @@ knows. Each option says what it costs and what it gives up, the recommended one 
 up the most work first, since a round can cost the person hours.
 
 **M8 · Always the person's:** lowering or skipping an ordered check, anything a floor names, building
-more than the size they were told, changing a ruling, marking a pull request ready, merging it,
+more than they were told they get, changing a ruling, marking a pull request ready, merging it,
 switching the session's mode, anything destructive or hard to reverse, changing the form of a promised
 result, and spending past their usage stop.
 
