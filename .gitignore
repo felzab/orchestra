@@ -1,5 +1,6 @@
+node_modules/
+.claude-plugin/types/
 .venv/
-__pycache__/
 .pytest_cache/
 .ruff_cache/
 .claude/settings.local.json
