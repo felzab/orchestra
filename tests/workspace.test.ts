@@ -28,9 +28,12 @@ function on(computer: Computer): EngineInterface {
     if (lead !== undefined) return Promise.resolve({ kind: 'dir', size: 0, mtimeMs: 0, isLink: false, realPath: lead })
     return $.fs.stat(path)
   }
-  const run = ([, question = '']: readonly string[]) => {
+  const run = ([, question = '', ...rest]: readonly string[]) => {
     if (computer.git instanceof Error) return Promise.reject(computer.git)
-    const stdout = computer.git?.[question]
+    const all = computer.git?.[question]
+    // Of the branches only those that were asked for.
+    const lines = all?.split(/(?<=\n)/).filter((line) => rest.some((asked) => line.startsWith(`${asked}/`)))
+    const stdout = question === 'for-each-ref' ? lines?.join('') : all
     const isWhole = question === 'rev-parse' ? stdout?.trimEnd().includes('\n') : stdout !== undefined
     const outside = 'fatal: not a git repository (or any of the parent directories): .git\n'
     const stderr =
@@ -97,6 +100,16 @@ test('what does not exist yet is spelled by the last folder that does', async ()
   const linux = on({ platform: 'linux', files: ['/home/me/shop/a.txt'], leads: { '/link': '/home/me/shop' } })
   expect(await spellPath(linux, '/link/New/b.txt')).toBe('/home/me/shop/New/b.txt')
   expect(await spellPath(linux, '/home/me/shop/a.txt/below')).toBe('/home/me/shop/a.txt/below')
+})
+
+test('dots in what does not exist yet are read, and never lead to a second spelling', async () => {
+  const linux = on({ platform: 'linux', files: ['/home/me/shop/a.txt'] })
+  for (const spelling of ['new/./b.txt', 'new/a/../b.txt', 'new/../new//b.txt'])
+    expect(await spellPath(linux, `/home/me/shop/${spelling}`)).toBe('/home/me/shop/new/b.txt')
+  expect(await spellPath(linux, '/home/me/shop/new/..')).toBe('/home/me/shop')
+  expect(await spellPath(linux, '/home/me/shop/new/../../other/b.txt')).toBe('/home/me/other/b.txt')
+  expect(await spellPath(linux, '/home/me/shop/new/../../../../../b.txt')).toBe('/b.txt')
+  expect(await spellPath(on(windows), 'C:\\Shop\\Site\\new\\..\\..\\..\\..\\b.txt')).toBe('C:/b.txt')
 })
 
 test('a link that leads nowhere is thrown', async () => {
