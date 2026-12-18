@@ -6,18 +6,12 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { readHeader } from './header.ts'
 
 const folder = new URL('../agents/', import.meta.url)
 const names = ['reviewer', 'runner', 'writer']
 
-const readDefinition = (name: string) => readFileSync(new URL(`${name}.md`, folder), 'utf8').replaceAll('\r\n', '\n')
-
-/** The header's fields as written. A value that runs over several lines reads as empty or cut, and fails its test. */
-const readHeader = (name: string): Partial<Record<string, string>> => {
-  const header = /^---\n(.*?)\n---\n/s.exec(readDefinition(name))?.[1] ?? ''
-  const fields = header.matchAll(/^(\w+):[ \t]*(.*)$/gm)
-  return Object.fromEntries([...fields].map(([, key = '', value = '']): [string, string] => [key, value]))
-}
+const readDefinition = (name: string) => readFileSync(new URL(`${name}.md`, folder), 'utf8')
 
 test('the three definitions stand in agents/ and no other file', () => {
   // Claude Code loads a definition from a subfolder too.
@@ -29,16 +23,16 @@ test('the three definitions stand in agents/ and no other file', () => {
 
 for (const name of names) {
   test(`${name} names itself, its model, its effort and a description of one line`, () => {
-    const header = readHeader(name)
-    assert.equal(header.name, name)
-    assert.equal(header.model, 'opus')
-    assert.equal(header.effort, 'high')
-    assert.match(header.description ?? '', /^[A-Z].*\.$/)
+    const header = readHeader(readDefinition(name))
+    assert.equal(header.get('name'), name)
+    assert.equal(header.get('model'), 'opus')
+    assert.equal(header.get('effort'), 'high')
+    assert.match(header.get('description') ?? '', /^[A-Z].*\.$/)
   })
 
   test(`${name} preloads no skill, sets no window and no isolation`, () => {
     // `isolation` would refuse the agent in every folder without git.
-    const keys = Object.keys(readHeader(name))
+    const keys = [...readHeader(readDefinition(name)).keys()]
     assert.deepEqual(
       keys.filter((key) => ['skills', 'autoCompactWindow', 'isolation'].includes(key)),
       [],
@@ -51,19 +45,19 @@ for (const name of names) {
 }
 
 test('the writer inherits every tool but Agent', () => {
-  const header = readHeader('writer')
-  assert.equal(header.disallowedTools, 'Agent')
-  assert.equal(header.tools, undefined)
+  const header = readHeader(readDefinition('writer'))
+  assert.equal(header.get('disallowedTools'), 'Agent')
+  assert.equal(header.get('tools'), undefined)
 })
 
 test('the runner has a list of tools without Agent and ToolSearch', () => {
   // Without a list it would inherit both, and the person's connected tools.
-  const { tools } = readHeader('runner')
+  const tools = readHeader(readDefinition('runner')).get('tools')
   assert.ok(tools)
   assert.doesNotMatch(tools, /\b(Agent|ToolSearch)\b/)
 })
 
 test('the reviewer has its five tools, none of which runs or writes', () => {
-  const tools = readHeader('reviewer').tools?.split(', ')
+  const tools = readHeader(readDefinition('reviewer')).get('tools')?.split(', ')
   assert.deepEqual(tools, ['Read', 'Grep', 'Glob', 'WebFetch', 'mcp__orchestra__report'])
 })
