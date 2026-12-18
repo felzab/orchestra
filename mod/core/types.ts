@@ -84,7 +84,7 @@ export interface Scope {
 }
 
 /** What is left of the time one handler may spend waiting for files other programs hold. At 0 a step is tried once. */
-export interface Patience {
+interface Patience {
   msLeft: number
 }
 

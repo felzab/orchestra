@@ -225,8 +225,9 @@ interface Case {
   readonly file: string
   readonly form: Form<unknown>
   readonly value: object
-  /** The fields that may be `null`, and those that may be missing. */
+  /** The fields that read as `null` where they are `null` or missing. */
   readonly nullable: readonly string[]
+  /** The fields that read as missing where they are `null` or missing. */
   readonly optional: readonly string[]
 }
 const ledger = '<work>/ledger/<k>.jsonl'
@@ -243,7 +244,7 @@ const cases: readonly Case[] = [
     form: asAccount,
     value: account,
     nullable: ['name', 'usageStopPercent', 'lastReading'],
-    optional: [],
+    optional: ['lastReading.resetsAt'],
   },
   {
     file: 'accounts/at-<key>.json',
@@ -301,7 +302,7 @@ const cases: readonly Case[] = [
     file: '<work>/agents/<NAME>.json',
     form: asHelper,
     value: helper,
-    nullable: ['agentId', 'job', 'item', 'tree', 'branch', 'tip', 'lastEventAt', 'report'],
+    nullable: ['report'],
     optional: Object.keys(helper).filter((name) => !['name', 'session', 'state', 'report'].includes(name)),
   },
   { file: ledger, form: asLedgerLine, value: opened, nullable: [], optional: ['trigger'] },
@@ -353,6 +354,7 @@ function changeAt(value: object, path: readonly string[], to: JsonValue | undefi
   return JSON.parse(JSON.stringify(copy)) as JsonValue
 }
 
+const reasonOf = (read: Read<unknown>): string => (read.kind === 'misfit' ? read.reason : '')
 const fits = (form: Form<unknown>, value: JsonValue): boolean => form(value).kind === 'fits'
 const namesOf = (paths: readonly (readonly string[])[]): readonly string[] => paths.map((path) => path.join('.')).sort()
 const sorted = (names: readonly string[]): readonly string[] => [...names].sort()
@@ -371,13 +373,24 @@ for (const { file, form, value, nullable, optional } of cases) {
     expect(read).toEqual({ kind: 'fits', value: given })
   })
 
-  test(`${name}: a field of another kind is refused, and only the named ones may be null or missing`, () => {
+  test(`${name}: a field that is null reads as one that is missing, and only the named ones may be either`, () => {
+    for (const path of fields) {
+      const field = path.join('.')
+      const isNullable = nullable.includes(field)
+      for (const empty of [null, undefined]) {
+        const read = form(changeAt(value, path, empty))
+        const fitting = { kind: 'fits', value: changeAt(value, path, isNullable ? null : undefined) }
+        const expected = isNullable || optional.includes(field) ? fitting : { kind: 'misfit' }
+        expect({ field, empty, read }).toMatchObject({ field, empty, read: expected })
+        if (read.kind === 'fits') expect(read).toEqual(fitting)
+      }
+    }
+  })
+
+  test(`${name}: a field of another kind is refused`, () => {
     const another = (path: readonly string[]): JsonValue => (Array.isArray(valueAt(value, path)) ? 7 : [])
     const ofAnyKind = fields.filter((path) => fits(form, changeAt(value, path, another(path))))
     expect(namesOf(ofAnyKind)).toEqual(file === 'written/<id>.json' ? ['value'] : [])
-    expect(namesOf(fields.filter((path) => fits(form, changeAt(value, path, null))))).toEqual(sorted(nullable))
-    const mayLack = fields.filter((path) => fits(form, changeAt(value, path, undefined)))
-    expect(namesOf(mayLack)).toEqual(sorted(optional))
   })
 
   const times = fields.filter((path) => [at, '2030-01-01T00:00:00.000Z'].includes(valueAt(value, path) as string))
@@ -457,12 +470,10 @@ test('a work without a format this orchestra knows is broken, and so is what is 
 })
 
 test('what does not fit is named by its field', () => {
-  const read = asWork(changeAt(work, ['sessions', '0', 'way'], 'other'))
-  expect(read.kind === 'misfit' ? read.reason : '').toContain('way')
+  expect(reasonOf(asWork(changeAt(work, ['sessions', '0', 'way'], 'other')))).toContain('way')
 })
 
 test('a wrong time or id is refused in words that show a right one', () => {
-  const reasonOf = (read: Read<unknown>): string => (read.kind === 'misfit' ? read.reason : '')
   const time = 'a time such as 2026-01-02T03:04:05+01:00'
   expect(reasonOf(asWork(changeAt(work, ['createdAt'], 'yesterday')))).toBe(`"createdAt" takes ${time}`)
   expect(reasonOf(asWork(changeAt(work, ['confirmed'], 'yesterday')))).toBe(`"confirmed" takes ${time} or null`)
@@ -470,10 +481,28 @@ test('a wrong time or id is refused in words that show a right one', () => {
   expect(reasonOf(asAmendment(changeAt(amendment, ['id'], '7')))).toBe('"id" takes an id such as AM-7')
 })
 
-test('a precondition without a command or a requirement is refused, and so is an empty command', () => {
-  const given = (precondition: JsonValue) => changeAt(plan, ['sessions', '0', 'preconditions', '0'], precondition)
-  expect(fits(asPlan, given({ text: 'The tests pass.' }))).toBe(false)
-  expect(fits(asPlan, given({ text: 'The tests pass.', command: [] }))).toBe(false)
+test('a precondition is an object with a command or a requirement, and says so where it is not', () => {
+  const given = (precondition: JsonValue) =>
+    reasonOf(asPlan(changeAt(plan, ['sessions', '0', 'preconditions', '1'], precondition)))
+  for (const other of ['The tests pass.', 7, null, []]) {
+    expect(given(other)).toBe('"sessions[0].preconditions[1]" takes an object')
+  }
+  const neither = '"sessions[0].preconditions[1]" needs a "command" or a "requirement"'
+  expect(given({ text: 'The tests pass.' })).toBe(neither)
+  expect(given({ text: 'The tests pass.', comand: ['npm', 'test'] })).toBe(neither)
+  expect(given({ text: 'The tests pass.', command: null, requirement: null })).toBe(neither)
+  expect(given({ text: 'The tests pass.', command: [] })).toContain('at least 1 entry')
+  expect(given({ text: 'The tests pass.', command: ['npm', 'test'], requirement: null })).toBe('')
+})
+
+test('a line of the ledger with an event nobody knows is refused with the three there are', () => {
+  for (const event of ['closed', null, undefined]) {
+    const reason = reasonOf(asLedgerLine(changeAt(closed, ['event'], event)))
+    expect(reason).toContain('"event"')
+    expect(reason).toContain('open, change or close')
+  }
+  expect(reasonOf(asLedgerLine(null))).toBe('the value takes an object')
+  expect(reasonOf(asLedgerLine(changeAt(closed, ['how'], undefined)))).toBe('"how" is missing; it takes a text')
 })
 
 test('an entry stays open over the sessions of a work until a line closes it', () => {

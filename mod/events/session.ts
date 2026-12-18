@@ -17,7 +17,8 @@ const patience = 29_000
 /** Where the conversation stands, for one handler. */
 export async function makeScope($: EngineInterface, signal: AbortSignal): Promise<Scope> {
   const roots = await findRoots($)
-  const [folder, conversation] = await Promise.all([$.session.cwd(), $.session.id()]).catch((error: unknown) => {
+  // `$.session.cwd()` would follow the shell's `cd`, and an agent into its worktree.
+  const [folder, conversation] = await Promise.all([$.session.root(), $.session.id()]).catch((error: unknown) => {
     throw new StepFailed('find the folder', error)
   })
   const { path } = await findWorkspace($, folder)
@@ -79,6 +80,19 @@ export async function findHeldWork($: EngineInterface, scope: Scope): Promise<vo
   await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, work)
   const isLive = items.some(({ name, sessions }) => name === held && sessions.some(({ end }) => end === null))
   if (isLive) await setOffered($, true)
+}
+
+/**
+ * Whether nothing has looked for the work yet. `/resume`, `/branch` and `/clear` in a running Claude Code set the state
+ * back and raise no `session.start`: https://code.claude.com/docs/en/plugins/mods/interface
+ */
+export async function isUnsought($: EngineInterface): Promise<boolean> {
+  return (await $.state.get({ plugin: 'orchestra', key: 'heldWork' })).value === undefined
+}
+
+/** Run before anything asks which work this conversation holds. It looks once, since the answer stays, `null` too. */
+export async function seekHeldWork($: EngineInterface, scope: Scope): Promise<void> {
+  if (await isUnsought($)) await findHeldWork($, scope)
 }
 
 /** The work a conversation went on with last, or `null`. */

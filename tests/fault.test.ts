@@ -5,6 +5,7 @@ import type { Asked, FaultPlace } from '../mod/core/fault.ts'
 import type { Issue } from '../mod/core/records.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { afterFault, guard, recordFault } from '../mod/io/fault.ts'
+import { forget } from '../mod/io/store.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { makeEngine } from './engine.ts'
 
@@ -14,7 +15,7 @@ const versions = { plugin: '1.0.0', claudeCode: '2.1.352', system: 'linux 6.6' }
 const nothingAsked: Asked = { agentType: null, permissionMode: null }
 
 const describe = (error: unknown, place: Partial<FaultPlace> = {}, asked = nothingAsked) =>
-  describeFault(error, { ...event, ...place }, asked, versions, {})
+  describeFault(error, { ...event, agentId: asked.agentType === null ? null : 'a1', ...place }, asked, versions, {})
 
 /** An error as Claude Code throws one for a call of its own: without a frame of the plugin's. */
 function refusal(text: string): Error {
@@ -38,12 +39,18 @@ function makeFaultEngine(files: Readonly<Record<string, string>> = {}) {
   const manifest = { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' }
   const engine = makeEngine({ env: { HOME: '/home/ada' }, files: { ...manifest, ...files } })
   const shown: string[] = []
+  const started: string[] = []
   engine.state.set('mode', 'plan')
   const $ = {
     ...engine.$,
     plugin: { name: 'orchestra', root: '/plugin' },
     session: { ...engine.$.session, version: () => Promise.resolve({ version: '2.1.352' }) },
-    process: { run: () => Promise.resolve({ exitCode: 0, stdout: '6.6.87-ada-laptop\n', stderr: '' }) },
+    process: {
+      run: ([program = '']: readonly string[]) => {
+        started.push(program)
+        return Promise.resolve({ exitCode: 0, stdout: '6.6.87-ada-laptop\n', stderr: '' })
+      },
+    },
     agent: { list: () => Promise.resolve([{ id: 'a1', type: 'orchestra:writer' }]) },
     ui: {
       ...engine.$.ui,
@@ -53,7 +60,7 @@ function makeFaultEngine(files: Readonly<Record<string, string>> = {}) {
     },
   } as unknown as EngineInterface
   const issues = () => [...engine.files].filter(([path]) => path.startsWith(`${data}/issues/`))
-  return { ...engine, $, shown, issues, issue: () => JSON.parse(issues()[0]?.[1] ?? 'null') as Issue }
+  return { ...engine, $, shown, started, issues, issue: () => JSON.parse(issues()[0]?.[1] ?? 'null') as Issue }
 }
 
 function makeScope(signal = new AbortController().signal): Scope {
@@ -104,6 +111,7 @@ test('a fault says where it came up, and calls by its name only what is public',
     tool: 'mcp__orchestra__open',
     permissionMode: 'plan',
   })
+  expect((await where('ExitPlanMode', null)).tool).toBe('ExitPlanMode')
   expect(await where('mcp__ledger__pay', 'ledger:clerk')).toEqual({
     event: 'turn.start',
     tool: 'a connected tool',
@@ -182,6 +190,14 @@ test('a failed call has the place of the step it broke, or else its own name', a
   expect(await signature(refusal('$.fs.list(/a) failed: ENOENT'))).not.toBe(await signature(read))
 })
 
+test('two steps that break in one helper have two signatures, and one step has one', async () => {
+  const signature = async (step: string, call: string) =>
+    (await describe(new StepFailed(step, refusal(`${call}(/a) failed: ENOENT`)))).signature
+  const read = await signature('read the plan', '$.fs.read')
+  expect(await signature('read the plan', '$.fs.read')).toBe(read)
+  expect(await signature('read the work', '$.fs.read')).not.toBe(read)
+})
+
 // What is no fault
 
 test('a call that Claude Code refuses, one a guard refuses and a held file are no faults', () => {
@@ -196,6 +212,9 @@ test('a call that Claude Code refuses, one a guard refuses and a held file are n
 test('a missing file, a wrong argument and a call without an answer are faults', () => {
   const faults = [
     '$.fs.read(/a) failed: ENOENT',
+    '$.fs.write(/a.tmp-1a2b3c4d) failed: EACCES',
+    '$.fs.list(/a) failed: EPERM',
+    '$.fs.rename(/a) failed: ENOENT',
     '$.process.run(git) failed to start: EACCES: no right',
     '$.session.redact: takes { text } (a string) (host check)',
     '$.session.usage: did not answer within 10000ms',
@@ -261,6 +280,18 @@ test('a .catch is given the sentence of a throw, and records a handler that ran 
   expect(issues()[1]?.[1]).toContain('"class": "TimeoutError"')
 })
 
+test('a command that is answered with the sentence does not show it as well', async () => {
+  const { $, issue, shown } = makeFaultEngine()
+  const place = { ...event, event: 'command.run', isAnswered: true }
+  await expect(guard($, place, () => Promise.reject(new Error('x')))).rejects.toThrow('x')
+  const { signature } = issue()
+  const answer = await afterFault($, place, { kind: 'throw', message: 'x', budget: 15_000 })
+  expect(answer).toBe(faultTexts.recorded(null, signature, true))
+  expect(answer).toContain('could not answer this command')
+  await afterFault($, place, { kind: 'timeout', budget: 15_000 })
+  expect(shown).toEqual([])
+})
+
 test('a handler that Claude Code has given up on records nothing of its own', async () => {
   const { $, issues, shown } = makeFaultEngine()
   const stop = new AbortController()
@@ -285,8 +316,22 @@ test('a fault that Claude Code tells nothing of is recorded all the same', async
     operation: 'open',
   })
   expect(told).toEqual({ text: faultTexts.recorded('open', issue().signature), isFirst: true })
-  expect(issue().report.versions).toEqual({ plugin: '1.0.0', claudeCode: 'unknown', system: 'linux' })
-  expect(issue().report.where).toEqual({ event: 'turn.start', operation: 'open', permissionMode: 'plan' })
+  expect(issue().report.versions).toMatchObject({ plugin: '1.0.0', claudeCode: 'unknown' })
+  // Without its release where no fault before this one has read that.
+  expect(issue().report.versions.system).toMatch(/^linux/)
+  expect(issue().report.where).toEqual({
+    event: 'turn.start',
+    operation: 'open',
+    agent: 'another agent',
+    permissionMode: 'plan',
+  })
+})
+
+test('a second fault starts no second process', async () => {
+  const { $, started } = makeFaultEngine()
+  await recordFault($, makeScope(), thrownAt('here'), event)
+  await recordFault($, makeScope(), thrownAt('there'), event)
+  expect(started.length).toBeLessThan(2)
 })
 
 test('where even the recording fails there is a sentence, and the person hears of it once', async () => {
@@ -299,30 +344,85 @@ test('where even the recording fails there is a sentence, and the person hears o
 
 // The log of the work
 
-const log = `${data}/shop/log/1.jsonl`
-const heldBy = (conversation: string) => ({
-  [`${data}/held/0123456789abcdef.json`]: JSON.stringify({ conversation, title: null, work: 'shop' }),
-  [log]: ['opened', 'usage', 'usage', 'planted']
-    .map((kind) => `${JSON.stringify({ at: '2026-01-02T03:04:05Z', kind, session: 'shop-1', conversation })}\n`)
-    .join(''),
-})
+const at = '2026-01-02T03:04:05Z'
+const session = { number: 1, name: 'shop-1', branch: null, base: null, conversations: [], start: at, end: null }
+const work = {
+  format: 1,
+  name: 'shop',
+  kind: 'build',
+  workspace: '/shop',
+  remote: null,
+  capabilities: { git: null, remote: null, publish: null, browser: null, gh: null, ci: null },
+  pluginVersion: '1.0.0',
+  createdAt: at,
+  confirmed: at,
+  copiedFrom: null,
+  sentOn: null,
+  end: null,
+  sessions: [{ ...session, account: null, way: 'full', wayReason: null, changedLinesAtOpen: null, unchecked: false }],
+}
+
+/** A folder where `conversation` is named for the work 'shop', whose log has 21 lines, and the faults logged there. */
+function makeHeldEngine(conversation: string) {
+  // The store remembers the segment of the test before, which stood in other files.
+  forget(`${data}/shop`)
+  const log = `${data}/shop/log/0001.jsonl`
+  const kinds = ['opened', 'planted', ...Array.from({ length: 19 }, () => 'usage')]
+  const lines = kinds.map((kind) => ({ at, kind, session: 'shop-1', conversation }))
+  const engine = makeFaultEngine({
+    [`${data}/held/0123456789abcdef.json`]: JSON.stringify({ conversation, title: null, work: 'shop' }),
+    [`${data}/shop/work.json`]: JSON.stringify(work),
+    [log]: lines.map((line) => `${JSON.stringify(line)}\n`).join(''),
+  })
+  const faults = () => {
+    const logged = (engine.files.get(log) ?? '').split('\n').filter((line) => line.includes('"kind":"fault"'))
+    return logged.map((line) => JSON.parse(line) as Issue['report'])
+  }
+  return { ...engine, faults }
+}
 
 test('the conversation that holds the folder logs a fault, with the kinds of the lines before it', async () => {
-  const { $, files, issue } = makeFaultEngine(heldBy('this-conversation'))
+  const { $, faults, issue } = makeHeldEngine('this-conversation')
   await recordFault($, makeScope(), new Error('x'), event)
-  expect(issue().report.around).toEqual({ opened: 1, usage: 2, 'another kind': 1 })
-  const lines = [...files]
-    .filter(([path]) => path.startsWith(`${data}/shop/log/`))
-    .flatMap(([, text]) => text.split('\n'))
-  const faults = lines
-    .filter((line) => line.includes('"kind":"fault"'))
-    .map((line) => JSON.parse(line) as Issue['report'])
-  expect(faults.map(({ signature, what }) => [signature, what])).toEqual([[issue().signature, issue().report.what]])
+  expect(issue().report.around).toEqual({ usage: 19, 'another kind': 1 })
+  expect(faults()).toEqual([expect.objectContaining({ ...issue().report, session: 'shop-1' })])
 })
 
-test('a conversation that does not hold the folder writes the file alone', async () => {
-  const { $, files, issue } = makeFaultEngine(heldBy('another-conversation'))
-  await recordFault($, makeScope(), new Error('x'), event)
-  expect(issue().report.around).toEqual({})
-  expect([...files.values()].some((text) => text.includes('"kind":"fault"'))).toBe(false)
+test('a conversation that does not hold the folder, or is barred from it, writes the file alone', async () => {
+  const other = makeHeldEngine('another-conversation')
+  await recordFault(other.$, makeScope(), new Error('x'), event)
+  expect(other.issue().report.around).toEqual({})
+  expect(other.faults()).toEqual([])
+  const barred = makeHeldEngine('this-conversation')
+  const scope: Scope = { ...makeScope(), whatBars: () => Promise.resolve({ kind: 'stopped' }) }
+  await recordFault(barred.$, scope, new Error('x'), event)
+  expect([barred.issues().length, barred.faults()]).toEqual([1, []])
+})
+
+test('a fault whose file is damaged is logged, and the file stays as it is', async () => {
+  const { $, faults, files, issues } = makeHeldEngine('this-conversation')
+  const record = () => recordFault($, makeScope(), thrownAt('here'), event)
+  await record()
+  const [path = ''] = issues()[0] ?? []
+  files.set(path, '{"signature":')
+  expect((await record()).text).toBe(faultTexts.unsaved(null))
+  expect([faults().length, files.get(path)]).toEqual([2, '{"signature":'])
+})
+
+test('a handler out of time is logged by the scope it had, where that is still this conversation', async () => {
+  const logged = async (scope: Scope, conversation: string): Promise<number> => {
+    const { $, faults, issues } = makeHeldEngine('this-conversation')
+    const here = { ...$, session: { ...$.session, id: () => Promise.resolve(conversation) } }
+    await guard(here, event, (know) => {
+      know(scope)
+      return Promise.resolve()
+    })
+    await afterFault(here, event, { kind: 'timeout', budget: 15_000 })
+    expect(issues().length).toBe(1)
+    return faults().length
+  }
+  expect(await logged(makeScope(), 'this-conversation')).toBe(1)
+  expect(await logged(makeScope(), 'after-a-clear')).toBe(0)
+  const barred: Scope = { ...makeScope(), whatBars: () => Promise.resolve({ kind: 'stopped' }) }
+  expect(await logged(barred, 'this-conversation')).toBe(0)
 })

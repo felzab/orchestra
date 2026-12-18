@@ -9,7 +9,7 @@ import { allowedBy, findMisfit } from '../core/json-schema.ts'
 import { resultFile, workFile, workFolder } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
 import type { Answer, Call, Caller, JsonObject, Operation, Outcome, Refusal, Scope, Written } from '../core/types.ts'
-import { makeScope } from '../events/session.ts'
+import { makeScope, seekHeldWork } from '../events/session.ts'
 import { recordFault } from '../io/fault.ts'
 import { countsAsTyped, look, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
@@ -82,7 +82,9 @@ export async function answerCall(
 
     scope = await makeScope($, signal)
     know(scope)
-    const isTyped = await countsAsTyped($, origin, operation.name)
+    await seekHeldWork($, scope)
+    // What a page lets the coordinator do in the person's name, it lets no agent do.
+    const isTyped = caller !== 'agent' && (await countsAsTyped($, origin, operation.name))
     const call: Call = { ...scope, input, caller, agentId, origin, isTyped }
     const folder = await settle($, operation, call)
     if ('exitCode' in folder) return folder
@@ -174,22 +176,24 @@ async function settle(
   const settled = await settleFolder($, call, { kind: 'here' })
   if (settled.kind === 'declined') return refused(operation, settled.refusal, call.caller)
   if (settled.kind === 'no') return { text: settled.answer, exitCode: exitCodes.failed }
-  if (!isOfWork || settled.work === null) return { note: settled.note }
+  // Nothing is taken for a value, so the note that the other conversation steps back would be wrong.
+  if (!isOfWork) return { note: null }
+  if (settled.work === null) return { note: settled.note }
   const isHolder = (await look($, call)).kind === 'holds'
   const taken = await takeFolder($, call, settled.work)
-  if (taken.kind !== 'written') return { text: notTaken(taken), exitCode: exitCodes.failed }
+  if (taken.kind !== 'written') return { text: notTaken(operation.name, taken), exitCode: exitCodes.failed }
   if (!isHolder) await logLine($, call, 'wentOn', { operation: operation.name })
   return { note: settled.note }
 }
 
-function notTaken(taken: Exclude<Written, { kind: 'written' }>): string {
+function notTaken(operation: string, taken: Exclude<Written, { kind: 'written' }>): string {
   switch (taken.kind) {
     case 'held':
-      return commandStrings.folderHeld(taken.path)
+      return commandStrings.folderHeld(operation, taken.path)
     case 'stopped':
-      return commandStrings.folderLost
+      return commandStrings.folderLost(operation)
     case 'unreadable':
-      return commandStrings.folderUnreadable(taken.file.path, taken.file.reason)
+      return commandStrings.folderUnreadable(operation, taken.file.path, taken.file.reason)
   }
 }
 
