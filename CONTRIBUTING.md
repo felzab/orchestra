@@ -20,11 +20,14 @@ You need four programs. Python is not among them.
 - **Git.** On Windows take [Git for Windows](https://git-scm.com/downloads/win), whose Git Bash runs
   this repository's shell scripts.
 - **[Node](https://nodejs.org/en/download) 26.** The exact release CI uses stands in `.node-version`.
-- **pnpm 10 or later:** `npm install -g pnpm`. It fetches the exact release `package.json` names by
-  itself. Version 9 stops with the misleading words "packages field missing or empty".
+- **pnpm 10.5 or later:** `npm install -g pnpm`. It fetches the exact release `package.json` names by
+  itself. An older one stops with the misleading words "packages field missing or empty".
 - **[Claude Code](https://code.claude.com/docs/en/setup) 2.1.347 or later.** `claude --version` prints
   yours. The desktop app puts no `claude` on the path of Windows. The scripts of this repository find the
   app's own in a shell that the app started; for any other shell install it there, or in WSL.
+
+To work in WSL, install all of them there. The `npm` and `pnpm` it finds without that are those of
+Windows, and they stop at a clone in WSL with a message about a folder of Windows.
 
 Then:
 
