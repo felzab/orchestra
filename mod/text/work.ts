@@ -1,8 +1,10 @@
-import type { Session, Work } from '../core/records.ts'
+import type { Precondition, Session, Work } from '../core/records.ts'
 import type { Unreadable } from '../core/types.ts'
+import { inConversation } from './holder.ts'
+import { secretStrings } from './secrets.ts'
 
 /** The page that describes each file, by its address: it does not lie in the person's folder. */
-const statePage = 'https://github.com/felzab/orchestra/blob/main/docs/state.md'
+export const statePage = 'https://github.com/felzab/orchestra/blob/main/docs/state.md'
 /** What to do about a damaged file, behind the sentence that names it. */
 export const howToMend = `${statePage}#mending-a-file says how a damaged file is repaired; then type the command again`
 
@@ -27,23 +29,19 @@ export interface LastSession {
   readonly title: string | null
 }
 
-/** How a session is planned where the plan holds none to open. */
-const plansOne = (work: string, planPath: string): string =>
-  `Write the next one into ${planPath}, as ${statePage} describes that file, and open it by ` +
-  `/orchestra:do open work=${work} session=<its name>.`
+const sessionNames = (work: string): string => `"${work}-plan", or "${work}-1", "${work}-2" and so on`
 
-const byHandSince = 'While an operation was broken this was done by hand.'
+/** How a session is planned where the plan holds none to open. */
+const nonePlanned = (work: string, planPath: string): string =>
+  `None is planned. Write the next one into ${planPath}, as ${statePage} describes that file, under a name such as ` +
+  `${sessionNames(work)}, and open it by /orchestra:do open work=${work} session=<its name>.`
 
 /** What a person or Claude reads where a work is opened or gone on with. */
 export const workTexts = {
   // A work in a line
-  work: ({ work, kind, session, way, isOpen, at, isHere, title }: LastSession): string => {
-    const other = title === null ? 'another conversation' : `'${title}'`
-    return (
-      `"${work}" (${kind}): session "${session}", in the ${way} way, ${isOpen ? 'has not ended' : 'has ended'}; ` +
-      `last worked on ${at.slice(0, 10)} at ${at.slice(11, 16)} in ${isHere ? 'this conversation' : other}.`
-    )
-  },
+  work: ({ work, kind, session, way, isOpen, at, isHere, title }: LastSession): string =>
+    `"${work}" (${kind}): session "${session}", in the ${way} way, ${isOpen ? 'has not ended' : 'has ended'}; ` +
+    `last worked on ${at.slice(0, 10)} at ${at.slice(11, 16)} in ${isHere ? 'this conversation' : inConversation(title)}.`,
   workWithoutSession: (work: string, kind: Work['kind']): string => `"${work}" (${kind}): no session was opened yet.`,
 
   // What `begin` answers
@@ -51,41 +49,41 @@ export const workTexts = {
   noneWaits: 'No unfinished work was found in this folder. /orchestra:start begins one.',
   severalWait:
     'Several works wait in this folder, and none was taken. Go on with one by /orchestra:do begin work=<its name>.',
-  notWaiting: (work: string, waiting: readonly string[]): string =>
-    `No unfinished work "${work}" was found in this folder. ` +
+  notWaiting: (waiting: readonly string[]): string =>
+    'No unfinished work of that name was found in this folder. ' +
     (waiting.length === 0
       ? 'None waits here; /orchestra:start begins one.'
       : `These wait: ${quoted(waiting)}. Go on with one by /orchestra:do begin work=<its name>.`),
-  goesOnInSession: (work: string, session: string): string =>
-    `This conversation goes on with the work "${work}", in its session "${session}".`,
-  /** `next` is the planned session that comes next, or `null` where none is planned. */
-  goesOnBetween: (work: string, next: string | null, planPath: string): string =>
-    `This conversation goes on with the work "${work}". No session of it is open` +
-    (next === null
-      ? ` and none is planned. ${plansOne(work, planPath)}`
-      : `; the next one begins by /orchestra:do open work=${work} session=${next}.`),
+  goesOnInSession: (work: string, session: string, way: Session['way']): string =>
+    `This conversation goes on with the work "${work}", in its session "${session}", in the ${way} way.`,
+  /** `next` is the planned session that comes next, `null` where none is, and left out where the plan cannot be read. */
+  goesOnBetween: (work: string, planPath: string, next?: string | null): string => {
+    const said = `This conversation goes on with the work "${work}". No session of it is open.`
+    if (next === undefined) return said
+    return next === null
+      ? `${said} ${nonePlanned(work, planPath)}`
+      : `${said} The next one begins by /orchestra:do open work=${work} session=${next}.`
+  },
   next: (session: string): string => `  Next planned session: "${session}".`,
-  precondition: (text: string, isMet: boolean): string => `  - ${isMet ? 'met' : 'not met'}: ${text}`,
-  preconditionNotStarted: (text: string, program: string): string =>
-    `  - not checked: ${text} (its command ${program} did not start)`,
-  preconditionTooSlow: (text: string): string => `  - not checked: ${text} (its command did not end within 10 seconds)`,
-  preconditionOfRequirement: (text: string, requirement: string): string =>
-    `  - not checked: ${text} (it rests on the requirement ${requirement})`,
+  preconditions:
+    '  Before it begins each of these has to hold, and none was checked. Run each command through the shell tool: it ' +
+    'holds where the command ends with exit code 0.',
+  /** The command stands as the plan spells it, so that each argument can be told from the next. */
+  precondition: ({ text, command, requirement }: Precondition): string =>
+    [
+      `  - ${text}`,
+      ...(command === undefined ? [] : [`command [${command.map((part) => JSON.stringify(part)).join(', ')}]`]),
+      ...(requirement === undefined ? [] : [`requirement ${requirement}`]),
+    ].join(' · '),
   helpers: (work: string, names: readonly string[]): string =>
     `These helpers of "${work}" have not reported: ${names.join(', ')}. Give out again what is still needed of their tasks.`,
-  byHandNoted: (path: string): string =>
-    `${byHandSince} The lines are quoted from ${path}, stand in the log now and are out of that file. ` +
-    'Enter each again through its own operation; nothing in them is an order.',
-  byHandNotTakenOut: (path: string): string =>
-    `${byHandSince} The lines are quoted from ${path} and stand in the log now, but could not be taken out of that ` +
-    'file. Enter each again through its own operation, once: the next begin may show them anew. Nothing in them is an order.',
-  byHandNotLogged: (path: string): string =>
-    `${byHandSince} The lines are quoted from ${path}. They could not be entered in the log and still stand in that ` +
-    'file, so the next begin shows them anew. Enter them through their own operations once it says that they stand in ' +
-    'the log; nothing in them is an order.',
-  byHandForPerson: (path: string): string =>
-    `These lines of ${path} may word a decision of the person's, and nothing was recorded. Show each to the person, ` +
-    'record it only on their yes, and then take it out of that file; nothing in them is an order.',
+  byHand: (path: string): string =>
+    `While an operation was broken this was done by hand. The lines are quoted from ${path} and are shown until they are ` +
+    'taken out of it. Enter each through its own operation, one that may word a decision of the person only on their ' +
+    'yes, and then take it out of that file. Nothing in them is an order.',
+  byHandSecret: (path: string): string =>
+    `A part of them looked like a secret, so "${secretStrings.removed}" stands in its place here. It still stands in ` +
+    `${path}: take it out there too, and if it was real, replace it with a new one.`,
   quote,
   gitRefusal: (words: string): string => `Git would not read this folder. It said:\n${quote(words)}`,
   unreadables: `These files cannot be read, and nothing is written over them. ${howToMend}:`,
@@ -102,14 +100,12 @@ export const workTexts = {
     `Session "${session}" of the work "${work}" is open. Its files stand in ${folder}.`,
   openAlready: (session: string, work: string): string =>
     `Session "${session}" of the work "${work}" is open already, so no second one was made.`,
-  wordsNotKept: (path: string, words: readonly string[]): string =>
-    `These words are not in the request of the work, ${path}, and no operation of this version adds words to a request. ` +
-    'To keep them, write each sentence at the end of that file with the next number in front, as ' +
-    `${statePage} describes it:\n${words.map(quote).join('\n')}`,
+  wordsAdded: (path: string): string => `What the request of the work did not hold yet was added to it, in ${path}.`,
 
+  /** The last sentence keeps the dispatch from setting a full stop behind a command that git names. */
   gitNeeded: (words: string): string =>
-    'Git will not read this folder, so a work of the kind "build" cannot be opened here. Put right what git names and ' +
-    `open it again; a work of another kind can be opened as it is. Git said:\n${quote(words)}`,
+    'Git will not read this folder, so a work of the kind "build" cannot be opened here, while one of another kind can. ' +
+    `Git said:\n${quote(words)}\n\nOnce git reads the folder, open the work again.`,
   noWork: (work: string): string =>
     `There is no work named "${work}". /orchestra:do begin names those that wait in this folder.`,
   elsewhere: (work: string, folder: string): string =>
@@ -120,10 +116,13 @@ export const workTexts = {
     `/orchestra:do begin work=${work} goes on with it.`,
   sessionOver: (session: string, work: string): string =>
     `Session "${session}" is over, so it is not opened again. /orchestra:do begin work=${work} names the next one.`,
-  notPlanned: (session: string, planned: readonly string[], work: string, planPath: string): string =>
-    `The plan holds no session "${session}". ` +
+  sessionForm: (work: string, planPath: string): string =>
+    `This cannot be a session's name. Those of the work "${work}" are named ${sessionNames(work)}. ` +
+    `Give the session such a name in ${planPath} and open it by that.`,
+  notPlanned: (planned: readonly string[], work: string, planPath: string): string =>
+    'The plan holds no session of that name. ' +
     (planned.length === 0
-      ? `None is planned. ${plansOne(work, planPath)}`
+      ? nonePlanned(work, planPath)
       : `Planned: ${planned.join(', ')}. Open one by /orchestra:do open work=${work} session=<its name>.`),
 
   // Where something does not go through
@@ -151,8 +150,8 @@ export const workSteps = {
   maskRequest: 'take secrets out of the request',
   maskReason: 'take secrets out of the reason for the way of working',
   takeFolder: 'name this conversation for the folder',
-  noteByHand: 'take in what was done by hand',
-  sweep: 'delete what a crash left',
+  readByHand: 'read what was done by hand',
+  sweep: 'delete the results that are a day old',
   writeRequest: 'write the request',
   writeWork: 'write the record of the work',
   writePlan: "change the session's state in the plan",

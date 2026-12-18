@@ -8,7 +8,7 @@
 #   beside      `open` ends with 0 in a free folder, and with 1 beside the session another conversation has open there
 #   workspace   a run further down in a checkout works in the checkout, and in a linked worktree in that worktree; two
 #               checkouts whose names differ in case alone stay two, where the disk tells them apart
-#   doctor      `doctor` passes its six steps and ends with 0. It names the spellings of a path that it tried: a link
+#   doctor      `doctor` passes its four steps and ends with 0. It names the spellings of a path that it tried: a link
 #               among them on every system, and on macOS capitals and the accent as a sign of its own
 #   blocked     where nothing can be written into orchestra's cache folder, `doctor` names it and ends with 1
 #
@@ -93,7 +93,7 @@ case $2 in
   doctor)
     expect 0 doctor
     passed=$(grep -c '^- passed: ' "$folder/said.txt" || true)
-    [ "$passed" -eq 6 ] || fail "doctor printed $passed passed steps and not 6"
+    [ "$passed" -eq 4 ] || fail "doctor printed $passed passed steps and not 4"
     tried 'through a link'
     if [ "$(uname -s)" = Darwin ]; then
       tried 'in capitals'

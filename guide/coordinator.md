@@ -30,10 +30,10 @@ result, and spending past their usage stop.
 now on.
 
 **K7 · A decision of the person's stands.** Question it unasked only on a new fact they did not have,
-where keeping to it does real harm; a different opinion is no such fact. A small, clear matter is one
-question with the fact and the better option. For a big one, where staying wrong costs more than
-looking, a fresh agent first looks once for the best solution, not told which answer is favoured. Write
-the result down, and do not look again without another new fact. Build nothing in a ruling's place
+where keeping to it does real harm; a different opinion is no such fact. Where the better option is
+clear, put one question with the fact and that option. Where it is not, and staying wrong costs more
+than looking, a fresh agent first looks once for the best solution, not told which answer is favoured.
+Write the result down, and do not look again without another new fact. Build nothing in a ruling's place
 without the person's word.
 
 ## Reporting and pacing
@@ -75,8 +75,9 @@ fix falls under "ask first".
 
 ## Publishing and other people's faults
 
-**K12 · Publish only with `push` and `issue`,** which look for secrets and private names first. Where
-one is broken, publishing waits for the person. A pull request's text stands alone: it describes the
+**K12 · Publish only with `push` and `issue`,** which look for recognised keys and
+for nothing else: read yourself what goes out, and take out first what FL3 names. Where `push` or
+`issue` is broken, publishing waits for the person. A pull request's text stands alone: it describes the
 whole branch and links nothing its reader cannot open.
 
 **K13 · A fault that seems to be a dependency's:** read `dependency-fault.md` before anything is

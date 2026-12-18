@@ -16,6 +16,7 @@ import { timeAt } from '../core/time.ts'
 import type { Call, Found, Refusal, Scope, Unreadable, Written } from '../core/types.ts'
 import { setOffered } from '../events/offer.ts'
 import { holderStrings } from '../text/holder.ts'
+import { workTexts } from '../text/work.ts'
 import { changeJson, forget, readEntries, readJson, readLines, writeJson } from './store.ts'
 
 export function readHeld($: EngineInterface, scope: Scope): Promise<Found<Held>> {
@@ -25,16 +26,14 @@ export function readHeld($: EngineInterface, scope: Scope): Promise<Found<Held>>
 // Who typed a call
 
 /** Run when the person types one of the two commands after which the calls of the model count as typed. */
-export async function noteStart($: EngineInterface, scope: Scope, page: 'start' | 'setup'): Promise<void> {
-  const held = await readHeld($, scope)
-  const isHolder = held.kind === 'found' && held.value.conversation === scope.place.conversation
+export async function noteStart($: EngineInterface, page: 'start' | 'setup'): Promise<void> {
   const { value: old = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
-  await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, typePage(old, page, isHolder))
+  await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, typePage(old, page))
   // A yes that was never used would go on counting, however long the other conversation has been at work again.
   if (page === 'start') await $.state.set({ plugin: 'orchestra', key: 'folderYes' }, null)
 }
 
-/** Run at the start of each turn of the main conversation: a typed command gets its turn, or stops counting. */
+/** Run at the start of each turn of the main conversation: a typed page gets its turn, and a `setup` then ends with it. */
 export async function noteTurn($: EngineInterface, turnId: string): Promise<void> {
   const { value: typed = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
   if (typed !== null) await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, beginTurn(typed, turnId))
@@ -77,6 +76,12 @@ export async function settleFolder($: EngineInterface, call: Call, goal: Goal): 
     // A damaged file names nobody, which leaves open which work stands here and whether somebody is at work on it.
     const isOpenQuestion = !call.isTyped || (heldWork === null && goal.kind === 'here')
     return isOpenQuestion ? decline(holderStrings.damaged(held.file)) : free(goal, heldWork)
+  }
+  if (goal.kind === 'here') {
+    // The folder's file stays where somebody copied or moved the folder by hand, and the record then names the new one.
+    const record = await readJson($, workFile(workFolder(call.place.roots, held.value.work)), asWork)
+    const workspace = record.kind === 'found' ? record.value.workspace : call.place.workspace
+    if (workspace !== call.place.workspace) return decline(workTexts.elsewhere(held.value.work, workspace))
   }
   if (held.value.conversation === call.place.conversation) return free(goal, held.value.work)
   return settleBeside($, call, goal, held.value, heldWork !== null)
@@ -219,7 +224,7 @@ export async function takeFolder(
   await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, work)
   await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, null)
   await $.state.set({ plugin: 'orchestra', key: 'folderYes' }, null)
-  await $.state.set({ plugin: 'orchestra', key: 'toldReplacedBy' }, null)
+  await $.state.set({ plugin: 'orchestra', key: 'isReplaced' }, false)
   await setOffered($, true)
   const since = timeAt(await $.clock.now())
   const entered = await changeJson($, scope, workFile(folder), asWork, (old) =>

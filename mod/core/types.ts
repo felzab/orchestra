@@ -66,7 +66,7 @@ export interface Operation {
    * clause in lower case without a full stop. It is asked right after the schema, before anybody's folder is taken.
    */
   readonly findMisfit?: (input: JsonObject) => string | null
-  /** Who may call it. The person may also call everything the coordinator may. */
+  /** Who may call it. The person may also call everything the coordinator may. `mayCall` says what a script may. */
   readonly callers: readonly Caller[]
   readonly changes: Touch | ((input: JsonObject) => Touch)
   readonly handler: (call: Call) => Promise<Outcome>
@@ -160,8 +160,9 @@ export interface Section {
 }
 
 /**
- * Asked before an operation's handler runs, once the fields, the caller and the folder are settled. The first refusal
- * counts. What is asked before an agent is dispatched is another list.
+ * Asked before an operation's handler runs, once the fields, the caller and the folder are settled. Every hold is asked,
+ * and a refusal that nobody can pass counts before the others. What is asked before an agent is dispatched is another
+ * list.
  */
 export interface Hold {
   readonly name: string

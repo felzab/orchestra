@@ -119,12 +119,10 @@ export const register: Register = (on) => {
 
   on('session.measure', { changed: 'rateLimits' }, async ($, e, next) => {
     await guard($, placeAt('session.measure', e), async (know) => {
-      // A plain chat is measured too. All that is kept of it is that a week was seen, since a page may be typed later.
-      const week = await readWeek($, e)
       if (!(await isOffered($))) return
       const scope = await makeScope($, next)
       know(scope)
-      await noteUsage($, week, scope)
+      await noteUsage($, await readWeek($, e), scope)
     })
     return next(e)
   }).catch(async ($, e, next) => {

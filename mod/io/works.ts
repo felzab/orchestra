@@ -1,7 +1,7 @@
 // The works of a folder. No list of them is kept, so they are read anew.
 import type { EngineInterface } from 'claude-code'
 import { ownFolders } from '../core/files.ts'
-import type { Taken } from '../core/names.ts'
+import type { NamedFolder } from '../core/names.ts'
 import { workFile, workFolder } from '../core/paths.ts'
 import type { Work } from '../core/records.ts'
 import { asWork } from '../core/records.ts'
@@ -12,9 +12,10 @@ import { spellPath } from './workspace.ts'
 
 /**
  * The works without an end that name this folder, and those that were copied away from it, whose `workspace` is another.
- * Of the events only the start of a session may call it, since it reads every work there is; `begin`, `status` and
- * `doctor` call it too. A folder that is a link to a place outside the data root is passed over and stands among
- * `unreadable`. So does a copy of a work's folder, and the data root itself where it cannot be listed.
+ * Of the events only the start of a session and the first turn of one that nothing has looked in may call it, and only
+ * where the folder has a file in `held/`, since it reads every work there is; `begin`, `status` and `doctor` call it too.
+ * A folder that is a link to a place outside the data root is passed over and stands among `unreadable`. So does a copy
+ * of a work's folder, and the data root itself where it cannot be listed.
  */
 export async function findWorks($: EngineInterface, scope: Scope): Promise<Gathered<Work>> {
   const { roots, workspace } = scope.place
@@ -29,29 +30,24 @@ export async function findWorks($: EngineInterface, scope: Scope): Promise<Gathe
     // Every path of a work is made from its name, so a copy of its folder would be taken for the work itself.
     return work.name === name ? found : { kind: 'unreadable', file: broken(path, nameTexts.copy(work.name)) }
   }
-  const { items, unreadable } = await readFolders($, roots, read)
+  const { items, unreadable } = await readFolders($, roots, () => true, read)
   return { items: items.map(({ value }) => value), unreadable }
 }
 
-/** The names a new work cannot have in the data root: those of the works, and those of other folders with files. */
-interface Names extends Omit<Taken, 'branches'> {
-  /** What could not be looked into, the data root among it. Whether a name there is taken is not known. */
-  readonly unreadable: readonly Unreadable[]
-}
-
-export async function findNames($: EngineInterface, roots: Roots): Promise<Names> {
-  const look = async ({ name, astray }: Folder): Promise<Found<'work' | 'other'>> => {
-    const path = workFolder(roots, name)
+/**
+ * The folders of the data root that bear this name in any case, and hold a work or another file. One among `unreadable`
+ * could not be looked into, or the data root could not be listed, so whether the name is taken is not known.
+ */
+export function findNames($: EngineInterface, roots: Roots, name: string): Promise<Gathered<NamedFolder>> {
+  const look = async ({ name: folder, astray }: Folder): Promise<Found<NamedFolder['value']>> => {
+    const path = workFolder(roots, folder)
     // A link bears its name wherever it leads.
     if (astray !== null) return { kind: 'found', value: 'other' }
     const work = await reach($, path, $.fs.exists(workFile(path)))
     if (work.kind === 'unreadable') return work
     return work.kind === 'found' && work.value ? { kind: 'found', value: 'work' } : findFile($, path)
   }
-  const { items, unreadable } = await readFolders($, roots, look)
-  const named = (sort: 'work' | 'other'): readonly string[] =>
-    items.filter(({ value }) => value === sort).map(({ name }) => name)
-  return { works: named('work'), others: named('other'), unreadable }
+  return readFolders($, roots, (one) => one.toLowerCase() === name, look)
 }
 
 interface Folder {
@@ -63,19 +59,20 @@ interface Folder {
 const broken = (path: string, reason: string): Unreadable => ({ path, line: null, cause: 'broken', reason })
 
 /**
- * What `look` finds in each folder of the data root but orchestra's own. They are looked at side by side, so that several
- * that do not come back cost the wait of one.
+ * What `look` finds in each folder of the data root that `isMeant` takes, but orchestra's own. They are looked at side by
+ * side, so that several that do not come back cost the wait of one.
  */
 async function readFolders<T>(
   $: EngineInterface,
   roots: Roots,
+  isMeant: (name: string) => boolean,
   look: (folder: Folder) => Promise<Found<T>>,
 ): Promise<Gathered<{ readonly name: string; readonly value: T }>> {
   const listed = await reach($, roots.data, $.fs.list(roots.data))
   if (listed.kind === 'missing') return { items: [], unreadable: [] }
   if (listed.kind === 'unreadable') return { items: [], unreadable: [listed.file] }
   const entries = listed.value.filter(
-    ({ name, kind, isLink }) => !ownFolders.includes(name) && (isLink || kind === 'dir'),
+    ({ name, kind, isLink }) => isMeant(name) && !ownFolders.includes(name) && (isLink || kind === 'dir'),
   )
   const read = async ({ name, isLink }: (typeof entries)[number]): Promise<{ name: string; found: Found<T> }> => {
     const folder = isLink ? await readLink($, roots, name) : { name, astray: null }
@@ -86,6 +83,11 @@ async function readFolders<T>(
     items: all.flatMap(({ name, found }) => (found.kind === 'found' ? [{ name, value: found.value }] : [])),
     unreadable: all.flatMap(({ found }) => (found.kind === 'unreadable' ? [found.file] : [])),
   }
+}
+
+/** Why a folder of the data root is no work's, since it is a link that does not stay there, or `null`. */
+export async function findAstray($: EngineInterface, roots: Roots, name: string): Promise<Unreadable | null> {
+  return (await readLink($, roots, name))?.astray ?? null
 }
 
 /** A link in the data root as a folder there, or `null` where it leads to a file. */

@@ -31,23 +31,13 @@ test('/orchestra:do without an operation lists them and ends with 0', async ($) 
   expect(exitCode).toBe(0)
 })
 
-test('/orchestra:do with an unknown operation names it and ends with 2', async ($) => {
+test('/orchestra:do with an unknown operation says so without the typed word, and ends with 2', async ($) => {
   const answer = await $.command.run(typed('orchestra:do', 'no-such-operation name=value'))
-  expect(answer).toEqual({ text: commandStrings.unknownOperation('no-such-operation'), exitCode: 2 })
+  expect(answer).toEqual({ text: commandStrings.unknownOperation, exitCode: 2 })
 })
 
 test('/orchestra:status is the operation status, whose fields it takes', async ($) => {
   expect((await $.command.run(typed('orchestra:status', 'no-such-field=1'))).exitCode).toBe(2)
-})
-
-test('the tools and the agents are offered from the moment a page goes to a model', async ($, on) => {
-  on('tool.offer', () => ({ isOffered: true }))
-  on('agent.offer', () => ({ isOffered: true }))
-  on('command.run', () => ({ text: 'the page' }))
-  const offers = async () => [(await $.tool.offer(tool)).isOffered, (await $.agent.offer(agent)).isOffered]
-  expect(await offers()).toEqual([false, false])
-  expect((await $.command.run(typed('orchestra:away'))).text).toBe('the page')
-  expect(await offers()).toEqual([true, true])
 })
 
 test('a tool and an agent of another plugin are left as they are', async ($, on) => {
@@ -84,7 +74,6 @@ test('a fault outside an operation ends a command with 1 too, and not as if it h
 
 for (const [command, args, times] of [
   ['orchestra:do', '', 0],
-  ['orchestra:do', 'status', 0],
   // A page that goes on to a model holds no word of the fault, so there it is shown.
   ['orchestra:start', '', 1],
 ] as const) {

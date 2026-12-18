@@ -10,9 +10,8 @@ export const takeoverStrings = {
   answerLost: 'Your answer was not recorded.',
 
   /** For the model alone, which sees nothing of what the person is shown. */
-  forModel: (sentence: string, keepsTools: boolean): string =>
-    `The person was just shown this: "${sentence}"` +
-    (keepsTools ? '' : " Orchestra's tools are gone from this conversation.") +
-    ' Until the person types /orchestra:start here, do not go on with that work: change no file for it and start no ' +
+  forModel: (sentence: string): string =>
+    `The person was just shown this: "${sentence}" Orchestra's tools are being taken out of this conversation. ` +
+    'Until the person types /orchestra:start here, do not go on with that work: change no file for it and start no ' +
     'agent. If the person asks for it, tell them the same. Answer everything else as in any other chat.',
 }

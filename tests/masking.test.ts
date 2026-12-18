@@ -6,7 +6,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { callOf, data, held, makeCaller, me, recorded, run, shownIn, worked } from './caller.ts'
+import { callOf, data, held, makeCaller, me, run, shownIn, worked } from './caller.ts'
 import type { Engine, Given } from './engine.ts'
 
 // Every value here is made up and put together as the test runs, so that no scanner takes this file for a leak.
@@ -70,6 +70,16 @@ test('the name of a field that is refused is shown without a secret', async () =
   }
 })
 
+test('a password in the request that Claude Code finds is not kept', async () => {
+  const password = 'Sommer' + '2026!'
+  const folder = folderOf({}, (text) => Promise.resolve(text.replace(password, '[REDACTED]')))
+  const words = [`The test system takes password: ${password}`]
+  const answer = await call(folder, 'open', { work: 'shop', kind: 'build', request: words })
+  expect(folder.files.get(`${shop}/request.md`)).toBe(`1. The test system takes password: ${removed}\n`)
+  expect(timesIn(answer.text, notKept)).toBe(1)
+  expectNowhere(folder, answer, password)
+})
+
 test('a word of the request that Claude Code takes for a secret stays', async () => {
   const words = 'Passwords: at least 12 characters.'
   const folder = folderOf({}, (text) => Promise.resolve(text.replace(' at ', ' [REDACTED] ')))
@@ -113,69 +123,26 @@ test('the steps by hand say that no secret is written down', async () => {
 
 // What was done by hand
 
-const line = (what: string, operation = 'amend'): string =>
-  `- 2026-01-02T01:00:00+00:00 · ${operation} · ${what} · request.md`
+const line = (what: string): string => `- 2026-01-02T01:00:00+00:00 · amend · ${what} · request.md`
 const withLines = (...lines: readonly string[]): Given => ({
   files: { ...worked(me).files, [byHandPath]: `${lines.join('\n')}\n` },
 })
-const textsIn = ({ files }: Engine): unknown[] =>
-  (files.get(logPath) ?? '')
-    .split('\n')
-    .filter((one) => one !== '')
-    .map((one) => JSON.parse(one) as { kind: string; text?: string })
-    .filter(({ kind }) => kind === 'byHand')
-    .map(({ text }) => text)
 
-test('a line done by hand is logged and shown without its secret, and leaves the file', async () => {
-  const folder = folderOf(withLines(line(`use ${key}`), line(`and ${unknown}`), line('nothing')))
-  const answer = await call(folder, 'begin', {})
-  const clean = [line(`use ${removed}`), line(`and ${removed}`), line('nothing')].map((one) => one.slice(2))
-  expect(textsIn(folder)).toEqual(clean)
-  expect(answer.text).toContain(`${workTexts.byHandNoted(byHandPath)}\n${clean.map((one) => `> ${one}`).join('\n')}`)
-  expect(folder.files.get(byHandPath)).toBe('')
-  expect(timesIn(answer.text, notKept)).toBe(1)
-  expectNowhere(folder, answer, key, unknown)
-})
-
-test('a line that stays in the file stays there without its secret', async () => {
-  const ruling = (secret: string): string => line(`"Use ${secret}"`, 'rule')
-  const folder = folderOf(withLines(ruling(key)))
-  const answer = await call(folder, 'begin', {})
-  expect(answer.text).toContain(`${workTexts.byHandForPerson(byHandPath)}\n> ${ruling(removed).slice(2)}`)
-  expect(folder.files.get(byHandPath)).toBe(`${ruling(removed)}\n`)
-  expect(timesIn(answer.text, notKept)).toBe(1)
-  expectNowhere(folder, answer, key)
-
-  const unlogged = folderOf(withLines(line(`use ${key}`)))
-  unlogged.files.set(`${shop}/work.json`, JSON.stringify({ ...recorded, sessions: [] }))
-  const second = await call(unlogged, 'begin', {})
-  expect(second.text).toContain(workTexts.byHandNotLogged(byHandPath))
-  expect(unlogged.files.get(byHandPath)).toBe(`${line(`use ${removed}`)}\n`)
-  expectNowhere(unlogged, second, key)
-})
-
-test('a private key that runs over several lines of the file goes whole', async () => {
+test('lines done by hand are shown without a secret, also one that runs over several, and their file stays', async () => {
+  // A private key is known by its first line alone, so the lines are looked at together.
   const edge = (word: string): string => ['-----', word, ' PRIVATE ', 'KEY-----'].join('')
   const body = ['MIIEvQIBADANBgkqhkiG9w0BAQEFAASC', 'Zq7Rw2Lx9Tb4Zq7Rw2Lx9Tb4Zq7Rw2Lx']
-  const folder = folderOf(withLines(line([`use ${edge('BEGIN')}`, ...body, edge('END')].join('\n')), line('nothing')))
+  const privateKey = [edge('BEGIN'), ...body, edge('END')].join('\n')
+  const given = withLines(line(`use ${key}`), line(`and ${unknown}`), line(`or ${privateKey}`), line('nothing'))
+  const folder = folderOf(given)
   const answer = await call(folder, 'begin', {})
-  expect(textsIn(folder)).toEqual([line(`use ${removed}`).slice(2), line('nothing').slice(2)])
-  expect(folder.files.get(byHandPath)).toBe('')
-  expectNowhere(folder, answer, ...body)
-})
-
-test('a line that comes into the file meanwhile stays beside one whose secret was taken out', async () => {
-  const folder = folderOf(withLines(line(`use ${key}`)))
-  const late = `${line('late')}\n`
-  const rename = async (from: string, to: string): Promise<void> => {
-    await folder.$.fs.rename(from, to)
-    if (to === logPath && textsIn(folder).length === 1 && !folder.files.get(byHandPath)?.includes(late))
-      folder.files.set(byHandPath, `${line(`use ${key}`)}\n${late}`)
-  }
-  const $ = { ...folder.$, fs: { ...folder.$.fs, rename } }
-  const answer = await call({ ...folder, $ }, 'begin', {})
-  expect(folder.files.get(byHandPath)).toBe(late)
-  expectNowhere(folder, answer, key)
+  const shown = [`use ${removed}`, `and ${removed}`, `or ${removed}`, 'nothing'].map((what) => line(what).slice(2))
+  expect(answer.text).toContain(
+    [workTexts.byHand(byHandPath), ...shown.map((one) => `> ${one}`), workTexts.byHandSecret(byHandPath)].join('\n'),
+  )
+  expect(folder.files.get(byHandPath)).toBe(given.files?.[byHandPath])
+  folder.files.delete(byHandPath)
+  expectNowhere(folder, answer, key, unknown, ...body)
 })
 
 // Where Claude Code's masking breaks

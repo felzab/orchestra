@@ -13,9 +13,9 @@ import { setOffered } from './offer.ts'
  * replaced is a plain chat from then on. It reads the state alone, so ask it before anything that costs more.
  */
 export async function workToLose($: EngineInterface): Promise<string | null> {
-  const { value: told = null } = await $.state.get({ plugin: 'orchestra', key: 'toldReplacedBy' })
+  const { value: isReplaced = false } = await $.state.get({ plugin: 'orchestra', key: 'isReplaced' })
   const { value: heldWork = null } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
-  return told === null ? heldWork : null
+  return isReplaced ? null : heldWork
 }
 
 /**
@@ -34,22 +34,19 @@ export async function stepBack($: EngineInterface, scope: Scope, isAnswerLost = 
   const standing = await look($, scope)
   // Without a file nobody else is named, so there is nowhere to send the person.
   if (standing.kind !== 'replaced' || standing.by === null) return null
-  const { conversation, title, work } = standing.by
+  const { title, work } = standing.by
 
   // The place to stop this conversation's own helpers, whose trees stay. None can be started yet.
-  const { value: typed = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
-  // A typed `setup` needs the tools in any chat, and it counts in this turn alone.
-  const keepsTools = typed?.page === 'setup'
   const isSilent = await isOver($, scope, heldWork)
-  if (!keepsTools) await setOffered($, false)
-  await $.state.set({ plugin: 'orchestra', key: 'toldReplacedBy' }, conversation)
+  await setOffered($, false)
+  await $.state.set({ plugin: 'orchestra', key: 'isReplaced' }, true)
   if (isSilent) return null
 
   const said = work === heldWork ? takeoverStrings.sameWork(title) : takeoverStrings.otherWork(title)
   const sentence = isAnswerLost ? `${said} ${takeoverStrings.answerLost}` : said
   $.ui.log(sentence)
   // The line above never reaches the model, and this one never the person.
-  const text = takeoverStrings.forModel(sentence, keepsTools)
+  const text = takeoverStrings.forModel(sentence)
   await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } })
   return sentence
 }
