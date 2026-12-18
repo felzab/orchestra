@@ -187,21 +187,22 @@ line gives to the maintainer answers only to an account that administers the rep
   ```
 
 - **The environment `drives`**, for the hosted runs of `.github/workflows/drives.yml`. It admits the
-  branches `drive/**`, `next` and `main`, and each run waits for the maintainer's approval. It holds the
-  secret `CLAUDE_CODE_OAUTH_TOKEN`, a token that ends a year after it was made. The last command is for
-  the maintainer and prints the secret's name and the day it was stored.
+  branches `drive/**`, `next` and `main`, and each job that uses it waits for the maintainer's approval. It
+  holds the secret `CLAUDE_CODE_OAUTH_TOKEN`, a token that ends a year after it was made. The last
+  command is for the maintainer and prints the secret's name and the day it was stored.
 
   ```sh
-  gh api "repos/{owner}/{repo}/environments/drives" --jq ".protection_rules"
+  gh api "repos/{owner}/{repo}/environments/drives" --jq ".protection_rules[] | .type, .reviewers[]?.reviewer.login"
   gh api "repos/{owner}/{repo}/environments/drives/deployment-branch-policies" --jq ".branch_policies[].name"
   gh secret list --env drives
   ```
 
 - **The environment `watch`**, for the daily job. It admits `main` alone and asks for no approval, since
-  the job runs with nobody there. It gets a secret of the same name with 1.0.0 and holds none before. The last command is for the maintainer.
+  the job runs with nobody there. It gets a secret of the same name with 1.0.0 and holds none before. The
+  last command is for the maintainer.
 
   ```sh
-  gh api "repos/{owner}/{repo}/environments/watch" --jq ".protection_rules"
+  gh api "repos/{owner}/{repo}/environments/watch" --jq ".protection_rules[].type"
   gh api "repos/{owner}/{repo}/environments/watch/deployment-branch-policies" --jq ".branch_policies[].name"
   gh secret list --env watch
   ```
