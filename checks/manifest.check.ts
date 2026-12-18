@@ -1,4 +1,4 @@
-// Holds in the two manifests what `claude plugin validate --strict` accepts either way.
+// Holds in the two manifests and the hooks file what `claude plugin validate --strict` accepts either way.
 //
 // Run from the repository's root: node --test "checks/**/*.check.ts"
 
@@ -9,11 +9,11 @@ import { test } from 'node:test'
 
 type Entry = Record<string, unknown>
 
-const read = (name: string): unknown =>
-  JSON.parse(readFileSync(join(import.meta.dirname, '../.claude-plugin', name), 'utf8'))
+const read = (path: string): unknown => JSON.parse(readFileSync(join(import.meta.dirname, '..', path), 'utf8'))
 
-const plugin = read('plugin.json') as Entry
-const marketplace = read('marketplace.json') as { plugins: Entry[] }
+const plugin = read('.claude-plugin/plugin.json') as Entry
+const marketplace = read('.claude-plugin/marketplace.json') as { plugins: Entry[] }
+const hooks = read('hooks/hooks.json') as Entry
 
 void test('the plugin asks for the lowest release it was tried on', () => {
   // Below 2.1.347 a mod of several files fails its type check (docs/platform.md, D5).
@@ -27,6 +27,7 @@ void test('the plugin declares no option and no settings hook', () => {
     Object.keys(plugin).filter((key) => barred.includes(key)),
     [],
   )
+  assert.deepEqual(Object.keys(hooks).sort(), ['description', 'modules'])
 })
 
 void test('the marketplace lists this plugin alone and gives it no version', () => {
