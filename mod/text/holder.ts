@@ -4,6 +4,8 @@ import { howToMend } from './work.ts'
 
 export const inConversation = (title: string | null): string => (title === null ? 'another conversation' : `'${title}'`)
 
+export const moment = (at: string): string => `on ${at.slice(0, 10)} at ${at.slice(11, 16)}`
+
 const ago = (minutes: number): string => {
   if (minutes === 0) return 'less than a minute ago'
   return minutes === 1 ? '1 minute ago' : `${String(minutes)} minutes ago`
@@ -42,7 +44,7 @@ export const holderStrings = {
     "The question got no answer, so nothing was changed. Type /orchestra:start to be asked again. In don't-ask mode no question can be shown, so choose another mode first.",
 
   lastWorkedOn: ({ work, title, at, helpers, staysUnfinished }: LastWork): string => {
-    const when = at === null ? 'at a time that cannot be read' : `on ${at.slice(0, 10)} at ${at.slice(11, 16)}`
+    const when = at === null ? 'at a time that cannot be read' : moment(at)
     return (
       `'${work}' was last worked on in ${inConversation(title)} ${when}; that conversation now steps back` +
       (staysUnfinished ? ', and the work stays as it is, unfinished' : '') +

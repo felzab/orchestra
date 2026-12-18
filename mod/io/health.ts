@@ -38,42 +38,38 @@ import { refusedTools } from '../events/session.ts'
 import { faultTexts } from '../text/faults.ts'
 import { statusTexts } from '../text/status.ts'
 import { storeTexts } from '../text/store.ts'
-import { readSettings } from './config.ts'
+import { readSettings, type Settings } from './config.ts'
 import { readVersions } from './fault.ts'
 import { readHeld } from './holder.ts'
 import { readEntries, readJson, readLines } from './store.ts'
 import { findWorks } from './works.ts'
 
-export function health($: EngineInterface): Section {
-  return { name: 'health', lines: (scope) => describeHealth($, scope) }
+/** `status` hands over the works and the settings, which it reads for its other sections too. */
+export function health($: EngineInterface, works?: Promise<Gathered<Work>>, settings?: Promise<Settings>): Section {
+  return { name: 'health', lines: (scope) => describeHealth($, scope, works, settings) }
 }
 
-async function describeHealth($: EngineInterface, scope: Scope): Promise<readonly string[]> {
+async function describeHealth(
+  $: EngineInterface,
+  scope: Scope,
+  works?: Promise<Gathered<Work>>,
+  settings?: Promise<Settings>,
+): Promise<readonly string[]> {
   const { data, cache, passedOver } = scope.place.roots
   const folders = [
     ...statusTexts.folders(data, cache),
     ...passedOver.map((variable) => `- ${storeTexts.passedOver(variable)}`),
   ]
   const tools = refusedTools().map(({ operation, reason }) => statusTexts.toolRefused(operation, reason))
-  const [versions, refusals, faults, files, values, settings] = await Promise.all([
+  const [versions, refusals, faults, files, values, own] = await Promise.all([
     partOf(statusTexts.partVersions, () => describeVersions($)),
     partOf(statusTexts.partRefusals, () => describeRefusals($)),
     partOf(statusTexts.partFaults, () => describeFaults($, scope)),
-    partOf(statusTexts.partFiles, async () => (await findUnreadable($, scope)).map(statusTexts.fileUnreadable)),
-    partOf(statusTexts.partValues, () => describePassedOver($, scope)),
+    partOf(statusTexts.partFiles, async () => (await findUnreadable($, scope, works)).map(statusTexts.fileUnreadable)),
+    partOf(statusTexts.partValues, () => describePassedOver(settings ?? readSettings($, scope))),
     partOf(statusTexts.partSettings, () => describeSettings($)),
   ])
-  return [
-    statusTexts.health,
-    ...versions,
-    ...folders,
-    ...tools,
-    ...refusals,
-    ...faults,
-    ...files,
-    ...values,
-    ...settings,
-  ]
+  return [statusTexts.health, ...versions, ...folders, ...tools, ...refusals, ...faults, ...files, ...values, ...own]
 }
 
 async function partOf(name: string, find: () => Promise<readonly string[]>): Promise<readonly string[]> {
@@ -109,8 +105,8 @@ async function describeFaults($: EngineInterface, { place }: Scope): Promise<rea
 }
 
 /** What in the two files of settings does not count, a file that does not parse among it. */
-async function describePassedOver($: EngineInterface, scope: Scope): Promise<readonly string[]> {
-  const { refused, ignored } = await readSettings($, scope)
+async function describePassedOver(settings: Promise<Settings>): Promise<readonly string[]> {
+  const { refused, ignored } = await settings
   return [...refused, ...ignored].map(({ text }) => `- ${text}`)
 }
 
@@ -145,7 +141,7 @@ const asAnyAccount = eitherOf('account', asAccountFolder, asAccount)
 export async function findUnreadable(
   $: EngineInterface,
   scope: Scope,
-  found?: Gathered<Work>,
+  found?: Gathered<Work> | Promise<Gathered<Work>>,
 ): Promise<readonly Unreadable[]> {
   const { roots } = scope.place
   const held = await readHeld($, scope)
