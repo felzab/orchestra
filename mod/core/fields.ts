@@ -112,7 +112,7 @@ class Scan {
 
   /**
    * The place as a person counts it, behind the command and its space, and what stands there without its secrets. Those
-   * are looked for in the whole text, since the name that tells a password may stand before the place.
+   * are looked for in the whole text, since a private key may begin before the place.
    */
   place(at = this.at): [{ character: number; command: string }, string] {
     const { command, words } = this.page

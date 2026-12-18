@@ -28,10 +28,11 @@ export const fieldTexts = {
   /** `allowed` is `null` where the schema that asks for the field does not say what it takes. */
   missing: (field: string, allowed: string | null) =>
     `"${field}" is missing${allowed === null ? '' : `; it takes ${allowed}`}`,
+  /** The name may come out of a project's file, and one with a line break in it could word a line of ours. */
   unknown: (field: string, known: readonly string[]) =>
     known.length === 0
-      ? `there is no field "${field}", and none is taken here`
-      : `there is no field "${field}"; the fields are ${listed(known, 'and')}`,
+      ? `there is no field ${JSON.stringify(field)}, and none is taken here`
+      : `there is no field ${JSON.stringify(field)}; the fields are ${listed(known, 'and')}`,
   anything: 'any value',
   either: (allowed: readonly string[]) => listed(allowed, 'or'),
   text: (least: number) => {
