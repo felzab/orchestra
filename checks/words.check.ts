@@ -96,9 +96,9 @@ test('no sentence of the program has an exclamation mark', () => {
 })
 
 test('each sentence a person reads stands in mod/text/', () => {
-  // A word opens with a letter or is a value put in, so that no option or format of a command line counts as one.
+  // A word opens with a letter or a digit or is a value put in, so that no option or format of a command line counts.
   const faults = others
-    .filter(({ text }) => (text.match(/(?<!\S)["'(]*[\p{L}$]/gu) ?? []).length >= 4)
+    .filter(({ text }) => (text.match(/(?<!\S)["'`(]*[\p{L}\p{N}$]/gu) ?? []).length >= 4)
     .map(({ place, text }) => `${place} holds a text of four words or more: move it to a file in mod/text/: ${text}`)
   assert.deepEqual(faults, [])
 })
