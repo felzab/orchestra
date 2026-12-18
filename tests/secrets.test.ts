@@ -111,6 +111,7 @@ test('a long value is found wherever a name says key, secret, token or password'
     'AWS_SECRET_ACCESS_KEY',
     'client-secret',
     'accessToken',
+    'CLIENT_SECRET',
     'authtoken',
     'TOKEN',
     'tokenValue',
@@ -130,7 +131,7 @@ test('a long value is found wherever a name says key, secret, token or password'
   expect(clean(`const apiKey: string = '${value}'`)).toBe("const apiKey: string = '#'")
 })
 
-test('a value is taken out whole, whatever signs it holds', () => {
+test('a value is taken out whole up to a space or to the next name of a list', () => {
   const value = `${body(6)}'(&"/$,;=+${body(6)}`
   expect(clean(`password=${value}`)).toBe('password=#')
   expect(clean(`password="${body(9)}\\"${body(9)}" now`)).toBe('password="#" now')
@@ -153,6 +154,9 @@ test('a password may be words alone, and a key or a token may not', () => {
   const words = ['correct', 'horse', 'battery', 'staple'].join('-')
   expect(clean(`password=${words}`)).toBe('password=#')
   expect(clean(`The secret: ${words}`)).toBe('The secret: #')
+  expect(clean(`The password is: ${words}`)).toBe('The password is: #')
+  expect(clean(`The password is ${words}`)).toBe(`The password is ${words}`)
+  expect(clean(`password: ${words.replaceAll('-', '.')}`)).toBe('password: #')
   expect(clean(`key=${words}`)).toBe(`key=${words}`)
   expect(clean(`key=abc&password=${words}`)).toBe('key=abc&password=#')
   expect(clean(`key={password:'${words}'}`)).toBe("key={password:'#'}")
@@ -162,8 +166,10 @@ const ordinary = [
   'The key is internationalization, and the password is case-insensitive.',
   'Add a key, a token and a password field to the sign-in page, please.',
   'A password must hold 16 characters: letters, digits and signs.',
-  `password=${body(15)}`,
-  `The password is ${body(15)}.`,
+  `secret=${body(15)}`,
+  `The key is ${body(15)}.`,
+  `password=${body(7)}`,
+  `The password is ${body(7)}.`,
   `Keyboard: ${body(16)}`,
   `KEYBOARD=${body(16)}`,
   `tokenizer: ${body(16)}`,
@@ -183,6 +189,151 @@ const ordinary = [
 
 test('an ordinary sentence passes untouched', () => {
   for (const text of ordinary) expect(clean(text)).toBe(text)
+})
+
+const everydayLines = [
+  'if (password === confirmPassword) {',
+  'const passwordRef = useRef<HTMLInputElement>(null)',
+  'Add a repository secret: CLAUDE_CODE_OAUTH_TOKEN',
+  'secretName: shop-example-com-tls',
+  "passwordResetPath: '/account/password/reset'",
+  'The translation key is checkout.step2.title',
+  '"tokenExpiresAt": "2026-12-18T10:00:00Z"',
+  'tokenEndpoint = "/oauth2/v1/token"',
+  '{"log":"max_tokens: 4096\\ntemperature: 1"}',
+  'The shortcut key: Ctrl+Shift+Alt+F12',
+  'Das Tastenkürzel, also der Schlüssel, ist Strg+Umschalt+Alt+F12.',
+  `STRIPE_PUBLISHABLE_KEY=${['pk', 'live', body(24)].join('_')}`,
+]
+
+const signInCode = [
+  'const [password, setPassword] = useState<string>("")',
+  'const { email, password } = req.body; const passwordHash = await bcrypt.hash(password, 12)',
+  'if (password.length < 8 || password1 !== password2) return showError("too short")',
+  'if (newPassword == confirm_password_2 && token === storedToken1) {',
+  "password: z.string().min(8, 'Too short').max(64),",
+  'password: Joi.string().min(8).max(64).required(),',
+  "'password' => 'required|string|min:8|confirmed',",
+  'password = forms.CharField(min_length=8, widget=forms.PasswordInput)',
+  "password = request.POST['password1']",
+  'password = models.CharField(max_length=128)',
+  'password VARCHAR(255) NOT NULL, reset_token CHAR(64), as password: varchar(255)',
+  'user.password = this.form.password2;',
+  'password: hashedPasswordFromForm, secret: new_client_secret_value, passwordPolicy: policy-2026,',
+  '<input type="password" id="password2" name="password2" minlength="8" autocomplete="new-password">',
+  '<PasswordField password={form.password2} onChange={(e) => setPassword(e.target.value)} />',
+  'PASSWORD_MIN_LENGTH=12 and PASSWORD_RESET_URL=https://shop.example.com/reset/v2',
+  'DB_PASSWORD=${{secrets.DB_PASSWORD_2}}, PGPASSWORD="$DB_PASSWORD_2" and $password = $env:SMTP_PASS_2',
+  'String password = System.getenv("DB_PASSWORD_2");',
+  'const mail = { user: "shop", password: process.env.SMTP_PASS_2, token: jwt.sign({ id: user.id }, key) }',
+  'DATABASE_URL=postgres://shop:${DB_PASSWORD_2}@localhost:5432/shop, or postgres://user:password@localhost',
+]
+
+const sentences = [
+  'The password is too short: it needs 8 characters, a digit and a sign.',
+  'Passwords: 8 to 64 characters, and no rule on signs.',
+  'The password is stored as a hash, and the password was never logged.',
+  'The password is base64-encoded, which is no hash; the new password is SHA-256-hashed.',
+  'Change sign-in from password to OAuth2-login on 2026-12-18.',
+  'Set the password to at least 12 characters and the reset token to 15 minutes.',
+  'The password was changed on 2026-12-18 at 10:30.',
+  'Rename the column password to password_hash, and move the key to config/keys2.json.',
+  'Where the password is wrong 5 times, lock the account for 30 minutes.',
+  'The token is valid for 3600 seconds, the key is required-for-production.',
+  'Das Passwort ist zu kurz: Es braucht 8 Zeichen, eine Ziffer und ein Sonderzeichen.',
+  'Passwort: mindestens 12 Zeichen, höchstens 64.',
+  'Das Passwort ist case-insensitive, das Kennwort ist es nicht.',
+  'Das Passwort lautet in beiden Systemen gleich und läuft nach 90 Tagen ab.',
+  'Passwort vergessen? Der Link gilt 30 Minuten.',
+  'Das Kennwort: siehe Seite 12 im Handbuch von 2026.',
+  'Der Schlüssel ist der Name der Spalte, also kunden_id.',
+  'Der Schlüssel lautet checkout.step2.title und steht in locales/de2.json.',
+  'Das Token läuft nach 15 Minuten ab, das Passwort ist base64-kodiert.',
+  'Ein Kennwortfeld mit mindestens 12 Zeichen und ein Schlüsselwort je Seite.',
+]
+
+test('everyday code and sentences on keys and passwords pass untouched', () => {
+  for (const text of [...everydayLines, ...signInCode, ...sentences]) expect(clean(text)).toBe(text)
+})
+
+test('a password with a digit counts from 8 characters on, whoever made it up', () => {
+  for (const value of [
+    'Sommer' + '2026!',
+    'pass' + 'word1',
+    'Som(mer)' + '26',
+    'john' + '.doe99',
+    '<Sommer' + '26>',
+    body(8),
+    body(15),
+  ]) {
+    expect(clean(`password: ${value}`)).toBe('password: #')
+    expect(clean(`The password is ${value}.`)).toBe('The password is #.')
+    expect(clean(`DB_PASSWORD_2="${value}"`)).toBe('DB_PASSWORD_2="#"')
+    expect(clean(`Das Kennwort lautet ${value}, danke`)).toBe('Das Kennwort lautet #, danke')
+  }
+})
+
+test('a value is found behind what is said in English and in German', () => {
+  const value = body(24)
+  for (const said of [
+    'Passwort:',
+    'PASSWORT=',
+    'Das Passwort ist',
+    'Das Passwort lautet:',
+    'Kennwort:',
+    'Der API-Key ist',
+    'Das Token ist',
+    'Der API-Schlüssel ist',
+    'Der API-Schlu\u0308ssel lautet',
+    'SCHLUESSEL =',
+    'The password was',
+    'My old token was',
+    'Please set the password to',
+  ])
+    expect(clean(`${said} ${value}. Danke`)).toBe(`${said} #. Danke`)
+  expect(clean(`Rename the key to ${value}`)).toBe(`Rename the key to ${value}`)
+})
+
+test('a value is found in a block of code, in a list, in a quotation and behind many spaces', () => {
+  const value = body(24)
+  expect(clean(`Here is the token:\n\`\`\`\n${value}\n\`\`\`\nThanks`)).toBe('Here is the token:\n```\n#\n```\nThanks')
+  expect(clean(`Here is the token:\r\n\r\n\`\`\`text\r\n${value}\r\n\`\`\``)).toBe(
+    'Here is the token:\r\n\r\n```text\r\n#\r\n```',
+  )
+  expect(clean(`token: \`\`\`${value}\`\`\``)).toBe('token: ```#```')
+  expect(clean(`API keys:\n- ${value}`)).toBe('API keys:\n- #')
+  expect(clean(`> Token:\n> ${value}`)).toBe('> Token:\n> #')
+  expect(clean(`Password:          ${value}`)).toBe('Password:          #')
+  expect(clean(`password=-${value}`)).toBe('password=#')
+})
+
+test('a text in quotes that a password is compared with is a value', () => {
+  expect(clean(`if (password === '${body(12)}') {`)).toBe("if (password === '#') {")
+})
+
+test('a line end written out ends a value', () => {
+  expect(clean(`{"env":"TOKEN=${body(20)}\\nUSER_2=bob\\n"}`)).toBe('{"env":"TOKEN=#\\nUSER_2=bob\\n"}')
+  expect(clean(`"TOKEN=${body(20)}\\n"`)).toBe('"TOKEN=#\\n"')
+})
+
+test('the password in an address is taken out, and its name and place stay', () => {
+  expect(clean(`DATABASE_URL=postgres://shop:${body(6)}@db.example.com/shop`)).toBe(
+    'DATABASE_URL=postgres://shop:#@db.example.com/shop',
+  )
+  expect(clean(`redis://:p@${body(5)}@cache:6379, please`)).toBe('redis://:#@cache:6379, please')
+  for (const text of [
+    'https://shop.example.com:8080/a@b and http://localhost:3000',
+    'postgres://shop:<password>@localhost, postgres://shop:***@localhost and ssh://git@example.com:22/a',
+  ])
+    expect(clean(text)).toBe(text)
+})
+
+test('words on the two lines of a private key stay, and a key in a quotation goes whole', () => {
+  expect(clean(`A file opens with ${line('BEGIN')}, so refuse one that has no ${line('END')} line.`)).toBe(
+    `A file opens with #, so refuse one that has no ${line('END')} line.`,
+  )
+  const quoted = [line('BEGIN'), body(64), body(20), line('END')].map((one) => `> ${one}`).join('\n')
+  expect(clean(`${quoted}\nThanks`)).toBe('> #\nThanks')
 })
 
 test('two shapes that overlap give one replacement', () => {
