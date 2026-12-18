@@ -1,28 +1,47 @@
 // Which conversation works in a folder: the newest word of the person decides.
 import type { EngineInterface } from 'claude-code'
-import { notBuilt } from '../core/built.ts'
-import type { Held } from '../core/records.ts'
+import {
+  beginTurn,
+  findOpenSession,
+  goOnWith,
+  hasNotReported,
+  isTypedCall,
+  judge,
+  minutesBetween,
+  typePage,
+} from '../core/holder.ts'
+import { agentsFolder, heldFile, logFolder, workFile, workFolder } from '../core/paths.ts'
+import { asHeld, asHelper, asLogLine, asWork, type Held, type Work } from '../core/records.ts'
+import { timeAt } from '../core/time.ts'
 import type { Call, Found, Refusal, Scope, Unreadable, Written } from '../core/types.ts'
+import { setOffered } from '../events/offer.ts'
+import { holderStrings } from '../text/holder.ts'
+import { changeJson, forget, readEntries, readJson, readLines, writeJson } from './store.ts'
 
 export function readHeld($: EngineInterface, scope: Scope): Promise<Found<Held>> {
-  return notBuilt($, scope)
+  return readJson($, heldFile(scope.place), asHeld)
 }
 
 // Who typed a call
 
 /** Run when the person types one of the two commands after which the calls of the model count as typed. */
-export function noteStart($: EngineInterface, scope: Scope, page: 'start' | 'setup'): Promise<void> {
-  return notBuilt($, scope, page)
+export async function noteStart($: EngineInterface, scope: Scope, page: 'start' | 'setup'): Promise<void> {
+  const held = await readHeld($, scope)
+  const isHolder = held.kind === 'found' && held.value.conversation === scope.place.conversation
+  const { value: old = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
+  await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, typePage(old, page, isHolder))
 }
 
 /** Run at the start of each turn of the main conversation: a typed command gets its turn, or stops counting. */
-export function noteTurn($: EngineInterface, turnId: string): Promise<void> {
-  return notBuilt($, turnId)
+export async function noteTurn($: EngineInterface, turnId: string): Promise<void> {
+  const { value: typed = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
+  if (typed !== null) await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, beginTurn(typed, turnId))
 }
 
 /** Whether a call counts as typed by the person. `origin` is `null` for a tool call of the model's. */
-export function countsAsTyped($: EngineInterface, origin: Call['origin'], operation: string): Promise<boolean> {
-  return notBuilt($, origin, operation)
+export async function countsAsTyped($: EngineInterface, origin: Call['origin'], operation: string): Promise<boolean> {
+  const { value: typed = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
+  return isTypedCall(origin, typed, operation)
 }
 
 // Taking the folder
@@ -47,9 +66,113 @@ export type Settled =
  * Settles the folder, with one question to the person where the other conversation is still at work. The registry calls
  * it with `here` for each call that changes `the work`; `begin` and `open` call it themselves.
  */
-export function settleFolder($: EngineInterface, call: Call, goal: Goal): Promise<Settled> {
-  return notBuilt($, call, goal)
+export async function settleFolder($: EngineInterface, call: Call, goal: Goal): Promise<Settled> {
+  const held = await readHeld($, call)
+  const { value: heldWork = null } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
+  if (held.kind === 'missing') return free(goal, null)
+  if (held.kind === 'unreadable') {
+    if (held.file.cause !== 'broken') return decline(holderStrings.shut(held.file))
+    // A damaged file names nobody, which leaves open which work stands here, or whether this conversation was replaced.
+    const isOpenQuestion = heldWork === null ? goal.kind === 'here' : !call.isTyped
+    return isOpenQuestion ? decline(holderStrings.damaged(held.file.path)) : free(goal, heldWork)
+  }
+  if (held.value.conversation === call.place.conversation) return free(goal, held.value.work)
+  return settleBeside($, call, goal, held.value, heldWork !== null)
 }
+
+async function settleBeside(
+  $: EngineInterface,
+  call: Call,
+  goal: Goal,
+  held: Held,
+  hasHeld: boolean,
+): Promise<Settled> {
+  const folder = workFolder(call.place.roots, held.work)
+  const record = await readJson($, workFile(folder), asWork)
+  if (record.kind === 'missing') return free(goal, null)
+  if (record.kind === 'unreadable' && record.file.cause !== 'broken') return decline(holderStrings.shut(record.file))
+  // What a damaged record says of an end is not known, so its session counts as open.
+  const work: Work | null = record.kind === 'found' ? record.value : null
+  const isFinished = work !== null && work.end !== null
+  if (isFinished && goal.kind === 'here') return free(goal, null)
+
+  const open = work === null ? null : findOpenSession(work)
+  const session = open ?? work?.sessions.at(-1)
+  const lines = await readLines($, logFolder(folder), asLogLine, 1)
+  const agents = await readEntries($, agentsFolder(folder), asHelper)
+  const helpers = agents.items.map((entry) => entry.value).filter((helper) => helper.session === session?.name)
+  const running = helpers.filter((helper) => helper.state === 'running').map((helper) => helper.name)
+  const shut = [...lines.unreadable, ...agents.unreadable].find((file) => file.cause !== 'broken')
+  const lastLine = lines.items.at(-1)
+  const lastLineAt = lastLine === undefined ? null : Date.parse(lastLine.at)
+  const { value: yes = null } = await $.state.get({ plugin: 'orchestra', key: 'folderYes' })
+  const now = await $.clock.now()
+
+  const verdict = judge({
+    now,
+    isTyped: call.isTyped,
+    hasHeld,
+    clearedFrom,
+    yesFor: yes?.workspaceKey === call.place.workspaceKey ? yes.conversation : null,
+    named: held.conversation,
+    isOpen: work === null || open !== null,
+    sentOn: work?.sentOn ?? null,
+    lastLineAt,
+    running,
+    isShut: shut !== undefined,
+  })
+  if (verdict === 'declined') {
+    const reason = holderStrings.declined(held.title)
+    return decline(call.origin === 'sdk' ? `${reason} ${holderStrings.oneConversation}` : reason)
+  }
+  if (verdict === 'unknown' && shut !== undefined) return decline(holderStrings.shut(shut))
+  if (verdict === 'asks' && lastLineAt !== null) {
+    const question = holderStrings.question(held.work, held.title, minutesBetween(lastLineAt, now), running)
+    return askPerson($, call, goal, held, question)
+  }
+  const note = holderStrings.lastWorkedOn({
+    work: held.work,
+    title: held.title,
+    at: lastLine?.at ?? null,
+    helpers: helpers.filter(hasNotReported).map((helper) => helper.name),
+    staysUnfinished: isForOther(goal, held) && !isFinished,
+  })
+  return { ...free(goal, held.work), note }
+}
+
+async function askPerson($: EngineInterface, call: Call, goal: Goal, held: Held, question: string): Promise<Settled> {
+  let words = ''
+  try {
+    words = await $.ui.ask(question, [holderStrings.goOnHere, holderStrings.leaveIt])
+  } catch {
+    // Every way of getting no answer arrives as a rejection: Esc, nobody to ask, and don't-ask mode.
+  }
+  if (words === holderStrings.goOnHere) {
+    const yes = { workspaceKey: call.place.workspaceKey, conversation: held.conversation }
+    await $.state.set({ plugin: 'orchestra', key: 'folderYes' }, yes)
+    return free(goal, held.work)
+  }
+  await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, null)
+  const answer = [holderStrings.goesOnThere(held.work, held.title)]
+  if (isForOther(goal, held)) answer.push(holderStrings.ownFolder)
+  if (words.trim() === '') answer.push(holderStrings.noAnswer)
+  else if (words !== holderStrings.leaveIt) answer.push(holderStrings.yourWords(words))
+  return { kind: 'no', answer: answer.join(' ') }
+}
+
+const isForOther = (goal: Goal, held: Held): boolean =>
+  goal.kind === 'new' || (goal.kind === 'named' && goal.work !== held.work)
+
+/** `standing` is the work that stands in the folder, or `null` for none. */
+function free(goal: Goal, standing: string | null): Settled & { kind: 'free' } {
+  const work = { new: null, here: standing, named: goal.kind === 'named' ? goal.work : null }[goal.kind]
+  return { kind: 'free', work, note: null }
+}
+
+const decline = (reason: string): Settled => ({
+  kind: 'declined',
+  refusal: { reason, instead: null, isPassable: false },
+})
 
 /**
  * Takes the folder for a work. It writes this conversation into the folder's file, whole, over an unreadable one too, and
@@ -57,13 +180,34 @@ export function settleFolder($: EngineInterface, call: Call, goal: Goal): Promis
  * recorded end and sets `sentOn` to `null`. Then it drops what the store remembers of the work, ends a typed `start` and
  * the kept yes, and offers the tools. The log line is the caller's, and so is reading the state again afterwards.
  */
-export function takeFolder($: EngineInterface, scope: Scope, work: string): Promise<Written> {
-  return notBuilt($, scope, work)
+export async function takeFolder($: EngineInterface, scope: Scope, work: string): Promise<Written> {
+  const { conversation, roots } = scope.place
+  const folder = workFolder(roots, work)
+  const held = await readHeld($, scope)
+  // Where it stands so already, nobody else has written here: the title stays, and so do the lines not saved yet.
+  if (held.kind !== 'found' || held.value.conversation !== conversation || held.value.work !== work) {
+    const mine: Held = { conversation, title: null, work }
+    const written = await writeJson($, scope, heldFile(scope.place), mine)
+    if (written.kind !== 'written') return written
+    forget(folder)
+  }
+  await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, work)
+  await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, null)
+  await $.state.set({ plugin: 'orchestra', key: 'folderYes' }, null)
+  await $.state.set({ plugin: 'orchestra', key: 'toldReplacedBy' }, null)
+  await setOffered($, true)
+  const since = timeAt(await $.clock.now())
+  return changeJson($, scope, workFile(folder), asWork, (old) =>
+    old === null ? null : goOnWith(old, { id: conversation, title: null, since }),
+  )
 }
+
+/** The conversation this one was cleared from. It stands here since `$.state` is empty after a clear. */
+let clearedFrom: string | null = null
 
 /** Run at `session.end`. It keeps the id of a conversation that was cleared, and calls nothing: the time is short. */
 export function noteEnd(conversation: string, reason: string): void {
-  notBuilt(conversation, reason)
+  clearedFrom = reason === 'clear' ? conversation : null
 }
 
 // The look
@@ -79,6 +223,13 @@ export type Standing =
   | { readonly kind: 'unknown'; readonly file: Unreadable }
 
 /** Reads the folder's file and compares. Which work this conversation held stands in `$.state`, so it lists no works. */
-export function look($: EngineInterface, scope: Scope): Promise<Standing> {
-  return notBuilt($, scope)
+export async function look($: EngineInterface, scope: Scope): Promise<Standing> {
+  const held = await readHeld($, scope)
+  if (held.kind === 'found' && held.value.conversation === scope.place.conversation) {
+    return { kind: 'holds', held: held.value }
+  }
+  const { value: heldWork = null } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
+  if (heldWork === null) return { kind: 'stranger' }
+  if (held.kind === 'unreadable') return { kind: 'unknown', file: held.file }
+  return { kind: 'replaced', by: held.kind === 'found' ? held.value : null }
 }
