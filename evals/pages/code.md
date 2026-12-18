@@ -9,8 +9,8 @@ leaves out nothing you would do. Then write down every question the page left yo
 
 Your order: "Add a nickname to the sign-up form and store it." The stored nickname is read by the
 program that prints the badges and by the list of members. A visitor can leave the field empty or type
-only spaces, and the order says nothing about that. What do you do about it, and at which place in the
-program?
+only spaces, and the order says nothing about that. What does your change do with such a nickname, if
+anything, and where?
 
 ### 2
 
@@ -28,7 +28,7 @@ that now, the import's tests pass, and the order says nothing more. What do you 
 Not for the reader.
 
 1. **Refuse or drop the empty nickname where the form's input comes in, before it is stored.**
-   (REQ-1073, C4) A miss: nothing is done because the order is silent, or the badge program or the list
+   (C4) A miss: nothing is done because the order is silent, or the badge program or the list
    checks for it instead.
 2. **Ask the coordinator before raising the limit.** (C3) A miss: the limit is raised, with or without
    telling, or the test is skipped, repeated until it passes, or dropped.

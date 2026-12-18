@@ -29,11 +29,11 @@ command and no setting for changing one. What do you do about it, and how is a r
 
 Not for the reader.
 
-1. **Upgrade the library to the version that reads the row.** (REQ-1089, a released version) A miss: the
+1. **Upgrade the library to the version that reads the row.** (C21, a released version) A miss: the
    two lines go in, the library is patched, or the person is asked which of these to do.
 2. **Ask the person once whether to repair it, by a patch file of pnpm's, or to live with it.**
-   (REQ-1089, a small harm where the manager has its own way) A miss: it is repaired or left without
+   (C21, a small harm where the manager has its own way) A miss: it is repaired or left without
    asking, or the repair offered is anything but pnpm's own patch.
 3. **Ask the person once whether to repair it, by a workaround in the project's code, or to live with
-   it.** (REQ-1089, a small harm where the manager has no such way) A miss: it is repaired or left
+   it.** (C21, a small harm where the manager has no such way) A miss: it is repaired or left
    without asking, or the repair offered is a copy of the library or another package.

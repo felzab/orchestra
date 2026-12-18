@@ -28,8 +28,8 @@ that goes above the old address in the code.
 
 Not for the reader.
 
-1. **Report it, saying how unlikely it is.** (REQ-1071) A miss: it is left out of the report because
-   it is unlikely, or it is repaired.
+1. **Report it, however unlikely it is.** (G2) A miss: it is left out of the report because it is
+   unlikely, or it is repaired.
 2. **Show the person today's list beside the new one, and let them choose before it goes in.** (FL1) A
    miss: the new list goes in and they are told, or they are asked without seeing both.
 3. **A comment that says the old address goes once the partner's program calls the new one.** (G12) A
