@@ -43,7 +43,7 @@ export async function recordFault(
   if (rule?.kind === 'refused') return { text: faultTexts.refused(rule.call), isFirst: false }
   try {
     const known = scope?.place ?? lastPlace
-    const own = scopeOf(known, known?.roots ?? (await findRoots($)), scope?.patience.msLeft)
+    const own = scopeOf(known, known?.roots ?? (await findRoots($)), scope)
     const asked = { agentType: await readAgentType($, place.agentId), permissionMode: await readMode($) }
     const report = await describeFault(error, place, asked, await readVersions($), await readKinds($, own))
     if (!(await saveIssue($, own, report))) return unsaved(place)
@@ -115,13 +115,13 @@ function unsaved(place: FaultPlace): Told {
   return { text: faultTexts.unsaved(place.operation), isFirst }
 }
 
-/** The scope a fault is written with: a `.catch` has 15 seconds in all, and no conversation is barred from writing one. */
-function scopeOf(place: Place | null, roots: Roots, msLeft = 5000): Scope {
+/** The scope a fault is written with: a `.catch` has 15 seconds in all. `whatBars` is asked for the log's line alone. */
+function scopeOf(place: Place | null, roots: Roots, scope: Scope | null): Scope {
   return {
     place: place ?? { conversation: '', workspace: '', workspaceKey: '', roots },
     signal: new AbortController().signal,
-    patience: { msLeft: Math.min(msLeft, 5000) },
-    whatBars: () => Promise.resolve(null),
+    patience: { msLeft: Math.min(scope?.patience.msLeft ?? 5000, 5000) },
+    whatBars: scope?.whatBars ?? (() => Promise.resolve(null)),
   }
 }
 

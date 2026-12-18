@@ -5,6 +5,7 @@ import type { Asked, FaultPlace } from '../mod/core/fault.ts'
 import type { Issue } from '../mod/core/records.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { afterFault, guard, recordFault } from '../mod/io/fault.ts'
+import { forget } from '../mod/io/store.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { makeEngine } from './engine.ts'
 
@@ -299,30 +300,56 @@ test('where even the recording fails there is a sentence, and the person hears o
 
 // The log of the work
 
-const log = `${data}/shop/log/1.jsonl`
-const heldBy = (conversation: string) => ({
-  [`${data}/held/0123456789abcdef.json`]: JSON.stringify({ conversation, title: null, work: 'shop' }),
-  [log]: ['opened', 'usage', 'usage', 'planted']
-    .map((kind) => `${JSON.stringify({ at: '2026-01-02T03:04:05Z', kind, session: 'shop-1', conversation })}\n`)
-    .join(''),
-})
+const at = '2026-01-02T03:04:05Z'
+const session = { number: 1, name: 'shop-1', branch: null, base: null, conversations: [], start: at, end: null }
+const work = {
+  format: 1,
+  name: 'shop',
+  kind: 'build',
+  workspace: '/shop',
+  remote: null,
+  capabilities: { git: null, remote: null, publish: null, browser: null, gh: null, ci: null },
+  pluginVersion: '1.0.0',
+  createdAt: at,
+  confirmed: at,
+  copiedFrom: null,
+  sentOn: null,
+  end: null,
+  sessions: [{ ...session, account: null, way: 'full', wayReason: null, changedLinesAtOpen: null, unchecked: false }],
+}
+
+/** A folder where `conversation` is named for the work 'shop', whose log has four lines, and the faults logged there. */
+function makeHeldEngine(conversation: string) {
+  // The store remembers the segment of the test before, which stood in other files.
+  forget(`${data}/shop`)
+  const log = `${data}/shop/log/0001.jsonl`
+  const lines = ['opened', 'usage', 'usage', 'planted'].map((kind) => ({ at, kind, session: 'shop-1', conversation }))
+  const engine = makeFaultEngine({
+    [`${data}/held/0123456789abcdef.json`]: JSON.stringify({ conversation, title: null, work: 'shop' }),
+    [`${data}/shop/work.json`]: JSON.stringify(work),
+    [log]: lines.map((line) => `${JSON.stringify(line)}\n`).join(''),
+  })
+  const faults = () => {
+    const logged = (engine.files.get(log) ?? '').split('\n').filter((line) => line.includes('"kind":"fault"'))
+    return logged.map((line) => JSON.parse(line) as Issue['report'])
+  }
+  return { ...engine, faults }
+}
 
 test('the conversation that holds the folder logs a fault, with the kinds of the lines before it', async () => {
-  const { $, files, issue } = makeFaultEngine(heldBy('this-conversation'))
+  const { $, faults, issue } = makeHeldEngine('this-conversation')
   await recordFault($, makeScope(), new Error('x'), event)
   expect(issue().report.around).toEqual({ opened: 1, usage: 2, 'another kind': 1 })
-  const lines = [...files]
-    .filter(([path]) => path.startsWith(`${data}/shop/log/`))
-    .flatMap(([, text]) => text.split('\n'))
-  const faults = lines
-    .filter((line) => line.includes('"kind":"fault"'))
-    .map((line) => JSON.parse(line) as Issue['report'])
-  expect(faults.map(({ signature, what }) => [signature, what])).toEqual([[issue().signature, issue().report.what]])
+  expect(faults()).toEqual([expect.objectContaining({ ...issue().report, session: 'shop-1' })])
 })
 
-test('a conversation that does not hold the folder writes the file alone', async () => {
-  const { $, files, issue } = makeFaultEngine(heldBy('another-conversation'))
-  await recordFault($, makeScope(), new Error('x'), event)
-  expect(issue().report.around).toEqual({})
-  expect([...files.values()].some((text) => text.includes('"kind":"fault"'))).toBe(false)
+test('a conversation that does not hold the folder, or is barred from it, writes the file alone', async () => {
+  const other = makeHeldEngine('another-conversation')
+  await recordFault(other.$, makeScope(), new Error('x'), event)
+  expect(other.issue().report.around).toEqual({})
+  expect(other.faults()).toEqual([])
+  const barred = makeHeldEngine('this-conversation')
+  const scope: Scope = { ...makeScope(), whatBars: () => Promise.resolve({ kind: 'stopped' }) }
+  await recordFault(barred.$, scope, new Error('x'), event)
+  expect([barred.issues().length, barred.faults()]).toEqual([1, []])
 })
