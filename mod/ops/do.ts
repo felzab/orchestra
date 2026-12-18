@@ -163,8 +163,8 @@ const withNotes = (notes: readonly string[], { text, exitCode }: Answer): Answer
 })
 
 /**
- * The answer with each file named behind it that a change of the dispatch's own still waits for. An operation may have
- * named the same one for a line of its own.
+ * The answer with each file named behind it that a change of the dispatch's own could not be written into. An operation
+ * may have named the same one for a line of its own.
  */
 function withUnsaved(unsaved: readonly string[], { text, exitCode }: Answer): Answer {
   if (unsaved.length === 0) return { text, exitCode }
