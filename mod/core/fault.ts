@@ -53,20 +53,13 @@ interface Stackless {
 }
 
 /**
- * What is no fault, though it was thrown: Claude Code or a company's guard refused a call, or another program holds a file
- * and so refused its rename or removal. `null` where it is one.
+ * The call that Claude Code or a company's guard refused, such as `$.env.set`, which is no fault, or `null`. Nor is a file
+ * that another program holds one, and the store answers that without throwing.
  */
-export type NoFault =
-  { readonly kind: 'refused'; readonly call: string } | { readonly kind: 'held'; readonly file: string }
-
-export function whyNoFault(error: unknown): NoFault | null {
+export function refusedCallIn(error: unknown): string | null {
   for (const { message } of causesOf(error)) {
-    const failed = readFailed(message)
-    if (failed && /^\$\.fs\.(rename|remove)$/.test(failed.call) && /^(EPERM|EBUSY|EACCES)$/.test(failed.code)) {
-      return { kind: 'held', file: failed.value }
-    }
-    const answered = readAnswered(message)
-    if (answered !== null) return { kind: 'refused', call: answered }
+    const call = readAnswered(message)
+    if (call !== null) return call
   }
   return null
 }
@@ -155,9 +148,9 @@ function framesOf({ message, stack }: Cause): readonly string[] {
 }
 
 /** Claude Code's `<plugin>: $.fs.read(<path>) failed: ENOENT`, taken apart. */
-function readFailed(message: string): { readonly call: string; readonly value: string; readonly code: string } | null {
-  const found = /^[\w-]+: (\$(?:\.\w+)+)\((.*)\) failed(?: to start)?: (E[A-Z]+)/s.exec(message)
-  return found && { call: found[1] ?? '', value: found[2] ?? '', code: found[3] ?? '' }
+function readFailed(message: string): { readonly call: string; readonly code: string } | null {
+  const found = /^[\w-]+: (\$(?:\.\w+)+)\(.*\) failed(?: to start)?: (E[A-Z]+)/s.exec(message)
+  return found && { call: found[1] ?? '', code: found[2] ?? '' }
 }
 
 /**

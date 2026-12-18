@@ -1,11 +1,11 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { describeFault, StepFailed, whyNoFault } from '../mod/core/fault.ts'
+import { describeFault, refusedCallIn, StepFailed } from '../mod/core/fault.ts'
 import type { Asked, FaultPlace } from '../mod/core/fault.ts'
 import type { Issue } from '../mod/core/records.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { afterFault, guard, recordFault } from '../mod/io/fault.ts'
-import { forget } from '../mod/io/store.ts'
+import { forget, writeText } from '../mod/io/store.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { makeEngine } from './engine.ts'
 
@@ -211,13 +211,21 @@ test('two steps that break in one helper have two signatures, and one step has o
 
 // What is no fault
 
-test('a call that Claude Code refuses, one a guard refuses and a held file are no faults', () => {
+test('a call that Claude Code refuses and one a guard refuses are no faults', () => {
   const planted = refusal('$.tool.call: no tool named "Nope" in this session')
-  expect(whyNoFault(planted)).toEqual({ kind: 'refused', call: '$.tool.call' })
+  expect(refusedCallIn(planted)).toBe('$.tool.call')
   const guarded = refusal('$.fs.write: a Claude Code settings file is not for plugins outside policy to write')
-  expect(whyNoFault(new StepFailed('save', guarded))).toEqual({ kind: 'refused', call: '$.fs.write' })
-  const held = refusal('$.fs.rename(/a (1)) failed: EBUSY')
-  expect(whyNoFault(held)).toEqual({ kind: 'held', file: '/a (1)' })
+  expect(refusedCallIn(new StepFailed('save', guarded))).toBe('$.fs.write')
+})
+
+test('a write of a file that another program holds throws nothing and leaves no fault', async () => {
+  for (const code of ['EPERM', 'EBUSY', 'EACCES'] as const) {
+    const { $, holdFile, issues, shown } = makeFaultEngine()
+    const path = `${data}/my-settings.json`
+    holdFile(path, code, 1000)
+    const written = await guard($, event, () => writeText($, makeScope(), path, '{}'))
+    expect([written, issues(), shown]).toEqual([{ kind: 'held', path }, [], []])
+  }
 })
 
 test('a missing file, a wrong argument and a call without an answer are faults', () => {
@@ -230,8 +238,8 @@ test('a missing file, a wrong argument and a call without an answer are faults',
     '$.session.redact: takes { text } (a string) (host check)',
     '$.session.usage: did not answer within 10000ms',
   ]
-  for (const text of faults) expect(whyNoFault(refusal(text))).toBe(null)
-  expect(whyNoFault(new Error('$.fs.write: planted'))).toBe(null)
+  for (const text of faults) expect(refusedCallIn(refusal(text))).toBe(null)
+  expect(refusedCallIn(new Error('$.fs.write: planted'))).toBe(null)
 })
 
 test('what is no fault leaves no file and no word to the person', async () => {
@@ -239,7 +247,6 @@ test('what is no fault leaves no file and no word to the person', async () => {
   const texts = [
     '$.env.set: refused by a rule',
     '$.tool.register: allowedMcpServers (managed): plugins outside policy may not add tools',
-    '$.fs.rename(/shop/a) failed: EPERM',
   ]
   for (const text of texts) {
     const error = refusal(text)
@@ -248,10 +255,6 @@ test('what is no fault leaves no file and no word to the person', async () => {
   }
   expect(issues()).toEqual([])
   expect(shown).toEqual([])
-  expect(await recordFault($, null, refusal('$.fs.rename(/shop/a) failed: EPERM'), event)).toEqual({
-    text: faultTexts.held('/shop/a'),
-    isFirst: false,
-  })
 })
 
 // How a fault is recorded and told

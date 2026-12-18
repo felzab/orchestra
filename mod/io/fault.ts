@@ -4,7 +4,7 @@
 // `.catch` that calls `afterFault` and lets the action go on by `next(e)`. There alone a second `next(e)` runs nothing
 // twice, and a handler that ran out of its time comes there without having thrown.
 import type { EngineInterface, HookFailure } from 'claude-code'
-import { describeFault, whyNoFault } from '../core/fault.ts'
+import { describeFault, refusedCallIn } from '../core/fault.ts'
 import type { FaultPlace, FaultReport } from '../core/fault.ts'
 import { issueFile, logFolder, workFolder } from '../core/paths.ts'
 import { asIssue, asLogLine, logKinds } from '../core/records.ts'
@@ -40,11 +40,10 @@ export async function recordFault(
   error: unknown,
   place: FaultPlace,
 ): Promise<Told> {
-  const rule = whyNoFault(error)
-  if (rule?.kind === 'held') return { text: faultTexts.held(rule.file), isFirst: false }
-  if (rule?.kind === 'refused') {
-    await orNull(() => keepRefused($, rule.call))
-    return { text: faultTexts.refused(rule.call), isFirst: false }
+  const refused = refusedCallIn(error)
+  if (refused !== null) {
+    await orNull(() => keepRefused($, refused))
+    return { text: faultTexts.refused(refused), isFirst: false }
   }
   try {
     const known = scope ?? (await recallScope($))
