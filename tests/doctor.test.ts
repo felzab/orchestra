@@ -40,7 +40,6 @@ function makeDisk(faults: (fs: Fs) => Partial<Record<keyof Fs, unknown>> = () =>
     plugin: { name: 'orchestra', root: '/plugin' },
     session: { ...engine.$.session, version: () => Promise.resolve({ version: '2.1.352' }) },
     settings: { read: () => Promise.resolve(undefined) },
-    vcs: { detect: () => Promise.resolve(null) },
     process: { spawn: read, run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
   } as unknown as EngineInterface
   return { ...engine, $ }

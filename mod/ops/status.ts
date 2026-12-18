@@ -3,8 +3,9 @@ import { configSchema } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { heldFile, ledgerFolder, policiesFolder, waitingFolder, workFile, workFolder } from '../core/paths.ts'
 import { asLedgerLine, asPolicy, asWaitingEntry, asWork, openEntries, type Work } from '../core/records.ts'
-import type { Call, Operation, Outcome, Scope, Section } from '../core/types.ts'
+import type { Answer, Call, Operation, Outcome, Scope, Section } from '../core/types.ts'
 import { entryNames, readSettings } from '../io/config.ts'
+import { recordFault } from '../io/fault.ts'
 import { health } from '../io/health.ts'
 import { readHeld } from '../io/holder.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
@@ -12,7 +13,7 @@ import { describeWork, readState } from '../io/work.ts'
 import { findWorks } from '../io/works.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { statusTexts } from '../text/status.ts'
-import { printSections } from './sections.ts'
+import { placeOf, printSections } from './sections.ts'
 
 export function status($: EngineInterface): Operation {
   return {
@@ -127,4 +128,30 @@ async function describeSettings($: EngineInterface, scope: Scope): Promise<reado
       : [configFileTexts.line(name, setting)]
   })
   return [statusTexts.settingsHeading, ...lines.map((line) => `- ${line}`)]
+}
+
+/**
+ * What somebody set and orchestra could not take, beside the answer of an operation and without the sentences it holds
+ * already, as that of `config` does. It looks once in a conversation, since the look reads several files and asks git.
+ *
+ * An agent is not told, since the person does not read its answers. An answer that did not go through leaves the look to
+ * the next one: its reason may be a file that does not open, for which this would wait once more. So does one that holds
+ * the health block, which names the settings itself.
+ */
+export async function tellRefusedSettings(
+  $: EngineInterface,
+  call: Call,
+  operation: string,
+  { text: said, exitCode }: Answer,
+): Promise<readonly string[]> {
+  if (call.caller === 'agent' || exitCode !== 0 || said.includes(statusTexts.health)) return []
+  try {
+    if ((await $.state.get({ plugin: 'orchestra', key: 'checkedSettings' })).value === true) return []
+    await $.state.set({ plugin: 'orchestra', key: 'checkedSettings' }, true)
+    const { refused } = await readSettings($, call)
+    return refused.map(({ text }) => text).filter((text) => !said.includes(text))
+  } catch (error) {
+    // The operation has run by now, and its answer stands.
+    return [(await recordFault($, call, error, placeOf(call, operation))).text]
+  }
 }

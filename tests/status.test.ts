@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { isOlder } from '../mod/core/health.ts'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Issue, LedgerOpen, Work } from '../mod/core/records.ts'
+import type { Answer, Caller, Operation } from '../mod/core/types.ts'
 import { registerTools } from '../mod/events/session.ts'
 import { guard } from '../mod/io/fault.ts'
 import { answerCall } from '../mod/ops/do.ts'
@@ -80,20 +81,33 @@ function makeStatus(files: Files = {}, env: Files = {}, extra: Extra = {}): Engi
     session: { ...engine.$.session, version: () => Promise.resolve({ version: '2.1.352' }), ...extra.session },
     settings: { read: () => Promise.resolve(undefined), ...extra.settings },
     tool: { register: () => Promise.resolve({}), ...extra.tool },
-    vcs: { detect: () => Promise.resolve(null) },
     process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
     ui: { ...engine.$.ui, log: () => undefined },
   } as unknown as EngineInterface
   return { ...engine, $ }
 }
 
-async function printStatus({ $ }: Engine): Promise<string> {
-  const { text, exitCode } = await answerCall(
+/** Calls an operation of the registry, or a planted one that answers "done". */
+function call({ $ }: Engine, operation: string, caller: Caller = 'person'): Promise<Answer> {
+  const planted: Operation = {
+    name: 'planted',
+    summary: 'Does nothing',
+    input: { type: 'object', properties: {}, additionalProperties: false },
+    callers: ['coordinator', 'agent'],
+    changes: 'nothing',
+    handler: () => Promise.resolve({ kind: 'ran', text: 'done' }),
+    byHand: ['Do nothing.'],
+  }
+  return answerCall(
     $,
-    makeRegistry($),
-    { operation: 'status', input: {}, caller: 'person', agentId: null, origin: 'composer' },
+    { operations: [...makeRegistry($).operations, planted], holds: [] },
+    { operation, input: {}, caller, agentId: null, origin: caller === 'person' ? 'composer' : null },
     { signal: new AbortController().signal, know: () => undefined },
   )
+}
+
+async function printStatus(engine: Engine): Promise<string> {
+  const { text, exitCode } = await call(engine, 'status')
   expect(exitCode).toBe(0)
   return text
 }
@@ -239,7 +253,7 @@ const causes: Readonly<Record<string, { readonly line: string; readonly plant: (
     plant: () => makeStatus({}, {}, { session: { version: () => Promise.resolve({ version: '2.1.346' }) } }),
   },
   'a variable that is passed over': {
-    line: '- The variable XDG_CACHE_HOME holds no absolute path',
+    line: '- Orchestra cannot use the folder in XDG_CACHE_HOME',
     plant: () => makeStatus({}, { XDG_CACHE_HOME: 'cache' }),
   },
   'a tool that was refused': {
@@ -315,6 +329,55 @@ for (const [cause, { line, plant }] of Object.entries(causes)) {
     expect(await count(sound)).toBe(0)
   })
 }
+
+const refusedValue = {
+  [`${data}/my-settings.json`]: '{"keepWorkingFilesDays": "30"}',
+  '/shop/.claude/orchestra/config.json': '{"queues": 3}',
+}
+
+test('the next reply to the person names a refused setting once, and never an unknown one', async () => {
+  const engine = makeStatus(refusedValue)
+  expect((await call(engine, 'planted', 'agent')).text).toBe('done')
+  const { text } = await call(engine, 'planted', 'coordinator')
+  expect(text).toMatch(/^A value in .*\/my-settings\.json does not count: "keepWorkingFilesDays" .*\n\ndone$/)
+  expect(text).not.toContain('queues')
+  expect((await call(engine, 'planted')).text).toBe('done')
+})
+
+test('a reply that names the refused setting itself says it once, and after config the next one is silent', async () => {
+  for (const [operation, next] of [
+    ['config', 1],
+    ['status', 2],
+  ] as const) {
+    const engine = makeStatus(refusedValue)
+    expect((await call(engine, operation)).text.split('does not count')).toHaveLength(2)
+    expect((await call(engine, 'planted')).text.split('does not count')).toHaveLength(next)
+    expect((await call(engine, 'planted')).text).toBe('done')
+  }
+})
+
+test('an answer that did not go through leaves the refused setting to the next one', async () => {
+  const engine = makeStatus(refusedValue)
+  expect((await call(engine, 'checked')).text).toBe(statusTexts.noSession)
+  expect((await call(engine, 'planted')).text).toContain('does not count')
+})
+
+test('the settings are looked at once in a conversation, and a fault of that look leaves the answer', async () => {
+  for (const isBroken of [false, true]) {
+    const engine = makeStatus()
+    let looks = 0
+    const detect = () => {
+      looks += 1
+      return isBroken ? Promise.reject(new Error('planted')) : Promise.resolve(null)
+    }
+    const $ = { ...engine.$, vcs: { detect } } as unknown as EngineInterface
+    const first = await call({ ...engine, $ }, 'planted')
+    expect(first.exitCode).toBe(0)
+    expect(first.text).toMatch(isBroken ? /^Orchestra had a fault.*\n\ndone$/ : /^done$/)
+    expect((await call({ ...engine, $ }, 'planted')).text).toBe('done')
+    expect(looks).toBe(1)
+  }
+})
 
 test('a draft beside the faults and the two kinds of record of an account are read as they are', async () => {
   const account = { firstSeen: longAgo, name: null, usageStopPercent: 95, stopAsked: true, lastReading: null }

@@ -41,8 +41,8 @@ declare module 'claude-code' {
       refusedCalls: string[]
       /** The conversation this one has said it was replaced by. */
       toldReplacedBy: string | null
-      /** Whether it was said that a file of settings holds something refused. */
-      toldSettings: boolean
+      /** Whether the settings were looked at for something refused, so that a reply could say it. */
+      checkedSettings: boolean
     }
   }
 }
