@@ -473,7 +473,7 @@ The fixes from the first project session that ran on the plugin.
 
 - The `orchestra` program and its hooks, five agent types, sixteen lenses and nine slash commands.
 
-[unreleased]: https://github.com/felzab/orchestra/commits/main
+[1.0.0]: https://github.com/felzab/orchestra/commits/next
 [0.5.3]: https://github.com/felzab/orchestra/pull/8
 [0.5.2]: https://github.com/felzab/orchestra/pull/7
 [0.5.1]: https://github.com/felzab/orchestra/pull/6
