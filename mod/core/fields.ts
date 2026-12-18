@@ -126,7 +126,6 @@ function readFields(scan: Scan, schema: InputSchema): Input {
     fields.set(name, read.value)
     scan.take(space)
   }
-  // Not by assignment, which would lose a field named `__proto__` without a word.
   return { input: Object.fromEntries(fields) }
 }
 

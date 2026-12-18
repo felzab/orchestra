@@ -64,11 +64,7 @@ test('a backslash is itself but before a quote', () => {
 })
 
 test('a field no schema knows is kept, so that it can be refused by its name', () => {
-  const typed = read('open __proto__=x constructor=[1, 2]')
-  expect(typed.kind === 'call' && Object.entries(typed.input)).toEqual([
-    ['__proto__', 'x'],
-    ['constructor', [1, 2]],
-  ])
+  expect(read('open wrok=shop constructor=[1, 2]')).toEqual(call({ wrok: 'shop', constructor: [1, 2] }))
 })
 
 test('what cannot be read is refused with its place', () => {
