@@ -197,23 +197,27 @@ test('the waits for a held file fit into the time Claude Code gives the call', a
   }
 })
 
-test('a script is declined beside a session without an end, for the work and for a value of the person', async () => {
+test('what nobody typed is declined beside a session without an end, for the work and for a value of the person', async () => {
   const script = { ...callOf('planted', 'person'), origin: 'sdk' }
-  for (const changes of ['the work', "the person's values"] as const) {
+  const own = callOf('planted', 'coordinator')
+  for (const [changes, incoming] of [
+    ['the work', script],
+    ['the work', own],
+    ["the person's values", own],
+  ] as const) {
     const engine = makeCaller(worked('other'))
     const before = [...engine.files]
     const registry: Registry = { operations: [changing(changes)], holds: [] }
-    const answer = await answerCall(engine.$, registry, script, run)
+    const answer = await answerCall(engine.$, registry, incoming, run)
     expect(answer.exitCode).toBe(1)
     expect(answer.text).toContain("'shop-1' is working on this")
     expect([...engine.files]).toEqual(before)
   }
 })
 
-test('a script that changes a value of the person never takes the folder', async () => {
+test('the coordinator never takes the folder for a value of the person', async () => {
   const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
-  const registry: Registry = { operations: [changing("the person's values")], holds: [] }
-  const answer = await answerCall(engine.$, registry, { ...callOf('planted', 'person'), origin: 'sdk' }, run)
+  const answer = await call(engine, changing("the person's values"))
   // Nor is it said that the other conversation steps back, since it keeps the folder.
   expect(answer).toEqual({ text: 'done', exitCode: 0 })
   expect(engine.files.get(held)).toContain('"other"')

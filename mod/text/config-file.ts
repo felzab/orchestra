@@ -15,6 +15,12 @@ export const configFileTexts = {
   line: (name: string, setting: Setting): string => `${name}: ${sourced(setting)}`,
 
   // A change
+  notByScript:
+    "A script may not change a value of the person's, since Claude can start one. " +
+    'https://github.com/felzab/orchestra/blob/main/docs/configuration.md#changing-a-value-of-yours says how the file is ' +
+    'written by hand',
+  /** What the person is shown of a change the coordinator made. */
+  byClaude: (lines: readonly string[]): string => ["Claude changed orchestra's settings:", ...lines].join('\n'),
   changed: (name: string, old: Setting, now: Setting): string => `${name}: was ${sourced(old)}, is now ${sourced(now)}`,
   /** Stands behind `changed` where a value that comes before the file's counts all the same. */
   outranked: (inForce: Setting): string => `, but ${sourced(inForce)} comes first and stays in force`,

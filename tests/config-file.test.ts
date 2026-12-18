@@ -443,28 +443,82 @@ test('a change is a line of the log where this conversation holds the folder, an
 
 const heldByAnother = `${data}/held/${await keyOf('/shop')}.json`
 
-/** A call of `config` as the dispatch gets it, in a folder where another conversation works on an open session. */
-async function callBeside(origin: string, set: JsonObject) {
-  const another = JSON.stringify({ conversation: 'another', title: 'Shop: 1', work: 'shop' })
-  const desk = sit({ '/shop/a.txt': '', ...standing(), [heldByAnother]: another })
+const another = JSON.stringify({ conversation: 'another', title: 'Shop: 1', work: 'shop' })
+const beside = { ...standing(), [heldByAnother]: another }
+
+/**
+ * A call of `config` as the dispatch gets it, in a folder where another conversation works on an open session unless other
+ * files are given. `origin` is `null` for a call of the coordinator's own.
+ */
+async function callBeside(origin: string | null, set: JsonObject, files: Readonly<Record<string, string>> = beside) {
+  const desk = sit({ '/shop/a.txt': '', ...files })
   const $ = {
     ...desk.$,
     env: { get: (name: string) => Promise.resolve(name === 'HOME' ? '/home/ada' : undefined) },
     process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
   } as unknown as EngineInterface
-  const incoming = { operation: 'config', input: { set }, caller: 'person', agentId: null, origin } as const
+  const caller = origin === null ? 'coordinator' : 'person'
+  const incoming = { operation: 'config', input: { set }, caller, agentId: null, origin } as const
   const run = { signal: desk.call.signal, budget: { remainingMs: 40_000 }, know: () => undefined }
   const { text, exitCode } = await answerCall($, { operations: [config($)], holds: [] }, incoming, run)
-  const holder = (parsed(desk, heldByAnother) as JsonObject).conversation
-  return { text, exitCode, holder, steps: desk.engine.steps, mine: parsed(desk, mine), project: parsed(desk, projects) }
+  const holder = (parsed(desk, heldByAnother) as JsonObject | null)?.conversation
+  const { steps, logged } = desk.engine
+  const shown = logged.map((line) => line.text)
+  return { text, exitCode, holder, shown, steps, mine: parsed(desk, mine), project: parsed(desk, projects) }
 }
 
-test("beside another conversation a script changes none of the person's values", async () => {
-  const { text, exitCode, holder, steps } = await callBeside('sdk', { keepWorkingFilesDays: 30 })
-  expect(exitCode).toBe(1)
-  expect(text.includes(holderStrings.declined('Shop: 1'))).toBe(true)
-  expect(holder).toBe('another')
-  expect(steps).toEqual([])
+test("a script changes none of the person's values anywhere, nor one of the project's in the same call", async () => {
+  for (const files of [{}, beside]) {
+    for (const name of ['keepWorkingFilesDays', 'reviewFixRounds']) {
+      const { text, exitCode, steps } = await callBeside('sdk', { [name]: 9 }, files)
+      expect(exitCode).toBe(1)
+      expect(text).toBe(`Orchestra refused "config". ${configFileTexts.notByScript}.`)
+      expect(steps).toEqual([])
+    }
+  }
+  const both = await callBeside('sdk', { gate: 'make', publishPages: 'always' }, {})
+  expect(both).toMatchObject({ exitCode: 1, steps: [] })
+  const projects = await callBeside('sdk', { gate: 'make' }, {})
+  expect(projects).toMatchObject({ exitCode: 0, project: { gate: 'make' } })
+})
+
+test("beside another conversation neither a script nor the coordinator changes the project's value", async () => {
+  for (const origin of ['sdk', null]) {
+    const { text, exitCode, holder, steps } = await callBeside(origin, { gate: 'make' })
+    expect(exitCode).toBe(1)
+    expect(text).toContain(holderStrings.declined('Shop: 1'))
+    expect(holder).toBe('another')
+    expect(steps).toEqual([])
+  }
+})
+
+test("the coordinator's own change of the person's value is declined beside another conversation, and runs where the work moved away", async () => {
+  const declined = await callBeside(null, { publishPages: 'ask' })
+  expect(declined).toMatchObject({ exitCode: 1, steps: [], shown: [] })
+  expect(declined.text).toContain(holderStrings.declined('Shop: 1'))
+
+  const moved = standing()
+  const path = `${data}/shop/work.json`
+  moved[path] = (moved[path] ?? '').replace('"workspace":"/shop"', '"workspace":"/elsewhere"')
+  moved[heldByAnother] = JSON.stringify({ conversation: 'me', title: null, work: 'shop' })
+  expect(await callBeside(null, { publishPages: 'ask' }, moved)).toMatchObject({
+    exitCode: 0,
+    holder: 'me',
+    mine: { publishPages: 'ask' },
+  })
+})
+
+test('the person is shown what the coordinator changed, and nothing of what they typed or of what stayed', async () => {
+  const set = { publishPages: 'always', gate: 'make', keepWorkingFilesDays: 7 }
+  const { text, shown } = await callBeside(null, set, {})
+  const lines = [
+    'gate: was none (default), is now make (project)',
+    'publishPages: was never (default), is now always (person)',
+  ]
+  for (const line of lines) expect(text).toContain(line)
+  expect(shown).toEqual([["Claude changed orchestra's settings:", ...lines].join('\n')])
+  expect((await callBeside('composer', set, {})).shown).toEqual([])
+  expect((await callBeside(null, { keepWorkingFilesDays: 7 }, {})).shown).toEqual([])
 })
 
 test("beside another conversation the person's typed change of a value runs and takes no folder", async () => {

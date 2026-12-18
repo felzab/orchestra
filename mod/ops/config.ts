@@ -3,6 +3,7 @@ import { configSchema, countsIn, isEntry, touchOf, type EntryName, type Settings
 import type { Call, JsonObject, Operation, Outcome } from '../core/types.ts'
 import { changeSettings, entryNames, readSettings, settingsPath, type Changed, type Settings } from '../io/config.ts'
 import { logLine } from '../io/log.ts'
+import { refuse } from '../io/work.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { faultTexts } from '../text/faults.ts'
 import { storeTexts } from '../text/store.ts'
@@ -61,6 +62,9 @@ async function change(
   before: Settings,
 ): Promise<Outcome> {
   const inPersons = names.filter((name) => countsIn('person', name))
+  // A model can start a script, so this one may not lower a guard of the person's.
+  const isScript = call.caller === 'person' && !call.isTyped
+  if (isScript && inPersons.length > 0) return refuse(configFileTexts.notByScript)
   const inProjects = names.filter((name) => !inPersons.includes(name))
   const parts = [
     { file: 'project', mine: inProjects },
@@ -83,12 +87,19 @@ async function change(
   }
 
   const after = await readSettings($, call)
-  const lines = saved.map(({ name, file }) => {
+  const changes = saved.map(({ name, file }) => {
+    const old = before.byFile[file][name]
     const now = after.byFile[file][name]
     const inForce = after.inForce[name]
-    const line = configFileTexts.changed(name, before.byFile[file][name], now)
-    return inForce.source === now.source ? line : `${line}${configFileTexts.outranked(inForce)}`
+    const line = configFileTexts.changed(name, old, now)
+    return {
+      isNew: JSON.stringify(old) !== JSON.stringify(now),
+      line: inForce.source === now.source ? line : `${line}${configFileTexts.outranked(inForce)}`,
+    }
   })
+  // Claude Code asks nothing about a tool of orchestra's, and the model need not tell what it changed.
+  const unseen = call.caller === 'coordinator' ? changes.filter(({ isNew }) => isNew) : []
+  if (unseen.length > 0) $.ui.log(configFileTexts.byClaude(unseen.map(({ line }) => line)))
   // It writes nothing where another conversation holds the folder.
   if (saved.length > 0) {
     const logged = await logLine($, call, 'configured', {
@@ -96,7 +107,10 @@ async function change(
     })
     if (logged !== null && logged.kind !== 'written') unsaved.push(reasonOf(logged))
   }
-  return { kind: unsaved.length > 0 ? 'failed' : 'ran', text: [...lines, ...unsaved].join('\n') }
+  return {
+    kind: unsaved.length > 0 ? 'failed' : 'ran',
+    text: [...changes.map(({ line }) => line), ...unsaved].join('\n'),
+  }
 }
 
 function reasonOf(written: Exclude<Changed, { kind: 'written' }>): string {

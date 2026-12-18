@@ -37,7 +37,9 @@ with the value in force and where it came from.
 
 The values stand in `my-settings.json`, which you can also edit by hand. It lies in the folder
 `orchestra` under `~/.local/share` on Windows and Linux and under `~/Library/Application Support` on
-macOS, or under the folder `XDG_DATA_HOME` names where that is set.
+macOS, or under the folder `XDG_DATA_HOME` names where that is set. A script has to write this file: the
+command refuses to change a value of yours for one, since Claude can start a script. Where Claude itself
+changes a value, the conversation shows you the line with the old value and the new one.
 
 ## Changing a value of the project
 

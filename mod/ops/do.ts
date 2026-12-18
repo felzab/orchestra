@@ -216,17 +216,17 @@ function forWhom({ name, callers }: Operation, caller: Caller): Refusal {
 async function settle($: EngineInterface, operation: Operation, call: Call, unsaved: string[]): Promise<Answer | null> {
   const changes = changesOf(operation, call.input)
   const isOfWork = changes === 'the work'
-  // `open` knows which work it is about and settles the folder itself. A value of the person's is no part of the work:
-  // whoever typed the call may change it beside any conversation, and it never takes the folder.
-  const asks = isOfWork ? operation.name !== 'open' : changes === "the person's values" && !call.isTyped
-  if (!asks) return null
+  // `open` knows which work it is about and settles the folder itself. A value of the person's is no part of the work and
+  // never takes the folder: the person may change it beside any conversation, and the coordinator only where no other one
+  // works. A script may change none, which `config` says.
+  const isOwnValue = changes === "the person's values" && call.caller !== 'person' && !call.isTyped
+  if (isOfWork ? operation.name === 'open' : !isOwnValue) return null
 
-  const settled = await step('take the folder', () => settleFolder($, call, { kind: 'here' }))
+  const settled = await step('take the folder', () => settleFolder($, call, { kind: isOfWork ? 'here' : 'value' }))
   if (settled.kind === 'declined') return refused($, operation, settled.refusal, call.caller)
   if (settled.kind === 'no') return { text: settled.answer, exitCode: exitCodes.failed }
-  // Nothing is taken for a value, so the note that the other conversation steps back would be wrong.
   const { work, note } = settled
-  if (!isOfWork || work === null) return null
+  if (work === null) return null
   const isHolder = async (): Promise<boolean> => (await look($, call)).kind === 'holds'
   const wasHolder = await isHolder()
   try {
