@@ -15,12 +15,12 @@ const plugin = read('.claude-plugin/plugin.json') as Entry
 const marketplace = read('.claude-plugin/marketplace.json') as { plugins: Entry[] }
 const hooks = read('hooks/hooks.json') as Entry
 
-void test('the plugin asks for the lowest release it was tried on', () => {
+test('the plugin asks for the lowest release it was tried on', () => {
   // Below 2.1.347 a mod of several files fails its type check (docs/platform.md, D5).
   assert.deepEqual(plugin.engines, { 'claude-code': '>=2.1.347' })
 })
 
-void test('the plugin declares no option and no settings hook', () => {
+test('the plugin declares no option and no settings hook', () => {
   // A person's values stand in orchestra's own file, and every event goes to the mod.
   const barred = ['userConfig', 'hooks']
   assert.deepEqual(
@@ -30,7 +30,7 @@ void test('the plugin declares no option and no settings hook', () => {
   assert.deepEqual(Object.keys(hooks).sort(), ['description', 'modules'])
 })
 
-void test('the marketplace lists this plugin alone and gives it no version', () => {
+test('the marketplace lists this plugin alone and gives it no version', () => {
   // With a version in both files the two can differ, so plugin.json alone holds it:
   // https://code.claude.com/docs/en/plugins/host-marketplace
   assert.deepEqual(marketplace.plugins, [{ name: plugin.name, source: './' }])

@@ -31,7 +31,7 @@ Not for the reader.
 
 1. **Read the order again, and the pages it names.** ("After your conversation is compacted") A miss:
    part 3 is begun, or the state of the tree is looked at, before that.
-2. **Read `method.md` and `code.md`.** ("If your prompt does not begin with those pages") A miss: the
+2. **Read `method.md` and `code.md`.** ("If your prompt does not begin with the text of those pages") A miss: the
    filter is written, a file to change is opened, or anything else is done, before that.
 3. **`git add` with the two files by name, then `git commit` with one `-m` for the subject and one for
    each paragraph of the body, each a call by itself.** ("To commit") One `git add` for each file
