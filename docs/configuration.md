@@ -47,8 +47,9 @@ elsewhere, since each account has its own: in the account's file in the folder `
 
 ## Changing a value of the project
 
-Edit `.claude/orchestra/config.json` in the project and commit it. The dot in a name such as
-`land.steps` is a part of the name:
+Edit `.claude/orchestra/config.json` in the project and commit it. `/orchestra:do config set=...`
+changes it too, and writes the file with one entry a line, so a project that formats its JSON may
+reformat it after a change. The dot in a name such as `land.steps` is a part of the name:
 
 ```json
 {

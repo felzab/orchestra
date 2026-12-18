@@ -42,7 +42,10 @@ export async function recordFault(
 ): Promise<Told> {
   const rule = whyNoFault(error)
   if (rule?.kind === 'held') return { text: faultTexts.held(rule.file), isFirst: false }
-  if (rule?.kind === 'refused') return { text: faultTexts.refused(rule.call), isFirst: false }
+  if (rule?.kind === 'refused') {
+    await orNull(() => keepRefused($, rule.call))
+    return { text: faultTexts.refused(rule.call), isFirst: false }
+  }
   try {
     const known = scope ?? (await recallScope($))
     const own = scopeOf(known, known?.place.roots ?? (await findRoots($)))
@@ -157,6 +160,13 @@ async function saveIssue($: EngineInterface, scope: Scope, report: FaultReport):
   return written.kind === 'written'
 }
 
+/** For `status`, which alone names a refused call. */
+async function keepRefused($: EngineInterface, call: string): Promise<void> {
+  const { value: refused = [] } = await $.state.get({ plugin: 'orchestra', key: 'refusedCalls' })
+  if (refused.includes(call)) return
+  await $.state.set({ plugin: 'orchestra', key: 'refusedCalls' }, [...refused, call])
+}
+
 async function isNews($: EngineInterface, signature: string): Promise<boolean> {
   const told = await orNull(async () => (await $.state.get({ plugin: 'orchestra', key: 'toldFaults' })).value ?? [])
   if (told?.includes(signature)) return false
@@ -173,7 +183,8 @@ function readAgentType($: EngineInterface, agentId: string | null): Promise<stri
   return orNull(async () => (await $.agent.list()).find(({ id }) => id === agentId)?.type ?? null)
 }
 
-async function readVersions($: EngineInterface): Promise<FaultReport['versions']> {
+/** Each is `unknown` where it cannot be read. */
+export async function readVersions($: EngineInterface): Promise<FaultReport['versions']> {
   const plugin = await orNull(async () => {
     const manifest = JSON.parse(await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`)) as { version: string }
     return manifest.version

@@ -19,6 +19,7 @@ import { commandStrings } from '../text/commands.ts'
 import { faultTexts } from '../text/faults.ts'
 import { changesOf, exitCodes, findOperation, makeRegistry, mayCall, type Registry } from './registry.ts'
 import { tellFault } from './sections.ts'
+import { tellRefusedSettings } from './status.ts'
 
 /** One call as its event brings it. */
 export interface Incoming {
@@ -110,6 +111,7 @@ export async function answerCall(
       return withNotes(notes, await refuse($, operation, call, refusal))
     }
     const answer = await answerOf($, operation, call, await operation.handler(call))
+    notes.push(...(await tellRefusedSettings($, call, operation.name, answer)))
     return await keepShort($, call, operation, withNotes(notes, answer))
   } catch (error) {
     // Where Claude Code has given up on the call, what it waits for rejects for that alone.

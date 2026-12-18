@@ -1,5 +1,6 @@
 // The start and the end of a session, and where a conversation stands.
 import type { EngineInterface } from 'claude-code'
+import { whyNoFault } from '../core/fault.ts'
 import { keyOf } from '../core/paths.ts'
 import type { Work } from '../core/records.ts'
 import type { Scope, Written } from '../core/types.ts'
@@ -76,7 +77,8 @@ export async function registerTools($: EngineInterface): Promise<void> {
     } catch (error) {
       found.push({ operation: name, reason: error instanceof Error ? error.message : String(error) })
       const place = { event: 'session.start', operation: name, tool: null, agentId: null, payload: null }
-      // It tells a refusal from a fault itself, and records the second alone.
+      // `status` names a refused tool by the list above, and would name it twice by what is kept of refused calls.
+      if (whyNoFault(error) !== null) continue
       showFault($, place, await recordFault($, null, error, place))
     }
   }

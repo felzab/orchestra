@@ -1,0 +1,183 @@
+import type { EngineInterface } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import { keyOf } from '../mod/core/paths.ts'
+import type { Work } from '../mod/core/records.ts'
+import type { Answer, Caller, Hold, JsonObject, Operation } from '../mod/core/types.ts'
+import { forget } from '../mod/io/store.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
+import { secretStrings } from '../mod/text/secrets.ts'
+import { statusTexts } from '../mod/text/status.ts'
+import { type Engine, makeEngine } from './engine.ts'
+
+const me = 'this-conversation'
+const data = '/home/ada/.local/share/orchestra'
+const workPath = `${data}/shop/work.json`
+const at = '2026-01-02T03:04:05+00:00'
+
+const session = (number: number, end: string | null): Work['sessions'][0] => ({
+  number,
+  name: `shop-${String(number)}`,
+  branch: null,
+  base: null,
+  conversations: [{ id: me, title: null, since: at }],
+  start: at,
+  end,
+  account: null,
+  way: 'full',
+  wayReason: null,
+  changedLinesAtOpen: null,
+  unchecked: false,
+})
+
+/** A folder in which this conversation works on `shop`, whose sessions end as given. */
+async function makeWork(...ends: readonly (string | null)[]): Promise<Engine> {
+  const work: Work = {
+    format: 1,
+    name: 'shop',
+    kind: 'build',
+    workspace: '/shop',
+    remote: null,
+    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null, ci: null },
+    pluginVersion: '1.0.0',
+    createdAt: at,
+    confirmed: at,
+    copiedFrom: null,
+    sentOn: null,
+    end: null,
+    sessions: ends.map((end, index) => session(index + 1, end)),
+  }
+  const held = { conversation: me, title: null, work: 'shop' }
+  return makeFolder({
+    [`${data}/held/${await keyOf('/shop')}.json`]: JSON.stringify(held),
+    [workPath]: JSON.stringify(work),
+  })
+}
+
+function makeFolder(files: Readonly<Record<string, string>> = {}): Engine {
+  // The store remembers the open segment of the test before.
+  forget(`${data}/shop`)
+  const engine = makeEngine({ conversation: me, env: { HOME: '/home/ada' }, files: { '/shop/a.txt': '', ...files } })
+  const $ = {
+    ...engine.$,
+    session: { ...engine.$.session, redact: (text: string) => Promise.resolve(text) },
+    process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
+  } as unknown as EngineInterface
+  return { ...engine, $ }
+}
+
+const planted: Operation = {
+  name: 'planted',
+  summary: 'Does nothing',
+  input: { type: 'object', properties: {}, additionalProperties: false },
+  callers: ['coordinator'],
+  changes: 'nothing',
+  handler: () => Promise.resolve({ kind: 'ran', text: 'done' }),
+  byHand: ['Do nothing.'],
+}
+
+/** Calls an operation where a rule refuses the planted one. */
+function call(
+  { $ }: Engine,
+  operation: string,
+  {
+    input = {},
+    isPassable = true,
+    caller = 'person',
+  }: { input?: JsonObject; isPassable?: boolean; caller?: Caller } = {},
+): Promise<Answer> {
+  const rule: Hold = {
+    name: 'planted rule',
+    ask: ({ name }) =>
+      Promise.resolve(name === 'planted' ? { reason: 'The week is used up.', instead: null, isPassable } : null),
+  }
+  return answerCall(
+    $,
+    { operations: [...makeRegistry($).operations, planted], holds: [rule] },
+    { operation, input, caller, agentId: null, origin: caller === 'person' ? 'composer' : null },
+    { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined },
+  )
+}
+
+/** The lines of the log, each without the fields every line has. */
+const logged = ({ files }: Engine): unknown[] =>
+  (files.get(`${data}/shop/log/0001.jsonl`) ?? '')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => Object.entries(JSON.parse(line) as JsonObject))
+    .map((fields) => Object.fromEntries(fields.filter(([name]) => !['at', 'session', 'conversation'].includes(name))))
+
+const reason = 'The person said yes.'
+const refusal = { operation: 'planted', refusal: 'The week is used up.' }
+
+test('override passes the first of two refusals, with its reason in the log, and the second stands', async () => {
+  const engine = await makeWork(null)
+  const asked = await call(engine, 'override', { input: { reason }, caller: 'coordinator' })
+  expect(asked).toEqual({ text: statusTexts.passesNext, exitCode: 0 })
+  expect((await call(engine, 'planted', { caller: 'coordinator' })).text).toBe('done')
+  expect(logged(engine)).toEqual([{ kind: 'overridden', ...refusal, reason }])
+  expect((await call(engine, 'planted', { caller: 'coordinator' })).exitCode).toBe(1)
+})
+
+test('a refusal that cannot be passed stands after override, which waits for the next', async () => {
+  const engine = await makeWork(null)
+  await call(engine, 'override', { input: { reason } })
+  expect((await call(engine, 'planted', { isPassable: false })).exitCode).toBe(1)
+  expect((await call(engine, 'planted')).exitCode).toBe(0)
+})
+
+test('override without a reason is no call, and passes nothing', async () => {
+  const engine = await makeWork(null)
+  const wrong: JsonObject[] = [{}, { reason: '' }]
+  for (const input of wrong) expect((await call(engine, 'override', { input })).exitCode).toBe(2)
+  expect((await call(engine, 'planted')).exitCode).toBe(1)
+})
+
+test('a secret in the reason reaches no log, and the person is told', async () => {
+  const engine = await makeWork(null)
+  // Put together as the test runs, so that no scanner takes this file for a leak.
+  const secret = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  const { text } = await call(engine, 'override', { input: { reason: `Use ${secret}.` } })
+  expect(text).toEndWith(secretStrings.notKept)
+  await call(engine, 'planted')
+  expect(logged(engine)).toEqual([{ kind: 'overridden', ...refusal, reason: `Use ${secretStrings.removed}.` }])
+})
+
+/** What the record says of the rules in each session. */
+const uncheckedIn = ({ files }: Engine): boolean[] =>
+  (JSON.parse(files.get(workPath) ?? '') as Work).sessions.map(({ unchecked }) => unchecked)
+
+test('unchecked makes a log line of each refusal in the open session, and checked lets the rules refuse again', async () => {
+  const engine = await makeWork(at, null)
+  expect(await call(engine, 'unchecked')).toEqual({ text: statusTexts.unchecked('shop-2'), exitCode: 0 })
+  expect(uncheckedIn(engine)).toEqual([false, true])
+  expect((await call(engine, 'planted')).exitCode).toBe(0)
+  expect((await call(engine, 'planted', { caller: 'coordinator' })).exitCode).toBe(0)
+  expect((await call(engine, 'planted', { isPassable: false })).exitCode).toBe(1)
+
+  expect(await call(engine, 'checked')).toEqual({ text: statusTexts.checked('shop-2'), exitCode: 0 })
+  expect(uncheckedIn(engine)).toEqual([false, false])
+  expect((await call(engine, 'planted')).exitCode).toBe(1)
+  const refused = { kind: 'refused', operation: 'planted', reason: 'The week is used up.' }
+  const passed = { kind: 'unchecked', ...refusal }
+  expect(logged(engine)).toEqual([{ kind: 'unchecked' }, passed, passed, refused, { kind: 'checked' }, refused])
+})
+
+test('where no session is open, unchecked and checked say so, change nothing and end with 1', async () => {
+  for (const engine of [makeFolder(), await makeWork(at)]) {
+    const before = [...engine.files]
+    for (const operation of ['unchecked', 'checked']) {
+      expect(await call(engine, operation)).toEqual({ text: statusTexts.noSession, exitCode: 1 })
+    }
+    expect([...engine.files]).toEqual(before)
+  }
+})
+
+test('a switch that cannot be saved ends with 1 and stands in no log', async () => {
+  const engine = await makeWork(null)
+  engine.holdFile(workPath, 'EPERM', 1000)
+  const { text, exitCode } = await call(engine, 'unchecked')
+  expect(exitCode).toBe(1)
+  expect(text).toContain(workPath)
+  expect(logged(engine)).toEqual([])
+})

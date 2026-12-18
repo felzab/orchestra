@@ -240,6 +240,8 @@ test('each tool is registered by name, and one that is refused costs only itself
   // Claude Code lists a tool by its name alone as long as nothing is said of it.
   expect(engine.tools.filter((spec) => 'isDeferred' in spec)).toEqual([])
   expect(refusedTools()).toEqual([{ operation: 'begin', reason: begin }])
+  // What is kept there `status` would print as well.
+  expect(engine.state.get('refusedCalls')).toBeUndefined()
   expect(faultsIn(engine)).toEqual([])
 })
 
