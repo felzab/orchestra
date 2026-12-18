@@ -37,11 +37,8 @@ export async function stepBack($: EngineInterface, scope: Scope, isAnswerLost = 
   const { conversation, title, work } = standing.by
 
   // The place to stop this conversation's own helpers, whose trees stay. None can be started yet.
-  const { value: typed = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
-  // A typed `setup` needs the tools in any chat, and it counts in this turn alone.
-  const keepsTools = typed?.page === 'setup'
   const isSilent = await isOver($, scope, heldWork)
-  if (!keepsTools) await setOffered($, false)
+  await setOffered($, false)
   await $.state.set({ plugin: 'orchestra', key: 'toldReplacedBy' }, conversation)
   if (isSilent) return null
 
@@ -49,7 +46,7 @@ export async function stepBack($: EngineInterface, scope: Scope, isAnswerLost = 
   const sentence = isAnswerLost ? `${said} ${takeoverStrings.answerLost}` : said
   $.ui.log(sentence)
   // The line above never reaches the model, and this one never the person.
-  const text = takeoverStrings.forModel(sentence, keepsTools)
+  const text = takeoverStrings.forModel(sentence)
   await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } })
   return sentence
 }
