@@ -86,7 +86,8 @@ test('a folder that is a link to a place outside is passed over and named', asyn
   const found = await findWorks($, scopeOf('/home/me/shop'))
   expect(namesOf(found.items)).toEqual(['shop'])
   expect(found.unreadable.map((file) => file.path)).toEqual([`${roots.data}/foreign`, `${roots.data}/gone`])
-  expect(found.unreadable[0]?.reason).toBe(nameTexts.linkOutside('/outside'))
+  const reasons = found.unreadable.map((file) => file.reason)
+  expect(reasons).toEqual([nameTexts.linkOutside('/outside'), nameTexts.linkNowhere])
 })
 
 test("an old programme's folder, orchestra's own and a link to a file are no works and not named", async () => {
@@ -100,6 +101,15 @@ test('a work whose file does not parse is named and hides no other', async () =>
   const found = await findWorks($, scopeOf('/home/me/shop'))
   expect(namesOf(found.items)).toEqual(['shop'])
   expect(found.unreadable.map((file) => file.path)).toEqual([`${roots.data}/torn/work.json`])
+})
+
+test('a copy of a work is named and does not stand beside the work', async () => {
+  const copies = { 'shop/work.json': workNamed('shop'), 'shop-old/work.json': workNamed('shop') }
+  const { $ } = holding({ ...copies, 'till-old/work.json': workNamed('till', { workspace: '/home/me/till' }) })
+  const found = await findWorks($, scopeOf('/home/me/shop'))
+  expect(namesOf(found.items)).toEqual(['shop'])
+  const path = `${roots.data}/shop-old/work.json`
+  expect(found.unreadable).toEqual([{ path, line: null, cause: 'broken', reason: nameTexts.copy('shop') }])
 })
 
 test('where there is no data root yet there are no works and no names', async () => {
