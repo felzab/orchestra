@@ -177,19 +177,19 @@ async function settle(
   if (!isOfWork || settled.work === null) return { note: settled.note }
   const isHolder = (await look($, call)).kind === 'holds'
   const taken = await takeFolder($, call, settled.work)
-  if (taken.kind !== 'written') return { text: notTaken(taken), exitCode: exitCodes.failed }
+  if (taken.kind !== 'written') return { text: notTaken(operation.name, taken), exitCode: exitCodes.failed }
   if (!isHolder) await logLine($, call, 'wentOn', { operation: operation.name })
   return { note: settled.note }
 }
 
-function notTaken(taken: Exclude<Written, { kind: 'written' }>): string {
+function notTaken(operation: string, taken: Exclude<Written, { kind: 'written' }>): string {
   switch (taken.kind) {
     case 'held':
-      return commandStrings.folderHeld(taken.path)
+      return commandStrings.folderHeld(operation, taken.path)
     case 'stopped':
-      return commandStrings.folderLost
+      return commandStrings.folderLost(operation)
     case 'unreadable':
-      return commandStrings.folderUnreadable(taken.file.path, taken.file.reason)
+      return commandStrings.folderUnreadable(operation, taken.file.path, taken.file.reason)
   }
 }
 

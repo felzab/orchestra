@@ -34,12 +34,13 @@ export const commandStrings = {
   isForCoordinator: 'Only the coordinator and the person may call it',
   isForAgents: 'Only an agent may call it',
 
-  // Taking the folder before a call runs
-  folderHeld: (path: string): string =>
-    `Another program holds ${path}, so this conversation could not be named for the folder. Nothing was changed. Try again in a moment.`,
-  folderLost: 'Another conversation took this folder in the meantime. Nothing was changed.',
-  folderUnreadable: (path: string, reason: string): string =>
-    `${path} cannot be read: ${closed(reason)} Nothing was changed.`,
+  // Taking the folder before a call runs. The folder's file may be written by then, so none says that nothing changed.
+  folderHeld: (operation: string, path: string): string =>
+    `"${operation}" did not run: another program holds ${path}, and the change there is not saved yet. Try again in a moment.`,
+  folderLost: (operation: string): string =>
+    `"${operation}" did not run: another conversation took this folder in the meantime.`,
+  folderUnreadable: (operation: string, path: string, reason: string): string =>
+    `"${operation}" did not run: ${path} cannot be read: ${closed(reason)}`,
 
   // A fault
   /** `told` is the sentence on the fault, which names the operation. */
