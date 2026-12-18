@@ -288,6 +288,18 @@ test('a file another program holds ends the call with 1 and its name', async () 
   expect(answer.text).toContain(secretStrings.notKept)
 })
 
+test('where the data folder does not open a new work is refused with its name', async () => {
+  const plain = folderOf({ [`${data}/till/work.json`]: JSON.stringify(work([], { name: 'till' })) })
+  const folder = withFiles(plain, {
+    list: (path) =>
+      path === data ? Promise.reject(new Error(`$.fs.list(${data}) failed: EACCES`)) : plain.$.fs.list(path),
+  })
+  const { text, exitCode } = await call(folder, 'open', newShop)
+  expect(exitCode).toBe(1)
+  expect(text).toContain(`${data} cannot be read: `)
+  expect(folder.steps).toEqual([])
+})
+
 // `open`, a planned session
 
 test('a planned session gets its record, and the plan says that it runs', async () => {
@@ -596,6 +608,36 @@ test('a file that does not open is named after 20 seconds', async () => {
   // The clock goes on while the answer is put together.
   expect(seconds >= 20 && seconds < 40, `${String(seconds)} seconds`).toBe(true)
   expect(folder.steps).toEqual([])
+})
+
+test('a data folder that does not open ends begin with its name, and not as if no work waited', async () => {
+  const base = folderOf(stopped(6))
+  const listOr =
+    (list: EngineInterface['fs']['list']): EngineInterface['fs']['list'] =>
+    (path) =>
+      path === data ? list(path) : base.$.fs.list(path)
+  const cases: [string, Partial<EngineInterface['fs']>][] = [
+    ['it did not open within 20 seconds', { list: listOr(() => new Promise(() => undefined)) }],
+    ['(EACCES)', { list: listOr(() => Promise.reject(new Error(`$.fs.list(${data}) failed: EACCES`))) }],
+  ]
+  for (const [reason, fs] of cases) {
+    const folder = withFiles(base, fs)
+    const ended = call(folder, 'begin', {})
+    const done = { isDone: false }
+    void ended.finally(() => {
+      done.isDone = true
+    })
+    for (let second = 0; second < 1000 && !done.isDone; second += 1) {
+      await keyOf('/shop')
+      if (second > 20) await folder.$.clock.sleep(1000)
+    }
+    expect(done.isDone, reason).toBe(true)
+    const { text, exitCode } = await ended
+    expect(exitCode).toBe(1)
+    expect(text).toContain(`${data} cannot be read: `)
+    expect(text).toContain(reason)
+    expect(folder.steps).toEqual([])
+  }
 })
 
 test('a work or a plan of a later orchestra is refused with the version, and no file changes', async () => {

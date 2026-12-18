@@ -14,7 +14,7 @@ import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Written } from '../core/types.ts'
 import { readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
-import { changeJson, readJson, readLines, writeJson, writeText } from '../io/store.ts'
+import { changeJson, reach, readJson, readLines, writeJson, writeText } from '../io/store.ts'
 import { maskWords } from '../io/words.ts'
 import {
   endOnNetwork,
@@ -116,8 +116,8 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   const folder = workFolder(call.place.roots, name)
   const session = kind === 'plan' ? `${name}-plan` : `${name}-1`
   if (await isOpenHere($, call, name)) return goOn($, call, name, settled.note)
-  const reason = await step(workSteps.findNames, () => whyNotMade($, call, given))
-  if (reason !== null) return refuse(reason)
+  const bar = await step(workSteps.findNames, () => findBar($, call, given))
+  if (bar !== null) return bar
   const pluginVersion = await step(workSteps.readVersion, () => readVersion($))
   const request = await step(workSteps.maskRequest, () => maskRequest($, call, given.request))
 
@@ -178,12 +178,20 @@ async function goOn($: EngineInterface, call: Call, name: string, note: string |
   return unsaved ?? ran([note, workTexts.openAlready(session.name, name)])
 }
 
-async function whyNotMade($: EngineInterface, call: Call, { name, kind }: NewWork): Promise<string | null> {
+/** How the call ends where a work of this name cannot be made, or `null`. */
+async function findBar($: EngineInterface, call: Call, { name, kind }: NewWork): Promise<Outcome | null> {
   const { branches, gitRefusal } = await listBranches($, call.place.workspace)
-  if (gitRefusal !== null && kind === 'build') return workTexts.gitNeeded(gitRefusal)
-  const { works, others } = await findNames($, call.place.roots)
+  if (gitRefusal !== null && kind === 'build') return refuse(workTexts.gitNeeded(gitRefusal))
+  const { roots } = call.place
+  const { works, others, unreadable } = await findNames($, roots)
+  const shut = unreadable.find(
+    ({ path }) => path === roots.data || `${path}/`.startsWith(`${workFolder(roots, name)}/`),
+  )
+  if (shut !== undefined) return endUnreadable(shut)
   const isCutShort = others.includes(name) && (await holdsRequestAlone($, call, name))
-  return refuseName(name, { works, others: isCutShort ? others.filter((other) => other !== name) : others, branches })
+  const inTheWay = isCutShort ? others.filter((other) => other !== name) : others
+  const reason = refuseName(name, { works, others: inTheWay, branches })
+  return reason === null ? null : refuse(reason)
 }
 
 /** Whether a folder is what an `open` left that was killed before it wrote the record. */
@@ -191,7 +199,9 @@ async function holdsRequestAlone($: EngineInterface, call: Call, name: string): 
   const held = await readHeld($, call)
   if (held.kind !== 'found' || held.value.work !== name) return false
   const folder = workFolder(call.place.roots, name)
-  const paths = (await $.fs.list(folder)).map((entry) => `${folder}/${entry.name}`)
+  const listed = await reach($, folder, $.fs.list(folder))
+  if (listed.kind !== 'found') return false
+  const paths = listed.value.map((entry) => `${folder}/${entry.name}`)
   return paths.every((path) => path.startsWith(requestFile(folder)) || path.startsWith(`${workFile(folder)}.tmp-`))
 }
 

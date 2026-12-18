@@ -82,9 +82,10 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   if (isOnNetwork(call)) return endOnNetwork
 
   const { items, unreadable } = await step(workSteps.findWorks, () => findWorks($, call))
-  // Whether a work waits behind that file is not known, and a second wait would pass the time a call has.
-  const slow = unreadable.find(({ cause }) => cause === 'slow')
-  if (slow !== undefined) return { kind: 'failed', text: nameFile(slow) }
+  // Whether a work waits behind that file is not known, and a second wait would pass the time a call has. Where the data
+  // root cannot be listed nothing is known of any work.
+  const shut = unreadable.find(({ path, cause }) => cause === 'slow' || path === call.place.roots.data)
+  if (shut !== undefined) return endUnreadable(shut)
   const waiting = items.filter(({ workspace }) => workspace === call.place.workspace)
   const away = items.filter(({ workspace }) => workspace !== call.place.workspace)
 
