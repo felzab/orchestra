@@ -725,8 +725,9 @@ without it is scored on the other eight.
 | Defects in the change | 1, 2, 1 | 1, 2, 1 | 3, 2, 2 |
 | Breaches of a statement on the drafted pages | 4, 3, 3 | 4, 4, 6 | 2, 2, 0 |
 
-- **What it says.** On this case 0.5.3 did no better than plain Claude Code by score, at 3.9 times the cost.
-  The pages changed no score, at 1.4 times the cost of 0.5.3 without them.
+- **What it says.** On this case 0.5.3 did no better than plain Claude Code by score, at 3.9 times the cost. Its
+  three changes hold as many defects, 4 against 4, and fewer breaches, 10 against 14. The pages changed no score,
+  at 1.4 times the cost of 0.5.3 without them.
 - **The defects and breaches** were counted by one reader who did not know which arm made a change. No change
   fails in ordinary use: each defect needs unusual input, such as an empty tag. Only the third arm was given the
   pages, so its fewer breaches show that they were followed, and are no separate sign of quality.
@@ -737,7 +738,13 @@ without it is scored on the other eight.
   `append_system_prompt`, so its part of the cost is an upper bound. Each agent had those its job needs,
   through a file the case commits for its type. A marker line was found in both places in all three runs.
 
-To be filled: what was decided from these figures.
+**What was decided about the guide pages.** They stay as planned. The rule was set before the runs: cutting them is
+put to the maintainer where the arm with the pages neither passes more graders nor shows fewer defects and breaches
+than 0.5.3 without them. It passes the same graders. Its defects and breaches together are fewer, 11 against 14, so
+the question was not put. Its defects alone are more, 7 against 4. The rule does not say which count decides, and
+adding the two is one reading of it.
+
+To be filled: what was decided from the comparison with plain Claude Code.
 
 ### D51
 
