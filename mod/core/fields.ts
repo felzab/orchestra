@@ -113,6 +113,12 @@ function afterSpace(scan: Scan): number {
   return scan.at
 }
 
+/** Where a text stops being one JSON value, counted from 0, or `null` where it is one. */
+export function jsonFaultAt(text: string): number | null {
+  const scan = new Scan(text, 0)
+  return scan.skipJson() && afterSpace(scan) === text.length ? null : scan.at
+}
+
 function readFields(scan: Scan, schema: InputSchema): Input {
   const fields = new Map<string, JsonValue>()
   while (!scan.isAtEnd()) {
