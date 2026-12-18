@@ -8,6 +8,7 @@ import { forget } from '../mod/io/store.ts'
 import { answerCall, answerTyped, type Run } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
+import { storeTexts } from '../mod/text/store.ts'
 import { workSteps, workTexts } from '../mod/text/work.ts'
 import { type Engine, type Given, makeEngine } from './engine.ts'
 
@@ -484,6 +485,20 @@ test('a work without a log was last worked on by the one that came before this c
   const given = { [heldPath]: heldBy('old'), [`${shop}/work.json`]: JSON.stringify(work([session('shop-1', 'old')])) }
   const { text } = await call(folderOf(given), 'begin', {})
   expect(text).toContain(`last worked on ${before.slice(0, 10)} at ${before.slice(11, 16)} in another conversation.`)
+})
+
+test('where the record is held, begin says that this conversation is not entered there yet', async () => {
+  const given = stopped(6)
+  const folder = folderOf(given)
+  folder.holdFile(`${shop}/work.json`, 'EPERM', 1000)
+  const { text, exitCode } = await call(folder, 'begin', {})
+  expect(exitCode).toBe(1)
+  expect(text).toContain(workTexts.goesOnInSession('shop', 'shop-1'))
+  expect(text).toContain(storeTexts.held(`${shop}/work.json`))
+
+  folder.holdFile(`${shop}/work.json`, 'EPERM', 0)
+  expect((await call(folder, 'begin', {})).exitCode).toBe(0)
+  expect(readWork(folder).sessions[0]?.conversations.map(({ id }) => id)).toEqual(['old', 'me'])
 })
 
 test('a session keeps its name whichever conversations go on with it', async () => {

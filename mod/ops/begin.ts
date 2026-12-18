@@ -154,14 +154,16 @@ async function goOn(
   const open = findOpenSession(work.value)
   // The note is on the work that stood in the folder, which need not be this one, so it spares nothing here.
   const view: View = { states: [state], away, byHand, unreadable: [...unreadable, ...byHand.unreadable] }
-  const unsaved = [byHand.unsaved, logged].map(endUnwritten).filter((one) => one !== null)
+  const unsaved = [byHand.unsaved, logged, await findUnentered($, call, name)]
+    .map(endUnwritten)
+    .filter((one) => one !== null)
   const said = ran([
     settled.note,
     open === null
       ? workTexts.goesOnBetween(name, state.next?.name ?? null, planFile(folder))
       : workTexts.goesOnInSession(name, open.name),
     await printSections($, call, 'begin', parts($, view)),
-    ...unsaved.map(({ text }) => text),
+    ...new Set(unsaved.map(({ text }) => text)),
   ])
   return unsaved.length === 0 ? said : { ...said, kind: 'failed' }
 }
@@ -176,6 +178,15 @@ function withoutThis(work: Work, conversation: string): Work {
     return others.length === 0 ? session : { ...session, conversations: others }
   })
   return { ...work, sessions }
+}
+
+/** The record of the work as held where `takeFolder` could not enter this conversation there, which it does not say. */
+async function findUnentered($: EngineInterface, call: Call, name: string): Promise<Written | null> {
+  const path = workFile(workFolder(call.place.roots, name))
+  const work = await readJson($, path, asWork)
+  const open = work.kind === 'found' ? findOpenSession(work.value) : null
+  const isEntered = open?.conversations.some(({ id }) => id === call.place.conversation) ?? true
+  return isEntered ? null : { kind: 'held', path }
 }
 
 /**
