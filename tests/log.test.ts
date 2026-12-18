@@ -2,6 +2,7 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { timeAt } from '../mod/core/time.ts'
 import type { Scope } from '../mod/core/types.ts'
+import { takeFolder } from '../mod/io/holder.ts'
 import { logLine } from '../mod/io/log.ts'
 import { forget } from '../mod/io/store.ts'
 import { type Engine, makeEngine } from './engine.ts'
@@ -95,4 +96,30 @@ test('nothing is written by a conversation that is not named, nor for a work tha
   await none(folderOf('old', work([session('shop-1', null)])))
   await none(folderOf('me', null))
   await none(makeEngine({ now }))
+})
+
+test('a conversation that takes the folder back keeps the lines the other one wrote meanwhile', async () => {
+  const engine = folderOf('me', work([session('shop-1', null)]))
+  const { $, files } = engine
+  await logLine($, scope, 'opened', {})
+  const theirs = { at: start, kind: 'wentOn', session: 'shop-1', conversation: 'other' }
+  files.set(logPath, `${files.get(logPath) ?? ''}${JSON.stringify(theirs)}\n`)
+  files.set(`${root}/held/key.json`, JSON.stringify({ conversation: 'other', title: null, work: 'shop' }))
+
+  await takeFolder($, scope, 'shop')
+  await logLine($, scope, 'wentOn', {})
+  expect(linesIn(engine)).toMatchObject([
+    { kind: 'opened', conversation: 'me' },
+    { kind: 'wentOn', conversation: 'other' },
+    { kind: 'wentOn', conversation: 'me' },
+  ])
+})
+
+test('a line that could not be saved yet outlives the next call of the conversation that is named', async () => {
+  const engine = folderOf('me', work([session('shop-1', null)]))
+  engine.holdFile(logPath, 'EBUSY', 1)
+  expect(await logLine(engine.$, scope, 'opened', {})).toMatchObject({ kind: 'held' })
+  await takeFolder(engine.$, scope, 'shop')
+  await logLine(engine.$, scope, 'checked', {})
+  expect(linesIn(engine)).toMatchObject([{ kind: 'opened' }, { kind: 'checked' }])
 })
