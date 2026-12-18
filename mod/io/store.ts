@@ -182,17 +182,19 @@ async function inTurn<T>(path: string, run: () => Promise<T>): Promise<T> {
 
 async function replace($: EngineInterface, path: string, text: string): Promise<Written> {
   const unfinished = `${path}.tmp-${randomHex()}`
-  await $.fs.write(unfinished, text)
+  let isWhole = false
   try {
+    await $.fs.write(unfinished, text)
     // Before the rename, which keeps both: afterwards they could be those of somebody else's write.
     const { size, mtimeMs } = segmentTexts.has(path) ? await $.fs.stat(unfinished) : { size: 0, mtimeMs: 0 }
+    isWhole = true
     await $.fs.rename(unfinished, path)
     if (segmentTexts.has(path)) segmentTexts.set(path, { text, size, mtimeMs })
     return written
   } catch (error) {
     // Where it cannot be removed either, the sweep of a later day finds it.
     await $.fs.remove(unfinished).catch(() => undefined)
-    if (isRefusal(codeOf(error))) return { kind: 'held', path }
+    if (isWhole && isRefusal(codeOf(error))) return { kind: 'held', path }
     throw error
   }
 }

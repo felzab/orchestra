@@ -540,6 +540,19 @@ test('a change that throws takes no other with it, at its first try or at a late
   expect(JSON.parse(engine.files.get(policy) ?? '')).toEqual({ words: 'abc' })
 })
 
+for (const code of ['ENOSPC', 'EACCES']) {
+  test(`an unfinished file that could not be written whole goes, and its ${code} is thrown`, async () => {
+    const { $, files } = makeEngine({ files: { [policy]: 'old' } })
+    const write = async (path: string, text: string): Promise<void> => {
+      await $.fs.write(path, text.slice(0, 1))
+      throw new Error(`orchestra: $.fs.write(${path}) failed: ${code}`)
+    }
+    const full = { ...$, fs: { ...$.fs, write } } as EngineInterface
+    await expect(writeText(full, makeScope(), policy, 'new')).rejects.toThrow(code)
+    expect([...files]).toEqual([[policy, 'old']])
+  })
+}
+
 test('lines somebody else wrote into the open segment stay, though nobody said so', async () => {
   const folder = `${data}/quarry/log`
   const path = `${folder}/0001.jsonl`
