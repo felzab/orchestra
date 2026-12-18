@@ -109,7 +109,7 @@ function readWhole(scan: Scan): Input {
 }
 
 function afterSpace(scan: Scan): number {
-  scan.take(space)
+  scan.take(jsonSpace)
   return scan.at
 }
 
