@@ -8,6 +8,7 @@ merge that changes `pnpm-lock.yaml`.
 | any file | `pnpm run checks` |
 | a `.json` or `.ts` file | also `pnpm run format` |
 | a `.ts` file | also `pnpm run types`, `pnpm run lint` and `pnpm run unused` |
+| `package.json`, `pnpm-lock.yaml` or a tool's settings, such as `eslint.config.js`, `knip.json` or `tsconfig.json` | `pnpm run gate`, which runs these five |
 | `mod/`, `tests/` or `types/` | also `node scripts/claude.ts plugin test .` |
 | `.claude-plugin/`, `hooks/`, `mod/`, `skills/` or `agents/` | also `node scripts/claude.ts plugin validate --strict .claude-plugin/plugin.json`, and the same for `.claude-plugin/marketplace.json` |
 
