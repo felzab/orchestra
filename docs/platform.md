@@ -31,11 +31,11 @@ was seen or only read. It describes no feature of the release you can install to
 - "Recorded:" in a claim opens a measurement or an open question. It is answered, and never makes a
   row refuted.
 - A part that could not be tried yet says "waits for" and what it waits for, in the verdict's cell.
-  Only these may wait: D76 as a whole, D80's run from `main`, and the parts of D13, D70, D74 and D86
-  that need the sitting.
+  Only these may wait: D76 as a whole, D80's run from `main`, and the parts of D13, D70 and D74 that
+  need the sitting.
 - [One check](../checks/platform.check.ts) fails while a drive has no row, an empty cell or another
   verdict than these, while any other row waits, and while a place on this page is still marked as
-  open. D89 and D90 alone may be withdrawn in their rows.
+  open. D86, D89 and D90 alone may be withdrawn in their rows.
 
 ## The verdict on the runtime
 
@@ -135,7 +135,7 @@ drives have their verdict.
 | D83 | The compaction window is honoured from `.claude/settings.local.json`, also by a session that was already running when it was written | Windows, headless and in a terminal | `"autoCompactWindow": 300000` written before the start of one session and during another, with a deny rule beside it as a control; the window read from `$.session.usage({ breakdown: 'summary' })` | Written before the start: 300,000, source `settings`. Written while the session ran: never 300,000, though the deny rule came into force. At 290,000 tokens only the first session compacted by itself, and a `/clear` in the running one did not bring the window in. [Another way](#d83) does reach a running session | 2.1.352 | refuted for a session that is already running. In force: the program sets the window for its own conversation by `$.env.set`, [which works there](#d83), takes it back at the end, and leaves a size the person chose. The rule for compacting between two waves of work is unchanged. It holds for a session started afterwards |
 | D84 | Where the main conversation runs in a linked worktree, a subagent's worktree branches from that worktree's head, and Claude Code refuses a write to the main checkout | Windows and WSL; the session started in a worktree made by `git worktree add`, by `--worktree`, and moved by the `EnterWorktree` tool | `claude -p` and `claude -p --worktree feat`, with one `Write` and one `Edit` into the main checkout and one agent with `isolation: "worktree"` | Exit 0. The agent's worktree starts from the linked worktree's head, where the key stands in that worktree's own settings file or the mod answers `vcs.isolate`. The write is refused after `--worktree` and `EnterWorktree`; in a session merely started in a linked worktree, `Write` and `Edit` both succeeded. [The detail](#d84) | 2.1.352 on Windows, 2.1.346 in WSL | refuted in one part: Claude Code refuses the write only in a session it moved into the worktree itself. In force: orchestra's own check of writes refuses the coordinator's edits of the main checkout in the other case. The part on the head holds |
 | D85 | Recorded: whether the mod loads and where its files lie in a desktop session in WSL and in one over SSH; what plan mode, `dontAsk` mode and the sandbox refuse; and whether the mod loads in a cloud session | Windows and WSL, headless; WSL also in a terminal | A writer agent in plan mode, with and without somebody to ask; the ask tool and `$.ui.ask` in `dontAsk` mode; the mod's process and file calls with the sandbox on and off | Plan mode: each write is asked about, a subagent's too, and one that is approved runs; with nobody to ask it is refused. `dontAsk` mode: both ways of asking are denied. The sandbox on: none of the mod's own calls is refused, and those made with `sandbox: true` are confined. [The detail](#d85) | 2.1.352 on Windows, 2.1.346 in WSL | |
-| D86 | A `pull_request.closed` event with `outcome: "merged"` arrives at `session.receive` in a session that subscribed to the pull request | | | | | |
+| D86 | A `pull_request.closed` event with `outcome: "merged"` arrives at `session.receive` in a session that subscribed to the pull request | | | | | withdrawn: nothing is built on this event, since orchestra reads a merge through `gh` on a timer |
 | D87 | A mod can stop a running subagent | Windows | `$.tool.call({ tool: 'TaskStop', task_id: <agent id> })` by the mod, from a typed command and from a timer, while the agent runs `sleep` | Exit 0, "Successfully stopped task". The agent's turn ends with `reason: aborted`, its report has `status: stopped`, its shell command is ended, and its transcript stops at the call. [Other ways, and two limits](#d87) | 2.1.352 | holds |
 | D88 | `.worktreeinclude` reaches a subagent's worktree, and a command the program runs in a new worktree ends before the agent's first turn | A throwaway clone, on Windows and in WSL | `claude -p` with the probe's `vcs.isolate` handler running a command of 5 and of 75 seconds before it returns | Exit 0. The ignored file that `.worktreeinclude` names was in Claude Code's own worktree before the command began, and an ignored file it does not name was not. The command ended 15 to 167 milliseconds before the agent's first turn began, in all 8 cases | 2.1.352 on Windows, 2.1.346 in WSL | holds, for the worktree Claude Code makes. A folder the mod makes itself and answers at `vcs.isolate` gets no such file, so there the program copies them |
 | D89 | On the person's own yes, a session in the desktop app opens the next one with the app's `start_session`. The title given shows in the app's list, the mod's handler makes the new session begin as if the command had been typed, and the ended session stays in the list. Recorded: what the app does on a yes given in a dialog, whether a session can read the name of its saved environment, and the tokens of the ended session's last turn | | | | | withdrawn: the person opens the next session in the desktop app, so nothing of orchestra's calls `start_session`, which no page describes |
@@ -1541,8 +1541,8 @@ and a `find` that works on its files get no limit.
 | D37 | A published page's own store | Withdrawn: orchestra does not use that store |
 | D62 | A plan and its build in one conversation, with a compaction between them | Withdrawn: a build begins in a clean conversation, which D70 to D73 try |
 
-D89 and D90 were withdrawn as well, and keep their rows in the table of the drives. No other number between D1 and D91
-that is missing from that table was ever given to a drive.
+D86, D89 and D90 were withdrawn as well, and keep their rows in the table of the drives. No other number between D1 and
+D91 that is missing from that table was ever given to a drive.
 
 ## The surfaces orchestra uses
 

@@ -23,9 +23,9 @@ const STANDING = [
   ...drives(63, 64),
   ...drives(70, 91),
 ]
-const MAY_WAIT = ['D13', 'D70', 'D74', 'D76', 'D80', 'D86']
+const MAY_WAIT = ['D13', 'D70', 'D74', 'D76', 'D80']
 // Given up before they were tried. They are named here, so that no other row escapes its trial by the word.
-const MAY_BE_WITHDRAWN = ['D89', 'D90']
+const MAY_BE_WITHDRAWN = ['D86', 'D89', 'D90']
 
 const section = page.split(/^## /m).find((part) => /^The drives\r?\n/.test(part)) ?? ''
 // A `\|` is a pipe inside a cell, as in a command.
