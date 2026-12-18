@@ -41,9 +41,9 @@ The values stand in `my-settings.json`, which you can also edit by hand. It lies
 `orchestra` under `~/.local/share` on Windows and Linux and under `~/Library/Application Support` on
 macOS, or under the folder `XDG_DATA_HOME` names where that is set. A script has to write this file: the
 command refuses to change a value of yours for one, since Claude can start a script. Where Claude itself
-changes a value, the conversation shows you the line with the old value and the new one. Whoever may run
-commands on your computer, Claude among them, can write the file too, and then nothing shows it:
-`/orchestra:do config` always prints what is in force.
+changes a value, the conversation shows you the line with the old value and the new one. Two ways show
+you nothing: a Claude that a script started changes a value, or somebody who may run commands on your
+computer, Claude among them, writes the file. `/orchestra:do config` always prints what is in force.
 
 ## Changing a value of the project
 
@@ -63,6 +63,28 @@ What `tree.setup` and `land.steps` install stands in the agent's checkout alone,
 install that your check needs belongs in `gate` as well.
 
 [The schema](../schema/config.schema.json) describes both files for an editor.
+
+## Calling orchestra from a script
+
+`claude -p "/orchestra:do <operation> <field>=<value>"` runs one operation and ends with
+
+- 0 where the operation ran;
+- 1 where it was refused or did not finish, and the output says why;
+- 2 where the call was written wrongly, and nothing was changed.
+
+`/orchestra:do begin` ends with 0 also where no work waits, or where several do and none was taken. So a
+script names the work, as in `/orchestra:do begin work=shop`, which ends with 1 where that one is not there.
+
+A script makes all its calls in one conversation, since orchestra refuses a change from a second one while
+the first one's session is open. Give the first call `--session-id` with a new UUID and each later one
+`--resume` with the same.
+
+Windows PowerShell 5.1 takes the double quotes out of what it hands to a program, so write each as `\"`
+there, and each single quote inside single quotes twice:
+
+```powershell
+claude -p '/orchestra:do config set=''{\"gate\":\"npm test\"}'''
+```
 
 ## Which value counts
 

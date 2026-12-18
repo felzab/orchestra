@@ -31,8 +31,8 @@ export const holderStrings = {
   leaveIt: 'Leave it there',
 
   question: (work: string, title: string | null, minutes: number, helpers: readonly string[]): string =>
-    `'${work}' is being worked on in ${inConversation(title)}, last written ${ago(minutes)}. Go on here instead? ` +
-    'That conversation then stops, and nothing it has saved is lost.' +
+    `'${work}' was last worked on in ${inConversation(title)}, ${ago(minutes)}. Go on here instead? ` +
+    'If that conversation is still open, it finishes what it is doing now and then stops. Nothing it has saved is lost.' +
     (helpers.length === 0 ? '' : ` ${helpersAtWork(helpers)}`),
 
   goesOnThere: (work: string, title: string | null): string =>
@@ -53,7 +53,7 @@ export const holderStrings = {
   },
 
   declined: (title: string | null): string =>
-    `${title === null ? 'Another conversation' : `'${title}'`} is working on this. ` +
+    `The work in this folder was last worked on in ${inConversation(title)}. ` +
     'Type /orchestra:start there or here to go on.',
   /** For a conversation that was replaced, where the session of the other one has ended. */
   gaveUp: (work: string, title: string | null): string =>

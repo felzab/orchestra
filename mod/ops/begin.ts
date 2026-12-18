@@ -26,7 +26,8 @@ import {
 import { maskWords, type Masked } from '../io/words.ts'
 import { findWorks } from '../io/works.ts'
 import { findWorkspace } from '../io/workspace.ts'
-import { workSteps, workTexts } from '../text/work.ts'
+import { statusTexts } from '../text/status.ts'
+import { noteByHand, workSteps, workTexts } from '../text/work.ts'
 import { printSections } from './sections.ts'
 
 export function begin($: EngineInterface): Operation {
@@ -51,6 +52,7 @@ export function begin($: EngineInterface): Operation {
       'Write this conversation into that file.',
       "Read work.json, plan.json and the last note in the work's folder.",
       'Run the precondition commands of the next session and say what was found.',
+      noteByHand,
     ],
   }
 }
@@ -125,10 +127,12 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   if (first === undefined && newer !== null) return refuse(newer)
   // A work that a later orchestra wrote waits here too, and so does the one that stands here where its record cannot be
   // read, so beside either one that can be read is not the only one.
-  if (first !== undefined && waiting.length === 1 && newer === null && !(await isStandingShut($, call, unreadable))) {
+  const standingShut = await findStandingShut($, call, unreadable)
+  if (first !== undefined && waiting.length === 1 && newer === null && standingShut === null) {
     return goOn($, call, first.name, found)
   }
   await step(workSteps.sweep, () => sweepLeftovers($, call))
+  if (standingShut !== null) return { ...(await show([statusTexts.workNotKnown(standingShut)])), kind: 'failed' }
   return show([first === undefined ? workTexts.noneWaits : workTexts.severalWait])
 }
 
@@ -181,12 +185,16 @@ async function goOn(
   return unsaved.length === 0 ? said : { ...said, kind: 'failed' }
 }
 
-/** Whether the record of the work that stands in the folder is among the files that cannot be read. */
-async function isStandingShut($: EngineInterface, call: Call, unreadable: readonly Unreadable[]): Promise<boolean> {
+/** The record of the work that stands in the folder where it is among the files that cannot be read, or `null`. */
+async function findStandingShut(
+  $: EngineInterface,
+  call: Call,
+  unreadable: readonly Unreadable[],
+): Promise<string | null> {
   const held = await readHeld($, call)
-  if (held.kind !== 'found') return false
+  if (held.kind !== 'found') return null
   const record = workFile(workFolder(call.place.roots, held.value.work))
-  return unreadable.some(({ path }) => path === record)
+  return unreadable.some(({ path }) => path === record) ? record : null
 }
 
 function whyNotWaiting(call: Call, name: string, waiting: readonly Work[], unreadable: readonly Unreadable[]): string {

@@ -37,9 +37,14 @@ cd "$folder/work"
 
 [ "$1" = loaded ] || exec "$claude" --plugin-dir "$root" -p "$@"
 
-# Only the mod ends a run with 2. Without it the text reaches a model as a prompt, which ends with 0 or 1.
+# Only the mod ends a run with 2. Without it the text reaches a model as a prompt, which ends with 0 or 1. What the run
+# prints is kept back, since the answer to a made-up name reads like a failure.
 code=0
-"$claude" --plugin-dir "$root" -p '/orchestra:do no-such-operation' --model haiku </dev/null || code=$?
-[ "$code" -ne 2 ] || exit 0
+said=$("$claude" --plugin-dir "$root" -p '/orchestra:do no-such-operation' --model haiku </dev/null 2>&1) || code=$?
+if [ "$code" -eq 2 ]; then
+  echo "orchestra's mod loaded"
+  exit 0
+fi
+printf '%s\n' "$said" >&2
 echo "candidate.sh: orchestra's mod did not load (exit code $code)" >&2
 exit 1

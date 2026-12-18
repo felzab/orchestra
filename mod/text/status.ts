@@ -37,12 +37,12 @@ export const statusTexts = {
   // Passing a refusal
   passesNext: (isLogged: boolean): string =>
     `The next refusal by rule is passed, once${isLogged ? ', and its line in the log holds the reason' : ''}. ` +
-    'One that cannot be passed still stands and uses the pass up. The pass counts in this conversation until it is cleared or Claude Code is closed.',
+    'One that cannot be passed still stands and uses the pass up. The pass counts in this conversation until you clear or leave it, or close Claude Code.',
   /** What `unchecked` answers, by its field `state`. */
   unchecked: {
     on: (session: string): string =>
       `In the session ${session} a rule that would refuse a call only writes a line into the log from here on. ` +
-      'That counts in this conversation until it is cleared or Claude Code is closed, and a refusal that cannot be ' +
+      'That counts in this conversation until you clear or leave it, or close Claude Code, and a refusal that cannot be ' +
       'passed still stands. ' +
       'Type /orchestra:do unchecked state=off to let the rules refuse again.',
     off: (session: string): string => `In the session ${session} the rules refuse again.`,

@@ -418,7 +418,16 @@ test('a change that throws takes no other with it', async () => {
   expect(JSON.parse(files.get(policy) ?? '')).toEqual({ words: 'ab' })
 })
 
-for (const code of ['ENOSPC', 'EACCES']) {
+test('a folder this account may not write into is named as a held file is, and is no fault', async () => {
+  const { $, files } = makeEngine({ files: { [policy]: 'old' } })
+  const write = (path: string): Promise<void> =>
+    Promise.reject(new Error(`orchestra: $.fs.write(${path}) failed: EACCES`))
+  const barred = { ...$, fs: { ...$.fs, write } } as unknown as EngineInterface
+  expect(await writeText(barred, makeScope(), policy, 'new')).toEqual({ kind: 'held', path: policy })
+  expect([...files]).toEqual([[policy, 'old']])
+})
+
+for (const code of ['ENOSPC', 'EIO']) {
   test(`an unfinished file that could not be written whole goes, and its ${code} is thrown`, async () => {
     const { $, files } = makeEngine({ files: { [policy]: 'old' } })
     const write = async (path: string, text: string): Promise<void> => {

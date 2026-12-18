@@ -252,7 +252,7 @@ test('the sentence names each helper that had not reported', async () => {
 
 test('beside a work going on the person is asked once, with the helpers whose work would be left behind', async () => {
   const question = (where: string, minutes: string): string =>
-    `'shop' is being worked on in ${where}, last written ${minutes} ago. Go on here instead? That conversation then stops, and nothing it has saved is lost.`
+    `'shop' was last worked on in ${where}, ${minutes} ago. Go on here instead? If that conversation is still open, it finishes what it is doing now and then stops. Nothing it has saved is lost.`
   const cases: [Beside, string][] = [
     [{}, question("'Booking 2'", '1 minute')],
     [{ title: null, lastLineAt: minutesAgo(3) }, question('another conversation', '3 minutes')],
@@ -381,12 +381,15 @@ test('a call nobody typed is declined and changes nothing, and a script is told 
     expect(engine.asked).toEqual([])
     return settled.kind === 'declined' ? settled.refusal.reason : settled.kind
   }
-  const declined = "'Booking 2' is working on this. Type /orchestra:start there or here to go on."
+  const declined =
+    "The work in this folder was last worked on in 'Booking 2'. Type /orchestra:start there or here to go on."
   expect(await refusalOf({}, {})).toBe(declined)
   expect(await refusalOf({}, { origin: 'peer' })).toBe(declined)
   expect(await refusalOf({}, { origin: 'sdk' })).toBe(`${declined} ${holderStrings.oneConversation}`)
   expect(holderStrings.oneConversation).toMatch(/--resume <session-id>/)
-  expect(await refusalOf({ title: null }, {})).toMatch(/^Another conversation is working on this\. /)
+  expect(await refusalOf({ title: null }, {})).toMatch(
+    /^The work in this folder was last worked on in another conversation\. /,
+  )
   expect(await refusalOf({ work: { sessions: [{ ...session, end: shop.createdAt }] } }, {})).toBe('free')
   const unclear = /^Which conversation works in this folder is not known, /
   expect(await refusalOf({ files: { [heldPath]: '{' } }, {})).toMatch(unclear)

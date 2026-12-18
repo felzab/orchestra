@@ -31,7 +31,7 @@ import { findAstray, findNames } from '../io/works.ts'
 import { listBranches } from '../io/workspace.ts'
 import { nameTexts } from '../text/names.ts'
 import { secretStrings } from '../text/secrets.ts'
-import { statePage, workSteps, workTexts } from '../text/work.ts'
+import { noteByHand, statePage, workSteps, workTexts } from '../text/work.ts'
 
 export function open($: EngineInterface): Operation {
   return {
@@ -72,10 +72,12 @@ export function open($: EngineInterface): Operation {
     changes: 'the work',
     handler: (call) => runOpen($, call),
     byHand: [
+      'For words to add to a work that stands, put each into its request.md under the next number, and go to the last step.',
       `Make the work's folder in the data root, with work.json and request.md as ${statePage} describes them.`,
       `Write no key, password or other secret into either file, and put "${secretStrings.removed}" in its place.`,
       'For a planned session add its record to work.json and set its state in plan.json to running.',
       "Write this conversation into the folder's file in held/.",
+      noteByHand,
     ],
   }
 }
@@ -243,6 +245,9 @@ async function findBar(
   known: Work | null,
 ): Promise<Outcome | null> {
   if (known?.end === null && (await isOfHere($, call, known, name))) return refuse(workTexts.madeAlready(name))
+  if (known !== null && known.workspace !== call.place.workspace) {
+    return refuse(nameTexts.workOf(name, known.workspace))
+  }
   const { branches, gitRefusal } = await listBranches($, call.place.workspace)
   if (gitRefusal !== null && kind === 'build') return refuse(workTexts.gitNeeded(gitRefusal))
   const { items, unreadable } = await findNames($, call.place.roots, name)

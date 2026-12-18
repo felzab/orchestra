@@ -210,7 +210,7 @@ test('what nobody typed is declined beside a session without an end, for the wor
     const registry: Registry = { operations: [changing(changes)], holds: [] }
     const answer = await answerCall(engine.$, registry, incoming, run)
     expect(answer.exitCode).toBe(1)
-    expect(answer.text).toContain("'shop-1' is working on this")
+    expect(answer.text).toContain("was last worked on in 'shop-1'")
     expect([...engine.files]).toEqual(before)
   }
 })

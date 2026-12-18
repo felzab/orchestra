@@ -5,6 +5,8 @@ import { secretStrings } from './secrets.ts'
 
 /** The page that describes each file, by its address: it does not lie in the person's folder. */
 export const statePage = 'https://github.com/felzab/orchestra/blob/main/docs/state.md'
+/** The last step of a recipe for a part that writes into a work. The next `begin` shows the line. */
+export const noteByHand = `Write what you did as one line into byhand.md in the work's folder, as ${statePage} describes it.`
 /** What to do about a damaged file, behind the sentence that names it. */
 export const howToMend = `${statePage}#mending-a-file says how a damaged file is repaired; then type the command again`
 

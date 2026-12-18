@@ -95,7 +95,8 @@ it anew later. Until then a conversation that is open there changes nothing in t
 Where the command itself is broken, the file can be written by hand. It holds these three fields, with
 the id of the conversation and the name of the work. The work is the one whose `work.json` has your
 folder as `workspace`, and a session with `null` as its `end`. The id stands under `conversation` in the
-last line of the file with the highest number in the work's folder `log/`.
+last line of the file with the highest number in the work's folder `log/`, and in a terminal Claude Code's
+own `/status` shows that of the conversation it is typed in as "Session ID".
 
 ```json
 {

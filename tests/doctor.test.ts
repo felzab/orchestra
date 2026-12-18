@@ -111,8 +111,8 @@ test('a folder that cannot be written is one failed step with its name, and no f
   const before = [...disk.files]
   const answer = await runDoctor(disk)
   const [first = '', ...others] = testLines(answer)
-  expect(first).toStartWith(`- failed: ${statusTexts.replaces}. Orchestra cannot use the folder ${cache}/doctor/`)
-  expect(first).toContain('EACCES')
+  expect(first).toStartWith(`- failed: ${statusTexts.replaces}. Orchestra could not change "${cache}/doctor/`)
+  expect(first).toContain('this account may not change it')
   expect(others).toEqual([statusTexts.notRun])
   expect(answer.exitCode).toBe(1)
   expect(answer.text).toContain(statusTexts.health)
@@ -130,7 +130,7 @@ test('a data folder that cannot be written fails the first step, which names it'
   const before = [...disk.files]
   const answer = await runDoctor(disk)
   const [first = '', ...others] = testLines(answer)
-  expect(first).toStartWith(`- failed: ${statusTexts.replaces}. Orchestra cannot use the folder ${data}/doctor/`)
+  expect(first).toStartWith(`- failed: ${statusTexts.replaces}. Orchestra could not change "${data}/doctor/`)
   expect(others).toEqual(['The other steps were not run, since each begins with this one.'])
   expect(answer.exitCode).toBe(1)
   expect([...disk.files]).toEqual(before)

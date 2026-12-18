@@ -6,6 +6,7 @@ import { timeAt } from '../mod/core/time.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall, answerTyped, type Run } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { nameTexts } from '../mod/text/names.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { storeTexts } from '../mod/text/store.ts'
@@ -200,7 +201,7 @@ test('a name that is taken is refused and nothing is written', async () => {
     [
       folderOf({ [`${shop}/work.json`]: JSON.stringify(work([], { workspace: '/elsewhere' })) }),
       newShop,
-      'already a work named "shop"',
+      nameTexts.workOf('shop', '/elsewhere'),
     ],
     [
       folderOf({ [`${shop}/work.json`]: JSON.stringify(work([], { end: { at: before, how: 'done' } })) }),
@@ -461,7 +462,7 @@ test('a work that another conversation opens meanwhile keeps the folder', async 
   const script = overtaken([])
   const declined = await call(script.folder, 'open', input, 'sdk')
   expect(declined.exitCode).toBe(1)
-  expect(declined.text).toContain("'Booking 2' is working on this.")
+  expect(declined.text).toContain("The work in this folder was last worked on in 'Booking 2'.")
   expect(readHeld(script.plain)).toMatchObject({ conversation: 'old', work: 'shop' })
   expect(script.plain.steps).toEqual([])
 
@@ -542,7 +543,7 @@ test('a script that goes on with --resume hears who has the folder now, and noth
   resumed.state.delete('heldWork')
   const { text, exitCode } = await call(resumed, 'open', newShop, 'sdk')
   expect(exitCode).toBe(1)
-  expect(text).toContain("'Booking 2' is working on this.")
+  expect(text).toContain("The work in this folder was last worked on in 'Booking 2'.")
   expect(text).not.toContain('--resume')
   expect(changedSince(resumed, files)).toEqual([])
 
@@ -858,15 +859,20 @@ test('beside a damaged plan begin names the file, and asks for no new one in its
   expect(text).toContain(`${workTexts.goesOnBetween('shop', '')}\n\n${workTexts.unreadables}\n- ${shop}/plan.json: `)
 })
 
-test('beside the damaged record of the work that stands in the folder begin takes no other', async () => {
+test('beside the damaged record of the work that stands in the folder begin takes no other, and ends with 1', async () => {
   const till = { [`${data}/till/work.json`]: JSON.stringify(work([], { name: 'till' })) }
-  for (const conversation of ['me', 'old']) {
-    const given = { ...stopped(6), [heldPath]: heldBy(conversation), [`${shop}/work.json`]: '{"format":', ...till }
+  for (const [conversation, others] of [
+    ['me', till],
+    ['old', till],
+    ['old', {}],
+  ] as const) {
+    const given = { ...stopped(6), [heldPath]: heldBy(conversation), [`${shop}/work.json`]: '{"format":', ...others }
     const folder = folderOf(given)
     const { text, exitCode } = await call(folder, 'begin', {})
-    expect(exitCode).toBe(0)
-    expect(text).toStartWith(workTexts.severalWait)
+    expect(exitCode).toBe(1)
+    expect(text).toStartWith(statusTexts.workNotKnown(`${shop}/work.json`))
     expect(text).toContain(`- ${shop}/work.json: `)
+    expect(text).not.toContain(workTexts.noneWaits)
     expect(changedSince(folder, given)).toEqual([])
   }
 })
@@ -933,7 +939,9 @@ test('a begin that nobody typed fails beside a session that has not ended, as ev
     const folder = folderOf(stopped(600))
     const { text, exitCode } = await call(folder, 'begin', input, 'sdk')
     expect(exitCode).toBe(1)
-    expect(text).toContain("'Booking 2' is working on this. Type /orchestra:start there or here to go on.")
+    expect(text).toContain(
+      "The work in this folder was last worked on in 'Booking 2'. Type /orchestra:start there or here to go on.",
+    )
     expect(folder.steps).toEqual([])
   }
 })

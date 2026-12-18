@@ -138,16 +138,14 @@ async function inTurn<T>(path: string, run: () => Promise<T>): Promise<T> {
 
 async function replace($: EngineInterface, path: string, text: string): Promise<Written> {
   const unfinished = `${path}.tmp-${randomHex()}`
-  let isWhole = false
   try {
     await $.fs.write(unfinished, text)
-    isWhole = true
     await $.fs.rename(unfinished, path)
     return written
   } catch (error) {
     // Where it cannot be removed either, it stays, and every reader passes it over.
     await $.fs.remove(unfinished).catch(() => undefined)
-    if (isWhole && isRefusal(codeOf(error))) return { kind: 'held', path }
+    if (isRefusal(codeOf(error))) return { kind: 'held', path }
     throw error
   }
 }

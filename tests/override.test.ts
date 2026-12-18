@@ -282,6 +282,6 @@ test('where no work stands in the folder override promises no line in the log', 
   expect(exitCode).toBe(0)
   expect(text).toBe(
     'The next refusal by rule is passed, once. One that cannot be passed still stands and uses the pass up. ' +
-      'The pass counts in this conversation until it is cleared or Claude Code is closed.',
+      'The pass counts in this conversation until you clear or leave it, or close Claude Code.',
   )
 })
