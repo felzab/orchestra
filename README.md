@@ -137,7 +137,7 @@ once no session needs it:
 
 - [The usage guide](docs/usage.md): starting a session, the agents and lenses, following a
   session, the configuration file and the away mode.
-- [Contributing](CONTRIBUTING.md), [the security policy](SECURITY.md) and
+- [Contributing](CONTRIBUTING.md), which says how to report a vulnerability, and
   [the code of conduct](CODE_OF_CONDUCT.md).
 - [The changelog](CHANGELOG.md).
 

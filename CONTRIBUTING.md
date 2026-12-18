@@ -2,9 +2,12 @@
 
 Reports, questions, wishes and pull requests are welcome. Open an issue from the form that fits: a
 report of something wrong, a question or a wish. Before a large change, open a wish first, so that the
-design is agreed before you build it. Report a vulnerability as [the security policy](SECURITY.md)
-describes, never in an issue. Everyone taking part follows
+design is agreed before you build it. Everyone taking part follows
 [the code of conduct](CODE_OF_CONDUCT.md).
+
+Report a vulnerability privately through
+[GitHub's form](https://github.com/felzab/orchestra/security/advisories/new), never in an issue. Only the
+newest release is mended.
 
 Until 1.0.0 is released, GitHub shows the two forms of the release before it. Use **Bug report** for a
 report and **Feature request** for a wish or a question. A question goes under "The problem", and "none"
@@ -192,12 +195,12 @@ belong to every release.
 **Move the development tools that Dependabot leaves alone:** pnpm in `packageManager` of `package.json`,
 Node in `.node-version`, and with a new major release of Node `@types/node`.
 
-**Move the model the daily job is pinned to.** The daily job is `.github/workflows/watch.yml`, which comes with 1.0.0. It evaluates each new release of
-Claude Code with one model, named by its full id. The definitions in `agents/` name their model by an
-alias such as `opus`, which Anthropic points at a newer model in time. From then on nothing evaluates
-the model the agents run on, until the pin follows. So at each release set the id in `watch.yml` to the
-model the alias names by then. When a new model comes out between two releases, the same edit can go in
-then, without waiting for a release.
+**Move the model the daily job is pinned to.** The daily job is `.github/workflows/watch.yml`, which
+comes with 1.0.0. It evaluates each new release of Claude Code with one model, named by its full id. The
+definitions in `agents/` name their model by an alias such as `opus`, which Anthropic points at a newer
+model in time. From then on nothing evaluates the model the agents run on, until the pin follows. So at
+each release set the id in `watch.yml` to the model the alias names by then. When a new model comes out
+between two releases, the same edit can go in then, without waiting for a release.
 
 ## Settings outside the tree
 
@@ -260,10 +263,9 @@ line gives to the maintainer answers only to an account that administers the rep
   gh repo view --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed
   ```
 
-- **Security.** The private reporting that [the security policy](SECURITY.md) relies on is on, and so are
-  Dependabot's alerts, secret scanning and the refusal of a push that holds a secret. The second and the
-  third command are for the maintainer. The second prints nothing and ends with exit code 0 while the
-  alerts are on.
+- **Security.** Private reporting of vulnerabilities is on, and so are Dependabot's alerts, secret
+  scanning and the refusal of a push that holds a secret. The second and the third command are for the
+  maintainer. The second prints nothing and ends with exit code 0 while the alerts are on.
 
   ```sh
   gh api "repos/{owner}/{repo}/private-vulnerability-reporting"
