@@ -362,6 +362,29 @@ test('an answer that did not go through leaves the refused setting to the next o
   expect((await call(engine, 'planted')).text).toContain('does not count')
 })
 
+test('a file that does not come back costs status the wait of one, whatever sections read it', async () => {
+  const engine = makeStatus(oneOfEach)
+  const path = `${data}/my-settings.json`
+  const asked: string[] = []
+  const read = (one: string): Promise<string> => {
+    if (one !== path) return engine.$.fs.read(one)
+    asked.push(one)
+    return new Promise(() => undefined)
+  }
+  const $ = { ...engine.$, fs: { ...engine.$.fs, read } } as unknown as EngineInterface
+  const printed: string[] = []
+  void printStatus({ ...engine, $ }).then((text) => printed.push(text))
+  // The call waits for digests too, which a chain of promises alone would never let through.
+  const letRun = async (isOver: () => boolean) => {
+    for (let turn = 0; turn < 1000 && !isOver(); turn += 1) await keyOf('/shop')
+  }
+  await letRun(() => asked.length >= 3)
+  // The clock then stands still again, so that a second wait would never end.
+  await $.clock.sleep(20_000)
+  await letRun(() => printed.length > 0)
+  expect(printed[0]).toContain(`${path} cannot be read: it did not open within 20 seconds`)
+})
+
 test('the settings are looked at once in a conversation, and a fault of that look leaves the answer', async () => {
   for (const isBroken of [false, true]) {
     const engine = makeStatus()

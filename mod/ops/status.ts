@@ -44,7 +44,14 @@ function sections($: EngineInterface): readonly Section[] {
 }
 
 async function runStatus($: EngineInterface, call: Call): Promise<Outcome> {
-  return { kind: 'ran', text: await printSections($, call, 'status', sections($)) }
+  // Side by side, so that a file that does not come back costs the wait of one and not one for each section.
+  const found = sections($).map(({ name, lines }) => {
+    const reading = lines(call)
+    // Where it throws, the runner of the sections says so once their turn has come.
+    reading.catch(() => undefined)
+    return { name, lines: () => reading }
+  })
+  return { kind: 'ran', text: await printSections($, call, 'status', found) }
 }
 
 // Each section reads for itself, so that a file that cannot be read costs the others nothing. The health block names it.
