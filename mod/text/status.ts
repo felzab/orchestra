@@ -37,8 +37,8 @@ export const statusTexts = {
   noStop: 'no stop',
 
   // Passing a refusal
-  passesNext:
-    'The next refusal by rule is passed, once, and its line in the log holds the reason. One that cannot be passed still stands.',
+  passesNext: (isLogged: boolean): string =>
+    `The next refusal by rule is passed, once${isLogged ? ', and its line in the log holds the reason' : ''}. One that cannot be passed still stands.`,
   unchecked: (session: string): string =>
     `In the session ${session} a rule that would refuse a call only writes a line into the log from here on. A refusal that cannot be passed still stands. Type /orchestra:do checked to let the rules refuse again.`,
   checked: (session: string): string => `In the session ${session} the rules refuse again.`,

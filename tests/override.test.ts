@@ -113,7 +113,7 @@ const refusal = { operation: 'planted', refusal: 'The week is used up.' }
 test('override passes the first of two refusals, with its reason in the log, and the second stands', async () => {
   const engine = await makeWork(null)
   const asked = await call(engine, 'override', { input: { reason }, caller: 'coordinator' })
-  expect(asked).toEqual({ text: statusTexts.passesNext, exitCode: 0 })
+  expect(asked).toEqual({ text: statusTexts.passesNext(true), exitCode: 0 })
   expect((await call(engine, 'planted', { caller: 'coordinator' })).text).toBe('done')
   expect(logged(engine)).toEqual([{ kind: 'overridden', ...refusal, reason }])
   expect((await call(engine, 'planted', { caller: 'coordinator' })).exitCode).toBe(1)
@@ -171,6 +171,23 @@ test('where no session is open, unchecked and checked say so, change nothing and
     }
     expect([...engine.files]).toEqual(before)
   }
+})
+
+test('a switch whose line in the log cannot be written ends with 1 and names the file', async () => {
+  const engine = await makeWork(null)
+  const log = `${data}/shop/log/0001.jsonl`
+  engine.holdFile(log, 'EPERM', 1000)
+  const { text, exitCode } = await call(engine, 'unchecked')
+  expect(exitCode).toBe(1)
+  expect(text).toStartWith(statusTexts.unchecked('shop-1'))
+  expect(text).toContain(log)
+  expect(uncheckedIn(engine)).toEqual([true])
+})
+
+test('where no work stands in the folder override promises no line in the log', async () => {
+  const { text, exitCode } = await call(makeFolder(), 'override', { input: { reason } })
+  expect(exitCode).toBe(0)
+  expect(text).toBe('The next refusal by rule is passed, once. One that cannot be passed still stands.')
 })
 
 test('a switch that cannot be saved ends with 1 and stands in no log', async () => {
