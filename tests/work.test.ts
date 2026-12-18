@@ -890,6 +890,24 @@ test('helpers without a report and files that cannot be read are named', async (
   expect(folder.files.get(`${shop}/plan.json`)).toBe(given[`${shop}/plan.json`])
 })
 
+test('a damaged record of a work is named with its place, and how it is mended and what comes then', async () => {
+  const cut = JSON.stringify(work([session('shop-1', 'old')]), null, 2).replace('"shop",', '"shop"')
+  const place = `${shop}/work.json: this is not valid JSON (line 4, character 3)`
+  const page = 'https://github.com/felzab/orchestra/blob/main/docs/state.md#mending-a-file'
+  const how = `${page} says how a damaged file is repaired; then type the command again`
+  const begun = await call(folderOf({ ...stopped(6), [`${shop}/work.json`]: cut }), 'begin', {})
+  expect(begun.text).toContain(`${how}:\n- ${place}`)
+  const others = await call(folderOf({ [`${shop}/work.json`]: cut }), 'open', { work: 'shop', session: 'shop-2' })
+  expect(others.text).toContain(place.replace(': this', ' cannot be read: this'))
+  expect(others.text).toContain(how)
+  const here = await call(folderOf({ ...stopped(6), [`${shop}/work.json`]: cut }), 'open', {
+    work: 'shop',
+    session: 's',
+  })
+  expect(here.text).toContain("Nobody can go on with 'shop'")
+  expect(here.text).toContain(how)
+})
+
 test('begin names each file that status names, once, whether or not it takes a work', async () => {
   const line = { at: before, event: 'open', kind: 'step', text: 'Renew it', holder: 'person' }
   const logged = { at: minutesAgo(6), kind: 'opened', session: 'shop-1', conversation: 'old' }

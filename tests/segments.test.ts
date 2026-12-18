@@ -52,6 +52,17 @@ test('an empty file of lines is named as a whole', () => {
   expect(parseLines('a.jsonl', '', asNumber, Infinity)).toEqual({ items: [], unreadable: [file] })
 })
 
+test('what is no valid JSON is named with its place, a line of a log with its character alone', () => {
+  const reason = (text: string): string => {
+    const read = parseAs(text, asNumber)
+    return read.kind === 'misfit' ? read.reason : ''
+  }
+  expect(reason('{\n  "a": 1\n  "b": 2\n}\n')).toBe('this is not valid JSON (line 3, character 3)')
+  expect(reason('\uFEFF{"a": 1')).toBe('this is not valid JSON (character 8)')
+  const { unreadable } = parseLines('a.jsonl', '1\n{"a" 1}\n', asNumber, Infinity)
+  expect(unreadable).toMatchObject([{ line: 2, reason: 'this is not valid JSON (character 6)' }])
+})
+
 test('a file that a Windows program saved with a byte order mark is read', () => {
   expect(parseAs('\uFEFF5\r\n', asNumber)).toEqual({ kind: 'fits', value: 5 })
 })

@@ -3,7 +3,6 @@
 import type { EngineInterface } from 'claude-code'
 import { configSchema, countsIn, isEntry, settingOf } from '../core/config.ts'
 import type { EntryName, Layers, Setting } from '../core/config.ts'
-import { jsonFaultAt } from '../core/fields.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { findMisfit } from '../core/json-schema.ts'
 import { rulingsFile, settingsFile, workFile, workFolder, writtenFolder } from '../core/paths.ts'
@@ -12,7 +11,6 @@ import { parseAs } from '../core/segments.ts'
 import { entryId, timeAt } from '../core/time.ts'
 import type { Form, JsonObject, JsonValue, Scope, Written } from '../core/types.ts'
 import { configFileTexts } from '../text/config-file.ts'
-import { storeTexts } from '../text/store.ts'
 import { readHeld } from './holder.ts'
 import { changeJson, readJson, readLines, readText, removeFile, writeJson } from './store.ts'
 
@@ -111,22 +109,13 @@ async function readLayer($: EngineInterface, scope: Scope, file: SettingsFile): 
   if (found.kind === 'missing') return { values: {}, refused: [], ignored: [], unsure: [] }
   const read = found.kind === 'found' ? parseAs(found.value, asObject) : null
   if (read?.kind === 'fits') return sortOut(path, file, read.value)
-  const reason = found.kind === 'found' ? (placeOfFault(found.value) ?? read?.reason ?? '') : found.file.reason
+  const reason = found.kind === 'found' ? (read?.reason ?? '') : found.file.reason
   return {
     values: {},
     refused: [{ path, key: null, text: configFileTexts.unreadable(path, reason) }],
     ignored: [],
     unsure: entryNames.filter((name) => countsIn(file, name)),
   }
-}
-
-/** Where a text is no valid JSON, which the engine's own words do not say. `null` for an empty one and for valid JSON. */
-function placeOfFault(text: string): string | null {
-  const json = text.replace(/^\uFEFF/, '')
-  const at = json.trim() === '' ? null : jsonFaultAt(json)
-  if (at === null) return null
-  const before = json.slice(0, at).split('\n')
-  return storeTexts.noJson(configFileTexts.place(before.length, (before.at(-1)?.length ?? 0) + 1))
 }
 
 function sortOut(path: string, file: SettingsFile, given: JsonObject): Layer {
