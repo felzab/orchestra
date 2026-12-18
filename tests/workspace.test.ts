@@ -180,23 +180,22 @@ test('begin ends where no folder ever lists what it holds', async () => {
   expect((await ended).exitCode).toBe(1)
 })
 
-const checkout = { path: 'C:/Shop/Site', isInGit: true, gitRefusal: null, isOnNetwork: false }
+const folder = { path: 'C:/Shop/Site', gitRefusal: null }
 
 test("a folder further down in a checkout gives the checkout's top", async () => {
   const $ = on({ ...windows, git: { 'rev-parse': '../.git\nC:/Shop\n' } })
-  expect(await findWorkspace($, 'C:\\Shop\\Site')).toEqual({ ...checkout, path: 'C:/Shop' })
+  expect(await findWorkspace($, 'C:\\Shop\\Site')).toEqual({ ...folder, path: 'C:/Shop' })
 })
 
-test('a bare repository is in git, and its path is the folder', async () => {
+test('in a bare repository the workspace is the folder', async () => {
   const $ = on({ ...windows, git: { 'rev-parse': '.\n' } })
-  expect(await findWorkspace($, 'C:\\Shop\\Site')).toEqual(checkout)
+  expect(await findWorkspace($, 'C:\\Shop\\Site')).toEqual(folder)
 })
 
 test('outside git, and without git, the workspace is the folder', async () => {
-  const outside = { ...checkout, isInGit: false }
-  expect(await findWorkspace(on(windows), 'C:\\Shop\\Site')).toEqual(outside)
+  expect(await findWorkspace(on(windows), 'C:\\Shop\\Site')).toEqual(folder)
   const git = new Error('$.process.run(git) failed to start: ENOENT')
-  expect(await findWorkspace(on({ ...windows, git }), 'C:\\Shop\\Site')).toEqual(outside)
+  expect(await findWorkspace(on({ ...windows, git }), 'C:\\Shop\\Site')).toEqual(folder)
 })
 
 const refusals = [
@@ -207,7 +206,7 @@ const refusals = [
 for (const refusal of refusals) {
   test(`what git refuses does not pass for a folder outside git: ${refusal.slice(7, 40)}`, async () => {
     const $ = on({ ...windows, refusal: `${refusal}\n` })
-    expect(await findWorkspace($, 'C:\\Shop\\Site')).toEqual({ ...checkout, gitRefusal: refusal })
+    expect(await findWorkspace($, 'C:\\Shop\\Site')).toEqual({ ...folder, gitRefusal: refusal })
     expect(await listBranches($, 'C:/Shop')).toEqual({ branches: [], gitRefusal: refusal })
   })
 }
@@ -235,14 +234,14 @@ test('a git that does not come back is thrown, and not taken for a folder outsid
 test('a network location is told by its spelling and by where a drive letter leads', async () => {
   const leads = { 'W:/shop': '\\\\server\\share\\shop' }
   const $ = on({ platform: 'windows', files: [], leads, git: { 'rev-parse': '.git\nC:/Shop\n' } })
-  const found = { path: '//server/share/shop', isInGit: false, gitRefusal: null, isOnNetwork: true }
+  const found = { path: '//server/share/shop', gitRefusal: null }
   expect(await findWorkspace($, '\\\\server\\share\\shop')).toEqual(found)
   expect(await findWorkspace($, 'W:\\shop')).toEqual(found)
 })
 
 test('on Linux a doubled first separator is no network location', async () => {
   const $ = on({ platform: 'linux', files: [], leads: { '//shop': '/shop' } })
-  expect(await findWorkspace($, '//shop')).toEqual({ ...checkout, path: '/shop', isInGit: false })
+  expect(await findWorkspace($, '//shop')).toEqual({ ...folder, path: '/shop' })
 })
 
 test('the branches are those here and those of a remote, each once', async () => {

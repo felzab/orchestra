@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { configSchema } from '../mod/core/config.ts'
 import { cacheFiles, dataFiles } from '../mod/core/files.ts'
-import { findMisfit } from '../mod/core/json-schema.ts'
+import { allowedBy, findMisfit } from '../mod/core/json-schema.ts'
 import { fileSchemas } from '../mod/core/records.ts'
 import type { JsonValue, Schema } from '../mod/core/types.ts'
 
@@ -81,7 +81,7 @@ for (const [name, schema] of Object.entries(fileSchemas)) {
   })
 }
 
-test('each example in docs/state.md is one the mod can read', () => {
+test('each example in docs/state.md and docs/configuration.md is one the mod can read', () => {
   const examples = (text: string) =>
     [...text.matchAll(/^( *)```json\n(.*?)^ *```$/gms)].map(([, , example = '']) => example)
   const schemas: Readonly<Record<string, Schema>> = { ...fileSchemas, 'my-settings.json': configSchema }
@@ -90,6 +90,7 @@ test('each example in docs/state.md is one the mod can read', () => {
   const found = [
     ...examples(under(statePage, '### The file in `held/` is damaged')).map((one) => ['held/<workspace>.json', one]),
     ...examples(under(statePage, '### `my-settings.json` is damaged')).map((one) => ['my-settings.json', one]),
+    ...examples(read('docs/configuration.md')).map((one) => ['my-settings.json', one]),
     ...Object.keys(fileSchemas).flatMap((name) =>
       examples(under(forms, `### \`${name}\``))
         .flatMap((one) => (name.endsWith('.jsonl') ? one.trim().split('\n') : [one]))
@@ -103,16 +104,20 @@ test('each example in docs/state.md is one the mod can read', () => {
   for (const [name = '', example = ''] of found) assert.equal(misfits(name, example), null, name)
 })
 
-test('docs/configuration.md gives each setting with its default and whose it is', () => {
+test('docs/configuration.md gives each setting with its values, its default and whose it is', () => {
   // A default that is no value, such as "the repository's default branch", stands without backticks.
-  const onPage = rowsIn(read('docs/configuration.md')).map(({ name, cells: [, , standard, owner] }) => ({
+  const onPage = rowsIn(read('docs/configuration.md')).map(({ name, cells: [, values = '', standard, owner] }) => ({
     name,
+    words: codeIn(values).filter((word) => !word.includes('<')),
+    range: values.startsWith('a whole number') ? values : null,
     standard: codeIn(standard).join() || null,
     owner: codeIn(owner).join(),
   }))
   const inSchema = Object.entries<Schema & { readonly 'x-owner': string }>(configSchema.properties).map(
-    ([name, { default: value = null, 'x-owner': owner }]) => ({
+    ([name, { default: value = null, 'x-owner': owner, ...schema }]) => ({
       name,
+      words: schema.type === 'boolean' ? ['true', 'false'] : (schema.enum ?? []).map(String),
+      range: schema.type === 'integer' ? allowedBy(schema) : null,
       standard: typeof value === 'string' || value === null ? value : JSON.stringify(value),
       owner,
     }),

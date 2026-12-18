@@ -1,11 +1,11 @@
 // The start and the end of a session, and where a conversation stands.
 import type { EngineInterface } from 'claude-code'
-import { whyNoFault } from '../core/fault.ts'
+import { refusedCallIn } from '../core/fault.ts'
 import { keyOf } from '../core/paths.ts'
 import type { Work } from '../core/records.ts'
 import type { Scope, Written } from '../core/types.ts'
 import { recordFault, showFault } from '../io/fault.ts'
-import { look } from '../io/holder.ts'
+import { look, readHeld } from '../io/holder.ts'
 import { findRoots } from '../io/store.ts'
 import { step } from '../io/work.ts'
 import { findWorks } from '../io/works.ts'
@@ -78,7 +78,7 @@ export async function registerTools($: EngineInterface): Promise<void> {
       found.push({ operation: name, reason: error instanceof Error ? error.message : String(error) })
       const place = { event: 'session.start', operation: name, tool: null, agentId: null, payload: null }
       // `status` names a refused tool by the list above, and would name it twice by what is kept of refused calls.
-      if (whyNoFault(error) !== null) continue
+      if (refusedCallIn(error) !== null) continue
       showFault($, place, await recordFault($, null, error, place))
     }
   }
@@ -89,12 +89,18 @@ export async function registerTools($: EngineInterface): Promise<void> {
 
 /** Run at each `session.start`, whatever its source. The state is empty where a conversation is taken up again. */
 export async function findHeldWork($: EngineInterface, scope: Scope): Promise<void> {
+  const file = await readHeld($, scope)
+  // Nobody works in a folder without one, so a chat there does not wait until the record of every work has been read.
+  if (file.kind === 'missing') {
+    await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, null)
+    return
+  }
   const { items, unreadable } = await findWorks($, scope)
-  const standing = await look($, scope)
-  // Where the folder's file names this conversation, that work is the one. A conversation that went back to an earlier
-  // work keeps its old moment there, so the moments decide among the rest alone.
-  const held = standing.kind === 'holds' ? standing.held.work : null
-  const work = held ?? lastWorkOf(items, scope.place.conversation)?.name ?? null
+  const { conversation } = scope.place
+  // Where the file names this conversation, that work is the one. A conversation that went back to an earlier work keeps
+  // its old moment there, so the moments decide among the rest alone.
+  const held = file.kind === 'found' && file.value.conversation === conversation ? file.value.work : null
+  const work = held ?? lastWorkOf(items, conversation)?.name ?? null
   // A file another program holds may be the record of this conversation's own work. Nothing is noted then, so the next turn
   // looks again. For one that does not come back each look would wait 20 seconds, so there the first answer stays.
   const isRead = items.some(({ name }) => name === work)

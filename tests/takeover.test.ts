@@ -366,7 +366,10 @@ test('a command typed before any turn finds the work as well, and the turn after
 })
 
 test('a plain chat looks once where nothing has looked, and never after a real start', async () => {
-  const files = { [`${data}/shop/work.json`]: JSON.stringify(shop) }
+  const files = {
+    [heldPath]: JSON.stringify({ conversation: 'new', title: null, work: 'shop' }),
+    [`${data}/shop/work.json`]: JSON.stringify(shop),
+  }
   const plain = await resumed(Object.entries(files))
   await plain.turn()
   await plain.turn()
@@ -420,7 +423,10 @@ test('where another program holds the record of the work, the next turn looks ag
 })
 
 test('a record that does not come back costs its 20 seconds at one turn alone', async () => {
-  const files = { [`${data}/shop/work.json`]: JSON.stringify(shop) }
+  const files = {
+    [heldPath]: JSON.stringify({ conversation: 'new', title: null, work: 'shop' }),
+    [`${data}/shop/work.json`]: JSON.stringify(shop),
+  }
   const plain = await resumedShut(Object.entries(files), async ({ clock }) => {
     await clock.sleep(20_000)
     return new Promise(() => undefined)

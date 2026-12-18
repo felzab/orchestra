@@ -130,6 +130,10 @@ test('a private key without its last line is taken out with its body, and the wo
   expect(clean(`${key.join('\r\n')}\r\nPlease store it`)).toBe('#\r\nPlease store it')
   const two = [line('BEGIN'), body(64), 'and the other', line('BEGIN'), body(64), line('END')]
   expect(clean(two.join('\n'))).toBe('#\nand the other\n#')
+  const quoted = [line('BEGIN'), body(64), body(64)].map((each) => `> ${each}`)
+  expect(clean(`${quoted.join('\n')}\n\nPlease store it`)).toBe('> #\n\nPlease store it')
+  const joined = [line('BEGIN'), body(64), body(64)].map((each) => `'${each}\\n'`).join(' +\n  ')
+  expect(clean(`key = ${joined}\nsend(key)`)).toBe("key = '#\\n'\nsend(key)")
 })
 
 const ordinary = [

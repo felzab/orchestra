@@ -118,7 +118,7 @@ jobs:
       # Of the other spellings of a path, the step of doctor below proves those that doctor tries and names.
       - name: A run works in its checkout, and in a linked worktree in that one
         run: bash scripts/drive.sh "$RUNNER_TEMP/workspace" workspace
-      - name: doctor passes its six steps and ends with 0
+      - name: doctor passes its four steps and ends with 0
         run: bash scripts/drive.sh "$RUNNER_TEMP/doctor" doctor
       - name: doctor names a cache folder it cannot write into and ends with 1
         run: bash scripts/drive.sh "$RUNNER_TEMP/blocked" blocked

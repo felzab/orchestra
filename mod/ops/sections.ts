@@ -5,22 +5,25 @@ import type { Call, Scope, Section } from '../core/types.ts'
 import { recordFault, showFault } from '../io/fault.ts'
 import { commandStrings } from '../text/commands.ts'
 
-/** The sections in the order of the list, with an empty line between two. One that throws leaves the others standing. */
+/**
+ * The sections in the order of the list, with an empty line between two. They are read side by side, so that a file that
+ * does not come back costs the wait of one. One that throws leaves the others standing.
+ */
 export async function printSections(
   $: EngineInterface,
   call: Call,
   operation: string,
   sections: readonly Section[],
 ): Promise<string> {
-  const printed: string[] = []
-  for (const { name, lines } of sections) {
+  const print = async ({ name, lines }: Section): Promise<string> => {
     try {
-      printed.push((await lines(call)).join('\n'))
+      return (await lines(call)).join('\n')
     } catch (error) {
       if (call.signal.aborted) throw error
-      printed.push(commandStrings.sectionLeftOut(name, await tellFault($, call, error, call, operation)))
+      return commandStrings.sectionLeftOut(name, await tellFault($, call, error, call, operation))
     }
   }
+  const printed = await Promise.all(sections.map(print))
   return printed.filter((text) => text !== '').join('\n\n')
 }
 
