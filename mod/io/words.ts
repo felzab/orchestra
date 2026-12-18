@@ -9,6 +9,8 @@ export interface Masked {
   readonly text: string
   /** Whether something was taken out, which the person is told once with `secretStrings.notKept`. */
   readonly isMasked: boolean
+  /** The sentence for the person where Claude Code could not look and the shapes alone decided, or `null`. */
+  readonly fault: string | null
 }
 
 /**
@@ -17,19 +19,18 @@ export interface Masked {
  */
 export async function maskWords($: EngineInterface, scope: Scope, text: string): Promise<Masked> {
   const spans: Span[] = [...findSecrets(text)]
-  let isRecorded = false
+  let fault: string | null = null
   for (const piece of cutPieces(text)) {
     try {
       const masked = await $.session.redact(piece.text)
       for (const { start, end } of findMasked(piece.text, masked))
         spans.push({ start: piece.start + start, end: piece.start + end })
     } catch (error) {
-      if (!isRecorded) await recordFault($, scope, error, redactPlace)
-      isRecorded = true
+      fault ??= (await recordFault($, scope, error, redactPlace)).text
     }
   }
   const kept = takeOut(text, spans, secretStrings.removed)
-  return { text: kept, isMasked: kept !== text }
+  return { text: kept, isMasked: kept !== text, fault }
 }
 
 const redactPlace = {
