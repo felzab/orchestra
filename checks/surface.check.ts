@@ -1,15 +1,18 @@
 // Holds the mod to what Claude Code's built-in guard lets run on a company's login, where a hook it passes over would
 // stop working without a word: https://code.claude.com/docs/en/plugins/mods/admin
+// And holds each hook to the one way in which a fault of orchestra's own stops nobody: see mod/io/fault.ts.
 //
 // Run from the repository's root: node --test "checks/**/*.check.ts"
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { globSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
+import ts from 'typescript'
 
 interface Report {
-  contents: { modules: { hooks: { pattern: string }[]; uses: { calls: string[] } }[] }[]
+  contents: { modules: { hooks: { pattern: string; hasCatch: boolean }[]; uses: { calls: string[] } }[] }[]
 }
 
 // The events of that page's table, "Know which hooks of a user's mod don't run", but for `prompt.context` and
@@ -18,30 +21,74 @@ interface Report {
 // of the table.
 const barredHook =
   /[*!]|^classic\.|^(prompt\.(compose|section|attachment)|skill\.prompt|attribution\.text|telemetry\.log|session\.(compact|append))$/
-// It answers only a mod that a company's settings switch on.
-const barredCall = /\bsession\.identity\b/
+// `session.identity` answers only a mod that a company's settings switch on. `command.register` takes a bare name, shared
+// with Claude Code's own commands, and refuses `status`. What orchestra keeps stands in plain files, never in `store`.
+const barredCall = /\b(session\.identity|command\.register|store\.\w+)\b/
 
-void test('the mod hooks no event and makes no call that the built-in guard bars', (t) => {
-  const root = join(import.meta.dirname, '..')
-  const argv = ['scripts/claude.ts', 'plugin', 'validate', '--strict', '--json', '.']
-  const run = spawnSync(process.execPath, argv, { cwd: root, encoding: 'utf8' })
+const root = join(import.meta.dirname, '..')
+const argv = ['scripts/claude.ts', 'plugin', 'validate', '--strict', '--json', '.']
+const run = spawnSync(process.execPath, argv, { cwd: root, encoding: 'utf8' })
+
+/** The one mod as Claude Code reads it, or `null` where there is no Claude Code and the test is skipped. */
+function readMod(t: TestContext) {
   if (run.status === 127 && process.env.CI === undefined) {
     t.skip('no claude was found to read the mod with')
-    return
+    return null
   }
   assert.equal(run.status, 0, run.stdout + run.stderr)
-
   const { contents } = JSON.parse(run.stdout) as Report
-  const mods = contents.flatMap((entry) => entry.modules)
-  assert.equal(mods.length, 1, 'the report names one mod')
-  const hooks = mods.flatMap((mod) => mod.hooks.map((hook) => hook.pattern))
+  const [mod, ...others] = contents.flatMap((entry) => entry.modules)
+  assert.ok(mod && others.length === 0, 'the report names one mod')
+  return mod
+}
+
+test('the mod hooks no event and makes no call that is barred', (t) => {
+  const mod = readMod(t)
+  if (mod === null) return
   assert.deepEqual(
-    hooks.filter((hook) => barredHook.test(hook)),
+    mod.hooks.map((hook) => hook.pattern).filter((hook) => barredHook.test(hook)),
     [],
   )
-  const calls = mods.flatMap((mod) => mod.uses.calls)
   assert.deepEqual(
-    calls.filter((call) => barredCall.test(call)),
+    mod.uses.calls.filter((call) => barredCall.test(call)),
+    [],
+  )
+})
+
+test('each hook runs through guard and has a catch', (t) => {
+  const mod = readMod(t)
+  if (mod === null) return
+  const faults = mod.hooks.filter((hook) => !hook.hasCatch).map((hook) => `${hook.pattern} has no .catch`)
+
+  const path = 'mod/index.ts'
+  const source = ts.createSourceFile(path, readFileSync(join(root, path), 'utf8'), ts.ScriptTarget.Latest, true)
+  const calls = (node: ts.Node, name: string): ts.CallExpression[] => [
+    ...(ts.isCallExpression(node) && node.expression.getText() === name ? [node] : []),
+    ...node.getChildren().flatMap((child) => calls(child, name)),
+  ]
+  /** Whether the text reads `$` anywhere but within a call of `guard` and as the hook's own parameter. */
+  const usesPast = (node: ts.Node): boolean =>
+    !(ts.isCallExpression(node) && node.expression.getText() === 'guard') &&
+    ((ts.isIdentifier(node) && node.text === '$') || node.getChildren().some(usesPast))
+
+  const registered = calls(source, 'on')
+  assert.equal(registered.length, mod.hooks.length, `every hook is registered in ${path}`)
+  for (const call of registered) {
+    const event = call.arguments[0]?.getText() ?? ''
+    const hook = call.arguments.at(-1)
+    assert.ok(hook && ts.isArrowFunction(hook), `the hook on ${event} is written where it is registered`)
+    if (calls(hook.body, 'guard').length === 0) faults.push(`the hook on ${event} does not run through guard`)
+    if (usesPast(hook.body)) faults.push(`the hook on ${event} calls Claude Code past guard`)
+  }
+  assert.deepEqual(faults, [])
+})
+
+test('the mod changes no file in place', () => {
+  // A reader can find such a file empty, and a crash leaves it torn: docs/platform.md, D21.
+  const files = globSync('mod/**/*.ts', { cwd: root })
+  assert.notEqual(files.length, 0)
+  assert.deepEqual(
+    files.filter((path) => readFileSync(join(root, path), 'utf8').includes('ifVersion')),
     [],
   )
 })

@@ -1,6 +1,7 @@
-// Every operation there is. A later session adds a file beside this one and its one line to the list.
+// Every operation there is, and what holds for each of them. A later session adds a file beside this one and its one line
+// to the list.
 import type { EngineInterface } from 'claude-code'
-import type { Operation } from '../core/types.ts'
+import type { Answer, Caller, Hold, JsonObject, Operation, Outcome, Touch } from '../core/types.ts'
 import { begin } from './begin.ts'
 import { checked } from './checked.ts'
 import { config } from './config.ts'
@@ -10,6 +11,37 @@ import { override } from './override.ts'
 import { status } from './status.ts'
 import { unchecked } from './unchecked.ts'
 
-export function operations($: EngineInterface): readonly Operation[] {
+function operations($: EngineInterface): readonly Operation[] {
   return [begin($), open($), status($), doctor($), config($), override($), unchecked($), checked($)]
 }
+
+/** What is asked before an operation runs. The first hold brings `$` as a parameter, as `operations` has it. */
+function holds(): readonly Hold[] {
+  return []
+}
+
+export interface Registry {
+  readonly operations: readonly Operation[]
+  readonly holds: readonly Hold[]
+}
+
+export function makeRegistry($: EngineInterface): Registry {
+  return { operations: operations($), holds: holds() }
+}
+
+/** What `claude -p '/orchestra:do <operation>'` ends with. An unknown operation counts as a malformed call. */
+export const exitCodes = { ran: 0, failed: 1, refused: 1, malformed: 2 } as const satisfies Record<
+  Outcome['kind'],
+  Answer['exitCode']
+>
+
+/** The person may call whatever the coordinator may. */
+export function mayCall({ callers }: Operation, caller: Caller): boolean {
+  return callers.includes(caller) || (caller === 'person' && callers.includes('coordinator'))
+}
+
+/** An operation the person alone may call has no tool, since a tool is called by a model. */
+export const hasTool = ({ callers }: Operation): boolean => callers.some((caller) => caller !== 'person')
+
+export const changesOf = ({ changes }: Operation, input: JsonObject): Touch =>
+  typeof changes === 'function' ? changes(input) : changes

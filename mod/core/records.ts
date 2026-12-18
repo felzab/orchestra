@@ -316,8 +316,8 @@ const textOrNull: Schema = { type: ['string', 'null'] }
 const flag: Schema = { type: 'boolean' }
 /** As `timeAt` writes it, or as Claude Code gives one, so that two moments can always be compared. */
 const timePattern = '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$'
-const time: Schema = { type: 'string', pattern: timePattern }
-const timeOrNull: Schema = { type: ['string', 'null'], pattern: timePattern }
+const time = { type: 'string', pattern: timePattern, description: 'a time such as 2026-01-02T03:04:05+01:00' } as const
+const timeOrNull: Schema = { ...time, type: ['string', 'null'] }
 /** The place in a list that counts from 1. */
 const ordinal: Schema = { type: 'integer', minimum: 1 }
 const listOf = (items: Schema): Schema => ({ type: 'array', items })
@@ -355,7 +355,7 @@ const writtenThing = object<WrittenThing>({
   takenBack: timeOrNull,
 })
 
-const ledgerId: Schema = { type: 'string', pattern: '^L-[1-9]\\d*$' }
+const ledgerId: Schema = { type: 'string', pattern: '^L-[1-9]\\d*$', description: 'an id such as L-7' }
 const entryFields = { id: ledgerId, at: time, kind: text, text, holder: text, trigger: text }
 
 const waitingEntry = object<WaitingEntry>({ ...entryFields, work: text, movedAt: time }, ['trigger'])
@@ -510,7 +510,7 @@ const ruling = object<Ruling>({
 })
 
 const amendment = object<Amendment>({
-  id: { type: 'string', pattern: '^AM-[1-9]\\d*$' },
+  id: { type: 'string', pattern: '^AM-[1-9]\\d*$', description: 'an id such as AM-7' },
   at: time,
   requirement: text,
   planned: text,
