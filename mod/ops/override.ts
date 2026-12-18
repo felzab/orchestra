@@ -1,6 +1,8 @@
 import type { EngineInterface } from 'claude-code'
-import { notBuilt } from '../core/built.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
+import { maskWords } from '../io/words.ts'
+import { secretStrings } from '../text/secrets.ts'
+import { statusTexts } from '../text/status.ts'
 
 export function override($: EngineInterface): Operation {
   return {
@@ -16,11 +18,15 @@ export function override($: EngineInterface): Operation {
     },
     callers: ['coordinator'],
     changes: 'the work',
-    handler: (call) => run($, call),
+    handler: (call) => runOverride($, call),
     byHand: ['A refusal by rule stays a refusal: ask the person.'],
   }
 }
 
-function run($: EngineInterface, call: Call): Promise<Outcome> {
-  return notBuilt($, call)
+/** Only notes the reason: the dispatch passes the refusal and writes the log's line, with this reason in it. */
+async function runOverride($: EngineInterface, call: Call): Promise<Outcome> {
+  const { text: reason, isMasked } = await maskWords($, call, call.input.reason as string)
+  await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, { reason })
+  const text = isMasked ? `${statusTexts.passesNext} ${secretStrings.notKept}` : statusTexts.passesNext
+  return { kind: 'ran', text }
 }
