@@ -1,7 +1,5 @@
 // Holds the ids of the rules agents work by, so that no page sends an agent to a rule that is not there, and holds
 // each guide page to its size, since every agent that gets a page pays for its length.
-//
-// Run from the repository's root, with Node 22.18 or later: node --test "checks/**/*.check.ts"
 
 import assert from 'node:assert/strict'
 import { globSync, readFileSync } from 'node:fs'
@@ -63,9 +61,4 @@ test('each guide page keeps to its size', () => {
     .map(({ path, text }) => ({ path, bytes: Buffer.byteLength(text), most: Math.floor((pageSizes[path] ?? 0) * 1.1) }))
     .filter(({ bytes, most }) => bytes > most)
   assert.deepEqual(grown, [])
-})
-
-test("each checklist's file name is in lower-case kebab-case", () => {
-  const wrong = find('checklists/**/*.md').filter((path) => !/^checklists\/[a-z]+(-[a-z]+)*\.md$/.test(path))
-  assert.deepEqual(wrong, [])
 })

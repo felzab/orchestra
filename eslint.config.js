@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import js from '@eslint/js'
 import checkFile from 'eslint-plugin-check-file'
 import { defineConfig, includeIgnoreFile } from 'eslint/config'
 import tseslint from 'typescript-eslint'
@@ -8,7 +9,7 @@ export default defineConfig(
   { linterOptions: { noInlineConfig: true } },
   {
     files: ['**/*.ts'],
-    extends: [tseslint.configs.strictTypeChecked],
+    extends: [js.configs.recommended, tseslint.configs.strictTypeChecked],
     plugins: { 'check-file': checkFile },
     languageOptions: {
       parserOptions: {
@@ -18,6 +19,8 @@ export default defineConfig(
       },
     },
     rules: {
+      // The preset passes over strings, where such a character is as hard to see.
+      'no-irregular-whitespace': ['error', { skipStrings: false }],
       '@typescript-eslint/consistent-type-imports': 'error',
       // Node's runner waits for its tests by itself.
       '@typescript-eslint/no-floating-promises': [
@@ -37,6 +40,11 @@ export default defineConfig(
       'check-file/filename-naming-convention': ['error', { '**/*.ts': 'KEBAB_CASE' }, { ignoreMiddleExtensions: true }],
       'check-file/folder-naming-convention': ['error', { '**/': 'KEBAB_CASE' }],
     },
+  },
+  {
+    // JSON allows no control character within a string, so the pattern for one names them.
+    files: ['mod/core/fields.ts'],
+    rules: { 'no-control-regex': 'off' },
   },
   {
     // Comparing an argument with every form Claude Code declares for `on` takes this rule more than 4 GB of memory. The

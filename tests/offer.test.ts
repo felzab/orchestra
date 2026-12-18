@@ -117,7 +117,7 @@ async function folderOf(conversation: string, sessionEnd: string | null) {
 }
 
 const start = async ($: EngineInterface): Promise<void> => {
-  await findHeldWork($, await makeScope($, new AbortController().signal))
+  await findHeldWork($, await makeScope($, { signal: new AbortController().signal, budget: { remainingMs: 40_000 } }))
 }
 
 test('a conversation that a new process takes up is offered the tools where its session has no end', async () => {

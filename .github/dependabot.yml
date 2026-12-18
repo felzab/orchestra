@@ -1,16 +1,25 @@
 # GitHub reads this file on the default branch alone.
 version: 2
 updates:
-  # Dependabot's name for pnpm too.
+  # Dependabot's name for pnpm too. It moves neither the pnpm of `packageManager` nor the Node of `.node-version`: both
+  # are moved by hand, at each release.
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: monthly
     cooldown:
       default-days: 7
+    # One pull request for all of them, since Dependabot opens no sixth one while five are open.
+    groups:
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
     ignore:
       # Until typescript-eslint accepts TypeScript 7.
       - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # Its major is that of the Node in `.node-version`, and moves with it.
+      - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /

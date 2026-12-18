@@ -10,7 +10,7 @@ export function timeAt(milliseconds: number): string {
 }
 
 /** The moment in UTC as a file's name can hold it, without the colons Windows refuses: `20260102T030405Z`. */
-export function stampAt(milliseconds: number): string {
+function stampAt(milliseconds: number): string {
   return `${new Date(milliseconds).toISOString().slice(0, 19).replace(/[-:]/g, '')}Z`
 }
 

@@ -5,7 +5,7 @@
 // answers with the sentence on the fault.
 import type { Register } from 'claude-code'
 import type { FaultPlace } from './core/fault.ts'
-import { answerCommand, isAnswered } from './events/command.ts'
+import { answerCommand, isAnswered, operationTyped } from './events/command.ts'
 import { answerToolOffer, isOffered, setOffered } from './events/offer.ts'
 import { findHeldWork, makeScope, registerTools } from './events/session.ts'
 import { answerTool } from './events/tool.ts'
@@ -14,6 +14,7 @@ import { noteUsage } from './events/usage.ts'
 import { afterFault, guard } from './io/fault.ts'
 import { noteEnd } from './io/holder.ts'
 import { readWeek } from './io/usage.ts'
+import { breakOff } from './ops/do.ts'
 import { exitCodes } from './ops/registry.ts'
 import { operationOf } from './ops/sections.ts'
 
@@ -26,8 +27,9 @@ const placeAt = (event: string, payload: object, agentId?: string): FaultPlace =
 })
 
 /** Where the program answers the command itself, the sentence on a fault is the answer and is not shown beside it. */
-const placeOfCommand = (e: { readonly command: string }): FaultPlace => ({
+const placeOfCommand = (e: { readonly command: string }, operation: string | null): FaultPlace => ({
   ...placeAt('command.run', e),
+  operation,
   isAnswered: isAnswered(e.command),
 })
 
@@ -46,7 +48,7 @@ export const register: Register = (on) => {
   on('session.start', async ($, e, next) => {
     await guard($, placeAt('session.start', e), async (know) => {
       await registerTools($)
-      const scope = await makeScope($, next.signal)
+      const scope = await makeScope($, next)
       know(scope)
       await findHeldWork($, scope)
     })
@@ -57,7 +59,9 @@ export const register: Register = (on) => {
   })
 
   on('turn.start', async ($, e, next) => {
-    await guard($, placeAt('turn.start', e, e.agentId), (know) => beginTurn($, e, { signal: next.signal, know }))
+    await guard($, placeAt('turn.start', e, e.agentId), (know) =>
+      beginTurn($, e, { signal: next.signal, budget: next.budget, know }),
+    )
     return next(e)
   }).catch(async ($, e, next) => {
     await afterFault($, placeAt('turn.start', e, e.agentId), next.error)
@@ -65,18 +69,27 @@ export const register: Register = (on) => {
   })
 
   on('command.run', { command: /^orchestra:/ }, async ($, e, next) => {
-    const answer = await guard($, placeOfCommand(e), (know) => answerCommand($, e, { signal: next.signal, know }))
+    const answer = await guard($, placeOfCommand(e, operationTyped($, e)), (know) =>
+      answerCommand($, e, { signal: next.signal, budget: next.budget, know }),
+    )
     return answer ?? next(e)
   }).catch(async ($, e, next) => {
-    const text = await afterFault($, placeOfCommand(e), next.error)
-    return isAnswered(e.command) ? { text, exitCode: exitCodes.failed } : next(e)
+    const operation = operationTyped($, e)
+    const told = await afterFault($, placeOfCommand(e, operation), next.error)
+    if (!isAnswered(e.command)) return next(e)
+    return { text: breakOff($, operation, told) ?? told, exitCode: exitCodes.failed }
   })
 
-  on('tool.call', { tool: /^mcp__orchestra__/ }, ($, e, next) =>
-    guard($, placeOfTool(e), (know) => answerTool($, e, { signal: next.signal, know })),
-  ).catch(async ($, e, next) => ({
-    deny: await afterFault($, placeOfTool(e), next.error),
-  }))
+  on('tool.call', { tool: /^mcp__orchestra__/ }, async ($, e, next) => {
+    const answer = await guard($, placeOfTool(e), (know) =>
+      answerTool($, e, { signal: next.signal, budget: next.budget, know }),
+    )
+    return answer ?? next(e)
+  }).catch(async ($, e, next) => {
+    const deny = breakOff($, operationOf(e.tool), await afterFault($, placeOfTool(e), next.error))
+    if (deny === null) return next(e)
+    return { deny }
+  })
 
   on('tool.offer', { provider: own }, async ($, e, next) => {
     const offered = await guard($, placeAt('tool.offer', e, e.agentId), () => isOffered($))
@@ -99,7 +112,7 @@ export const register: Register = (on) => {
       // A plain chat is measured too. All that is kept of it is that a week was seen, since a page may be typed later.
       const week = await readWeek($, e)
       if (!(await isOffered($))) return
-      const scope = await makeScope($, next.signal)
+      const scope = await makeScope($, next)
       know(scope)
       await noteUsage($, week, scope)
     })

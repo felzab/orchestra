@@ -1,8 +1,8 @@
 // Runs a list of sections, as `status` prints and `begin` answers with.
 import type { EngineInterface } from 'claude-code'
 import type { FaultPlace } from '../core/fault.ts'
-import type { Call, Section } from '../core/types.ts'
-import { recordFault } from '../io/fault.ts'
+import type { Call, Scope, Section } from '../core/types.ts'
+import { recordFault, showFault } from '../io/fault.ts'
 import { commandStrings } from '../text/commands.ts'
 
 /** The sections in the order of the list, with an empty line between two. One that throws leaves the others standing. */
@@ -17,15 +17,33 @@ export async function printSections(
     try {
       printed.push((await lines(call)).join('\n'))
     } catch (error) {
-      const told = await recordFault($, call, error, placeOf(call, operation))
-      printed.push(commandStrings.sectionLeftOut(name, told.text))
+      if (call.signal.aborted) throw error
+      printed.push(commandStrings.sectionLeftOut(name, await tellFault($, call, error, call, operation)))
     }
   }
   return printed.filter((text) => text !== '').join('\n\n')
 }
 
-/** Where a fault of an operation came up. */
-export function placeOf(call: Pick<Call, 'caller' | 'agentId' | 'input'>, operation: string): FaultPlace {
+/**
+ * Records a fault within an operation and gives its sentence. The person is shown it, but for the answer to what they
+ * typed, which holds it itself unless `isInAnswer` says otherwise. Where Claude Code has given up on the call there is no
+ * fault, and whoever catches the error looks at the signal first, as `guard` does.
+ */
+export async function tellFault(
+  $: EngineInterface,
+  scope: Scope | null,
+  error: unknown,
+  call: Pick<Call, 'caller' | 'agentId' | 'input'>,
+  operation: string,
+  isInAnswer = true,
+): Promise<string> {
+  const place = { ...placeOf(call, operation), isAnswered: isInAnswer && call.caller === 'person' }
+  const told = await recordFault($, scope, error, place)
+  showFault($, place, told)
+  return told.text
+}
+
+function placeOf(call: Pick<Call, 'caller' | 'agentId' | 'input'>, operation: string): FaultPlace {
   const isTool = call.caller !== 'person'
   return {
     event: isTool ? 'tool.call' : 'command.run',

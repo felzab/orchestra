@@ -1,8 +1,6 @@
 // Holds the mod to what Claude Code's built-in guard lets run on a company's login, where a hook it passes over would
 // stop working without a word: https://code.claude.com/docs/en/plugins/mods/admin
 // And holds each hook to the one way in which a fault of orchestra's own stops nobody: see mod/io/fault.ts.
-//
-// Run from the repository's root: node --test "checks/**/*.check.ts"
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -55,7 +53,10 @@ test('the mod hooks no event and makes no call that is barred', (t) => {
   )
 })
 
-test('each hook runs through guard and has a catch', (t) => {
+/** Where nothing of Claude Code's stands beneath, so that the `.catch` may answer with the sentence on the fault. */
+const answered = ["'command.run'", "'tool.call'"]
+
+test('each hook runs through guard and has a catch that lets the action go on', (t) => {
   const mod = readMod(t)
   if (mod === null) return
   const faults = mod.hooks.filter((hook) => !hook.hasCatch).map((hook) => `${hook.pattern} has no .catch`)
@@ -66,6 +67,11 @@ test('each hook runs through guard and has a catch', (t) => {
     ...(ts.isCallExpression(node) && node.expression.getText() === name ? [node] : []),
     ...node.getChildren().flatMap((child) => calls(child, name)),
   ]
+  /** What a function returns, as it is written, but for the functions inside it. */
+  const returns = (node: ts.Node): string[] => {
+    if (ts.isReturnStatement(node)) return [node.expression?.getText() ?? '']
+    return ts.isArrowFunction(node) ? [] : node.getChildren().flatMap(returns)
+  }
   /** Whether the text reads `$` anywhere but within a call of `guard` and as the hook's own parameter. */
   const usesPast = (node: ts.Node): boolean =>
     !(ts.isCallExpression(node) && node.expression.getText() === 'guard') &&
@@ -79,6 +85,13 @@ test('each hook runs through guard and has a catch', (t) => {
     assert.ok(hook && ts.isArrowFunction(hook), `the hook on ${event} is written where it is registered`)
     if (calls(hook.body, 'guard').length === 0) faults.push(`the hook on ${event} does not run through guard`)
     if (usesPast(hook.body)) faults.push(`the hook on ${event} calls Claude Code past guard`)
+
+    const after = ts.isCallExpression(call.parent.parent) ? call.parent.parent.arguments[0] : undefined
+    assert.ok(after && ts.isArrowFunction(after), `the .catch on ${event} is written where it is registered`)
+    const given = ts.isBlock(after.body) ? returns(after.body) : [after.body.getText()]
+    const others = given.filter((value) => value !== 'next(e)')
+    if (others.length === given.length) faults.push(`the .catch on ${event} never goes on by next(e)`)
+    else if (others.length > 0 && !answered.includes(event)) faults.push(`the .catch on ${event} may stop the action`)
   }
   assert.deepEqual(faults, [])
 })
