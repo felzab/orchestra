@@ -1,6 +1,5 @@
 // What a conversation says once another one has taken its folder.
-
-const inConversation = (title: string | null): string => (title === null ? 'another conversation' : `'${title}'`)
+import { inConversation } from './holder.ts'
 
 export const takeoverStrings = {
   sameWork: (title: string | null): string =>
