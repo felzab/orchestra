@@ -364,6 +364,16 @@ test('a conversation that does not hold the folder, or is barred from it, writes
   expect([barred.issues().length, barred.faults()]).toEqual([1, []])
 })
 
+test('a fault whose file is damaged is logged, and the file stays as it is', async () => {
+  const { $, faults, files, issues } = makeHeldEngine('this-conversation')
+  const record = () => recordFault($, makeScope(), thrownAt('here'), event)
+  await record()
+  const [path = ''] = issues()[0] ?? []
+  files.set(path, '{"signature":')
+  expect((await record()).text).toBe(faultTexts.unsaved(null))
+  expect([faults().length, files.get(path)]).toEqual([2, '{"signature":'])
+})
+
 test('a handler out of time is logged by the scope it had, where that is still this conversation', async () => {
   const logged = async (scope: Scope, conversation: string): Promise<number> => {
     const { $, faults, issues } = makeHeldEngine('this-conversation')

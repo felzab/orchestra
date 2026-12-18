@@ -46,10 +46,11 @@ export async function recordFault(
     const own = scopeOf(known, known?.place.roots ?? (await findRoots($)))
     const asked = { agentType: await readAgentType($, place.agentId), permissionMode: await readMode($) }
     const report = await describeFault(error, place, asked, await readVersions($), await readKinds($, own))
-    if (!(await saveIssue($, own, report))) return unsaved(place)
+    const isSaved = (await orNull(() => saveIssue($, own, report))) === true
     const { signature, versions, where, what, payload, around } = report
-    // The file holds the fault by now, so a log that cannot be written takes nothing from it.
+    // Neither waits on the other, so that one of them holds the fault where the other cannot be written.
     if (known) await orNull(() => logLine($, own, 'fault', { signature, versions, where, what, payload, around }))
+    if (!isSaved) return unsaved(place)
     return { text: faultTexts.recorded(place.operation, signature), isFirst: await isNews($, signature) }
   } catch {
     return unsaved(place)
