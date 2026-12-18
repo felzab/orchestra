@@ -241,10 +241,12 @@ test('beside a work gone quiet a call goes on unasked and says in one sentence w
 
 test('the sentence names each helper that had not reported', async () => {
   const reported = { name: 'C', session: 'shop-1', state: 'reported', report: 'reports/C.1.md' }
-  const files = { [`${root}/shop/agents/C.json`]: text(reported) }
+  // Sent out again after its first report.
+  const again = { name: 'D', session: 'shop-1', state: 'running', report: 'reports/D.1.md' }
+  const files = { [`${root}/shop/agents/C.json`]: text(reported), [`${root}/shop/agents/D.json`]: text(again) }
   const { $, asked } = beside({ lastLineAt: minutesAgo(120), running: ['A', 'B'], files })
   const settled = await settleFolder($, callIn($), { kind: 'here' })
-  expect(settled.kind === 'free' && settled.note).toMatch(/; these helpers had not reported: A, B\.$/)
+  expect(settled.kind === 'free' && settled.note).toMatch(/; these helpers had not reported: A, B, D\.$/)
   expect(asked).toEqual([])
 })
 
@@ -439,13 +441,18 @@ test('nobody goes on with a work whose record is damaged, and a new one can begi
   expect((await settleFolder($, callIn($), { kind: 'new' })).kind).toBe('free')
 })
 
-test('a file that another program holds does not count as old, and the answer names it', async () => {
-  const helperPath = `${root}/shop/agents/A.json`
-  for (const path of [heldPath, workPath, logPath, helperPath]) {
+test('a file or a folder that another program holds does not count as old, and the answer names it', async () => {
+  const [logs, helpers] = [`${root}/shop/log`, `${root}/shop/agents`]
+  for (const path of [heldPath, workPath, logPath, `${helpers}/A.json`, logs, helpers]) {
     const { $, asked, steps } = beside({ lastLineAt: minutesAgo(6), running: ['A'] })
-    const readFile = (asIs: string): Promise<string> =>
-      asIs === path ? Promise.reject(new Error(`$.fs.read(${path}) failed: EBUSY`)) : $.fs.read(asIs)
-    const shut = { ...$, fs: { ...$.fs, read: readFile } } as unknown as EngineInterface
+    const unless =
+      <T>(open: (asIs: string) => Promise<T>) =>
+      (asIs: string): Promise<T> =>
+        asIs === path ? Promise.reject(new Error(`${path} failed: EBUSY`)) : open(asIs)
+    const shut = {
+      ...$,
+      fs: { ...$.fs, read: unless($.fs.read), list: unless($.fs.list) },
+    } as unknown as EngineInterface
     const settled = await settleFolder(shut, callIn(shut), goOn)
     expect(settled.kind === 'declined' && settled.refusal.reason).toMatch(`${path} cannot be read: `)
     expect([asked, steps]).toEqual([[], []])

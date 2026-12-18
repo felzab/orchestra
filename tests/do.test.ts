@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { StepFailed } from '../mod/core/fault.ts'
 import { readTyped } from '../mod/core/fields.ts'
-import type { Work } from '../mod/core/records.ts'
+import type { Issue, Work } from '../mod/core/records.ts'
 import type { Hold, JsonObject, Operation, Refusal, Touch } from '../mod/core/types.ts'
 import { answerCall, answerTyped } from '../mod/ops/do.ts'
 import { findOperation, makeRegistry, type Registry } from '../mod/ops/registry.ts'
@@ -242,7 +242,7 @@ test('a long result goes whole into a file, and the answer holds its path and it
   expect(answer.text).toContain(path)
   expect(engine.files.get(path)).toBe(text)
   // Another call in the same second leaves it as it is.
-  await call(engine, answering({ kind: 'ran', text: 'y'.repeat(60_000) }))
+  expect((await call(engine, answering({ kind: 'failed', text: 'y'.repeat(60_000) }))).exitCode).toBe(1)
   expect(engine.files.get(path)).toBe(text)
 })
 
@@ -271,7 +271,10 @@ test('an operation that breaks names its step, prints its recipe and is recorded
   expect(text).toContain('It broke at this step: write work.json.')
   expect(text).toEndWith('1. Do the first thing.\n2. Then do the second.')
   expect(text).not.toContain('a secret path')
-  expect(faultsIn(engine)).toHaveLength(1)
+  const [path = '', ...others] = faultsIn(engine)
+  expect(others).toEqual([])
+  const { report } = JSON.parse(engine.files.get(path) ?? '') as Issue
+  expect(report.where).toMatchObject({ event: 'tool.call', operation: 'planted', tool: 'mcp__orchestra__planted' })
 })
 
 test('a call that Claude Code refuses orchestra says that its operation did not finish', async () => {
@@ -523,12 +526,15 @@ test('each way a call of the coordinator can stay refused uses up the pass', asy
   }
 })
 
-test('an unchecked session passes each refusal that may be passed, and no other', async () => {
+test('an unchecked session passes each refusal that may be passed, and no other, and logs every one', async () => {
   const engine = makeCaller(worked(me, { unchecked: true }))
   engine.state.set('heldWork', 'shop')
   expect((await call(engine, ran, [holding(true)])).exitCode).toBe(0)
-  expect((await call(engine, ran, [holding(true)], 'agent')).exitCode).toBe(0)
+  expect((await call(engine, ran, [holding(true), holding(true)], 'agent')).exitCode).toBe(0)
   expect((await call(engine, ran, [holding(false)])).exitCode).toBe(1)
+  const refusal = { reason: 'The name is taken.', instead: null, isPassable: false } as const
+  expect((await call(engine, answering({ kind: 'refused', refusal }))).exitCode).toBe(1)
+  expect(logged(engine)).toEqual(['unchecked', 'unchecked', 'unchecked', 'refused', 'refused'])
 })
 
 // What is typed
