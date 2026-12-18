@@ -92,7 +92,8 @@ function firstOf(checks: readonly (() => string | null)[]): string | null {
 
 function isTextOf({ minLength = 0, pattern }: Schema, text: string): boolean {
   // By the specification a length counts code points and a pattern is read with the flag `u`.
-  return Array.from(text).length >= minLength && (pattern === undefined || new RegExp(pattern, 'u').test(text))
+  const isLongEnough = minLength === 0 || Array.from(text).length >= minLength
+  return isLongEnough && (pattern === undefined || new RegExp(pattern, 'u').test(text))
 }
 
 /** In words, what a schema lets through, as `findMisfit` says it. */
