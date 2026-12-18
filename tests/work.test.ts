@@ -480,6 +480,12 @@ test('the one work that was stopped is gone on with, and the answer says where i
   expect([...folder.files]).toEqual(files)
 })
 
+test('a work without a log was last worked on by the one that came before this conversation', async () => {
+  const given = { [heldPath]: heldBy('old'), [`${shop}/work.json`]: JSON.stringify(work([session('shop-1', 'old')])) }
+  const { text } = await call(folderOf(given), 'begin', {})
+  expect(text).toContain(`last worked on ${before.slice(0, 10)} at ${before.slice(11, 16)} in another conversation.`)
+})
+
 test('a session keeps its name whichever conversations go on with it', async () => {
   let files: Record<string, string> = stopped(6)
   for (const conversation of ['second', 'third']) {
@@ -570,6 +576,14 @@ test('with several works begin names them and takes none, until it is given a na
   expect(kindsOf(folder)).toEqual(['opened', 'wentOn'])
 })
 
+test('a work that was copied away is named beside the one that is gone on with', async () => {
+  const gone = work([], { name: 'cafe', workspace: '/cafe', copiedFrom: '/shop' })
+  const folder = folderOf({ ...stopped(6), [`${data}/cafe/work.json`]: JSON.stringify(gone) })
+  const { text } = await call(folder, 'begin', {})
+  expect(text).toContain(workTexts.goesOnInSession('shop', 'shop-1'))
+  expect(text).toContain(workTexts.elsewhere('cafe', '/cafe'))
+})
+
 test('for new work begin asks and writes nothing, and open then asks no more', async () => {
   const given = stopped(1)
   const folder = folderOf(given, { answers: ['Go on here'] })
@@ -577,6 +591,8 @@ test('for new work begin asks and writes nothing, and open then asks no more', a
   expect(exitCode).toBe(0)
   expect(text).toContain('"shop" (build)')
   expect(text).toEndWith(workTexts.newWork)
+  // That conversation goes on until `open`.
+  expect(text).not.toContain('steps back')
   expect(folder.asked).toHaveLength(1)
   expect(folder.steps).toEqual([])
   expect((await call(folder, 'open', { ...newShop, work: 'till' })).exitCode).toBe(0)
@@ -738,6 +754,17 @@ test('helpers without a report and files that cannot be read are named', async (
   expect(text).toContain(workTexts.helpers('shop', ['A']))
   expect(text).toContain(`${workTexts.unreadables}\n- ${shop}/plan.json: `)
   expect(folder.files.get(`${shop}/plan.json`)).toBe(given[`${shop}/plan.json`])
+})
+
+test('the helpers of the work that is gone on with are named where the folder stood for another', async () => {
+  const folder = folderOf({
+    ...stopped(6),
+    [`${data}/till/work.json`]: JSON.stringify(work([session('till-1', 'other')], { name: 'till' })),
+    [`${data}/till/agents/H.json`]: '{"name":"H","session":"till-1","state":"ended","report":null}',
+  })
+  const { text } = await call(folder, 'begin', { work: 'till' })
+  expect(text).toStartWith("'shop' was last worked on in 'Booking 2'")
+  expect(text).toContain(workTexts.helpers('till', ['H']))
 })
 
 // What was done by hand

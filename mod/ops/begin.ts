@@ -98,12 +98,13 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
     const settled = await settleFolder($, call, { kind: 'new' })
     if (settled.kind !== 'free') return endBeside($, call, settled, show)
     await step(workSteps.sweep, () => sweepLeftovers($, call))
-    return ran([(await show([settled.note])).text, workTexts.newWork])
+    // The note says that the other conversation steps back, which it does at `open`.
+    return ran([(await show([])).text, workTexts.newWork])
   }
 
   if (name !== undefined) {
     return waiting.some((work) => work.name === name)
-      ? goOn($, call, name, unreadable, show)
+      ? goOn($, call, name, { away, unreadable }, show)
       : refuse(whyNotWaiting(call, name, items, unreadable))
   }
   const newer = await findNewer($, call, unreadable)
@@ -111,7 +112,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   if (first === undefined && newer !== null) return refuse(newer)
   // A work that a later orchestra wrote waits here too, so beside it one that can be read is not the only one.
   if (first !== undefined && waiting.length === 1 && newer === null) {
-    return goOn($, call, first.name, unreadable, show)
+    return goOn($, call, first.name, { away, unreadable }, show)
   }
   await step(workSteps.sweep, () => sweepLeftovers($, call))
   return show([first === undefined ? workTexts.noneWaits : workTexts.severalWait])
@@ -123,7 +124,7 @@ async function goOn(
   $: EngineInterface,
   call: Call,
   name: string,
-  unreadable: readonly Unreadable[],
+  { away, unreadable }: Pick<View, 'away' | 'unreadable'>,
   show: Show,
 ): Promise<Outcome> {
   const goal: Goal = { kind: 'named', work: name }
@@ -143,7 +144,7 @@ async function goOn(
   if (work.value.end !== null) return refuse(workTexts.workEnded(name))
 
   // Before the log gets a line of this conversation's, since it says who worked here last.
-  const state = await readState($, call, work.value)
+  const state = await readState($, call, isHolder ? work.value : withoutThis(work.value, call.place.conversation))
   const byHand = await step(workSteps.noteByHand, () => takeInByHand($, call, byHandFile(folder)))
   const logged = isHolder
     ? null
@@ -151,13 +152,8 @@ async function goOn(
   await step(workSteps.sweep, () => sweepLeftovers($, call))
 
   const open = findOpenSession(work.value)
-  const view: View = {
-    // The sentence on the work last worked on names the helpers already.
-    states: [settled.note === null ? state : { ...state, helpers: [] }],
-    away: [],
-    byHand,
-    unreadable: [...unreadable, ...byHand.unreadable],
-  }
+  // The note is on the work that stood in the folder, which need not be this one, so it spares nothing here.
+  const view: View = { states: [state], away, byHand, unreadable: [...unreadable, ...byHand.unreadable] }
   const unsaved = [byHand.unsaved, logged].map(endUnwritten).filter((one) => one !== null)
   const said = ran([
     settled.note,
@@ -168,6 +164,18 @@ async function goOn(
     ...unsaved.map(({ text }) => text),
   ])
   return unsaved.length === 0 ? said : { ...said, kind: 'failed' }
+}
+
+/**
+ * The work as it stood before `takeFolder` entered this conversation, for the sentence on who worked there last. Where no
+ * other was there, this one stays.
+ */
+function withoutThis(work: Work, conversation: string): Work {
+  const sessions = work.sessions.map((session) => {
+    const others = session.conversations.filter(({ id }) => id !== conversation)
+    return others.length === 0 ? session : { ...session, conversations: others }
+  })
+  return { ...work, sessions }
 }
 
 /**
