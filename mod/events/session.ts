@@ -87,14 +87,14 @@ export async function findHeldWork($: EngineInterface, scope: Scope): Promise<vo
 }
 
 /**
- * Whether nothing has looked for the work yet. `/resume`, `/branch` and `/clear` in a running Claude Code set the state
- * back and raise no `session.start`: https://code.claude.com/docs/en/plugins/mods/interface
+ * Whether no look for the work has had an answer yet. `/resume`, `/branch` and `/clear` in a running Claude Code set the
+ * state back and raise no `session.start`: https://code.claude.com/docs/en/plugins/mods/interface
  */
 export async function isUnsought($: EngineInterface): Promise<boolean> {
   return (await $.state.get({ plugin: 'orchestra', key: 'heldWork' })).value === undefined
 }
 
-/** Run before anything asks which work this conversation holds. It looks once, since the answer stays, `null` too. */
+/** Run before anything asks which work this conversation holds. Once a look has its answer that stays, `null` too. */
 export async function seekHeldWork($: EngineInterface, scope: Scope): Promise<void> {
   if (await isUnsought($)) await findHeldWork($, scope)
 }
