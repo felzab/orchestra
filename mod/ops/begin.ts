@@ -3,7 +3,18 @@ import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { byHandFile, planFile, workFile, workFolder } from '../core/paths.ts'
 import { asPlan, asWork, type Precondition, readByHand, type Work } from '../core/records.ts'
-import type { Call, JsonObject, Operation, Outcome, Scope, Section, Unreadable, Written } from '../core/types.ts'
+import type {
+  Call,
+  Gathered,
+  JsonObject,
+  Operation,
+  Outcome,
+  Scope,
+  Section,
+  Unreadable,
+  Written,
+} from '../core/types.ts'
+import { findUnreadable } from '../io/health.ts'
 import { findUnentered, type Goal, look, readHeld, settleFolder, type Settled, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { changeText, readJson, readText, sweepLeftovers } from '../io/store.ts'
@@ -62,6 +73,7 @@ interface View {
   /** Those that were copied away from it. */
   readonly away: readonly Work[]
   readonly byHand: ByHand | null
+  /** Every file that concerns this folder and cannot be read. */
   readonly unreadable: readonly Unreadable[]
 }
 
@@ -83,7 +95,8 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   }
   if (isOnNetwork(call)) return endOnNetwork
 
-  const { items, unreadable } = await step(workSteps.findWorks, () => findWorks($, call))
+  const found = await step(workSteps.findWorks, () => findWorks($, call))
+  const { items, unreadable } = found
   // Whether a work waits behind that file is not known, and a second wait would pass the time a call has. Where the data
   // root cannot be listed nothing is known of any work.
   const shut = unreadable.find(({ path, cause }) => cause === 'slow' || path === call.place.roots.data)
@@ -93,8 +106,13 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
 
   /** The answer where no work is gone on with. */
   const show: Show = async (before) => {
-    const states = await Promise.all(waiting.map((work) => readState($, call, work)))
-    return ran([...before, await printSections($, call, 'begin', parts($, { states, away, byHand: null, unreadable }))])
+    // Side by side, so that a file that does not come back costs the wait of one.
+    const [states, files] = await Promise.all([
+      Promise.all(waiting.map((work) => readState($, call, work))),
+      findUnreadable($, call, found),
+    ])
+    const view: View = { states, away, byHand: null, unreadable: files }
+    return ran([...before, await printSections($, call, 'begin', parts($, view))])
   }
   if (isNew) {
     const settled = await settleFolder($, call, { kind: 'new' })
@@ -106,7 +124,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
 
   if (name !== undefined) {
     return waiting.some((work) => work.name === name)
-      ? goOn($, call, name, { away, unreadable }, show)
+      ? goOn($, call, name, { away, found }, show)
       : refuse(whyNotWaiting(call, name, items, unreadable))
   }
   const newer = await findNewer($, call, unreadable)
@@ -114,7 +132,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   if (first === undefined && newer !== null) return refuse(newer)
   // A work that a later orchestra wrote waits here too, so beside it one that can be read is not the only one.
   if (first !== undefined && waiting.length === 1 && newer === null) {
-    return goOn($, call, first.name, { away, unreadable }, show)
+    return goOn($, call, first.name, { away, found }, show)
   }
   await step(workSteps.sweep, () => sweepLeftovers($, call))
   return show([first === undefined ? workTexts.noneWaits : workTexts.severalWait])
@@ -126,7 +144,7 @@ async function goOn(
   $: EngineInterface,
   call: Call,
   name: string,
-  { away, unreadable }: Pick<View, 'away' | 'unreadable'>,
+  { away, found }: Pick<View, 'away'> & { readonly found: Gathered<Work> },
   show: Show,
 ): Promise<Outcome> {
   const goal: Goal = { kind: 'named', work: name }
@@ -146,7 +164,10 @@ async function goOn(
   if (work.value.end !== null) return refuse(workTexts.workEnded(name))
 
   // Before the log gets a line of this conversation's, since it says who worked here last.
-  const state = await readState($, call, isHolder ? work.value : withoutThis(work.value, call.place.conversation))
+  const [state, files] = await Promise.all([
+    readState($, call, isHolder ? work.value : withoutThis(work.value, call.place.conversation)),
+    findUnreadable($, call, found),
+  ])
   const byHand = await step(workSteps.noteByHand, () => takeInByHand($, call, byHandFile(folder)))
   const logged = isHolder
     ? null
@@ -155,7 +176,7 @@ async function goOn(
 
   const open = findOpenSession(work.value)
   // The note is on the work that stood in the folder, which need not be this one, so it spares nothing here.
-  const view: View = { states: [state], away, byHand, unreadable: [...unreadable, ...byHand.unreadable] }
+  const view: View = { states: [state], away, byHand, unreadable: [...files, ...byHand.unreadable] }
   const unsaved = [byHand.unsaved, logged, await findUnentered($, call, name)]
     .map(endUnwritten)
     .filter((one) => one !== null)
@@ -341,12 +362,11 @@ async function listGitRefusal($: EngineInterface, folder: string): Promise<reado
   return gitRefusal === null ? [] : [workTexts.gitRefusal(gitRefusal)]
 }
 
-function listUnreadable({ states, unreadable }: View): readonly string[] {
-  const files = [...unreadable, ...states.flatMap((state) => state.unreadable)]
-  if (files.length === 0) return []
+function listUnreadable({ unreadable }: View): readonly string[] {
+  if (unreadable.length === 0) return []
   return [
     workTexts.unreadables,
-    ...files.map(({ path, line, reason }) => workTexts.unreadableEntry(path, line, reason)),
+    ...unreadable.map(({ path, line, reason }) => workTexts.unreadableEntry(path, line, reason)),
   ]
 }
 

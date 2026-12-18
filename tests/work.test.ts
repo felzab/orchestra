@@ -890,6 +890,36 @@ test('helpers without a report and files that cannot be read are named', async (
   expect(folder.files.get(`${shop}/plan.json`)).toBe(given[`${shop}/plan.json`])
 })
 
+test('begin names each file that status names, once, whether or not it takes a work', async () => {
+  const line = { at: before, event: 'open', kind: 'step', text: 'Renew it', holder: 'person' }
+  const logged = { at: minutesAgo(6), kind: 'opened', session: 'shop-1', conversation: 'old' }
+  const given = {
+    ...stopped(6),
+    [`${data}/policies/a.json`]: '{"words":',
+    [`${shop}/ledger/0001.jsonl`]: `${JSON.stringify({ ...line, id: 'L-1' })}\n{"id":\n`,
+    [logPath]: `{"at":\n${JSON.stringify(logged)}\n`,
+    [`${shop}/plan.json`]: '{"format":',
+  }
+  const named = [
+    `${data}/policies/a.json: `,
+    `${shop}/ledger/0001.jsonl, line 2: `,
+    `${logPath}, line 1: `,
+    `${shop}/plan.json: `,
+  ]
+  const till = { [`${data}/till/work.json`]: JSON.stringify(work([], { name: 'till' })) }
+  const cases: [Record<string, string>, JsonObject][] = [
+    [given, {}],
+    [given, { new: true }],
+    [{ ...given, ...till }, {}],
+    [{ ...given, ...till }, { work: 'till' }],
+  ]
+  for (const [files, input] of cases) {
+    const { text, exitCode } = await call(folderOf(files), 'begin', input)
+    expect(exitCode).toBe(0)
+    for (const file of named) expect(text.split(`- ${file}`), JSON.stringify(input)).toHaveLength(2)
+  }
+})
+
 test('the helpers of the work that is gone on with are named where the folder stood for another', async () => {
   const folder = folderOf({
     ...stopped(6),
