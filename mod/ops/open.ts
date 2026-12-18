@@ -121,7 +121,9 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   const pluginVersion = await step(workSteps.readVersion, () => readVersion($))
   const request = await step(workSteps.maskRequest, () => maskRequest($, call, given.request))
 
-  const taken = await step(workSteps.takeFolder, () => takeFolder($, call, name))
+  const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name)))
+  // A record of an earlier call of this conversation's that waited for its file is on the disk by now.
+  if (taken === null && (await isOpenHere($, call, name))) return goOn($, call, name, settled.note)
   const at = timeAt(await $.clock.now())
   const record: Work = {
     format: 1,
@@ -139,7 +141,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     sessions: [sessionOf(call, session, 1, at, given)],
   }
   const unsaved =
-    endUntaken(taken) ??
+    taken ??
     // Another folder's conversation may have made a work of this name since the names were read.
     ((await readJson($, workFile(folder), asWork)).kind === 'missing' ? null : refuse(nameTexts.work(name))) ??
     (await save(workSteps.writeRequest, () =>

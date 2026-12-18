@@ -286,6 +286,29 @@ test('a file another program holds ends the call with 1 and its name', async () 
   expect(answer.text).toContain('not saved yet')
   // The request stands by now, and the person hears what it lacks.
   expect(answer.text).toContain(secretStrings.notKept)
+
+  // Once the file is free, the same call completes the work that this conversation began.
+  folder.holdFile(`${shop}/work.json`, 'EPERM', 0)
+  const again = await call(folder, 'open', { ...newShop, request: [`Use ${token} for it.`] })
+  expect(again).toEqual({ text: workTexts.openAlready('shop-1', 'shop'), exitCode: 0 })
+  expect(readWork(folder).sessions).toMatchObject([{ name: 'shop-1', end: null }])
+  expect(kindsOf(folder)).toEqual(['opened'])
+})
+
+test('a work that another conversation made of this name meanwhile gets no word of this one', async () => {
+  const plain = folderOf()
+  const others = JSON.stringify(work([session('shop-1', 'other')], { workspace: '/elsewhere' }))
+  const folder = withFiles(plain, {
+    rename: async (from, to) => {
+      await plain.$.fs.rename(from, to)
+      if (to === heldPath) plain.files.set(`${shop}/work.json`, others)
+    },
+  })
+  const { text, exitCode } = await call(folder, 'open', newShop)
+  expect(exitCode).toBe(1)
+  expect(text).toContain('already a work named "shop"')
+  expect(readWork(folder)).toMatchObject({ workspace: '/elsewhere', sessions: [{ start: before }] })
+  expect(folder.files.has(`${shop}/request.md`)).toBe(false)
 })
 
 test('where the data folder does not open a new work is refused with its name', async () => {
