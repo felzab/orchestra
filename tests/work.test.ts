@@ -194,7 +194,9 @@ test('a name that is taken is refused and nothing is written', async () => {
   const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
   // This conversation's own work, at the path that the name would lead to.
   const astray = { [`${data}/../shop/work.json`]: JSON.stringify(work([session('shop-1', 'me')])) }
+  const gone = work([], { workspace: '/elsewhere', end: { at: before, how: 'done' } })
   const cases: [Folder, JsonObject, string][] = [
+    [folderOf({ [`${shop}/work.json`]: JSON.stringify(gone) }), newShop, nameTexts.work('shop')],
     [folderOf(), { ...newShop, work: key }, "This cannot be a work's name."],
     [folderOf(astray), { ...newShop, work: '../shop' }, "This cannot be a work's name."],
     [folderOf({ [`${shop}/work.json`]: JSON.stringify(work([])) }), newShop, workTexts.madeAlready('shop')],
@@ -431,7 +433,7 @@ test('who opens a work again after another conversation took it is told of that 
   folder.files.set(heldPath, heldBy('other'))
   const { text } = await call(folder, 'open', newShop)
   expect(text).toContain(workTexts.openAlready('shop-1', 'shop'))
-  expect(text).toContain('steps back')
+  expect(text).toContain('then stops')
   expect(text).not.toContain('unfinished')
 })
 
@@ -492,6 +494,8 @@ test('nobody is asked about an open that is refused whatever they say', async ()
   expect(await open({ [`${data}/till/request.md`]: '1. Mine.\n' }, till)).toContain('not a work of this version')
   const branch: Programs = (argv) => ({ exitCode: 0, stdout: argv.includes('refs/heads') ? 'till-3\n' : '' })
   expect(await open({}, till, branch)).toContain('a branch "till-3"')
+  const cut = { [`${data}/till/work.json`]: '{"format":' }
+  expect(await open(cut, { work: 'till', session: 'till-2' })).toContain(`${data}/till/work.json cannot be read`)
   const later = { [`${shop}/plan.json`]: '{"format":2,"pluginVersion":"1.4.0"}' }
   const begun = folderOf({ ...stopped(1), ...later }, { answers: ['Go on here'] })
   expect((await call(begun, 'begin', {})).text).toContain('Update orchestra to go on with it.')
@@ -512,6 +516,19 @@ test('what has to hold before the next session stands behind its name, and the o
   )
   expect(places).not.toContain(-1)
   expect(places).toEqual(places.toSorted((one, other) => one - other))
+})
+
+test('a session that ended while the question stood open is not opened, and the folder is not taken for it', async () => {
+  const folder = folderOf(stopped(1), { answers: ['Go on here'] })
+  const ask = (...asked: Parameters<EngineInterface['ui']['ask']>): Promise<unknown> => {
+    folder.files.set(`${shop}/work.json`, JSON.stringify(work([session('shop-1', 'old', { end: before })])))
+    return folder.$.ui.ask(...asked)
+  }
+  const asking = { $: { ...folder.$, ui: { ...folder.$.ui, ask } } as unknown as EngineInterface }
+  const { text, exitCode } = await call(asking, 'open', { work: 'shop', session: 'shop-1' })
+  expect(exitCode).toBe(1)
+  expect(text).toContain(workTexts.sessionOver('shop-1', 'shop'))
+  expect(readHeld(folder)).toMatchObject({ conversation: 'old' })
 })
 
 test('a person who said yes to a new work is not asked again before it has the folder', async () => {
@@ -664,6 +681,9 @@ test("a work whose folder is a link out of orchestra's data folder is not opened
     expect(text).toContain(input === newShop ? 'another name' : 'it is a link to /old/shop')
     expect(changedSince(folder, given)).toEqual([])
     expect((await call(folder, 'begin', { work: 'shop' })).text).toContain('it is a link to /old/shop')
+    const bare = await call(folder, 'begin', {})
+    expect(bare.exitCode).toBe(1)
+    expect(bare.text).toStartWith(statusTexts.workNotKnown(shop))
   }
 })
 
@@ -919,7 +939,7 @@ test('for new work begin asks and writes nothing, and open then asks no more', a
   expect(text).toContain('"shop" (build)')
   expect(text).toEndWith(workTexts.newWork)
   // That conversation goes on until `open`.
-  expect(text).not.toContain('steps back')
+  expect(text).not.toContain('then stops')
   expect(folder.asked).toHaveLength(1)
   expect(folder.steps).toEqual([])
   expect((await call(folder, 'open', { ...newShop, work: 'till' })).exitCode).toBe(0)
@@ -1135,7 +1155,7 @@ test('a damaged record of a work is named with its place, and how it is mended a
     work: 'shop',
     session: 'shop-2',
   })
-  expect(here.text).toContain("Nobody can go on with 'shop'")
+  expect(here.text).toContain(place.replace(': this', ' cannot be read: this'))
   expect(here.text).toContain(how)
 })
 

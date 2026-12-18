@@ -193,14 +193,18 @@ async function findStandingShut(
 ): Promise<string | null> {
   const held = await readHeld($, call)
   if (held.kind !== 'found') return null
-  const record = workFile(workFolder(call.place.roots, held.value.work))
-  return unreadable.some(({ path }) => path === record) ? record : null
+  const file = findShut(call, held.value.work, unreadable)
+  return file?.path ?? null
+}
+
+/** What cannot be read of a work. Of a folder that is a link the folder itself is named. */
+function findShut(call: Call, name: string, unreadable: readonly Unreadable[]): Unreadable | undefined {
+  const folder = workFolder(call.place.roots, name)
+  return unreadable.find(({ path }) => path === folder || path === workFile(folder))
 }
 
 function whyNotWaiting(call: Call, name: string, waiting: readonly Work[], unreadable: readonly Unreadable[]): string {
-  const folder = workFolder(call.place.roots, name)
-  // Of a folder that is a link the folder itself is named.
-  const file = unreadable.find(({ path }) => path === folder || path === workFile(folder))
+  const file = findShut(call, name, unreadable)
   return file === undefined ? workTexts.notWaiting(waiting.map((work) => work.name)) : nameFile(file)
 }
 

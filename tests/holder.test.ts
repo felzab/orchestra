@@ -226,7 +226,7 @@ test('beside a work gone quiet a call goes on unasked and says in one sentence w
   expect(await settleFolder(engine.$, callIn(engine.$), goOn)).toEqual({
     kind: 'free',
     work: 'shop',
-    note: `'shop' was last worked on in 'Booking 2' ${when}; that conversation now steps back.`,
+    note: `'shop' was last worked on in 'Booking 2' ${when}. If that conversation is still open, it finishes what it is doing now and then stops.`,
   })
   expect(engine.asked).toEqual([])
   expect(engine.steps).toEqual([])
@@ -235,7 +235,7 @@ test('beside a work gone quiet a call goes on unasked and says in one sentence w
   expect(await settleFolder(untitled.$, callIn(untitled.$), { kind: 'new' })).toEqual({
     kind: 'free',
     work: null,
-    note: `'shop' was last worked on in another conversation ${when}; that conversation now steps back, and the work stays as it is, unfinished.`,
+    note: `'shop' was last worked on in another conversation ${when}. If that conversation is still open, it finishes what it is doing now and then stops. That work stays as it is, unfinished.`,
   })
 })
 
@@ -246,7 +246,7 @@ test('the sentence names each helper that had not reported', async () => {
   const files = { [`${root}/shop/agents/C.json`]: text(reported), [`${root}/shop/agents/D.json`]: text(again) }
   const { $, asked } = beside({ lastLineAt: minutesAgo(120), running: ['A', 'B'], files })
   const settled = await settleFolder($, callIn($), { kind: 'here' })
-  expect(settled.kind === 'free' && settled.note).toMatch(/; these helpers had not reported: A, B, D\.$/)
+  expect(settled.kind === 'free' && settled.note).toMatch(/ These helpers had not reported: A, B, D\.$/)
   expect(asked).toEqual([])
 })
 
@@ -282,7 +282,7 @@ test('a helper of an earlier session is not at work', async () => {
 })
 
 test('a no changes no file, says where the work goes on, and ends what a typed start allowed', async () => {
-  const there = "'shop' goes on in 'Booking 2'. Nothing was changed."
+  const there = "'shop' stays with 'Booking 2'. Nothing was changed."
   // Where no dialog opened, the answer alone can tell the person who is at work.
   const unasked = `${holderStrings.question('shop', 'Booking 2', 1, [])} ${holderStrings.noAnswer}`
   const again = 'Type /orchestra:start to be asked again.'

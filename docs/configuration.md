@@ -72,6 +72,9 @@ install that your check needs belongs in `gate` as well.
 - 1 where it was refused or did not finish, and the output says why;
 - 2 where the call was written wrongly, and nothing was changed.
 
+Where orchestra did not load, Claude reads the line as a prompt, and that can end with 0 too. The line
+`/orchestra:do no-such-operation` ends with 2 only where it did load.
+
 `/orchestra:do begin` ends with 0 also where no work waits, or where several do and none was taken. So a
 script names the work, as in `/orchestra:do begin work=shop`, which ends with 1 where that one is not there.
 

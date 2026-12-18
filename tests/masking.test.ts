@@ -118,7 +118,9 @@ test('the steps by hand say that no secret is written down', async () => {
   const $ = { ...folder.$, fs } as unknown as EngineInterface
   const { text, exitCode } = await call({ ...folder, $ }, 'open', { work: 'shop', kind: 'build', request })
   expect(exitCode).toBe(1)
-  expect(text).toContain(`Write no key, password or other secret into either file, and put "${removed}" in its place.`)
+  expect(text).toContain(
+    `Write no key, password or other secret into work.json or request.md, and put "${removed}" in its place.`,
+  )
 })
 
 // What was done by hand

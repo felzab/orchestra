@@ -72,9 +72,9 @@ export function open($: EngineInterface): Operation {
     changes: 'the work',
     handler: (call) => runOpen($, call),
     byHand: [
+      `Write no key, password or other secret into work.json or request.md, and put "${secretStrings.removed}" in its place.`,
       'For words to add to a work that stands, put each into its request.md under the next number, and go to the last step.',
       `Make the work's folder in the data root, with work.json and request.md as ${statePage} describes them.`,
-      `Write no key, password or other secret into either file, and put "${secretStrings.removed}" in its place.`,
       'For a planned session add its record to work.json and set its state in plan.json to running.',
       "Write this conversation into the folder's file in held/.",
       noteByHand,
@@ -245,7 +245,7 @@ async function findBar(
   known: Work | null,
 ): Promise<Outcome | null> {
   if (known?.end === null && (await isOfHere($, call, known, name))) return refuse(workTexts.madeAlready(name))
-  if (known !== null && known.workspace !== call.place.workspace) {
+  if (known?.end === null && known.workspace !== call.place.workspace) {
     return refuse(nameTexts.workOf(name, known.workspace))
   }
   const { branches, gitRefusal } = await listBranches($, call.place.workspace)
@@ -311,14 +311,12 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
     const astray = await findAstray($, call.place.roots, name)
     return astray === null ? null : endUnreadable(astray)
   }
-  // As for a new work: the person is asked behind the look. Of a damaged record the look at the folder says more.
-  const record = await readJson($, workFile(workFolder(call.place.roots, name)), asWork)
-  const isEarly = call.isTyped && record.kind !== 'unreadable'
-  const early = isEarly ? await look() : null
+  // As for a new work: the person is asked behind the look. The question can stand for minutes, so it is looked again.
+  const early = call.isTyped ? await look() : null
   if (early !== null) return early
   const settled = await settleFolder($, call, { kind: 'named', work: name })
   if (settled.kind !== 'free') return endUnsettled(settled)
-  const bar = isEarly ? null : await look()
+  const bar = await look()
   if (bar !== null) return bar
   const masked = await step(workSteps.maskReason, () => maskReason($, call, how.wayReason))
 

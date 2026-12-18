@@ -75,7 +75,7 @@ case $2 in
     expect 0 open "$folder" first
     expect 1 open "$folder" second
     # A fault ends with 1 too.
-    grep -qF 'is working on this' "$folder/said.txt" || fail "the second open was not refused for the other session"
+    grep -qF 'was last worked on in' "$folder/said.txt" || fail "the second open was not refused for the other session"
     ;;
   workspace)
     git init -q -b main "$folder/main"

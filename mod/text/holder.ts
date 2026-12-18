@@ -26,17 +26,20 @@ export interface LastWork {
   readonly staysUnfinished: boolean
 }
 
+/** Nothing is known of whether its window is open, and it hears of this at its next message or turn. */
+const thenStops = 'If that conversation is still open, it finishes what it is doing now and then stops.'
+
 export const holderStrings = {
   goOnHere: 'Go on here',
   leaveIt: 'Leave it there',
 
   question: (work: string, title: string | null, minutes: number, helpers: readonly string[]): string =>
     `'${work}' was last worked on in ${inConversation(title)}, ${ago(minutes)}. Go on here instead? ` +
-    'If that conversation is still open, it finishes what it is doing now and then stops. Nothing it has saved is lost.' +
+    `${thenStops} Nothing it has saved is lost.` +
     (helpers.length === 0 ? '' : ` ${helpersAtWork(helpers)}`),
 
   goesOnThere: (work: string, title: string | null): string =>
-    `'${work}' goes on in ${inConversation(title)}. Nothing was changed.`,
+    `'${work}' stays with ${inConversation(title)}. Nothing was changed.`,
   ownFolder: "For a different piece of work, the Worktree switch in Claude Code's app gives it a folder of its own.",
   yourWords: (words: string): string => `You answered: "${words}". Type /orchestra:start to be asked again.`,
   /** Stands behind the question itself, which nobody may have seen. */
@@ -46,9 +49,9 @@ export const holderStrings = {
   lastWorkedOn: ({ work, title, at, helpers, staysUnfinished }: LastWork): string => {
     const when = at === null ? 'at a time that cannot be read' : moment(at)
     return (
-      `'${work}' was last worked on in ${inConversation(title)} ${when}; that conversation now steps back` +
-      (staysUnfinished ? ', and the work stays as it is, unfinished' : '') +
-      (helpers.length === 0 ? '.' : `; these helpers had not reported: ${helpers.join(', ')}.`)
+      `'${work}' was last worked on in ${inConversation(title)} ${when}. ${thenStops}` +
+      (staysUnfinished ? ' That work stays as it is, unfinished.' : '') +
+      (helpers.length === 0 ? '' : ` These helpers had not reported: ${helpers.join(', ')}.`)
     )
   },
 
