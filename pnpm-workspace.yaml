@@ -1,0 +1,4 @@
+# In minutes: 7 days.
+minimumReleaseAge: 10080
+minimumReleaseAgeStrict: true
+trustPolicy: no-downgrade
