@@ -64,7 +64,7 @@ drives have their verdict.
 | Drive | Claim | Where it was tried | Command | Exit code, or what was seen | Claude Code | Verdict |
 | --- | --- | --- | --- | --- | --- | --- |
 | D1 | The probe's mod loads on macOS, and its tool can be called | | | | | |
-| D2 | Where Claude Code's built-in guard loads, it passes over none of the native events orchestra hooks, apart from `vcs.isolate` where managed settings hold a hook for worktrees. It loads in two places: in a session on a Team or Enterprise login, for which this row gives what the documentation says, and on a machine with a managed settings file, for which it gives which of the probe's handlers and tools still answer, once with the file as it is and once with `allowedMcpServers` in it set to an empty list | | | | | |
+| D2 | Where Claude Code's built-in guard loads, it passes over none of the native events orchestra hooks, apart from `vcs.isolate` where managed settings hold a hook for worktrees. It loads in two places: in a session on a Team or Enterprise login, for which this row gives what the documentation says, and on a machine with a managed settings file, for which it gives which of the probe's handlers and tools still answer, once with the file as it is and once with `allowedMcpServers` in it set to an empty list | A hosted Linux runner with a managed settings file; for a Team or Enterprise login, the documentation | `claude --plugin-dir <mod> -p /guard` with no managed settings file, with an empty one, with one deny rule in it, and with `allowedMcpServers` set to an empty list | The mod loaded in all four. The guard loads in the last two: `session.start`, `prompt.submit`, `command.run`, `turn.complete` and `session.end` still ran there, and `settings.read` and `classic.UserPromptSubmit` were passed over. The mod's tool answered with the deny rule and was refused with the empty list. [The run](https://github.com/felzab/orchestra/actions/runs/50268266709), and [the detail](#d2) | 2.1.352 | not drivable for a Team or Enterprise login: there is none here, and the documentation says that the same guard loads there. On the machine with managed settings each native event that was tried holds; [those not tried yet](#d2) are named |
 | D3 | A session started in the desktop app from a saved environment that names the probe in `CLAUDE_CODE_PLUGIN_DIRS` loads it, or a plain session loads it from the folder's `.claude/skills/`. The probe's command then runs in the desktop app, in the editor extension and from the phone over Remote Control. Beside an installed plugin of the same name, the app follows the order documented for a terminal. Recorded: how the phone reaches such a session | | | | | |
 | D4 | `modules` in `hooks/hooks.json` can name `../mod/index.ts`: the mod loads, and `claude plugin validate --strict` accepts that form | Windows and WSL | `claude --plugin-dir <probe> -p '/probe exit 42'`, and `claude plugin validate --strict <probe>`, with `"modules": ["../mod/index.ts"]` | The run returned 42, the code only the mod returns, and the validation exited 0, on both. With `modules` naming a missing file the validation exits 1, on both | 2.1.352 on Windows, 2.1.346 in WSL | holds, for a mod in one file; D5 tries one of two files |
 | D5 | The lowest release that holds every surface listed below, and whose `claude plugin validate --strict` accepts a mod of two files under `../mod`, one importing the other with its `.ts` ending, installs on hosted runners of three systems. The latest release accepts that mod there too. Recorded: what `claude plugin validate --strict` reads, at both releases, at a root that holds both a marketplace file and a plugin manifest | Hosted runners: Windows Server 2025, macOS 26 on Arm, Ubuntu 26.04 | `npm install --prefix <folder> @anthropic-ai/claude-code@<release>`, then `claude plugin validate --strict` on each of three made-up plugins | The lowest release is 2.1.347. There and at 2.1.352, on all three systems: the install exits 0, the mod of two files 0, the root with both manifests 0, the type check of the events and calls 0. At 2.1.346 and 2.1.333 the mod of two files exits 1. [The run](https://github.com/felzab/orchestra/actions/runs/50266777132), and [the detail](#d5) | 2.1.333, 2.1.346, 2.1.347 and 2.1.352 | holds |
@@ -87,7 +87,7 @@ drives have their verdict.
 | D22 | A folder of 378 MB is copied within a minute through `$.fs`, or through `robocopy` or `cp -R`. Recorded: which is faster, and by how much | Windows 11 on NTFS, and WSL's own ext4 | From inside the mod, in turn: `robocopy <from> <to> /E /XJ /R:0 /W:0 /NFL /NDL /NJH /NJS /NP` or `cp -R <from> <to>`, and `$.fs.list` with `$.fs.copy`; a made-up folder of 3,011 files, 377.8 MB, with no `.git` | Every round of every route took less than a minute. Windows, four rounds: `robocopy` 2.5 to 4.3 seconds, `$.fs` 8.0 to 44.6. WSL, five rounds: `cp -R` 0.6 to 1.3 seconds, `$.fs` 16.0 to 40.7. Recorded: the system's program is faster, 3.8 and 26 times by the median against `$.fs` with 16 copies at a time. [The detail](#d22) | 2.1.352 on Windows, 2.1.346 in WSL | holds; the route is the system's program, `robocopy` on Windows and `cp -Rp` elsewhere |
 | D23 | Every spelling of a path on a real disk resolves to one path: links, the long-path prefix, the drive's form, upper and lower case | | | | | |
 | D24 | `worktree.baseRef: "head"` is honoured from `.claude/settings.local.json`, and `.git/info/exclude` hides the worktree folder and that settings file | A throwaway clone on Windows and in WSL, the session's branch one commit ahead of the remote's `main` | `claude -p`, an agent dispatched with `isolation: "worktree"`, then `git worktree list --porcelain` and `git status --porcelain` | Exit 0. The worktree's base equals the tip of the session's branch, also after the branch moved; without the key it is the remote's `main`. With `.claude/worktrees/` and `.claude/settings.local.json` in `.git/info/exclude`, `git status --porcelain` prints nothing; without them, `?? .claude/` | 2.1.352 on Windows, 2.1.346 in WSL | holds; a key written while the session runs is [not honoured at once](#d24) |
-| D25 | A browser renders a local page headless to a picture of a given width, within a time limit. Recorded: the flags, and whether a headless run can hang | Windows, with Edge | `msedge --headless --user-data-dir=<fresh folder> --no-first-run --no-default-browser-check --disable-extensions --disable-features=msImplicitSignin --hide-scrollbars --force-device-scale-factor=1 --window-size=<width>,900 --screenshot=<file> <file address>`, run by a script that ends it after a time limit | Exit 0 after 3 seconds, with pictures 390 and 1,280 pixels wide. Recorded: a headless run can hang. A page with an endless script never ended by itself; the script stopped it at its limit of 10 seconds, with no process left. [The flags](#d25) | none; Edge 159 | |
+| D25 | A browser renders a local page headless to a picture of a given width, within a time limit. Recorded: the flags, and whether a headless run can hang | Windows with Edge; hosted runners with Chrome, Ubuntu 26.04 and macOS 26 on Arm | `<browser> --headless --user-data-dir=<fresh folder> --no-first-run --no-default-browser-check --disable-extensions <the system's flag> --hide-scrollbars --force-device-scale-factor=1 --window-size=<width>,900 --screenshot=<file> <file address>`, run by a script that ends it after a time limit | Exit 0 in each place, with pictures 390 and 1,280 pixels wide. Recorded: a headless run can hang. A page with an endless script never ended by itself in any of them; the script stopped it at its limit of 10 seconds, with no process left. [The flags](#d25), and [the hosted run](https://github.com/felzab/orchestra/actions/runs/50268266709) | none; Edge 159, Chrome 159 on Linux, Chrome 158 on macOS | holds, with the time limit set from outside |
 | D26 | Recorded: what an install from a local marketplace copies into the plugin cache | Windows, in a configuration folder made for the trial | `claude plugin marketplace add <folder>`, then `claude plugin install <plugin>@<marketplace>` | Exit 0 both. From a local folder every file was copied except `.git`, ignored and untracked ones included (22 files, 107,210 bytes), yet the plugin runs from the source folder and not from the copy. From the same repository as a git source only the committed files were copied (19 files, 103,600 bytes), tests and evals among them. `claude plugin list` in the person's own configuration names no probe | 2.1.352 | holds |
 | D27 | Recorded: what the third dispatch returns where `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` is 2 | Windows | `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=2 claude -p` with three `Agent` calls, the first two still running | Exit 0. The third returns at once with `isError: true` and "Concurrent subagent limit reached. You can run 2 subagents at once. Do not retry. If the user wants more concurrent subagents, ask them to increase CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS." It raises no `agent.spawn`, so a mod sees it only in what `next(e)` returns at `tool.call`. A mod's own `$.agent.spawn` resolves to `{ deny }` with the same text. Once an agent has ended, the same call starts | 2.1.352 | holds; `$.agent.limits()` gives the limit beforehand: 2 here, and 20 with the variable unset |
 | D28 | Recorded: the wall time orchestra 0.5.3 adds to each tool call, as [the baseline](#the-baseline) gives it | | | | | |
@@ -97,7 +97,7 @@ drives have their verdict.
 | D32 | A handler can open the program's own dialog with `$.ui.ask`, run `gh` through `$.process` to list issues, create one and add a reaction, and send a notification to the phone. A stand-in for `gh` records the calls, so no real issue is made | Windows, headless and in a terminal | `$.ui.ask` from the probe's command and from a `tool.call` handler; `gh` through `$.process`, with a stand-in for `gh` first on the path; `$.ui.notify`, and `$.tool.call` of `PushNotification` | The dialog's answer "Blue" was recorded from both places, and a terminal draws the dialog. The stand-in recorded the three calls, quotation marks and a line break intact, each with exit 0. `$.ui.notify` reaches a terminal only. `PushNotification`, called by the mod, answered `pushSent: false`, since Remote Control was off or the person was at the keyboard. [The detail](#d32) | 2.1.352 | not drivable in one part: a notification on the phone needs Remote Control and a person's phone. Until it is seen, the coordinator's next turn tells the person. The dialog and `gh` hold |
 | D33 | A real headless session, one turn with one tool call, runs on hosted Windows, macOS and Linux runners signed in by the CI token alone. `drives.yml` starts from a push to `drive/**`, and a pull request's run cannot read the token | | | | | |
 | D34 | An agent whose definition names `model` and `effort` runs on those and not on the session's, where the call names neither. A full model id is accepted in place of an alias, on the `Agent` call or from an `agent.spawn` handler | Windows | `claude -p --model haiku --effort high` dispatching an agent whose definition names `sonnet` and `medium`; then `claude-sonnet-5` set on the `Agent` call, and by `next({ ...e, model })` at `agent.spawn` | Exit 0. The agent ran on `claude-sonnet-5-5` at `medium`. On the `Agent` call the full id is refused with `InputValidationError`, whether the model or a mod sets it, and no agent starts; from `agent.spawn` the agent ran on `claude-sonnet-5`. [The detail](#d34) | 2.1.352 | holds; a full id goes through `agent.spawn`, never on the `Agent` call |
-| D35 | A plugin loads with no option required and some without a default, the values reach `register(on, options)`, and a handler can write the plugin's own option with `$.config.set`. Recorded: whether it can set an option back to not set, and what `/config` and `claude plugin configure` show for one that is not set | WSL, with no install, no model and no sign-in | `claude -p '/probe exit 42'` with the probe in the configuration folder's `skills/`; the options recorded at `register`; `$.config.set` in a headless and in a terminal session; `claude plugin configure` | The plugin loads (42). A choice with neither a default nor `required: true` stops it from loading, and the validation exits 1. The values reach `register`; one that is not set arrives as an empty string. `$.config.set` writes in a terminal, and headless it is rejected, `no /config row with key probe.plan`. Recorded: [setting back, and what is shown](#d35) | 2.1.346 | refuted in two parts. A choice without a default stops the load; in force: every choice has one, `ask` where it means "not answered yet". `$.config.set` finds no options in a headless session; in force: no first question is asked and nothing is written there, and a file of orchestra's own serves a surface without the options. The rest holds |
+| D35 | A plugin loads with no option required and some without a default, the values reach `register(on, options)`, and a handler can write the plugin's own option with `$.config.set`. Recorded: whether it can set an option back to not set, and what `/config` and `claude plugin configure` show for one that is not set | WSL, and a hosted Linux runner; with no install, no model and no sign-in | `claude -p '/probe exit 42'` with the probe in the configuration folder's `skills/`; the options recorded at `register`; `$.config.set` in a headless and in a terminal session; `claude plugin configure` | The same in both places. The plugin loads (42). A choice with neither a default nor `required: true` stops it from loading, and the validation exits 1. The values reach `register`; one that is not set arrives as an empty string. `$.config.set` writes in a terminal, and headless it is rejected, `no /config row with key probe.plan`. Recorded: [setting back, and what is shown](#d35). [The hosted run](https://github.com/felzab/orchestra/actions/runs/50268266709) | 2.1.346 in WSL, 2.1.352 on the runner | refuted in two parts. A choice without a default stops the load; in force: every choice has one, `ask` where it means "not answered yet". `$.config.set` finds no options in a headless session; in force: no first question is asked and nothing is written there, and a file of orchestra's own serves a surface without the options. The rest holds |
 | D36 | The program can tell whether a session can publish pages, by the page tools in `$.tool.list()` and in a subagent's tools, and they are absent in a headless run | Windows and WSL, in a signed-in terminal and headless | The probe's command records `$.tool.list()`, and a `tool.offer` handler records what the conversation and a subagent are offered | Signed in, a terminal holds 42 page tools, `mcp__claude-artifacts__publish_files` among them, in all three lists. Headless there is none. [The detail](#d36) | 2.1.352 on Windows, 2.1.346 in WSL | |
 | D38 | A tap on a published page sends its text with `sendToClaude`, and the local session that published it receives it word for word. Recorded: what `canSendToClaude()` answers in each kind of session, the consent asked at the first write, what happens above 4 KiB, and which event carries the text to the mod | | | | | |
 | D39 | `SendUserFile` over Remote Control puts a local page file on the phone, for an account that cannot publish pages | | | | | |
@@ -165,8 +165,22 @@ among them; `$.session.identity()`, which answers `deny`; and `$.tool.register`,
 hold `allowedMcpServers`, even as an empty list. Where they hold a `WorktreeCreate` or `WorktreeRemove`
 hook, it also passes over `vcs.isolate`, `vcs.status` and `vcs.release`.
 
-**What the probe showed under a managed settings file.** To be filled: each handler and tool that
-answered, without `allowedMcpServers` and with it.
+**What the probe showed under a managed settings file**, on a hosted Linux runner, signed out:
+
+| The managed settings file | Is the guard there | Handlers that ran | Handlers passed over | The mod's own tool |
+| --- | --- | --- | --- | --- |
+| none, or an empty object | no | all that were tried | none | answered |
+| one deny rule | yes | `session.start`, `prompt.submit`, `tool.call`, `command.run`, `turn.complete`, `session.end` | `settings.read`, `classic.UserPromptSubmit` | answered |
+| `allowedMcpServers` as an empty list | yes | the same but `tool.call`, which had no tool to hear | the same two | refused |
+
+- With the guard there, `$.command.register`, `$.session.version`, `$.settings.read`, `$.fs.list` and
+  `$.process.run` still answered.
+- **The refused tool.** `$.tool.register` throws: "allowedMcpServers (managed): plugins outside policy may not
+  add tools". A `session.start` handler that does not catch it is skipped from there on, and the probe lost its
+  command that way. So each registration is caught by itself.
+
+To be filled: the events of agents, `tool.check`, `turn.step`, `session.measure` and `vcs.isolate`, and the
+write of a settings file.
 
 ### D5
 
@@ -412,7 +426,8 @@ To be filled: each spelling on Windows, in WSL and on a hosted macOS runner.
 | `--headless` | no window; `--headless=old` gave the same picture |
 | `--user-data-dir=<fresh folder>` | a profile of its own, deleted after the run |
 | `--no-first-run`, `--no-default-browser-check`, `--disable-extensions` | nothing of the browser's own stands in the way |
-| `--disable-features=msImplicitSignin` | without it Edge signs a new profile in to the Windows account by itself, once a page stays open for some seconds; `--inprivate` and `--disable-sync` do not stop that |
+| the system's flag on Windows, `--disable-features=msImplicitSignin` | without it Edge signs a new profile in to the Windows account by itself, once a page stays open for some seconds; `--inprivate` and `--disable-sync` do not stop that |
+| the system's flag on Linux and macOS, `--password-store=basic` and `--use-mock-keychain` | as the script used them there |
 | `--hide-scrollbars`, `--force-device-scale-factor=1` | the picture is as wide as the window asked for |
 | `--window-size=<width>,900`, `--screenshot=<file>` | the width, and the picture's file |
 
@@ -422,8 +437,6 @@ To be filled: each spelling on Windows, in WSL and on a hosted macOS runner.
 - **Where Edge lies.** On the machine of the trial Edge itself was not installed, and the copy Windows keeps
   under `EdgeCore` rendered every page. So a missing Edge does not mean that no browser is there.
 - `--guest` exits 0 and writes no picture.
-
-To be filled: Linux and macOS, on the hosted runners.
 
 ### D29
 
@@ -566,8 +579,6 @@ To be filled: each hosted system's run, and the pull request's.
   with an empty value, and a default where there is one. With `--plugin-dir` alone `claude plugin configure`
   exits 1, since the plugin is not installed.
 
-To be filled: the same on a hosted runner.
-
 ### D36
 
 Tools whose name holds "artifact":
@@ -642,9 +653,14 @@ without it is scored on the other eight.
 | Agents dispatched | 4, 4, 4 | 1, 1, 1 | 5, 5, 5 |
 | Tests in the finished project | 13, 10, 13 | 17, 24, 21 | 9, 9, 9 |
 | The main session's tool calls | 61, 53, 55 | 28, 34, 25 | not counted |
+| Defects in the change | 1, 2, 1 | 1, 2, 1 | 3, 2, 2 |
+| Breaches of a statement on the drafted pages | 4, 3, 3 | 4, 4, 6 | 2, 2, 0 |
 
 - **What it says.** On this case 0.5.3 did no better than plain Claude Code by score, at 3.9 times the cost.
   The pages changed no score, at 1.4 times the cost of 0.5.3 without them.
+- **The defects and breaches** were counted by one reader who did not know which arm made a change. No change
+  fails in ordinary use: each defect needs unusual input, such as an empty tag. Only the third arm was given the
+  pages, so its fewer breaches show that they were followed, and are no separate sign of quality.
 - **What it cannot say.** Every run reached the top of the scale, so the case shows no difference in either
   direction by score. It says nothing about larger work, about several writers at once or about work over
   several sessions.
@@ -652,8 +668,7 @@ without it is scored on the other eight.
   `append_system_prompt`, so its part of the cost is an upper bound. Each agent had those its job needs,
   through a file the case commits for its type. A marker line was found in both places in all three runs.
 
-To be filled: the defects in each change, counted by a reader who does not know which arm made it, and what
-was decided from them.
+To be filled: what was decided from these figures.
 
 ### D51
 
