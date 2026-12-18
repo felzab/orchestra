@@ -23,7 +23,9 @@ const STANDING = [
   ...drives(63, 64),
   ...drives(70, 91),
 ]
-const MAY_WAIT = ['D13', 'D70', 'D74', 'D76', 'D80', 'D86']
+const MAY_WAIT = ['D13', 'D70', 'D74', 'D76', 'D80']
+// Given up before they were tried. They are named here, so that no other row escapes its trial by the word.
+const MAY_BE_WITHDRAWN = ['D86', 'D89', 'D90']
 
 const section = page.split(/^## /m).find((part) => /^The drives\r?\n/.test(part)) ?? ''
 // A `\|` is a pipe inside a cell, as in a command.
@@ -33,14 +35,20 @@ const rows = section
   .map((line) => line.trim().slice(1).replace(/\|$/, '').split(/(?<!\\)\|/))
   .map((cells) => cells.map((cell) => cell.trim()))
 
+/** Whether a row that may be withdrawn says so with its reason. */
+const isWithdrawn = (cells: string[]) =>
+  MAY_BE_WITHDRAWN.includes(cells[0]) && /^withdrawn\b\W+\w/.test(cells.at(-1) ?? '')
+
 test('each standing drive has one row, in order', () => {
   assert.deepEqual(rows.map(([id]) => id), STANDING)
 })
 
-test('no row has an empty cell', () => {
+test('no row has an empty cell, but a withdrawn one', () => {
   // A row of more cells holds a bare pipe, and GitHub then drops its last cells, the verdict first.
   const open = rows.filter(
-    (cells) => cells.length !== COLUMNS || cells.some((cell) => !/[\p{L}\p{N}]/u.test(cell)),
+    (cells) =>
+      cells.length !== COLUMNS ||
+      (!isWithdrawn(cells) && cells.some((cell) => !/[\p{L}\p{N}]/u.test(cell))),
   )
   assert.deepEqual(open.map(([id]) => id), [])
 })
@@ -55,12 +63,13 @@ test('only the drives that may wait do', () => {
   assert.deepEqual(waiting.map(([id]) => id), [])
 })
 
-test('each verdict is one of the three, or waits where it may', () => {
+test('each verdict is one of the three, or waits or is withdrawn where it may be', () => {
   // "refuted" needs its fallback behind it, and "not drivable" its reason.
   const verdict = /^(holds\b|(refuted|not drivable)\b\W+\w)/
   const wrong = rows.filter((cells) => {
     const last = cells.at(-1) ?? ''
-    return !verdict.test(last) && !(MAY_WAIT.includes(cells[0]) && /^waits for \w/.test(last))
+    const waits = MAY_WAIT.includes(cells[0]) && /^waits for \w/.test(last)
+    return !verdict.test(last) && !waits && !isWithdrawn(cells)
   })
   assert.deepEqual(wrong.map(([id]) => id), [])
 })
