@@ -5,7 +5,6 @@ import { timeAt } from '../mod/core/time.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { takeFolder } from '../mod/io/holder.ts'
 import { logLine } from '../mod/io/log.ts'
-import { forget } from '../mod/io/store.ts'
 import { answerFrom } from './caller.ts'
 import { type Engine, makeEngine } from './engine.ts'
 
@@ -59,8 +58,6 @@ const scope: Scope = {
 
 /** A folder where `conversation` is named for the work 'shop', with the record of that work or none. */
 function folderOf(conversation: string, record: string | null): Engine {
-  // The store remembers the segment of the test before, which stood in other files.
-  forget(`${root}/shop`)
   return makeEngine({
     now,
     files: {
@@ -70,8 +67,8 @@ function folderOf(conversation: string, record: string | null): Engine {
   })
 }
 
-const linesIn = ({ files }: Engine): unknown[] =>
-  (files.get(logPath) ?? '')
+const linesIn = ({ files }: Engine, path = logPath): unknown[] =>
+  (files.get(path) ?? '')
     .split('\n')
     .filter((line) => line !== '')
     .map((line) => JSON.parse(line) as unknown)
@@ -109,30 +106,26 @@ test('nothing is written by a conversation that is not named, nor for a work tha
   await none(makeEngine({ now }))
 })
 
-test('a conversation that takes the folder back keeps the lines the other one wrote meanwhile', async () => {
+test('a line that could not be logged since a file does not open is told to the caller', async () => {
+  const engine = folderOf('me', '{')
+  engine.state.set('heldWork', 'shop')
+  expect(await logLine(engine.$, scope, 'configured', {})).toMatchObject({ kind: 'unreadable' })
+  engine.files.set(`${root}/held/key.json`, '{')
+  expect(await logLine(engine.$, scope, 'configured', {})).toMatchObject({ kind: 'unreadable' })
+})
+
+test('a conversation that takes the folder back writes behind a segment the other one began', async () => {
   const engine = folderOf('me', work([session('shop-1', null)]))
   const { $, files } = engine
   await logLine($, scope, 'opened', {})
-  const theirs = { at: start, kind: 'wentOn', session: 'shop-1', conversation: 'other' }
-  files.set(logPath, `${files.get(logPath) ?? ''}${JSON.stringify(theirs)}\n`)
+  const next = `${root}/shop/log/0002.jsonl`
+  files.set(next, '{"conversation":"other"}\n')
   files.set(`${root}/held/key.json`, JSON.stringify({ conversation: 'other', title: null, work: 'shop' }))
 
   await takeFolder($, scope, 'shop')
   await logLine($, scope, 'wentOn', {})
-  expect(linesIn(engine)).toMatchObject([
-    { kind: 'opened', conversation: 'me' },
-    { kind: 'wentOn', conversation: 'other' },
-    { kind: 'wentOn', conversation: 'me' },
-  ])
-})
-
-test('a line that could not be saved yet outlives the next call of the conversation that is named', async () => {
-  const engine = folderOf('me', work([session('shop-1', null)]))
-  engine.holdFile(logPath, 'EBUSY', 1)
-  expect(await logLine(engine.$, scope, 'opened', {})).toMatchObject({ kind: 'held' })
-  await takeFolder(engine.$, scope, 'shop')
-  await logLine(engine.$, scope, 'checked', {})
-  expect(linesIn(engine)).toMatchObject([{ kind: 'opened' }, { kind: 'checked' }])
+  expect(linesIn(engine)).toMatchObject([{ kind: 'opened' }])
+  expect(linesIn(engine, next)).toMatchObject([{ conversation: 'other' }, { kind: 'wentOn', conversation: 'me' }])
 })
 
 // No timer

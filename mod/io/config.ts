@@ -12,7 +12,7 @@ import { entryId, timeAt } from '../core/time.ts'
 import type { Form, JsonObject, JsonValue, Scope, Written } from '../core/types.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { readHeld } from './holder.ts'
-import { changeJson, readJson, readLines, readText, removeFile, writeJson } from './store.ts'
+import { changeJson, readJson, readLines, readText, writeJson } from './store.ts'
 
 /** Something in a file that does not count. */
 interface PassedOver {
@@ -259,8 +259,5 @@ async function noteProjectChange(
   const folder = writtenFolder(scope.place.roots)
   const path = `${folder}/${entryId(now)}.json`
   const noted = await writeJson($, scope, path, thing)
-  if (noted.kind !== 'held') return noted
-  // The store would write it with a later change, and it would then tell of one that nobody made.
-  await removeFile($, scope, path)
-  return { kind: 'unrecorded', folder }
+  return noted.kind === 'held' ? { kind: 'unrecorded', folder } : noted
 }

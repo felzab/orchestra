@@ -1,27 +1,22 @@
 import { expect, test } from 'claude-code/testing'
-import { addLine, lastSegment, parseAs, parseLines, segmentName, segmentsOf, withLine } from '../mod/core/segments.ts'
+import { addLine, nextSegment, parseAs, parseLines, segmentsOf } from '../mod/core/segments.ts'
 import type { Form } from '../mod/core/types.ts'
 import { storeTexts } from '../mod/text/store.ts'
 
 const asNumber: Form<number> = (value) =>
   typeof value === 'number' ? { kind: 'fits', value } : { kind: 'misfit', cause: 'broken', reason: 'no number' }
 
-test('segments are numbered from 0001 and ordered by their number', () => {
-  expect([segmentName(1), segmentName(12_345)]).toEqual(['0001.jsonl', '12345.jsonl'])
+test('segments are ordered by their number, and no other file is one', () => {
   const names = ['10000.jsonl', '0002.jsonl', '9999.jsonl', '0001.jsonl.tmp-0a1b2c3d', 'note.md', '0001.jsonl']
   expect(segmentsOf(names)).toEqual(['0001.jsonl', '0002.jsonl', '9999.jsonl', '10000.jsonl'])
 })
 
-test('a folder goes on in its last segment, and after an empty one in the next', () => {
-  expect(lastSegment([])).toEqual({ number: 1, bytes: 0 })
+test('a line goes into the last segment until that has reached 1 MiB, and behind an empty one into the next', () => {
   const first = { name: '0001.jsonl', size: 900 }
-  expect(lastSegment([{ name: '0002.jsonl', size: 70 }, first])).toEqual({ number: 2, bytes: 70 })
-  expect(lastSegment([first, { name: '0002.jsonl', size: 0 }])).toEqual({ number: 3, bytes: 0 })
-})
-
-test('a segment takes lines until it has reached 1 MiB', () => {
-  expect(withLine({ number: 1, bytes: 1_048_575 }, 10)).toEqual({ number: 1, bytes: 1_048_585 })
-  expect(withLine({ number: 1, bytes: 1_048_576 }, 10)).toEqual({ number: 2, bytes: 10 })
+  const next = (size: number, name = '0002.jsonl'): string => nextSegment([{ name, size }, first])
+  expect(nextSegment([])).toBe('0001.jsonl')
+  expect([next(1_048_575), next(1_048_576), next(0)]).toEqual(['0002.jsonl', '0003.jsonl', '0003.jsonl'])
+  expect(next(1_048_576, '9999.jsonl')).toBe('10000.jsonl')
 })
 
 test('a line that was cut short stays, and the next one begins a line of its own', () => {
