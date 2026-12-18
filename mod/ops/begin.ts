@@ -94,6 +94,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   if (isNew) {
     const settled = await settleFolder($, call, { kind: 'new' })
     if (settled.kind !== 'free') return endBeside($, call, settled, show)
+    await step(workSteps.sweep, () => sweepLeftovers($, call))
     return ran([(await show([settled.note])).text, workTexts.newWork])
   }
 

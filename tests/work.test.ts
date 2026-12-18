@@ -726,8 +726,16 @@ test('where the masking breaks the person hears of it once', async () => {
 test('what a crash left goes a day later, at a begin', async () => {
   const old = `${shop}/work.json.tmp-0123abcd`
   const fresh = `${shop}/work.json.tmp-4567abcd`
-  const folder = folderOf({ ...stopped(6), [old]: '{', [fresh]: '{' })
-  folder.changedAt.set(fresh, now)
-  await call(folder, 'begin', {})
-  expect([folder.files.has(old), folder.files.has(fresh)]).toEqual([false, true])
+  const till = { [`${data}/till/work.json`]: JSON.stringify(work([], { name: 'till' })) }
+  const cases: [Record<string, string>, JsonObject][] = [
+    [{}, {}],
+    [{}, { new: true }],
+    [till, {}],
+  ]
+  for (const [more, input] of cases) {
+    const folder = folderOf({ ...stopped(6), ...more, [old]: '{', [fresh]: '{' })
+    folder.changedAt.set(fresh, now)
+    await call(folder, 'begin', input)
+    expect([folder.files.has(old), folder.files.has(fresh)]).toEqual([false, true])
+  }
 })
