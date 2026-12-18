@@ -7,8 +7,3 @@ import type { Scope } from '../core/types.ts'
 export function stepBack($: EngineInterface, scope: Scope): Promise<string | null> {
   return notBuilt($, scope)
 }
-
-/** Run at `session.end` with the id of the conversation that ended. It calls nothing, since the time there is short. */
-export function noteEnd(conversation: string, reason: string): void {
-  notBuilt(conversation, reason)
-}

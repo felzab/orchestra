@@ -2,6 +2,17 @@
 import { notBuilt } from './built.ts'
 import type { JsonObject } from './types.ts'
 
+/** What an operation throws where one of its steps breaks, so that its answer can name the step. */
+export class StepFailed extends Error {
+  readonly step: string
+
+  constructor(step: string, cause: unknown) {
+    super(step, { cause })
+    this.name = 'StepFailed'
+    this.step = step
+  }
+}
+
 /** Where an error came up. `payload` is the event's, of which the fault keeps names and types alone. */
 export interface FaultPlace {
   readonly event: string

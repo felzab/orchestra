@@ -1,0 +1,20 @@
+# GitHub reads this file on the default branch alone.
+version: 2
+updates:
+  # Dependabot's name for pnpm too.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    ignore:
+      # Until typescript-eslint accepts TypeScript 7.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

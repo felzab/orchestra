@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 import { notBuilt } from '../core/built.ts'
+import { touchOf } from '../core/config.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
 
 export function config($: EngineInterface): Operation {
@@ -14,7 +15,7 @@ export function config($: EngineInterface): Operation {
       additionalProperties: false,
     },
     callers: ['coordinator'],
-    changes: (input) => ('set' in input ? 'the work' : 'nothing'),
+    changes: ({ set }) => (typeof set === 'object' && set !== null ? touchOf(Object.keys(set)) : 'nothing'),
     handler: (call) => run($, call),
     byHand: [
       "Change one of the person's values in my-settings.json with the Edit tool; docs/configuration.md lists them.",

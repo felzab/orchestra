@@ -9,10 +9,12 @@ export interface FolderYes {
   conversation: string
 }
 
-/** A typed `start` still counts for the calls that follow it, until the conversation takes the folder or hears a no. */
+/** After a typed command the model's own calls count as typed, until the conversation takes the folder or hears a no. */
 export interface TypedStart {
-  /** The turn it was typed in. Where the conversation already held the folder, it counts in that turn alone. */
-  turnId: string
+  page: 'start' | 'setup'
+  /** The turn it began, or `null` until that turn has started. */
+  turnId: string | null
+  /** The conversation already held the folder: it counts in that one turn alone, as a typed `setup` always does. */
   wasHolder: boolean
 }
 
@@ -26,11 +28,17 @@ declare module 'claude-code' {
     orchestra: {
       /** Whether this conversation is offered orchestra's tools and agents. */
       offered: boolean
+      /** The work this conversation holds or held, `null` for none. It is not set before the first look for it. */
+      heldWork: string | null
       typedStart: TypedStart | null
       folderYes: FolderYes | null
       passOnce: PassOnce | null
       /** The signatures of the faults this conversation was told of. */
       toldFaults: string[]
+      /** The conversation this one has said it was replaced by. */
+      toldReplacedBy: string | null
+      /** Whether it was said that a file of settings holds something refused. */
+      toldSettings: boolean
     }
   }
 }
