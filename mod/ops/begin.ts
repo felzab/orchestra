@@ -239,6 +239,10 @@ interface ByHand {
   readonly path: string
   /** The lines that stand in the log now. */
   readonly noted: readonly string[]
+  /** Whether those could be taken out of the file. */
+  readonly isTakenOut: boolean
+  /** The lines of the same sort that could not be logged. They stay in the file. */
+  readonly unlogged: readonly string[]
   /** Those that may word a ruling. They stay in the file. */
   readonly kept: readonly string[]
   readonly unreadable: readonly Unreadable[]
@@ -261,15 +265,20 @@ function isPlain(line: string): boolean {
  */
 async function takeInByHand($: EngineInterface, call: Call, path: string): Promise<ByHand> {
   const found = await readText($, path)
-  if (found.kind === 'unreadable') return { path, noted: [], kept: [], unreadable: [found.file], unsaved: null }
   const lines = found.kind === 'found' ? readByHand(found.value) : []
   const noted: string[] = []
+  const unlogged: string[] = []
   let unsaved: Written | null = null
   for (const text of lines.filter(isPlain)) {
     const written = await logLine($, call, 'byHand', { text })
     if (written?.kind === 'written') noted.push(text)
-    else unsaved ??= written
+    else {
+      // A work without a session has no log yet, so `written` is `null` there and nothing went wrong.
+      unlogged.push(text)
+      unsaved ??= written
+    }
   }
+  let isTakenOut = true
   if (noted.length > 0) {
     const isNoted = (line: string): boolean => readByHand(line).some((text) => noted.includes(text))
     const changed = await changeText($, call, path, (old) =>
@@ -280,9 +289,18 @@ async function takeInByHand($: EngineInterface, call: Call, path: string): Promi
             .filter((line) => !isNoted(line))
             .join('\n'),
     )
-    if (changed.kind !== 'written') unsaved ??= changed
+    isTakenOut = changed.kind === 'written'
+    if (!isTakenOut) unsaved ??= changed
   }
-  return { path, noted, kept: lines.filter((line) => !isPlain(line)), unreadable: [], unsaved }
+  return {
+    path,
+    noted,
+    isTakenOut,
+    unlogged,
+    kept: lines.filter((line) => !isPlain(line)),
+    unreadable: found.kind === 'unreadable' ? [found.file] : [],
+    unsaved,
+  }
 }
 
 // The parts
@@ -307,10 +325,13 @@ function listHelpers({ states }: View): readonly string[] {
 
 function listByHand({ byHand }: View): readonly string[] {
   if (byHand === null) return []
-  const { path, noted, kept } = byHand
+  const { path, noted, isTakenOut, unlogged, kept } = byHand
+  const list = (said: (path: string) => string, lines: readonly string[]): readonly string[] =>
+    lines.length === 0 ? [] : [said(path), ...lines.map(workTexts.quote)]
   return [
-    ...(noted.length === 0 ? [] : [workTexts.byHandNoted(path), ...noted.map(workTexts.quote)]),
-    ...(kept.length === 0 ? [] : [workTexts.byHandForPerson(path), ...kept.map(workTexts.quote)]),
+    ...list(isTakenOut ? workTexts.byHandNoted : workTexts.byHandNotTakenOut, noted),
+    ...list(workTexts.byHandNotLogged, unlogged),
+    ...list(workTexts.byHandForPerson, kept),
   ]
 }
 

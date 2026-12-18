@@ -811,6 +811,26 @@ test('a line that may word a ruling, or asks for something, is quoted for the pe
   expect(folder.ran.filter(([program]) => program !== 'git')).toEqual([])
 })
 
+test('a line that cannot be logged, or not taken out of its file, is shown and said to stand there', async () => {
+  const cases: [string, Record<string, string>, string, number, string[]][] = [
+    ['could not be entered in the log', stopped(6), logPath, 1, ['opened']],
+    // Without a session there is no log yet, which is no fault.
+    ['could not be entered in the log', { ...stopped(6), [`${shop}/work.json`]: JSON.stringify(work([])) }, '', 0, []],
+    ['could not be taken out of that file', stopped(6), byHandPath, 1, ['opened', 'byHand', 'wentOn']],
+  ]
+  for (const [said, files, held, code, kinds] of cases) {
+    const folder = folderOf({ ...files, [byHandPath]: `${plain}\n` })
+    folder.holdFile(held, 'EPERM', 1000)
+    const { text, exitCode } = await call(folder, 'begin', {})
+    expect(exitCode).toBe(code)
+    expect(text).toContain(`> ${plain.slice(2)}`)
+    expect(text).toContain(said)
+    expect(text).not.toContain(workTexts.byHandNoted(byHandPath))
+    expect(folder.files.get(byHandPath)).toBe(`${plain}\n`)
+    if (kinds.length > 0) expect(kindsOf(folder)).toEqual(kinds)
+  }
+})
+
 test('a line that comes into the file while it is taken in stays there', async () => {
   const late = plain.replace('L-3', 'L-4')
   const base = folderOf({ ...stopped(6), [byHandPath]: `${plain}\n` })
