@@ -39,6 +39,9 @@ Then:
    pnpm run gate
    ```
 
+`pnpm run` installs nothing by itself. Where the packages are missing or no longer match the lockfile, as
+after a merge that changed it, it stops and says so: repeat step 2.
+
 ## Try your clone
 
 `scripts/candidate.sh` starts Claude Code once, with your clone's plugin loaded for that run alone, and
@@ -62,8 +65,9 @@ heading lists the proofs. This one tests that orchestra can keep its files on yo
 scripts/drive.sh ../orchestra-doctor doctor
 ```
 
-`node scripts/claude.ts` runs Claude Code with whatever arguments follow it, and on Windows takes the
-one in WSL where Windows has none.
+`node scripts/claude.ts` runs Claude Code with whatever arguments follow it. Where Windows has no `claude`
+on its path, it takes the desktop app's own program in a shell that the app started, and otherwise the
+`claude` in WSL.
 
 If orchestra is also installed on your computer, read "Two orchestras" in
 [`.claude/CLAUDE.md`](.claude/CLAUDE.md) first: a session you open in the clone runs the installed copy.
@@ -194,9 +198,10 @@ line gives to the maintainer answers only to an account that administers the rep
   ```
 
 - **The environment `drives`**, for the hosted runs of `.github/workflows/drives.yml`. It admits the
-  branches `drive/**`, `next` and `main`, and each job that uses it waits for the maintainer's approval. It
-  holds the secret `CLAUDE_CODE_OAUTH_TOKEN`, a token that ends a year after it was made. The last
-  command is for the maintainer and prints the secret's name and the day it was stored.
+  branches `drive/**`, `next` and `main`, and each job that uses it waits for the maintainer's approval,
+  which GitHub asks for only once the jobs `proofs` are green. It holds the secret
+  `CLAUDE_CODE_OAUTH_TOKEN`, a token that ends a year after it was made. The last command is for the
+  maintainer and prints the secret's name and the day it was stored.
 
   ```sh
   gh api "repos/{owner}/{repo}/environments/drives" --jq ".protection_rules[] | .type, .reviewers[]?.reviewer.login"
