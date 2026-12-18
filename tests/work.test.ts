@@ -215,6 +215,31 @@ test('a second call in the same conversation makes no second session', async () 
   expect([...folder.files]).toEqual(files)
 })
 
+test('a second call says which of its words were not kept, and how they are added', async () => {
+  const folder = folderOf()
+  await call(folder, 'open', newShop)
+  const files = [...folder.files]
+  const token = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  const request = ['Make a shop.', 'It sells coffee\ntoo.', `Use ${token} for it.`]
+  const { text, exitCode } = await call(folder, 'open', { ...newShop, request })
+  expect(exitCode).toBe(0)
+  expect(text).toStartWith(workTexts.openAlready('shop-1', 'shop'))
+  expect(text).toContain('no operation of this version adds words to a request')
+  expect(text).toContain(`${shop}/request.md`)
+  expect(text).toContain(`\n> It sells coffee too.\n> Use ${secretStrings.removed} for it.`)
+  expect(text).not.toContain('> Make a shop.')
+  expect(text).toContain(secretStrings.notKept)
+  expect(text).not.toContain(token)
+  expect([...folder.files]).toEqual(files)
+
+  // A log that is held hides them no more than one that is not.
+  const held = folderOf(Object.fromEntries(files.filter(([path]) => !path.includes('/log/'))))
+  held.holdFile(`${shop}/log/0001.jsonl`, 'EPERM', 1000)
+  const again = await call(held, 'open', { ...newShop, request })
+  expect(again.exitCode).toBe(1)
+  expect(again.text).toContain('> It sells coffee too.')
+})
+
 test('a private key that was cut at its line ends is found whole, and said once', async () => {
   // Made up, and put together as the test runs, so that no scanner takes this file for a leak.
   const edge = (word: string): string => ['-----', word, ' PRIVATE ', 'KEY-----'].join('')

@@ -89,6 +89,10 @@ export const workTexts = {
     `Session "${session}" of the work "${work}" is open. Its files stand in ${folder}.`,
   openAlready: (session: string, work: string): string =>
     `Session "${session}" of the work "${work}" is open already, so no second one was made.`,
+  wordsNotKept: (path: string, words: readonly string[]): string =>
+    `These words are not in the request of the work, ${path}, and no operation of this version adds words to a request. ` +
+    'To keep them, write each sentence at the end of that file with the next number in front, as docs/state.md ' +
+    `describes it:\n${words.map(quote).join('\n')}`,
 
   gitNeeded: (words: string): string =>
     'Git will not read this folder, so a work of the kind "build" cannot be opened here. Put right what git names and ' +

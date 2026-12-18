@@ -14,8 +14,8 @@ import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Written } from '../core/types.ts'
 import { readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
-import { changeJson, reach, readJson, readLines, writeJson, writeText } from '../io/store.ts'
-import { maskWords } from '../io/words.ts'
+import { changeJson, reach, readJson, readLines, readText, writeJson, writeText } from '../io/store.ts'
+import { maskWords, type Masked } from '../io/words.ts'
 import {
   endOnNetwork,
   endUnreadable,
@@ -115,15 +115,16 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
 
   const folder = workFolder(call.place.roots, name)
   const session = kind === 'plan' ? `${name}-plan` : `${name}-1`
-  if (await isOpenHere($, call, name)) return goOn($, call, name, settled.note)
+  const mask = (): Promise<Request> => step(workSteps.maskRequest, () => maskRequest($, call, given.request))
+  if (await isOpenHere($, call, name)) return goOn($, call, name, await mask(), settled.note)
   const bar = await step(workSteps.findNames, () => findBar($, call, given))
   if (bar !== null) return bar
   const pluginVersion = await step(workSteps.readVersion, () => readVersion($))
-  const request = await step(workSteps.maskRequest, () => maskRequest($, call, given.request))
+  const request = await mask()
 
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name)))
   // A record of an earlier call of this conversation's that waited for its file is on the disk by now.
-  if (taken === null && (await isOpenHere($, call, name))) return goOn($, call, name, settled.note)
+  if (taken === null && (await isOpenHere($, call, name))) return goOn($, call, name, request, settled.note)
   const at = timeAt(await $.clock.now())
   const record: Work = {
     format: 1,
@@ -168,7 +169,13 @@ async function isOpenHere($: EngineInterface, { place }: Call, name: string): Pr
 }
 
 /** A second call in a session that stands: it makes good what a kill left out, and no second record. */
-async function goOn($: EngineInterface, call: Call, name: string, note: string | null): Promise<Outcome> {
+async function goOn(
+  $: EngineInterface,
+  call: Call,
+  name: string,
+  request: Request,
+  note: string | null,
+): Promise<Outcome> {
   const folder = workFolder(call.place.roots, name)
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name)))
   if (taken !== null) return taken
@@ -177,7 +184,24 @@ async function goOn($: EngineInterface, call: Call, name: string, note: string |
   const session = work.kind === 'found' ? findOpenSession(work.value) : null
   if (session === null) return refuse(workTexts.noWork(name))
   const unsaved = await save(workSteps.writeLog, () => logOpened($, call, folder, session))
-  return unsaved ?? ran([note, workTexts.openAlready(session.name, name)])
+  const path = requestFile(folder)
+  const kept = await readText($, path)
+  if (kept.kind === 'unreadable') return { kind: 'failed', text: nameFile(kept.file) }
+  const lost = findLostWords(kept.kind === 'found' ? kept.value : '', request.sentences)
+  const ofWords =
+    lost.length === 0
+      ? []
+      : [workTexts.wordsNotKept(path, lost), request.isMasked ? secretStrings.notKept : null, request.fault]
+  const { text } = ran([note, workTexts.openAlready(session.name, name), ...ofWords, unsaved?.text ?? null])
+  return { kind: unsaved === null ? 'ran' : 'failed', text }
+}
+
+/** The sentences that the text of `request.md` does not hold, each as it would stand there. */
+function findLostWords(kept: string, sentences: readonly string[]): readonly string[] {
+  const wordsOf = (text: string): readonly string[] =>
+    [...text.matchAll(/^\d+\. (.*)$/gm)].map(([, words = '']) => words)
+  const standing = wordsOf(kept)
+  return wordsOf(addToRequest(null, sentences, '')).filter((words) => !standing.includes(words))
 }
 
 /** How the call ends where a work of this name cannot be made, or `null`. */
@@ -207,11 +231,16 @@ async function holdsRequestAlone($: EngineInterface, call: Call, name: string): 
   return paths.every((path) => path.startsWith(requestFile(folder)) || path.startsWith(`${workFile(folder)}.tmp-`))
 }
 
+/** The request as it may be written, without its secrets. */
+interface Request extends Omit<Masked, 'text'> {
+  readonly sentences: readonly string[]
+}
+
 /**
  * The texts are masked together, since a private key that was cut at its line ends is known by its first line alone. A
  * text's own line breaks become spaces in the file anyway, so the pair of `\r\n` is free to stand between two texts.
  */
-async function maskRequest($: EngineInterface, call: Call, request: readonly string[]) {
+async function maskRequest($: EngineInterface, call: Call, request: readonly string[]): Promise<Request> {
   const joined = request.map((text) => text.replace(/\r\n?/g, '\n')).join('\r\n')
   const { text, isMasked, fault } = await maskWords($, call, joined)
   return { sentences: text.split('\r\n'), isMasked, fault }
