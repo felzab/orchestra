@@ -6,6 +6,10 @@ design is agreed before you build it. Report a vulnerability as [the security po
 describes, never in an issue. Everyone taking part follows
 [the code of conduct](CODE_OF_CONDUCT.md).
 
+Until 1.0.0 is released, GitHub shows the two forms of the release before it. Use **Bug report** for a
+report and **Feature request** for a wish or a question. A question goes under "The problem", and "none"
+into the other two fields.
+
 ## Set up
 
 You need four programs. Python is not among them.
@@ -39,6 +43,9 @@ Then:
    pnpm run gate
    ```
 
+`pnpm run` installs nothing by itself. Where the packages are missing or no longer match the lockfile, as
+after a merge that changed it, it stops and says so: repeat step 2.
+
 ## Try your clone
 
 `scripts/candidate.sh` starts Claude Code once, with your clone's plugin loaded for that run alone, and
@@ -62,8 +69,9 @@ heading lists the proofs. This one tests that orchestra can keep its files on yo
 scripts/drive.sh ../orchestra-doctor doctor
 ```
 
-`node scripts/claude.ts` runs Claude Code with whatever arguments follow it, and on Windows takes the
-one in WSL where Windows has none.
+`node scripts/claude.ts` runs Claude Code with whatever arguments follow it. Where Windows has no `claude`
+on its path, it takes the desktop app's own program in a shell that the app started, and otherwise the
+`claude` in WSL.
 
 If orchestra is also installed on your computer, read "Two orchestras" in
 [`.claude/CLAUDE.md`](.claude/CLAUDE.md) first: a session you open in the clone runs the installed copy.
@@ -75,13 +83,12 @@ A pull request must pass each of these with exit code 0, run from the root of yo
 ```sh
 pnpm install --frozen-lockfile
 pnpm run gate
-claude plugin validate --strict .claude-plugin/marketplace.json
-claude plugin validate --strict .claude-plugin/plugin.json
+claude plugin validate --strict .
 claude plugin test .
 ```
 
-Where Windows has no `claude`, the last three run in WSL, through a login shell. `node scripts/claude.ts`
-does that for you when you write it in place of `claude`, as in `node scripts/claude.ts plugin test .`.
+Where Windows has no `claude` on its path, write `node scripts/claude.ts` in place of `claude` in the last
+two, as in `node scripts/claude.ts plugin test .`.
 
 `pnpm run gate` runs the type check, the linter, Prettier, knip, which finds code and packages nothing
 uses, and the checks in `checks/`. `pnpm exec prettier --write .` repairs what Prettier reports. While
@@ -117,16 +124,31 @@ project's name belongs in a file or a commit message.
 | TypeScript types | PascalCase, with no `I` in front | the linter |
 | An operation, its tool and its name after `/orchestra:do` | one name for all three: a lower-case verb, or verb and noun, in kebab-case, such as `land`, `close` or `plan-add` | the list in `mod/ops/registry.ts`, where an operation has one name |
 | A test or a check | the name of what it tests, with `.test.ts` in `tests/` or `.check.ts` in `checks/` | the two runners, which start no other file |
-| A checklist | the noun of what it guards, such as `logic` or `words` | `checks/guide.check.ts` for the form, the reviewer for the noun |
-| A requirement | `REQ-<n>`, from one counter for the whole work, never renumbered or used again | the reviewer |
-| An amendment | `AM-<n>`, from one counter for the whole work | the reviewer |
-| A key in a state or configuration file | camelCase | the reviewer |
-| An agent in a session | `<item>-<JOB>`, and `<item>-<JOB>-<n>` for one that takes over from it | the reviewer |
+| A checklist | the noun of what it guards, such as `logic` or `words` | the reviewer |
+| A key in a state or configuration file | camelCase, but for the dotted `land.steps`, `tree.setup` and `ci.workflow` | the reviewer |
 | A term | one word for one thing, and one thing for one word | the reviewer |
 
 ## Commits and pull requests
 
-Send one pull request per change, into `next`, and fill in its template.
+Send one pull request per change, into `next`:
+
+1. Make a branch in your clone, and commit your change there:
+
+   ```sh
+   git switch -c <branch>
+   ```
+
+2. Push it. Only the maintainer can push to this repository, so
+   [fork it on GitHub](https://github.com/felzab/orchestra/fork) first and push to your fork:
+
+   ```sh
+   git remote add fork https://github.com/<your GitHub name>/orchestra.git
+   git push -u fork <branch>
+   ```
+
+3. Open the pull request on GitHub and choose `next` as its base branch, since GitHub proposes `main`.
+4. Fill in the template. Until 1.0.0 is released, GitHub puts an older one into the description: replace it
+   with the text of `.github/pull_request_template.md` from your clone.
 
 Each commit subject reads `Scope: what is true now`, in at most 72 characters, since GitHub cuts a
 longer one short in its lists, for example `Docs: The install steps name the marketplace command`. The
@@ -195,9 +217,10 @@ line gives to the maintainer answers only to an account that administers the rep
   ```
 
 - **The environment `drives`**, for the hosted runs of `.github/workflows/drives.yml`. It admits the
-  branches `drive/**`, `next` and `main`, and each job that uses it waits for the maintainer's approval. It
-  holds the secret `CLAUDE_CODE_OAUTH_TOKEN`, a token that ends a year after it was made. The last
-  command is for the maintainer and prints the secret's name and the day it was stored.
+  branches `drive/**`, `next` and `main`, and each job that uses it waits for the maintainer's approval,
+  which GitHub asks for only once the jobs `proofs` are green. It holds the secret
+  `CLAUDE_CODE_OAUTH_TOKEN`, a token that ends a year after it was made. The last command is for the
+  maintainer and prints the secret's name and the day it was stored.
 
   ```sh
   gh api "repos/{owner}/{repo}/environments/drives" --jq ".protection_rules[] | .type, .reviewers[]?.reviewer.login"

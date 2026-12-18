@@ -2,3 +2,5 @@
 minimumReleaseAge: 10080
 minimumReleaseAgeStrict: true
 trustPolicy: no-downgrade
+# By default `pnpm run` installs first where package.json has changed, so a check would rewrite the lockfile it judges.
+verifyDepsBeforeRun: error
