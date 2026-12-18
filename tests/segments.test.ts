@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { addLine, lastSegment, parseLines, segmentName, segmentsOf, withLine } from '../mod/core/segments.ts'
+import { addLine, lastSegment, parseAs, parseLines, segmentName, segmentsOf, withLine } from '../mod/core/segments.ts'
 import type { Form } from '../mod/core/types.ts'
 import { storeTexts } from '../mod/text/store.ts'
 
@@ -48,4 +48,8 @@ test('the last lines alone are read, and what is broken before them is not named
 test('an empty file of lines is named as a whole', () => {
   const file = { path: 'a.jsonl', line: null, cause: 'broken', reason: storeTexts.empty }
   expect(parseLines('a.jsonl', '', asNumber, Infinity)).toEqual({ items: [], unreadable: [file] })
+})
+
+test('a file that a Windows program saved with a byte order mark is read', () => {
+  expect(parseAs('\uFEFF5\r\n', asNumber)).toEqual({ kind: 'fits', value: 5 })
 })
