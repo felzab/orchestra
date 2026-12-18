@@ -24,7 +24,7 @@ export async function maskWords($: EngineInterface, scope: Scope, text: string):
     try {
       const masked = await $.session.redact(piece.text)
       for (const { start, end } of findMasked(piece.text, masked))
-        spans.push({ start: piece.start + start, end: piece.start + end })
+        if (end - start >= shortest) spans.push({ start: piece.start + start, end: piece.start + end })
     } catch (error) {
       fault ??= (await recordFault($, scope, error, redactPlace)).text
     }
@@ -32,6 +32,9 @@ export async function maskWords($: EngineInterface, scope: Scope, text: string):
   const kept = takeOut(text, spans, secretStrings.removed)
   return { text: kept, isMasked: kept !== text, fault }
 }
+
+/** What Claude Code alone finds and is shorter is mostly a word, as "at" in "Passwords: at least 12 characters". */
+const shortest = 8
 
 const redactPlace = {
   event: 'session.redact',
