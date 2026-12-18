@@ -51,14 +51,6 @@ export const commandStrings = {
   isForCoordinator: 'Only the coordinator and the person may call it',
   isForAgents: 'Only an agent may call it',
 
-  // Taking the folder before a call runs. The folder's file may be written by then, so none says that nothing changed.
-  folderHeld: (operation: string, path: string): string =>
-    `"${operation}" did not run: another program holds ${path}. Try again in a moment.`,
-  folderLost: (operation: string): string =>
-    `"${operation}" did not run: another conversation took this folder in the meantime.`,
-  folderUnreadable: (operation: string, path: string, reason: string): string =>
-    `"${operation}" did not run: ${path} cannot be read: ${closed(reason)}`,
-
   // A fault
   /** `told` is the sentence on the fault, which need not name the operation: a held file or a refused call is none. */
   broke: (operation: string, told: string, step: string | null, byHand: readonly string[]): string =>

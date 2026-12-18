@@ -9,6 +9,7 @@ import { printSections } from '../mod/ops/sections.ts'
 import { commandStrings } from '../mod/text/commands.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { storeTexts } from '../mod/text/store.ts'
+import { workTexts } from '../mod/text/work.ts'
 import {
   answering,
   broken,
@@ -187,7 +188,7 @@ test('a call does not run where another program holds the file that names the co
   engine.holdFile(held, 'EPERM', 10_000)
   const { text, exitCode } = await call(engine, changing('the work'), [], 'person')
   expect(exitCode).toBe(1)
-  expect(text).toBe(`"planted" did not run: another program holds ${held}. Try again in a moment.`)
+  expect(text).toBe(workTexts.notTaken(held))
 })
 
 test('the waits for a held file fit into the time Claude Code gives the call', async () => {
@@ -200,7 +201,7 @@ test('the waits for a held file fit into the time Claude Code gives the call', a
       ...run,
       budget: { remainingMs },
     })
-    expect(answer.text).toContain(`another program holds ${held}`)
+    expect(answer.text).toBe(workTexts.notTaken(held))
     expect((await engine.$.clock.now()) - start).toBeLessThan(remainingMs * 0.8)
   }
 })
@@ -326,12 +327,12 @@ test('a call that Claude Code has given up on is no fault, wherever it broke', a
   }
 })
 
-test('a call that was stopped before it took the folder does not say that somebody else took it', async () => {
+test('a call that was stopped before it took the folder does not run, and says that it was stopped', async () => {
   const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
   const registry = { operations: [changing('the work')], holds: [] }
   const given = { ...run, signal: AbortSignal.abort() }
   const answer = await answerCall(engine.$, registry, callOf('planted', 'person'), given)
-  expect(answer).toEqual({ text: faultTexts.stopped, exitCode: 1 })
+  expect(answer).toEqual({ text: workTexts.stopped, exitCode: 1 })
 })
 
 test('a refusal prints no recipe and is no fault, whoever refuses', async () => {

@@ -10,12 +10,12 @@ import { resultFile, workFile, workFolder } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
 import type { LogKind } from '../core/records.ts'
 import { findSecrets, takeOut } from '../core/secrets.ts'
-import type { Answer, Call, Caller, JsonObject, Operation, Outcome, Refusal, Scope, Written } from '../core/types.ts'
+import type { Answer, Call, Caller, JsonObject, Operation, Outcome, Refusal, Scope } from '../core/types.ts'
 import { makeScope, seekHeldWork } from '../events/session.ts'
 import { countsAsTyped, findUnentered, look, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { readJson, writeText } from '../io/store.ts'
-import { endUnwritten, step } from '../io/work.ts'
+import { endUntaken, endUnwritten, step } from '../io/work.ts'
 import { commandStrings } from '../text/commands.ts'
 import { faultTexts } from '../text/faults.ts'
 import { fieldTexts } from '../text/fields.ts'
@@ -229,10 +229,8 @@ async function settle($: EngineInterface, operation: Operation, call: Call, unsa
   const isHolder = async (): Promise<boolean> => (await look($, call)).kind === 'holds'
   const wasHolder = await isHolder()
   try {
-    const taken = await step('take the folder', () => takeFolder($, call, work, note))
-    if (taken.kind !== 'written') {
-      return { text: notTaken(operation.name, taken, call.signal), exitCode: exitCodes.failed }
-    }
+    const untaken = endUntaken(await step('take the folder', () => takeFolder($, call, work, note)))
+    if (untaken !== null) return { text: untaken.text, exitCode: exitCodes.failed }
   } finally {
     // The file that names this conversation is written first, so it may do so though the rest did not go through.
     if (!wasHolder && (await isHolder())) await writeLine($, operation, call, 'wentOn', {}, unsaved)
@@ -240,17 +238,6 @@ async function settle($: EngineInterface, operation: Operation, call: Call, unsa
   const unentered = endUnwritten(await findUnentered($, call, work))
   if (unentered !== null) unsaved.push(unentered.text)
   return null
-}
-
-function notTaken(operation: string, taken: Exclude<Written, { kind: 'written' }>, signal: AbortSignal): string {
-  switch (taken.kind) {
-    case 'held':
-      return commandStrings.folderHeld(operation, taken.path)
-    case 'stopped':
-      return signal.aborted ? faultTexts.stopped : commandStrings.folderLost(operation)
-    case 'unreadable':
-      return commandStrings.folderUnreadable(operation, taken.file.path, taken.file.reason)
-  }
 }
 
 /**
