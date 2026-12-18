@@ -5,7 +5,7 @@ import type { Taken } from '../core/names.ts'
 import { workFile, workFolder } from '../core/paths.ts'
 import type { Work } from '../core/records.ts'
 import { asWork } from '../core/records.ts'
-import type { Gathered, Roots, Scope, Unreadable } from '../core/types.ts'
+import type { Found, Gathered, Roots, Scope } from '../core/types.ts'
 import { nameTexts } from '../text/names.ts'
 import { readJson } from './store.ts'
 import { spellPath } from './workspace.ts'
@@ -13,25 +13,29 @@ import { spellPath } from './workspace.ts'
 /**
  * The works without an end that name this folder, and those that were copied away from it, whose `workspace` is another.
  * Only the start of a session and `begin` may call it, since it reads every work there is. A folder that is a link to a
- * place outside the data root is passed over and stands among `unreadable`.
+ * place outside the data root is passed over and stands among `unreadable`, and so does a copy of a work's folder.
  */
 export async function findWorks($: EngineInterface, scope: Scope): Promise<Gathered<Work>> {
   const { roots, workspace } = scope.place
-  const items: Work[] = []
-  const unreadable: Unreadable[] = []
-  // Side by side, so that several files that do not come back cost the wait of one.
-  const read = async ({ name, astray }: Folder) => {
+  const read = async ({ name, astray }: Folder): Promise<Found<Work>> => {
     const path = workFolder(roots, name)
-    if (astray !== null)
-      return { kind: 'unreadable', file: { path, line: null, cause: 'broken', reason: astray } } as const
-    return readJson($, workFile(path), asWork)
+    const broken = (of: string, reason: string) =>
+      ({ kind: 'unreadable', file: { path: of, line: null, cause: 'broken', reason } }) as const
+    if (astray !== null) return broken(path, astray)
+    const found = await readJson($, workFile(path), asWork)
+    if (found.kind !== 'found') return found
+    const work = found.value
+    const isHere = work.workspace === workspace || work.copiedFrom === workspace
+    if (!isHere || work.end !== null) return { kind: 'missing' }
+    // Every path of a work is made from its name, so a copy of its folder would be taken for the work itself.
+    return work.name === name ? found : broken(workFile(path), nameTexts.copy(work.name))
   }
-  for (const found of await Promise.all((await listFolders($, roots)).map(read))) {
-    if (found.kind === 'unreadable') unreadable.push(found.file)
-    if (found.kind !== 'found' || found.value.end !== null) continue
-    if (found.value.workspace === workspace || found.value.copiedFrom === workspace) items.push(found.value)
+  // Side by side, so that several files that do not come back cost the wait of one.
+  const all = await Promise.all((await listFolders($, roots)).map(read))
+  return {
+    items: all.flatMap((found) => (found.kind === 'found' ? [found.value] : [])),
+    unreadable: all.flatMap((found) => (found.kind === 'unreadable' ? [found.file] : [])),
   }
-  return { items, unreadable }
 }
 
 /** The names a new work cannot have in the data root: those of the works, and those of other folders with files. */
@@ -61,12 +65,15 @@ async function listFolders($: EngineInterface, roots: Roots): Promise<readonly F
     if (kind === 'dir') folders.push({ name, astray: null })
     if (!isLink) continue
     try {
-      const target = await spellPath($, workFolder(roots, name))
-      if ((await $.fs.stat(target)).kind === 'file') continue
-      const isInside = target.startsWith(`${await spellPath($, roots.data)}/`)
-      folders.push({ name, astray: isInside ? null : nameTexts.linkOutside(target) })
+      const path = workFolder(roots, name)
+      const { kind: target, realPath } = await $.fs.stat(path, { resolve: true })
+      if (target === 'file') continue
+      const landed = realPath === undefined ? null : await spellPath($, path)
+      const isInside = landed?.startsWith(`${await spellPath($, roots.data)}/`) === true
+      const outside = landed === null ? nameTexts.linkNowhere : nameTexts.linkOutside(landed)
+      folders.push({ name, astray: isInside ? null : outside })
     } catch (error) {
-      folders.push({ name, astray: nameTexts.linkLost(String(error)) })
+      folders.push({ name, astray: nameTexts.linkLost(error instanceof Error ? error.message : String(error)) })
     }
   }
   return folders
