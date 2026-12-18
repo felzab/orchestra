@@ -2,6 +2,7 @@
 import type { FaultCount } from '../core/health.ts'
 import type { LedgerEntry, Policy, WaitingEntry } from '../core/records.ts'
 import type { Unreadable } from '../core/types.ts'
+import { inConversation } from './holder.ts'
 import { workTexts } from './work.ts'
 
 const moment = (at: string): string => `on ${at.slice(0, 10)} at ${at.slice(11, 16)}`
@@ -14,12 +15,12 @@ const quoted = (words: string): string => JSON.stringify(words)
 export const statusTexts = {
   // The work
   workHeading: 'The work in this folder:',
-  noWork: 'No work is under way in this folder. Type /orchestra:start to begin one.',
+  noWork: 'No conversation works in this folder. Type /orchestra:start to begin a work or to go on with one.',
   workNotKnown: (path: string): string =>
     `Which work stands in this folder is not known, since ${path} cannot be read.`,
   worksHere: (title: string | null, isThisOne: boolean): string => {
     if (isThisOne) return '- Conversation that works here: this one'
-    return `- Conversation that works here: ${title === null ? 'another one, which has no title' : quoted(title)}`
+    return `- Conversation that works here: ${title === null ? inConversation(null) : quoted(title)}`
   },
   holdsUnchecked:
     '- The rules do not refuse in this session; each refusal is only a line in the log. Type /orchestra:do checked to let them refuse again.',
@@ -31,6 +32,8 @@ export const statusTexts = {
     `- ${quoted(text)} (${kind}, with: ${holder}, left by the work ${work})`,
   neverEnded: (session: string, lastAt: string): string =>
     `The session ${session} was never ended. Its last line in the log was written ${moment(lastAt)}, and its working files stay until you say that it is over.`,
+  neverLogged: (session: string, start: string): string =>
+    `The session ${session} was never ended. It began ${moment(start)}, its log holds no line, and its working files stay until you say that it is over.`,
   policiesHeading: 'Your standing answers:',
   policy: ({ words, work, at }: Policy): string => `- ${quoted(words)} (${day(at)}, in the work ${work})`,
   settingsHeading: 'Settings that differ from their default, and the spending stop:',

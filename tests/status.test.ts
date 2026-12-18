@@ -10,6 +10,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { statusTexts } from '../mod/text/status.ts'
+import { workTexts } from '../mod/text/work.ts'
 import { type Engine, makeEngine } from './engine.ts'
 
 const me = 'this-conversation'
@@ -157,6 +158,11 @@ const oneOfEach: Files = {
   '/shop/.claude/orchestra/config.json': '{"gate": "make test", "queues": 3}',
 }
 
+/** One of each, with other fields in one of its records. */
+function change(path: string, fields: object): Files {
+  return { ...oneOfEach, [path]: JSON.stringify({ ...(JSON.parse(oneOfEach[path] ?? '') as object), ...fields }) }
+}
+
 test('status names one of each in its order, and leaves every file as it was', async () => {
   const engine = makeStatus(oneOfEach)
   const before = [...engine.files]
@@ -202,24 +208,32 @@ test('status in a folder without a work says so, and begins nothing', async () =
   expect(engine.steps).toEqual([])
 })
 
-test('the conversation that works here is named by its title, as this one, or as one without a title', async () => {
+test('the conversation that works here is named by its title, as this one, or as another one where the title is not known', async () => {
   const works = async (conversation: string, title: string | null) =>
     /works here: (.*)/.exec(
       await printStatus(makeStatus({ ...oneOfEach, [`${data}/held/${key}.json`]: holder(conversation, title) })),
     )?.[1]
   expect(await works(me, 'Cart 2')).toBe('this one')
-  expect(await works('other', null)).toBe('another one, which has no title')
+  expect(await works('other', null)).toBe('another conversation')
+})
+
+test('what a kill left of the self-test is no work and no file that cannot be read', async () => {
+  const left = { [`${data}/doctor/old/a.txt`]: 'old', [`${data}/doctor/work.json`]: '{"cut' }
+  expect(await printStatus(makeStatus({ ...oneOfEach, ...left }))).not.toContain(`${data}/doctor`)
 })
 
 test('a finished work and one that was copied away do not stand in the folder', async () => {
-  const change = (path: string, fields: object) => {
-    const old = JSON.parse(oneOfEach[path] ?? '') as object
-    return { ...oneOfEach, [path]: JSON.stringify({ ...old, ...fields }) }
-  }
   const finished = change(`${data}/cart/work.json`, { end: { at: today, how: 'done' } })
-  expect(await printStatus(makeStatus(finished))).toStartWith(statusTexts.noWork)
+  const text = await printStatus(makeStatus(finished))
+  expect(text).toStartWith(statusTexts.noWork)
+  // What it left open stands in `waiting/` by then.
+  expect(text).not.toContain('delete the folder')
+  expect(text).toContain('Ask for the logo')
   const away = change(`${data}/menu/work.json`, { workspace: '/copy', copiedFrom: '/shop' })
   expect(await printStatus(makeStatus(away))).not.toContain('menu')
+  const moved = await printStatus(makeStatus(change(`${data}/cart/work.json`, { workspace: '/copy' })))
+  expect(moved).toStartWith(`${workTexts.elsewhere('cart', '/copy')}\n\n`)
+  expect(moved).not.toContain('delete the folder')
 })
 
 test('a damaged file of the folder or of its work is named, and the other sections stand', async () => {
@@ -229,6 +243,30 @@ test('a damaged file of the folder or of its work is named, and the other sectio
     expect(text).toContain(statusTexts.policiesHeading)
     expect(text).toContain(`- ${path} cannot be read: `)
   }
+})
+
+test('each damaged file of a work that waits in the folder is named once', async () => {
+  for (const name of ['cart', 'menu']) {
+    for (const file of ['plan.json', 'log/0001.jsonl', 'ledger/0001.jsonl', 'agents/TILL.json', 'amendments.jsonl']) {
+      const path = `${data}/${name}/${file}`
+      const text = await printStatus(makeStatus({ ...oneOfEach, [path]: '{"cut' }))
+      expect(text.split(`- ${path}`), path).toHaveLength(2)
+    }
+  }
+})
+
+test('a session is not called never ended by a log whose end cannot be read', async () => {
+  const log = `${data}/menu/log/0001.jsonl`
+  for (const text of ['{"at', `${logLine('menu-1', longAgo)}{"at`]) {
+    expect(await printStatus(makeStatus({ ...oneOfEach, [log]: text }))).not.toContain('never ended')
+  }
+})
+
+test('a session without a line in its log is named by its beginning', async () => {
+  const engine = makeStatus(oneOfEach)
+  engine.files.delete(`${data}/menu/log/0001.jsonl`)
+  const text = await printStatus(engine)
+  expect(text).toContain('The session menu-1 was never ended. It began on 2026-01-02 at 03:04, its log holds no line, ')
 })
 
 test('a session counts as never ended once nothing was written for longer than files are kept', async () => {
@@ -362,28 +400,35 @@ test('an answer that did not go through leaves the refused setting to the next o
   expect((await call(engine, 'planted')).text).toContain('does not count')
 })
 
-test('a file that does not come back costs status the wait of one, whatever sections read it', async () => {
-  const engine = makeStatus(oneOfEach)
-  const path = `${data}/my-settings.json`
-  const asked: string[] = []
-  const read = (one: string): Promise<string> => {
-    if (one !== path) return engine.$.fs.read(one)
-    asked.push(one)
-    return new Promise(() => undefined)
-  }
-  const $ = { ...engine.$, fs: { ...engine.$.fs, read } } as unknown as EngineInterface
-  const printed: string[] = []
-  void printStatus({ ...engine, $ }).then((text) => printed.push(text))
-  // The call waits for digests too, which a chain of promises alone would never let through.
-  const letRun = async (isOver: () => boolean) => {
-    for (let turn = 0; turn < 1000 && !isOver(); turn += 1) await keyOf('/shop')
-  }
-  await letRun(() => asked.length >= 3)
-  // The clock then stands still again, so that a second wait would never end.
-  await $.clock.sleep(20_000)
-  await letRun(() => printed.length > 0)
-  expect(printed[0]).toContain(`${path} cannot be read: it did not open within 20 seconds`)
-})
+const stuck = ['my-settings.json', 'cart/work.json', 'menu/work.json', 'cart/plan.json', 'menu/plan.json']
+
+for (const file of stuck) {
+  test(`status waits once for a file that does not come back: ${file}`, async () => {
+    const engine = makeStatus(oneOfEach)
+    // Else the dispatch looks for the work first, and waits for itself.
+    engine.state.set('heldWork', null)
+    const path = `${data}/${file}`
+    const asked: string[] = []
+    const read = (one: string): Promise<string> => {
+      if (one !== path) return engine.$.fs.read(one)
+      asked.push(one)
+      return new Promise(() => undefined)
+    }
+    const $ = { ...engine.$, fs: { ...engine.$.fs, read } } as unknown as EngineInterface
+    const printed: string[] = []
+    void printStatus({ ...engine, $ }).then((text) => printed.push(text))
+    // The call waits for digests too, which a chain of promises alone would never let through.
+    const letRun = async (isOver: () => boolean) => {
+      for (let turn = 0; turn < 1000 && !isOver(); turn += 1) await keyOf('/shop')
+    }
+    await letRun(() => asked.length > 0)
+    await letRun(() => false)
+    // The clock then stands still again, so that a second wait would never end.
+    await $.clock.sleep(20_000)
+    await letRun(() => printed.length > 0)
+    expect(printed[0]).toContain(`${path} cannot be read: it did not open within 20 seconds`)
+  })
+}
 
 test('the settings are looked at once in a conversation, and a fault of that look leaves the answer', async () => {
   for (const isBroken of [false, true]) {
