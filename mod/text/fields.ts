@@ -19,7 +19,9 @@ const placed = (what: string, at: number, found: string): string => {
 export const fieldTexts = {
   // What a field takes
   takes: (field: string, allowed: string) => `${field === '' ? 'the value' : `"${field}"`} takes ${allowed}`,
-  missing: (field: string, allowed: string) => `"${field}" is missing; it takes ${allowed}`,
+  /** `allowed` is `null` where the schema that asks for the field does not say what it takes. */
+  missing: (field: string, allowed: string | null) =>
+    `"${field}" is missing${allowed === null ? '' : `; it takes ${allowed}`}`,
   unknown: (field: string, known: readonly string[]) =>
     known.length === 0
       ? `there is no field "${field}", and none is taken here`

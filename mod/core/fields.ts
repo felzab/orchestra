@@ -37,6 +37,8 @@ interface Refused {
 }
 
 const space = /\s*/y
+/** The space of RFC 8259, which is less than `\s`: a no-break space from a web page is none. */
+const jsonSpace = /[ \t\n\r]*/y
 const jsonText = /"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/y
 const jsonScalar = new RegExp(`${jsonText.source}|-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?|true|false|null`, 'y')
 
@@ -66,25 +68,25 @@ class Scan {
 
   /** Moves over one JSON value. `JSON.parse` tells neither where a value ends nor, in each engine, where it is wrong. */
   skipJson(): boolean {
-    this.take(space)
+    this.take(jsonSpace)
     if (this.skip('[')) return this.skipEntries(']', () => this.skipJson())
     if (this.skip('{')) return this.skipEntries('}', () => this.skipName() && this.skipJson())
     return this.take(jsonScalar) !== null
   }
 
   private skipName(): boolean {
-    this.take(space)
+    this.take(jsonSpace)
     if (!this.take(jsonText)) return false
-    this.take(space)
+    this.take(jsonSpace)
     return this.skip(':')
   }
 
   private skipEntries(end: string, skipEntry: () => boolean): boolean {
-    this.take(space)
+    this.take(jsonSpace)
     if (this.skip(end)) return true
     do {
       if (!skipEntry()) return false
-      this.take(space)
+      this.take(jsonSpace)
     } while (this.skip(','))
     return this.skip(end)
   }
