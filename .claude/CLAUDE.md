@@ -33,12 +33,14 @@ merge that changes `pnpm-lock.yaml`.
 | a `.ts` file | also `pnpm run types`, `pnpm run lint` and `pnpm run unused` |
 | `package.json`, `pnpm-lock.yaml` or a tool's settings, such as `eslint.config.js`, `knip.json` or `tsconfig.json` | `pnpm run gate`, which runs these five |
 | `mod/`, `tests/` or `types/` | also `node scripts/claude.ts plugin test .` |
-| `.claude-plugin/`, `hooks/`, `mod/`, `skills/` or `agents/` | also `node scripts/claude.ts plugin validate --strict .` |
+| `.claude-plugin/`, `hooks/`, `mod/`, `types/`, `skills/` or `agents/` | also `node scripts/claude.ts plugin validate --strict .` |
+| a page in `guide/` or a definition in `agents/` | also the two-reader test in `.claude/rules/pages.md` |
 
 ## Seeing a change work
 
-Load your tree's plugin for one run, in Git Bash on Windows, with a folder inside your scratch folder. Never
-install it.
+The tests stand in for Claude Code itself. A change to what reaches a person or the model through it, such as
+a hook, a command or a tool, is seen once in a run: load your tree's plugin for that run, in Git Bash on
+Windows, with a folder inside your scratch folder. Never install it.
 
 - `scripts/candidate.sh <folder> loaded` ends with 0 where the mod loaded. Run it first: without the mod a
   typed command reaches a model as a prompt and can still end with 0.
