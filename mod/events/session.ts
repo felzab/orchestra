@@ -16,9 +16,10 @@ import { setOffered } from './offer.ts'
 
 /**
  * The share of a handler's time that it may spend waiting for files other programs hold. A wait by `$.clock.sleep` counts
- * against that time and no other call of Claude Code's does, so what is left serves the program's own work alone.
+ * against that time and no other call of Claude Code's does, so what is left serves the program's own work alone. Of the
+ * 40 seconds a command has it leaves the waits below 30.
  */
-const patience = 3 / 4
+const patience = 0.7
 
 /** Where the conversation stands, for one handler. */
 export async function makeScope(

@@ -10,7 +10,8 @@
 #               checkouts whose names differ in case alone stay two, where the disk tells them apart
 #   doctor      `doctor` passes its four steps and ends with 0. It names the spellings of a path that it tried: a link
 #               among them on every system, and on macOS capitals and the accent as a sign of its own
-#   blocked     where nothing can be written into orchestra's cache folder, `doctor` names it and ends with 1
+#   blocked     where nothing can be written into orchestra's cache folder, or into its data folder alone, `doctor` names
+#               that folder and ends with 1
 #
 # <folder> must not exist yet, since an earlier run's files would change the result. `scripts/candidate.sh <folder>
 # loaded` goes first: where somebody is signed in, a model could answer in place of a mod that did not load.
@@ -102,10 +103,13 @@ case $2 in
     ;;
   blocked)
     # A file where orchestra's folder would stand stops an administrator too, whose Git Bash passes over access lists.
-    mkdir "$folder/cache"
-    : >"$folder/cache/orchestra"
-    expect 1 doctor
-    grep '^- failed: ' "$folder/said.txt" | grep -qF "$folder/cache/orchestra/doctor/" ||
-      fail "no failed step of doctor names $folder/cache"
+    for root in cache data; do
+      rm -rf "$folder/cache" "$folder/data"
+      mkdir "$folder/$root"
+      : >"$folder/$root/orchestra"
+      expect 1 doctor
+      grep '^- failed: ' "$folder/said.txt" | grep -qF "$folder/$root/orchestra/doctor/" ||
+        fail "no failed step of doctor names $folder/$root"
+    done
     ;;
 esac
