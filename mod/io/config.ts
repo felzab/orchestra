@@ -87,11 +87,11 @@ const valuesOf = (layers: Layers): Values =>
   Object.fromEntries(entryNames.map((name) => [name, settingOf(name, layers)])) as Values
 
 /**
- * Whether something may be deleted by this entry. `false` while a file that can hold the entry, the rulings of the work
- * among them, cannot be read or holds a value for it that is refused: it may say there that nothing is to go.
+ * Whether something may be deleted by `keepWorkingFilesDays`. `false` while a file that can hold the entry, the rulings of
+ * the work among them, cannot be read or holds a value for it that is refused: it may say there that nothing is to go.
  */
-export function mayDeleteBy(settings: Settings, entry: 'keepWorkingFilesDays' | 'deleteMergedBranches'): boolean {
-  return !settings.unsure.includes(entry)
+export function mayDeleteWorkingFiles(settings: Settings): boolean {
+  return !settings.unsure.includes('keepWorkingFilesDays')
 }
 
 interface Layer extends Pick<Settings, 'refused' | 'ignored' | 'unsure'> {

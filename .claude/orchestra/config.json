@@ -6,6 +6,5 @@
     { "command": "pnpm install --frozen-lockfile", "paths": ["pnpm-lock.yaml"] },
     { "command": "pnpm run types", "paths": ["mod/**"] }
   ],
-  "tree.setup": "pnpm install --frozen-lockfile",
-  "ci.workflow": "gate"
+  "tree.setup": "pnpm install --frozen-lockfile"
 }

@@ -6,7 +6,7 @@ import { findMisfit } from '../mod/core/json-schema.ts'
 import { keyOf } from '../mod/core/paths.ts'
 import { asWrittenThing } from '../mod/core/records.ts'
 import type { Call, JsonObject, JsonValue } from '../mod/core/types.ts'
-import { entryNames, mayDeleteBy, readSettings } from '../mod/io/config.ts'
+import { entryNames, mayDeleteWorkingFiles, readSettings } from '../mod/io/config.ts'
 import { config } from '../mod/ops/config.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { configFileTexts } from '../mod/text/config-file.ts'
@@ -131,18 +131,16 @@ test('with no file at all the list holds every entry with its default, and nothi
       'continueAfterReset: within-a-day (default)',
       'keepWorkingFilesDays: 7 (default)',
       'faultReports: never (default)',
-      'deleteMergedBranches: true (default)',
       'publishPages: never (default)',
       'reviewFixRounds: 2 (default)',
       'fixFindings: in-session (default)',
-      'strongestModelFor: nothing (default)',
-      'modelProfiles: [] (default)',
+      'allowStrongestModel: false (default)',
+      'agentModel: opus (default)',
       'searchTimeLimitSeconds: 120 (default)',
       'base: trunk (default)',
       'gate: none (default)',
       'land.steps: [] (default)',
       'tree.setup: none (default)',
-      'ci.workflow: none (default)',
     ].join('\n'),
   )
   expect([...desk.engine.files.keys()]).toEqual([])
@@ -283,27 +281,23 @@ test('the place where a text stops being JSON is found', () => {
 
 // What may be deleted
 
-test('nothing is deleted by an entry whose value may stand in what could not be read', async () => {
-  const may = async (files: Readonly<Record<string, string>>) => {
-    const settings = await sit(files).settings()
-    return [mayDeleteBy(settings, 'keepWorkingFilesDays'), mayDeleteBy(settings, 'deleteMergedBranches')]
-  }
-  expect(await may({})).toEqual([true, true])
-  expect(await may({ [mine]: cut })).toEqual([false, false])
-  expect(await may({ [mine]: '{"keepWorkingFilesDays": "30"}' })).toEqual([false, true])
-  expect(await may({ [mine]: '{"deleteMergedBranches": "no"}' })).toEqual([true, false])
-  expect(await may({ [mine]: '{"spendStopUsd": "20"}' })).toEqual([true, true])
-  // The project can only keep branches, so only that may be lost with its file.
-  expect(await may({ [projects]: cut })).toEqual([true, false])
+test('no working file is deleted while what its entry says may stand in what could not be read', async () => {
+  const may = async (files: Readonly<Record<string, string>>) => mayDeleteWorkingFiles(await sit(files).settings())
+  expect(await may({})).toBe(true)
+  expect(await may({ [mine]: cut })).toBe(false)
+  expect(await may({ [mine]: '{"keepWorkingFilesDays": "30"}' })).toBe(false)
+  expect(await may({ [mine]: '{"spendStopUsd": "20"}' })).toBe(true)
+  // The project's file cannot hold the entry.
+  expect(await may({ [projects]: cut })).toBe(true)
 
   // A ruling comes before both files.
-  expect(await may(standing([ruling({ reviewFixRounds: 99 })]))).toEqual([true, true])
-  expect(await may(standing([ruling({ deleteMergedBranches: 'no' })]))).toEqual([true, false])
+  expect(await may(standing([ruling({ reviewFixRounds: 99 })]))).toBe(true)
+  expect(await may(standing([ruling({ keepWorkingFilesDays: 'all' })]))).toBe(false)
   for (const file of ['shop/rulings.jsonl', 'shop/work.json', 'held/key.json']) {
-    const files = standing([ruling({ deleteMergedBranches: false })])
+    const files = standing([ruling({ keepWorkingFilesDays: 30 })])
     const path = `${data}/${file}`
     const whole = files[path] ?? ''
-    expect([file, await may({ ...files, [path]: whole.slice(0, whole.length / 2) })]).toEqual([file, [false, false]])
+    expect([file, await may({ ...files, [path]: whole.slice(0, whole.length / 2) })]).toEqual([file, false])
   }
 })
 
@@ -329,7 +323,7 @@ test('null gives the default back and leaves no null in the file', async () => {
 
 test("the person's file holds no value that is the default", async () => {
   const desk = sit()
-  await desk.run({ keepWorkingFilesDays: 7, modelProfiles: [], publishPages: 'ask' })
+  await desk.run({ keepWorkingFilesDays: 7, agentModel: 'opus', publishPages: 'ask' })
   expect(parsed(desk, mine)).toEqual({ publishPages: 'ask' })
 })
 

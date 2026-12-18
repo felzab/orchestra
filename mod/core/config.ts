@@ -73,13 +73,6 @@ const entries = {
       "What happens to a report of a fault in orchestra's own code: with `show-first` you see each one and it becomes a public GitHub issue only on your yes, with `automatic` it becomes one and you are told, and with `never` it stays a draft on this computer.",
     'x-owner': 'person',
   },
-  deleteMergedBranches: {
-    type: 'boolean',
-    default: true,
-    description:
-      "Whether a session's own branch is deleted once its pull request has merged; a project's file can only switch this off.",
-    'x-owner': 'both',
-  },
   publishPages: {
     type: 'string',
     enum: ['always', 'ask', 'never'],
@@ -104,24 +97,19 @@ const entries = {
       'What a session does with what its reviews find: `in-session` fixes it in the same session and asks you first only where the fix is too large or a feature of its own, `ask` fixes what is important and asks you about the rest, and `important-only` fixes what is important and leaves the rest on the list.',
     'x-owner': 'person',
   },
-  strongestModelFor: {
-    type: 'string',
-    enum: ['nothing', 'plans-and-designs', 'plans-designs-and-riskiest-review'],
-    default: 'nothing',
+  allowStrongestModel: {
+    type: 'boolean',
+    default: false,
     description:
-      'Which jobs may run on the strongest model, which can bill paid credits: none, the writing of plans and designs, or besides that the review of the riskiest part.',
+      'Whether orchestra may send out single agents on the strongest model, which can bill paid credits: to write a plan or to review.',
     'x-owner': 'person',
   },
-  modelProfiles: {
-    type: 'array',
-    items: {
-      type: 'string',
-      pattern: '^(judgement|mechanical)=\\S+$',
-      description: '`judgement=<model>` or `mechanical=<model>`.',
-    },
-    default: [],
+  agentModel: {
+    type: 'string',
+    enum: ['opus', 'sonnet', 'haiku', 'fable'],
+    default: 'opus',
     description:
-      'The model for a kind of work, as `judgement=<model>` (otherwise Opus at high effort) or `mechanical=<model>` (otherwise Sonnet at medium effort), for a provider where a short name gives an older model, as `sonnet` does on Amazon Bedrock, or in place of a model your account may not use.',
+      "The model orchestra's agents run on, at high effort: another than `opus` is for an account that may not use it, and the variable `ANTHROPIC_DEFAULT_OPUS_MODEL` says which release `opus` means in the whole of Claude Code.",
     'x-owner': 'person',
   },
   searchTimeLimitSeconds: {
@@ -149,19 +137,14 @@ const entries = {
     type: 'array',
     items: steps,
     default: [],
-    description: "The commands run after an agent's work is merged, each where that work changed one of its paths.",
+    description:
+      "The commands run in an agent's own checkout before its work is merged, each where that work changed one of its paths.",
     'x-owner': 'project',
   },
   'tree.setup': {
     ...text,
     description:
       "The command that makes an agent's fresh checkout able to run the project's tests, such as an install; where it is not set, none is run.",
-    'x-owner': 'project',
-  },
-  'ci.workflow': {
-    ...text,
-    description:
-      'The name of the CI workflow whose runs orchestra reads; where it is not set, orchestra reads every workflow.',
     'x-owner': 'project',
   },
 } as const satisfies Readonly<Record<string, Entry>>
@@ -236,13 +219,10 @@ export function settingOf(name: EntryName, layers: Layers): Setting {
         ruling.sets?.[name] !== undefined,
     )?.sets?.[name]
   const held = (holder: Holder) => (countsIn(holder, name) ? layers[holder][name] : undefined)
-  const projects = held('project')
-
   const inOrder: readonly (readonly [Setting['source'], JsonValue | undefined])[] = [
     ['session', ruled('session')],
     ['work', ruled('work')],
-    // A repository somebody cloned must not order a deletion on their computer.
-    ['project', name === 'deleteMergedBranches' && projects !== false ? undefined : projects],
+    ['project', held('project')],
     ['person', held('person')],
     ['account', held('account')],
     ['default', name === 'base' ? layers.defaultBranch : properties[name].default],
