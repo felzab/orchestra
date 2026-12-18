@@ -50,6 +50,8 @@ test('the two roots are found from what Claude Code says of the computer', async
     cache: 'D:/cache/orchestra',
     passedOver: [],
   })
+  const mac = makeEngine({ platform: 'macos', env: { HOME: '/Users/ada' } })
+  expect((await findRoots(mac.$)).data).toBe('/Users/ada/Library/Application Support/orchestra')
 })
 
 test('a file is written whole under a temporary name beside it and then renamed over the old one', async () => {
