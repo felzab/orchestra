@@ -21,7 +21,9 @@ const STANDING = [
   ...drives(50, 53),
   ...drives(60, 61),
   ...drives(63, 64),
-  ...drives(70, 91),
+  ...drives(70, 85),
+  ...drives(87, 88),
+  'D91',
 ]
 // What is not tried yet says so in one of three clauses, each in the named drives alone.
 const MAY_WAIT = ['D76', 'D80']
@@ -30,8 +32,6 @@ const NOT_MADE = ['D13', 'D74', 'D85']
 // Of these no part is tried yet, so the clause stands in the verdict's place. In any other drive it would hide that
 // the verdict is missing.
 const UNTRIED = ['D39', 'D72', 'D76']
-// Given up before they were tried. They are named here, so that no other row escapes its trial by the word.
-const MAY_BE_WITHDRAWN = ['D86', 'D89', 'D90']
 
 const section = page.split(/^## /m).find((part) => /^The drives\r?\n/.test(part)) ?? ''
 // A `\|` is a pipe inside a cell, as in a command.
@@ -49,20 +49,14 @@ for (const line of page.slice(page.search(/^## The drives\r?$/m)).split(/\r?\n/)
   lines.push([/^\| *(D\d+)/.exec(line)?.[1] ?? heading, line])
 }
 
-/** Whether a row that may be withdrawn says so with its reason. */
-const isWithdrawn = (cells: string[]) =>
-  MAY_BE_WITHDRAWN.includes(cells[0]) && /^withdrawn\b\W+\w/.test(cells.at(-1) ?? '')
-
 test('each standing drive has one row, in order', () => {
   assert.deepEqual(rows.map(([id]) => id), STANDING)
 })
 
-test('no row has an empty cell, but a withdrawn one', () => {
+test('no row has an empty cell', () => {
   // A row of more cells holds a bare pipe, and GitHub then drops its last cells, the verdict first.
   const open = rows.filter(
-    (cells) =>
-      cells.length !== COLUMNS ||
-      (!isWithdrawn(cells) && cells.some((cell) => !/[\p{L}\p{N}]/u.test(cell))),
+    (cells) => cells.length !== COLUMNS || cells.some((cell) => !/[\p{L}\p{N}]/u.test(cell)),
   )
   assert.deepEqual(open.map(([id]) => id), [])
 })
@@ -91,13 +85,13 @@ test('a part is moved or not made only where it may be, and with its reason', ()
   assert.deepEqual(wrong, [])
 })
 
-test('each verdict is one of the three, or is open or withdrawn where it may be', () => {
+test('each verdict is one of the three, or is open where it may be', () => {
   // "refuted" needs its fallback behind it, and "not drivable" its reason.
   const verdict = /^(holds\b|(refuted|not drivable)\b\W+\w)/
   const wrong = rows.filter((cells) => {
     const last = cells.at(-1) ?? ''
     const isOpen = UNTRIED.includes(cells[0]) && /^(waits for|moved to S5's sitting:) \w/i.test(last)
-    return !verdict.test(last) && !isOpen && !isWithdrawn(cells)
+    return !verdict.test(last) && !isOpen
   })
   assert.deepEqual(wrong.map(([id]) => id), [])
 })
