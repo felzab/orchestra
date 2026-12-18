@@ -3,12 +3,14 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.29.0",
   "scripts": {
     "types": "node scripts/declarations.ts && tsc -p tsconfig.json && tsc -p tsconfig.node.json",
     "lint": "node scripts/declarations.ts && eslint --max-warnings 0 .",
     "format": "prettier --check .",
     "unused": "knip",
-    "checks": "node --test \"checks/**/*.check.ts\""
+    "checks": "node --test \"checks/**/*.check.ts\"",
+    "gate": "pnpm run types && pnpm run lint && pnpm run format && pnpm run unused && pnpm run checks"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
