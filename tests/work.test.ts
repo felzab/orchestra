@@ -347,6 +347,39 @@ test('a work that another conversation made of this name meanwhile gets no word 
   expect(folder.files.has(`${shop}/request.md`)).toBe(false)
 })
 
+test('a work that another conversation opens meanwhile keeps the folder', async () => {
+  const overtaken = (answers: readonly string[]): { folder: Folder; plain: Folder } => {
+    const plain = folderOf({}, { answers })
+    const manifest = '/plugin/.claude-plugin/plugin.json'
+    const read = ((path: string) => {
+      // The names are read by now, and the folder is not taken yet.
+      if (path === manifest) for (const [file, text] of Object.entries(stopped(0))) plain.files.set(file, text)
+      return plain.$.fs.read(path)
+    }) as EngineInterface['fs']['read']
+    return { folder: withFiles(plain, { read }), plain }
+  }
+  const input = { ...newShop, work: 'till' }
+  const script = overtaken([])
+  const declined = await call(script.folder, 'open', input, 'sdk')
+  expect(declined.exitCode).toBe(1)
+  expect(declined.text).toContain("'Booking 2' is working on this.")
+  expect(readHeld(script.plain)).toMatchObject({ conversation: 'old', work: 'shop' })
+  expect(script.plain.steps).toEqual([])
+
+  const typed = overtaken(['Go on here'])
+  expect((await call(typed.folder, 'open', input)).exitCode).toBe(0)
+  expect(typed.plain.asked).toHaveLength(1)
+  expect(readHeld(typed.plain)).toMatchObject({ conversation: 'me', work: 'till' })
+})
+
+test('a person who said yes to a new work is not asked again before it has the folder', async () => {
+  const folder = folderOf(stopped(1), { answers: ['Go on here'] })
+  const { text, exitCode } = await call(folder, 'open', { ...newShop, work: 'till' })
+  expect(exitCode).toBe(0)
+  expect(folder.asked).toHaveLength(1)
+  expect(text.split('was last worked on')).toHaveLength(2)
+})
+
 test('where the data folder does not open a new work is refused with its name', async () => {
   const plain = folderOf({ [`${data}/till/work.json`]: JSON.stringify(work([], { name: 'till' })) })
   const folder = withFiles(plain, {

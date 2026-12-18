@@ -124,9 +124,13 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   const request = await mask()
   const reason = await step(workSteps.maskReason, () => maskReason($, call, given.wayReason))
 
+  // Git, every work and the masking were waited for since the first look, and another conversation may have taken the folder
+  // meanwhile. A yes of the person's still counts. Between this look and the write some milliseconds stay open.
+  const again = await settleFolder($, call, { kind: 'new' })
+  if (again.kind !== 'free') return endUnsettled(again)
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name)))
   // A record of an earlier call of this conversation's that waited for its file is on the disk by now.
-  if (taken === null && (await isOpenHere($, call, name))) return goOn($, call, name, request, settled.note)
+  if (taken === null && (await isOpenHere($, call, name))) return goOn($, call, name, request, again.note)
   const at = timeAt(await $.clock.now())
   const record: Work = {
     format: 1,
@@ -155,7 +159,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   if (unsaved?.kind === 'refused') return unsaved
   // The request may stand by now though a later write did not go through, so what it lacks is said in either case.
   const { text } = ran([
-    settled.note,
+    again.note,
     unsaved === null ? workTexts.opened(session, name, folder) : unsaved.text,
     request.isMasked || reason.isMasked ? secretStrings.notKept : null,
     request.fault ?? reason.fault,
