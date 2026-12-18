@@ -16,7 +16,17 @@ import { readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { changeJson, readJson, readLines, writeJson, writeText } from '../io/store.ts'
 import { maskWords } from '../io/words.ts'
-import { endUnsettled, endUntaken, endUnwritten, isOnNetwork, nameFile, ran, refuse, step } from '../io/work.ts'
+import {
+  endOnNetwork,
+  endUnsettled,
+  endUntaken,
+  endUnwritten,
+  isOnNetwork,
+  nameFile,
+  ran,
+  refuse,
+  step,
+} from '../io/work.ts'
 import { findNames } from '../io/works.ts'
 import { listBranches } from '../io/workspace.ts'
 import { nameTexts } from '../text/names.ts'
@@ -86,13 +96,13 @@ async function runOpen($: EngineInterface, call: Call): Promise<Outcome> {
     readonly way?: Session['way']
     readonly wayReason?: string
   }
-  if (isOnNetwork(call)) return { kind: 'failed', text: workTexts.onNetwork }
   const how: Way = { way: way ?? 'full', wayReason: wayReason ?? null }
+  const isRemote = isOnNetwork(call)
   if (session !== undefined && kind === undefined && request === undefined) {
-    return openPlanned($, call, work, session, how)
+    return isRemote ? endOnNetwork : openPlanned($, call, work, session, how)
   }
   if (session === undefined && kind !== undefined && request !== undefined) {
-    return openNew($, call, { name: work, kind, request, ...how })
+    return isRemote ? endOnNetwork : openNew($, call, { name: work, kind, request, ...how })
   }
   return { kind: 'malformed', reason: workTexts.needsFields }
 }
@@ -138,8 +148,15 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     )) ??
     (await save(workSteps.writeWork, () => writeJson($, call, workFile(folder), record))) ??
     (await save(workSteps.writeLog, () => logLine($, call, 'opened', { way })))
-  const said = [settled.note, unsaved === null ? workTexts.opened(session, name, folder) : null]
-  return unsaved ?? ran([...said, request.isMasked ? secretStrings.notKept : null, request.fault])
+  if (unsaved?.kind === 'refused') return unsaved
+  // The request may stand by now though a later write did not go through, so what it lacks is said in either case.
+  const { text } = ran([
+    settled.note,
+    unsaved === null ? workTexts.opened(session, name, folder) : unsaved.text,
+    request.isMasked ? secretStrings.notKept : null,
+    request.fault,
+  ])
+  return { kind: unsaved === null ? 'ran' : 'failed', text }
 }
 
 /** Whether this conversation has opened the work before and its session has not ended. */
@@ -223,8 +240,8 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
     )) ??
     (await save(workSteps.writePlan, () =>
       changeJson($, call, planFile(folder), asPlan, (old) => {
-        if (old?.sessions.some((one) => isPlanned(one, session)) !== true) return null
-        return { sessions: old.sessions.map((one) => (isPlanned(one, session) ? { ...one, state: 'running' } : one)) }
+        if (old?.sessions.some((one) => waitsAs(one, session)) !== true) return null
+        return { sessions: old.sessions.map((one) => (waitsAs(one, session) ? { ...one, state: 'running' } : one)) }
       }),
     )) ??
     (await save(workSteps.writeLog, () => logOpened($, call, folder, { name: session, way: how.way })))
@@ -235,7 +252,7 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
   ])
 }
 
-const isPlanned = ({ name, state }: PlannedSession, session: string): boolean => name === session && state === 'planned'
+const waitsAs = ({ name, state }: PlannedSession, session: string): boolean => name === session && state === 'planned'
 
 /** Whether a session is open already, or why it cannot be opened. */
 async function findSession(
@@ -297,6 +314,9 @@ async function logOpened(
   return isLogged ? null : logLine($, call, 'opened', { way })
 }
 
-async function save(name: string, write: () => Promise<Written | null>): Promise<Outcome | null> {
+async function save(
+  name: string,
+  write: () => Promise<Written | null>,
+): Promise<(Outcome & { kind: 'failed' }) | null> {
   return endUnwritten(await step(name, write))
 }

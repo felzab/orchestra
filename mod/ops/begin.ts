@@ -9,6 +9,7 @@ import { logLine } from '../io/log.ts'
 import { changeText, readJson, readText, sweepLeftovers } from '../io/store.ts'
 import {
   describeWork,
+  endOnNetwork,
   endUnsettled,
   endUntaken,
   endUnwritten,
@@ -72,12 +73,12 @@ function parts($: EngineInterface, view: View): readonly Section[] {
 }
 
 async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
-  if (isOnNetwork(call)) return { kind: 'failed', text: workTexts.onNetwork }
   const { work: name, new: isNew = false } = call.input as JsonObject & {
     readonly work?: string
     readonly new?: boolean
   }
   if (name !== undefined && isNew) return { kind: 'malformed', reason: workTexts.oneOrNew }
+  if (isOnNetwork(call)) return endOnNetwork
 
   const { items, unreadable } = await step(workSteps.findWorks, () => findWorks($, call))
   // Whether a work waits behind that file is not known, and a second wait would pass the time a call has.
