@@ -1,9 +1,7 @@
 // The forms a moment and a random name have in orchestra's files.
 
-/** ISO 8601 with the offset of this computer's clock, to the second. */
-export function timeAt(milliseconds: number): string {
-  const moment = new Date(milliseconds)
-  const offset = -moment.getTimezoneOffset()
+/** ISO 8601 to the second, with an offset from UTC in minutes: that of this computer's clock where none is given. */
+export function timeAt(milliseconds: number, offset = -new Date(milliseconds).getTimezoneOffset()): string {
   const local = new Date(milliseconds + offset * 60_000).toISOString().slice(0, 19)
   const part = (minutes: number): string => String(Math.floor(minutes)).padStart(2, '0')
   return `${local}${offset < 0 ? '-' : '+'}${part(Math.abs(offset) / 60)}:${part(Math.abs(offset) % 60)}`

@@ -212,7 +212,7 @@ export interface LedgerOpen extends LedgerEntry {
   readonly event: 'open'
 }
 
-/** Gives the changed fields of an entry beside its own. */
+/** Gives the changed fields of an entry beside its own. An empty one changes nothing, so no change takes a trigger out. */
 export interface LedgerChange extends Partial<Omit<LedgerEntry, 'id' | 'at'>> {
   readonly id: string
   readonly at: string
@@ -333,10 +333,9 @@ const text: Schema = { type: 'string' }
 const textOrNull = orNull(text)
 const flag: Schema = { type: 'boolean' }
 /** As `timeAt` writes it, or as Claude Code gives one, so that two moments can be compared. */
-const timePattern = '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$'
 const time: Schema = {
   type: 'string',
-  pattern: timePattern,
+  pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$',
   description: 'a time such as 2026-01-02T03:04:05+01:00',
 }
 const timeOrNull = orNull(time)
@@ -669,29 +668,13 @@ export function openEntries(lines: readonly LedgerLine[]): readonly LedgerEntry[
   return [...open.values()]
 }
 
-// The files a person or Claude writes by hand
-
-const linesOf = (text: string): readonly string[] =>
-  text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '')
-
-/** The names and paths of `private.txt`, one a line. A line that opens with `#` is a comment. */
-export function readPrivateNames(text: string): readonly string[] {
-  return linesOf(text).filter((line) => !line.startsWith('#'))
-}
-
 /**
  * What stands in `byhand.md`, one text for each line, without its hyphen. The form of a line is
  * `- <time> · <operation> · <what was done> · <evidence>`, and one that was written otherwise is given all the same.
  */
 export function readByHand(text: string): readonly string[] {
-  return linesOf(text).map((line) => line.replace(/^- +/, ''))
-}
-
-/** What the first line of `now.md` says, `# <session> · <time>`, or `null` where it has another form. */
-export function readCheckpoint(text: string): { readonly session: string; readonly at: string } | null {
-  const [, session, at] = /^# (.+) · (\S+)$/.exec(text.split('\n')[0]?.trim() ?? '') ?? []
-  return session !== undefined && at !== undefined && new RegExp(timePattern).test(at) ? { session, at } : null
+  return text
+    .split('\n')
+    .map((line) => line.trim().replace(/^- +/, ''))
+    .filter((line) => line !== '')
 }

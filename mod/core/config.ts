@@ -205,9 +205,6 @@ export function countsIn(holder: Holder, name: EntryName): boolean {
 
 /** What can hold a value. Each value was checked against the schema before. */
 export interface Layers {
-  /** The fields of the operation that name an entry. */
-  readonly operation?: JsonObject
-  readonly brief?: JsonObject
   /** The session that asks: a ruling for one session ends with it. */
   readonly session: string | null
   /** Those of the work, oldest first. */
@@ -224,7 +221,7 @@ export interface Setting {
   /** `null` where nothing gives a value. */
   readonly value: JsonValue
   /** `session` and `work` are rulings with that reach. */
-  readonly source: 'operation' | 'brief' | 'session' | 'work' | Holder | 'default'
+  readonly source: 'session' | 'work' | Holder | 'default'
 }
 
 /** The value of an entry that is in force, and where it came from: the first of these that holds one. */
@@ -242,8 +239,6 @@ export function settingOf(name: EntryName, layers: Layers): Setting {
   const projects = held('project')
 
   const inOrder: readonly (readonly [Setting['source'], JsonValue | undefined])[] = [
-    ['operation', layers.operation?.[name]],
-    ['brief', layers.brief?.[name]],
     ['session', ruled('session')],
     ['work', ruled('work')],
     // A repository somebody cloned must not order a deletion on their computer.
