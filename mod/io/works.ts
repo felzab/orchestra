@@ -12,9 +12,10 @@ import { spellPath } from './workspace.ts'
 
 /**
  * The works without an end that name this folder, and those that were copied away from it, whose `workspace` is another.
- * Of the events only the start of a session may call it, since it reads every work there is; `begin`, `status` and
- * `doctor` call it too. A folder that is a link to a place outside the data root is passed over and stands among
- * `unreadable`. So does a copy of a work's folder, and the data root itself where it cannot be listed.
+ * Of the events only the start of a session and the first turn of one that nothing has looked in may call it, and only
+ * where the folder has a file in `held/`, since it reads every work there is; `begin`, `status` and `doctor` call it too.
+ * A folder that is a link to a place outside the data root is passed over and stands among `unreadable`. So does a copy
+ * of a work's folder, and the data root itself where it cannot be listed.
  */
 export async function findWorks($: EngineInterface, scope: Scope): Promise<Gathered<Work>> {
   const { roots, workspace } = scope.place
