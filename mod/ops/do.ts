@@ -181,7 +181,9 @@ async function refuse(
   unsaved: string[],
 ): Promise<Answer> {
   await writeLine($, operation, call, 'refused', { reason: refusal.reason }, unsaved)
-  return refused($, operation, refusal, call.caller)
+  // A pass ends with its process, so whoever writes a script is told of none.
+  const told = call.origin === 'sdk' ? { ...refusal, isPassable: false } : refusal
+  return refused($, operation, told, call.caller)
 }
 
 async function answerOf(

@@ -36,7 +36,6 @@ const shop: Work = {
   pluginVersion: '1.0.0',
   createdAt: start,
   confirmed: start,
-  copiedFrom: null,
   sentOn: null,
   end: null,
   sessions: [

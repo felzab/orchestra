@@ -263,7 +263,7 @@ export function removeFile($: EngineInterface, scope: Scope, path: string): Prom
 
 /**
  * Reads each `.json` file of a folder. A folder that is missing holds none. The form has to take every sort of entry the
- * folder holds, as `accounts/` and `issues/` hold two, or those of the other sort are named as broken.
+ * folder holds, as `issues/` holds two, or those of the other sort are named as broken.
  */
 export async function readEntries<T>($: EngineInterface, folder: string, form: Form<T>): Promise<Gathered<Entry<T>>> {
   const listed = await reach($, folder, $.fs.list(folder))

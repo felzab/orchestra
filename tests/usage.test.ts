@@ -89,7 +89,6 @@ function logOf(conversation: string, end: string | null = null) {
     pluginVersion: '1.0.0',
     createdAt: since,
     confirmed: since,
-    copiedFrom: null,
     sentOn: null,
     end: null,
     sessions: [session],

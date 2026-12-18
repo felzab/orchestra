@@ -28,7 +28,6 @@ export const writtenKinds = [
   'excludeLine',
   'git',
   'gitConfig',
-  'copiedFolder',
   'projectConfig',
   'page',
   'issue',
@@ -96,7 +95,6 @@ export interface Work {
   readonly createdAt: string
   /** When the person said yes to the playback. */
   readonly confirmed: string | null
-  readonly copiedFrom: string | null
   readonly sentOn: SentOn | null
   readonly end: { readonly at: string; readonly how: 'done' | 'stopped' } | null
   readonly sessions: readonly Session[]
@@ -104,7 +102,7 @@ export interface Work {
 
 /** Orchestra itself sent the person to a new conversation, which therefore takes the folder without a question. */
 export interface SentOn {
-  readonly reason: 'copy' | 'git' | 'outerRepository'
+  readonly reason: 'git' | 'outerRepository'
   readonly at: string
 }
 
@@ -374,8 +372,7 @@ const work = object<Work>({
   pluginVersion: text,
   createdAt: time,
   confirmed: timeOrNull,
-  copiedFrom: textOrNull,
-  sentOn: orNull(object<SentOn>({ reason: { enum: ['copy', 'git', 'outerRepository'] }, at: time })),
+  sentOn: orNull(object<SentOn>({ reason: { enum: ['git', 'outerRepository'] }, at: time })),
   end: orNull(object<NonNullable<Work['end']>>({ at: time, how: { enum: ['done', 'stopped'] } })),
   sessions: listOf(
     object<Session>({

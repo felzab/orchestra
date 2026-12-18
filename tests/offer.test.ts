@@ -88,7 +88,6 @@ async function folderOf(conversation: string, sessionEnd: string | null) {
     pluginVersion: '1.0.0',
     createdAt: since,
     confirmed: since,
-    copiedFrom: null,
     sentOn: null,
     end: null,
     sessions: [session],

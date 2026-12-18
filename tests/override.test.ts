@@ -40,7 +40,6 @@ async function makeWork(...ends: readonly (string | null)[]): Promise<Engine> {
     pluginVersion: '1.0.0',
     createdAt: at,
     confirmed: at,
-    copiedFrom: null,
     sentOn: null,
     end: null,
     sessions: ends.map((end, index) => session(index + 1, end)),

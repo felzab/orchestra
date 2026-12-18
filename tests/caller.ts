@@ -94,7 +94,6 @@ export const recorded: Work = {
   pluginVersion: '1.0.0',
   createdAt: '2026-01-02T03:04:05+00:00',
   confirmed: '2026-01-02T03:04:05+00:00',
-  copiedFrom: null,
   sentOn: null,
   end: null,
   sessions: [

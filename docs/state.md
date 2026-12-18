@@ -272,7 +272,7 @@ A field inside another is written with a dot, as `end.how`, and one of each entr
 
 | Field | Takes | What it holds |
 | --- | --- | --- |
-| `kind` | one of `excludeLine`, `git`, `gitConfig`, `copiedFolder`, `projectConfig`, `page`, `issue`, `pullRequest`, `comment` | What was made: in this order a line in git's exclude file, a git repository, a setting of git, a copy of a folder, a value in the project's configuration, a published page, and on GitHub an issue, a pull request or a comment |
+| `kind` | one of `excludeLine`, `git`, `gitConfig`, `projectConfig`, `page`, `issue`, `pullRequest`, `comment` | What was made: in this order a line in git's exclude file, a git repository, a setting of git, a value in the project's configuration, a published page, and on GitHub an issue, a pull request or a comment |
 | `target` | text | The path or the link of it |
 | `value` | any value or `null` | What was written there |
 | `work` | text or `null` | The work it was done for |
@@ -352,9 +352,8 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `pluginVersion` | text | The version of orchestra that made the work |
 | `createdAt` | a time | When the work was made |
 | `confirmed` | a time or `null` | When you said yes to the work as it was described to you |
-| `copiedFrom` | text or `null` | The folder the work was copied from |
 | `sentOn` | an object or `null` | Set while orchestra has sent you on to a new conversation, which then goes on without a question. `null` is always safe |
-| `sentOn.reason` | one of `copy`, `git`, `outerRepository` | Why: the folder was copied, git was installed, or the repository lies further up |
+| `sentOn.reason` | one of `git`, `outerRepository` | Why: git was installed, or the repository lies further up |
 | `sentOn.at` | a time | When |
 | `end` | an object or `null` | The end of the whole work, `null` while it is unfinished |
 | `end.at` | a time | When it ended |
@@ -393,7 +392,6 @@ A work in its first session:
   "pluginVersion": "1.0.0",
   "createdAt": "2026-01-02T03:04:05+01:00",
   "confirmed": "2026-01-02T03:04:05+01:00",
-  "copiedFrom": null,
   "sentOn": null,
   "end": null,
   "sessions": [

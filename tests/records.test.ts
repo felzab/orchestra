@@ -102,8 +102,7 @@ const work: Work = {
   pluginVersion: '1.0.0',
   createdAt: at,
   confirmed: at,
-  copiedFrom: '/old-shop',
-  sentOn: { reason: 'copy', at },
+  sentOn: { reason: 'git', at },
   end: { at, how: 'done' },
   sessions: [
     {
@@ -236,7 +235,6 @@ const cases: readonly Case[] = [
       'remote',
       ...['git', 'remote', 'publish', 'browser', 'gh'].map((name) => `capabilities.${name}`),
       'confirmed',
-      'copiedFrom',
       'sentOn',
       'end',
       'sessions.0.branch',
@@ -378,7 +376,7 @@ test('a field with a list of words takes those and no other', () => {
   expect(taken(asWork, work, 'end.how', ends)).toEqual(['done', 'stopped'])
   const kinds = ['build', 'research', 'question', 'review', 'plan']
   expect(taken(asWork, work, 'kind', [...kinds, 'other'])).toEqual(kinds)
-  const reasons = ['copy', 'git', 'outerRepository']
+  const reasons = ['git', 'outerRepository']
   expect(taken(asWork, work, 'sentOn.reason', [...reasons, 'other'])).toEqual(reasons)
   expect(taken(asWork, work, 'sessions.0.way', ['small', 'full', 'other'])).toEqual(['small', 'full'])
   const planned = ['planned', 'running', 'ended', 'dropped']
@@ -390,8 +388,8 @@ test('a field with a list of words takes those and no other', () => {
   expect(taken(asRuling, ruling, 'source', ['dialog', 'chat', 'page', 'other'])).toEqual(['dialog', 'chat', 'page'])
 })
 
-test('a thing orchestra made outside its folders is of one of nine kinds', () => {
-  expect(writtenKinds).toHaveLength(9)
+test('a thing orchestra made outside its folders is of one of eight kinds', () => {
+  expect(writtenKinds).toHaveLength(8)
   expect(taken(asWrittenThing, written, 'kind', [...writtenKinds, 'other'])).toEqual([...writtenKinds])
 })
 

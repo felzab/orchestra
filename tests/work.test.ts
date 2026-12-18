@@ -118,7 +118,6 @@ const work = (sessions: readonly Session[], over: Partial<Work> = {}): Work => (
   pluginVersion: '1.0.0',
   createdAt: before,
   confirmed: before,
-  copiedFrom: null,
   sentOn: null,
   end: null,
   sessions,
@@ -790,7 +789,7 @@ test('beside the damaged record of the work that stands in the folder begin take
 
 test('with several works begin names them and takes none, until it is given a name', async () => {
   const till = work([session('till-1', 'other')], { name: 'till', kind: 'research' })
-  const gone = work([], { name: 'cafe', workspace: '/cafe', copiedFrom: '/shop' })
+  const gone = work([], { name: 'cafe', workspace: '/cafe' })
   const given = {
     ...stopped(6),
     [`${data}/till/work.json`]: JSON.stringify(till),
@@ -799,19 +798,14 @@ test('with several works begin names them and takes none, until it is given a na
   const folder = folderOf(given)
   const { text, exitCode } = await call(folder, 'begin', {})
   expect(exitCode).toBe(0)
-  for (const said of [
-    workTexts.severalWait,
-    '"shop" (build)',
-    '"till" (research)',
-    workTexts.elsewhere('cafe', '/cafe'),
-  ]) {
-    expect(text).toContain(said)
-  }
+  for (const said of [workTexts.severalWait, '"shop" (build)', '"till" (research)']) expect(text).toContain(said)
+  expect(text).not.toContain('cafe')
   expect(text).toContain('/orchestra:do begin work=')
   expect(folder.steps).toEqual([])
 
-  expect((await call(folder, 'begin', { work: 'cafe' })).text).toContain(workTexts.elsewhere('cafe', '/cafe'))
-  expect((await call(folder, 'begin', { work: 'shed' })).text).toContain(workTexts.notWaiting(['shop', 'till']))
+  for (const other of ['cafe', 'shed']) {
+    expect((await call(folder, 'begin', { work: other })).text).toContain(workTexts.notWaiting(['shop', 'till']))
+  }
   expect(folder.steps).toEqual([])
   expect((await call(folder, 'begin', { work: 'till' })).text).toContain(
     workTexts.goesOnInSession('till', 'till-1', 'full'),
@@ -820,14 +814,6 @@ test('with several works begin names them and takes none, until it is given a na
   // The folder's other work is taken by the same conversation, which is worth a line of its log too.
   await call(folder, 'begin', { work: 'shop' })
   expect(kindsOf(folder)).toEqual(['opened', 'wentOn'])
-})
-
-test('a work that was copied away is named beside the one that is gone on with', async () => {
-  const gone = work([], { name: 'cafe', workspace: '/cafe', copiedFrom: '/shop' })
-  const folder = folderOf({ ...stopped(6), [`${data}/cafe/work.json`]: JSON.stringify(gone) })
-  const { text } = await call(folder, 'begin', {})
-  expect(text).toContain(workTexts.goesOnInSession('shop', 'shop-1', 'full'))
-  expect(text).toContain(workTexts.elsewhere('cafe', '/cafe'))
 })
 
 test('for new work begin asks and writes nothing, and open then asks no more', async () => {

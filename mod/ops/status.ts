@@ -76,11 +76,9 @@ async function describeWaiting(
   scope: Scope,
   works: Promise<Gathered<Work>>,
 ): Promise<readonly string[]> {
-  const { roots, workspace } = scope.place
-  const [held, { items }] = await Promise.all([readHeld($, scope), works])
+  const { roots } = scope.place
+  const [held, { items: waiting }] = await Promise.all([readHeld($, scope), works])
   const standing = held.kind === 'found' ? held.value.work : null
-  // Those that were copied away from this folder name another one.
-  const waiting = items.filter((work) => work.workspace === workspace)
   // What an ended work left open has its own file in `waiting/`, and its ledger is written no more.
   const atHand = waiting.find(({ name }) => name === standing)
   const [states, ledger, left] = await Promise.all([

@@ -445,7 +445,7 @@ test('whoever takes the folder is told so, though the call then breaks', async (
   // The folder's file is written first, and then the record of the work.
   const full = onFullDisk(makeCaller(beside), '/shop/work.json')
   const path = `${data}/shop/work.json`
-  const sentOn = { reason: 'copy', at: recorded.createdAt }
+  const sentOn = { reason: 'git', at: recorded.createdAt }
   full.files.set(path, JSON.stringify({ ...(JSON.parse(full.files.get(path) ?? '') as Work), sentOn }))
   const untaken = await call(full, changing('the work'), [], 'person')
   expect(full.files.get(held)).toContain(me)
@@ -490,6 +490,17 @@ test('override passes the next refusal of the coordinator once, and none of an a
   }
   expect(codes).toEqual([1, 0, 1])
   expect(logged(engine)).toEqual(['refused', 'overridden', 'refused'])
+})
+
+test('a script is not told of a pass, which would end with its process', async () => {
+  for (const [origin, isTold] of [
+    ['sdk', false],
+    ['composer', true],
+  ] as const) {
+    const registry: Registry = { operations: [ran], holds: [holding(true)] }
+    const { text } = await answerCall(makeCaller().$, registry, { ...callOf(ran.name, 'person'), origin }, run)
+    expect(text.includes('/orchestra:do override')).toBe(isTold)
+  }
 })
 
 test('one override passes every hold of a call, and is used up by one that stays refused', async () => {

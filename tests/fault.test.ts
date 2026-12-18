@@ -388,7 +388,6 @@ const work = {
   pluginVersion: '1.0.0',
   createdAt: at,
   confirmed: at,
-  copiedFrom: null,
   sentOn: null,
   end: null,
   sessions: [{ ...session, way: 'full', wayReason: null, changedLinesAtOpen: null }],

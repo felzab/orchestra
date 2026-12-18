@@ -44,7 +44,6 @@ const work = (name: string, ...sessions: Work['sessions']): string =>
     pluginVersion: '1.0.0',
     createdAt: longAgo,
     confirmed: longAgo,
-    copiedFrom: null,
     sentOn: null,
     end: null,
     sessions,
@@ -216,14 +215,14 @@ test('what a kill left of the self-test is no work and no file that cannot be re
   expect(await printStatus(makeStatus({ ...oneOfEach, ...left }))).not.toContain(`${data}/doctor`)
 })
 
-test('a finished work and one that was copied away do not stand in the folder', async () => {
+test('a finished work and one of another folder do not stand in the folder', async () => {
   const finished = change(`${data}/cart/work.json`, { end: { at: today, how: 'done' } })
   const text = await printStatus(makeStatus(finished))
   expect(text).toStartWith(statusTexts.noWork)
   // What it left open stands in `waiting/` by then.
   expect(text).not.toContain('delete the folder')
   expect(text).toContain('Ask for the logo')
-  const away = change(`${data}/menu/work.json`, { workspace: '/copy', copiedFrom: '/shop' })
+  const away = change(`${data}/menu/work.json`, { workspace: '/copy' })
   expect(await printStatus(makeStatus(away))).not.toContain('menu')
   const moved = await printStatus(makeStatus(change(`${data}/cart/work.json`, { workspace: '/copy' })))
   expect(moved).toStartWith(`${workTexts.elsewhere('cart', '/copy')}\n\n`)

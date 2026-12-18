@@ -30,7 +30,6 @@ function workNamed(name: string, fields: Partial<Work> = {}): string {
     pluginVersion: '1.0.0',
     createdAt: '2026-01-02T03:04:05+00:00',
     confirmed: null,
-    copiedFrom: null,
     sentOn: null,
     end: null,
     sessions: [],
@@ -72,13 +71,6 @@ test('the works of this folder that have not ended are found, an older one and a
   const found = await findWorks($, scopeOf('/home/me/shop'))
   expect(namesOf(found.items)).toEqual(['newer', 'older'])
   expect(found.unreadable).toEqual([])
-})
-
-test('a work that was copied away from this folder is found with the folder it goes on in', async () => {
-  const copied = { workspace: '/home/me/copy', copiedFrom: '/home/me/shop' }
-  const { $ } = holding({ 'moved/work.json': workNamed('moved', copied) })
-  const { items } = await findWorks($, scopeOf('/home/me/shop'))
-  expect(items.map((work) => work.workspace)).toEqual(['/home/me/copy'])
 })
 
 test('a folder that is a link to a place outside is passed over and named', async () => {

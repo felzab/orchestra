@@ -11,9 +11,9 @@ import { reach, readJson } from './store.ts'
 import { spellPath } from './workspace.ts'
 
 /**
- * The works without an end that name this folder, and those that were copied away from it, whose `workspace` is another.
- * Of the events only the start of a session and the first turn of one that nothing has looked in may call it, and only
- * where the folder has a file in `held/`, since it reads every work there is; `begin`, `status` and `doctor` call it too.
+ * The works without an end that name this folder. Of the events only the start of a session and the first turn of one
+ * that nothing has looked in may call it, and only where the folder has a file in `held/`, since it reads every work
+ * there is; `begin`, `status` and `doctor` call it too.
  * A folder that is a link to a place outside the data root is passed over and stands among `unreadable`. So does a copy
  * of a work's folder, and the data root itself where it cannot be listed.
  */
@@ -25,8 +25,7 @@ export async function findWorks($: EngineInterface, scope: Scope): Promise<Gathe
     const found = await readJson($, path, asWork)
     if (found.kind !== 'found') return found
     const work = found.value
-    const isHere = work.workspace === workspace || work.copiedFrom === workspace
-    if (!isHere || work.end !== null) return { kind: 'missing' }
+    if (work.workspace !== workspace || work.end !== null) return { kind: 'missing' }
     // Every path of a work is made from its name, so a copy of its folder would be taken for the work itself.
     return work.name === name ? found : { kind: 'unreadable', file: broken(path, nameTexts.copy(work.name)) }
   }

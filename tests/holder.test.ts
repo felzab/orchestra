@@ -34,7 +34,6 @@ const shop: Work = {
   pluginVersion: '1.0.0',
   createdAt: '2026-01-02T02:00:00+00:00',
   confirmed: '2026-01-02T02:00:00+00:00',
-  copiedFrom: null,
   sentOn: null,
   end: null,
   sessions: [session],
@@ -117,7 +116,7 @@ test('the person is not asked where the end is recorded, or where orchestra or t
   expect(judge({ ...atWork, clearedFrom: 'another' })).toBe('asks')
   expect(judge({ ...atWork, yesFor: 'old' })).toBe('goesOn')
   expect(judge({ ...atWork, yesFor: 'another' })).toBe('asks')
-  for (const reason of ['copy', 'git', 'outerRepository'] as const) {
+  for (const reason of ['git', 'outerRepository'] as const) {
     expect(judge({ ...atWork, sentOn: { reason, at: shop.createdAt } })).toBe('goesOn')
   }
 })
@@ -140,7 +139,7 @@ test('a conversation that goes on with a work joins its open session once, and w
   const ended: Session = { ...session, end: shop.createdAt }
   const open: Session = { ...session, number: 2, name: 'shop-2' }
   const joined = { ...open, conversations: [...open.conversations, me] }
-  const sentOn = { reason: 'copy', at: shop.createdAt } as const
+  const sentOn = { reason: 'git', at: shop.createdAt } as const
 
   expect(goOnWith({ ...shop, sentOn, sessions: [ended, open] }, me, false)).toEqual({
     sentOn: null,
@@ -355,7 +354,7 @@ test('a yes to a new work is kept for the conversation it was said of', async ()
 })
 
 test('no question where orchestra sent the person on, until a conversation goes on with the work', async () => {
-  for (const reason of ['copy', 'git', 'outerRepository'] as const) {
+  for (const reason of ['git', 'outerRepository'] as const) {
     const { $, asked } = beside({ work: { sentOn: { reason, at: shop.createdAt } } })
     expect((await settleFolder($, callIn($), goOn)).kind).toBe('free')
     expect(asked).toEqual([])
@@ -501,7 +500,7 @@ test('a conversation that takes the folder is named with three keys, joins the s
 })
 
 test('a conversation that is named already writes nothing anew, and its title and the mark to go on elsewhere stay', async () => {
-  const { $, steps } = beside({ work: { sentOn: { reason: 'copy', at: shop.createdAt } } })
+  const { $, steps } = beside({ work: { sentOn: { reason: 'git', at: shop.createdAt } } })
   expect(await takeFolder($, callIn($, as('old')), 'shop')).toEqual({ kind: 'written' })
   expect(steps).toEqual([])
 })

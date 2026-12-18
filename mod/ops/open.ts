@@ -146,7 +146,6 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     pluginVersion,
     createdAt: at,
     confirmed: at,
-    copiedFrom: null,
     sentOn: null,
     end: null,
     sessions: [sessionOf(call, session, 1, at, { way, wayReason: reason.text })],

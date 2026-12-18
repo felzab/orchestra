@@ -61,8 +61,6 @@ interface View {
   readonly states: readonly WorkState[]
   /** Whether one is gone on with. The answer opens with the sentences on it, so its line would say the same again. */
   readonly goesOn: boolean
-  /** Those that were copied away from it. */
-  readonly away: readonly Work[]
   readonly byHand: ByHand | null
   /** Every file that concerns this folder and cannot be read. */
   readonly unreadable: readonly Unreadable[]
@@ -87,13 +85,11 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   if (isOnNetwork(call)) return endOnNetwork
 
   const found = await step(workSteps.findWorks, () => findWorks($, call))
-  const { items, unreadable } = found
+  const { items: waiting, unreadable } = found
   // Whether a work waits behind that file is not known, and a second wait would pass the time a call has. Where the data
   // root cannot be listed nothing is known of any work.
   const shut = unreadable.find(({ path, cause }) => cause === 'slow' || path === call.place.roots.data)
   if (shut !== undefined) return endUnreadable(shut)
-  const waiting = items.filter(({ workspace }) => workspace === call.place.workspace)
-  const away = items.filter(({ workspace }) => workspace !== call.place.workspace)
 
   /** The answer where no work is gone on with. */
   const show = async (before: readonly string[]): Promise<ReturnType<typeof ran>> => {
@@ -102,7 +98,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
       Promise.all(waiting.map((work) => readState($, call, work))),
       findUnreadable($, call, found),
     ])
-    const view: View = { states, goesOn: false, away, byHand: null, unreadable: files }
+    const view: View = { states, goesOn: false, byHand: null, unreadable: files }
     return ran([...before, await printSections($, call, 'begin', parts($, view))])
   }
   if (isNew) {
@@ -115,8 +111,8 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
 
   if (name !== undefined) {
     return waiting.some((work) => work.name === name)
-      ? goOn($, call, name, { away, found })
-      : refuse(whyNotWaiting(call, name, items, unreadable))
+      ? goOn($, call, name, found)
+      : refuse(whyNotWaiting(call, name, waiting, unreadable))
   }
   const newer = await findNewer($, call, unreadable)
   const [first] = waiting
@@ -124,18 +120,13 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   // A work that a later orchestra wrote waits here too, and so does the one that stands here where its record cannot be
   // read, so beside either one that can be read is not the only one.
   if (first !== undefined && waiting.length === 1 && newer === null && !(await isStandingShut($, call, unreadable))) {
-    return goOn($, call, first.name, { away, found })
+    return goOn($, call, first.name, found)
   }
   await step(workSteps.sweep, () => sweepLeftovers($, call))
   return show([first === undefined ? workTexts.noneWaits : workTexts.severalWait])
 }
 
-async function goOn(
-  $: EngineInterface,
-  call: Call,
-  name: string,
-  { away, found }: Pick<View, 'away'> & { readonly found: Gathered<Work> },
-): Promise<Outcome> {
+async function goOn($: EngineInterface, call: Call, name: string, found: Gathered<Work>): Promise<Outcome> {
   const folder = workFolder(call.place.roots, name)
   const settled = await settleFolder($, call, { kind: 'named', work: name })
   if (settled.kind !== 'free') return endUnsettled(settled)
@@ -161,7 +152,7 @@ async function goOn(
   await step(workSteps.sweep, () => sweepLeftovers($, call))
 
   const open = findOpenSession(work.value)
-  const view: View = { states: [state], goesOn: true, away, byHand, unreadable: [...files, ...byHand.unreadable] }
+  const view: View = { states: [state], goesOn: true, byHand, unreadable: [...files, ...byHand.unreadable] }
   const isPlanRead = !state.unreadable.some(({ path }) => path === planFile(folder))
   const unsaved = [logged, await findUnentered($, call, name)].map(endUnwritten).filter((one) => one !== null)
   const said = ran([
@@ -183,20 +174,16 @@ async function isStandingShut($: EngineInterface, call: Call, unreadable: readon
   return unreadable.some(({ path }) => path === record)
 }
 
-function whyNotWaiting(call: Call, name: string, items: readonly Work[], unreadable: readonly Unreadable[]): string {
-  const away = items.find((work) => work.name === name)
-  if (away !== undefined) return workTexts.elsewhere(name, away.workspace)
+function whyNotWaiting(call: Call, name: string, waiting: readonly Work[], unreadable: readonly Unreadable[]): string {
   const folder = workFolder(call.place.roots, name)
   // Of a folder that is a link the folder itself is named.
   const file = unreadable.find(({ path }) => path === folder || path === workFile(folder))
-  return file === undefined
-    ? workTexts.notWaiting(items.filter(({ workspace }) => workspace === call.place.workspace).map((work) => work.name))
-    : nameFile(file)
+  return file === undefined ? workTexts.notWaiting(waiting.map((work) => work.name)) : nameFile(file)
 }
 
 /**
- * The sentence on a work of this folder that a later orchestra wrote, or `null`. Its form is not known, so the two
- * fields that tell its folder are read for themselves.
+ * The sentence on a work of this folder that a later orchestra wrote, or `null`. Its form is not known, so the
+ * field that tells its folder is read for itself.
  */
 async function findNewer(
   $: EngineInterface,
@@ -206,8 +193,8 @@ async function findNewer(
   for (const { path, reason } of unreadable.filter(({ cause }) => cause === 'newer')) {
     const found = await readText($, path)
     if (found.kind !== 'found') continue
-    const { workspace, copiedFrom } = JSON.parse(found.value.replace(/^\uFEFF/, '')) as JsonObject
-    if (workspace === place.workspace || copiedFrom === place.workspace) return reason
+    const { workspace } = JSON.parse(found.value.replace(/^\uFEFF/, '')) as JsonObject
+    if (workspace === place.workspace) return reason
   }
   return null
 }
@@ -238,7 +225,7 @@ async function findByHand($: EngineInterface, call: Call, path: string): Promise
 
 // The parts
 
-function listWorks(scope: Scope, { states, goesOn, away }: View): readonly string[] {
+function listWorks(scope: Scope, { states, goesOn }: View): readonly string[] {
   const list = (state: WorkState): readonly string[] => {
     const { next } = state
     const described = goesOn ? [] : [describeWork(state, scope)]
@@ -250,7 +237,7 @@ function listWorks(scope: Scope, { states, goesOn, away }: View): readonly strin
       ...(conditions.length === 0 ? [] : [workTexts.preconditions, ...conditions]),
     ]
   }
-  return [...states.flatMap(list), ...away.map(({ name, workspace }) => workTexts.elsewhere(name, workspace))]
+  return states.flatMap(list)
 }
 
 function listHelpers({ states }: View): readonly string[] {
