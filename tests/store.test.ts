@@ -12,6 +12,7 @@ import {
   readLines,
   readText,
   removeFile,
+  sweepLeftovers,
   writeText,
 } from '../mod/io/store.ts'
 import { storeTexts } from '../mod/text/store.ts'
@@ -393,4 +394,44 @@ test('a single file of lines gets its line, and an empty one is named and left',
   expect((await appendLine($, makeScope(), path, { n: 3 })).kind).toBe('unreadable')
   expect(files.get(path)).toBe('')
   expect((await readLines($, `${work}/none.jsonl`, asLine)).items).toEqual([])
+})
+
+test('temporary files and results go once they are a day old, and only from folders of orchestra', async () => {
+  const left = '.tmp-0a1b2c3d'
+  const old = [
+    `${data}/my-settings.json${left}`,
+    `${data}/policies/a.json${left}`,
+    `${data}/waiting/0123456789abcdef/booking-page-1.json${left}`,
+    `${data}/booking-page/work.json${left}`,
+    `${data}/booking-page/log/0001.jsonl${left}`,
+    `${cache}/results/status-20260101T000000Z.txt`,
+    `${cache}/doctor/a.json${left}`,
+  ]
+  const kept = [
+    `${data}/booking-page/work.json`,
+    `${data}/booking-page/log/0001.jsonl`,
+    `${data}/policies/a.json`,
+    `${data}/policies/b.json.tmp-mine`,
+    `${data}/holiday/photo.jpg${left}`,
+    `${cache}/booking-page/one/pages/a.html${left}`,
+  ]
+  const young = [`${data}/policies/c.json${left}`, `${cache}/results/status-20260103T000000Z.txt`]
+  const now = Date.UTC(2026, 0, 4)
+  const day = 24 * 60 * 60 * 1000
+  const files = Object.fromEntries([...old, ...kept, ...young].map((path) => [path, 'x']))
+  const engine = makeEngine({ now, files })
+  for (const path of [...old, ...kept]) engine.changedAt.set(path, now - 2 * day)
+  for (const path of young) engine.changedAt.set(path, now - day + 1)
+  await sweepLeftovers(engine.$, makeScope())
+  expect([...engine.files.keys()].sort()).toEqual([...kept, ...young].sort())
+})
+
+test('the sweep leaves a work alone once another conversation has the folder', async () => {
+  const path = `${work}/work.json.tmp-0a1b2c3d`
+  const engine = makeEngine({ now: start, files: { [`${work}/work.json`]: '{}', [path]: 'x' } })
+  await sweepLeftovers(
+    engine.$,
+    makeScope(() => ({ kind: 'stopped' })),
+  )
+  expect(engine.files.has(path)).toBe(true)
 })

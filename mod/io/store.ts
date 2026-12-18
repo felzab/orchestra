@@ -3,8 +3,8 @@
 // A read that does not come back is given up after 20 seconds and answers `unreadable` with the cause `slow`. Before each
 // write into a work's folder, which `isInWork` tells by the path, the scope is asked what bars it.
 import type { EngineInterface } from 'claude-code'
-import { notBuilt } from '../core/built.ts'
-import { isInWork, rootsOf } from '../core/paths.ts'
+import { ownFolders } from '../core/files.ts'
+import { isInWork, resultsFolder, rootsOf, trashFolder, workFile } from '../core/paths.ts'
 import { addLine, lastSegment, parseAs, parseLines, segmentName, segmentsOf, withLine } from '../core/segments.ts'
 import type { Segment } from '../core/segments.ts'
 import { randomHex } from '../core/time.ts'
@@ -16,6 +16,7 @@ const readLimit = 20_000
 /** The longest one write waits for a file another program holds, and the bounds of each single wait. */
 const heldLimit = 12_000
 const waits = { shortest: 50, longest: 500 }
+const leftoverAge = 24 * 60 * 60 * 1000
 
 /** One entry of a folder of entries, with its file's name without the ending. */
 export interface Entry<T> {
@@ -391,7 +392,36 @@ export function forget(folder: string): void {
   for (const path of segmentTexts.keys()) if (isBelow(path)) segmentTexts.delete(path)
 }
 
-/** Deletes what a crash left: temporary files and results older than a day. */
-export function sweepLeftovers($: EngineInterface, scope: Scope): Promise<void> {
-  return notBuilt($, scope)
+/**
+ * Deletes what a crash left: temporary files and results older than a day. It enters orchestra's own folders and those of
+ * works, which hold a `work.json`, and no other. What cannot be read or removed now waits for the next time.
+ */
+export async function sweepLeftovers($: EngineInterface, scope: Scope): Promise<void> {
+  const { roots } = scope.place
+  const oldFrom = (await $.clock.now()) - leftoverAge
+  await Promise.all([sweepFolder($, scope, roots.data, oldFrom), sweepFolder($, scope, roots.cache, oldFrom)])
+}
+
+async function sweepFolder($: EngineInterface, scope: Scope, folder: string, oldFrom: number): Promise<void> {
+  const { roots } = scope.place
+  const isRoot = folder === roots.data || folder === roots.cache
+  const listed = await reach($, folder, $.fs.list(folder))
+  if (listed.kind !== 'found') return
+  const isLeftover = (name: string): boolean => folder === resultsFolder(roots) || /\.tmp-[0-9a-f]{8}$/.test(name)
+  const sweep = async (name: string, kind: string, mtimeMs: number): Promise<void> => {
+    const path = `${folder}/${name}`
+    if (kind === 'file' && mtimeMs <= oldFrom && isLeftover(name)) {
+      if (scope.signal.aborted || (isInWork(roots, path) && (await scope.whatBars()))) return
+      await $.fs.remove(path).catch(() => undefined)
+    }
+    // A link is of no kind that is entered. What lies in `trash` goes as a whole.
+    if (kind !== 'dir' || path === trashFolder(roots)) return
+    if (!isRoot || ownFolders.includes(name) || (await hasWork($, path))) await sweepFolder($, scope, path, oldFrom)
+  }
+  await Promise.all(listed.value.map(({ name, kind, mtimeMs }) => sweep(name, kind, mtimeMs)))
+}
+
+async function hasWork($: EngineInterface, folder: string): Promise<boolean> {
+  const answer = await reach($, folder, $.fs.exists(workFile(folder)))
+  return answer.kind === 'found' && answer.value
 }
