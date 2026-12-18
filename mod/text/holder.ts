@@ -1,0 +1,66 @@
+// What a person reads where another conversation is named in their folder.
+import type { Unreadable } from '../core/types.ts'
+
+const inConversation = (title: string | null): string => (title === null ? 'another conversation' : `'${title}'`)
+
+const ago = (minutes: number): string => {
+  if (minutes === 0) return 'less than a minute ago'
+  return minutes === 1 ? '1 minute ago' : `${String(minutes)} minutes ago`
+}
+
+const helpersAtWork = (names: readonly string[]): string =>
+  `${String(names.length)} of its helpers ${names.length === 1 ? 'is' : 'are'} still at work: ${names.join(', ')}. ` +
+  'What they have not committed stays in their own copies and is not part of the work.'
+
+export interface LastWork {
+  readonly work: string
+  readonly title: string | null
+  /** The `at` of its last log line, or `null` where none can be read. */
+  readonly at: string | null
+  /** The helpers that had not reported. */
+  readonly helpers: readonly string[]
+  /** Whether another work is begun in its folder while it has no end. */
+  readonly staysUnfinished: boolean
+}
+
+export const holderStrings = {
+  goOnHere: 'Go on here',
+  leaveIt: 'Leave it there',
+
+  question: (work: string, title: string | null, minutes: number, helpers: readonly string[]): string =>
+    `'${work}' is being worked on in ${inConversation(title)}, last written ${ago(minutes)}. Go on here instead? ` +
+    'That conversation then stops, and nothing it has saved is lost.' +
+    (helpers.length === 0 ? '' : ` ${helpersAtWork(helpers)}`),
+
+  goesOnThere: (work: string, title: string | null): string =>
+    `'${work}' goes on in ${inConversation(title)}. Nothing was changed.`,
+  ownFolder: "For a different piece of work, the Worktree switch in Claude Code's app gives it a folder of its own.",
+  yourWords: (words: string): string => `You answered: "${words}"`,
+  noAnswer:
+    "The question got no answer. Type /orchestra:start to be asked again. In don't-ask mode no question can be shown, so choose another mode first.",
+
+  lastWorkedOn: ({ work, title, at, helpers, staysUnfinished }: LastWork): string => {
+    const when = at === null ? 'at a time that cannot be read' : `on ${at.slice(0, 10)} at ${at.slice(11, 16)}`
+    return (
+      `'${work}' was last worked on in ${inConversation(title)} ${when}; that conversation now steps back` +
+      (staysUnfinished ? ', and the work stays as it is, unfinished' : '') +
+      (helpers.length === 0 ? '.' : `; these helpers had not reported: ${helpers.join(', ')}.`)
+    )
+  },
+
+  declined: (title: string | null): string =>
+    `${title === null ? 'Another conversation' : `'${title}'`} is working on this. ` +
+    'Type /orchestra:start there or here to go on.',
+  oneConversation:
+    'A script makes all its calls in one conversation: pass --resume <session-id>, with the id of its first call, to each later one.',
+
+  /** For a file a later orchestra wrote, `reason` is the whole sentence. */
+  shut: ({ path, cause, reason }: Unreadable): string =>
+    cause === 'newer'
+      ? reason
+      : `Whether another conversation works in this folder is not known, since ${path} cannot be read: ${reason}. ` +
+        `Nothing was changed.${cause === 'held' ? ' Try again in some minutes.' : ''}`,
+  damaged: ({ path, reason }: Unreadable): string =>
+    `Which conversation works in this folder is not known, since ${path} cannot be read: ${reason}. ` +
+    'Nothing was changed. Type /orchestra:start to go on here.',
+}
