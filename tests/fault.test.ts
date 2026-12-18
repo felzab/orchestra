@@ -361,12 +361,13 @@ const work = {
   sessions: [{ ...session, account: null, way: 'full', wayReason: null, changedLinesAtOpen: null, unchecked: false }],
 }
 
-/** A folder where `conversation` is named for the work 'shop', whose log has four lines, and the faults logged there. */
+/** A folder where `conversation` is named for the work 'shop', whose log has 21 lines, and the faults logged there. */
 function makeHeldEngine(conversation: string) {
   // The store remembers the segment of the test before, which stood in other files.
   forget(`${data}/shop`)
   const log = `${data}/shop/log/0001.jsonl`
-  const lines = ['opened', 'usage', 'usage', 'planted'].map((kind) => ({ at, kind, session: 'shop-1', conversation }))
+  const kinds = ['opened', 'planted', ...Array.from({ length: 19 }, () => 'usage')]
+  const lines = kinds.map((kind) => ({ at, kind, session: 'shop-1', conversation }))
   const engine = makeFaultEngine({
     [`${data}/held/0123456789abcdef.json`]: JSON.stringify({ conversation, title: null, work: 'shop' }),
     [`${data}/shop/work.json`]: JSON.stringify(work),
@@ -382,7 +383,7 @@ function makeHeldEngine(conversation: string) {
 test('the conversation that holds the folder logs a fault, with the kinds of the lines before it', async () => {
   const { $, faults, issue } = makeHeldEngine('this-conversation')
   await recordFault($, makeScope(), new Error('x'), event)
-  expect(issue().report.around).toEqual({ opened: 1, usage: 2, 'another kind': 1 })
+  expect(issue().report.around).toEqual({ usage: 19, 'another kind': 1 })
   expect(faults()).toEqual([expect.objectContaining({ ...issue().report, session: 'shop-1' })])
 })
 
