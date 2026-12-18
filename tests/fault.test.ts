@@ -15,7 +15,7 @@ const versions = { plugin: '1.0.0', claudeCode: '2.1.352', system: 'linux 6.6' }
 const nothingAsked: Asked = { agentType: null, permissionMode: null }
 
 const describe = (error: unknown, place: Partial<FaultPlace> = {}, asked = nothingAsked) =>
-  describeFault(error, { ...event, ...place }, asked, versions, {})
+  describeFault(error, { ...event, agentId: asked.agentType === null ? null : 'a1', ...place }, asked, versions, {})
 
 /** An error as Claude Code throws one for a call of its own: without a frame of the plugin's. */
 function refusal(text: string): Error {
@@ -105,6 +105,7 @@ test('a fault says where it came up, and calls by its name only what is public',
     tool: 'mcp__orchestra__open',
     permissionMode: 'plan',
   })
+  expect((await where('ExitPlanMode', null)).tool).toBe('ExitPlanMode')
   expect(await where('mcp__ledger__pay', 'ledger:clerk')).toEqual({
     event: 'turn.start',
     tool: 'a connected tool',
@@ -297,7 +298,12 @@ test('a fault that Claude Code tells nothing of is recorded all the same', async
   })
   expect(told).toEqual({ text: faultTexts.recorded('open', issue().signature), isFirst: true })
   expect(issue().report.versions).toEqual({ plugin: '1.0.0', claudeCode: 'unknown', system: 'linux' })
-  expect(issue().report.where).toEqual({ event: 'turn.start', operation: 'open', permissionMode: 'plan' })
+  expect(issue().report.where).toEqual({
+    event: 'turn.start',
+    operation: 'open',
+    agent: 'another agent',
+    permissionMode: 'plan',
+  })
 })
 
 test('where even the recording fails there is a sentence, and the person hears of it once', async () => {

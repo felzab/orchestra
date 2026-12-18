@@ -80,7 +80,7 @@ export async function describeFault(
   const known = knownMessage(message)
   const first = frames[0] ?? known?.call ?? ''
   const steps = causes.map(({ step }) => step).filter((step) => step !== '')
-  const { event, operation, tool, payload } = place
+  const { event, operation, tool, agentId, payload } = place
   return {
     signature: await digest([name, first, event, ...steps].join('\n')),
     versions,
@@ -88,9 +88,7 @@ export async function describeFault(
       event,
       ...(operation === null ? {} : { operation }),
       ...(tool === null ? {} : { tool: isPublic(tool) ? tool : 'a connected tool' }),
-      ...(asked.agentType === null
-        ? {}
-        : { agent: ownAgent.test(asked.agentType) ? asked.agentType : 'another agent' }),
+      ...(agentId === null ? {} : { agent: ownAgent.test(asked.agentType ?? '') ? asked.agentType : 'another agent' }),
       ...(asked.permissionMode === null ? {} : { permissionMode: asked.permissionMode }),
     },
     what: { class: name, frames, ...(known === null ? {} : { message: known.text }) },
@@ -189,26 +187,66 @@ function knownMessage(message: string): { readonly text: string; readonly call: 
 
 const ownAgent = /^orchestra:[a-z-]+$/
 
-/** Claude Code's own tools. One that is missing here is called a connected tool, which gives nothing away. */
+/**
+ * Claude Code's own tools, as https://code.claude.com/docs/en/tools-reference lists them. One that is missing here is
+ * called a connected tool, which gives nothing away.
+ */
 const builtInTools: readonly string[] = [
   'Agent',
+  'Artifact',
   'AskUserQuestion',
   'Bash',
+  'CodeHost',
+  'CronCreate',
+  'CronDelete',
+  'CronList',
   'Edit',
+  'EndConversation',
+  'EnterPlanMode',
+  'EnterWorktree',
+  'ExitPlanMode',
+  'ExitWorktree',
   'Glob',
   'Grep',
+  'ListAgents',
+  'ListMcpResourcesTool',
+  'ListPlugins',
+  'ListSkills',
+  'LSP',
+  'McpEvents',
   'Monitor',
   'NotebookEdit',
   'PowerShell',
+  'propose_skills',
   'PushNotification',
   'Read',
+  'ReadMcpResourceTool',
+  'RemoteTrigger',
+  'REPL',
+  'ReportFindings',
+  'ScheduleWakeup',
+  'SearchPlugins',
+  'SearchSkills',
+  'SendFeedback',
   'SendMessage',
+  'SendUserFile',
+  'ShareOnboardingGuide',
   'Skill',
   'SubagentHandback',
+  'SuggestPluginInstall',
+  'SuggestSkills',
+  'TaskCreate',
+  'TaskGet',
+  'TaskList',
+  'TaskOutput',
   'TaskStop',
+  'TaskUpdate',
+  'TodoWrite',
   'ToolSearch',
+  'WaitForMcpServers',
   'WebFetch',
   'WebSearch',
+  'Workflow',
   'Write',
 ]
 
