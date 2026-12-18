@@ -47,7 +47,6 @@ const keys: Readonly<Record<string, string>> = {
   'a token of Hugging Face from a sign-in': ['hf', 'oauth', signed].join('_'),
   'a personal token of GitLab': ['glpat', body(20)].join('-'),
   'a newer personal token of GitLab': [['glpat', body(40)].join('-'), '01', body(9)].join('.'),
-  'a deploy token of GitLab': ['gldt', body(20)].join('-'),
   'a job token of GitLab': ['glcbt', `64_${body(20)}`].join('-'),
   'a token of npm': ['npm', body(36)].join('_'),
   'an API key of SendGrid': ['SG', body(22), body(43)].join('.'),
@@ -63,17 +62,25 @@ for (const [name, key] of Object.entries(keys)) {
   })
 }
 
+test('a token of GitLab is found by each of its beginnings', () => {
+  for (const kind of 'pat oas dt rt rtr cbt jsrt ptt ft imt agent wt soat ffct'.split(' '))
+    expect(clean([`gl${kind}`, body(20)].join('-'))).toBe('#')
+})
+
 const nearMisses: Readonly<Record<string, string>> = {
   'a beginning of Anthropic': 'A key of Anthropic begins with sk-ant-api03- and goes on for long.',
   'a beginning of GitHub': 'GitHub gives out ghp_, gho_, ghu_, ghs_, ghr_ and github_pat_ tokens, as ghp_example.',
+  'a name that begins as the newer token of an app of GitHub': 'ghs_123456_eyJ.notes and ghs_123456_notes.md',
   'a key of AWS one sign short or long': `AKIA${capitals(15)} and AKIA${capitals(17)}`,
   'a user id of AWS': `AIDA${capitals(16)}`,
   'a beginning of Google': `AIza, AQ.1, ya29.a0, 1//0 and GOCSPX-abc; AIza${body(34)}`,
   'a beginning of Slack': 'A token of a bot is xoxb-, one of an app xapp-1.',
   'a key of Stripe that may be public': ['pk', 'live', body(24)].join('_'),
+  'a beginning of Stripe':
+    'A key begins with sk_live_, rk_test_ or sk_org_live_, a secret with whsec_, as whsec_example.',
   'a class and a file whose names begin as a key of OpenAI':
     'The classes sk-cube-grid and sk-project-overview-with-all-of-its-cards, and sk-proj-keys.md.',
-  'names that begin as a token of Hugging Face': 'hf_hub_download, hf_oauth_expiration_minutes and hf_transfer.',
+  'names that begin as a token of Hugging Face': 'hf_hub_download, hf_oauth_expiration_minutes and api_org_settings.',
   'a beginning of GitLab': 'A token begins with glpat-, gldt- or glrt-, as glpat-example; glob-patterns-of-the-folder.',
   'names that begin as a token of npm': 'npm_config_registry, npm_package_json and npm_lifecycle_event.',
   'names with dots that begin as a key of SendGrid': 'SG.Form.Field and SG.shop_settings_of_all_pages.title',
@@ -100,6 +107,13 @@ test('a private key is taken out from its first line to its last', () => {
     expect(clean(`Here: ${key.join('\\n')}\\n`)).toBe('Here: #\\n')
     expect(clean(`Here: ${key.join(' ')} Thanks`)).toBe('Here: # Thanks')
   }
+})
+
+test('a private key of PGP is taken out whole, and without its last line', () => {
+  const edge = (word: string): string => `${dashes}${word} PGP PRIVATE KEY BLOCK${dashes}`
+  const lines = [edge('BEGIN'), 'Version: GnuPG v2', 'Comment: of Ada', '', body(64), body(64)]
+  expect(clean(`Use:\n${[...lines, '=a7Zq', edge('END')].join('\n')}\nThanks`)).toBe('Use:\n#\nThanks')
+  expect(clean(`Use:\n${lines.join('\n')}\nThanks`)).toBe('Use:\n#\nThanks')
 })
 
 test('a private key without its last line is taken out with its body, and the words after it stay', () => {
