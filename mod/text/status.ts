@@ -45,7 +45,8 @@ export const statusTexts = {
   noSession: 'No session is open in this folder, so there is nothing to switch. Nothing was changed.',
 
   // The self-test of `doctor`. Each step reads behind "passed:" or "failed:".
-  testedIn: (folder: string): string => `The self-test ran in ${folder}:`,
+  testedIn: (folder: string, data: string): string =>
+    `The self-test ran in ${folder}, and its first step in ${data} too:`,
   passed: (step: string, tried: readonly string[] = []): string =>
     `- passed: ${step}${tried.length === 0 ? '' : ` (tried: ${tried.join(', ')})`}`,
   failed: (step: string, why: string): string => `- failed: ${step}. ${why}`,
@@ -55,7 +56,7 @@ export const statusTexts = {
   brokenBeside: 'a broken file is named, and the whole one beside it is read',
   onePath: 'each way to write the path of a folder leads to the one folder',
   clearsUp: "the test's own files are removed",
-  notRun: 'The other steps were not run, since nothing can be written there.',
+  notRun: 'The other steps were not run, since each begins with this one.',
 
   // The ways that were tried, behind "tried:"
   slashAtEnd: 'with a slash at the end',
