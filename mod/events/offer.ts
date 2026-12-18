@@ -10,7 +10,8 @@ export async function isOffered($: EngineInterface): Promise<boolean> {
  *
  * It is set where a page goes to a model, and where the conversation holds a session without a recorded end. It is taken
  * back once, by what records that end or finds the conversation replaced, and at `session.end`. That a chat holds no
- * session is no reason to take it back: one that typed `setup` or `issue` keeps it to `session.end`.
+ * session is no reason to take it back: one that typed `setup` or `issue` keeps it to `session.end`. Claude Code empties
+ * the state there itself, but after a `/branch` it goes on offering the tools unless it is told to ask again.
  */
 export async function setOffered($: EngineInterface, offered: boolean): Promise<void> {
   await $.state.set({ plugin: 'orchestra', key: 'offered' }, offered)
