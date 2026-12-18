@@ -9,6 +9,7 @@ import { allowedBy, findMisfit, typesOf } from '../core/json-schema.ts'
 import { resultFile, workFile, workFolder } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
 import type { LogKind } from '../core/records.ts'
+import { findSecrets, takeOut } from '../core/secrets.ts'
 import type { Answer, Call, Caller, JsonObject, Operation, Outcome, Refusal, Scope, Written } from '../core/types.ts'
 import { makeScope, seekHeldWork } from '../events/session.ts'
 import { countsAsTyped, findUnentered, look, settleFolder, takeFolder } from '../io/holder.ts'
@@ -17,6 +18,7 @@ import { readJson, writeText } from '../io/store.ts'
 import { endUnwritten, step } from '../io/work.ts'
 import { commandStrings } from '../text/commands.ts'
 import { faultTexts } from '../text/faults.ts'
+import { fieldTexts } from '../text/fields.ts'
 import { changesOf, exitCodes, findOperation, makeRegistry, mayCall, type Registry } from './registry.ts'
 import { tellFault } from './sections.ts'
 import { tellRefusedSettings } from './status.ts'
@@ -142,8 +144,9 @@ const unknown = (operation: string): Answer => ({
   exitCode: exitCodes.malformed,
 })
 
+/** The reason may hold the name of a field as it was given, and somebody may have put a secret there. */
 const malformed = (operation: string, reason: string, caller: Caller): Answer => ({
-  text: commandStrings.malformed(operation, reason, caller),
+  text: commandStrings.malformed(operation, takeOut(reason, findSecrets(reason), fieldTexts.secret), caller),
   exitCode: exitCodes.malformed,
 })
 

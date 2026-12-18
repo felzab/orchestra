@@ -303,10 +303,7 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
   // The reason stands nowhere where the session was open before.
   const ofReason = [masked.isMasked && !now.isOpen ? secretStrings.notKept : null, masked.fault]
   if (unsaved !== null) return { ...unsaved, text: ran([unsaved.text, ...ofReason]).text }
-  return ran([
-    now.isOpen ? workTexts.openAlready(session, name) : workTexts.opened(session, name, folder),
-    ...ofReason,
-  ])
+  return ran([now.isOpen ? workTexts.openAlready(session, name) : workTexts.opened(session, name, folder), ...ofReason])
 }
 
 const waitsAs = ({ name, state }: PlannedSession, session: string): boolean => name === session && state === 'planned'
