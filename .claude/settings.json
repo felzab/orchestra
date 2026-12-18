@@ -1,0 +1,5 @@
+{
+  "permissions": {
+    "deny": ["Bash(gh api *pending_deployments*)", "PowerShell(gh api *pending_deployments*)"]
+  }
+}
