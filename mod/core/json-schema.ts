@@ -112,10 +112,10 @@ export function allowedBy(schema: Schema): string {
 }
 
 function allowedOf(type: SchemaType, schema: Schema): string {
-  const { minLength = 0, minimum, maximum, minItems = 0, pattern, items } = schema
+  const { minLength = 0, minimum, maximum, minItems = 0, pattern, description, items } = schema
   switch (type) {
     case 'string':
-      return pattern === undefined ? fieldTexts.text(minLength) : fieldTexts.textOfForm(pattern)
+      return pattern === undefined ? fieldTexts.text(minLength) : fieldTexts.textOfForm(pattern, description)
     case 'integer':
       return fieldTexts.wholeNumber(minimum, maximum)
     case 'number':
