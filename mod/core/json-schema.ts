@@ -10,12 +10,12 @@ export function findMisfit(schema: Schema, value: JsonValue): string | null {
   return misfitAt('', schema, value)
 }
 
-/** The types a schema lets through. One without `type`, `enum` and `anyOf` lets every type through. */
+/** The types a schema lets through. Its `type` holds beside `enum` and `anyOf`, and one without any of them lets all by. */
 export function typesOf(schema: Schema): readonly SchemaType[] {
+  if (schema.type !== undefined) return typeof schema.type === 'string' ? [schema.type] : schema.type
   if (schema.enum) return schema.enum.map(typeOf)
   if (schema.anyOf) return schema.anyOf.flatMap(typesOf)
-  if (schema.type === undefined) return ['string', 'number', 'boolean', 'object', 'array', 'null']
-  return typeof schema.type === 'string' ? [schema.type] : schema.type
+  return ['string', 'number', 'boolean', 'object', 'array', 'null']
 }
 
 /** Whether a value has one of these types. A whole number is a `number` too. */
@@ -106,9 +106,8 @@ export function allowedBy(schema: Schema): string {
   if (schema.enum) {
     return fieldTexts.either(schema.enum.map((one) => (typeof one === 'string' ? one : JSON.stringify(one))))
   }
-  if (schema.anyOf) return fieldTexts.either(schema.anyOf.map(allowedBy))
-  if (schema.type === undefined) return fieldTexts.anything
-  return fieldTexts.either(typesOf(schema).map((type) => allowedOf(type, schema)))
+  if (schema.type !== undefined) return fieldTexts.either(typesOf(schema).map((type) => allowedOf(type, schema)))
+  return schema.anyOf ? fieldTexts.either(schema.anyOf.map(allowedBy)) : fieldTexts.anything
 }
 
 function allowedOf(type: SchemaType, schema: Schema): string {
