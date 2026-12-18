@@ -92,7 +92,7 @@ async function reasonOf(folder: string, run: () => Promise<string | null>): Prom
   }
 }
 
-/** Why something was not written, or `null` where it was. Nothing of a test is worth writing later. */
+/** Why something was not written, or `null` where it was. Running the command again, which the store advises, mends no test. */
 function whyNot(written: Written): string | null {
   return written.kind === 'held' ? faultTexts.held(written.path) : (endUnwritten(written)?.text ?? null)
 }

@@ -151,6 +151,9 @@ test('a conversation that goes on with a work joins its open session once, and w
   expect(goOnWith({ ...shop, sessions: [ended, joined] }, me, false)).toBe(null)
   expect(goOnWith({ ...shop, sentOn, sessions: [joined] }, me, false)).toEqual({ sentOn: null, sessions: [joined] })
   expect(goOnWith({ ...shop, sessions: [ended] }, me, false)).toBe(null)
+  // The folder named this conversation before the record could be written, or it is the one that sent the person on.
+  expect(goOnWith({ ...shop, sentOn, sessions: [open] }, me, true)).toEqual({ sentOn: null, sessions: [joined] })
+  expect(goOnWith({ ...shop, sentOn, sessions: [joined] }, me, true)).toBe(null)
 })
 
 // The same in the files: a folder where the conversation 'old' is named for the work 'shop'

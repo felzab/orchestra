@@ -10,7 +10,7 @@ export const storeTexts = {
 
   held: (path: string): string =>
     `Orchestra could not change ${path}: another program holds it, or this account may not change it. ` +
-    'Nothing was changed in it. Run the command again once the file is free.',
+    'This change was not made. Run the command again once the file is free.',
   passedOver: (variable: string): string =>
     `Orchestra cannot use the folder in ${variable} and takes the usual one. ` +
     'The variable needs a full path, on Windows one with its drive, such as C:/data.',

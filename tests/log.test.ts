@@ -96,13 +96,14 @@ test('the usage is a line of a session without an end alone', async () => {
   expect(linesIn(live)).toMatchObject([{ kind: 'usage', session: 'shop-2' }])
 })
 
-test('nothing is written by a conversation that is not named, nor for a work that has no record', async () => {
+test('nothing is written by a conversation that is not named, nor for a work without a record here', async () => {
   const none = async (engine: Engine, $: EngineInterface = engine.$): Promise<void> => {
     expect(await logLine($, scope, 'configured', {})).toBe(null)
     expect(engine.steps).toEqual([])
   }
   await none(folderOf('old', work([session('shop-1', null)])))
   await none(folderOf('me', null))
+  await none(folderOf('me', work([session('shop-1', null)]).replace('"/shop"', '"/elsewhere"')))
   await none(makeEngine({ now }))
 })
 

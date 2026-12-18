@@ -2,6 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { hasNotReported } from '../core/holder.ts'
+import { isSessionName } from '../core/names.ts'
 import { agentsFolder, logFolder, planFile, workFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asPlan, type LogLine, type PlannedSession, type Work } from '../core/records.ts'
 import type { Outcome, Scope, Unreadable, Written } from '../core/types.ts'
@@ -30,7 +31,8 @@ export async function readState($: EngineInterface, scope: Scope, work: Work): P
     readEntries($, agentsFolder(folder), asHelper),
   ])
   const isOpened = (name: string): boolean => work.sessions.some((session) => session.name === name)
-  const planned = plan.kind === 'found' ? plan.value.sessions : []
+  // A name of another form is no session of this work, and it could word a line of orchestra's own.
+  const planned = plan.kind === 'found' ? plan.value.sessions.filter(({ name }) => isSessionName(work.name, name)) : []
   const last = work.sessions.at(-1)
   return {
     work,

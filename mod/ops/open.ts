@@ -12,9 +12,9 @@ import { asLogLine, asPlan, asWork, type PlannedSession, type Session, type Work
 import { addToRequest } from '../core/request.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Written } from '../core/types.ts'
-import { readHeld, settleFolder, takeFolder } from '../io/holder.ts'
+import { findUnentered, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
-import { changeJson, changeText, reach, readJson, readLines, writeJson, writeText } from '../io/store.ts'
+import { changeJson, changeText, reach, readJson, readLines, writeJson } from '../io/store.ts'
 import { maskWords, type Masked } from '../io/words.ts'
 import {
   endOnNetwork,
@@ -119,7 +119,11 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   const folder = workFolder(call.place.roots, name)
   const session = kind === 'plan' ? `${name}-plan` : `${name}-1`
   const mask = (): Promise<Request> => step(workSteps.maskRequest, () => maskRequest($, call, given.request))
-  if (await isOpenHere($, call, name)) return goOn($, call, name, await mask(), settled.note)
+  const record = await readJson($, workFile(folder), asWork)
+  if (record.kind === 'unreadable') return endUnreadable(record.file)
+  if (record.kind === 'found' && (await isOpenHere($, call, record.value, name))) {
+    return goOn($, call, name, await mask(), settled.note)
+  }
   const bar = await step(workSteps.findNames, () => findBar($, call, given))
   if (bar !== null) return bar
   const pluginVersion = await step(workSteps.readVersion, () => readVersion($))
@@ -132,7 +136,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   if (again.kind !== 'free') return endUnsettled(again)
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name, again.note)))
   const at = timeAt(await $.clock.now())
-  const record: Work = {
+  const made: Work = {
     format: 1,
     name,
     kind,
@@ -152,9 +156,10 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     // Another folder's conversation may have made a work of this name since the names were read.
     ((await readJson($, workFile(folder), asWork)).kind === 'missing' ? null : refuse(nameTexts.work(name))) ??
     (await save(workSteps.writeRequest, () =>
-      writeText($, call, requestFile(folder), addToRequest(null, request.sentences, at.slice(0, 10))),
+      // A call that was cut short may have left the request here, so what stands there stays.
+      changeText($, call, requestFile(folder), (old) => addLostWords(old, request.sentences, at.slice(0, 10))),
     )) ??
-    (await save(workSteps.writeWork, () => writeJson($, call, workFile(folder), record))) ??
+    (await save(workSteps.writeWork, () => writeJson($, call, workFile(folder), made))) ??
     (await save(workSteps.writeLog, () => logLine($, call, 'opened', { way })))
   if (unsaved?.kind === 'refused') return unsaved
   // The request may stand by now though a later write did not go through, so what it lacks is said in either case.
@@ -167,10 +172,10 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
 }
 
 /** Whether this conversation has opened the work before and its session has not ended. */
-async function isOpenHere($: EngineInterface, { place }: Call, name: string): Promise<boolean> {
-  const work = await readJson($, workFile(workFolder(place.roots, name)), asWork)
-  if (work.kind !== 'found' || work.value.workspace !== place.workspace) return false
-  const isHere = findOpenSession(work.value)?.conversations.some(({ id }) => id === place.conversation) ?? false
+async function isOpenHere($: EngineInterface, { place }: Call, work: Work, name: string): Promise<boolean> {
+  // A copy of a work's folder names the work it was copied from.
+  if (work.workspace !== place.workspace || work.name !== name) return false
+  const isHere = findOpenSession(work)?.conversations.some(({ id }) => id === place.conversation) ?? false
   return isHere && (await findAstray($, place.roots, name)) === null
 }
 
@@ -191,31 +196,33 @@ async function goOn(
   if (session === null) return refuse(workTexts.noWork(name))
   const path = requestFile(folder)
   const today = timeAt(await $.clock.now()).slice(0, 10)
-  let added: readonly string[] = []
+  let isAdded = false as boolean
   const unadded = await save(workSteps.writeRequest, () =>
     changeText($, call, path, (old) => {
-      added = findLostWords(old ?? '', request.sentences)
-      return added.length === 0 ? null : addToRequest(old, added, today)
+      const text = addLostWords(old, request.sentences, today)
+      isAdded = text !== null
+      return text
     }),
   )
   const unsaved = unadded ?? (await save(workSteps.writeLog, () => logOpened($, call, folder, session)))
-  const isAdded = unadded === null && added.length > 0
+  const isSaved = unadded === null && isAdded
   const { text } = ran([
     workTexts.openAlready(session.name, name),
-    isAdded ? workTexts.wordsAdded(path) : null,
-    isAdded && request.isMasked ? secretStrings.notKept : null,
+    isSaved ? workTexts.wordsAdded(path) : null,
+    isSaved && request.isMasked ? secretStrings.notKept : null,
     request.fault,
     unsaved?.text ?? null,
   ])
   return { kind: unsaved === null ? 'ran' : 'failed', text }
 }
 
-/** The sentences that the text of `request.md` does not hold, each as it would stand there. */
-function findLostWords(kept: string, sentences: readonly string[]): readonly string[] {
+/** The text of `request.md` with the sentences it does not hold, or `null` where it holds them all. */
+function addLostWords(kept: string | null, sentences: readonly string[], today: string): string | null {
   const wordsOf = (text: string): readonly string[] =>
     [...text.matchAll(/^\d+\. (.*)$/gm)].map(([, words = '']) => words)
-  const standing = wordsOf(kept)
-  return wordsOf(addToRequest(null, sentences, '')).filter((words) => !standing.includes(words))
+  const standing = wordsOf(kept ?? '')
+  const lost = wordsOf(addToRequest(null, sentences, '')).filter((words) => !standing.includes(words))
+  return lost.length === 0 ? null : addToRequest(kept, lost, today)
 }
 
 /** How the call ends where a work of this name cannot be made, or `null`. */
@@ -313,7 +320,9 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
       now.isOpen
         ? logOpened($, call, folder, { name: session, way: how.way })
         : logLine($, call, 'opened', { way: how.way }),
-    ))
+    )) ??
+    // The folder may be taken though the record was held, and an open session is not written above.
+    endUnwritten(await findUnentered($, call, name))
   // The reason stands nowhere where the session was open before.
   const ofReason = [masked.isMasked && !now.isOpen ? secretStrings.notKept : null, masked.fault]
   if (unsaved !== null) return { ...unsaved, text: ran([unsaved.text, ...ofReason]).text }
@@ -345,7 +354,9 @@ async function findSession(
   const planned = plan.kind === 'found' ? plan.value.sessions : []
   const entry = planned.find((one) => one.name === session)
   if (entry === undefined) {
-    const names = planned.filter(({ state }) => state === 'planned').map((one) => one.name)
+    const names = planned
+      .filter((one) => one.state === 'planned' && isSessionName(name, one.name))
+      .map((one) => one.name)
     return refuse(workTexts.notPlanned(names, name, planFile(folder)))
   }
   const isOver = entry.state === 'ended' || entry.state === 'dropped'
