@@ -1065,9 +1065,10 @@ main checkout succeeded.
 | `dontAsk` mode | the ask tool and `$.ui.ask` are both denied: "denied because Claude Code is running in don't ask mode". `tool.check` still answers `ask` there, so it does not foretell the denial |
 | The sandbox on, in WSL | none of the mod's own calls is refused: `$.process.run`, `$.process.spawn` and `$.fs.write` wrote outside the project and reached the network, where the model's own `Bash` was stopped. Called with `sandbox: true`, a write outside fails |
 | The sandbox on, on Windows | the session starts with a warning that commands run without it. A plain call works, and one with `sandbox: true` is rejected, as it is wherever the sandbox is off. With `failIfUnavailable` the session does not start |
-| A desktop session in WSL, and one over SSH | by the documentation, [Where mods run](https://code.claude.com/docs/en/plugins/mods/overview), a mod installed on the computer alone does not load in either |
+| A desktop session in WSL | not drivable: it was not tried, since the documentation says that a mod's hooks do not run there, "because plugins aren't available in WSL sessions" ([Where mods run](https://code.claude.com/docs/en/plugins/mods/overview)) |
+| A desktop session over SSH | not drivable: it was not tried, since the same page says that the hooks of a mod installed only on the computer do not run there, "because Desktop doesn't copy its hooks to the remote machine" |
 
-To be filled: a desktop session in WSL, one over SSH, and a cloud session.
+To be filled: a cloud session.
 
 ### D87
 
