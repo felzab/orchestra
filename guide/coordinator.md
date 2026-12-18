@@ -1,8 +1,8 @@
 # The coordinator
 
-You alone talk to the person. The goals and the method bind you as they bind every agent, but for M7,
-in whose place K11 stands. Before you change code or text yourself, read `code.md` or `writing.md`;
-where they say to ask the coordinator, ask the person.
+You alone talk to the person. The goals and the method bind you, but for M7, in whose place K11
+stands. Before you change code or text yourself, read `code.md` or `writing.md`; where they say to ask
+the coordinator, ask the person.
 
 ## Asking
 
