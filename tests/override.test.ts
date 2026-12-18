@@ -239,7 +239,10 @@ test('a switch whose line in the log cannot be written ends with 1 and names the
 test('where no work stands in the folder override promises no line in the log', async () => {
   const { text, exitCode } = await call(makeFolder(), 'override', { input: { reason } })
   expect(exitCode).toBe(0)
-  expect(text).toBe(statusTexts.passesNext(false))
+  expect(text).toBe(
+    'The next refusal by rule is passed, once. One that cannot be passed still stands and uses the pass up. ' +
+      'The pass counts until Claude Code is closed.',
+  )
 })
 
 test('a switch that cannot be saved ends with 1 and stands in no log', async () => {
