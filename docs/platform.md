@@ -105,7 +105,7 @@ release.
 | D28 | Recorded: the wall time orchestra 0.5.3 adds to each tool call, as [the baseline](#the-baseline) gives it | Windows, and WSL in its own file system; headless, with the stand-in in the model's place | `python checks/baseline/speed.py <claude program> <plugin folder> <new folder> --pairs 5`, and the same with `--open`: 50 fixed tool calls a run, the plugin on and off alternately, five pairs after one that fills the caches | Exit 0 each time. Added to a call, as the median of the pairs (lowest to highest): with none of 0.5.3's own sessions open 54.8 ms (51.1 to 59.6) on Windows and 13.8 ms (13.2 to 25.4) in WSL; with one open 97.4 ms (96.7 to 105.1) and 38.2 ms (35.6 to 39.9). The cost lies on Edit and Write; Read and Bash gain next to nothing | 2.1.352 | holds |
 | D29 | Recorded: a real payload of every event orchestra uses, and what `$.session.send` and `$.session.version` answer | Windows and WSL | `claude -p` with the probe loaded, in live sessions with a real model and with the stand-in, and one terminal session on each side; then a script that replaces each path, id and date | 157 files, 82 from Windows and 75 from WSL, under [`checks/payloads/`](../checks/payloads). Recorded: `$.session.version()` gives `{ version, base, builtAt }`; `$.session.send` to a name nobody holds gives `isDelivered: false` with a reason, and to an agent that has just ended `isDelivered: true`, which starts it again. [Each event's file](#d29) | 2.1.352 on Windows, 2.1.346 in WSL | holds for the events that have a file. `prompt.context`, `settings.read`, `mcp.connect`, `classic.UserPromptSubmit` and `state.set` have none; the session that builds the handler of one records it |
 | D30 | Each model alias resolves to a model on Amazon Bedrock, on Google Cloud's Agent Platform (Vertex) and on Microsoft Foundry | nowhere | none | Documentation only: every alias names a model on all three, and on Amazon Bedrock `sonnet` names the older Sonnet 4.5 ([Model aliases](https://code.claude.com/docs/en/model-config)). Each alias and the three passages below | none; the pages were read on 2026-12-18 | not drivable: no login with any of the three providers was available |
-| D31 | A plain folder can have a private history: a git directory outside the folder, a first commit, a worktree given to an agent, a merge checked out into the folder, and an undo, with no `.git` left in the folder. Recorded: the time the first commit takes | Windows and WSL, on the folder of D22 | `git --git-dir=<history> --work-tree=<folder>` for each step, run by the mod; an agent edits, creates, deletes and overwrites files in its worktree | Every step exits 0 on both. The agent's worktree was answered by the mod at `vcs.isolate`. After the undo the folder's files have the same hash as before the merge, and no `.git` is in it. Recorded, the first commit: 23.8 to 25.6 seconds on Windows, 11.1 to 14.7 in WSL. [Each step](#d31) | 2.1.352 on Windows, 2.1.346 in WSL | holds, with the worktree given by `vcs.isolate`; given by `cwd` alone, the agent could neither read nor change a file there. 1.0 builds nothing on it: where git is missing, orchestra sets it up in the folder itself |
+| D31 | A plain folder can have a private history: a git directory outside the folder, a first commit, a worktree given to an agent, a merge checked out into the folder, and an undo, with no `.git` left in the folder. Recorded: the time the first commit takes | Windows and WSL, on the folder of D22 | `git --git-dir=<history> --work-tree=<folder>` for each step, run by the mod; an agent edits, creates, deletes and overwrites files in its worktree | Every step exits 0 on both. The agent's worktree was answered by the mod at `vcs.isolate`. After the undo the folder's files have the same hash as before the merge, and no `.git` is in it. Recorded, the first commit: 23.8 to 25.6 seconds on Windows, 11.1 to 14.7 in WSL. [The detail](#d31) | 2.1.352 on Windows, 2.1.346 in WSL | holds, with the worktree given by `vcs.isolate`; given by `cwd` alone, the agent could neither read nor change a file there. 1.0 builds nothing on it: where git is missing, orchestra sets it up in the folder itself |
 | D32 | A handler can open the program's own dialog with `$.ui.ask`, run `gh` through `$.process` to list issues, create one and add a reaction, and send a notification to the phone. A stand-in for `gh` records the calls, so no real issue is made | Windows, headless and in a terminal | `$.ui.ask` from the probe's command and from a `tool.call` handler; `gh` through `$.process`, with a stand-in for `gh` first on the path; `$.ui.notify`, and `$.tool.call` of `PushNotification` | The dialog's answer "Blue" was recorded from both places, and a terminal draws the dialog. The stand-in recorded the three calls, quotation marks and a line break intact, each with exit 0. `$.ui.notify` reaches a terminal only. `PushNotification`, called by the mod, answered `pushSent: false`, since Remote Control was off or the person was at the keyboard. [The detail](#d32) | 2.1.352 | holds for the dialog and `gh`. Moved to S5's sitting: a notification on the phone, which needs Remote Control and a person's phone; until it is seen, the coordinator's next turn tells the person |
 | D33 | A real headless session, one turn with one tool call, runs on hosted Windows, macOS and Linux runners signed in by the CI token alone. `drives.yml` starts from a push to `drive/**`, and a pull request's run cannot read the token | Hosted runners: Windows Server 2025, macOS 26 on Arm, Ubuntu 26.04 | A push to `drive/session`, whose jobs run the two commands of D1, the second with the CI token. For the pull request, a throwaway branch whose `drives.yml` also starts from `pull_request` | On each system the mod loads (42), and the session exits 0 with the one tool call in the probe's file. [The run](https://github.com/felzab/orchestra/actions/runs/50266937479/attempts/3) was started by the push. In [the pull request's run](https://github.com/felzab/orchestra/actions/runs/50274932923) each job that names the token's environment was refused with no step run. [The detail](#d33) | 2.1.352 on the three, and 2.1.347 on Ubuntu | holds |
 | D34 | An agent whose definition names `model` and `effort` runs on those and not on the session's, where the call names neither. A full model id is accepted in place of an alias, on the `Agent` call or from an `agent.spawn` handler | Windows | `claude -p --model haiku --effort high` dispatching an agent whose definition names `sonnet` and `medium`; then `claude-sonnet-5` set on the `Agent` call, and by `next({ ...e, model })` at `agent.spawn` | Exit 0. The agent ran on `claude-sonnet-5-5` at `medium`. On the `Agent` call the full id is refused with `InputValidationError`, whether the model or a mod sets it, and no agent starts; from `agent.spawn` the agent ran on `claude-sonnet-5`. [The detail](#d34) | 2.1.352 | holds; a full id goes through `agent.spawn`, never on the `Agent` call |
@@ -537,43 +537,22 @@ Python program outside Claude Code read and compared every byte:
 | A refused rename lands when it is tried again | `EPERM` at one try, the old file whole; landed at try 70 and 75, about 1.5 seconds later, once the holder let go | replaced at once |
 | `$.store` loses nothing, within one configuration folder | 283 entries acknowledged by five writers, one of them killed 8 times; none gone, none twice | 289, the same |
 
-**A numbered folder for each conversation**, which was tried and is not built. In the trial each conversation that takes
-the work creates a folder with the next number, by writing its `work.json` with `ifVersion: 0`, and from then on writes
-only there. The folder with the highest number counts:
+**A numbered folder for each conversation** was tried too and is not built. Each conversation that took the work created a
+folder with the next number and wrote only there. Every case of it held, on Windows 11, in WSL and on hosted Linux and
+Windows. It needs a claim, a wait of up to 9 seconds after a kill, and a reader that puts all folders together, and all it
+keeps out is a late write of the earlier conversation. That such a write can land was seen in another form, where both
+conversations wrote one record: an earlier one paused on purpose put its old record back in 25 of 40 takeovers (WSL),
+although it looked before each write who holds the work.
 
-| Case | Windows 11 | WSL | Without the protection |
-| --- | --- | --- | --- |
-| Two processes create the same number, 300 numbers, from one and from two configuration folders | 0; one winner each, never none | 0, the same | 10; a plain write: both won in 100 of 100 |
-| The winner replaces its file 20 times on each of 100 numbers while the loser still tries, from one and from two configuration folders | 0; 4,743 and 4,814 tries, none won late, no other's file read | 0; 4,393 and 4,437 tries, the same | 10; a loser that writes plainly: 166 and 170 reads of the other's file |
-| 50 kills at the creation | 0; the newest file whole 42 times, empty 6 times, a folder without a file twice; the next number was right each time, after 8.9 seconds at most | 0; 35, 8 and 7; 9.0 seconds | |
-| The first holder pauses for up to 20 seconds, another takes over, and the first goes on, 40 times | 0; the new holder's folder unchanged, the first one's late line read by the next reader, nothing torn | 0, the same | 10; both write into one folder: it was changed in 10 of 10 |
-| Eight half-made states, planted | 0 | 0 | |
-| 60 holders, killed one after the other | 0; nothing lost or torn | 0, the same | |
+**[A later hosted run](https://github.com/felzab/orchestra/actions/runs/50287699388)**, at 2.1.352, repeated every case
+of the table for the hosted runners on Linux and Windows, and none failed. Where two configuration folders wrote over
+one file with `ifVersion`, 474 and 402 of 600 updates were left. On Windows a refused rename landed after 2,670 to 2,727
+ms, once the holder let go.
 
-- **One record that both write does not hold.** In an earlier form the number stood in a file of its own, and both holders
-  wrote one shared record. In 120 takeovers the first holder's last rename landed after the second had taken over 94
-  times on Windows and 92 times in WSL, and 54 and 66 times where it looked at the number again before each rename. A
-  holder paused in WSL replaced the new record by its old one in 36 of 40 takeovers, and in 25 of 40 with that look.
-- **A creation can be won too late.** A process stopped in the middle of its creation woke with "won" in 20 of 20 tries,
-  although a higher number stood by then (WSL). So the answer "won" does not say that no higher number stands.
-- **On hosted Linux and Windows**, in [a later run](https://github.com/felzab/orchestra/actions/runs/50287699388) at 2.1.352, the six cases exit 0
-  too, and each control 10:
-  - *Several processes.* Two of them met on each of 300 numbers, from one and from two configuration folders, and one
-    won each, never none.
-  - *The retry.* The loser tried again 4,683 and 5,445 times on Linux, 4,692 and 4,823 times on Windows. None won late.
-  - *The kills.* Of 50, the newest file was whole after 44 and empty after 6 on Linux. On Windows it was whole after 41,
-    empty after 8, and once there was a folder without a file. The next number was right each time, after 9.2 and 8.9
-    seconds at most.
-  - *The paused holder.* In 40 takeovers on each the new holder's folder was unchanged and nothing was torn.
-- **The same run repeated every case of the table for the hosted runners** on these two systems: 44 cases on Linux and
-  46 on Windows, these six and their controls among them, and none failed. Where two configuration folders wrote over
-  one file with `ifVersion`, 474 and 402 of 600 updates were left. On Windows a refused rename landed after 2,670 to
-  2,727 ms, once the holder let go.
 - **Why that run ended red.** The probe's own test lacked an answer for a call the probe had newly begun to make
   ([D6](#the-drives)), and the job on a plugin's options, on which nothing of 1.0 rests, failed again. macOS got no machine
-  in the time allowed, so for macOS the earlier run stands, which did not hold the cases of the numbered folder.
-- **What was not tried:** the numbered folder on macOS, a real sleep of the computer, a process stopped in the middle of
-  its creation on Windows, which has no such signal, and a synchronised folder or a network drive.
+  in the time allowed, so for macOS the earlier run stands.
+- **What was not tried:** a real sleep of the computer, and a synchronised folder or a network drive.
 
 ### D22
 
@@ -757,28 +736,14 @@ on Foundry too. That an alias resolves does not mean that the account may use th
 
 ### D31
 
-G stands for `git --git-dir=<history> --work-tree=<folder>`. Exit code and milliseconds.
+Each step was one run of `git --git-dir=<history> --work-tree=<folder>`. The history sets `core.autocrlf` to `false` for
+itself, since with the person's own `true` in force the undo did not give the files back as they were.
 
-| Step | Windows | WSL |
-| --- | --- | --- |
-| `G init -b session`, then `core.autocrlf false`, `core.longpaths true` and `commit.gpgsign false` in the history's own configuration | 0 each; 123, and 67 to 102 | 0 each; 15, and 4 to 8 |
-| `G add -A -f -- <folder>` | 0; 24,175 | 0; 12,913 |
-| `G commit` | 0; 462 | 0; 24 |
-| `G worktree add -b W1 <tree>` | 0; 4,976 | 0; 1,232 |
-| An agent, its tree answered at `vcs.isolate` as `{ path, vcs }`, edits, creates, deletes and overwrites a file | all done; the folder unchanged meanwhile | the same |
-| The person changes the same file and adds another; `add` and `commit` in the tree and in the folder | 0 each; 81 to 125 | 0 each; 10 to 12 |
-| `G merge --no-ff W1`, checked out into the folder; the file holds both changes | 0; 258 | 0; 27 |
-| Undo: commit the folder as it stands, `G diff --name-only -z <before> <after>`, `G restore --source=<before> --staged --worktree` for those paths, commit | 0 each; 57 to 95 | 0 each; 5 to 14 |
-| `G worktree remove <tree>`, `G branch -D W1` | 0; 1,475 and 62 | 0; 157 and 6 |
-
-- **The worktree by `cwd` alone.** An agent given its tree by `agent.spawn`'s `cwd` starts there, but `Read`,
-  `Write`, `rm` and `cp` are refused ("The path is outside the working directories for this session"), in
-  accept-edits mode too. With `--add-dir` naming the trees' folder every step passed.
-- **Line endings.** With the person's own `core.autocrlf=true` in force every command exits 0, but the undo
-  does not give back the files as they were. So the history sets `core.autocrlf false` for itself.
+- **The worktree by `cwd` alone.** An agent given its tree by `agent.spawn`'s `cwd` starts there, but in a headless run
+  with nobody to answer, `Read`, `Write`, `rm` and `cp` are refused ("The path is outside the working directories for this
+  session"), in accept-edits mode too. With somebody there each of them asks ([D9](#d9)). With `--add-dir` naming the
+  trees' folder every step passed.
 - **A cloned repository inside the folder** is recorded as a link, and the history holds none of its files.
-- **Compression.** `core.looseCompression=0` took the first `add` from 20.8 to 26.1 seconds down to 17.7 to
-  19.7 on Windows, and from 11.6 to 16.2 down to 4.0 to 5.6 in WSL, on files that are nearly all random bytes.
 
 ### D32
 
@@ -833,13 +798,8 @@ With nobody to answer, `$.ui.ask` rejects.
 
 ### D35
 
-- **What `register` receives** for an option that is not set: an empty string, for a number and a list too. So
-  a number is read only after a look for the empty string, since `Number("")` is 0.
 - **The load.** The message reads `userConfig.plan.default: a field with options needs a default among them,
   or required: true`.
-- **The set call in a terminal.** A value that fits is saved, and the mod is loaded anew after each success,
-  so nothing it needs may live in memory alone. A value that does not fit comes back as `{ deny }`, and the
-  call does not fail: 400 for a percentage, "It takes a number between 1 and 100".
 - **The kind of session decides** whether the options are there, not the way the plugin was loaded: an
   installed plugin has none in a headless session either. In the desktop app the probe came from a saved environment;
   an installed plugin was not tried there.
@@ -849,16 +809,6 @@ With nobody to answer, `$.ui.ask` rejects.
 - **The shell command, run by the mod itself**, writes in a headless session too
   ([Options set by the shell command](#what-was-tried-beside-the-drives)). It prints "Restart Claude Code to apply
   it.", yet `session.start` came again about 1 second after each save, with the new values.
-  - *What is refused.* Exit 1, with nothing saved: a choice that is not listed, a number outside its range, an unknown
-    key, a text of two lines, and a good value sent together with a bad one.
-  - *Back to the start.* `ask` and 0 can be written. An empty string changes nothing for a number, and for a choice it
-    is saved as an empty text.
-  - *Two calls at once* for two options kept both values, in 8 of 8 pairs on each side.
-  - *The id.* A plugin from the skills folder is `<name>@skills-dir`. One loaded by `--plugin-dir` or
-    `CLAUDE_CODE_PLUGIN_DIRS` is `<name>@inline`, and only while that flag or variable is there.
-  - *The program.* No page read names a variable that holds its path. `$.process.hookEnv()` gives `CLAUDE_PID`, and the
-    system names the program of that number, which is an inference. A bare `claude` ran in WSL and did not start on
-    Windows.
 - **What is shown for an option that is not set.** `claude plugin configure` prints `plan — Plan (optional,
   not set)`, and the same for an option with a default that was never set. `/config` shows the option's title
   with an empty value, and a default where there is one. With `--plugin-dir` alone `claude plugin configure`
@@ -1515,23 +1465,9 @@ The six kinds of command the handler refuses:
 6. `git clean` and `git reset --hard` outside the agent's own tree, and every forced push, which lose
    work.
 
-**The slow search**, by the limit put in front of it and the Bash tool's own, which is 120 seconds by default:
-
-| Limit, and the tool's own | Windows | WSL |
-| --- | --- | --- |
-| 120, the default | 121.0 s, no exit code: moved to the background | 120.1 s, the same |
-| 120, raised to 180 by the handler | 121.1 s, exit 124 | 120.3 s, exit 124 |
-| the same, piped into `head -3` | 121.2 s, exit 0 | 120.2 s, exit 143 |
-| 110, the default | 110.8 s, exit 124 | 110.2 s, exit 124 |
-| the same, piped | 110.9 s, exit 0 | 110.2 s, exit 143 |
-| none, the default | 121.0 s, moved to the background, still running | 120.1 s, the same |
-
-- **The line that names the setting** reached the model in every stopped case, the piped ones too, because
-  the handler also goes by the time that passed.
-- **Processes.** None was left after an exit 124, nor after a piped search whose limit was below the tool's.
-- **What the Bash tool does alone.** It does not end the search: "Command did not complete within its 120s
-  timeout and was moved to the background ... If it is still running after 10m in the background, it will be
-  stopped".
+**What the Bash tool does with the slow search by itself.** Its own limit is 120 seconds by default, and it does not end
+the search there: "Command did not complete within its 120s timeout and was moved to the background ... If it is still
+running after 10m in the background, it will be stopped".
 
 **A search stopped by `TaskStop`**, with no `timeout` in front of it. The search was a `grep` over a large folder, and
 the call's own limit 5 seconds:
@@ -1550,15 +1486,7 @@ the call's own limit 5 seconds:
 - **With background tasks switched off** (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`) there is no id: Claude Code ends the
   command itself, with exit code 143, and no process is left (Windows).
 
-**The rewrite:**
-
-| Command | Windows | WSL |
-| --- | --- | --- |
-| `grep -r x .` and `timeout 120 grep -r x .`, in manual mode with no allow rule | both run, nobody asked | the same |
-| `find`, `ls -R`, `du` and `rg`, rewritten | run, nobody asked | the same, but `rg` then exits 127 |
-| the rewritten `find` under the deny rule `Bash(find *)` | refused | refused |
-| `timeout 30 find ...`, and a command that walks nothing | unchanged | unchanged |
-| `timeout` in the Bash tool's shell | `/usr/bin/timeout`, GNU coreutils 8.32 | `/usr/bin/timeout`, uutils coreutils 0.10.0 |
+**Why no `timeout` is put in front of a search:**
 
 - **In WSL** Claude Code's shell holds `grep`, `find` and `rg` as functions. `grep -rl` listed 3 files, and
   6 once rewritten, with ignored files and `.git` among them; `find` gave the same files either way.
@@ -1566,8 +1494,7 @@ the call's own limit 5 seconds:
 - **On the hosted macOS runner** there is no `timeout`: `command -v timeout` exits 1
   ([the run](https://github.com/felzab/orchestra/actions/runs/50266777132)), so nothing can be put in front of a
   search there. The stop by `TaskStop` needs no such program, and was not tried on macOS.
-- **Two harms of the rewrite.** An `rg` that reads a pipe walks nothing, and a limit on it cuts off the
-  program before it. A `find` with `-exec` or `-delete` is stopped halfway through its work.
+- **Elsewhere too** it can do harm: a `find` with `-exec` or `-delete` is stopped halfway through its work.
 
 **The six kinds**, the same on both sides:
 
