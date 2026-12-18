@@ -248,10 +248,12 @@ The exit codes are the same on all three systems, in
   the call works. 2.1.332 fails it, since `ifVersion`, `$.fs.copy`, `$.fs.rename`, `$.fs.remove` and
   `$.session.load` are missing there. The check leaves out `vcs.isolate`, `vcs.status`, `vcs.release`,
   `classic.UserPromptSubmit`, `agent.offer`, `state.set`, `$.state.get`, `$.tool.call`, `$.tool.check`,
-  `$.session.cwd`, `$.config.set`, `$.ui.notify` and `$.fs.exists`. Those, and every surface that is no event
-  or call, rest on the release in their own row below, which is never later than 2.1.347, or on their own drive.
-- **One name is not shown at 2.1.347:** `agent.offer`. It was seen at 2.1.352 alone, and neither the
-  documentation nor the changelog names its release.
+  `$.session.cwd`, `$.config.set`, `$.ui.notify`, `$.fs.exists`, `prompt.context`, `settings.read`, `mcp.connect`,
+  `turn.start` and `$.env.set`. Those, and every surface that is no event or call, rest on the release in their own row
+  below, which is never later than 2.1.347 but for one behaviour of `claude purge`, or on their own drive. For
+  `$.session.info` and `$.session.redact` there is neither, so whoever first builds on them tries them at 2.1.347.
+- **`agent.offer`** was seen at 2.1.346 in WSL and at 2.1.352 on Windows ([D29](#d29)), and was not tried at
+  2.1.347. Neither the documentation nor the changelog names its release.
 
 ### D9
 
@@ -1645,6 +1647,7 @@ this page tries it.
 | `agent.spawn` | [Subagent starts](https://code.claude.com/docs/en/plugins/mods/reference) | 2.1.299 for an agent that is continued | D9, D10, D20, D34 |
 | `agent.report` | [`'agent.report'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D29, An agent's end held back |
 | `turn.step` | [Follow a turn](https://code.claude.com/docs/en/plugins/mods/events) | | D8 |
+| `turn.start`, at which the text an agent was given is compared | [`'turn.start'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.299 for a subagent's turn | D20, D29 |
 | `turn.complete` | [Follow a turn](https://code.claude.com/docs/en/plugins/mods/events) | | D12 |
 | `prompt.context`, whose block `userEmail` names the signed-in account | [`'prompt.context'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | The signed-in account |
 | `settings.read`, by which a mod gives `worktree.baseRef` with no settings file | [Change one setting from a `settings.read` hook](https://code.claude.com/docs/en/plugins/mods/events) | 2.1.304 for Claude Code's own read | A worktree Claude Code makes for an agent |
@@ -1652,7 +1655,8 @@ this page tries it.
 | `session.start` | [`'session.start'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D29 |
 | `session.end` | [`'session.end'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D12, D70, Two writes at a session's end |
 | `session.measure` | [`'session.measure'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D13, D74 |
-| `vcs.isolate`, `vcs.status` and `vcs.release` | [`'vcs.isolate'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D77, A worktree Claude Code makes for an agent, A writer continued after a restart, What makes Claude Code see new git |
+| `mcp.connect`, which gives the name the person chose for a server | [`'mcp.connect'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D19 |
+| `vcs.isolate` and `vcs.status` | [`'vcs.isolate'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D77, A worktree Claude Code makes for an agent, A writer continued after a restart, What makes Claude Code see new git |
 | `state.set`, and `$.state.get` for the permission mode | [`'state.set'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.333 for the permission mode | D61 |
 | `classic.UserPromptSubmit`, with `session_title` and `sessionTitle` | [UserPromptSubmit decision control](https://code.claude.com/docs/en/hooks) | 2.1.94 for `sessionTitle` | D75 |
 | The built-in guard, which passes over some of these | [Know which hooks of a user's mod don't run](https://code.claude.com/docs/en/plugins/mods/admin) | | D2 |
@@ -1681,13 +1685,15 @@ this page tries it.
 | `$.session.usage` | [Reach files, processes, and the network](https://code.claude.com/docs/en/plugins/mods/api) | | D13 |
 | `$.session.version` | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D29 |
 | `$.session.cwd` | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D91 |
-| `$.session.compact` | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D13, D73 |
+| `$.session.info`, whose `scratchpadDir` is the session's scratchpad folder | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | none |
+| `$.session.redact`, which masks the secrets in a text | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | none |
 | `$.session.load` | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.333 | D70, D71 |
 | `$.session.send` | [Send and receive messages between sessions](https://code.claude.com/docs/en/plugins/mods/api) | | D29 |
 
 The trials name these too, and 1.0 does not build on them: `$.store`, and `ifVersion` on a write ([D21](#d21));
 `timeout` in front of a command ([D91](#d91)); a plugin's options, with `$.config.set`, `/config` and
-`claude plugin configure` ([D35](#d35)); `$.session.identity` ([D13](#d13)); `session.receive` ([D86](#withdrawn-drives)); and `vcs.detect`
+`claude plugin configure` ([D35](#d35)); `$.session.identity` ([D13](#d13)); `$.session.compact` ([D73](#d73));
+`session.receive` ([D86](#withdrawn-drives)); `vcs.release` ([D77](#d77)); and `vcs.detect`
 ([What makes Claude Code see new git](#what-was-tried-beside-the-drives)).
 
 ### Agents, worktrees, settings and permissions
