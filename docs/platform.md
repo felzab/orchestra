@@ -93,7 +93,7 @@ drives have their verdict.
 | D25 | A browser renders a local page headless to a picture of a given width, within a time limit. Recorded: the flags, and whether a headless run can hang | Windows with Edge; hosted runners with Chrome, Ubuntu 26.04 and macOS 26 on Arm | `<browser> --headless --user-data-dir=<fresh folder> --no-first-run --no-default-browser-check --disable-extensions <the system's flag> --hide-scrollbars --force-device-scale-factor=1 --window-size=<width>,900 --screenshot=<file> <file address>`, run by a script that ends it after a time limit | Exit 0 in each place, with pictures 390 and 1,280 pixels wide. Recorded: a headless run can hang. A page with an endless script never ended by itself in any of them; the script stopped it at its limit of 10 seconds, with no process left. [The flags](#d25), [the hosted run](https://github.com/felzab/orchestra/actions/runs/50268266709), and [a second one](https://github.com/felzab/orchestra/actions/runs/50278654566) with the same results on both systems, which [ended red through another job](#d21) | none; Edge 159, Chrome 159 on Linux, Chrome 158 on macOS | holds, with the time limit set from outside |
 | D26 | Recorded: what an install from a local marketplace copies into the plugin cache | Windows, in a configuration folder made for the trial | `claude plugin marketplace add <folder>`, then `claude plugin install <plugin>@<marketplace>` | Exit 0 both. From a local folder every file was copied except `.git`, ignored and untracked ones included (22 files, 107,210 bytes), yet the plugin runs from the source folder and not from the copy. From the same repository as a git source only the committed files were copied (19 files, 103,600 bytes), tests and evals among them. `claude plugin list` in the person's own configuration names no probe | 2.1.352 | holds |
 | D27 | Recorded: what the third dispatch returns where `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` is 2 | Windows | `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=2 claude -p` with three `Agent` calls, the first two still running | Exit 0. The third returns at once with `isError: true` and "Concurrent subagent limit reached. You can run 2 subagents at once. Do not retry. If the user wants more concurrent subagents, ask them to increase CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS." It raises no `agent.spawn`, so a mod sees it only in what `next(e)` returns at `tool.call`. A mod's own `$.agent.spawn` resolves to `{ deny }` with the same text. Once an agent has ended, the same call starts | 2.1.352 | holds; `$.agent.limits()` gives the limit beforehand: 2 here, and 20 with the variable unset |
-| D28 | Recorded: the wall time orchestra 0.5.3 adds to each tool call, as [the baseline](#the-baseline) gives it | | | | | |
+| D28 | Recorded: the wall time orchestra 0.5.3 adds to each tool call, as [the baseline](#the-baseline) gives it | Windows, and WSL in its own file system; headless, with the stand-in in the model's place | `python checks/baseline/speed.py <claude program> <plugin folder> <new folder> --pairs 5`, and the same with `--open`: 50 fixed tool calls a run, the plugin on and off alternately, five pairs after one that fills the caches | Exit 0 each time. Added to a call, as the median of the pairs (lowest to highest): with none of 0.5.3's own sessions open 54.8 ms (51.1 to 59.6) on Windows and 13.8 ms (13.2 to 25.4) in WSL; with one open 97.4 ms (96.7 to 105.1) and 38.2 ms (35.6 to 39.9). The cost lies on Edit and Write; Read and Bash gain next to nothing | 2.1.352 | holds |
 | D29 | Recorded: a real payload of every event orchestra uses, and what `$.session.send` and `$.session.version` answer | Windows and WSL | `claude -p` with the probe loaded, in live sessions with a real model and with the stand-in, and one terminal session on each side; then a script that replaces each path, id and date | 157 files, 82 from Windows and 75 from WSL, under [`checks/payloads/`](../checks/payloads). Recorded: `$.session.version()` gives `{ version, base, builtAt }`; `$.session.send` to a name nobody holds gives `isDelivered: false` with a reason, and to an agent that has just ended `isDelivered: true`, which starts it again. [Each event's file](#d29) | 2.1.352 on Windows, 2.1.346 in WSL | holds; the event of a merged pull request is D86's |
 | D30 | Each model alias resolves to a model on Amazon Bedrock, on Google Cloud's Agent Platform (Vertex) and on Microsoft Foundry | nowhere | none | Documentation only: every alias names a model on all three, and on Amazon Bedrock `sonnet` names the older Sonnet 4.5 ([Model aliases](https://code.claude.com/docs/en/model-config)). Each alias and the three passages below | none; the pages were read on 2026-12-18 | not drivable: no login with any of the three providers was available |
 | D31 | A plain folder can have a private history: a git directory outside the folder, a first commit, a worktree given to an agent, a merge checked out into the folder, and an undo, with no `.git` left in the folder. Recorded: the time the first commit takes | Windows and WSL, on the folder of D22 | `git --git-dir=<history> --work-tree=<folder>` for each step, run by the mod; an agent edits, creates, deletes and overwrites files in its worktree | Every step exits 0 on both. The agent's worktree was answered by the mod at `vcs.isolate`. After the undo the folder's files have the same hash as before the merge, and no `.git` is in it. Recorded, the first commit: 23.8 to 25.6 seconds on Windows, 11.1 to 14.7 in WSL. [Each step](#d31) | 2.1.352 on Windows, 2.1.346 in WSL | holds, with the worktree given by `vcs.isolate`; given by `cwd` alone, the agent could neither read nor change a file there. 1.0 builds nothing on it: where git is missing, orchestra sets it up in the folder itself |
@@ -1714,15 +1714,75 @@ The trials name these too, and 1.0 does not build on them: `$.store`, and `ifVer
 
 ## The baseline
 
-The wall time orchestra 0.5.3 adds to each tool call, taken by D28. One fixed scripted session is run
-with the plugin on and off alternately, in one sitting. The same measure is taken on 1.0 before its
-release, so that the two can be compared.
+The wall time orchestra 0.5.3 adds to each tool call, taken by D28 on 2026-12-18 with Claude Code 2.1.352.
+One fixed [scripted session](#the-scripted-session) is run with the plugin on and off alternately, in one
+sitting. The same measure is taken on 1.0 before its release, so that the two can be compared. The
+stand-in took the model's place, so the figures hold no model time.
 
-| Where | Each pair: plugin off, plugin on | Added to each tool call | Spread |
-| --- | --- | --- | --- |
-| Windows | To be filled | To be filled | To be filled |
-| WSL | To be filled | To be filled | To be filled |
+0.5.3 does more where one of its own sessions is open in the folder, since its hook then reads that
+session's state. So the scripted session was run in both cases. Each figure of a pair is the mean time of
+a call over the 50 calls of one run, and every time is in milliseconds.
+
+| Where | 0.5.3's own session | Each of five pairs: plugin off, plugin on | Added to each call: median (lowest to highest) | On divided by off: median (lowest to highest) |
+| --- | --- | --- | --- | --- |
+| Windows | none open | 80.5, 137.5; 79.9, 134.6; 83.2, 136.8; 82.7, 133.8; 77.1, 136.7 | 54.8 (51.1 to 59.6) | 1.69 (1.62 to 1.77) |
+| Windows | open | 79.1, 176.4; 80.3, 180.8; 80.1, 176.9; 79.1, 176.5; 77.3, 182.4 | 97.4 (96.7 to 105.1) | 2.23 (2.21 to 2.36) |
+| WSL | none open | 54.1, 67.9; 56.7, 69.9; 58.1, 71.3; 52.9, 78.3; 57.3, 71.4 | 13.8 (13.2 to 25.4) | 1.25 (1.23 to 1.48) |
+| WSL | open | 57.3, 95.6; 58.5, 98.4; 59.3, 96.5; 59.0, 98.6; 60.9, 96.4 | 38.2 (35.6 to 39.9) | 1.67 (1.58 to 1.68) |
+
+The same by the kind of call, as the time added to one call of that kind, median (lowest to highest):
+
+| Call | Windows, none open | Windows, open | WSL, none open | WSL, open |
+| --- | --- | --- | --- | --- |
+| Read | 1.0 (0.1 to 4.5) | 1.2 (0.2 to 3.9) | 0.8 (0.0 to 1.1) | 1.2 (0.8 to 2.0) |
+| Edit | 142.1 (136.3 to 150.0) | 248.2 (239.0 to 251.6) | 28.2 (23.5 to 52.3) | 93.6 (72.8 to 107.6) |
+| Write | 126.7 (110.1 to 137.5) | 236.2 (234.1 to 258.0) | 43.1 (36.2 to 67.5) | 94.7 (81.4 to 110.6) |
+| Bash that only reads | 4.2 (-0.3 to 5.6) | 2.7 (-2.0 to 7.5) | -0.7 (-1.8 to 4.1) | 0.7 (-1.2 to 5.4) |
+| Bash that writes | 2.4 (-1.0 to 5.8) | 3.8 (2.0 to 11.3) | -0.7 (-4.0 to 2.4) | 1.5 (0.0 to 7.8) |
+
+**Where the cost lies.** On Edit and Write, the only two of these tools that a hook of 0.5.3 answers. Read
+and Bash gain next to nothing: between -0.7 and 4.2 ms by the median, with no hook of 0.5.3 behind it. The
+mean over all calls therefore depends on the mix of calls, here 20 Edit and Write calls in 50, and a session
+that edits more pays more for each call. So 1.0 is compared by the kind of call as well as by the mean.
+
+**Outside the calls.** The plugin also adds time once in each run, by the median: 84 to 310 ms from the
+program's start to its first request, and 44 to 267 ms from the last answer to the program's end.
+
+**The machine.** One Windows 11 machine and its own WSL, one after the other, between 13:05 and 13:11. It was
+not quite idle: one or two other agents were reading files, and one git commit was made at 13:07:22, during
+the Windows runs with a session open.
+
+**Not measured.** The other tools 0.5.3's hooks answer, which are Agent, SendMessage, NotebookEdit, the ask
+tool, ExitPlanMode and SubagentHandback; calls inside an agent; the desktop app and a terminal somebody types
+in; and an orchestra session that already holds many agents' records, since the one opened here was new.
 
 ### The scripted session
 
-To be filled: the session, complete enough that another reader repeats it.
+[`checks/baseline/speed.py`](../checks/baseline/speed.py) runs all of it and prints each pair, the medians and
+the spread. It needs Python 3.11 or newer and git, and no account. The new folder must not exist yet and must lie
+outside every checkout:
+
+```text
+python checks/baseline/speed.py <claude program> <plugin folder> <new folder> --pairs 5
+python checks/baseline/speed.py <claude program> <plugin folder> <another new folder> --pairs 5 --open
+```
+
+1. Each run gets a new git repository with one committed file, `notes.txt`, of 100 lines from `line 00.` to
+   `line 99.`, on a branch `work` cut from `main`. With `--open` the script also opens a session of 0.5.3 there,
+   for the runs with the plugin off too, so that both sides work in the same kind of folder.
+2. It starts `claude -p "Run the script."`, with `--plugin-dir <plugin folder>` in the runs with the plugin on.
+   `Read`, `Edit`, `Write` and `Bash` are allowed beforehand, in accept-edits mode, so nothing asks. The
+   configuration, data and cache folders are the sitting's own, the API's address is the stand-in's, and the key
+   is made up.
+3. The stand-in asks for one call at a time, in ten rounds of five: Read `notes.txt`; Edit the round's line in it;
+   Write a new file of 20 lines; Bash `git status --short`; Bash `echo <round> >> log.txt`. Then it answers "done".
+4. A call's time runs from the end of the answer that asks for it to the arrival of the request that carries its
+   result. So it holds the tool, its hooks and Claude Code's own work.
+5. The runs go on, off, on, off. The first pair fills the caches and is not counted.
+
+The script exits 1 where a call failed, where a request was missing, or where Claude Code's own list of loaded
+plugins does not name `orchestra` in a run with the plugin on, or names it in one with the plugin off.
+
+**On 1.0** the first command needs no change as long as the plugin is still named `orchestra`, which was not tried.
+`--open` opens the session through 0.5.3's Python program, which 1.0 does not have, so those lines of `run()` are
+replaced by 1.0's own way to open one, and the rest stays as it is.
