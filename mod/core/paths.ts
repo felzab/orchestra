@@ -1,6 +1,5 @@
 // Where orchestra's files stand: the one place that puts a path together. The list of their names is files.ts.
 import type { Place, Roots } from './types.ts'
-import { notBuilt } from './built.ts'
 import { ownFolders } from './files.ts'
 import { stampAt, toHex } from './time.ts'
 
@@ -12,8 +11,25 @@ export interface Surroundings {
   readonly cacheHome: string | null
 }
 
-export function rootsOf(surroundings: Surroundings): Roots {
-  return notBuilt(surroundings)
+/**
+ * The two roots by the XDG Base Directory Specification, where a variable that is empty counts as not set and one that
+ * holds no absolute path is passed over. On Windows that is a path with its drive: Claude Code reaches no network location.
+ */
+export function rootsOf({ system, home, dataHome, cacheHome }: Surroundings): Roots {
+  const passedOver: string[] = []
+  const spell = (path: string): string => (system === 'windows' ? path.replaceAll('\\', '/') : path).replace(/\/+$/, '')
+  const isAbsolute = (path: string): boolean => (system === 'windows' ? /^[A-Za-z]:[\\/]/ : /^\//).test(path)
+  const folder = (variable: string, value: string | null, otherwise: string): string => {
+    if (value !== null && isAbsolute(value)) return `${spell(value)}/orchestra`
+    if (value !== null && value !== '') passedOver.push(variable)
+    return `${spell(home)}/${otherwise}/orchestra`
+  }
+  const isMac = system === 'macos'
+  return {
+    data: folder('XDG_DATA_HOME', dataHome, isMac ? 'Library/Application Support' : '.local/share'),
+    cache: folder('XDG_CACHE_HOME', cacheHome, isMac ? 'Library/Caches' : '.cache'),
+    passedOver,
+  }
 }
 
 /** The first 16 hex digits of the SHA-256 of a path, so that no path becomes a file's name. */

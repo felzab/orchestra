@@ -28,7 +28,7 @@ function readHeader(page: string): Map<string, string> {
 const skills = join(import.meta.dirname, '../skills')
 
 for (const folder of readdirSync(skills)) {
-  void test(`skills/${folder}/SKILL.md has a header that keeps it out of a plain conversation`, () => {
+  test(`skills/${folder}/SKILL.md has a header that keeps it out of a plain conversation`, () => {
     const header = readHeader(readFileSync(join(skills, folder, 'SKILL.md'), 'utf8'))
     assert.equal(header.get('disable-model-invocation'), 'true')
     assert.equal(header.get('name'), folder)

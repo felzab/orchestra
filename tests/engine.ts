@@ -8,6 +8,9 @@ export interface Given {
   readonly now?: number
   readonly cwd?: string
   readonly conversation?: string
+  readonly platform?: 'macos' | 'windows' | 'wsl' | 'linux'
+  /** The variables of the process. */
+  readonly env?: Readonly<Record<string, string>>
   /** The answers of the dialog in their order. A question with none left is rejected, as where nobody can answer. */
   readonly answers?: readonly string[]
 }
@@ -16,6 +19,8 @@ export interface Engine {
   readonly $: EngineInterface
   /** Each file by its path with forward slashes. */
   readonly files: Map<string, string>
+  /** When a file was last changed, in milliseconds. One that was given stands at 0 until a test says otherwise. */
+  readonly changedAt: Map<string, number>
   readonly state: Map<string, unknown>
   /** The questions that were asked. */
   readonly asked: string[]
@@ -33,15 +38,18 @@ export function makeEngine(given: Given = {}): Engine {
   const steps: string[] = []
   const held = new Map<string, { code: string; left: number }>()
   const answers = [...(given.answers ?? [])]
+  const timers = new Set<{ at: number; run: () => void }>()
   let now = given.now ?? Date.UTC(2026, 0, 2, 3, 4, 5)
 
+  // The words of the system, and then the code where Claude Code's own text has it, at the end.
+  const refusal = (code: string, words: string): string => `${code}: ${words} failed: ${code}`
   const put = (path: string, text: string): void => {
     files.set(path, text)
     changedAt.set(path, now)
   }
   const take = (path: string): string => {
     const text = files.get(path)
-    if (text === undefined) throw new Error(`ENOENT: no such file or directory, '${path}'`)
+    if (text === undefined) throw new Error(refusal('ENOENT', `no such file or directory, '${path}'`))
     return text
   }
   const isFolder = (path: string): boolean => [...files.keys()].some((file) => file.startsWith(`${path}/`))
@@ -50,7 +58,7 @@ export function makeEngine(given: Given = {}): Engine {
     return { kind: 'file', size: take(path).length, mtimeMs: changedAt.get(path) ?? 0, isLink: false, realPath: path }
   }
   const list = (folder: string) => {
-    if (!isFolder(folder)) throw new Error(`ENOENT: no such file or directory, '${folder}'`)
+    if (!isFolder(folder)) throw new Error(refusal('ENOENT', `no such file or directory, '${folder}'`))
     const below = [...files.keys()].filter((file) => file.startsWith(`${folder}/`))
     const names = new Set(below.map((file) => file.slice(folder.length + 1).split('/')[0] ?? ''))
     return [...names].map((name) => ({ name, ...stat(`${folder}/${name}`) }))
@@ -59,7 +67,7 @@ export function makeEngine(given: Given = {}): Engine {
     const hold = held.get(to)
     if (hold && hold.left > 0) {
       hold.left -= 1
-      throw new Error(`${hold.code}: operation not permitted, rename '${from}' -> '${to}'`)
+      throw new Error(refusal(hold.code, `operation not permitted, rename '${from}' -> '${to}'`))
     }
     const text = take(from)
     steps.push(`rename ${from} ${to}`)
@@ -96,7 +104,17 @@ export function makeEngine(given: Given = {}): Engine {
       sleep: (milliseconds: number) =>
         answer(() => {
           now += milliseconds
+          for (const timer of [...timers].filter(({ at }) => at <= now)) {
+            timers.delete(timer)
+            timer.run()
+          }
         }),
+      // It runs once a `sleep` has moved the clock so far.
+      after: (milliseconds: number, run: () => void) => {
+        const timer = { at: now + milliseconds, run }
+        timers.add(timer)
+        return { cancel: () => timers.delete(timer) }
+      },
     },
     state: {
       get: ({ key }: { key: string }) => answer(() => ({ value: state.get(key), version: 0 })),
@@ -106,7 +124,11 @@ export function makeEngine(given: Given = {}): Engine {
           return { isSet: true, version: 1 }
         }),
     },
+    env: {
+      get: (name: string) => answer(() => given.env?.[name]),
+    },
     session: {
+      info: () => answer(() => ({ transcriptPath: '', platform: given.platform ?? 'linux' })),
       id: () => answer(() => given.conversation ?? 'this-conversation'),
       cwd: () => answer(() => given.cwd ?? '/shop'),
     },
@@ -124,6 +146,7 @@ export function makeEngine(given: Given = {}): Engine {
   return {
     $: engine as unknown as EngineInterface,
     files,
+    changedAt,
     state,
     asked,
     steps,
