@@ -200,7 +200,7 @@ the model's place, the row says so.
 | Install scripts among the development tools | None of the seven packages that check 1.0's code, nor any they bring, runs a script when it is installed | Windows | `npm query` for the attributes `preinstall`, `install` and `postinstall` after an install of the seven; the lockfile searched for `hasInstallScript` | Exit 0 and an empty list for each of the three; none of the 170 packages in the lockfile has the mark | none; npm 11.21.3 on Node 26.15.0 | holds, for the versions 1.0 began with |
 | Claude Code in WSL, called from Windows | `wsl.exe -- bash -lc <command>` reaches the `claude` of WSL and hands on each argument as it was given | Windows 11 with Ubuntu in WSL | `claude --version` through `wsl.exe --` and through `wsl.exe --exec`, each with and without the login shell `bash -lc`; then eight arguments through both, with spaces, quotes, `$HOME`, `$(...)`, backticks, a backslash and nothing in them | Through the login shell `claude` answers by either form, and without it by neither. After `--` a first shell reads the line: it filled in a `$` and ended with 2 at a lone quote. After `--exec` all eight arrived unchanged, exit 0 | 2.1.352 | refuted in one part: the arguments are changed. In force: `wsl.exe --exec bash -lc` |
 | An installed plugin after its files have left the repository | A plugin installed from a marketplace goes on working once its files are deleted from the repository it came from | The desktop app on Windows | Orchestra 0.5.3, installed, in a session that works in its own repository; the commit that takes its program, pages and hooks out of the tree | In the same session its commands went on writing the session's log, and its hooks went on answering each dispatch of an agent and each report | 2.1.352 | holds: Claude Code runs the copy the install made |
-| Where a mod may hand on `$` | `claude plugin validate --strict` accepts a mod that hands `$` to its other files in any way TypeScript allows | Windows and WSL | `claude plugin validate --strict` on seven made-up mods that differ in this alone | Exit 0 where a closure calls an imported `function` with `$`, and where such a function takes `$` and builds a list of closures. Exit 1, each time with a message that names the place, where `$` is put in an object, is passed into a rest parameter, is passed through `import * as`, goes to an imported constant that holds a function, or goes to a function taken out of a list; and where `$` is compared or kept in a variable, which was tried on Windows alone. A mod of these last two forms does not load either: a headless run prints the place as an error, hands the command's text to the model as a prompt and exits 0 (2.1.352, on both) | 2.1.347 and 2.1.352 on Windows, 2.1.352 in WSL | refuted in those seven forms. In force: `$` is the first parameter of each `function` that needs it, imported by its name, and a list whose entries need it is built by a function that takes it |
+| Where a mod may hand on `$` | `claude plugin validate --strict` accepts a mod that hands `$` to its other files in any way TypeScript allows | Windows and WSL | `claude plugin validate --strict` on nine made-up mods that differ in this alone | Exit 0 where a closure calls an imported `function` with `$`, and where such a function takes `$` and builds a list of closures. Exit 1, each time with a message that names the place, where `$` is put in an object, is passed into a rest parameter, is passed through `import * as`, goes to an imported constant that holds a function, or goes to a function taken out of a list; and where `$` is compared or kept in a variable, which was tried on Windows alone. A mod of these last two forms does not load either: a headless run prints the place as an error, hands the command's text to the model as a prompt and exits 0 (2.1.352, on both) | 2.1.347 and 2.1.352 on Windows, 2.1.352 in WSL | refuted in those seven forms. In force: `$` is the first parameter of each `function` that needs it, imported by its name, and a list whose entries need it is built by a function that takes it |
 | The linter on a call of `on` | The rule `no-misused-promises` of typescript-eslint checks a file that calls `on` with Claude Code's declarations | Windows, with Node's limit of 4 GB | `eslint` with the strict type-checked preset, over `mod/index.ts` and over a test that registers one stub; then with the rule's option `checksVoidReturn.arguments` off for those files | Exit 134, out of memory at 4 GB after 70 to 76 seconds, for one call in either file. With the option off exit 0 in about 1.9 seconds, with at most 322 MB | none; the declarations of 2.1.347, typescript-eslint 8.75.0 | refuted. In force: the option is off for `mod/index.ts` and the tests, the only files that call `on`. There the rule no longer reports an async function passed where a plain one is expected; `no-floating-promises` still reports a promise nobody awaits |
 | A package too young in the lockfile | A package manager that is told to take no release younger than seven days refuses one that the lockfile already holds | Windows | `pnpm install --frozen-lockfile` with `minimumReleaseAge: 10080` and `minimumReleaseAgeStrict: true`, over a lockfile that holds a release four days old, and again with the age at 0; `npm ci --min-release-age=7` over such a lockfile | pnpm: exit 1 with `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`, and 0 with the age at 0. npm: exit 0, and the young release is installed | none; pnpm 12.29.0, npm 11.21.3 | refuted in one part, for npm, whose age rule counts only when the lockfile is written. In force: pnpm, for which it holds, with both settings in `pnpm-workspace.yaml` |
 | A mod's tools without built-in ones | A headless run with `--tools ""`, which leaves out the built-in tools, still offers the tools a mod registers | Windows | `claude --plugin-dir <made-up plugin> --tools "" -p <prompt>` and the same with `--tools Read`, with the stand-in; the plugin registers one tool at `session.start` | Exit 0 both. With `""` the call is refused, "this session has no built-in tools (--tools ""), so it takes none from plugins", and the rest of that `session.start` handler is skipped. With `Read` the tool is there after 33 to 67 ms | 2.1.347 and 2.1.352 | refuted, and the exit code does not show it. In force: a driven run that needs the mod's tools names at least one built-in tool, `--tools Read` |
@@ -455,10 +455,10 @@ request:
 - The counts are the same headless and in a terminal, by name and with schemas. The page typed without the
   plugin's prefix raises the event with the prefixed name.
 - Orchestra uses `command.run`, since the built-in guard of D2 passes over a person's handler of `skill.prompt`.
-- **Where the mod does not load, nothing withholds the agent types.** They come from the plugin's files and the gate from
-  its mod, so every plain chat is then offered them, which cost the probe's three 156 tokens. Seen with orchestra's own and the
-  `modules` entry taken out (2.1.352, Windows and WSL). The command pages were not listed to the model there, since
-  `disable-model-invocation` stands in the pages themselves.
+- **Where the mod does not load, nothing withholds the agent types.** They come from the plugin's files and the gate
+  from its mod, so every plain chat is then offered them, at 156 tokens for the probe's three. Seen with orchestra's
+  own three, the `modules` entry taken out (2.1.352, Windows and WSL). The command pages were not listed to the model
+  there, since `disable-model-invocation` stands in the pages themselves.
 - **The prompt cache.** With the tools offered by name it does not start over: the page's turn read 33,442
   tokens from the cache and wrote 919 with `command.run`, and read 33,494 and wrote 919 with `skill.prompt`.
   With schemas, tried at `skill.prompt`, it read none and wrote 37,889.
@@ -1037,13 +1037,12 @@ With the key misspelt the report is the same as the right page's. A page with no
 header fails. A header that cannot be read passes, and so does the value `perhaps`, so a search for the key's
 text alone would not be enough.
 
-- **A header that is no valid YAML** is one that cannot be read, such as `description: Runs: one`, with its second colon.
-  It passes in a command page and in an agent's definition alike, at both releases, so a check of one's own has to read
-  the headers (Windows).
-- **The path given decides what is read**, at a root that holds both manifests. The folder itself finds a fault in the
-  marketplace file, the plugin's manifest, a command page, an agent's definition and the mod, at both releases. The path of
-  `marketplace.json` finds those in the two manifests alone, and the path of `plugin.json` all but the one in the
-  marketplace file (2.1.352, Windows).
+- **A header that is no valid YAML** is one that cannot be read, such as `description: Runs: one`, with its second
+  colon. It passes in a command page and in an agent's definition alike, at both releases, so a check of one's own has
+  to read the headers (Windows).
+- **The path given decides what is read**, at a root that holds both manifests. The folder itself covers every file
+  ([D5](#d5)), an agent's definition too. The path of `marketplace.json` finds a fault in the two manifests alone, and the
+  path of `plugin.json` one in any file but the marketplace's (2.1.352, Windows).
 
 ### D53
 
@@ -1431,8 +1430,8 @@ one that leads nowhere. The target held 5 files.
 
 The limit of 25,000 tokens that the documentation gives for a connected server's tool did not cut a mod's
 tool. What a person types after a command's name enters the request in either form of printing. It stands in the
-transcript as well, and with `--output-format stream-json` the event `local_command_run` repeats it (2.1.352, Windows and
-WSL). So a secret typed there is in Claude Code's own files, whatever the mod does with it.
+transcript as well, and with `--output-format stream-json` the event `local_command_run` repeats it (2.1.352, Windows
+and WSL). So a secret typed there is in Claude Code's own files, whatever the mod does with it.
 
 ### D83
 
