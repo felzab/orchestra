@@ -106,7 +106,6 @@ const session = (name: string, conversation: string, over: Partial<Session> = {}
   way: 'full',
   wayReason: null,
   changedLinesAtOpen: null,
-  unchecked: false,
   ...over,
 })
 

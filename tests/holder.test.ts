@@ -24,7 +24,6 @@ const session: Session = {
   way: 'full',
   wayReason: null,
   changedLinesAtOpen: null,
-  unchecked: false,
 }
 const shop: Work = {
   format: 1,
@@ -172,7 +171,7 @@ interface Beside {
 }
 
 function beside({ title = 'Booking 2', work, lastLineAt = minutesAgo(1), running = [], files, answers }: Beside = {}) {
-  const line = { at: timeAt(lastLineAt), kind: 'checked', session: 'shop-1', conversation: 'old' }
+  const line = { at: timeAt(lastLineAt), kind: 'usage', session: 'shop-1', conversation: 'old' }
   const helpers = running.map((name) => [
     `${root}/shop/agents/${name}.json`,
     text({ name, session: 'shop-1', state: 'running', report: null }),

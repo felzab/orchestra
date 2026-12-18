@@ -47,7 +47,6 @@ const standing = (rulings: readonly JsonObject[] = []): Record<string, string> =
         way: 'full',
         wayReason: null,
         changedLinesAtOpen: null,
-        unchecked: false,
       },
     ],
   }),

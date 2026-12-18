@@ -4,7 +4,6 @@ import type { EngineInterface } from 'claude-code'
 import { isFromPerson } from '../core/holder.ts'
 import type { Answer, Caller, Hold, JsonObject, Operation, Outcome, Touch } from '../core/types.ts'
 import { begin } from './begin.ts'
-import { checked } from './checked.ts'
 import { config } from './config.ts'
 import { doctor } from './doctor.ts'
 import { open } from './open.ts'
@@ -13,7 +12,7 @@ import { status } from './status.ts'
 import { unchecked } from './unchecked.ts'
 
 function operations($: EngineInterface): readonly Operation[] {
-  return [begin($), open($), status($), doctor($), config($), override($), unchecked($), checked($)]
+  return [begin($), open($), status($), doctor($), config($), override($), unchecked($)]
 }
 
 /** What is asked before an operation runs. The first hold brings `$` as a parameter, as `operations` has it. */

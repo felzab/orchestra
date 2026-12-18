@@ -22,6 +22,7 @@ import { fieldTexts } from '../text/fields.ts'
 import { changesOf, exitCodes, findOperation, makeRegistry, mayCall, type Registry } from './registry.ts'
 import { tellFault } from './sections.ts'
 import { tellRefusedSettings } from './status.ts'
+import { isUnchecked } from './unchecked.ts'
 
 /** One call as its event brings it. */
 export interface Incoming {
@@ -271,7 +272,7 @@ async function passes(
   refusals: readonly Refusal[],
   unsaved: string[],
 ): Promise<boolean> {
-  if (await isUnchecked($, call)) {
+  if (await isSwitchedOff($, call)) {
     for (const { reason: refusal } of refusals) await writeLine($, operation, call, 'unchecked', { refusal }, unsaved)
     return true
   }
@@ -286,11 +287,12 @@ async function passes(
   return true
 }
 
-async function isUnchecked($: EngineInterface, { place }: Scope): Promise<boolean> {
+/** Whether `unchecked` counts in the work this conversation holds or held. */
+async function isSwitchedOff($: EngineInterface, { place }: Scope): Promise<boolean> {
   const { value: work } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
   if (!work) return false
   const read = await readJson($, workFile(workFolder(place.roots, work)), asWork)
-  return read.kind === 'found' && read.value.sessions.some(({ end, unchecked }) => end === null && unchecked)
+  return read.kind === 'found' && isUnchecked($, read.value)
 }
 
 // What the answer holds

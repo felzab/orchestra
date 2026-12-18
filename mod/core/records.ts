@@ -146,7 +146,6 @@ export interface Session {
   readonly wayReason: string | null
   /** `null` for "not counted". */
   readonly changedLinesAtOpen: number | null
-  readonly unchecked: boolean
 }
 
 export interface Conversation {
@@ -284,7 +283,6 @@ export const logKinds = [
   'configured',
   'overridden',
   'unchecked',
-  'checked',
   'refused',
   'fault',
   'usage',
@@ -438,7 +436,6 @@ const work = object<Work>({
       way: { enum: ['small', 'full'] },
       wayReason: textOrNull,
       changedLinesAtOpen: orNull({ type: 'integer', minimum: 0 }),
-      unchecked: flag,
     }),
   ),
 })

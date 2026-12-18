@@ -78,7 +78,6 @@ async function folderOf(conversation: string, sessionEnd: string | null) {
     way: 'full',
     wayReason: null,
     changedLinesAtOpen: null,
-    unchecked: false,
   }
   const work = {
     format: 1,

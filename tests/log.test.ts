@@ -25,7 +25,6 @@ const session = (name: string, end: string | null) => ({
   way: 'full',
   wayReason: null,
   changedLinesAtOpen: null,
-  unchecked: false,
 })
 const work = (sessions: readonly object[]): string =>
   JSON.stringify({

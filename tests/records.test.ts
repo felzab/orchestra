@@ -132,7 +132,6 @@ const work: Work = {
       way: 'small',
       wayReason: 'One file changes.',
       changedLinesAtOpen: 0,
-      unchecked: false,
     },
   ],
 }
@@ -555,12 +554,12 @@ test('a change of a work keeps what a later orchestra added, in the record of a 
   const later = { ...work, addedLater: 1, sessions: [{ ...session, addedLater: 2 }] }
   const { $, files } = makeEngine({ files: { [workFile(shop)]: JSON.stringify(later) } })
   const answer = await changeJson($, makeScope(), workFile(shop), asWork, (old) =>
-    old === null ? null : { sessions: old.sessions.map((one) => ({ ...one, unchecked: true })) },
+    old === null ? null : { sessions: old.sessions.map((one) => ({ ...one, branch: 'shop-1b' })) },
   )
   expect(answer).toEqual({ kind: 'written' })
   expect(JSON.parse(files.get(workFile(shop)) ?? '')).toEqual({
     ...later,
-    sessions: [{ ...session, addedLater: 2, unchecked: true }],
+    sessions: [{ ...session, addedLater: 2, branch: 'shop-1b' }],
   })
 })
 

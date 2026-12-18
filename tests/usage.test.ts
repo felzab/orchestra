@@ -85,7 +85,6 @@ function logOf(conversation: string, end: string | null = null) {
     way: 'full',
     wayReason: null,
     changedLinesAtOpen: null,
-    unchecked: false,
   }
   const work = {
     format: 1,

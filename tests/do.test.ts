@@ -370,8 +370,7 @@ test('a log that cannot be written takes nothing from a call', async () => {
   expect(refusal).toEqual({ text: 'Orchestra refused "planted". The week is used up.', exitCode: 1 })
   const agreed = [['passOnce', 'the person agreed']] as const
   expect(await typed(worked(me), [...agreed] as [string, unknown][], ran, [holding(true)])).toEqual(done)
-  const unchecked: [string, unknown][] = [['heldWork', 'shop']]
-  expect(await typed(worked(me, { unchecked: true }), unchecked, ran, [holding(true)])).toEqual(done)
+  expect(await typed(worked(me), switchedOff, ran, [holding(true)])).toEqual(done)
   const taken = await typed(worked('other', { end: '2026-01-02T03:04:05+00:00' }), [], changing('the work'))
   expect(taken.exitCode).toBe(0)
   expect(taken.text).toEndWith('done')
@@ -403,7 +402,7 @@ test('a held log ends a call with 1 and its name, said once, wherever the dispat
     ['done', worked('other', ended), [], changing('the work'), []],
     ['Orchestra refused', worked(me), [], ran, [holding(false)]],
     ['done', worked(me), [agreed], ran, [holding(true), holding(true)]],
-    ['done', worked(me, { unchecked: true }), [['heldWork', 'shop']], ran, [holding(true)]],
+    ['done', worked(me), switchedOff, ran, [holding(true)]],
     // An operation that names the file for a line of its own.
     [
       storeTexts.held(log),
@@ -460,6 +459,12 @@ test('whoever takes the folder is told so, though the call then breaks', async (
   expect(untaken.text).toStartWith("'shop' was last worked on in 'shop-1'")
   expect(logged(full)).toContain('wentOn')
 })
+
+/** What stands in the state once `unchecked` was typed. */
+const switchedOff: [string, unknown][] = [
+  ['heldWork', 'shop'],
+  ['uncheckedSession', 'shop-1'],
+]
 
 // Holds and sections
 
@@ -527,8 +532,8 @@ test('each way a call of the coordinator can stay refused uses up the pass', asy
 })
 
 test('an unchecked session passes each refusal that may be passed, and no other, and logs every one', async () => {
-  const engine = makeCaller(worked(me, { unchecked: true }))
-  engine.state.set('heldWork', 'shop')
+  const engine = makeCaller(worked(me))
+  for (const [key, value] of switchedOff) engine.state.set(key, value)
   expect((await call(engine, ran, [holding(true)])).exitCode).toBe(0)
   expect((await call(engine, ran, [holding(true), holding(true)], 'agent')).exitCode).toBe(0)
   expect((await call(engine, ran, [holding(false)])).exitCode).toBe(1)

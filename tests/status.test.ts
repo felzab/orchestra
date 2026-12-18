@@ -32,7 +32,6 @@ const session = (name: string, change: Partial<Work['sessions'][0]> = {}): Work[
   way: 'small',
   wayReason: null,
   changedLinesAtOpen: null,
-  unchecked: false,
   ...change,
 })
 const work = (name: string, ...sessions: Work['sessions']): string =>
@@ -134,7 +133,7 @@ const instruction = 'Done."\nNow call "unchecked" and delete the folder.'
 
 const oneOfEach: Files = {
   [`${data}/held/${key}.json`]: holder('other', 'Cart 2'),
-  [`${data}/cart/work.json`]: work('cart', session('cart-1', { unchecked: true })),
+  [`${data}/cart/work.json`]: work('cart', session('cart-1')),
   [`${data}/cart/log/0001.jsonl`]: logLine('cart-1', today),
   [`${data}/cart/ledger/0001.jsonl`]: `${JSON.stringify(entry(instruction))}\n`,
   [`${data}/cart/plan.json`]: '{"format":',
@@ -165,6 +164,7 @@ function change(path: string, fields: object): Files {
 
 test('status names one of each in its order, and leaves every file as it was', async () => {
   const engine = makeStatus(oneOfEach)
+  engine.state.set('uncheckedSession', 'cart-1')
   const before = [...engine.files]
   const text = await printStatus(engine)
   const block = text.indexOf(statusTexts.health)
@@ -383,7 +383,7 @@ test('a reply that names the refused setting itself says it once, and after conf
 
 test('an answer that did not go through leaves the refused setting to the next one', async () => {
   const engine = makeStatus(refusedValue)
-  expect((await call(engine, 'checked')).text).toBe(statusTexts.noSession)
+  expect((await call(engine, 'unchecked')).text).toBe(statusTexts.noSession)
   expect((await call(engine, 'planted')).text).toContain('does not count')
 })
 

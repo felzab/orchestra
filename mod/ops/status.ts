@@ -1,6 +1,5 @@
 import type { EngineInterface } from 'claude-code'
 import { configSchema } from '../core/config.ts'
-import { findOpenSession } from '../core/holder.ts'
 import { heldFile, ledgerFolder, policiesFolder, waitingFolder, workFile, workFolder } from '../core/paths.ts'
 import { asLedgerLine, asPolicy, asWaitingEntry, asWork, openEntries, type Work } from '../core/records.ts'
 import type { Answer, Call, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
@@ -14,6 +13,7 @@ import { configFileTexts } from '../text/config-file.ts'
 import { statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
 import { printSections, tellFault } from './sections.ts'
+import { isUnchecked } from './unchecked.ts'
 
 export function status($: EngineInterface): Operation {
   return {
@@ -66,7 +66,7 @@ async function describeHere($: EngineInterface, scope: Scope): Promise<readonly 
     statusTexts.workHeading,
     `- ${describeWork(await readState($, scope, work.value), scope)}`,
     statusTexts.worksHere(title, conversation === scope.place.conversation),
-    ...(findOpenSession(work.value)?.unchecked === true ? [statusTexts.holdsUnchecked] : []),
+    ...((await isUnchecked($, work.value)) ? [statusTexts.holdsUnchecked] : []),
   ]
 }
 

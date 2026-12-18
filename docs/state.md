@@ -414,7 +414,6 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `sessions[].way` | one of `small`, `full` | Whether it works in the short way for small changes or in the full one |
 | `sessions[].wayReason` | text or `null` | Why |
 | `sessions[].changedLinesAtOpen` | a whole number, 0 or more, or `null` | How many changed lines stood in the project when it began, `null` where nobody counted |
-| `sessions[].unchecked` | true or false | True while you have switched the refusals off with `/orchestra:do unchecked` |
 
 A work in its first session:
 
@@ -457,8 +456,7 @@ A work in its first session:
       "account": null,
       "way": "full",
       "wayReason": null,
-      "changedLinesAtOpen": null,
-      "unchecked": false
+      "changedLinesAtOpen": null
     }
   ]
 }

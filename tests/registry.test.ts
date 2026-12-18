@@ -37,7 +37,6 @@ test('each operation touches and is called by what the design says', () => {
     ['config', 'nothing', ['coordinator'], true],
     ['override', 'the work', ['coordinator'], true],
     ['unchecked', 'the work', ['person'], false],
-    ['checked', 'the work', ['person'], false],
   ])
 })
 
