@@ -39,7 +39,7 @@ const definitions = pages.flatMap(({ path, text }) =>
 
 test('each cited id is defined', (t) => {
   const defined = new Set(definitions.map(({ id }) => id))
-  t.diagnostic(`${defined.size} ids defined`)
+  t.diagnostic(`${String(definitions.filter(({ path }) => path.startsWith('guide/')).length)} ids defined in guide/`)
   const lost = pages.flatMap(({ path, text }) =>
     [...text.matchAll(/\b(?:FL|[GCWMKTP])\d+\b/g)]
       .filter(([id]) => !defined.has(id))
@@ -55,7 +55,10 @@ test('no id is defined twice', () => {
 
 test('each guide page keeps to its size', () => {
   const guide = pages.filter(({ path }) => path.startsWith('guide/'))
-  assert.deepEqual(guide.map(({ path }) => path), Object.keys(pageSizes))
+  assert.deepEqual(
+    guide.map(({ path }) => path),
+    Object.keys(pageSizes),
+  )
   const grown = guide
     .map(({ path, text }) => ({ path, bytes: Buffer.byteLength(text), most: Math.floor((pageSizes[path] ?? 0) * 1.1) }))
     .filter(({ bytes, most }) => bytes > most)
