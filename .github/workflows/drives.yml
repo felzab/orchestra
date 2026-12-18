@@ -1,25 +1,24 @@
 name: drives
 
-# Headless Claude Code sessions on hosted runners, against the plugin a `drive/**` branch carries in
-# `probe/`. A push runs the pushed commit's own copy of this file, so the boundary around the token
-# is the environment `drives`: GitHub hands its secret to no job before the reviewer approves. An
-# approval is given for the environment and not for one job, so no job that names it waits for
-# another: one click then starts them all. Approve once you have read what the branch changes in this
-# file and its whole `probe/`, which `main` does not hold, since an approved job can do anything with
-# the token, and once the job `load` is green: it needs no approval, and shows whether the probe loads
-# at all. One approval runs four short Haiku sessions on the account.
+# Headless Claude Code sessions on hosted runners, with the plugin of the branch this run checks out.
+#
+# A run takes this file from its own branch, so the boundary around the token is the environment `drives`: GitHub hands
+# its secret to no job before the reviewer approves. One approval starts all six jobs `session`, since an approval is
+# given for the environment and none of them waits for another. It runs six short Haiku sessions on the account, one in
+# each job. Approve once you have read all that the branch changes, since an approved job can do anything with the
+# token, and once the job `load` is green: it needs no approval, and shows whether the plugin loads at all.
 #
 # The token ends a year after it was made. After a suspected leak, delete the secret on GitHub and
 # remove the token in the Claude account's settings too, since a copy works until then:
 # https://support.claude.com/en/articles/10310342-how-do-i-log-out-of-all-active-sessions
 #
-# `probe/run.sh <folder> <claude arguments>` runs Claude Code once with the branch's plugin, with its
-# data under `<folder>/data`, and exits with Claude Code's own code. `probe/run.sh <folder> loaded`
-# exits 0 where the plugin's mod loaded and 1 where it did not, signed in or not: a command of the mod
-# ends that run with exit code 42. docs/platform.md, D79, gives the form of the call.
+# A further drive is one more step at the end of the job `session`, as a call of scripts/candidate.sh with a folder of
+# its own. Only a step that calls the model gets the token, and each such step adds six sessions to the count above.
 on:
   push:
     branches: ["drive/**"]
+  # GitHub offers this only for a file that stands on the default branch.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -37,8 +36,23 @@ defaults:
     shell: bash
 
 jobs:
+  # Read once, so that every job runs the same release.
+  release:
+    name: latest release of Claude Code
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      latest: ${{ steps.npm.outputs.latest }}
+    steps:
+      - id: npm
+        run: |
+          latest=$(npm view @anthropic-ai/claude-code dist-tags.latest)
+          echo "npm's tag latest names $latest"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+
   session:
     name: session (${{ matrix.os }}, Claude Code ${{ matrix.claude }})
+    needs: release
     environment: drives
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -46,11 +60,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        claude: ["2.1.352"]
-        include:
-          # The lowest release that holds every surface the plugin uses.
-          - os: ubuntu-latest
-            claude: "2.1.347"
+        # The first is the lowest release the plugin supports.
+        claude: ["2.1.347", "${{ needs.release.outputs.latest }}"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,34 +70,32 @@ jobs:
         env:
           CLAUDE_VERSION: ${{ matrix.claude }}
       - run: claude --version
-      # No call here passes --bare: a bare run loads no mod and reads no CLAUDE_CODE_OAUTH_TOKEN.
-      # Only the step that needs the token holds it. This one does not: without the mod its text would
-      # reach the model as a prompt, and signed out it fails at once.
+      # Without the mod its command would reach the model as a prompt, and a run without the token fails there at once.
       - name: The mod loaded
-        run: bash probe/run.sh "$RUNNER_TEMP/loaded" loaded
-      # Read is the one built-in tool, so nothing the model calls can run a command beside the token.
-      # With none at all, Claude Code refuses the plugin's tools too.
-      - name: One turn with one tool call
+        run: bash scripts/candidate.sh "$RUNNER_TEMP/loaded" loaded
+      # No built-in tool is offered, so nothing the model calls can run a command beside the token.
+      - name: One turn with the token
         run: |
           [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] ||
             { echo "The environment drives holds no secret CLAUDE_CODE_OAUTH_TOKEN." >&2; exit 1; }
-          bash probe/run.sh "$RUNNER_TEMP/turn" \
-            -p 'Call the tool mcp__probe__echo once with the text "hosted". Then reply with the word done.' \
-            --model haiku --max-turns 3 --tools Read --allowedTools mcp__probe__echo </dev/null
-          grep '"kind":"tool.call echo"' "$RUNNER_TEMP/turn/data/claude-probe/state.jsonl" ||
-            { echo "The turn ended, but the probe recorded no call of mcp__probe__echo." >&2; exit 1; }
+          bash scripts/candidate.sh "$RUNNER_TEMP/turn" 'Reply with the word done.' \
+            --model haiku --max-turns 1 --tools "" </dev/null
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
   # Reads no token, so it runs before the approval.
   load:
     name: load
+    needs: release
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: npm install -g @anthropic-ai/claude-code@2.1.352
+      - run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_VERSION"
+        env:
+          CLAUDE_VERSION: ${{ needs.release.outputs.latest }}
       - run: claude --version
-      - run: bash probe/run.sh "$RUNNER_TEMP/loaded" loaded
+      - name: The mod loaded
+        run: bash scripts/candidate.sh "$RUNNER_TEMP/loaded" loaded
