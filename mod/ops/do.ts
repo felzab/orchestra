@@ -1,0 +1,250 @@
+// Runs one call of an operation, a typed one and a tool's alike, and gives its answer.
+//
+// The order is: the fields, who calls, the folder, the holds, the handler. Nothing is read or changed for a call whose
+// fields are wrong.
+import type { EngineInterface } from 'claude-code'
+import { StepFailed } from '../core/fault.ts'
+import { readTyped } from '../core/fields.ts'
+import { allowedBy, findMisfit } from '../core/json-schema.ts'
+import { resultFile, workFile, workFolder } from '../core/paths.ts'
+import { asWork } from '../core/records.ts'
+import type { Answer, Call, Caller, JsonObject, Operation, Outcome, Refusal, Scope, Written } from '../core/types.ts'
+import { makeScope, seekHeldWork } from '../events/session.ts'
+import { recordFault } from '../io/fault.ts'
+import { countsAsTyped, look, settleFolder, takeFolder } from '../io/holder.ts'
+import { logLine } from '../io/log.ts'
+import { readJson, writeText } from '../io/store.ts'
+import { commandStrings } from '../text/commands.ts'
+import { changesOf, exitCodes, mayCall, type Registry } from './registry.ts'
+import { placeOf } from './sections.ts'
+
+/** One call as its event brings it. */
+export interface Incoming {
+  readonly operation: string
+  readonly input: JsonObject
+  readonly caller: Caller
+  readonly agentId: string | null
+  /** The kind of the event's origin, or `null` for a tool call, which carries none. */
+  readonly origin: string | null
+}
+
+/** What every step of a handler needs: the signal of its event, and the way to tell `guard` where it stands. */
+export interface Run {
+  readonly signal: AbortSignal
+  readonly know: (scope: Scope) => void
+}
+
+/** What somebody typed behind `/orchestra:do`. */
+export async function answerTyped(
+  $: EngineInterface,
+  registry: Registry,
+  args: string,
+  origin: string,
+  run: Run,
+): Promise<Answer> {
+  const find = (name: string): Operation | undefined => registry.operations.find((one) => one.name === name)
+  const typed = readTyped(args, (name) => find(name)?.input ?? null)
+  switch (typed.kind) {
+    case 'list':
+      return { text: listOperations(registry.operations), exitCode: exitCodes.ran }
+    case 'fields': {
+      const operation = find(typed.operation)
+      return operation === undefined ? unknown(typed.operation) : { text: describe(operation), exitCode: exitCodes.ran }
+    }
+    case 'unknown':
+      return unknown(typed.operation)
+    case 'malformed':
+      return malformed(typed.operation, typed.reason, 'person')
+    case 'call':
+      return answerCall(
+        $,
+        registry,
+        { operation: typed.operation, input: typed.input, caller: 'person', agentId: null, origin },
+        run,
+      )
+  }
+}
+
+export async function answerCall(
+  $: EngineInterface,
+  { operations, holds }: Registry,
+  incoming: Incoming,
+  { signal, know }: Run,
+): Promise<Answer> {
+  const { input, caller, agentId, origin } = incoming
+  const operation = operations.find(({ name }) => name === incoming.operation)
+  if (operation === undefined) return unknown(incoming.operation)
+  let scope: Scope | null = null
+  try {
+    const misfit = findMisfit(operation.input, input)
+    if (misfit !== null) return malformed(operation.name, misfit, caller)
+    if (!mayCall(operation, caller)) return refused(operation, forWhom(operation), caller)
+
+    scope = await makeScope($, signal)
+    know(scope)
+    await seekHeldWork($, scope)
+    // What a page lets the coordinator do in the person's name, it lets no agent do.
+    const isTyped = caller !== 'agent' && (await countsAsTyped($, origin, operation.name))
+    const call: Call = { ...scope, input, caller, agentId, origin, isTyped }
+    const folder = await settle($, operation, call)
+    if ('exitCode' in folder) return folder
+
+    const notes = folder.note === null ? [] : [folder.note]
+    for (const { name, ask } of holds) {
+      let refusal: Refusal | null
+      try {
+        refusal = await ask(operation, call)
+      } catch (error) {
+        const told = await recordFault($, scope, error, placeOf(call, operation.name))
+        notes.push(commandStrings.checkSkipped(name, told.text))
+        continue
+      }
+      if (refusal === null || (refusal.isPassable && (await passes($, operation, call, refusal.reason)))) continue
+      return withNotes(notes, await refuse($, operation, call, refusal))
+    }
+    const answer = await answerOf($, operation, call, await operation.handler(call))
+    return await keepShort($, scope, operation.name, withNotes(notes, answer))
+  } catch (error) {
+    const told = await recordFault($, scope, error, placeOf(incoming, operation.name))
+    const step = error instanceof StepFailed ? error.step : null
+    return { text: commandStrings.broke(told.text, step, operation.byHand), exitCode: exitCodes.failed }
+  }
+}
+
+const unknown = (operation: string): Answer => ({
+  text: commandStrings.unknownOperation(operation),
+  exitCode: exitCodes.malformed,
+})
+
+const malformed = (operation: string, reason: string, caller: Caller): Answer => ({
+  text: commandStrings.malformed(operation, reason, caller),
+  exitCode: exitCodes.malformed,
+})
+
+const refused = ({ name }: Operation, refusal: Refusal, caller: Caller): Answer => ({
+  text: commandStrings.refused(name, refusal, caller),
+  exitCode: exitCodes.refused,
+})
+
+const withNotes = (notes: readonly string[], { text, exitCode }: Answer): Answer => ({
+  text: [...notes, text].join('\n\n'),
+  exitCode,
+})
+
+/** A refusal of the work's own rules is worth a line of its log, where this conversation holds the folder. */
+async function refuse($: EngineInterface, operation: Operation, call: Call, refusal: Refusal): Promise<Answer> {
+  await logLine($, call, 'refused', { operation: operation.name, reason: refusal.reason })
+  return refused(operation, refusal, call.caller)
+}
+
+async function answerOf($: EngineInterface, operation: Operation, call: Call, outcome: Outcome): Promise<Answer> {
+  switch (outcome.kind) {
+    case 'ran':
+    case 'failed':
+      return { text: outcome.text, exitCode: exitCodes[outcome.kind] }
+    case 'refused':
+      return refuse($, operation, call, outcome.refusal)
+    case 'malformed':
+      return malformed(operation.name, outcome.reason, call.caller)
+  }
+}
+
+function forWhom({ name, callers }: Operation): Refusal {
+  if (callers.includes('coordinator')) {
+    return { reason: commandStrings.isForCoordinator, instead: null, isPassable: false }
+  }
+  return callers.includes('person')
+    ? { reason: commandStrings.isForPerson, instead: `/orchestra:do ${name}`, isPassable: false }
+    : { reason: commandStrings.isForAgents, instead: null, isPassable: false }
+}
+
+// The folder
+
+/** The answer that ends the call here, or the sentence on the work last worked on in the folder. */
+async function settle(
+  $: EngineInterface,
+  operation: Operation,
+  call: Call,
+): Promise<Answer | { readonly note: string | null }> {
+  const changes = changesOf(operation, call.input)
+  const isOfWork = changes === 'the work'
+  // `open` knows which work it is about and settles the folder itself. A value of the person's is no part of the work:
+  // whoever typed the call may change it beside any conversation, and it never takes the folder.
+  const asks = isOfWork ? operation.name !== 'open' : changes === "the person's values" && !call.isTyped
+  if (!asks) return { note: null }
+
+  const settled = await settleFolder($, call, { kind: 'here' })
+  if (settled.kind === 'declined') return refused(operation, settled.refusal, call.caller)
+  if (settled.kind === 'no') return { text: settled.answer, exitCode: exitCodes.failed }
+  // Nothing is taken for a value, so the note that the other conversation steps back would be wrong.
+  if (!isOfWork) return { note: null }
+  if (settled.work === null) return { note: settled.note }
+  const isHolder = (await look($, call)).kind === 'holds'
+  const taken = await takeFolder($, call, settled.work)
+  if (taken.kind !== 'written') return { text: notTaken(operation.name, taken), exitCode: exitCodes.failed }
+  if (!isHolder) await logLine($, call, 'wentOn', { operation: operation.name })
+  return { note: settled.note }
+}
+
+function notTaken(operation: string, taken: Exclude<Written, { kind: 'written' }>): string {
+  switch (taken.kind) {
+    case 'held':
+      return commandStrings.folderHeld(operation, taken.path)
+    case 'stopped':
+      return commandStrings.folderLost(operation)
+    case 'unreadable':
+      return commandStrings.folderUnreadable(operation, taken.file.path, taken.file.reason)
+  }
+}
+
+// Passing a refusal
+
+/** Whether a refusal that may be passed is passed: in an unchecked session always, and once after `override`. */
+async function passes($: EngineInterface, operation: Operation, call: Call, refusal: string): Promise<boolean> {
+  if (await isUnchecked($, call)) {
+    await logLine($, call, 'unchecked', { operation: operation.name, refusal })
+    return true
+  }
+  // `override` passes the next refusal of the coordinator's, so an agent's leaves it standing.
+  if (call.caller === 'agent') return false
+  const { value } = await $.state.get({ plugin: 'orchestra', key: 'passOnce' })
+  if (!value) return false
+  await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, null)
+  await logLine($, call, 'overridden', { operation: operation.name, refusal, reason: value.reason })
+  return true
+}
+
+async function isUnchecked($: EngineInterface, { place }: Scope): Promise<boolean> {
+  const { value: work } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
+  if (!work) return false
+  const read = await readJson($, workFile(workFolder(place.roots, work)), asWork)
+  return read.kind === 'found' && read.value.sessions.some(({ end, unchecked }) => end === null && unchecked)
+}
+
+// What the answer holds
+
+const longest = 50_000
+
+/** Claude Code cuts a longer result itself, so the whole of it goes into a file and its beginning is the answer. */
+async function keepShort($: EngineInterface, scope: Scope, operation: string, answer: Answer): Promise<Answer> {
+  const { text, exitCode } = answer
+  if (text.length < longest) return answer
+  const path = resultFile(scope.place.roots, operation, await $.clock.now())
+  const written = await writeText($, scope, path, text)
+  const head = written.kind === 'written' ? commandStrings.longResult(path) : commandStrings.longResultNotKept
+  const rest = text.slice(0, longest - head.length - 3)
+  return { text: `${head}\n\n${rest}`, exitCode }
+}
+
+function listOperations(operations: readonly Operation[]): string {
+  const lines = operations.map(({ name, summary }) => commandStrings.operation(name, summary))
+  return [commandStrings.operations, ...lines].join('\n')
+}
+
+function describe({ name, summary, input }: Operation): string {
+  const fields = Object.entries(input.properties).map(([field, schema]) =>
+    commandStrings.field(field, allowedBy(schema), input.required?.includes(field) ?? false, schema.description ?? ''),
+  )
+  const said = fields.length === 0 ? [commandStrings.noFields] : [commandStrings.fields, ...fields]
+  return [commandStrings.operation(name, summary).slice(2), ...said].join('\n')
+}

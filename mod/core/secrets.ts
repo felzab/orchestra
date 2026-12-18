@@ -46,17 +46,22 @@ const bodyShape =
 const longestLook = 512
 
 /**
- * A name that says key, secret, token or password, what assigns, with a type before it or not, and a value of 16
- * characters or more. A quoted value ends at its own quote, another at a space or where the next name of a list begins.
- * An address is left to what stands inside it.
+ * A name that says key, secret, token or password, in English or German, what assigns, with a type before it or not, and
+ * a value. A quoted value ends at its own quote, another at a space, at a line end written out or where the next name of
+ * a list begins. An address is left to what stands inside it.
  */
 const assignedShape = new RegExp(
   [
-    String.raw`(?<name>(?:[Kk]ey|[Ss]ecret|[Tt]oken|[Pp]ass[Ww]ord)s?(?:[A-Z]\w{0,40})?|(?:KEY|SECRET|TOKEN|PASSWORD)S?)`,
-    String.raw`(?:[\d_-][\w-]{0,40})?`,
-    String.raw`[\\"'\x60*\]]{0,3}\s{0,4}(?::\s?\w{1,20}\s?(?==))?(?<assigns>=>|={1,3}|:=|:|\bis\b:?)[\s\\*]{0,4}`,
-    String.raw`(?:(?<quote>["'\x60])(?<quoted>(?:\\.|(?!\k<quote>)[^\s\\]){16,${String(longestLook)}})`,
-    String.raw`|(?<bare>(?!["'\x60]|https?://)(?:(?![,}\]]+["'{[]|[,;&}\])]+[\w-]{1,40}["']?[:=])\S){16,${String(longestLook)}}))`,
+    String.raw`(?<word>[Kk]ey|[Ss]ecret|[Tt]oken|[Pp]ass[Ww]or[dt]|[Kk]ennwort|[Ss]chl(?:ü|u\u0308|ue)ssel`,
+    String.raw`|KEY|SECRET|TOKEN|PASSWOR[DT]|KENNWORT|SCHL(?:Ü|U\u0308|UE)SSEL)`,
+    String.raw`(?<more>[sS]?(?:(?<=[a-z])[A-Z]\w{0,40})?(?:[\d_-][\w-]{0,40})?)`,
+    String.raw`[\\"'\x60*\]]{0,3}\s{0,4}(?::\s?\w{1,20}\s?(?==))?`,
+    // Two or three equals signs compare, so that only a text in quotes behind them is a value.
+    String.raw`(?<assigns>=>|={2,3}(?=\s?["'\x60])|=(?!=)|:=|:|\b(?:is|was|ist|lautet|to)\b:?)`,
+    // Spaces, and the signs of a list, of a quotation, of bold type and of a block of code
+    String.raw`(?:\s|[>-]\s|\*{1,2}(?=[\s\x60])|\\(?=["'\x60])){0,20}(?:\x60{3}[\w-]*\s{1,4}|\x60{3})?`,
+    String.raw`(?:(?<quote>["'\x60])(?<quoted>(?:\\.|(?!\k<quote>)[^\s\\]){8,${String(longestLook)}})`,
+    String.raw`|(?<bare>(?!["'\x60]|https?://)(?:(?![,}\]]+["'{[]|(?:[,;&}\])]+[A-Za-z_-]{2}|\\[nr]\w)[\w-]{0,40}["']?[:=]|\\[nr](?:[\\"'\x60]|\s|$))\S){8,${String(longestLook)}}))`,
   ].join(''),
   'dg',
 )
@@ -67,23 +72,48 @@ const references = [
   String.raw`\$\{?[A-Z_][A-Z0-9_]*\}?`,
   String.raw`\$env:\w+`,
   String.raw`(?:process|import\.meta)\.env\.\w+`,
-  // A name with dots, a call or a look-up, an expression in braces, a placeholder
-  String.raw`[A-Za-z_]+(?:\.[A-Za-z_]+)+`,
-  String.raw`[\w$.]+[([](?:.*[)\]])?`,
+  // A name that says itself what it is the name of: secrets.DB_PASSWORD_2, confirmPassword, reset_token, NPM_TOKEN_2
+  String.raw`(?:[A-Za-z_]\w*\.)+\w*(?:[Pp]assword|PASSWORD)\w{0,2}`,
+  String.raw`(?=.*(?:[Kk]ey|[Ss]ecret|[Tt]oken|[Pp]ass))(?:[a-z]+(?:[A-Z][a-z]+)+|[a-z]+(?:_[a-z]+)+)`,
+  String.raw`(?:[A-Z][A-Z0-9]*_)+(?:KEY|SECRET|TOKEN|PASSWORD|ID|URL|NAME)(?:_[A-Z0-9]+)*`,
+  // A call or a look-up, whose end may lie behind a space where its name has dots; a type of a database
+  String.raw`[A-Za-z_$][\w$]*(?:\.[\w$]+)+(?:<.*>)?[([](?:["'\x60A-Za-z_$)\]].*)?`,
+  String.raw`[A-Za-z_$][\w$]*(?:<.*>)?[([](?:["'\x60A-Za-z_$].*)?[)\]]`,
+  String.raw`(?:n?varchar|N?VARCHAR|char|CHAR)\(\d+\)`,
+  // An expression in braces, a placeholder, a list of rules for a field
   String.raw`\$?\{.*\}[/>]*`,
-  String.raw`<.*>`,
-  // A path
+  String.raw`<\D*>`,
+  String.raw`(?:required|nullable|sometimes|string|confirmed)\|.*`,
+  // A path, and a time
   String.raw`(?:~|\.{1,2}|[A-Za-z]:)[/\\].*`,
   String.raw`[\w.@/-]*/[\w.@-]+\.[a-z]{2,4}`,
+  String.raw`(?:/[a-z][a-z0-9_-]*){2,}`,
+  String.raw`\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-][\d:]+)?`,
+  // A way to hash or to write down: SHA-256, base64-encoded; and the key of Stripe that may be public
+  String.raw`(?:sha|SHA|md|MD|base|Base|argon|Argon|pbkdf|PBKDF|aes|AES|oauth|OAuth)-?\d{1,3}[a-z]*(?:[-_][A-Za-z]+)*`,
+  String.raw`pk_(?:live|test)_\w+`,
 ]
 const referenceShape = new RegExp(`^(?:${references.join('|')})$`)
+
+/** The same after a word other than password, which somebody makes up and may build in any of these ways. */
+const notForPasswords = [
+  String.raw`[A-Za-z_]+\d{0,2}(?:\.[A-Za-z_]+\d{0,2})+`,
+  String.raw`<.*>`,
+  // Keys to press
+  String.raw`(?:Ctrl|Strg|Shift|Umschalt|Alt|Option|Cmd|Command|Meta|Win)(?:\+[\w↑↓←→]+)+`,
+]
+const otherReferenceShape = new RegExp(`^(?:${notForPasswords.join('|')})$`)
+
+/** The password in an address, between the name and the last `@`. */
+const addressShape = /(?<=:\/\/[^\s:@/]{0,100}:)[^\s/]{1,512}(?=@)/g
+const placeholderShape = /^(?:pass|password|passwort|secret|[*.x]+|%\w|\[.*\]|:\w+)$/i
 
 /** Where a text holds a secret by its shape: in order, none touching another. */
 export function findSecrets(text: string): readonly Span[] {
   const spans: Span[] = []
   for (const shape of [prefixShape, signedShape])
     for (const match of text.matchAll(shape)) spans.push({ start: match.index, end: match.index + match[0].length })
-  return merge([...spans, ...findPrivateKeys(text), ...findAssigned(text)])
+  return merge([...spans, ...findPrivateKeys(text), ...findAssigned(text), ...findInAddresses(text)])
 }
 
 function findPrivateKeys(text: string): readonly Span[] {
@@ -92,7 +122,9 @@ function findPrivateKeys(text: string): readonly Span[] {
     const bodyStart = header.index + header[0].length
     const body = text.slice(bodyStart, headers[index + 1]?.index)
     const footer = footerShape.exec(body)
-    const length = footer ? footer.index + footer[0].length : (bodyShape.exec(body)?.[0].length ?? 0)
+    // Where no part of a key stands between the two lines, somebody writes about them.
+    const isKey = footer !== null && /[A-Za-z0-9+/=]{16}/.test(body.slice(0, footer.index))
+    const length = isKey ? footer.index + footer[0].length : (bodyShape.exec(body)?.[0].length ?? 0)
     return { start: header.index, end: bodyStart + length }
   })
 }
@@ -103,7 +135,7 @@ function findAssigned(text: string): readonly Span[] {
   for (let match = assignedShape.exec(text); match; match = assignedShape.exec(text)) {
     const [start, stop] = match.indices?.groups?.quoted ?? match.indices?.groups?.bare ?? [match.index, match.index]
     const value = withoutClose(text.slice(start, stop))
-    if (isSecretValue(value, match.groups?.name ?? '', match.groups?.assigns ?? '')) {
+    if (isSecretValue(value, match.groups ?? {})) {
       const rest = stop - start < longestLook ? '' : (/^[^\s"'`]+/.exec(text.slice(stop))?.[0] ?? '')
       spans.push({ start, end: start + withoutClose(text.slice(start, stop) + rest).length })
     } else {
@@ -118,12 +150,27 @@ function findAssigned(text: string): readonly Span[] {
 const withoutClose = (value: string): string => value.replace(/[.,;]?["'`*]*[.,;]?$/, '')
 
 /**
- * A key or a token of this length holds a digit, and a long word after "key:" is mostly a word. A password may be words
- * alone, though not where a sentence says what it "is".
+ * A password somebody made up is short, so one with a digit counts from 8 characters on and everything else from 16. A
+ * key or a token of that length holds a digit, and a long word after "key:" is mostly a word. A password may be words
+ * alone, though not where a sentence says what it is, nor behind a name that runs on, as `passwordRef`.
  */
-function isSecretValue(value: string, name: string, assigns: string): boolean {
-  if (value.length < 16 || referenceShape.test(value)) return false
-  return /\d/.test(value) || (/^(?:secret|password)/i.test(name) && !assigns.startsWith('is'))
+function isSecretValue(
+  value: string,
+  { word = '', more = '', assigns = '' }: Partial<Record<string, string>>,
+): boolean {
+  const isPassword = /^(?:password|passwort|kennwort)$/i.test(word)
+  if (assigns.startsWith('to') && !isPassword) return false
+  if (referenceShape.test(value) || (!isPassword && otherReferenceShape.test(value))) return false
+  const isWhole = /^s?[_-]?\d*$/i.test(more)
+  const hasDigit = /\d/.test(value)
+  if (value.length < (isPassword && isWhole && hasDigit ? 8 : 16)) return false
+  return hasDigit || (isWhole && (isPassword || /^secret$/i.test(word)) && !/^\w+$/.test(assigns))
+}
+
+function findInAddresses(text: string): readonly Span[] {
+  return [...text.matchAll(addressShape)]
+    .filter(([value]) => !referenceShape.test(value) && !placeholderShape.test(value))
+    .map(({ index, 0: value }) => ({ start: index, end: index + value.length }))
 }
 
 /** Puts spans in order and makes one of those that overlap or touch. */

@@ -13,7 +13,8 @@ export interface JsonObject {
 
 /**
  * A form reads a value that came from a file or a caller. It says in words what does not fit, and throws nothing. What
- * fits is the value that was given, with every field the form does not know, at every depth.
+ * fits keeps every field the form does not know, at every depth. A file may leave out a field that may be `null`, and
+ * the form then gives it as `null`.
  */
 export type Form<T> = (value: JsonValue) => Read<T>
 export type Read<T> =
@@ -83,7 +84,7 @@ export interface Scope {
 }
 
 /** What is left of the time one handler may spend waiting for files other programs hold. At 0 a step is tried once. */
-export interface Patience {
+interface Patience {
   msLeft: number
 }
 
@@ -169,8 +170,8 @@ export interface Unreadable {
   /** The line of a segment, or `null` for the whole file. */
   readonly line: number | null
   /**
-   * `held`: another program holds it. `slow`: it did not come back within 20 seconds. Only `broken` says something of
-   * the content, so only that counts as old or damaged.
+   * `held`: it could not be opened, as where another program holds it or this account may not read it. `slow`: it did not
+   * come back within 20 seconds. Only `broken` says something of the content, so only that counts as old or damaged.
    */
   readonly cause: 'broken' | 'newer' | 'held' | 'slow'
   readonly reason: string
@@ -183,7 +184,10 @@ export type Found<T> =
 
 export type Written =
   | { readonly kind: 'written' }
-  /** Another program holds the file. The change is not saved yet and is tried again at the next write. */
+  /**
+   * Another program holds the file, or this account may not change it. The change is not saved yet and is tried again at
+   * the next write. A file in `held/` is the exception: there nothing changed and nothing is tried again.
+   */
   | { readonly kind: 'held'; readonly path: string }
   /** Another conversation has taken the folder, or Claude Code has given up on the handler. Nothing was written. */
   | { readonly kind: 'stopped' }

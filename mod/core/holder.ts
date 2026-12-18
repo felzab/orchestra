@@ -77,13 +77,21 @@ export function findOpenSession(work: Work): Session | null {
 export const hasNotReported = (helper: Helper): boolean =>
   helper.report === null || helper.state === 'dispatched' || helper.state === 'running'
 
-/** The fields that change where a conversation goes on with a work, or `null` where they stand so already. */
-export function goOnWith(work: Work, conversation: Conversation): Pick<Work, 'sentOn' | 'sessions'> | null {
+/**
+ * The fields that change where a conversation goes on with a work, or `null` where they stand so already. One that was
+ * named for it already sent the person on itself, so its next call leaves `sentOn` for the conversation they went to.
+ */
+export function goOnWith(
+  work: Work,
+  conversation: Conversation,
+  wasNamed: boolean,
+): Pick<Work, 'sentOn' | 'sessions'> | null {
+  const sentOn = wasNamed ? work.sentOn : null
   const open = findOpenSession(work)
   const isMissing = open !== null && !open.conversations.some((known) => known.id === conversation.id)
-  if (!isMissing && work.sentOn === null) return null
+  if (!isMissing && work.sentOn === sentOn) return null
   const sessions = work.sessions.map((session) =>
     isMissing && session === open ? { ...session, conversations: [...session.conversations, conversation] } : session,
   )
-  return { sentOn: null, sessions }
+  return { sentOn, sessions }
 }
