@@ -573,6 +573,15 @@ test('a work without a log was last worked on by the one that came before this c
   expect(text).toContain(`last worked on ${before.slice(0, 10)} at ${before.slice(11, 16)} in another conversation.`)
 })
 
+test('beside a damaged log begin does not name this conversation as the one that worked there last', async () => {
+  const given = { ...stopped(6), [logPath]: '{"at":' }
+  const { text, exitCode } = await call(folderOf(given), 'begin', {})
+  expect(exitCode).toBe(0)
+  expect(text).toStartWith("'shop' was last worked on in 'Booking 2' at a time that cannot be read")
+  expect(text).toContain(`last worked on ${before.slice(0, 10)} at ${before.slice(11, 16)} in another conversation.`)
+  expect(text).not.toContain('in this conversation')
+})
+
 test('where the record is held, begin says that this conversation is not entered there yet', async () => {
   const given = stopped(6)
   const folder = folderOf(given)
@@ -936,6 +945,8 @@ test('a line that cannot be logged, or not taken out of its file, is shown and s
     expect(text).toContain(`> ${plain.slice(2)}`)
     expect(text).toContain(said)
     expect(text).not.toContain(workTexts.byHandNoted(byHandPath))
+    // Where several lines wait for one file, it is named once.
+    if (code === 1) expect(text.split(storeTexts.held(held))).toHaveLength(2)
     expect(folder.files.get(byHandPath)).toBe(`${plain}\n`)
     if (kinds.length > 0) expect(kindsOf(folder)).toEqual(kinds)
   }
