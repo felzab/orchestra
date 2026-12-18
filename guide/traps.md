@@ -1,9 +1,9 @@
 # Traps that give no error
 
 **T1 · An empty search result.** A search that honours the ignore file skips installed packages and
-build output without saying so. Search those with `command grep -r` in the shell, since a plain `grep`
-there can be that same search, or name the one file, and believe a zero only once the same search has
-found a line you know exists in that folder.
+build output without saying so. Search those with `command grep -r` in the shell, or name the one file,
+since a plain `grep` there can be that same search. Believe a zero only once the same search has found
+a line you know exists in that folder.
 
 **T5 · A check behind a pipe.** The exit code is the last command's, so `| tail` turns a failure into
 a success. Run a check by itself, and send a long output to a file, which keeps the exit code.

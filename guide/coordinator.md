@@ -47,14 +47,14 @@ that `/orchestra:start` has to be typed there by hand.
 
 **K9 · Only the person's own words make them away.** Then hold each question. Work that touches an
 earlier decision follows that decision, doing first what the decision leaves free, and a better
-solution is built apart where it is small, ready for a yes. Any other recommended option is built where
-it can be undone, with what undoing it costs and what will confirm it, but for what K11 has you ask
-first. An ordered check is never skipped. Ask in the first turn after they write again.
+solution is built apart where it is small, ready for a yes. Any other recommended option, but for what
+K11 has you ask first, is built where it can be undone, with what undoing it costs and what will confirm
+it. An ordered check is never skipped. Ask in the first turn after they write again.
 
 **K10 · Give no agent a deadline or a token budget.** Under pressure a model checks less.
 
-**M13 · File a `note` at once** when something in the way of working goes wrong, could have gone better,
-or took steps no page describes.
+**M13 · File a `note` at once** when something in how the work is done goes wrong, could have gone
+better, or took steps no page describes.
 
 ## Work nobody ordered
 
