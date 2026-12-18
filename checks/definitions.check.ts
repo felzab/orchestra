@@ -10,18 +10,21 @@ import { test } from 'node:test'
 const folder = new URL('../agents/', import.meta.url)
 const names = ['reviewer', 'runner', 'writer']
 
-const readDefinition = (name: string) =>
-  readFileSync(new URL(`${name}.md`, folder), 'utf8').replaceAll('\r\n', '\n')
+const readDefinition = (name: string) => readFileSync(new URL(`${name}.md`, folder), 'utf8').replaceAll('\r\n', '\n')
 
 /** The header's fields as written. A value that runs over several lines reads as empty or cut, and fails its test. */
 const readHeader = (name: string): Partial<Record<string, string>> => {
   const header = /^---\n(.*?)\n---\n/s.exec(readDefinition(name))?.[1] ?? ''
-  return Object.fromEntries([...header.matchAll(/^(\w+):[ \t]*(.*)$/gm)].map(([, key, value]) => [key, value]))
+  const fields = header.matchAll(/^(\w+):[ \t]*(.*)$/gm)
+  return Object.fromEntries([...fields].map(([, key = '', value = '']): [string, string] => [key, value]))
 }
 
 test('the three definitions stand in agents/ and no other file', () => {
   // Claude Code loads a definition from a subfolder too.
-  assert.deepEqual(readdirSync(folder, { recursive: true }).sort(), names.map((name) => `${name}.md`))
+  assert.deepEqual(
+    readdirSync(folder, { recursive: true }).sort(),
+    names.map((name) => `${name}.md`),
+  )
 })
 
 for (const name of names) {
@@ -36,7 +39,10 @@ for (const name of names) {
   test(`${name} preloads no skill, sets no window and no isolation`, () => {
     // `isolation` would refuse the agent in every folder without git.
     const keys = Object.keys(readHeader(name))
-    assert.deepEqual(keys.filter((key) => ['skills', 'autoCompactWindow', 'isolation'].includes(key)), [])
+    assert.deepEqual(
+      keys.filter((key) => ['skills', 'autoCompactWindow', 'isolation'].includes(key)),
+      [],
+    )
   })
 
   test(`${name} names no page, since the pages go by job`, () => {
