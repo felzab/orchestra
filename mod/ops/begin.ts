@@ -10,6 +10,7 @@ import { changeText, readJson, readText, sweepLeftovers } from '../io/store.ts'
 import {
   describeWork,
   endOnNetwork,
+  endUnreadable,
   endUnsettled,
   endUntaken,
   endUnwritten,
@@ -81,9 +82,10 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   if (isOnNetwork(call)) return endOnNetwork
 
   const { items, unreadable } = await step(workSteps.findWorks, () => findWorks($, call))
-  // Whether a work waits behind that file is not known, and a second wait would pass the time a call has.
-  const slow = unreadable.find(({ cause }) => cause === 'slow')
-  if (slow !== undefined) return { kind: 'failed', text: nameFile(slow) }
+  // Whether a work waits behind that file is not known, and a second wait would pass the time a call has. Where the data
+  // root cannot be listed nothing is known of any work.
+  const shut = unreadable.find(({ path, cause }) => cause === 'slow' || path === call.place.roots.data)
+  if (shut !== undefined) return endUnreadable(shut)
   const waiting = items.filter(({ workspace }) => workspace === call.place.workspace)
   const away = items.filter(({ workspace }) => workspace !== call.place.workspace)
 
@@ -96,12 +98,13 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
     const settled = await settleFolder($, call, { kind: 'new' })
     if (settled.kind !== 'free') return endBeside($, call, settled, show)
     await step(workSteps.sweep, () => sweepLeftovers($, call))
-    return ran([(await show([settled.note])).text, workTexts.newWork])
+    // The note says that the other conversation steps back, which it does at `open`.
+    return ran([(await show([])).text, workTexts.newWork])
   }
 
   if (name !== undefined) {
     return waiting.some((work) => work.name === name)
-      ? goOn($, call, name, unreadable, show)
+      ? goOn($, call, name, { away, unreadable }, show)
       : refuse(whyNotWaiting(call, name, items, unreadable))
   }
   const newer = await findNewer($, call, unreadable)
@@ -109,7 +112,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   if (first === undefined && newer !== null) return refuse(newer)
   // A work that a later orchestra wrote waits here too, so beside it one that can be read is not the only one.
   if (first !== undefined && waiting.length === 1 && newer === null) {
-    return goOn($, call, first.name, unreadable, show)
+    return goOn($, call, first.name, { away, unreadable }, show)
   }
   await step(workSteps.sweep, () => sweepLeftovers($, call))
   return show([first === undefined ? workTexts.noneWaits : workTexts.severalWait])
@@ -121,7 +124,7 @@ async function goOn(
   $: EngineInterface,
   call: Call,
   name: string,
-  unreadable: readonly Unreadable[],
+  { away, unreadable }: Pick<View, 'away' | 'unreadable'>,
   show: Show,
 ): Promise<Outcome> {
   const goal: Goal = { kind: 'named', work: name }
@@ -129,8 +132,7 @@ async function goOn(
   const settled = await settleFolder($, call, goal)
   if (settled.kind !== 'free') return endBeside($, call, settled, show)
   const plan = await readJson($, planFile(folder), asPlan)
-  if (plan.kind === 'unreadable' && plan.file.cause === 'newer') return refuse(nameFile(plan.file))
-  if (plan.kind === 'unreadable' && plan.file.cause === 'slow') return { kind: 'failed', text: nameFile(plan.file) }
+  if (plan.kind === 'unreadable' && ['newer', 'slow'].includes(plan.file.cause)) return endUnreadable(plan.file)
 
   const standing = await look($, call)
   const isHolder = standing.kind === 'holds' && standing.held.work === name
@@ -138,11 +140,11 @@ async function goOn(
   if (taken !== null) return taken
   const work = await readJson($, workFile(folder), asWork)
   if (work.kind === 'missing') return refuse(workTexts.noWork(name))
-  if (work.kind === 'unreadable') return refuse(nameFile(work.file))
+  if (work.kind === 'unreadable') return endUnreadable(work.file)
   if (work.value.end !== null) return refuse(workTexts.workEnded(name))
 
   // Before the log gets a line of this conversation's, since it says who worked here last.
-  const state = await readState($, call, work.value)
+  const state = await readState($, call, isHolder ? work.value : withoutThis(work.value, call.place.conversation))
   const byHand = await step(workSteps.noteByHand, () => takeInByHand($, call, byHandFile(folder)))
   const logged = isHolder
     ? null
@@ -150,21 +152,41 @@ async function goOn(
   await step(workSteps.sweep, () => sweepLeftovers($, call))
 
   const open = findOpenSession(work.value)
-  const view: View = {
-    // The sentence on the work last worked on names the helpers already.
-    states: [settled.note === null ? state : { ...state, helpers: [] }],
-    away: [],
-    byHand,
-    unreadable: [...unreadable, ...byHand.unreadable],
-  }
-  const unsaved = [byHand.unsaved, logged].map(endUnwritten).filter((one) => one !== null)
+  // The note is on the work that stood in the folder, which need not be this one, so it spares nothing here.
+  const view: View = { states: [state], away, byHand, unreadable: [...unreadable, ...byHand.unreadable] }
+  const unsaved = [byHand.unsaved, logged, await findUnentered($, call, name)]
+    .map(endUnwritten)
+    .filter((one) => one !== null)
   const said = ran([
     settled.note,
-    open === null ? workTexts.goesOnBetween(name) : workTexts.goesOnInSession(name, open.name),
+    open === null
+      ? workTexts.goesOnBetween(name, state.next?.name ?? null, planFile(folder))
+      : workTexts.goesOnInSession(name, open.name),
     await printSections($, call, 'begin', parts($, view)),
-    ...unsaved.map(({ text }) => text),
+    ...new Set(unsaved.map(({ text }) => text)),
   ])
   return unsaved.length === 0 ? said : { ...said, kind: 'failed' }
+}
+
+/**
+ * The work as it stood before `takeFolder` entered this conversation, for the sentence on who worked there last. Where no
+ * other was there, this one stays.
+ */
+function withoutThis(work: Work, conversation: string): Work {
+  const sessions = work.sessions.map((session) => {
+    const others = session.conversations.filter(({ id }) => id !== conversation)
+    return others.length === 0 ? session : { ...session, conversations: others }
+  })
+  return { ...work, sessions }
+}
+
+/** The record of the work as held where `takeFolder` could not enter this conversation there, which it does not say. */
+async function findUnentered($: EngineInterface, call: Call, name: string): Promise<Written | null> {
+  const path = workFile(workFolder(call.place.roots, name))
+  const work = await readJson($, path, asWork)
+  const open = work.kind === 'found' ? findOpenSession(work.value) : null
+  const isEntered = open?.conversations.some(({ id }) => id === call.place.conversation) ?? true
+  return isEntered ? null : { kind: 'held', path }
 }
 
 /**
@@ -217,6 +239,10 @@ interface ByHand {
   readonly path: string
   /** The lines that stand in the log now. */
   readonly noted: readonly string[]
+  /** Whether those could be taken out of the file. */
+  readonly isTakenOut: boolean
+  /** The lines of the same sort that could not be logged. They stay in the file. */
+  readonly unlogged: readonly string[]
   /** Those that may word a ruling. They stay in the file. */
   readonly kept: readonly string[]
   readonly unreadable: readonly Unreadable[]
@@ -239,15 +265,20 @@ function isPlain(line: string): boolean {
  */
 async function takeInByHand($: EngineInterface, call: Call, path: string): Promise<ByHand> {
   const found = await readText($, path)
-  if (found.kind === 'unreadable') return { path, noted: [], kept: [], unreadable: [found.file], unsaved: null }
   const lines = found.kind === 'found' ? readByHand(found.value) : []
   const noted: string[] = []
+  const unlogged: string[] = []
   let unsaved: Written | null = null
   for (const text of lines.filter(isPlain)) {
     const written = await logLine($, call, 'byHand', { text })
     if (written?.kind === 'written') noted.push(text)
-    else unsaved ??= written
+    else {
+      // A work without a session has no log yet, so `written` is `null` there and nothing went wrong.
+      unlogged.push(text)
+      unsaved ??= written
+    }
   }
+  let isTakenOut = true
   if (noted.length > 0) {
     const isNoted = (line: string): boolean => readByHand(line).some((text) => noted.includes(text))
     const changed = await changeText($, call, path, (old) =>
@@ -258,9 +289,18 @@ async function takeInByHand($: EngineInterface, call: Call, path: string): Promi
             .filter((line) => !isNoted(line))
             .join('\n'),
     )
-    if (changed.kind !== 'written') unsaved ??= changed
+    isTakenOut = changed.kind === 'written'
+    if (!isTakenOut) unsaved ??= changed
   }
-  return { path, noted, kept: lines.filter((line) => !isPlain(line)), unreadable: [], unsaved }
+  return {
+    path,
+    noted,
+    isTakenOut,
+    unlogged,
+    kept: lines.filter((line) => !isPlain(line)),
+    unreadable: found.kind === 'unreadable' ? [found.file] : [],
+    unsaved,
+  }
 }
 
 // The parts
@@ -285,10 +325,13 @@ function listHelpers({ states }: View): readonly string[] {
 
 function listByHand({ byHand }: View): readonly string[] {
   if (byHand === null) return []
-  const { path, noted, kept } = byHand
+  const { path, noted, isTakenOut, unlogged, kept } = byHand
+  const list = (said: (path: string) => string, lines: readonly string[]): readonly string[] =>
+    lines.length === 0 ? [] : [said(path), ...lines.map(workTexts.quote)]
   return [
-    ...(noted.length === 0 ? [] : [workTexts.byHandNoted(path), ...noted.map(workTexts.quote)]),
-    ...(kept.length === 0 ? [] : [workTexts.byHandForPerson(path), ...kept.map(workTexts.quote)]),
+    ...list(isTakenOut ? workTexts.byHandNoted : workTexts.byHandNotTakenOut, noted),
+    ...list(workTexts.byHandNotLogged, unlogged),
+    ...list(workTexts.byHandForPerson, kept),
   ]
 }
 
@@ -317,8 +360,10 @@ async function checkPrecondition($: EngineInterface, workspace: string, given: P
   try {
     const { exitCode } = await $.process.run(command, { cwd: workspace, timeoutMs: commandLimit })
     return workTexts.precondition(text, exitCode === 0)
-  } catch {
-    // It did not start or did not end. Either way nothing says that the condition holds.
-    return workTexts.preconditionWithoutResult(text)
+  } catch (error) {
+    // Claude Code rejects for these two alone, and only its words tell them apart.
+    return String(error).includes('failed to start')
+      ? workTexts.preconditionNotStarted(text, command[0] ?? '')
+      : workTexts.preconditionTooSlow(text)
   }
 }
