@@ -160,8 +160,9 @@ export interface Section {
 }
 
 /**
- * Asked before an operation's handler runs, once the fields, the caller and the folder are settled. The first refusal
- * counts. What is asked before an agent is dispatched is another list.
+ * Asked before an operation's handler runs, once the fields, the caller and the folder are settled. Every hold is asked,
+ * and a refusal that nobody can pass counts before the others. What is asked before an agent is dispatched is another
+ * list.
  */
 export interface Hold {
   readonly name: string
