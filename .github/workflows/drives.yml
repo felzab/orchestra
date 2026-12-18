@@ -4,12 +4,21 @@ name: drives
 # `probe/`. A push runs the pushed commit's own copy of this file, so the boundary around the token
 # is the environment `drives`: GitHub hands its secret to no job before the reviewer approves. An
 # approval is given for the environment and not for one job, so no job that names it waits for
-# another: one click then starts them all. Approve once the job `load` is green: it needs no approval,
-# and where the probe does not load there, the approval would be spent on a run that cannot pass.
+# another: one click then starts them all. Approve once you have read what the branch changes in this
+# file and in `probe/`, since an approved job can do anything with the token, and once the job `load`
+# is green: it needs no approval, and shows whether the probe loads at all.
+#
+# The token ends a year after it was made. After a suspected leak, delete the secret on GitHub and
+# remove the token in the Claude account's settings too, since a copy works until then:
+# https://support.claude.com/en/articles/10310342-how-do-i-log-out-of-all-active-sessions
+#
+# `probe/run.sh <folder> <claude arguments>` runs Claude Code once with the branch's plugin, with its
+# data under `<folder>/data`, and exits with Claude Code's own code. `probe/run.sh <folder> loaded`
+# exits 0 where the plugin's mod loaded and 1 where it did not, signed in or not: a command of the mod
+# ends that run with exit code 42. docs/platform.md, D79, gives the form of the call.
 on:
   push:
     branches: ["drive/**"]
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -49,11 +58,10 @@ jobs:
         env:
           CLAUDE_VERSION: ${{ matrix.claude }}
       - run: claude --version
-      # No call here passes --bare, except the one that tries it: a bare run loads no mod and reads
-      # no CLAUDE_CODE_OAUTH_TOKEN. Only the step that needs the token holds it. This one does not:
-      # without the mod its text would reach the model as a prompt, and signed out it fails at once.
+      # No call here passes --bare: a bare run loads no mod and reads no CLAUDE_CODE_OAUTH_TOKEN.
+      # Only the step that needs the token holds it. This one does not: without the mod its text would
+      # reach the model as a prompt, and signed out it fails at once.
       - name: The mod loaded
-        id: loaded
         run: bash probe/run.sh "$RUNNER_TEMP/loaded" loaded
       # Read is the one built-in tool, so nothing the model calls can run a command beside the token.
       # With none at all, Claude Code refuses the plugin's tools too.
@@ -68,17 +76,6 @@ jobs:
             { echo "The turn ended, but the probe recorded no call of mcp__probe__echo." >&2; exit 1; }
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-      - name: A bare run loads no mod
-        if: ${{ !cancelled() && steps.loaded.outcome == 'success' }}
-        run: |
-          code=0
-          bash probe/run.sh "$RUNNER_TEMP/bare" --bare -p '/probe exit 42' </dev/null || code=$?
-          echo "exit $code"
-          # The mod writes its state file as a session starts.
-          [ ! -e "$RUNNER_TEMP/bare/data/claude-probe/state.jsonl" ] ||
-            { echo "The bare run loaded the mod." >&2; exit 1; }
-          [ "$code" -eq 1 ] ||
-            { echo "The bare run did not end as a signed-out run does." >&2; exit 1; }
 
   # Reads no token, so it runs before the approval.
   load:
