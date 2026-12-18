@@ -603,6 +603,11 @@ test('a work or a plan of a later orchestra is refused with the version, and no 
   const cases: [Record<string, string>, string][] = [
     [{ ...stopped(6), [`${shop}/work.json`]: JSON.stringify(later) }, 'orchestra 1.4.0'],
     [{ ...stopped(6), [`${shop}/plan.json`]: '{"format":2,"pluginVersion":"1.4.0"}' }, 'orchestra 1.4.0'],
+    // This conversation holds the folder, so a refusal would leave a line in the log.
+    [
+      { ...stopped(6), [heldPath]: heldBy('me'), [`${shop}/plan.json`]: '{"format":2,"pluginVersion":"1.4.0"}' },
+      'orchestra 1.4.0',
+    ],
   ]
   for (const [given, version] of cases) {
     for (const [operation, input] of [

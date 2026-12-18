@@ -89,6 +89,16 @@ export function nameFile(file: Unreadable): string {
   return file.cause === 'newer' ? file.reason : workTexts.unreadable(file)
 }
 
+/**
+ * How a call ends on a file that cannot be read. The dispatch enters a refusal in the work's log, so two causes are none:
+ * no file of a work that a later orchestra wrote may change, and one that did not come back would be waited for once more.
+ */
+export function endUnreadable(file: Unreadable): Outcome {
+  return file.cause === 'newer' || file.cause === 'slow'
+    ? { kind: 'failed', text: nameFile(file) }
+    : refuse(nameFile(file))
+}
+
 /** How a call ends whose folder is not free for it. */
 export function endUnsettled(settled: Exclude<Settled, { kind: 'free' }>): Outcome {
   return settled.kind === 'no'

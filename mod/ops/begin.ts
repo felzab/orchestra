@@ -10,6 +10,7 @@ import { changeText, readJson, readText, sweepLeftovers } from '../io/store.ts'
 import {
   describeWork,
   endOnNetwork,
+  endUnreadable,
   endUnsettled,
   endUntaken,
   endUnwritten,
@@ -129,8 +130,7 @@ async function goOn(
   const settled = await settleFolder($, call, goal)
   if (settled.kind !== 'free') return endBeside($, call, settled, show)
   const plan = await readJson($, planFile(folder), asPlan)
-  if (plan.kind === 'unreadable' && plan.file.cause === 'newer') return refuse(nameFile(plan.file))
-  if (plan.kind === 'unreadable' && plan.file.cause === 'slow') return { kind: 'failed', text: nameFile(plan.file) }
+  if (plan.kind === 'unreadable' && ['newer', 'slow'].includes(plan.file.cause)) return endUnreadable(plan.file)
 
   const standing = await look($, call)
   const isHolder = standing.kind === 'holds' && standing.held.work === name
@@ -138,7 +138,7 @@ async function goOn(
   if (taken !== null) return taken
   const work = await readJson($, workFile(folder), asWork)
   if (work.kind === 'missing') return refuse(workTexts.noWork(name))
-  if (work.kind === 'unreadable') return refuse(nameFile(work.file))
+  if (work.kind === 'unreadable') return endUnreadable(work.file)
   if (work.value.end !== null) return refuse(workTexts.workEnded(name))
 
   // Before the log gets a line of this conversation's, since it says who worked here last.

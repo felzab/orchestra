@@ -18,6 +18,7 @@ import { changeJson, readJson, readLines, writeJson, writeText } from '../io/sto
 import { maskWords } from '../io/words.ts'
 import {
   endOnNetwork,
+  endUnreadable,
   endUnsettled,
   endUntaken,
   endUnwritten,
@@ -170,7 +171,7 @@ async function goOn($: EngineInterface, call: Call, name: string, note: string |
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name)))
   if (taken !== null) return taken
   const work = await readJson($, workFile(folder), asWork)
-  if (work.kind === 'unreadable') return refuse(nameFile(work.file))
+  if (work.kind === 'unreadable') return endUnreadable(work.file)
   const session = work.kind === 'found' ? findOpenSession(work.value) : null
   if (session === null) return refuse(workTexts.noWork(name))
   const unsaved = await save(workSteps.writeLog, () => logOpened($, call, folder, session))
@@ -218,14 +219,14 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
   const settled = await settleFolder($, call, { kind: 'named', work: name })
   if (settled.kind !== 'free') return endUnsettled(settled)
   const before = await findSession($, call, name, session)
-  if (typeof before === 'string') return refuse(before)
+  if ('kind' in before) return before
 
   const folder = workFolder(call.place.roots, name)
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name)))
   if (taken !== null) return taken
   // The other conversation may have written until now, so it is all read anew.
   const now = await findSession($, call, name, session)
-  if (typeof now === 'string') return refuse(now)
+  if ('kind' in now) return now
 
   const at = timeAt(await $.clock.now())
   const unsaved =
@@ -252,34 +253,34 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
 
 const waitsAs = ({ name, state }: PlannedSession, session: string): boolean => name === session && state === 'planned'
 
-/** Whether a session is open already, or why it cannot be opened. */
+/** Whether a session is open already, or how the call ends where it cannot be opened. */
 async function findSession(
   $: EngineInterface,
   call: Call,
   name: string,
   session: string,
-): Promise<{ readonly isOpen: boolean } | string> {
+): Promise<{ readonly isOpen: boolean } | Outcome> {
   const folder = workFolder(call.place.roots, name)
   const work = await readJson($, workFile(folder), asWork)
-  if (work.kind === 'missing') return workTexts.noWork(name)
-  if (work.kind === 'unreadable') return nameFile(work.file)
+  if (work.kind === 'missing') return refuse(workTexts.noWork(name))
+  if (work.kind === 'unreadable') return endUnreadable(work.file)
   const { workspace, end, sessions } = work.value
-  if (workspace !== call.place.workspace) return workTexts.elsewhere(name, workspace)
-  if (end !== null) return workTexts.workEnded(name)
+  if (workspace !== call.place.workspace) return refuse(workTexts.elsewhere(name, workspace))
+  if (end !== null) return refuse(workTexts.workEnded(name))
   const plan = await readJson($, planFile(folder), asPlan)
-  if (plan.kind === 'unreadable') return nameFile(plan.file)
+  if (plan.kind === 'unreadable') return endUnreadable(plan.file)
 
   const open = findOpenSession(work.value)
-  if (open !== null) return open.name === session ? { isOpen: true } : workTexts.otherOpen(open.name, name)
-  if (sessions.some((one) => one.name === session)) return workTexts.sessionOver(session, name)
+  if (open !== null) return open.name === session ? { isOpen: true } : refuse(workTexts.otherOpen(open.name, name))
+  if (sessions.some((one) => one.name === session)) return refuse(workTexts.sessionOver(session, name))
   const planned = plan.kind === 'found' ? plan.value.sessions : []
   const entry = planned.find((one) => one.name === session)
   if (entry === undefined) {
     const names = planned.filter(({ state }) => state === 'planned').map((one) => one.name)
-    return workTexts.notPlanned(session, names, name, planFile(folder))
+    return refuse(workTexts.notPlanned(session, names, name, planFile(folder)))
   }
   const isOver = entry.state === 'ended' || entry.state === 'dropped'
-  return isOver ? workTexts.sessionOver(session, name) : { isOpen: false }
+  return isOver ? refuse(workTexts.sessionOver(session, name)) : { isOpen: false }
 }
 
 // Both
