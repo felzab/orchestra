@@ -19,5 +19,6 @@ const commands = (tool: string) =>
     .sort()
 
 void test('each command denied in one shell tool is denied in the other', () => {
+  assert.notEqual(commands('Bash').length, 0, 'the settings deny something')
   assert.deepEqual(commands('PowerShell'), commands('Bash'))
 })

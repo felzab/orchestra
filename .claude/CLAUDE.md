@@ -6,8 +6,10 @@ An id such as M3 names a rule in `guide/`, which holds its text.
   A workflow reads Claude Code's token from a GitHub environment alone, since a workflow on any branch
   could read a secret of the repository.
 - **Branch and pull request:** work on a branch and open its pull request as a draft, with the template
-  filled in. Every step after the draft falls under M8 in `guide/coordinator.md`. No commit and no pull
-  request is signed by an AI or names one as its author.
+  filled in. Marking it ready and merging it fall under M8 in `guide/coordinator.md`. No commit and no
+  pull request is signed by an AI or names one as its author. Run `git push` and `git reset` each in a
+  call of its own, since a deny rule in `.claude/settings.json` also matches a `-f`, `--force` or
+  `--hard` that stands later in the same call, and read a waiting run with `gh run view`.
 - **A check's result:** M3 in `guide/method.md`, with the exit code read as T5 in `guide/traps.md` says.
 - **Two orchestras:** where orchestra is installed, a session in this folder runs the installed copy and
   not the files here. `claude --plugin-dir .` replaces it without a message, and `claude plugin list`
