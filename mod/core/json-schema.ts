@@ -47,9 +47,11 @@ function misfitAt(field: string, schema: Schema, value: JsonValue): string | nul
   if (schema.anyOf) {
     const misfits = schema.anyOf.map((one) => misfitAt(field, one, value))
     if (!misfits.includes(null)) {
-      // Where one alternative alone has the value's type, what it says names the field further down.
-      const near = misfits.filter((_, index) => isOfType(typesOf(schema.anyOf?.[index] ?? {}), value))
-      return near.length === 1 ? (near[0] ?? refused()) : refused()
+      // What an alternative of the value's type says names the field further down.
+      const near = misfits.filter(
+        (misfit, index): misfit is string => misfit !== null && isOfType(typesOf(schema.anyOf?.[index] ?? {}), value),
+      )
+      return near.length === 0 ? refused() : fieldTexts.either(near)
     }
   }
   if (typeof value === 'string') return isTextOf(schema, value) ? null : refused()
@@ -73,7 +75,10 @@ function misfitInside(field: string, schema: Schema, value: JsonObject): string 
     if (unknown !== undefined) return fieldTexts.unknown(inside(unknown), Object.keys(schema.properties ?? {}))
   }
   const missing = schema.required?.find((name) => !Object.hasOwn(value, name))
-  if (missing !== undefined) return fieldTexts.missing(inside(missing), allowedBy(fieldOf(schema, missing) ?? {}))
+  if (missing !== undefined) {
+    const its = fieldOf(schema, missing)
+    return fieldTexts.missing(inside(missing), its ? allowedBy(its) : null)
+  }
   return firstOf(names.map((name) => () => misfitAt(inside(name), fieldOf(schema, name) ?? {}, value[name] ?? null)))
 }
 
