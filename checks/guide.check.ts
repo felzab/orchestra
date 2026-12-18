@@ -10,7 +10,7 @@ const root = new URL('../', import.meta.url)
 /** The size of each guide page in bytes. A page may outgrow its figure by a tenth. */
 const pageSizes: Record<string, number> = {
   'guide/code.md': 1910,
-  'guide/coordinator.md': 4781,
+  'guide/coordinator.md': 4746,
   'guide/dependency-fault.md': 1676,
   'guide/goals.md': 1890,
   'guide/method.md': 1224,

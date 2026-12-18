@@ -75,7 +75,7 @@ fix falls under "ask first".
 
 ## Publishing and other people's faults
 
-**K12 · Publish only with `push` and `issue`,** which look for secrets and private names first. Where
+**K12 · Publish only with `push` and `issue`,** which look for recognised keys first. Where
 one is broken, publishing waits for the person. A pull request's text stands alone: it describes the
 whole branch and links nothing its reader cannot open.
 
