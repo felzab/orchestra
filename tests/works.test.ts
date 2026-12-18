@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { refuseName } from '../mod/core/names.ts'
+import { refuseTaken } from '../mod/core/names.ts'
 import type { Work } from '../mod/core/records.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { findNames, findWorks } from '../mod/io/works.ts'
@@ -116,25 +116,35 @@ test('a copy of a work is named and does not stand beside the work', async () =>
 test('where there is no data root yet there are no works and no names', async () => {
   const { $ } = holding({})
   expect(await findWorks($, scopeOf('/home/me/shop'))).toEqual({ items: [], unreadable: [] })
-  expect(await findNames($, roots)).toEqual({ works: [], others: [], unreadable: [] })
+  expect(await findNames($, roots, 'shop')).toEqual({ items: [], unreadable: [] })
 })
 
-test("the names that are taken are the works' and those of other folders with a file anywhere below", async () => {
+test('a name is taken by a work, and by another folder of it with a file anywhere below, in any case', async () => {
   const held = {
     'shop/work.json': workNamed('shop'),
     'garden/rulings.jsonl': '{}\n',
     'old-shop/old-shop-2/reports/A.md': 'done\n',
     'cut-short/work.json.tmp-0123abcd': '{',
-    'issues/a.json': '{}',
+    'Till/a.txt': '',
     'goals.md': 'x',
     '/outside/a.txt': '',
   }
   const { $, files } = holding(held, { linked: '/outside' })
   const before = [...files]
-  const names = await findNames($, roots)
-  expect(names).toEqual({ works: ['shop'], others: ['garden', 'old-shop', 'linked'], unreadable: [] })
-  expect(refuseName('old-shop', { ...names, branches: [] })).toBe(nameTexts.other('old-shop'))
-  expect(refuseName('cut-short', { ...names, branches: [] })).toBe(null)
+  const cases = {
+    shop: { name: 'shop', value: 'work' },
+    garden: { name: 'garden', value: 'other' },
+    'old-shop': { name: 'old-shop', value: 'other' },
+    till: { name: 'Till', value: 'other' },
+    linked: { name: 'linked', value: 'other' },
+    'cut-short': null,
+    shed: null,
+  } as const
+  for (const [name, folder] of Object.entries(cases)) {
+    expect(await findNames($, roots, name)).toEqual({ items: folder === null ? [] : [folder], unreadable: [] })
+  }
+  const { items } = await findNames($, roots, 'old-shop')
+  expect(refuseTaken('old-shop', items, [])).toBe(nameTexts.other('old-shop'))
   expect([...files]).toEqual(before)
 })
 
@@ -169,12 +179,8 @@ async function after20Seconds<T>(
 const slowAt = (path: string) => ({ path, line: null, cause: 'slow', reason: storeTexts.slow })
 
 test('a folder that does not come back is named after 20 seconds and hides no work', async () => {
-  const files = { 'shop/work.json': workNamed('shop'), 'old/a.txt': '', 'deep/below/a.txt': '', '/outside/a.txt': '' }
-  const [old, deep, linked] = ['old', 'deep', 'linked'].map((name) => `${roots.data}/${name}`) as [
-    string,
-    string,
-    string,
-  ]
+  const files = { 'shop/work.json': workNamed('shop'), 'deep/below/a.txt': '', '/outside/a.txt': '' }
+  const [deep, linked] = [`${roots.data}/deep`, `${roots.data}/linked`]
 
   const works = await after20Seconds(files, [linked], ($) => findWorks($, scopeOf('/home/me/shop')))
   if (works === 'waits') throw new Error('the works are still waited for')
@@ -182,9 +188,20 @@ test('a folder that does not come back is named after 20 seconds and hides no wo
   expect(works.unreadable).toEqual([slowAt(linked)])
 
   const below = `${deep}/below`
-  const names = await after20Seconds(files, [`${old}/work.json`, below, linked], ($) => findNames($, roots))
-  const unreadable = [slowAt(old), slowAt(below)]
-  expect(names).toEqual({ works: ['shop'], others: ['linked'], unreadable })
+  const names = await after20Seconds(files, [below], ($) => findNames($, roots, 'deep'))
+  expect(names).toEqual({ items: [], unreadable: [slowAt(below)] })
+})
+
+test('a look for one name waits for no folder of another name', async () => {
+  const { $ } = holding({ 'old/a.txt': '', 'garden/a.txt': '' })
+  const lost = `${roots.data}/old`
+  const unlessLost =
+    <T>(read: (path: string) => Promise<T>) =>
+    (path: string): Promise<T> =>
+      path.startsWith(lost) ? new Promise<T>(() => undefined) : read(path)
+  const fs = { ...$.fs, list: unlessLost($.fs.list), exists: unlessLost($.fs.exists) }
+  const names = await findNames({ ...$, fs } as unknown as EngineInterface, roots, 'garden')
+  expect(names).toEqual({ items: [{ name: 'garden', value: 'other' }], unreadable: [] })
 })
 
 test('a data root that does not come back is named, and not taken for an empty one', async () => {
@@ -192,6 +209,6 @@ test('a data root that does not come back is named, and not taken for an empty o
   const unreadable = [slowAt(roots.data)]
   const works = await after20Seconds(files, [roots.data], ($) => findWorks($, scopeOf('/home/me/shop')))
   expect(works).toEqual({ items: [], unreadable })
-  const names = await after20Seconds(files, [roots.data], ($) => findNames($, roots))
-  expect(names).toEqual({ works: [], others: [], unreadable })
+  const names = await after20Seconds(files, [roots.data], ($) => findNames($, roots, 'shop'))
+  expect(names).toEqual({ items: [], unreadable })
 })
