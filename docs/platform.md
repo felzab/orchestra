@@ -105,7 +105,7 @@ drives have their verdict.
 | D41 | `tool.check` on `Bash` and `PowerShell` carries a subagent's id, the command and `isReadOnly`, and a denial reaches the agent with its reason. Recorded: which of twenty sample commands Claude Code reports as read-only | Windows and WSL | `claude -p` with the probe's `tool.check` handler, which records and denies each of twenty commands a subagent calls in each shell tool | Exit 0. Every call carries the agent's id and the command, and the reason of a denial stands in the agent's transcript for 20 of 20. `isReadOnly` came for `Bash` and never for `PowerShell`. Recorded: 13 of the 20 `Bash` commands are reported as read-only, the same on both sides. [The commands](#d41) | 2.1.352 on Windows, 2.1.346 in WSL | refuted in one part: `isReadOnly` never comes for `PowerShell`. In force: there the handler looks at the text of every command, still at `tool.check`. The other parts hold |
 | D42 | A published page keeps its marks over a reload in the browser's own storage, copies to the clipboard or selects the text where copying is refused, and can be published again to the same link | | | | | |
 | D43 | A live view runs in a sandboxed frame inside a published page | | | | | |
-| D44 | Recorded: in which permission modes Claude Code asks before it publishes a page that declares the `comments` capability, whether it asks again when the page is published again, and whether it asks in a turn that an agent's return started | | | | | |
+| D44 | Recorded: in which permission modes Claude Code asks before it publishes a page that declares the `comments` capability, whether it asks again when the page is published again, and whether it asks in a turn that an agent's return started | The desktop app on Windows | In the sitting, one session in each of five permission modes, all in one folder: publish a page, declare `comments` for it, and publish a second version to the same link. The probe records each call and each `PermissionRequest` | Manual and accept-edits mode asked before the first publish and again before the declaration. Plan mode asked once, for the plan. Auto and bypass mode asked nothing. Whether the second publish is asked about is open. [Each mode](#d44) | 2.1.352 | |
 | D45 | A subagent can call the tools a mod registers, in the background and in the foreground | Windows | `claude -p` dispatching one agent with `run_in_background: false` and one with `true`, each told to call the probe's four tools | Exit 0 both. The probe's file holds one entry of each of the four calls for each agent, with the agent's id | 2.1.352 | holds, in headless runs and for tools registered with `isDeferred: false` |
 | D46 | Two to four pictures sent into the conversation stay on the screen while the ask dialog is open beside them, and can be enlarged, on the phone and in the desktop app | | | | | |
 | D50 | A mod loads in the session that `claude plugin eval` runs, the arm without the plugin runs too, a grader marked for the arm with the plugin shows as not scored in the other, and the JSON holds the difference. Recorded: each arm's cost, an early comparison of orchestra 0.5.3 with plain Claude Code, and the same case on 0.5.3 with the guide pages drafted for 1.0 added | WSL | `claude plugin eval <probe> --ablation with-without --runs 1 --max-cost-usd 3`; then orchestra 0.5.3's own case `notes-tags`, three runs of each arm, and three runs with the drafted guide pages added | Exit 0. The mod's file was written in the arm with the plugin; the other arm ran one turn with no error; the grader marked `with-only` reads `"scored": false`; `delta` is 0.5. Recorded: the probe cost 0 and 0.0014 US dollars. On `notes-tags` every run passed every check it was scored on, at a mean of 3.34 dollars with 0.5.3, 0.87 with plain Claude Code and 4.66 with the pages added. [The detail](#d50) | 2.1.346 | holds |
@@ -702,6 +702,32 @@ without asking, and the field is absent on those too.
 
 **What the agent reads of a denial:** "Permission to use Bash denied by plugins probe, cc-plugin-privacy:" and
 then the handler's reason, word for word.
+
+### D44
+
+Each cell says whether the probe recorded a `PermissionRequest` before the call. All ten publishes and all five
+declarations then went through.
+
+| Mode | The first publish, `publish_files` | The declaration, `declare_capabilities` | The second publish, to the same link |
+| --- | --- | --- | --- |
+| Manual (`default`) | asked | asked | not asked, with a yes saved |
+| Accept edits | asked | asked | not asked, with a yes saved |
+| Plan | not asked: the one question was for the plan, at `ExitPlanMode`, and the session then went on in auto mode | not asked | not asked |
+| Auto | not asked | not asked | not asked |
+| Bypass permissions | not asked | not asked | not asked |
+
+- **The saved yes.** A permanent yes to `publish_files` was saved in the folder all five sessions shared, after the
+  two questions about a first publish. So no later publish shows by itself whether its mode asks. The yes did not
+  cover `declare_capabilities`, so the column on the declaration stands without this doubt.
+- **The declaration is a call of its own.** The page tools' own guide says: "New page: publish it, then declare." None
+  of the ten publishes carried one, so a page with `comments` can be asked about twice.
+- **A publish in a turn that an agent's return started:** not drivable. It was not tried, and the documentation names no
+  such case: it says that a new page published "in response to a prompt you type can go through without a permission
+  prompt", and that a publish in a scheduled task's turn is asked about
+  ([When Claude Code asks before publishing](https://code.claude.com/docs/en/artifacts)). So orchestra counts on being
+  asked.
+
+To be filled: whether the second publish is asked about where no yes was saved.
 
 ### D50
 
