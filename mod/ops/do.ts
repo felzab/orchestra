@@ -17,6 +17,7 @@ import { readJson, writeText } from '../io/store.ts'
 import { commandStrings } from '../text/commands.ts'
 import { changesOf, exitCodes, mayCall, type Registry } from './registry.ts'
 import { placeOf } from './sections.ts'
+import { tellRefusedSettings } from './status.ts'
 
 /** One call as its event brings it. */
 export interface Incoming {
@@ -76,7 +77,7 @@ export async function answerCall(
   if (operation === undefined) return unknown(incoming.operation)
   let scope: Scope | null = null
   try {
-    const misfit = findMisfit(operation.input, input)
+    const misfit = findMisfit(operation.input, input) ?? operation.findMisfit?.(input) ?? null
     if (misfit !== null) return malformed(operation.name, misfit, caller)
     if (!mayCall(operation, caller)) return refused(operation, forWhom(operation), caller)
 
@@ -103,6 +104,7 @@ export async function answerCall(
       return withNotes(notes, await refuse($, operation, call, refusal))
     }
     const answer = await answerOf($, operation, call, await operation.handler(call))
+    notes.push(...(await tellRefusedSettings($, call, operation.name, answer)))
     return await keepShort($, scope, operation.name, withNotes(notes, answer))
   } catch (error) {
     const told = await recordFault($, scope, error, placeOf(incoming, operation.name))
@@ -144,8 +146,6 @@ async function answerOf($: EngineInterface, operation: Operation, call: Call, ou
       return { text: outcome.text, exitCode: exitCodes[outcome.kind] }
     case 'refused':
       return refuse($, operation, call, outcome.refusal)
-    case 'malformed':
-      return malformed(operation.name, outcome.reason, call.caller)
   }
 }
 

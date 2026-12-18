@@ -30,17 +30,19 @@ declare module 'claude-code' {
       offered: boolean
       /** Whether a weekly window was seen. Claude Code leaves it out between the week's reset and the next reply. */
       weekSeen: boolean
-      /** The work this conversation holds or held, `null` for none. It is not set before the first look for it. */
+      /** The work this conversation holds or held, `null` for none. It is not set before a look for it had an answer. */
       heldWork: string | null
       typedStart: TypedStart | null
       folderYes: FolderYes | null
       passOnce: PassOnce | null
       /** The signatures of the faults this conversation was told of. */
       toldFaults: string[]
+      /** The calls of Claude Code's that were refused to orchestra in this conversation, such as `$.env.set`. */
+      refusedCalls: string[]
       /** The conversation this one has said it was replaced by. */
       toldReplacedBy: string | null
-      /** Whether it was said that a file of settings holds something refused. */
-      toldSettings: boolean
+      /** Whether the settings were looked at for something refused, so that a reply could say it. */
+      checkedSettings: boolean
     }
   }
 }
