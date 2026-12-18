@@ -53,20 +53,13 @@ interface Stackless {
 }
 
 /**
- * What is no fault, though it was thrown: Claude Code or a company's guard refused a call, or another program holds a file
- * and so refused its rename or removal. `null` where it is one.
+ * The call that Claude Code or a company's guard refused, such as `$.env.set`, which is no fault, or `null`. Nor is a file
+ * that another program holds one, and the store answers that without throwing.
  */
-export type NoFault =
-  { readonly kind: 'refused'; readonly call: string } | { readonly kind: 'held'; readonly file: string }
-
-export function whyNoFault(error: unknown): NoFault | null {
+export function refusedCallIn(error: unknown): string | null {
   for (const { message } of causesOf(error)) {
-    const failed = readFailed(message)
-    if (failed && /^\$\.fs\.(rename|remove)$/.test(failed.call) && /^(EPERM|EBUSY|EACCES)$/.test(failed.code)) {
-      return { kind: 'held', file: failed.value }
-    }
-    const answered = readAnswered(message)
-    if (answered !== null) return { kind: 'refused', call: answered }
+    const call = readAnswered(message)
+    if (call !== null) return call
   }
   return null
 }
@@ -93,7 +86,7 @@ export async function describeFault(
       event,
       ...(operation === null ? {} : { operation }),
       ...(steps.length === 0 ? {} : { step: steps.join(', ') }),
-      ...(tool === null ? {} : { tool: isPublic(tool) ? tool : 'a connected tool' }),
+      ...(tool === null ? {} : { tool: ownTool.test(tool) ? tool : 'a connected tool' }),
       ...(agentId === null ? {} : { agent: ownAgent.test(asked.agentType ?? '') ? asked.agentType : 'another agent' }),
       ...(asked.permissionMode === null ? {} : { permissionMode: asked.permissionMode }),
     },
@@ -155,9 +148,9 @@ function framesOf({ message, stack }: Cause): readonly string[] {
 }
 
 /** Claude Code's `<plugin>: $.fs.read(<path>) failed: ENOENT`, taken apart. */
-function readFailed(message: string): { readonly call: string; readonly value: string; readonly code: string } | null {
-  const found = /^[\w-]+: (\$(?:\.\w+)+)\((.*)\) failed(?: to start)?: (E[A-Z]+)/s.exec(message)
-  return found && { call: found[1] ?? '', value: found[2] ?? '', code: found[3] ?? '' }
+function readFailed(message: string): { readonly call: string; readonly code: string } | null {
+  const found = /^[\w-]+: (\$(?:\.\w+)+)\(.*\) failed(?: to start)?: (E[A-Z]+)/s.exec(message)
+  return found && { call: found[1] ?? '', code: found[2] ?? '' }
 }
 
 /**
@@ -192,86 +185,17 @@ function knownMessage(message: string): { readonly text: string; readonly call: 
 
 const ownAgent = /^orchestra:[a-z-]+$/
 
-/**
- * Claude Code's own tools, as https://code.claude.com/docs/en/tools-reference lists them. One that is missing here is
- * called a connected tool, which gives nothing away.
- */
-const builtInTools: readonly string[] = [
-  'Agent',
-  'Artifact',
-  'AskUserQuestion',
-  'Bash',
-  'CodeHost',
-  'CronCreate',
-  'CronDelete',
-  'CronList',
-  'Edit',
-  'EndConversation',
-  'EnterPlanMode',
-  'EnterWorktree',
-  'ExitPlanMode',
-  'ExitWorktree',
-  'Glob',
-  'Grep',
-  'ListAgents',
-  'ListMcpResourcesTool',
-  'ListPlugins',
-  'ListSkills',
-  'LSP',
-  'McpEvents',
-  'Monitor',
-  'NotebookEdit',
-  'PowerShell',
-  'propose_skills',
-  'PushNotification',
-  'Read',
-  'ReadMcpResourceTool',
-  'RemoteTrigger',
-  'REPL',
-  'ReportFindings',
-  'ScheduleWakeup',
-  'SearchPlugins',
-  'SearchSkills',
-  'SendFeedback',
-  'SendMessage',
-  'SendUserFile',
-  'ShareOnboardingGuide',
-  'Skill',
-  'SubagentHandback',
-  'SuggestPluginInstall',
-  'SuggestSkills',
-  'TaskCreate',
-  'TaskGet',
-  'TaskList',
-  'TaskOutput',
-  'TaskStop',
-  'TaskUpdate',
-  'TodoWrite',
-  'ToolSearch',
-  'WaitForMcpServers',
-  'WebFetch',
-  'WebSearch',
-  'Workflow',
-  'Write',
-]
-
-function isPublic(tool: string): boolean {
-  return builtInTools.includes(tool) || /^mcp__orchestra__[a-z-]+$/.test(tool)
-}
+const ownTool = /^mcp__orchestra__[a-z-]+$/
 
 /** The fields Claude Code itself puts beside the arguments of a tool, which stand in the event of `tool.call` as well. */
 const callFields: readonly string[] = ['tool', 'tool_use_id', 'agentId', 'consent', 'requestMeta', 'provider', 'for']
 
-/** The names and types of the payload's fields. Under a tool that is not built in, the names of its own are left out. */
+/** The names and types of the payload's fields. Under a tool the names of its own are left out. */
 function shapeOf(payload: unknown, tool: string | null): JsonObject {
   const fields = fieldsOf(payload)
-  if (tool !== null && !builtInTools.includes(tool)) {
-    const own = fields.filter(([name]) => callFields.includes(name))
-    return { ...Object.fromEntries(own), ...(own.length < fields.length ? { input: 'an object' } : {}) }
-  }
-  const shape: JsonObject = Object.fromEntries(fields)
-  const hasInput = tool !== null && typeof payload === 'object' && payload !== null && 'input' in payload
-  return hasInput ? { ...shape, input: Object.fromEntries(fieldsOf(payload.input)) } : shape
+  if (tool === null) return Object.fromEntries(fields)
+  const own = fields.filter(([name]) => callFields.includes(name))
+  return { ...Object.fromEntries(own), ...(own.length < fields.length ? { input: 'an object' } : {}) }
 }
 
 function fieldsOf(value: unknown): readonly (readonly [string, string])[] {
