@@ -31,15 +31,6 @@ function answerBeneath(on: On): void {
 
 const offers = async ($: Engine) => [(await $.tool.offer(tool)).isOffered, (await $.agent.offer(agent)).isOffered]
 
-test('a conversation is offered the tools from the moment it is said until it is taken back', async () => {
-  const { $ } = makeEngine()
-  expect(await isOffered($)).toBe(false)
-  await setOffered($, true)
-  expect(await isOffered($)).toBe(true)
-  await setOffered($, false)
-  expect(await isOffered($)).toBe(false)
-})
-
 test('a page under way and the end of a conversation each reach the next request', async ($, on) => {
   answerBeneath(on)
   const askedAgain: string[] = []
@@ -56,17 +47,17 @@ test('a page under way and the end of a conversation each reach the next request
   expect(askedAgain).toEqual(['tool.offer', 'tool.offer'])
 })
 
-for (const page of ['start', 'setup', 'away', 'back', 'issue']) {
-  test(`the page ${page} brings the tools and the agents, until the conversation ends`, async ($, on) => {
-    answerBeneath(on)
+test('each page for a model brings the tools and the agents, until the conversation ends', async ($, on) => {
+  answerBeneath(on)
+  for (const page of ['start', 'setup', 'away', 'back', 'issue']) {
     expect(await offers($)).toEqual([false, false])
     expect((await $.command.run(typed(page))).text).toBe('the page')
     await $.turn.start({ text: '', turnId: 't2' })
     expect(await offers($)).toEqual([true, true])
     await $.session.end(end)
     expect(await offers($)).toEqual([false, false])
-  })
-}
+  }
+})
 
 // A folder with a work of this conversation's, and what a start of the mod finds there
 

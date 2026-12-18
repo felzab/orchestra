@@ -152,6 +152,32 @@ test('a message outside the list stays out and its class stays, and one on the l
     '$.session.redact: a wrong argument',
   ])
   expect(await what('a planted text')).toEqual(['string', undefined])
+  expect(await what(refusal('$.session.usage: did not answer within 10000ms'))).toEqual([
+    'HooksError',
+    '$.session.usage: no answer',
+  ])
+  // Real throws, since only they show that the list still has the engine's own words.
+  const thrownBy = (run: () => void): unknown => {
+    try {
+      run()
+      return null
+    } catch (error) {
+      return error
+    }
+  }
+  const none = JSON.parse('{}') as { planted: () => void; deeper: { planted: () => void } }
+  const ofNothing = thrownBy(() => {
+    none.deeper.planted()
+  })
+  expect(await what(ofNothing)).toEqual(['TypeError', 'undefined is not an object'])
+  const uncallable = thrownBy(() => {
+    none.planted()
+  })
+  expect(await what(uncallable)).toEqual(['TypeError', 'is not a function'])
+  const cut = thrownBy(() => {
+    JSON.parse('{"planted')
+  })
+  expect(await what(cut)).toEqual(['SyntaxError', 'JSON Parse error'])
 })
 
 test('two throws at one place share a signature, and at two places they do not', async () => {
@@ -258,11 +284,13 @@ test('a handler that throws twice leaves one file with the count 2, and the pers
   }
   for (let round = 0; round < 2; round += 1) {
     await expect(guard($, place, run)).rejects.toThrow('planted')
+    const [path = ''] = issues()[0] ?? []
+    if (round === 0) files.set(path, JSON.stringify({ ...issue(), filed: 'draft' }))
     await $.clock.sleep(60_000)
   }
   const { signature, count, firstSeen, lastSeen, report, filed } = issue()
   expect(issues().map(([path]) => path)).toEqual([`${data}/issues/${signature}.json`])
-  expect([count, filed]).toEqual([2, null])
+  expect([count, filed]).toEqual([2, 'draft'])
   expect(Date.parse(lastSeen) - Date.parse(firstSeen)).toBe(60_000)
   expect(report.versions).toEqual({ plugin: '1.0.0', claudeCode: '2.1.352', system: 'linux 6.6.87' })
   expect(report.where).toEqual({ event: 'turn.start', agent: 'orchestra:writer', permissionMode: 'plan' })
@@ -425,7 +453,7 @@ test('a handler out of time is logged by the scope it had, where that is still t
     expect(issues().length).toBe(1)
     return faults().length
   }
-  expect(await logged(makeScope(), 'this-conversation')).toBe(1)
+  expect(await logged(makeScope(AbortSignal.abort()), 'this-conversation')).toBe(1)
   expect(await logged(makeScope(), 'after-a-clear')).toBe(0)
   const barred: Scope = { ...makeScope(), whatBars: () => Promise.resolve({ kind: 'stopped' }) }
   expect(await logged(barred, 'this-conversation')).toBe(0)
