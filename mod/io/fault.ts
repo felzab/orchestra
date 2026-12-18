@@ -51,7 +51,8 @@ export async function recordFault(
     // Neither waits on the other, so that one of them holds the fault where the other cannot be written.
     if (known) await orNull(() => logLine($, own, 'fault', { signature, versions, where, what, payload, around }))
     if (!isSaved) return unsaved(place)
-    return { text: faultTexts.recorded(place.operation, signature), isFirst: await isNews($, signature) }
+    const text = faultTexts.recorded(place.operation, signature, place.isAnswered)
+    return { text, isFirst: await isNews($, signature) }
   } catch {
     return unsaved(place)
   }
@@ -79,7 +80,7 @@ export async function guard<T>(
       ? { text: faultTexts.stopped, isFirst: false }
       : await recordFault($, known.scope, error, place)
     toldOf.set(keyOfThrow(place, error instanceof Error ? error.message : String(error)), told.text)
-    show($, told)
+    show($, place, told)
     throw error
   }
 }
@@ -95,7 +96,7 @@ export async function afterFault($: EngineInterface, place: FaultPlace, failure:
   // The message of a handler out of time is that of the last call it waited for, which need not be at fault.
   const error = kind === 'timeout' ? { name: 'TimeoutError', message: '' } : { name: 'HookFailure', message }
   const told = await recordFault($, null, error, place)
-  show($, told)
+  show($, place, told)
   return told.text
 }
 
@@ -104,16 +105,16 @@ const keyOfThrow = (place: FaultPlace, message: string): string =>
 
 /**
  * A dim line of the conversation, which stays there, where a toast goes after some seconds and a notification reaches a
- * terminal alone. What need not be said again goes to the debug log.
+ * terminal alone. What need not be said again, or is said by the answer, goes to the debug log.
  */
-function show($: EngineInterface, { text, isFirst }: Told): void {
-  $.ui.log(text, { to: isFirst ? 'transcript' : 'debug' })
+function show($: EngineInterface, { isAnswered = false }: FaultPlace, { text, isFirst }: Told): void {
+  $.ui.log(text, { to: isFirst && !isAnswered ? 'transcript' : 'debug' })
 }
 
 function unsaved(place: FaultPlace): Told {
   const isFirst = !isUnsavedTold
   isUnsavedTold = true
-  return { text: faultTexts.unsaved(place.operation), isFirst }
+  return { text: faultTexts.unsaved(place.operation, place.isAnswered), isFirst }
 }
 
 /** The scope a fault is written with: a `.catch` has 15 seconds in all. `whatBars` is asked for the log's line alone. */

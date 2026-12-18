@@ -22,6 +22,8 @@ export interface FaultPlace {
   /** `null` for the main conversation. */
   readonly agentId: string | null
   readonly payload: unknown
+  /** Whether the sentence on the fault is itself what the person is answered, so that it is not shown as well. */
+  readonly isAnswered?: boolean
 }
 
 /** What Claude Code is asked for once there is a fault, each `null` where it gave no answer. */
