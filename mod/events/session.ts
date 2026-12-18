@@ -71,12 +71,16 @@ export async function registerTools($: EngineInterface): Promise<void> {
 
 /** Run at each `session.start`, whatever its source. The state is empty where a conversation is taken up again. */
 export async function findHeldWork($: EngineInterface, scope: Scope): Promise<void> {
-  const { items } = await findWorks($, scope)
+  const { items, unreadable } = await findWorks($, scope)
   const standing = await look($, scope)
   // Where the folder's file names this conversation, that work is the one. A conversation that went back to an earlier
   // work keeps its old moment there, so the moments decide among the rest alone.
   const held = standing.kind === 'holds' ? standing.held.work : null
   const work = held ?? lastWorkOf(items, scope.place.conversation)?.name ?? null
+  // A file another program holds may be the record of this conversation's own work. Nothing is noted then, so the next turn
+  // looks again. For one that does not come back each look would wait 20 seconds, so there the first answer stays.
+  const isRead = items.some(({ name }) => name === work)
+  if (!isRead && unreadable.some(({ cause }) => cause === 'held')) return
   await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, work)
   const isLive = items.some(({ name, sessions }) => name === held && sessions.some(({ end }) => end === null))
   if (isLive) await setOffered($, true)

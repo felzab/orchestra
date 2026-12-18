@@ -334,6 +334,54 @@ test('a plain chat looks once where nothing has looked, and never after a real s
   expect(begun.listed).toEqual([])
 })
 
+/** The conversation 'old' taken up again, where the `work.json` of one work gives this answer until `open` is called. */
+async function resumedShut(
+  files: Iterable<readonly [string, string]>,
+  answer: ($: EngineInterface) => Promise<string>,
+  work = 'shop',
+) {
+  const old = await resumed(files)
+  let isShut = true
+  const read = (path: string) => (isShut && path.endsWith(`/${work}/work.json`) ? answer(old.$) : old.$.fs.read(path))
+  const $ = { ...old.$, fs: { ...old.$.fs, read } } as unknown as EngineInterface
+  const turn = (turnId: string) => beginTurn($, { text: 'go on', turnId }, run)
+  return { ...old, $, turn, open: () => (isShut = false) }
+}
+
+test('where another program holds the record of the work, the next turn looks again', async () => {
+  const refused = () => Promise.reject(new Error('$.fs.read(work.json) failed: EBUSY'))
+  const own = await holding()
+  const named = await resumedShut(own.files, refused)
+  own.takeOver('Booking 2')
+  const replaced = await resumedShut(own.files, refused)
+  for (const old of [named, replaced]) {
+    await old.turn('one')
+    expect([old.shown, old.state.get('heldWork')]).toEqual([[], undefined])
+    old.open()
+    await old.turn('two')
+    expect(old.state.get('heldWork')).toBe('shop')
+  }
+  expect([await isOffered(named.$), named.shown]).toEqual([true, []])
+  expect([await isOffered(replaced.$), replaced.shown]).toEqual([false, [goesOn("'Booking 2'")]])
+
+  const { files } = await holding()
+  files.set(`${data}/cafe/work.json`, JSON.stringify({ ...shop, name: 'cafe' }))
+  const besideIt = await resumedShut(files, refused, 'cafe')
+  await besideIt.turn('one')
+  expect([besideIt.state.get('heldWork'), await isOffered(besideIt.$)]).toEqual(['shop', true])
+})
+
+test('a record that does not come back costs its 20 seconds at one turn alone', async () => {
+  const files = { [`${data}/shop/work.json`]: JSON.stringify(shop) }
+  const plain = await resumedShut(Object.entries(files), async ({ clock }) => {
+    await clock.sleep(20_000)
+    return new Promise(() => undefined)
+  })
+  await plain.turn('one')
+  await plain.turn('two')
+  expect([plain.listed.length, plain.state.get('heldWork')]).toEqual([1, null])
+})
+
 // A reload of the mod
 //
 // A test cannot load the mod a second time. But what a module keeps in a variable is shared by all the conversations
