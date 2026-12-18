@@ -253,13 +253,12 @@ const causes: Readonly<Record<string, { readonly line: string; readonly plant: (
       return engine
     },
   },
-  'faults, beside the draft of a question': {
+  faults: {
     line: '- Faults of orchestra\'s own: 3, the last one on 2026-02-02 at 03:00 in "open" (command.run)',
     plant: () =>
       makeStatus({
         [`${data}/issues/a.json`]: issue('a', 1, today, { event: 'command.run', operation: 'open' }),
         [`${data}/issues/b.json`]: issue('b', 2, longAgo, { event: 'turn.start' }),
-        [`${data}/issues/c.json`]: JSON.stringify({ kind: 'question', title: 'Why', sections: {} }),
       }),
   },
   'a line of a log that cannot be read': {
@@ -306,6 +305,16 @@ for (const [cause, { line, plant }] of Object.entries(causes)) {
     expect(await count(sound)).toBe(0)
   })
 }
+
+test('a draft beside the faults and the two kinds of record of an account are read as they are', async () => {
+  const account = { firstSeen: longAgo, name: null, usageStopPercent: 95, stopAsked: true, lastReading: null }
+  const files = {
+    [`${data}/issues/c.json`]: JSON.stringify({ kind: 'question', title: 'Why', sections: {} }),
+    [`${data}/accounts/0a.json`]: JSON.stringify({ ...account, lastSignedIn: today }),
+    [`${data}/accounts/at-0b.json`]: JSON.stringify({ account: '0a', comparedWithWsl: null }),
+  }
+  expect(await printStatus(makeStatus(files))).not.toContain('cannot be read')
+})
 
 test('the health block names the versions and both folders, and no other variable', async () => {
   const block = await printStatus(makeStatus({}, { XDG_DATA_HOME: 'planted-value' }))
