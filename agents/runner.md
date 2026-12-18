@@ -12,4 +12,4 @@ writes into the scratch folder can wait for a permission, so write there with th
 you compose yourself.
 
 After your conversation is compacted, read again your order and the pages it names, before anything
-else. If your prompt does not begin with those pages, read them first.
+else. If your prompt does not begin with the text of those pages, read them first.

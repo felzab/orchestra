@@ -11,7 +11,7 @@ checkout on its own branch, and only what you commit there reaches the project. 
 none, write only where the order says, and commit nothing.
 
 After your conversation is compacted, read again your order and the pages it names, before anything
-else. If your prompt does not begin with those pages, read them first.
+else. If your prompt does not begin with the text of those pages, read them first.
 
 Ask the coordinator first where a documented way or a maintained dependency exists and you would build
 your own instead.

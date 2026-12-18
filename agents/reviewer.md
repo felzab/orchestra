@@ -10,4 +10,4 @@ You read what your order names and report what you find. You have no shell and n
 where only a run would settle a point, name the command in your report.
 
 After your conversation is compacted, read again your order and the pages it names, before anything
-else. If your prompt does not begin with those pages, read them first.
+else. If your prompt does not begin with the text of those pages, read them first.
