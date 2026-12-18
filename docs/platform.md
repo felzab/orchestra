@@ -189,9 +189,11 @@ The exit codes are the same on all three systems, in
 - **What the type check proves.** It shows that a name and its arguments exist in that release, not that
   the call works. 2.1.332 fails it, since `ifVersion`, `$.fs.copy`, `$.fs.rename`, `$.fs.remove` and
   `$.session.load` are missing there. The check leaves out `vcs.isolate`, `vcs.status`, `vcs.release`,
-  `classic.UserPromptSubmit`, `agent.offer`, `$.config.set`, `$.ui.notify` and `$.fs.exists`. Those, and
-  every surface that is no event or call, rest on the release in their own row below, which is never
-  later than 2.1.347, or on their own drive.
+  `classic.UserPromptSubmit`, `agent.offer`, `state.set`, `$.state.get`, `$.tool.call`, `$.config.set`,
+  `$.ui.notify` and `$.fs.exists`. Those, and every surface that is no event or call, rest on the release in
+  their own row below, which is never later than 2.1.347, or on their own drive.
+- **One name is not shown at 2.1.347:** `agent.offer`. It was seen at 2.1.352 alone, and neither the
+  documentation nor the changelog names its release.
 
 ### D9
 
@@ -968,7 +970,7 @@ one that tries it, and "none" means that no drive on this page does.
 | `session.measure` | [`'session.measure'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D13, D74 |
 | `session.receive` | [Send and receive messages between sessions](https://code.claude.com/docs/en/plugins/mods/api) | | D86 |
 | `vcs.isolate`, `vcs.status` and `vcs.release` | [`'vcs.isolate'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D77 |
-| `state.set`, and `$.state.get` for the permission mode | [`'state.set'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D61 |
+| `state.set`, and `$.state.get` for the permission mode | [`'state.set'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.333 for the permission mode | D61 |
 | `classic.UserPromptSubmit`, with `session_title` and `sessionTitle` | [UserPromptSubmit decision control](https://code.claude.com/docs/en/hooks) | 2.1.94 for `sessionTitle` | D75 |
 | The built-in guard, which passes over some of these | [Know which hooks of a user's mod don't run](https://code.claude.com/docs/en/plugins/mods/admin) | | D2 |
 
@@ -977,7 +979,7 @@ one that tries it, and "none" means that no drive on this page does.
 | Surface | Documentation | Release | Drive |
 | --- | --- | --- | --- |
 | `$.tool.register` | [Add a tool](https://code.claude.com/docs/en/plugins/mods/api) | | D1, D14, D45, D82 |
-| `$.tool.call`, by which a mod calls `TaskStop` | [`tool: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D87 |
+| `$.tool.call`, by which a mod calls `TaskStop` | [`tool: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.321 | D87 |
 | `$.tool.list` | [`tool: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D36 |
 | `$.command.register` | [Add a command](https://code.claude.com/docs/en/plugins/mods/api) | | D6, D14 |
 | `$.command.run` | [`command: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D71, D73, D75 |
@@ -991,7 +993,7 @@ one that tries it, and "none" means that no drive on this page does.
 | `$.config.set` | [`config: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D35 |
 | `$.clock` | [Run work in the background](https://code.claude.com/docs/en/plugins/mods/api) | | D74 |
 | `$.ui.ask` | [Hold a tool call until the user decides](https://code.claude.com/docs/en/plugins/mods/events) | | D32, D78 |
-| `$.ui.invalidate` | [Send a changed tool list](https://code.claude.com/docs/en/plugins/mods/reference) | | D15 |
+| `$.ui.invalidate` | [Send a changed tool list](https://code.claude.com/docs/en/plugins/mods/reference) | 2.1.299 | D15 |
 | `$.ui.notify` | [`ui: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.295 | D32 |
 | `$.session.usage` | [Reach files, processes, and the network](https://code.claude.com/docs/en/plugins/mods/api) | | D13 |
 | `$.session.identity` | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.299 | D13 |
