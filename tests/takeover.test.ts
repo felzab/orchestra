@@ -129,7 +129,7 @@ test('a replaced conversation says once where the work goes on, and which work h
     old.takeOver(title, work)
     await old.turn()
     expect(old.shown).toEqual([sentence])
-    expect(old.toModel).toEqual([takeoverStrings.forModel(sentence)])
+    expect(old.toModel).toEqual([takeoverStrings.forModel(sentence, false)])
     expect(old.toModel[0]).toContain(sentence)
   }
 })
@@ -140,6 +140,7 @@ test('from the sentence on it is a plain chat: no tools, not a word more, and it
   old.takeOver('Booking 2')
   await old.turn()
   expect(await isOffered(old.$)).toBe(false)
+  expect(old.toModel[0]).toContain('tools are gone')
   await old.turn()
   expect(await edit(old)).toBe('edited')
   old.takeOver('Booking 3', 'shop', 'third')
@@ -213,6 +214,8 @@ test('a typed start that still counts is told nothing, and a typed setup keeps i
   await noteStart(settingUp.$, settingUp.scope, 'setup')
   await settingUp.turn()
   expect([settingUp.shown.length, await isOffered(settingUp.$)]).toEqual([1, true])
+  expect(settingUp.toModel[0]).toContain(goesOn("'Booking 2'"))
+  expect(settingUp.toModel[0]).not.toContain('tools are gone')
 })
 
 test('a page typed after the sentence has the tools, in its turn and in later ones', async () => {

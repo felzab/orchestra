@@ -22,7 +22,10 @@ export async function workToLose($: EngineInterface): Promise<string | null> {
  * Run at the start of each turn of the main conversation, after `noteTurn`, and before each edit the coordinator itself
  * makes. Where another conversation has taken the folder, it tells the person and the model, withdraws the tools and
  * gives the sentence, with which the edit under way is refused. Every later call gives `null`, until this conversation
- * takes the folder back. It writes no file. `isAnswerLost`: the person had just answered a question.
+ * takes the folder back or is opened again. It writes no file. `isAnswerLost`: the person had just answered a question.
+ *
+ * The edit under way is every edit of the message the model has already sent, so whoever asks before an edit refuses
+ * them all, up to the model's next request, though this gives the sentence for the first alone.
  */
 export async function stepBack($: EngineInterface, scope: Scope, isAnswerLost = false): Promise<string | null> {
   const heldWork = await workToLose($)
@@ -36,15 +39,17 @@ export async function stepBack($: EngineInterface, scope: Scope, isAnswerLost = 
   // The place to stop this conversation's own helpers, whose trees stay. None can be started yet.
   const { value: typed = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
   // A typed `setup` needs the tools in any chat, and it counts in this turn alone.
-  if (typed?.page !== 'setup') await setOffered($, false)
+  const keepsTools = typed?.page === 'setup'
+  const isSilent = await isOver($, scope, heldWork)
+  if (!keepsTools) await setOffered($, false)
   await $.state.set({ plugin: 'orchestra', key: 'toldReplacedBy' }, conversation)
-  if (await isOver($, scope, heldWork)) return null
+  if (isSilent) return null
 
   const said = work === heldWork ? takeoverStrings.sameWork(title) : takeoverStrings.otherWork(title)
   const sentence = isAnswerLost ? `${said} ${takeoverStrings.answerLost}` : said
   $.ui.log(sentence)
   // The line above never reaches the model, and this one never the person.
-  const text = takeoverStrings.forModel(sentence)
+  const text = takeoverStrings.forModel(sentence, keepsTools)
   await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } })
   return sentence
 }
