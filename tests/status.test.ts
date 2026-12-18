@@ -400,7 +400,8 @@ test('an answer that did not go through leaves the refused setting to the next o
   expect((await call(engine, 'planted')).text).toContain('does not count')
 })
 
-const stuck = ['my-settings.json', 'cart/work.json', 'menu/work.json', 'cart/plan.json', 'menu/plan.json']
+const records = ['my-settings.json', 'cart/work.json', 'menu/work.json', 'cart/plan.json', 'menu/plan.json']
+const stuck = [...records, 'cart/log/0001.jsonl', 'menu/log/0001.jsonl']
 
 for (const file of stuck) {
   test(`status waits once for a file that does not come back: ${file}`, async () => {

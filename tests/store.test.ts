@@ -187,12 +187,30 @@ test('the waits of one handler share its time, and with none left each step is t
   const scope = makeScope(() => null, 700)
   expect((await writeText($, scope, policy, 'one')).kind).toBe('held')
   expect(Math.round(total(waits))).toBe(700)
-  expect(scope.patience.msLeft).toBe(0)
+  expect(scope.patience.msLeft).toBeLessThanOrEqual(0)
   waits.length = 0
   engine.steps.length = 0
   expect((await writeText($, scope, policy, 'two')).kind).toBe('held')
   expect(waits).toEqual([])
   expect(engine.steps.filter((step) => step.startsWith('write')).length).toBe(1)
+  await removeFile(engine.$, makeScope(), policy)
+})
+
+test('the time the tries themselves take counts as time waited', async () => {
+  const engine = makeEngine({ now: start })
+  const held = holdUntil(engine, policy, Infinity)
+  const rename = async (from: string, to: string): Promise<void> => {
+    await engine.$.clock.sleep(400)
+    await held.fs.rename(from, to)
+  }
+  const scope = makeScope()
+  const slow = { ...held, fs: { ...held.fs, rename } }
+  expect((await writeText(slow, scope, policy, 'new')).kind).toBe('held')
+  const spent = (await engine.$.clock.now()) - start
+  expect(spent).toBeGreaterThanOrEqual(12_000)
+  // The last try begins once the time is over.
+  expect(spent).toBeLessThan(13_000)
+  expect(Math.round(scope.patience.msLeft)).toBeLessThanOrEqual(18_000)
   await removeFile(engine.$, makeScope(), policy)
 })
 

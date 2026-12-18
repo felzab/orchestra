@@ -9,7 +9,7 @@ import { answerCommand, isAnswered, operationTyped } from './events/command.ts'
 import { answerToolOffer, isOffered, setOffered } from './events/offer.ts'
 import { findHeldWork, makeScope, registerTools } from './events/session.ts'
 import { answerTool } from './events/tool.ts'
-import { beginTurn } from './events/turn.ts'
+import { beginTurn, takePrompt } from './events/turn.ts'
 import { noteUsage } from './events/usage.ts'
 import { afterFault, guard } from './io/fault.ts'
 import { noteEnd } from './io/holder.ts'
@@ -55,6 +55,16 @@ export const register: Register = (on) => {
     return next(e)
   }).catch(async ($, e, next) => {
     await afterFault($, placeAt('session.start', e), next.error)
+    return next(e)
+  })
+
+  on('prompt.submit', async ($, e, next) => {
+    await guard($, placeAt('prompt.submit', e), (know) =>
+      takePrompt($, e, { signal: next.signal, budget: next.budget, know }),
+    )
+    return next(e)
+  }).catch(async ($, e, next) => {
+    await afterFault($, placeAt('prompt.submit', e), next.error)
     return next(e)
   })
 

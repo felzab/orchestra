@@ -19,8 +19,8 @@ export async function workToLose($: EngineInterface): Promise<string | null> {
 }
 
 /**
- * Run at the start of each turn of the main conversation, after `noteTurn`, and before each edit the coordinator itself
- * makes. Where another conversation has taken the folder, it tells the person and the model, withdraws the tools and
+ * Run before each prompt and each turn of the main conversation, and before each edit the coordinator itself makes.
+ * Where another conversation has taken the folder, it tells the person and the model, withdraws the tools and
  * gives the sentence, with which the edit under way is refused. Every later call gives `null`, until this conversation
  * takes the folder back or is opened again. It writes no file. `isAnswerLost`: the person had just answered a question.
  *
