@@ -171,7 +171,7 @@ function knownMessage(message: string): { readonly text: string; readonly call: 
   const refused = /^[\w-]+: (?:\$\.)?(\w+(?:\.\w+)+): .*( \(host check\)$|\bdid not answer within\b)/s.exec(message)
   if (refused) {
     const call = `$.${refused[1] ?? ''}`
-    return { text: `${call}: ${refused[2]?.startsWith(' ') ? 'a wrong argument' : 'no answer in time'}`, call }
+    return { text: `${call}: ${refused[2]?.startsWith(' ') ? 'a wrong argument' : 'no answer'}`, call }
   }
   const plain = [
     /^not built yet$/,
