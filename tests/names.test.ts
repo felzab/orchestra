@@ -4,7 +4,7 @@ import { nameTexts } from '../mod/text/names.ts'
 
 const taken = {
   works: ['booking-page'],
-  others: ['features', 'Old-Shop'],
+  others: ['garden', 'Old-Shop'],
   branches: ['main', 'shop-3', 'Till-2', 'site-3-fix', 'my-site-1'],
 }
 
@@ -43,7 +43,7 @@ test('the name of another work is refused', () => {
 })
 
 test('the name of a folder that is no work is refused, in any case', () => {
-  expect(refuseName('features', taken)).toBe(nameTexts.other('features'))
+  expect(refuseName('garden', taken)).toBe(nameTexts.other('garden'))
   expect(refuseName('old-shop', taken)).toBe(nameTexts.other('Old-Shop'))
 })
 
