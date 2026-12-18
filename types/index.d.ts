@@ -17,11 +17,6 @@ export interface TypedStart {
   turnId: string | null
 }
 
-/** `override` was called: the next refusal is passed where it may be, with this reason in the log, and uses it up. */
-export interface PassOnce {
-  reason: string
-}
-
 declare module 'claude-code' {
   interface PluginState {
     orchestra: {
@@ -33,13 +28,14 @@ declare module 'claude-code' {
       heldWork: string | null
       typedStart: TypedStart | null
       folderYes: FolderYes | null
-      passOnce: PassOnce | null
+      /** The reason `override` was given: the next refusal is passed where it may be, with it in the log, and uses it up. */
+      passOnce: string | null
       /** The signatures of the faults this conversation was told of. */
       toldFaults: string[]
       /** The calls of Claude Code's that were refused to orchestra in this conversation, such as `$.env.set`. */
       refusedCalls: string[]
-      /** The conversation this one has said it was replaced by. */
-      toldReplacedBy: string | null
+      /** Whether this conversation has stepped back since another one took its folder. */
+      isReplaced: boolean
       /** The sentences this conversation was told of what the files of settings hold now and orchestra cannot take. */
       toldSettings: string[]
     }

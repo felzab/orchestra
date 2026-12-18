@@ -468,7 +468,7 @@ test('the yes to going on beside another conversation outlives a reload', async 
 })
 
 test('the one refusal that may be passed outlives a reload', async () => {
-  const me = await started({ conversation: 'me', state: [['passOnce', { reason: 'the person agreed' }]] })
+  const me = await started({ conversation: 'me', state: [['passOnce', 'the person agreed']] })
   const ask = () => Promise.resolve({ reason: 'No.', instead: null, isPassable: true })
   const registry = { operations: [planted], holds: [{ name: 'planted', ask }] }
   const incoming = { operation: 'planted', input: {}, caller: 'coordinator', agentId: null, origin: null } as const

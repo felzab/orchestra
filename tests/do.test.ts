@@ -364,7 +364,7 @@ test('a log that cannot be written takes nothing from a call', async () => {
   }
   const refusal = await typed(worked(me), [], ran, [holding(false)])
   expect(refusal).toEqual({ text: 'Orchestra refused "planted". The week is used up.', exitCode: 1 })
-  const agreed = [['passOnce', { reason: 'the person agreed' }]] as const
+  const agreed = [['passOnce', 'the person agreed']] as const
   expect(await typed(worked(me), [...agreed] as [string, unknown][], ran, [holding(true)])).toEqual(done)
   const unchecked: [string, unknown][] = [['heldWork', 'shop']]
   expect(await typed(worked(me, { unchecked: true }), unchecked, ran, [holding(true)])).toEqual(done)
@@ -394,7 +394,7 @@ test('in a work of a later orchestra no call that changes the work runs, though 
 test('a held log ends a call with 1 and its name, said once, wherever the dispatch writes a line', async () => {
   const log = `${data}/shop/log/0001.jsonl`
   const ended = { end: '2026-01-02T03:04:05+00:00' }
-  const agreed: [string, unknown] = ['passOnce', { reason: 'the person agreed' }]
+  const agreed: [string, unknown] = ['passOnce', 'the person agreed']
   const cases: [string, Given, [string, unknown][], Operation, Hold[]][] = [
     ['done', worked('other', ended), [], changing('the work'), []],
     ['Orchestra refused', worked(me), [], ran, [holding(false)]],
@@ -476,7 +476,7 @@ test('a hold refuses a call, and one that breaks is skipped with a line', async 
 
 test('override passes the next refusal of the coordinator once, and none of an agent', async () => {
   const engine = makeCaller(worked(me))
-  engine.state.set('passOnce', { reason: 'the person agreed' })
+  engine.state.set('passOnce', 'the person agreed')
   const codes: number[] = []
   for (const [caller, isPassable] of [
     ['agent', true],
@@ -491,7 +491,7 @@ test('override passes the next refusal of the coordinator once, and none of an a
 
 test('one override passes every hold of a call, and is used up by one that stays refused', async () => {
   const engine = makeCaller(worked(me))
-  engine.state.set('passOnce', { reason: 'the person agreed' })
+  engine.state.set('passOnce', 'the person agreed')
   const other: Hold = {
     name: 'another hold',
     ask: () => Promise.resolve({ reason: 'The folder is shut.', instead: null, isPassable: false }),
@@ -500,7 +500,7 @@ test('one override passes every hold of a call, and is used up by one that stays
   expect(text).toContain('The folder is shut.')
   expect(engine.state.get('passOnce')).toBeNull()
   expect(logged(engine)).toEqual(['refused'])
-  engine.state.set('passOnce', { reason: 'the person agreed' })
+  engine.state.set('passOnce', 'the person agreed')
   expect(await call(engine, ran, [holding(true), holding(true)])).toEqual(done)
   expect(engine.state.get('passOnce')).toBeNull()
   expect(logged(engine)).toEqual(['refused', 'overridden', 'overridden'])
@@ -516,7 +516,7 @@ test('each way a call of the coordinator can stay refused uses up the pass', asy
   ]
   for (const [given, operation, holds] of cases) {
     const engine = makeCaller(given)
-    engine.state.set('passOnce', { reason: 'the person agreed' })
+    engine.state.set('passOnce', 'the person agreed')
     expect((await call(engine, operation, holds)).exitCode).toBe(1)
     expect(engine.state.get('passOnce')).toBeNull()
   }

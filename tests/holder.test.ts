@@ -474,7 +474,7 @@ test('a conversation that takes the folder is named with three keys, joins the s
   const engine = beside()
   const { $, state } = engine
   await noteStart($, callIn($), 'start')
-  state.set('toldReplacedBy', 'old')
+  state.set('isReplaced', true)
   expect(await takeFolder($, callIn($), 'shop')).toEqual({ kind: 'written' })
   expect(read(engine, heldPath)).toEqual({ conversation: 'me', title: null, work: 'shop' })
   expect(read(engine, workPath)).toEqual({
@@ -487,7 +487,7 @@ test('a conversation that takes the folder is named with three keys, joins the s
     heldWork: 'shop',
     typedStart: null,
     folderYes: null,
-    toldReplacedBy: null,
+    isReplaced: false,
     offered: true,
   })
 })

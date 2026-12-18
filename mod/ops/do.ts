@@ -277,10 +277,9 @@ async function passes(
   }
   // `override` passes the next refusal of the coordinator's, so an agent's leaves it standing.
   if (call.caller === 'agent') return false
-  const { value } = await $.state.get({ plugin: 'orchestra', key: 'passOnce' })
-  if (!value) return false
+  const { value: reason = null } = await $.state.get({ plugin: 'orchestra', key: 'passOnce' })
+  if (reason === null) return false
   await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, null)
-  const { reason } = value
   for (const { reason: refusal } of refusals) {
     await writeLine($, operation, call, 'overridden', { refusal, reason }, unsaved)
   }

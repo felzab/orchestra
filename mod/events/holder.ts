@@ -13,9 +13,9 @@ import { setOffered } from './offer.ts'
  * replaced is a plain chat from then on. It reads the state alone, so ask it before anything that costs more.
  */
 export async function workToLose($: EngineInterface): Promise<string | null> {
-  const { value: told = null } = await $.state.get({ plugin: 'orchestra', key: 'toldReplacedBy' })
+  const { value: isReplaced = false } = await $.state.get({ plugin: 'orchestra', key: 'isReplaced' })
   const { value: heldWork = null } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
-  return told === null ? heldWork : null
+  return isReplaced ? null : heldWork
 }
 
 /**
@@ -34,12 +34,12 @@ export async function stepBack($: EngineInterface, scope: Scope, isAnswerLost = 
   const standing = await look($, scope)
   // Without a file nobody else is named, so there is nowhere to send the person.
   if (standing.kind !== 'replaced' || standing.by === null) return null
-  const { conversation, title, work } = standing.by
+  const { title, work } = standing.by
 
   // The place to stop this conversation's own helpers, whose trees stay. None can be started yet.
   const isSilent = await isOver($, scope, heldWork)
   await setOffered($, false)
-  await $.state.set({ plugin: 'orchestra', key: 'toldReplacedBy' }, conversation)
+  await $.state.set({ plugin: 'orchestra', key: 'isReplaced' }, true)
   if (isSilent) return null
 
   const said = work === heldWork ? takeoverStrings.sameWork(title) : takeoverStrings.otherWork(title)
