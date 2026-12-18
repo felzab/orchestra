@@ -159,11 +159,11 @@ Claude Code with one model, named by its full id. The definitions in `agents/` n
 alias such as `opus`, which Anthropic points at a newer model in time. From then on nothing evaluates
 the model the agents run on, until the pin follows. So at each release set the id in `watch.yml` to the
 model the alias names by then. When a new model comes out between two releases, the same edit can go in
-by itself.
+then, without waiting for a release.
 
 ## Settings outside the tree
 
-These settings belong to the repository and stand in no file of it, so no diff shows when one changes.
+These settings stand in no file of the repository, so no diff shows when one changes.
 
 ### Held by GitHub
 
@@ -180,10 +180,10 @@ line gives to the maintainer answers only to an account that administers the rep
   ```
 
 - **The rule on `next`.** A change arrives only through a pull request, which needs no approval, and with
-  the check `gate` green. Nobody may force a push or delete the branch.
+  the check `gate` green. Nobody may force a push or delete the branch, and nobody can bypass the rule.
 
   ```sh
-  gh ruleset check next
+  gh ruleset view 29915987
   ```
 
 - **The environment `drives`**, for the hosted runs of `.github/workflows/drives.yml`. It admits the
@@ -232,7 +232,7 @@ line gives to the maintainer answers only to an account that administers the rep
   gh api "repos/{owner}/{repo}" --jq ".security_and_analysis"
   ```
 
-### Seen on a page, with no command
+### Seen on a page
 
 - **Automatic updates from orchestra's marketplace.** Each person has this switch in their own Claude
   Code: type `/plugin` in a terminal session and open orchestra's entry under **Marketplaces**. It is off
