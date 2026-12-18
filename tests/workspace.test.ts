@@ -96,6 +96,10 @@ test('a link that leads nowhere is thrown', async () => {
   await expect(spellPath(linux, '/link')).rejects.toThrow('/link leads nowhere')
 })
 
+test('a relative path in a folder that was deleted meanwhile is thrown', async () => {
+  await expect(spellPath(on({ platform: 'linux', files: [] }), 'shop/new')).rejects.toThrow('ENOENT')
+})
+
 test('a drive that is not there is thrown', async () => {
   await expect(spellPath(on(windows), 'Q:\\Shop')).rejects.toThrow('ENOENT')
 })

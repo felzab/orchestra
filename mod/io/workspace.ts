@@ -77,7 +77,7 @@ async function followLinks($: EngineInterface, path: string): Promise<{ real: st
   } catch (error) {
     const [, folder = '', name = ''] = /^(.*?)([^/]+)\/*$/.exec(path) ?? []
     const isMissing = /\b(?:ENOENT|ENOTDIR)\b/.test(String(error))
-    if (!isMissing || name === '' || /^[A-Za-z]:$/.test(name)) throw error
+    if (!isMissing || path === '.' || name === '' || /^[A-Za-z]:$/.test(name)) throw error
     const { real, missing } = await followLinks($, folder === '' ? '.' : folder.replace(/(?<=[^/:])\/+$/, ''))
     return { real, missing: [...missing, name] }
   }
