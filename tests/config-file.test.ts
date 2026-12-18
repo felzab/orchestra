@@ -2,12 +2,16 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { EntryName } from '../mod/core/config.ts'
 import { jsonFaultAt } from '../mod/core/fields.ts'
+import { findMisfit } from '../mod/core/json-schema.ts'
+import { keyOf } from '../mod/core/paths.ts'
 import { asWrittenThing } from '../mod/core/records.ts'
 import type { Call, JsonObject, JsonValue } from '../mod/core/types.ts'
 import { entryNames, mayDeleteBy, readSettings } from '../mod/io/config.ts'
 import { forget } from '../mod/io/store.ts'
 import { config } from '../mod/ops/config.ts'
+import { answerCall } from '../mod/ops/do.ts'
 import { configFileTexts } from '../mod/text/config-file.ts'
+import { holderStrings } from '../mod/text/holder.ts'
 import { type Engine, makeEngine } from './engine.ts'
 
 const data = '/home/ada/.local/share/orchestra'
@@ -99,7 +103,12 @@ function sit(files: Readonly<Record<string, string>> = {}): Desk {
     $,
     call,
     run: async (set) => {
-      const outcome = await config($).handler({ ...call, input: set === undefined ? {} : { set } })
+      const input: JsonObject = set === undefined ? {} : { set }
+      const { handler, input: schema } = config($)
+      // The dispatch refuses such a call before the handler has it.
+      const misfit = findMisfit(schema, input)
+      if (misfit !== null) return { kind: 'malformed', text: misfit }
+      const outcome = await handler({ ...call, input })
       if (outcome.kind === 'refused') return { kind: outcome.kind, text: outcome.refusal.reason }
       return { kind: outcome.kind, text: outcome.kind === 'malformed' ? outcome.reason : outcome.text }
     },
@@ -300,14 +309,18 @@ test("the person's file holds no value that is the default", async () => {
 
 test('one refused value or unknown name changes nothing of the whole call and is answered with what is allowed', async () => {
   const desk = sit({ [mine]: '{"spendStopUsd": 20}' })
-  const answer = await desk.run({ publishPages: 'ask', keepWorkingFilesDays: '30', fixFindings: 'later' })
-  expect(answer).toEqual({
-    kind: 'malformed',
-    text: '"keepWorkingFilesDays" takes a whole number from 0 to 3650; "fixFindings" takes in-session, ask or important-only',
-  })
-  expect((await desk.run({ publishPages: 'ask', colour: null })).text.startsWith('there is no field "colour"')).toBe(
-    true,
+  const refusal = async (set: JsonObject) => {
+    const { kind, text } = await desk.run({ publishPages: 'ask', ...set })
+    expect(kind).toBe('malformed')
+    return text
+  }
+  expect(await refusal({ keepWorkingFilesDays: '30' })).toBe(
+    '"set.keepWorkingFilesDays" takes a whole number from 0 to 3650 or null',
   )
+  expect(await refusal({ keepWorkingFilesDays: 3651 })).toBe(
+    '"set.keepWorkingFilesDays" takes a whole number from 0 to 3650',
+  )
+  expect((await refusal({ colour: null })).startsWith('there is no field "set.colour"; the fields are ')).toBe(true)
   expect(desk.engine.files.get(mine)).toBe('{"spendStopUsd": 20}')
   expect(desk.engine.steps).toEqual([])
 })
@@ -392,4 +405,44 @@ test('a change is a line of the log where this conversation holds the folder, an
   expect((await desk.run({ publishPages: 'ask' })).kind).toBe('ran')
   expect(desk.engine.files.has(log)).toBe(false)
   expect(parsed(desk, `${data}/held/key.json`)).toEqual(beside)
+})
+
+// Who may change a value
+
+const heldByAnother = `${data}/held/${await keyOf('/shop')}.json`
+
+/** A call of `config` as the dispatch gets it, in a folder where another conversation works on an open session. */
+async function callBeside(origin: string, set: JsonObject) {
+  const another = JSON.stringify({ conversation: 'another', title: 'Shop: 1', work: 'shop' })
+  const desk = sit({ '/shop/a.txt': '', ...standing(), [heldByAnother]: another })
+  const $ = {
+    ...desk.$,
+    env: { get: (name: string) => Promise.resolve(name === 'HOME' ? '/home/ada' : undefined) },
+    process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
+  } as unknown as EngineInterface
+  const incoming = { operation: 'config', input: { set }, caller: 'person', agentId: null, origin } as const
+  const run = { signal: desk.call.signal, know: () => undefined }
+  const { text, exitCode } = await answerCall($, { operations: [config($)], holds: [] }, incoming, run)
+  const holder = (parsed(desk, heldByAnother) as JsonObject).conversation
+  return { text, exitCode, holder, steps: desk.engine.steps, mine: parsed(desk, mine), project: parsed(desk, projects) }
+}
+
+test("beside another conversation a script changes none of the person's values", async () => {
+  const { text, exitCode, holder, steps } = await callBeside('sdk', { keepWorkingFilesDays: 30 })
+  expect(exitCode).toBe(1)
+  expect(text.includes(holderStrings.declined('Shop: 1'))).toBe(true)
+  expect(holder).toBe('another')
+  expect(steps).toEqual([])
+})
+
+test("beside another conversation the person's typed change of a value runs and takes no folder", async () => {
+  const changed = await callBeside('composer', { keepWorkingFilesDays: 30 })
+  expect(changed).toMatchObject({ exitCode: 0, holder: 'another', mine: { keepWorkingFilesDays: 30 } })
+})
+
+test("a typed change of the project's value takes the folder, and a refused one does not", async () => {
+  const changed = await callBeside('composer', { gate: 'make' })
+  expect(changed).toMatchObject({ exitCode: 0, holder: 'me', project: { gate: 'make' } })
+  const refused = await callBeside('composer', { gate: 3 })
+  expect(refused).toMatchObject({ exitCode: 2, holder: 'another', steps: [] })
 })

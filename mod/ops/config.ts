@@ -1,6 +1,5 @@
 import type { EngineInterface } from 'claude-code'
 import { configSchema, countsIn, isEntry, touchOf, type EntryName } from '../core/config.ts'
-import { findMisfit } from '../core/json-schema.ts'
 import type { Call, JsonObject, Operation, Outcome, Written } from '../core/types.ts'
 import {
   changeSettings,
@@ -15,6 +14,11 @@ import { configFileTexts } from '../text/config-file.ts'
 import { faultTexts } from '../text/faults.ts'
 import { storeTexts } from '../text/store.ts'
 
+/** What `set` takes, so that a wrong name or value is refused before anybody's folder is taken. */
+const settable = Object.fromEntries(
+  entryNames.map((name) => [name, { anyOf: [configSchema.properties[name], { type: 'null' }] }] as const),
+)
+
 export function config($: EngineInterface): Operation {
   return {
     name: 'config',
@@ -22,7 +26,12 @@ export function config($: EngineInterface): Operation {
     input: {
       type: 'object',
       properties: {
-        set: { type: 'object', description: 'The names and their new values; null gives a default back.' },
+        set: {
+          type: 'object',
+          description: 'The names and their new values; null gives a default back.',
+          properties: settable,
+          additionalProperties: false,
+        },
       },
       additionalProperties: false,
     },
@@ -39,10 +48,6 @@ export function config($: EngineInterface): Operation {
 
 async function runConfig($: EngineInterface, call: Call): Promise<Outcome> {
   const set = (call.input.set ?? {}) as JsonObject
-  const misfits = Object.entries(set)
-    .map(([name, value]) => (value === null && isEntry(name) ? null : findMisfit(configSchema, { [name]: value })))
-    .filter((misfit) => misfit !== null)
-  if (misfits.length > 0) return { kind: 'malformed', reason: misfits.join('; ') }
   const names = Object.keys(set).filter(isEntry)
   const before = await readSettings($, call)
   return names.length === 0 ? { kind: 'ran', text: listOf(before) } : change($, call, set, names, before)
