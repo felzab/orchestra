@@ -47,7 +47,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        # The first is the lowest release the plugin supports.
+        # The first is the lowest release the plugin supports. The second is read once in a run, and "Re-run failed jobs"
+        # keeps it: after npm withdraws a release, take "Re-run all jobs". Where the newest release stays broken, a pull
+        # request can name the last good one here, since it runs its own copy of this file.
         claude: ["2.1.347", "${{ needs.release.outputs.latest }}"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
