@@ -1624,6 +1624,7 @@ What 1.0 builds on is chosen in this order:
 | A timer that fires after the machine slept (D74) | Nothing else begins a session at a reset of the weekly limit or after a merge | The person | They type `/orchestra:start`. Nobody tries the timer after a sleep before the release |
 | The installed Edge, its folder and its flags ([D25](#d25)) | Pages are rendered on a machine without another browser | The test that renders a page, which also asserts that the browser's profile holds no account | Orchestra says once that it cannot render |
 | Tools offered by name without a new prompt cache ([D15](#d15)) | Nothing of orchestra's stands in a plain chat | Nobody | A cost of up to 37,889 tokens once a session |
+| Sending the answers from a published page with `sendToClaude`, where `canSendToClaude()` says that it can, and the frame they arrive in ([D38](#d38)) | One tap brings the answers into the conversation, also from the phone. Only the page tools' own description names the two calls, and nothing describes the frame | The page, where the call is missing, refuses or answers anything but `available`; the person, where the page says "Sent" and no reply comes; the session, where the frame has changed | The button copies the answers, and the person pastes them into the conversation. Where the frame has changed, the message reaches the session as it came, which records the answers from there |
 | The fence that reads a shell command's text | Windows has no sandbox | The program, which at each agent's report compares what changed with what the agent was given | A stray write is named and not stopped |
 
 ## The surfaces orchestra uses
@@ -1722,8 +1723,9 @@ this page tries it.
 The trials name these too, and 1.0 does not build on them: `claude purge`; `$.store`, and `ifVersion` on a write
 ([D21](#d21)); `timeout` in front of a command ([D91](#d91)); a plugin's options, with `$.config.set`, `/config` and
 `claude plugin configure` ([D35](#d35)); `$.session.identity` ([D13](#d13)); `$.session.compact` ([D73](#d73));
-`session.receive` ([D86](#withdrawn-drives)); `vcs.release` ([D77](#d77)); and `vcs.detect` ([What makes Claude Code
-see new git](#what-was-tried-beside-the-drives)).
+`session.receive` ([D86](#withdrawn-drives)); `vcs.release` ([D77](#d77)); `vcs.detect` ([What makes Claude Code
+see new git](#what-was-tried-beside-the-drives)); and the desktop app's `set_session_title` and `get_session`, which no
+page describes, since a title set by `sessionTitle` shows in the app ([D75](#d75)).
 
 ### Agents, worktrees, settings and permissions
 
@@ -1766,8 +1768,6 @@ see new git](#what-was-tried-beside-the-drives)).
 | The question before a page is published | [When Claude Code asks before publishing](https://code.claude.com/docs/en/artifacts) | | D44 |
 | `sendToClaude` and `canSendToClaude`, of a page's `comments` capability | no page; the description the page tools give of themselves | | D38 |
 | The desktop app's saved environments | [Set environment variables for local sessions](https://code.claude.com/docs/en/desktop) | | D3 |
-| The desktop app's `set_session_title` | no page; the tool's own description | | D75 |
-| The desktop app's `get_session` | no page; the tool's own description | | D75 |
 | A desktop session in WSL | [Start a WSL session](https://code.claude.com/docs/en/desktop-wsl) | | D85 |
 | A desktop session over SSH | [Connect to a remote machine and start a session](https://code.claude.com/docs/en/desktop-ssh) | | D85 |
 | Remote Control, from the phone | [Start a new session from your phone or browser](https://code.claude.com/docs/en/remote-control) | 2.1.51 for `claude remote-control` | D3, D39, D72 |
