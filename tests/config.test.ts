@@ -44,7 +44,7 @@ test('the schema holds these entries, each with its owner, and no other', () => 
     'faultReports',
     'publishPages',
     'fixFindings',
-    'allowStrongestModel',
+    'strongestModelFor',
     'agentModel',
     'searchTimeLimitSeconds',
   ])
@@ -155,7 +155,7 @@ const values: Readonly<Record<EntryName, { fit: readonly JsonValue[]; misfit: re
   publishPages: { fit: ['always', 'ask', 'never'], misfit: [true] },
   reviewFixRounds: { fit: [1, 10], misfit: [0, 11] },
   fixFindings: { fit: ['in-session', 'ask', 'important-only'], misfit: ['never'] },
-  allowStrongestModel: { fit: [true, false], misfit: ['true'] },
+  strongestModelFor: { fit: ['nothing', 'plans-and-designs', 'plans-designs-and-riskiest-review'], misfit: ['all'] },
   agentModel: { fit: ['opus', 'sonnet', 'haiku', 'fable'], misfit: ['claude-opus-5-5'] },
   searchTimeLimitSeconds: { fit: [10, 600], misfit: [9, 601] },
   base: { fit: ['next'], misfit: ['', 3] },

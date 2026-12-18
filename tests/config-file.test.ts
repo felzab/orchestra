@@ -134,7 +134,7 @@ test('with no file at all the list holds every entry with its default, and nothi
       'publishPages: never (default)',
       'reviewFixRounds: 2 (default)',
       'fixFindings: in-session (default)',
-      'allowStrongestModel: false (default)',
+      'strongestModelFor: nothing (default)',
       'agentModel: opus (default)',
       'searchTimeLimitSeconds: 120 (default)',
       'base: trunk (default)',

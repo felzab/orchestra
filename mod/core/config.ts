@@ -97,11 +97,12 @@ const entries = {
       'What a session does with what its reviews find: `in-session` fixes it in the same session and asks you first only where the fix is too large or a feature of its own, `ask` fixes what is important and asks you about the rest, and `important-only` fixes what is important and leaves the rest on the list.',
     'x-owner': 'person',
   },
-  allowStrongestModel: {
-    type: 'boolean',
-    default: false,
+  strongestModelFor: {
+    type: 'string',
+    enum: ['nothing', 'plans-and-designs', 'plans-designs-and-riskiest-review'],
+    default: 'nothing',
     description:
-      'Whether orchestra may send out single agents on the strongest model, which can bill paid credits: to write a plan or to review.',
+      'Which jobs may run on the strongest model, which can bill paid credits: none, the writing of plans and designs, or besides that the review of the riskiest part.',
     'x-owner': 'person',
   },
   agentModel: {

@@ -95,7 +95,7 @@ test("an old programme's folder, orchestra's own and a link to a file are no wor
   const files = {
     'old/rulings.jsonl': '{}\n',
     'issues/a.json': '{}',
-    'my-settings.json': '{}',
+    'names.md': 'x',
     '/home/me/mine.json': '{}',
   }
   const { $ } = holding(files, { 'my-settings.json': '/home/me/mine.json' })
