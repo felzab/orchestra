@@ -22,6 +22,8 @@ export interface FaultPlace {
   /** `null` for the main conversation. */
   readonly agentId: string | null
   readonly payload: unknown
+  /** Whether the sentence on the fault is itself what the person is answered, so that it is not shown as well. */
+  readonly isAnswered?: boolean
 }
 
 /** What Claude Code is asked for once there is a fault, each `null` where it gave no answer. */
@@ -31,7 +33,7 @@ export interface Asked {
 }
 
 export interface FaultReport {
-  /** The first 12 hex digits of the SHA-256 of the error's class, its first frame and the event. */
+  /** The first 12 hex digits of the SHA-256 of the error's class, its first frame, the event and the step it names. */
   readonly signature: string
   readonly versions: { readonly plugin: string; readonly claudeCode: string; readonly system: string }
   readonly where: JsonObject
@@ -48,8 +50,8 @@ interface Stackless {
 }
 
 /**
- * What is no fault, though it was thrown: Claude Code or a company's guard refused a call by a rule of theirs, or another
- * program holds a file. `null` where it is one.
+ * What is no fault, though it was thrown: Claude Code or a company's guard refused a call, or another program holds a file
+ * and so refused its rename or removal. `null` where it is one.
  */
 export type NoFault =
   { readonly kind: 'refused'; readonly call: string } | { readonly kind: 'held'; readonly file: string }
@@ -57,7 +59,7 @@ export type NoFault =
 export function whyNoFault(error: unknown): NoFault | null {
   for (const { message } of causesOf(error)) {
     const failed = readFailed(message)
-    if (failed?.call.startsWith('$.fs.') && /^(EPERM|EBUSY|EACCES)$/.test(failed.code)) {
+    if (failed && /^\$\.fs\.(rename|remove)$/.test(failed.call) && /^(EPERM|EBUSY|EACCES)$/.test(failed.code)) {
       return { kind: 'held', file: failed.value }
     }
     const answered = readAnswered(message)
@@ -79,17 +81,16 @@ export async function describeFault(
   const frames = causes.map(framesOf).findLast((found) => found.length > 0) ?? []
   const known = knownMessage(message)
   const first = frames[0] ?? known?.call ?? ''
-  const { event, operation, tool, payload } = place
+  const steps = causes.map(({ step }) => step).filter((step) => step !== '')
+  const { event, operation, tool, agentId, payload } = place
   return {
-    signature: await digest([name, first, event].join('\n')),
+    signature: await digest([name, first, event, ...steps].join('\n')),
     versions,
     where: {
       event,
       ...(operation === null ? {} : { operation }),
       ...(tool === null ? {} : { tool: isPublic(tool) ? tool : 'a connected tool' }),
-      ...(asked.agentType === null
-        ? {}
-        : { agent: ownAgent.test(asked.agentType) ? asked.agentType : 'another agent' }),
+      ...(agentId === null ? {} : { agent: ownAgent.test(asked.agentType ?? '') ? asked.agentType : 'another agent' }),
       ...(asked.permissionMode === null ? {} : { permissionMode: asked.permissionMode }),
     },
     what: { class: name, frames, ...(known === null ? {} : { message: known.text }) },
@@ -105,6 +106,8 @@ async function digest(text: string): Promise<string> {
 
 interface Cause extends Stackless {
   readonly stack: string
+  /** The step of an operation that it names, or an empty text. */
+  readonly step: string
 }
 
 /** The error and what caused it, the outermost first. */
@@ -120,7 +123,7 @@ function causesOf(error: unknown): readonly Cause[] {
 }
 
 function readError(error: unknown): Cause {
-  if (typeof error !== 'object' || error === null) return { name: typeof error, message: '', stack: '' }
+  if (typeof error !== 'object' || error === null) return { name: typeof error, message: '', stack: '', step: '' }
   const { name, message, stack } = error as Readonly<Record<string, unknown>>
   // Claude Code's own errors are of the class `Error` and bear their name in a field.
   const names = [error instanceof Error ? error.constructor.name : 'Error', name]
@@ -129,6 +132,7 @@ function readError(error: unknown): Cause {
     name: names.filter(isName).find((one) => one !== 'Error') ?? 'Error',
     message: typeof message === 'string' ? message : '',
     stack: typeof stack === 'string' ? stack : '',
+    step: error instanceof StepFailed ? error.step : '',
   }
 }
 
@@ -171,7 +175,7 @@ function knownMessage(message: string): { readonly text: string; readonly call: 
   const refused = /^[\w-]+: (?:\$\.)?(\w+(?:\.\w+)+): .*( \(host check\)$|\bdid not answer within\b)/s.exec(message)
   if (refused) {
     const call = `$.${refused[1] ?? ''}`
-    return { text: `${call}: ${refused[2]?.startsWith(' ') ? 'a wrong argument' : 'no answer in time'}`, call }
+    return { text: `${call}: ${refused[2]?.startsWith(' ') ? 'a wrong argument' : 'no answer'}`, call }
   }
   const plain = [
     /^not built yet$/,
@@ -185,26 +189,66 @@ function knownMessage(message: string): { readonly text: string; readonly call: 
 
 const ownAgent = /^orchestra:[a-z-]+$/
 
-/** Claude Code's own tools. One that is missing here is called a connected tool, which gives nothing away. */
+/**
+ * Claude Code's own tools, as https://code.claude.com/docs/en/tools-reference lists them. One that is missing here is
+ * called a connected tool, which gives nothing away.
+ */
 const builtInTools: readonly string[] = [
   'Agent',
+  'Artifact',
   'AskUserQuestion',
   'Bash',
+  'CodeHost',
+  'CronCreate',
+  'CronDelete',
+  'CronList',
   'Edit',
+  'EndConversation',
+  'EnterPlanMode',
+  'EnterWorktree',
+  'ExitPlanMode',
+  'ExitWorktree',
   'Glob',
   'Grep',
+  'ListAgents',
+  'ListMcpResourcesTool',
+  'ListPlugins',
+  'ListSkills',
+  'LSP',
+  'McpEvents',
   'Monitor',
   'NotebookEdit',
   'PowerShell',
+  'propose_skills',
   'PushNotification',
   'Read',
+  'ReadMcpResourceTool',
+  'RemoteTrigger',
+  'REPL',
+  'ReportFindings',
+  'ScheduleWakeup',
+  'SearchPlugins',
+  'SearchSkills',
+  'SendFeedback',
   'SendMessage',
+  'SendUserFile',
+  'ShareOnboardingGuide',
   'Skill',
   'SubagentHandback',
+  'SuggestPluginInstall',
+  'SuggestSkills',
+  'TaskCreate',
+  'TaskGet',
+  'TaskList',
+  'TaskOutput',
   'TaskStop',
+  'TaskUpdate',
+  'TodoWrite',
   'ToolSearch',
+  'WaitForMcpServers',
   'WebFetch',
   'WebSearch',
+  'Workflow',
   'Write',
 ]
 

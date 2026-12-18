@@ -57,6 +57,16 @@ test('a keyword counts for its own type alone', () => {
   }
 })
 
+test('a type holds beside a list of values and beside alternatives', () => {
+  const either: Schema = { type: 'object', anyOf: [{ required: ['command'] }, { required: ['requirement'] }] }
+  expect(findMisfit(either, { requirement: 'R1' })).toBe(null)
+  for (const value of ['planted', null, 7, []]) expect(findMisfit(either, value)).toBe('the value takes an object')
+  expect(findMisfit(either, {})).toBe('"command" is missing or "requirement" is missing')
+  const word: Schema = { type: 'string', enum: ['all', 1] }
+  expect(findMisfit(word, 'all')).toBe(null)
+  for (const value of ['planted', 1]) expect(findMisfit(word, value)).not.toBe(null)
+})
+
 test('a description stands in the place of a pattern', () => {
   const time: Schema = { type: ['string', 'null'], pattern: '^\\d+$', description: 'A day such as 20260102.' }
   expect(findMisfit(time, 'planted')).toBe('the value takes a day such as 20260102 or null')

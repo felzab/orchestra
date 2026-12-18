@@ -8,8 +8,10 @@ interface Computer {
   readonly files: readonly string[]
   /** Where a path leads that is not spelled as its folder was made, or `null` for a link that leads nowhere. */
   readonly leads?: Readonly<Record<string, string | null>>
-  /** What git prints for its first word, or the error that stops it. */
+  /** What git prints for its first word, or the error that stops it. Without any the folder lies outside git. */
   readonly git?: Readonly<Record<string, string>> | Error
+  /** What git says where it refuses to read the folder. */
+  readonly refusal?: string
 }
 
 /** Adds links and git to the made-up `$`, and fails for a network location as Claude Code does. */
@@ -26,10 +28,17 @@ function on(computer: Computer): EngineInterface {
     if (lead !== undefined) return Promise.resolve({ kind: 'dir', size: 0, mtimeMs: 0, isLink: false, realPath: lead })
     return $.fs.stat(path)
   }
-  const run = ([, question = '', , where = '']: readonly string[]) => {
+  const run = ([, question = '', ...rest]: readonly string[]) => {
     if (computer.git instanceof Error) return Promise.reject(computer.git)
-    const stdout = computer.git?.[where] ?? computer.git?.[question] ?? ''
-    return Promise.resolve({ exitCode: stdout === '' ? 128 : 0, stdout, stderr: '' })
+    const all = computer.git?.[question]
+    // Of the branches only those that were asked for.
+    const lines = all?.split(/(?<=\n)/).filter((line) => rest.some((asked) => line.startsWith(`${asked}/`)))
+    const stdout = question === 'for-each-ref' ? lines?.join('') : all
+    const isWhole = question === 'rev-parse' ? stdout?.trimEnd().includes('\n') : stdout !== undefined
+    const outside = 'fatal: not a git repository (or any of the parent directories): .git\n'
+    const stderr =
+      stdout === undefined ? (computer.refusal ?? outside) : 'fatal: this operation must be run in a work tree\n'
+    return Promise.resolve({ exitCode: isWhole ? 0 : 128, stdout: stdout ?? '', stderr: isWhole ? '' : stderr })
   }
   return {
     ...$,
@@ -93,6 +102,16 @@ test('what does not exist yet is spelled by the last folder that does', async ()
   expect(await spellPath(linux, '/home/me/shop/a.txt/below')).toBe('/home/me/shop/a.txt/below')
 })
 
+test('dots in what does not exist yet are read, and never lead to a second spelling', async () => {
+  const linux = on({ platform: 'linux', files: ['/home/me/shop/a.txt'] })
+  for (const spelling of ['new/./b.txt', 'new/a/../b.txt', 'new/../new//b.txt'])
+    expect(await spellPath(linux, `/home/me/shop/${spelling}`)).toBe('/home/me/shop/new/b.txt')
+  expect(await spellPath(linux, '/home/me/shop/new/..')).toBe('/home/me/shop')
+  expect(await spellPath(linux, '/home/me/shop/new/../../other/b.txt')).toBe('/home/me/other/b.txt')
+  expect(await spellPath(linux, '/home/me/shop/new/../../../../../b.txt')).toBe('/b.txt')
+  expect(await spellPath(on(windows), 'C:\\Shop\\Site\\new\\..\\..\\..\\..\\b.txt')).toBe('C:/b.txt')
+})
+
 test('a link that leads nowhere is thrown', async () => {
   const linux = on({ platform: 'linux', files: [], leads: { '/link': null } })
   await expect(spellPath(linux, '/link')).rejects.toThrow('/link leads nowhere')
@@ -106,21 +125,51 @@ test('a drive that is not there is thrown', async () => {
   await expect(spellPath(on(windows), 'Q:\\Shop')).rejects.toThrow('ENOENT')
 })
 
+const checkout = { path: 'C:/Shop/Site', isInGit: true, gitRefusal: null, isOnNetwork: false }
+
 test("a folder further down in a checkout gives the checkout's top", async () => {
   const $ = on({ ...windows, git: { 'rev-parse': '../.git\nC:/Shop\n' } })
-  expect(await findWorkspace($, 'C:\\Shop\\Site')).toEqual({ path: 'C:/Shop', isInGit: true, isOnNetwork: false })
+  expect(await findWorkspace($, 'C:\\Shop\\Site')).toEqual({ ...checkout, path: 'C:/Shop' })
 })
 
 test('a bare repository is in git, and its path is the folder', async () => {
   const $ = on({ ...windows, git: { 'rev-parse': '.\n' } })
-  expect(await findWorkspace($, 'C:\\Shop\\Site')).toEqual({ path: 'C:/Shop/Site', isInGit: true, isOnNetwork: false })
+  expect(await findWorkspace($, 'C:\\Shop\\Site')).toEqual(checkout)
 })
 
 test('outside git, and without git, the workspace is the folder', async () => {
-  const outside = { path: 'C:/Shop/Site', isInGit: false, isOnNetwork: false }
+  const outside = { ...checkout, isInGit: false }
   expect(await findWorkspace(on(windows), 'C:\\Shop\\Site')).toEqual(outside)
   const git = new Error('$.process.run(git) failed to start: ENOENT')
   expect(await findWorkspace(on({ ...windows, git }), 'C:\\Shop\\Site')).toEqual(outside)
+})
+
+const refusals = [
+  "fatal: detected dubious ownership in repository at 'C:/Shop'\nTo add an exception for this directory, call:",
+  'fatal: bad config line 1 in file .git/config',
+  'fatal: not a git repository: C:/Shop/Site/../gone/.git/worktrees/x',
+]
+for (const refusal of refusals) {
+  test(`what git refuses does not pass for a folder outside git: ${refusal.slice(7, 40)}`, async () => {
+    const $ = on({ ...windows, refusal: `${refusal}\n` })
+    expect(await findWorkspace($, 'C:\\Shop\\Site')).toEqual({ ...checkout, gitRefusal: refusal })
+    expect(await listBranches($, 'C:/Shop')).toEqual({ branches: [], gitRefusal: refusal })
+  })
+}
+
+test('outside git there are no branches, and git refuses nothing', async () => {
+  expect(await listBranches(on(windows), 'C:/Shop')).toEqual({ branches: [], gitRefusal: null })
+})
+
+test('git is asked for its words untranslated', async () => {
+  const asked: unknown[] = []
+  const $ = on(windows)
+  const run = (argv: readonly string[], given: unknown) => {
+    asked.push(given)
+    return $.process.run(argv)
+  }
+  await findWorkspace({ ...$, process: { run } } as unknown as EngineInterface, 'C:\\Shop\\Site')
+  expect(asked).toEqual([{ cwd: 'C:/Shop/Site', env: { LC_ALL: 'C' } }])
 })
 
 test('a git that does not come back is thrown, and not taken for a folder outside git', async () => {
@@ -131,17 +180,19 @@ test('a git that does not come back is thrown, and not taken for a folder outsid
 test('a network location is told by its spelling and by where a drive letter leads', async () => {
   const leads = { 'W:/shop': '\\\\server\\share\\shop' }
   const $ = on({ platform: 'windows', files: [], leads, git: { 'rev-parse': '.git\nC:/Shop\n' } })
-  const found = { path: '//server/share/shop', isInGit: false, isOnNetwork: true }
+  const found = { path: '//server/share/shop', isInGit: false, gitRefusal: null, isOnNetwork: true }
   expect(await findWorkspace($, '\\\\server\\share\\shop')).toEqual(found)
   expect(await findWorkspace($, 'W:\\shop')).toEqual(found)
 })
 
 test('on Linux a doubled first separator is no network location', async () => {
   const $ = on({ platform: 'linux', files: [], leads: { '//shop': '/shop' } })
-  expect(await findWorkspace($, '//shop')).toEqual({ path: '/shop', isInGit: false, isOnNetwork: false })
+  expect(await findWorkspace($, '//shop')).toEqual({ ...checkout, path: '/shop', isInGit: false })
 })
 
 test('the branches are those here and those of a remote, each once', async () => {
-  const git = { 'refs/heads': 'main\nshop-3\n', 'refs/remotes': 'HEAD\nmain\nfar-1\n' }
-  expect(await listBranches(on({ ...windows, git }), 'C:/Shop')).toEqual(['main', 'shop-3', 'HEAD', 'far-1'])
+  const refs = ['heads/main', 'heads/side/way', 'remotes/origin/HEAD', 'remotes/origin/main', 'remotes/origin/far/1']
+  const git = { 'for-each-ref': refs.map((ref) => `refs/${ref}\n`).join('') }
+  const branches = ['main', 'side/way', 'HEAD', 'far/1']
+  expect(await listBranches(on({ ...windows, git }), 'C:/Shop')).toEqual({ branches, gitRefusal: null })
 })

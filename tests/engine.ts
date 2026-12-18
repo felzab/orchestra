@@ -131,6 +131,7 @@ export function makeEngine(given: Given = {}): Engine {
       info: () => answer(() => ({ transcriptPath: '', platform: given.platform ?? 'linux' })),
       id: () => answer(() => given.conversation ?? 'this-conversation'),
       cwd: () => answer(() => given.cwd ?? '/shop'),
+      root: () => answer(() => '/shop'),
     },
     ui: {
       ask: (question: string) =>
