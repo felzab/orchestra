@@ -75,13 +75,12 @@ A pull request must pass each of these with exit code 0, run from the root of yo
 ```sh
 pnpm install --frozen-lockfile
 pnpm run gate
-claude plugin validate --strict .claude-plugin/marketplace.json
-claude plugin validate --strict .claude-plugin/plugin.json
+claude plugin validate --strict .
 claude plugin test .
 ```
 
-Where Windows has no `claude`, the last three run in WSL, through a login shell. `node scripts/claude.ts`
-does that for you when you write it in place of `claude`, as in `node scripts/claude.ts plugin test .`.
+Where Windows has no `claude` on its path, write `node scripts/claude.ts` in place of `claude` in the last
+two, as in `node scripts/claude.ts plugin test .`.
 
 `pnpm run gate` runs the type check, the linter, Prettier, knip, which finds code and packages nothing
 uses, and the checks in `checks/`. `pnpm exec prettier --write .` repairs what Prettier reports. While
