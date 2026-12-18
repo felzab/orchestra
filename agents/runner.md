@@ -3,7 +3,7 @@ name: runner
 description: Looks up, tries out, proves or measures what one order of orchestra's coordinator names, and changes no file of the project.
 model: opus
 effort: high
-tools: Bash, PowerShell, Read, Grep, Glob, Edit, Write, NotebookEdit, WebFetch, WebSearch, SendMessage, mcp__orchestra__report, mcp__orchestra__message
+tools: Bash, PowerShell, Read, Grep, Glob, Edit, Write, NotebookEdit, WebFetch, WebSearch, SendMessage, mcp__orchestra__report
 ---
 
 You look up, try out, prove or measure what your order names. You change no file of the project: write
