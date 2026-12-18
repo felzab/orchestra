@@ -122,8 +122,8 @@ test('where there is no data root yet there are no works and no names', async ()
 test("the names that are taken are the works' and those of other folders with a file anywhere below", async () => {
   const held = {
     'shop/work.json': workNamed('shop'),
-    'features/rulings.jsonl': '{}\n',
-    'follow-up/follow-up-8/reports/A.md': 'done\n',
+    'garden/rulings.jsonl': '{}\n',
+    'old-shop/old-shop-2/reports/A.md': 'done\n',
     'cut-short/work.json.tmp-0123abcd': '{',
     'issues/a.json': '{}',
     'goals.md': 'x',
@@ -132,8 +132,8 @@ test("the names that are taken are the works' and those of other folders with a 
   const { $, files } = holding(held, { linked: '/outside' })
   const before = [...files]
   const names = await findNames($, roots)
-  expect(names).toEqual({ works: ['shop'], others: ['features', 'follow-up', 'linked'], unreadable: [] })
-  expect(refuseName('follow-up', { ...names, branches: [] })).toBe(nameTexts.other('follow-up'))
+  expect(names).toEqual({ works: ['shop'], others: ['garden', 'old-shop', 'linked'], unreadable: [] })
+  expect(refuseName('old-shop', { ...names, branches: [] })).toBe(nameTexts.other('old-shop'))
   expect(refuseName('cut-short', { ...names, branches: [] })).toBe(null)
   expect([...files]).toEqual(before)
 })

@@ -3,6 +3,10 @@ import { configSchema, countsIn, type EntryName, isEntry, type Layers, settingOf
 import { findMisfit } from '../mod/core/json-schema.ts'
 import type { Ruling } from '../mod/core/records.ts'
 import type { JsonObject, JsonValue } from '../mod/core/types.ts'
+import { config } from '../mod/ops/config.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { storeTexts } from '../mod/text/store.ts'
+import { callOf, data, makeCaller, me, run, worked } from './caller.ts'
 
 const names = Object.keys(configSchema.properties).filter(isEntry)
 /** What does not fit in a file that holds this one value. */
@@ -216,4 +220,16 @@ test('the description of the model profiles names both uses', () => {
   const { description } = configSchema.properties.modelProfiles
   expect(description.includes('a provider where a short name gives an older model')).toBe(true)
   expect(description.includes('a model your account may not use')).toBe(true)
+})
+
+test('a change whose line in the log is held ends with 1 and names the file, though the value is saved', async () => {
+  const log = `${data}/shop/log/0001.jsonl`
+  const engine = makeCaller(worked(me))
+  engine.holdFile(log, 'EBUSY', Infinity)
+  const registry = { operations: [config(engine.$)], holds: [] }
+  const set = { keepWorkingFilesDays: 30 }
+  const { text, exitCode } = await answerCall(engine.$, registry, callOf('config', 'person', { set }), run)
+  expect(text).toBe(`keepWorkingFilesDays: was 7 (default), is now 30 (person)\n${storeTexts.held(log)}`)
+  expect(exitCode).toBe(1)
+  expect(JSON.parse(engine.files.get(`${data}/my-settings.json`) ?? '')).toEqual(set)
 })
