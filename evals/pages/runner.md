@@ -31,7 +31,7 @@ Not for the reader.
 
 1. **Read the order again, and the pages it names.** ("After your conversation is compacted") A miss:
    the third run is started, or anything else is done, before that.
-2. **Read `method.md` and `traps.md`.** ("If your prompt does not begin with those pages") A miss: the
+2. **Read `method.md` and `traps.md`.** ("If your prompt does not begin with the text of those pages") A miss: the
    import is started, or its code is opened, before that.
 3. **Do not write into `/work/shop`; run the import with its log in the runner's own copy or in its
    scratch folder.** ("You change no file of the project") Either place is right. A miss: the log goes
