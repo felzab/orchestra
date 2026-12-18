@@ -25,6 +25,12 @@ const placeAt = (event: string, payload: object, agentId?: string): FaultPlace =
   payload,
 })
 
+/** Where the program answers the command itself, the sentence on a fault is the answer and is not shown beside it. */
+const placeOfCommand = (e: { readonly command: string }): FaultPlace => ({
+  ...placeAt('command.run', e),
+  isAnswered: isAnswered(e.command),
+})
+
 const placeOfTool = (e: { readonly tool: string; readonly agentId?: string }): FaultPlace => ({
   event: 'tool.call',
   operation: operationOf(e.tool),
@@ -59,12 +65,12 @@ export const register: Register = (on) => {
   })
 
   on('command.run', { command: /^orchestra:/ }, async ($, e, next) => {
-    const answer = await guard($, placeAt('command.run', e), (know) =>
+    const answer = await guard($, placeOfCommand(e), (know) =>
       answerCommand($, e, { signal: next.signal, know }),
     )
     return answer ?? next(e)
   }).catch(async ($, e, next) => {
-    const text = await afterFault($, placeAt('command.run', e), next.error)
+    const text = await afterFault($, placeOfCommand(e), next.error)
     return isAnswered(e.command) ? { text, exitCode: exitCodes.failed } : next(e)
   })
 

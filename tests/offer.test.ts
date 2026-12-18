@@ -142,7 +142,7 @@ test('a chat that typed setup and holds no session keeps the tools when the mod 
 /** Stands in for the computer, whose disk and programs answer nothing, and lists each call of them. */
 function listCalls(on: On): string[] {
   on('session.info', () => ({ value: { transcriptPath: '', platform: 'linux' } }))
-  on('session.cwd', () => ({ value: '/shop' }))
+  on('session.root', () => ({ value: '/shop' }))
   on('session.id', () => ({ value: me }))
   on('env.get', (_$, e) => ({ value: e.name === 'HOME' ? '/home/ada' : undefined }))
   const asked: string[] = []
@@ -171,6 +171,8 @@ const measured = (changed: UsageUnit[]): SessionMeasureInput => ({
 
 test('a plain chat is offered nothing, and its events ask the disk and other programs nothing', async ($, on) => {
   answerBeneath(on)
+  // What the look at its start leaves behind where it holds no work.
+  on('state.get', { key: 'heldWork' }, () => ({ value: { value: null, version: 1 } }))
   const asked = listCalls(on)
   const kept: string[] = []
   on('state.set', (_$, e, next) => {
