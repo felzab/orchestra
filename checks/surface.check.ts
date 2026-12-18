@@ -12,8 +12,12 @@ interface Report {
   contents: { modules: { hooks: { pattern: string }[]; uses: { calls: string[] } }[] }[]
 }
 
-// A pattern with a `*` takes in events of this list.
-const barredHook = /\*|^classic\.|^(prompt\.section|skill\.prompt|session\.compact)$/
+// The events of that page's table, "Know which hooks of a user's mod don't run", but for `prompt.context` and
+// `settings.read`, which the mod may hook, since it does without their answer there. The page names three kinds of
+// `session.append`, and says that a hook on all kinds misses them too. A glob (`*`) and a negation (`!`) take in events
+// of the table.
+const barredHook =
+  /[*!]|^classic\.|^(prompt\.(compose|section|attachment)|skill\.prompt|attribution\.text|telemetry\.log|session\.(compact|append))$/
 // It answers only a mod that a company's settings switch on.
 const barredCall = /\bsession\.identity\b/
 
