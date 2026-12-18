@@ -40,8 +40,8 @@ export default defineConfig(
   },
   {
     // Comparing an argument with every form Claude Code declares for `on` takes this rule more than 4 GB of memory. The
-    // file only wires events to handlers, so the option is off here alone.
-    files: ['mod/index.ts'],
+    // mod wires its events through `on` in this one file, and a test registers its stubs through the same `on`.
+    files: ['mod/index.ts', 'tests/**/*.ts'],
     rules: { '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: { arguments: false } }] },
   },
 )
