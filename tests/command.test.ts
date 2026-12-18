@@ -1,20 +1,83 @@
+import type { CommandRunInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { strings } from '../mod/text/strings.ts'
+import { commandStrings } from '../mod/text/commands.ts'
 
 /** What a script's typed command carries beside its name and words: checks/payloads/windows/command.run.page.json. */
-const typed = { origin: { kind: 'sdk' }, presentation: { isFullscreen: false, columns: 80 } } as const
-
-test('/orchestra:status answers and ends with 0', async ($) => {
-  const answer = await $.command.run({ command: 'orchestra:status', args: '', ...typed })
-  expect(answer).toEqual({ text: strings.nothingToReport, exitCode: 0 })
+const typed = (command: string, args = ''): CommandRunInput => ({
+  command,
+  args,
+  origin: { kind: 'sdk' },
+  presentation: { isFullscreen: false, columns: 80 },
 })
 
-test('/orchestra:do without an operation answers and ends with 0', async ($) => {
-  const answer = await $.command.run({ command: 'orchestra:do', args: ' ', ...typed })
-  expect(answer).toEqual({ text: strings.noOperations, exitCode: 0 })
+/** Who provides a tool or an agent, in the form of checks/payloads/windows/tool.offer.list.mod-tool.json. */
+const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
+const tool = { tool: 'mcp__orchestra__status', provider, for: 'list' } as const
+const agent = { agent: 'orchestra:writer', description: 'Writes', source: 'plugin', provider }
+
+test('/orchestra:do without an operation lists them and ends with 0', async ($) => {
+  const { text, exitCode } = await $.command.run(typed('orchestra:do', ' '))
+  expect(text).toContain('- status: ')
+  expect(exitCode).toBe(0)
 })
 
 test('/orchestra:do with an unknown operation names it and ends with 2', async ($) => {
-  const answer = await $.command.run({ command: 'orchestra:do', args: 'no-such-operation name=value', ...typed })
-  expect(answer).toEqual({ text: strings.unknownOperation('no-such-operation'), exitCode: 2 })
+  const answer = await $.command.run(typed('orchestra:do', 'no-such-operation name=value'))
+  expect(answer).toEqual({ text: commandStrings.unknownOperation('no-such-operation'), exitCode: 2 })
+})
+
+test('/orchestra:status is the operation status, whose fields it takes', async ($) => {
+  expect((await $.command.run(typed('orchestra:status', 'no-such-field=1'))).exitCode).toBe(2)
+})
+
+test('the tools and the agents are offered from the moment a page goes to a model', async ($, on) => {
+  on('tool.offer', () => ({ isOffered: true }))
+  on('agent.offer', () => ({ isOffered: true }))
+  on('command.run', () => ({ text: 'the page' }))
+  const offers = async () => [(await $.tool.offer(tool)).isOffered, (await $.agent.offer(agent)).isOffered]
+  expect(await offers()).toEqual([false, false])
+  expect((await $.command.run(typed('orchestra:away'))).text).toBe('the page')
+  expect(await offers()).toEqual([true, true])
+})
+
+test('a tool and an agent of another plugin are left as they are', async ($, on) => {
+  on('tool.offer', () => ({ isOffered: true }))
+  on('agent.offer', () => ({ isOffered: true }))
+  const other = { plugin: 'orchestra-helper@inline', tier: 'user' } as const
+  expect((await $.tool.offer({ ...tool, provider: other })).isOffered).toBe(true)
+  expect((await $.agent.offer({ ...agent, provider: other })).isOffered).toBe(true)
+})
+
+// No test here gives the mod a disk, a clock or a process, so each of its handlers breaks at its first call.
+
+test('a broken command ends with 1 and prints how its work is done by hand', async ($) => {
+  const { text, exitCode } = await $.command.run(typed('orchestra:status'))
+  expect(exitCode).toBe(1)
+  expect(text).toContain('1. Read the state files that docs/state.md names')
+})
+
+test('a fault outside an operation ends a command with 1 too, and not as if it had run', async ($) => {
+  // No release sends a command without its words: it stands for whatever breaks before an operation is known.
+  const answer = await $.command.run({ ...typed('orchestra:do'), args: undefined as unknown as string })
+  expect(answer.exitCode).toBe(1)
+})
+
+test('what a broken handler stands in front of goes on', async ($, on) => {
+  on('state.get', () => ({ deny: 'broken' }))
+  on('state.set', () => ({ deny: 'broken' }))
+  on('tool.offer', () => ({ isOffered: true }))
+  on('agent.offer', () => ({ isOffered: true }))
+  on('command.run', () => ({ text: 'the page' }))
+  on('session.start', () => ({ cwd: 'beneath' }))
+  on('turn.start', () => ({ turnId: 'beneath' }))
+  on('session.end', () => ({ sessionId: 'beneath' }))
+  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  expect((await $.tool.offer(tool)).isOffered).toBe(true)
+  expect((await $.agent.offer(agent)).isOffered).toBe(true)
+  expect((await $.command.run(typed('orchestra:start'))).text).toBe('the page')
+  expect((await $.session.start({ cwd: '/shop', surface: null, isInteractive: false })).cwd).toBe('beneath')
+  expect((await $.turn.start({ text: '', turnId: 't1' })).turnId).toBe('beneath')
+  const ended = await $.session.end({ reason: 'other', sessionId: 's1', resume: { id: 's1' } })
+  expect(ended.sessionId).toBe('beneath')
+  expect((await $.tool.call({ tool: 'mcp__orchestra__status' })).deny).toContain('1. Read the state files')
 })

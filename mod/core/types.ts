@@ -13,7 +13,8 @@ export interface JsonObject {
 
 /**
  * A form reads a value that came from a file or a caller. It says in words what does not fit, and throws nothing. What
- * fits is the value that was given, with every field the form does not know, at every depth.
+ * fits keeps every field the form does not know, at every depth. A file may leave out a field that may be `null`, and
+ * the form then gives it as `null`.
  */
 export type Form<T> = (value: JsonValue) => Read<T>
 export type Read<T> =
