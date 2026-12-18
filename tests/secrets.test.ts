@@ -310,6 +310,8 @@ test('everyday code and sentences on keys and passwords pass untouched', () => {
 test('words on the two lines of a private key stay, and a key in a quotation goes whole', () => {
   for (const text of [
     `The first line is ${line('BEGIN')} as always`,
+    `After ${line('BEGIN')} internationalization goes on`,
+    `'${line('BEGIN')}' + privateKeyContents + '${line('END')}'`,
     `A file opens with ${line('BEGIN')}, so refuse one that has no ${line('END')} line.`,
     `if (!pem.startsWith('${line('BEGIN', 'RSA ')}')) throw new Error('no private key')`,
     `const pem = '${line('BEGIN')}\\n' + lines.join('\\n') + '\\n${line('END')}\\n'`,
