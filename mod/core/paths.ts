@@ -49,7 +49,8 @@ export const writtenFolder = (roots: Roots): string => `${roots.data}/written`
 export const issuesFolder = (roots: Roots): string => `${roots.data}/issues`
 export const issueFile = (roots: Roots, signature: string): string => `${issuesFolder(roots)}/${signature}.json`
 export const waitingFolder = (place: Place): string => `${place.roots.data}/waiting/${place.workspaceKey}`
-export const heldFile = (place: Place): string => `${place.roots.data}/held/${place.workspaceKey}.json`
+export const heldFolder = (roots: Roots): string => `${roots.data}/held`
+export const heldFile = (place: Place): string => `${heldFolder(place.roots)}/${place.workspaceKey}.json`
 
 /** The folder of one work; the files below stand in it. */
 export const workFolder = (roots: Roots, work: string): string => `${roots.data}/${work}`

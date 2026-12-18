@@ -435,3 +435,198 @@ test('the sweep leaves a work alone once another conversation has the folder', a
   )
   expect(engine.files.has(path)).toBe(true)
 })
+
+const otherFile = `${data}/policies/other.json`
+const none = (): null => null
+
+/** The scope of a conversation that went on in the same process, as after a `/clear`. */
+function asConversation(scope: Scope, conversation: string): Scope {
+  return { ...scope, place: { ...scope.place, conversation } }
+}
+
+test('a claim on a folder that was refused never lands later, over a newer one or over none', async () => {
+  const claim = `${data}/held/0123456789abcdef.json`
+  const engine = makeEngine({ files: { [claim]: 'old' } })
+  const held = holdUntil(engine, claim, Infinity)
+  expect(await writeText(held, makeScope(none, 0), claim, 'mine')).toEqual({ kind: 'held', path: claim })
+  engine.files.set(claim, 'theirs')
+  await writeText(engine.$, makeScope(), otherFile, 'x')
+  expect(engine.files.get(claim)).toBe('theirs')
+
+  const remove = () => Promise.reject(new Error('$.fs.remove(x) failed: EBUSY'))
+  const shut = { ...engine.$, fs: { ...engine.$.fs, remove } }
+  expect(await removeFile(shut, makeScope(none, 0), claim)).toEqual({ kind: 'held', path: claim })
+  await writeText(engine.$, makeScope(), otherFile, 'y')
+  expect(engine.files.get(claim)).toBe('theirs')
+})
+
+test('a change that waits goes on waiting while its file is empty', async () => {
+  const engine = makeEngine({ files: { [policy]: '{"words":"old"}' } })
+  const change = () => ({ words: 'new' })
+  const told = await changeJson(holdUntil(engine, policy, Infinity), makeScope(none, 0), policy, asNote, change)
+  expect(told.kind).toBe('held')
+  engine.files.set(policy, '')
+  await writeText(engine.$, makeScope(), otherFile, 'x')
+  expect(engine.files.get(policy)).toBe('')
+  engine.files.set(policy, '{"words":"old","theirs":1}')
+  await writeText(engine.$, makeScope(), otherFile, 'y')
+  expect(JSON.parse(engine.files.get(policy) ?? '')).toEqual({ words: 'new', theirs: 1 })
+})
+
+test('a file that cannot be read for another reason is named at once, without a wait', async () => {
+  const { $ } = makeEngine({ files: { [policy]: '{"words":"old"}' } })
+  const waits: number[] = []
+  for (const end of ['failed: EISDIR', 'refused: over 4194304 bytes']) {
+    const read = () => Promise.reject(new Error(`orchestra: $.fs.read(x) ${end}`))
+    const odd = timeWaits({ ...$, fs: { ...$.fs, read } }, waits)
+    expect((await changeJson(odd, makeScope(), policy, asNote, () => ({ words: 'new' }))).kind).toBe('unreadable')
+  }
+  expect(waits).toEqual([])
+})
+
+test('a handler given up, or a folder taken, while the file is read writes nothing', async () => {
+  const path = `${data}/meadow/work.json`
+  const { $, files } = makeEngine({ files: { [path]: '{"words":"old"}' } })
+  const given = new AbortController()
+  let isTaken = false
+  const during = (act: () => void): EngineInterface => {
+    const read = (file: string): Promise<string> => {
+      act()
+      return $.fs.read(file)
+    }
+    return { ...$, fs: { ...$.fs, read } } as EngineInterface
+  }
+  const change = () => ({ words: 'new' })
+  const abort = during(() => {
+    given.abort()
+  })
+  const stopped = { kind: 'stopped' } as const
+  expect(await changeJson(abort, makeScope(none, 0, given.signal), path, asNote, change)).toEqual(stopped)
+  const take = during(() => {
+    isTaken = true
+  })
+  expect(
+    await changeJson(
+      take,
+      makeScope(() => (isTaken ? stopped : null)),
+      path,
+      asNote,
+      change,
+    ),
+  ).toEqual(stopped)
+  expect(files.get(path)).toBe('{"words":"old"}')
+})
+
+test('a change that throws takes no other with it, at its first try or at a later one', async () => {
+  const engine = makeEngine({ files: { [policy]: '{"words":""}' } })
+  const add = (letter: string) =>
+    changeJson(engine.$, makeScope(), policy, asNote, (old) => {
+      if (letter === 'x') throw new Error('x is no letter')
+      return { words: `${old?.words ?? ''}${letter}` }
+    })
+  const ends = await Promise.allSettled(['a', 'x', 'b'].map(add))
+  expect(ends.map(({ status }) => status)).toEqual(['fulfilled', 'rejected', 'fulfilled'])
+  expect(JSON.parse(engine.files.get(policy) ?? '')).toEqual({ words: 'ab' })
+
+  let isGone = false
+  const told = await changeJson(holdUntil(engine, policy, Infinity), makeScope(none, 0), policy, asNote, () => {
+    if (isGone) throw new Error('there is nothing to change')
+    return { words: 'kept' }
+  })
+  expect(told.kind).toBe('held')
+  isGone = true
+  await writeText(engine.$, makeScope(), otherFile, 'x')
+  expect(await add('c')).toEqual({ kind: 'written' })
+  expect(JSON.parse(engine.files.get(policy) ?? '')).toEqual({ words: 'abc' })
+})
+
+for (const code of ['ENOSPC', 'EACCES']) {
+  test(`an unfinished file that could not be written whole goes, and its ${code} is thrown`, async () => {
+    const { $, files } = makeEngine({ files: { [policy]: 'old' } })
+    const write = async (path: string, text: string): Promise<void> => {
+      await $.fs.write(path, text.slice(0, 1))
+      throw new Error(`orchestra: $.fs.write(${path}) failed: ${code}`)
+    }
+    const full = { ...$, fs: { ...$.fs, write } } as EngineInterface
+    await expect(writeText(full, makeScope(), policy, 'new')).rejects.toThrow(code)
+    expect([...files]).toEqual([[policy, 'old']])
+  })
+}
+
+test('lines somebody else wrote into the open segment stay, though nobody said so', async () => {
+  const folder = `${data}/quarry/log`
+  const path = `${folder}/0001.jsonl`
+  const { $, files, changedAt } = makeEngine()
+  await appendLine($, makeScope(), folder, { n: 1 })
+  files.set(path, `${files.get(path) ?? ''}{"n":2}\n`)
+  await appendLine($, makeScope(), folder, { n: 3 })
+  expect(files.get(path)).toBe('{"n":1}\n{"n":2}\n{"n":3}\n')
+  // A line mended by hand can be as long as before, and then the time alone tells.
+  files.set(path, '{"n":1}\n{"n":2}\n{"n":9}\n')
+  changedAt.set(path, 1)
+  await appendLine($, makeScope(), folder, { n: 4 })
+  expect(files.get(path)).toBe('{"n":1}\n{"n":2}\n{"n":9}\n{"n":4}\n')
+})
+
+test('a line not saved yet goes on waiting while nobody can say who has the folder', async () => {
+  const path = `${data}/weir/log/0001.jsonl`
+  const engine = makeEngine()
+  const file = { path: `${data}/held/a.json`, line: null, cause: 'held', reason: 'x' } as const
+  let bar: Written | null = null
+  const maker = makeScope(() => bar, 0)
+  await appendLine(holdUntil(engine, path, Infinity), maker, `${data}/weir/log`, { n: 1 })
+  bar = { kind: 'unreadable', file }
+  await writeText(engine.$, makeScope(), otherFile, 'x')
+  expect([engine.files.has(path), engine.logged]).toEqual([false, []])
+  bar = null
+  await writeText(engine.$, makeScope(), otherFile, 'y')
+  expect(engine.files.get(path)).toBe('{"n":1}\n')
+})
+
+test('lines that are not saved yet are read behind those of the disk', async () => {
+  const folder = `${data}/orchard/ledger`
+  const single = `${data}/orchard/rulings.jsonl`
+  const engine = makeEngine({ files: { [single]: '{"n":1}\n' } })
+  const once = makeScope(none, 0)
+  const held = holdUntil({ ...engine, $: holdUntil(engine, `${folder}/0001.jsonl`, Infinity) }, single, Infinity)
+  for (const path of [folder, single]) {
+    expect((await appendLine(held, once, path, { n: 2 })).kind).toBe('held')
+    expect((await appendLine(held, once, path, { n: 3 })).kind).toBe('held')
+  }
+  expect(numbersOf((await readLines(engine.$, folder, asLine)).items)).toEqual([2, 3])
+  expect(numbersOf((await readLines(engine.$, folder, asLine, 1)).items)).toEqual([3])
+  expect(numbersOf((await readLines(engine.$, single, asLine)).items)).toEqual([1, 2, 3])
+  await writeText(engine.$, once, otherFile, 'x')
+  expect(engine.files.get(single)).toBe('{"n":1}\n{"n":2}\n{"n":3}\n')
+  expect(numbersOf((await readLines(engine.$, folder, asLine)).items)).toEqual([2, 3])
+})
+
+test('a segment that holds blank lines alone takes the next line', async () => {
+  const folder = `${data}/canal/log`
+  const { $, files } = makeEngine({ files: { [`${folder}/0001.jsonl`]: '\n' } })
+  expect(await readLines($, folder, asLine)).toEqual({ items: [], unreadable: [] })
+  expect(await appendLine($, makeScope(), folder, { n: 1 })).toEqual({ kind: 'written' })
+  expect(files.get(`${folder}/0001.jsonl`)).toBe('\n{"n":1}\n')
+  expect(await readLines($, folder, asLine)).toEqual({ items: [{ n: 1 }], unreadable: [] })
+})
+
+for (const [who, conversation, isTaken] of [
+  ['the same conversation', 'this-conversation', false],
+  ['a conversation that went on after a clear', 'the-next-conversation', false],
+  ['the record of a fault, which nothing bars,', 'this-conversation', true],
+] as const) {
+  const lands = conversation === 'this-conversation' && !isTaken
+  test(`a line not saved yet is ${lands ? 'written' : 'dropped'} where ${who} writes next${isTaken ? ' and the folder was taken' : ''}`, async () => {
+    const folder = `${data}/mill-${String(isTaken)}-${conversation}/log`
+    const path = `${folder}/0001.jsonl`
+    const engine = makeEngine({ files: { [path]: '{"n":1}\n' } })
+    let hasFolder = true
+    const maker = makeScope(() => (hasFolder ? null : { kind: 'stopped' }), 0)
+    expect((await appendLine(holdUntil(engine, path, Infinity), maker, folder, { n: 2 })).kind).toBe('held')
+    hasFolder = !isTaken
+    const writer = asConversation(makeScope(none, 0), conversation)
+    for (const text of ['x', 'y']) await writeText(engine.$, writer, otherFile, text)
+    expect(engine.files.get(path)).toBe(lands ? '{"n":1}\n{"n":2}\n' : '{"n":1}\n')
+    expect(engine.logged).toEqual(lands ? [] : [{ text: storeTexts.dropped(path), to: 'debug' }])
+  })
+}

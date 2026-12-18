@@ -60,7 +60,7 @@ export function parseAs<T>(text: string, form: Form<T>): Read<T> {
  */
 export function parseLines<T>(path: string, text: string, form: Form<T>, most: number): Gathered<T> {
   const unreadable: Unreadable[] = []
-  if (text.trim() === '') {
+  if (text === '') {
     return { items: [], unreadable: [{ path, line: null, cause: 'broken', reason: storeTexts.empty }] }
   }
   const items: T[] = []
