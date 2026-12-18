@@ -356,15 +356,15 @@ for (const [cause, { line, plant }] of Object.entries(causes)) {
 }
 
 const refusedValue = {
-  [`${data}/my-settings.json`]: '{"keepWorkingFilesDays": "30"}',
-  '/shop/.claude/orchestra/config.json': '{"queues": 3}',
+  [`${data}/my-settings.json`]: '{"queues": 3}',
+  '/shop/.claude/orchestra/config.json': '{"gate": 3}',
 }
 
 test('the next reply to the person names a refused setting once, and never an unknown one', async () => {
   const engine = makeStatus(refusedValue)
   expect((await call(engine, 'planted', 'agent')).text).toBe('done')
   const { text } = await call(engine, 'planted', 'coordinator')
-  expect(text).toMatch(/^A value in .*\/my-settings\.json does not count: "keepWorkingFilesDays" .*\n\ndone$/)
+  expect(text).toMatch(/^A value in .*\/config\.json does not count: "gate" .*\n\ndone$/)
   expect(text).not.toContain('queues')
   expect((await call(engine, 'planted')).text).toBe('done')
 })
