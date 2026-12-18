@@ -4,14 +4,17 @@ import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
+import type { Call, Operation } from '../mod/core/types.ts'
 import { stepBack } from '../mod/events/holder.ts'
-import { isOffered } from '../mod/events/offer.ts'
+import { isOffered, setOffered } from '../mod/events/offer.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { beginTurn } from '../mod/events/turn.ts'
-import { noteStart, takeFolder } from '../mod/io/holder.ts'
+import { recordFault } from '../mod/io/fault.ts'
+import { countsAsTyped, look, noteStart, settleFolder, takeFolder } from '../mod/io/holder.ts'
 import { logLine } from '../mod/io/log.ts'
 import { forget } from '../mod/io/store.ts'
-import type { Run } from '../mod/ops/do.ts'
+import { answerCall, type Run } from '../mod/ops/do.ts'
+import { holderStrings } from '../mod/text/holder.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
 import { makeEngine } from './engine.ts'
 
@@ -54,14 +57,23 @@ const shop: Work = {
 
 const run: Run = { signal: new AbortController().signal, know: () => undefined }
 
-/** The folder as 'old' holds it, with a turn of its own and a line in the log behind it. */
-async function holding() {
+interface Started {
+  readonly conversation?: string
+  readonly files?: Iterable<readonly [string, string]>
+  readonly state?: Iterable<readonly [string, unknown]>
+  readonly answers?: readonly string[]
+}
+
+/** A conversation in the folder, with the files and the state it finds there. */
+async function started({ conversation = 'old', files = [], state = [], answers = [] }: Started = {}) {
   const engine = makeEngine({
     now,
-    conversation: 'old',
+    conversation,
     env: { HOME: '/home/ada' },
-    files: { '/shop/a.txt': '', [`${data}/shop/work.json`]: JSON.stringify(shop) },
+    files: { '/shop/a.txt': '', [`${data}/shop/work.json`]: JSON.stringify(shop), ...Object.fromEntries(files) },
+    answers,
   })
+  for (const [key, value] of state) engine.state.set(key, value)
   // The store keeps the open segment of a log in the module, where the test before may have left one.
   forget(`${data}/shop`)
   const shown: string[] = []
@@ -79,14 +91,20 @@ async function holding() {
     ui: { ...engine.$.ui, log: (text: string) => shown.push(text) },
   } as unknown as EngineInterface
   const scope = await makeScope($, run.signal)
-  await takeFolder($, scope, 'shop')
-  await logLine($, scope, 'configured', {})
   let turns = 0
   const turn = () => beginTurn($, { text: 'go on', turnId: `turn-${String((turns += 1))}` }, run)
-  await turn()
   const takeOver = (title: string | null, work = 'shop', conversation = 'new') =>
     engine.files.set(heldPath, JSON.stringify({ conversation, title, work }))
   return { ...engine, $, scope, shown, toModel, turn, takeOver }
+}
+
+/** The folder as 'old' holds it, with a turn of its own and a line in the log behind it. */
+async function holding() {
+  const old = await started()
+  await takeFolder(old.$, old.scope, 'shop')
+  await logLine(old.$, old.scope, 'configured', {})
+  await old.turn()
+  return old
 }
 
 /** Asks what the hook on an edit of the coordinator's asks, and refuses the edit with the sentence. */
@@ -217,4 +235,83 @@ test("an agent's turn and a plain chat are told nothing", async () => {
   old.state.clear()
   await old.turn()
   expect(old.shown).toEqual([])
+})
+
+// A reload of the mod
+//
+// A test cannot load the mod a second time. But what a module keeps in a variable is shared by all the conversations
+// here, so a value that stands in the state is known where that state is, and unknown where only the files are the same.
+
+type Conversation = Awaited<ReturnType<typeof started>>
+
+/** What `knows` answers after a reload, and then in a conversation that has the files and nothing in its state. */
+async function afterReload(before: Conversation, knows: (after: Conversation) => Promise<boolean>): Promise<boolean[]> {
+  const { files, state } = before
+  return [
+    await knows(await started({ conversation: 'me', files, state })),
+    await knows(await started({ conversation: 'me', files })),
+  ]
+}
+
+const typedCall = ({ scope }: Conversation): Call => ({
+  ...scope,
+  input: {},
+  caller: 'coordinator',
+  agentId: null,
+  origin: null,
+  isTyped: true,
+})
+
+test('the offer of the tools and a typed start outlive a reload', async () => {
+  const me = await started({ conversation: 'me' })
+  await setOffered(me.$, true)
+  await noteStart(me.$, me.scope, 'start')
+  expect(await afterReload(me, ({ $ }) => isOffered($))).toEqual([true, false])
+  expect(await afterReload(me, ({ $ }) => countsAsTyped($, null, 'open'))).toEqual([true, false])
+})
+
+test('the yes to going on beside another conversation outlives a reload', async () => {
+  const old = await holding()
+  const me = await started({ conversation: 'me', files: old.files, answers: [holderStrings.goOnHere] })
+  expect((await settleFolder(me.$, typedCall(me), { kind: 'new' })).kind).toBe('free')
+  expect(me.asked.length).toBe(1)
+  const isFree = async (after: Conversation) =>
+    (await settleFolder(after.$, typedCall(after), { kind: 'new' })).kind === 'free' && after.asked.length === 0
+  expect(await afterReload(me, isFree)).toEqual([true, false])
+})
+
+test('the one refusal that may be passed outlives a reload', async () => {
+  const me = await started({ conversation: 'me', state: [['passOnce', { reason: 'the person agreed' }]] })
+  const operation: Operation = {
+    name: 'planted',
+    summary: 'Does nothing',
+    input: { type: 'object', properties: {}, additionalProperties: false },
+    callers: ['coordinator'],
+    changes: 'nothing',
+    handler: () => Promise.resolve({ kind: 'ran', text: 'done' }),
+    byHand: ['Do nothing.'],
+  }
+  const ask = () => Promise.resolve({ reason: 'No.', instead: null, isPassable: true })
+  const registry = { operations: [operation], holds: [{ name: 'planted', ask }] }
+  const incoming = { operation: 'planted', input: {}, caller: 'coordinator', agentId: null, origin: null } as const
+  const passes = async ({ $ }: Conversation) => (await answerCall($, registry, incoming, run)).exitCode === 0
+  expect(await afterReload(me, passes)).toEqual([true, false])
+})
+
+test('a fault the person was told of is not told again after a reload', async () => {
+  const me = await started({ conversation: 'me' })
+  const error = new Error('planted')
+  const place = { event: 'turn.start', operation: null, tool: null, agentId: null, payload: null }
+  expect((await recordFault(me.$, me.scope, error, place)).isFirst).toBe(true)
+  const isKnown = async ({ $, scope }: Conversation) => !(await recordFault($, scope, error, place)).isFirst
+  expect(await afterReload(me, isKnown)).toEqual([true, false])
+})
+
+test('after a reload the folder is still held, and the next line joins those before it', async () => {
+  const { files, state } = await holding()
+  const after = await started({ files, state })
+  expect((await look(after.$, after.scope)).kind).toBe('holds')
+  await logLine(after.$, after.scope, 'configured', {})
+  expect([...after.files.keys()].filter((path) => path.includes('/log/'))).toEqual([logPath])
+  expect(after.files.get(logPath)?.trim().split('\n').length).toBe(2)
 })
