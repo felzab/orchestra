@@ -17,7 +17,7 @@ that is committed with it. `both`: it is yours, and a project may set it too.
 | `deleteMergedBranches` | Whether a session's own branch is deleted once its pull request has merged. A project's file can only switch this off | `true`, `false` | `true` | `both` |
 | `publishPages` | Whether a page that puts a decision to you may be published to your own Claude account, where a phone can open it. `ask`: you are asked each time. `never`: the page stays a file | `always`, `ask`, `never` | `never` | `person` |
 | `reviewFixRounds` | How many rounds of fixes a reviewed part gets before orchestra stops and asks you | a whole number from 1 to 10 | `2` | `both` |
-| `fixFindings` | What a session does with what its reviews find. `in-session`: it fixes it in the same session. `ask`: it fixes what is important and asks you about the rest. `important-only`: it fixes what is important and leaves the rest on the list | `in-session`, `ask`, `important-only` | `in-session` | `person` |
+| `fixFindings` | What a session does with what its reviews find. `in-session`: it fixes it in the same session and asks you first only where the fix is too large or a feature of its own. `ask`: it fixes what is important and asks you about the rest. `important-only`: it fixes what is important and leaves the rest on the list | `in-session`, `ask`, `important-only` | `in-session` | `person` |
 | `strongestModelFor` | Which jobs may run on the strongest model, which can bill paid credits: none, the writing of plans and designs, or besides that the review of the riskiest part | `nothing`, `plans-and-designs`, `plans-designs-and-riskiest-review` | `nothing` | `person` |
 | `modelProfiles` | The model for a kind of work, in place of Opus at high effort for `judgement` and of Sonnet at medium effort for `mechanical`. It is for a provider where a short name gives an older model, as `sonnet` does on Amazon Bedrock, and for a model your account may not use | a list of `judgement=<model>` and `mechanical=<model>` | `[]` | `person` |
 | `searchTimeLimitSeconds` | The time limit of a shell command that walks through files and names no limit of its own | a whole number from 10 to 600 | `120` | `person` |
@@ -25,7 +25,7 @@ that is committed with it. `both`: it is yours, and a project may set it too.
 | `gate` | The project's own check, run on the merged result | a command, or a list of commands with their paths | none | `project` |
 | `land.steps` | The commands run after an agent's work is merged, each where that work changed one of its paths | a list of commands with their paths | `[]` | `project` |
 | `tree.setup` | The command that makes an agent's fresh checkout able to run the project's tests, such as an install | a command | none | `project` |
-| `ci.workflow` | The CI workflow whose run orchestra reads | a workflow's name | none | `project` |
+| `ci.workflow` | The CI workflow whose runs orchestra reads. Where it is not set, orchestra reads every workflow | a workflow's name | none | `project` |
 
 ## Changing a value of yours
 
