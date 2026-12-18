@@ -124,9 +124,13 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   const request = await mask()
   const reason = await step(workSteps.maskReason, () => maskReason($, call, given.wayReason))
 
-  const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name)))
+  // Git, every work and the masking were waited for since the first look, and another conversation may have taken the folder
+  // meanwhile. A yes of the person's still counts. Between this look and the write some milliseconds stay open.
+  const again = await settleFolder($, call, { kind: 'new' })
+  if (again.kind !== 'free') return endUnsettled(again)
+  const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name, again.note)))
   // A record of an earlier call of this conversation's that waited for its file is on the disk by now.
-  if (taken === null && (await isOpenHere($, call, name))) return goOn($, call, name, request, settled.note)
+  if (taken === null && (await isOpenHere($, call, name))) return goOn($, call, name, request, null)
   const at = timeAt(await $.clock.now())
   const record: Work = {
     format: 1,
@@ -155,7 +159,6 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   if (unsaved?.kind === 'refused') return unsaved
   // The request may stand by now though a later write did not go through, so what it lacks is said in either case.
   const { text } = ran([
-    settled.note,
     unsaved === null ? workTexts.opened(session, name, folder) : unsaved.text,
     request.isMasked || reason.isMasked ? secretStrings.notKept : null,
     request.fault ?? reason.fault,
@@ -179,7 +182,7 @@ async function goOn(
   note: string | null,
 ): Promise<Outcome> {
   const folder = workFolder(call.place.roots, name)
-  const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name)))
+  const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name, note)))
   if (taken !== null) return taken
   const work = await readJson($, workFile(folder), asWork)
   if (work.kind === 'unreadable') return endUnreadable(work.file)
@@ -193,7 +196,7 @@ async function goOn(
   const ofWords =
     lost.length === 0 ? [] : [workTexts.wordsNotKept(path, lost), request.isMasked ? secretStrings.notKept : null]
   const opened = workTexts.openAlready(session.name, name)
-  const { text } = ran([note, opened, ...ofWords, request.fault, unsaved?.text ?? null])
+  const { text } = ran([opened, ...ofWords, request.fault, unsaved?.text ?? null])
   return { kind: unsaved === null ? 'ran' : 'failed', text }
 }
 
@@ -274,7 +277,7 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
   const masked = await step(workSteps.maskReason, () => maskReason($, call, how.wayReason))
 
   const folder = workFolder(call.place.roots, name)
-  const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name)))
+  const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name, settled.note)))
   if (taken !== null) return taken
   // The other conversation may have written until now, so it is all read anew.
   const now = await findSession($, call, name, session)
@@ -300,11 +303,7 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
   // The reason stands nowhere where the session was open before.
   const ofReason = [masked.isMasked && !now.isOpen ? secretStrings.notKept : null, masked.fault]
   if (unsaved !== null) return { ...unsaved, text: ran([unsaved.text, ...ofReason]).text }
-  return ran([
-    settled.note,
-    now.isOpen ? workTexts.openAlready(session, name) : workTexts.opened(session, name, folder),
-    ...ofReason,
-  ])
+  return ran([now.isOpen ? workTexts.openAlready(session, name) : workTexts.opened(session, name, folder), ...ofReason])
 }
 
 const waitsAs = ({ name, state }: PlannedSession, session: string): boolean => name === session && state === 'planned'

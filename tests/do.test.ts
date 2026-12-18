@@ -8,6 +8,7 @@ import { makeRegistry, type Registry } from '../mod/ops/registry.ts'
 import { printSections } from '../mod/ops/sections.ts'
 import { commandStrings } from '../mod/text/commands.ts'
 import { faultTexts } from '../mod/text/faults.ts'
+import { storeTexts } from '../mod/text/store.ts'
 import {
   answering,
   broken,
@@ -371,6 +372,70 @@ test('a log that cannot be written takes nothing from a call', async () => {
   expect(taken.text).toEndWith('done')
 })
 
+test('in a work of a later orchestra no call that changes the work runs, though this conversation is named for it', async () => {
+  const path = `${data}/shop/work.json`
+  const { $, files, steps, state } = makeCaller({
+    files: { ...worked(me).files, [path]: JSON.stringify({ ...recorded, format: 2, pluginVersion: '1.4.0' }) },
+  })
+  const before = [...files]
+  for (const [name, input] of [
+    ['override', { reason: 'yes' }],
+    ['config', { set: { gate: 'make' } }],
+  ] as const) {
+    const { text, exitCode } = await answerCall($, makeRegistry($), callOf(name, 'person', input), run)
+    expect(exitCode).toBe(1)
+    expect(text).toContain('This work was written by orchestra 1.4.0. Update orchestra to go on with it.')
+  }
+  expect(state.get('passOnce')).toBeUndefined()
+  expect([steps, [...files]]).toEqual([[], before])
+})
+
+test('a held log ends a call with 1 and its name, said once, wherever the dispatch writes a line', async () => {
+  const log = `${data}/shop/log/0001.jsonl`
+  const ended = { end: '2026-01-02T03:04:05+00:00' }
+  const agreed: [string, unknown] = ['passOnce', { reason: 'the person agreed' }]
+  const cases: [string, Given, [string, unknown][], Operation, Hold[]][] = [
+    ['done', worked('other', ended), [], changing('the work'), []],
+    ['Orchestra refused', worked(me), [], ran, [holding(false)]],
+    ['done', worked(me), [agreed], ran, [holding(true), holding(true)]],
+    ['done', worked(me, { unchecked: true }), [['heldWork', 'shop']], ran, [holding(true)]],
+    // An operation that names the file for a line of its own.
+    [
+      storeTexts.held(log),
+      worked(me),
+      [agreed],
+      answering({ kind: 'failed', text: storeTexts.held(log) }),
+      [holding(true)],
+    ],
+  ]
+  for (const [said, given, state, operation, holds] of cases) {
+    const engine = makeCaller(given)
+    for (const [key, value] of state) engine.state.set(key, value)
+    engine.holdFile(log, 'EPERM', 1000)
+    const { text, exitCode } = await call(engine, operation, holds, 'person')
+    expect(exitCode, said).toBe(1)
+    expect(text).toContain(said)
+    expect(text.split(storeTexts.held(log))).toHaveLength(2)
+  }
+})
+
+test('a held record of the work ends a call with 1 and its name, since it lacks this conversation', async () => {
+  const path = `${data}/shop/work.json`
+  const engine = makeCaller(worked('other'))
+  engine.holdFile(path, 'EPERM', 1000)
+  engine.state.set('folderYes', {
+    workspaceKey: held.slice(`${data}/held/`.length, -'.json'.length),
+    conversation: 'other',
+  })
+  const { text, exitCode } = await call(engine, changing('the work'), [], 'person')
+  expect(exitCode).toBe(1)
+  expect(text).toContain('done')
+  expect(text.split(storeTexts.held(path))).toHaveLength(2)
+
+  engine.holdFile(path, 'EPERM', 0)
+  expect((await call(engine, changing('the work'), [], 'person')).exitCode).toBe(0)
+})
+
 test('whoever takes the folder is told so, though the call then breaks', async () => {
   const beside = worked('other', { end: '2026-01-02T03:04:05+00:00' })
   const breaks = makeCaller(beside)
@@ -414,31 +479,46 @@ test('override passes the next refusal of the coordinator once, and none of an a
   const codes: number[] = []
   for (const [caller, isPassable] of [
     ['agent', true],
-    ['coordinator', false],
     ['coordinator', true],
     ['coordinator', true],
   ] as const) {
     codes.push((await call(engine, ran, [holding(isPassable)], caller)).exitCode)
   }
-  expect(codes).toEqual([1, 1, 0, 1])
-  expect(logged(engine)).toEqual(['refused', 'refused', 'overridden', 'refused'])
+  expect(codes).toEqual([1, 0, 1])
+  expect(logged(engine)).toEqual(['refused', 'overridden', 'refused'])
 })
 
-test('one override passes every hold of a call, and none is used up for a call that stays refused', async () => {
+test('one override passes every hold of a call, and is used up by one that stays refused', async () => {
   const engine = makeCaller(worked(me))
-  const passOnce = { reason: 'the person agreed' }
-  engine.state.set('passOnce', passOnce)
+  engine.state.set('passOnce', { reason: 'the person agreed' })
   const other: Hold = {
     name: 'another hold',
     ask: () => Promise.resolve({ reason: 'The folder is shut.', instead: null, isPassable: false }),
   }
   const { text } = await call(engine, ran, [holding(true), other])
   expect(text).toContain('The folder is shut.')
-  expect(engine.state.get('passOnce')).toEqual(passOnce)
+  expect(engine.state.get('passOnce')).toBeNull()
   expect(logged(engine)).toEqual(['refused'])
+  engine.state.set('passOnce', { reason: 'the person agreed' })
   expect(await call(engine, ran, [holding(true), holding(true)])).toEqual(done)
   expect(engine.state.get('passOnce')).toBeNull()
   expect(logged(engine)).toEqual(['refused', 'overridden', 'overridden'])
+})
+
+test('each way a call of the coordinator can stay refused uses up the pass', async () => {
+  const refusal = { reason: 'The name is taken.', instead: null, isPassable: false } as const
+  const cases: [Given, Operation, Hold[]][] = [
+    [{}, { ...ran, callers: ['person'] }, []],
+    [worked('other'), changing('the work'), []],
+    [worked(me), answering({ kind: 'refused', refusal }), []],
+    [worked(me), ran, [holding(false)]],
+  ]
+  for (const [given, operation, holds] of cases) {
+    const engine = makeCaller(given)
+    engine.state.set('passOnce', { reason: 'the person agreed' })
+    expect((await call(engine, operation, holds)).exitCode).toBe(1)
+    expect(engine.state.get('passOnce')).toBeNull()
+  }
 })
 
 test('an unchecked session passes each refusal that may be passed, and no other', async () => {

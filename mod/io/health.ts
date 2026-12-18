@@ -138,12 +138,19 @@ function eitherOf<A, B>(field: string, withIt: Form<A>, without: Form<B>): Form<
 const asAnyIssue: Form<Issue | IssueDraft> = eitherOf('signature', asIssue, asIssueDraft)
 const asAnyAccount = eitherOf('account', asAccountFolder, asAccount)
 
-/** Reads every file of orchestra's that concerns this folder, and gives those that cannot be read. */
-async function findUnreadable($: EngineInterface, scope: Scope): Promise<readonly Unreadable[]> {
+/**
+ * Reads every file of orchestra's that concerns this folder, and gives those that cannot be read. `status` and `begin` both
+ * name these. Whoever has looked for the works already hands them over, since that look reads every work there is.
+ */
+export async function findUnreadable(
+  $: EngineInterface,
+  scope: Scope,
+  found?: Gathered<Work>,
+): Promise<readonly Unreadable[]> {
   const { roots } = scope.place
   const held = await readHeld($, scope)
   const standing = held.kind === 'found' ? held.value.work : null
-  const works = findWorks($, scope)
+  const works = found ? Promise.resolve(found) : findWorks($, scope)
   const gathered: readonly Gathered<unknown>[] = await Promise.all([
     works,
     works.then(({ items }) => readWaiting($, scope, items, standing)),

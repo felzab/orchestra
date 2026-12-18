@@ -312,6 +312,32 @@ test('a step that breaks is named', async () => {
   expect(answer.text).toContain(`It broke at this step: ${workSteps.writeRequest}.`)
 })
 
+test('whoever takes the folder is told so, though a later step breaks or refuses', async () => {
+  const note = "'shop' was last worked on in 'Booking 2'"
+  const beside = stopped(6)
+  const calls: [string, JsonObject, number][] = [
+    ['open', { ...newShop, work: 'till' }, 1],
+    ['begin', {}, 1],
+  ]
+  for (const [operation, input, count] of calls) {
+    const folder = folderOf(beside)
+    const { text, exitCode } = await call(killedAfter(folder, count), operation, input)
+    expect(exitCode).toBe(1)
+    expect(text).toStartWith(note)
+    expect(text).toContain(`"${operation}" did not finish.`)
+    expect(readHeld(folder)).toMatchObject({ conversation: 'me' })
+  }
+  // Nothing has changed hands where the file that names the conversation could not be written.
+  const full = await call(killedAfter(folderOf(beside), 0), 'begin', {})
+  expect(full.text).not.toContain(note)
+
+  const planning = folderOf({ ...betweenSessions() })
+  planning.holdFile(`${shop}/work.json`, 'EPERM', 1000)
+  const held = await call(planning, 'open', { work: 'shop', session: 'shop-2' })
+  expect(held.exitCode).toBe(1)
+  expect(held.text).toStartWith(note)
+})
+
 test('a file another program holds ends the call with 1 and its name', async () => {
   const folder = folderOf()
   folder.holdFile(`${shop}/work.json`, 'EPERM', 1000)
@@ -347,6 +373,39 @@ test('a work that another conversation made of this name meanwhile gets no word 
   expect(folder.files.has(`${shop}/request.md`)).toBe(false)
 })
 
+test('a work that another conversation opens meanwhile keeps the folder', async () => {
+  const overtaken = (answers: readonly string[]): { folder: Folder; plain: Folder } => {
+    const plain = folderOf({}, { answers })
+    const manifest = '/plugin/.claude-plugin/plugin.json'
+    const read = ((path: string) => {
+      // The names are read by now, and the folder is not taken yet.
+      if (path === manifest) for (const [file, text] of Object.entries(stopped(0))) plain.files.set(file, text)
+      return plain.$.fs.read(path)
+    }) as EngineInterface['fs']['read']
+    return { folder: withFiles(plain, { read }), plain }
+  }
+  const input = { ...newShop, work: 'till' }
+  const script = overtaken([])
+  const declined = await call(script.folder, 'open', input, 'sdk')
+  expect(declined.exitCode).toBe(1)
+  expect(declined.text).toContain("'Booking 2' is working on this.")
+  expect(readHeld(script.plain)).toMatchObject({ conversation: 'old', work: 'shop' })
+  expect(script.plain.steps).toEqual([])
+
+  const typed = overtaken(['Go on here'])
+  expect((await call(typed.folder, 'open', input)).exitCode).toBe(0)
+  expect(typed.plain.asked).toHaveLength(1)
+  expect(readHeld(typed.plain)).toMatchObject({ conversation: 'me', work: 'till' })
+})
+
+test('a person who said yes to a new work is not asked again before it has the folder', async () => {
+  const folder = folderOf(stopped(1), { answers: ['Go on here'] })
+  const { text, exitCode } = await call(folder, 'open', { ...newShop, work: 'till' })
+  expect(exitCode).toBe(0)
+  expect(folder.asked).toHaveLength(1)
+  expect(text.split('was last worked on')).toHaveLength(2)
+})
+
 test('where the data folder does not open a new work is refused with its name', async () => {
   const plain = folderOf({ [`${data}/till/work.json`]: JSON.stringify(work([], { name: 'till' })) })
   const folder = withFiles(plain, {
@@ -357,6 +416,23 @@ test('where the data folder does not open a new work is refused with its name', 
   expect(exitCode).toBe(1)
   expect(text).toContain(`${data} cannot be read: `)
   expect(folder.steps).toEqual([])
+})
+
+test('a script that goes on with --resume hears who has the folder now, and nothing of --resume', async () => {
+  const first = folderOf()
+  expect((await call(first, 'open', newShop, 'sdk')).exitCode).toBe(0)
+  const files = { ...Object.fromEntries(first.files), [heldPath]: heldBy('other') }
+  const resumed = folderOf(files)
+  // The state is empty in the new process, so the work it held is looked for.
+  resumed.state.delete('heldWork')
+  const { text, exitCode } = await call(resumed, 'open', newShop, 'sdk')
+  expect(exitCode).toBe(1)
+  expect(text).toContain("'Booking 2' is working on this.")
+  expect(text).not.toContain('--resume')
+  expect(changedSince(resumed, files)).toEqual([])
+
+  const stranger = await call(folderOf(files, { conversation: 'third' }), 'open', newShop, 'sdk')
+  expect(stranger.text).toContain('--resume <session-id>')
 })
 
 // `open`, a planned session
@@ -495,6 +571,15 @@ test('a work without a log was last worked on by the one that came before this c
   const given = { [heldPath]: heldBy('old'), [`${shop}/work.json`]: JSON.stringify(work([session('shop-1', 'old')])) }
   const { text } = await call(folderOf(given), 'begin', {})
   expect(text).toContain(`last worked on ${before.slice(0, 10)} at ${before.slice(11, 16)} in another conversation.`)
+})
+
+test('beside a damaged log begin does not name this conversation as the one that worked there last', async () => {
+  const given = { ...stopped(6), [logPath]: '{"at":' }
+  const { text, exitCode } = await call(folderOf(given), 'begin', {})
+  expect(exitCode).toBe(0)
+  expect(text).toStartWith("'shop' was last worked on in 'Booking 2' at a time that cannot be read")
+  expect(text).toContain(`last worked on ${before.slice(0, 10)} at ${before.slice(11, 16)} in another conversation.`)
+  expect(text).not.toContain('in this conversation')
 })
 
 test('where the record is held, begin says that this conversation is not entered there yet', async () => {
@@ -805,6 +890,54 @@ test('helpers without a report and files that cannot be read are named', async (
   expect(folder.files.get(`${shop}/plan.json`)).toBe(given[`${shop}/plan.json`])
 })
 
+test('a damaged record of a work is named with its place, and how it is mended and what comes then', async () => {
+  const cut = JSON.stringify(work([session('shop-1', 'old')]), null, 2).replace('"shop",', '"shop"')
+  const place = `${shop}/work.json: this is not valid JSON (line 4, character 3)`
+  const page = 'https://github.com/felzab/orchestra/blob/main/docs/state.md#mending-a-file'
+  const how = `${page} says how a damaged file is repaired; then type the command again`
+  const begun = await call(folderOf({ ...stopped(6), [`${shop}/work.json`]: cut }), 'begin', {})
+  expect(begun.text).toContain(`${how}:\n- ${place}`)
+  const others = await call(folderOf({ [`${shop}/work.json`]: cut }), 'open', { work: 'shop', session: 'shop-2' })
+  expect(others.text).toContain(place.replace(': this', ' cannot be read: this'))
+  expect(others.text).toContain(how)
+  const here = await call(folderOf({ ...stopped(6), [`${shop}/work.json`]: cut }), 'open', {
+    work: 'shop',
+    session: 's',
+  })
+  expect(here.text).toContain("Nobody can go on with 'shop'")
+  expect(here.text).toContain(how)
+})
+
+test('begin names each file that status names, once, whether or not it takes a work', async () => {
+  const line = { at: before, event: 'open', kind: 'step', text: 'Renew it', holder: 'person' }
+  const logged = { at: minutesAgo(6), kind: 'opened', session: 'shop-1', conversation: 'old' }
+  const given = {
+    ...stopped(6),
+    [`${data}/policies/a.json`]: '{"words":',
+    [`${shop}/ledger/0001.jsonl`]: `${JSON.stringify({ ...line, id: 'L-1' })}\n{"id":\n`,
+    [logPath]: `{"at":\n${JSON.stringify(logged)}\n`,
+    [`${shop}/plan.json`]: '{"format":',
+  }
+  const named = [
+    `${data}/policies/a.json: `,
+    `${shop}/ledger/0001.jsonl, line 2: `,
+    `${logPath}, line 1: `,
+    `${shop}/plan.json: `,
+  ]
+  const till = { [`${data}/till/work.json`]: JSON.stringify(work([], { name: 'till' })) }
+  const cases: [Record<string, string>, JsonObject][] = [
+    [given, {}],
+    [given, { new: true }],
+    [{ ...given, ...till }, {}],
+    [{ ...given, ...till }, { work: 'till' }],
+  ]
+  for (const [files, input] of cases) {
+    const { text, exitCode } = await call(folderOf(files), 'begin', input)
+    expect(exitCode).toBe(0)
+    for (const file of named) expect(text.split(`- ${file}`), JSON.stringify(input)).toHaveLength(2)
+  }
+})
+
 test('the helpers of the work that is gone on with are named where the folder stood for another', async () => {
   const folder = folderOf({
     ...stopped(6),
@@ -860,6 +993,8 @@ test('a line that cannot be logged, or not taken out of its file, is shown and s
     expect(text).toContain(`> ${plain.slice(2)}`)
     expect(text).toContain(said)
     expect(text).not.toContain(workTexts.byHandNoted(byHandPath))
+    // Where several lines wait for one file, it is named once.
+    if (code === 1) expect(text.split(storeTexts.held(held))).toHaveLength(2)
     expect(folder.files.get(byHandPath)).toBe(`${plain}\n`)
     if (kinds.length > 0) expect(kindsOf(folder)).toEqual(kinds)
   }

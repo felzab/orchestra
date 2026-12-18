@@ -129,7 +129,8 @@ async function settleBeside(
   })
   if (verdict === 'declined') {
     const reason = isOpen ? holderStrings.declined(held.title) : holderStrings.gaveUp(held.work, held.title)
-    return decline(call.origin === 'sdk' ? `${reason} ${holderStrings.oneConversation}` : reason)
+    // A script whose conversation held the folder has gone on with it already, so it hears only who holds it now.
+    return decline(call.origin === 'sdk' && !hasHeld ? `${reason} ${holderStrings.oneConversation}` : reason)
   }
   if (verdict === 'unknown' && shut !== undefined) return decline(holderStrings.shut(shut))
   if (verdict === 'asks' && lastLineAt !== null) {
@@ -190,13 +191,19 @@ const decline = (reason: string): Settled => ({
  * also for a work that has no `work.json` yet. Where the work has one, it adds the conversation to the session without a
  * recorded end, and sets `sentOn` to `null` unless it was named for the work already. It drops what the store remembers of
  * the work, ends a typed `start` and the kept yes, and offers the tools. The log line is the caller's, and so is reading
- * the state again afterwards.
+ * the state again afterwards. `note`, the sentence of `settleFolder`, stands in front of the call's answer from the moment
+ * the file names this conversation, whatever comes of the rest.
  *
- * The folder's file alone decides the answer. `held` means that nothing was changed and nothing will be later, since the
+ * The folder's file alone decides the answer, unless a later orchestra wrote the work. `held` means that nothing was changed and nothing will be later, since the
  * store keeps no refused write of that file. `written` means that the folder is taken, though the entry in `work.json` may
  * follow with the store's next write.
  */
-export async function takeFolder($: EngineInterface, scope: Scope, work: string): Promise<Written> {
+export async function takeFolder(
+  $: EngineInterface,
+  scope: Scope & Partial<Pick<Call, 'notes'>>,
+  work: string,
+  note: string | null = null,
+): Promise<Written> {
   const { conversation, roots } = scope.place
   const folder = workFolder(roots, work)
   const held = await readHeld($, scope)
@@ -206,6 +213,7 @@ export async function takeFolder($: EngineInterface, scope: Scope, work: string)
     const mine: Held = { conversation, title: null, work }
     const written = await writeJson($, scope, heldFile(scope.place), mine)
     if (written.kind !== 'written') return written
+    if (note !== null) scope.notes?.push(note)
     forget(folder)
   }
   await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, work)
@@ -217,8 +225,19 @@ export async function takeFolder($: EngineInterface, scope: Scope, work: string)
   const entered = await changeJson($, scope, workFile(folder), asWork, (old) =>
     old === null ? null : goOnWith(old, { id: conversation, title: null, since }, wasNamed),
   )
+  // Nothing is changed in a work that a later orchestra wrote, also where this conversation was named for it already.
+  const isNewer = entered.kind === 'unreadable' && entered.file.cause === 'newer'
   // It is stopped where another conversation has been named by now, or Claude Code has given up on the handler.
-  return entered.kind === 'stopped' ? entered : { kind: 'written' }
+  return entered.kind === 'stopped' || isNewer ? entered : { kind: 'written' }
+}
+
+/** The record of the work as held where `takeFolder` could not enter this conversation there, which it does not say. */
+export async function findUnentered($: EngineInterface, { place }: Scope, work: string): Promise<Written | null> {
+  const path = workFile(workFolder(place.roots, work))
+  const record = await readJson($, path, asWork)
+  const open = record.kind === 'found' ? findOpenSession(record.value) : null
+  const isEntered = open?.conversations.some(({ id }) => id === place.conversation) ?? true
+  return isEntered ? null : { kind: 'held', path }
 }
 
 /** The conversation this one was cleared from. It stands here since `$.state` is empty after a clear. */

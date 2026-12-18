@@ -102,6 +102,8 @@ export interface Call extends Scope {
   readonly origin: string | null
   /** Whether it counts as typed by the person. */
   readonly isTyped: boolean
+  /** What stands in front of the answer however the call ends, as where the folder has changed hands and a step then breaks. */
+  readonly notes: string[]
 }
 
 /** Where a conversation stands. */

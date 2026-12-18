@@ -453,6 +453,7 @@ const typedCall = ({ scope }: Conversation): Call => ({
   agentId: null,
   origin: null,
   isTyped: true,
+  notes: [],
 })
 
 test('the offer of the tools and a typed start outlive a reload', async () => {

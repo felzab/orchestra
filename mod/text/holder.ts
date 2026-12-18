@@ -1,5 +1,6 @@
 // What a person reads where another conversation is named in their folder.
 import type { Unreadable } from '../core/types.ts'
+import { howToMend } from './work.ts'
 
 export const inConversation = (title: string | null): string => (title === null ? 'another conversation' : `'${title}'`)
 
@@ -66,8 +67,7 @@ export const holderStrings = {
       : `Whether another conversation works in this folder is not known, since ${path} cannot be read: ${reason}. ` +
         `Nothing was changed.${cause === 'held' ? ' Try again in some minutes.' : ''}`,
   brokenWork: (work: string, { path, reason }: Unreadable): string =>
-    `Nobody can go on with '${work}', since ${path} cannot be read: ${reason}. ` +
-    'Nothing was changed. docs/state.md says what the file holds, so that it can be repaired.',
+    `Nobody can go on with '${work}', since ${path} cannot be read: ${reason}. ` + `Nothing was changed. ${howToMend}.`,
   damaged: ({ path, reason }: Unreadable): string =>
     `Which conversation works in this folder is not known, since ${path} cannot be read: ${reason}. ` +
     'Nothing was changed. Type /orchestra:start to go on here.',

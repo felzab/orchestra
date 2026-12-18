@@ -2,7 +2,10 @@
 import { toHex } from './time.ts'
 import type { JsonObject } from './types.ts'
 
-/** What an operation throws where one of its steps breaks, so that its answer can name the step. */
+/**
+ * What an operation throws where one of its steps breaks, so that its answer can name the step. `step` is a text that
+ * stands in the program, with no value in it: the record of the fault holds it, and that may be published.
+ */
 export class StepFailed extends Error {
   readonly step: string
 
@@ -89,6 +92,7 @@ export async function describeFault(
     where: {
       event,
       ...(operation === null ? {} : { operation }),
+      ...(steps.length === 0 ? {} : { step: steps.join(', ') }),
       ...(tool === null ? {} : { tool: isPublic(tool) ? tool : 'a connected tool' }),
       ...(agentId === null ? {} : { agent: ownAgent.test(asked.agentType ?? '') ? asked.agentType : 'another agent' }),
       ...(asked.permissionMode === null ? {} : { permissionMode: asked.permissionMode }),
