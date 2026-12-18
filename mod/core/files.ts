@@ -53,7 +53,7 @@ export const dataFiles: readonly string[] = [
 
 /** Under the cache root. */
 export const cacheFiles: readonly string[] = [
-  'results/<operation>-<time>.txt',
+  'results/<operation>-<id>.txt',
   'doctor/',
   'trash/',
   '<work>/<session>/scratch/<NAME>/',
