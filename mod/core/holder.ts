@@ -18,9 +18,12 @@ export function beginTurn(typed: TypedStart, turnId: string): TypedStart | null 
 
 const endsWithItsTurn = (typed: TypedStart): boolean => typed.page === 'setup' || typed.wasHolder
 
+/** Whether the kind of an event's origin is the person: their prompt, or their phone. */
+export const isFromPerson = (origin: string | null): boolean => origin === 'composer' || origin === 'bridge'
+
 /** `origin` is the kind of the event's origin, or `null` for a tool call of the model's. */
 export function isTypedCall(origin: string | null, typed: TypedStart | null, operation: string): boolean {
-  if (origin !== null) return origin === 'composer' || origin === 'bridge'
+  if (origin !== null) return isFromPerson(origin)
   return typed !== null && (typed.page === 'start' || operation === 'config')
 }
 

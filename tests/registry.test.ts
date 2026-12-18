@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { Caller, Operation, Outcome } from '../mod/core/types.ts'
 import { changesOf, exitCodes, hasTool, makeRegistry, mayCall } from '../mod/ops/registry.ts'
-import { answering, call, callers, makeCaller, ran } from './caller.ts'
+import { answering, call, callers, callOf, makeCaller, ran } from './caller.ts'
 
 /** What is wrong with a list of operations: a name that is no kebab-case or stands twice, and an empty field. */
 function faultsOf(operations: readonly Operation[]): string[] {
@@ -42,7 +42,8 @@ test('each operation touches and is called by what the design says', () => {
 })
 
 test('the person may call what the coordinator may, and not what an agent may', () => {
-  const may = (...allowed: Caller[]) => callers.filter((caller) => mayCall({ ...ran, callers: allowed }, caller))
+  const may = (...allowed: Caller[]) =>
+    callers.filter((caller) => mayCall({ ...ran, callers: allowed }, caller, callOf('planted', caller).origin))
   expect(may('coordinator')).toEqual(['coordinator', 'person'])
   expect(may('person')).toEqual(['person'])
   expect(may('agent')).toEqual(['agent'])

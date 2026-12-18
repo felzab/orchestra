@@ -66,7 +66,7 @@ export interface Operation {
    * clause in lower case without a full stop. It is asked right after the schema, before anybody's folder is taken.
    */
   readonly findMisfit?: (input: JsonObject) => string | null
-  /** Who may call it. The person may also call everything the coordinator may. */
+  /** Who may call it. The person may also call everything the coordinator may. `mayCall` says what a script may. */
   readonly callers: readonly Caller[]
   readonly changes: Touch | ((input: JsonObject) => Touch)
   readonly handler: (call: Call) => Promise<Outcome>

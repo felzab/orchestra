@@ -1,4 +1,4 @@
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, PromptOrigin } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Work } from '../mod/core/records.ts'
@@ -84,7 +84,8 @@ function call(
     input = {},
     isPassable = true,
     caller = 'person',
-  }: { input?: JsonObject; isPassable?: boolean; caller?: Caller } = {},
+    origin = caller === 'person' ? 'composer' : null,
+  }: { input?: JsonObject; isPassable?: boolean; caller?: Caller; origin?: string | null } = {},
 ): Promise<Answer> {
   const rule: Hold = {
     name: 'planted rule',
@@ -94,7 +95,7 @@ function call(
   return answerCall(
     $,
     { operations: [...makeRegistry($).operations, planted], holds: [rule] },
-    { operation, input, caller, agentId: null, origin: caller === 'person' ? 'composer' : null },
+    { operation, input, caller, agentId: null, origin },
     { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined },
   )
 }
@@ -164,6 +165,38 @@ test('unchecked makes a log line of each refusal in the open session, and checke
   expect(logged(engine)).toEqual([{ kind: 'unchecked' }, passed, passed, refused, { kind: 'checked' }, refused])
 })
 
+test('no origin but the prompt and the phone switches the rules off or on, whatever a script is named for', async () => {
+  const isPersons: Record<PromptOrigin['kind'], boolean> = {
+    composer: true,
+    bridge: true,
+    sdk: false,
+    'task-notification': false,
+    'scheduled-trigger': false,
+    peer: false,
+    'peer-send-message': false,
+    'projects-relay': false,
+    channel: false,
+    coordinator: false,
+    observer: false,
+    'observer-activity': false,
+    'auto-continuation': false,
+    unclassified: false,
+    'slack-ping': false,
+    plugin: false,
+  }
+  for (const operation of ['unchecked', 'checked']) {
+    for (const [origin, isTheirs] of Object.entries(isPersons)) {
+      const engine = await makeWork(null)
+      const before = [...engine.files]
+      const { text, exitCode } = await call(engine, operation, { origin })
+      expect([origin, exitCode]).toEqual([origin, isTheirs ? 0 : 1])
+      if (isTheirs) continue
+      expect(text).toBe(`Orchestra refused "${operation}". Only the person may call it.`)
+      expect([...engine.files]).toEqual(before)
+    }
+  }
+})
+
 test('where no session is open, unchecked and checked say so, change nothing and end with 1', async () => {
   for (const engine of [makeFolder(), await makeWork(at)]) {
     const before = [...engine.files]
@@ -188,10 +221,7 @@ test('a switch whose line in the log cannot be written ends with 1 and names the
 test('where no work stands in the folder override promises no line in the log', async () => {
   const { text, exitCode } = await call(makeFolder(), 'override', { input: { reason } })
   expect(exitCode).toBe(0)
-  expect(text).toBe(
-    'The next refusal by rule is passed, once. One that cannot be passed still stands and uses the pass up. ' +
-      'The pass counts until Claude Code is closed; a script that goes on with --resume uses /orchestra:do unchecked.',
-  )
+  expect(text).toBe(statusTexts.passesNext(false))
 })
 
 test('a switch that cannot be saved ends with 1 and stands in no log', async () => {

@@ -90,7 +90,7 @@ export async function answerCall(
   try {
     const misfit = findMisfit(operation.input, input) ?? operation.findMisfit?.(input) ?? null
     if (misfit !== null) return malformed(operation.name, misfit, caller)
-    if (!mayCall(operation, caller)) return await refused($, operation, forWhom(operation), caller)
+    if (!mayCall(operation, caller, origin)) return await refused($, operation, forWhom(operation, caller), caller)
 
     scope = await makeScope($, run)
     know(scope)
@@ -202,13 +202,14 @@ async function answerOf(
   }
 }
 
-function forWhom({ name, callers }: Operation): Refusal {
+function forWhom({ name, callers }: Operation, caller: Caller): Refusal {
   if (callers.includes('coordinator')) {
     return { reason: commandStrings.isForCoordinator, instead: null, isPassable: false }
   }
-  return callers.includes('person')
-    ? { reason: commandStrings.isForPerson, instead: `/orchestra:do ${name}`, isPassable: false }
-    : { reason: commandStrings.isForAgents, instead: null, isPassable: false }
+  if (!callers.includes('person')) return { reason: commandStrings.isForAgents, instead: null, isPassable: false }
+  // A script has typed just that already.
+  const instead = caller === 'person' ? null : `/orchestra:do ${name}`
+  return { reason: commandStrings.isForPerson, instead, isPassable: false }
 }
 
 // The folder
