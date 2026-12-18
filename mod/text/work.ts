@@ -106,8 +106,7 @@ export const workTexts = {
   gitNeeded: (words: string): string =>
     'Git will not read this folder, so a work of the kind "build" cannot be opened here, while one of another kind can. ' +
     `Git said:\n${quote(words)}\n\nOnce git reads the folder, open the work again.`,
-  noWork: (work: string): string =>
-    `There is no work named "${work}". /orchestra:do begin names those that wait in this folder.`,
+  noWork: (work: string): string => `There is no work named "${work}". /orchestra:status names those of this folder.`,
   elsewhere: (work: string, folder: string): string =>
     `The work "${work}" goes on in the folder ${folder}; start Claude Code there to go on with it.`,
   workEnded: (work: string): string => `The work "${work}" has ended. /orchestra:start begins a new one.`,
@@ -140,7 +139,7 @@ export const workTexts = {
     'conversation could not take the folder, and nothing was changed. Try again in a moment.',
   stopped:
     'Orchestra stopped before it was done, since another conversation took this folder or Claude Code ended the call. ' +
-    '/orchestra:do begin shows where the work stands.',
+    '/orchestra:status shows where the work stands.',
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

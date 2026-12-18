@@ -233,7 +233,8 @@ function listWorks(scope: Scope, { states, goesOn }: View): readonly string[] {
     const conditions = next.preconditions.map(workTexts.precondition)
     return [
       ...described,
-      workTexts.next(next.name),
+      // The sentence on a work that is gone on with between two sessions has named the next one.
+      ...(goesOn && findOpenSession(state.work) === null ? [] : [workTexts.next(next.name)]),
       ...(conditions.length === 0 ? [] : [workTexts.preconditions, ...conditions]),
     ]
   }

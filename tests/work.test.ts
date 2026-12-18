@@ -395,6 +395,34 @@ test('a work that another conversation made of this name meanwhile gets no word 
   expect(folder.files.has(`${shop}/request.md`)).toBe(false)
 })
 
+test('a work that another folder made of this name while this one waited gets no conversation of this one', async () => {
+  const plain = folderOf()
+  const others = JSON.stringify(work([session('shop-1', 'other')], { workspace: '/elsewhere' }))
+  const read = ((path: string) => {
+    // The names are read by now, and the folder is not taken yet.
+    if (path === '/plugin/.claude-plugin/plugin.json') plain.files.set(`${shop}/work.json`, others)
+    return plain.$.fs.read(path)
+  }) as EngineInterface['fs']['read']
+  const folder = withFiles(plain, { read })
+  const { text, exitCode } = await call(folder, 'open', newShop)
+  expect(exitCode).toBe(1)
+  expect(text).toContain('already a work named "shop"')
+  expect(folder.files.get(`${shop}/work.json`)).toBe(others)
+  expect(folder.files.has(heldPath)).toBe(false)
+})
+
+test('who opens a work again after another conversation took it is told of that one, and of no work left behind', async () => {
+  const folder = folderOf()
+  await call(folder, 'open', newShop)
+  const line = JSON.parse(folder.files.get(logPath) ?? '') as JsonObject
+  folder.files.set(logPath, `${JSON.stringify({ ...line, at: before })}\n`)
+  folder.files.set(heldPath, heldBy('other'))
+  const { text } = await call(folder, 'open', newShop)
+  expect(text).toContain(workTexts.openAlready('shop-1', 'shop'))
+  expect(text).toContain('steps back')
+  expect(text).not.toContain('unfinished')
+})
+
 test('an open whose folder is taken in the middle ends with 1 and says that it stopped', async () => {
   const plain = folderOf()
   const folder = withFiles(plain, {
@@ -723,6 +751,9 @@ test('a work is found though the file that names the conversation of its folder 
   expect(exitCode).toBe(0)
   expect(text).toBe(workTexts.goesOnInSession('shop', 'shop-1', 'full'))
   expect(readHeld(folder)).toMatchObject({ conversation: 'me', work: 'shop' })
+  // Beside an open session the one after it is named in a line of its own.
+  folder.files.set(`${shop}/plan.json`, JSON.stringify(plan(planned('shop-2'))))
+  expect((await call(folder, 'begin', {})).text).toContain(workTexts.next('shop-2'))
 })
 
 test('a planned session is named with each command, which is not run, and the one that ended is left as it was', async () => {
@@ -738,9 +769,9 @@ test('a planned session is named with each command, which is not run, and the on
   const folder = folderOf(given)
   const { text, exitCode } = await call(folder, 'begin', {})
   expect(exitCode).toBe(0)
+  expect(text).not.toContain(workTexts.next('shop-2'))
   expect(text).toContain(
     [
-      workTexts.next('shop-2'),
       workTexts.preconditions,
       '  - "The branch is pushed" · command ["git", "push", "--force", "origin", "two words"]',
       '  - "The sign-in is proven" · requirement "REQ-5"',

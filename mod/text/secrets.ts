@@ -4,5 +4,5 @@ export const secretStrings = {
   removed: '[removed: looked like a secret]',
   /** Said once by the operation that was about to write the words down. */
   notKept:
-    'Part of what you wrote looked like a secret, such as a key or a password. Orchestra left it out of its own files, where "[removed: looked like a secret]" stands in its place. The conversation it was written in still holds it, so if it was real, replace it with a new one. Please do not send secrets in chat.',
+    'Part of what you wrote looked like a secret, such as a key or a password. Wherever orchestra keeps these words, "[removed: looked like a secret]" stands in its place. The conversation it was written in still holds it, so if it was real, replace it with a new one. Please do not send secrets in chat.',
 }

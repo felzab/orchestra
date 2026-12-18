@@ -113,17 +113,15 @@ async function runOpen($: EngineInterface, call: Call): Promise<Outcome> {
 
 async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<Outcome> {
   const { name, kind, way } = given
-  const settled = await settleFolder($, call, { kind: 'new' })
-  if (settled.kind !== 'free') return endUnsettled(settled)
-
   const folder = workFolder(call.place.roots, name)
   const session = kind === 'plan' ? `${name}-plan` : `${name}-1`
   const mask = (): Promise<Request> => step(workSteps.maskRequest, () => maskRequest($, call, given.request))
   const record = await readJson($, workFile(folder), asWork)
   if (record.kind === 'unreadable') return endUnreadable(record.file)
-  if (record.kind === 'found' && (await isOpenHere($, call, record.value, name))) {
-    return goOn($, call, name, await mask(), settled.note)
-  }
+  const isAgain = record.kind === 'found' && (await isOpenHere($, call, record.value, name))
+  const settled = await settleFolder($, call, isAgain ? { kind: 'named', work: name } : { kind: 'new' })
+  if (settled.kind !== 'free') return endUnsettled(settled)
+  if (isAgain) return goOn($, call, name, await mask(), settled.note)
   const bar = await step(workSteps.findNames, () => findBar($, call, given))
   if (bar !== null) return bar
   const pluginVersion = await step(workSteps.readVersion, () => readVersion($))
@@ -134,6 +132,10 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   // meanwhile. A yes of the person's still counts. Between this look and the write some milliseconds stay open.
   const again = await settleFolder($, call, { kind: 'new' })
   if (again.kind !== 'free') return endUnsettled(again)
+  // Another folder's conversation may have made a work of this name since the names were read, and taking the folder
+  // would enter this one there. It is looked for once more behind that, so that its record is never written over.
+  const isFree = async (): Promise<boolean> => (await readJson($, workFile(folder), asWork)).kind === 'missing'
+  if (!(await isFree())) return refuse(nameTexts.work(name))
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name, again.note)))
   const at = timeAt(await $.clock.now())
   const made: Work = {
@@ -152,8 +154,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   }
   const unsaved =
     taken ??
-    // Another folder's conversation may have made a work of this name since the names were read.
-    ((await readJson($, workFile(folder), asWork)).kind === 'missing' ? null : refuse(nameTexts.work(name))) ??
+    ((await isFree()) ? null : refuse(nameTexts.work(name))) ??
     (await save(workSteps.writeRequest, () =>
       // A call that was cut short may have left the request here, so what stands there stays.
       changeText($, call, requestFile(folder), (old) => addLostWords(old, request.sentences, at.slice(0, 10))),
@@ -208,7 +209,7 @@ async function goOn(
   const { text } = ran([
     workTexts.openAlready(session.name, name),
     isSaved ? workTexts.wordsAdded(path) : null,
-    isSaved && request.isMasked ? secretStrings.notKept : null,
+    request.isMasked && (isAdded || unadded !== null) ? secretStrings.notKept : null,
     request.fault,
     unsaved?.text ?? null,
   ])
