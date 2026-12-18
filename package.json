@@ -12,6 +12,7 @@
     "gate": "pnpm run types && pnpm run lint && pnpm run format && pnpm run unused && pnpm run checks"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@types/node": "26.6.12",
     "eslint": "10.16.0",
     "eslint-plugin-check-file": "3.3.2",
