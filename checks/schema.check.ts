@@ -1,0 +1,106 @@
+// Holds docs/state.md to what the mod writes and reads. A person mends a damaged file by it, and a page that has fallen
+// behind would have them write what the mod then refuses.
+//
+// Run from the repository's root: node --test "checks/**/*.check.ts"
+
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { cacheFiles, dataFiles } from '../mod/core/files.ts'
+import { findMisfit } from '../mod/core/json-schema.ts'
+import { fileSchemas } from '../mod/core/records.ts'
+import type { JsonValue, Schema } from '../mod/core/types.ts'
+
+const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+const statePage = read('docs/state.md')
+
+/** The text under a heading, down to the next one of its level or above. Without the heading it is empty. */
+function under(page: string, heading: string): string {
+  const [level = ''] = /^#+/.exec(heading) ?? []
+  const [, text = ''] = `\n${page}`.split(`\n${heading}\n`)
+  return text.split(new RegExp(`^#{1,${String(level.length)}} `, 'm'))[0] ?? ''
+}
+
+/** What stands between backticks. */
+const codeIn = (cell = '') => [...cell.matchAll(/`([^`]+)`/g)].map(([, code = '']) => code)
+
+/** The rows of each table there whose first cell is one name in backticks, as their cells. */
+const rowsIn = (text: string) =>
+  text
+    .split('\n')
+    .filter((line) => /^\| `[^`]+` \|/.test(line))
+    .map((line) => line.split(/(?<!\\)\|/).map((cell) => cell.trim()))
+    .map(([, name, ...cells]) => ({ name: codeIn(name)[0] ?? '', cells }))
+
+const namesIn = (text: string) => rowsIn(text).map(({ name }) => name)
+
+test('docs/state.md lists the files the mod has, each once', () => {
+  assert.deepEqual(namesIn(under(statePage, '## Under the data root')).sort(), [...dataFiles].sort())
+  assert.deepEqual(namesIn(under(statePage, '## Under the cache root')).sort(), [...cacheFiles].sort())
+})
+
+/** The fields of an object. Where a line has one of several forms, those of all, required where every form needs them. */
+function partsOf(schema: Schema): { properties: [name: string, schema: Schema][]; required: readonly string[] } {
+  if (schema.properties) return { properties: Object.entries(schema.properties), required: schema.required ?? [] }
+  const forms = (schema.anyOf ?? []).map(partsOf)
+  const all = forms.flatMap((form) => form.properties)
+  const merged = [...new Set(all.map(([name]) => name))].map((name): [string, Schema] => {
+    const each = all.filter(([other]) => other === name).map(([, one]) => one)
+    const words = each.flatMap((one) => one.enum ?? [])
+    return [name, { ...each[0], ...(words.length > 0 ? { enum: words } : {}) }]
+  })
+  const isRequired = (name: string) => forms.every((form) => form.required.includes(name))
+  return { properties: merged, required: merged.map(([name]) => name).filter(isRequired) }
+}
+
+/** Each field on a line: its path, the words it is held to with `null` among them, and whether it may be missing. */
+function describe(field: string, words: readonly string[], mayBeMissing: boolean): string {
+  return `${field}: ${[...words].sort().join(', ')}${mayBeMissing ? '; may be missing' : ''}`
+}
+
+function fieldsOf(schema: Schema, inside = ''): string[] {
+  const { properties, required } = partsOf(schema)
+  return properties.flatMap(([name, field]) => {
+    const path = `${inside}${name}`
+    const words = [...(field.enum ?? []).map(String), ...([field.type].flat().includes('null') ? ['null'] : [])]
+    const below = field.items ? fieldsOf(field.items, `${path}[].`) : fieldsOf(field, `${path}.`)
+    return [describe(path, words, !required.includes(name)), ...below]
+  })
+}
+
+const forms = under(statePage, '## What stands in each file')
+
+test('docs/state.md gives the fields of each file that has a form, and of no other', () => {
+  const described = [...forms.matchAll(/^### `(.+)`$/gm)].map(([, name = '']) => name)
+  assert.deepEqual(described.sort(), Object.keys(fileSchemas).sort())
+})
+
+for (const [name, schema] of Object.entries(fileSchemas)) {
+  test(`docs/state.md gives the fields of ${name} as they are`, () => {
+    const rows = rowsIn(under(forms, `### \`${name}\``))
+    const onPage = rows.map(({ name: field, cells: [takes = ''] }) =>
+      describe(field, codeIn(takes), takes.endsWith('; may be missing')),
+    )
+    assert.deepEqual(onPage.sort(), fieldsOf(schema).sort())
+  })
+}
+
+test('each example in docs/state.md is one the mod can read', () => {
+  const examples = (text: string) =>
+    [...text.matchAll(/^( *)```json\n(.*?)^ *```$/gms)].map(([, , example = '']) => example)
+  const misfits = (name: string, example: string) =>
+    findMisfit(fileSchemas[name] ?? {}, JSON.parse(example) as JsonValue)
+
+  const found = [
+    ...examples(under(statePage, '### The file in `held/` is damaged')).map((one) => ['held/<workspace>.json', one]),
+    ...Object.keys(fileSchemas).flatMap((name) =>
+      examples(under(forms, `### \`${name}\``))
+        .flatMap((one) => (name.endsWith('.jsonl') ? one.trim().split('\n') : [one]))
+        .map((one) => [name, one]),
+    ),
+  ]
+  // Without this an example the search misses would pass.
+  const shown = new Set(found.map(([name]) => name))
+  assert.deepEqual([...shown], ['held/<workspace>.json', '<work>/work.json', '<work>/ledger/<k>.jsonl'])
+  for (const [name = '', example = ''] of found) assert.equal(misfits(name, example), null, name)
+})

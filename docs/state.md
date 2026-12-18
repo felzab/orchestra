@@ -1,0 +1,544 @@
+# The files orchestra keeps
+
+Orchestra keeps all it knows in plain files on your computer. This page is for the moment one of them
+is damaged or wrong: it says what each file is for, what stands in it, and how to mend it with an
+editor, without orchestra.
+
+- [Mending a file](#mending-a-file): start here. It holds a recipe for each thing that goes wrong.
+- [Under the data root](#under-the-data-root) and [under the cache root](#under-the-cache-root): every
+  file and folder, what it is for, who writes it and when it goes.
+- [What stands in each file](#what-stands-in-each-file): the fields of every file of JSON.
+
+## Where the files are
+
+There are two folders, both named `orchestra`. The **data root** holds what a work is made of. The
+**cache root** holds working files, and losing them costs no work.
+
+| System | Data root | Cache root |
+| --- | --- | --- |
+| Windows | `%USERPROFILE%\.local\share\orchestra` | `%USERPROFILE%\.cache\orchestra` |
+| Linux, and WSL on Windows | `~/.local/share/orchestra` | `~/.cache/orchestra` |
+| macOS | `~/Library/Application Support/orchestra` | `~/Library/Caches/orchestra` |
+
+Where the variable `XDG_DATA_HOME` or `XDG_CACHE_HOME` holds an absolute path, the folder `orchestra`
+lies under that path instead. WSL has its own home folder, so it has its own two roots.
+
+Five words are used throughout:
+
+- A **work** is one piece of work you asked for. It has a folder of its own in the data root, named as
+  the work is.
+- A **session** is one stretch of a work, with a beginning and an end.
+- A **conversation** is one of Claude Code's. A session can go through several.
+- A **helper** is an agent a session sends out.
+- The **ledger** is the list of everything in a work that is still open.
+
+A part of a name in angle brackets differs from file to file:
+
+| In a name | What stands there |
+| --- | --- |
+| `<work>`, `<session>`, `<NAME>` | the name of the work, of the session, such as `shop-2`, or of the helper |
+| `<workspace>` | the key of the folder the work is about. [How to work it out](#which-file-belongs-to-a-folder) |
+| `<key>` | the key, made in the same way, of a configuration folder of Claude Code |
+| `<digest>` | the SHA-256 of an account's mail address in lower case, so that the address itself stands nowhere |
+| `<k>` | a number of four digits, from `0001` on |
+| `<signature>` | twelve hex digits that name a fault |
+| `<time>` | a moment in UTC, such as `20260102T030405Z` |
+| `<id>` | `<time>`, a hyphen and eight hex digits, such as `20260102T030405Z-0a1b2c3d`. In `waiting/` it is the entry's id in the ledger, such as `L-7`; in the name of a temporary file it is eight hex digits alone; in `agent-<id>` it is Claude Code's id of the helper |
+
+## Mending a file
+
+Orchestra never writes over a file it cannot read, with one exception: the file in `held/`, which it
+writes anew when a conversation takes the folder. It names the file with the reason, as in
+"`<path>` cannot be read: the file is empty", and goes on with the others. So a damaged file stays as
+it is until you mend it.
+
+1. **Close every conversation that works on the work**, or wait until it is idle. For a file in `log/`
+   or `ledger/` it has to be closed. An open conversation keeps the last file of each in memory and
+   writes its own copy over yours. It reads every other file anew before it changes it.
+2. **Copy the file** to a place outside the two roots.
+3. **Open it in a text editor** and compare it with
+   [what stands in each file](#what-stands-in-each-file). Change what is wrong and leave the rest, a
+   field this page does not name among it: a later version of orchestra may have written it.
+4. **Save it as UTF-8 under the same name and close the editor.** On Windows a program that holds the
+   file open keeps orchestra from changing it.
+5. **Look whether it can be read**, where orchestra runs: type `/orchestra:status`, which names each file
+   that cannot.
+
+What every file of JSON has in common:
+
+- Text stands in straight double quotes. Between two fields stands a comma, and none after the last. A
+  `"` or a `\` inside a text is written `\"` or `\\`.
+- Every field has to be there, but for one marked "may be missing". Where nothing is known, write
+  `null`, if the field takes it.
+- A time has its date, its time to the second and its distance from UTC: `2026-01-02T03:04:05+01:00`.
+- A path is absolute and has forward slashes, on Windows too: `C:/Users/ada/shop`.
+- A file that ends in `.jsonl` holds one whole JSON object on each line, with no comma between the
+  lines. A fault in one line costs that line alone, and orchestra gives its number.
+
+### The file in `held/` is damaged
+
+The file says which conversation works in a folder, and nothing of the work stands in it. If no
+conversation works there, or you do not know, **delete the file**. Nothing is lost: the next
+conversation that goes on with the work, by `/orchestra:do begin`, writes it anew. One that is open there
+changes nothing in the work until you type that command in it.
+
+If a conversation is open there and is to go on without that command, write the file whole instead:
+
+1. Find the work. Open the `work.json` of each work: it is the one whose `workspace` is your folder and
+   whose `end` is `null`. Where several fit, take the one whose log has the latest last line.
+2. Find the id of the conversation. It is the first field of the damaged file, so it often still stands
+   there. Otherwise open the file with the highest number in the work's folder `log/`: its last line
+   holds the id under `conversation`.
+3. Replace everything in the damaged file by these three fields, with your conversation and your work:
+
+   ```json
+   {
+     "conversation": "0b6f2c1e-58d4-4c53-9a0e-3f1d2b7c9a10",
+     "title": null,
+     "work": "shop"
+   }
+   ```
+
+Leave the file's name as it is, since it is made from the folder's path. Where you do not know which
+folder a file in `held/` is for, [work out the folder's key](#which-file-belongs-to-a-folder) and compare.
+
+### Which file belongs to a folder
+
+`<workspace>` is the first 16 hex digits of the SHA-256 of the folder's path, exactly as `workspace` in
+`work.json` spells it. For `C:/Users/ada/shop` that is `afb34e72ba2207f4`. Put your path in its place:
+
+```sh
+printf %s 'C:/Users/ada/shop' | sha256sum | cut -c1-16
+```
+
+That is for Linux and for Git Bash. On macOS write `shasum -a 256` for `sha256sum`. In PowerShell:
+
+```powershell
+$hash = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes('C:/Users/ada/shop'))
+[BitConverter]::ToString($hash).Replace('-', '').Substring(0, 16).ToLower()
+```
+
+### `work.json` is damaged
+
+Without this file orchestra does not find the work. If the file was cut off, complete it, or write it
+anew from [the example](#workworkjson):
+
+- `name` is the name of the work's folder.
+- `workspace` is the path of the project's folder: in git what `git rev-parse --show-toplevel` prints
+  there, and otherwise the folder's own path. Upper and lower case count.
+- `sessions`, with each session's `name`, `start` and `conversations`, can be read from the log: each
+  line holds its time, its session and its conversation. The session that goes on has `null` as its
+  `end`.
+- `end` is `null` while the work is unfinished.
+
+### The project's folder was moved or renamed
+
+Write the new path into `workspace` in `work.json`. Then delete the file in `held/` whose `work` is this
+work, since the new path has another key.
+
+### A line of the log or of the ledger is damaged
+
+Close the conversation first, as step 1 above says.
+
+- **In `log/`**, mend the line or delete it. The log only tells what happened.
+- **In `ledger/`**, mend the line and delete it only if you know what stood there. With a line whose
+  `event` is `open` the entry itself goes, and with one whose `event` is `close` a finished entry is
+  open again. Never give a number a second time.
+
+An empty file in either folder can be deleted. Never renumber the others.
+
+### An account: its name, its stop, taking it out
+
+The files lie in `accounts/` and are named by a digest, so find the one you mean by its `name` or by
+`lastSignedIn`.
+
+- **To rename it**, change `name`. Use any text, or `null` for none.
+- **To change the share of the week at which no new helper starts**, change `usageStopPercent`.
+- **To take it out**, delete its file, `accounts/<digest>.json`. The others stay as they are.
+
+### "This work was written by orchestra 1.4.0. Update orchestra to go on with it."
+
+Nothing is damaged. A later version of orchestra wrote the file, and the number is that version's.
+Update orchestra, and leave the field `format` alone.
+
+### A work is to go altogether
+
+Orchestra deletes no work by itself. Close its conversations, then delete the work's folder under the
+data root, the folder of the same name under the cache root, and the file in `held/` whose `work` is
+this work. Nothing brings them back.
+
+## Under the data root
+
+"Nothing yet" in the third column means that this version knows the file and has nothing that writes it.
+"You" means that you, or Claude at your word, write it with an editor.
+
+### Beside the works
+
+| File | What it is for | Who writes it | When it goes |
+| --- | --- | --- | --- |
+| `my-settings.json` | The settings you chose for all your projects. [The configuration](configuration.md) lists them, with what each takes. Where the file is missing or damaged every setting has its default, and where one value is not allowed that one has | `/orchestra:do config`, and you | When you delete it |
+| `goals.md` | What you want added to the goals every helper works by, as plain Markdown. A missing file means no additions. Nothing reads it yet | You alone | When you delete it |
+| `private.txt` | Names and paths that are never to be published, one on each line. An empty line and one that begins with `#` do not count. Nothing reads it yet, so it protects nothing | You | When you delete it |
+| `policies/<id>.json` | [One answer of yours](#policiesidjson) that stands for every work | Nothing yet | When you delete it, which takes the answer back |
+| `accounts/<digest>.json` | [One Claude account](#accountsdigestjson) that was signed in on this computer | Nothing yet | When you [take the account out](#an-account-its-name-its-stop-taking-it-out) |
+| `accounts/at-<key>.json` | [Which account was signed in last](#accountsat-keyjson) in one configuration folder of Claude Code | Nothing yet | When you delete it |
+| `written/<id>.json` | [One thing orchestra made or changed](#writtenidjson) outside its two roots. Keep these files: no other place names those things | Orchestra, before it changes a project's configuration file | When you delete it |
+| `waiting/<workspace>/<work>-<id>.json` | [One open entry](#waitingworkspacework-idjson) of a work that has ended | Nothing yet | When you delete it, because it is done |
+| `held/<workspace>.json` | [The conversation that works in a folder](#heldworkspacejson). It locks nothing and never runs out | Orchestra, when a conversation takes the folder | When you delete it. The end of a session leaves it |
+| `issues/<signature>.json` | [One fault of orchestra's own](#issuessignaturejson) and how often it was met | Orchestra, at each fault | When you delete it, which costs the count alone |
+| `issues/<id>.json` | [The draft of a question or a wish](#issuesidjson) to orchestra's makers | Nothing yet | When you delete it |
+
+### In the folder of a work
+
+Orchestra deletes none of these by itself. They go when [the work goes](#a-work-is-to-go-altogether). A
+folder in the data root that holds no `work.json` is no work, and orchestra leaves it alone.
+
+| File | What it is for | Who writes it |
+| --- | --- | --- |
+| `<work>/work.json` | [The work itself](#workworkjson): its folder, its sessions and their conversations | Orchestra, from the first session on |
+| `<work>/plan.json` | [The plan](#workplanjson): the sessions the work is cut into | Nothing yet makes one. Orchestra sets a session's `state` in one that is there |
+| `<work>/plan.md` | The plan as a page to read, made from `plan.json`. Mend that file and not this one | Nothing yet |
+| `<work>/request.md` | What you asked for, in your words: each sentence on a line of its own behind its number and a full stop. What you add later stands below under a heading with its date and goes on counting. Keep the numbers, since other files name them | Orchestra, when the work begins |
+| `<work>/now.md` | Where the work stood at the last checkpoint. Its first line has the form `# <session> · <time>`, with the time as `2026-01-02T03:04:05+01:00` | Nothing yet |
+| `<work>/byhand.md` | What was done by hand while a part of orchestra was broken, one thing on each line: `- <time> · <operation> · <what was done> · <evidence>` | You or Claude. Orchestra shows the lines at the next `begin`, enters them in the log and takes them out |
+| `<work>/rulings.jsonl` | [Your answers](#workrulingsjsonl), one on each line | Nothing yet |
+| `<work>/amendments.jsonl` | [Where the work left the plan](#workamendmentsjsonl), one change on each line | Nothing yet |
+| `<work>/log/<k>.jsonl` | [What happened](#worklogkjsonl), one thing on each line. A file that has reached 1 MiB takes no more lines, and the next number begins | Orchestra |
+| `<work>/ledger/<k>.jsonl` | [What is open and what was closed](#workledgerkjsonl), one step on each line, in files as the log's | Nothing yet |
+| `<work>/agents/<NAME>.json` | [One helper](#workagentsnamejson) and how far it is | Nothing yet |
+| `<work>/briefs/<NAME>.md` | The order a helper was given | Nothing yet |
+| `<work>/messages/<NAME>.md` | The messages to a helper and from it | Nothing yet |
+| `<work>/reports/<NAME>.<round>.json` | What a helper reported in one round, as data | Nothing yet |
+| `<work>/reports/<NAME>.<round>.md` | The same report as a page to read | Nothing yet |
+| `<work>/asked/<page>.json` | What a page that put decisions to you asked | Nothing yet |
+| `<work>/design/` | The design documents of the work, as Markdown | Nothing yet |
+| `<work>/specs/<session>.md` | What one planned session has to build | Nothing yet |
+| `<work>/notes/<session>.md` | The one short note a session leaves for the next | Nothing yet |
+| `<work>/handbacks/<session>.md` | What a session told you at its end | Nothing yet |
+
+The files that end in `.md` are plain text. But for the forms named above nothing in them can break:
+edit them as you like.
+
+### Left by a write that was cut short
+
+| File | What it is for | Who writes it | When it goes |
+| --- | --- | --- | --- |
+| `<file>.tmp-<id>` | Orchestra writes each file under such a name beside it and then gives it the right one, so the file itself is always the old one or the new one, whole | Orchestra | At once. One that a crash left goes at the first `begin` a day later, and you can delete it before |
+
+## Under the cache root
+
+None of these needs mending. Delete what you like while no conversation works on the work.
+
+| File or folder | What it is for | Who writes it | When it goes |
+| --- | --- | --- | --- |
+| `results/<operation>-<time>.txt` | The whole text of an answer that was too long to show | Orchestra | At the first `begin` once it is a day old |
+| `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep its files | Orchestra | At the end of that test |
+| `trash/` | Folders on their way out: each is moved here and then deleted | Nothing yet | At once |
+| `<work>/<session>/scratch/<NAME>/` | The working files of a helper | Nothing yet | When you delete it |
+| `<work>/<session>/scratch/agent-<id>/set-up.txt` | What the project's set-up command printed in a helper's own copy of the project | Nothing yet | When you delete it |
+| `<work>/<session>/captures/` | What was exported from a design tool | Nothing yet | When you delete it |
+| `<work>/<session>/pages/` | The pages that put decisions to you, with their pictures | Nothing yet | When you delete it |
+| `<work>/<session>/gate/` | What the project's own check printed | Nothing yet | When you delete it |
+
+## What stands in each file
+
+A field inside another is written with a dot, as `end.how`, and one of each entry of a list with `[]`, as
+`sessions[].name`. Where a field takes certain words, the second column gives all of them.
+
+### `policies/<id>.json`
+
+| Field | Takes | What it holds |
+| --- | --- | --- |
+| `id` | text | The file's name without its ending |
+| `words` | text | Your answer in your own words |
+| `question` | text or `null` | What you were asked |
+| `argument` | text or `null` | Why you answered so |
+| `work` | text | The work in which you said it |
+| `at` | a time | When |
+
+### `accounts/<digest>.json`
+
+The file holds no password and no key, and a mail address only where you typed one as the name.
+
+| Field | Takes | What it holds |
+| --- | --- | --- |
+| `firstSeen` | a time | When the account was first seen here |
+| `name` | text or `null` | What you call it |
+| `usageStopPercent` | a whole number from 1 to 100, or `null` | The share of the week's allowance at which no new helper starts. With `null` the default holds |
+| `stopAsked` | true or false | Whether you were asked for that share |
+| `lastReading` | an object or `null` | The week's usage as it was last read |
+| `lastReading.percent` | a number | The share that was used |
+| `lastReading.resetsAt` | a time | When the week begins anew |
+| `lastReading.at` | a time | When it was read |
+| `lastSignedIn` | a time | When the account was last signed in here |
+
+### `accounts/at-<key>.json`
+
+| Field | Takes | What it holds |
+| --- | --- | --- |
+| `account` | text | The digest of the account signed in last |
+| `comparedWithWsl` | text or `null` | The digest of the account last compared with the one signed in inside WSL |
+
+### `written/<id>.json`
+
+| Field | Takes | What it holds |
+| --- | --- | --- |
+| `kind` | one of `excludeLine`, `git`, `gitConfig`, `copiedFolder`, `projectConfig`, `page`, `issue`, `pullRequest`, `comment` | What was made: in this order a line in git's exclude file, a git repository, a setting of git, a copy of a folder, a value in the project's configuration, a published page, and on GitHub an issue, a pull request or a comment |
+| `target` | text | The path or the link of it |
+| `value` | any value | What was written there |
+| `work` | text or `null` | The work it was done for |
+| `session` | text or `null` | The session it was done in |
+| `at` | a time | When |
+| `takenBack` | a time or `null` | When it was taken back |
+
+### `waiting/<workspace>/<work>-<id>.json`
+
+The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
+
+| Field | Takes | What it holds |
+| --- | --- | --- |
+| `id` | text of the form L-7 | The entry's id in that ledger |
+| `at` | a time | When it was opened |
+| `kind` | text | What sort of entry it is |
+| `text` | text | What is to be done |
+| `holder` | text | Who has to do it |
+| `trigger` | text; may be missing | What it waits for |
+| `work` | text | The work that ended |
+| `movedAt` | a time | When the work ended and the entry came here |
+
+### `held/<workspace>.json`
+
+[How to mend it](#the-file-in-held-is-damaged) has an example.
+
+| Field | Takes | What it holds |
+| --- | --- | --- |
+| `conversation` | text | The id of the conversation, as Claude Code gives it |
+| `title` | text or `null` | Its title at that moment |
+| `work` | text | The work it works on |
+
+### `issues/<signature>.json`
+
+| Field | Takes | What it holds |
+| --- | --- | --- |
+| `signature` | text | The file's name without its ending |
+| `count` | a whole number, 1 or more | How often the fault was met |
+| `firstSeen` | a time | When it was first met |
+| `lastSeen` | a time | When it was last met |
+| `report` | an object | The fault itself, without your words, paths or names |
+| `report.signature` | text | The same signature again |
+| `report.versions` | an object | What ran |
+| `report.versions.plugin` | text | Orchestra's version |
+| `report.versions.claudeCode` | text | Claude Code's version |
+| `report.versions.system` | text | The system and its version |
+| `report.where` | an object | At which event, and in which operation, it came up |
+| `report.what` | an object | The class of the error and where in orchestra's code it arose |
+| `report.payload` | an object | The names and types of the fields of the event |
+| `report.around` | an object | The kinds of the last twenty lines of the log, each with its count |
+| `filed` | text or `null` | The link of the report, or the word "draft". With `null` nothing was filed |
+
+### `issues/<id>.json`
+
+| Field | Takes | What it holds |
+| --- | --- | --- |
+| `kind` | text | Whether it is a question or a wish |
+| `title` | text | Its title |
+| `sections` | an object | The text of each section under its heading |
+
+### `<work>/work.json`
+
+| Field | Takes | What it holds |
+| --- | --- | --- |
+| `format` | `1` | The form of this file. Leave it |
+| `name` | text | The name of the work, which is that of its folder |
+| `kind` | one of `build`, `research`, `question`, `review`, `plan` | The sort of result you asked for |
+| `workspace` | text | The path of the folder the work is about |
+| `remote` | text or `null` | The address of the project's remote repository |
+| `capabilities` | an object | What was found on this computer. In each of its fields `null` means that nobody has looked |
+| `capabilities.git` | true, false or `null` | Whether the folder is in git |
+| `capabilities.remote` | true, false or `null` | Whether it has a remote repository |
+| `capabilities.publish` | true, false or `null` | Whether a page can be published |
+| `capabilities.browser` | true, false or `null` | Whether a browser can take pictures of a view |
+| `capabilities.gh` | true, false or `null` | Whether GitHub's program `gh` can be used |
+| `capabilities.ci` | true, false or `null` | Whether the project has CI |
+| `pluginVersion` | text | The version of orchestra that made the work |
+| `createdAt` | a time | When the work was made |
+| `confirmed` | a time or `null` | When you said yes to the work as it was described to you |
+| `copiedFrom` | text or `null` | The folder the work was copied from |
+| `sentOn` | an object or `null` | Set while orchestra has sent you on to a new conversation, which then goes on without a question. `null` is always safe |
+| `sentOn.reason` | one of `copy`, `git`, `outerRepository`, `account` | Why: the folder was copied, git was installed, the repository lies further up, or you changed the account |
+| `sentOn.at` | a time | When |
+| `sentOn.from` | text; may be missing | The digest of the account you left |
+| `end` | an object or `null` | The end of the whole work, `null` while it is unfinished |
+| `end.at` | a time | When it ended |
+| `end.how` | one of `done`, `stopped` | Whether every session was finished, or you ended it before that |
+| `sessions` | a list | The sessions, the oldest first |
+| `sessions[].number` | a whole number, 1 or more | Its number |
+| `sessions[].name` | text | Its name |
+| `sessions[].branch` | text or `null` | Its branch in git |
+| `sessions[].base` | text or `null` | The branch it started from |
+| `sessions[].conversations` | a list | The conversations that worked on it |
+| `sessions[].conversations[].id` | text | The id of the conversation, as Claude Code gives it |
+| `sessions[].conversations[].title` | text or `null` | The title orchestra last gave it |
+| `sessions[].conversations[].since` | a time | When it joined the session |
+| `sessions[].start` | a time | When the session began |
+| `sessions[].end` | a time or `null` | When it ended, `null` while it goes on |
+| `sessions[].account` | text or `null` | The digest of the account it ran on |
+| `sessions[].way` | one of `small`, `full` | Whether it works in the short way for small changes or in the full one |
+| `sessions[].wayReason` | text or `null` | Why |
+| `sessions[].changedLinesAtOpen` | a whole number, 0 or more, or `null` | How many changed lines stood in the project when it began, `null` where nobody counted |
+| `sessions[].unchecked` | true or false | True while you have switched the refusals off with `/orchestra:do unchecked` |
+
+A work in its first session:
+
+```json
+{
+  "format": 1,
+  "name": "shop",
+  "kind": "build",
+  "workspace": "C:/Users/ada/shop",
+  "remote": null,
+  "capabilities": {
+    "git": null,
+    "remote": null,
+    "publish": null,
+    "browser": null,
+    "gh": null,
+    "ci": null
+  },
+  "pluginVersion": "1.0.0",
+  "createdAt": "2026-01-02T03:04:05+01:00",
+  "confirmed": "2026-01-02T03:04:05+01:00",
+  "copiedFrom": null,
+  "sentOn": null,
+  "end": null,
+  "sessions": [
+    {
+      "number": 1,
+      "name": "shop-1",
+      "branch": null,
+      "base": null,
+      "conversations": [
+        {
+          "id": "0b6f2c1e-58d4-4c53-9a0e-3f1d2b7c9a10",
+          "title": null,
+          "since": "2026-01-02T03:04:05+01:00"
+        }
+      ],
+      "start": "2026-01-02T03:04:05+01:00",
+      "end": null,
+      "account": null,
+      "way": "full",
+      "wayReason": null,
+      "changedLinesAtOpen": null,
+      "unchecked": false
+    }
+  ]
+}
+```
+
+### `<work>/plan.json`
+
+Each precondition has a `command`, a `requirement` or both.
+
+| Field | Takes | What it holds |
+| --- | --- | --- |
+| `format` | `1` | The form of this file. Leave it |
+| `sessions` | a list | The sessions the work is cut into, in their order |
+| `sessions[].number` | a whole number, 1 or more | Its number |
+| `sessions[].name` | text | Its name |
+| `sessions[].state` | one of `planned`, `running`, `ended`, `dropped` | How far it is |
+| `sessions[].specification` | text or `null` | The path, inside the work's folder, of what it has to build |
+| `sessions[].preconditions` | a list | What has to hold before it begins |
+| `sessions[].preconditions[].text` | text | The condition in words |
+| `sessions[].preconditions[].command` | a list of texts, at least one; may be missing | A program and its arguments. It holds where the program ends with exit code 0 |
+| `sessions[].preconditions[].requirement` | text; may be missing | The id of a requirement that has to be met |
+
+### `<work>/rulings.jsonl`
+
+| Field | Takes | What it holds |
+| --- | --- | --- |
+| `number` | a whole number, 1 or more | Its number. Never give one a second time |
+| `at` | a time | When you answered |
+| `session` | text | The session in which you did |
+| `question` | text or `null` | What you were asked |
+| `options` | a list of texts | What you could choose from |
+| `recommended` | text or `null` | What was recommended |
+| `answer` | text | Your answer in your own words |
+| `reach` | one of `question`, `session`, `work`, `person` | How far it counts: for this question, this session, this work, or all you do |
+| `source` | one of `dialog`, `chat`, `page` | Where you gave it |
+| `withdraws` | a whole number, 1 or more, or `null` | The number of the earlier answer that this one takes back |
+| `sets` | an object or `null` | The settings it gives a value, as in `my-settings.json`. Orchestra takes a value from here and never from your words |
+
+### `<work>/amendments.jsonl`
+
+| Field | Takes | What it holds |
+| --- | --- | --- |
+| `id` | text of the form AM-7 | Its id |
+| `at` | a time | When it was decided |
+| `requirement` | text | The id of the requirement it changes |
+| `planned` | text | What was planned |
+| `built` | text | What is built instead |
+| `reason` | text | Why |
+| `evidence` | text | What shows it |
+| `decidedBy` | text | Who decided |
+| `ruling` | a whole number, 1 or more, or `null` | The number of your answer, where you were asked |
+| `specificationLines` | a list of texts | The lines of the specification that changed with it |
+| `costOfReversal` | text | What going back would cost |
+
+### `<work>/log/<k>.jsonl`
+
+| Field | Takes | What it holds |
+| --- | --- | --- |
+| `at` | a time | When it happened |
+| `kind` | text | What happened, such as `opened`, `wentOn` or `fault` |
+| `session` | text | The name of the session |
+| `conversation` | text | The id of the conversation |
+
+Each kind has more fields of its own. Leave them as they are.
+
+### `<work>/ledger/<k>.jsonl`
+
+An entry begins with a line whose `event` is `open`. It stays open until a line with the same `id` and the
+`event` `close`. A line with `change` gives its `id`, its time and the fields that are different from then
+on.
+
+| Field | Takes | What it holds |
+| --- | --- | --- |
+| `id` | text of the form L-7 | The entry's id. One entry has it on all its lines, and no other entry ever gets it |
+| `at` | a time | When the line was written |
+| `event` | one of `open`, `change`, `close` | What the line does |
+| `kind` | text; may be missing | On `open` it is needed: what sort of entry it is, such as `finding`, `action`, `step`, `upstream` or `question` |
+| `text` | text; may be missing | On `open` it is needed: what is to be done |
+| `holder` | text; may be missing | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or a helper's name |
+| `trigger` | text; may be missing | What an action waits for, such as `ci`, or `landed:<NAME>` for the work of a helper |
+| `how` | text; may be missing | On `close` it is needed: how the entry ended |
+| `evidence` | text; may be missing | On `close` it is needed: what shows it |
+
+An entry that was opened and closed:
+
+```json
+{ "id": "L-7", "at": "2026-01-02T03:04:05+01:00", "event": "open", "kind": "step", "text": "Renew the certificate", "holder": "person" }
+{ "id": "L-7", "at": "2026-01-03T09:00:00+01:00", "event": "close", "how": "done", "evidence": "The site opens without a warning" }
+```
+
+### `<work>/agents/<NAME>.json`
+
+| Field | Takes | What it holds |
+| --- | --- | --- |
+| `name` | text | The helper's name |
+| `session` | text | The name of the session that sent it out |
+| `state` | one of `dispatched`, `running`, `reported`, `ended`, `failed`, `stopped` | How far it is. With `running`, orchestra asks before another conversation takes the folder, if the last line of the log is less than an hour old |
+| `report` | text or `null` | The path of its report, `null` while there is none |
+| `agentId` | text or `null`; may be missing | Claude Code's id of it |
+| `type` | text; may be missing | The type of agent |
+| `job` | text or `null`; may be missing | What it was sent out for |
+| `item` | text or `null`; may be missing | The item of the plan it works on |
+| `model` | text; may be missing | The model it runs on |
+| `effort` | text; may be missing | How much effort the model gives |
+| `tree` | text or `null`; may be missing | The folder of its own copy of the project |
+| `branch` | text or `null`; may be missing | The branch it works on |
+| `tip` | text or `null`; may be missing | The last commit on that branch |
+| `rounds` | a whole number, 0 or more; may be missing | The number of its rounds |
+| `dispatchedAt` | a time; may be missing | When it was sent out |
+| `lastEventAt` | a time or `null`; may be missing | When something was last heard of it |
+| `created` | a list; may be missing | What was made for it, such as its copy and its branch |
