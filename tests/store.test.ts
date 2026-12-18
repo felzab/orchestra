@@ -457,6 +457,39 @@ test('a change that waits goes on waiting while its file is empty', async () => 
   expect(JSON.parse(engine.files.get(policy) ?? '')).toEqual({ words: 'new', theirs: 1 })
 })
 
+test('a handler given up, or a folder taken, while the file is read writes nothing', async () => {
+  const path = `${data}/meadow/work.json`
+  const { $, files } = makeEngine({ files: { [path]: '{"words":"old"}' } })
+  const given = new AbortController()
+  let isTaken = false
+  const during = (act: () => void): EngineInterface => {
+    const read = (file: string): Promise<string> => {
+      act()
+      return $.fs.read(file)
+    }
+    return { ...$, fs: { ...$.fs, read } } as EngineInterface
+  }
+  const change = () => ({ words: 'new' })
+  const abort = during(() => {
+    given.abort()
+  })
+  const stopped = { kind: 'stopped' } as const
+  expect(await changeJson(abort, makeScope(none, 0, given.signal), path, asNote, change)).toEqual(stopped)
+  const take = during(() => {
+    isTaken = true
+  })
+  expect(
+    await changeJson(
+      take,
+      makeScope(() => (isTaken ? stopped : null)),
+      path,
+      asNote,
+      change,
+    ),
+  ).toEqual(stopped)
+  expect(files.get(path)).toBe('{"words":"old"}')
+})
+
 test('a change that throws takes no other with it, at its first try or at a later one', async () => {
   const engine = makeEngine({ files: { [policy]: '{"words":""}' } })
   const add = (letter: string) =>

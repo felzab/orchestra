@@ -234,14 +234,16 @@ async function tryEdits($: EngineInterface, scope: Scope, path: string): Promise
     0,
     edits.findLastIndex((edit) => !edit.needsOld),
   )
+  const old: Answer<string | null> = edits[lastWhole]?.needsOld
+    ? await readOld($, path)
+    : { kind: 'found', value: null }
+  // Asked only now, since the folder may have been taken and the handler given up while the file was read.
   const bar = isInWork(scope.place.roots, path) ? await scope.whatBars() : null
   if (bar) {
     if (bar.kind === 'stopped') drop($, path, edits, bar)
     return bar
   }
-  const old: Answer<string | null> = edits[lastWhole]?.needsOld
-    ? await readOld($, path)
-    : { kind: 'found', value: null }
+  if (scope.signal.aborted) return stopped
   if (old.kind !== 'found') {
     return old.kind === 'refused' ? { kind: 'held', path } : shut(path, old)
   }
