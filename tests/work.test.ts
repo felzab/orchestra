@@ -584,6 +584,7 @@ test("a work whose folder is a link out of orchestra's data folder is not opened
     // A new work needs another name, and a planned session hears where the link leads.
     expect(text).toContain(input === newShop ? 'another name' : 'it is a link to /old/shop')
     expect(changedSince(folder, given)).toEqual([])
+    expect((await call(folder, 'begin', { work: 'shop' })).text).toContain('it is a link to /old/shop')
   }
 })
 

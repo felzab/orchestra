@@ -75,10 +75,22 @@ test('a private key whose first dashes were not marked is taken out whole', () =
 })
 
 test('a text made to slow the look down ends within five seconds', () => {
-  const texts = ['_ghs_1_eyJ', 'sk-ant-', 'xoxb-'].map((part) => part.repeat(100_000))
+  const texts = ['_ghs_1_eyJ', 'sk-ant-', 'xoxb-', `AKIA${capitals(16)} `].map((part) => part.repeat(100_000))
   const start = performance.now()
-  expect(texts.flatMap(findSecrets)).toEqual([])
+  expect(texts.slice(0, 3).flatMap(findSecrets)).toEqual([])
+  findSecrets(texts[3] ?? '')
   expect(performance.now() - start).toBeLessThan(5000)
+})
+
+test('the secret half of a key of AWS is found behind its id, and a commit there is not', () => {
+  const id = `AKIA${capitals(16)}`
+  const half = `${body(20)}/${body(19)}`
+  expect(clean(`Access key ID,Secret access key\n${id},${half}`)).toBe('Access key ID,Secret access key\n#,#')
+  expect(clean(`the access key ${id} and the secret access key ${half}.`)).toBe(
+    'the access key # and the secret access key #.',
+  )
+  const commit = 'c00f888a'.repeat(5)
+  expect(clean(`${id} went with ${commit}.`)).toBe(`# went with ${commit}.`)
 })
 
 test('a token of GitLab is found by each of its beginnings', () => {
