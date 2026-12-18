@@ -101,7 +101,7 @@ const entries = {
     enum: ['in-session', 'ask', 'important-only'],
     default: 'in-session',
     description:
-      'What a session does with what its reviews find: `in-session` fixes it in the same session, `ask` fixes what is important and asks you about the rest, and `important-only` fixes what is important and leaves the rest on the list.',
+      'What a session does with what its reviews find: `in-session` fixes it in the same session and asks you first only where the fix is too large or a feature of its own, `ask` fixes what is important and asks you about the rest, and `important-only` fixes what is important and leaves the rest on the list.',
     'x-owner': 'person',
   },
   strongestModelFor: {
@@ -114,7 +114,11 @@ const entries = {
   },
   modelProfiles: {
     type: 'array',
-    items: { type: 'string', pattern: '^(judgement|mechanical)=\\S+$' },
+    items: {
+      type: 'string',
+      pattern: '^(judgement|mechanical)=\\S+$',
+      description: '`judgement=<model>` or `mechanical=<model>`.',
+    },
     default: [],
     description:
       'The model for a kind of work, as `judgement=<model>` (otherwise Opus at high effort) or `mechanical=<model>` (otherwise Sonnet at medium effort), for a provider where a short name gives an older model, as `sonnet` does on Amazon Bedrock, or in place of a model your account may not use.',
@@ -156,7 +160,8 @@ const entries = {
   },
   'ci.workflow': {
     ...text,
-    description: 'The name of the CI workflow whose run orchestra reads; where it is not set, none is read.',
+    description:
+      'The name of the CI workflow whose runs orchestra reads; where it is not set, orchestra reads every workflow.',
     'x-owner': 'project',
   },
 } as const satisfies Readonly<Record<string, Entry>>
