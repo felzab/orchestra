@@ -1,8 +1,23 @@
+import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Form, JsonObject, Scope, Written } from '../mod/core/types.ts'
-import { changeJson, findRoots, readEntries, readJson, readText, writeText } from '../mod/io/store.ts'
+import {
+  appendLine,
+  changeJson,
+  changeText,
+  findRoots,
+  forget,
+  readEntries,
+  readJson,
+  readLines,
+  readText,
+  removeFile,
+  sweepLeftovers,
+  writeText,
+} from '../mod/io/store.ts'
 import { storeTexts } from '../mod/text/store.ts'
 import { makeEngine } from './engine.ts'
+import type { Engine } from './engine.ts'
 
 const data = '/home/ada/.local/share/orchestra'
 const cache = '/home/ada/.cache/orchestra'
@@ -97,4 +112,326 @@ test('a read that does not come back is given up after 20 seconds', async () => 
     kind: 'unreadable',
     file: { path: policy, line: null, cause: 'slow', reason: storeTexts.slow },
   })
+})
+
+/** `$` as it stands while another program holds a file until the clock shows `until`. */
+function holdUntil({ $ }: Engine, path: string, until: number): EngineInterface {
+  const rename = async (from: string, to: string): Promise<void> => {
+    if (to === path && (await $.clock.now()) < until) throw new Error(`orchestra: $.fs.rename(${from}) failed: EPERM`)
+    await $.fs.rename(from, to)
+  }
+  return { ...$, fs: { ...$.fs, rename } }
+}
+
+/** `$` with the length of each wait written down. */
+function timeWaits($: EngineInterface, waits: number[]): EngineInterface {
+  const sleep = (milliseconds: number): Promise<void> => {
+    waits.push(milliseconds)
+    return $.clock.sleep(milliseconds)
+  }
+  return { ...$, clock: { ...$.clock, sleep } }
+}
+
+const total = (waits: readonly number[]): number => waits.reduce((sum, wait) => sum + wait, 0)
+const start = Date.UTC(2026, 0, 2)
+const isUnfinished = (path: string): boolean => path.includes('.tmp-')
+
+test('a file freed after 5 seconds is written then, after waits of 50 to 500 milliseconds', async () => {
+  const engine = makeEngine({ now: start, files: { [policy]: 'old' } })
+  const waits: number[] = []
+  const $ = timeWaits(holdUntil(engine, policy, start + 5000), waits)
+  expect(await writeText($, makeScope(), policy, 'new')).toEqual({ kind: 'written' })
+  expect([...engine.files]).toEqual([[policy, 'new']])
+  expect(total(waits)).toBeGreaterThanOrEqual(5000)
+  expect(total(waits)).toBeLessThan(5500)
+  expect(waits.filter((wait) => wait < 50 || wait > 500)).toEqual([])
+  expect(new Set(waits).size).toBeGreaterThan(1)
+})
+
+for (const code of ['EPERM', 'EBUSY', 'EACCES'] as const) {
+  test(`a rename refused with ${code} is tried again`, async () => {
+    const engine = makeEngine()
+    engine.holdFile(policy, code, 2)
+    expect(await writeText(engine.$, makeScope(), policy, 'new')).toEqual({ kind: 'written' })
+    expect([...engine.files]).toEqual([[policy, 'new']])
+  })
+}
+
+test('a file that is never freed is named after 12 seconds, and its content goes out with the next write', async () => {
+  const engine = makeEngine({ now: start, files: { [policy]: 'old' } })
+  const waits: number[] = []
+  const $ = timeWaits(holdUntil(engine, policy, start + 30_000), waits)
+  const scope = makeScope()
+  expect(await writeText($, scope, policy, 'new')).toEqual({ kind: 'held', path: policy })
+  expect(Math.round(total(waits))).toBe(12_000)
+  expect(Math.round(scope.patience.msLeft)).toBe(18_000)
+  expect([...engine.files]).toEqual([[policy, 'old']])
+
+  // Still held at the next write, which does not wait for it, and free at the one after.
+  const other = `${data}/policies/b.json`
+  expect(await writeText($, makeScope(), other, 'one')).toEqual({ kind: 'written' })
+  expect(Math.round(total(waits))).toBe(12_000)
+  expect(engine.files.get(policy)).toBe('old')
+  await engine.$.clock.sleep(18_001)
+  expect(await writeText($, makeScope(), other, 'two')).toEqual({ kind: 'written' })
+  expect([...engine.files]).toEqual([
+    [policy, 'new'],
+    [other, 'two'],
+  ])
+})
+
+test('the waits of one handler share its time, and with none left each step is tried once', async () => {
+  const engine = makeEngine({ now: start })
+  const waits: number[] = []
+  const $ = timeWaits(holdUntil(engine, policy, Infinity), waits)
+  const scope = makeScope(() => null, 700)
+  expect((await writeText($, scope, policy, 'one')).kind).toBe('held')
+  expect(Math.round(total(waits))).toBe(700)
+  expect(scope.patience.msLeft).toBe(0)
+  waits.length = 0
+  engine.steps.length = 0
+  expect((await writeText($, scope, policy, 'two')).kind).toBe('held')
+  expect(waits).toEqual([])
+  expect(engine.steps.filter((step) => step.startsWith('write')).length).toBe(1)
+  await removeFile(engine.$, makeScope(), policy)
+})
+
+test('a handler that was given up during a wait writes nothing, then or later', async () => {
+  const engine = makeEngine({ now: start })
+  const given = new AbortController()
+  const held = holdUntil(engine, policy, start + 1)
+  const sleep = (milliseconds: number): Promise<void> => {
+    given.abort()
+    return held.clock.sleep(milliseconds)
+  }
+  const $ = { ...held, clock: { ...held.clock, sleep } }
+  expect(
+    await writeText(
+      $,
+      makeScope(() => null, 30_000, given.signal),
+      policy,
+      'new',
+    ),
+  ).toEqual({ kind: 'stopped' })
+  await writeText(engine.$, makeScope(), `${data}/policies/b.json`, 'other')
+  expect([...engine.files.keys()]).toEqual([`${data}/policies/b.json`])
+})
+
+test('what another conversation changed while the file was held is kept', async () => {
+  const engine = makeEngine({ now: start, files: { [policy]: '{"words":"old"}' } })
+  const held = holdUntil(engine, policy, start + 1000)
+  const sleep = (milliseconds: number): Promise<void> => {
+    engine.files.set(policy, '{"words":"old","theirs":1}')
+    return held.clock.sleep(milliseconds)
+  }
+  const $ = { ...held, clock: { ...held.clock, sleep } }
+  expect(await changeJson($, makeScope(), policy, asNote, () => ({ words: 'new' }))).toEqual({ kind: 'written' })
+  expect(JSON.parse(engine.files.get(policy) ?? '')).toEqual({ words: 'new', theirs: 1 })
+})
+
+test('a file that cannot even be read while it is held is changed once it is free', async () => {
+  const { $, files } = makeEngine({ now: start, files: { [policy]: '{"words":"old"}' } })
+  const read = async (path: string): Promise<string> => {
+    if ((await $.clock.now()) < start + 1000) throw new Error(`orchestra: $.fs.read(${path}) failed: EBUSY`)
+    return $.fs.read(path)
+  }
+  const shut = { ...$, fs: { ...$.fs, read } } as EngineInterface
+  expect(await changeJson(shut, makeScope(), policy, asNote, () => ({ words: 'new' }))).toEqual({ kind: 'written' })
+  expect(JSON.parse(files.get(policy) ?? '')).toEqual({ words: 'new' })
+})
+
+test('an earlier change that is not saved yet is under a later one of the same file', async () => {
+  const engine = makeEngine({ now: start, files: { [policy]: '{"words":"old"}' } })
+  const first = await changeJson(
+    holdUntil(engine, policy, Infinity),
+    makeScope(() => null, 0),
+    policy,
+    asNote,
+    () => ({
+      words: 'new',
+    }),
+  )
+  expect(first.kind).toBe('held')
+  const second = await changeJson(engine.$, makeScope(), policy, asNote, (old) => ({ after: old?.words ?? '' }))
+  expect(second.kind).toBe('written')
+  expect(JSON.parse(engine.files.get(policy) ?? '')).toEqual({ words: 'new', after: 'new' })
+})
+
+test('changes of one file at the same moment are all kept', async () => {
+  const { $, files } = makeEngine({ files: { [policy]: '{"words":""}' } })
+  const add = (letter: string) =>
+    changeJson($, makeScope(), policy, asNote, (old) => ({ words: `${old?.words ?? ''}${letter}` }))
+  await Promise.all(['a', 'b', 'c', 'd'].map(add))
+  expect(JSON.parse(files.get(policy) ?? '')).toEqual({ words: 'abcd' })
+})
+
+test('a failure that is no refusal is thrown, and leaves the old file and no other', async () => {
+  const { $, files } = makeEngine({ files: { [policy]: 'old' } })
+  const full = { ...$, fs: { ...$.fs, rename: () => Promise.reject(new Error('$.fs.rename(x) failed: ENOSPC')) } }
+  await expect(writeText(full, makeScope(), policy, 'new')).rejects.toThrow('ENOSPC')
+  await writeText($, makeScope(), `${data}/policies/b.json`, 'other')
+  expect(files.get(policy)).toBe('old')
+  expect([...files.keys()].filter(isUnfinished)).toEqual([])
+})
+
+const work = `${data}/booking-page`
+
+test('a write into a work and each new try of one is asked for first, and no other write', async () => {
+  const engine = makeEngine()
+  let asked = 0
+  const scope = makeScope(() => {
+    asked += 1
+    return null
+  })
+  await writeText(engine.$, scope, policy, 'new')
+  expect(asked).toBe(0)
+  engine.holdFile(`${work}/work.json`, 'EPERM', 2)
+  expect(await writeText(engine.$, scope, `${work}/work.json`, '{}')).toEqual({ kind: 'written' })
+  expect(asked).toBe(3)
+})
+
+test('what is not saved yet is dropped once another conversation has the folder', async () => {
+  const engine = makeEngine({ files: { [`${work}/work.json`]: 'theirs' } })
+  const held = holdUntil(engine, `${work}/work.json`, Infinity)
+  let isOurs = true
+  const scope = makeScope(() => (isOurs ? null : { kind: 'stopped' }), 0)
+  expect((await writeText(held, scope, `${work}/work.json`, 'ours')).kind).toBe('held')
+  isOurs = false
+  expect(await writeText(engine.$, scope, `${work}/now.md`, 'ours')).toEqual({ kind: 'stopped' })
+  isOurs = true
+  await writeText(engine.$, scope, policy, 'new')
+  expect(engine.files.get(`${work}/work.json`)).toBe('theirs')
+  expect(engine.files.has(`${work}/now.md`)).toBe(false)
+})
+
+test('a text a person changed by hand before the write keeps that change', async () => {
+  const { $, files } = makeEngine({ files: { [`${data}/private.txt`]: 'Ada\n' } })
+  const first = await readText($, `${data}/private.txt`)
+  expect(first).toEqual({ kind: 'found', value: 'Ada\n' })
+  files.set(`${data}/private.txt`, 'Ada\nGrace\n')
+  const written = await changeText($, makeScope(), `${data}/private.txt`, (old) => `${old ?? ''}Edsger\n`)
+  expect(written).toEqual({ kind: 'written' })
+  expect(files.get(`${data}/private.txt`)).toBe('Ada\nGrace\nEdsger\n')
+})
+
+test('a change that answers with nothing writes nothing', async () => {
+  const { $, steps } = makeEngine({ files: { [policy]: '{"words":"old"}' } })
+  expect(await changeJson($, makeScope(), policy, asNote, () => null)).toEqual({ kind: 'written' })
+  expect(await changeText($, makeScope(), policy, () => null)).toEqual({ kind: 'written' })
+  expect(steps).toEqual([])
+})
+
+test('a file is removed, one that is gone counts as removed, and one that is held is named', async () => {
+  const { $, files } = makeEngine({ files: { [policy]: 'old' } })
+  const shut = { ...$, fs: { ...$.fs, remove: () => Promise.reject(new Error('$.fs.remove(x) failed: EBUSY')) } }
+  expect(
+    await removeFile(
+      shut,
+      makeScope(() => null, 0),
+      policy,
+    ),
+  ).toEqual({ kind: 'held', path: policy })
+  expect(await removeFile($, makeScope(), policy)).toEqual({ kind: 'written' })
+  expect(await removeFile($, makeScope(), policy)).toEqual({ kind: 'written' })
+  expect(files.size).toBe(0)
+})
+
+const asLine: Form<JsonObject> = (value) => ({ kind: 'fits', value: value as JsonObject })
+const numbersOf = (lines: readonly JsonObject[]): unknown[] => lines.map((line) => line.n)
+
+test('lines past 1 MiB stand in two segments, all there and in order', async () => {
+  const { $, files } = makeEngine()
+  const filler = 'ü'.repeat(50_000)
+  const numbers = Array.from({ length: 15 }, (_, n) => n)
+  // Half of them one after the other, and half at the same moment.
+  for (const n of numbers.slice(0, 7)) await appendLine($, makeScope(), `${work}/log`, { n, filler })
+  await Promise.all(numbers.slice(7).map((n) => appendLine($, makeScope(), `${work}/log`, { n, filler })))
+  expect([...files.keys()]).toEqual([`${work}/log/0001.jsonl`, `${work}/log/0002.jsonl`])
+  const lines = [...files.values()].map((text) => text.trimEnd().split('\n').length)
+  expect(lines).toEqual([11, 4])
+  const { items, unreadable } = await readLines($, `${work}/log`, asLine)
+  expect([numbersOf(items), unreadable]).toEqual([numbers, []])
+  expect(numbersOf((await readLines($, `${work}/log`, asLine, 5)).items)).toEqual([10, 11, 12, 13, 14])
+})
+
+test('the open segment is read once, and again after another conversation wrote there', async () => {
+  const path = `${data}/atlas/log/0001.jsonl`
+  const { $, files } = makeEngine({ files: { [path]: '{"n":1}\n' } })
+  let reads = 0
+  const read = (file: string): Promise<string> => {
+    reads += 1
+    return $.fs.read(file)
+  }
+  const counted = { ...$, fs: { ...$.fs, read } } as EngineInterface
+  for (const n of [2, 3]) await appendLine(counted, makeScope(), `${data}/atlas/log`, { n })
+  expect(reads).toBe(1)
+  files.set(path, `${files.get(path) ?? ''}{"n":4}\n`)
+  forget(`${data}/atlas`)
+  await appendLine(counted, makeScope(), `${data}/atlas/log`, { n: 5 })
+  expect(numbersOf((await readLines($, `${data}/atlas/log`, asLine)).items)).toEqual([1, 2, 3, 4, 5])
+})
+
+test('a line whose segment is held goes out with the next write, and is dropped with the folder', async () => {
+  const folder = `${data}/harbour/log`
+  const engine = makeEngine()
+  const held = holdUntil(engine, `${folder}/0001.jsonl`, Infinity)
+  const once = makeScope(() => null, 0)
+  expect((await appendLine(held, once, folder, { n: 1 })).kind).toBe('held')
+  await writeText(engine.$, once, policy, 'new')
+  expect(engine.files.get(`${folder}/0001.jsonl`)).toBe('{"n":1}\n')
+  expect((await appendLine(held, once, folder, { n: 2 })).kind).toBe('held')
+  forget(`${data}/harbour`)
+  await appendLine(engine.$, once, folder, { n: 3 })
+  expect(engine.files.get(`${folder}/0001.jsonl`)).toBe('{"n":1}\n{"n":3}\n')
+})
+
+test('a single file of lines gets its line, and an empty one is named and left', async () => {
+  const path = `${work}/rulings.jsonl`
+  const { $, files } = makeEngine()
+  for (const n of [1, 2]) await appendLine($, makeScope(), path, { n })
+  expect(files.get(path)).toBe('{"n":1}\n{"n":2}\n')
+  files.set(path, '')
+  expect((await appendLine($, makeScope(), path, { n: 3 })).kind).toBe('unreadable')
+  expect(files.get(path)).toBe('')
+  expect((await readLines($, `${work}/none.jsonl`, asLine)).items).toEqual([])
+})
+
+test('temporary files and results go once they are a day old, and only from folders of orchestra', async () => {
+  const left = '.tmp-0a1b2c3d'
+  const old = [
+    `${data}/my-settings.json${left}`,
+    `${data}/policies/a.json${left}`,
+    `${data}/waiting/0123456789abcdef/booking-page-1.json${left}`,
+    `${data}/booking-page/work.json${left}`,
+    `${data}/booking-page/log/0001.jsonl${left}`,
+    `${cache}/results/status-20260101T000000Z.txt`,
+    `${cache}/doctor/a.json${left}`,
+  ]
+  const kept = [
+    `${data}/booking-page/work.json`,
+    `${data}/booking-page/log/0001.jsonl`,
+    `${data}/policies/a.json`,
+    `${data}/policies/b.json.tmp-mine`,
+    `${data}/holiday/photo.jpg${left}`,
+    `${cache}/booking-page/one/pages/a.html${left}`,
+  ]
+  const young = [`${data}/policies/c.json${left}`, `${cache}/results/status-20260103T000000Z.txt`]
+  const now = Date.UTC(2026, 0, 4)
+  const day = 24 * 60 * 60 * 1000
+  const files = Object.fromEntries([...old, ...kept, ...young].map((path) => [path, 'x']))
+  const engine = makeEngine({ now, files })
+  for (const path of [...old, ...kept]) engine.changedAt.set(path, now - 2 * day)
+  for (const path of young) engine.changedAt.set(path, now - day + 1)
+  await sweepLeftovers(engine.$, makeScope())
+  expect([...engine.files.keys()].sort()).toEqual([...kept, ...young].sort())
+})
+
+test('the sweep leaves a work alone once another conversation has the folder', async () => {
+  const path = `${work}/work.json.tmp-0a1b2c3d`
+  const engine = makeEngine({ now: start, files: { [`${work}/work.json`]: '{}', [path]: 'x' } })
+  await sweepLeftovers(
+    engine.$,
+    makeScope(() => ({ kind: 'stopped' })),
+  )
+  expect(engine.files.has(path)).toBe(true)
 })

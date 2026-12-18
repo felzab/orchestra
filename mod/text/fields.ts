@@ -30,7 +30,11 @@ export const fieldTexts = {
     if (least === 0) return 'a text'
     return least === 1 ? 'a text that is not empty' : `a text of at least ${String(least)} characters`
   },
-  textOfForm: (pattern: string) => `a text of the form ${pattern}`,
+  /** The description stands in the pattern's place, since few people read a regular expression. */
+  textOfForm: (pattern: string, description?: string) =>
+    description === undefined
+      ? `a text of the form ${pattern}`
+      : `${description.charAt(0).toLowerCase()}${description.slice(1)}`.replace(/\.$/, ''),
   wholeNumber: (least?: number, most?: number) => ranged('a whole number', least, most),
   number: (least?: number, most?: number) => ranged('a number', least, most),
   yesOrNo: 'true or false',
