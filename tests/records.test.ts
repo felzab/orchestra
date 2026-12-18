@@ -54,7 +54,7 @@ import type {
   Work,
   WrittenThing,
 } from '../mod/core/records.ts'
-import type { Form, JsonObject, JsonValue, Scope } from '../mod/core/types.ts'
+import type { Form, JsonObject, JsonValue, Read, Scope } from '../mod/core/types.ts'
 import { appendLine, changeJson, readEntries, readLines, writeJson } from '../mod/io/store.ts'
 import { maskWords } from '../mod/io/words.ts'
 import { makeEngine } from './engine.ts'
@@ -459,6 +459,15 @@ test('a work without a format this orchestra knows is broken, and so is what is 
 test('what does not fit is named by its field', () => {
   const read = asWork(changeAt(work, ['sessions', '0', 'way'], 'other'))
   expect(read.kind === 'misfit' ? read.reason : '').toContain('way')
+})
+
+test('a wrong time or id is refused in words that show a right one', () => {
+  const reasonOf = (read: Read<unknown>): string => (read.kind === 'misfit' ? read.reason : '')
+  const time = 'a time such as 2026-01-02T03:04:05+01:00'
+  expect(reasonOf(asWork(changeAt(work, ['createdAt'], 'yesterday')))).toBe(`"createdAt" takes ${time}`)
+  expect(reasonOf(asWork(changeAt(work, ['confirmed'], 'yesterday')))).toBe(`"confirmed" takes ${time} or null`)
+  expect(reasonOf(asLedgerLine(changeAt(opened, ['id'], '7')))).toBe('"id" takes an id such as L-7')
+  expect(reasonOf(asAmendment(changeAt(amendment, ['id'], '7')))).toBe('"id" takes an id such as AM-7')
 })
 
 test('a precondition without a command or a requirement is refused, and so is an empty command', () => {

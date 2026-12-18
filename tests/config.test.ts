@@ -164,7 +164,7 @@ test("a project's file can only switch the deletion of branches off", () => {
   expect(inForce(false, true)).toEqual({ value: false, source: 'project' })
 })
 
-test("a change touches the work as soon as one name is not the person's alone", () => {
+test("a change touches the work as soon as one name is the project's or unknown", () => {
   expect(touchOf(['keepWorkingFilesDays', 'usageStopPercent', 'reviewFixRounds'])).toBe("the person's values")
   expect(touchOf(['keepWorkingFilesDays', 'gate'])).toBe('the work')
   expect(touchOf(['no-such-entry'])).toBe('the work')
