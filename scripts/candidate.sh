@@ -20,11 +20,13 @@ shift
 claude=$(command -v claude || printf '%s' "${CLAUDE_CODE_EXECPATH:-}")
 [ -n "$claude" ] || { echo "candidate.sh: no claude on the path, and CLAUDE_CODE_EXECPATH is not set" >&2; exit 127; }
 
-# A Windows program reads no /c/ path, and Git Bash would turn the prompt "/orchestra:do" into one.
+# A Windows program reads no /c/ path, and Git Bash would turn the prompt "/orchestra:do" into one. The session's own
+# shell inherits the variable, so it names that prefix alone: MSYS_NO_PATHCONV would switch off every path there. A
+# prompt that opens with another slash command needs its prefix here too.
 if command -v cygpath >/dev/null; then
   root=$(cygpath -m "$root")
   folder=$(cygpath -m "$folder")
-  export MSYS_NO_PATHCONV=1
+  export MSYS2_ARG_CONV_EXCL='/orchestra:'
 fi
 
 # With these the run would count as a child of the session that calls this script, or as a bare one.
