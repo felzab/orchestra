@@ -8,11 +8,13 @@ import { readTyped } from '../core/fields.ts'
 import { allowedBy, findMisfit } from '../core/json-schema.ts'
 import { resultFile, workFile, workFolder } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
+import type { LogKind } from '../core/records.ts'
 import type { Answer, Call, Caller, JsonObject, Operation, Outcome, Refusal, Scope, Written } from '../core/types.ts'
 import { makeScope, seekHeldWork } from '../events/session.ts'
 import { countsAsTyped, look, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { readJson, writeText } from '../io/store.ts'
+import { step } from '../io/work.ts'
 import { commandStrings } from '../text/commands.ts'
 import { faultTexts } from '../text/faults.ts'
 import { changesOf, exitCodes, mayCall, type Registry } from './registry.ts'
@@ -75,6 +77,8 @@ export async function answerCall(
   const operation = operations.find(({ name }) => name === incoming.operation)
   if (operation === undefined) return unknown(incoming.operation)
   let scope: Scope | null = null
+  /** What stands in front of every answer, also of one the call does not come to the end for. */
+  const notes: string[] = []
   try {
     const misfit = findMisfit(operation.input, input) ?? operation.findMisfit?.(input) ?? null
     if (misfit !== null) return malformed(operation.name, misfit, caller)
@@ -86,10 +90,9 @@ export async function answerCall(
     // What a page lets the coordinator do in the person's name, it lets no agent do.
     const isTyped = caller !== 'agent' && (await countsAsTyped($, origin, operation.name))
     const call: Call = { ...scope, input, caller, agentId, origin, isTyped }
-    const folder = await settle($, operation, call)
-    if ('exitCode' in folder) return folder
+    const ended = await settle($, operation, call, notes)
+    if (ended !== null) return withNotes(notes, ended)
 
-    const notes = folder.note === null ? [] : [folder.note]
     for (const { name, ask } of holds) {
       let refusal: Refusal | null
       try {
@@ -103,13 +106,13 @@ export async function answerCall(
       return withNotes(notes, await refuse($, operation, call, refusal))
     }
     const answer = await answerOf($, operation, call, await operation.handler(call))
-    return await keepShort($, scope, operation.name, withNotes(notes, answer))
+    return await keepShort($, call, operation, withNotes(notes, answer))
   } catch (error) {
     // Where Claude Code has given up on the call, what it waits for rejects for that alone.
     if (signal.aborted) return { text: faultTexts.stopped, exitCode: exitCodes.failed }
     const told = await tellFault($, scope, error, incoming, operation.name)
-    const step = error instanceof StepFailed ? error.step : null
-    return { text: commandStrings.broke(told, step, operation.byHand), exitCode: exitCodes.failed }
+    const broken = error instanceof StepFailed ? error.step : null
+    return withNotes(notes, { text: commandStrings.broke(told, broken, operation.byHand), exitCode: exitCodes.failed })
   }
 }
 
@@ -135,7 +138,7 @@ const withNotes = (notes: readonly string[], { text, exitCode }: Answer): Answer
 
 /** A refusal of the work's own rules is worth a line of its log, where this conversation holds the folder. */
 async function refuse($: EngineInterface, operation: Operation, call: Call, refusal: Refusal): Promise<Answer> {
-  await logLine($, call, 'refused', { operation: operation.name, reason: refusal.reason })
+  await writeLine($, operation, call, 'refused', { reason: refusal.reason })
   return refused(operation, refusal, call.caller)
 }
 
@@ -160,31 +163,37 @@ function forWhom({ name, callers }: Operation): Refusal {
 
 // The folder
 
-/** The answer that ends the call here, or the sentence on the work last worked on in the folder. */
-async function settle(
-  $: EngineInterface,
-  operation: Operation,
-  call: Call,
-): Promise<Answer | { readonly note: string | null }> {
+/**
+ * Takes the folder where the call needs it, and gives the answer that ends the call here, or `null`. `notes` gets the
+ * sentence on the work last worked on there as soon as the folder has changed hands.
+ */
+async function settle($: EngineInterface, operation: Operation, call: Call, notes: string[]): Promise<Answer | null> {
   const changes = changesOf(operation, call.input)
   const isOfWork = changes === 'the work'
   // `open` knows which work it is about and settles the folder itself. A value of the person's is no part of the work:
   // whoever typed the call may change it beside any conversation, and it never takes the folder.
   const asks = isOfWork ? operation.name !== 'open' : changes === "the person's values" && !call.isTyped
-  if (!asks) return { note: null }
+  if (!asks) return null
 
-  const settled = await settleFolder($, call, { kind: 'here' })
+  const settled = await step('take the folder', () => settleFolder($, call, { kind: 'here' }))
   if (settled.kind === 'declined') return refused(operation, settled.refusal, call.caller)
   if (settled.kind === 'no') return { text: settled.answer, exitCode: exitCodes.failed }
   // Nothing is taken for a value, so the note that the other conversation steps back would be wrong.
-  if (!isOfWork) return { note: null }
-  if (settled.work === null) return { note: settled.note }
-  const isHolder = (await look($, call)).kind === 'holds'
-  const taken = await takeFolder($, call, settled.work)
-  if (taken.kind !== 'written')
+  const { work, note } = settled
+  if (!isOfWork || work === null) return null
+  const isHolder = async (): Promise<boolean> => (await look($, call)).kind === 'holds'
+  const wasHolder = await isHolder()
+  try {
+    const taken = await step('take the folder', () => takeFolder($, call, work))
+    if (taken.kind === 'written') return null
     return { text: notTaken(operation.name, taken, call.signal), exitCode: exitCodes.failed }
-  if (!isHolder) await logLine($, call, 'wentOn', { operation: operation.name })
-  return { note: settled.note }
+  } finally {
+    // The file that names this conversation is written first, so it may do so though the rest did not go through.
+    if (!wasHolder && (await isHolder())) {
+      if (note !== null) notes.push(note)
+      await writeLine($, operation, call, 'wentOn', {})
+    }
+  }
 }
 
 function notTaken(operation: string, taken: Exclude<Written, { kind: 'written' }>, signal: AbortSignal): string {
@@ -198,12 +207,28 @@ function notTaken(operation: string, taken: Exclude<Written, { kind: 'written' }
   }
 }
 
+/** Writes a line of the work's log. One that cannot be written takes nothing from the call, so its fault is shown alone. */
+async function writeLine(
+  $: EngineInterface,
+  operation: Operation,
+  call: Call,
+  kind: LogKind,
+  fields: JsonObject,
+): Promise<void> {
+  try {
+    await logLine($, call, kind, { operation: operation.name, ...fields })
+  } catch (error) {
+    if (call.signal.aborted) throw error
+    await tellFault($, call, error, call, operation.name, false)
+  }
+}
+
 // Passing a refusal
 
 /** Whether a refusal that may be passed is passed: in an unchecked session always, and once after `override`. */
 async function passes($: EngineInterface, operation: Operation, call: Call, refusal: string): Promise<boolean> {
   if (await isUnchecked($, call)) {
-    await logLine($, call, 'unchecked', { operation: operation.name, refusal })
+    await writeLine($, operation, call, 'unchecked', { refusal })
     return true
   }
   // `override` passes the next refusal of the coordinator's, so an agent's leaves it standing.
@@ -211,7 +236,7 @@ async function passes($: EngineInterface, operation: Operation, call: Call, refu
   const { value } = await $.state.get({ plugin: 'orchestra', key: 'passOnce' })
   if (!value) return false
   await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, null)
-  await logLine($, call, 'overridden', { operation: operation.name, refusal, reason: value.reason })
+  await writeLine($, operation, call, 'overridden', { refusal, reason: value.reason })
   return true
 }
 
@@ -227,12 +252,19 @@ async function isUnchecked($: EngineInterface, { place }: Scope): Promise<boolea
 const longest = 50_000
 
 /** Claude Code cuts a longer result itself, so the whole of it goes into a file and its beginning is the answer. */
-async function keepShort($: EngineInterface, scope: Scope, operation: string, answer: Answer): Promise<Answer> {
+async function keepShort($: EngineInterface, call: Call, operation: Operation, answer: Answer): Promise<Answer> {
   const { text, exitCode } = answer
   if (text.length < longest) return answer
-  const path = resultFile(scope.place.roots, operation, await $.clock.now())
-  const written = await writeText($, scope, path, text)
-  const head = written.kind === 'written' ? commandStrings.longResult(path) : commandStrings.longResultNotKept
+  const path = resultFile(call.place.roots, operation.name, await $.clock.now())
+  let isKept = false
+  try {
+    isKept = (await writeText($, call, path, text)).kind === 'written'
+  } catch (error) {
+    if (call.signal.aborted) throw error
+    // The operation has done its work, so a full disk is no failure of its own.
+    await tellFault($, call, error, call, operation.name, false)
+  }
+  const head = isKept ? commandStrings.longResult(path) : commandStrings.longResultNotKept
   const rest = text.slice(0, longest - head.length - 3)
   return { text: `${head}\n\n${rest}`, exitCode }
 }

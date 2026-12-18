@@ -25,8 +25,8 @@ export async function printSections(
 }
 
 /**
- * Records a fault within an operation and gives its sentence for the answer. The person reads the answer to what they
- * typed and no other, so they are shown the sentence beside it. Where Claude Code has given up on the call there is no
+ * Records a fault within an operation and gives its sentence. The person is shown it, but for the answer to what they
+ * typed, which holds it itself unless `isInAnswer` says otherwise. Where Claude Code has given up on the call there is no
  * fault, and whoever catches the error looks at the signal first, as `guard` does.
  */
 export async function tellFault(
@@ -35,8 +35,9 @@ export async function tellFault(
   error: unknown,
   call: Pick<Call, 'caller' | 'agentId' | 'input'>,
   operation: string,
+  isInAnswer = true,
 ): Promise<string> {
-  const place = placeOf(call, operation)
+  const place = { ...placeOf(call, operation), isAnswered: isInAnswer && call.caller === 'person' }
   const told = await recordFault($, scope, error, place)
   showFault($, place, told)
   return told.text
@@ -50,7 +51,6 @@ function placeOf(call: Pick<Call, 'caller' | 'agentId' | 'input'>, operation: st
     tool: isTool ? toolOf(operation) : null,
     agentId: call.agentId,
     payload: call.input,
-    isAnswered: !isTool,
   }
 }
 

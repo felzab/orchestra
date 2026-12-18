@@ -62,6 +62,7 @@ const planted = (handler: Operation['handler'], changes: Operation['changes'] = 
 
 const answering = (outcome: Outcome): Operation => planted(() => Promise.resolve(outcome))
 const ran = answering({ kind: 'ran', text: 'done' })
+const done: Answer = { text: 'done', exitCode: 0 }
 
 const callOf = (operation: string, caller: Caller, input: JsonObject = {}): Incoming => ({
   operation,
@@ -78,6 +79,13 @@ const call = (
   holds: readonly Hold[] = [],
   caller: Caller = 'coordinator',
 ): Promise<Answer> => answerCall($, { operations: [operation], holds }, callOf(operation.name, caller), run)
+
+/** The same engine on a disk that takes no file whose path holds `part`. */
+const onFullDisk = (engine: ReturnType<typeof makeCaller>, part: string): ReturnType<typeof makeCaller> => {
+  const write = (path: string, text: string): Promise<unknown> =>
+    path.includes(part) ? Promise.reject(new Error('ENOSPC: no space left')) : engine.$.fs.write(path, text)
+  return { ...engine, $: { ...engine.$, fs: { ...engine.$.fs, write } } as unknown as EngineInterface }
+}
 
 const faultsIn = ({ files }: Pick<Engine, 'files'>) => [...files.keys()].filter((path) => path.includes('/issues/'))
 
@@ -415,6 +423,15 @@ test('a long result goes whole into a file, and the answer holds its path and it
   expect(engine.files.get(path)).toBe(text)
 })
 
+test('a long result whose file cannot be written is no failure of the operation', async () => {
+  const engine = onFullDisk(makeCaller(), '/results/')
+  const answer = await call(engine, answering({ kind: 'ran', text: `first line\n${'x'.repeat(60_000)}` }))
+  expect(answer.exitCode).toBe(0)
+  expect(answer.text).toStartWith(`${commandStrings.longResultNotKept}\n\nfirst line`)
+  expect(answer.text.length).toBeLessThan(50_000)
+  expect(faultsIn(engine)).toHaveLength(1)
+})
+
 test('a result under the limit is given whole', async () => {
   const text = 'x'.repeat(49_999)
   expect(await call(makeCaller(), answering({ kind: 'ran', text }))).toEqual({ text, exitCode: 0 })
@@ -501,6 +518,46 @@ test('a refusal prints no recipe and is no fault, whoever refuses', async () => 
     expect(answer.text).not.toContain('Do the first thing.')
   }
   expect(faultsIn(engine)).toEqual([])
+})
+
+test('a log that cannot be written takes nothing from a call', async () => {
+  const typed = async (given: Given, state: readonly [string, unknown][], operation: Operation, holds: Hold[] = []) => {
+    const engine = onFullDisk(makeCaller(given), '/log/')
+    for (const [key, value] of state) engine.state.set(key, value)
+    const { text, exitCode } = await call(engine, operation, holds, 'person')
+    // The answer does not hold the fault, so the person is shown it beside it.
+    expect([exitCode, shownIn(engine).length, faultsIn(engine).length]).toEqual([exitCode, 1, 1])
+    return { text, exitCode }
+  }
+  const refusal = await typed(worked(me), [], ran, [holding(false)])
+  expect(refusal).toEqual({ text: 'Orchestra refused "planted". The week is used up.', exitCode: 1 })
+  const agreed = [['passOnce', { reason: 'the person agreed' }]] as const
+  expect(await typed(worked(me), [...agreed] as [string, unknown][], ran, [holding(true)])).toEqual(done)
+  const unchecked: [string, unknown][] = [['heldWork', 'shop']]
+  expect(await typed(worked(me, { unchecked: true }), unchecked, ran, [holding(true)])).toEqual(done)
+  const taken = await typed(worked('other', { end: '2026-01-02T03:04:05+00:00' }), [], changing('the work'))
+  expect(taken.exitCode).toBe(0)
+  expect(taken.text).toEndWith('done')
+})
+
+test('whoever takes the folder is told so, though the call then breaks', async () => {
+  const beside = worked('other', { end: '2026-01-02T03:04:05+00:00' })
+  const breaks = makeCaller(beside)
+  const broke = await call(breaks, planted(broken, 'the work'), [], 'person')
+  expect(broke.exitCode).toBe(1)
+  expect(broke.text).toStartWith("'shop' was last worked on in 'shop-1'")
+  expect(broke.text).toEndWith('2. Then do the second.')
+
+  // The folder's file is written first, and then the record of the work.
+  const full = onFullDisk(makeCaller(beside), '/shop/work.json')
+  const path = `${data}/shop/work.json`
+  const sentOn = { reason: 'copy', at: recorded.createdAt }
+  full.files.set(path, JSON.stringify({ ...(JSON.parse(full.files.get(path) ?? '') as Work), sentOn }))
+  const untaken = await call(full, changing('the work'), [], 'person')
+  expect(full.files.get(held)).toContain(me)
+  expect(untaken.exitCode).toBe(1)
+  expect(untaken.text).toStartWith("'shop' was last worked on in 'shop-1'")
+  expect(logged(full)).toContain('wentOn')
 })
 
 // Holds and sections
