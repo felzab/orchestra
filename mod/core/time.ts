@@ -1,5 +1,4 @@
 // The forms a moment and a random name have in orchestra's files.
-import { toHex } from './paths.ts'
 
 /** ISO 8601 with the offset of this computer's clock, to the second. */
 export function timeAt(milliseconds: number): string {
@@ -10,9 +9,18 @@ export function timeAt(milliseconds: number): string {
   return `${local}${offset < 0 ? '-' : '+'}${part(Math.abs(offset) / 60)}:${part(Math.abs(offset) % 60)}`
 }
 
-/** The name of an entry in a folder of entries, without its ending: the moment in UTC and eight random hex digits. */
+/** The moment in UTC as a file's name can hold it, without the colons Windows refuses: `20260102T030405Z`. */
+export function stampAt(milliseconds: number): string {
+  return `${new Date(milliseconds).toISOString().slice(0, 19).replace(/[-:]/g, '')}Z`
+}
+
+/** The name of an entry in a folder of entries, without its ending: the moment and eight random hex digits. */
 export function entryId(milliseconds: number): string {
-  return `${new Date(milliseconds).toISOString().slice(0, 19).replace(/[-:]/g, '')}Z-${randomHex()}`
+  return `${stampAt(milliseconds)}-${randomHex()}`
+}
+
+export function toHex(bytes: Uint8Array): string {
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 /** Eight random lower-case hex digits. */
