@@ -5,7 +5,6 @@
 // rest parameter or in a call through `import * as`, and never goes to a constant that holds a function or to a function
 // taken out of a list. So no type here holds it: it is the first parameter of each function that needs it, and a list
 // whose entries need it is built by a function that takes it, each entry closing over it.
-import type { PromptOrigin } from 'claude-code'
 
 export type JsonValue = string | number | boolean | null | readonly JsonValue[] | JsonObject
 export interface JsonObject {
@@ -93,8 +92,8 @@ export interface Call extends Scope {
   readonly input: JsonObject
   readonly caller: Caller
   readonly agentId: string | null
-  /** `null` for a tool call, which carries no origin. */
-  readonly origin: PromptOrigin['kind'] | null
+  /** The `kind` of Claude Code's `PromptOrigin`, or `null` for a tool call, which carries none. */
+  readonly origin: string | null
   /** Whether it counts as typed by the person. */
   readonly isTyped: boolean
 }
