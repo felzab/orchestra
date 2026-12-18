@@ -4,7 +4,7 @@
 // write into a work's folder, which `isInWork` tells by the path, the scope is asked what bars it.
 import type { EngineInterface } from 'claude-code'
 import { ownFolders } from '../core/files.ts'
-import { isInWork, resultsFolder, rootsOf, trashFolder, workFile } from '../core/paths.ts'
+import { heldFolder, isInWork, resultsFolder, rootsOf, trashFolder, workFile } from '../core/paths.ts'
 import { addLine, lastSegment, parseAs, parseLines, segmentName, segmentsOf, withLine } from '../core/segments.ts'
 import type { Segment } from '../core/segments.ts'
 import { randomHex } from '../core/time.ts'
@@ -110,7 +110,8 @@ export async function readJson<T>($: EngineInterface, path: string, form: Form<T
 // and goes out with the next write. Each try reads the file again and applies every edit that waits for it in order, so
 // neither what another conversation changed meanwhile nor an earlier change of this one is lost.
 //
-// An edit in a work is dropped once the conversation that made it no longer works there.
+// Two edits are not tried again. One of a file in `held/` would put a claim on the folder over a newer one, so it ends
+// with the call that made it. One in a work is dropped once the conversation that made it no longer works there.
 
 type Edited =
   /** `null`: the file is to go. */
@@ -308,7 +309,8 @@ async function save($: EngineInterface, scope: Scope, path: string, draft: Draft
     const random = waits.shortest + Math.random() * (waits.longest - waits.shortest)
     const wait = outcome.kind === 'held' ? Math.min(random, msLeft, scope.patience.msLeft) : 0
     if (wait <= 0) {
-      if (outcome.kind === 'held') edit.isKept = true
+      const isClaim = path.startsWith(`${heldFolder(scope.place.roots)}/`)
+      if (outcome.kind === 'held' && !isClaim) edit.isKept = true
       else settle(path, [edit], outcome)
       if (outcome.kind === 'threw') throw outcome.error
       return outcome

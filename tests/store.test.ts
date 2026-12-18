@@ -444,6 +444,22 @@ function asConversation(scope: Scope, conversation: string): Scope {
   return { ...scope, place: { ...scope.place, conversation } }
 }
 
+test('a claim on a folder that was refused never lands later, over a newer one or over none', async () => {
+  const claim = `${data}/held/0123456789abcdef.json`
+  const engine = makeEngine({ files: { [claim]: 'old' } })
+  const held = holdUntil(engine, claim, Infinity)
+  expect(await writeText(held, makeScope(none, 0), claim, 'mine')).toEqual({ kind: 'held', path: claim })
+  engine.files.set(claim, 'theirs')
+  await writeText(engine.$, makeScope(), otherFile, 'x')
+  expect(engine.files.get(claim)).toBe('theirs')
+
+  const remove = () => Promise.reject(new Error('$.fs.remove(x) failed: EBUSY'))
+  const shut = { ...engine.$, fs: { ...engine.$.fs, remove } }
+  expect(await removeFile(shut, makeScope(none, 0), claim)).toEqual({ kind: 'held', path: claim })
+  await writeText(engine.$, makeScope(), otherFile, 'y')
+  expect(engine.files.get(claim)).toBe('theirs')
+})
+
 test('a change that waits goes on waiting while its file is empty', async () => {
   const engine = makeEngine({ files: { [policy]: '{"words":"old"}' } })
   const change = () => ({ words: 'new' })
