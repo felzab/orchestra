@@ -157,6 +157,7 @@ export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, conversation: strin
   on('session.start', () => ({ cwd: '/shop' }))
   on('session.measure', (_$, e) => ({ changed: e.changed }))
   on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
+  on('prompt.submit', (_$, e) => ({ text: e.text }))
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
   on('command.run', () => ({ text: 'the page' }))
   on('tool.offer', () => ({ isOffered: true }))

@@ -1,4 +1,5 @@
 // What the registered mod does where nothing breaks: each case goes red where mod/index.ts leaves one of its parts out.
+import type { EngineInterface } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { answerFrom, data, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
 
@@ -69,3 +70,48 @@ test('beside the conversation that was cleared right before, a typed begin asks 
   expect([asked, exitCode]).toEqual([[], 0])
   expect(engine.files.get(held)).toContain(me)
 })
+
+for (const { what, conversation, isStarted, isInFolder, looks } of [
+  { what: 'a session that starts', conversation: me, isStarted: true, isInFolder: true, looks: 1 },
+  { what: 'a fork', conversation: 'a-fork', isStarted: true, isInFolder: true, looks: 1 },
+  // `/resume` in a running Claude Code sets the state back and raises no `session.start`.
+  { what: 'a conversation taken up again', conversation: me, isStarted: false, isInFolder: true, looks: 1 },
+  { what: 'a chat where nobody works', conversation: me, isStarted: true, isInFolder: false, looks: 0 },
+]) {
+  test(`${what} looks through the works ${String(looks)} times, however long it goes on`, async ($, on) => {
+    const { files = {} } = worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] })
+    const engine = makeCaller({ files })
+    if (!isInFolder) engine.files.delete(held)
+    const asked: string[] = []
+    const { list, read } = engine.$.fs
+    const fs = {
+      ...engine.$.fs,
+      list: (path: string) => {
+        asked.push(path)
+        return list(path)
+      },
+      read: (path: string) => {
+        asked.push(path)
+        return read(path)
+      },
+    }
+    answerFrom({ $: { ...engine.$, fs } as unknown as EngineInterface }, on, conversation)
+    mock.env(on, { HOME: '/home/ada' })
+    mock.clock(on, { now })
+    const turn = async (turnId: string): Promise<boolean> => {
+      await $.prompt.submit({ text: 'go on', wait: false, origin: { kind: 'composer' } })
+      // Read before the turn starts, since its first request does not wait for `turn.start`.
+      const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
+      const { isOffered } = await $.tool.offer({ tool: 'mcp__orchestra__status', provider, for: 'list' })
+      await $.turn.start({ text: 'go on', turnId })
+      return isOffered
+    }
+
+    if (isStarted) await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
+    expect(await turn('one')).toBe(conversation === me && isInFolder)
+    for (let call = 0; call < 10; call += 1) await $.tool.call({ tool: 'mcp__orchestra__config' })
+    await turn('two')
+    expect(asked.filter((path) => path === data)).toHaveLength(looks)
+    if (!isInFolder) expect(asked.filter((path) => path.endsWith('/work.json'))).toEqual([])
+  })
+}
