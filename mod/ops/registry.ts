@@ -41,6 +41,10 @@ export function mayCall({ callers }: Operation, caller: Caller): boolean {
 }
 
 /** An operation the person alone may call has no tool, since a tool is called by a model. */
+/** The operation of this name, or `null`. */
+export const findOperation = ({ operations }: Registry, name: string): Operation | null =>
+  operations.find((operation) => operation.name === name) ?? null
+
 export const hasTool = ({ callers }: Operation): boolean => callers.some((caller) => caller !== 'person')
 
 export const changesOf = ({ changes }: Operation, input: JsonObject): Touch =>

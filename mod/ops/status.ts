@@ -5,7 +5,6 @@ import { heldFile, ledgerFolder, policiesFolder, waitingFolder, workFile, workFo
 import { asLedgerLine, asPolicy, asWaitingEntry, asWork, openEntries, type Work } from '../core/records.ts'
 import type { Answer, Call, Operation, Outcome, Scope, Section } from '../core/types.ts'
 import { entryNames, readSettings } from '../io/config.ts'
-import { recordFault } from '../io/fault.ts'
 import { health } from '../io/health.ts'
 import { readHeld } from '../io/holder.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
@@ -13,7 +12,7 @@ import { describeWork, readState } from '../io/work.ts'
 import { findWorks } from '../io/works.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { statusTexts } from '../text/status.ts'
-import { placeOf, printSections } from './sections.ts'
+import { printSections, tellFault } from './sections.ts'
 
 export function status($: EngineInterface): Operation {
   return {
@@ -159,6 +158,7 @@ export async function tellRefusedSettings(
     return refused.map(({ text }) => text).filter((text) => !said.includes(text))
   } catch (error) {
     // The operation has run by now, and its answer stands.
-    return [(await recordFault($, call, error, placeOf(call, operation))).text]
+    if (call.signal.aborted) throw error
+    return [await tellFault($, call, error, call, operation)]
   }
 }

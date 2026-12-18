@@ -1,29 +1,43 @@
 // The start and the end of a session, and where a conversation stands.
 import type { EngineInterface } from 'claude-code'
-import { StepFailed } from '../core/fault.ts'
+import { whyNoFault } from '../core/fault.ts'
 import { keyOf } from '../core/paths.ts'
 import type { Work } from '../core/records.ts'
 import type { Scope, Written } from '../core/types.ts'
+import { recordFault, showFault } from '../io/fault.ts'
 import { look } from '../io/holder.ts'
 import { findRoots } from '../io/store.ts'
+import { step } from '../io/work.ts'
 import { findWorks } from '../io/works.ts'
 import { findWorkspace } from '../io/workspace.ts'
+import type { Run } from '../ops/do.ts'
 import { hasTool, makeRegistry } from '../ops/registry.ts'
 import { setOffered } from './offer.ts'
 
-/** All waits of one handler for files that others hold stay under 30 seconds; Claude Code gives it up after 40. */
-const patience = 29_000
+/**
+ * The share of a handler's time that it may spend waiting for files other programs hold. A wait by `$.clock.sleep` counts
+ * against that time and no other call of Claude Code's does, so what is left serves the program's own work alone.
+ */
+const patience = 3 / 4
 
 /** Where the conversation stands, for one handler. */
-export async function makeScope($: EngineInterface, signal: AbortSignal): Promise<Scope> {
-  const roots = await findRoots($)
+export async function makeScope(
+  $: EngineInterface,
+  { signal, budget }: Pick<Run, 'signal' | 'budget'>,
+): Promise<Scope> {
+  const roots = await step("find orchestra's folders", () => findRoots($))
   // `$.session.cwd()` would follow the shell's `cd`, and an agent into its worktree.
-  const [folder, conversation] = await Promise.all([$.session.root(), $.session.id()]).catch((error: unknown) => {
-    throw new StepFailed('find the folder', error)
-  })
-  const { path } = await findWorkspace($, folder)
+  const [path, conversation] = await step('find the folder', async () => [
+    (await findWorkspace($, await $.session.root())).path,
+    await $.session.id(),
+  ])
   const place = { conversation, workspace: path, workspaceKey: await keyOf(path), roots }
-  const scope: Scope = { place, signal, patience: { msLeft: patience }, whatBars: () => whatBars($, scope) }
+  const scope: Scope = {
+    place,
+    signal,
+    patience: { msLeft: budget.remainingMs * patience },
+    whatBars: () => whatBars($, scope),
+  }
   return scope
 }
 
@@ -42,7 +56,7 @@ async function whatBars($: EngineInterface, scope: Scope): Promise<Written | nul
 
 // The tools
 
-/** A tool that Claude Code would not take, as where a company allows none. It is no fault. */
+/** A tool that Claude Code did not take, above all where a company allows none. */
 export interface RefusedTool {
   readonly operation: string
   /** What Claude Code said, which is shown as a quotation. */
@@ -62,6 +76,10 @@ export async function registerTools($: EngineInterface): Promise<void> {
       await $.tool.register({ name, description: summary, inputSchema: { ...input } })
     } catch (error) {
       found.push({ operation: name, reason: error instanceof Error ? error.message : String(error) })
+      const place = { event: 'session.start', operation: name, tool: null, agentId: null, payload: null }
+      // `status` names a refused tool by the list above, and would name it twice by what is kept of refused calls.
+      if (whyNoFault(error) !== null) continue
+      showFault($, place, await recordFault($, null, error, place))
     }
   }
   refused = found

@@ -95,7 +95,7 @@ function call(
     $,
     { operations: [...makeRegistry($).operations, planted], holds: [rule] },
     { operation, input, caller, agentId: null, origin: caller === 'person' ? 'composer' : null },
-    { signal: new AbortController().signal, know: () => undefined },
+    { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined },
   )
 }
 

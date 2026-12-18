@@ -50,7 +50,7 @@ const runDoctor = ({ $ }: Pick<Engine, '$'>): Promise<Answer> =>
     $,
     makeRegistry($),
     { operation: 'doctor', input: {}, caller: 'person', agentId: null, origin: 'composer' },
-    { signal: new AbortController().signal, know: () => undefined },
+    { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined },
   )
 
 /** The lines of the self-test without its heading. */

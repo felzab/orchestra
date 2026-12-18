@@ -10,10 +10,16 @@ const ranged = (kind: string, least?: number, most?: number): string => {
   return most === undefined ? kind : `${kind} of at most ${String(most)}`
 }
 
-/** `at` is the place, counted in what was typed behind `/orchestra:do`, and `found` the text that stands there. */
-const placed = (what: string, at: number, found: string): string => {
+/** A place in what was typed behind a command, counted from 1. */
+interface Spot {
+  readonly character: number
+  readonly command: string
+}
+
+/** `found` is the text that stands at the place. */
+const placed = (what: string, at: Spot, found: string): string => {
   const shown = found.length > 30 ? `${found.slice(0, 30)}...` : found
-  return `${what} (character ${String(at)} after /orchestra:do${shown === '' ? ', at the end' : `: ${shown}`})`
+  return `${what} (character ${String(at.character)} after /${at.command}${shown === '' ? ', at the end' : `: ${shown}`})`
 }
 
 export const fieldTexts = {
@@ -48,16 +54,16 @@ export const fieldTexts = {
   },
 
   // Where what was typed cannot be read
-  noField: (at: number, found: string) =>
+  noField: (at: Spot, found: string) =>
     placed('a field is typed as name=value, and a value with spaces stands in double quotes', at, found),
-  twice: (field: string, at: number, found: string) => placed(`"${field}" is given twice`, at, found),
-  unclosed: (field: string, at: number, found: string) =>
+  twice: (field: string, at: Spot, found: string) => placed(`"${field}" is given twice`, at, found),
+  unclosed: (field: string, at: Spot, found: string) =>
     placed(`the quote that opens the value of "${field}" is never closed`, at, found),
-  notInSingleQuotes: (field: string, at: number, found: string) =>
+  notInSingleQuotes: (field: string, at: Spot, found: string) =>
     placed(`only a JSON list or object stands in single quotes, so "${field}" needs double quotes`, at, found),
-  notApart: (field: string, at: number, found: string) =>
+  notApart: (field: string, at: Spot, found: string) =>
     placed(`a space is missing after the value of "${field}"`, at, found),
-  badJson: (field: string | null, at: number, found: string) =>
+  badJson: (field: string | null, at: Spot, found: string) =>
     placed(field === null ? 'this is no valid JSON' : `the value of "${field}" is no valid JSON`, at, found),
-  afterJson: (at: number, found: string) => placed('nothing may follow the JSON object', at, found),
+  afterJson: (at: Spot, found: string) => placed('nothing may follow the JSON object', at, found),
 }
