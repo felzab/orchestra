@@ -2,5 +2,3 @@
 // None is kept yet. Claude Code finds this file by its place:
 // https://code.claude.com/docs/en/plugins/mods/reference, "Files"
 declare module 'claude-code' {}
-
-export {}
