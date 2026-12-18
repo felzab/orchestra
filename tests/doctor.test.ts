@@ -69,7 +69,11 @@ test('each step is printed in its order, then the health block, and no file is l
   const disk = makeDisk()
   const before = [...disk.files]
   const answer = await runDoctor(disk)
-  expect(testLines(answer)).toEqual(steps.map(statusTexts.passed))
+  // This disk takes no link and tells capitals and accents apart.
+  const tried = [statusTexts.slashAtEnd, statusTexts.withDots]
+  expect(testLines(answer)).toEqual(
+    steps.map((step) => statusTexts.passed(step, step === statusTexts.onePath ? tried : [])),
+  )
   expect(answer.exitCode).toBe(0)
   expect(answer.text).toMatch(/^The self-test ran in \/home\/ada\/\.cache\/orchestra\/doctor\/[0-9a-zA-Z-]+:\n/)
   expect(answer.text).toContain(`\n\n${statusTexts.health}\n`)
@@ -83,6 +87,17 @@ test('the open file is replaced while the other program has it open', async () =
   const during = disk.steps.slice(opened, closed).filter((step) => step.endsWith('/b.txt'))
   expect(during).toHaveLength(1)
   expect(during[0]).toStartWith('rename ')
+})
+
+test('the ways to write a path that only some disks have are named where they were tried', async () => {
+  const others = { link: 'through a link', CAFÉ: 'in capitals', Café: 'with the accent as a sign of its own' }
+  for (const [other, how] of Object.entries(others)) {
+    const disk = makeDisk((fs) => ({
+      exists: (path: string) => (path.endsWith(`/${other}`) ? Promise.resolve(true) : fs.exists(path)),
+      stat: (path: string) => fs.stat(path.endsWith(`/${other}`) ? path.replace(other, 'Caf\u00E9') : path),
+    }))
+    expect(testLines(await runDoctor(disk))[4]).toEndWith(` (tried: with a slash at the end, with dots, ${how})`)
+  }
 })
 
 test('a folder that cannot be written is one failed step with its name, and no fault', async () => {

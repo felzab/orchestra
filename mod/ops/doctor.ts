@@ -32,13 +32,14 @@ export function doctor($: EngineInterface): Operation {
 
 interface Step {
   readonly name: string
-  /** Why it did not pass, or `null`. */
-  readonly run: () => Promise<string | null>
+  /** Why it did not pass, or `null`. What not every disk has, it adds to `tried` once it was tried. */
+  readonly run: (tried: string[]) => Promise<string | null>
 }
 
 interface Result {
   readonly name: string
   readonly why: string | null
+  readonly tried: readonly string[]
 }
 
 async function runDoctor($: EngineInterface, call: Call): Promise<Outcome> {
@@ -48,22 +49,24 @@ async function runDoctor($: EngineInterface, call: Call): Promise<Outcome> {
     { name: statusTexts.replacesOpen, run: () => replaceOpenFile($, call, folder) },
     { name: statusTexts.nextSegment, run: () => fillSegment($, call, `${folder}/log`) },
     { name: statusTexts.brokenBeside, run: () => readBesideBroken($, call, `${folder}/entries`) },
-    { name: statusTexts.onePath, run: () => compareSpellings($, call, folder) },
+    { name: statusTexts.onePath, run: (tried) => compareSpellings($, call, folder, tried) },
   ]
   const results: Result[] = []
   for (const { name, run } of steps) {
-    const why = await reasonOf(folder, run)
-    results.push({ name, why })
+    const tried: string[] = []
+    const why = await reasonOf(folder, () => run(tried))
+    results.push({ name, why, tried })
     // Where nothing can be written, each further step would say the same.
     if (why !== null && name === statusTexts.replaces) break
   }
   // The store remembers the log, and would try a write again that another program held up.
   forget(folder)
   const left = await reasonOf(folder, () => removeFolder($, call, folder))
-  if (left !== null || results.length === steps.length) results.push({ name: statusTexts.clearsUp, why: left })
+  if (left !== null || results.length === steps.length)
+    results.push({ name: statusTexts.clearsUp, why: left, tried: [] })
 
-  const lines = results.map(({ name, why }) =>
-    why === null ? statusTexts.passed(name) : statusTexts.failed(name, why),
+  const lines = results.map(({ name, why, tried }) =>
+    why === null ? statusTexts.passed(name, tried) : statusTexts.failed(name, why),
   )
   const test = [statusTexts.testedIn(folder), ...lines, ...(results.length < steps.length ? [statusTexts.notRun] : [])]
   const block = await printSections($, call, 'doctor', [health($)])
@@ -72,7 +75,7 @@ async function runDoctor($: EngineInterface, call: Call): Promise<Outcome> {
 }
 
 /** A step that throws has failed, as where the folder cannot be written. That is the answer asked for and no fault. */
-async function reasonOf(folder: string, run: Step['run']): Promise<string | null> {
+async function reasonOf(folder: string, run: () => Promise<string | null>): Promise<string | null> {
   try {
     return await run()
   } catch (error) {
@@ -147,7 +150,12 @@ async function readBesideBroken($: EngineInterface, scope: Scope, folder: string
   return isRight ? null : statusTexts.otherEntries(folder)
 }
 
-async function compareSpellings($: EngineInterface, scope: Scope, folder: string): Promise<string | null> {
+async function compareSpellings(
+  $: EngineInterface,
+  scope: Scope,
+  folder: string,
+  tried: string[],
+): Promise<string | null> {
   const name = 'Caf\u00E9'
   const why = whyNot(await writeText($, scope, `${folder}/${name}/a.txt`, ''))
   if (why !== null) return why
@@ -157,31 +165,50 @@ async function compareSpellings($: EngineInterface, scope: Scope, folder: string
   await $.process.run(link, { cwd: folder }).catch(() => undefined)
 
   const real = `${await spellPath($, folder)}/${name}`
-  const spellings = [`${real}/`, `${folder}/./${name}/../${name}`, ...(isWindows ? onWindows(real) : [])]
+  const spellings: Spelling[] = [
+    { how: statusTexts.slashAtEnd, path: `${real}/` },
+    { how: statusTexts.withDots, path: `${folder}/./${name}/../${name}` },
+    ...(isWindows ? onWindows(real) : []),
+  ]
   // These lead to the folder on some disks alone.
-  for (const other of ['link', name.toUpperCase(), name.normalize('NFD')]) {
-    if (await $.fs.exists(`${folder}/${other}`)) spellings.push(`${folder}/${other}`)
+  for (const [how, other] of [
+    [statusTexts.throughLink, 'link'],
+    [statusTexts.inCapitals, name.toUpperCase()],
+    [statusTexts.accentApart, name.normalize('NFD')],
+  ] as const) {
+    const path = `${folder}/${other}`
+    if (await $.fs.exists(path)) spellings.push({ how, path })
   }
-  for (const spelling of spellings) {
-    const found = await spellPath($, spelling)
-    if (found !== real) return statusTexts.otherPath(spelling, found)
+  for (const { how, path } of spellings) {
+    const found = await spellPath($, path)
+    if (found !== real) return statusTexts.otherPath(path, found)
+    tried.push(how)
   }
   return null
 }
 
+interface Spelling {
+  /** In the words of the step's line. */
+  readonly how: string
+  readonly path: string
+}
+
 /** The other forms of a path such as `C:/Users`. */
-function onWindows(path: string): readonly string[] {
+function onWindows(path: string): readonly Spelling[] {
   const drive = path.slice(0, 1).toLowerCase()
   const rest = path.slice(2)
   const own = path.replaceAll('/', '\\')
+  const starts = [
+    [`${drive}:/`, rest.slice(1)],
+    ['\\\\?\\', own],
+    ['\\\\.\\', own],
+    ['//?/', path],
+    [`/${drive}/`, rest.slice(1)],
+    [`/cygdrive/${drive}/`, rest.slice(1)],
+  ] as const
   return [
-    own,
-    `${drive}:${rest}`,
-    `\\\\?\\${own}`,
-    `\\\\.\\${own}`,
-    `//?/${path}`,
-    `/${drive}${rest}`,
-    `/cygdrive/${drive}${rest}`,
+    { how: statusTexts.withBackslashes, path: own },
+    ...starts.map(([start, end]) => ({ how: statusTexts.startingWith(start), path: `${start}${end}` })),
   ]
 }
 

@@ -46,7 +46,8 @@ export const statusTexts = {
 
   // The self-test of `doctor`. Each step reads behind "passed:" or "failed:".
   testedIn: (folder: string): string => `The self-test ran in ${folder}:`,
-  passed: (step: string): string => `- passed: ${step}`,
+  passed: (step: string, tried: readonly string[] = []): string =>
+    `- passed: ${step}${tried.length === 0 ? '' : ` (tried: ${tried.join(', ')})`}`,
   failed: (step: string, why: string): string => `- failed: ${step}. ${why}`,
   replaces: 'a file is written, and a newer one takes its place',
   replacesOpen: 'a file that another program is reading is replaced',
@@ -55,6 +56,15 @@ export const statusTexts = {
   onePath: 'each way to write the path of a folder leads to the one folder',
   clearsUp: "the test's own files are removed",
   notRun: 'The other steps were not run, since nothing can be written there.',
+
+  // The ways that were tried, behind "tried:"
+  slashAtEnd: 'with a slash at the end',
+  withDots: 'with dots',
+  withBackslashes: 'with backslashes',
+  startingWith: (start: string): string => `starting with ${start}`,
+  throughLink: 'through a link',
+  inCapitals: 'in capitals',
+  accentApart: 'with the accent as a sign of its own',
 
   // Why a step failed
   threw: (folder: string, reason: string): string =>
