@@ -7,7 +7,7 @@ import { noteUsage } from './events/usage.ts'
 export const register: Register = (on) => {
   on('command.run', { command: ['orchestra:do', 'orchestra:status'] }, ($, e) => answerCommand(e))
   on('session.measure', async ($, e, next) => {
-    await noteUsage($, e)
+    await noteUsage($, e, null)
     return next(e)
   })
   on('tool.offer', async ($, e, next) =>

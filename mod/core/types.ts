@@ -12,10 +12,15 @@ export interface JsonObject {
   readonly [key: string]: JsonValue
 }
 
-/** A form reads a value that came from a file or a caller. It says in words what does not fit, and throws nothing. */
+/**
+ * A form reads a value that came from a file or a caller. It says in words what does not fit, and throws nothing. What
+ * fits is the value that was given, with every field the form does not know, at every depth.
+ */
 export type Form<T> = (value: JsonValue) => Read<T>
 export type Read<T> =
-  { readonly kind: 'fits'; readonly value: T } | { readonly kind: 'misfit'; readonly reason: string }
+  | { readonly kind: 'fits'; readonly value: T }
+  /** `newer`: a later orchestra wrote it, and `reason` names that version. */
+  | { readonly kind: 'misfit'; readonly cause: 'broken' | 'newer'; readonly reason: string }
 
 // An operation and a call of it
 
@@ -70,8 +75,12 @@ export interface Scope {
   /** Aborted when Claude Code has given up on the handler. Look at it after each wait, before a write. */
   readonly signal: AbortSignal
   readonly patience: Patience
-  /** Asked before each write under the data root and each new try of one. A `false` stops the write. */
-  readonly mayWrite: () => Promise<boolean>
+  /**
+   * Asked before each write into the folder of a work and each new try of one. `null` lets it go on; anything else is
+   * what the write then answers. The store asks it by the path, so a fault, a value of the person's and the file in
+   * `held/` are written by whoever may call for them.
+   */
+  readonly whatBars: () => Promise<Written | null>
 }
 
 /** What is left of the time one handler may spend waiting for files other programs hold. At 0 a step is tried once. */
@@ -113,7 +122,8 @@ export type Outcome =
   | { readonly kind: 'ran'; readonly text: string }
   /** It did its work and the answer is no, as where a step of `doctor` did not pass. */
   | { readonly kind: 'failed'; readonly text: string }
-  | { readonly kind: 'refused'; readonly refusal: Refusal }
+  /** The handler has stopped, so nothing can pass it. A refusal that `override` may pass comes from a `Hold`. */
+  | { readonly kind: 'refused'; readonly refusal: Refusal & { readonly isPassable: false } }
   /** The registry refuses what the schema can say. A handler says the rest, before it looks at anything else. */
   | { readonly kind: 'malformed'; readonly reason: string }
 
@@ -143,7 +153,10 @@ export interface Section {
   readonly lines: (scope: Scope) => Promise<readonly string[]>
 }
 
-/** Asked before a handler runs, once the fields, the caller and the folder are settled. The first refusal counts. */
+/**
+ * Asked before an operation's handler runs, once the fields, the caller and the folder are settled. The first refusal
+ * counts. What is asked before an agent is dispatched is another list.
+ */
 export interface Hold {
   readonly name: string
   readonly ask: (operation: Operation, call: Call) => Promise<Refusal | null>
@@ -156,6 +169,11 @@ export interface Unreadable {
   readonly path: string
   /** The line of a segment, or `null` for the whole file. */
   readonly line: number | null
+  /**
+   * `held`: another program holds it. `slow`: it did not come back within 20 seconds. Only `broken` says something of
+   * the content, so only that counts as old or damaged.
+   */
+  readonly cause: 'broken' | 'newer' | 'held' | 'slow'
   readonly reason: string
 }
 
@@ -168,7 +186,7 @@ export type Written =
   | { readonly kind: 'written' }
   /** Another program holds the file. The change is not saved yet and is tried again at the next write. */
   | { readonly kind: 'held'; readonly path: string }
-  /** `mayWrite` said no, as where another conversation has taken the folder. Nothing was written. */
+  /** Another conversation has taken the folder, or Claude Code has given up on the handler. Nothing was written. */
   | { readonly kind: 'stopped' }
   /** The file to be changed could not be read, so it stays as it is. */
   | { readonly kind: 'unreadable'; readonly file: Unreadable }

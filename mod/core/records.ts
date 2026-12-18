@@ -1,5 +1,6 @@
 // The forms of the files that more than one module reads. The page docs/state.md describes every one.
 import { notBuilt } from './built.ts'
+import type { FaultReport } from './fault.ts'
 import type { Form, JsonObject, JsonValue } from './types.ts'
 
 /** Names the conversation that works in a folder. It bars nobody and never expires. */
@@ -16,7 +17,8 @@ export interface Work {
   readonly kind: 'build' | 'research' | 'question' | 'review' | 'plan'
   readonly workspace: string
   readonly remote: string | null
-  readonly capabilities: Readonly<Record<string, boolean | null>>
+  /** Each `null` until the session that looks for it has run. */
+  readonly capabilities: Readonly<Record<'git' | 'remote' | 'publish' | 'browser' | 'gh' | 'ci', boolean | null>>
   readonly pluginVersion: string
   readonly createdAt: string
   /** When the person said yes to the playback. */
@@ -58,9 +60,11 @@ export interface Conversation {
   readonly since: string
 }
 
-/** One agent, of which the folder's rules read these three. */
+/** One agent of a work, of which the folder's rules read these four. */
 export interface Helper {
   readonly name: string
+  /** The name of the session that sent it out. */
+  readonly session: string
   readonly state: 'dispatched' | 'running' | 'reported' | 'ended' | 'failed' | 'stopped'
   readonly report: string | null
 }
@@ -79,6 +83,17 @@ export const logKinds = [
 ] as const
 export type LogKind = (typeof logKinds)[number]
 
+/** One fault of orchestra's own, in `issues/`. */
+export interface Issue {
+  readonly signature: string
+  readonly count: number
+  readonly firstSeen: string
+  readonly lastSeen: string
+  readonly report: FaultReport
+  /** A link, `draft`, or `null` where nothing was filed. */
+  readonly filed: string | null
+}
+
 /** One line of the trace. A reader takes a kind it does not know as it stands. */
 export interface LogLine extends JsonObject {
   readonly at: string
@@ -90,4 +105,5 @@ export interface LogLine extends JsonObject {
 export const asHeld: Form<Held> = (value: JsonValue) => notBuilt(value)
 export const asWork: Form<Work> = (value: JsonValue) => notBuilt(value)
 export const asHelper: Form<Helper> = (value: JsonValue) => notBuilt(value)
+export const asIssue: Form<Issue> = (value: JsonValue) => notBuilt(value)
 export const asLogLine: Form<LogLine> = (value: JsonValue) => notBuilt(value)
