@@ -1,7 +1,19 @@
 import type { EngineInterface } from 'claude-code'
-import { notBuilt } from '../core/built.ts'
-import { touchOf } from '../core/config.ts'
-import type { Call, Operation, Outcome } from '../core/types.ts'
+import { configSchema, countsIn, isEntry, touchOf, type EntryName } from '../core/config.ts'
+import { findMisfit } from '../core/json-schema.ts'
+import type { Call, JsonObject, Operation, Outcome, Written } from '../core/types.ts'
+import {
+  changeSettings,
+  entryNames,
+  readSettings,
+  settingsPath,
+  type Settings,
+  type SettingsFile,
+} from '../io/config.ts'
+import { logLine } from '../io/log.ts'
+import { configFileTexts } from '../text/config-file.ts'
+import { faultTexts } from '../text/faults.ts'
+import { storeTexts } from '../text/store.ts'
 
 export function config($: EngineInterface): Operation {
   return {
@@ -16,7 +28,7 @@ export function config($: EngineInterface): Operation {
     },
     callers: ['coordinator'],
     changes: ({ set }) => (typeof set === 'object' && set !== null ? touchOf(Object.keys(set)) : 'nothing'),
-    handler: (call) => run($, call),
+    handler: (call) => runConfig($, call),
     byHand: [
       "Change one of the person's values in my-settings.json with the Edit tool; docs/configuration.md lists them.",
       "Change the weekly stop in the account's file under accounts/.",
@@ -25,6 +37,75 @@ export function config($: EngineInterface): Operation {
   }
 }
 
-function run($: EngineInterface, call: Call): Promise<Outcome> {
-  return notBuilt($, call)
+async function runConfig($: EngineInterface, call: Call): Promise<Outcome> {
+  const set = (call.input.set ?? {}) as JsonObject
+  const misfits = Object.entries(set)
+    .map(([name, value]) => (value === null && isEntry(name) ? null : findMisfit(configSchema, { [name]: value })))
+    .filter((misfit) => misfit !== null)
+  if (misfits.length > 0) return { kind: 'malformed', reason: misfits.join('; ') }
+  const names = Object.keys(set).filter(isEntry)
+  const before = await readSettings($, call)
+  return names.length === 0 ? { kind: 'ran', text: listOf(before) } : change($, call, set, names, before)
+}
+
+function listOf({ inForce, refused }: Settings): string {
+  const lines = entryNames.map((name) => {
+    const line = configFileTexts.line(name, inForce[name])
+    return name === 'usageStopPercent' ? `${line}. ${configFileTexts.noAccount}` : line
+  })
+  return [configFileTexts.heading, ...lines, ...refused.map(({ text }) => text)].join('\n')
+}
+
+async function change(
+  $: EngineInterface,
+  call: Call,
+  set: JsonObject,
+  names: readonly EntryName[],
+  before: Settings,
+): Promise<Outcome> {
+  const nothing = (reason: string): Outcome => ({ kind: 'failed', text: `${reason} ${configFileTexts.nothingChanged}` })
+  if (names.includes('usageStopPercent')) return nothing(configFileTexts.noAccount)
+
+  const inPersons = names.filter((name) => countsIn('person', name))
+  const inProjects = names.filter((name) => !inPersons.includes(name))
+  const parts = [
+    { file: 'project', mine: inProjects },
+    { file: 'person', mine: inPersons },
+  ] as const
+  const inUse = parts.filter(({ mine }) => mine.length > 0)
+  const paths = inUse.map(({ file }) => settingsPath(call, file))
+  const broken = before.refused.filter(({ path, key }) => key === null && paths.includes(path))
+  if (broken.length > 0) return nothing(broken.map(({ text }) => text).join(' '))
+
+  const saved: { name: EntryName; file: SettingsFile }[] = []
+  const unsaved: string[] = []
+  for (const { file, mine } of inUse) {
+    const values = Object.fromEntries(mine.map((name) => [name, set[name] ?? null]))
+    const written = await changeSettings($, call, file, values)
+    if (written.kind === 'written') saved.push(...mine.map((name) => ({ name, file })))
+    else unsaved.push(reasonOf(written))
+  }
+
+  const { inForce } = await readSettings($, call)
+  const lines = saved.map(({ name, file }) => {
+    const value = set[name] ?? null
+    const now = inForce[name]
+    const isOutranked = value !== null && now.source !== file && now.source !== 'default'
+    return isOutranked
+      ? configFileTexts.outranked(name, value, now)
+      : configFileTexts.changed(name, before.inForce[name], now)
+  })
+  // It writes nothing where another conversation holds the folder.
+  if (saved.length > 0) {
+    await logLine($, call, 'configured', {
+      set: Object.fromEntries(saved.map(({ name }) => [name, set[name] ?? null])),
+    })
+  }
+  return { kind: unsaved.length > 0 ? 'failed' : 'ran', text: [...lines, ...unsaved].join('\n') }
+}
+
+function reasonOf(written: Exclude<Written, { kind: 'written' }>): string {
+  if (written.kind === 'held') return storeTexts.held(written.path)
+  if (written.kind === 'stopped') return faultTexts.stopped
+  return configFileTexts.unread(written.file.path, written.file.reason)
 }
