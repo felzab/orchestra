@@ -6,6 +6,10 @@ design is agreed before you build it. Report a vulnerability as [the security po
 describes, never in an issue. Everyone taking part follows
 [the code of conduct](CODE_OF_CONDUCT.md).
 
+Until 1.0.0 is released, GitHub shows the two forms of the release before it. Use **Bug report** for a
+report and **Feature request** for a wish or a question. A question goes under "The problem", and "none"
+into the other two fields.
+
 ## Set up
 
 You need four programs. Python is not among them.
@@ -129,7 +133,25 @@ project's name belongs in a file or a commit message.
 
 ## Commits and pull requests
 
-Send one pull request per change, into `next`, and fill in its template.
+Send one pull request per change, into `next`:
+
+1. Make a branch in your clone, and commit your change there:
+
+   ```sh
+   git switch -c <branch>
+   ```
+
+2. Push it. Only the maintainer can push to this repository, so
+   [fork it on GitHub](https://github.com/felzab/orchestra/fork) first and push to your fork:
+
+   ```sh
+   git remote add fork https://github.com/<your GitHub name>/orchestra.git
+   git push -u fork <branch>
+   ```
+
+3. Open the pull request on GitHub and choose `next` as its base branch, since GitHub proposes `main`.
+4. Fill in the template. Until 1.0.0 is released, GitHub puts an older one into the description: replace it
+   with the text of `.github/pull_request_template.md` from your clone.
 
 Each commit subject reads `Scope: what is true now`, in at most 72 characters, since GitHub cuts a
 longer one short in its lists, for example `Docs: The install steps name the marketplace command`. The
