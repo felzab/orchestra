@@ -1,11 +1,11 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { describeFault, StepFailed, whyNoFault } from '../mod/core/fault.ts'
+import { describeFault, refusedCallIn, StepFailed } from '../mod/core/fault.ts'
 import type { Asked, FaultPlace } from '../mod/core/fault.ts'
 import type { Issue } from '../mod/core/records.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { afterFault, guard, recordFault } from '../mod/io/fault.ts'
-import { forget } from '../mod/io/store.ts'
+import { forget, writeText } from '../mod/io/store.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { makeEngine } from './engine.ts'
 
@@ -91,7 +91,7 @@ test('a fault holds no path, no name and no key of anybody, wherever they stood'
     const report = JSON.stringify([
       await describe(error, { tool: 'mcp__Ada Lovelace__x', payload: { tool: all, ...args, input: args } }, asked),
       await describe(error, { tool: 'mcp__Ada Lovelace__x', payload: { tool: all, [planted[2] ?? '']: 1 } }, asked),
-      await describe(error, { tool: 'Bash', payload: { command: all, input: { command: all } } }, asked),
+      await describe(error, { tool: 'mcp__orchestra__open', payload: { [all]: all } }, asked),
     ])
     for (const value of [...planted, 'Ada']) expect(report.includes(value)).toBe(false)
   }
@@ -100,18 +100,12 @@ test('a fault holds no path, no name and no key of anybody, wherever they stood'
 test('a fault says where it came up, and calls by its name only what is public', async () => {
   const where = async (tool: string | null, agentType: string | null) =>
     (await describe(new Error('x'), { tool, operation: null }, { agentType, permissionMode: 'plan' })).where
-  expect(await where('Bash', 'orchestra:writer')).toEqual({
+  expect(await where('mcp__orchestra__open', 'orchestra:writer')).toEqual({
     event: 'turn.start',
-    tool: 'Bash',
+    tool: 'mcp__orchestra__open',
     agent: 'orchestra:writer',
     permissionMode: 'plan',
   })
-  expect(await where('mcp__orchestra__open', null)).toEqual({
-    event: 'turn.start',
-    tool: 'mcp__orchestra__open',
-    permissionMode: 'plan',
-  })
-  expect((await where('ExitPlanMode', null)).tool).toBe('ExitPlanMode')
   expect(await where('mcp__ledger__pay', 'ledger:clerk')).toEqual({
     event: 'turn.start',
     tool: 'a connected tool',
@@ -133,10 +127,6 @@ test('the fields of a payload are told by name and type, and those of a connecte
     origin: 'object',
     tools: 'array',
     gone: 'null',
-  })
-  expect(await shape('Bash', { tool: 'Bash', input: { command: 'ls', timeout: 5 } })).toEqual({
-    tool: 'string',
-    input: { command: 'string', timeout: 'number' },
   })
   expect(await shape('mcp__ledger__pay', typed)).toEqual({
     tool: 'string',
@@ -162,6 +152,32 @@ test('a message outside the list stays out and its class stays, and one on the l
     '$.session.redact: a wrong argument',
   ])
   expect(await what('a planted text')).toEqual(['string', undefined])
+  expect(await what(refusal('$.session.usage: did not answer within 10000ms'))).toEqual([
+    'HooksError',
+    '$.session.usage: no answer',
+  ])
+  // Real throws, since only they show that the list still has the engine's own words.
+  const thrownBy = (run: () => void): unknown => {
+    try {
+      run()
+      return null
+    } catch (error) {
+      return error
+    }
+  }
+  const none = JSON.parse('{}') as { planted: () => void; deeper: { planted: () => void } }
+  const ofNothing = thrownBy(() => {
+    none.deeper.planted()
+  })
+  expect(await what(ofNothing)).toEqual(['TypeError', 'undefined is not an object'])
+  const uncallable = thrownBy(() => {
+    none.planted()
+  })
+  expect(await what(uncallable)).toEqual(['TypeError', 'is not a function'])
+  const cut = thrownBy(() => {
+    JSON.parse('{"planted')
+  })
+  expect(await what(cut)).toEqual(['SyntaxError', 'JSON Parse error'])
 })
 
 test('two throws at one place share a signature, and at two places they do not', async () => {
@@ -211,13 +227,21 @@ test('two steps that break in one helper have two signatures, and one step has o
 
 // What is no fault
 
-test('a call that Claude Code refuses, one a guard refuses and a held file are no faults', () => {
+test('a call that Claude Code refuses and one a guard refuses are no faults', () => {
   const planted = refusal('$.tool.call: no tool named "Nope" in this session')
-  expect(whyNoFault(planted)).toEqual({ kind: 'refused', call: '$.tool.call' })
+  expect(refusedCallIn(planted)).toBe('$.tool.call')
   const guarded = refusal('$.fs.write: a Claude Code settings file is not for plugins outside policy to write')
-  expect(whyNoFault(new StepFailed('save', guarded))).toEqual({ kind: 'refused', call: '$.fs.write' })
-  const held = refusal('$.fs.rename(/a (1)) failed: EBUSY')
-  expect(whyNoFault(held)).toEqual({ kind: 'held', file: '/a (1)' })
+  expect(refusedCallIn(new StepFailed('save', guarded))).toBe('$.fs.write')
+})
+
+test('a write of a file that another program holds throws nothing and leaves no fault', async () => {
+  for (const code of ['EPERM', 'EBUSY', 'EACCES'] as const) {
+    const { $, holdFile, issues, shown } = makeFaultEngine()
+    const path = `${data}/my-settings.json`
+    holdFile(path, code, 1000)
+    const written = await guard($, event, () => writeText($, makeScope(), path, '{}'))
+    expect([written, issues(), shown]).toEqual([{ kind: 'held', path }, [], []])
+  }
 })
 
 test('a missing file, a wrong argument and a call without an answer are faults', () => {
@@ -230,8 +254,8 @@ test('a missing file, a wrong argument and a call without an answer are faults',
     '$.session.redact: takes { text } (a string) (host check)',
     '$.session.usage: did not answer within 10000ms',
   ]
-  for (const text of faults) expect(whyNoFault(refusal(text))).toBe(null)
-  expect(whyNoFault(new Error('$.fs.write: planted'))).toBe(null)
+  for (const text of faults) expect(refusedCallIn(refusal(text))).toBe(null)
+  expect(refusedCallIn(new Error('$.fs.write: planted'))).toBe(null)
 })
 
 test('what is no fault leaves no file and no word to the person', async () => {
@@ -239,7 +263,6 @@ test('what is no fault leaves no file and no word to the person', async () => {
   const texts = [
     '$.env.set: refused by a rule',
     '$.tool.register: allowedMcpServers (managed): plugins outside policy may not add tools',
-    '$.fs.rename(/shop/a) failed: EPERM',
   ]
   for (const text of texts) {
     const error = refusal(text)
@@ -248,10 +271,6 @@ test('what is no fault leaves no file and no word to the person', async () => {
   }
   expect(issues()).toEqual([])
   expect(shown).toEqual([])
-  expect(await recordFault($, null, refusal('$.fs.rename(/shop/a) failed: EPERM'), event)).toEqual({
-    text: faultTexts.held('/shop/a'),
-    isFirst: false,
-  })
 })
 
 // How a fault is recorded and told
@@ -265,11 +284,13 @@ test('a handler that throws twice leaves one file with the count 2, and the pers
   }
   for (let round = 0; round < 2; round += 1) {
     await expect(guard($, place, run)).rejects.toThrow('planted')
+    const [path = ''] = issues()[0] ?? []
+    if (round === 0) files.set(path, JSON.stringify({ ...issue(), filed: 'draft' }))
     await $.clock.sleep(60_000)
   }
   const { signature, count, firstSeen, lastSeen, report, filed } = issue()
   expect(issues().map(([path]) => path)).toEqual([`${data}/issues/${signature}.json`])
-  expect([count, filed]).toEqual([2, null])
+  expect([count, filed]).toEqual([2, 'draft'])
   expect(Date.parse(lastSeen) - Date.parse(firstSeen)).toBe(60_000)
   expect(report.versions).toEqual({ plugin: '1.0.0', claudeCode: '2.1.352', system: 'linux 6.6.87' })
   expect(report.where).toEqual({ event: 'turn.start', agent: 'orchestra:writer', permissionMode: 'plan' })
@@ -432,7 +453,7 @@ test('a handler out of time is logged by the scope it had, where that is still t
     expect(issues().length).toBe(1)
     return faults().length
   }
-  expect(await logged(makeScope(), 'this-conversation')).toBe(1)
+  expect(await logged(makeScope(AbortSignal.abort()), 'this-conversation')).toBe(1)
   expect(await logged(makeScope(), 'after-a-clear')).toBe(0)
   const barred: Scope = { ...makeScope(), whatBars: () => Promise.resolve({ kind: 'stopped' }) }
   expect(await logged(barred, 'this-conversation')).toBe(0)

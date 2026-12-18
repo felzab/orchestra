@@ -3,29 +3,24 @@ import type { EngineInterface } from 'claude-code'
 import { reach } from './store.ts'
 
 export interface Workspace {
-  /** The checkout's top, in a linked worktree that worktree's, or the folder outside git and where git refuses. */
-  readonly path: string
   /**
-   * Whether git knows the folder. A bare repository counts, and since it has no checkout its path is the folder. Where
-   * git refuses it counts too, so that nobody sets git up inside a checkout.
+   * The checkout's top, in a linked worktree that worktree's, or the folder: outside git, in a bare repository, which has
+   * no checkout, and where git refuses.
    */
-  readonly isInGit: boolean
+  readonly path: string
   /** What git said where it would not read the folder, as for a checkout of another user, or `null`. */
   readonly gitRefusal: string | null
-  /** Whether it lies on a network location, where orchestra does not work. */
-  readonly isOnNetwork: boolean
 }
 
 export async function findWorkspace($: EngineInterface, folder: string): Promise<Workspace> {
   const path = await spellPath($, folder)
   // No local path is spelled so, on no system.
-  if (path.startsWith('//')) return { path, isInGit: false, gitRefusal: null, isOnNetwork: true }
+  if (path.startsWith('//')) return { path, gitRefusal: null }
   // Where there is no checkout, git answers the first question and fails at the second.
   const { printed, refusal } = await askGit($, path, ['rev-parse', '--git-common-dir', '--show-toplevel'])
   const [common = '', top = ''] = printed.split('\n')
   const gitRefusal = common === '' ? refusal : null
-  const isInGit = common !== '' || gitRefusal !== null
-  return { path: top === '' || top === path ? path : await spellPath($, top), isInGit, gitRefusal, isOnNetwork: false }
+  return { path: top === '' || top === path ? path : await spellPath($, top), gitRefusal }
 }
 
 /**

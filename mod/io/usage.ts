@@ -25,23 +25,15 @@ export async function readUsage($: EngineInterface): Promise<UsageReading> {
   return { week: await readWeek($, usage), costUsd: usage.cost?.usd ?? null }
 }
 
-/**
- * Reads the figures of `$.session.usage()` or of `session.measure`, which are the same. It runs in a plain chat too, so a
- * failure of its own is no fault that anybody is told of.
- */
+/** Reads the figures of `$.session.usage()` or of `session.measure`, which are the same. */
 export async function readWeek(
   $: EngineInterface,
   { rateLimits, promptCache }: Pick<SessionUsage, 'rateLimits' | 'promptCache'>,
 ): Promise<Week> {
   const week = rateLimits.find(({ kind }) => kind === 'seven_day')
   // Claude Code drops a window at its reset, until the next reply: https://code.claude.com/docs/en/statusline
-  let wasSeen = true
-  try {
-    wasSeen = (await $.state.get({ plugin: 'orchestra', key: 'weekSeen' })).value === true
-    if (week !== undefined && !wasSeen) await $.state.set({ plugin: 'orchestra', key: 'weekSeen' }, true)
-  } catch {
-    // Where it cannot be looked up it counts as seen, which says nothing of the account.
-  }
+  const wasSeen = (await $.state.get({ plugin: 'orchestra', key: 'weekSeen' })).value === true
+  if (week !== undefined && !wasSeen) await $.state.set({ plugin: 'orchestra', key: 'weekSeen' }, true)
   if (week !== undefined) return { kind: 'read', percent: week.percentUsed, resetsAt: week.resetsAt ?? null }
   // Without a limit the list stays empty after the first reply too. That reply is what brings `promptCache`.
   const hasReply = rateLimits.length > 0 || promptCache !== undefined

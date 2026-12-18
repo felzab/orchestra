@@ -18,7 +18,6 @@ export const ownFolders: readonly string[] = [
 export const dataFiles: readonly string[] = [
   'my-settings.json',
   'goals.md',
-  'private.txt',
   'policies/<id>.json',
   'accounts/<digest>.json',
   'accounts/at-<key>.json',
@@ -48,7 +47,7 @@ export const dataFiles: readonly string[] = [
   '<work>/specs/<session>.md',
   '<work>/notes/<session>.md',
   '<work>/handbacks/<session>.md',
-  // Beside any file here while it is written. One left by a crash goes a day later.
+  // Beside any file here while it is written. One left by a crash stays, and no reader takes it.
   '<file>.tmp-<id>',
 ]
 

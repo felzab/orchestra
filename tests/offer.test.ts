@@ -31,15 +31,6 @@ function answerBeneath(on: On): void {
 
 const offers = async ($: Engine) => [(await $.tool.offer(tool)).isOffered, (await $.agent.offer(agent)).isOffered]
 
-test('a conversation is offered the tools from the moment it is said until it is taken back', async () => {
-  const { $ } = makeEngine()
-  expect(await isOffered($)).toBe(false)
-  await setOffered($, true)
-  expect(await isOffered($)).toBe(true)
-  await setOffered($, false)
-  expect(await isOffered($)).toBe(false)
-})
-
 test('a page under way and the end of a conversation each reach the next request', async ($, on) => {
   answerBeneath(on)
   const askedAgain: string[] = []
@@ -56,17 +47,17 @@ test('a page under way and the end of a conversation each reach the next request
   expect(askedAgain).toEqual(['tool.offer', 'tool.offer'])
 })
 
-for (const page of ['start', 'setup', 'away', 'back', 'issue']) {
-  test(`the page ${page} brings the tools and the agents, until the conversation ends`, async ($, on) => {
-    answerBeneath(on)
+test('each page for a model brings the tools and the agents, until the conversation ends', async ($, on) => {
+  answerBeneath(on)
+  for (const page of ['start', 'setup', 'away', 'back', 'issue']) {
     expect(await offers($)).toEqual([false, false])
     expect((await $.command.run(typed(page))).text).toBe('the page')
     await $.turn.start({ text: '', turnId: 't2' })
     expect(await offers($)).toEqual([true, true])
     await $.session.end(end)
     expect(await offers($)).toEqual([false, false])
-  })
-}
+  }
+})
 
 // A folder with a work of this conversation's, and what a start of the mod finds there
 
@@ -175,41 +166,25 @@ test('a plain chat is offered nothing, and its events ask the disk and other pro
   // What the look at its start leaves behind where it holds no work.
   on('state.get', { key: 'heldWork' }, () => ({ value: { value: null, version: 1 } }))
   const asked = listCalls(on)
-  const kept: string[] = []
+  const state: string[] = []
+  on('state.get', (_$, e, next) => {
+    state.push(e.key)
+    return next(e)
+  })
   on('state.set', (_$, e, next) => {
-    kept.push(e.key)
+    state.push(e.key)
     return next(e)
   })
   expect(await offers($)).toEqual([false, false])
   await $.prompt.submit({ text: 'hello', wait: false, origin: { kind: 'composer' } })
   await $.turn.start({ text: 'hello', turnId: 't1' })
+  state.length = 0
   for (let turn = 1; turn <= 2; turn += 1) await $.session.measure(measured(['context', 'rateLimits', 'cost']))
+  // Whether the tools are offered is all that tells it from a conversation orchestra works in.
+  expect(state).toEqual(['offered', 'offered'])
   await $.session.end(end)
   expect(asked).toEqual([])
-  // All that is kept of it stands in the conversation's own state, and is written there once.
-  expect(kept.filter((key) => key !== 'offered')).toEqual(['weekSeen'])
 })
-
-for (const event of ['state.get', 'state.set'] as const) {
-  test(`a plain chat hears nothing where its week cannot be kept, refused at ${event}`, async ($, on) => {
-    answerBeneath(on)
-    const asked = listCalls(on)
-    const said: string[] = []
-    on('ui.log', (_$, e) => {
-      said.push(e.text)
-      return { value: undefined }
-    })
-    let refusals = 0
-    on(event, { key: 'weekSeen' }, () => {
-      refusals += 1
-      return { deny: 'refused' }
-    })
-    const changed: UsageUnit[] = ['rateLimits']
-    expect(await $.session.measure(measured(changed))).toEqual({ changed })
-    expect(refusals).toBe(1)
-    expect([asked, said]).toEqual([[], []])
-  })
-}
 
 test('a measurement in which no window moved asks nothing either, where the tools are offered', async ($, on) => {
   answerBeneath(on)

@@ -2,9 +2,9 @@
 import type { EngineInterface } from 'claude-code'
 import { doctorDataFolder, doctorFolder } from '../core/paths.ts'
 import { entryId } from '../core/time.ts'
-import type { Call, Form, JsonValue, Operation, Outcome, Scope, Written } from '../core/types.ts'
+import type { Call, Operation, Outcome, Scope, Written } from '../core/types.ts'
 import { health } from '../io/health.ts'
-import { appendLine, forget, readEntries, readLines, readText, removeFile, writeJson, writeText } from '../io/store.ts'
+import { forget, readText, removeFile, writeText } from '../io/store.ts'
 import { endUnwritten } from '../io/work.ts'
 import { spellPath } from '../io/workspace.ts'
 import { faultTexts } from '../text/faults.ts'
@@ -24,7 +24,7 @@ export function doctor($: EngineInterface): Operation {
     changes: 'nothing',
     handler: (call) => runDoctor($, call),
     byHand: [
-      'Read the state files that docs/state.md names.',
+      `${statusTexts.readStateFiles}.`,
       'Write a file in the cache folder and rename it over another, to see that the disk lets you.',
     ],
   }
@@ -54,8 +54,6 @@ async function runDoctor($: EngineInterface, call: Call): Promise<Outcome> {
         (await reasonOf(inData, () => replaceFile($, call, `${inData}/a.txt`))),
     },
     { name: statusTexts.replacesOpen, run: () => replaceOpenFile($, call, folder) },
-    { name: statusTexts.nextSegment, run: () => fillSegment($, call, `${folder}/log`) },
-    { name: statusTexts.brokenBeside, run: () => readBesideBroken($, call, `${folder}/entries`) },
     { name: statusTexts.onePath, run: (tried) => compareSpellings($, call, folder, tried) },
   ]
   const results: Result[] = []
@@ -66,7 +64,7 @@ async function runDoctor($: EngineInterface, call: Call): Promise<Outcome> {
     // Each further step writes a file as this one does, and would say the same.
     if (why !== null && name === statusTexts.replaces) break
   }
-  // The store remembers the log, and would try a write again that another program held up.
+  // The store would try a write again that another program held up.
   forget(folder)
   forget(inData)
   const left =
@@ -128,7 +126,10 @@ async function replaceOpenFile($: EngineInterface, scope: Scope, folder: string)
   if (why !== null) return why
   const argv = (await isOnWindows($)) ? readers.windows : readers.others
   const reader = $.process.spawn({ argv, cwd: folder })
-  if ((await reader.next()).done === true) return statusTexts.noReader
+  // The other stream holds what the shell has to say, that it cannot open the file among it.
+  let first = await reader.next()
+  while (first.done !== true && first.value.stream === 'stderr') first = await reader.next()
+  if (first.done === true) return statusTexts.noReader
   const whyNotNew = await writeOver($, scope, path)
   while ((await reader.next()).done !== true);
   return whyNotNew
@@ -136,32 +137,6 @@ async function replaceOpenFile($: EngineInterface, scope: Scope, folder: string)
 
 async function isOnWindows($: EngineInterface): Promise<boolean> {
   return (await $.session.info()).platform === 'windows'
-}
-
-const asIs: Form<JsonValue> = (value) => ({ kind: 'fits', value })
-
-/** A segment takes no more lines from 1 MiB on, which the fourth of these lines passes. */
-async function fillSegment($: EngineInterface, scope: Scope, folder: string): Promise<string | null> {
-  const lines = [1, 2, 3, 4, 5].map((number) => ({ number, filler: 'x'.repeat(300_000) }))
-  for (const line of lines) {
-    const why = whyNot(await appendLine($, scope, folder, line))
-    if (why !== null) return why
-  }
-  const all = await readLines($, folder, asIs)
-  const second = await readLines($, `${folder}/0002.jsonl`, asIs)
-  const isWhole = JSON.stringify([all.items, second.items]) === JSON.stringify([lines, lines.slice(-1)])
-  return isWhole ? null : statusTexts.otherLines(folder)
-}
-
-async function readBesideBroken($: EngineInterface, scope: Scope, folder: string): Promise<string | null> {
-  const why =
-    whyNot(await writeJson($, scope, `${folder}/whole.json`, { number: 1 })) ??
-    whyNot(await writeText($, scope, `${folder}/cut.json`, '{"number": '))
-  if (why !== null) return why
-  const { items, unreadable } = await readEntries($, folder, asIs)
-  const found = [items.map(({ id }) => id), unreadable.map(({ path, cause }) => [path, cause])]
-  const isRight = JSON.stringify(found) === JSON.stringify([['whole'], [[`${folder}/cut.json`, 'broken']]])
-  return isRight ? null : statusTexts.otherEntries(folder)
 }
 
 async function compareSpellings(

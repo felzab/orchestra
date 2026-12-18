@@ -88,6 +88,9 @@ test('each hook runs through guard and has a catch that lets the action go on', 
 
     const after = ts.isCallExpression(call.parent.parent) ? call.parent.parent.arguments[0] : undefined
     assert.ok(after && ts.isArrowFunction(after), `the .catch on ${event} is written where it is registered`)
+    if (calls(after.body, 'afterFault').length === 0) faults.push(`the .catch on ${event} records nothing`)
+    const ahead = ts.isBlock(hook.body) ? returns(hook.body) : [hook.body.getText()]
+    if (!ahead.some((value) => value.includes('next(e)'))) faults.push(`the hook on ${event} never goes on by next(e)`)
     const given = ts.isBlock(after.body) ? returns(after.body) : [after.body.getText()]
     const others = given.filter((value) => value !== 'next(e)')
     if (others.length === given.length) faults.push(`the .catch on ${event} never goes on by next(e)`)

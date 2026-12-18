@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/records.ts'
 import { findHeldWork, lastWorkOf, makeScope, refusedTools, registerTools } from '../mod/events/session.ts'
-import { data, faultsIn, makeCaller, me, recorded, run, shownIn, worked } from './caller.ts'
+import { data, faultsIn, held, makeCaller, me, recorded, run, shownIn, worked } from './caller.ts'
 
 test('each tool is registered by name, and one that is refused costs only itself', async () => {
   // The words of docs/platform.md, D2.
@@ -52,4 +52,18 @@ test('the work a conversation went on with last is found at the start, and its t
   const plain = makeCaller(worked('other'))
   await findHeldWork(plain.$, await makeScope(plain.$, run))
   expect([plain.state.get('heldWork'), plain.state.get('offered')]).toEqual([null, undefined])
+})
+
+test('a conversation that was replaced is barred from the files of the work, and a stranger is not', async () => {
+  const barOf = async (file: string | null, conversations: string[]) => {
+    const own = conversations.map((id) => ({ id, title: null, since: recorded.createdAt }))
+    const engine = makeCaller(worked('other', { conversations: own }))
+    const scope = await makeScope(engine.$, run)
+    await findHeldWork(engine.$, scope)
+    if (file !== null) engine.files.set(held, file)
+    return scope.whatBars()
+  }
+  expect(await barOf(null, ['other', me])).toEqual({ kind: 'stopped' })
+  expect(await barOf('{"con', [me])).toMatchObject({ kind: 'unreadable', file: { path: held } })
+  expect(await barOf(null, ['other'])).toBeNull()
 })

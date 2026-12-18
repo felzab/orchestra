@@ -65,13 +65,11 @@ reformat it after a change. The dot in a name such as `land.steps` is a part of 
 
 The first of these that holds one:
 
-1. the field of the operation that is called;
-2. the order an agent was given;
-3. what you said for this session;
-4. what you said for this work;
-5. the project's file;
-6. your own file, or for `usageStopPercent` the file of the account signed in;
-7. the default.
+1. what you said for this session;
+2. what you said for this work;
+3. the project's file;
+4. your own file, or for `usageStopPercent` the file of the account signed in;
+5. the default.
 
 The project's file counts for the project's entries and for the two marked `both` alone, so a
 repository you cloned can change nothing else you chose. `deleteMergedBranches` it can only switch
