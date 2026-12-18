@@ -194,7 +194,7 @@ const decline = (reason: string): Settled => ({
  * the state again afterwards. `note`, the sentence of `settleFolder`, stands in front of the call's answer from the moment
  * the file names this conversation, whatever comes of the rest.
  *
- * The folder's file alone decides the answer. `held` means that nothing was changed and nothing will be later, since the
+ * The folder's file alone decides the answer, unless a later orchestra wrote the work. `held` means that nothing was changed and nothing will be later, since the
  * store keeps no refused write of that file. `written` means that the folder is taken, though the entry in `work.json` may
  * follow with the store's next write.
  */
@@ -225,8 +225,10 @@ export async function takeFolder(
   const entered = await changeJson($, scope, workFile(folder), asWork, (old) =>
     old === null ? null : goOnWith(old, { id: conversation, title: null, since }, wasNamed),
   )
+  // Nothing is changed in a work that a later orchestra wrote, also where this conversation was named for it already.
+  const isNewer = entered.kind === 'unreadable' && entered.file.cause === 'newer'
   // It is stopped where another conversation has been named by now, or Claude Code has given up on the handler.
-  return entered.kind === 'stopped' ? entered : { kind: 'written' }
+  return entered.kind === 'stopped' || isNewer ? entered : { kind: 'written' }
 }
 
 /** The record of the work as held where `takeFolder` could not enter this conversation there, which it does not say. */

@@ -372,6 +372,24 @@ test('a log that cannot be written takes nothing from a call', async () => {
   expect(taken.text).toEndWith('done')
 })
 
+test('in a work of a later orchestra no call that changes the work runs, though this conversation is named for it', async () => {
+  const path = `${data}/shop/work.json`
+  const { $, files, steps, state } = makeCaller({
+    files: { ...worked(me).files, [path]: JSON.stringify({ ...recorded, format: 2, pluginVersion: '1.4.0' }) },
+  })
+  const before = [...files]
+  for (const [name, input] of [
+    ['override', { reason: 'yes' }],
+    ['config', { set: { gate: 'make' } }],
+  ] as const) {
+    const { text, exitCode } = await answerCall($, makeRegistry($), callOf(name, 'person', input), run)
+    expect(exitCode).toBe(1)
+    expect(text).toContain('This work was written by orchestra 1.4.0. Update orchestra to go on with it.')
+  }
+  expect(state.get('passOnce')).toBeUndefined()
+  expect([steps, [...files]]).toEqual([[], before])
+})
+
 test('a held log ends a call with 1 and its name, said once, wherever the dispatch writes a line', async () => {
   const log = `${data}/shop/log/0001.jsonl`
   const ended = { end: '2026-01-02T03:04:05+00:00' }
