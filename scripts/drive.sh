@@ -35,13 +35,18 @@ expect() {
   [ "$code" -eq "$wanted" ] || fail "'$*' ended with $code and not with $wanted"
 }
 
+# run <folder> <prompt>: what it prints is kept in <folder>/said.txt too
+run() {
+  bash "$here/candidate.sh" "$1" "$2" </dev/null | tee "$1/said.txt"
+}
+
 # open <folder> <work>
 open() {
-  bash "$here/candidate.sh" "$1" "/orchestra:do open work=$2 kind=research request='[\"Look at it.\"]'" </dev/null
+  run "$1" "/orchestra:do open work=$2 kind=research request='[\"Look at it.\"]'"
 }
 
 doctor() {
-  bash "$here/candidate.sh" "$folder" '/orchestra:do doctor' </dev/null | tee "$folder/said.txt"
+  run "$folder" '/orchestra:do doctor'
 }
 
 # A run starts in the folder `work` of the one it is given, so here it starts further down in the checkout.
@@ -56,6 +61,8 @@ case $2 in
   beside)
     expect 0 open "$folder" first
     expect 1 open "$folder" second
+    # A fault ends with 1 too.
+    grep -qF 'is working on this' "$folder/said.txt" || fail "the second open was not refused for the other session"
     ;;
   workspace)
     git init -q -b main "$folder/main"
