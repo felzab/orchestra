@@ -360,8 +360,10 @@ async function checkPrecondition($: EngineInterface, workspace: string, given: P
   try {
     const { exitCode } = await $.process.run(command, { cwd: workspace, timeoutMs: commandLimit })
     return workTexts.precondition(text, exitCode === 0)
-  } catch {
-    // It did not start or did not end. Either way nothing says that the condition holds.
-    return workTexts.preconditionWithoutResult(text)
+  } catch (error) {
+    // Claude Code rejects for these two alone, and only its words tell them apart.
+    return String(error).includes('failed to start')
+      ? workTexts.preconditionNotStarted(text, command[0] ?? '')
+      : workTexts.preconditionTooSlow(text)
   }
 }

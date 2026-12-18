@@ -22,17 +22,20 @@ const before = timeAt(now - 86_400_000)
 
 interface Folder extends Engine {
   readonly $: EngineInterface
-  /** What was asked of git and of the preconditions' programs. */
+  /** What was asked of git and of the preconditions' programs, and how each was started. */
   readonly ran: (readonly string[])[]
+  readonly ranWith: unknown[]
 }
 
-/** What a program prints and ends with; `null` for one that does not start. */
+/** What a program prints and ends with, or the end of Claude Code's own words for one that gives no exit code. */
 type Programs = (
   argv: readonly string[],
-) => { readonly exitCode: number; readonly stdout: string; readonly stderr?: string } | null
+) => { readonly exitCode: number; readonly stdout: string; readonly stderr?: string } | string
+
+const noProgram = 'failed to start: ENOENT'
 
 /** A folder `/shop` in which the conversation `me` runs, with no git unless `programs` says otherwise. */
-function folderOf(files: Given['files'] = {}, given: Given = {}, programs: Programs = () => null): Folder {
+function folderOf(files: Given['files'] = {}, given: Given = {}, programs: Programs = () => noProgram): Folder {
   // The store keeps what it last wrote in the module, where the test before may have left something.
   for (const name of ['shop', 'till', 'cafe']) forget(`${data}/${name}`)
   const engine = makeEngine({
@@ -45,21 +48,23 @@ function folderOf(files: Given['files'] = {}, given: Given = {}, programs: Progr
   // What the look at a conversation's start leaves where it holds no work.
   engine.state.set('heldWork', null)
   const ran: (readonly string[])[] = []
+  const ranWith: unknown[] = []
   const $ = {
     ...engine.$,
     plugin: { name: 'orchestra', root: '/plugin' },
     session: { ...engine.$.session, redact: (text: string) => Promise.resolve(text) },
     process: {
-      run: (argv: readonly string[]) => {
+      run: (argv: readonly string[], init: unknown) => {
         ran.push(argv)
+        ranWith.push(init)
         const answer = programs(argv)
-        return answer === null
-          ? Promise.reject(new Error(`$.process.run(${argv[0] ?? ''}) failed to start: ENOENT`))
+        return typeof answer === 'string'
+          ? Promise.reject(new Error(`$.process.run(${argv[0] ?? ''}) ${answer}`))
           : Promise.resolve({ stderr: '', ...answer })
       },
     },
   } as unknown as EngineInterface
-  return { ...engine, $, ran }
+  return { ...engine, $, ran, ranWith }
 }
 
 const run: Run = { signal: new AbortController().signal, know: () => undefined }
@@ -517,7 +522,8 @@ test('a planned session is named with each precondition, and the one that ended 
   const preconditions = [
     { text: 'The last change is merged', command: ['git', 'merged'] },
     { text: 'The base is there', command: ['git', 'base'] },
-    { text: 'The tool is installed', command: ['no-such-tool'] },
+    { text: 'The tool is installed', command: ['no-such-tool', '--version'] },
+    { text: 'The tests pass', command: ['long-tests'] },
     { text: 'The sign-in is proven', requirement: 'REQ-5' },
   ]
   const next = planned('shop-2', { preconditions })
@@ -525,8 +531,10 @@ test('a planned session is named with each precondition, and the one that ended 
     ...betweenSessions(),
     [`${shop}/plan.json`]: JSON.stringify(plan(planned('shop-1', { state: 'ended' }), next)),
   }
-  const programs: Programs = ([program, question]) =>
-    program === 'git' ? { exitCode: question === 'base' ? 1 : 0, stdout: '' } : null
+  const programs: Programs = ([program, question]) => {
+    if (program === 'git') return { exitCode: question === 'base' ? 1 : 0, stdout: '' }
+    return program === 'long-tests' ? 'aborted: still running after 10000ms' : noProgram
+  }
   const folder = folderOf(given, {}, programs)
   const { text, exitCode } = await call(folder, 'begin', {})
   expect(exitCode).toBe(0)
@@ -535,10 +543,13 @@ test('a planned session is named with each precondition, and the one that ended 
       workTexts.next('shop-2'),
       '  - met: The last change is merged',
       '  - not met: The base is there',
-      workTexts.preconditionWithoutResult('The tool is installed'),
+      '  - not checked: The tool is installed (its command no-such-tool did not start)',
+      '  - not checked: The tests pass (its command did not end within 10 seconds)',
       workTexts.preconditionOfRequirement('The sign-in is proven', 'REQ-5'),
     ].join('\n'),
   )
+  const started = folder.ran.findIndex(([program]) => program === 'long-tests')
+  expect(folder.ranWith[started]).toEqual({ cwd: '/shop', timeoutMs: 10_000 })
   expect(changedSince(folder, given)).toEqual([heldPath, logPath].sort())
 
   // The answer gives the command that opens the session, as it is typed.

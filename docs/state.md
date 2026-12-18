@@ -477,7 +477,7 @@ Each precondition has a `command`, a `requirement` or both.
 | `sessions[].specification` | text or `null` | The path, inside the work's folder, of what it has to build |
 | `sessions[].preconditions` | a list | What has to hold before it begins |
 | `sessions[].preconditions[].text` | text | The condition in words |
-| `sessions[].preconditions[].command` | a list of texts, at least one, or `null` | A program and its arguments. It holds where the program ends with exit code 0 |
+| `sessions[].preconditions[].command` | a list of texts, at least one, or `null` | A program and its arguments. The program is started directly and through no shell, so a script needs its interpreter in front, as in `["node", "check.js"]`. It holds where the program ends with exit code 0 within 10 seconds |
 | `sessions[].preconditions[].requirement` | text or `null` | The id of a requirement that has to be met |
 
 ### `<work>/rulings.jsonl`

@@ -61,8 +61,9 @@ export const workTexts = {
       : `; the next one begins by /orchestra:do open work=${work} session=${next}.`),
   next: (session: string): string => `  Next planned session: "${session}".`,
   precondition: (text: string, isMet: boolean): string => `  - ${isMet ? 'met' : 'not met'}: ${text}`,
-  preconditionWithoutResult: (text: string): string =>
-    `  - not met: ${text} (its command did not start, or did not end within 10 seconds)`,
+  preconditionNotStarted: (text: string, program: string): string =>
+    `  - not checked: ${text} (its command ${program} did not start)`,
+  preconditionTooSlow: (text: string): string => `  - not checked: ${text} (its command did not end within 10 seconds)`,
   preconditionOfRequirement: (text: string, requirement: string): string =>
     `  - not checked: ${text} (it rests on the requirement ${requirement})`,
   helpers: (work: string, names: readonly string[]): string =>
