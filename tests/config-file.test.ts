@@ -264,6 +264,8 @@ test('a refused value costs its own entry alone, and a change keeps it and all t
 test('the place where a text stops being JSON is found', () => {
   expect(['{"a": [1, true, "x"]}', ' 3 \n'].map(jsonFaultAt)).toEqual([null, null])
   expect(['', '{"a" 1}', '{"a": 1,}', '{"a": nope}', '{"a": 1} x'].map(jsonFaultAt)).toEqual([0, 5, 8, 6, 9])
+  // A no-break space, which looks like a space in an editor and is none in JSON.
+  expect(['{\u00a0"a": 1}', '{"a": 1}\u00a0'].map(jsonFaultAt)).toEqual([1, 8])
 })
 
 // What may be deleted
