@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 import type { Call, Operation, Outcome } from '../core/types.ts'
+import { look } from '../io/holder.ts'
 import { maskWords } from '../io/words.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { statusTexts } from '../text/status.ts'
@@ -27,8 +28,10 @@ export function override($: EngineInterface): Operation {
 async function runOverride($: EngineInterface, call: Call): Promise<Outcome> {
   const { text: reason, isMasked, fault } = await maskWords($, call, call.input.reason as string)
   await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, { reason })
+  // Elsewhere the dispatch finds no log to write the line into.
+  const isLogged = (await look($, call)).kind === 'holds'
   const said = [
-    statusTexts.passesNext,
+    statusTexts.passesNext(isLogged),
     ...(isMasked ? [secretStrings.notKept] : []),
     ...(fault === null ? [] : [fault]),
   ]

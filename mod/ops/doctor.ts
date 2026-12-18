@@ -1,6 +1,6 @@
 // Tries on the real disk what the store rests on, with the store's own functions, and then shows the health block.
 import type { EngineInterface } from 'claude-code'
-import { doctorFolder } from '../core/paths.ts'
+import { doctorDataFolder, doctorFolder } from '../core/paths.ts'
 import { entryId } from '../core/time.ts'
 import type { Call, Form, JsonValue, Operation, Outcome, Scope, Written } from '../core/types.ts'
 import { health } from '../io/health.ts'
@@ -43,9 +43,16 @@ interface Result {
 }
 
 async function runDoctor($: EngineInterface, call: Call): Promise<Outcome> {
-  const folder = `${doctorFolder(call.place.roots)}/${entryId(await $.clock.now())}`
+  const id = entryId(await $.clock.now())
+  const folder = `${doctorFolder(call.place.roots)}/${id}`
+  const inData = `${doctorDataFolder(call.place.roots)}/${id}`
   const steps: readonly Step[] = [
-    { name: statusTexts.replaces, run: () => replaceFile($, call, `${folder}/a.txt`) },
+    {
+      name: statusTexts.replaces,
+      run: async () =>
+        (await replaceFile($, call, `${folder}/a.txt`)) ??
+        (await reasonOf(inData, () => replaceFile($, call, `${inData}/a.txt`))),
+    },
     { name: statusTexts.replacesOpen, run: () => replaceOpenFile($, call, folder) },
     { name: statusTexts.nextSegment, run: () => fillSegment($, call, `${folder}/log`) },
     { name: statusTexts.brokenBeside, run: () => readBesideBroken($, call, `${folder}/entries`) },
@@ -56,19 +63,26 @@ async function runDoctor($: EngineInterface, call: Call): Promise<Outcome> {
     const tried: string[] = []
     const why = await reasonOf(folder, () => run(tried))
     results.push({ name, why, tried })
-    // Where nothing can be written, each further step would say the same.
+    // Each further step writes a file as this one does, and would say the same.
     if (why !== null && name === statusTexts.replaces) break
   }
   // The store remembers the log, and would try a write again that another program held up.
   forget(folder)
-  const left = await reasonOf(folder, () => removeFolder($, call, folder))
+  forget(inData)
+  const left =
+    (await reasonOf(folder, () => removeFolder($, call, folder))) ??
+    (await reasonOf(inData, () => removeFolder($, call, inData)))
   if (left !== null || results.length === steps.length)
     results.push({ name: statusTexts.clearsUp, why: left, tried: [] })
 
   const lines = results.map(({ name, why, tried }) =>
     why === null ? statusTexts.passed(name, tried) : statusTexts.failed(name, why),
   )
-  const test = [statusTexts.testedIn(folder), ...lines, ...(results.length < steps.length ? [statusTexts.notRun] : [])]
+  const test = [
+    statusTexts.testedIn(folder, inData),
+    ...lines,
+    ...(results.length < steps.length ? [statusTexts.notRun] : []),
+  ]
   const block = await printSections($, call, 'doctor', [health($)])
   const hasPassed = results.every(({ why }) => why === null)
   return { kind: hasPassed ? 'ran' : 'failed', text: `${test.join('\n')}\n\n${block}` }

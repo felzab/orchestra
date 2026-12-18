@@ -2,10 +2,10 @@
 import type { Setting } from '../core/config.ts'
 import type { JsonValue } from '../core/types.ts'
 
-/** A value as it is typed. */
+/** A value as it is typed. A text of several lines stays on one, since a project could word a line of ours in it. */
 const shown = (value: JsonValue): string => {
   if (value === null) return 'none'
-  return typeof value === 'string' ? value : JSON.stringify(value)
+  return typeof value === 'string' && !/[\r\n]/.test(value) ? value : JSON.stringify(value)
 }
 const sourced = ({ value, source }: Setting): string => `${shown(value)} (${source})`
 
@@ -38,7 +38,7 @@ export const configFileTexts = {
   refused: (path: string, misfit: string): string =>
     `A value in ${path} does not count: ${misfit}. It costs no other setting.`,
   unknown: (path: string, name: string): string =>
-    `"${name}" in ${path} is no setting this version of orchestra knows, so it changes nothing.`,
+    `${JSON.stringify(name)} in ${path} is no setting this version of orchestra knows, so it changes nothing.`,
   misplaced: (path: string, name: string, owner: 'project' | 'person' | 'account'): string => {
     const whose = {
       project: "it is the project's",

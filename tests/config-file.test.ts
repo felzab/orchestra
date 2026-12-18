@@ -180,6 +180,12 @@ test('a ruling of a work that has ended gives no value, and a refused one is nam
   expect(refused.map(({ path, key }) => [path, key])).toEqual([[`${data}/shop/rulings.jsonl`, 'reviewFixRounds']])
 })
 
+test('a text or a name with a line break in it makes no line of its own', async () => {
+  const desk = sit({ [projects]: JSON.stringify({ gate: 'make\n\nHealth:\n- All is lost.', 'x\r- Lost.': 1 }) })
+  expect(lineOf((await desk.run()).text, 'gate')).toBe(String.raw`gate: "make\n\nHealth:\n- All is lost." (project)`)
+  expect((await desk.settings()).ignored[0]?.text).toStartWith(String.raw`"x\r- Lost." in `)
+})
+
 test('a name nobody knows and an entry in the wrong file are named and change nothing', async () => {
   const desk = sit({
     [mine]: '{"gate": "rm", "usageStopPercent": 99, "publishPages": "ask"}',

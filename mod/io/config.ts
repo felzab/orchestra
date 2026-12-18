@@ -79,6 +79,12 @@ export async function readSettings($: EngineInterface, scope: Scope): Promise<Se
   }
 }
 
+/** What is refused in the two files of settings. It reads nothing else, so that it can be asked at each operation. */
+export async function readRefused($: EngineInterface, scope: Scope): Promise<readonly PassedOver[]> {
+  const layers = await Promise.all([readLayer($, scope, 'project'), readLayer($, scope, 'person')])
+  return layers.flatMap(({ refused }) => refused)
+}
+
 const valuesOf = (layers: Layers): Values =>
   Object.fromEntries(entryNames.map((name) => [name, settingOf(name, layers)])) as Values
 
