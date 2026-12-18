@@ -36,7 +36,11 @@ export function config($: EngineInterface): Operation {
       additionalProperties: false,
     },
     callers: ['coordinator'],
-    changes: ({ set }) => (typeof set === 'object' && set !== null ? touchOf(Object.keys(set)) : 'nothing'),
+    changes: ({ set }) => {
+      const names = typeof set === 'object' && set !== null ? Object.keys(set) : []
+      // With no account known such a call changes nothing, so it takes nobody's folder for the values beside it either.
+      return names.length === 0 || names.includes('usageStopPercent') ? 'nothing' : touchOf(names)
+    },
     handler: (call) => runConfig($, call),
     byHand: [
       "Change one of the person's values in my-settings.json with the Edit tool; docs/configuration.md lists them.",
