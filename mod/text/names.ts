@@ -1,4 +1,4 @@
-/** Why a work cannot have a name, and why a folder is no work's. */
+/** Why a work cannot have a name. The two on a link stand behind "<path> cannot be read:", as the store's reasons do. */
 export const nameTexts = {
   form: (name: string) =>
     `"${name}" cannot be a work's name. A name is one to three words in lower-case letters and digits, joined by hyphens, such as "booking-page".`,
@@ -8,6 +8,6 @@ export const nameTexts = {
     `Orchestra's data folder already holds a folder "${name}" that is not a work of this version, so the work needs another name. That folder stays as it is.`,
   branch: (branch: string) =>
     `This project already has a branch "${branch}", which a session of this work would be named after, so the work needs another name.`,
-  linkOutside: (target: string) => `It is a link to ${target}, outside orchestra's data folder, so it is passed over.`,
-  linkLost: (reason: string) => `It is a link that cannot be followed, so it is passed over: ${reason}`,
+  linkOutside: (target: string) => `it is a link to ${target}, outside orchestra's data folder`,
+  linkLost: (reason: string) => `it is a link that cannot be followed (${reason})`,
 }

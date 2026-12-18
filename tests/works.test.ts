@@ -56,12 +56,7 @@ function holding(files: Readonly<Record<string, string>>, links: Readonly<Record
     const more = Object.keys(links).map((name) => ({ name, kind: 'other', size: 0, mtimeMs: 0, isLink: true }))
     return path === roots.data ? [...entries, ...more] : entries
   }
-  const made = {
-    ...$,
-    fs: { ...$.fs, stat, list },
-    session: { ...$.session, info: () => Promise.resolve({ platform: 'linux' }) },
-  } as unknown as EngineInterface
-  return { $: made, files: engine.files }
+  return { $: { ...$, fs: { ...$.fs, stat, list } } as unknown as EngineInterface, files: engine.files }
 }
 
 const namesOf = (works: readonly Work[]) => works.map((work) => work.name).sort()

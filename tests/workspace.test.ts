@@ -12,9 +12,12 @@ interface Computer {
   readonly git?: Readonly<Record<string, string>> | Error
 }
 
-/** Adds to the made-up `$` the system, links and git, and fails for a network location as Claude Code does. */
+/** Adds links and git to the made-up `$`, and fails for a network location as Claude Code does. */
 function on(computer: Computer): EngineInterface {
-  const { $ } = makeEngine({ files: Object.fromEntries(computer.files.map((file) => [file, ''])) })
+  const { $ } = makeEngine({
+    files: Object.fromEntries(computer.files.map((file) => [file, ''])),
+    platform: computer.platform,
+  })
   const stat = (path: string) => {
     if (computer.platform === 'windows' && /^[\\/]{2}/.test(path))
       return Promise.reject(new Error(`$.fs.stat: ${path} refused: a network location is not reached from here`))
@@ -32,7 +35,6 @@ function on(computer: Computer): EngineInterface {
     ...$,
     fs: { ...$.fs, stat },
     process: { run },
-    session: { ...$.session, info: () => Promise.resolve({ platform: computer.platform }) },
   } as unknown as EngineInterface
 }
 
