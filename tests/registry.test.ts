@@ -13,6 +13,7 @@ import { answerCall, answerTyped, type Incoming, type Run } from '../mod/ops/do.
 import { changesOf, exitCodes, hasTool, makeRegistry, mayCall, type Registry } from '../mod/ops/registry.ts'
 import { printSections, toolOf } from '../mod/ops/sections.ts'
 import { commandStrings } from '../mod/text/commands.ts'
+import { faultTexts } from '../mod/text/faults.ts'
 import { type Engine, type Given, makeEngine } from './engine.ts'
 
 const callers: readonly Caller[] = ['coordinator', 'agent', 'person']
@@ -430,6 +431,58 @@ test('an operation that breaks names its step, prints its recipe and is recorded
   expect(text).toEndWith('1. Do the first thing.\n2. Then do the second.')
   expect(text).not.toContain('a secret path')
   expect(faultsIn(engine)).toHaveLength(1)
+})
+
+/** What the person is shown beside the answers. */
+const shownIn = ({ logged }: Pick<Engine, 'logged'>) =>
+  logged.filter(({ to }) => to === 'transcript').map(({ text }) => text)
+
+test('the person hears once of a fault in a call whose answer goes to a model', async () => {
+  for (const caller of callers) {
+    const engine = makeCaller()
+    const breaks = planted(broken)
+    for (let round = 0; round < 2; round += 1) await call(engine, breaks, [], caller)
+    expect(shownIn(engine), caller).toHaveLength(caller === 'person' ? 0 : 1)
+  }
+  const withHold = makeCaller()
+  await call(withHold, ran, [{ name: 'broken hold', ask: broken }])
+  expect(shownIn(withHold)).toHaveLength(1)
+  const withPart = makeCaller()
+  const prints = planted(async (asked) => {
+    const text = await printSections(withPart.$, asked, 'planted', [{ name: 'broken part', lines: broken }])
+    return { kind: 'ran', text }
+  })
+  await call(withPart, prints)
+  expect(shownIn(withPart)).toHaveLength(1)
+})
+
+test('a call that Claude Code has given up on is no fault, wherever it broke', async () => {
+  for (const where of ['handler', 'part', 'hold']) {
+    const engine = makeCaller()
+    const stop = new AbortController()
+    const breaks = (): Promise<never> => {
+      stop.abort()
+      return broken()
+    }
+    const operation = planted(async (asked) => {
+      if (where === 'handler') await breaks()
+      if (where === 'part') await printSections(engine.$, asked, 'planted', [{ name: 'part', lines: breaks }])
+      return { kind: 'ran', text: 'done' }
+    })
+    const registry = { operations: [operation], holds: where === 'hold' ? [{ name: 'hold', ask: breaks }] : [] }
+    const given = { ...run, signal: stop.signal }
+    const answer = await answerCall(engine.$, registry, callOf('planted', 'coordinator'), given)
+    expect(answer, where).toEqual({ text: faultTexts.stopped, exitCode: 1 })
+    expect([faultsIn(engine), shownIn(engine)], where).toEqual([[], []])
+  }
+})
+
+test('a call that was stopped before it took the folder does not say that somebody else took it', async () => {
+  const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
+  const registry = { operations: [changing('the work')], holds: [] }
+  const given = { ...run, signal: AbortSignal.abort() }
+  const answer = await answerCall(engine.$, registry, callOf('planted', 'person'), given)
+  expect(answer).toEqual({ text: faultTexts.stopped, exitCode: 1 })
 })
 
 test('a refusal prints no recipe and is no fault, whoever refuses', async () => {

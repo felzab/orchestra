@@ -82,7 +82,7 @@ export async function guard<T>(
       ? { text: faultTexts.stopped, isFirst: false }
       : await recordFault($, known.scope, error, place)
     toldOf.set(keyOfThrow(place, error instanceof Error ? error.message : String(error)), told.text)
-    show($, place, told)
+    showFault($, place, told)
     throw error
   }
 }
@@ -98,7 +98,7 @@ export async function afterFault($: EngineInterface, place: FaultPlace, failure:
   // The message of a handler out of time is that of the last call it waited for, which need not be at fault.
   const error = kind === 'timeout' ? { name: 'TimeoutError', message: '' } : { name: 'HookFailure', message }
   const told = await recordFault($, null, error, place)
-  show($, place, told)
+  showFault($, place, told)
   return told.text
 }
 
@@ -109,7 +109,7 @@ const keyOfThrow = (place: FaultPlace, message: string): string =>
  * A dim line of the conversation, which stays there, where a toast goes after some seconds and a notification reaches a
  * terminal alone. What need not be said again, or is said by the answer, goes to the debug log.
  */
-function show($: EngineInterface, { isAnswered = false }: FaultPlace, { text, isFirst }: Told): void {
+export function showFault($: EngineInterface, { isAnswered = false }: FaultPlace, { text, isFirst }: Told): void {
   $.ui.log(text, { to: isFirst && !isAnswered ? 'transcript' : 'debug' })
 }
 

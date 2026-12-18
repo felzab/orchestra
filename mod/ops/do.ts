@@ -10,13 +10,13 @@ import { resultFile, workFile, workFolder } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
 import type { Answer, Call, Caller, JsonObject, Operation, Outcome, Refusal, Scope, Written } from '../core/types.ts'
 import { makeScope, seekHeldWork } from '../events/session.ts'
-import { recordFault } from '../io/fault.ts'
 import { countsAsTyped, look, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { readJson, writeText } from '../io/store.ts'
 import { commandStrings } from '../text/commands.ts'
+import { faultTexts } from '../text/faults.ts'
 import { changesOf, exitCodes, mayCall, type Registry } from './registry.ts'
-import { placeOf } from './sections.ts'
+import { tellFault } from './sections.ts'
 
 /** One call as its event brings it. */
 export interface Incoming {
@@ -95,8 +95,8 @@ export async function answerCall(
       try {
         refusal = await ask(operation, call)
       } catch (error) {
-        const told = await recordFault($, scope, error, placeOf(call, operation.name))
-        notes.push(commandStrings.checkSkipped(name, told.text))
+        if (signal.aborted) throw error
+        notes.push(commandStrings.checkSkipped(name, await tellFault($, scope, error, call, operation.name)))
         continue
       }
       if (refusal === null || (refusal.isPassable && (await passes($, operation, call, refusal.reason)))) continue
@@ -105,9 +105,11 @@ export async function answerCall(
     const answer = await answerOf($, operation, call, await operation.handler(call))
     return await keepShort($, scope, operation.name, withNotes(notes, answer))
   } catch (error) {
-    const told = await recordFault($, scope, error, placeOf(incoming, operation.name))
+    // Where Claude Code has given up on the call, what it waits for rejects for that alone.
+    if (signal.aborted) return { text: faultTexts.stopped, exitCode: exitCodes.failed }
+    const told = await tellFault($, scope, error, incoming, operation.name)
     const step = error instanceof StepFailed ? error.step : null
-    return { text: commandStrings.broke(told.text, step, operation.byHand), exitCode: exitCodes.failed }
+    return { text: commandStrings.broke(told, step, operation.byHand), exitCode: exitCodes.failed }
   }
 }
 
@@ -179,17 +181,18 @@ async function settle(
   if (settled.work === null) return { note: settled.note }
   const isHolder = (await look($, call)).kind === 'holds'
   const taken = await takeFolder($, call, settled.work)
-  if (taken.kind !== 'written') return { text: notTaken(operation.name, taken), exitCode: exitCodes.failed }
+  if (taken.kind !== 'written')
+    return { text: notTaken(operation.name, taken, call.signal), exitCode: exitCodes.failed }
   if (!isHolder) await logLine($, call, 'wentOn', { operation: operation.name })
   return { note: settled.note }
 }
 
-function notTaken(operation: string, taken: Exclude<Written, { kind: 'written' }>): string {
+function notTaken(operation: string, taken: Exclude<Written, { kind: 'written' }>, signal: AbortSignal): string {
   switch (taken.kind) {
     case 'held':
       return commandStrings.folderHeld(operation, taken.path)
     case 'stopped':
-      return commandStrings.folderLost(operation)
+      return signal.aborted ? faultTexts.stopped : commandStrings.folderLost(operation)
     case 'unreadable':
       return commandStrings.folderUnreadable(operation, taken.file.path, taken.file.reason)
   }
