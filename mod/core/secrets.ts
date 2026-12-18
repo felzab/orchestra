@@ -120,8 +120,12 @@ const toldShape = new RegExp(
 /** A password right behind its name on one line. */
 const besideShape = new RegExp(String.raw`${passwordName}[ \t]{1,4}${valueItself}`, 'dg')
 
-/** The value of the header that RFC 6750 describes, in a request, a command or a program. */
-const bearerShape = /\bauthorization\\?["'`]?\]?\s{0,4}[:=,]\s{0,4}\\?["'`]?bearer\s{1,4}(?<bare>[\w.~+/-]{16,}=*)/dgi
+/** The value of the header that RFC 6750 describes, in a request, a command or a program. A manual cuts one short by dots. */
+const bearerShape =
+  /\bauthorization\\?["'`]?\]?\s{0,4}[:=,]\s{0,4}\\?["'`]?bearer\s{1,4}(?<bare>(?![\w.~+/-]*\.\.)[\w.~+/-]{16,}=*)/dgi
+
+/** What stands there in a manual: words, as `your-access-token-1`. */
+const noBearerShape = /^[A-Za-z]+(?:[-_.][A-Za-z]+)+[-_]?\d{0,2}$/
 
 /** What stands where a value would and is none. */
 const references = [
@@ -195,7 +199,7 @@ export function findSecrets(text: string): readonly Span[] {
     ...findValues(text, assignedShape, isSecretValue),
     ...findValues(text, toldShape, isToldPassword),
     ...findValues(text, besideShape, isPasswordBeside),
-    ...findValues(text, bearerShape, (value) => /\d/.test(value) && !otherReferenceShape.test(value)),
+    ...findValues(text, bearerShape, (value) => /\d/.test(value) && !noBearerShape.test(value)),
     ...findInAddresses(text),
   ])
 }

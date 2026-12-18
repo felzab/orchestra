@@ -218,7 +218,13 @@ test('the value behind a bearer header is found, and a stand-in for one passes',
     '{"headers":"{\\"Authorization\\":\\"Bearer #\\"}"}',
   )
   for (const text of [
+    'Authorization: Bearer <token>',
+    'Authorization: Bearer ${token}',
+    'Authorization: Bearer $TOKEN',
+    'Authorization: Bearer {{ token }}',
     'Authorization: Bearer <your-token-number-1>',
+    'Authorization: Bearer your-access-token-1 and Authorization: Bearer my_personal_token_12',
+    'Authorization: Bearer eyJhbGciOiJIUzI1NiIs...',
     'Authorization: Bearer YOUR_API_KEY_GOES_HERE',
     'curl -H "Authorization: Bearer $API_TOKEN_2" https://example.com',
     'headers: { Authorization: `Bearer ${session.accessToken2}` }',
