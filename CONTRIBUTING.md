@@ -124,11 +124,8 @@ project's name belongs in a file or a commit message.
 | TypeScript types | PascalCase, with no `I` in front | the linter |
 | An operation, its tool and its name after `/orchestra:do` | one name for all three: a lower-case verb, or verb and noun, in kebab-case, such as `land`, `close` or `plan-add` | the list in `mod/ops/registry.ts`, where an operation has one name |
 | A test or a check | the name of what it tests, with `.test.ts` in `tests/` or `.check.ts` in `checks/` | the two runners, which start no other file |
-| A checklist | the noun of what it guards, such as `logic` or `words` | `checks/guide.check.ts` for the form, the reviewer for the noun |
-| A requirement | `REQ-<n>`, from one counter for the whole work, never renumbered or used again | the reviewer |
-| An amendment | `AM-<n>`, from one counter for the whole work | the reviewer |
-| A key in a state or configuration file | camelCase | the reviewer |
-| An agent in a session | `<item>-<JOB>`, and `<item>-<JOB>-<n>` for one that takes over from it | the reviewer |
+| A checklist | the noun of what it guards, such as `logic` or `words` | the reviewer |
+| A key in a state or configuration file | camelCase, but for the dotted `land.steps`, `tree.setup` and `ci.workflow` | the reviewer |
 | A term | one word for one thing, and one thing for one word | the reviewer |
 
 ## Commits and pull requests
