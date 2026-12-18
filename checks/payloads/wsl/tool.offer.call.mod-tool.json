@@ -1,0 +1,16 @@
+{
+  "event": "tool.offer",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "tool": "mcp__probe__echo",
+    "provider": {
+      "plugin": "probe@inline",
+      "tier": "user"
+    },
+    "for": "call"
+  },
+  "result": {
+    "isOffered": true
+  }
+}

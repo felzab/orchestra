@@ -1,0 +1,15 @@
+{
+  "event": "session.send",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "to": "a0000000000000001",
+    "text": "Run the Bash command: cat one.txt . Then answer with the word again.",
+    "origin": {
+      "kind": "model"
+    }
+  },
+  "result": {
+    "isDelivered": true
+  }
+}

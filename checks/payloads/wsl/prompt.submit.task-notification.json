@@ -1,0 +1,12 @@
+{
+  "event": "prompt.submit",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "text": "<task-notification>\n<task-id>a0000000000000009</task-id>\n<tool-use-id>toolu_example0034</tool-use-id>\n<output-file>/tmp/claude-1000/-home-example-probe-run-work/00000000-0000-4000-8000-000000000051/tasks/a0000000000000009.output</output-file>\n<status>completed</status>\n<summary>Agent \"probe helper\" finished</summary>\n<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>\n<result>one\n\nagain</result>\n<usage><subagent_tokens>19940</subagent_tokens><tool_uses>1</tool_uses><duration_ms>1964</duration_ms></usage>\n</task-notification>",
+    "wait": false,
+    "origin": {
+      "kind": "task-notification"
+    }
+  }
+}

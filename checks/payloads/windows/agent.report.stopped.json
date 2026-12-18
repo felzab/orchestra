@@ -1,0 +1,19 @@
+{
+  "event": "agent.report",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "agentId": "a0000000000000005",
+    "subagentType": "general-purpose",
+    "status": "stopped",
+    "provider": {
+      "plugin": "engine",
+      "tier": "core"
+    },
+    "text": ""
+  },
+  "result": {
+    "text": "",
+    "review": "off"
+  }
+}

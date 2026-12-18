@@ -1,0 +1,14 @@
+{
+  "event": "prompt.submit",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "text": "<agent-message from=\"teller\">\nWhich colour do you want?\n</agent-message>",
+    "wait": false,
+    "origin": {
+      "kind": "peer"
+    },
+    "turnId": "00000000-0000-4000-8000-000000000093",
+    "isMeta": true
+  }
+}

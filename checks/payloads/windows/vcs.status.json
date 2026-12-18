@@ -1,0 +1,17 @@
+{
+  "event": "vcs.status",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "path": "C:\\example\\data\\trees\\agent-a0000000000000008",
+    "name": "agent-a0000000000000008",
+    "vcs": "probe",
+    "since": "r0",
+    "agentId": "a0000000000000008"
+  },
+  "result": {
+    "changes": [],
+    "unpublished": 0,
+    "revision": "r0"
+  }
+}

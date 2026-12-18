@@ -1,0 +1,28 @@
+{
+  "event": "tool.check",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "tool": "SendMessage",
+    "input": {
+      "to": "main",
+      "summary": "a question",
+      "message": "Which colour do you want?",
+      "type": "message",
+      "recipient": "main",
+      "recipient_kind": "main",
+      "content": "Which colour do you want?"
+    },
+    "tool_use_id": "toolu_example0020",
+    "agentId": "a0000000000000004",
+    "approver": "host",
+    "isReadOnly": true
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "decision": "allow"
+  }
+}

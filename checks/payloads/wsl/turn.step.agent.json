@@ -1,0 +1,44 @@
+{
+  "event": "turn.step",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "turnId": "00000000-0000-4000-8000-000000000050",
+    "index": 0,
+    "model": "claude-haiku-5-5",
+    "effort": "medium",
+    "messageCount": 11,
+    "agentId": "a0000000000000009"
+  },
+  "result": {
+    "turnId": "00000000-0000-4000-8000-000000000050",
+    "index": 0,
+    "answer": "",
+    "toolUses": [
+      {
+        "name": "Bash",
+        "input": {
+          "command": "echo one > one.txt",
+          "description": "Write \"one\" into one.txt in the working directory"
+        }
+      },
+      {
+        "name": "Write",
+        "input": {
+          "file_path": "/home/example/probe-run/work/two.txt",
+          "content": "two"
+        }
+      }
+    ],
+    "stopReason": "tool_use",
+    "usage": {
+      "input_tokens": 2,
+      "output_tokens": 363,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 17046,
+      "ephemeral_5m_input_tokens": 17046,
+      "ephemeral_1h_input_tokens": 0,
+      "model": "claude-haiku-5-5"
+    }
+  }
+}

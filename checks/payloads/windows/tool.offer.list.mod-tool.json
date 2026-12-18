@@ -1,0 +1,16 @@
+{
+  "event": "tool.offer",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "tool": "mcp__probe__echo",
+    "provider": {
+      "plugin": "probe@inline",
+      "tier": "user"
+    },
+    "for": "list"
+  },
+  "result": {
+    "isOffered": true
+  }
+}

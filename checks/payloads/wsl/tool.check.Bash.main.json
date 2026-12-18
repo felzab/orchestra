@@ -1,0 +1,22 @@
+{
+  "event": "tool.check",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "tool": "Bash",
+    "input": {
+      "command": "ls",
+      "description": "List files in current directory"
+    },
+    "tool_use_id": "toolu_example0024",
+    "approver": "host",
+    "isReadOnly": true
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "decision": "allow"
+  }
+}

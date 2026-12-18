@@ -1,0 +1,22 @@
+{
+  "event": "tool.check",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "tool": "SubagentHandback",
+    "input": {
+      "message": "ready\ndone"
+    },
+    "tool_use_id": "toolu_example0023",
+    "agentId": "a0000000000000007",
+    "approver": "person"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "decision": "ask",
+    "reason": "SubagentHandback requires auto-mode classifier review."
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "event": "tool.call",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "to": "main",
+    "summary": "a question",
+    "message": "Which colour do you want?",
+    "tool": "SendMessage",
+    "tool_use_id": "toolu_example0020",
+    "agentId": "a0000000000000012"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "success": true,
+      "message": "Message queued for the main conversation's next turn."
+    },
+    "text": "{\"success\":true,\"message\":\"Message queued for the main conversation's next turn.\"}",
+    "isReadOnly": true
+  }
+}

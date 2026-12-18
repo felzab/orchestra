@@ -1,0 +1,33 @@
+{
+  "event": "tool.call",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "file_path": "C:\\example\\work\\n.ipynb",
+    "tool": "Read",
+    "tool_use_id": "toolu_example0005"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "type": "notebook",
+      "file": {
+        "filePath": "C:\\example\\work\\n.ipynb",
+        "cells": [
+          {
+            "cellType": "code",
+            "source": "1",
+            "cell_id": "c1",
+            "language": "python"
+          }
+        ]
+      }
+    },
+    "text": "<cell id=\"c1\">1</cell id=\"c1\">",
+    "isReadOnly": true
+  }
+}

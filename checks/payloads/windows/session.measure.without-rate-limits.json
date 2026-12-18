@@ -1,0 +1,26 @@
+{
+  "event": "session.measure",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "context": {
+      "tokens": 1,
+      "window": 1000000,
+      "percent": 0
+    },
+    "rateLimits": [],
+    "cost": {
+      "usd": 1.2e-06
+    },
+    "promptCache": {
+      "isWarm": false,
+      "ttl": "5m",
+      "recacheTokens": 1
+    },
+    "changed": [
+      "context",
+      "cost",
+      "promptCache"
+    ]
+  }
+}

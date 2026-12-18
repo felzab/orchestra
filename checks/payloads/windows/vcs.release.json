@@ -1,0 +1,16 @@
+{
+  "event": "vcs.release",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "path": "C:\\example\\data\\trees\\agent-a0000000000000008",
+    "name": "agent-a0000000000000008",
+    "vcs": "probe",
+    "agentId": "a0000000000000008",
+    "isDiscard": false,
+    "reason": "the subagent ended"
+  },
+  "result": {
+    "kept": "the probe keeps its folder"
+  }
+}

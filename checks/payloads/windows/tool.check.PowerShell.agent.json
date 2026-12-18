@@ -1,0 +1,23 @@
+{
+  "event": "tool.check",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "tool": "PowerShell",
+    "input": {
+      "command": "Get-Date",
+      "description": "Print the current date and time"
+    },
+    "tool_use_id": "toolu_example0012",
+    "agentId": "a0000000000000001",
+    "approver": "host"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "decision": "allow",
+    "reason": "Command is read-only and safe to execute"
+  }
+}

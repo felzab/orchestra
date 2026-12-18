@@ -1,0 +1,42 @@
+{
+  "event": "tool.call",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "replace_all": false,
+    "file_path": "C:\\example/work/g.txt",
+    "old_string": "alpha",
+    "new_string": "beta",
+    "tool": "Edit",
+    "tool_use_id": "toolu_example0016",
+    "agentId": "a0000000000000003"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "filePath": "C:\\example/work/g.txt",
+      "oldString": "alpha",
+      "newString": "beta",
+      "originalFile": "alpha\n",
+      "structuredPatch": [
+        {
+          "oldStart": 1,
+          "oldLines": 1,
+          "newStart": 1,
+          "newLines": 1,
+          "lines": [
+            "-alpha",
+            "+beta"
+          ]
+        }
+      ],
+      "userModified": false,
+      "replaceAll": false
+    },
+    "text": "The file C:\\example/work/g.txt has been updated successfully. (file state is current in your context — no need to Read it back)"
+  }
+}

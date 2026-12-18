@@ -1,0 +1,19 @@
+{
+  "event": "command.run",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "command": "probe:away",
+    "args": "now",
+    "origin": {
+      "kind": "sdk"
+    },
+    "presentation": {
+      "isFullscreen": false,
+      "columns": 80
+    }
+  },
+  "result": {
+    "ref": 1
+  }
+}

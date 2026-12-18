@@ -1,0 +1,27 @@
+{
+  "event": "session.measure",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "context": {
+      "tokens": 35465,
+      "window": 1000000,
+      "percent": 4
+    },
+    "rateLimits": [
+      {
+        "kind": "seven_day",
+        "percentUsed": 3,
+        "resetsAt": "2030-01-01T00:00:00.000Z"
+      }
+    ],
+    "cost": {
+      "usd": 0.007249300000000001
+    },
+    "changed": [
+      "context",
+      "rateLimits",
+      "cost"
+    ]
+  }
+}

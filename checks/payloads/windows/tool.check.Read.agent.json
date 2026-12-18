@@ -1,0 +1,22 @@
+{
+  "event": "tool.check",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "tool": "Read",
+    "input": {
+      "file_path": "C:\\example\\work\\g.ipynb"
+    },
+    "tool_use_id": "toolu_example0017",
+    "agentId": "a0000000000000003",
+    "approver": "host",
+    "isReadOnly": true
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "decision": "allow"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "event": "command.run",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "command": "probe",
+    "args": "tools/probe notify",
+    "origin": {
+      "kind": "composer"
+    },
+    "presentation": {
+      "isFullscreen": true,
+      "columns": 120
+    }
+  },
+  "exitCode": 0
+}

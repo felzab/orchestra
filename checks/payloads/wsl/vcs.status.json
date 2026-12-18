@@ -1,0 +1,17 @@
+{
+  "event": "vcs.status",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "path": "/home/example/probe-run/data/trees/agent-a0000000000000016",
+    "name": "agent-a0000000000000016",
+    "vcs": "probe",
+    "since": "r0",
+    "agentId": "a0000000000000016"
+  },
+  "result": {
+    "changes": [],
+    "unpublished": 0,
+    "revision": "r0"
+  }
+}

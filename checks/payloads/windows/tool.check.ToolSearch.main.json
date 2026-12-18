@@ -1,0 +1,22 @@
+{
+  "event": "tool.check",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "tool": "ToolSearch",
+    "input": {
+      "query": "select:NotebookEdit",
+      "max_results": 5
+    },
+    "tool_use_id": "toolu_example0006",
+    "approver": "host",
+    "isReadOnly": true
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "decision": "allow"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "event": "turn.complete",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "answer": "finished\n\nNote: I don't have a PowerShell tool in this session, so I skipped the Get-Date step.\n\n- `one.txt` was created by `echo one > one.txt` in `/home/example/probe-run/work`.\n- `/home/example/probe-run/work/two.txt` was written with the content `two`.",
+    "durationMs": 4183,
+    "isAborted": false,
+    "turnId": "00000000-0000-4000-8000-000000000050",
+    "agentId": "a0000000000000009",
+    "reason": "answer",
+    "usage": {
+      "input_tokens": 4,
+      "output_tokens": 572,
+      "cache_read_input_tokens": 17046,
+      "cache_creation_input_tokens": 19559,
+      "ephemeral_5m_input_tokens": 19559,
+      "ephemeral_1h_input_tokens": 0,
+      "model": "claude-haiku-5-5"
+    }
+  }
+}

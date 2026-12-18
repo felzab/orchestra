@@ -1,0 +1,21 @@
+{
+  "event": "tool.check",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "tool": "Read",
+    "input": {
+      "file_path": "/home/example/probe-run/work/n.ipynb"
+    },
+    "tool_use_id": "toolu_example0027",
+    "approver": "host",
+    "isReadOnly": true
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "decision": "allow"
+  }
+}

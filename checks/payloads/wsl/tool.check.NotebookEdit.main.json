@@ -1,0 +1,23 @@
+{
+  "event": "tool.check",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "tool": "NotebookEdit",
+    "input": {
+      "notebook_path": "/home/example/probe-run/work/n.ipynb",
+      "cell_id": "c1",
+      "new_source": "2"
+    },
+    "tool_use_id": "toolu_example0029",
+    "approver": "host"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "decision": "ask",
+    "reason": "Claude requested permissions to write to /home/example/probe-run/work/n.ipynb, but you haven't granted it yet."
+  }
+}

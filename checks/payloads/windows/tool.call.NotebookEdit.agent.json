@@ -1,0 +1,34 @@
+{
+  "event": "tool.call",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "notebook_path": "C:\\example/work/g.ipynb",
+    "cell_id": "c1",
+    "new_source": "2",
+    "tool": "NotebookEdit",
+    "tool_use_id": "toolu_example0018",
+    "agentId": "a0000000000000003"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "new_source": "2",
+      "old_source": "1",
+      "old_cell_type": "code",
+      "cell_type": "code",
+      "language": "python",
+      "edit_mode": "replace",
+      "cell_id": "c1",
+      "error": "",
+      "notebook_path": "C:\\example\\work\\g.ipynb",
+      "original_file": "{\"cells\": [{\"cell_type\": \"code\", \"id\": \"c1\", \"metadata\": {}, \"source\": [\"1\"], \"outputs\": [], \"execution_count\": null}], \"metadata\": {}, \"nbformat\": 4, \"nbformat_minor\": 5}",
+      "updated_file": "{\n \"cells\": [\n  {\n   \"cell_type\": \"code\",\n   \"id\": \"c1\",\n   \"metadata\": {},\n   \"source\": \"2\",\n   \"outputs\": [],\n   \"execution_count\": null\n  }\n ],\n \"metadata\": {},\n \"nbformat\": 4,\n \"nbformat_minor\": 5\n}"
+    },
+    "text": "Updated cell c1 with 2"
+  }
+}

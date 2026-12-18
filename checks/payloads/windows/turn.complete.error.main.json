@@ -1,0 +1,12 @@
+{
+  "event": "turn.complete",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "answer": "",
+    "durationMs": 107,
+    "isAborted": false,
+    "turnId": "00000000-0000-4000-8000-000000000047",
+    "reason": "error"
+  }
+}

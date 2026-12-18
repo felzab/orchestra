@@ -1,0 +1,17 @@
+{
+  "event": "session.send",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "to": "nobody-here",
+    "text": "hello",
+    "origin": {
+      "kind": "plugin",
+      "name": "probe"
+    }
+  },
+  "result": {
+    "isDelivered": false,
+    "reason": "No agent named 'nobody-here' is reachable.\nUse ListAgents to see everyone you can message."
+  }
+}

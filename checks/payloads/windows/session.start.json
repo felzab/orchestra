@@ -1,0 +1,16 @@
+{
+  "event": "session.start",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "cwd": "C:\\example\\work",
+    "surface": null,
+    "isInteractive": false
+  },
+  "version": {
+    "version": "2.1.352",
+    "base": "2.1.352",
+    "builtAt": "2026-12-17T02:01:15Z"
+  },
+  "root": "C:\\example\\probe"
+}
