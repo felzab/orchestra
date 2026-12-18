@@ -36,7 +36,6 @@ const redactPlace = {
   event: 'session.redact',
   operation: null,
   tool: null,
-  agentType: null,
-  permissionMode: null,
+  agentId: null,
   payload: null,
 }
