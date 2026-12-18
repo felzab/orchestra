@@ -363,3 +363,21 @@ test('a conversation that does not hold the folder, or is barred from it, writes
   await recordFault(barred.$, scope, new Error('x'), event)
   expect([barred.issues().length, barred.faults()]).toEqual([1, []])
 })
+
+test('a handler out of time is logged by the scope it had, where that is still this conversation', async () => {
+  const logged = async (scope: Scope, conversation: string): Promise<number> => {
+    const { $, faults, issues } = makeHeldEngine('this-conversation')
+    const here = { ...$, session: { ...$.session, id: () => Promise.resolve(conversation) } }
+    await guard(here, event, (know) => {
+      know(scope)
+      return Promise.resolve()
+    })
+    await afterFault(here, event, { kind: 'timeout', budget: 15_000 })
+    expect(issues().length).toBe(1)
+    return faults().length
+  }
+  expect(await logged(makeScope(), 'this-conversation')).toBe(1)
+  expect(await logged(makeScope(), 'after-a-clear')).toBe(0)
+  const barred: Scope = { ...makeScope(), whatBars: () => Promise.resolve({ kind: 'stopped' }) }
+  expect(await logged(barred, 'this-conversation')).toBe(0)
+})

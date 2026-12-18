@@ -9,7 +9,7 @@ import type { FaultPlace, FaultReport } from '../core/fault.ts'
 import { issueFile, logFolder, workFolder } from '../core/paths.ts'
 import { asIssue, asLogLine, logKinds } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
-import type { Place, Roots, Scope } from '../core/types.ts'
+import type { Roots, Scope } from '../core/types.ts'
 import { faultTexts } from '../text/faults.ts'
 import { readHeld } from './holder.ts'
 import { logLine } from './log.ts'
@@ -22,8 +22,8 @@ export interface Told {
   readonly isFirst: boolean
 }
 
-/** Where the conversation stood when a handler last knew it, for a fault that comes up before or after one does. */
-let lastPlace: Place | null = null
+/** The scope a handler last had, for a fault that comes up before or after one has it. */
+let lastScope: Scope | null = null
 /** What `guard` said of each throw, for the `.catch`, which is handed the error's message and no error. */
 const toldOf = new Map<string, string>()
 let isUnsavedTold = false
@@ -42,8 +42,8 @@ export async function recordFault(
   if (rule?.kind === 'held') return { text: faultTexts.held(rule.file), isFirst: false }
   if (rule?.kind === 'refused') return { text: faultTexts.refused(rule.call), isFirst: false }
   try {
-    const known = scope?.place ?? lastPlace
-    const own = scopeOf(known, known?.roots ?? (await findRoots($)), scope)
+    const known = scope ?? (await recallScope($))
+    const own = scopeOf(known, known?.place.roots ?? (await findRoots($)))
     const asked = { agentType: await readAgentType($, place.agentId), permissionMode: await readMode($) }
     const report = await describeFault(error, place, asked, await readVersions($), await readKinds($, own))
     if (!(await saveIssue($, own, report))) return unsaved(place)
@@ -69,7 +69,7 @@ export async function guard<T>(
   try {
     return await run((scope) => {
       known.scope = scope
-      lastPlace = scope.place
+      lastScope = scope
     })
   } catch (error) {
     // Where Claude Code has given up on the handler, its calls reject for that alone.
@@ -116,13 +116,19 @@ function unsaved(place: FaultPlace): Told {
 }
 
 /** The scope a fault is written with: a `.catch` has 15 seconds in all. `whatBars` is asked for the log's line alone. */
-function scopeOf(place: Place | null, roots: Roots, scope: Scope | null): Scope {
+function scopeOf(scope: Scope | null, roots: Roots): Scope {
   return {
-    place: place ?? { conversation: '', workspace: '', workspaceKey: '', roots },
+    place: scope?.place ?? { conversation: '', workspace: '', workspaceKey: '', roots },
     signal: new AbortController().signal,
     patience: { msLeft: Math.min(scope?.patience.msLeft ?? 5000, 5000) },
     whatBars: scope?.whatBars ?? (() => Promise.resolve(null)),
   }
+}
+
+/** The last scope, where it is this conversation's: the module goes on after a `/clear`, under another id. */
+async function recallScope($: EngineInterface): Promise<Scope | null> {
+  const conversation = await orNull(() => $.session.id())
+  return lastScope?.place.conversation === conversation ? lastScope : null
 }
 
 async function orNull<T>(read: () => Promise<T>): Promise<T | null> {
