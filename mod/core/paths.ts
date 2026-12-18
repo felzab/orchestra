@@ -83,3 +83,10 @@ export const doctorFolder = (roots: Roots): string => `${roots.cache}/doctor`
 export const trashFolder = (roots: Roots): string => `${roots.cache}/trash`
 export const workingFolder = (roots: Roots, work: string, session: string): string =>
   `${roots.cache}/${work}/${session}`
+// The folders below stand in a session's working folder.
+export const scratchFolder = (folder: string, agent: string): string => `${folder}/scratch/${agent}`
+/** What the set-up of an agent's tree printed. The agent has no name yet, so its id stands there. */
+export const setUpFile = (folder: string, agentId: string): string => `${folder}/scratch/agent-${agentId}/set-up.txt`
+export const capturesFolder = (folder: string): string => `${folder}/captures`
+export const pagesFolder = (folder: string): string => `${folder}/pages`
+export const gateFolder = (folder: string): string => `${folder}/gate`
