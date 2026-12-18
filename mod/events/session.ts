@@ -1,16 +1,18 @@
 // The start and the end of a session, and where a conversation stands.
 import type { EngineInterface } from 'claude-code'
+import { whyNoFault } from '../core/fault.ts'
 import { keyOf } from '../core/paths.ts'
 import type { Work } from '../core/records.ts'
 import type { Scope, Written } from '../core/types.ts'
+import { recordFault, showFault } from '../io/fault.ts'
 import { look } from '../io/holder.ts'
 import { findRoots } from '../io/store.ts'
 import { step } from '../io/work.ts'
 import { findWorks } from '../io/works.ts'
 import { findWorkspace } from '../io/workspace.ts'
+import type { Run } from '../ops/do.ts'
 import { hasTool, makeRegistry } from '../ops/registry.ts'
 import { setOffered } from './offer.ts'
-import type { Run } from '../ops/do.ts'
 
 /**
  * The share of a handler's time that it may spend waiting for files other programs hold. A wait by `$.clock.sleep` counts
@@ -54,7 +56,7 @@ async function whatBars($: EngineInterface, scope: Scope): Promise<Written | nul
 
 // The tools
 
-/** A tool that Claude Code would not take, as where a company allows none. It is no fault. */
+/** A tool that Claude Code did not take, above all where a company allows none. */
 export interface RefusedTool {
   readonly operation: string
   /** What Claude Code said, which is shown as a quotation. */
@@ -74,6 +76,9 @@ export async function registerTools($: EngineInterface): Promise<void> {
       await $.tool.register({ name, description: summary, inputSchema: { ...input } })
     } catch (error) {
       found.push({ operation: name, reason: error instanceof Error ? error.message : String(error) })
+      if (whyNoFault(error) !== null) continue
+      const place = { event: 'session.start', operation: name, tool: null, agentId: null, payload: null }
+      showFault($, place, await recordFault($, null, error, place))
     }
   }
   refused = found

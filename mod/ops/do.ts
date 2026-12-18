@@ -5,7 +5,7 @@
 import type { EngineInterface, NextBudget } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { readTyped, type TypedPage } from '../core/fields.ts'
-import { allowedBy, findMisfit } from '../core/json-schema.ts'
+import { allowedBy, findMisfit, typesOf } from '../core/json-schema.ts'
 import { resultFile, workFile, workFolder } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
 import type { LogKind } from '../core/records.ts'
@@ -30,7 +30,7 @@ export interface Incoming {
   readonly origin: string | null
 }
 
-/** What every step of a handler needs: the signal of its event, and the way to tell `guard` where it stands. */
+/** What every step of a handler needs: the signal of its event, the time it has, and the way to tell `guard` its scope. */
 export interface Run {
   readonly signal: AbortSignal
   readonly budget: Pick<NextBudget, 'remainingMs'>
@@ -298,7 +298,13 @@ function listOperations(operations: readonly Operation[]): string {
 
 function describe({ name, summary, input }: Operation): string {
   const fields = Object.entries(input.properties).map(([field, schema]) =>
-    commandStrings.field(field, allowedBy(schema), input.required?.includes(field) ?? false, schema.description ?? ''),
+    commandStrings.field({
+      name: field,
+      takes: allowedBy(schema),
+      isJson: typesOf(schema).some((type) => type === 'array' || type === 'object'),
+      isRequired: input.required?.includes(field) ?? false,
+      description: schema.description ?? '',
+    }),
   )
   const said = fields.length === 0 ? [commandStrings.noFields] : [commandStrings.fields, ...fields]
   return [commandStrings.operation(name, summary).slice(2), ...said].join('\n')

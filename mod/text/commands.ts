@@ -6,11 +6,25 @@ const closed = (text: string): string => (/[.?]$/.test(text) ? text : `${text}.`
 /** What the one who called does next. An agent is told of no way past a refusal, since passing one is not its choice. */
 function nextStep({ instead, isPassable }: Refusal, caller: Caller): string {
   if (caller === 'agent') return ' Do not try it another way: message the coordinator.'
-  if (instead !== null) return caller === 'person' ? ` Type ${instead} instead.` : ` The person can type ${instead}.`
-  if (!isPassable) return ''
-  return caller === 'person'
-    ? ' To pass it once, type /orchestra:do override reason="<why>" and then the same command again.'
-    : ' If the person agrees, call "override" with the reason, and then this operation again.'
+  if (caller === 'person') {
+    if (instead !== null) return ` Type ${instead} instead.`
+    return isPassable
+      ? ' To pass it once, type /orchestra:do override reason="<why>" and then the same command again.'
+      : ''
+  }
+  return [
+    instead === null ? '' : ` The person can type ${instead}.`,
+    isPassable ? ' If the person agrees, call "override" with the reason, and then this operation again.' : '',
+  ].join('')
+}
+
+/** One field of an operation, as its list for the person shows it. */
+interface Field {
+  readonly name: string
+  readonly takes: string
+  readonly isJson: boolean
+  readonly isRequired: boolean
+  readonly description: string
 }
 
 export const commandStrings = {
@@ -19,8 +33,11 @@ export const commandStrings = {
   operation: (name: string, summary: string): string => `- ${name}: ${summary}`,
   noFields: 'It takes no fields.',
   fields: 'Its fields, each typed as name=value:',
-  field: (name: string, takes: string, isRequired: boolean, description: string): string =>
-    `- ${name}${isRequired ? ' (required)' : ''}: ${takes}${description === '' ? '' : `. ${description}`}`,
+  field: ({ name, takes, isJson, isRequired, description }: Field): string =>
+    [
+      `- ${name}${isRequired ? ' (required)' : ''}: ${takes}${isJson ? ', typed as JSON in single quotes' : ''}`,
+      ...(description === '' ? [] : [description]),
+    ].join('. '),
 
   // A call that does not run
   unknownOperation: (name: string): string =>

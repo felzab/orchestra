@@ -22,7 +22,7 @@ const data = '/home/ada/.local/share/orchestra'
 const held = `${data}/held/${await keyOf('/shop')}.json`
 
 /** The made-up engine with the calls the operations make beside files, clock and state. */
-function makeCaller(given: Given = {}, refuses: readonly string[] = []) {
+function makeCaller(given: Given = {}, refuses: Readonly<Record<string, string>> = {}) {
   const engine = makeEngine({
     conversation: me,
     env: { HOME: '/home/ada' },
@@ -39,7 +39,8 @@ function makeCaller(given: Given = {}, refuses: readonly string[] = []) {
     process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
     tool: {
       register: (spec: { name: string }) => {
-        if (refuses.includes(spec.name)) return Promise.reject(new Error('allowedMcpServers (managed): refused'))
+        const reason = refuses[spec.name]
+        if (reason !== undefined) return Promise.reject(new Error(reason))
         tools.push(spec)
         return Promise.resolve({ tool: toolOf(spec.name), dispose: () => Promise.resolve() })
       },
@@ -222,23 +223,34 @@ test('each refusal names the operation and its reason, and says what its reader 
     expect(toAgent).not.toMatch(/override|unchecked/)
     if (refusal.instead !== null) expect(toPerson).toEndWith('Type /orchestra:start instead.')
     if (!refusal.isPassable) expect(toCoordinator + toPerson).not.toContain('override')
-    if (refusal.isPassable && refusal.instead === null) {
-      expect(toCoordinator).toContain('call "override"')
-      expect(toPerson).toContain('type /orchestra:do override')
-    }
+    if (refusal.instead !== null) expect(toCoordinator).toContain('The person can type /orchestra:start.')
+    if (refusal.isPassable) expect(toCoordinator).toContain('call "override"')
+    if (refusal.isPassable && refusal.instead === null) expect(toPerson).toContain('type /orchestra:do override')
   }
 })
 
 // The tools
 
 test('each tool is registered by name, and one that is refused costs only itself', async () => {
-  const engine = makeCaller({}, ['begin'])
+  // The words of docs/platform.md, D2.
+  const begin = 'orchestra: $.tool.register: allowedMcpServers (managed): plugins outside policy may not add tools'
+  const engine = makeCaller({}, { begin })
   await registerTools(engine.$)
   expect(engine.tools.map(({ name }) => name)).toEqual(['open', 'status', 'doctor', 'config', 'override'])
   // Claude Code lists a tool by its name alone as long as nothing is said of it.
   expect(engine.tools.filter((spec) => 'isDeferred' in spec)).toEqual([])
-  expect(refusedTools()).toEqual([{ operation: 'begin', reason: 'allowedMcpServers (managed): refused' }])
+  expect(refusedTools()).toEqual([{ operation: 'begin', reason: begin }])
   expect(faultsIn(engine)).toEqual([])
+})
+
+test('a tool that Claude Code does not take for a mistake of ours is a fault as well', async () => {
+  const open = 'orchestra: $.tool.register: inputSchema.type must be "object" (host check)'
+  const engine = makeCaller({}, { open })
+  await registerTools(engine.$)
+  expect(engine.tools).toHaveLength(5)
+  expect(refusedTools()).toEqual([{ operation: 'open', reason: open }])
+  expect(faultsIn(engine)).toHaveLength(1)
+  expect(shownIn(engine)[0]).toStartWith('Orchestra had a fault of its own in "open".')
 })
 
 // The exit codes
@@ -398,18 +410,6 @@ test('a call does not run where another program holds the file that names the co
   expect(text).toBe(`"planted" did not run: another program holds ${held}. Try again in a moment.`)
 })
 
-test('a script is declined beside a session without an end, for the work and for a value of the person', async () => {
-  const script = { ...callOf('planted', 'person'), origin: 'sdk' }
-  for (const changes of ['the work', "the person's values"] as const) {
-    const engine = makeCaller(worked('other'))
-    const before = [...engine.files]
-    const registry: Registry = { operations: [changing(changes)], holds: [] }
-    const answer = await answerCall(engine.$, registry, script, run)
-    expect(answer.exitCode).toBe(1)
-    expect(answer.text).toContain("'shop-1' is working on this")
-    expect([...engine.files]).toEqual(before)
-  }
-})
 test('the waits for a held file fit into the time Claude Code gives the call', async () => {
   for (const remainingMs of [10_000, 40_000]) {
     const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
@@ -425,6 +425,18 @@ test('the waits for a held file fit into the time Claude Code gives the call', a
   }
 })
 
+test('a script is declined beside a session without an end, for the work and for a value of the person', async () => {
+  const script = { ...callOf('planted', 'person'), origin: 'sdk' }
+  for (const changes of ['the work', "the person's values"] as const) {
+    const engine = makeCaller(worked('other'))
+    const before = [...engine.files]
+    const registry: Registry = { operations: [changing(changes)], holds: [] }
+    const answer = await answerCall(engine.$, registry, script, run)
+    expect(answer.exitCode).toBe(1)
+    expect(answer.text).toContain("'shop-1' is working on this")
+    expect([...engine.files]).toEqual(before)
+  }
+})
 
 test('a script that changes a value of the person never takes the folder', async () => {
   const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
@@ -444,8 +456,11 @@ test('a long result goes whole into a file, and the answer holds its path and it
   expect(answer.text.length).toBeLessThan(50_000)
   expect(answer.text).toContain('first line')
   const [path = ''] = [...engine.files.keys()].filter((file) => file.includes('/results/'))
-  expect(path).toMatch(/\/orchestra\/results\/planted-20260102T030405Z\.txt$/)
+  expect(path).toMatch(/\/orchestra\/results\/planted-20260102T030405Z-[0-9a-f]{8}\.txt$/)
   expect(answer.text).toContain(path)
+  expect(engine.files.get(path)).toBe(text)
+  // Another call in the same second leaves it as it is.
+  await call(engine, answering({ kind: 'ran', text: 'y'.repeat(60_000) }))
   expect(engine.files.get(path)).toBe(text)
 })
 
@@ -685,7 +700,9 @@ test('the operations and the fields of one are listed', async () => {
   expect(list.text).toContain('- status: Prints where the work stands')
   const fields = await answerTyped($, makeRegistry($), 'override ?', 'composer', run)
   expect(fields.exitCode).toBe(0)
-  expect(fields.text).toContain('- reason (required): ')
+  expect(fields.text).toContain('- reason (required): a text')
+  const { text } = await answerTyped($, makeRegistry($), 'config ?', 'composer', run)
+  expect(text).toContain('- set: an object, typed as JSON in single quotes. ')
 })
 
 test('a quote that is never closed ends the call with 2 and the place of the mistake', async () => {
