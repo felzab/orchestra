@@ -52,8 +52,6 @@ export const statusTexts = {
   failed: (step: string, why: string): string => `- failed: ${step}. ${why}`,
   replaces: 'a file is written, and a newer one takes its place',
   replacesOpen: 'a file that another program is reading is replaced',
-  nextSegment: 'a full log goes on in a second file, and no line is lost',
-  brokenBeside: 'a broken file is named, and the whole one beside it is read',
   onePath: 'each way to write the path of a folder leads to the one folder',
   clearsUp: "the test's own files are removed",
   notRun: 'The other steps were not run, since each begins with this one.',
@@ -71,9 +69,7 @@ export const statusTexts = {
   threw: (folder: string, reason: string): string =>
     `Orchestra cannot use the folder ${folder} as it needs to (${reason}).`,
   otherContent: (path: string): string => `${path} does not hold what was written into it.`,
-  noReader: 'No program could be started that reads the file.',
-  otherLines: (folder: string): string => `${folder} does not hold the lines that were written, in two files.`,
-  otherEntries: (folder: string): string => `${folder} was not read as one whole file and one broken one.`,
+  noReader: 'No program opened the file to read it, so nothing was tried.',
   otherPath: (spelling: string, found: string): string => `"${spelling}" leads to ${found}.`,
 
   // The health block
