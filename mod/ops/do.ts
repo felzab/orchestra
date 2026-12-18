@@ -82,7 +82,8 @@ export async function answerCall(
 
     scope = await makeScope($, signal)
     know(scope)
-    const isTyped = await countsAsTyped($, origin, operation.name)
+    // What a page lets the coordinator do in the person's name, it lets no agent do.
+    const isTyped = caller !== 'agent' && (await countsAsTyped($, origin, operation.name))
     const call: Call = { ...scope, input, caller, agentId, origin, isTyped }
     const folder = await settle($, operation, call)
     if ('exitCode' in folder) return folder

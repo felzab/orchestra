@@ -165,6 +165,22 @@ test('a handler learns who called and what was given', async () => {
   ])
 })
 
+test('while its coordinator sets out, a conversation counts no call of its agents as typed', async () => {
+  const seen: unknown[] = []
+  const operation = planted(({ caller, isTyped }) => {
+    seen.push([caller, isTyped])
+    return Promise.resolve({ kind: 'ran', text: '' })
+  })
+  const engine = makeCaller()
+  engine.state.set('typedStart', { page: 'start', turnId: 'the-first', wasHolder: false })
+  await call(engine, operation, [], 'coordinator')
+  await call(engine, operation, [], 'agent')
+  expect(seen).toEqual([
+    ['coordinator', true],
+    ['agent', false],
+  ])
+})
+
 test('a conversation stays in its folder where a shell or an agent stands in another', async () => {
   const places: string[] = []
   const operation = planted(({ place }) => {
