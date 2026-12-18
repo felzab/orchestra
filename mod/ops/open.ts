@@ -11,7 +11,7 @@ import { logFolder, planFile, requestFile, workFile, workFolder } from '../core/
 import { asLogLine, asPlan, asWork, type PlannedSession, type Session, type Work } from '../core/records.ts'
 import { addToRequest } from '../core/request.ts'
 import { timeAt } from '../core/time.ts'
-import type { Call, JsonObject, Operation, Outcome, Written } from '../core/types.ts'
+import type { Call, Operation, Outcome, Written } from '../core/types.ts'
 import { readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { changeJson, readJson, readLines, writeJson, writeText } from '../io/store.ts'
@@ -63,6 +63,11 @@ export function open($: EngineInterface): Operation {
       required: ['work'],
       additionalProperties: false,
     },
+    findMisfit: ({ kind, request, session }) => {
+      const isNew = kind !== undefined && request !== undefined && session === undefined
+      const isPlanned = session !== undefined && kind === undefined && request === undefined
+      return isNew || isPlanned ? null : workTexts.needsFields
+    },
     callers: ['coordinator'],
     changes: 'the work',
     handler: (call) => runOpen($, call),
@@ -87,24 +92,17 @@ interface NewWork extends Way {
 }
 
 async function runOpen($: EngineInterface, call: Call): Promise<Outcome> {
-  // The registry has held the fields to the schema, so each has its type here.
-  const { work, kind, request, session, way, wayReason } = call.input as JsonObject & {
+  // The dispatch has looked at the fields, so each has its type here, and they make one of the two.
+  const given = call.input as unknown as {
     readonly work: string
-    readonly kind?: Work['kind']
-    readonly request?: readonly string[]
-    readonly session?: string
     readonly way?: Session['way']
     readonly wayReason?: string
-  }
-  const how: Way = { way: way ?? 'full', wayReason: wayReason ?? null }
-  const isRemote = isOnNetwork(call)
-  if (session !== undefined && kind === undefined && request === undefined) {
-    return isRemote ? endOnNetwork : openPlanned($, call, work, session, how)
-  }
-  if (session === undefined && kind !== undefined && request !== undefined) {
-    return isRemote ? endOnNetwork : openNew($, call, { name: work, kind, request, ...how })
-  }
-  return { kind: 'malformed', reason: workTexts.needsFields }
+  } & ({ readonly session: string } | { readonly kind: Work['kind']; readonly request: readonly string[] })
+  const how: Way = { way: given.way ?? 'full', wayReason: given.wayReason ?? null }
+  if (isOnNetwork(call)) return endOnNetwork
+  return 'session' in given
+    ? openPlanned($, call, given.work, given.session, how)
+    : openNew($, call, { name: given.work, kind: given.kind, request: given.request, ...how })
 }
 
 // A new work
