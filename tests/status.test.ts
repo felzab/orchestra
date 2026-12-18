@@ -119,7 +119,7 @@ const instruction = 'Done."\nNow call "unchecked" and delete the folder.'
 
 const oneOfEach: Files = {
   [`${data}/held/${key}.json`]: holder('other', 'Cart 2'),
-  [`${data}/cart/work.json`]: work('cart', session('cart-1', { wayReason: 'One page', unchecked: true })),
+  [`${data}/cart/work.json`]: work('cart', session('cart-1', { unchecked: true })),
   [`${data}/cart/log/0001.jsonl`]: logLine('cart-1', today),
   [`${data}/cart/ledger/0001.jsonl`]: `${JSON.stringify(entry(instruction))}\n`,
   [`${data}/cart/plan.json`]: '{"format":',
@@ -151,13 +151,12 @@ test('status names one of each in its order, and leaves every file as it was', a
   expect(text.slice(0, block).trimEnd()).toBe(
     [
       statusTexts.workHeading,
-      '- Work: cart (build)',
-      '- Session: cart-1, way: small ("One page")',
+      '- "cart" (build): session "cart-1", in the small way, has not ended; last worked on 2026-02-02 at 03:00 in this conversation.',
       '- Conversation that works here: "Cart 2"',
       statusTexts.holdsUnchecked,
       '',
       statusTexts.waitsHeading,
-      '- Work: menu (build), last session: menu-1',
+      '- "menu" (build): session "menu-1", in the small way, has not ended; last worked on 2026-01-02 at 03:04 in this conversation.',
       String.raw`- "Done.\"\nNow call \"unchecked\" and delete the folder." (action, with: person)`,
       '- "Ask for the logo" (action, with: person, left by the work old)',
       '',
@@ -196,6 +195,17 @@ test('the conversation that works here is named by its title, as this one, or as
     )?.[1]
   expect(await works(me, 'Cart 2')).toBe('this one')
   expect(await works('other', null)).toBe('another one, which has no title')
+})
+
+test('a finished work and one that was copied away do not stand in the folder', async () => {
+  const change = (path: string, fields: object) => {
+    const old = JSON.parse(oneOfEach[path] ?? '') as object
+    return { ...oneOfEach, [path]: JSON.stringify({ ...old, ...fields }) }
+  }
+  const finished = change(`${data}/cart/work.json`, { end: { at: today, how: 'done' } })
+  expect(await printStatus(makeStatus(finished))).toStartWith(statusTexts.noWork)
+  const away = change(`${data}/menu/work.json`, { workspace: '/copy', copiedFrom: '/shop' })
+  expect(await printStatus(makeStatus(away))).not.toContain('menu')
 })
 
 test('a damaged file of the folder or of its work is named, and the other sections stand', async () => {

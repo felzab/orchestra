@@ -6,9 +6,8 @@ import type { Call, Operation, Outcome } from '../core/types.ts'
 import { look } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { changeJson, readJson } from '../io/store.ts'
-import { commandStrings } from '../text/commands.ts'
+import { endUnwritten, nameFile } from '../io/work.ts'
 import { statusTexts } from '../text/status.ts'
-import { storeTexts } from '../text/store.ts'
 
 export function unchecked($: EngineInterface): Operation {
   return {
@@ -38,9 +37,7 @@ export async function switchChecks($: EngineInterface, call: Call, kind: 'unchec
   if (standing.kind !== 'holds') return noSession
   const path = workFile(workFolder(call.place.roots, standing.held.work))
   const work = await readJson($, path, asWork)
-  if (work.kind === 'unreadable') {
-    return { kind: 'failed', text: commandStrings.folderUnreadable(work.file.path, work.file.reason) }
-  }
+  if (work.kind === 'unreadable') return { kind: 'failed', text: nameFile(work.file) }
   const session = work.kind === 'found' ? findOpenSession(work.value) : null
   if (session === null) return noSession
 
@@ -50,15 +47,8 @@ export async function switchChecks($: EngineInterface, call: Call, kind: 'unchec
       ? null
       : { sessions: old.sessions.map((one) => (one.name === session.name ? { ...one, unchecked } : one)) },
   )
-  switch (written.kind) {
-    case 'written':
-      await logLine($, call, kind, {})
-      return { kind: 'ran', text: statusTexts[kind](session.name) }
-    case 'held':
-      return { kind: 'failed', text: storeTexts.held(written.path) }
-    case 'stopped':
-      return { kind: 'failed', text: commandStrings.folderLost }
-    case 'unreadable':
-      return { kind: 'failed', text: commandStrings.folderUnreadable(written.file.path, written.file.reason) }
-  }
+  const unwritten = endUnwritten(written)
+  if (unwritten !== null) return unwritten
+  await logLine($, call, kind, {})
+  return { kind: 'ran', text: statusTexts[kind](session.name) }
 }

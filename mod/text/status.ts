@@ -1,7 +1,8 @@
 /** What a person reads of `status`, of `doctor` and of the operations that pass a refusal. */
 import type { FaultCount } from '../core/health.ts'
-import type { LedgerEntry, Policy, Session, WaitingEntry, Work } from '../core/records.ts'
+import type { LedgerEntry, Policy, WaitingEntry } from '../core/records.ts'
 import type { Unreadable } from '../core/types.ts'
+import { workTexts } from './work.ts'
 
 const moment = (at: string): string => `on ${at.slice(0, 10)} at ${at.slice(11, 16)}`
 
@@ -16,11 +17,6 @@ export const statusTexts = {
   noWork: 'No work is under way in this folder. Type /orchestra:start to begin one.',
   workNotKnown: (path: string): string =>
     `Which work stands in this folder is not known, since ${path} cannot be read.`,
-  work: ({ name, kind, end }: Work): string =>
-    `- Work: ${name} (${kind})${end === null ? '' : `, ended on ${day(end.at)}`}`,
-  session: ({ name, way, wayReason }: Session): string =>
-    `- Session: ${name}, way: ${way}${wayReason === null ? '' : ` (${quoted(wayReason)})`}`,
-  betweenSessions: '- Session: none is open',
   worksHere: (title: string | null, isThisOne: boolean): string => {
     if (isThisOne) return '- Conversation that works here: this one'
     return `- Conversation that works here: ${title === null ? 'another one, which has no title' : quoted(title)}`
@@ -30,8 +26,6 @@ export const statusTexts = {
 
   // What waits, what never ended, and what the person has settled
   waitsHeading: 'Waiting in this folder:',
-  waitingWork: ({ name, kind, sessions }: Work): string =>
-    `- Work: ${name} (${kind}), last session: ${sessions.at(-1)?.name ?? 'none yet'}`,
   entry: ({ kind, text, holder }: LedgerEntry): string => `- ${quoted(text)} (${kind}, with: ${holder})`,
   leftEntry: ({ kind, text, holder, work }: WaitingEntry): string =>
     `- ${quoted(text)} (${kind}, with: ${holder}, left by the work ${work})`,
@@ -70,7 +64,6 @@ export const statusTexts = {
   otherLines: (folder: string): string => `${folder} does not hold the lines that were written, in two files.`,
   otherEntries: (folder: string): string => `${folder} was not read as one whole file and one broken one.`,
   otherPath: (spelling: string, found: string): string => `"${spelling}" leads to ${found}.`,
-  unreadable: (path: string, reason: string): string => `${path} cannot be read: ${reason}.`,
 
   // The health block
   health: 'Health:',
@@ -84,11 +77,9 @@ export const statusTexts = {
   faults: ({ count, at, event, operation }: FaultCount): string =>
     `- Faults of orchestra's own: ${String(count)}, the last one ${moment(at)} ` +
     (operation === null ? `(${event})` : `in "${operation}" (${event})`),
-  /** For a file a later orchestra wrote, `reason` is a whole sentence. */
+  /** For a file a later orchestra wrote, `reason` is a whole sentence without the path. */
   fileUnreadable: ({ path, line, cause, reason }: Unreadable): string =>
-    cause === 'newer'
-      ? `- ${path}: ${reason}`
-      : `- ${path}${line === null ? '' : `, line ${String(line)},`} cannot be read: ${reason}`,
+    `- ${cause === 'newer' ? `${path}: ${reason}` : workTexts.unreadable(path, line, reason)}`,
   mode: (mode: string): string => `- Permission mode: ${mode}`,
   sandbox: '- The sandbox for shell commands is set to on in your settings.',
   window: (value: string): string => `- CLAUDE_CODE_AUTO_COMPACT_WINDOW is set to "${value}".`,

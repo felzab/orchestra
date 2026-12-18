@@ -5,6 +5,7 @@ import { entryId } from '../core/time.ts'
 import type { Call, Form, JsonValue, Operation, Outcome, Scope, Written } from '../core/types.ts'
 import { health } from '../io/health.ts'
 import { appendLine, forget, readEntries, readLines, readText, removeFile, writeJson, writeText } from '../io/store.ts'
+import { endUnwritten } from '../io/work.ts'
 import { spellPath } from '../io/workspace.ts'
 import { faultTexts } from '../text/faults.ts'
 import { statusTexts } from '../text/status.ts'
@@ -79,18 +80,9 @@ async function reasonOf(folder: string, run: Step['run']): Promise<string | null
   }
 }
 
-/** Why something was not written, or `null` where it was. */
+/** Why something was not written, or `null` where it was. Nothing of a test is worth writing later. */
 function whyNot(written: Written): string | null {
-  switch (written.kind) {
-    case 'written':
-      return null
-    case 'held':
-      return faultTexts.held(written.path)
-    case 'stopped':
-      return faultTexts.stopped
-    case 'unreadable':
-      return statusTexts.unreadable(written.file.path, written.file.reason)
-  }
+  return written.kind === 'held' ? faultTexts.held(written.path) : (endUnwritten(written)?.text ?? null)
 }
 
 // The steps
