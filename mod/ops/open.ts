@@ -16,7 +16,7 @@ import { readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { changeJson, readJson, readLines, writeJson, writeText } from '../io/store.ts'
 import { maskWords } from '../io/words.ts'
-import { endUnsettled, endUnwritten, isOnNetwork, nameFile, refuse, step } from '../io/work.ts'
+import { endUnsettled, endUntaken, endUnwritten, isOnNetwork, nameFile, ran, refuse, step } from '../io/work.ts'
 import { findNames } from '../io/works.ts'
 import { listBranches } from '../io/workspace.ts'
 import { nameTexts } from '../text/names.ts'
@@ -107,7 +107,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   const folder = workFolder(call.place.roots, name)
   const session = kind === 'plan' ? `${name}-plan` : `${name}-1`
   if (await isOpenHere($, call, name)) return goOn($, call, name, settled.note)
-  const reason = await step(workSteps.findNames, () => whyNotNamed($, call, name))
+  const reason = await step(workSteps.findNames, () => whyNotMade($, call, given))
   if (reason !== null) return refuse(reason)
   const pluginVersion = await step(workSteps.readVersion, () => readVersion($))
   const request = await step(workSteps.maskRequest, () => maskRequest($, call, given.request))
@@ -130,7 +130,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     sessions: [sessionOf(call, session, 1, at, given)],
   }
   const unsaved =
-    endUnwritten(taken) ??
+    endUntaken(taken) ??
     // Another folder's conversation may have made a work of this name since the names were read.
     ((await readJson($, workFile(folder), asWork)).kind === 'missing' ? null : refuse(nameTexts.work(name))) ??
     (await save(workSteps.writeRequest, () =>
@@ -139,7 +139,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     (await save(workSteps.writeWork, () => writeJson($, call, workFile(folder), record))) ??
     (await save(workSteps.writeLog, () => logLine($, call, 'opened', { way })))
   const said = [settled.note, unsaved === null ? workTexts.opened(session, name, folder) : null]
-  return unsaved ?? ran([...said, request.isMasked ? secretStrings.notKept : null])
+  return unsaved ?? ran([...said, request.isMasked ? secretStrings.notKept : null, request.fault])
 }
 
 /** Whether this conversation has opened the work before and its session has not ended. */
@@ -152,7 +152,7 @@ async function isOpenHere($: EngineInterface, { place }: Call, name: string): Pr
 /** A second call in a session that stands: it makes good what a kill left out, and no second record. */
 async function goOn($: EngineInterface, call: Call, name: string, note: string | null): Promise<Outcome> {
   const folder = workFolder(call.place.roots, name)
-  const taken = endUnwritten(await step(workSteps.takeFolder, () => takeFolder($, call, name)))
+  const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name)))
   if (taken !== null) return taken
   const work = await readJson($, workFile(folder), asWork)
   if (work.kind === 'unreadable') return refuse(nameFile(work.file))
@@ -162,9 +162,10 @@ async function goOn($: EngineInterface, call: Call, name: string, note: string |
   return unsaved ?? ran([note, workTexts.openAlready(session.name, name)])
 }
 
-async function whyNotNamed($: EngineInterface, call: Call, name: string): Promise<string | null> {
+async function whyNotMade($: EngineInterface, call: Call, { name, kind }: NewWork): Promise<string | null> {
+  const { branches, gitRefusal } = await listBranches($, call.place.workspace)
+  if (gitRefusal !== null && kind === 'build') return workTexts.gitNeeded(gitRefusal)
   const { works, others } = await findNames($, call.place.roots)
-  const branches = await listBranches($, call.place.workspace)
   const isCutShort = others.includes(name) && (await holdsRequestAlone($, call, name))
   return refuseName(name, { works, others: isCutShort ? others.filter((other) => other !== name) : others, branches })
 }
@@ -184,8 +185,8 @@ async function holdsRequestAlone($: EngineInterface, call: Call, name: string): 
  */
 async function maskRequest($: EngineInterface, call: Call, request: readonly string[]) {
   const joined = request.map((text) => text.replace(/\r\n?/g, '\n')).join('\r\n')
-  const { text, isMasked } = await maskWords($, call, joined)
-  return { sentences: text.split('\r\n'), isMasked }
+  const { text, isMasked, fault } = await maskWords($, call, joined)
+  return { sentences: text.split('\r\n'), isMasked, fault }
 }
 
 async function readVersion($: EngineInterface): Promise<string> {
@@ -205,7 +206,7 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
   if (typeof before === 'string') return refuse(before)
 
   const folder = workFolder(call.place.roots, name)
-  const taken = endUnwritten(await step(workSteps.takeFolder, () => takeFolder($, call, name)))
+  const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name)))
   if (taken !== null) return taken
   // The other conversation may have written until now, so it is all read anew.
   const now = await findSession($, call, name, session)
@@ -299,8 +300,3 @@ async function logOpened(
 async function save(name: string, write: () => Promise<Written | null>): Promise<Outcome | null> {
   return endUnwritten(await step(name, write))
 }
-
-const ran = (said: readonly (string | null)[]): Outcome => ({
-  kind: 'ran',
-  text: said.filter((text) => text !== null).join('\n\n'),
-})

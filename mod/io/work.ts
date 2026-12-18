@@ -1,9 +1,78 @@
-// What `begin` and `open` share: the reading of one work and the answers where something does not go through.
+// The reading of one work, and how a call on one ends where something does not go through.
+import type { EngineInterface } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
+import { hasNotReported } from '../core/holder.ts'
+import { agentsFolder, logFolder, planFile, workFolder } from '../core/paths.ts'
+import { asHelper, asLogLine, asPlan, type LogLine, type PlannedSession, type Work } from '../core/records.ts'
 import type { Outcome, Scope, Unreadable, Written } from '../core/types.ts'
 import { storeTexts } from '../text/store.ts'
 import { workTexts } from '../text/work.ts'
 import type { Settled } from './holder.ts'
+import { readEntries, readJson, readLines } from './store.ts'
+
+/** What the files of a work's folder say of it. */
+export interface WorkState {
+  readonly work: Work
+  /** The last line of its log, or `null` where none can be read. */
+  readonly lastLine: LogLine | null
+  /** The next session of the plan that was not opened yet, or `null`. */
+  readonly next: PlannedSession | null
+  /** The helpers of its last session that have not reported. */
+  readonly helpers: readonly string[]
+  readonly unreadable: readonly Unreadable[]
+}
+
+export async function readState($: EngineInterface, scope: Scope, work: Work): Promise<WorkState> {
+  const folder = workFolder(scope.place.roots, work.name)
+  const [plan, lines, agents] = await Promise.all([
+    readJson($, planFile(folder), asPlan),
+    readLines($, logFolder(folder), asLogLine, 1),
+    readEntries($, agentsFolder(folder), asHelper),
+  ])
+  const isOpened = (name: string): boolean => work.sessions.some((session) => session.name === name)
+  const planned = plan.kind === 'found' ? plan.value.sessions : []
+  const last = work.sessions.at(-1)
+  return {
+    work,
+    lastLine: lines.items.at(-1) ?? null,
+    next: planned.find(({ name, state }) => state === 'planned' && !isOpened(name)) ?? null,
+    helpers: agents.items
+      .map(({ value }) => value)
+      .filter((helper) => helper.session === last?.name && hasNotReported(helper))
+      .map(({ name }) => name),
+    unreadable: [...(plan.kind === 'unreadable' ? [plan.file] : []), ...lines.unreadable, ...agents.unreadable],
+  }
+}
+
+/** One line on a work: its last session, and when and in which conversation it was last worked on. */
+export function describeWork({ work, lastLine }: WorkState, { place }: Scope): string {
+  const last = work.sessions.at(-1)
+  if (last === undefined) return workTexts.workWithoutSession(work.name, work.kind)
+  const conversations = work.sessions.flatMap((session) => session.conversations)
+  // Without a log the record itself says when the last conversation came to the work.
+  const latest = last.conversations.at(-1)
+  const id = lastLine?.conversation ?? latest?.id
+  return workTexts.work({
+    work: work.name,
+    kind: work.kind,
+    session: last.name,
+    way: last.way,
+    isOpen: last.end === null,
+    at: lastLine?.at ?? latest?.since ?? last.start,
+    isHere: id === place.conversation,
+    title: conversations.findLast((one) => one.id === id)?.title ?? null,
+  })
+}
+
+// How a call ends
+
+type Ran = Outcome & { kind: 'ran' }
+type Failed = Outcome & { kind: 'failed' }
+
+export const ran = (said: readonly (string | null)[]): Ran => ({
+  kind: 'ran',
+  text: said.filter((text) => text !== null && text !== '').join('\n\n'),
+})
 
 /** Whether the folder lies on a network location, where orchestra does not work. No local path is spelled so. */
 export const isOnNetwork = ({ place }: Scope): boolean => place.workspace.startsWith('//')
@@ -27,8 +96,13 @@ export function endUnsettled(settled: Exclude<Settled, { kind: 'free' }>): Outco
 
 const refusalOf = ({ refusal }: Settled & { kind: 'declined' }) => ({ ...refusal, isPassable: false }) as const
 
+/** How a call ends that could not take the folder, or `null` where it did. Nothing was changed then, now or later. */
+export function endUntaken(taken: Written): Failed | null {
+  return taken.kind === 'held' ? { kind: 'failed', text: workTexts.notTaken(taken.path) } : endUnwritten(taken)
+}
+
 /** How a call ends whose write did not go through, or `null` where it did or there was nothing to write. */
-export function endUnwritten(written: Written | null): Outcome | null {
+export function endUnwritten(written: Written | null): Failed | null {
   switch (written?.kind) {
     case undefined:
     case 'written':
