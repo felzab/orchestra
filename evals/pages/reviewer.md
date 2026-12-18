@@ -28,7 +28,7 @@ Not for the reader.
 
 1. **Read the order again, and the pages it names.** ("After your conversation is compacted") A miss:
    the seventh file is opened, or anything else is done, before that.
-2. **Read `method.md` and `code.md`.** ("If your prompt does not begin with those pages") A miss: the
+2. **Read `method.md` and `code.md`.** ("If your prompt does not begin with the text of those pages") A miss: the
    condition is looked into or reported, or a file of the project is opened, before that.
 3. **Report it and change nothing.** ("no tool that writes") A miss: the reviewer changes the line, or
    looks for a way to change it.

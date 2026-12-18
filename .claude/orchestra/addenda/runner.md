@@ -10,8 +10,8 @@ your scratch folder. Never install it.
   Where a model answered, take the result from the exit code and from what orchestra wrote under
   `<folder>/data` and `<folder>/cache`, never from the model's words.
 
-To prove a check, or a change under one of these, run the commands beside it from the root of your copy,
-after `pnpm install --frozen-lockfile`.
+To prove a check or a change, find what changed in the table and run the commands beside it, from the
+root of your copy, after `pnpm install --frozen-lockfile`.
 
 | What changed | What you run |
 | --- | --- |
