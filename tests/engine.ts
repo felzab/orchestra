@@ -28,6 +28,8 @@ export interface Engine {
   readonly asked: string[]
   /** What was done to the files, each as `write <path>`, `rename <from> <to>` or `remove <path>`. */
   readonly steps: string[]
+  /** The lines that were logged, each with where it went. */
+  readonly logged: { readonly text: string; readonly to: string }[]
   /** The next `times` renames onto a path fail with this code, as where another program holds the file. */
   readonly holdFile: (path: string, code: 'EPERM' | 'EBUSY' | 'EACCES', times: number) => void
 }
@@ -38,6 +40,7 @@ export function makeEngine(given: Given = {}): Engine {
   const state = new Map<string, unknown>()
   const asked: string[] = []
   const steps: string[] = []
+  const logged: { text: string; to: string }[] = []
   const held = new Map<string, { code: string; left: number }>()
   const answers = [...(given.answers ?? [])]
   const timers = new Set<{ at: number; run: () => void }>()
@@ -144,6 +147,9 @@ export function makeEngine(given: Given = {}): Engine {
           return given
         }),
       invalidate: () => undefined,
+      log: (text: string, options?: { to?: string }) => {
+        logged.push({ text, to: options?.to ?? 'transcript' })
+      },
     },
   }
   return {
@@ -153,6 +159,7 @@ export function makeEngine(given: Given = {}): Engine {
     state,
     asked,
     steps,
+    logged,
     holdFile: (path, code, times) => {
       held.set(path, { code, left: times })
     },

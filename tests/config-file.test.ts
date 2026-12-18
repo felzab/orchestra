@@ -213,7 +213,7 @@ const cut = '{\n  "keepWorkingFilesDays": 30,\n  "spendSt'
 test('a file cut in half gives every entry its default, is named with the place, and is never written over', async () => {
   const desk = sit({ [mine]: cut })
   const text =
-    `${mine} cannot be read: the file is no valid JSON (line 3, character 3). ` +
+    `${mine} cannot be read: this is not valid JSON (line 3, character 3). ` +
     'None of its settings counts, and orchestra does not write over it.'
   const { inForce: values, refused } = await desk.settings()
   expect(entryNames.filter((name) => values[name].source !== 'default')).toEqual([])
@@ -372,7 +372,11 @@ test("where the project's file cannot be written its record is there, and the an
   desk.engine.holdFile(projects, 'EPERM', 1000)
   const { kind, text } = await desk.run({ gate: 'make' })
   expect(kind).toBe('failed')
-  expect(text.startsWith(`Another program holds ${projects} open, so this change is not saved yet.`)).toBe(true)
+  expect(
+    text.startsWith(
+      `Orchestra could not change ${projects}: another program holds it, or this account may not change it.`,
+    ),
+  ).toBe(true)
   expect(desk.engine.files.get(projects)).toBe('{"base": "next"}')
   expect(recordOf(desk)).toMatchObject({ work: 'shop', session: 'shop-1' })
   // The store would try this one again in the next case.

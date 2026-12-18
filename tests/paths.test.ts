@@ -79,6 +79,7 @@ const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | '
   issuesFolder: paths.issuesFolder(roots),
   issueFile: paths.issueFile(roots, '<signature>'),
   waitingFolder: paths.waitingFolder(place),
+  heldFolder: paths.heldFolder(roots),
   heldFile: paths.heldFile(place),
   workFolder: paths.workFolder(roots, '<work>'),
   workFile: paths.workFile(work),
