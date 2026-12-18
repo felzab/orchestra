@@ -66,13 +66,10 @@ test('a path of any length and any letters becomes a name of 16 characters', asy
 const roots: Roots = { data: '<data>', cache: '<cache>', passedOver: [] }
 const place = { conversation: '', workspace: '', workspaceKey: '<workspace>', roots }
 const work = '<data>/<work>'
-const session = '<cache>/<work>/<session>'
 
 /** What each function of paths.ts gives. The type asks for every one of them, so a new one cannot be left out. */
 const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | 'isInWork'>, string>> = {
   settingsFile: paths.settingsFile(roots),
-  goalsFile: paths.goalsFile(roots),
-  privateFile: paths.privateFile(roots),
   policiesFolder: paths.policiesFolder(roots),
   accountsFolder: paths.accountsFolder(roots),
   writtenFolder: paths.writtenFolder(roots),
@@ -85,27 +82,17 @@ const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | '
   workFolder: paths.workFolder(roots, '<work>'),
   workFile: paths.workFile(work),
   planFile: paths.planFile(work),
-  planPage: paths.planPage(work),
   requestFile: paths.requestFile(work),
-  nowFile: paths.nowFile(work),
   byHandFile: paths.byHandFile(work),
   rulingsFile: paths.rulingsFile(work),
   amendmentsFile: paths.amendmentsFile(work),
   logFolder: paths.logFolder(work),
   ledgerFolder: paths.ledgerFolder(work),
   agentsFolder: paths.agentsFolder(work),
-  noteFile: paths.noteFile(work, '<session>'),
-  handbackFile: paths.handbackFile(work, '<session>'),
   resultsFolder: paths.resultsFolder(roots),
   resultFile: paths.resultFile(roots, '<operation>', 0).replace(/19700101T000000Z-[0-9a-f]{8}/, '<id>'),
   doctorFolder: paths.doctorFolder(roots),
   trashFolder: paths.trashFolder(roots),
-  workingFolder: paths.workingFolder(roots, '<work>', '<session>'),
-  scratchFolder: paths.scratchFolder(session, '<NAME>'),
-  setUpFile: paths.setUpFile(session, '<id>'),
-  capturesFolder: paths.capturesFolder(session),
-  pagesFolder: paths.pagesFolder(session),
-  gateFolder: paths.gateFolder(session),
 }
 
 test('every path orchestra puts together stands in the list of its files, or is a folder of one', () => {

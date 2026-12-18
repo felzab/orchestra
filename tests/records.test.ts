@@ -30,7 +30,6 @@ import {
   fileSchemas,
   openEntries,
   readByHand,
-  readCheckpoint,
   readPrivateNames,
   writtenKinds,
 } from '../mod/core/records.ts'
@@ -537,13 +536,6 @@ test('private.txt holds one name a line, without its comments, its empty lines a
 test('each line of byhand.md is read, in its form or not', () => {
   const line = '2026-01-02T03:04:05+01:00 · close · closed L-2 · the key is there'
   expect(readByHand(`- ${line}\r\n\nclosed L-3 too\n`)).toEqual([line, 'closed L-3 too'])
-})
-
-test('the first line of now.md gives its session and its time', () => {
-  expect(readCheckpoint(`# shop-1 · ${at}\r\n\nThe cart is landed.\n`)).toEqual({ session: 'shop-1', at })
-  expect(readCheckpoint(`The cart is landed.\n# shop-1 · ${at}\n`)).toBeNull()
-  expect(readCheckpoint('# shop-1 · yesterday\n')).toBeNull()
-  expect(readCheckpoint('')).toBeNull()
 })
 
 // Written and read back by the store
