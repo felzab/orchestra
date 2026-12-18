@@ -92,8 +92,8 @@ export async function answerCall(
     await seekHeldWork($, scope)
     // What a page lets the coordinator do in the person's name, it lets no agent do.
     const isTyped = caller !== 'agent' && (await countsAsTyped($, origin, operation.name))
-    const call: Call = { ...scope, input, caller, agentId, origin, isTyped }
-    const ended = await settle($, operation, call, notes)
+    const call: Call = { ...scope, input, caller, agentId, origin, isTyped, notes }
+    const ended = await settle($, operation, call)
     if (ended !== null) return withNotes(notes, ended)
 
     const refusals: Refusal[] = []
@@ -181,11 +181,8 @@ function forWhom({ name, callers }: Operation): Refusal {
 
 // The folder
 
-/**
- * Takes the folder where the call needs it, and gives the answer that ends the call here, or `null`. `notes` gets the
- * sentence on the work last worked on there as soon as the folder has changed hands.
- */
-async function settle($: EngineInterface, operation: Operation, call: Call, notes: string[]): Promise<Answer | null> {
+/** Takes the folder where the call needs it, and gives the answer that ends the call here, or `null`. */
+async function settle($: EngineInterface, operation: Operation, call: Call): Promise<Answer | null> {
   const changes = changesOf(operation, call.input)
   const isOfWork = changes === 'the work'
   // `open` knows which work it is about and settles the folder itself. A value of the person's is no part of the work:
@@ -202,15 +199,12 @@ async function settle($: EngineInterface, operation: Operation, call: Call, note
   const isHolder = async (): Promise<boolean> => (await look($, call)).kind === 'holds'
   const wasHolder = await isHolder()
   try {
-    const taken = await step('take the folder', () => takeFolder($, call, work))
+    const taken = await step('take the folder', () => takeFolder($, call, work, note))
     if (taken.kind === 'written') return null
     return { text: notTaken(operation.name, taken, call.signal), exitCode: exitCodes.failed }
   } finally {
     // The file that names this conversation is written first, so it may do so though the rest did not go through.
-    if (!wasHolder && (await isHolder())) {
-      if (note !== null) notes.push(note)
-      await writeLine($, operation, call, 'wentOn', {})
-    }
+    if (!wasHolder && (await isHolder())) await writeLine($, operation, call, 'wentOn', {})
   }
 }
 

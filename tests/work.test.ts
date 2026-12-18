@@ -312,6 +312,32 @@ test('a step that breaks is named', async () => {
   expect(answer.text).toContain(`It broke at this step: ${workSteps.writeRequest}.`)
 })
 
+test('whoever takes the folder is told so, though a later step breaks or refuses', async () => {
+  const note = "'shop' was last worked on in 'Booking 2'"
+  const beside = stopped(6)
+  const calls: [string, JsonObject, number][] = [
+    ['open', { ...newShop, work: 'till' }, 1],
+    ['begin', {}, 1],
+  ]
+  for (const [operation, input, count] of calls) {
+    const folder = folderOf(beside)
+    const { text, exitCode } = await call(killedAfter(folder, count), operation, input)
+    expect(exitCode).toBe(1)
+    expect(text).toStartWith(note)
+    expect(text).toContain(`"${operation}" did not finish.`)
+    expect(readHeld(folder)).toMatchObject({ conversation: 'me' })
+  }
+  // Nothing has changed hands where the file that names the conversation could not be written.
+  const full = await call(killedAfter(folderOf(beside), 0), 'begin', {})
+  expect(full.text).not.toContain(note)
+
+  const planning = folderOf({ ...betweenSessions() })
+  planning.holdFile(`${shop}/work.json`, 'EPERM', 1000)
+  const held = await call(planning, 'open', { work: 'shop', session: 'shop-2' })
+  expect(held.exitCode).toBe(1)
+  expect(held.text).toStartWith(note)
+})
+
 test('a file another program holds ends the call with 1 and its name', async () => {
   const folder = folderOf()
   folder.holdFile(`${shop}/work.json`, 'EPERM', 1000)

@@ -191,13 +191,19 @@ const decline = (reason: string): Settled => ({
  * also for a work that has no `work.json` yet. Where the work has one, it adds the conversation to the session without a
  * recorded end, and sets `sentOn` to `null` unless it was named for the work already. It drops what the store remembers of
  * the work, ends a typed `start` and the kept yes, and offers the tools. The log line is the caller's, and so is reading
- * the state again afterwards.
+ * the state again afterwards. `note`, the sentence of `settleFolder`, stands in front of the call's answer from the moment
+ * the file names this conversation, whatever comes of the rest.
  *
  * The folder's file alone decides the answer. `held` means that nothing was changed and nothing will be later, since the
  * store keeps no refused write of that file. `written` means that the folder is taken, though the entry in `work.json` may
  * follow with the store's next write.
  */
-export async function takeFolder($: EngineInterface, scope: Scope, work: string): Promise<Written> {
+export async function takeFolder(
+  $: EngineInterface,
+  scope: Scope & Partial<Pick<Call, 'notes'>>,
+  work: string,
+  note: string | null = null,
+): Promise<Written> {
   const { conversation, roots } = scope.place
   const folder = workFolder(roots, work)
   const held = await readHeld($, scope)
@@ -207,6 +213,7 @@ export async function takeFolder($: EngineInterface, scope: Scope, work: string)
     const mine: Held = { conversation, title: null, work }
     const written = await writeJson($, scope, heldFile(scope.place), mine)
     if (written.kind !== 'written') return written
+    if (note !== null) scope.notes?.push(note)
     forget(folder)
   }
   await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, work)

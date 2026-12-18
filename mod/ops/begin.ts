@@ -138,7 +138,7 @@ async function goOn(
 
   const standing = await look($, call)
   const isHolder = standing.kind === 'holds' && standing.held.work === name
-  const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name)))
+  const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name, settled.note)))
   if (taken !== null) return taken
   const work = await readJson($, workFile(folder), asWork)
   if (work.kind === 'missing') return refuse(workTexts.noWork(name))
@@ -160,7 +160,6 @@ async function goOn(
     .map(endUnwritten)
     .filter((one) => one !== null)
   const said = ran([
-    settled.note,
     open === null
       ? workTexts.goesOnBetween(name, state.next?.name ?? null, planFile(folder))
       : workTexts.goesOnInSession(name, open.name),

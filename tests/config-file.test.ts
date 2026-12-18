@@ -97,6 +97,7 @@ function sit(files: Readonly<Record<string, string>> = {}): Desk {
     agentId: null,
     origin: 'composer',
     isTyped: true,
+    notes: [],
   }
   return {
     engine,
