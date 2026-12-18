@@ -1,0 +1,95 @@
+name: drives
+
+# Headless Claude Code sessions on hosted runners, against the plugin a `drive/**` branch carries in
+# `probe/`. A push runs the pushed commit's own copy of this file, so the boundary around the token
+# is the environment `drives`: GitHub hands its secret to no job before the reviewer approves. An
+# approval is given for the environment and not for one job, so no job that names it waits for
+# another: one click then starts them all.
+on:
+  push:
+    branches: ["drive/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  session:
+    name: session (${{ matrix.os }}, Claude Code ${{ matrix.claude }})
+    environment: drives
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        claude: ["2.1.352"]
+        include:
+          # The lowest release that holds every surface the plugin uses.
+          - os: ubuntu-latest
+            claude: "2.1.347"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_VERSION"
+        env:
+          CLAUDE_VERSION: ${{ matrix.claude }}
+      # No call here passes --bare, except the one that tries it: a bare run loads no mod and reads
+      # no CLAUDE_CODE_OAUTH_TOKEN. Only the step that needs the token holds it. This one does not:
+      # without the mod its text would reach the model as a prompt, and signed out it fails at once.
+      - name: The mod loaded
+        id: loaded
+        run: bash probe/run.sh "$RUNNER_TEMP/loaded" loaded
+      # Read is the one built-in tool, so nothing the model calls can run a command beside the token.
+      # With none at all, Claude Code refuses the plugin's tools too.
+      - name: One turn with one tool call
+        run: |
+          bash probe/run.sh "$RUNNER_TEMP/turn" \
+            -p 'Call the tool mcp__probe__echo once with the text "hosted". Then reply with the word done.' \
+            --model haiku --max-turns 3 --tools Read --allowedTools mcp__probe__echo </dev/null
+          grep '"kind":"tool.call echo"' "$RUNNER_TEMP/turn/data/claude-probe/state.jsonl"
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      - name: A bare run loads no mod
+        if: ${{ !cancelled() && steps.loaded.outcome == 'success' }}
+        run: |
+          code=0
+          bash probe/run.sh "$RUNNER_TEMP/bare" --bare -p '/probe exit 42' </dev/null || code=$?
+          echo "exit $code"
+          [ "$code" -ne 42 ]
+
+  # The jobs below read no token, so they start before the approval.
+  options:
+    name: the plugin's options
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm install -g @anthropic-ai/claude-code@2.1.352
+      - run: bash probe/run.sh "$RUNNER_TEMP/loaded" loaded
+      - run: bash probe/options.sh "$RUNNER_TEMP/options"
+
+  render:
+    name: a page rendered (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash probe/render.sh "$RUNNER_TEMP/render"
