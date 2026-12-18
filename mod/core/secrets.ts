@@ -49,10 +49,13 @@ const signedShape = /(?:(?<![\w-])|(?<=\\[nrt]))eyJ[\w-]{10,}\.[\w-]{4,}\.[\w-]{
 
 const headerShape = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/g
 const footerShape = /-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/
-const keyPart = /[A-Za-z0-9+/=]{32}/
-/** What follows a header whose last line is missing: its fields, the long lines, and a shorter one that ends them. */
+const keyPart = /[A-Za-z0-9+/]{32}/
+/**
+ * What follows a header whose last line is missing: its fields, the long lines, and a shorter one that ends them. In a
+ * quotation and in a program the lines stand behind `>`, or in quotes with a `+` between them.
+ */
 const bodyShape =
-  /^(?:[A-Za-z0-9+/=]{16,})?(?:(?:(?:\s|\\[nr])+(?:(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset): [^\n]*|[A-Za-z0-9+/=]{16,}))+(?:(?:\s|\\[nr])+(?=[A-Za-z]*[0-9+/=])[A-Za-z0-9+/=]+)?)?/
+  /^(?:[A-Za-z0-9+/=]{16,})?(?:(?:(?:[\s"'`>]|\\[nr]|\+(?=\s))+(?:(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset): [^\n]*|[A-Za-z0-9+/=]{16,}))+(?:(?:[\s"'`>]|\\[nr]|\+(?=\s))+(?=[A-Za-z]*[0-9+/=])[A-Za-z0-9+/=]+)?)?/
 
 /** Where a text holds a secret by its shape: in order, none touching another. */
 export function findSecrets(text: string): readonly Span[] {
