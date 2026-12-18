@@ -1,0 +1,198 @@
+// The words the modules of the mod agree on. Types alone: nothing here runs.
+//
+// Claude Code reads which of its calls a mod makes by following `$`, and refuses a mod where it loses sight of it. `$` is
+// passed to a `function` declared in a file of the mod's own and imported by its name. It never stands in an object, in a
+// rest parameter or in a call through `import * as`, and never goes to a constant that holds a function or to a function
+// taken out of a list. So no type here holds it: it is the first parameter of each function that needs it, and a list
+// whose entries need it is built by a function that takes it, each entry closing over it.
+import type { PromptOrigin } from 'claude-code'
+
+export type JsonValue = string | number | boolean | null | readonly JsonValue[] | JsonObject
+export interface JsonObject {
+  readonly [key: string]: JsonValue
+}
+
+/**
+ * A form reads a value that came from a file or a caller. It says in words what does not fit, and throws nothing. What
+ * fits is the value that was given, with every field the form does not know, at every depth.
+ */
+export type Form<T> = (value: JsonValue) => Read<T>
+export type Read<T> =
+  | { readonly kind: 'fits'; readonly value: T }
+  /** `newer`: a later orchestra wrote it, and `reason` names that version. */
+  | { readonly kind: 'misfit'; readonly cause: 'broken' | 'newer'; readonly reason: string }
+
+// An operation and a call of it
+
+/** An agent has its id on the event and the coordinator has none. What is typed comes from the person or a script. */
+export type Caller = 'coordinator' | 'agent' | 'person'
+
+/** What a call changes. Whether it may run beside another conversation is decided from this alone. */
+export type Touch = 'nothing' | "the person's values" | 'outside the work' | 'the work'
+
+/** The part of JSON Schema the program reads. */
+export interface Schema {
+  readonly type?: SchemaType | readonly SchemaType[]
+  readonly description?: string
+  readonly enum?: readonly JsonValue[]
+  readonly default?: JsonValue
+  readonly pattern?: string
+  readonly minLength?: number
+  readonly minimum?: number
+  readonly maximum?: number
+  readonly minItems?: number
+  readonly items?: Schema
+  readonly properties?: Readonly<Record<string, Schema>>
+  readonly required?: readonly string[]
+  readonly additionalProperties?: boolean
+  readonly anyOf?: readonly Schema[]
+}
+export type SchemaType = 'string' | 'integer' | 'number' | 'boolean' | 'object' | 'array' | 'null'
+
+/** An operation's fields. A field it does not name is refused, so a misspelt one never passes unseen. */
+export interface InputSchema extends Schema {
+  readonly type: 'object'
+  readonly properties: Readonly<Record<string, Schema>>
+  readonly additionalProperties: false
+}
+
+export interface Operation {
+  /** The one name of the operation, its tool and its typed form: a verb or verb-noun in kebab-case. */
+  readonly name: string
+  readonly summary: string
+  readonly input: InputSchema
+  /** Who may call it. The person may also call everything the coordinator may. */
+  readonly callers: readonly Caller[]
+  readonly changes: Touch | ((input: JsonObject) => Touch)
+  readonly handler: (call: Call) => Promise<Outcome>
+  /** The steps that do the work without the program, one entry a step. */
+  readonly byHand: readonly string[]
+}
+
+/** What each handler of an event hands down, and with it each function that reads or writes. */
+export interface Scope {
+  readonly place: Place
+  /** Aborted when Claude Code has given up on the handler. Look at it after each wait, before a write. */
+  readonly signal: AbortSignal
+  readonly patience: Patience
+  /**
+   * Asked before each write into the folder of a work and each new try of one. `null` lets it go on; anything else is
+   * what the write then answers. The store asks it by the path, so a fault, a value of the person's and the file in
+   * `held/` are written by whoever may call for them.
+   */
+  readonly whatBars: () => Promise<Written | null>
+}
+
+/** What is left of the time one handler may spend waiting for files other programs hold. At 0 a step is tried once. */
+export interface Patience {
+  msLeft: number
+}
+
+/** One call, after its fields were checked against the schema. */
+export interface Call extends Scope {
+  readonly input: JsonObject
+  readonly caller: Caller
+  readonly agentId: string | null
+  /** `null` for a tool call, which carries no origin. */
+  readonly origin: PromptOrigin['kind'] | null
+  /** Whether it counts as typed by the person. */
+  readonly isTyped: boolean
+}
+
+/** Where a conversation stands. */
+export interface Place {
+  readonly conversation: string
+  /** The path the conversation runs in, in the one spelling `mod/io/workspace.ts` gives. */
+  readonly workspace: string
+  /** The name that path has in a file's name. */
+  readonly workspaceKey: string
+  readonly roots: Roots
+}
+
+export interface Roots {
+  /** `<data root>/orchestra`, with forward slashes. */
+  readonly data: string
+  /** `<cache root>/orchestra`, with forward slashes. */
+  readonly cache: string
+  /** The variables that held no absolute path and so count as not set. */
+  readonly passedOver: readonly string[]
+}
+
+export type Outcome =
+  | { readonly kind: 'ran'; readonly text: string }
+  /** It did its work and the answer is no, as where a step of `doctor` did not pass. */
+  | { readonly kind: 'failed'; readonly text: string }
+  /** The handler has stopped, so nothing can pass it. A refusal that `override` may pass comes from a `Hold`. */
+  | { readonly kind: 'refused'; readonly refusal: Refusal & { readonly isPassable: false } }
+  /** The registry refuses what the schema can say. A handler says the rest, before it looks at anything else. */
+  | { readonly kind: 'malformed'; readonly reason: string }
+
+/** A refusal by rule. It is no fault. The registry words it for the one who called. */
+export interface Refusal {
+  /** One sentence for anybody, which names neither a switch nor a caller. */
+  readonly reason: string
+  /** What the person types in place of the call, or `null`. */
+  readonly instead: string | null
+  /** Whether `override` passes it once and `unchecked` makes a log line of it. */
+  readonly isPassable: boolean
+}
+
+/** What a typed command or a tool gives back. */
+export interface Answer {
+  readonly text: string
+  /** 0 the operation ran, 1 it was refused or failed, 2 the call was malformed. */
+  readonly exitCode: 0 | 1 | 2
+}
+
+// Lists a later session adds a line to. An entry's place in its list is its place in the order.
+
+/** A part of what `status` prints or of the view `begin` answers with. */
+export interface Section {
+  readonly name: string
+  /** Gives its lines, or none where it has nothing to say. */
+  readonly lines: (scope: Scope) => Promise<readonly string[]>
+}
+
+/**
+ * Asked before an operation's handler runs, once the fields, the caller and the folder are settled. The first refusal
+ * counts. What is asked before an agent is dispatched is another list.
+ */
+export interface Hold {
+  readonly name: string
+  readonly ask: (operation: Operation, call: Call) => Promise<Refusal | null>
+}
+
+// The store
+
+/** A file that could not be read. It is named to the person, never written over and never taken for a missing one. */
+export interface Unreadable {
+  readonly path: string
+  /** The line of a segment, or `null` for the whole file. */
+  readonly line: number | null
+  /**
+   * `held`: another program holds it. `slow`: it did not come back within 20 seconds. Only `broken` says something of
+   * the content, so only that counts as old or damaged.
+   */
+  readonly cause: 'broken' | 'newer' | 'held' | 'slow'
+  readonly reason: string
+}
+
+export type Found<T> =
+  | { readonly kind: 'found'; readonly value: T }
+  | { readonly kind: 'missing' }
+  | { readonly kind: 'unreadable'; readonly file: Unreadable }
+
+export type Written =
+  | { readonly kind: 'written' }
+  /** Another program holds the file. The change is not saved yet and is tried again at the next write. */
+  | { readonly kind: 'held'; readonly path: string }
+  /** Another conversation has taken the folder, or Claude Code has given up on the handler. Nothing was written. */
+  | { readonly kind: 'stopped' }
+  /** The file to be changed could not be read, so it stays as it is. */
+  | { readonly kind: 'unreadable'; readonly file: Unreadable }
+
+/** What a reading of many gives: what could be read, and what could not. */
+export interface Gathered<T> {
+  readonly items: readonly T[]
+  readonly unreadable: readonly Unreadable[]
+}
