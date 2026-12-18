@@ -170,8 +170,8 @@ export interface Unreadable {
   /** The line of a segment, or `null` for the whole file. */
   readonly line: number | null
   /**
-   * `held`: another program holds it. `slow`: it did not come back within 20 seconds. Only `broken` says something of
-   * the content, so only that counts as old or damaged.
+   * `held`: it could not be opened, as where another program holds it or this account may not read it. `slow`: it did not
+   * come back within 20 seconds. Only `broken` says something of the content, so only that counts as old or damaged.
    */
   readonly cause: 'broken' | 'newer' | 'held' | 'slow'
   readonly reason: string
@@ -184,7 +184,10 @@ export type Found<T> =
 
 export type Written =
   | { readonly kind: 'written' }
-  /** Another program holds the file. The change is not saved yet and is tried again at the next write. */
+  /**
+   * Another program holds the file, or this account may not change it. The change is not saved yet and is tried again at
+   * the next write. A file in `held/` is the exception: there nothing changed and nothing is tried again.
+   */
   | { readonly kind: 'held'; readonly path: string }
   /** Another conversation has taken the folder, or Claude Code has given up on the handler. Nothing was written. */
   | { readonly kind: 'stopped' }
