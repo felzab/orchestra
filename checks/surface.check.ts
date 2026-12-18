@@ -1,8 +1,6 @@
 // Holds the mod to what Claude Code's built-in guard lets run on a company's login, where a hook it passes over would
 // stop working without a word: https://code.claude.com/docs/en/plugins/mods/admin
 // And holds each hook to the one way in which a fault of orchestra's own stops nobody: see mod/io/fault.ts.
-//
-// Run from the repository's root: node --test "checks/**/*.check.ts"
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'

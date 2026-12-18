@@ -1,7 +1,8 @@
 // Runs Claude Code with the arguments given and ends with its exit code: node scripts/claude.ts <arguments>
 //
-// With the desktop app alone Windows has no `claude` on its path, so there the one in WSL runs, in the same folder.
-// Where neither is found this ends with 127, as a shell does for a command it cannot find.
+// With the desktop app alone Windows has no `claude` on its path. There the app's own program runs, whose path the app
+// hands to the shells it starts, and in any other shell the one in WSL, in the same folder. Where none is found this ends
+// with 127, as a shell does for a command it cannot find.
 
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -17,16 +18,16 @@ function run(program: string, args: string[]): number {
   return status ?? 1
 }
 
-/** The program `claude` names on the path of Windows. */
+/** The program `claude` names on the path of Windows, and else the desktop app's own. */
 function findOnWindows(): string | undefined {
   // npm puts a claude.cmd there, which Node starts only through a shell that would read the arguments once more. So
   // the program that file calls is taken in its place.
   const names = ['claude.exe', 'node_modules/@anthropic-ai/claude-code/bin/claude.exe']
-  return (process.env.PATH ?? '')
+  const onPath = (process.env.PATH ?? '')
     .split(delimiter)
     .filter((folder) => folder !== '')
     .flatMap((folder) => names.map((name) => join(folder, name)))
-    .find((path) => existsSync(path))
+  return [...onPath, process.env.CLAUDE_CODE_EXECPATH ?? ''].find((path) => existsSync(path))
 }
 
 /** Runs the `claude` a login shell of WSL finds. */
@@ -46,6 +47,8 @@ function runClaude(args: string[]): number {
 process.exitCode = runClaude(process.argv.slice(2))
 if (process.exitCode === notFound) {
   const missing =
-    process.platform === 'win32' ? "claude.exe on the path, nor npm's, and none in WSL" : 'claude on the path'
+    process.platform === 'win32'
+      ? "claude.exe on the path, nor npm's, no CLAUDE_CODE_EXECPATH that leads to one, and none in WSL"
+      : 'claude on the path'
   console.error(`scripts/claude.ts: no ${missing}`)
 }
