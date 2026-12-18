@@ -6,6 +6,8 @@
  */
 export function addToRequest(old: string | null, sentences: readonly string[], date: string): string {
   const last = Number([...(old ?? '').matchAll(/^(\d+)\. /gm)].at(-1)?.[1] ?? 0)
-  const lines = sentences.map((text, k) => `${String(last + k + 1)}. ${text.replace(/\r\n|\r|\n/g, ' ')}\n`).join('')
+  const lines = sentences
+    .map((text, k) => `${String(last + k + 1)}. ${text.replace(/\r\n|[\r\n\u2028\u2029]/g, ' ')}\n`)
+    .join('')
   return old === null ? lines : `${old}${old.endsWith('\n') ? '' : '\n'}\n## ${date}\n\n${lines}`
 }
