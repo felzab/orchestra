@@ -444,6 +444,19 @@ function asConversation(scope: Scope, conversation: string): Scope {
   return { ...scope, place: { ...scope.place, conversation } }
 }
 
+test('a change that waits goes on waiting while its file is empty', async () => {
+  const engine = makeEngine({ files: { [policy]: '{"words":"old"}' } })
+  const change = () => ({ words: 'new' })
+  const told = await changeJson(holdUntil(engine, policy, Infinity), makeScope(none, 0), policy, asNote, change)
+  expect(told.kind).toBe('held')
+  engine.files.set(policy, '')
+  await writeText(engine.$, makeScope(), otherFile, 'x')
+  expect(engine.files.get(policy)).toBe('')
+  engine.files.set(policy, '{"words":"old","theirs":1}')
+  await writeText(engine.$, makeScope(), otherFile, 'y')
+  expect(JSON.parse(engine.files.get(policy) ?? '')).toEqual({ words: 'new', theirs: 1 })
+})
+
 test('a line not saved yet goes on waiting while nobody can say who has the folder', async () => {
   const path = `${data}/weir/log/0001.jsonl`
   const engine = makeEngine()

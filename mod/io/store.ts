@@ -254,7 +254,8 @@ async function tryEdits($: EngineInterface, scope: Scope, path: string): Promise
     if (edit.outcome !== null) continue
     const edited = edit.apply(text)
     if (edited.kind === 'unreadable') {
-      settle(path, [edit], edited)
+      // A program that writes the file in place leaves it empty for a moment, so one that waits goes on waiting.
+      if (!edit.isKept) settle(path, [edit], edited)
       continue
     }
     done.push(edit)
