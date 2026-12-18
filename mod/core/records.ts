@@ -1,10 +1,14 @@
 // The forms of orchestra's files. The page docs/state.md describes every one.
 //
-// Each file has its interface here and, below, one schema. The compiler refuses a schema that lacks a field of its
-// interface or has one more.
+// Each file has its interface here and, below, one schema. The compiler holds the names of a schema's fields to those of
+// its interface, but for `LogLine`, which takes any name. The kinds, and which field may be empty, are held by the full
+// values in tests/records.test.ts.
+//
+// An empty field may stand in a file as `null` or be missing. A reader gets it in one way alone: as `null` where the
+// interface has the field always, and as missing where it has it with a `?`.
 import { recordSentences } from '../text/records.ts'
 import type { FaultReport } from './fault.ts'
-import { findMisfit } from './json-schema.ts'
+import { findMisfit, typesOf } from './json-schema.ts'
 import type { Form, JsonObject, JsonValue, Read, Schema } from './types.ts'
 
 // Beside the works
@@ -30,7 +34,8 @@ export interface Account {
   readonly usageStopPercent: number | null
   /** Whether the person was asked for the stop. */
   readonly stopAsked: boolean
-  readonly lastReading: { readonly percent: number; readonly resetsAt: string; readonly at: string } | null
+  /** `resetsAt` is missing where Claude Code did not say it. */
+  readonly lastReading: { readonly percent: number; readonly resetsAt?: string; readonly at: string } | null
   readonly lastSignedIn: string
 }
 
@@ -302,26 +307,42 @@ interface SchemaOf<T> extends Schema {
   readonly properties: Readonly<Record<keyof T & string, Schema>>
 }
 
-/** An object with these fields, each of them required but for the optional ones. */
+const takesNull = (schema: Schema): Schema => ({ ...schema, type: [...typesOf(schema), 'null'] })
+/** A field that is always there for a reader. Its default stands in for it where a file leaves it out. */
+const orNull = (schema: Schema): Schema => ({ ...takesNull(schema), default: null })
+
+/** An object with these fields. A file may leave out an optional one and one that has a default. */
 function object<T>(
   properties: SchemaOf<T>['properties'],
   optional: readonly (keyof T & string)[] = [],
 ): SchemaOf<T> & { readonly required: readonly string[] } {
   const isOptional = (name: string): boolean => optional.some((one) => one === name)
-  return { type: 'object', properties, required: Object.keys(properties).filter((name) => !isOptional(name)) }
+  const fields = Object.entries<Schema>(properties)
+  return {
+    type: 'object',
+    properties: Object.fromEntries(
+      fields.map(([name, schema]) => [name, isOptional(name) ? takesNull(schema) : schema]),
+    ) as SchemaOf<T>['properties'],
+    required: fields
+      .filter(([name, schema]) => !isOptional(name) && schema.default === undefined)
+      .map(([name]) => name),
+  }
 }
 
 const text: Schema = { type: 'string' }
-const textOrNull: Schema = { type: ['string', 'null'] }
+const textOrNull = orNull(text)
 const flag: Schema = { type: 'boolean' }
-/** As `timeAt` writes it, or as Claude Code gives one, so that two moments can always be compared. */
+/** As `timeAt` writes it, or as Claude Code gives one, so that two moments can be compared. */
 const timePattern = '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$'
-const time = { type: 'string', pattern: timePattern, description: 'a time such as 2026-01-02T03:04:05+01:00' } as const
-const timeOrNull: Schema = { ...time, type: ['string', 'null'] }
+const time: Schema = {
+  type: 'string',
+  pattern: timePattern,
+  description: 'a time such as 2026-01-02T03:04:05+01:00',
+}
+const timeOrNull = orNull(time)
 /** The place in a list that counts from 1. */
 const ordinal: Schema = { type: 'integer', minimum: 1 }
 const listOf = (items: Schema): Schema => ({ type: 'array', items })
-const orNull = (schema: Schema & { readonly type: 'object' }): Schema => ({ ...schema, type: ['object', 'null'] })
 
 const policy = object<Policy>({
   id: text,
@@ -335,10 +356,12 @@ const policy = object<Policy>({
 const account = object<Account>({
   firstSeen: time,
   name: textOrNull,
-  usageStopPercent: { type: ['integer', 'null'], minimum: 1, maximum: 100 },
+  usageStopPercent: orNull({ type: 'integer', minimum: 1, maximum: 100 }),
   stopAsked: flag,
   lastReading: orNull(
-    object<NonNullable<Account['lastReading']>>({ percent: { type: 'number' }, resetsAt: time, at: time }),
+    object<NonNullable<Account['lastReading']>>({ percent: { type: 'number' }, resetsAt: time, at: time }, [
+      'resetsAt',
+    ]),
   ),
   lastSignedIn: time,
 })
@@ -348,7 +371,7 @@ const accountFolder = object<AccountFolder>({ account: text, comparedWithWsl: te
 const writtenThing = object<WrittenThing>({
   kind: { enum: writtenKinds },
   target: text,
-  value: {},
+  value: { default: null },
   work: textOrNull,
   session: textOrNull,
   at: time,
@@ -380,7 +403,7 @@ const issue = object<Issue>({
 
 const issueDraft = object<IssueDraft>({ kind: text, title: text, sections: { type: 'object' } })
 
-const isThere: Schema = { type: ['boolean', 'null'] }
+const isThere = orNull(flag)
 
 const work = object<Work>({
   format: { enum: [1] },
@@ -416,7 +439,7 @@ const work = object<Work>({
       account: textOrNull,
       way: { enum: ['small', 'full'] },
       wayReason: textOrNull,
-      changedLinesAtOpen: { type: ['integer', 'null'], minimum: 0 },
+      changedLinesAtOpen: orNull({ type: 'integer', minimum: 0 }),
       unchecked: flag,
     }),
   ),
@@ -430,13 +453,12 @@ const plan = object<Plan>({
       name: text,
       state: { enum: ['planned', 'running', 'ended', 'dropped'] },
       specification: textOrNull,
-      preconditions: listOf({
-        ...object<Precondition>({ text, command: { ...listOf(text), minItems: 1 }, requirement: text }, [
+      preconditions: listOf(
+        object<Precondition>({ text, command: { ...listOf(text), minItems: 1 }, requirement: text }, [
           'command',
           'requirement',
         ]),
-        anyOf: [{ required: ['command'] }, { required: ['requirement'] }],
-      }),
+      ),
     }),
   ),
 })
@@ -447,18 +469,18 @@ const helper = object<Helper>(
     session: text,
     state: { enum: ['dispatched', 'running', 'reported', 'ended', 'failed', 'stopped'] },
     report: textOrNull,
-    agentId: textOrNull,
+    agentId: text,
     type: text,
-    job: textOrNull,
-    item: textOrNull,
+    job: text,
+    item: text,
     model: text,
     effort: text,
-    tree: textOrNull,
-    branch: textOrNull,
-    tip: textOrNull,
+    tree: text,
+    branch: text,
+    tip: text,
     rounds: { type: 'integer', minimum: 0 },
     dispatchedAt: time,
-    lastEventAt: timeOrNull,
+    lastEventAt: time,
     created: { type: 'array' },
   },
   [
@@ -505,8 +527,8 @@ const ruling = object<Ruling>({
   answer: text,
   reach: { enum: ['question', 'session', 'work', 'person'] },
   source: { enum: ['dialog', 'chat', 'page'] },
-  withdraws: { ...ordinal, type: ['integer', 'null'] },
-  sets: { type: ['object', 'null'] },
+  withdraws: orNull(ordinal),
+  sets: orNull({ type: 'object' }),
 })
 
 const amendment = object<Amendment>({
@@ -518,7 +540,7 @@ const amendment = object<Amendment>({
   reason: text,
   evidence: text,
   decidedBy: text,
-  ruling: { ...ordinal, type: ['integer', 'null'] },
+  ruling: orNull(ordinal),
   specificationLines: listOf(text),
   costOfReversal: text,
 })
@@ -544,12 +566,28 @@ export const fileSchemas: Readonly<Record<string, Schema>> = {
 
 // The readers
 
-/** A form hands on the value it was given, so a field the schema does not name stays in it. */
 function formOf<T>(schema: SchemaOf<T>): Form<T> {
   return (value) => {
     const misfit = findMisfit(schema, value)
-    return misfit === null ? { kind: 'fits', value: value as T } : broken(misfit)
+    return misfit === null ? { kind: 'fits', value: settleEmpty(schema, value) as T } : broken(misfit)
   }
+}
+
+/**
+ * A value that fits, with each field that is `null` or missing as its default, or taken out where it has none. A field
+ * the schema does not name stays as it is.
+ */
+function settleEmpty(schema: Schema, value: JsonValue): JsonValue {
+  const { items, properties } = schema
+  if (items && Array.isArray(value)) return value.map((item: JsonValue) => settleEmpty(items, item))
+  if (!properties || !isObject(value)) return value
+  const fields = new Map(Object.entries<JsonValue>(value))
+  for (const [name, field] of Object.entries(properties)) {
+    const inner = fields.get(name) ?? field.default
+    if (inner === undefined) fields.delete(name)
+    else fields.set(name, settleEmpty(field, inner))
+  }
+  return Object.fromEntries(fields)
 }
 
 function broken(reason: string): Read<never> {
@@ -569,6 +607,17 @@ function versioned<T>(form: Form<T>): Form<T> {
   }
 }
 
+const asFilledPlan = formOf(plan)
+
+/** The place of the first precondition with neither a command nor a requirement. */
+function findBare({ sessions }: Plan): string | null {
+  for (const [number, { preconditions }] of sessions.entries()) {
+    const index = preconditions.findIndex((one) => one.command === undefined && one.requirement === undefined)
+    if (index >= 0) return `sessions[${String(number)}].preconditions[${String(index)}]`
+  }
+  return null
+}
+
 export const asPolicy: Form<Policy> = formOf(policy)
 export const asAccount: Form<Account> = formOf(account)
 export const asAccountFolder: Form<AccountFolder> = formOf(accountFolder)
@@ -578,7 +627,11 @@ export const asHeld: Form<Held> = formOf(held)
 export const asIssue: Form<Issue> = formOf(issue)
 export const asIssueDraft: Form<IssueDraft> = formOf(issueDraft)
 export const asWork: Form<Work> = versioned(formOf(work))
-export const asPlan: Form<Plan> = versioned(formOf(plan))
+export const asPlan: Form<Plan> = versioned((value) => {
+  const read = asFilledPlan(value)
+  const bare = read.kind === 'fits' ? findBare(read.value) : null
+  return bare === null ? read : broken(recordSentences.bare(bare))
+})
 export const asHelper: Form<Helper> = formOf(helper)
 export const asRuling: Form<Ruling> = formOf(ruling)
 export const asAmendment: Form<Amendment> = formOf(amendment)
