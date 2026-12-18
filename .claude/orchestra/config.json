@@ -1,0 +1,11 @@
+{
+  "$schema": "../../schema/config.schema.json",
+  "base": "next",
+  "gate": "pnpm -c exec \"pnpm run gate && node scripts/claude.ts plugin validate --strict .claude-plugin/marketplace.json && node scripts/claude.ts plugin validate --strict .claude-plugin/plugin.json && node scripts/claude.ts plugin test .\"",
+  "land.steps": [
+    { "command": "pnpm install --frozen-lockfile", "paths": ["pnpm-lock.yaml"] },
+    { "command": "pnpm run types", "paths": ["mod/**"] }
+  ],
+  "tree.setup": "pnpm install --frozen-lockfile",
+  "ci.workflow": "gate"
+}
