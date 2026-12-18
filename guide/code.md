@@ -3,9 +3,9 @@
 The project's own instructions and its tools' settings win over this page.
 
 **C4 · The smallest change that does the whole job.** Repair a fault where it starts, and change
-every caller with it. Add no option, helper, test, document or tidy-up the order does not need, and
-no handling for a state the program itself cannot reach. What comes from outside, from a person, a
-file or another system, is checked where it enters.
+every caller with it. Add no option, helper, document or tidy-up the order does not need, no test
+beyond what C13 asks, and no handling for a state the program itself cannot reach. What comes from
+outside, from a person, a file or another system, is checked where it enters.
 
 **C7 · Like the code around it.** Use what the project already has before you write your own. Match
 the structure, names, error handling and comment density of the code nearby, and report it where that
