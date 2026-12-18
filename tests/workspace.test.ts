@@ -28,9 +28,12 @@ function on(computer: Computer): EngineInterface {
     if (lead !== undefined) return Promise.resolve({ kind: 'dir', size: 0, mtimeMs: 0, isLink: false, realPath: lead })
     return $.fs.stat(path)
   }
-  const run = ([, question = '']: readonly string[]) => {
+  const run = ([, question = '', ...rest]: readonly string[]) => {
     if (computer.git instanceof Error) return Promise.reject(computer.git)
-    const stdout = computer.git?.[question]
+    const all = computer.git?.[question]
+    // Of the branches only those that were asked for.
+    const lines = all?.split(/(?<=\n)/).filter((line) => rest.some((asked) => line.startsWith(`${asked}/`)))
+    const stdout = question === 'for-each-ref' ? lines?.join('') : all
     const isWhole = question === 'rev-parse' ? stdout?.trimEnd().includes('\n') : stdout !== undefined
     const outside = 'fatal: not a git repository (or any of the parent directories): .git\n'
     const stderr =
