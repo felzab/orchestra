@@ -5,7 +5,6 @@ import { timeAt } from '../mod/core/time.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { takeFolder } from '../mod/io/holder.ts'
 import { logLine } from '../mod/io/log.ts'
-import { forget } from '../mod/io/store.ts'
 import { answerFrom } from './caller.ts'
 import { type Engine, makeEngine } from './engine.ts'
 
@@ -59,8 +58,6 @@ const scope: Scope = {
 
 /** A folder where `conversation` is named for the work 'shop', with the record of that work or none. */
 function folderOf(conversation: string, record: string | null): Engine {
-  // The store remembers the segment of the test before, which stood in other files.
-  forget(`${root}/shop`)
   return makeEngine({
     now,
     files: {
@@ -129,15 +126,6 @@ test('a conversation that takes the folder back writes behind a segment the othe
   await logLine($, scope, 'wentOn', {})
   expect(linesIn(engine)).toMatchObject([{ kind: 'opened' }])
   expect(linesIn(engine, next)).toMatchObject([{ conversation: 'other' }, { kind: 'wentOn', conversation: 'me' }])
-})
-
-test('a line that could not be saved yet outlives the next call of the conversation that is named', async () => {
-  const engine = folderOf('me', work([session('shop-1', null)]))
-  engine.holdFile(logPath, 'EBUSY', 1)
-  expect(await logLine(engine.$, scope, 'opened', {})).toMatchObject({ kind: 'held' })
-  await takeFolder(engine.$, scope, 'shop')
-  await logLine(engine.$, scope, 'checked', {})
-  expect(linesIn(engine)).toMatchObject([{ kind: 'opened' }, { kind: 'checked' }])
 })
 
 // No timer

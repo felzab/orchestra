@@ -7,13 +7,7 @@ import type { Form, Gathered, JsonValue, Read, Unreadable } from './types.ts'
 /** The size, in bytes, from which a segment takes no more lines. Claude Code reads and writes at most four times that. */
 const closedFrom = 1024 * 1024
 
-/** The segment in use: its number and the bytes it holds. */
-export interface Segment {
-  readonly number: number
-  readonly bytes: number
-}
-
-export const segmentName = (number: number): string => `${String(number).padStart(4, '0')}.jsonl`
+const segmentName = (number: number): string => `${String(number).padStart(4, '0')}.jsonl`
 
 const numberOf = (name: string): number => Number(/^(\d{4,})\.jsonl$/.exec(name)?.[1] ?? 0)
 
@@ -22,19 +16,15 @@ export function segmentsOf(names: readonly string[]): readonly string[] {
   return names.filter((name) => numberOf(name) > 0).sort((a, b) => numberOf(a) - numberOf(b))
 }
 
-/** The segment a folder is at. An empty file is a broken one, which nothing is written over, so the next one is used. */
-export function lastSegment(files: readonly { readonly name: string; readonly size: number }[]): Segment {
+/**
+ * The segment the next line of a folder goes into. An empty file is a broken one, which nothing is written over, so the
+ * one behind it is used.
+ */
+export function nextSegment(files: readonly { readonly name: string; readonly size: number }[]): string {
   const name = segmentsOf(files.map((file) => file.name)).at(-1)
-  if (name === undefined) return { number: 1, bytes: 0 }
-  const bytes = files.find((file) => file.name === name)?.size ?? 0
-  return bytes === 0 ? { number: numberOf(name) + 1, bytes } : { number: numberOf(name), bytes }
-}
-
-/** The segment that takes a line of so many bytes, as it stands with that line. */
-export function withLine(segment: Segment, bytes: number): Segment {
-  return segment.bytes >= closedFrom
-    ? { number: segment.number + 1, bytes }
-    : { number: segment.number, bytes: segment.bytes + bytes }
+  if (name === undefined) return segmentName(1)
+  const size = files.find((file) => file.name === name)?.size ?? 0
+  return size > 0 && size < closedFrom ? name : segmentName(numberOf(name) + 1)
 }
 
 /** The text of a file of lines with one more. A last line that was cut short stays, on a line of its own. */
