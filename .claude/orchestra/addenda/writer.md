@@ -1,0 +1,19 @@
+# What a writer runs in this repository
+
+From the root of your own tree. Run `pnpm install --frozen-lockfile` there first, and again after a
+merge that changes `pnpm-lock.yaml`.
+
+| What you changed | What you run |
+| --- | --- |
+| any file | `pnpm run checks` |
+| a `.json` or `.ts` file | also `pnpm run format` |
+| a `.ts` file | also `pnpm run types`, `pnpm run lint` and `pnpm run unused` |
+| `mod/`, `tests/` or `types/` | also `node scripts/claude.ts plugin test .` |
+| `.claude-plugin/`, `hooks/`, `mod/`, `skills/` or `agents/` | also `node scripts/claude.ts plugin validate --strict .claude-plugin/plugin.json`, and the same for `.claude-plugin/marketplace.json` |
+
+To see your change work in Claude Code, load it for one run, in Git Bash on Windows, with a folder
+inside your scratch folder. Never install it.
+
+- `scripts/candidate.sh <folder> loaded` ends with 0 where the mod loaded.
+- `scripts/candidate.sh <folder> "<prompt>" </dev/null` runs one prompt and ends with Claude Code's own
+  exit code. What orchestra wrote lies under `<folder>/data` and `<folder>/cache`.
