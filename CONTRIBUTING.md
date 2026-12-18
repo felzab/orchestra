@@ -97,9 +97,8 @@ two, as in `node scripts/claude.ts plugin test .`.
 
 `pnpm run gate` runs the type check, the linter, Prettier, knip, which finds code and packages nothing
 uses, and the checks in `checks/`. `pnpm exec prettier --write .` repairs what Prettier reports. While
-you work, the table in [`.claude/orchestra/addenda/writer.md`](.claude/orchestra/addenda/writer.md) says
-which of them your change needs. For a change in `docs/` alone `pnpm run checks` is enough: CI runs the
-others.
+you work, the table in [`.claude/CLAUDE.md`](.claude/CLAUDE.md) says which of them your change needs. For a
+change in `docs/` alone `pnpm run checks` is enough: CI runs the others.
 
 On each pull request CI runs the same checks on Windows, macOS and Linux, each with Claude Code 2.1.347
 and with its latest release, and reads the workflows for security faults. Its job `gate` is green only
