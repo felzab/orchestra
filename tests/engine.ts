@@ -129,6 +129,10 @@ export function makeEngine(given: Given = {}): Engine {
           return { isSet: true, version: 1 }
         }),
     },
+    // No checkout, as git is missing here.
+    vcs: {
+      detect: () => answer(() => null),
+    },
     env: {
       get: (name: string) => answer(() => given.env?.[name]),
     },

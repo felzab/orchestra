@@ -178,7 +178,6 @@ function knownMessage(message: string): { readonly text: string; readonly call: 
     return { text: `${call}: ${refused[2]?.startsWith(' ') ? 'a wrong argument' : 'no answer'}`, call }
   }
   const plain = [
-    /^not built yet$/,
     /^(?:undefined|null) is not an object(?= \(evaluating )/,
     /is not a function(?=\. \(In )/,
     /^JSON Parse error(?=: )/,

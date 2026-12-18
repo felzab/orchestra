@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
-import { notBuilt } from '../core/built.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
+import { switchChecks } from './unchecked.ts'
 
 export function checked($: EngineInterface): Operation {
   return {
@@ -13,11 +13,11 @@ export function checked($: EngineInterface): Operation {
     },
     callers: ['person'],
     changes: 'the work',
-    handler: (call) => run($, call),
+    handler: (call) => runChecked($, call),
     byHand: ['This is never done by Claude. The person sets the field unchecked of the session in work.json to false.'],
   }
 }
 
-function run($: EngineInterface, call: Call): Promise<Outcome> {
-  return notBuilt($, call)
+function runChecked($: EngineInterface, call: Call): Promise<Outcome> {
+  return switchChecks($, call, 'checked')
 }

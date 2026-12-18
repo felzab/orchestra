@@ -17,6 +17,7 @@ import { readJson, writeText } from '../io/store.ts'
 import { commandStrings } from '../text/commands.ts'
 import { changesOf, exitCodes, mayCall, type Registry } from './registry.ts'
 import { placeOf } from './sections.ts'
+import { tellRefusedSettings } from './status.ts'
 
 /** One call as its event brings it. */
 export interface Incoming {
@@ -103,6 +104,7 @@ export async function answerCall(
       return withNotes(notes, await refuse($, operation, call, refusal))
     }
     const answer = await answerOf($, operation, call, await operation.handler(call))
+    notes.push(...(await tellRefusedSettings($, call, operation.name, answer)))
     return await keepShort($, scope, operation.name, withNotes(notes, answer))
   } catch (error) {
     const told = await recordFault($, scope, error, placeOf(incoming, operation.name))

@@ -161,7 +161,6 @@ test('a message outside the list stays out and its class stays, and one on the l
     'HooksError',
     '$.session.redact: a wrong argument',
   ])
-  expect(await what(new Error('not built yet'))).toEqual(['Error', 'not built yet'])
   expect(await what('a planted text')).toEqual(['string', undefined])
 })
 
