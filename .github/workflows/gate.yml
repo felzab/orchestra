@@ -1,0 +1,117 @@
+name: gate
+
+# What must hold before a change reaches `next` or `main`. The job `gate` is the one required check: it is green only
+# where every job it waits for ended in success.
+on:
+  pull_request:
+  push:
+    branches: [next, main]
+
+permissions:
+  contents: read
+
+# A newer push to a pull request ends the run of the older one. Each push to a branch is checked to its end.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  # Claude Code's updater can otherwise replace the release a job pinned.
+  DISABLE_AUTOUPDATER: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Read once, so that every part tests the same release.
+  release:
+    name: latest release of Claude Code
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      latest: ${{ steps.npm.outputs.latest }}
+    steps:
+      - id: npm
+        run: |
+          latest=$(npm view @anthropic-ai/claude-code dist-tags.latest)
+          echo "npm's tag latest names $latest"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+
+  part:
+    name: ${{ matrix.os }}, Claude Code ${{ matrix.claude }}
+    needs: release
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        # The first is the lowest release the plugin supports.
+        claude: ["2.1.347", "${{ needs.release.outputs.latest }}"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Before the Node of `.node-version` is on the path: npm would take its global folder from that one, and
+      # `claude` would stand where no step finds it.
+      - run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_VERSION"
+        env:
+          CLAUDE_VERSION: ${{ matrix.claude }}
+      - run: claude --version
+      # Installs the pnpm of `packageManager`, the Node of `.node-version` and, by `pnpm install --frozen-lockfile`,
+      # the packages.
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          require-lockfile: true
+      - run: node --version
+      - name: Marketplace
+        run: claude plugin validate --strict .claude-plugin/marketplace.json
+      - name: Plugin
+        run: claude plugin validate --strict .
+      - name: Mod tests
+        run: claude plugin test .
+      - name: Types
+        run: pnpm run types
+      - name: Linter
+        run: pnpm run lint
+      - name: Prettier
+        run: pnpm run format
+      - name: Knip
+        run: pnpm run unused
+      - name: Checks
+        run: |
+          # Node exits 0 for a pattern that matches no file.
+          count=$(find checks -name '*.check.ts' | wc -l)
+          [ "$count" -gt 0 ] || { echo "No *.check.ts stands under checks/." >&2; exit 1; }
+          pnpm run checks
+
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The action's commit fixes zizmor's release too, in a lock file of its own.
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          # Otherwise findings go to the repository's security tab, and the step passes with them.
+          advanced-security: false
+          # Otherwise a file it cannot read is passed over with a warning.
+          strict-collection: true
+
+  gate:
+    name: gate
+    # Without this a job whose needs failed is skipped, and GitHub counts a skipped required check as passed.
+    if: always()
+    needs: [part, zizmor]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "$NEEDS"
+          jq --exit-status 'all(.[]; .result == "success")' <<<"$NEEDS"
+        env:
+          NEEDS: ${{ toJSON(needs) }}
