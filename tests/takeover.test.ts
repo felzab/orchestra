@@ -215,6 +215,17 @@ test('a typed start that still counts is told nothing, and a typed setup keeps i
   expect([settingUp.shown.length, await isOffered(settingUp.$)]).toEqual([1, true])
 })
 
+test('a page typed after the sentence has the tools, in its turn and in later ones', async () => {
+  const old = await holding()
+  old.takeOver('Booking 2')
+  await old.turn()
+  await setOffered(old.$, true)
+  await noteStart(old.$, old.scope, 'setup')
+  await old.turn()
+  await old.turn()
+  expect(await isOffered(old.$)).toBe(true)
+})
+
 test('a conversation that took the folder back is told again when it is replaced again', async () => {
   const old = await holding()
   old.takeOver('Booking 2')
