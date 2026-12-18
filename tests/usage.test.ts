@@ -1,10 +1,10 @@
-import type { EngineInterface, SessionMeasureInput, SessionRateLimit, SessionUsage } from 'claude-code'
+import type { EngineInterface, SessionRateLimit, SessionUsage } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { timeAt } from '../mod/core/time.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { noteUsage } from '../mod/events/usage.ts'
 import { forget } from '../mod/io/store.ts'
-import { readUsage } from '../mod/io/usage.ts'
+import { readUsage, readWeek } from '../mod/io/usage.ts'
 import { makeEngine } from './engine.ts'
 
 const resetsAt = '2030-01-01T00:00:00.000Z'
@@ -16,9 +16,10 @@ const fiveHours: SessionRateLimit = { kind: 'five_hour', percentUsed: 80, resets
 /** What a reply leaves behind beside the windows: checks/payloads/windows/session.measure.without-rate-limits.json. */
 const replied = { promptCache: { isWarm: false, ttl: '5m', recacheTokens: 1 } } as const
 
-const read = (given: Partial<SessionUsage>) => {
+/** Reads in the conversation of `engine`, or in a new one. */
+const read = (given: Partial<SessionUsage>, engine = makeEngine()) => {
   const usage: SessionUsage = { startedAt: 0, context: { window: 1_000_000 }, rateLimits: [], ...given }
-  return readUsage({ session: { usage: () => Promise.resolve(usage) } } as unknown as EngineInterface)
+  return readUsage({ ...engine.$, session: { usage: () => Promise.resolve(usage) } } as unknown as EngineInterface)
 }
 
 test("the week's share and its reset are read, whatever other window stands beside it", async () => {
@@ -37,6 +38,27 @@ test('an account without a weekly window is told from one that is not read yet',
   expect((await read({ rateLimits: [fiveHours] })).week).toEqual({ kind: 'noWeeklyWindow' })
 })
 
+test('a week that was seen and is missing after its reset is not read yet', async () => {
+  const engine = makeEngine()
+  await read({ rateLimits: [weekAt(96)], ...replied }, engine)
+  expect((await read(replied, engine)).week).toEqual({ kind: 'notReadYet' })
+  expect((await read({ rateLimits: [fiveHours], ...replied }, engine)).week).toEqual({ kind: 'notReadYet' })
+  expect((await read({ rateLimits: [weekAt(0)], ...replied }, engine)).week).toMatchObject({ kind: 'read', percent: 0 })
+})
+
+test('that a week was seen is written once', async () => {
+  const { $ } = makeEngine()
+  const written: unknown[] = []
+  const set = (entry: { key: string }, value: never) => {
+    written.push([entry.key, value])
+    return $.state.set(entry as never, value)
+  }
+  const counted = { ...$, state: { ...$.state, set } } as unknown as EngineInterface
+  for (const percent of [23, 24]) await readWeek(counted, { rateLimits: [weekAt(percent)] })
+  await readWeek(counted, { rateLimits: [] })
+  expect(written).toEqual([['weekSeen', true]])
+})
+
 test('the cost stands beside each of the answers, where Claude Code keeps one', async () => {
   expect((await read({ cost: { usd: 1.25 } })).costUsd).toBe(1.25)
   expect((await read({ cost: { usd: 0 }, rateLimits: [weekAt(5)] })).costUsd).toBe(0)
@@ -51,7 +73,7 @@ const root = '/data/orchestra'
 const held = `${root}/held/key.json`
 
 /** A conversation that is named for the work `shop`, which has a session. Each test takes an id of its own. */
-function logOf(conversation: string) {
+function logOf(conversation: string, end: string | null = null) {
   // The store keeps the open segment of a log in the module, where the test before may have left one.
   forget(`${root}/shop`)
   const session = {
@@ -61,7 +83,7 @@ function logOf(conversation: string) {
     base: null,
     conversations: [{ id: conversation, title: null, since }],
     start: since,
-    end: null,
+    end,
     account: null,
     way: 'full',
     wayReason: null,
@@ -102,8 +124,7 @@ function logOf(conversation: string) {
     whatBars: () => Promise.resolve(null),
   }
   const measure = async (...rateLimits: SessionRateLimit[]): Promise<void> => {
-    const e: SessionMeasureInput = { context: { window: 1_000_000 }, rateLimits, changed: ['rateLimits'], ...replied }
-    await noteUsage($, e, scope)
+    await noteUsage($, await readWeek($, { rateLimits, ...replied }), scope)
   }
   const lines = (): unknown[] =>
     (files.get(`${root}/shop/log/0001.jsonl`) ?? '')
@@ -149,4 +170,10 @@ test('another conversation writes the share it begins with, though it is the sam
   const { measure, lines } = logOf('second')
   await measure(weekAt(23))
   expect(lines()).toHaveLength(1)
+})
+
+test('what is used after a recorded end is no line of the session that ended', async () => {
+  const { measure, lines } = logOf('ended', since)
+  await measure(weekAt(24))
+  expect(lines()).toEqual([])
 })

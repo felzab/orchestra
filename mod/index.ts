@@ -13,6 +13,7 @@ import { beginTurn } from './events/turn.ts'
 import { noteUsage } from './events/usage.ts'
 import { afterFault, guard } from './io/fault.ts'
 import { noteEnd } from './io/holder.ts'
+import { readWeek } from './io/usage.ts'
 import { exitCodes } from './ops/registry.ts'
 import { operationOf } from './ops/sections.ts'
 
@@ -91,11 +92,12 @@ export const register: Register = (on) => {
 
   on('session.measure', { changed: 'rateLimits' }, async ($, e, next) => {
     await guard($, placeAt('session.measure', e), async (know) => {
-      // A plain chat is measured too, and orchestra does nothing there.
+      // A plain chat is measured too. All that is kept of it is that a week was seen, since a page may be typed later.
+      const week = await readWeek($, e)
       if (!(await isOffered($))) return
       const scope = await makeScope($, next.signal)
       know(scope)
-      await noteUsage($, e, scope)
+      await noteUsage($, week, scope)
     })
     return next(e)
   }).catch(async ($, e, next) => {
