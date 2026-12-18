@@ -14,15 +14,27 @@ export type Typed =
   /** With the place of the fault. */
   | { readonly kind: 'malformed'; readonly operation: string; readonly reason: string }
 
+/** The command somebody typed, and the words of `/orchestra:do` it stands for, which nobody typed. */
+export interface TypedPage {
+  readonly command: string
+  readonly words: string
+}
+
+const doPage: TypedPage = { command: 'orchestra:do', words: '' }
+
 /** `inputOf` gives an operation's fields, by which a typed `3` becomes a number or stays a text, or `null` for none. */
-export function readTyped(args: string, inputOf: (operation: string) => InputSchema | null): Typed {
-  const text = args.trim()
+export function readTyped(
+  args: string,
+  inputOf: (operation: string) => InputSchema | null,
+  page: TypedPage = doPage,
+): Typed {
+  const text = `${page.words}${args}`.trim()
   if (text === '') return { kind: 'list' }
   const [operation = ''] = text.split(/\s/, 1)
   const schema = inputOf(operation)
   if (schema === null) return { kind: 'unknown', operation }
   if (text.slice(operation.length).trim() === '?') return { kind: 'fields', operation }
-  const scan = new Scan(text, operation.length)
+  const scan = new Scan(text, operation.length, page)
   scan.take(space)
   const read = text[scan.at] === '{' ? readWhole(scan) : readFields(scan, schema)
   return 'input' in read
@@ -46,10 +58,12 @@ const jsonScalar = new RegExp(`${jsonText.source}|-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(
 class Scan {
   readonly text: string
   at: number
+  private readonly page: TypedPage
 
-  constructor(text: string, at: number) {
+  constructor(text: string, at: number, page: TypedPage) {
     this.text = text
     this.at = at
+    this.page = page
   }
 
   /** Moves over what the pattern, which is sticky, matches here, and gives it, or `null` where it matches nothing. */
@@ -96,8 +110,9 @@ class Scan {
   }
 
   /** The place as a person counts it, behind the command and its space, and what stands there. */
-  place(at = this.at): [number, string] {
-    return [at + 1, this.text.slice(at)]
+  place(at = this.at): [{ character: number; command: string }, string] {
+    const { command, words } = this.page
+    return [{ character: at + 1 - words.length, command }, this.text.slice(at)]
   }
 }
 
@@ -115,7 +130,7 @@ function afterSpace(scan: Scan): number {
 
 /** Where a text stops being one JSON value, counted from 0, or `null` where it is one. */
 export function jsonFaultAt(text: string): number | null {
-  const scan = new Scan(text, 0)
+  const scan = new Scan(text, 0, doPage)
   return scan.skipJson() && afterSpace(scan) === text.length ? null : scan.at
 }
 

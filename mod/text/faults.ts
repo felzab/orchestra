@@ -15,7 +15,7 @@ export const faultTexts = {
   unsaved: (operation: string | null, isAnswered = false) =>
     `${broke(operation, isAnswered)} What a report needs could not be saved. Type /orchestra:do doctor to test orchestra's files.`,
   /** `call` is Claude Code's own name for it, such as `$.env.set`. */
-  refused: (call: string) => `Claude Code did not carry out ${call} for orchestra, so that step was left out.`,
+  refused: (call: string) => `Claude Code did not carry out ${call} for orchestra.`,
   held: (file: string) =>
     `Another program holds the file "${file}", so orchestra could not change it. Close that program, or try again soon.`,
   stopped: 'Orchestra was stopped before it was done.',

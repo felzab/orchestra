@@ -4,7 +4,7 @@
 // fields are wrong.
 import type { EngineInterface } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
-import { readTyped } from '../core/fields.ts'
+import { readTyped, type TypedPage } from '../core/fields.ts'
 import { allowedBy, findMisfit } from '../core/json-schema.ts'
 import { resultFile, workFile, workFolder } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
@@ -17,7 +17,7 @@ import { readJson, writeText } from '../io/store.ts'
 import { step } from '../io/work.ts'
 import { commandStrings } from '../text/commands.ts'
 import { faultTexts } from '../text/faults.ts'
-import { changesOf, exitCodes, mayCall, type Registry } from './registry.ts'
+import { changesOf, exitCodes, findOperation, makeRegistry, mayCall, type Registry } from './registry.ts'
 import { tellFault } from './sections.ts'
 
 /** One call as its event brings it. */
@@ -36,22 +36,22 @@ export interface Run {
   readonly know: (scope: Scope) => void
 }
 
-/** What somebody typed behind `/orchestra:do`. */
+/** What somebody typed behind `/orchestra:do`, or behind a page of its own. */
 export async function answerTyped(
   $: EngineInterface,
   registry: Registry,
   args: string,
   origin: string,
   run: Run,
+  page?: TypedPage,
 ): Promise<Answer> {
-  const find = (name: string): Operation | undefined => registry.operations.find((one) => one.name === name)
-  const typed = readTyped(args, (name) => find(name)?.input ?? null)
+  const typed = readTyped(args, (name) => findOperation(registry, name)?.input ?? null, page)
   switch (typed.kind) {
     case 'list':
       return { text: listOperations(registry.operations), exitCode: exitCodes.ran }
     case 'fields': {
-      const operation = find(typed.operation)
-      return operation === undefined ? unknown(typed.operation) : { text: describe(operation), exitCode: exitCodes.ran }
+      const operation = findOperation(registry, typed.operation)
+      return operation === null ? unknown(typed.operation) : { text: describe(operation), exitCode: exitCodes.ran }
     }
     case 'unknown':
       return unknown(typed.operation)
@@ -69,13 +69,13 @@ export async function answerTyped(
 
 export async function answerCall(
   $: EngineInterface,
-  { operations, holds }: Registry,
+  registry: Registry,
   incoming: Incoming,
   { signal, know }: Run,
 ): Promise<Answer> {
   const { input, caller, agentId, origin } = incoming
-  const operation = operations.find(({ name }) => name === incoming.operation)
-  if (operation === undefined) return unknown(incoming.operation)
+  const operation = findOperation(registry, incoming.operation)
+  if (operation === null) return unknown(incoming.operation)
   let scope: Scope | null = null
   /** What stands in front of every answer, also of one the call does not come to the end for. */
   const notes: string[] = []
@@ -93,16 +93,18 @@ export async function answerCall(
     const ended = await settle($, operation, call, notes)
     if (ended !== null) return withNotes(notes, ended)
 
-    for (const { name, ask } of holds) {
-      let refusal: Refusal | null
+    const refusals: Refusal[] = []
+    for (const { name, ask } of registry.holds) {
       try {
-        refusal = await ask(operation, call)
+        const refusal = await ask(operation, call)
+        if (refusal !== null) refusals.push(refusal)
       } catch (error) {
         if (signal.aborted) throw error
         notes.push(commandStrings.checkSkipped(name, await tellFault($, scope, error, call, operation.name)))
-        continue
       }
-      if (refusal === null || (refusal.isPassable && (await passes($, operation, call, refusal.reason)))) continue
+    }
+    const [refusal] = [...refusals.filter(({ isPassable }) => !isPassable), ...refusals]
+    if (refusal !== undefined && !(refusal.isPassable && (await passes($, operation, call, refusals)))) {
       return withNotes(notes, await refuse($, operation, call, refusal))
     }
     const answer = await answerOf($, operation, call, await operation.handler(call))
@@ -112,8 +114,20 @@ export async function answerCall(
     if (signal.aborted) return { text: faultTexts.stopped, exitCode: exitCodes.failed }
     const told = await tellFault($, scope, error, incoming, operation.name)
     const broken = error instanceof StepFailed ? error.step : null
-    return withNotes(notes, { text: commandStrings.broke(told, broken, operation.byHand), exitCode: exitCodes.failed })
+    return withNotes(notes, {
+      text: commandStrings.broke(operation.name, told, broken, operation.byHand),
+      exitCode: exitCodes.failed,
+    })
   }
+}
+
+/**
+ * For a `.catch`: the sentence on a fault that came up past the dispatch, above all for a call that ran out of its time,
+ * with the steps that do its work by hand. It is `null` where orchestra has no such operation.
+ */
+export function breakOff($: EngineInterface, operation: string | null, told: string): string | null {
+  const found = operation === null ? null : findOperation(makeRegistry($), operation)
+  return found && commandStrings.broke(found.name, told, null, found.byHand)
 }
 
 const unknown = (operation: string): Answer => ({
@@ -225,10 +239,15 @@ async function writeLine(
 
 // Passing a refusal
 
-/** Whether a refusal that may be passed is passed: in an unchecked session always, and once after `override`. */
-async function passes($: EngineInterface, operation: Operation, call: Call, refusal: string): Promise<boolean> {
+/** Whether refusals that may all be passed are: in an unchecked session always, and once together after `override`. */
+async function passes(
+  $: EngineInterface,
+  operation: Operation,
+  call: Call,
+  refusals: readonly Refusal[],
+): Promise<boolean> {
   if (await isUnchecked($, call)) {
-    await writeLine($, operation, call, 'unchecked', { refusal })
+    for (const { reason: refusal } of refusals) await writeLine($, operation, call, 'unchecked', { refusal })
     return true
   }
   // `override` passes the next refusal of the coordinator's, so an agent's leaves it standing.
@@ -236,7 +255,8 @@ async function passes($: EngineInterface, operation: Operation, call: Call, refu
   const { value } = await $.state.get({ plugin: 'orchestra', key: 'passOnce' })
   if (!value) return false
   await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, null)
-  await writeLine($, operation, call, 'overridden', { refusal, reason: value.reason })
+  const { reason } = value
+  for (const { reason: refusal } of refusals) await writeLine($, operation, call, 'overridden', { refusal, reason })
   return true
 }
 

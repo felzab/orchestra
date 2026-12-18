@@ -57,9 +57,24 @@ test('a broken command ends with 1 and prints how its work is done by hand', asy
 })
 
 test('a fault outside an operation ends a command with 1 too, and not as if it had run', async ($) => {
-  // No release sends a command without its words: it stands for whatever breaks before an operation is known.
-  const answer = await $.command.run({ ...typed('orchestra:do'), args: undefined as unknown as string })
-  expect(answer.exitCode).toBe(1)
+  // No release sends a command without its origin: it stands for whatever breaks or runs out of time past the dispatch.
+  const broken = (args: string) =>
+    $.command.run({ ...typed('orchestra:do', args), origin: undefined as unknown as CommandRunInput['origin'] })
+  const listing = await broken('')
+  expect(listing.exitCode).toBe(1)
+  expect(listing.text).toContain('could not answer this command')
+  const { text, exitCode } = await broken('status')
+  expect(exitCode).toBe(1)
+  expect(text).toStartWith('"status" did not finish.')
+  expect(text).toContain('1. Read the state files that docs/state.md names')
+  // What was typed may be anything, so a word that is no operation is not said of a fault.
+  expect((await broken('a-secret')).text).not.toContain('a-secret')
+})
+
+test('a tool that bears the prefix and is none of the operations goes on', async ($, on) => {
+  on('tool.call', () => ({ result: 'from a server of that name' }))
+  const answer = await $.tool.call({ tool: 'mcp__orchestra__no-such-operation' })
+  expect(answer.result).toBe('from a server of that name')
 })
 
 test('what a broken handler stands in front of goes on', async ($, on) => {

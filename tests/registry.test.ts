@@ -143,14 +143,14 @@ const fromAgent = { ...fromCoordinator, tool_use_id: 'toolu_example0017', agentI
 
 test('an agent is refused what the coordinator may call', async () => {
   const engine = makeCaller()
-  const { deny = '' } = await answerTool(engine.$, fromAgent, run)
+  const { deny = '' } = (await answerTool(engine.$, fromAgent, run)) ?? {}
   expect(deny).toMatch(/"status".*message the coordinator/)
   expect(engine.steps).toEqual([])
 })
 
 test('the coordinator is refused what the person alone may call', async () => {
   const unchecked = { ...fromCoordinator, tool: toolOf('unchecked') } as ToolCallInput
-  const { deny = '' } = await answerTool(makeCaller().$, unchecked, run)
+  const { deny = '' } = (await answerTool(makeCaller().$, unchecked, run)) ?? {}
   expect(deny).toContain('The person can type /orchestra:do unchecked.')
 })
 
@@ -253,9 +253,16 @@ test('each outcome has its exit code', async () => {
   expect(exitCodes).toEqual({ ran: 0, failed: 1, refused: 1, malformed: 2 })
 })
 
-test('a tool answers with the text, and with an error where the exit code is not 0', async () => {
+test('a tool answers with the text, also where another plugin gives the words that consent to it', async () => {
+  const given = { ...fromCoordinator, tool: toolOf('config'), consent: 'Typed /go' } as ToolCallInput
+  const { result } = (await answerTool(makeCaller().$, given, run)) ?? {}
+  expect(result).toContain('usageStopPercent')
+})
+
+test('a tool of another server is left to it', async () => {
   const unknown = { ...fromCoordinator, tool: toolOf('no-such-operation') } as ToolCallInput
-  expect((await answerTool(makeCaller().$, unknown, run)).deny).toContain('no-such-operation')
+  // A server a person connected may bear the name too, and its tools are its own.
+  expect(await answerTool(makeCaller().$, unknown, run)).toBeNull()
 })
 
 // The fields
@@ -444,6 +451,7 @@ test('an operation that breaks names its step, prints its recipe and is recorded
   const broken = planted(() => Promise.reject(new StepFailed('write work.json', new Error('a secret path'))))
   const { text, exitCode } = await call(engine, broken)
   expect(exitCode).toBe(1)
+  expect(text).toStartWith('"planted" did not finish. Orchestra had a fault of its own in "planted".')
   expect(text).toContain('It broke at this step: write work.json.')
   expect(text).toEndWith('1. Do the first thing.\n2. Then do the second.')
   expect(text).not.toContain('a secret path')
@@ -453,6 +461,20 @@ test('an operation that breaks names its step, prints its recipe and is recorded
 /** What the person is shown beside the answers. */
 const shownIn = ({ logged }: Pick<Engine, 'logged'>) =>
   logged.filter(({ to }) => to === 'transcript').map(({ text }) => text)
+
+test('a call that Claude Code refuses orchestra says that its operation did not finish', async () => {
+  const refused = planted(() => Promise.reject(new Error('orchestra: $.process.run: refused by a rule')))
+  const { text } = await call(makeCaller(), refused, [], 'person')
+  expect(text).toStartWith('"planted" did not finish. Claude Code did not carry out $.process.run for orchestra.\n')
+})
+
+test('what breaks before the operation begins names its step too', async () => {
+  const homeless = makeCaller({ env: {} })
+  expect((await call(homeless, ran)).text).toContain("It broke at this step: find orchestra's folders.")
+  const beside = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
+  const full = onFullDisk(beside, '/held/')
+  expect((await call(full, changing('the work'), [], 'person')).text).toContain('at this step: take the folder.')
+})
 
 test('the person hears once of a fault in a call whose answer goes to a model', async () => {
   for (const caller of callers) {
@@ -594,6 +616,23 @@ test('override passes the next refusal of the coordinator once, and none of an a
   expect(logged(engine)).toEqual(['refused', 'refused', 'overridden', 'refused'])
 })
 
+test('one override passes every hold of a call, and none is used up for a call that stays refused', async () => {
+  const engine = makeCaller(worked(me))
+  const passOnce = { reason: 'the person agreed' }
+  engine.state.set('passOnce', passOnce)
+  const other: Hold = {
+    name: 'another hold',
+    ask: () => Promise.resolve({ reason: 'The folder is shut.', instead: null, isPassable: false }),
+  }
+  const { text } = await call(engine, ran, [holding(true), other])
+  expect(text).toContain('The folder is shut.')
+  expect(engine.state.get('passOnce')).toEqual(passOnce)
+  expect(logged(engine)).toEqual(['refused'])
+  expect(await call(engine, ran, [holding(true), holding(true)])).toEqual(done)
+  expect(engine.state.get('passOnce')).toBeNull()
+  expect(logged(engine)).toEqual(['refused', 'overridden', 'overridden'])
+})
+
 test('an unchecked session passes each refusal that may be passed, and no other', async () => {
   const engine = makeCaller(worked(me, { unchecked: true }))
   engine.state.set('heldWork', 'shop')
@@ -637,6 +676,14 @@ test('a quote that is never closed ends the call with 2 and the place of the mis
   expect(exitCode).toBe(2)
   expect(text).toMatch(/"open" did not run.*"work" is never closed \(character \d+ after/)
   expect([...engine.files]).toEqual(before)
+})
+
+test('a page of its own counts the place of a mistake in its own words', async () => {
+  const { $ } = makeCaller()
+  const typed = { command: 'orchestra:status', origin: { kind: 'composer' as const } }
+  const presentation = { isFullscreen: false, columns: 80 }
+  const answer = await answerCommand($, { ...typed, presentation, args: 'shop' }, run)
+  expect(answer?.text).toContain('(character 1 after /orchestra:status: shop)')
 })
 
 test('a page of setting out counts from the turn it begins, where the person typed it', async () => {

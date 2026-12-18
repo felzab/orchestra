@@ -43,10 +43,10 @@ export const commandStrings = {
     `"${operation}" did not run: ${path} cannot be read: ${closed(reason)}`,
 
   // A fault
-  /** `told` is the sentence on the fault, which names the operation. */
-  broke: (told: string, step: string | null, byHand: readonly string[]): string =>
+  /** `told` is the sentence on the fault, which need not name the operation: a held file or a refused call is none. */
+  broke: (operation: string, told: string, step: string | null, byHand: readonly string[]): string =>
     [
-      told,
+      `"${operation}" did not finish. ${told}`,
       ...(step === null ? [] : [`It broke at this step: ${closed(step)}`]),
       'Its work can be done by hand:',
       ...byHand.map((line, index) => `${String(index + 1)}. ${line}`),

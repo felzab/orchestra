@@ -1,11 +1,11 @@
 // The start and the end of a session, and where a conversation stands.
 import type { EngineInterface } from 'claude-code'
-import { StepFailed } from '../core/fault.ts'
 import { keyOf } from '../core/paths.ts'
 import type { Work } from '../core/records.ts'
 import type { Scope, Written } from '../core/types.ts'
 import { look } from '../io/holder.ts'
 import { findRoots } from '../io/store.ts'
+import { step } from '../io/work.ts'
 import { findWorks } from '../io/works.ts'
 import { findWorkspace } from '../io/workspace.ts'
 import { hasTool, makeRegistry } from '../ops/registry.ts'
@@ -16,12 +16,12 @@ const patience = 29_000
 
 /** Where the conversation stands, for one handler. */
 export async function makeScope($: EngineInterface, signal: AbortSignal): Promise<Scope> {
-  const roots = await findRoots($)
+  const roots = await step("find orchestra's folders", () => findRoots($))
   // `$.session.cwd()` would follow the shell's `cd`, and an agent into its worktree.
-  const [folder, conversation] = await Promise.all([$.session.root(), $.session.id()]).catch((error: unknown) => {
-    throw new StepFailed('find the folder', error)
-  })
-  const { path } = await findWorkspace($, folder)
+  const [path, conversation] = await step('find the folder', async () => [
+    (await findWorkspace($, await $.session.root())).path,
+    await $.session.id(),
+  ])
   const place = { conversation, workspace: path, workspaceKey: await keyOf(path), roots }
   const scope: Scope = { place, signal, patience: { msLeft: patience }, whatBars: () => whatBars($, scope) }
   return scope
