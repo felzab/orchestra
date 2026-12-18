@@ -58,9 +58,9 @@ export const holderStrings = {
   shut: ({ path, cause, reason }: Unreadable): string =>
     cause === 'newer'
       ? reason
-      : `Whether another conversation works in this folder is not known, since ${path} cannot be read now. ` +
-        'Nothing was changed. Try again in some minutes.',
-  damaged: (path: string): string =>
-    `Which conversation works in this folder is not known, since ${path} is damaged. Nothing was changed. ` +
-    'Type /orchestra:start to go on here.',
+      : `Whether another conversation works in this folder is not known, since ${path} cannot be read: ${reason}. ` +
+        `Nothing was changed.${cause === 'held' ? ' Try again in some minutes.' : ''}`,
+  damaged: ({ path, reason }: Unreadable): string =>
+    `Which conversation works in this folder is not known, since ${path} cannot be read: ${reason}. ` +
+    'Nothing was changed. Type /orchestra:start to go on here.',
 }

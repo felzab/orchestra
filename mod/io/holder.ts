@@ -74,7 +74,7 @@ export async function settleFolder($: EngineInterface, call: Call, goal: Goal): 
     if (held.file.cause !== 'broken') return decline(holderStrings.shut(held.file))
     // A damaged file names nobody, which leaves open which work stands here, or whether this conversation was replaced.
     const isOpenQuestion = heldWork === null ? goal.kind === 'here' : !call.isTyped
-    return isOpenQuestion ? decline(holderStrings.damaged(held.file.path)) : free(goal, heldWork)
+    return isOpenQuestion ? decline(holderStrings.damaged(held.file)) : free(goal, heldWork)
   }
   if (held.value.conversation === call.place.conversation) return free(goal, held.value.work)
   return settleBeside($, call, goal, held.value, heldWork !== null)
