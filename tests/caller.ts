@@ -1,0 +1,134 @@
+// A made-up call of an operation, for the tests of the dispatch and of what stands around it.
+import type { EngineInterface } from 'claude-code'
+import { keyOf } from '../mod/core/paths.ts'
+import type { Work } from '../mod/core/records.ts'
+import type { Answer, Caller, Hold, JsonObject, Operation, Outcome } from '../mod/core/types.ts'
+import { forget } from '../mod/io/store.ts'
+import { answerCall, type Incoming, type Run } from '../mod/ops/do.ts'
+import { toolOf } from '../mod/ops/sections.ts'
+import { type Engine, type Given, makeEngine } from './engine.ts'
+
+export const callers: readonly Caller[] = ['coordinator', 'agent', 'person']
+export const me = 'this-conversation'
+export const data = '/home/ada/.local/share/orchestra'
+export const held = `${data}/held/${await keyOf('/shop')}.json`
+
+/** The made-up engine with the calls the operations make beside files, clock and state. */
+export function makeCaller(given: Given = {}, refuses: Readonly<Record<string, string>> = {}) {
+  const engine = makeEngine({
+    conversation: me,
+    env: { HOME: '/home/ada' },
+    ...given,
+    files: { '/shop/a.txt': '', ...given.files },
+  })
+  const tools: Record<string, unknown>[] = []
+  // The store keeps the open segment of a log in the module, where the test before may have left one.
+  forget(`${data}/shop`)
+  const $ = {
+    ...engine.$,
+    session: { ...engine.$.session, root: () => Promise.resolve('/shop') },
+    vcs: { detect: () => Promise.resolve(null) },
+    process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
+    tool: {
+      register: (spec: { name: string }) => {
+        const reason = refuses[spec.name]
+        if (reason !== undefined) return Promise.reject(new Error(reason))
+        tools.push(spec)
+        return Promise.resolve({ tool: toolOf(spec.name), dispose: () => Promise.resolve() })
+      },
+    },
+  } as unknown as EngineInterface
+  return { ...engine, $, tools }
+}
+
+export const run: Run = {
+  signal: new AbortController().signal,
+  budget: { remainingMs: 40_000 },
+  know: () => undefined,
+}
+
+export const planted = (handler: Operation['handler'], changes: Operation['changes'] = 'nothing'): Operation => ({
+  name: 'planted',
+  summary: 'Does what the test says',
+  input: { type: 'object', properties: {}, additionalProperties: false },
+  callers: ['coordinator', 'agent'],
+  changes,
+  handler,
+  byHand: ['Do the first thing.', 'Then do the second.'],
+})
+
+export const answering = (outcome: Outcome): Operation => planted(() => Promise.resolve(outcome))
+export const broken = (): Promise<never> => Promise.reject(new Error('planted'))
+export const ran = answering({ kind: 'ran', text: 'done' })
+export const done: Answer = { text: 'done', exitCode: 0 }
+
+export const callOf = (operation: string, caller: Caller, input: JsonObject = {}): Incoming => ({
+  operation,
+  input,
+  caller,
+  agentId: caller === 'agent' ? 'a0000000000000001' : null,
+  origin: caller === 'person' ? 'composer' : null,
+})
+
+/** Calls a planted operation, with planted holds, as the coordinator does unless another caller is named. */
+export const call = (
+  { $ }: Pick<Engine, '$'>,
+  operation: Operation,
+  holds: readonly Hold[] = [],
+  caller: Caller = 'coordinator',
+): Promise<Answer> => answerCall($, { operations: [operation], holds }, callOf(operation.name, caller), run)
+
+export const faultsIn = ({ files }: Pick<Engine, 'files'>) =>
+  [...files.keys()].filter((path) => path.includes('/issues/'))
+
+/** The kinds of the log's lines. */
+export const logged = ({ files }: Pick<Engine, 'files'>): string[] =>
+  [...files]
+    .flatMap(([path, text]) => (path.includes('/log/') ? text.trim().split('\n') : []))
+    .map((line) => (JSON.parse(line) as { kind: string }).kind)
+
+export const recorded: Work = {
+  format: 1,
+  name: 'shop',
+  kind: 'build',
+  workspace: '/shop',
+  remote: null,
+  capabilities: { git: null, remote: null, publish: null, browser: null, gh: null, ci: null },
+  pluginVersion: '1.0.0',
+  createdAt: '2026-01-02T03:04:05+00:00',
+  confirmed: '2026-01-02T03:04:05+00:00',
+  copiedFrom: null,
+  sentOn: null,
+  end: null,
+  sessions: [
+    {
+      number: 1,
+      name: 'shop-1',
+      branch: null,
+      base: null,
+      conversations: [{ id: 'other', title: 'shop-1', since: '2026-01-02T03:04:05+00:00' }],
+      start: '2026-01-02T03:04:05+00:00',
+      end: null,
+      account: null,
+      way: 'full',
+      wayReason: null,
+      changedLinesAtOpen: null,
+      unchecked: false,
+    },
+  ],
+}
+
+/** A folder in which a conversation works whose session has no end. */
+export const worked = (conversation: string, change: Partial<Work['sessions'][0]> = {}): Given => ({
+  files: {
+    [held]: JSON.stringify({ conversation, title: 'shop-1', work: 'shop' }),
+    [`${data}/shop/work.json`]: JSON.stringify({
+      ...recorded,
+      sessions: recorded.sessions.map((session) => ({ ...session, ...change })),
+    }),
+  },
+})
+
+/** What the person is shown beside the answers. */
+export const shownIn = ({ logged }: Pick<Engine, 'logged'>) =>
+  logged.filter(({ to }) => to === 'transcript').map(({ text }) => text)

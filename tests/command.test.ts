@@ -1,6 +1,8 @@
 import type { CommandRunInput, SessionMeasureInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import { answerCommand } from '../mod/events/command.ts'
 import { commandStrings } from '../mod/text/commands.ts'
+import { makeCaller, run } from './caller.ts'
 
 /** What a script's typed command carries beside its name and words: checks/payloads/windows/command.run.page.json. */
 const typed = (command: string, args = ''): CommandRunInput => ({
@@ -123,4 +125,12 @@ test('what a broken handler stands in front of goes on', async ($, on) => {
   expect(ended.sessionId).toBe('beneath')
   expect((await $.session.measure(measured)).changed).toEqual(['cost'])
   expect((await $.tool.call({ tool: 'mcp__orchestra__status' })).deny).toContain('1. Read the state files')
+})
+
+test('a page of its own counts the place of a mistake in its own words', async () => {
+  const { $ } = makeCaller()
+  const typed = { command: 'orchestra:status', origin: { kind: 'composer' as const } }
+  const presentation = { isFullscreen: false, columns: 80 }
+  const answer = await answerCommand($, { ...typed, presentation, args: 'shop' }, run)
+  expect(answer?.text).toContain('(character 1 after /orchestra:status: shop)')
 })
