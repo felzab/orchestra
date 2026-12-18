@@ -86,11 +86,12 @@ for (const [name, schema] of Object.entries(fileSchemas)) {
 test('each example in docs/state.md is one the mod can read', () => {
   const examples = (text: string) =>
     [...text.matchAll(/^( *)```json\n(.*?)^ *```$/gms)].map(([, , example = '']) => example)
-  const misfits = (name: string, example: string) =>
-    findMisfit(fileSchemas[name] ?? {}, JSON.parse(example) as JsonValue)
+  const schemas: Readonly<Record<string, Schema>> = { ...fileSchemas, 'my-settings.json': configSchema }
+  const misfits = (name: string, example: string) => findMisfit(schemas[name] ?? {}, JSON.parse(example) as JsonValue)
 
   const found = [
     ...examples(under(statePage, '### The file in `held/` is damaged')).map((one) => ['held/<workspace>.json', one]),
+    ...examples(under(statePage, '### `my-settings.json` is damaged')).map((one) => ['my-settings.json', one]),
     ...Object.keys(fileSchemas).flatMap((name) =>
       examples(under(forms, `### \`${name}\``))
         .flatMap((one) => (name.endsWith('.jsonl') ? one.trim().split('\n') : [one]))
@@ -99,7 +100,8 @@ test('each example in docs/state.md is one the mod can read', () => {
   ]
   // Without this an example the search misses would pass.
   const shown = new Set(found.map(([name]) => name))
-  assert.deepEqual([...shown], ['held/<workspace>.json', '<work>/work.json', '<work>/ledger/<k>.jsonl'])
+  const expected = ['held/<workspace>.json', 'my-settings.json', '<work>/work.json', '<work>/ledger/<k>.jsonl']
+  assert.deepEqual([...shown], expected)
   for (const [name = '', example = ''] of found) assert.equal(misfits(name, example), null, name)
 })
 

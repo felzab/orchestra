@@ -7,7 +7,8 @@ editor, without orchestra.
 - [Mending a file](#mending-a-file): start here. It holds a recipe for each thing that goes wrong.
 - [Under the data root](#under-the-data-root) and [under the cache root](#under-the-cache-root): every
   file and folder, what it is for, who writes it and when it goes.
-- [What stands in each file](#what-stands-in-each-file): the fields of every file of JSON.
+- [What stands in each file](#what-stands-in-each-file): the fields of each file of JSON that has a
+  fixed form.
 
 ## Where the files are
 
@@ -41,6 +42,10 @@ A part of a name in angle brackets differs from file to file:
 | `<key>` | the key, made in the same way, of a configuration folder of Claude Code |
 | `<digest>` | the SHA-256 of an account's mail address in lower case, so that the address itself stands nowhere |
 | `<k>` | a number of four digits, from `0001` on |
+| `<round>` | the number of a helper's round |
+| `<page>` | the name of a page that put decisions to you |
+| `<operation>` | the word behind `/orchestra:do`, such as `status` |
+| `<file>` | the name of the file that is being written |
 | `<signature>` | twelve hex digits that name a fault |
 | `<time>` | a moment in UTC, such as `20260102T030405Z` |
 | `<id>` | `<time>`, a hyphen and eight hex digits, such as `20260102T030405Z-0a1b2c3d`. In `waiting/` it is the entry's id in the ledger, such as `L-7`; in the name of a temporary file it is eight hex digits alone; in `agent-<id>` it is Claude Code's id of the helper |
@@ -53,16 +58,18 @@ writes anew when a conversation takes the folder. It names the file with the rea
 it is until you mend it.
 
 1. **Close every conversation that works on the work**, or wait until it is idle. For a file in `log/`
-   or `ledger/` it has to be closed. An open conversation keeps the last file of each in memory and
-   writes its own copy over yours. It reads every other file anew before it changes it.
+   or `ledger/` close it. An open conversation can add a line there while you edit, and then its line or
+   your change can be lost. It reads every other file anew before it changes it.
 2. **Copy the file** to a place outside the two roots.
 3. **Open it in a text editor** and compare it with
    [what stands in each file](#what-stands-in-each-file). Change what is wrong and leave the rest, a
    field this page does not name among it: a later version of orchestra may have written it.
 4. **Save it as UTF-8 under the same name and close the editor.** On Windows a program that holds the
    file open keeps orchestra from changing it.
-5. **Look whether it can be read**, where orchestra runs: type `/orchestra:status`, which names each file
-   that cannot.
+5. **Look whether it can be read.** In the project's folder type `/orchestra:do begin`, so that the work
+   goes on there, and then `/orchestra:status`. Under "Health" it names each file of JSON it cannot read.
+   Typed in another folder it can miss one: of the work that goes on in its folder it looks at every such
+   file, of other works at `work.json` alone, and in `held/` and `waiting/` at what belongs to its folder.
 
 What every file of JSON has in common:
 
@@ -80,15 +87,16 @@ What every file of JSON has in common:
 The file says which conversation works in a folder, and nothing of the work stands in it. If no
 conversation works there, or you do not know, **delete the file**. Nothing is lost: the next
 conversation that goes on with the work, by `/orchestra:do begin`, writes it anew. One that is open there
-changes nothing in the work until you type that command in it.
+changes nothing in the work until you type that command in it. Where several works wait in the folder,
+the command needs the name of one, as in `/orchestra:do begin work=shop`.
 
 If a conversation is open there and is to go on without that command, write the file whole instead:
 
 1. Find the work. Open the `work.json` of each work: it is the one whose `workspace` is your folder and
    whose `end` is `null`. Where several fit, take the one whose log has the latest last line.
 2. Find the id of the conversation. It is the first field of the damaged file, so it often still stands
-   there. Otherwise open the file with the highest number in the work's folder `log/`: its last line
-   holds the id under `conversation`.
+   there. Where it is gone, or only a part of it is left, open the file with the highest number in the
+   work's folder `log/`: its last line holds the whole id under `conversation`.
 3. Replace everything in the damaged file by these three fields, with your conversation and your work:
 
    ```json
@@ -98,6 +106,9 @@ If a conversation is open there and is to go on without that command, write the 
      "work": "shop"
    }
    ```
+
+To see that it worked, type `/orchestra:status` in that conversation: it says that this conversation
+works here, and changes nothing.
 
 Leave the file's name as it is, since it is made from the folder's path. Where you do not know which
 folder a file in `held/` is for, [work out the folder's key](#which-file-belongs-to-a-folder) and compare.
@@ -118,6 +129,21 @@ $hash = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UT
 [BitConverter]::ToString($hash).Replace('-', '').Substring(0, 16).ToLower()
 ```
 
+### `my-settings.json` is damaged
+
+The file is one object with the names and the values of the settings you changed, and nothing else:
+
+```json
+{
+  "keepWorkingFilesDays": 30,
+  "faultReports": "show-first"
+}
+```
+
+Mend it, or write it anew with the settings you want. [The configuration](configuration.md) lists every
+name with the values it takes. To have every default again, delete the file. Until the file can be read
+none of its settings counts, and `/orchestra:do config` changes none of them.
+
 ### `work.json` is damaged
 
 Without this file orchestra does not find the work. If the file was cut off, complete it, or write it
@@ -125,7 +151,8 @@ anew from [the example](#workworkjson):
 
 - `name` is the name of the work's folder.
 - `workspace` is the path of the project's folder: in git what `git rev-parse --show-toplevel` prints
-  there, and otherwise the folder's own path. Upper and lower case count.
+  there, and otherwise the folder's own path. Upper and lower case count: each name is spelled as its
+  folder lists it.
 - `sessions`, with each session's `name`, `start` and `conversations`, can be read from the log: each
   line holds its time, its session and its conversation. The session that goes on has `null` as its
   `end`.
@@ -185,7 +212,7 @@ this work. Nothing brings them back.
 | `written/<id>.json` | [One thing orchestra made or changed](#writtenidjson) outside its two roots. Keep these files: no other place names those things | Orchestra, before it changes a project's configuration file | When you delete it |
 | `waiting/<workspace>/<work>-<id>.json` | [One open entry](#waitingworkspacework-idjson) of a work that has ended | Nothing yet | When you delete it, because it is done |
 | `held/<workspace>.json` | [The conversation that works in a folder](#heldworkspacejson). It locks nothing and never runs out | Orchestra, when a conversation takes the folder | When you delete it. The end of a session leaves it |
-| `issues/<signature>.json` | [One fault of orchestra's own](#issuessignaturejson) and how often it was met | Orchestra, at each fault | When you delete it, which costs the count alone |
+| `issues/<signature>.json` | [One fault of orchestra's own](#issuessignaturejson) and how often it was met | Orchestra, at each fault | When you delete it. The report of the fault goes with it, so send it first if you mean to |
 | `issues/<id>.json` | [The draft of a question or a wish](#issuesidjson) to orchestra's makers | Nothing yet | When you delete it |
 
 ### In the folder of a work
@@ -200,7 +227,7 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/plan.md` | The plan as a page to read, made from `plan.json`. Mend that file and not this one | Nothing yet |
 | `<work>/request.md` | What you asked for, in your words: each sentence on a line of its own behind its number and a full stop. What you add later stands below under a heading with its date and goes on counting. Keep the numbers, since other files name them | Orchestra, when the work begins |
 | `<work>/now.md` | Where the work stood at the last checkpoint. Its first line has the form `# <session> · <time>`, with the time as `2026-01-02T03:04:05+01:00` | Nothing yet |
-| `<work>/byhand.md` | What was done by hand while a part of orchestra was broken, one thing on each line: `- <time> · <operation> · <what was done> · <evidence>` | You or Claude. Orchestra shows the lines at the next `begin`, enters them in the log and takes them out |
+| `<work>/byhand.md` | What was done by hand while a part of orchestra was broken, one thing on each line: `- <time> · <operation> · <what was done> · <evidence>` | You or Claude. At the next `/orchestra:do begin` orchestra shows the lines, enters them in the log and takes them out. A line in another form stays, and so does one whose operation is `rule`, since it may word a decision of yours |
 | `<work>/rulings.jsonl` | [Your answers](#workrulingsjsonl), one on each line | Nothing yet |
 | `<work>/amendments.jsonl` | [Where the work left the plan](#workamendmentsjsonl), one change on each line | Nothing yet |
 | `<work>/log/<k>.jsonl` | [What happened](#worklogkjsonl), one thing on each line. A file that has reached 1 MiB takes no more lines, and the next number begins | Orchestra |
@@ -223,7 +250,7 @@ edit them as you like.
 
 | File | What it is for | Who writes it | When it goes |
 | --- | --- | --- | --- |
-| `<file>.tmp-<id>` | Orchestra writes each file under such a name beside it and then gives it the right one, so the file itself is always the old one or the new one, whole | Orchestra | At once. One that a crash left goes at the first `begin` a day later, and you can delete it before |
+| `<file>.tmp-<id>` | Orchestra writes each file under such a name beside it and then gives it the right one, so the file itself is always the old one or the new one, whole | Orchestra | At once. One that a crash left goes at the first `/orchestra:do begin` a day later, and you can delete it before |
 
 ## Under the cache root
 
@@ -231,8 +258,8 @@ None of these needs mending. Delete what you like while no conversation works on
 
 | File or folder | What it is for | Who writes it | When it goes |
 | --- | --- | --- | --- |
-| `results/<operation>-<time>.txt` | The whole text of an answer that was too long to show | Orchestra | At the first `begin` once it is a day old |
-| `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep its files | Orchestra | At the end of that test |
+| `results/<operation>-<time>.txt` | The whole text of an answer that was too long to show | Orchestra | At the first `/orchestra:do begin` once it is a day old |
+| `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep its files | Orchestra | What lies in it, at the end of that test |
 | `trash/` | Folders on their way out: each is moved here and then deleted | Nothing yet | At once |
 | `<work>/<session>/scratch/<NAME>/` | The working files of a helper | Nothing yet | When you delete it |
 | `<work>/<session>/scratch/agent-<id>/set-up.txt` | What the project's set-up command printed in a helper's own copy of the project | Nothing yet | When you delete it |
