@@ -31,7 +31,7 @@ const shop: Work = {
   kind: 'build',
   workspace: '/shop',
   remote: null,
-  capabilities: { git: null, remote: null, publish: null, browser: null, gh: null, ci: null },
+  capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
   pluginVersion: '1.0.0',
   createdAt: '2026-01-02T02:00:00+00:00',
   confirmed: '2026-01-02T02:00:00+00:00',
@@ -544,7 +544,7 @@ test('a replaced conversation writes nothing into the work until a typed start t
     ...first,
     whatBars: async () => ((await look($, first)).kind === 'replaced' ? { kind: 'stopped' } : null),
   }
-  expect(await writeText($, barred, `${root}/shop/now.md`, 'late')).toEqual({ kind: 'stopped' })
+  expect(await writeText($, barred, `${root}/shop/plan.md`, 'late')).toEqual({ kind: 'stopped' })
   expect([...files]).toEqual(before)
   expect((await settleFolder($, { ...first, isTyped: false }, goOn)).kind).toBe('declined')
 

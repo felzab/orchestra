@@ -17,7 +17,6 @@ export const ownFolders: readonly string[] = [
 /** Under the data root. What stands in angle brackets differs from one file to the next. */
 export const dataFiles: readonly string[] = [
   'my-settings.json',
-  'goals.md',
   'policies/<id>.json',
   'accounts/<digest>.json',
   'accounts/at-<key>.json',
@@ -31,7 +30,6 @@ export const dataFiles: readonly string[] = [
   '<work>/plan.json',
   '<work>/plan.md',
   '<work>/request.md',
-  '<work>/now.md',
   '<work>/byhand.md',
   '<work>/rulings.jsonl',
   '<work>/amendments.jsonl',

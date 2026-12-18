@@ -26,7 +26,7 @@ function workNamed(name: string, fields: Partial<Work> = {}): string {
     kind: 'build',
     workspace: '/home/me/shop',
     remote: null,
-    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null, ci: null },
+    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
     pluginVersion: '1.0.0',
     createdAt: '2026-01-02T03:04:05+00:00',
     confirmed: null,
@@ -92,7 +92,12 @@ test('a folder that is a link to a place outside is passed over and named', asyn
 })
 
 test("an old programme's folder, orchestra's own and a link to a file are no works and not named", async () => {
-  const files = { 'old/rulings.jsonl': '{}\n', 'issues/a.json': '{}', 'goals.md': 'x', '/home/me/mine.json': '{}' }
+  const files = {
+    'old/rulings.jsonl': '{}\n',
+    'issues/a.json': '{}',
+    'my-settings.json': '{}',
+    '/home/me/mine.json': '{}',
+  }
   const { $ } = holding(files, { 'my-settings.json': '/home/me/mine.json' })
   expect(await findWorks($, scopeOf('/home/me/shop'))).toEqual({ items: [], unreadable: [] })
 })
@@ -126,7 +131,7 @@ test('a name is taken by a work, and by another folder of it with a file anywher
     'old-shop/old-shop-2/reports/A.md': 'done\n',
     'cut-short/work.json.tmp-0123abcd': '{',
     'Till/a.txt': '',
-    'goals.md': 'x',
+    'my-settings.json': '{}',
     '/outside/a.txt': '',
   }
   const { $, files } = holding(held, { linked: '/outside' })

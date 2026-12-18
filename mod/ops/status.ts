@@ -39,7 +39,7 @@ function sections($: EngineInterface, call: Call): readonly Section[] {
   return [
     { name: 'work', lines: (scope) => describeHere($, scope) },
     { name: 'waiting', lines: (scope) => describeWaiting($, scope, works) },
-    { name: 'standing answers', lines: (scope) => describePolicies($, scope) },
+    { name: 'stored yeses', lines: (scope) => describePolicies($, scope) },
     { name: 'settings', lines: () => describeSettings(settings) },
     health($, works, settings),
   ]

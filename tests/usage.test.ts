@@ -92,7 +92,7 @@ function logOf(conversation: string, end: string | null = null) {
     kind: 'build',
     workspace: '/shop',
     remote: null,
-    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null, ci: null },
+    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
     pluginVersion: '1.0.0',
     createdAt: since,
     confirmed: since,

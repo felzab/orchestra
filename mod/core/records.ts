@@ -13,7 +13,7 @@ import type { Form, JsonObject, JsonValue, Read, Schema } from './types.ts'
 
 // Beside the works
 
-/** A standing answer. */
+/** A stored yes, which the program itself reads later. */
 export interface Policy {
   readonly id: string
   /** The person's own words. */
@@ -114,7 +114,7 @@ export interface Work {
   readonly workspace: string
   readonly remote: string | null
   /** Each `null` until the session that looks for it has run. */
-  readonly capabilities: Readonly<Record<'git' | 'remote' | 'publish' | 'browser' | 'gh' | 'ci', boolean | null>>
+  readonly capabilities: Readonly<Record<'git' | 'remote' | 'publish' | 'browser' | 'gh', boolean | null>>
   readonly pluginVersion: string
   readonly createdAt: string
   /** When the person said yes to the playback. */
@@ -237,8 +237,7 @@ export interface LedgerEntry {
   /** `coordinator`, `person`, an agent's name or the outside party's. */
   readonly holder: string
   /**
-   * What an action waits for: `landed:<NAME>`, `reported:<NAME>`, `ci`, `merged:<n>`, `slot`, `reset`, or one this
-   * release does not know.
+   * What an action waits for: `landed:<NAME>`, `reported:<NAME>`, `slot`, `reset`, or one this release does not know.
    */
   readonly trigger?: string
 }
@@ -253,7 +252,7 @@ export interface Ruling {
   readonly recommended: string | null
   /** The person's own words. The program reads no value out of them. */
   readonly answer: string
-  readonly reach: 'question' | 'session' | 'work' | 'person'
+  readonly reach: 'question' | 'session' | 'work'
   readonly source: 'dialog' | 'chat' | 'page'
   /** The number of an earlier ruling. */
   readonly withdraws: number | null
@@ -413,7 +412,6 @@ const work = object<Work>({
     publish: isThere,
     browser: isThere,
     gh: isThere,
-    ci: isThere,
   }),
   pluginVersion: text,
   createdAt: time,
@@ -525,7 +523,7 @@ const ruling = object<Ruling>({
   options: listOf(text),
   recommended: textOrNull,
   answer: text,
-  reach: { enum: ['question', 'session', 'work', 'person'] },
+  reach: { enum: ['question', 'session', 'work'] },
   source: { enum: ['dialog', 'chat', 'page'] },
   withdraws: orNull(ordinal),
   sets: orNull({ type: 'object' }),

@@ -29,7 +29,7 @@ export const statusTexts = {
   entry: ({ kind, text, holder }: LedgerEntry): string => `- ${quoted(text)} (${kind}, with: ${holder})`,
   leftEntry: ({ kind, text, holder, work }: WaitingEntry): string =>
     `- ${quoted(text)} (${kind}, with: ${holder}, left by the work ${work})`,
-  policiesHeading: 'Your standing answers:',
+  policiesHeading: 'What you have said yes to, for later sessions too:',
   policy: ({ words, work, at }: Policy): string => `- ${quoted(words)} (${day(at)}, in the work ${work})`,
   settingsHeading: 'Settings that differ from their default:',
 

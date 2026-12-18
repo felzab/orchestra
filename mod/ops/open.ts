@@ -138,7 +138,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     kind,
     workspace: call.place.workspace,
     remote: null,
-    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null, ci: null },
+    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
     pluginVersion,
     createdAt: at,
     confirmed: at,

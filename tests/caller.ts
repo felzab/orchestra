@@ -90,7 +90,7 @@ export const recorded: Work = {
   kind: 'build',
   workspace: '/shop',
   remote: null,
-  capabilities: { git: null, remote: null, publish: null, browser: null, gh: null, ci: null },
+  capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
   pluginVersion: '1.0.0',
   createdAt: '2026-01-02T03:04:05+00:00',
   confirmed: '2026-01-02T03:04:05+00:00',

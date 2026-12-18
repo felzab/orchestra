@@ -84,7 +84,7 @@ const waiting: Required<WaitingEntry> = {
   kind: 'action',
   text: 'Publish the page.',
   holder: 'person',
-  trigger: 'merged:7',
+  trigger: 'landed:TILL',
   work: 'shop',
   movedAt: at,
 }
@@ -112,7 +112,7 @@ const work: Work = {
   kind: 'build',
   workspace: '/shop',
   remote: 'https://example.com/shop.git',
-  capabilities: { git: true, remote: true, publish: true, browser: true, gh: true, ci: true },
+  capabilities: { git: true, remote: true, publish: true, browser: true, gh: true },
   pluginVersion: '1.0.0',
   createdAt: at,
   confirmed: at,
@@ -263,7 +263,7 @@ const cases: readonly Case[] = [
     value: work,
     nullable: [
       'remote',
-      ...['git', 'remote', 'publish', 'browser', 'gh', 'ci'].map((name) => `capabilities.${name}`),
+      ...['git', 'remote', 'publish', 'browser', 'gh'].map((name) => `capabilities.${name}`),
       'confirmed',
       'copiedFrom',
       'sentOn',
@@ -415,7 +415,7 @@ test('a field with a list of words takes those and no other', () => {
   expect(taken(asPlan, plan, 'sessions.0.state', [...planned, 'other'])).toEqual(planned)
   const states = ['dispatched', 'running', 'reported', 'ended', 'failed', 'stopped']
   expect(taken(asHelper, helper, 'state', [...states, 'other'])).toEqual(states)
-  const reaches = ['question', 'session', 'work', 'person']
+  const reaches = ['question', 'session', 'work']
   expect(taken(asRuling, ruling, 'reach', [...reaches, 'other'])).toEqual(reaches)
   expect(taken(asRuling, ruling, 'source', ['dialog', 'chat', 'page', 'other'])).toEqual(['dialog', 'chat', 'page'])
 })
@@ -530,7 +530,7 @@ const makeScope = (): Scope => ({
 })
 const shop = workFolder(roots, 'shop')
 
-test('a standing answer written by hand is read', async () => {
+test('a stored yes written by hand is read', async () => {
   const file = `${policiesFolder(roots)}/${policy.id}.json`
   const { $ } = makeEngine({ files: { [file]: JSON.stringify(policy) } })
   const read = await readEntries($, policiesFolder(roots), asPolicy)

@@ -111,14 +111,13 @@ test('of two rulings the later one counts, until it is taken back', () => {
   expect(inForce([first, second, takenBack])).toBe(3)
 })
 
-test('a ruling for one session ends with it, and one for a question or from now on gives no value', () => {
+test('a ruling for one session ends with it, and one for a question gives no value', () => {
   const sets = { reviewFixRounds: 5 }
   const inForce = (reach: Ruling['reach']) =>
     settingOf('reviewFixRounds', { ...nothingSet, session: 'shop-2', rulings: [ruling(1, { reach, sets })] }).source
   expect(inForce('work')).toBe('work')
   expect(inForce('session')).toBe('default')
   expect(inForce('question')).toBe('default')
-  expect(inForce('person')).toBe('default')
 })
 
 test("a project's file changes none of the person's entries but the one it may set", () => {
