@@ -457,6 +457,29 @@ test('a change that waits goes on waiting while its file is empty', async () => 
   expect(JSON.parse(engine.files.get(policy) ?? '')).toEqual({ words: 'new', theirs: 1 })
 })
 
+test('a change that throws takes no other with it, at its first try or at a later one', async () => {
+  const engine = makeEngine({ files: { [policy]: '{"words":""}' } })
+  const add = (letter: string) =>
+    changeJson(engine.$, makeScope(), policy, asNote, (old) => {
+      if (letter === 'x') throw new Error('x is no letter')
+      return { words: `${old?.words ?? ''}${letter}` }
+    })
+  const ends = await Promise.allSettled(['a', 'x', 'b'].map(add))
+  expect(ends.map(({ status }) => status)).toEqual(['fulfilled', 'rejected', 'fulfilled'])
+  expect(JSON.parse(engine.files.get(policy) ?? '')).toEqual({ words: 'ab' })
+
+  let isGone = false
+  const told = await changeJson(holdUntil(engine, policy, Infinity), makeScope(none, 0), policy, asNote, () => {
+    if (isGone) throw new Error('there is nothing to change')
+    return { words: 'kept' }
+  })
+  expect(told.kind).toBe('held')
+  isGone = true
+  await writeText(engine.$, makeScope(), otherFile, 'x')
+  expect(await add('c')).toEqual({ kind: 'written' })
+  expect(JSON.parse(engine.files.get(policy) ?? '')).toEqual({ words: 'abc' })
+})
+
 test('a line not saved yet goes on waiting while nobody can say who has the folder', async () => {
   const path = `${data}/weir/log/0001.jsonl`
   const engine = makeEngine()

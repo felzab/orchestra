@@ -252,7 +252,13 @@ async function tryEdits($: EngineInterface, scope: Scope, path: string): Promise
   for (const edit of edits.slice(lastWhole)) {
     // `forget` may have dropped it meanwhile.
     if (edit.outcome !== null) continue
-    const edited = edit.apply(text)
+    let edited: Edited
+    try {
+      edited = edit.apply(text)
+    } catch (error) {
+      drop($, path, [edit], { kind: 'threw', error })
+      continue
+    }
     if (edited.kind === 'unreadable') {
       // A program that writes the file in place leaves it empty for a moment, so one that waits goes on waiting.
       if (!edit.isKept) settle(path, [edit], edited)
@@ -329,7 +335,8 @@ export type Change<T> = { readonly [K in keyof T]?: T[K] | undefined }
 /**
  * Reads the file again, hands what it holds to `change` and writes the fields it answers with over the old ones. A
  * field `change` does not name stays, one the form does not know among them. `null` writes nothing and answers
- * `written`. `change` is called anew at each try, so it answers from `old` alone.
+ * `written`. `change` is called anew at each try, so it answers from `old` alone. Where it throws, its change is dropped and
+ * the error thrown on.
  */
 export function changeJson<T>(
   $: EngineInterface,
