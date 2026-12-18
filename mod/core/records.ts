@@ -393,7 +393,7 @@ const issue = object<Issue>({
   report: object<FaultReport>({
     signature: text,
     versions: object<FaultReport['versions']>({ plugin: text, claudeCode: text, system: text }),
-    where: { type: 'object' },
+    where: { type: 'object', properties: { step: takesNull(text) } },
     what: { type: 'object' },
     payload: { type: 'object' },
     around: { type: 'object' },
