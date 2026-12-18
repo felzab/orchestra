@@ -1,8 +1,4 @@
 // Holds `docs/platform.md` complete, so that nothing is built on a trial nobody made.
-//
-// Run from the repository's root, with Node 22.18 or later: node --test "checks/**/*.check.ts"
-// Read the count of tests as well as the exit code: Node exits 0 where the pattern matches no file, so a
-// renamed folder or check would read green.
 
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'

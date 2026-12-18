@@ -31,6 +31,7 @@ import {
   asWrittenThing,
   type Issue,
   type IssueDraft,
+  type Work,
 } from '../core/records.ts'
 import type { Form, Gathered, Scope, Section, Unreadable } from '../core/types.ts'
 import { refusedTools } from '../events/session.ts'
@@ -141,19 +142,31 @@ const asAnyAccount = eitherOf('account', asAccountFolder, asAccount)
 async function findUnreadable($: EngineInterface, scope: Scope): Promise<readonly Unreadable[]> {
   const { roots } = scope.place
   const held = await readHeld($, scope)
+  const standing = held.kind === 'found' ? held.value.work : null
+  const works = findWorks($, scope)
   const gathered: readonly Gathered<unknown>[] = await Promise.all([
-    findWorks($, scope).catch((error: unknown) => ({
-      items: [],
-      unreadable: [{ path: roots.data, line: null, cause: 'held' as const, reason: messageOf(error) }],
-    })),
+    works,
+    works.then(({ items }) => readWaiting($, scope, items, standing)),
     readEntries($, policiesFolder(roots), asPolicy),
     readEntries($, accountsFolder(roots), asAnyAccount),
     readEntries($, writtenFolder(roots), asWrittenThing),
     readEntries($, waitingFolder(scope.place), asWaitingEntry),
     readEntries($, issuesFolder(roots), asAnyIssue),
-    ...(held.kind === 'found' ? readWorkFiles($, workFolder(roots, held.value.work)) : []),
+    ...(standing === null ? [] : readWorkFiles($, workFolder(roots, standing))),
   ])
   return [...(held.kind === 'unreadable' ? [held.file] : []), ...gathered.flatMap(({ unreadable }) => unreadable)]
+}
+
+/** The files of the works that wait in this folder, beside the one at hand. */
+async function readWaiting(
+  $: EngineInterface,
+  { place }: Scope,
+  works: readonly Work[],
+  standing: string | null,
+): Promise<Gathered<unknown>> {
+  const waiting = works.filter(({ name, workspace }) => workspace === place.workspace && name !== standing)
+  const files = await Promise.all(waiting.flatMap(({ name }) => readWorkFiles($, workFolder(place.roots, name))))
+  return { items: [], unreadable: files.flatMap(({ unreadable }) => unreadable) }
 }
 
 /** The files of a work but `work.json`, which is read among the works, and the rulings, among the settings. */

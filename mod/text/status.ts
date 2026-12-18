@@ -2,6 +2,7 @@
 import type { FaultCount } from '../core/health.ts'
 import type { LedgerEntry, Policy, WaitingEntry } from '../core/records.ts'
 import type { Unreadable } from '../core/types.ts'
+import { inConversation } from './holder.ts'
 import { workTexts } from './work.ts'
 
 const moment = (at: string): string => `on ${at.slice(0, 10)} at ${at.slice(11, 16)}`
@@ -14,12 +15,12 @@ const quoted = (words: string): string => JSON.stringify(words)
 export const statusTexts = {
   // The work
   workHeading: 'The work in this folder:',
-  noWork: 'No work is under way in this folder. Type /orchestra:start to begin one.',
+  noWork: 'No conversation works in this folder. Type /orchestra:start to begin a work or to go on with one.',
   workNotKnown: (path: string): string =>
     `Which work stands in this folder is not known, since ${path} cannot be read.`,
   worksHere: (title: string | null, isThisOne: boolean): string => {
     if (isThisOne) return '- Conversation that works here: this one'
-    return `- Conversation that works here: ${title === null ? 'another one, which has no title' : quoted(title)}`
+    return `- Conversation that works here: ${title === null ? inConversation(null) : quoted(title)}`
   },
   holdsUnchecked:
     '- The rules do not refuse in this session; each refusal is only a line in the log. Type /orchestra:do checked to let them refuse again.',
@@ -31,21 +32,24 @@ export const statusTexts = {
     `- ${quoted(text)} (${kind}, with: ${holder}, left by the work ${work})`,
   neverEnded: (session: string, lastAt: string): string =>
     `The session ${session} was never ended. Its last line in the log was written ${moment(lastAt)}, and its working files stay until you say that it is over.`,
+  neverLogged: (session: string, start: string): string =>
+    `The session ${session} was never ended. It began ${moment(start)}, its log holds no line, and its working files stay until you say that it is over.`,
   policiesHeading: 'Your standing answers:',
   policy: ({ words, work, at }: Policy): string => `- ${quoted(words)} (${day(at)}, in the work ${work})`,
   settingsHeading: 'Settings that differ from their default, and the spending stop:',
   noStop: 'no stop',
 
   // Passing a refusal
-  passesNext:
-    'The next refusal by rule is passed, once, and its line in the log holds the reason. One that cannot be passed still stands.',
+  passesNext: (isLogged: boolean): string =>
+    `The next refusal by rule is passed, once${isLogged ? ', and its line in the log holds the reason' : ''}. One that cannot be passed still stands.`,
   unchecked: (session: string): string =>
     `In the session ${session} a rule that would refuse a call only writes a line into the log from here on. A refusal that cannot be passed still stands. Type /orchestra:do checked to let the rules refuse again.`,
   checked: (session: string): string => `In the session ${session} the rules refuse again.`,
   noSession: 'No session is open in this folder, so there is nothing to switch. Nothing was changed.',
 
   // The self-test of `doctor`. Each step reads behind "passed:" or "failed:".
-  testedIn: (folder: string): string => `The self-test ran in ${folder}:`,
+  testedIn: (folder: string, data: string): string =>
+    `The self-test ran in ${folder}, and its first step in ${data} too:`,
   passed: (step: string, tried: readonly string[] = []): string =>
     `- passed: ${step}${tried.length === 0 ? '' : ` (tried: ${tried.join(', ')})`}`,
   failed: (step: string, why: string): string => `- failed: ${step}. ${why}`,
@@ -55,7 +59,7 @@ export const statusTexts = {
   brokenBeside: 'a broken file is named, and the whole one beside it is read',
   onePath: 'each way to write the path of a folder leads to the one folder',
   clearsUp: "the test's own files are removed",
-  notRun: 'The other steps were not run, since nothing can be written there.',
+  notRun: 'The other steps were not run, since each begins with this one.',
 
   // The ways that were tried, behind "tried:"
   slashAtEnd: 'with a slash at the end',

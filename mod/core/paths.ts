@@ -60,6 +60,8 @@ export function isInWork(roots: Roots, path: string): boolean {
   const [first = '', ...below] = path.slice(roots.data.length + 1).split('/')
   return below.length > 0 && !ownFolders.includes(first)
 }
+/** Where `doctor` tries the data root. What it tries first, it tries in `doctorFolder` as well. */
+export const doctorDataFolder = (roots: Roots): string => `${roots.data}/doctor`
 export const workFile = (folder: string): string => `${folder}/work.json`
 export const planFile = (folder: string): string => `${folder}/plan.json`
 export const planPage = (folder: string): string => `${folder}/plan.md`

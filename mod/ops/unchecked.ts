@@ -49,6 +49,7 @@ export async function switchChecks($: EngineInterface, call: Call, kind: 'unchec
   )
   const unwritten = endUnwritten(written)
   if (unwritten !== null) return unwritten
-  await logLine($, call, kind, {})
-  return { kind: 'ran', text: statusTexts[kind](session.name) }
+  const switched = statusTexts[kind](session.name)
+  const unlogged = endUnwritten(await logLine($, call, kind, {}))
+  return unlogged === null ? { kind: 'ran', text: switched } : { ...unlogged, text: `${switched}\n\n${unlogged.text}` }
 }

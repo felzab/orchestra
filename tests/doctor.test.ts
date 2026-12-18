@@ -75,7 +75,9 @@ test('each step is printed in its order, then the health block, and no file is l
     steps.map((step) => statusTexts.passed(step, step === statusTexts.onePath ? tried : [])),
   )
   expect(answer.exitCode).toBe(0)
-  expect(answer.text).toMatch(/^The self-test ran in \/home\/ada\/\.cache\/orchestra\/doctor\/[0-9a-zA-Z-]+:\n/)
+  expect(answer.text).toMatch(
+    /^The self-test ran in \/home\/ada\/\.cache\/orchestra\/doctor\/([0-9a-zA-Z-]+), and its first step in \/home\/ada\/\.local\/share\/orchestra\/doctor\/\1 too:\n/,
+  )
   expect(answer.text).toContain(`\n\n${statusTexts.health}\n`)
   expect([...disk.files]).toEqual(before)
 })
@@ -112,6 +114,34 @@ test('a folder that cannot be written is one failed step with its name, and no f
   expect(answer.exitCode).toBe(1)
   expect(answer.text).toContain(statusTexts.health)
   expect([...disk.files]).toEqual(before)
+})
+
+test('a data folder that cannot be written fails the first step, which names it', async () => {
+  const data = '/home/ada/.local/share/orchestra'
+  const disk = makeDisk((fs) => ({
+    write: (path: string, text: string) =>
+      path.startsWith(data)
+        ? Promise.reject(new Error(`orchestra: $.fs.write(${path}) failed: EACCES`))
+        : fs.write(path, text),
+  }))
+  const before = [...disk.files]
+  const answer = await runDoctor(disk)
+  const [first = '', ...others] = testLines(answer)
+  expect(first).toStartWith(`- failed: ${statusTexts.replaces}. Orchestra cannot use the folder ${data}/doctor/`)
+  expect(others).toEqual(['The other steps were not run, since each begins with this one.'])
+  expect(answer.exitCode).toBe(1)
+  expect([...disk.files]).toEqual(before)
+})
+
+test('the first step writes and renames in both folders, and nothing of it stays', async () => {
+  const disk = makeDisk()
+  await runDoctor(disk)
+  const renamed = disk.steps.filter((step) => step.startsWith('rename ') && step.endsWith('/a.txt'))
+  const roots = ['/home/ada/.cache/orchestra', '/home/ada/.local/share/orchestra']
+  expect(roots.map((root) => renamed.filter((step) => step.includes(` ${root}/doctor/`)).length >= 2)).toEqual([
+    true,
+    true,
+  ])
 })
 
 const broken: readonly { readonly step: string; readonly disk: () => Engine }[] = [

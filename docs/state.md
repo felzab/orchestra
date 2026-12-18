@@ -68,7 +68,7 @@ it is until you mend it.
    file open keeps orchestra from changing it.
 5. **Look whether it can be read.** In the project's folder type `/orchestra:do begin`, so that the work
    goes on there, and then `/orchestra:status`. Under "Health" it names each file of JSON it cannot read.
-   Typed in another folder it can miss one: of the work that goes on in its folder it looks at every file
+   Typed in another folder it can miss one: of each unfinished work of its folder it looks at every file
    [with a fixed form](#what-stands-in-each-file), of other works at `work.json` alone, and in `held/` and
    `waiting/` at what belongs to its folder.
 
@@ -215,6 +215,7 @@ this work. Nothing brings them back.
 | `held/<workspace>.json` | [The conversation that works in a folder](#heldworkspacejson). It locks nothing and never runs out | Orchestra, when a conversation takes the folder | When you delete it. The end of a session leaves it |
 | `issues/<signature>.json` | [One fault of orchestra's own](#issuessignaturejson) and how often it was met | Orchestra, at each fault | When you delete it. The report of the fault goes with it, so send it first if you mean to |
 | `issues/<id>.json` | [The draft of a question or a wish](#issuesidjson) to orchestra's makers | Nothing yet | When you delete it |
+| `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep these files | Orchestra | What lies in it, at the end of that test. What a crash left there you can delete |
 
 ### In the folder of a work
 

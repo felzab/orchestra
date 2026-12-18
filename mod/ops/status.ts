@@ -1,10 +1,18 @@
 import type { EngineInterface } from 'claude-code'
 import { configSchema } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
-import { heldFile, ledgerFolder, policiesFolder, waitingFolder, workFile, workFolder } from '../core/paths.ts'
+import {
+  heldFile,
+  ledgerFolder,
+  logFolder,
+  policiesFolder,
+  waitingFolder,
+  workFile,
+  workFolder,
+} from '../core/paths.ts'
 import { asLedgerLine, asPolicy, asWaitingEntry, asWork, openEntries, type Work } from '../core/records.ts'
 import type { Answer, Call, Operation, Outcome, Scope, Section } from '../core/types.ts'
-import { entryNames, readSettings } from '../io/config.ts'
+import { entryNames, readRefused, readSettings } from '../io/config.ts'
 import { health } from '../io/health.ts'
 import { readHeld } from '../io/holder.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
@@ -12,6 +20,7 @@ import { describeWork, readState } from '../io/work.ts'
 import { findWorks } from '../io/works.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { statusTexts } from '../text/status.ts'
+import { workTexts } from '../text/work.ts'
 import { printSections, tellFault } from './sections.ts'
 
 export function status($: EngineInterface): Operation {
@@ -65,6 +74,7 @@ async function describeHere($: EngineInterface, scope: Scope): Promise<readonly 
   if (work.kind === 'unreadable') return [statusTexts.workNotKnown(path)]
   // A finished work stands in no folder any more.
   if (work.kind === 'missing' || work.value.end !== null) return [statusTexts.noWork]
+  if (work.value.workspace !== scope.place.workspace) return [workTexts.elsewhere(name, work.value.workspace)]
   return [
     statusTexts.workHeading,
     `- ${describeWork(await readState($, scope, work.value), scope)}`,
@@ -90,9 +100,11 @@ async function describeWaiting($: EngineInterface, scope: Scope): Promise<readon
   ])
   const others = waiting.filter(({ name }) => name !== standing)
   const states = await Promise.all(others.map((work) => readState($, scope, work)))
+  // What an ended work left open has its own file in `waiting/`, and its ledger is written no more.
+  const isGoingOn = others.length < waiting.length
   const lines = [
     ...states.map((state) => `- ${describeWork(state, scope)}`),
-    ...openEntries(ledger?.items ?? []).map(statusTexts.entry),
+    ...(isGoingOn ? openEntries(ledger?.items ?? []) : []).map(statusTexts.entry),
     ...left.items.map(({ value }) => statusTexts.leftEntry(value)),
   ]
   return lines.length === 0 ? [] : [statusTexts.waitsHeading, ...lines]
@@ -102,18 +114,25 @@ const dayLong = 24 * 60 * 60 * 1000
 
 /** The open sessions of this folder in which nothing was written for longer than working files are kept. */
 async function describeNeverEnded($: EngineInterface, scope: Scope): Promise<readonly string[]> {
-  const { inForce } = await readSettings($, scope)
+  const [{ inForce }, works] = await Promise.all([readSettings($, scope), findWaiting($, scope)])
   // With 0 the files go at a session's end, which says nothing of one that is still being worked on.
   const keptDays = Math.max(Number(inForce.keepWorkingFilesDays.value), 1)
   const oldFrom = (await $.clock.now()) - keptDays * dayLong
-  const lines: string[] = []
-  for (const work of await findWaiting($, scope)) {
+  const describe = async (work: Work): Promise<readonly string[]> => {
     const session = findOpenSession(work)
-    if (session === null) continue
-    const lastAt = (await readState($, scope, work)).lastLine?.at ?? session.start
-    if (Date.parse(lastAt) < oldFrom) lines.push(statusTexts.neverEnded(session.name, lastAt))
+    if (session === null) return []
+    const { lastLine, unreadable } = await readState($, scope, work)
+    const log = logFolder(workFolder(scope.place.roots, work.name))
+    // What cannot be read there is newer than the last line that can, so when somebody last wrote is not known.
+    if (unreadable.some(({ path }) => path === log || path.startsWith(`${log}/`))) return []
+    if (Date.parse(lastLine?.at ?? session.start) >= oldFrom) return []
+    return [
+      lastLine === null
+        ? statusTexts.neverLogged(session.name, session.start)
+        : statusTexts.neverEnded(session.name, lastLine.at),
+    ]
   }
-  return lines
+  return (await Promise.all(works.map(describe))).flat()
 }
 
 async function describePolicies($: EngineInterface, { place }: Scope): Promise<readonly string[]> {
@@ -137,8 +156,9 @@ async function describeSettings($: EngineInterface, scope: Scope): Promise<reado
 }
 
 /**
- * What somebody set and orchestra could not take, beside the answer of an operation and without the sentences it holds
- * already, as that of `config` does. It looks once in a conversation, since the look reads several files and asks git.
+ * What somebody set in a file and orchestra could not take, beside the answer of an operation. Each sentence is said once
+ * in a conversation, and one the answer holds itself, as that of `config` does, counts as said. One whose cause was
+ * mended is forgotten, so that it is said again where the same value comes back.
  *
  * An agent is not told, since the person does not read its answers. An answer that did not go through leaves the look to
  * the next one: its reason may be a file that does not open, for which this would wait once more. So does one that holds
@@ -152,10 +172,12 @@ export async function tellRefusedSettings(
 ): Promise<readonly string[]> {
   if (call.caller === 'agent' || exitCode !== 0 || said.includes(statusTexts.health)) return []
   try {
-    if ((await $.state.get({ plugin: 'orchestra', key: 'checkedSettings' })).value === true) return []
-    await $.state.set({ plugin: 'orchestra', key: 'checkedSettings' }, true)
-    const { refused } = await readSettings($, call)
-    return refused.map(({ text }) => text).filter((text) => !said.includes(text))
+    const { value: told = [] } = await $.state.get({ plugin: 'orchestra', key: 'toldSettings' })
+    const refused = (await readRefused($, call)).map(({ text }) => text)
+    if (refused.join('\n') !== told.join('\n')) {
+      await $.state.set({ plugin: 'orchestra', key: 'toldSettings' }, refused)
+    }
+    return refused.filter((text) => !told.includes(text) && !said.includes(text))
   } catch (error) {
     // The operation has run by now, and its answer stands.
     if (call.signal.aborted) throw error
