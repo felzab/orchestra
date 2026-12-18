@@ -12,7 +12,7 @@ import {
 } from '../core/paths.ts'
 import { asLedgerLine, asPolicy, asWaitingEntry, asWork, openEntries, type Work } from '../core/records.ts'
 import type { Answer, Call, Operation, Outcome, Scope, Section } from '../core/types.ts'
-import { entryNames, readSettings } from '../io/config.ts'
+import { entryNames, readRefused, readSettings } from '../io/config.ts'
 import { recordFault } from '../io/fault.ts'
 import { health } from '../io/health.ts'
 import { readHeld } from '../io/holder.ts'
@@ -157,8 +157,9 @@ async function describeSettings($: EngineInterface, scope: Scope): Promise<reado
 }
 
 /**
- * What somebody set and orchestra could not take, beside the answer of an operation and without the sentences it holds
- * already, as that of `config` does. It looks once in a conversation, since the look reads several files and asks git.
+ * What somebody set in a file and orchestra could not take, beside the answer of an operation. Each sentence is said once
+ * in a conversation, and one the answer holds itself, as that of `config` does, counts as said. One whose cause was
+ * mended is forgotten, so that it is said again where the same value comes back.
  *
  * An agent is not told, since the person does not read its answers. An answer that did not go through leaves the look to
  * the next one: its reason may be a file that does not open, for which this would wait once more. So does one that holds
@@ -172,10 +173,12 @@ export async function tellRefusedSettings(
 ): Promise<readonly string[]> {
   if (call.caller === 'agent' || exitCode !== 0 || said.includes(statusTexts.health)) return []
   try {
-    if ((await $.state.get({ plugin: 'orchestra', key: 'checkedSettings' })).value === true) return []
-    await $.state.set({ plugin: 'orchestra', key: 'checkedSettings' }, true)
-    const { refused } = await readSettings($, call)
-    return refused.map(({ text }) => text).filter((text) => !said.includes(text))
+    const { value: told = [] } = await $.state.get({ plugin: 'orchestra', key: 'toldSettings' })
+    const refused = (await readRefused($, call)).map(({ text }) => text)
+    if (refused.join('\n') !== told.join('\n')) {
+      await $.state.set({ plugin: 'orchestra', key: 'toldSettings' }, refused)
+    }
+    return refused.filter((text) => !told.includes(text) && !said.includes(text))
   } catch (error) {
     // The operation has run by now, and its answer stands.
     return [(await recordFault($, call, error, placeOf(call, operation))).text]

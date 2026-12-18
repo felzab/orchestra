@@ -430,21 +430,35 @@ for (const file of stuck) {
   })
 }
 
-test('the settings are looked at once in a conversation, and a fault of that look leaves the answer', async () => {
-  for (const isBroken of [false, true]) {
-    const engine = makeStatus()
-    let looks = 0
-    const detect = () => {
-      looks += 1
-      return isBroken ? Promise.reject(new Error('planted')) : Promise.resolve(null)
-    }
-    const $ = { ...engine.$, vcs: { detect } } as unknown as EngineInterface
-    const first = await call({ ...engine, $ }, 'planted')
-    expect(first.exitCode).toBe(0)
-    expect(first.text).toMatch(isBroken ? /^Orchestra had a fault.*\n\ndone$/ : /^done$/)
+test('a value broken by hand during the conversation is named by the next reply, and once more if it is broken anew', async () => {
+  const engine = makeStatus()
+  const detect = () => Promise.reject(new Error('git was asked'))
+  const $ = { ...engine.$, vcs: { detect } } as unknown as EngineInterface
+  const path = `${data}/my-settings.json`
+  const replies: string[] = []
+  for (const text of [
+    '{"spendStopUsd": 20}',
+    '{"spendStopUsd": "20"}',
+    '{"spendStopUsd": "20", "reviewFixRounds": "3"}',
+    '{"spendStopUsd": 20}',
+    '{"spendStopUsd": "20"}',
+  ]) {
+    engine.files.set(path, text)
+    const reply = (await call({ ...engine, $ }, 'planted')).text
+    replies.push([...reply.matchAll(/does not count: "(\w+)"/g)].map(([, name]) => name).join())
     expect((await call({ ...engine, $ }, 'planted')).text).toBe('done')
-    expect(looks).toBe(1)
   }
+  expect(replies).toEqual(['', 'spendStopUsd', 'reviewFixRounds', '', 'spendStopUsd'])
+})
+
+test('where the settings cannot be looked at, the answer of an operation stands', async () => {
+  const engine = makeStatus()
+  const get = (asked: { plugin: 'orchestra'; key: 'toldSettings' | 'heldWork' }) =>
+    asked.key === 'toldSettings' ? Promise.reject(new Error('planted')) : engine.$.state.get(asked)
+  const $ = { ...engine.$, state: { ...engine.$.state, get } } as unknown as EngineInterface
+  const { text, exitCode } = await call({ ...engine, $ }, 'planted')
+  expect(exitCode).toBe(0)
+  expect(text).toMatch(/^Orchestra had a fault.*\n\ndone$/)
 })
 
 test('a draft beside the faults and the two kinds of record of an account are read as they are', async () => {
