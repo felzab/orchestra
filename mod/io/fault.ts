@@ -27,6 +27,8 @@ let lastScope: Scope | null = null
 /** What `guard` said of each throw, for the `.catch`, which is handed the error's message and no error. */
 const toldOf = new Map<string, string>()
 let isUnsavedTold = false
+/** The system's name and release, once they were read. They stay as they are while Claude Code runs. */
+let systemRead: string | null = null
 
 /**
  * Records one fault. `scope` is `null` where the fault came up before the folder was known. It writes with a signal of
@@ -182,6 +184,7 @@ async function readVersions($: EngineInterface): Promise<FaultReport['versions']
 
 /** The system's name and its release, which no call of Claude Code's gives. */
 async function readSystem($: EngineInterface): Promise<string> {
+  if (systemRead !== null) return systemRead
   const name = (await orNull(async () => (await $.session.info()).platform)) ?? 'unknown'
   const release = await orNull(async () => {
     const limit = { timeoutMs: 3000 }
@@ -191,7 +194,9 @@ async function readSystem($: EngineInterface): Promise<string> {
   })
   // The number alone, since whoever builds a kernel may put a name behind it.
   const number = /\d+(?:\.\d+)+/.exec(release ?? '')?.[0]
-  return number === undefined ? name : `${name} ${number}`
+  if (number === undefined) return name
+  systemRead = `${name} ${number}`
+  return systemRead
 }
 
 /** The kinds of the last twenty lines in the log of the work this conversation holds, each with its count. */

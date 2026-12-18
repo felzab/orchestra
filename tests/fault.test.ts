@@ -39,12 +39,18 @@ function makeFaultEngine(files: Readonly<Record<string, string>> = {}) {
   const manifest = { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' }
   const engine = makeEngine({ env: { HOME: '/home/ada' }, files: { ...manifest, ...files } })
   const shown: string[] = []
+  const started: string[] = []
   engine.state.set('mode', 'plan')
   const $ = {
     ...engine.$,
     plugin: { name: 'orchestra', root: '/plugin' },
     session: { ...engine.$.session, version: () => Promise.resolve({ version: '2.1.352' }) },
-    process: { run: () => Promise.resolve({ exitCode: 0, stdout: '6.6.87-ada-laptop\n', stderr: '' }) },
+    process: {
+      run: ([program = '']: readonly string[]) => {
+        started.push(program)
+        return Promise.resolve({ exitCode: 0, stdout: '6.6.87-ada-laptop\n', stderr: '' })
+      },
+    },
     agent: { list: () => Promise.resolve([{ id: 'a1', type: 'orchestra:writer' }]) },
     ui: {
       ...engine.$.ui,
@@ -54,7 +60,7 @@ function makeFaultEngine(files: Readonly<Record<string, string>> = {}) {
     },
   } as unknown as EngineInterface
   const issues = () => [...engine.files].filter(([path]) => path.startsWith(`${data}/issues/`))
-  return { ...engine, $, shown, issues, issue: () => JSON.parse(issues()[0]?.[1] ?? 'null') as Issue }
+  return { ...engine, $, shown, started, issues, issue: () => JSON.parse(issues()[0]?.[1] ?? 'null') as Issue }
 }
 
 function makeScope(signal = new AbortController().signal): Scope {
@@ -309,13 +315,22 @@ test('a fault that Claude Code tells nothing of is recorded all the same', async
     operation: 'open',
   })
   expect(told).toEqual({ text: faultTexts.recorded('open', issue().signature), isFirst: true })
-  expect(issue().report.versions).toEqual({ plugin: '1.0.0', claudeCode: 'unknown', system: 'linux' })
+  expect(issue().report.versions).toMatchObject({ plugin: '1.0.0', claudeCode: 'unknown' })
+  // Without its release where no fault before this one has read that.
+  expect(issue().report.versions.system).toMatch(/^linux/)
   expect(issue().report.where).toEqual({
     event: 'turn.start',
     operation: 'open',
     agent: 'another agent',
     permissionMode: 'plan',
   })
+})
+
+test('a second fault starts no second process', async () => {
+  const { $, started } = makeFaultEngine()
+  await recordFault($, makeScope(), thrownAt('here'), event)
+  await recordFault($, makeScope(), thrownAt('there'), event)
+  expect(started.length).toBeLessThan(2)
 })
 
 test('where even the recording fails there is a sentence, and the person hears of it once', async () => {
