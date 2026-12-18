@@ -1,9 +1,9 @@
 {
   "name": "orchestra",
-  "version": "0.5.3",
-  "description": "Runs a fleet of Claude Code subagents through a session: briefs, findings, landing and CI.",
+  "version": "1.0.0",
+  "description": "Takes a piece of work from your request to a checked result: a plan, agents that build and review it, and proof that each requirement is met.",
   "author": { "name": "Felix Zabudkin" },
   "repository": "https://github.com/felzab/orchestra",
   "license": "MIT",
-  "engines": { "claude-code": ">=2.1.323" }
+  "engines": { "claude-code": ">=2.1.347" }
 }

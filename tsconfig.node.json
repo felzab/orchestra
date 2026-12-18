@@ -1,0 +1,6 @@
+{
+  // Apart from tsconfig.json, since Node's types and Claude Code's declare some of the same names.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": ["checks", "scripts"]
+}
