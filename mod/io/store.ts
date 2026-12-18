@@ -133,14 +133,21 @@ interface Edit extends Draft {
   outcome: Written | { readonly kind: 'threw'; readonly error: unknown } | null
 }
 
+/** A segment as this conversation last wrote it. */
+interface Remembered {
+  readonly text: string
+  readonly size: number
+  readonly mtimeMs: number
+}
+
 /** The edits of each file that are not on the disk yet. */
 const unsaved = new Map<string, readonly Edit[]>()
 /** The last try of each file that has one under way. */
 const turns = new Map<string, Promise<unknown>>()
 /** The segment each folder of lines is at. */
 const segments = new Map<string, Promise<Segment | Shut>>()
-/** The text of each segment in use, `null` before this conversation's first line there. */
-const segmentTexts = new Map<string, string | null>()
+/** Each segment in use, `null` before this conversation's first line there. */
+const segmentTexts = new Map<string, Remembered | null>()
 
 const written: Written = { kind: 'written' }
 const stopped: Written = { kind: 'stopped' }
@@ -175,8 +182,10 @@ async function replace($: EngineInterface, path: string, text: string): Promise<
   const unfinished = `${path}.tmp-${randomHex()}`
   await $.fs.write(unfinished, text)
   try {
+    // Before the rename, which keeps both: afterwards they could be those of somebody else's write.
+    const { size, mtimeMs } = segmentTexts.has(path) ? await $.fs.stat(unfinished) : { size: 0, mtimeMs: 0 }
     await $.fs.rename(unfinished, path)
-    if (segmentTexts.has(path)) segmentTexts.set(path, text)
+    if (segmentTexts.has(path)) segmentTexts.set(path, { text, size, mtimeMs })
     return written
   } catch (error) {
     // Where it cannot be removed either, the sweep of a later day finds it.
@@ -196,10 +205,14 @@ async function remove($: EngineInterface, path: string): Promise<Written> {
   return written
 }
 
-/** The text of a file, or `null` for none. A segment's is remembered. */
+/** The text of a file, or `null` for none. A segment's is remembered, and counts while the file is still the same. */
 async function readOld($: EngineInterface, path: string): Promise<Answer<string | null>> {
   const own = segmentTexts.get(path)
-  if (own) return { kind: 'found', value: own }
+  if (own) {
+    const stat = await waitFor($, $.fs.stat(path))
+    const isSame = stat.kind === 'found' && stat.value.size === own.size && stat.value.mtimeMs === own.mtimeMs
+    if (isSame) return { kind: 'found', value: own.text }
+  }
   const read = await waitFor($, $.fs.read(path))
   return read.kind === 'refused' && read.code === 'ENOENT' ? { kind: 'found', value: null } : read
 }

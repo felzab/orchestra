@@ -540,6 +540,21 @@ test('a change that throws takes no other with it, at its first try or at a late
   expect(JSON.parse(engine.files.get(policy) ?? '')).toEqual({ words: 'abc' })
 })
 
+test('lines somebody else wrote into the open segment stay, though nobody said so', async () => {
+  const folder = `${data}/quarry/log`
+  const path = `${folder}/0001.jsonl`
+  const { $, files, changedAt } = makeEngine()
+  await appendLine($, makeScope(), folder, { n: 1 })
+  files.set(path, `${files.get(path) ?? ''}{"n":2}\n`)
+  await appendLine($, makeScope(), folder, { n: 3 })
+  expect(files.get(path)).toBe('{"n":1}\n{"n":2}\n{"n":3}\n')
+  // A line mended by hand can be as long as before, and then the time alone tells.
+  files.set(path, '{"n":1}\n{"n":2}\n{"n":9}\n')
+  changedAt.set(path, 1)
+  await appendLine($, makeScope(), folder, { n: 4 })
+  expect(files.get(path)).toBe('{"n":1}\n{"n":2}\n{"n":9}\n{"n":4}\n')
+})
+
 test('a line not saved yet goes on waiting while nobody can say who has the folder', async () => {
   const path = `${data}/weir/log/0001.jsonl`
   const engine = makeEngine()
