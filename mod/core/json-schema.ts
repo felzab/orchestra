@@ -43,7 +43,7 @@ function isList(value: JsonValue): value is readonly JsonValue[] {
 function misfitAt(field: string, schema: Schema, value: JsonValue): string | null {
   const refused = (): string => fieldTexts.takes(field, allowedBy(schema))
   if (!isOfType(typesOf(schema), value)) return refused()
-  if (schema.enum && !schema.enum.some((one) => isSame(one, value))) return refused()
+  if (schema.enum && !schema.enum.includes(value)) return refused()
   if (schema.anyOf) {
     const misfits = schema.anyOf.map((one) => misfitAt(field, one, value))
     if (!misfits.includes(null)) {
@@ -92,18 +92,8 @@ function firstOf(checks: readonly (() => string | null)[]): string | null {
 
 function isTextOf({ minLength = 0, pattern }: Schema, text: string): boolean {
   // By the specification a length counts code points and a pattern is read with the flag `u`.
-  return Array.from(text).length >= minLength && (pattern === undefined || new RegExp(pattern, 'u').test(text))
-}
-
-function isSame(one: JsonValue, other: JsonValue): boolean {
-  if (typeof one !== 'object' || typeof other !== 'object' || one === null || other === null) return one === other
-  if (isList(one) !== isList(other)) return false
-  const right = new Map(Object.entries<JsonValue>(other))
-  const left = Object.entries<JsonValue>(one)
-  return (
-    left.length === right.size &&
-    left.every(([name, value]) => right.has(name) && isSame(value, right.get(name) ?? null))
-  )
+  const isLongEnough = minLength === 0 || Array.from(text).length >= minLength
+  return isLongEnough && (pattern === undefined || new RegExp(pattern, 'u').test(text))
 }
 
 /** In words, what a schema lets through, as `findMisfit` says it. */

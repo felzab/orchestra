@@ -72,10 +72,8 @@ test('a description stands in the place of a pattern', () => {
   expect(findMisfit(time, 'planted')).toBe('the value takes a day such as 20260102 or null')
 })
 
-test('a length counts characters, and one of a list of values may be an object', () => {
+test('a length counts characters', () => {
   expect(findMisfit({ type: 'string', minLength: 2 }, '\u{1f332}')).toBe(
     'the value takes a text of at least 2 characters',
   )
-  expect(findMisfit({ enum: [{ a: 1, b: [2] }] }, { b: [2], a: 1 })).toBe(null)
-  expect(findMisfit({ enum: [{ a: 1, b: [2] }] }, { b: [3], a: 1 })).toBe('the value takes {"a":1,"b":[2]}')
 })

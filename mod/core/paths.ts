@@ -41,8 +41,6 @@ export async function keyOf(path: string): Promise<string> {
 // Under the data root
 
 export const settingsFile = (roots: Roots): string => `${roots.data}/my-settings.json`
-export const goalsFile = (roots: Roots): string => `${roots.data}/goals.md`
-export const privateFile = (roots: Roots): string => `${roots.data}/private.txt`
 export const policiesFolder = (roots: Roots): string => `${roots.data}/policies`
 export const accountsFolder = (roots: Roots): string => `${roots.data}/accounts`
 export const writtenFolder = (roots: Roots): string => `${roots.data}/written`
@@ -64,17 +62,13 @@ export function isInWork(roots: Roots, path: string): boolean {
 export const doctorDataFolder = (roots: Roots): string => `${roots.data}/doctor`
 export const workFile = (folder: string): string => `${folder}/work.json`
 export const planFile = (folder: string): string => `${folder}/plan.json`
-export const planPage = (folder: string): string => `${folder}/plan.md`
 export const requestFile = (folder: string): string => `${folder}/request.md`
-export const nowFile = (folder: string): string => `${folder}/now.md`
 export const byHandFile = (folder: string): string => `${folder}/byhand.md`
 export const rulingsFile = (folder: string): string => `${folder}/rulings.jsonl`
 export const amendmentsFile = (folder: string): string => `${folder}/amendments.jsonl`
 export const logFolder = (folder: string): string => `${folder}/log`
 export const ledgerFolder = (folder: string): string => `${folder}/ledger`
 export const agentsFolder = (folder: string): string => `${folder}/agents`
-export const noteFile = (folder: string, session: string): string => `${folder}/notes/${session}.md`
-export const handbackFile = (folder: string, session: string): string => `${folder}/handbacks/${session}.md`
 
 // Under the cache root
 
@@ -84,12 +78,3 @@ export const resultFile = (roots: Roots, operation: string, milliseconds: number
   `${resultsFolder(roots)}/${operation}-${entryId(milliseconds)}.txt`
 export const doctorFolder = (roots: Roots): string => `${roots.cache}/doctor`
 export const trashFolder = (roots: Roots): string => `${roots.cache}/trash`
-export const workingFolder = (roots: Roots, work: string, session: string): string =>
-  `${roots.cache}/${work}/${session}`
-// The folders below stand in a session's working folder.
-export const scratchFolder = (folder: string, agent: string): string => `${folder}/scratch/${agent}`
-/** What the set-up of an agent's tree printed. The agent has no name yet, so its id stands there. */
-export const setUpFile = (folder: string, agentId: string): string => `${folder}/scratch/agent-${agentId}/set-up.txt`
-export const capturesFolder = (folder: string): string => `${folder}/captures`
-export const pagesFolder = (folder: string): string => `${folder}/pages`
-export const gateFolder = (folder: string): string => `${folder}/gate`
