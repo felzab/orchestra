@@ -48,8 +48,8 @@ interface Stackless {
 }
 
 /**
- * What is no fault, though it was thrown: Claude Code or a company's guard refused a call by a rule of theirs, or another
- * program holds a file. `null` where it is one.
+ * What is no fault, though it was thrown: Claude Code or a company's guard refused a call, or another program holds a file
+ * and so refused its rename or removal. `null` where it is one.
  */
 export type NoFault =
   { readonly kind: 'refused'; readonly call: string } | { readonly kind: 'held'; readonly file: string }
@@ -57,7 +57,7 @@ export type NoFault =
 export function whyNoFault(error: unknown): NoFault | null {
   for (const { message } of causesOf(error)) {
     const failed = readFailed(message)
-    if (failed?.call.startsWith('$.fs.') && /^(EPERM|EBUSY|EACCES)$/.test(failed.code)) {
+    if (failed && /^\$\.fs\.(rename|remove)$/.test(failed.call) && /^(EPERM|EBUSY|EACCES)$/.test(failed.code)) {
       return { kind: 'held', file: failed.value }
     }
     const answered = readAnswered(message)

@@ -197,6 +197,8 @@ test('a call that Claude Code refuses, one a guard refuses and a held file are n
 test('a missing file, a wrong argument and a call without an answer are faults', () => {
   const faults = [
     '$.fs.read(/a) failed: ENOENT',
+    '$.fs.write(/a.tmp-1a2b3c4d) failed: EACCES',
+    '$.fs.list(/a) failed: EPERM',
     '$.process.run(git) failed to start: EACCES: no right',
     '$.session.redact: takes { text } (a string) (host check)',
     '$.session.usage: did not answer within 10000ms',
