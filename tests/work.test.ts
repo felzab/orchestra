@@ -683,7 +683,7 @@ test('in a network folder both answer with one sentence and write nothing', asyn
   ] as const) {
     const folder = folderOf(
       {},
-      { cwd: '//server/share/shop', platform: 'windows', env: { USERPROFILE: 'C:/Users/ada' } },
+      { root: '//server/share/shop', platform: 'windows', env: { USERPROFILE: 'C:/Users/ada' } },
     )
     expect(await call(folder, operation, input)).toEqual({
       text: 'Orchestra cannot work in a network folder. Copy the project to a folder on this computer and start there.',

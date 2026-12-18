@@ -65,9 +65,7 @@ export const register: Register = (on) => {
   })
 
   on('command.run', { command: /^orchestra:/ }, async ($, e, next) => {
-    const answer = await guard($, placeOfCommand(e), (know) =>
-      answerCommand($, e, { signal: next.signal, know }),
-    )
+    const answer = await guard($, placeOfCommand(e), (know) => answerCommand($, e, { signal: next.signal, know }))
     return answer ?? next(e)
   }).catch(async ($, e, next) => {
     const text = await afterFault($, placeOfCommand(e), next.error)
