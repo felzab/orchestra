@@ -206,7 +206,6 @@ this work. Nothing brings them back.
 | --- | --- | --- | --- |
 | `my-settings.json` | The settings you chose for all your projects. [The configuration](configuration.md) lists them, with what each takes. Where the file is missing or damaged every setting has its default, and where one value is not allowed that one has | `/orchestra:do config`, and you | When you delete it |
 | `goals.md` | What you want added to the goals every helper works by, as plain Markdown. A missing file means no additions. Nothing reads it yet | You alone | When you delete it |
-| `private.txt` | Names and paths that are never to be published, one on each line. An empty line and one that begins with `#` do not count. Nothing reads it yet, so it protects nothing | You | When you delete it |
 | `policies/<id>.json` | [One answer of yours](#policiesidjson) that stands for every work | Nothing yet | When you delete it, which takes the answer back |
 | `accounts/<digest>.json` | [One Claude account](#accountsdigestjson) that was signed in on this computer | Nothing yet | When you [take the account out](#an-account-its-name-its-stop-taking-it-out) |
 | `accounts/at-<key>.json` | [Which account was signed in last](#accountsat-keyjson) in one configuration folder of Claude Code | Nothing yet | When you delete it |

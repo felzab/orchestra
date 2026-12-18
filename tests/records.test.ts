@@ -21,7 +21,6 @@ import {
   fileSchemas,
   openEntries,
   readByHand,
-  readPrivateNames,
   writtenKinds,
 } from '../mod/core/records.ts'
 import type {
@@ -513,13 +512,6 @@ test('an entry stays open over the sessions of a work until a line closes it', (
   expect(openEntries([...first, ...second])).toEqual([
     { id: 'L-1', at, kind: 'finding', text: 'The total is wrong.', severity: 'high', holder: 'CART' },
     { id: 'L-3', at, kind: 'of-a-later-release', text: 'Something new.', holder: 'coordinator', trigger: 'go-on' },
-  ])
-})
-
-test('private.txt holds one name a line, without its comments, its empty lines and its Windows line ends', () => {
-  expect(readPrivateNames('# not to publish\r\nBlue Heron\r\n\r\nC:/clients/heron\r\n')).toEqual([
-    'Blue Heron',
-    'C:/clients/heron',
   ])
 })
 

@@ -668,23 +668,13 @@ export function openEntries(lines: readonly LedgerLine[]): readonly LedgerEntry[
   return [...open.values()]
 }
 
-// The files a person or Claude writes by hand
-
-const linesOf = (text: string): readonly string[] =>
-  text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '')
-
-/** The names and paths of `private.txt`, one a line. A line that opens with `#` is a comment. */
-export function readPrivateNames(text: string): readonly string[] {
-  return linesOf(text).filter((line) => !line.startsWith('#'))
-}
-
 /**
  * What stands in `byhand.md`, one text for each line, without its hyphen. The form of a line is
  * `- <time> · <operation> · <what was done> · <evidence>`, and one that was written otherwise is given all the same.
  */
 export function readByHand(text: string): readonly string[] {
-  return linesOf(text).map((line) => line.replace(/^- +/, ''))
+  return text
+    .split('\n')
+    .map((line) => line.trim().replace(/^- +/, ''))
+    .filter((line) => line !== '')
 }

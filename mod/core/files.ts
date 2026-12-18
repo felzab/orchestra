@@ -18,7 +18,6 @@ export const ownFolders: readonly string[] = [
 export const dataFiles: readonly string[] = [
   'my-settings.json',
   'goals.md',
-  'private.txt',
   'policies/<id>.json',
   'accounts/<digest>.json',
   'accounts/at-<key>.json',
