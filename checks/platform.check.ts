@@ -23,7 +23,13 @@ const STANDING = [
   ...drives(63, 64),
   ...drives(70, 91),
 ]
-const MAY_WAIT = ['D13', 'D70', 'D74', 'D76', 'D80']
+// What is not tried yet says so in one of three clauses, each in the named drives alone.
+const MAY_WAIT = ['D76', 'D80']
+const MOVED = ['D13', 'D32', 'D36', 'D38', 'D39', 'D44', 'D71', 'D72', 'D75', 'D87']
+const NOT_MADE = ['D13', 'D74', 'D85']
+// Of these no part is tried yet, so the clause stands in the verdict's place. In any other drive it would hide that
+// the verdict is missing.
+const UNTRIED = ['D39', 'D72', 'D76']
 // Given up before they were tried. They are named here, so that no other row escapes its trial by the word.
 const MAY_BE_WITHDRAWN = ['D86', 'D89', 'D90']
 
@@ -34,6 +40,14 @@ const rows = section
   .filter((line) => /^\| *D\d/.test(line))
   .map((line) => line.trim().slice(1).replace(/\|$/, '').split(/(?<!\\)\|/))
   .map((cells) => cells.map((cell) => cell.trim()))
+
+/** Each line from the table of the drives on, after the drive or the heading it belongs to. */
+const lines: [place: string, line: string][] = []
+let heading = ''
+for (const line of page.slice(page.search(/^## The drives\r?$/m)).split(/\r?\n/)) {
+  heading = /^#+ (.*)/.exec(line)?.[1] ?? heading
+  lines.push([/^\| *(D\d+)/.exec(line)?.[1] ?? heading, line])
+}
 
 /** Whether a row that may be withdrawn says so with its reason. */
 const isWithdrawn = (cells: string[]) =>
@@ -63,18 +77,31 @@ test('only the drives that may wait do', () => {
   assert.deepEqual(waiting.map(([id]) => id), [])
 })
 
-test('each verdict is one of the three, or waits or is withdrawn where it may be', () => {
+test('a part is moved or not made only where it may be, and with its reason', () => {
+  const clauses: [RegExp, string[]][] = [
+    [/\bmoved to S5's sitting\b(: \S)?/i, MOVED],
+    [/\bnot made, the fallback is in force\b(: \S)?/i, NOT_MADE],
+  ]
+  const wrong = lines.filter(([place, line]) =>
+    clauses.some(([clause, may]) => {
+      const found = clause.exec(line)
+      return found && !(may.includes(place) && found[1])
+    }),
+  )
+  assert.deepEqual(wrong, [])
+})
+
+test('each verdict is one of the three, or is open or withdrawn where it may be', () => {
   // "refuted" needs its fallback behind it, and "not drivable" its reason.
   const verdict = /^(holds\b|(refuted|not drivable)\b\W+\w)/
   const wrong = rows.filter((cells) => {
     const last = cells.at(-1) ?? ''
-    const waits = MAY_WAIT.includes(cells[0]) && /^waits for \w/.test(last)
-    return !verdict.test(last) && !waits && !isWithdrawn(cells)
+    const isOpen = UNTRIED.includes(cells[0]) && /^(waits for|moved to S5's sitting:) \w/i.test(last)
+    return !verdict.test(last) && !isOpen && !isWithdrawn(cells)
   })
   assert.deepEqual(wrong.map(([id]) => id), [])
 })
 
 test('no place on the page is marked as still to be filled', () => {
-  const open = page.split(/\r?\n/).filter((line) => /to be filled/i.test(line))
-  assert.deepEqual(open, [])
+  assert.deepEqual(lines.filter(([, line]) => /to be filled/i.test(line)), [])
 })
