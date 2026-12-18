@@ -1,0 +1,42 @@
+{
+  "event": "tool.call",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "replace_all": false,
+    "file_path": "/home/example/probe-run/work/g.txt",
+    "old_string": "alpha",
+    "new_string": "beta",
+    "tool": "Edit",
+    "tool_use_id": "toolu_example0016",
+    "agentId": "a0000000000000011"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "filePath": "/home/example/probe-run/work/g.txt",
+      "oldString": "alpha",
+      "newString": "beta",
+      "originalFile": "alpha\n",
+      "structuredPatch": [
+        {
+          "oldStart": 1,
+          "oldLines": 1,
+          "newStart": 1,
+          "newLines": 1,
+          "lines": [
+            "-alpha",
+            "+beta"
+          ]
+        }
+      ],
+      "userModified": false,
+      "replaceAll": false
+    },
+    "text": "The file /home/example/probe-run/work/g.txt has been updated successfully. (file state is current in your context — no need to Read it back)"
+  }
+}

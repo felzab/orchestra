@@ -1,0 +1,24 @@
+{
+  "event": "tool.call",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "task_id": "slow",
+    "tool": "TaskStop",
+    "tool_use_id": "toolu_example0021"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "message": "Successfully stopped task: a0000000000000013 (probe agent)",
+      "task_id": "a0000000000000013",
+      "task_type": "local_agent",
+      "command": "probe agent"
+    },
+    "text": "{\"message\":\"Successfully stopped task: a0000000000000013 (probe agent)\",\"task_id\":\"a0000000000000013\",\"task_type\":\"local_agent\",\"command\":\"probe agent\"}"
+  }
+}

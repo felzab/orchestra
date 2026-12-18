@@ -1,0 +1,23 @@
+{
+  "event": "tool.check",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "tool": "Bash",
+    "input": {
+      "command": "echo one > one.txt",
+      "description": "Write \"one\" into one.txt in the working directory"
+    },
+    "tool_use_id": "toolu_example0010",
+    "agentId": "a0000000000000001",
+    "approver": "host"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "decision": "ask",
+    "reason": "Output redirection to 'C:\\example\\work\\one.txt' needs approval. The path is inside the working directories for this session ('C:\\example\\work'), and Claude Code asks before a shell command creates, changes or removes files there."
+  }
+}

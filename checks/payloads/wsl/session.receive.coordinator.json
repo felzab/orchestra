@@ -1,0 +1,12 @@
+{
+  "event": "session.receive",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "origin": {
+      "kind": "coordinator"
+    },
+    "text": "Use blue instead.",
+    "agentId": "a0000000000000014"
+  }
+}

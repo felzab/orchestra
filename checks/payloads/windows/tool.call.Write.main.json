@@ -1,0 +1,27 @@
+{
+  "event": "tool.call",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "file_path": "C:\\example\\work\\a.txt",
+    "content": "alpha",
+    "tool": "Write",
+    "tool_use_id": "toolu_example0003"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "type": "create",
+      "filePath": "C:\\example\\work\\a.txt",
+      "content": "alpha",
+      "structuredPatch": [],
+      "originalFile": null,
+      "userModified": false
+    },
+    "text": "File created successfully at: C:\\example\\work\\a.txt (file state is current in your context — no need to Read it back)"
+  }
+}

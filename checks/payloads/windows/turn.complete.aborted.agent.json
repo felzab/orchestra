@@ -1,0 +1,20 @@
+{
+  "event": "turn.complete",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "answer": "",
+    "durationMs": 367,
+    "isAborted": true,
+    "turnId": "00000000-0000-4000-8000-000000000046",
+    "agentId": "a0000000000000005",
+    "reason": "aborted",
+    "usage": {
+      "input_tokens": 1,
+      "output_tokens": 1,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "model": "claude-opus-5-5"
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "event": "session.end",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "reason": "other",
+    "sessionId": "00000000-0000-4000-8000-000000000043",
+    "resume": {
+      "id": "00000000-0000-4000-8000-000000000043"
+    }
+  }
+}

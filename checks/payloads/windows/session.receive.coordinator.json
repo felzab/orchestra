@@ -1,0 +1,12 @@
+{
+  "event": "session.receive",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "origin": {
+      "kind": "coordinator"
+    },
+    "text": "Use blue instead.",
+    "agentId": "a0000000000000006"
+  }
+}

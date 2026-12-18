@@ -1,0 +1,12 @@
+{
+  "event": "turn.complete",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "answer": "",
+    "durationMs": 113,
+    "isAborted": false,
+    "turnId": "00000000-0000-4000-8000-000000000095",
+    "reason": "error"
+  }
+}

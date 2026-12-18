@@ -1,0 +1,12 @@
+{
+  "event": "session.end",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "reason": "prompt_input_exit",
+    "sessionId": "00000000-0000-4000-8000-000000000096",
+    "resume": {
+      "id": "00000000-0000-4000-8000-000000000096"
+    }
+  }
+}

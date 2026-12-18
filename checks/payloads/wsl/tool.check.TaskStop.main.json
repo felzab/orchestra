@@ -1,0 +1,20 @@
+{
+  "event": "tool.check",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "tool": "TaskStop",
+    "input": {
+      "task_id": "slow"
+    },
+    "tool_use_id": "toolu_example0021",
+    "approver": "host"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "decision": "allow"
+  }
+}

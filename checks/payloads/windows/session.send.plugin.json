@@ -1,0 +1,17 @@
+{
+  "event": "session.send",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "to": "nobody-here",
+    "text": "hello",
+    "origin": {
+      "kind": "plugin",
+      "name": "probe"
+    }
+  },
+  "result": {
+    "isDelivered": false,
+    "reason": "No agent named 'nobody-here' is reachable.\nUse ListAgents to see everyone you can message."
+  }
+}

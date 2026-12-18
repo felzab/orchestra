@@ -1,0 +1,28 @@
+{
+  "event": "tool.call",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "message": "Probe: something waits",
+    "status": "proactive",
+    "tool": "PushNotification",
+    "tool_use_id": "toolu_example0022"
+  },
+  "origin": {
+    "plugin": "probe",
+    "tier": "user",
+    "pluginId": "probe@inline"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "message": "Probe: something waits",
+      "pushSent": false,
+      "localSent": false,
+      "disabledReason": "user_present",
+      "sentAt": "2030-01-01T00:00:00.000Z"
+    },
+    "text": "Not sent — this terminal is active, so your output here already reaches the user; a separate notification would be redundant.",
+    "isReadOnly": true
+  }
+}

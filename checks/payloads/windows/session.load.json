@@ -1,0 +1,11 @@
+{
+  "event": "session.load",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "messages": []
+  },
+  "result": {
+    "id": "00000000-0000-4000-8000-000000000043"
+  }
+}

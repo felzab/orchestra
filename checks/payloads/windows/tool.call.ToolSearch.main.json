@@ -1,0 +1,26 @@
+{
+  "event": "tool.call",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "query": "select:NotebookEdit",
+    "tool": "ToolSearch",
+    "tool_use_id": "toolu_example0006"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "matches": [
+        "NotebookEdit"
+      ],
+      "query": "select:NotebookEdit",
+      "total_deferred_tools": 22
+    },
+    "text": "",
+    "isReadOnly": true
+  }
+}

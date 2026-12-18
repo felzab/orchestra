@@ -1,0 +1,27 @@
+{
+  "event": "tool.check",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "tool": "SendMessage",
+    "input": {
+      "to": "a0000000000000009",
+      "summary": "Ask helper to cat one.txt",
+      "message": "Run the Bash command: cat one.txt . Then answer with the word again.",
+      "type": "message",
+      "recipient": "a0000000000000009",
+      "recipient_kind": "agent",
+      "content": "Run the Bash command: cat one.txt . Then answer w…"
+    },
+    "tool_use_id": "toolu_example0034",
+    "approver": "host",
+    "isReadOnly": true
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "decision": "allow"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "event": "tool.call",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "command": "ls",
+    "description": "List files in the working directory",
+    "tool": "Bash",
+    "tool_use_id": "toolu_example0001"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "stdout": "",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false,
+      "noOutputExpected": false
+    },
+    "text": "(Bash completed with no output)",
+    "isReadOnly": true
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "event": "vcs.isolate",
+  "system": "windows",
+  "claudeCode": "2.1.352",
+  "e": {
+    "name": "agent-a0000000000000008",
+    "from": "C:\\example\\work",
+    "for": "agent",
+    "agentId": "a0000000000000008",
+    "base": "fresh"
+  },
+  "result": {
+    "path": "C:\\example/data/trees/agent-a0000000000000008",
+    "vcs": "probe",
+    "revision": "r0"
+  }
+}

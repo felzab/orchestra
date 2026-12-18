@@ -1,0 +1,16 @@
+{
+  "event": "session.start",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "cwd": "/home/example/probe-run/work",
+    "surface": null,
+    "isInteractive": false
+  },
+  "version": {
+    "version": "2.1.346",
+    "base": "2.1.346",
+    "builtAt": "2026-12-11T11:58:12Z"
+  },
+  "root": "/home/example/probe-run/probe"
+}

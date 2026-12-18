@@ -1,0 +1,16 @@
+{
+  "event": "vcs.release",
+  "system": "wsl",
+  "claudeCode": "2.1.346",
+  "e": {
+    "path": "/home/example/probe-run/data/trees/agent-a0000000000000016",
+    "name": "agent-a0000000000000016",
+    "vcs": "probe",
+    "agentId": "a0000000000000016",
+    "isDiscard": false,
+    "reason": "the subagent ended"
+  },
+  "result": {
+    "kept": "the probe keeps its folder"
+  }
+}
