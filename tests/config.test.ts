@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { configSchema, countsIn, type EntryName, isEntry, type Layers, settingOf, touchOf } from '../mod/core/config.ts'
 import { findMisfit } from '../mod/core/json-schema.ts'
+import type { Ruling } from '../mod/core/records.ts'
 import type { JsonObject, JsonValue } from '../mod/core/types.ts'
 
 const names = Object.keys(configSchema.properties).filter(isEntry)
@@ -17,11 +18,7 @@ const nothingSet: Layers = {
   defaultBranch: 'trunk',
 }
 
-/** A whole ruling, as the file of a work holds it. */
-const ruling = (
-  number: number,
-  given: { reach: 'question' | 'session' | 'work' | 'person'; sets: JsonObject | null },
-) => ({
+const ruling = (number: number, given: Pick<Ruling, 'reach' | 'sets'>): Ruling => ({
   number,
   at: '2026-01-02T03:04:05Z',
   session: 'shop-1',
@@ -130,7 +127,7 @@ test('of two rulings the later one counts, until it is taken back', () => {
 
 test('a ruling for one session ends with it, and one for a question or from now on gives no value', () => {
   const sets = { reviewFixRounds: 5 }
-  const inForce = (reach: 'question' | 'session' | 'work' | 'person') =>
+  const inForce = (reach: Ruling['reach']) =>
     settingOf('reviewFixRounds', { ...nothingSet, session: 'shop-2', rulings: [ruling(1, { reach, sets })] }).source
   expect(inForce('work')).toBe('work')
   expect(inForce('session')).toBe('default')

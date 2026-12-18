@@ -2,6 +2,7 @@
 //
 // The schema is written here, since a mod cannot import JSON. schema/config.schema.json is its copy for an editor, which
 // this command writes anew: node --test --test-update-snapshots checks/config.check.ts
+import type { Ruling } from './records.ts'
 import type { JsonObject, JsonValue, Schema, Touch } from './types.ts'
 
 /** Whose an entry is. `both`: it is the person's, and a project may set it too. */
@@ -204,7 +205,7 @@ export interface Layers {
   readonly brief?: JsonObject
   /** The session that asks: a ruling for one session ends with it. */
   readonly session: string | null
-  /** Those of the work, oldest first. What the person said in `answer` is never read for a value. */
+  /** Those of the work, oldest first. */
   readonly rulings: readonly Ruling[]
   readonly project: JsonObject
   readonly person: JsonObject
@@ -212,15 +213,6 @@ export interface Layers {
   readonly account: JsonObject
   /** The repository's default branch, where there is one. */
   readonly defaultBranch: string | null
-}
-
-interface Ruling {
-  readonly number: number
-  readonly session: string
-  readonly reach: 'question' | 'session' | 'work' | 'person'
-  /** The number of the ruling this one takes back. */
-  readonly withdraws: number | null
-  readonly sets: JsonObject | null
 }
 
 export interface Setting {
