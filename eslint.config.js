@@ -38,4 +38,10 @@ export default defineConfig(
       'check-file/folder-naming-convention': ['error', { '**/': 'KEBAB_CASE' }],
     },
   },
+  {
+    // Comparing an argument with every form Claude Code declares for `on` takes this rule more than 4 GB of memory. The
+    // file only wires events to handlers, so the option is off here alone.
+    files: ['mod/index.ts'],
+    rules: { '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: { arguments: false } }] },
+  },
 )
