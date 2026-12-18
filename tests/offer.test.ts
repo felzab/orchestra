@@ -175,41 +175,25 @@ test('a plain chat is offered nothing, and its events ask the disk and other pro
   // What the look at its start leaves behind where it holds no work.
   on('state.get', { key: 'heldWork' }, () => ({ value: { value: null, version: 1 } }))
   const asked = listCalls(on)
-  const kept: string[] = []
+  const state: string[] = []
+  on('state.get', (_$, e, next) => {
+    state.push(e.key)
+    return next(e)
+  })
   on('state.set', (_$, e, next) => {
-    kept.push(e.key)
+    state.push(e.key)
     return next(e)
   })
   expect(await offers($)).toEqual([false, false])
   await $.prompt.submit({ text: 'hello', wait: false, origin: { kind: 'composer' } })
   await $.turn.start({ text: 'hello', turnId: 't1' })
+  state.length = 0
   for (let turn = 1; turn <= 2; turn += 1) await $.session.measure(measured(['context', 'rateLimits', 'cost']))
+  // Whether the tools are offered is all that tells it from a conversation orchestra works in.
+  expect(state).toEqual(['offered', 'offered'])
   await $.session.end(end)
   expect(asked).toEqual([])
-  // All that is kept of it stands in the conversation's own state, and is written there once.
-  expect(kept.filter((key) => key !== 'offered')).toEqual(['weekSeen'])
 })
-
-for (const event of ['state.get', 'state.set'] as const) {
-  test(`a plain chat hears nothing where its week cannot be kept, refused at ${event}`, async ($, on) => {
-    answerBeneath(on)
-    const asked = listCalls(on)
-    const said: string[] = []
-    on('ui.log', (_$, e) => {
-      said.push(e.text)
-      return { value: undefined }
-    })
-    let refusals = 0
-    on(event, { key: 'weekSeen' }, () => {
-      refusals += 1
-      return { deny: 'refused' }
-    })
-    const changed: UsageUnit[] = ['rateLimits']
-    expect(await $.session.measure(measured(changed))).toEqual({ changed })
-    expect(refusals).toBe(1)
-    expect([asked, said]).toEqual([[], []])
-  })
-}
 
 test('a measurement in which no window moved asks nothing either, where the tools are offered', async ($, on) => {
   answerBeneath(on)
