@@ -26,7 +26,8 @@ export async function logLine(
   const folder = workFolder(scope.place.roots, standing.held.work)
   const work = await readJson($, workFile(folder), asWork)
   if (work.kind === 'unreadable') return work
-  if (work.kind === 'missing') return null
+  // A work that moved to another folder is logged from there.
+  if (work.kind === 'missing' || work.value.workspace !== scope.place.workspace) return null
   // What is used between two sessions was not used by the last.
   const last = kind === 'usage' ? undefined : work.value.sessions.at(-1)
   const session = findOpenSession(work.value) ?? last

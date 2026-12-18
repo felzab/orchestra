@@ -86,9 +86,10 @@ export function goOnWith(
   conversation: Conversation,
   wasNamed: boolean,
 ): Pick<Work, 'sentOn' | 'sessions'> | null {
-  const sentOn = wasNamed ? work.sentOn : null
   const open = findOpenSession(work)
   const isMissing = open !== null && !open.conversations.some((known) => known.id === conversation.id)
+  // One that is missing was not the one that sent the person on, though the folder names it by now.
+  const sentOn = wasNamed && !isMissing ? work.sentOn : null
   if (!isMissing && work.sentOn === sentOn) return null
   const sessions = work.sessions.map((session) =>
     isMissing && session === open ? { ...session, conversations: [...session.conversations, conversation] } : session,
