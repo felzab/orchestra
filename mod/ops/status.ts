@@ -1,18 +1,10 @@
 import type { EngineInterface } from 'claude-code'
 import { configSchema } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
-import {
-  heldFile,
-  ledgerFolder,
-  logFolder,
-  policiesFolder,
-  waitingFolder,
-  workFile,
-  workFolder,
-} from '../core/paths.ts'
+import { heldFile, ledgerFolder, policiesFolder, waitingFolder, workFile, workFolder } from '../core/paths.ts'
 import { asLedgerLine, asPolicy, asWaitingEntry, asWork, openEntries, type Work } from '../core/records.ts'
-import type { Answer, Call, Operation, Outcome, Scope, Section } from '../core/types.ts'
-import { entryNames, readRefused, readSettings } from '../io/config.ts'
+import type { Answer, Call, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
+import { entryNames, readRefused, readSettings, type Settings } from '../io/config.ts'
 import { health } from '../io/health.ts'
 import { readHeld } from '../io/holder.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
@@ -35,34 +27,29 @@ export function status($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: 'nothing',
     handler: (call) => runStatus($, call),
-    byHand: ['Read the state files that docs/state.md names: work.json, plan.json, held/ and log/.'],
+    byHand: [`${statusTexts.readStateFiles}: work.json, plan.json, held/ and log/.`],
   }
 }
 
 /** What `status` prints, in this order. A later session adds its section in a file of its own and its line here. */
-function sections($: EngineInterface): readonly Section[] {
+function sections($: EngineInterface, call: Call): readonly Section[] {
+  // Each is read once for all the sections, since the one opens the record of every work there is and the other asks git.
+  const works = findWorks($, call)
+  const settings = readSettings($, call)
   return [
     { name: 'work', lines: (scope) => describeHere($, scope) },
-    { name: 'waiting', lines: (scope) => describeWaiting($, scope) },
-    { name: 'never ended', lines: (scope) => describeNeverEnded($, scope) },
+    { name: 'waiting', lines: (scope) => describeWaiting($, scope, works) },
     { name: 'standing answers', lines: (scope) => describePolicies($, scope) },
-    { name: 'settings', lines: (scope) => describeSettings($, scope) },
-    health($),
+    { name: 'settings', lines: () => describeSettings(settings) },
+    health($, works, settings),
   ]
 }
 
 async function runStatus($: EngineInterface, call: Call): Promise<Outcome> {
-  // Side by side, so that a file that does not come back costs the wait of one and not one for each section.
-  const found = sections($).map(({ name, lines }) => {
-    const reading = lines(call)
-    // Where it throws, the runner of the sections says so once their turn has come.
-    reading.catch(() => undefined)
-    return { name, lines: () => reading }
-  })
-  return { kind: 'ran', text: await printSections($, call, 'status', found) }
+  return { kind: 'ran', text: await printSections($, call, 'status', sections($, call)) }
 }
 
-// Each section reads for itself, so that a file that cannot be read costs the others nothing. The health block names it.
+// A file that cannot be read costs the other sections nothing. The health block names it.
 
 async function describeHere($: EngineInterface, scope: Scope): Promise<readonly string[]> {
   const held = await readHeld($, scope)
@@ -83,56 +70,30 @@ async function describeHere($: EngineInterface, scope: Scope): Promise<readonly 
   ]
 }
 
-/** The unfinished works that name this folder, without those that were copied away from it. */
-async function findWaiting($: EngineInterface, scope: Scope): Promise<readonly Work[]> {
-  const { items } = await findWorks($, scope)
-  return items.filter(({ workspace }) => workspace === scope.place.workspace)
-}
-
 /** The other works of this folder, what the work at hand left open, and what an ended one left. */
-async function describeWaiting($: EngineInterface, scope: Scope): Promise<readonly string[]> {
-  const held = await readHeld($, scope)
+async function describeWaiting(
+  $: EngineInterface,
+  scope: Scope,
+  works: Promise<Gathered<Work>>,
+): Promise<readonly string[]> {
+  const { roots, workspace } = scope.place
+  const [held, { items }] = await Promise.all([readHeld($, scope), works])
   const standing = held.kind === 'found' ? held.value.work : null
-  const [waiting, ledger, left] = await Promise.all([
-    findWaiting($, scope),
-    standing === null ? null : readLines($, ledgerFolder(workFolder(scope.place.roots, standing)), asLedgerLine),
+  // Those that were copied away from this folder name another one.
+  const waiting = items.filter((work) => work.workspace === workspace)
+  // What an ended work left open has its own file in `waiting/`, and its ledger is written no more.
+  const atHand = waiting.find(({ name }) => name === standing)
+  const [states, ledger, left] = await Promise.all([
+    Promise.all(waiting.filter((work) => work !== atHand).map((work) => readState($, scope, work))),
+    atHand === undefined ? null : readLines($, ledgerFolder(workFolder(roots, atHand.name)), asLedgerLine),
     readEntries($, waitingFolder(scope.place), asWaitingEntry),
   ])
-  const others = waiting.filter(({ name }) => name !== standing)
-  const states = await Promise.all(others.map((work) => readState($, scope, work)))
-  // What an ended work left open has its own file in `waiting/`, and its ledger is written no more.
-  const isGoingOn = others.length < waiting.length
   const lines = [
     ...states.map((state) => `- ${describeWork(state, scope)}`),
-    ...(isGoingOn ? openEntries(ledger?.items ?? []) : []).map(statusTexts.entry),
+    ...openEntries(ledger?.items ?? []).map(statusTexts.entry),
     ...left.items.map(({ value }) => statusTexts.leftEntry(value)),
   ]
   return lines.length === 0 ? [] : [statusTexts.waitsHeading, ...lines]
-}
-
-const dayLong = 24 * 60 * 60 * 1000
-
-/** The open sessions of this folder in which nothing was written for longer than working files are kept. */
-async function describeNeverEnded($: EngineInterface, scope: Scope): Promise<readonly string[]> {
-  const [{ inForce }, works] = await Promise.all([readSettings($, scope), findWaiting($, scope)])
-  // With 0 the files go at a session's end, which says nothing of one that is still being worked on.
-  const keptDays = Math.max(Number(inForce.keepWorkingFilesDays.value), 1)
-  const oldFrom = (await $.clock.now()) - keptDays * dayLong
-  const describe = async (work: Work): Promise<readonly string[]> => {
-    const session = findOpenSession(work)
-    if (session === null) return []
-    const { lastLine, unreadable } = await readState($, scope, work)
-    const log = logFolder(workFolder(scope.place.roots, work.name))
-    // What cannot be read there is newer than the last line that can, so when somebody last wrote is not known.
-    if (unreadable.some(({ path }) => path === log || path.startsWith(`${log}/`))) return []
-    if (Date.parse(lastLine?.at ?? session.start) >= oldFrom) return []
-    return [
-      lastLine === null
-        ? statusTexts.neverLogged(session.name, session.start)
-        : statusTexts.neverEnded(session.name, lastLine.at),
-    ]
-  }
-  return (await Promise.all(works.map(describe))).flat()
 }
 
 async function describePolicies($: EngineInterface, { place }: Scope): Promise<readonly string[]> {
@@ -140,19 +101,14 @@ async function describePolicies($: EngineInterface, { place }: Scope): Promise<r
   return items.length === 0 ? [] : [statusTexts.policiesHeading, ...items.map(({ value }) => statusTexts.policy(value))]
 }
 
-async function describeSettings($: EngineInterface, scope: Scope): Promise<readonly string[]> {
-  const { inForce } = await readSettings($, scope)
+async function describeSettings(settings: Promise<Settings>): Promise<readonly string[]> {
+  const { inForce } = await settings
   const lines = entryNames.flatMap((name) => {
     const setting = inForce[name]
-    if (name === 'spendStopUsd' && setting.value === 0) {
-      return [configFileTexts.line(name, { ...setting, value: statusTexts.noStop })]
-    }
     const isDefault = JSON.stringify(setting.value) === JSON.stringify(configSchema.properties[name].default)
-    return name !== 'spendStopUsd' && (setting.source === 'default' || isDefault)
-      ? []
-      : [configFileTexts.line(name, setting)]
+    return setting.source === 'default' || isDefault ? [] : [`- ${configFileTexts.line(name, setting)}`]
   })
-  return [statusTexts.settingsHeading, ...lines.map((line) => `- ${line}`)]
+  return lines.length === 0 ? [] : [statusTexts.settingsHeading, ...lines]
 }
 
 /**

@@ -27,7 +27,9 @@ function makeDisk(faults: (fs: Fs) => Partial<Record<keyof Fs, unknown>> = () =>
     files: { '/shop/a.txt': '', '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' },
   })
   const fs = { ...engine.$.fs, stat: (path: string) => engine.$.fs.stat(plain(path)) }
+  // As a shell does, which may have a warning of its own before it opens anything.
   async function* read() {
+    yield { stream: 'stderr', text: canRead ? 'cannot change locale' : 'cannot open b.txt' }
     if (!canRead) return
     engine.steps.push('opened')
     yield { stream: 'stdout', text: 'open' }
@@ -56,17 +58,16 @@ const runDoctor = ({ $ }: Pick<Engine, '$'>): Promise<Answer> =>
 /** The lines of the self-test without its heading. */
 const testLines = ({ text }: Answer): string[] => (text.split('\n\n')[0] ?? '').split('\n').slice(1)
 
-const steps = [
-  statusTexts.replaces,
-  statusTexts.replacesOpen,
-  statusTexts.nextSegment,
-  statusTexts.brokenBeside,
-  statusTexts.onePath,
-  statusTexts.clearsUp,
-]
+const steps = [statusTexts.replaces, statusTexts.replacesOpen, statusTexts.onePath, statusTexts.clearsUp]
 
 test('each step is printed in its order, then the health block, and no file is left', async () => {
-  const disk = makeDisk()
+  const removed: string[] = []
+  const disk = makeDisk((fs) => ({
+    remove: (path: string) => {
+      removed.push(path)
+      return fs.remove(path)
+    },
+  }))
   const before = [...disk.files]
   const answer = await runDoctor(disk)
   // This disk takes no link and tells capitals and accents apart.
@@ -80,6 +81,8 @@ test('each step is printed in its order, then the health block, and no file is l
   )
   expect(answer.text).toContain(`\n\n${statusTexts.health}\n`)
   expect([...disk.files]).toEqual(before)
+  // This disk knows no empty folder, so the two of the test are looked for among what was removed.
+  expect(removed.filter((path) => /\/doctor\/[^/]+$/.test(path))).toHaveLength(2)
 })
 
 test('the open file is replaced while the other program has it open', async () => {
@@ -98,7 +101,7 @@ test('the ways to write a path that only some disks have are named where they we
       exists: (path: string) => (path.endsWith(`/${other}`) ? Promise.resolve(true) : fs.exists(path)),
       stat: (path: string) => fs.stat(path.endsWith(`/${other}`) ? path.replace(other, 'Caf\u00E9') : path),
     }))
-    expect(testLines(await runDoctor(disk))[4]).toEndWith(` (tried: with a slash at the end, with dots, ${how})`)
+    expect(testLines(await runDoctor(disk))[2]).toEndWith(` (tried: with a slash at the end, with dots, ${how})`)
   }
 })
 
@@ -133,34 +136,8 @@ test('a data folder that cannot be written fails the first step, which names it'
   expect([...disk.files]).toEqual(before)
 })
 
-test('the first step writes and renames in both folders, and nothing of it stays', async () => {
-  const disk = makeDisk()
-  await runDoctor(disk)
-  const renamed = disk.steps.filter((step) => step.startsWith('rename ') && step.endsWith('/a.txt'))
-  const roots = ['/home/ada/.cache/orchestra', '/home/ada/.local/share/orchestra']
-  expect(roots.map((root) => renamed.filter((step) => step.includes(` ${root}/doctor/`)).length >= 2)).toEqual([
-    true,
-    true,
-  ])
-})
-
 const broken: readonly { readonly step: string; readonly disk: () => Engine }[] = [
   { step: statusTexts.replacesOpen, disk: () => makeDisk(undefined, false) },
-  {
-    step: statusTexts.nextSegment,
-    disk: () =>
-      makeDisk((fs) => ({
-        list: async (folder: string) =>
-          (await fs.list(folder)).filter(({ name }) => !folder.endsWith('/log') || name !== '0001.jsonl'),
-      })),
-  },
-  {
-    step: statusTexts.brokenBeside,
-    disk: () =>
-      makeDisk((fs) => ({
-        read: (path: string) => (path.endsWith('/cut.json') ? Promise.resolve('{"number": 1}') : fs.read(path)),
-      })),
-  },
   {
     step: statusTexts.onePath,
     disk: () =>

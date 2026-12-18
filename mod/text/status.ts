@@ -2,10 +2,8 @@
 import type { FaultCount } from '../core/health.ts'
 import type { LedgerEntry, Policy, WaitingEntry } from '../core/records.ts'
 import type { Unreadable } from '../core/types.ts'
-import { inConversation } from './holder.ts'
+import { inConversation, moment } from './holder.ts'
 import { workTexts } from './work.ts'
-
-const moment = (at: string): string => `on ${at.slice(0, 10)} at ${at.slice(11, 16)}`
 
 const day = (at: string): string => at.slice(0, 10)
 
@@ -13,31 +11,28 @@ const day = (at: string): string => at.slice(0, 10)
 const quoted = (words: string): string => JSON.stringify(words)
 
 export const statusTexts = {
+  // Without the program. The page does not lie in the person's folder.
+  readStateFiles:
+    'Read the state files that docs/state.md names (https://github.com/felzab/orchestra/blob/main/docs/state.md)',
+
   // The work
   workHeading: 'The work in this folder:',
   noWork: 'No conversation works in this folder. Type /orchestra:start to begin a work or to go on with one.',
   workNotKnown: (path: string): string =>
     `Which work stands in this folder is not known, since ${path} cannot be read.`,
-  worksHere: (title: string | null, isThisOne: boolean): string => {
-    if (isThisOne) return '- Conversation that works here: this one'
-    return `- Conversation that works here: ${title === null ? inConversation(null) : quoted(title)}`
-  },
+  worksHere: (title: string | null, isThisOne: boolean): string =>
+    `- Conversation that works here: ${isThisOne ? 'this one' : inConversation(title)}`,
   holdsUnchecked:
     '- The rules do not refuse in this session; each refusal is only a line in the log. Type /orchestra:do checked to let them refuse again.',
 
-  // What waits, what never ended, and what the person has settled
+  // What waits, and what the person has settled
   waitsHeading: 'Waiting in this folder:',
   entry: ({ kind, text, holder }: LedgerEntry): string => `- ${quoted(text)} (${kind}, with: ${holder})`,
   leftEntry: ({ kind, text, holder, work }: WaitingEntry): string =>
     `- ${quoted(text)} (${kind}, with: ${holder}, left by the work ${work})`,
-  neverEnded: (session: string, lastAt: string): string =>
-    `The session ${session} was never ended. Its last line in the log was written ${moment(lastAt)}, and its working files stay until you say that it is over.`,
-  neverLogged: (session: string, start: string): string =>
-    `The session ${session} was never ended. It began ${moment(start)}, its log holds no line, and its working files stay until you say that it is over.`,
   policiesHeading: 'Your standing answers:',
   policy: ({ words, work, at }: Policy): string => `- ${quoted(words)} (${day(at)}, in the work ${work})`,
-  settingsHeading: 'Settings that differ from their default, and the spending stop:',
-  noStop: 'no stop',
+  settingsHeading: 'Settings that differ from their default:',
 
   // Passing a refusal
   passesNext: (isLogged: boolean): string =>
@@ -57,8 +52,6 @@ export const statusTexts = {
   failed: (step: string, why: string): string => `- failed: ${step}. ${why}`,
   replaces: 'a file is written, and a newer one takes its place',
   replacesOpen: 'a file that another program is reading is replaced',
-  nextSegment: 'a full log goes on in a second file, and no line is lost',
-  brokenBeside: 'a broken file is named, and the whole one beside it is read',
   onePath: 'each way to write the path of a folder leads to the one folder',
   clearsUp: "the test's own files are removed",
   notRun: 'The other steps were not run, since each begins with this one.',
@@ -76,9 +69,7 @@ export const statusTexts = {
   threw: (folder: string, reason: string): string =>
     `Orchestra cannot use the folder ${folder} as it needs to (${reason}).`,
   otherContent: (path: string): string => `${path} does not hold what was written into it.`,
-  noReader: 'No program could be started that reads the file.',
-  otherLines: (folder: string): string => `${folder} does not hold the lines that were written, in two files.`,
-  otherEntries: (folder: string): string => `${folder} was not read as one whole file and one broken one.`,
+  noReader: 'No program opened the file to read it, so nothing was tried.',
   otherPath: (spelling: string, found: string): string => `"${spelling}" leads to ${found}.`,
 
   // The health block
