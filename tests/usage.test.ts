@@ -3,7 +3,6 @@ import { expect, test } from 'claude-code/testing'
 import { timeAt } from '../mod/core/time.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { noteUsage } from '../mod/events/usage.ts'
-import { forget } from '../mod/io/store.ts'
 import { readUsage, readWeek } from '../mod/io/usage.ts'
 import { makeEngine } from './engine.ts'
 
@@ -74,8 +73,6 @@ const held = `${root}/held/key.json`
 
 /** A conversation that is named for the work `shop`, which has a session. Each test takes an id of its own. */
 function logOf(conversation: string, end: string | null = null) {
-  // The store keeps the open segment of a log in the module, where the test before may have left one.
-  forget(`${root}/shop`)
   const session = {
     number: 1,
     name: 'shop-1',

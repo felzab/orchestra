@@ -335,9 +335,6 @@ export async function readLines<T>(
   return { items, unreadable }
 }
 
-/** Nothing is remembered any more. This goes once no module calls it. */
-export const forget: (folder: string) => void = () => undefined
-
 /** Deletes the long results that are a day old. One that cannot be removed now waits for the next time. */
 export async function sweepLeftovers($: EngineInterface, { place }: Scope): Promise<void> {
   const folder = resultsFolder(place.roots)

@@ -92,7 +92,6 @@ const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | '
   resultsFolder: paths.resultsFolder(roots),
   resultFile: paths.resultFile(roots, '<operation>', 0).replace(/19700101T000000Z-[0-9a-f]{8}/, '<id>'),
   doctorFolder: paths.doctorFolder(roots),
-  trashFolder: paths.trashFolder(roots),
 }
 
 test('every path orchestra puts together stands in the list of its files, or is a folder of one', () => {

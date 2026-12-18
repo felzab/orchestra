@@ -60,7 +60,7 @@ export const register: Register = (on) => {
 
   on('prompt.submit', async ($, e, next) => {
     await guard($, placeAt('prompt.submit', e), (know) =>
-      takePrompt($, e, { signal: next.signal, budget: next.budget, know }),
+      takePrompt($, { signal: next.signal, budget: next.budget, know }),
     )
     return next(e)
   }).catch(async ($, e, next) => {

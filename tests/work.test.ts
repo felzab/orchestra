@@ -4,7 +4,6 @@ import { keyOf } from '../mod/core/paths.ts'
 import type { Plan, PlannedSession, Session, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
-import { forget } from '../mod/io/store.ts'
 import { answerCall, answerTyped, type Run } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
@@ -34,8 +33,6 @@ type Programs = (
 
 /** A folder `/shop` in which the conversation `me` runs, with no git unless `programs` says otherwise. */
 function folderOf(files: Given['files'] = {}, given: Given = {}, programs: Programs = () => null): Folder {
-  // The store keeps what it last wrote in the module, where the test before may have left something.
-  for (const name of ['shop', 'till', 'cafe']) forget(`${data}/${name}`)
   const engine = makeEngine({
     now,
     conversation: 'me',
@@ -359,7 +356,8 @@ test('a file another program holds ends the call with 1 and its name', async () 
   // Once the file is free, the same call completes the work that this conversation began.
   folder.holdFile(`${shop}/work.json`, 'EPERM', 0)
   const again = await call(folder, 'open', { ...newShop, request: [`Use ${token} for it.`] })
-  expect(again).toEqual({ text: workTexts.openAlready('shop-1', 'shop'), exitCode: 0 })
+  expect(again.exitCode).toBe(0)
+  expect(again.text).toStartWith(workTexts.opened('shop-1', 'shop', shop))
   expect(readWork(folder).sessions).toMatchObject([{ name: 'shop-1', end: null }])
   expect(kindsOf(folder)).toEqual(['opened'])
 })

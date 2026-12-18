@@ -192,8 +192,8 @@ export type Found<T> =
 export type Written =
   | { readonly kind: 'written' }
   /**
-   * Another program holds the file, or this account may not change it. The change is not saved yet and is tried again at
-   * the next write. A file in `held/` is the exception: there nothing changed and nothing is tried again.
+   * Another program holds the file, or this account may not change it. Nothing was changed in it, and nothing will be
+   * later.
    */
   | { readonly kind: 'held'; readonly path: string }
   /** Another conversation has taken the folder, or Claude Code has given up on the handler. Nothing was written. */

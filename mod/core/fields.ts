@@ -11,7 +11,7 @@ export type Typed =
   | { readonly kind: 'fields'; readonly operation: string }
   /** The fields as typed, not yet checked against the schema. */
   | { readonly kind: 'call'; readonly operation: string; readonly input: JsonObject }
-  | { readonly kind: 'unknown'; readonly operation: string }
+  | { readonly kind: 'unknown' }
   /** With the place of the fault. */
   | { readonly kind: 'malformed'; readonly operation: string; readonly reason: string }
 
@@ -33,7 +33,7 @@ export function readTyped(
   if (text === '') return { kind: 'list' }
   const [operation = ''] = text.split(/\s/, 1)
   const schema = inputOf(operation)
-  if (schema === null) return { kind: 'unknown', operation }
+  if (schema === null) return { kind: 'unknown' }
   if (text.slice(operation.length).trim() === '?') return { kind: 'fields', operation }
   const scan = new Scan(text, operation.length, page)
   scan.take(space)

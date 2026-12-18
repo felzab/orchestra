@@ -4,7 +4,7 @@ import { doctorDataFolder, doctorFolder } from '../core/paths.ts'
 import { entryId } from '../core/time.ts'
 import type { Call, Operation, Outcome, Scope, Written } from '../core/types.ts'
 import { health } from '../io/health.ts'
-import { forget, readText, removeFile, writeText } from '../io/store.ts'
+import { readText, removeFile, writeText } from '../io/store.ts'
 import { endUnwritten } from '../io/work.ts'
 import { spellPath } from '../io/workspace.ts'
 import { faultTexts } from '../text/faults.ts'
@@ -64,9 +64,6 @@ async function runDoctor($: EngineInterface, call: Call): Promise<Outcome> {
     // Each further step writes a file as this one does, and would say the same.
     if (why !== null && name === statusTexts.replaces) break
   }
-  // The store would try a write again that another program held up.
-  forget(folder)
-  forget(inData)
   const left =
     (await reasonOf(folder, () => removeFolder($, call, folder))) ??
     (await reasonOf(inData, () => removeFolder($, call, inData)))

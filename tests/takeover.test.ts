@@ -1,5 +1,5 @@
 // Two conversations in one folder: 'old', whose `$` these tests hold, has worked on the work 'shop', and 'new' takes over.
-import type { EngineInterface, PromptSubmitInput } from 'claude-code'
+import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Work } from '../mod/core/records.ts'
@@ -13,7 +13,6 @@ import { beginTurn, takePrompt } from '../mod/events/turn.ts'
 import { recordFault } from '../mod/io/fault.ts'
 import { countsAsTyped, look, noteStart, settleFolder, takeFolder } from '../mod/io/holder.ts'
 import { logLine } from '../mod/io/log.ts'
-import { forget } from '../mod/io/store.ts'
 import { answerCall, type Run } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { holderStrings } from '../mod/text/holder.ts'
@@ -64,9 +63,6 @@ const run: Run = {
   know: () => undefined,
 }
 
-/** A prompt as Claude Code gives it, typed into an idle conversation. */
-const prompt: PromptSubmitInput = { text: 'go on', wait: false, origin: { kind: 'composer' } }
-
 interface Started {
   readonly conversation?: string
   readonly files?: Iterable<readonly [string, string]>
@@ -91,8 +87,6 @@ async function started({ conversation = 'old', files = [], state = [], answers =
     answers,
   })
   for (const [key, value] of state) engine.state.set(key, value)
-  // The store keeps the open segment of a log in the module, where the test before may have left one.
-  for (const name of ['shop', 'till', 'cafe']) forget(`${data}/${name}`)
   const shown: string[] = []
   const toModel: string[] = []
   const $ = {
@@ -112,7 +106,7 @@ async function started({ conversation = 'old', files = [], state = [], answers =
   const scope = await makeScope($, run)
   let turns = 0
   const turn = async () => {
-    await takePrompt($, prompt, run)
+    await takePrompt($, run)
     await beginTurn($, { text: 'go on', turnId: `turn-${String((turns += 1))}` }, run)
   }
   const takeOver = (title: string | null, work = 'shop', conversation = 'new') =>
@@ -169,7 +163,7 @@ test('a replaced conversation says once where the work goes on, and which work h
 test('the note stands before the turn, whose first request does not wait for its start', async () => {
   const old = await holding()
   old.takeOver('Booking 2')
-  await takePrompt(old.$, prompt, run)
+  await takePrompt(old.$, run)
   expect([old.shown, old.toModel.length, await isOffered(old.$)]).toEqual([[goesOn("'Booking 2'")], 1, false])
   await beginTurn(old.$, { text: 'go on', turnId: 'its-turn' }, run)
   expect([old.shown.length, old.toModel.length]).toEqual([1, 1])
@@ -320,7 +314,7 @@ async function resumed(files: Iterable<readonly [string, string]>) {
   const $ = { ...old.$, fs: { ...old.$.fs, list } } as unknown as EngineInterface
   let turns = 0
   const turn = async () => {
-    await takePrompt($, prompt, run)
+    await takePrompt($, run)
     await beginTurn($, { text: 'go on', turnId: `again-${String((turns += 1))}` }, run)
   }
   return { ...old, $, listed, turn }
@@ -330,7 +324,7 @@ test('a conversation taken up again has its tools from its first turn, and looks
   const old = await resumed((await holding()).files)
   expect(await isOffered(old.$)).toBe(false)
   // Before the turn, since its first request does not wait for `turn.start`.
-  await takePrompt(old.$, prompt, run)
+  await takePrompt(old.$, run)
   expect([await isOffered(old.$), old.state.get('heldWork')]).toEqual([true, 'shop'])
   await old.turn()
   expect([old.listed.length, old.shown]).toEqual([1, []])
@@ -369,7 +363,7 @@ test('a plain chat looks once where nothing has looked, and never after a real s
   begun.listed.length = 0
   const nothing = () => Promise.reject(new Error('a plain chat reads no file'))
   const closed = { ...begun.$, fs: { read: nothing, list: nothing, stat: nothing, exists: nothing } }
-  await takePrompt(closed as unknown as EngineInterface, prompt, run)
+  await takePrompt(closed as unknown as EngineInterface, run)
   await beginTurn(closed as unknown as EngineInterface, { text: 'hello', turnId: 'first' }, run)
   expect(begun.listed).toEqual([])
 })

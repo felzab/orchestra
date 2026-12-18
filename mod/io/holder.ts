@@ -17,7 +17,7 @@ import type { Call, Found, Refusal, Scope, Unreadable, Written } from '../core/t
 import { setOffered } from '../events/offer.ts'
 import { holderStrings } from '../text/holder.ts'
 import { workTexts } from '../text/work.ts'
-import { changeJson, forget, readEntries, readJson, readLines, writeJson } from './store.ts'
+import { changeJson, readEntries, readJson, readLines, writeJson } from './store.ts'
 
 export function readHeld($: EngineInterface, scope: Scope): Promise<Found<Held>> {
   return readJson($, heldFile(scope.place), asHeld)
@@ -80,7 +80,9 @@ export async function settleFolder($: EngineInterface, call: Call, goal: Goal): 
   if (goal.kind === 'here') {
     // The folder's file stays where somebody copied or moved the folder by hand, and the record then names the new one.
     const record = await readJson($, workFile(workFolder(call.place.roots, held.value.work)), asWork)
-    const workspace = record.kind === 'found' ? record.value.workspace : call.place.workspace
+    // One that has ended goes on nowhere.
+    const goesOn = record.kind === 'found' && record.value.end === null
+    const workspace = goesOn ? record.value.workspace : call.place.workspace
     if (workspace !== call.place.workspace) return decline(workTexts.elsewhere(held.value.work, workspace))
   }
   if (held.value.conversation === call.place.conversation) return free(goal, held.value.work)
@@ -194,14 +196,14 @@ const decline = (reason: string): Settled => ({
 /**
  * Takes the folder for a work. It writes this conversation into the folder's file, whole, over an unreadable one too, and
  * also for a work that has no `work.json` yet. Where the work has one, it adds the conversation to the session without a
- * recorded end, and sets `sentOn` to `null` unless it was named for the work already. It drops what the store remembers of
- * the work, ends a typed `start` and the kept yes, and offers the tools. The log line is the caller's, and so is reading
- * the state again afterwards. `note`, the sentence of `settleFolder`, stands in front of the call's answer from the moment
- * the file names this conversation, whatever comes of the rest.
+ * recorded end, and sets `sentOn` to `null` unless it was named for the work already. It ends a typed
+ * `start` and the kept yes, and offers the tools. The log line is the caller's, and so is reading the state again
+ * afterwards. `note`, the sentence of `settleFolder`, stands in front of the call's answer from the moment the file names
+ * this conversation, whatever comes of the rest.
  *
- * The folder's file alone decides the answer, unless a later orchestra wrote the work. `held` means that nothing was changed and nothing will be later, since the
- * store keeps no refused write of that file. `written` means that the folder is taken, though the entry in `work.json` may
- * follow with the store's next write.
+ * The folder's file alone decides the answer, unless a later orchestra wrote the work. `held` means that nothing was
+ * changed. `written` means that the folder is taken, though the entry in `work.json` may be missing, which
+ * `findUnentered` tells.
  */
 export async function takeFolder(
   $: EngineInterface,
@@ -212,14 +214,13 @@ export async function takeFolder(
   const { conversation, roots } = scope.place
   const folder = workFolder(roots, work)
   const held = await readHeld($, scope)
-  // Where it stands so already, nobody else has written here: the title stays, and so do the lines not saved yet.
+  // Where it stands so already, nobody else has written here, and the title stays.
   const wasNamed = held.kind === 'found' && held.value.conversation === conversation && held.value.work === work
   if (!wasNamed) {
     const mine: Held = { conversation, title: null, work }
     const written = await writeJson($, scope, heldFile(scope.place), mine)
     if (written.kind !== 'written') return written
     if (note !== null) scope.notes?.push(note)
-    forget(folder)
   }
   await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, work)
   await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, null)

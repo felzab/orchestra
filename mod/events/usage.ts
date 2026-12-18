@@ -14,6 +14,5 @@ export async function noteUsage($: EngineInterface, week: Week, scope: Scope): P
   const point = Math.floor(week.percent)
   if (last?.conversation === conversation && last.point === point) return
   const written = await logLine($, scope, 'usage', { percent: week.percent, resetsAt: week.resetsAt })
-  // A line for a held file waits in the store and is not handed over twice.
-  if (written?.kind === 'written' || written?.kind === 'held') last = { conversation, point }
+  if (written?.kind === 'written') last = { conversation, point }
 }

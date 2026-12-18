@@ -3,7 +3,7 @@ import type { FaultCount } from '../core/health.ts'
 import type { LedgerEntry, Policy, WaitingEntry } from '../core/records.ts'
 import type { Unreadable } from '../core/types.ts'
 import { inConversation, moment } from './holder.ts'
-import { workTexts } from './work.ts'
+import { statePage, workTexts } from './work.ts'
 
 const day = (at: string): string => at.slice(0, 10)
 
@@ -12,8 +12,7 @@ const quoted = (words: string): string => JSON.stringify(words)
 
 export const statusTexts = {
   // Without the program. The page does not lie in the person's folder.
-  readStateFiles:
-    'Read the state files that docs/state.md names (https://github.com/felzab/orchestra/blob/main/docs/state.md)',
+  readStateFiles: `Read the state files that docs/state.md names (${statePage})`,
 
   // The work
   workHeading: 'The work in this folder:',

@@ -77,4 +77,3 @@ export const resultsFolder = (roots: Roots): string => `${roots.cache}/results`
 export const resultFile = (roots: Roots, operation: string, milliseconds: number): string =>
   `${resultsFolder(roots)}/${operation}-${entryId(milliseconds)}.txt`
 export const doctorFolder = (roots: Roots): string => `${roots.cache}/doctor`
-export const trashFolder = (roots: Roots): string => `${roots.cache}/trash`

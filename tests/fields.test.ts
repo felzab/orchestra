@@ -21,7 +21,7 @@ const malformed = (reason: string) => ({ kind: 'malformed', operation: 'open', r
 
 test('nothing typed asks for the list, and an unknown name is given back', () => {
   for (const args of ['', ' \n']) expect(read(args)).toEqual({ kind: 'list' })
-  expect(read('opne work=shop')).toEqual({ kind: 'unknown', operation: 'opne' })
+  expect(read('opne work=shop')).toEqual({ kind: 'unknown' })
 })
 
 test('a question mark behind the name asks for its fields', () => {

@@ -505,13 +505,13 @@ test('a conversation that is named already writes nothing anew, and its title an
   expect(steps).toEqual([])
 })
 
-test('the folder is taken once its file names the conversation, and the record of the work follows', async () => {
+test('the folder is taken once its file names the conversation, and a second call enters it in the record', async () => {
   const engine = beside()
   const { $ } = engine
   engine.holdFile(workPath, 'EBUSY', 1)
   expect(await takeFolder($, callIn($), 'shop')).toEqual({ kind: 'written' })
   expect(read(engine, workPath)).toEqual(shop)
-  await writeText($, callIn($), `${root}/my-settings.json`, '{}')
+  await takeFolder($, callIn($), 'shop')
   expect(read(engine, workPath)).toMatchObject({ sessions: [{ conversations: [{ id: 'old' }, { id: 'me' }] }] })
 })
 

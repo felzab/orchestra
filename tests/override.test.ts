@@ -3,7 +3,6 @@ import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Work } from '../mod/core/records.ts'
 import type { Answer, Caller, Hold, JsonObject, Operation } from '../mod/core/types.ts'
-import { forget } from '../mod/io/store.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
@@ -56,8 +55,6 @@ async function makeWork(...ends: readonly (string | null)[]): Promise<Engine> {
 }
 
 function makeFolder(files: Readonly<Record<string, string>> = {}): Engine {
-  // The store remembers the open segment of the test before.
-  forget(`${data}/shop`)
   const engine = makeEngine({ conversation: me, env: { HOME: '/home/ada' }, files: { '/shop/a.txt': '', ...files } })
   const $ = {
     ...engine.$,
@@ -213,6 +210,17 @@ test('a work whose record names another folder is not changed from this one, who
     expect(text).toContain(workTexts.elsewhere('shop', '/elsewhere'))
     expect([...engine.files]).toEqual(before)
   }
+})
+
+test('a work that has ended in another folder is not said to go on there', async () => {
+  const engine = await makeWork(at)
+  const ended = {
+    ...(JSON.parse(engine.files.get(workPath) ?? '') as Work),
+    workspace: '/elsewhere',
+    end: { at, how: 'done' },
+  }
+  engine.files.set(workPath, JSON.stringify(ended))
+  expect((await call(engine, 'unchecked')).text).toBe(statusTexts.noSession)
 })
 
 test('where no session is open, unchecked and checked say so, change nothing and end with 1', async () => {

@@ -5,7 +5,7 @@ import type { Asked, FaultPlace } from '../mod/core/fault.ts'
 import type { Issue } from '../mod/core/records.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { afterFault, guard, recordFault } from '../mod/io/fault.ts'
-import { forget, writeText } from '../mod/io/store.ts'
+import { writeText } from '../mod/io/store.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { makeEngine } from './engine.ts'
 
@@ -396,8 +396,6 @@ const work = {
 
 /** A folder where `conversation` is named for the work 'shop', whose log has 21 lines, and the faults logged there. */
 function makeHeldEngine(conversation: string) {
-  // The store remembers the segment of the test before, which stood in other files.
-  forget(`${data}/shop`)
   const log = `${data}/shop/log/0001.jsonl`
   const kinds = ['opened', 'planted', ...Array.from({ length: 19 }, () => 'usage')]
   const lines = kinds.map((kind) => ({ at, kind, session: 'shop-1', conversation }))

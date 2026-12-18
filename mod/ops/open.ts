@@ -131,8 +131,6 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   const again = await settleFolder($, call, { kind: 'new' })
   if (again.kind !== 'free') return endUnsettled(again)
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name, again.note)))
-  // A record of an earlier call of this conversation's that waited for its file is on the disk by now.
-  if (taken === null && (await isOpenHere($, call, name))) return goOn($, call, name, request, null)
   const at = timeAt(await $.clock.now())
   const record: Work = {
     format: 1,

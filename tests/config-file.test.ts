@@ -7,7 +7,6 @@ import { keyOf } from '../mod/core/paths.ts'
 import { asWrittenThing } from '../mod/core/records.ts'
 import type { Call, JsonObject, JsonValue } from '../mod/core/types.ts'
 import { entryNames, mayDeleteBy, readSettings } from '../mod/io/config.ts'
-import { forget } from '../mod/io/store.ts'
 import { config } from '../mod/ops/config.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { configFileTexts } from '../mod/text/config-file.ts'
@@ -81,8 +80,6 @@ interface Desk {
 }
 
 function sit(files: Readonly<Record<string, string>> = {}): Desk {
-  // The store remembers the open segment of a folder from the case before.
-  forget(`${data}/shop`)
   const engine = makeEngine({ files, conversation: 'me' })
   const copy = { vcs: 'git', root: '/shop', defaultBranch: 'trunk' }
   const $ = { ...engine.$, vcs: { detect: () => Promise.resolve(copy) } } as unknown as EngineInterface
@@ -408,10 +405,6 @@ test("where the project's file cannot be written its record is there, and the an
   ).toBe(true)
   expect(desk.engine.files.get(projects)).toBe('{"base": "next"}')
   expect(recordOf(desk)).toMatchObject({ work: 'shop', session: 'shop-1' })
-  // The store would try this one again in the next case.
-  desk.engine.holdFile(projects, 'EPERM', 0)
-  await desk.run({ publishPages: 'ask' })
-  expect(parsed(desk, projects)).toEqual({ base: 'next', gate: 'make' })
 })
 
 test("where the record cannot be written the project's file stays, and the answer asks for the change again", async () => {

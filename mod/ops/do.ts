@@ -242,7 +242,7 @@ async function settle($: EngineInterface, operation: Operation, call: Call, unsa
 
 /**
  * Writes a line of the work's log. One that breaks takes nothing from the call, so its fault is shown alone. For one that
- * is not saved yet `unsaved` gets the sentence.
+ * was not written `unsaved` gets the sentence.
  */
 async function writeLine(
   $: EngineInterface,

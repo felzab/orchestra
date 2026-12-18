@@ -286,7 +286,6 @@ export const logKinds = [
   'unchecked',
   'checked',
   'refused',
-  'byHand',
   'fault',
   'usage',
 ] as const

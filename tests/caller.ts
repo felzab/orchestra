@@ -3,7 +3,6 @@ import type { EngineInterface, On } from 'claude-code'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Work } from '../mod/core/records.ts'
 import type { Answer, Caller, Hold, JsonObject, Operation, Outcome } from '../mod/core/types.ts'
-import { forget } from '../mod/io/store.ts'
 import { answerCall, type Incoming, type Run } from '../mod/ops/do.ts'
 import { toolOf } from '../mod/ops/sections.ts'
 import { type Engine, type Given, makeEngine } from './engine.ts'
@@ -22,8 +21,6 @@ export function makeCaller(given: Given = {}, refuses: Readonly<Record<string, s
     files: { '/shop/a.txt': '', ...given.files },
   })
   const tools: Record<string, unknown>[] = []
-  // The store keeps the open segment of a log in the module, where the test before may have left one.
-  forget(`${data}/shop`)
   const $ = {
     ...engine.$,
     session: { ...engine.$.session, root: () => Promise.resolve('/shop') },
