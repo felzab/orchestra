@@ -212,7 +212,7 @@ export interface LedgerOpen extends LedgerEntry {
   readonly event: 'open'
 }
 
-/** Gives the changed fields of an entry beside its own. */
+/** Gives the changed fields of an entry beside its own. An empty one changes nothing, so no change takes a trigger out. */
 export interface LedgerChange extends Partial<Omit<LedgerEntry, 'id' | 'at'>> {
   readonly id: string
   readonly at: string

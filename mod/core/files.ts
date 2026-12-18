@@ -47,7 +47,7 @@ export const dataFiles: readonly string[] = [
   '<work>/specs/<session>.md',
   '<work>/notes/<session>.md',
   '<work>/handbacks/<session>.md',
-  // Beside any file here while it is written. One left by a crash goes a day later.
+  // Beside any file here while it is written. One left by a crash stays, and no reader takes it.
   '<file>.tmp-<id>',
 ]
 

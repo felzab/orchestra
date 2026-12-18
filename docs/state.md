@@ -70,7 +70,7 @@ it is until you mend it.
    goes on there, and then `/orchestra:status`. Under "Health" it names each file of JSON it cannot read.
    Typed in another folder it can miss one: of each unfinished work of its folder it looks at every file
    [with a fixed form](#what-stands-in-each-file), of other works at `work.json` alone, and in `held/` and
-   `waiting/` at what belongs to its folder.
+   `waiting/` at what belongs to its folder. Of a line in `log/` it says only whether it is valid JSON.
 
 What every file of JSON has in common:
 
@@ -85,31 +85,24 @@ What every file of JSON has in common:
 
 ### The file in `held/` is damaged
 
-The file says which conversation works in a folder, and nothing of the work stands in it. If no
-conversation works there, or you do not know, **delete the file**. Nothing is lost: the next
-conversation that goes on with the work, by `/orchestra:do begin`, writes it anew. One that is open there
-changes nothing in the work until you type that command in it. Where several works wait in the folder,
-the command needs the name of one, as in `/orchestra:do begin work=shop`.
+The file says which conversation works in a folder, and nothing of the work stands in it. Type
+`/orchestra:do begin` in the conversation that is to go on with the work: it writes the file anew. Where
+several works wait in the folder, the command needs the name of one, as in
+`/orchestra:do begin work=shop`.
 
-If a conversation is open there and is to go on without that command, write the file whole instead:
+If no conversation is to go on now, **delete the file**. Nothing is lost, since the same command writes
+it anew later. Until then a conversation that is open there changes nothing in the work.
 
-1. Find the work. Open the `work.json` of each work: it is the one whose `workspace` is your folder and
-   whose `end` is `null`. Where several fit, take the one whose log has the latest last line.
-2. Find the id of the conversation. It is the first field of the damaged file, so it often still stands
-   there. Where it is gone, or only a part of it is left, open the file with the highest number in the
-   work's folder `log/`: its last line holds the whole id under `conversation`.
-3. Replace everything in the damaged file by these three fields, with your conversation and your work:
+Where the command itself is broken, the file can be written by hand. It holds these three fields, with
+the id of the conversation and the name of the work:
 
-   ```json
-   {
-     "conversation": "0b6f2c1e-58d4-4c53-9a0e-3f1d2b7c9a10",
-     "title": null,
-     "work": "shop"
-   }
-   ```
-
-To see that it worked, type `/orchestra:status` in that conversation: it says that this conversation
-works here, and changes nothing.
+```json
+{
+  "conversation": "0b6f2c1e-58d4-4c53-9a0e-3f1d2b7c9a10",
+  "title": null,
+  "work": "shop"
+}
+```
 
 Leave the file's name as it is, since it is made from the folder's path. Where you do not know which
 folder a file in `held/` is for, [work out the folder's key](#which-file-belongs-to-a-folder) and compare.
@@ -152,8 +145,9 @@ anew from [the example](#workworkjson):
 
 - `name` is the name of the work's folder.
 - `workspace` is the path of the project's folder: in git what `git rev-parse --show-toplevel` prints
-  there, and otherwise the folder's own path. Upper and lower case count: each name is spelled as its
-  folder lists it.
+  there, and otherwise the folder's own path. Where a part of the path is a link, write the path of the
+  folder the link leads to; on Linux and macOS `pwd -P` prints it. Upper and lower case count: each name
+  is spelled as its folder lists it.
 - `sessions`, with each session's `name`, `start` and `conversations`, can be read from the log: each
   line holds its time, its session and its conversation. The session that goes on has `null` as its
   `end`.
@@ -161,8 +155,9 @@ anew from [the example](#workworkjson):
 
 ### The project's folder was moved or renamed
 
-Write the new path into `workspace` in `work.json`. Then delete the file in `held/` whose `work` is this
-work, since the new path has another key.
+Several works can belong to one folder, so look into the `work.json` of every work. Where `workspace` is
+the old path, write the new one, spelled as [`work.json` is damaged](#workjson-is-damaged) says. Then
+delete each file in `held/` whose `work` is one of these works, since the new path has another key.
 
 ### A line of the log or of the ledger is damaged
 
@@ -226,9 +221,9 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/work.json` | [The work itself](#workworkjson): its folder, its sessions and their conversations | Orchestra, from the first session on |
 | `<work>/plan.json` | [The plan](#workplanjson): the sessions the work is cut into | Nothing yet makes one. Orchestra sets a session's `state` in one that is there |
 | `<work>/plan.md` | The plan as a page to read, made from `plan.json`. Mend that file and not this one | Nothing yet |
-| `<work>/request.md` | What you asked for, in your words: each sentence on a line of its own behind its number and a full stop. What you add later stands below under a heading with its date and goes on counting. Keep the numbers, since other files name them | Orchestra, when the work begins |
+| `<work>/request.md` | What you asked for, in your words: each sentence on a line of its own behind its number and a full stop. What you add later stands below under a heading with its date and goes on counting. Keep the numbers, since other files name them | Orchestra |
 | `<work>/now.md` | Where the work stood at the last checkpoint. Its first line has the form `# <session> · <time>`, with the time as `2026-01-02T03:04:05+01:00` | Nothing yet |
-| `<work>/byhand.md` | What was done by hand while a part of orchestra was broken, one thing on each line: `- <time> · <operation> · <what was done> · <evidence>` | You or Claude. At the next `/orchestra:do begin` orchestra shows the lines, enters them in the log and takes them out. A line in another form stays, and so does one whose operation is `rule`, since it may word a decision of yours |
+| `<work>/byhand.md` | What was done by hand while a part of orchestra was broken, one thing on each line: `- <time> · <operation> · <what was done> · <evidence>` | You or Claude. Each `/orchestra:do begin` shows the lines and leaves them there. Claude enters each one by its own operation and then takes it out of the file |
 | `<work>/rulings.jsonl` | [Your answers](#workrulingsjsonl), one on each line | Nothing yet |
 | `<work>/amendments.jsonl` | [Where the work left the plan](#workamendmentsjsonl), one change on each line | Nothing yet |
 | `<work>/log/<k>.jsonl` | [What happened](#worklogkjsonl), one thing on each line. A file that has reached 1 MiB takes no more lines, and the next number begins | Orchestra |
@@ -251,7 +246,7 @@ edit them as you like.
 
 | File | What it is for | Who writes it | When it goes |
 | --- | --- | --- | --- |
-| `<file>.tmp-<id>` | Orchestra writes each file under such a name beside it and then gives it the right one, so the file itself is always the old one or the new one, whole | Orchestra | At once. One that a crash left goes at the first `/orchestra:do begin` a day later, and you can delete it before |
+| `<file>.tmp-<id>` | Orchestra writes each file under such a name beside it and then gives it the right one, so the file itself is always the old one or the new one, whole | Orchestra | At once. One that a crash left stays, and nothing reads it. Delete it while no conversation works on the work |
 
 ## Under the cache root
 
@@ -474,12 +469,12 @@ Each precondition has a `command`, a `requirement` or both.
 | `format` | `1` | The form of this file. Leave it |
 | `sessions` | a list | The sessions the work is cut into, in their order |
 | `sessions[].number` | a whole number, 1 or more | Its number |
-| `sessions[].name` | text | Its name |
+| `sessions[].name` | text | Its name: `<work>-plan` for the session that plans, and `<work>-1`, `<work>-2` and so on for the others. Orchestra opens none with another name |
 | `sessions[].state` | one of `planned`, `running`, `ended`, `dropped` | How far it is |
 | `sessions[].specification` | text or `null` | The path, inside the work's folder, of what it has to build |
 | `sessions[].preconditions` | a list | What has to hold before it begins |
 | `sessions[].preconditions[].text` | text | The condition in words |
-| `sessions[].preconditions[].command` | a list of texts, at least one, or `null` | A program and its arguments. The program is started directly and through no shell, so a script needs its interpreter in front, as in `["node", "check.js"]`. It holds where the program ends with exit code 0 within 10 seconds |
+| `sessions[].preconditions[].command` | a list of texts, at least one, or `null` | The command that checks it, as a program and its arguments: `["node", "check.js"]`. `/orchestra:do begin` shows the command and does not run it. Claude runs it in the shell, where your permission rules count, and the condition holds where it ends with exit code 0 |
 | `sessions[].preconditions[].requirement` | text or `null` | The id of a requirement that has to be met |
 
 ### `<work>/rulings.jsonl`
@@ -529,7 +524,8 @@ Each kind has more fields of its own. Leave them as they are.
 
 An entry begins with a line whose `event` is `open`. It stays open until a line with the same `id` and the
 `event` `close`. A line with `change` gives its `id`, its time and the fields that are different from then
-on.
+on. It can give a field another value and not empty it: with `null` the field keeps what it held. So an
+entry that is to wait for nothing any more is closed, and a new one is opened without a `trigger`.
 
 | Field | Takes | What it holds |
 | --- | --- | --- |
