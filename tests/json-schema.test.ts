@@ -57,6 +57,11 @@ test('a keyword counts for its own type alone', () => {
   }
 })
 
+test('a description stands in the place of a pattern', () => {
+  const time: Schema = { type: ['string', 'null'], pattern: '^\\d+$', description: 'A day such as 20260102.' }
+  expect(findMisfit(time, 'planted')).toBe('the value takes a day such as 20260102 or null')
+})
+
 test('a length counts characters, and one of a list of values may be an object', () => {
   expect(findMisfit({ type: 'string', minLength: 2 }, '\u{1f332}')).toBe(
     'the value takes a text of at least 2 characters',

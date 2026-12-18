@@ -101,8 +101,8 @@ function isSame(one: JsonValue, other: JsonValue): boolean {
   )
 }
 
-/** In words, what a schema lets through. */
-function allowedBy(schema: Schema): string {
+/** In words, what a schema lets through, as `findMisfit` says it. */
+export function allowedBy(schema: Schema): string {
   if (schema.enum) {
     return fieldTexts.either(schema.enum.map((one) => (typeof one === 'string' ? one : JSON.stringify(one))))
   }
@@ -112,10 +112,10 @@ function allowedBy(schema: Schema): string {
 }
 
 function allowedOf(type: SchemaType, schema: Schema): string {
-  const { minLength = 0, minimum, maximum, minItems = 0, pattern, items } = schema
+  const { minLength = 0, minimum, maximum, minItems = 0, pattern, description, items } = schema
   switch (type) {
     case 'string':
-      return pattern === undefined ? fieldTexts.text(minLength) : fieldTexts.textOfForm(pattern)
+      return pattern === undefined ? fieldTexts.text(minLength) : fieldTexts.textOfForm(pattern, description)
     case 'integer':
       return fieldTexts.wholeNumber(minimum, maximum)
     case 'number':
