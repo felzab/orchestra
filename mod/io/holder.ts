@@ -27,12 +27,15 @@ export function readHeld($: EngineInterface, scope: Scope): Promise<Found<Held>>
 
 /** Run when the person types one of the two commands after which the calls of the model count as typed. */
 export async function noteStart($: EngineInterface, scope: Scope, page: 'start' | 'setup'): Promise<void> {
-  const held = await readHeld($, scope)
-  const isHolder = held.kind === 'found' && held.value.conversation === scope.place.conversation
+  if (page === 'start') {
+    const held = await readHeld($, scope)
+    // It needs no leave to go on. If another conversation takes the folder later, that is the person's newer word.
+    if (held.kind === 'found' && held.value.conversation === scope.place.conversation) return
+    // A yes that was never used would go on counting, however long the other conversation has been at work again.
+    await $.state.set({ plugin: 'orchestra', key: 'folderYes' }, null)
+  }
   const { value: old = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
-  await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, typePage(old, page, isHolder))
-  // A yes that was never used would go on counting, however long the other conversation has been at work again.
-  if (page === 'start') await $.state.set({ plugin: 'orchestra', key: 'folderYes' }, null)
+  await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, typePage(old, page))
 }
 
 /** Run at the start of each turn of the main conversation: a typed command gets its turn, or stops counting. */

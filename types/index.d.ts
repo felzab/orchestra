@@ -15,8 +15,6 @@ export interface TypedStart {
   page: 'start' | 'setup'
   /** The turn it began, or `null` until that turn has started. */
   turnId: string | null
-  /** The conversation already held the folder: it counts in that one turn alone, as a typed `setup` always does. */
-  wasHolder: boolean
 }
 
 /** `override` was called: the next refusal is passed where it may be, with this reason in the log, and uses it up. */

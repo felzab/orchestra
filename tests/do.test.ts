@@ -61,7 +61,7 @@ test('while its coordinator sets out, a conversation counts no call of its agent
     return Promise.resolve({ kind: 'ran', text: '' })
   })
   const engine = makeCaller()
-  engine.state.set('typedStart', { page: 'start', turnId: 'the-first', wasHolder: false })
+  engine.state.set('typedStart', { page: 'start', turnId: 'the-first' })
   await call(engine, operation, [], 'coordinator')
   await call(engine, operation, [], 'agent')
   expect(seen).toEqual([

@@ -4,19 +4,16 @@ import type { Conversation, Helper, SentOn, Session, Work } from './records.ts'
 
 // Who typed a call
 
-/** What stands in the state once a page was typed. A `start` whose calls go on counting outlives a typed `setup`. */
-export function typePage(old: TypedStart | null, page: TypedStart['page'], isHolder: boolean): TypedStart {
-  if (page === 'setup' && old !== null && !endsWithItsTurn(old)) return old
-  return { page, turnId: null, wasHolder: isHolder }
+/** What stands in the state once a page was typed. A `start` that still counts outlives a typed `setup`. */
+export function typePage(old: TypedStart | null, page: TypedStart['page']): TypedStart {
+  return page === 'setup' && old?.page === 'start' ? old : { page, turnId: null }
 }
 
-/** What is left of a typed page at the start of a turn. */
+/** What is left of a typed page at the start of a turn: a `setup` counts in its own turn alone. */
 export function beginTurn(typed: TypedStart, turnId: string): TypedStart | null {
   if (typed.turnId === null) return { ...typed, turnId }
-  return typed.turnId !== turnId && endsWithItsTurn(typed) ? null : typed
+  return typed.page === 'setup' && typed.turnId !== turnId ? null : typed
 }
-
-const endsWithItsTurn = (typed: TypedStart): boolean => typed.page === 'setup' || typed.wasHolder
 
 /** Whether the kind of an event's origin is the person: their prompt, or their phone. */
 export const isFromPerson = (origin: string | null): boolean => origin === 'composer' || origin === 'bridge'

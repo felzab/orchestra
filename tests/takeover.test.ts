@@ -187,16 +187,17 @@ test('a turn whose prompt orchestra itself sent, which no hook of its own hears,
   expect(old.shown).toEqual([goesOn("'Booking 2'")])
 })
 
-test('a start that a holder typed counts no more at the prompt after its turn, but in a prompt typed into it', async () => {
+test('a start that a holder typed does not bring the folder back, not even within its turn', async () => {
   const old = await holding()
   await noteStart(old.$, old.scope, 'start')
   await takePrompt(old.$, prompt(), run)
   await beginTurn(old.$, { text: '', turnId: 'of-the-page' }, run)
   old.takeOver('Booking 2')
   await takePrompt(old.$, prompt('of-the-page'), run)
-  expect(old.shown).toEqual([])
-  await takePrompt(old.$, prompt(), run)
   expect(old.shown).toEqual([goesOn("'Booking 2'")])
+  const before = [...old.files]
+  expect((await tool(old, 'override', { reason: 'why' })).exitCode).toBe(1)
+  expect([...old.files]).toEqual(before)
 })
 
 test('from the sentence on it is a plain chat: no tools, not a word more, and its edits pass', async () => {

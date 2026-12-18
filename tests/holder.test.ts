@@ -63,37 +63,30 @@ test('only the prompt and the phone count as the person, whatever else an event 
     'slack-ping': false,
     plugin: false,
   }
-  const start = typePage(null, 'start', false)
+  const start = typePage(null, 'start')
   for (const [kind, isTyped] of Object.entries(expected)) {
     expect([kind, isTypedCall(kind, start, 'open')]).toEqual([kind, isTyped])
   }
 })
 
 test("the model's calls count as typed two turns after a typed start, and never without one", () => {
-  let typed = beginTurn(typePage(null, 'start', false), 'one')
+  let typed = beginTurn(typePage(null, 'start'), 'one')
   for (const turn of ['two', 'three']) typed = typed && beginTurn(typed, turn)
   expect(isTypedCall(null, typed, 'open')).toBe(true)
   expect(isTypedCall(null, null, 'open')).toBe(false)
 })
 
-test('a start typed where the conversation is named already counts in its own turn alone', () => {
-  const typed = beginTurn(typePage(null, 'start', true), 'one')
-  expect(isTypedCall(null, typed, 'open')).toBe(true)
+test('a typed setup counts for config, in its own turn alone', () => {
+  const typed = beginTurn(typePage(null, 'setup'), 'one')
+  expect(isTypedCall(null, typed, 'config')).toBe(true)
+  expect(isTypedCall(null, typed, 'open')).toBe(false)
   expect(typed && beginTurn(typed, 'one')).toEqual(typed)
   expect(typed && beginTurn(typed, 'two')).toBe(null)
 })
 
-test('a typed setup counts for config, in its own turn alone', () => {
-  const typed = beginTurn(typePage(null, 'setup', false), 'one')
-  expect(isTypedCall(null, typed, 'config')).toBe(true)
-  expect(isTypedCall(null, typed, 'open')).toBe(false)
-  expect(typed && beginTurn(typed, 'two')).toBe(null)
-})
-
 test('a typed setup does not end a start that still counts', () => {
-  const start = beginTurn(typePage(null, 'start', false), 'one')
-  expect(typePage(start, 'setup', false)).toEqual(start)
-  expect(typePage(typePage(null, 'start', true), 'setup', true).page).toBe('setup')
+  const start = beginTurn(typePage(null, 'start'), 'one')
+  expect(typePage(start, 'setup')).toEqual(start)
 })
 
 // Going on beside another conversation
@@ -564,14 +557,16 @@ test('a plain chat is a stranger, and a folder whose file is gone or damaged is 
   expect(await look($, callIn($))).toMatchObject({ kind: 'unknown', file: { path: heldPath, cause: 'broken' } })
 })
 
-test('a start typed in the conversation that is named does not bring the folder back once it is taken', async () => {
-  const { $, files } = beside()
+test('the newest word of the person decides, also within the turn of a start typed where the folder was held', async () => {
+  const { $, files } = beside({ lastLineAt: minutesAgo(6) })
   const first = callIn($, as('old'))
+  const settled = async () =>
+    (await settleFolder($, { ...first, isTyped: await countsAsTyped($, null, 'open') }, goOn)).kind
   await noteStart($, first, 'start')
   await noteTurn($, 'one')
-  expect(await countsAsTyped($, null, 'open')).toBe(true)
-  await noteTurn($, 'two')
+  expect(await settled()).toBe('free')
   files.set(heldPath, text({ conversation: 'third', title: null, work: 'shop' }))
-  await noteTurn($, 'three')
-  expect(await countsAsTyped($, null, 'open')).toBe(false)
+  expect(await settled()).toBe('declined')
+  await noteStart($, first, 'start')
+  expect(await settled()).toBe('free')
 })
