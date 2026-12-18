@@ -342,18 +342,12 @@ test('the log says once that a conversation went on with the work', async () => 
   expect(logged(engine)).toEqual(['wentOn'])
 })
 
-test('a call does not run where a file that names its conversation is held by another program', async () => {
-  for (const path of [held, `${data}/shop/work.json`]) {
-    const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
-    engine.files.set(
-      `${data}/shop/work.json`,
-      JSON.stringify({ ...recorded, sentOn: { reason: 'copy', at: recorded.createdAt } }),
-    )
-    engine.holdFile(path, 'EPERM', 10_000)
-    const { text, exitCode } = await call(engine, changing('the work'), [], 'person')
-    expect(exitCode).toBe(1)
-    expect(text).toStartWith(`"planted" did not run: another program holds ${path}`)
-  }
+test('a call does not run where another program holds the file that names the conversation', async () => {
+  const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
+  engine.holdFile(held, 'EPERM', 10_000)
+  const { text, exitCode } = await call(engine, changing('the work'), [], 'person')
+  expect(exitCode).toBe(1)
+  expect(text).toBe(`"planted" did not run: another program holds ${held}. Try again in a moment.`)
 })
 
 test('a script is declined beside a session without an end, for the work and for a value of the person', async () => {

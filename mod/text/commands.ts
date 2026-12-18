@@ -36,7 +36,7 @@ export const commandStrings = {
 
   // Taking the folder before a call runs. The folder's file may be written by then, so none says that nothing changed.
   folderHeld: (operation: string, path: string): string =>
-    `"${operation}" did not run: another program holds ${path}, and the change there is not saved yet. Try again in a moment.`,
+    `"${operation}" did not run: another program holds ${path}. Try again in a moment.`,
   folderLost: (operation: string): string =>
     `"${operation}" did not run: another conversation took this folder in the meantime.`,
   folderUnreadable: (operation: string, path: string, reason: string): string =>
