@@ -41,7 +41,8 @@ export async function spellPath($: EngineInterface, path: string): Promise<strin
   // A drive letter may stand for a network location.
   const landed = isWindows ? readWindowsPath(real) : real
   const spelled = isWindows && landed.startsWith('//') ? landed : await takeListedNames($, landed)
-  return missing.reduce(below, spelled)
+  // Nothing there exists, so no link can turn a `..` another way.
+  return missing.reduce((at, name) => (name === '.' ? at : name === '..' ? above(at) : below(at, name)), spelled)
 }
 
 export interface Branches {
@@ -85,8 +86,8 @@ async function askGit($: EngineInterface, folder: string, question: readonly str
 }
 
 /**
- * Reads the two forms Claude Code itself does not: it takes the long-path prefix for a network location, and Git Bash's
- * `/c/...` for a folder `c`.
+ * Reads the two forms Claude Code itself does not: it takes the long-path prefix for a network location, and for a
+ * folder `c` the drive in `/c/...` of Git Bash and in `/cygdrive/c/...`, which a git of Cygwin's prints.
  */
 function readWindowsPath(path: string): string {
   return path
@@ -105,7 +106,7 @@ async function followLinks($: EngineInterface, path: string): Promise<{ real: st
     const [, folder = '', name = ''] = /^(.*?)([^/]+)\/*$/.exec(path) ?? []
     const isMissing = /\b(?:ENOENT|ENOTDIR)\b/.test(String(error))
     if (!isMissing || path === '.' || name === '' || /^[A-Za-z]:$/.test(name)) throw error
-    const { real, missing } = await followLinks($, folder === '' ? '.' : folder.replace(/(?<=[^/:])\/+$/, ''))
+    const { real, missing } = await followLinks($, folder === '' ? '.' : above(path))
     return { real, missing: [...missing, name] }
   }
 }
@@ -124,7 +125,7 @@ async function takeListedNames($: EngineInterface, path: string): Promise<string
       (entries) => entries.map((entry) => entry.name),
       () => [name],
     )
-    const alike = listed.filter((one) => fold(one) === fold(name))
+    const alike = listed.filter((one) => one.toLowerCase() === name.toLowerCase())
     const [only = name] = alike
     at = below(at, alike.length === 1 ? only : name)
   }
@@ -132,4 +133,5 @@ async function takeListedNames($: EngineInterface, path: string): Promise<string
 }
 
 const below = (folder: string, name: string): string => `${folder}${folder.endsWith('/') ? '' : '/'}${name}`
-const fold = (name: string): string => name.normalize('NFC').toLowerCase()
+/** The folder a path stands in, without a separator at its end but for a root's, which stands in itself. */
+const above = (path: string): string => path.replace(/(?<=\/)[^/]+\/*$/, '').replace(/(?<=[^/:])\/+$/, '')
