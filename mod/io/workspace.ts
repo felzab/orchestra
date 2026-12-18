@@ -2,10 +2,15 @@
 import type { EngineInterface } from 'claude-code'
 
 export interface Workspace {
-  /** The checkout's top, in a linked worktree that worktree's, or outside git the folder. */
+  /** The checkout's top, in a linked worktree that worktree's, or the folder outside git and where git refuses. */
   readonly path: string
-  /** Whether git knows the folder. A bare repository counts, and since it has no checkout its path is the folder. */
+  /**
+   * Whether git knows the folder. A bare repository counts, and since it has no checkout its path is the folder. Where
+   * git refuses it counts too, so that nobody sets git up inside a checkout.
+   */
   readonly isInGit: boolean
+  /** What git said where it would not read the folder, as for a checkout of another user, or `null`. */
+  readonly gitRefusal: string | null
   /** Whether it lies on a network location, where orchestra does not work. */
   readonly isOnNetwork: boolean
 }
@@ -13,11 +18,13 @@ export interface Workspace {
 export async function findWorkspace($: EngineInterface, folder: string): Promise<Workspace> {
   const path = await spellPath($, folder)
   // No local path is spelled so, on no system.
-  if (path.startsWith('//')) return { path, isInGit: false, isOnNetwork: true }
+  if (path.startsWith('//')) return { path, isInGit: false, gitRefusal: null, isOnNetwork: true }
   // Where there is no checkout, git answers the first question and fails at the second.
-  const said = await askGit($, path, ['rev-parse', '--git-common-dir', '--show-toplevel'])
-  const [common = '', top = ''] = said.split('\n')
-  return { path: top === '' ? path : await spellPath($, top), isInGit: common !== '', isOnNetwork: false }
+  const { printed, refusal } = await askGit($, path, ['rev-parse', '--git-common-dir', '--show-toplevel'])
+  const [common = '', top = ''] = printed.split('\n')
+  const gitRefusal = common === '' ? refusal : null
+  const isInGit = common !== '' || gitRefusal !== null
+  return { path: top === '' ? path : await spellPath($, top), isInGit, gitRefusal, isOnNetwork: false }
 }
 
 /**
@@ -37,23 +44,43 @@ export async function spellPath($: EngineInterface, path: string): Promise<strin
   return missing.reduce(below, spelled)
 }
 
-/** The names of the branches, those of a remote without the remote's name. Outside git there are none. */
-export async function listBranches($: EngineInterface, folder: string): Promise<readonly string[]> {
-  // Never `:short`, which turns `shop-3` into `heads/shop-3` where a tag has the same name.
-  const local = await askGit($, folder, ['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads'])
-  const remote = await askGit($, folder, ['for-each-ref', '--format=%(refname:lstrip=3)', 'refs/remotes'])
-  return [...new Set(`${local}\n${remote}`.split('\n').filter((name) => name !== ''))]
+export interface Branches {
+  /** Those here, and those of a remote without the remote's name. Outside git there are none. */
+  readonly branches: readonly string[]
+  /** What git said where it would not list them, so that none does not pass for "no branches", or `null`. */
+  readonly gitRefusal: string | null
 }
 
-/** What git prints, also where it then fails. Without git, or in a folder that is gone, it prints nothing. */
-async function askGit($: EngineInterface, folder: string, question: readonly string[]): Promise<string> {
+export async function listBranches($: EngineInterface, folder: string): Promise<Branches> {
+  const { printed, refusal } = await askGit($, folder, [
+    'for-each-ref',
+    '--format=%(refname)',
+    'refs/heads',
+    'refs/remotes',
+  ])
+  const names = printed.split('\n').map((ref) => ref.replace(/^refs\/(?:heads|remotes\/[^/]+)\//, ''))
+  return { branches: [...new Set(names.filter((name) => name !== ''))], gitRefusal: refusal }
+}
+
+interface GitAnswer {
+  /** What it printed, also where it then failed. */
+  readonly printed: string
+  /** What it said where it failed, or `null` where it did not, and where the folder lies outside git. */
+  readonly refusal: string | null
+}
+
+async function askGit($: EngineInterface, folder: string, question: readonly string[]): Promise<GitAnswer> {
   try {
-    const { stdout } = await $.process.run(['git', ...question], { cwd: folder })
-    return stdout
+    // In its own words, since they are read below.
+    const env = { LC_ALL: 'C' }
+    const { exitCode, stdout, stderr } = await $.process.run(['git', ...question], { cwd: folder, env })
+    // Without the bracket the words also stand for a worktree whose main checkout is gone, which is no folder outside git.
+    const isRefused = exitCode !== 0 && !stderr.includes('not a git repository (or any')
+    return { printed: stdout, refusal: isRefused ? stderr.trim() : null }
   } catch (error) {
     // One that ran out of its time says nothing of the folder, and "outside git" would hide its works.
     if (!String(error).includes('failed to start')) throw error
-    return ''
+    return { printed: '', refusal: null }
   }
 }
 
