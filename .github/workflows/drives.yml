@@ -120,4 +120,4 @@ jobs:
       - name: doctor passes its six steps and ends with 0
         run: bash scripts/drive.sh "$RUNNER_TEMP/doctor" doctor
       - name: doctor names a cache folder it cannot write into and ends with 1
-        run: bash scripts/drive.sh "$RUNNER_TEMP/read-only" read-only
+        run: bash scripts/drive.sh "$RUNNER_TEMP/blocked" blocked

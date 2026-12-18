@@ -9,13 +9,13 @@
 #   workspace   a run further down in a checkout works in the checkout, and in a linked worktree in that worktree; two
 #               checkouts whose names differ in case alone stay two, where the disk tells them apart
 #   doctor      `doctor` passes its six steps, which try the other spellings of a path, and ends with 0
-#   read-only   where nothing can be written into the cache folder, `doctor` names it and ends with 1
+#   blocked     where nothing can be written into orchestra's cache folder, `doctor` names it and ends with 1
 #
 # <folder> must not exist yet, since an earlier run's files would change the result. `scripts/candidate.sh <folder>
 # loaded` goes first: where somebody is signed in, a model could answer in place of a mod that did not load.
 set -euo pipefail
 
-[ $# -eq 2 ] || { echo "usage: drive.sh <folder> beside|workspace|doctor|read-only" >&2; exit 64; }
+[ $# -eq 2 ] || { echo "usage: drive.sh <folder> beside|workspace|doctor|blocked" >&2; exit 64; }
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 mkdir "$1"
 folder=$(cd "$1" && pwd -P)
@@ -52,24 +52,6 @@ works_in() {
   [ "$line" = "  \"workspace\": \"$1\"," ] || fail "a run below $1 has the line $line"
 }
 
-# The attribute "read-only" does not hold for a folder on Windows, and an entry that denies counts for an administrator
-# too. Everyone is S-1-1-0 in each language of Windows.
-lock() {
-  if command -v cygpath >/dev/null; then
-    MSYS_NO_PATHCONV=1 icacls "$(cygpath -w "$1")" /deny '*S-1-1-0:(OI)(CI)(WD,AD)'
-  else
-    chmod a-w "$1"
-  fi
-}
-
-unlock() {
-  if command -v cygpath >/dev/null; then
-    MSYS_NO_PATHCONV=1 icacls "$(cygpath -w "$1")" /remove:d '*S-1-1-0'
-  else
-    chmod u+w "$1"
-  fi
-}
-
 case $2 in
   beside)
     expect 0 open "$folder" first
@@ -94,10 +76,10 @@ case $2 in
     passed=$(grep -c '^- passed: ' "$folder/said.txt" || true)
     [ "$passed" -eq 6 ] || fail "doctor printed $passed passed steps and not 6"
     ;;
-  read-only)
+  blocked)
+    # A file where orchestra's folder would stand stops an administrator too, whose Git Bash passes over access lists.
     mkdir "$folder/cache"
-    trap 'unlock "$folder/cache"' EXIT
-    lock "$folder/cache"
+    : >"$folder/cache/orchestra"
     expect 1 doctor
     grep '^- failed: ' "$folder/said.txt" | grep -qF "$folder/cache/orchestra/doctor/" ||
       fail "no failed step of doctor names $folder/cache"
