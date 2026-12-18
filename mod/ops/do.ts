@@ -174,7 +174,9 @@ async function settle(
   const settled = await settleFolder($, call, { kind: 'here' })
   if (settled.kind === 'declined') return refused(operation, settled.refusal, call.caller)
   if (settled.kind === 'no') return { text: settled.answer, exitCode: exitCodes.failed }
-  if (!isOfWork || settled.work === null) return { note: settled.note }
+  // Nothing is taken for a value, so the note that the other conversation steps back would be wrong.
+  if (!isOfWork) return { note: null }
+  if (settled.work === null) return { note: settled.note }
   const isHolder = (await look($, call)).kind === 'holds'
   const taken = await takeFolder($, call, settled.work)
   if (taken.kind !== 'written') return { text: notTaken(operation.name, taken), exitCode: exitCodes.failed }

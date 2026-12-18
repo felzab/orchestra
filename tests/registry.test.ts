@@ -346,7 +346,8 @@ test('a script that changes a value of the person never takes the folder', async
   const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
   const registry: Registry = { operations: [changing("the person's values")], holds: [] }
   const answer = await answerCall(engine.$, registry, { ...callOf('planted', 'person'), origin: 'sdk' }, run)
-  expect(answer.exitCode).toBe(0)
+  // Nor is it said that the other conversation steps back, since it keeps the folder.
+  expect(answer).toEqual({ text: 'done', exitCode: 0 })
   expect(engine.files.get(held)).toContain('"other"')
 })
 
@@ -382,11 +383,21 @@ test('an operation that breaks names its step, prints its recipe and is recorded
   expect(faultsIn(engine)).toHaveLength(1)
 })
 
-test('a refused operation prints no recipe and is no fault', async () => {
-  const engine = makeCaller()
+test('a refusal prints no recipe and is no fault, whoever refuses', async () => {
+  const engine = makeCaller(worked('other'))
   const refusal = { reason: 'The name is taken.', instead: null, isPassable: false } as const
   const { text } = await call(engine, answering({ kind: 'refused', refusal }))
   expect(text).toBe('Orchestra refused "planted". The name is taken.')
+  const others = [
+    await call(engine, ran, [holding(false)]),
+    await call(engine, { ...ran, callers: ['person'] }),
+    await call(engine, changing('the work')),
+  ]
+  for (const answer of others) {
+    expect(answer.exitCode).toBe(1)
+    expect(answer.text).toStartWith('Orchestra refused "planted".')
+    expect(answer.text).not.toContain('Do the first thing.')
+  }
   expect(faultsIn(engine)).toEqual([])
 })
 
@@ -458,6 +469,15 @@ test('the operations and the fields of one are listed', async () => {
   const fields = await answerTyped($, makeRegistry($), 'override ?', 'composer', run)
   expect(fields.exitCode).toBe(0)
   expect(fields.text).toContain('- reason (required): ')
+})
+
+test('a quote that is never closed ends the call with 2 and the place of the mistake', async () => {
+  const engine = makeCaller()
+  const before = [...engine.files]
+  const { text, exitCode } = await answerTyped(engine.$, makeRegistry(engine.$), 'open work="shop', 'composer', run)
+  expect(exitCode).toBe(2)
+  expect(text).toMatch(/"open" did not run.*"work" is never closed \(character \d+ after/)
+  expect([...engine.files]).toEqual(before)
 })
 
 test('a page of setting out counts from the turn it begins, where the person typed it', async () => {
