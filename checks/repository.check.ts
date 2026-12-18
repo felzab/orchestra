@@ -18,6 +18,6 @@ const commands = (tool: string) =>
     .map((rule) => rule.slice(tool.length))
     .sort()
 
-test('each command denied in one shell tool is denied in the other', () => {
+void test('each command denied in one shell tool is denied in the other', () => {
   assert.deepEqual(commands('PowerShell'), commands('Bash'))
 })
