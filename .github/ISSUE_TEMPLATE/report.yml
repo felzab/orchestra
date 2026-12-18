@@ -15,7 +15,7 @@ body:
     id: versions
     attributes:
       label: Versions
-      description: Orchestra as `claude plugin list` shows it, Claude Code as `claude --version` prints it, and your system.
+      description: Orchestra, Claude Code and your system, as `/orchestra:status` shows them. Where that does not run, `claude plugin list` and `claude --version` in a terminal show the first two. Write "unknown" for what you cannot find.
       placeholder: orchestra 1.0.0, Claude Code 2.1.352, Windows 11
     validations:
       required: true
