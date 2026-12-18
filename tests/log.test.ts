@@ -1,0 +1,98 @@
+import type { EngineInterface } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import { timeAt } from '../mod/core/time.ts'
+import type { Scope } from '../mod/core/types.ts'
+import { logLine } from '../mod/io/log.ts'
+import { forget } from '../mod/io/store.ts'
+import { type Engine, makeEngine } from './engine.ts'
+
+const root = '/data/orchestra'
+const logPath = `${root}/shop/log/0001.jsonl`
+const now = Date.UTC(2026, 0, 2, 3, 4, 5)
+const start = timeAt(now - 3_600_000)
+
+const session = (name: string, end: string | null) => ({
+  number: 1,
+  name,
+  branch: null,
+  base: null,
+  conversations: [],
+  start,
+  end,
+  account: null,
+  way: 'full',
+  wayReason: null,
+  changedLinesAtOpen: null,
+  unchecked: false,
+})
+const work = (sessions: readonly object[]): string =>
+  JSON.stringify({
+    format: 1,
+    name: 'shop',
+    kind: 'build',
+    workspace: '/shop',
+    remote: null,
+    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null, ci: null },
+    pluginVersion: '1.0.0',
+    createdAt: start,
+    confirmed: start,
+    copiedFrom: null,
+    sentOn: null,
+    end: null,
+    sessions,
+  })
+
+const scope: Scope = {
+  place: {
+    conversation: 'me',
+    workspace: '/shop',
+    workspaceKey: 'key',
+    roots: { data: root, cache: '/cache/orchestra', passedOver: [] },
+  },
+  signal: new AbortController().signal,
+  patience: { msLeft: 0 },
+  whatBars: () => Promise.resolve(null),
+}
+
+/** A folder where `conversation` is named for the work 'shop', with the record of that work or none. */
+function folderOf(conversation: string, record: string | null): Engine {
+  // The store remembers the segment of the test before, which stood in other files.
+  forget(`${root}/shop`)
+  return makeEngine({
+    now,
+    files: {
+      [`${root}/held/key.json`]: JSON.stringify({ conversation, title: null, work: 'shop' }),
+      ...(record === null ? {} : { [`${root}/shop/work.json`]: record }),
+    },
+  })
+}
+
+const linesIn = ({ files }: Engine): unknown[] =>
+  (files.get(logPath) ?? '')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => JSON.parse(line) as unknown)
+
+test('a line holds the time, its kind, the session at work, the conversation and what was given', async () => {
+  const engine = folderOf('me', work([session('shop-1', start), session('shop-2', null)]))
+  expect(await logLine(engine.$, scope, 'refused', { path: 'a.txt' })).toEqual({ kind: 'written' })
+  expect(linesIn(engine)).toEqual([
+    { at: timeAt(now), kind: 'refused', session: 'shop-2', conversation: 'me', path: 'a.txt' },
+  ])
+})
+
+test('between two sessions a line bears the name of the last', async () => {
+  const engine = folderOf('me', work([session('shop-1', start), session('shop-2', start)]))
+  await logLine(engine.$, scope, 'wentOn', {})
+  expect(linesIn(engine)).toMatchObject([{ session: 'shop-2' }])
+})
+
+test('nothing is written by a conversation that is not named, nor for a work that has no record', async () => {
+  const none = async (engine: Engine, $: EngineInterface = engine.$): Promise<void> => {
+    expect(await logLine($, scope, 'configured', {})).toBe(null)
+    expect(engine.steps).toEqual([])
+  }
+  await none(folderOf('old', work([session('shop-1', null)])))
+  await none(folderOf('me', null))
+  await none(makeEngine({ now }))
+})
