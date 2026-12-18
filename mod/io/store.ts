@@ -122,6 +122,8 @@ interface Draft {
   readonly needsOld: boolean
   /** `old` is `null` where there is no file. It is called at each try. */
   readonly apply: (old: string | null) => Edited
+  /** The line it adds, where it adds one. */
+  readonly line?: string
 }
 
 interface Edit extends Draft {
@@ -432,7 +434,10 @@ async function nextPlace($: EngineInterface, folder: string, bytes: number): Pro
   return path
 }
 
-/** Adds one line to the open segment of a folder, or to a single `.jsonl` file. A log's lines go through `logLine`. */
+/**
+ * Adds one line to the open segment of a folder, or to a single `.jsonl` file. A log's lines go through `logLine`. The line
+ * is written as it is handed over, so a number in it comes from `readLines`, which gives those that are not saved yet too.
+ */
 export async function appendLine($: EngineInterface, scope: Scope, path: string, line: JsonObject): Promise<Written> {
   const text = JSON.stringify(line)
   const bytes = new TextEncoder().encode(text).length + 1
@@ -442,12 +447,12 @@ export async function appendLine($: EngineInterface, scope: Scope, path: string,
     old?.trim() === ''
       ? { kind: 'unreadable', file: { path: file, line: null, cause: 'broken', reason: storeTexts.empty } }
       : { kind: 'text', text: addLine(old, text) }
-  return save($, scope, file, { needsOld: true, apply })
+  return save($, scope, file, { needsOld: true, apply, line: text })
 }
 
 /**
- * The lines of a folder's segments or of one `.jsonl` file, oldest first; with `last`, only so many from the end. What
- * cannot be read is then named from the first of those on.
+ * The lines of a folder's segments or of one `.jsonl` file, oldest first, and behind them those this conversation has not
+ * saved yet. With `last` it gives only so many from the end, and what cannot be read is named from the first of those on.
  */
 export async function readLines<T>(
   $: EngineInterface,
@@ -458,7 +463,11 @@ export async function readLines<T>(
   const listed = isLineFile(path) ? null : await reach($, path, $.fs.list(path))
   if (listed?.kind === 'unreadable') return { items: [], unreadable: [listed.file] }
   const onDisk = listed?.kind === 'found' ? listed.value.map((entry) => entry.name) : []
-  const names = segmentsOf(onDisk)
+  // The first line of a segment may wait before there is a file.
+  const waiting = [...unsaved.keys()]
+    .filter((file) => file.startsWith(`${path}/`))
+    .map((file) => file.slice(path.length + 1))
+  const names = segmentsOf([...new Set([...onDisk, ...waiting])])
   const files = listed === null ? [path] : names.map((name) => `${path}/${name}`)
   let items: readonly T[] = []
   let unreadable: readonly Unreadable[] = []
@@ -472,9 +481,15 @@ export async function readLines<T>(
 }
 
 async function readLineFile<T>($: EngineInterface, path: string, form: Form<T>, most: number): Promise<Gathered<T>> {
-  const found = await readText($, path)
-  if (found.kind === 'found') return parseLines(path, found.value, form, most)
-  return { items: [], unreadable: found.kind === 'unreadable' ? [found.file] : [] }
+  // In its turn, so that no line is met on the disk and among those that wait, or at neither place.
+  const { found, lines } = await inTurn(path, async () => {
+    const found = await readText($, path)
+    return { found, lines: (unsaved.get(path) ?? []).flatMap((edit) => edit.line ?? []) }
+  })
+  const onDisk = found.kind === 'found' ? found.value : null
+  const text = onDisk === '' ? onDisk : lines.reduce<string | null>(addLine, onDisk)
+  const read = text === null ? { items: [], unreadable: [] } : parseLines(path, text, form, most)
+  return found.kind === 'unreadable' ? { ...read, unreadable: [found.file, ...read.unreadable] } : read
 }
 
 /** Drops the open segments and the unsaved writes of a work's folder, since another conversation has written there. */

@@ -570,6 +570,24 @@ test('a line not saved yet goes on waiting while nobody can say who has the fold
   expect(engine.files.get(path)).toBe('{"n":1}\n')
 })
 
+test('lines that are not saved yet are read behind those of the disk', async () => {
+  const folder = `${data}/orchard/ledger`
+  const single = `${data}/orchard/rulings.jsonl`
+  const engine = makeEngine({ files: { [single]: '{"n":1}\n' } })
+  const once = makeScope(none, 0)
+  const held = holdUntil({ ...engine, $: holdUntil(engine, `${folder}/0001.jsonl`, Infinity) }, single, Infinity)
+  for (const path of [folder, single]) {
+    expect((await appendLine(held, once, path, { n: 2 })).kind).toBe('held')
+    expect((await appendLine(held, once, path, { n: 3 })).kind).toBe('held')
+  }
+  expect(numbersOf((await readLines(engine.$, folder, asLine)).items)).toEqual([2, 3])
+  expect(numbersOf((await readLines(engine.$, folder, asLine, 1)).items)).toEqual([3])
+  expect(numbersOf((await readLines(engine.$, single, asLine)).items)).toEqual([1, 2, 3])
+  await writeText(engine.$, once, otherFile, 'x')
+  expect(engine.files.get(single)).toBe('{"n":1}\n{"n":2}\n{"n":3}\n')
+  expect(numbersOf((await readLines(engine.$, folder, asLine)).items)).toEqual([2, 3])
+})
+
 for (const [who, conversation, isTaken] of [
   ['the same conversation', 'this-conversation', false],
   ['a conversation that went on after a clear', 'the-next-conversation', false],
