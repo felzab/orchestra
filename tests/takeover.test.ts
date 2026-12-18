@@ -4,7 +4,8 @@ import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
-import type { Call, Operation } from '../mod/core/types.ts'
+import type { Call, JsonObject, Operation } from '../mod/core/types.ts'
+import { answerCommand } from '../mod/events/command.ts'
 import { stepBack } from '../mod/events/holder.ts'
 import { isOffered, setOffered } from '../mod/events/offer.ts'
 import { findHeldWork, makeScope } from '../mod/events/session.ts'
@@ -14,8 +15,10 @@ import { countsAsTyped, look, noteStart, settleFolder, takeFolder } from '../mod
 import { logLine } from '../mod/io/log.ts'
 import { forget } from '../mod/io/store.ts'
 import { answerCall, type Run } from '../mod/ops/do.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
 import { holderStrings } from '../mod/text/holder.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
+import { workTexts } from '../mod/text/work.ts'
 import { makeEngine } from './engine.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
@@ -62,28 +65,36 @@ interface Started {
   readonly files?: Iterable<readonly [string, string]>
   readonly state?: Iterable<readonly [string, unknown]>
   readonly answers?: readonly string[]
+  /** How long after the first moment it begins. */
+  readonly minutesLater?: number
 }
 
 /** A conversation in the folder, with the files and the state it finds there. */
-async function started({ conversation = 'old', files = [], state = [], answers = [] }: Started = {}) {
+async function started({ conversation = 'old', files = [], state = [], answers = [], minutesLater = 0 }: Started = {}) {
   const engine = makeEngine({
-    now,
+    now: now + minutesLater * 60_000,
     conversation,
     env: { HOME: '/home/ada' },
-    files: { '/shop/a.txt': '', [`${data}/shop/work.json`]: JSON.stringify(shop), ...Object.fromEntries(files) },
+    files: {
+      '/shop/a.txt': '',
+      '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}',
+      [`${data}/shop/work.json`]: JSON.stringify(shop),
+      ...Object.fromEntries(files),
+    },
     answers,
   })
   for (const [key, value] of state) engine.state.set(key, value)
   // The store keeps the open segment of a log in the module, where the test before may have left one.
-  forget(`${data}/shop`)
+  for (const name of ['shop', 'till', 'cafe']) forget(`${data}/${name}`)
   const shown: string[] = []
   const toModel: string[] = []
   const $ = {
     ...engine.$,
+    plugin: { name: 'orchestra', root: '/plugin' },
     process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
     session: {
       ...engine.$.session,
-      root: () => Promise.resolve('/shop'),
+      redact: (text: string) => Promise.resolve(text),
       append: ({ message }: { message: { content: { text: string }[] } }) => {
         toModel.push(...message.content.map(({ text }) => text))
         return Promise.resolve({ message, uuid: 'u' })
@@ -323,6 +334,54 @@ test('a plain chat looks once where nothing has looked, and never after a real s
   expect(begun.listed).toEqual([])
 })
 
+/** The conversation 'old' taken up again, where the `work.json` of one work gives this answer until `open` is called. */
+async function resumedShut(
+  files: Iterable<readonly [string, string]>,
+  answer: ($: EngineInterface) => Promise<string>,
+  work = 'shop',
+) {
+  const old = await resumed(files)
+  let isShut = true
+  const read = (path: string) => (isShut && path.endsWith(`/${work}/work.json`) ? answer(old.$) : old.$.fs.read(path))
+  const $ = { ...old.$, fs: { ...old.$.fs, read } } as unknown as EngineInterface
+  const turn = (turnId: string) => beginTurn($, { text: 'go on', turnId }, run)
+  return { ...old, $, turn, open: () => (isShut = false) }
+}
+
+test('where another program holds the record of the work, the next turn looks again', async () => {
+  const refused = () => Promise.reject(new Error('$.fs.read(work.json) failed: EBUSY'))
+  const own = await holding()
+  const named = await resumedShut(own.files, refused)
+  own.takeOver('Booking 2')
+  const replaced = await resumedShut(own.files, refused)
+  for (const old of [named, replaced]) {
+    await old.turn('one')
+    expect([old.shown, old.state.get('heldWork')]).toEqual([[], undefined])
+    old.open()
+    await old.turn('two')
+    expect(old.state.get('heldWork')).toBe('shop')
+  }
+  expect([await isOffered(named.$), named.shown]).toEqual([true, []])
+  expect([await isOffered(replaced.$), replaced.shown]).toEqual([false, [goesOn("'Booking 2'")]])
+
+  const { files } = await holding()
+  files.set(`${data}/cafe/work.json`, JSON.stringify({ ...shop, name: 'cafe' }))
+  const besideIt = await resumedShut(files, refused, 'cafe')
+  await besideIt.turn('one')
+  expect([besideIt.state.get('heldWork'), await isOffered(besideIt.$)]).toEqual(['shop', true])
+})
+
+test('a record that does not come back costs its 20 seconds at one turn alone', async () => {
+  const files = { [`${data}/shop/work.json`]: JSON.stringify(shop) }
+  const plain = await resumedShut(Object.entries(files), async ({ clock }) => {
+    await clock.sleep(20_000)
+    return new Promise(() => undefined)
+  })
+  await plain.turn('one')
+  await plain.turn('two')
+  expect([plain.listed.length, plain.state.get('heldWork')]).toEqual([1, null])
+})
+
 // A reload of the mod
 //
 // A test cannot load the mod a second time. But what a module keeps in a variable is shared by all the conversations
@@ -391,4 +450,121 @@ test('after a reload the folder is still held, and the next line joins those bef
   await logLine(after.$, after.scope, 'configured', {})
   expect([...after.files.keys()].filter((path) => path.includes('/log/'))).toEqual([logPath])
   expect(after.files.get(logPath)?.trim().split('\n').length).toBe(2)
+})
+
+// Another work in the same folder, from the typed words to the new work
+
+/** The person types `/orchestra:start`, and the turn it stands for begins. */
+async function typeStart(one: Conversation): Promise<void> {
+  const presentation = { isFullscreen: false, columns: 80 }
+  const command = {
+    command: 'orchestra:start',
+    args: 'Add a till',
+    origin: { kind: 'composer' },
+    presentation,
+  } as const
+  await answerCommand(one.$, command, run)
+  await one.turn()
+}
+
+/** A tool the coordinator calls. */
+const tool = ({ $ }: Conversation, operation: string, input: JsonObject) =>
+  answerCall($, makeRegistry($), { operation, input, caller: 'coordinator', agentId: null, origin: null }, run)
+
+const begin = (one: Conversation) => tool(one, 'begin', { new: true })
+const openTill = (one: Conversation) => tool(one, 'open', { work: 'till', kind: 'research', request: ['Add a till.'] })
+const heldIn = ({ files }: Conversation): unknown => JSON.parse(files.get(heldPath) ?? 'null')
+const ofShop = ({ files }: Conversation) => [...files].filter(([path]) => path.startsWith(`${data}/shop/`))
+const fiveWeeks = 5 * 7 * 24 * 60
+
+test('beside a work going on, begin asks, open takes the yes, and the first conversation steps back', async () => {
+  const old = await holding()
+  const me = await started({ conversation: 'me', files: old.files, minutesLater: 1, answers: [holderStrings.goOnHere] })
+  const before = [...me.files]
+  await typeStart(me)
+  const begun = await begin(me)
+  expect(begun.exitCode).toBe(0)
+  expect(begun.text).toEndWith(workTexts.newWork)
+  expect(me.asked.length).toBe(1)
+  expect([...me.files]).toEqual(before)
+
+  await me.turn()
+  expect((await openTill(me)).exitCode).toBe(0)
+  expect(me.asked.length).toBe(1)
+  expect(heldIn(me)).toMatchObject({ conversation: 'me', work: 'till' })
+
+  const first = await started({ files: me.files, state: old.state, minutesLater: 1 })
+  await first.turn()
+  expect(first.shown).toEqual([another('another conversation')])
+  expect(ofShop(first)).toEqual(ofShop(old))
+})
+
+test('beside a work left for five weeks, begin and an open in the next turn run without a question', async () => {
+  const { files } = await holding()
+  const me = await started({ conversation: 'me', files, minutesLater: fiveWeeks })
+  const before = [...me.files]
+  const shopBefore = ofShop(me)
+  await typeStart(me)
+  expect((await begin(me)).exitCode).toBe(0)
+  expect([...me.files]).toEqual(before)
+  await me.turn()
+  expect((await openTill(me)).exitCode).toBe(0)
+  expect(me.asked).toEqual([])
+  expect(heldIn(me)).toMatchObject({ conversation: 'me', work: 'till' })
+  expect(ofShop(me)).toEqual(shopBefore)
+})
+
+test('a conversation that was replaced begins another work the same way and is told nothing', async () => {
+  const old = await holding()
+  old.takeOver('Booking 2')
+  const back = await started({ files: old.files, state: old.state, minutesLater: fiveWeeks })
+  await typeStart(back)
+  expect((await begin(back)).exitCode).toBe(0)
+  await back.turn()
+  expect((await openTill(back)).exitCode).toBe(0)
+  expect([back.shown, back.asked]).toEqual([[], []])
+  expect(heldIn(back)).toMatchObject({ conversation: 'old', work: 'till' })
+})
+
+test('where several works wait, the one named in the next turn is gone on with without a question', async () => {
+  const { files } = await holding()
+  files.set(`${data}/cafe/work.json`, JSON.stringify({ ...shop, name: 'cafe' }))
+  const me = await started({ conversation: 'me', files, minutesLater: fiveWeeks })
+  await typeStart(me)
+  expect((await tool(me, 'begin', {})).text).toContain(workTexts.severalWait)
+  expect(heldIn(me)).toMatchObject({ conversation: 'old' })
+  await me.turn()
+  expect((await tool(me, 'begin', { work: 'cafe' })).exitCode).toBe(0)
+  expect(me.asked).toEqual([])
+  expect(heldIn(me)).toMatchObject({ conversation: 'me', work: 'cafe' })
+})
+
+test('after a no, open in the next turn changes nothing, and a typed start leads to the question again', async () => {
+  const { files } = await holding()
+  const answers = [holderStrings.leaveIt, holderStrings.goOnHere]
+  const me = await started({ conversation: 'me', files, minutesLater: 1, answers })
+  const before = [...me.files]
+  await typeStart(me)
+  expect((await begin(me)).exitCode).toBe(1)
+  await me.turn()
+  expect((await openTill(me)).exitCode).toBe(1)
+  expect([...me.files]).toEqual(before)
+  expect(me.asked.length).toBe(1)
+  await typeStart(me)
+  expect((await begin(me)).exitCode).toBe(0)
+  expect(me.asked.length).toBe(2)
+})
+
+test('open without a yes asks by itself where the other conversation has begun to work since', async () => {
+  const { files } = await holding()
+  const me = await started({ conversation: 'me', files, minutesLater: fiveWeeks, answers: [holderStrings.goOnHere] })
+  await typeStart(me)
+  await begin(me)
+  expect(me.asked).toEqual([])
+  const at = timeAt(now + fiveWeeks * 60_000)
+  const line = JSON.stringify({ at, kind: 'configured', session: 'shop-1', conversation: 'old' })
+  me.files.set(logPath, `${me.files.get(logPath) ?? ''}${line}\n`)
+  await me.turn()
+  expect((await openTill(me)).exitCode).toBe(0)
+  expect(me.asked.length).toBe(1)
 })
