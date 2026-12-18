@@ -144,7 +144,7 @@ function answerFrom({ $ }: Engine, on: On): void {
   on('process.run', () => ({ deny: 'git failed to start: ENOENT' }))
   on('session.info', () => ({ value: { transcriptPath: '', platform: 'linux' } }))
   on('session.id', () => ({ value: 'me' }))
-  on('session.cwd', () => ({ value: '/shop' }))
+  on('session.root', () => ({ value: '/shop' }))
   on('session.start', () => ({ cwd: '/shop' }))
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
   on('command.run', () => ({ text: 'the page' }))
