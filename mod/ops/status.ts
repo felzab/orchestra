@@ -8,7 +8,7 @@ import { health } from '../io/health.ts'
 import { readHeld } from '../io/holder.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { describeWork, readState } from '../io/work.ts'
-import { findWorks } from '../io/works.ts'
+import { findShut, findWorks } from '../io/works.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
@@ -37,7 +37,7 @@ function sections($: EngineInterface, call: Call): readonly Section[] {
   const works = findWorks($, call)
   const settings = readSettings($, call)
   return [
-    { name: 'work', lines: async (scope) => [...(await describeHere($, scope)), ...(await describePass($))] },
+    { name: 'work', lines: async (scope) => [...(await describeHere($, scope, works)), ...(await describePass($))] },
     { name: 'waiting', lines: (scope) => describeWaiting($, scope, works) },
     { name: 'stored yeses', lines: (scope) => describePolicies($, scope) },
     { name: 'settings', lines: () => describeSettings(settings) },
@@ -51,12 +51,18 @@ async function runStatus($: EngineInterface, call: Call): Promise<Outcome> {
 
 // A file that cannot be read costs the other sections nothing. The health block names it.
 
-async function describeHere($: EngineInterface, scope: Scope): Promise<readonly string[]> {
+async function describeHere(
+  $: EngineInterface,
+  scope: Scope,
+  works: Promise<Gathered<Work>>,
+): Promise<readonly string[]> {
   const held = await readHeld($, scope)
   if (held.kind === 'missing') return [statusTexts.noWork]
   if (held.kind === 'unreadable') return [statusTexts.workNotKnown(heldFile(scope.place))]
   const { work: name, title, conversation } = held.value
   const path = workFile(workFolder(scope.place.roots, name))
+  const shut = findShut(scope, name, (await works).unreadable)
+  if (shut !== undefined) return [statusTexts.workNotKnown(shut.path)]
   const work = await readJson($, path, asWork)
   if (work.kind === 'unreadable') return [statusTexts.workNotKnown(path)]
   // A finished work stands in no folder any more.

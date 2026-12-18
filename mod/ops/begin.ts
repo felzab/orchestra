@@ -24,7 +24,7 @@ import {
   type WorkState,
 } from '../io/work.ts'
 import { maskWords, type Masked } from '../io/words.ts'
-import { findWorks } from '../io/works.ts'
+import { findShut, findWorks } from '../io/works.ts'
 import { findWorkspace } from '../io/workspace.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workSteps, workTexts } from '../text/work.ts'
@@ -195,12 +195,6 @@ async function findStandingShut(
   if (held.kind !== 'found') return null
   const file = findShut(call, held.value.work, unreadable)
   return file?.path ?? null
-}
-
-/** What cannot be read of a work. Of a folder that is a link the folder itself is named. */
-function findShut(call: Call, name: string, unreadable: readonly Unreadable[]): Unreadable | undefined {
-  const folder = workFolder(call.place.roots, name)
-  return unreadable.find(({ path }) => path === folder || path === workFile(folder))
 }
 
 function whyNotWaiting(call: Call, name: string, waiting: readonly Work[], unreadable: readonly Unreadable[]): string {

@@ -135,7 +135,7 @@ const edit = async ({ $, scope }: Awaited<ReturnType<typeof holding>>): Promise<
   (await stepBack($, scope)) ?? 'edited'
 
 const goesOn = (where: string): string =>
-  `This work goes on in ${where}, so orchestra writes nothing from here any more. Type /orchestra:start to go on here.`
+  `This work goes on in ${where}, so orchestra writes nothing into it from here any more. Type /orchestra:start to go on here.`
 const another = (where: string): string =>
   `Another piece of work goes on in this folder now, in ${where}. This one stays as it is. Type /orchestra:start to go on here.`
 

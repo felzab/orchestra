@@ -33,6 +33,12 @@ export async function findWorks($: EngineInterface, scope: Scope): Promise<Gathe
   return { items: items.map(({ value }) => value), unreadable }
 }
 
+/** What cannot be read of a work. Of a folder that is a link the folder itself is named. */
+export function findShut(scope: Scope, name: string, unreadable: readonly Unreadable[]): Unreadable | undefined {
+  const folder = workFolder(scope.place.roots, name)
+  return unreadable.find(({ path }) => path === folder || path === workFile(folder))
+}
+
 /**
  * The folders of the data root that bear this name in any case, and hold a work or another file. One among `unreadable`
  * could not be looked into, or the data root could not be listed, so whether the name is taken is not known.

@@ -3,7 +3,7 @@ import { inConversation } from './holder.ts'
 
 export const takeoverStrings = {
   sameWork: (title: string | null): string =>
-    `This work goes on in ${inConversation(title)}, so orchestra writes nothing from here any more. Type /orchestra:start to go on here.`,
+    `This work goes on in ${inConversation(title)}, so orchestra writes nothing into it from here any more. Type /orchestra:start to go on here.`,
   otherWork: (title: string | null): string =>
     `Another piece of work goes on in this folder now, in ${inConversation(title)}. This one stays as it is. ` +
     'Type /orchestra:start to go on here.',
