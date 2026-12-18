@@ -290,6 +290,7 @@ const aroundPasswords = [
   'Das Passwort SHA-256-verschlüsselt speichern, das Passwort Base64-kodiert übertragen.',
   'Setze das Passwort auf 12-stellig; das Passwort 12-Zeichen-Minimum gilt ab 2026.',
   'Passwort geändert am: 18.12.2026, Passwort gültig bis zum: 2027-12-18T10:00:00Z',
+  'Das Passwort für die Testumgebung gilt bis: 18.12.2026; password for the shop changed on: 2026-12-18.',
   'Das Passwort Schritt-2-Formular ist kaputt, siehe Passwort SHOP-1234.',
   'Das Passwort für die Seite 2 ist falsch, das Passwort von Kunde2 ist abgelaufen.',
   'Das Passwort in der Datei users2.json ist nur ein Platzhalter.',
