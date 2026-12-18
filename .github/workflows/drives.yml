@@ -114,8 +114,9 @@ jobs:
         run: bash scripts/candidate.sh "$RUNNER_TEMP/status" '/orchestra:do status' </dev/null
       - name: open ends with 1 beside the open session of another conversation
         run: bash scripts/drive.sh "$RUNNER_TEMP/beside" beside
-      # The other spellings of a path are tried by doctor, below.
-      - name: A checkout, a linked worktree and a name in other case are told apart
+      # Two names that differ in case alone are told apart on Linux, since the disks of the other two take them for one.
+      # Of the other spellings of a path, the step of doctor below proves those that doctor tries and names.
+      - name: A run works in its checkout, and in a linked worktree in that one
         run: bash scripts/drive.sh "$RUNNER_TEMP/workspace" workspace
       - name: doctor passes its six steps and ends with 0
         run: bash scripts/drive.sh "$RUNNER_TEMP/doctor" doctor

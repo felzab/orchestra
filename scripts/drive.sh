@@ -8,7 +8,8 @@
 #   beside      `open` ends with 0 in a free folder, and with 1 beside the session another conversation has open there
 #   workspace   a run further down in a checkout works in the checkout, and in a linked worktree in that worktree; two
 #               checkouts whose names differ in case alone stay two, where the disk tells them apart
-#   doctor      `doctor` passes its six steps, which try the other spellings of a path, and ends with 0
+#   doctor      `doctor` passes its six steps and ends with 0. It names the spellings of a path that it tried: a link
+#               among them on every system, and on macOS capitals and the accent as a sign of its own
 #   blocked     where nothing can be written into orchestra's cache folder, `doctor` names it and ends with 1
 #
 # <folder> must not exist yet, since an earlier run's files would change the result. `scripts/candidate.sh <folder>
@@ -55,6 +56,11 @@ doctor() {
   run "$folder" '/orchestra:do doctor'
 }
 
+# tried <spelling>, in the words of mod/text/status.ts
+tried() {
+  grep '^- passed: .*(tried: ' "$folder/said.txt" | grep -qF "$1" || fail "doctor did not try a path $1"
+}
+
 # A run starts in the folder `work` of the one it is given, so here it starts further down in the checkout.
 works_in() {
   expect 0 open "$1" first
@@ -88,6 +94,11 @@ case $2 in
     expect 0 doctor
     passed=$(grep -c '^- passed: ' "$folder/said.txt" || true)
     [ "$passed" -eq 6 ] || fail "doctor printed $passed passed steps and not 6"
+    tried 'through a link'
+    if [ "$(uname -s)" = Darwin ]; then
+      tried 'in capitals'
+      tried 'with the accent as a sign of its own'
+    fi
     ;;
   blocked)
     # A file where orchestra's folder would stand stops an administrator too, whose Git Bash passes over access lists.
