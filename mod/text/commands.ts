@@ -32,7 +32,7 @@ export const commandStrings = {
   operations: 'These are the operations of orchestra. Type "/orchestra:do <operation> ?" to see the fields of one.',
   operation: (name: string, summary: string): string => `- ${name}: ${summary}`,
   noFields: 'It takes no fields.',
-  fields: 'Its fields, each typed as name=value:',
+  fields: `Its fields, each typed as name=value, and a list as name='["one", "two"]':`,
   field: ({ name, takes, isJson, isRequired, description }: Field): string =>
     [
       `- ${name}${isRequired ? ' (required)' : ''}: ${takes}${isJson ? ', typed as JSON in single quotes' : ''}`,

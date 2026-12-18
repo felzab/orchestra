@@ -1,10 +1,11 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { StepFailed } from '../mod/core/fault.ts'
+import { readTyped } from '../mod/core/fields.ts'
 import type { Work } from '../mod/core/records.ts'
 import type { Hold, JsonObject, Operation, Refusal, Touch } from '../mod/core/types.ts'
 import { answerCall, answerTyped } from '../mod/ops/do.ts'
-import { makeRegistry, type Registry } from '../mod/ops/registry.ts'
+import { findOperation, makeRegistry, type Registry } from '../mod/ops/registry.ts'
 import { printSections } from '../mod/ops/sections.ts'
 import { commandStrings } from '../mod/text/commands.ts'
 import { faultTexts } from '../mod/text/faults.ts'
@@ -542,6 +543,14 @@ test('the operations and the fields of one are listed', async () => {
   expect(fields.text).toContain('- reason (required): a text')
   const { text } = await answerTyped($, makeRegistry($), 'config ?', 'composer', run)
   expect(text).toContain('- set: an object, typed as JSON in single quotes. ')
+})
+
+test('the fields of an operation show a list as it can be typed', async () => {
+  const { $ } = makeCaller()
+  const { text } = await answerTyped($, makeRegistry($), 'open ?', 'composer', run)
+  const example = /a list as name=(.*):$/m.exec(text)?.[1] ?? ''
+  const input = findOperation(makeRegistry($), 'open')?.input ?? null
+  expect(readTyped(`open request=${example}`, () => input)).toMatchObject({ input: { request: ['one', 'two'] } })
 })
 
 test('a key typed where the operation belongs stands in no answer', async () => {
