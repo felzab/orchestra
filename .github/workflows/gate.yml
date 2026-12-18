@@ -65,8 +65,7 @@ jobs:
         with:
           require-lockfile: true
       - run: node --version
-      - name: Marketplace
-        run: claude plugin validate --strict .claude-plugin/marketplace.json
+      # Reads the marketplace's file, the manifest, the pages and the mod.
       - name: Plugin
         run: claude plugin validate --strict .
       - name: Mod tests
