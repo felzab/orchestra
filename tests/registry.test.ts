@@ -48,7 +48,11 @@ function makeCaller(given: Given = {}, refuses: readonly string[] = []) {
   return { ...engine, $, tools }
 }
 
-const run: Run = { signal: new AbortController().signal, know: () => undefined }
+const run: Run = {
+  signal: new AbortController().signal,
+  budget: { remainingMs: 40_000 },
+  know: () => undefined,
+}
 
 const planted = (handler: Operation['handler'], changes: Operation['changes'] = 'nothing'): Operation => ({
   name: 'planted',
@@ -406,6 +410,21 @@ test('a script is declined beside a session without an end, for the work and for
     expect([...engine.files]).toEqual(before)
   }
 })
+test('the waits for a held file fit into the time Claude Code gives the call', async () => {
+  for (const remainingMs of [10_000, 40_000]) {
+    const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
+    engine.holdFile(held, 'EPERM', 10_000)
+    const start = await engine.$.clock.now()
+    const registry = { operations: [changing('the work')], holds: [] }
+    const answer = await answerCall(engine.$, registry, callOf('planted', 'person'), {
+      ...run,
+      budget: { remainingMs },
+    })
+    expect(answer.text).toContain(`another program holds ${held}`)
+    expect((await engine.$.clock.now()) - start).toBeLessThan(remainingMs * 0.8)
+  }
+})
+
 
 test('a script that changes a value of the person never takes the folder', async () => {
   const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
@@ -643,7 +662,7 @@ test('an unchecked session passes each refusal that may be passed, and no other'
 
 test('sections are printed in their order, and one that breaks leaves the others', async () => {
   const engine = makeCaller()
-  const scope = await makeScope(engine.$, run.signal)
+  const scope = await makeScope(engine.$, run)
   const section = (name: string, ...lines: string[]) => ({ name, lines: () => Promise.resolve(lines) })
   const text = await printSections(engine.$, { ...scope, ...callOf('status', 'person'), isTyped: true }, 'status', [
     section('first', 'one', 'two'),
@@ -726,10 +745,10 @@ test('the work a conversation went on with last is found at the start, and its t
   const mine = { conversations: [{ id: me, title: null, since: '2025-01-02T03:04:05+00:00' }] }
   const engine = makeCaller(worked(me, mine))
   engine.files.set(`${data}/new/work.json`, JSON.stringify(works[2]))
-  await findHeldWork(engine.$, await makeScope(engine.$, run.signal))
+  await findHeldWork(engine.$, await makeScope(engine.$, run))
   expect([engine.state.get('heldWork'), engine.state.get('offered')]).toEqual(['shop', true])
 
   const plain = makeCaller(worked('other'))
-  await findHeldWork(plain.$, await makeScope(plain.$, run.signal))
+  await findHeldWork(plain.$, await makeScope(plain.$, run))
   expect([plain.state.get('heldWork'), plain.state.get('offered')]).toEqual([null, undefined])
 })

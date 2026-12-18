@@ -48,7 +48,7 @@ export const register: Register = (on) => {
   on('session.start', async ($, e, next) => {
     await guard($, placeAt('session.start', e), async (know) => {
       await registerTools($)
-      const scope = await makeScope($, next.signal)
+      const scope = await makeScope($, next)
       know(scope)
       await findHeldWork($, scope)
     })
@@ -59,7 +59,9 @@ export const register: Register = (on) => {
   })
 
   on('turn.start', async ($, e, next) => {
-    await guard($, placeAt('turn.start', e, e.agentId), (know) => beginTurn($, e, { signal: next.signal, know }))
+    await guard($, placeAt('turn.start', e, e.agentId), (know) =>
+      beginTurn($, e, { signal: next.signal, budget: next.budget, know }),
+    )
     return next(e)
   }).catch(async ($, e, next) => {
     await afterFault($, placeAt('turn.start', e, e.agentId), next.error)
@@ -68,7 +70,7 @@ export const register: Register = (on) => {
 
   on('command.run', { command: /^orchestra:/ }, async ($, e, next) => {
     const answer = await guard($, placeOfCommand(e, operationTyped($, e)), (know) =>
-      answerCommand($, e, { signal: next.signal, know }),
+      answerCommand($, e, { signal: next.signal, budget: next.budget, know }),
     )
     return answer ?? next(e)
   }).catch(async ($, e, next) => {
@@ -79,7 +81,9 @@ export const register: Register = (on) => {
   })
 
   on('tool.call', { tool: /^mcp__orchestra__/ }, async ($, e, next) => {
-    const answer = await guard($, placeOfTool(e), (know) => answerTool($, e, { signal: next.signal, know }))
+    const answer = await guard($, placeOfTool(e), (know) =>
+      answerTool($, e, { signal: next.signal, budget: next.budget, know }),
+    )
     return answer ?? next(e)
   }).catch(async ($, e, next) => {
     const deny = breakOff($, operationOf(e.tool), await afterFault($, placeOfTool(e), next.error))
@@ -107,7 +111,7 @@ export const register: Register = (on) => {
       // A plain chat is measured too. All that is kept of it is that a week was seen, since a page may be typed later.
       const week = await readWeek($, e)
       if (!(await isOffered($))) return
-      const scope = await makeScope($, next.signal)
+      const scope = await makeScope($, next)
       know(scope)
       await noteUsage($, week, scope)
     })

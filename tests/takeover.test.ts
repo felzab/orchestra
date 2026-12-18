@@ -58,7 +58,11 @@ const shop: Work = {
   ],
 }
 
-const run: Run = { signal: new AbortController().signal, know: () => undefined }
+const run: Run = {
+  signal: new AbortController().signal,
+  budget: { remainingMs: 40_000 },
+  know: () => undefined,
+}
 
 interface Started {
   readonly conversation?: string
@@ -102,7 +106,7 @@ async function started({ conversation = 'old', files = [], state = [], answers =
     },
     ui: { ...engine.$.ui, log: (text: string) => shown.push(text) },
   } as unknown as EngineInterface
-  const scope = await makeScope($, run.signal)
+  const scope = await makeScope($, run)
   let turns = 0
   const turn = () => beginTurn($, { text: 'go on', turnId: `turn-${String((turns += 1))}` }, run)
   const takeOver = (title: string | null, work = 'shop', conversation = 'new') =>

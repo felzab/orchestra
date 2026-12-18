@@ -10,12 +10,19 @@ import { findWorks } from '../io/works.ts'
 import { findWorkspace } from '../io/workspace.ts'
 import { hasTool, makeRegistry } from '../ops/registry.ts'
 import { setOffered } from './offer.ts'
+import type { Run } from '../ops/do.ts'
 
-/** All waits of one handler for files that others hold stay under 30 seconds; Claude Code gives it up after 40. */
-const patience = 29_000
+/**
+ * The share of a handler's time that it may spend waiting for files other programs hold. A wait by `$.clock.sleep` counts
+ * against that time and no other call of Claude Code's does, so what is left serves the program's own work alone.
+ */
+const patience = 3 / 4
 
 /** Where the conversation stands, for one handler. */
-export async function makeScope($: EngineInterface, signal: AbortSignal): Promise<Scope> {
+export async function makeScope(
+  $: EngineInterface,
+  { signal, budget }: Pick<Run, 'signal' | 'budget'>,
+): Promise<Scope> {
   const roots = await step("find orchestra's folders", () => findRoots($))
   // `$.session.cwd()` would follow the shell's `cd`, and an agent into its worktree.
   const [path, conversation] = await step('find the folder', async () => [
@@ -23,7 +30,12 @@ export async function makeScope($: EngineInterface, signal: AbortSignal): Promis
     await $.session.id(),
   ])
   const place = { conversation, workspace: path, workspaceKey: await keyOf(path), roots }
-  const scope: Scope = { place, signal, patience: { msLeft: patience }, whatBars: () => whatBars($, scope) }
+  const scope: Scope = {
+    place,
+    signal,
+    patience: { msLeft: budget.remainingMs * patience },
+    whatBars: () => whatBars($, scope),
+  }
   return scope
 }
 

@@ -2,7 +2,7 @@
 //
 // The order is: the fields, who calls, the folder, the holds, the handler. Nothing is read or changed for a call whose
 // fields are wrong.
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, NextBudget } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { readTyped, type TypedPage } from '../core/fields.ts'
 import { allowedBy, findMisfit } from '../core/json-schema.ts'
@@ -33,6 +33,7 @@ export interface Incoming {
 /** What every step of a handler needs: the signal of its event, and the way to tell `guard` where it stands. */
 export interface Run {
   readonly signal: AbortSignal
+  readonly budget: Pick<NextBudget, 'remainingMs'>
   readonly know: (scope: Scope) => void
 }
 
@@ -71,9 +72,10 @@ export async function answerCall(
   $: EngineInterface,
   registry: Registry,
   incoming: Incoming,
-  { signal, know }: Run,
+  run: Run,
 ): Promise<Answer> {
   const { input, caller, agentId, origin } = incoming
+  const { signal, know } = run
   const operation = findOperation(registry, incoming.operation)
   if (operation === null) return unknown(incoming.operation)
   let scope: Scope | null = null
@@ -84,7 +86,7 @@ export async function answerCall(
     if (misfit !== null) return malformed(operation.name, misfit, caller)
     if (!mayCall(operation, caller)) return refused(operation, forWhom(operation), caller)
 
-    scope = await makeScope($, signal)
+    scope = await makeScope($, run)
     know(scope)
     await seekHeldWork($, scope)
     // What a page lets the coordinator do in the person's name, it lets no agent do.

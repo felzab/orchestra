@@ -46,7 +46,7 @@ export async function answerCommand($: EngineInterface, e: CommandRunInput, run:
   await setOffered($, true)
   const name = e.command.slice('orchestra:'.length)
   if ((name === 'start' || name === 'setup') && (await countsAsTyped($, e.origin.kind, name))) {
-    const scope = await makeScope($, run.signal)
+    const scope = await makeScope($, run)
     run.know(scope)
     await noteStart($, scope, name)
   }

@@ -426,7 +426,7 @@ async function callBeside(origin: string, set: JsonObject) {
     process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
   } as unknown as EngineInterface
   const incoming = { operation: 'config', input: { set }, caller: 'person', agentId: null, origin } as const
-  const run = { signal: desk.call.signal, know: () => undefined }
+  const run = { signal: desk.call.signal, budget: { remainingMs: 40_000 }, know: () => undefined }
   const { text, exitCode } = await answerCall($, { operations: [config($)], holds: [] }, incoming, run)
   const holder = (parsed(desk, heldByAnother) as JsonObject).conversation
   return { text, exitCode, holder, steps: desk.engine.steps, mine: parsed(desk, mine), project: parsed(desk, projects) }
