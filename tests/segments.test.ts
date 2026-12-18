@@ -37,6 +37,8 @@ test('a line that cannot be read is named with its number, and the others are re
     ['log/0001.jsonl', 3, 'broken'],
     ['log/0001.jsonl', 4, 'broken'],
   ])
+  // The reason stands behind the path and the line, whose neighbours are whole.
+  expect(read.unreadable.filter(({ reason }) => reason.includes('file'))).toEqual([])
 })
 
 test('the last lines alone are read, and what is broken before them is not named', () => {
