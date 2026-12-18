@@ -16,6 +16,7 @@ import { timeAt } from '../core/time.ts'
 import type { Call, Found, Refusal, Scope, Unreadable, Written } from '../core/types.ts'
 import { setOffered } from '../events/offer.ts'
 import { holderStrings } from '../text/holder.ts'
+import { workTexts } from '../text/work.ts'
 import { changeJson, forget, readEntries, readJson, readLines, writeJson } from './store.ts'
 
 export function readHeld($: EngineInterface, scope: Scope): Promise<Found<Held>> {
@@ -77,6 +78,12 @@ export async function settleFolder($: EngineInterface, call: Call, goal: Goal): 
     // A damaged file names nobody, which leaves open which work stands here and whether somebody is at work on it.
     const isOpenQuestion = !call.isTyped || (heldWork === null && goal.kind === 'here')
     return isOpenQuestion ? decline(holderStrings.damaged(held.file)) : free(goal, heldWork)
+  }
+  if (goal.kind === 'here') {
+    // The folder's file stays where somebody copied or moved the folder by hand, and the record then names the new one.
+    const record = await readJson($, workFile(workFolder(call.place.roots, held.value.work)), asWork)
+    const workspace = record.kind === 'found' ? record.value.workspace : call.place.workspace
+    if (workspace !== call.place.workspace) return decline(workTexts.elsewhere(held.value.work, workspace))
   }
   if (held.value.conversation === call.place.conversation) return free(goal, held.value.work)
   return settleBeside($, call, goal, held.value, heldWork !== null)

@@ -8,6 +8,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { statusTexts } from '../mod/text/status.ts'
+import { workTexts } from '../mod/text/work.ts'
 import { type Engine, makeEngine } from './engine.ts'
 
 const me = 'this-conversation'
@@ -194,6 +195,23 @@ test('no origin but the prompt and the phone switches the rules off or on, whate
       expect(text).toBe(`Orchestra refused "${operation}". Only the person may call it.`)
       expect([...engine.files]).toEqual(before)
     }
+  }
+})
+
+test('a work whose record names another folder is not changed from this one, whoever is named here', async () => {
+  for (const conversation of [me, 'another']) {
+    const { files } = await makeWork(null)
+    const elsewhere = { ...(JSON.parse(files.get(workPath) ?? '') as Work), workspace: '/elsewhere' }
+    const held = { conversation, title: null, work: 'shop' }
+    const engine = makeFolder({
+      [`${data}/held/${await keyOf('/shop')}.json`]: JSON.stringify(held),
+      [workPath]: JSON.stringify(elsewhere),
+    })
+    const before = [...engine.files]
+    const { text, exitCode } = await call(engine, 'unchecked')
+    expect(exitCode).toBe(1)
+    expect(text).toContain(workTexts.elsewhere('shop', '/elsewhere'))
+    expect([...engine.files]).toEqual(before)
   }
 })
 
