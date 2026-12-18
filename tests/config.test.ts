@@ -18,7 +18,6 @@ const nothingSet: Layers = {
   rulings: [],
   project: {},
   person: {},
-  account: {},
   defaultBranch: 'trunk',
 }
 
@@ -35,11 +34,20 @@ const ruling = (number: number, given: Pick<Ruling, 'reach' | 'sets'>): Ruling =
   ...given,
 })
 
-test("the schema holds seventeen entries, five of them the project's alone", () => {
-  expect(Object.keys(configSchema.properties).length).toBe(17)
-  expect(owned('person').length).toBe(10)
-  expect(owned('both')).toEqual(['deleteMergedBranches', 'reviewFixRounds'])
-  expect(owned('project')).toEqual(['base', 'gate', 'land.steps', 'tree.setup', 'ci.workflow'])
+test('the schema holds these entries, each with its owner, and no other', () => {
+  expect(owned('person')).toEqual([
+    'usageStopPercent',
+    'keepWorkingFilesDays',
+    'faultReports',
+    'publishPages',
+    'fixFindings',
+    'strongestModelFor',
+    'agentModel',
+    'searchTimeLimitSeconds',
+  ])
+  expect(owned('both')).toEqual(['reviewFixRounds'])
+  expect(owned('project')).toEqual(['base', 'gate', 'land.steps', 'tree.setup'])
+  expect(names).toHaveLength(13)
 })
 
 test('the schema knows no key of 0.5.3 that was dropped', () => {
@@ -55,7 +63,7 @@ test('each entry says what it decides and what it takes, and its default is one 
     if (entry.default !== undefined) expect(misfitOf(name, entry.default)).toBe(null)
   }
   const without = names.filter((name) => configSchema.properties[name].default === undefined)
-  expect(without).toEqual(['base', 'gate', 'tree.setup', 'ci.workflow'])
+  expect(without).toEqual(['base', 'gate', 'tree.setup'])
 })
 
 test('a value is taken from the first place that holds one', () => {
@@ -72,15 +80,6 @@ test('a value is taken from the first place that holds one', () => {
   expect(inForce({ ...layers, rulings: [] })).toEqual({ value: 3, source: 'project' })
   expect(inForce({ ...nothingSet, person: sets(4) })).toEqual({ value: 4, source: 'person' })
   expect(inForce(nothingSet)).toEqual({ value: 2, source: 'default' })
-})
-
-test('the usage stop is the one of the account signed in', () => {
-  const layers = { ...nothingSet, person: { usageStopPercent: 99 } }
-  expect(settingOf('usageStopPercent', layers)).toEqual({ value: 70, source: 'default' })
-  const signedIn = { ...layers, account: { usageStopPercent: 95 } }
-  expect(settingOf('usageStopPercent', signedIn)).toEqual({ value: 95, source: 'account' })
-  const unchosen = { ...layers, account: { usageStopPercent: null } }
-  expect(settingOf('usageStopPercent', unchosen)).toEqual({ value: 70, source: 'default' })
 })
 
 test('a ruling gives the value it sets and none its answer names', () => {
@@ -100,17 +99,16 @@ test('of two rulings the later one counts, until it is taken back', () => {
   expect(inForce([first, second, takenBack])).toBe(3)
 })
 
-test('a ruling for one session ends with it, and one for a question or from now on gives no value', () => {
+test('a ruling for one session ends with it, and one for a question gives no value', () => {
   const sets = { reviewFixRounds: 5 }
   const inForce = (reach: Ruling['reach']) =>
     settingOf('reviewFixRounds', { ...nothingSet, session: 'shop-2', rulings: [ruling(1, { reach, sets })] }).source
   expect(inForce('work')).toBe('work')
   expect(inForce('session')).toBe('default')
   expect(inForce('question')).toBe('default')
-  expect(inForce('person')).toBe('default')
 })
 
-test("a project's file changes none of the person's entries but the two it may set", () => {
+test("a project's file changes none of the person's entries but the one it may set", () => {
   const project = { keepWorkingFilesDays: 0, usageStopPercent: 100, publishPages: 'always', reviewFixRounds: 3 }
   const sourceOf = (name: EntryName) => settingOf(name, { ...nothingSet, project }).source
   expect(sourceOf('keepWorkingFilesDays')).toBe('default')
@@ -124,19 +122,7 @@ test("the person's file gives no value of the project's", () => {
   expect(settingOf('gate', { ...nothingSet, person: { gate: 'make' } })).toEqual({ value: null, source: 'default' })
   expect(settingOf('gate', { ...nothingSet, project: { gate: 'make' } })).toEqual({ value: 'make', source: 'project' })
   const misplaced = names.filter((name) => !countsIn('person', name))
-  expect(misplaced).toEqual(['usageStopPercent', ...owned('project')])
-  expect(names.filter((name) => countsIn('account', name))).toEqual(['usageStopPercent'])
-})
-
-test("a project's file can only switch the deletion of branches off", () => {
-  const inForce = (project: boolean, person: boolean) =>
-    settingOf('deleteMergedBranches', {
-      ...nothingSet,
-      project: { deleteMergedBranches: project },
-      person: { deleteMergedBranches: person },
-    })
-  expect(inForce(true, false)).toEqual({ value: false, source: 'person' })
-  expect(inForce(false, true)).toEqual({ value: false, source: 'project' })
+  expect(misplaced).toEqual(owned('project'))
 })
 
 test("a change touches the work as soon as one name is the project's or unknown", () => {
@@ -149,25 +135,18 @@ test("a change touches the work as soon as one name is the project's or unknown"
 const step = { command: 'pnpm run gate', paths: ['mod/**'] }
 const values: Readonly<Record<EntryName, { fit: readonly JsonValue[]; misfit: readonly JsonValue[] }>> = {
   usageStopPercent: { fit: [1, 100], misfit: [0, 101, 70.5] },
-  spendStopUsd: { fit: [0, 12.5], misfit: [-1] },
-  continueAfterReset: { fit: ['within-a-day', 'automatic', 'never'], misfit: ['always'] },
   keepWorkingFilesDays: { fit: [0, 3650], misfit: [-1, 3651, '30'] },
   faultReports: { fit: ['show-first', 'automatic', 'never'], misfit: ['ask'] },
-  deleteMergedBranches: { fit: [true, false], misfit: ['false'] },
   publishPages: { fit: ['always', 'ask', 'never'], misfit: [true] },
   reviewFixRounds: { fit: [1, 10], misfit: [0, 11] },
   fixFindings: { fit: ['in-session', 'ask', 'important-only'], misfit: ['never'] },
   strongestModelFor: { fit: ['nothing', 'plans-and-designs', 'plans-designs-and-riskiest-review'], misfit: ['all'] },
-  modelProfiles: {
-    fit: [[], ['judgement=opus', 'mechanical=claude-sonnet-5-5']],
-    misfit: [['judgement'], ['judgement='], ['review=opus'], 'judgement=opus'],
-  },
+  agentModel: { fit: ['opus', 'sonnet', 'haiku', 'fable'], misfit: ['claude-opus-5-5'] },
   searchTimeLimitSeconds: { fit: [10, 600], misfit: [9, 601] },
   base: { fit: ['next'], misfit: ['', 3] },
   gate: { fit: ['make', [step]], misfit: ['', [{ paths: ['mod/**'] }], [{ command: 'make' }], step] },
   'land.steps': { fit: [[], [step]], misfit: ['make', [{ paths: ['mod/**'] }]] },
   'tree.setup': { fit: ['pnpm install'], misfit: [['pnpm install'], ''] },
-  'ci.workflow': { fit: ['gate'], misfit: [3] },
 }
 
 test('each entry takes what its line names and refuses the rest', () => {
@@ -178,10 +157,11 @@ test('each entry takes what its line names and refuses the rest', () => {
   }
 })
 
-test('the description of the model profiles names both uses', () => {
-  const { description } = configSchema.properties.modelProfiles
-  expect(description.includes('a provider where a short name gives an older model')).toBe(true)
-  expect(description.includes('a model your account may not use')).toBe(true)
+test("the description of the agents' model names its use and the variable, and a wrong model is told the four", () => {
+  const { description } = configSchema.properties.agentModel
+  expect(description).toContain('for an account that may not use it')
+  expect(description).toContain('ANTHROPIC_DEFAULT_OPUS_MODEL')
+  expect(misfitOf('agentModel', 'claude-opus-5-5')).toMatch(/opus.*sonnet.*haiku.*fable/)
 })
 
 test('a change whose line in the log is held ends with 1 and names the file, though the value is saved', async () => {

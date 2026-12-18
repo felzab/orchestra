@@ -1,16 +1,9 @@
 import type { EngineInterface } from 'claude-code'
-import { configSchema, countsIn, isEntry, touchOf, type EntryName } from '../core/config.ts'
+import { configSchema, countsIn, isEntry, touchOf, type EntryName, type SettingsFile } from '../core/config.ts'
 import type { Call, JsonObject, Operation, Outcome } from '../core/types.ts'
-import {
-  changeSettings,
-  entryNames,
-  readSettings,
-  settingsPath,
-  type Changed,
-  type Settings,
-  type SettingsFile,
-} from '../io/config.ts'
+import { changeSettings, entryNames, readSettings, settingsPath, type Changed, type Settings } from '../io/config.ts'
 import { logLine } from '../io/log.ts'
+import { refuse } from '../io/work.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { faultTexts } from '../text/faults.ts'
 import { storeTexts } from '../text/store.ts'
@@ -39,13 +32,11 @@ export function config($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: ({ set }) => {
       const names = typeof set === 'object' && set !== null ? Object.keys(set) : []
-      // With no account known such a call changes nothing, so it takes nobody's folder for the values beside it either.
-      return names.length === 0 || names.includes('usageStopPercent') ? 'nothing' : touchOf(names)
+      return names.length === 0 ? 'nothing' : touchOf(names)
     },
     handler: (call) => runConfig($, call),
     byHand: [
       "Change one of the person's values in my-settings.json with the Edit tool; docs/configuration.md lists them.",
-      "Change the weekly stop in the account's file under accounts/.",
       "Change one of the project's values in .claude/orchestra/config.json.",
     ],
   }
@@ -59,11 +50,7 @@ async function runConfig($: EngineInterface, call: Call): Promise<Outcome> {
 }
 
 function listOf({ inForce, refused }: Settings): string {
-  const lines = entryNames.map((name) => {
-    const line = configFileTexts.line(name, inForce[name])
-    const isStop = name === 'usageStopPercent' && inForce[name].source === 'default'
-    return isStop ? `${line}. ${configFileTexts.noAccount}` : line
-  })
+  const lines = entryNames.map((name) => configFileTexts.line(name, inForce[name]))
   return [configFileTexts.heading, ...lines, ...refused.map(({ text }) => text)].join('\n')
 }
 
@@ -74,10 +61,10 @@ async function change(
   names: readonly EntryName[],
   before: Settings,
 ): Promise<Outcome> {
-  const no = (...sentences: string[]): Outcome => ({ kind: 'failed', text: sentences.join(' ') })
-  if (names.includes('usageStopPercent')) return no(configFileTexts.noAccount, configFileTexts.nothingChanged)
-
   const inPersons = names.filter((name) => countsIn('person', name))
+  // A model can start a script, so this one may not lower a guard of the person's.
+  const isScript = call.caller === 'person' && !call.isTyped
+  if (isScript && inPersons.length > 0) return refuse(configFileTexts.notByScript)
   const inProjects = names.filter((name) => !inPersons.includes(name))
   const parts = [
     { file: 'project', mine: inProjects },
@@ -86,7 +73,9 @@ async function change(
   const inUse = parts.filter(({ mine }) => mine.length > 0)
   const paths = inUse.map(({ file }) => settingsPath(call, file))
   const broken = before.refused.filter(({ path, key }) => key === null && paths.includes(path))
-  if (broken.length > 0) return no(...broken.map(({ text }) => text), configFileTexts.noSettingChanged)
+  if (broken.length > 0) {
+    return { kind: 'failed', text: [...broken.map(({ text }) => text), configFileTexts.noSettingChanged].join(' ') }
+  }
 
   const saved: { name: EntryName; file: SettingsFile }[] = []
   const unsaved: string[] = []
@@ -98,12 +87,19 @@ async function change(
   }
 
   const after = await readSettings($, call)
-  const lines = saved.map(({ name, file }) => {
+  const changes = saved.map(({ name, file }) => {
+    const old = before.byFile[file][name]
     const now = after.byFile[file][name]
     const inForce = after.inForce[name]
-    const line = configFileTexts.changed(name, before.byFile[file][name], now)
-    return inForce.source === now.source ? line : `${line}${configFileTexts.outranked(inForce)}`
+    const line = configFileTexts.changed(name, old, now)
+    return {
+      isNew: JSON.stringify(old) !== JSON.stringify(now),
+      line: inForce.source === now.source ? line : `${line}${configFileTexts.outranked(inForce)}`,
+    }
   })
+  // Claude Code asks nothing about a tool of orchestra's, and the model need not tell what it changed.
+  const unseen = call.caller === 'coordinator' ? changes.filter(({ isNew }) => isNew) : []
+  if (unseen.length > 0) $.ui.log(configFileTexts.byClaude(unseen.map(({ line }) => line)))
   // It writes nothing where another conversation holds the folder.
   if (saved.length > 0) {
     const logged = await logLine($, call, 'configured', {
@@ -111,7 +107,10 @@ async function change(
     })
     if (logged !== null && logged.kind !== 'written') unsaved.push(reasonOf(logged))
   }
-  return { kind: unsaved.length > 0 ? 'failed' : 'ran', text: [...lines, ...unsaved].join('\n') }
+  return {
+    kind: unsaved.length > 0 ? 'failed' : 'ran',
+    text: [...changes.map(({ line }) => line), ...unsaved].join('\n'),
+  }
 }
 
 function reasonOf(written: Exclude<Changed, { kind: 'written' }>): string {

@@ -71,7 +71,6 @@ const work = '<data>/<work>'
 const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | 'isInWork'>, string>> = {
   settingsFile: paths.settingsFile(roots),
   policiesFolder: paths.policiesFolder(roots),
-  accountsFolder: paths.accountsFolder(roots),
   writtenFolder: paths.writtenFolder(roots),
   issuesFolder: paths.issuesFolder(roots),
   doctorDataFolder: paths.doctorDataFolder(roots),
@@ -103,7 +102,12 @@ test('every path orchestra puts together stands in the list of its files, or is 
 test('only what lies in the folder of a work lies in a work', () => {
   expect(paths.isInWork(roots, '<data>/booking-page/work.json')).toBe(true)
   expect(paths.isInWork(roots, '<data>/booking-page/log/0001.jsonl')).toBe(true)
-  for (const path of ['<data>/goals.md', '<data>/held/a.json', '<data>/issues/a.json', '<cache>/booking-page/a/b']) {
+  for (const path of [
+    '<data>/my-settings.json',
+    '<data>/held/a.json',
+    '<data>/issues/a.json',
+    '<cache>/booking-page/a/b',
+  ]) {
     expect(paths.isInWork(roots, path)).toBe(false)
   }
 })

@@ -2,7 +2,7 @@
 // costs no other, and one that does not parse is named and never written over.
 import type { EngineInterface } from 'claude-code'
 import { configSchema, countsIn, isEntry, settingOf } from '../core/config.ts'
-import type { EntryName, Layers, Setting } from '../core/config.ts'
+import type { EntryName, Layers, Setting, SettingsFile } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { findMisfit } from '../core/json-schema.ts'
 import { rulingsFile, settingsFile, workFile, workFolder, writtenFolder } from '../core/paths.ts'
@@ -12,7 +12,7 @@ import { entryId, timeAt } from '../core/time.ts'
 import type { Form, JsonObject, JsonValue, Scope, Written } from '../core/types.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { readHeld } from './holder.ts'
-import { changeJson, readJson, readLines, readText, writeJson } from './store.ts'
+import { changeJson, readJson, readLines, readText, removeFile, writeJson, type Change } from './store.ts'
 
 /** Something in a file that does not count. */
 interface PassedOver {
@@ -37,9 +37,6 @@ export interface Settings {
   readonly unsure: readonly EntryName[]
 }
 
-/** The files a person or a project sets values in. */
-export type SettingsFile = 'project' | 'person'
-
 export const entryNames: readonly EntryName[] = Object.keys(configSchema.properties).filter(isEntry)
 
 export function settingsPath(scope: Scope, file: SettingsFile): string {
@@ -61,8 +58,6 @@ export async function readSettings($: EngineInterface, scope: Scope): Promise<Se
     rulings: ruled.rulings,
     project: project.values,
     person: person.values,
-    // Nothing recognises the account signed in yet.
-    account: {},
     defaultBranch: copy?.defaultBranch ?? null,
   }
   return {
@@ -87,11 +82,11 @@ const valuesOf = (layers: Layers): Values =>
   Object.fromEntries(entryNames.map((name) => [name, settingOf(name, layers)])) as Values
 
 /**
- * Whether something may be deleted by this entry. `false` while a file that can hold the entry, the rulings of the work
- * among them, cannot be read or holds a value for it that is refused: it may say there that nothing is to go.
+ * Whether something may be deleted by `keepWorkingFilesDays`. `false` while a file that can hold the entry, the rulings of
+ * the work among them, cannot be read or holds a value for it that is refused: it may say there that nothing is to go.
  */
-export function mayDeleteBy(settings: Settings, entry: 'keepWorkingFilesDays' | 'deleteMergedBranches'): boolean {
-  return !settings.unsure.includes(entry)
+export function mayDeleteWorkingFiles(settings: Settings): boolean {
+  return !settings.unsure.includes('keepWorkingFilesDays')
 }
 
 interface Layer extends Pick<Settings, 'refused' | 'ignored' | 'unsure'> {
@@ -131,8 +126,7 @@ function sortOut(path: string, file: SettingsFile, given: JsonObject): Layer {
       continue
     }
     if (!countsIn(file, key)) {
-      const owner = (['project', 'person'] as const).find((holder) => countsIn(holder, key)) ?? 'account'
-      ignored.push({ path, key, text: configFileTexts.misplaced(path, key, owner) })
+      ignored.push({ path, key, text: configFileTexts.misplaced(path, key, file) })
       continue
     }
     const misfit = findMisfit(configSchema, { [key]: value })
@@ -206,8 +200,8 @@ export type Changed = Written | { readonly kind: 'unrecorded'; readonly folder: 
 
 /**
  * Replaces the named values of one file and keeps whatever else stands there. `null` takes an entry out. A change of the
- * project's file, which lies outside orchestra's own folders, is first written down in `written/`. A change that would
- * leave the file as it is makes neither a file nor a record.
+ * project's file, which lies outside orchestra's own folders, is first written down in `written/`, and the record goes
+ * again where the change could not be made. A change that would leave the file as it is makes neither a file nor a record.
  */
 export async function changeSettings(
   $: EngineInterface,
@@ -220,14 +214,26 @@ export async function changeSettings(
     ([name, value]) => [name, isLeftOut(file, name, value) ? undefined : value] as const,
   )
   const alters = (old: JsonObject | null): boolean => fields.some(([name, value]) => !isSame(old?.[name], value))
-  if (file === 'project') {
-    const old = await readJson($, path, asObject)
-    if (old.kind === 'unreadable') return old
-    if (!alters(old.kind === 'found' ? old.value : null)) return { kind: 'written' }
-    const noted = await noteProjectChange($, scope, path, values)
-    if (noted.kind !== 'written') return noted
+  const change = (old: JsonObject | null): Change<JsonObject> | null =>
+    alters(old) ? Object.fromEntries(fields) : null
+  if (file === 'person') return changeJson($, scope, path, asObject, change)
+
+  const old = await readJson($, path, asObject)
+  if (old.kind === 'unreadable') return old
+  if (!alters(old.kind === 'found' ? old.value : null)) return { kind: 'written' }
+  const folder = writtenFolder(scope.place.roots)
+  const record = `${folder}/${entryId(await $.clock.now())}.json`
+  const noted = await noteProjectChange($, scope, record, path, values)
+  if (noted.kind !== 'written') return noted.kind === 'held' ? { kind: 'unrecorded', folder } : noted
+  let isMade = false
+  try {
+    const written = await changeJson($, scope, path, asObject, change)
+    isMade = written.kind === 'written'
+    return written
+  } finally {
+    // It would mislead whoever takes things back.
+    if (!isMade) await removeFile($, scope, record)
   }
-  return changeJson($, scope, path, asObject, (old) => (alters(old) ? Object.fromEntries(fields) : null))
 }
 
 /** The person's file holds only what differs from a default, so that a later release can better a default. */
@@ -242,10 +248,10 @@ const isSame = (one: JsonValue | undefined, other: JsonValue | undefined): boole
 async function noteProjectChange(
   $: EngineInterface,
   scope: Scope,
+  record: string,
   target: string,
   value: JsonObject,
-): Promise<Changed> {
-  const now = await $.clock.now()
+): Promise<Written> {
   const { work, session } = await findStanding($, scope)
   const thing: WrittenThing = {
     kind: 'projectConfig',
@@ -253,11 +259,8 @@ async function noteProjectChange(
     value,
     work,
     session,
-    at: timeAt(now),
+    at: timeAt(await $.clock.now()),
     takenBack: null,
   }
-  const folder = writtenFolder(scope.place.roots)
-  const path = `${folder}/${entryId(now)}.json`
-  const noted = await writeJson($, scope, path, thing)
-  return noted.kind === 'held' ? { kind: 'unrecorded', folder } : noted
+  return writeJson($, scope, record, thing)
 }

@@ -4,7 +4,6 @@
 import type { EngineInterface } from 'claude-code'
 import { countFaults, releaseIn, isOlder } from '../core/health.ts'
 import {
-  accountsFolder,
   agentsFolder,
   amendmentsFile,
   issuesFolder,
@@ -17,8 +16,6 @@ import {
   writtenFolder,
 } from '../core/paths.ts'
 import {
-  asAccount,
-  asAccountFolder,
   asAmendment,
   asHelper,
   asIssue,
@@ -125,13 +122,9 @@ async function describeSettings($: EngineInterface): Promise<readonly string[]> 
 
 // The files
 
-/** For a folder that holds entries of two forms: the one that has the field, and the other. */
-function eitherOf<A, B>(field: string, withIt: Form<A>, without: Form<B>): Form<A | B> {
-  return (value) => (typeof value === 'object' && value !== null && field in value ? withIt(value) : without(value))
-}
-
-const asAnyIssue: Form<Issue | IssueDraft> = eitherOf('signature', asIssue, asIssueDraft)
-const asAnyAccount = eitherOf('account', asAccountFolder, asAccount)
+/** `issues/` holds entries of two forms, and only a fault has a signature. */
+const asAnyIssue: Form<Issue | IssueDraft> = (value) =>
+  typeof value === 'object' && value !== null && 'signature' in value ? asIssue(value) : asIssueDraft(value)
 /** For the log, where only a line that is no valid JSON is named: to check the form of each took seconds in a year's log. */
 const asIs: Form<unknown> = (value) => ({ kind: 'fits', value })
 
@@ -152,7 +145,6 @@ export async function findUnreadable(
     works,
     works.then(({ items }) => readWaiting($, scope, items, standing)),
     readEntries($, policiesFolder(roots), asPolicy),
-    readEntries($, accountsFolder(roots), asAnyAccount),
     readEntries($, writtenFolder(roots), asWrittenThing),
     readEntries($, waitingFolder(scope.place), asWaitingEntry),
     readEntries($, issuesFolder(roots), asAnyIssue),

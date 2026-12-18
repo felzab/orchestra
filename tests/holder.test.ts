@@ -20,11 +20,9 @@ const session: Session = {
   conversations: [{ id: 'old', title: null, since: '2026-01-02T02:00:00+00:00' }],
   start: '2026-01-02T02:00:00+00:00',
   end: null,
-  account: null,
   way: 'full',
   wayReason: null,
   changedLinesAtOpen: null,
-  unchecked: false,
 }
 const shop: Work = {
   format: 1,
@@ -32,7 +30,7 @@ const shop: Work = {
   kind: 'build',
   workspace: '/shop',
   remote: null,
-  capabilities: { git: null, remote: null, publish: null, browser: null, gh: null, ci: null },
+  capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
   pluginVersion: '1.0.0',
   createdAt: '2026-01-02T02:00:00+00:00',
   confirmed: '2026-01-02T02:00:00+00:00',
@@ -119,7 +117,7 @@ test('the person is not asked where the end is recorded, or where orchestra or t
   expect(judge({ ...atWork, clearedFrom: 'another' })).toBe('asks')
   expect(judge({ ...atWork, yesFor: 'old' })).toBe('goesOn')
   expect(judge({ ...atWork, yesFor: 'another' })).toBe('asks')
-  for (const reason of ['copy', 'git', 'outerRepository', 'account'] as const) {
+  for (const reason of ['copy', 'git', 'outerRepository'] as const) {
     expect(judge({ ...atWork, sentOn: { reason, at: shop.createdAt } })).toBe('goesOn')
   }
 })
@@ -175,7 +173,7 @@ interface Beside {
 }
 
 function beside({ title = 'Booking 2', work, lastLineAt = minutesAgo(1), running = [], files, answers }: Beside = {}) {
-  const line = { at: timeAt(lastLineAt), kind: 'checked', session: 'shop-1', conversation: 'old' }
+  const line = { at: timeAt(lastLineAt), kind: 'usage', session: 'shop-1', conversation: 'old' }
   const helpers = running.map((name) => [
     `${root}/shop/agents/${name}.json`,
     text({ name, session: 'shop-1', state: 'running', report: null }),
@@ -357,7 +355,7 @@ test('a yes to a new work is kept for the conversation it was said of', async ()
 })
 
 test('no question where orchestra sent the person on, until a conversation goes on with the work', async () => {
-  for (const reason of ['copy', 'git', 'outerRepository', 'account'] as const) {
+  for (const reason of ['copy', 'git', 'outerRepository'] as const) {
     const { $, asked } = beside({ work: { sentOn: { reason, at: shop.createdAt } } })
     expect((await settleFolder($, callIn($), goOn)).kind).toBe('free')
     expect(asked).toEqual([])
@@ -548,7 +546,7 @@ test('a replaced conversation writes nothing into the work until a typed start t
     ...first,
     whatBars: async () => ((await look($, first)).kind === 'replaced' ? { kind: 'stopped' } : null),
   }
-  expect(await writeText($, barred, `${root}/shop/now.md`, 'late')).toEqual({ kind: 'stopped' })
+  expect(await writeText($, barred, `${root}/shop/plan.md`, 'late')).toEqual({ kind: 'stopped' })
   expect([...files]).toEqual(before)
   expect((await settleFolder($, { ...first, isTyped: false }, goOn)).kind).toBe('declined')
 

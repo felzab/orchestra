@@ -1,5 +1,5 @@
 // What a person reads of the settings: their list, a change of one, and what in a file of them does not count.
-import type { Setting } from '../core/config.ts'
+import type { Setting, SettingsFile } from '../core/config.ts'
 import type { JsonValue } from '../core/types.ts'
 
 /** A value as it is typed. A text of several lines stays on one, since a project could word a line of ours in it. */
@@ -13,13 +13,17 @@ export const configFileTexts = {
   // The list
   heading: 'Each setting with the value in force and, in brackets, where that value comes from:',
   line: (name: string, setting: Setting): string => `${name}: ${sourced(setting)}`,
-  noAccount: 'No account has been recognised on this computer yet, so there is no account to set a stop for.',
 
   // A change
+  notByScript:
+    "A script may not change a value of the person's, since Claude can start one. " +
+    'https://github.com/felzab/orchestra/blob/main/docs/configuration.md#changing-a-value-of-yours says how the file is ' +
+    'written by hand',
+  /** What the person is shown of a change the coordinator made. */
+  byClaude: (lines: readonly string[]): string => ["Claude changed orchestra's settings:", ...lines].join('\n'),
   changed: (name: string, old: Setting, now: Setting): string => `${name}: was ${sourced(old)}, is now ${sourced(now)}`,
   /** Stands behind `changed` where a value that comes before the file's counts all the same. */
   outranked: (inForce: Setting): string => `, but ${sourced(inForce)} comes first and stays in force`,
-  nothingChanged: 'Nothing was changed.',
   /** For a file that cannot be read: a project's value has taken the folder before anybody looks at it. */
   noSettingChanged: 'No setting was changed.',
   unrecorded: (folder: string): string =>
@@ -41,15 +45,8 @@ export const configFileTexts = {
     `A value in ${path} does not count: ${misfit}. It costs no other setting.`,
   unknown: (path: string, name: string): string =>
     `${JSON.stringify(name)} in ${path} is no setting this version of orchestra knows, so it changes nothing.`,
-  misplaced: (path: string, name: string, owner: 'project' | 'person' | 'account'): string => {
-    const whose = {
-      project: "it is the project's",
-      person: "it is yours and not the project's",
-      account: 'each account has its own',
-    }[owner]
-    return (
-      `"${name}" in ${path} changes nothing: ${whose}. ` +
-      `To set it, type /orchestra:do config set='{"${name}": <value>}'.`
-    )
-  },
+  /** `file` is the one it stands in, where only the other counts. */
+  misplaced: (path: string, name: string, file: SettingsFile): string =>
+    `"${name}" in ${path} changes nothing: it is ${file === 'person' ? "the project's" : "yours and not the project's"}. ` +
+    `To set it, type /orchestra:do config set='{"${name}": <value>}'.`,
 }

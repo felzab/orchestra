@@ -22,6 +22,7 @@ import { fieldTexts } from '../text/fields.ts'
 import { changesOf, exitCodes, findOperation, makeRegistry, mayCall, type Registry } from './registry.ts'
 import { tellFault } from './sections.ts'
 import { tellRefusedSettings } from './status.ts'
+import { isUnchecked } from './unchecked.ts'
 
 /** One call as its event brings it. */
 export interface Incoming {
@@ -162,8 +163,8 @@ const withNotes = (notes: readonly string[], { text, exitCode }: Answer): Answer
 })
 
 /**
- * The answer with each file named behind it that a change of the dispatch's own still waits for. An operation may have
- * named the same one for a line of its own.
+ * The answer with each file named behind it that a change of the dispatch's own could not be written into. An operation
+ * may have named the same one for a line of its own.
  */
 function withUnsaved(unsaved: readonly string[], { text, exitCode }: Answer): Answer {
   if (unsaved.length === 0) return { text, exitCode }
@@ -215,17 +216,17 @@ function forWhom({ name, callers }: Operation, caller: Caller): Refusal {
 async function settle($: EngineInterface, operation: Operation, call: Call, unsaved: string[]): Promise<Answer | null> {
   const changes = changesOf(operation, call.input)
   const isOfWork = changes === 'the work'
-  // `open` knows which work it is about and settles the folder itself. A value of the person's is no part of the work:
-  // whoever typed the call may change it beside any conversation, and it never takes the folder.
-  const asks = isOfWork ? operation.name !== 'open' : changes === "the person's values" && !call.isTyped
-  if (!asks) return null
+  // `open` knows which work it is about and settles the folder itself. A value of the person's is no part of the work and
+  // never takes the folder: the person may change it beside any conversation, and the coordinator only where no other one
+  // works. A script may change none, which `config` says.
+  const isOwnValue = changes === "the person's values" && call.caller !== 'person' && !call.isTyped
+  if (isOfWork ? operation.name === 'open' : !isOwnValue) return null
 
-  const settled = await step('take the folder', () => settleFolder($, call, { kind: 'here' }))
+  const settled = await step('take the folder', () => settleFolder($, call, { kind: isOfWork ? 'here' : 'value' }))
   if (settled.kind === 'declined') return refused($, operation, settled.refusal, call.caller)
   if (settled.kind === 'no') return { text: settled.answer, exitCode: exitCodes.failed }
-  // Nothing is taken for a value, so the note that the other conversation steps back would be wrong.
   const { work, note } = settled
-  if (!isOfWork || work === null) return null
+  if (work === null) return null
   const isHolder = async (): Promise<boolean> => (await look($, call)).kind === 'holds'
   const wasHolder = await isHolder()
   try {
@@ -271,7 +272,7 @@ async function passes(
   refusals: readonly Refusal[],
   unsaved: string[],
 ): Promise<boolean> {
-  if (await isUnchecked($, call)) {
+  if (await isSwitchedOff($, call)) {
     for (const { reason: refusal } of refusals) await writeLine($, operation, call, 'unchecked', { refusal }, unsaved)
     return true
   }
@@ -286,11 +287,12 @@ async function passes(
   return true
 }
 
-async function isUnchecked($: EngineInterface, { place }: Scope): Promise<boolean> {
+/** Whether `unchecked` counts in the work this conversation holds or held. */
+async function isSwitchedOff($: EngineInterface, { place }: Scope): Promise<boolean> {
   const { value: work } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
   if (!work) return false
   const read = await readJson($, workFile(workFolder(place.roots, work)), asWork)
-  return read.kind === 'found' && read.value.sessions.some(({ end, unchecked }) => end === null && unchecked)
+  return read.kind === 'found' && isUnchecked($, read.value)
 }
 
 // What the answer holds

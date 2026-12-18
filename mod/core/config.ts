@@ -37,24 +37,7 @@ const entries = {
     minimum: 1,
     maximum: 100,
     default: 70,
-    description:
-      "The share of the week's allowance, in percent, at which no new agent starts on the account signed in; 100 runs to the limit.",
-    'x-owner': 'person',
-  },
-  spendStopUsd: {
-    type: 'number',
-    minimum: 0,
-    default: 0,
-    description:
-      "The session's estimated cost, in US dollars, at which no new agent starts on an account with no weekly figure; 0 means no stop.",
-    'x-owner': 'person',
-  },
-  continueAfterReset: {
-    type: 'string',
-    enum: ['within-a-day', 'automatic', 'never'],
-    default: 'within-a-day',
-    description:
-      'Who continues a session that the usage stop held, once the week has reset: with `automatic` orchestra does, with `never` it waits for you, and with `within-a-day` orchestra does where the reset was at most 24 hours ahead when it stopped.',
+    description: "The share of the week's allowance, in percent, at which no new agent starts; 100 runs to the limit.",
     'x-owner': 'person',
   },
   keepWorkingFilesDays: {
@@ -72,13 +55,6 @@ const entries = {
     description:
       "What happens to a report of a fault in orchestra's own code: with `show-first` you see each one and it becomes a public GitHub issue only on your yes, with `automatic` it becomes one and you are told, and with `never` it stays a draft on this computer.",
     'x-owner': 'person',
-  },
-  deleteMergedBranches: {
-    type: 'boolean',
-    default: true,
-    description:
-      "Whether a session's own branch is deleted once its pull request has merged; a project's file can only switch this off.",
-    'x-owner': 'both',
   },
   publishPages: {
     type: 'string',
@@ -112,16 +88,12 @@ const entries = {
       'Which jobs may run on the strongest model, which can bill paid credits: none, the writing of plans and designs, or besides that the review of the riskiest part.',
     'x-owner': 'person',
   },
-  modelProfiles: {
-    type: 'array',
-    items: {
-      type: 'string',
-      pattern: '^(judgement|mechanical)=\\S+$',
-      description: '`judgement=<model>` or `mechanical=<model>`.',
-    },
-    default: [],
+  agentModel: {
+    type: 'string',
+    enum: ['opus', 'sonnet', 'haiku', 'fable'],
+    default: 'opus',
     description:
-      'The model for a kind of work, as `judgement=<model>` (otherwise Opus at high effort) or `mechanical=<model>` (otherwise Sonnet at medium effort), for a provider where a short name gives an older model, as `sonnet` does on Amazon Bedrock, or in place of a model your account may not use.',
+      "The model orchestra's agents run on, at high effort: another than `opus` is for an account that may not use it, and the variable `ANTHROPIC_DEFAULT_OPUS_MODEL` says which release `opus` means in the whole of Claude Code.",
     'x-owner': 'person',
   },
   searchTimeLimitSeconds: {
@@ -149,19 +121,14 @@ const entries = {
     type: 'array',
     items: steps,
     default: [],
-    description: "The commands run after an agent's work is merged, each where that work changed one of its paths.",
+    description:
+      "The commands run in an agent's own checkout before its work is merged, each where that work changed one of its paths.",
     'x-owner': 'project',
   },
   'tree.setup': {
     ...text,
     description:
       "The command that makes an agent's fresh checkout able to run the project's tests, such as an install; where it is not set, none is run.",
-    'x-owner': 'project',
-  },
-  'ci.workflow': {
-    ...text,
-    description:
-      'The name of the CI workflow whose runs orchestra reads; where it is not set, orchestra reads every workflow.',
     'x-owner': 'project',
   },
 } as const satisfies Readonly<Record<string, Entry>>
@@ -193,14 +160,13 @@ export function touchOf(names: readonly string[]): Touch {
   return arePersons ? "the person's values" : 'the work'
 }
 
-/** Where a value can stand: in one of the two files, or in the record of the account signed in. */
-export type Holder = 'project' | 'person' | 'account'
+/** The files a person or a project sets values in. */
+export type SettingsFile = 'project' | 'person'
 
-/** Whether an entry counts there. One that does not is named by `status` and changes nothing. */
-export function countsIn(holder: Holder, name: EntryName): boolean {
+/** Whether an entry counts in this file. One that does not is named by `status` and changes nothing. */
+export function countsIn(file: SettingsFile, name: EntryName): boolean {
   const owner = properties[name]['x-owner']
-  if (holder === 'project') return owner !== 'person'
-  return owner !== 'project' && holder === (name === 'usageStopPercent' ? 'account' : 'person')
+  return owner === file || owner === 'both'
 }
 
 /** What can hold a value. Each value was checked against the schema before. */
@@ -211,8 +177,6 @@ export interface Layers {
   readonly rulings: readonly Ruling[]
   readonly project: JsonObject
   readonly person: JsonObject
-  /** The record of the account signed in. */
-  readonly account: JsonObject
   /** The repository's default branch, where there is one. */
   readonly defaultBranch: string | null
 }
@@ -221,7 +185,7 @@ export interface Setting {
   /** `null` where nothing gives a value. */
   readonly value: JsonValue
   /** `session` and `work` are rulings with that reach. */
-  readonly source: 'session' | 'work' | Holder | 'default'
+  readonly source: 'session' | 'work' | SettingsFile | 'default'
 }
 
 /** The value of an entry that is in force, and where it came from: the first of these that holds one. */
@@ -235,16 +199,12 @@ export function settingOf(name: EntryName, layers: Layers): Setting {
         !withdrawn.has(ruling.number) &&
         ruling.sets?.[name] !== undefined,
     )?.sets?.[name]
-  const held = (holder: Holder) => (countsIn(holder, name) ? layers[holder][name] : undefined)
-  const projects = held('project')
-
+  const held = (file: SettingsFile) => (countsIn(file, name) ? layers[file][name] : undefined)
   const inOrder: readonly (readonly [Setting['source'], JsonValue | undefined])[] = [
     ['session', ruled('session')],
     ['work', ruled('work')],
-    // A repository somebody cloned must not order a deletion on their computer.
-    ['project', name === 'deleteMergedBranches' && projects !== false ? undefined : projects],
+    ['project', held('project')],
     ['person', held('person')],
-    ['account', held('account')],
     ['default', name === 'base' ? layers.defaultBranch : properties[name].default],
   ]
   for (const [source, value] of inOrder) if (value !== undefined && value !== null) return { value, source }

@@ -1,4 +1,4 @@
-// How much of the week the account has used and what the session has cost, as Claude Code itself says it in the session.
+// How much of the week's allowance is used, as Claude Code itself says it in the session.
 import type { EngineInterface, SessionUsage } from 'claude-code'
 
 export type Week =
@@ -13,16 +13,9 @@ export type Week =
   /** Replies have come and none brought a weekly window, as with an API key. */
   | { readonly kind: 'noWeeklyWindow' }
 
-export interface UsageReading {
-  readonly week: Week
-  /** An estimate in US dollars and no bill, or `null` where Claude Code keeps none. */
-  readonly costUsd: number | null
-}
-
 /** Costs nothing and asks nobody else, so it is called wherever the figure is needed and kept nowhere. */
-export async function readUsage($: EngineInterface): Promise<UsageReading> {
-  const usage = await $.session.usage()
-  return { week: await readWeek($, usage), costUsd: usage.cost?.usd ?? null }
+export async function readUsage($: EngineInterface): Promise<Week> {
+  return readWeek($, await $.session.usage())
 }
 
 /** Reads the figures of `$.session.usage()` or of `session.measure`, which are the same. */

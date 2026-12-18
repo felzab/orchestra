@@ -47,15 +47,18 @@ export async function countsAsTyped($: EngineInterface, origin: Call['origin'], 
 
 // Taking the folder
 
-/** What a call is about to work on: a new work, one it names, or whichever stands in this folder. */
+/**
+ * What a call is about to work on: a new work, one it names, or whichever stands in this folder. `value`: none, since it
+ * changes a value of the person's, for which nothing is taken.
+ */
 export type Goal =
-  { readonly kind: 'new' } | { readonly kind: 'named'; readonly work: string } | { readonly kind: 'here' }
+  { readonly kind: 'new' } | { readonly kind: 'named'; readonly work: string } | { readonly kind: 'here' | 'value' }
 
 /** Whether a call may go on in its folder. */
 export type Settled =
   /**
    * `work` is the one to take the folder for with `takeFolder`, and `null` for a new one, which `open` names itself, and
-   * where no work stands here, so that nothing is taken. `note` is the sentence on the work last worked on there, or
+   * for a value and where no work stands here, so that nothing is taken. `note` is the sentence on the work last worked on there, or
    * `null` where there is nothing to say.
    */
   | { readonly kind: 'free'; readonly work: string | null; readonly note: string | null }
@@ -65,7 +68,8 @@ export type Settled =
 
 /**
  * Settles the folder, with one question to the person where the other conversation is still at work. The registry calls
- * it with `here` for each call that changes `the work`; `begin` and `open` call it themselves.
+ * it with `here` for each call that changes `the work`, and with `value` for a value of the person's that the coordinator
+ * changes by itself; `begin` and `open` call it themselves.
  */
 export async function settleFolder($: EngineInterface, call: Call, goal: Goal): Promise<Settled> {
   const held = await readHeld($, call)
@@ -106,7 +110,7 @@ async function settleBeside(
   // What a damaged record says of an end is not known, so its session counts as open.
   const work: Work | null = record.kind === 'found' ? record.value : null
   const isFinished = work !== null && work.end !== null
-  if (isFinished && goal.kind === 'here') return free(goal, null)
+  if (isFinished && (goal.kind === 'here' || goal.kind === 'value')) return free(goal, null)
 
   const open = work === null ? null : findOpenSession(work)
   const isOpen = work === null || open !== null
@@ -184,7 +188,7 @@ const isForOther = (goal: Goal, held: Held): boolean =>
 
 /** `standing` is the work that stands in the folder, or `null` for none. */
 function free(goal: Goal, standing: string | null): Settled & { kind: 'free' } {
-  const work = { new: null, here: standing, named: goal.kind === 'named' ? goal.work : null }[goal.kind]
+  const work = { new: null, here: standing, value: null, named: goal.kind === 'named' ? goal.work : null }[goal.kind]
   return { kind: 'free', work, note: null }
 }
 

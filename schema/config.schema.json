@@ -9,21 +9,7 @@
       "minimum": 1,
       "maximum": 100,
       "default": 70,
-      "description": "The share of the week's allowance, in percent, at which no new agent starts on the account signed in; 100 runs to the limit.",
-      "x-owner": "person"
-    },
-    "spendStopUsd": {
-      "type": "number",
-      "minimum": 0,
-      "default": 0,
-      "description": "The session's estimated cost, in US dollars, at which no new agent starts on an account with no weekly figure; 0 means no stop.",
-      "x-owner": "person"
-    },
-    "continueAfterReset": {
-      "type": "string",
-      "enum": ["within-a-day", "automatic", "never"],
-      "default": "within-a-day",
-      "description": "Who continues a session that the usage stop held, once the week has reset: with `automatic` orchestra does, with `never` it waits for you, and with `within-a-day` orchestra does where the reset was at most 24 hours ahead when it stopped.",
+      "description": "The share of the week's allowance, in percent, at which no new agent starts; 100 runs to the limit.",
       "x-owner": "person"
     },
     "keepWorkingFilesDays": {
@@ -40,12 +26,6 @@
       "default": "never",
       "description": "What happens to a report of a fault in orchestra's own code: with `show-first` you see each one and it becomes a public GitHub issue only on your yes, with `automatic` it becomes one and you are told, and with `never` it stays a draft on this computer.",
       "x-owner": "person"
-    },
-    "deleteMergedBranches": {
-      "type": "boolean",
-      "default": true,
-      "description": "Whether a session's own branch is deleted once its pull request has merged; a project's file can only switch this off.",
-      "x-owner": "both"
     },
     "publishPages": {
       "type": "string",
@@ -76,15 +56,11 @@
       "description": "Which jobs may run on the strongest model, which can bill paid credits: none, the writing of plans and designs, or besides that the review of the riskiest part.",
       "x-owner": "person"
     },
-    "modelProfiles": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "pattern": "^(judgement|mechanical)=\\S+$",
-        "description": "`judgement=<model>` or `mechanical=<model>`."
-      },
-      "default": [],
-      "description": "The model for a kind of work, as `judgement=<model>` (otherwise Opus at high effort) or `mechanical=<model>` (otherwise Sonnet at medium effort), for a provider where a short name gives an older model, as `sonnet` does on Amazon Bedrock, or in place of a model your account may not use.",
+    "agentModel": {
+      "type": "string",
+      "enum": ["opus", "sonnet", "haiku", "fable"],
+      "default": "opus",
+      "description": "The model orchestra's agents run on, at high effort: another than `opus` is for an account that may not use it, and the variable `ANTHROPIC_DEFAULT_OPUS_MODEL` says which release `opus` means in the whole of Claude Code.",
       "x-owner": "person"
     },
     "searchTimeLimitSeconds": {
@@ -136,19 +112,13 @@
         "additionalProperties": false
       },
       "default": [],
-      "description": "The commands run after an agent's work is merged, each where that work changed one of its paths.",
+      "description": "The commands run in an agent's own checkout before its work is merged, each where that work changed one of its paths.",
       "x-owner": "project"
     },
     "tree.setup": {
       "type": "string",
       "minLength": 1,
       "description": "The command that makes an agent's fresh checkout able to run the project's tests, such as an install; where it is not set, none is run.",
-      "x-owner": "project"
-    },
-    "ci.workflow": {
-      "type": "string",
-      "minLength": 1,
-      "description": "The name of the CI workflow whose runs orchestra reads; where it is not set, orchestra reads every workflow.",
       "x-owner": "project"
     }
   },

@@ -39,8 +39,6 @@ A part of a name in angle brackets differs from file to file:
 | --- | --- |
 | `<work>`, `<session>`, `<NAME>` | the name of the work, of the session, such as `shop-2`, or of the helper |
 | `<workspace>` | the key of the folder the work is about. [How to work it out](#which-file-belongs-to-a-folder) |
-| `<key>` | the key, made in the same way, of a configuration folder of Claude Code |
-| `<digest>` | the SHA-256 of an account's mail address in lower case, so that the address itself stands nowhere |
 | `<k>` | a number of four digits, from `0001` on |
 | `<round>` | the number of a helper's round |
 | `<page>` | the name of a page that put decisions to you |
@@ -174,15 +172,6 @@ Close the conversation first, as step 1 above says.
 
 An empty file in either folder can be deleted. Never renumber the others.
 
-### An account: its name, its stop, taking it out
-
-The files lie in `accounts/` and are named by a digest, so find the one you mean by its `name` or by
-`lastSignedIn`.
-
-- **To rename it**, change `name`. Use any text, or `null` for none.
-- **To change the share of the week at which no new helper starts**, change `usageStopPercent`.
-- **To take it out**, delete its file, `accounts/<digest>.json`. The others stay as they are.
-
 ### "This work was written by orchestra 1.4.0. Update orchestra to go on with it."
 
 Nothing is damaged. A later version of orchestra wrote the file, and the number is that version's.
@@ -204,10 +193,7 @@ this work. Nothing brings them back.
 | File | What it is for | Who writes it | When it goes |
 | --- | --- | --- | --- |
 | `my-settings.json` | The settings you chose for all your projects. [The configuration](configuration.md) lists them, with what each takes. Where the file is missing or damaged every setting has its default, and where one value is not allowed that one has | `/orchestra:do config`, and you | When you delete it |
-| `goals.md` | What you want added to the goals every helper works by, as plain Markdown. A missing file means no additions. Nothing reads it yet | You alone | When you delete it |
-| `policies/<id>.json` | [One answer of yours](#policiesidjson) that stands for every work | Nothing yet | When you delete it, which takes the answer back |
-| `accounts/<digest>.json` | [One Claude account](#accountsdigestjson) that was signed in on this computer | Nothing yet | When you [take the account out](#an-account-its-name-its-stop-taking-it-out) |
-| `accounts/at-<key>.json` | [Which account was signed in last](#accountsat-keyjson) in one configuration folder of Claude Code | Nothing yet | When you delete it |
+| `policies/<id>.json` | [One yes of yours](#policiesidjson) that orchestra looks up later, such as the one to a project's command | Nothing yet | When you delete it, which takes the yes back |
 | `written/<id>.json` | [One thing orchestra made or changed](#writtenidjson) outside its two roots. Keep these files: no other place names those things | Orchestra, before it changes a project's configuration file | When you delete it |
 | `waiting/<workspace>/<work>-<id>.json` | [One open entry](#waitingworkspacework-idjson) of a work that has ended | Nothing yet | When you delete it, because it is done |
 | `held/<workspace>.json` | [The conversation that works in a folder](#heldworkspacejson). It locks nothing and never runs out | Orchestra, when a conversation takes the folder | When you delete it. The end of a session leaves it |
@@ -226,7 +212,6 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/plan.json` | [The plan](#workplanjson): the sessions the work is cut into | Nothing yet makes one. Orchestra sets a session's `state` in one that is there |
 | `<work>/plan.md` | The plan as a page to read, made from `plan.json`. Mend that file and not this one | Nothing yet |
 | `<work>/request.md` | What you asked for, in your words: each sentence on a line of its own behind its number and a full stop. What you add later stands below under a heading with its date and goes on counting. Keep the numbers, since other files name them | Orchestra |
-| `<work>/now.md` | Where the work stood at the last checkpoint. Its first line has the form `# <session> · <time>`, with the time as `2026-01-02T03:04:05+01:00` | Nothing yet |
 | `<work>/byhand.md` | What was done by hand while a part of orchestra was broken, one thing on each line: `- <time> · <operation> · <what was done> · <evidence>` | You or Claude. Each `/orchestra:do begin` shows the lines and leaves them there. Claude enters each one by its own operation and then takes it out of the file |
 | `<work>/rulings.jsonl` | [Your answers](#workrulingsjsonl), one on each line | Nothing yet |
 | `<work>/amendments.jsonl` | [Where the work left the plan](#workamendmentsjsonl), one change on each line | Nothing yet |
@@ -263,7 +248,7 @@ None of these needs mending. Delete what you like while no conversation works on
 | `trash/` | Folders on their way out: each is moved here and then deleted | Nothing yet | At once |
 | `<work>/<session>/scratch/<NAME>/` | The working files of a helper | Nothing yet | When you delete it |
 | `<work>/<session>/scratch/agent-<id>/set-up.txt` | What the project's set-up command printed in a helper's own copy of the project | Nothing yet | When you delete it |
-| `<work>/<session>/captures/` | What was exported from a design tool | Nothing yet | When you delete it |
+| `<work>/<session>/captures/` | Pictures of the pages Claude looked at | Nothing yet | When you delete it |
 | `<work>/<session>/pages/` | The pages that put decisions to you, with their pictures | Nothing yet | When you delete it |
 | `<work>/<session>/gate/` | What the project's own check printed | Nothing yet | When you delete it |
 
@@ -277,34 +262,11 @@ A field inside another is written with a dot, as `end.how`, and one of each entr
 | Field | Takes | What it holds |
 | --- | --- | --- |
 | `id` | text | The file's name without its ending |
-| `words` | text | Your answer in your own words |
+| `words` | text | Your yes in your own words |
 | `question` | text or `null` | What you were asked |
-| `argument` | text or `null` | Why you answered so |
+| `argument` | text or `null` | Why you said so |
 | `work` | text | The work in which you said it |
 | `at` | a time | When |
-
-### `accounts/<digest>.json`
-
-The file holds no password and no key, and a mail address only where you typed one as the name.
-
-| Field | Takes | What it holds |
-| --- | --- | --- |
-| `firstSeen` | a time | When the account was first seen here |
-| `name` | text or `null` | What you call it |
-| `usageStopPercent` | a whole number from 1 to 100, or `null` | The share of the week's allowance at which no new helper starts. With `null` the default holds |
-| `stopAsked` | true or false | Whether you were asked for that share |
-| `lastReading` | an object or `null` | The week's usage as it was last read |
-| `lastReading.percent` | a number | The share that was used |
-| `lastReading.resetsAt` | a time or `null` | When the week begins anew, `null` where Claude Code did not say |
-| `lastReading.at` | a time | When it was read |
-| `lastSignedIn` | a time | When the account was last signed in here |
-
-### `accounts/at-<key>.json`
-
-| Field | Takes | What it holds |
-| --- | --- | --- |
-| `account` | text | The digest of the account signed in last |
-| `comparedWithWsl` | text or `null` | The digest of the account last compared with the one signed in inside WSL |
 
 ### `written/<id>.json`
 
@@ -387,15 +349,13 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `capabilities.publish` | true, false or `null` | Whether a page can be published |
 | `capabilities.browser` | true, false or `null` | Whether a browser can take pictures of a view |
 | `capabilities.gh` | true, false or `null` | Whether GitHub's program `gh` can be used |
-| `capabilities.ci` | true, false or `null` | Whether the project has CI |
 | `pluginVersion` | text | The version of orchestra that made the work |
 | `createdAt` | a time | When the work was made |
 | `confirmed` | a time or `null` | When you said yes to the work as it was described to you |
 | `copiedFrom` | text or `null` | The folder the work was copied from |
 | `sentOn` | an object or `null` | Set while orchestra has sent you on to a new conversation, which then goes on without a question. `null` is always safe |
-| `sentOn.reason` | one of `copy`, `git`, `outerRepository`, `account` | Why: the folder was copied, git was installed, the repository lies further up, or you changed the account |
+| `sentOn.reason` | one of `copy`, `git`, `outerRepository` | Why: the folder was copied, git was installed, or the repository lies further up |
 | `sentOn.at` | a time | When |
-| `sentOn.from` | text or `null` | The digest of the account you left |
 | `end` | an object or `null` | The end of the whole work, `null` while it is unfinished |
 | `end.at` | a time | When it ended |
 | `end.how` | one of `done`, `stopped` | Whether every session was finished, or you ended it before that |
@@ -410,11 +370,9 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `sessions[].conversations[].since` | a time | When it joined the session |
 | `sessions[].start` | a time | When the session began |
 | `sessions[].end` | a time or `null` | When it ended, `null` while it goes on |
-| `sessions[].account` | text or `null` | The digest of the account it ran on |
 | `sessions[].way` | one of `small`, `full` | Whether it works in the short way for small changes or in the full one |
 | `sessions[].wayReason` | text or `null` | Why |
 | `sessions[].changedLinesAtOpen` | a whole number, 0 or more, or `null` | How many changed lines stood in the project when it began, `null` where nobody counted |
-| `sessions[].unchecked` | true or false | True while you have switched the refusals off with `/orchestra:do unchecked` |
 
 A work in its first session:
 
@@ -430,8 +388,7 @@ A work in its first session:
     "remote": null,
     "publish": null,
     "browser": null,
-    "gh": null,
-    "ci": null
+    "gh": null
   },
   "pluginVersion": "1.0.0",
   "createdAt": "2026-01-02T03:04:05+01:00",
@@ -454,11 +411,9 @@ A work in its first session:
       ],
       "start": "2026-01-02T03:04:05+01:00",
       "end": null,
-      "account": null,
       "way": "full",
       "wayReason": null,
-      "changedLinesAtOpen": null,
-      "unchecked": false
+      "changedLinesAtOpen": null
     }
   ]
 }
@@ -492,7 +447,7 @@ Each precondition has a `command`, a `requirement` or both.
 | `options` | a list of texts | What you could choose from |
 | `recommended` | text or `null` | What was recommended |
 | `answer` | text | Your answer in your own words |
-| `reach` | one of `question`, `session`, `work`, `person` | How far it counts: for this question, this session, this work, or all you do |
+| `reach` | one of `question`, `session`, `work` | How far it counts: for this question, this session or this work |
 | `source` | one of `dialog`, `chat`, `page` | Where you gave it |
 | `withdraws` | a whole number, 1 or more, or `null` | The number of the earlier answer that this one takes back |
 | `sets` | an object or `null` | The settings it gives a value, as in `my-settings.json`. Orchestra takes a value from here and never from your words |
@@ -539,7 +494,7 @@ entry that is to wait for nothing any more is closed, and a new one is opened wi
 | `kind` | text or `null` | On `open` it is needed: what sort of entry it is, such as `finding`, `action`, `step`, `upstream` or `question` |
 | `text` | text or `null` | On `open` it is needed: what is to be done |
 | `holder` | text or `null` | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or a helper's name |
-| `trigger` | text or `null` | What an action waits for, such as `ci`, or `landed:<NAME>` for the work of a helper |
+| `trigger` | text or `null` | What an action waits for, such as `landed:<NAME>` for the work of a helper |
 | `how` | text or `null` | On `close` it is needed: how the entry ended |
 | `evidence` | text or `null` | On `close` it is needed: what shows it |
 

@@ -42,7 +42,6 @@ export async function keyOf(path: string): Promise<string> {
 
 export const settingsFile = (roots: Roots): string => `${roots.data}/my-settings.json`
 export const policiesFolder = (roots: Roots): string => `${roots.data}/policies`
-export const accountsFolder = (roots: Roots): string => `${roots.data}/accounts`
 export const writtenFolder = (roots: Roots): string => `${roots.data}/written`
 export const issuesFolder = (roots: Roots): string => `${roots.data}/issues`
 export const issueFile = (roots: Roots, signature: string): string => `${issuesFolder(roots)}/${signature}.json`

@@ -281,13 +281,13 @@ test('a write into a work and each new try of one is asked for first, and no oth
 })
 
 test('a text a person changed by hand before the write keeps that change', async () => {
-  const { $, files } = makeEngine({ files: { [`${data}/goals.md`]: 'Ada\n' } })
-  const first = await readText($, `${data}/goals.md`)
+  const { $, files } = makeEngine({ files: { [`${data}/names.md`]: 'Ada\n' } })
+  const first = await readText($, `${data}/names.md`)
   expect(first).toEqual({ kind: 'found', value: 'Ada\n' })
-  files.set(`${data}/goals.md`, 'Ada\nGrace\n')
-  const written = await changeText($, makeScope(), `${data}/goals.md`, (old) => `${old ?? ''}Edsger\n`)
+  files.set(`${data}/names.md`, 'Ada\nGrace\n')
+  const written = await changeText($, makeScope(), `${data}/names.md`, (old) => `${old ?? ''}Edsger\n`)
   expect(written).toEqual({ kind: 'written' })
-  expect(files.get(`${data}/goals.md`)).toBe('Ada\nGrace\nEdsger\n')
+  expect(files.get(`${data}/names.md`)).toBe('Ada\nGrace\nEdsger\n')
 })
 
 test('a change that answers with nothing writes nothing', async () => {

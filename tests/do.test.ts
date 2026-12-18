@@ -149,16 +149,6 @@ test("fields that do not go together take nobody's folder, whoever calls", async
   }
 })
 
-test("a change of settings that cannot be made takes nobody's folder", async () => {
-  const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
-  const before = [...engine.files]
-  const input = { set: { gate: 'pnpm gate', usageStopPercent: 95 } }
-  const { text, exitCode } = await answerCall(engine.$, makeRegistry(engine.$), callOf('config', 'person', input), run)
-  expect(exitCode).toBe(1)
-  expect(text).toEndWith('Nothing was changed.')
-  expect([...engine.files]).toEqual(before)
-})
-
 // The folder
 
 const changing = (changes: Touch) => planted(() => Promise.resolve({ kind: 'ran', text: 'done' }), changes)
@@ -207,23 +197,27 @@ test('the waits for a held file fit into the time Claude Code gives the call', a
   }
 })
 
-test('a script is declined beside a session without an end, for the work and for a value of the person', async () => {
+test('what nobody typed is declined beside a session without an end, for the work and for a value of the person', async () => {
   const script = { ...callOf('planted', 'person'), origin: 'sdk' }
-  for (const changes of ['the work', "the person's values"] as const) {
+  const own = callOf('planted', 'coordinator')
+  for (const [changes, incoming] of [
+    ['the work', script],
+    ['the work', own],
+    ["the person's values", own],
+  ] as const) {
     const engine = makeCaller(worked('other'))
     const before = [...engine.files]
     const registry: Registry = { operations: [changing(changes)], holds: [] }
-    const answer = await answerCall(engine.$, registry, script, run)
+    const answer = await answerCall(engine.$, registry, incoming, run)
     expect(answer.exitCode).toBe(1)
     expect(answer.text).toContain("'shop-1' is working on this")
     expect([...engine.files]).toEqual(before)
   }
 })
 
-test('a script that changes a value of the person never takes the folder', async () => {
+test('the coordinator never takes the folder for a value of the person', async () => {
   const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
-  const registry: Registry = { operations: [changing("the person's values")], holds: [] }
-  const answer = await answerCall(engine.$, registry, { ...callOf('planted', 'person'), origin: 'sdk' }, run)
+  const answer = await call(engine, changing("the person's values"))
   // Nor is it said that the other conversation steps back, since it keeps the folder.
   expect(answer).toEqual({ text: 'done', exitCode: 0 })
   expect(engine.files.get(held)).toContain('"other"')
@@ -370,8 +364,7 @@ test('a log that cannot be written takes nothing from a call', async () => {
   expect(refusal).toEqual({ text: 'Orchestra refused "planted". The week is used up.', exitCode: 1 })
   const agreed = [['passOnce', 'the person agreed']] as const
   expect(await typed(worked(me), [...agreed] as [string, unknown][], ran, [holding(true)])).toEqual(done)
-  const unchecked: [string, unknown][] = [['heldWork', 'shop']]
-  expect(await typed(worked(me, { unchecked: true }), unchecked, ran, [holding(true)])).toEqual(done)
+  expect(await typed(worked(me), switchedOff, ran, [holding(true)])).toEqual(done)
   const taken = await typed(worked('other', { end: '2026-01-02T03:04:05+00:00' }), [], changing('the work'))
   expect(taken.exitCode).toBe(0)
   expect(taken.text).toEndWith('done')
@@ -403,7 +396,7 @@ test('a held log ends a call with 1 and its name, said once, wherever the dispat
     ['done', worked('other', ended), [], changing('the work'), []],
     ['Orchestra refused', worked(me), [], ran, [holding(false)]],
     ['done', worked(me), [agreed], ran, [holding(true), holding(true)]],
-    ['done', worked(me, { unchecked: true }), [['heldWork', 'shop']], ran, [holding(true)]],
+    ['done', worked(me), switchedOff, ran, [holding(true)]],
     // An operation that names the file for a line of its own.
     [
       storeTexts.held(log),
@@ -460,6 +453,12 @@ test('whoever takes the folder is told so, though the call then breaks', async (
   expect(untaken.text).toStartWith("'shop' was last worked on in 'shop-1'")
   expect(logged(full)).toContain('wentOn')
 })
+
+/** What stands in the state once `unchecked` was typed. */
+const switchedOff: [string, unknown][] = [
+  ['heldWork', 'shop'],
+  ['uncheckedSession', 'shop-1'],
+]
 
 // Holds and sections
 
@@ -527,8 +526,8 @@ test('each way a call of the coordinator can stay refused uses up the pass', asy
 })
 
 test('an unchecked session passes each refusal that may be passed, and no other, and logs every one', async () => {
-  const engine = makeCaller(worked(me, { unchecked: true }))
-  engine.state.set('heldWork', 'shop')
+  const engine = makeCaller(worked(me))
+  for (const [key, value] of switchedOff) engine.state.set(key, value)
   expect((await call(engine, ran, [holding(true)])).exitCode).toBe(0)
   expect((await call(engine, ran, [holding(true), holding(true)], 'agent')).exitCode).toBe(0)
   expect((await call(engine, ran, [holding(false)])).exitCode).toBe(1)

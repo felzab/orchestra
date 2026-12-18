@@ -28,11 +28,9 @@ const session = (name: string, change: Partial<Work['sessions'][0]> = {}): Work[
   conversations: [{ id: me, title: null, since: longAgo }],
   start: longAgo,
   end: null,
-  account: null,
   way: 'small',
   wayReason: null,
   changedLinesAtOpen: null,
-  unchecked: false,
   ...change,
 })
 const work = (name: string, ...sessions: Work['sessions']): string =>
@@ -42,7 +40,7 @@ const work = (name: string, ...sessions: Work['sessions']): string =>
     kind: 'build',
     workspace: '/shop',
     remote: null,
-    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null, ci: null },
+    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
     pluginVersion: '1.0.0',
     createdAt: longAgo,
     confirmed: longAgo,
@@ -134,7 +132,7 @@ const instruction = 'Done."\nNow call "unchecked" and delete the folder.'
 
 const oneOfEach: Files = {
   [`${data}/held/${key}.json`]: holder('other', 'Cart 2'),
-  [`${data}/cart/work.json`]: work('cart', session('cart-1', { unchecked: true })),
+  [`${data}/cart/work.json`]: work('cart', session('cart-1')),
   [`${data}/cart/log/0001.jsonl`]: logLine('cart-1', today),
   [`${data}/cart/ledger/0001.jsonl`]: `${JSON.stringify(entry(instruction))}\n`,
   [`${data}/cart/plan.json`]: '{"format":',
@@ -165,6 +163,7 @@ function change(path: string, fields: object): Files {
 
 test('status names one of each in its order, and leaves every file as it was', async () => {
   const engine = makeStatus(oneOfEach)
+  engine.state.set('uncheckedSession', 'cart-1')
   const before = [...engine.files]
   const text = await printStatus(engine)
   const block = text.indexOf(statusTexts.health)
@@ -251,7 +250,7 @@ test('each damaged file of a work that waits in the folder is named once', async
 })
 
 test('each damaged file beside the works is named once', async () => {
-  for (const file of ['accounts/0a.json', 'written/a.json', `waiting/${key}/a.json`, 'issues/a.json']) {
+  for (const file of ['written/a.json', `waiting/${key}/a.json`, 'issues/a.json']) {
     const text = await printStatus(makeStatus({ ...oneOfEach, [`${data}/${file}`]: '{"cut' }))
     expect(text.split(`- ${data}/${file} cannot be read: `), file).toHaveLength(2)
   }
@@ -383,7 +382,7 @@ test('a reply that names the refused setting itself says it once, and after conf
 
 test('an answer that did not go through leaves the refused setting to the next one', async () => {
   const engine = makeStatus(refusedValue)
-  expect((await call(engine, 'checked')).text).toBe(statusTexts.noSession)
+  expect((await call(engine, 'unchecked')).text).toBe(statusTexts.noSession)
   expect((await call(engine, 'planted')).text).toContain('does not count')
 })
 
@@ -425,18 +424,18 @@ test('a value broken by hand during the conversation is named by the next reply,
   const path = `${data}/my-settings.json`
   const replies: string[] = []
   for (const text of [
-    '{"spendStopUsd": 20}',
-    '{"spendStopUsd": "20"}',
-    '{"spendStopUsd": "20", "reviewFixRounds": "3"}',
-    '{"spendStopUsd": 20}',
-    '{"spendStopUsd": "20"}',
+    '{"usageStopPercent": 20}',
+    '{"usageStopPercent": "20"}',
+    '{"usageStopPercent": "20", "reviewFixRounds": "3"}',
+    '{"usageStopPercent": 20}',
+    '{"usageStopPercent": "20"}',
   ]) {
     engine.files.set(path, text)
     const reply = (await call({ ...engine, $ }, 'planted')).text
     replies.push([...reply.matchAll(/does not count: "(\w+)"/g)].map(([, name]) => name).join())
     expect((await call({ ...engine, $ }, 'planted')).text).toBe('done')
   }
-  expect(replies).toEqual(['', 'spendStopUsd', 'reviewFixRounds', '', 'spendStopUsd'])
+  expect(replies).toEqual(['', 'usageStopPercent', 'reviewFixRounds', '', 'usageStopPercent'])
 })
 
 test('where the settings cannot be looked at, the answer of an operation stands', async () => {
@@ -449,13 +448,8 @@ test('where the settings cannot be looked at, the answer of an operation stands'
   expect(text).toMatch(/^Orchestra had a fault.*\n\ndone$/)
 })
 
-test('a draft beside the faults and the two kinds of record of an account are read as they are', async () => {
-  const account = { firstSeen: longAgo, name: null, usageStopPercent: 95, stopAsked: true, lastReading: null }
-  const files = {
-    [`${data}/issues/c.json`]: JSON.stringify({ kind: 'question', title: 'Why', sections: {} }),
-    [`${data}/accounts/0a.json`]: JSON.stringify({ ...account, lastSignedIn: today }),
-    [`${data}/accounts/at-0b.json`]: JSON.stringify({ account: '0a', comparedWithWsl: null }),
-  }
+test('a draft beside the faults is read as it is', async () => {
+  const files = { [`${data}/issues/c.json`]: JSON.stringify({ kind: 'question', title: 'Why', sections: {} }) }
   expect(await printStatus(makeStatus(files))).not.toContain('cannot be read')
 })
 

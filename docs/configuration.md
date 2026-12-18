@@ -9,23 +9,19 @@ that is committed with it. `both`: it is yours, and a project may set it too.
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `usageStopPercent` | The share of the week's allowance, in percent, at which no new agent starts on the account signed in. 100 runs to the limit | a whole number from 1 to 100 | `70` | `person` |
-| `spendStopUsd` | The session's estimated cost, in US dollars, at which no new agent starts on an account with no weekly figure. 0 means no stop | a number, 0 or more | `0` | `person` |
-| `continueAfterReset` | Who continues a session that the usage stop held, once the week has reset. `within-a-day`: orchestra, where the reset was at most 24 hours ahead when it stopped, and otherwise it waits for you. `automatic`: always orchestra. `never`: it always waits for you | `within-a-day`, `automatic`, `never` | `within-a-day` | `person` |
+| `usageStopPercent` | The share of the week's allowance, in percent, at which no new agent starts. 100 runs to the limit | a whole number from 1 to 100 | `70` | `person` |
 | `keepWorkingFilesDays` | How many days a finished session's working files are kept | a whole number from 0 to 3650 | `7` | `person` |
 | `faultReports` | What happens to a report of a fault in orchestra's own code. `show-first`: you see each one, and it becomes a public GitHub issue only on your yes. `automatic`: it becomes one, and you are told. `never`: it stays a draft on this computer | `show-first`, `automatic`, `never` | `never` | `person` |
-| `deleteMergedBranches` | Whether a session's own branch is deleted once its pull request has merged. A project's file can only switch this off | `true`, `false` | `true` | `both` |
 | `publishPages` | Whether a page that puts a decision to you may be published to your own Claude account, where a phone can open it. `ask`: you are asked each time. `never`: the page stays a file | `always`, `ask`, `never` | `never` | `person` |
 | `reviewFixRounds` | How many rounds of fixes a reviewed part gets before orchestra stops and asks you | a whole number from 1 to 10 | `2` | `both` |
 | `fixFindings` | What a session does with what its reviews find. `in-session`: it fixes it in the same session and asks you first only where the fix is too large or a feature of its own. `ask`: it fixes what is important and asks you about the rest. `important-only`: it fixes what is important and leaves the rest on the list | `in-session`, `ask`, `important-only` | `in-session` | `person` |
 | `strongestModelFor` | Which jobs may run on the strongest model, which can bill paid credits: none, the writing of plans and designs, or besides that the review of the riskiest part | `nothing`, `plans-and-designs`, `plans-designs-and-riskiest-review` | `nothing` | `person` |
-| `modelProfiles` | The model for a kind of work, in place of Opus at high effort for `judgement` and of Sonnet at medium effort for `mechanical`. It is for a provider where a short name gives an older model, as `sonnet` does on Amazon Bedrock, and for a model your account may not use | a list of `judgement=<model>` and `mechanical=<model>` | `[]` | `person` |
+| `agentModel` | The model orchestra's agents run on, at high effort. Choose another than `opus` where your account may not use it. Which release `opus` means in the whole of Claude Code is set by the variable `ANTHROPIC_DEFAULT_OPUS_MODEL` | `opus`, `sonnet`, `haiku`, `fable` | `opus` | `person` |
 | `searchTimeLimitSeconds` | The time limit of a shell command that walks through files and names no limit of its own | a whole number from 10 to 600 | `120` | `person` |
 | `base` | The branch sessions start from | a branch's name | the repository's default branch | `project` |
 | `gate` | The project's own check, run on the merged result | a command, or a list of commands with their paths | none | `project` |
-| `land.steps` | The commands run after an agent's work is merged, each where that work changed one of its paths | a list of commands with their paths | `[]` | `project` |
+| `land.steps` | The commands run in an agent's own checkout before its work is merged, each where that work changed one of its paths | a list of commands with their paths | `[]` | `project` |
 | `tree.setup` | The command that makes an agent's fresh checkout able to run the project's tests, such as an install | a command | none | `project` |
-| `ci.workflow` | The CI workflow whose runs orchestra reads. Where it is not set, orchestra reads every workflow | a workflow's name | none | `project` |
 
 ## Changing a value of yours
 
@@ -41,9 +37,9 @@ with the value in force and where it came from.
 
 The values stand in `my-settings.json`, which you can also edit by hand. It lies in the folder
 `orchestra` under `~/.local/share` on Windows and Linux and under `~/Library/Application Support` on
-macOS, or under the folder `XDG_DATA_HOME` names where that is set. `usageStopPercent` alone stands
-elsewhere, since each account has its own: in the account's file in the folder `accounts` beside
-`my-settings.json`.
+macOS, or under the folder `XDG_DATA_HOME` names where that is set. A script has to write this file: the
+command refuses to change a value of yours for one, since Claude can start a script. Where Claude itself
+changes a value, the conversation shows you the line with the old value and the new one.
 
 ## Changing a value of the project
 
@@ -53,11 +49,14 @@ reformat it after a change. The dot in a name such as `land.steps` is a part of 
 
 ```json
 {
-  "gate": "npm test",
+  "gate": "npm ci && npm test",
   "land.steps": [{ "command": "npm ci", "paths": ["package-lock.json"] }],
   "tree.setup": "npm ci"
 }
 ```
+
+What `tree.setup` and `land.steps` install stands in the agent's checkout alone, and `gate` runs in yours. So an
+install that your check needs belongs in `gate` as well.
 
 [The schema](../schema/config.schema.json) describes both files for an editor.
 
@@ -68,10 +67,9 @@ The first of these that holds one:
 1. what you said for this session;
 2. what you said for this work;
 3. the project's file;
-4. your own file, or for `usageStopPercent` the file of the account signed in;
+4. your own file;
 5. the default.
 
-The project's file counts for the project's entries and for the two marked `both` alone, so a
-repository you cloned can change nothing else you chose. `deleteMergedBranches` it can only switch
-off. An entry in the wrong file and a name orchestra does not know change nothing, and
-`/orchestra:status` names them.
+The project's file counts for the project's entries and for `reviewFixRounds` alone, so a repository
+you cloned can change nothing else you chose. An entry in the wrong file and a name orchestra does
+not know change nothing, and `/orchestra:status` names them.

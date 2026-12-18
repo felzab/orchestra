@@ -22,14 +22,14 @@ export const statusTexts = {
   worksHere: (title: string | null, isThisOne: boolean): string =>
     `- Conversation that works here: ${isThisOne ? 'this one' : inConversation(title)}`,
   holdsUnchecked:
-    '- The rules do not refuse in this session; each refusal is only a line in the log. Type /orchestra:do checked to let them refuse again.',
+    '- The rules do not refuse in this session; each refusal is only a line in the log. Type /orchestra:do unchecked state=off to let them refuse again.',
 
   // What waits, and what the person has settled
   waitsHeading: 'Waiting in this folder:',
   entry: ({ kind, text, holder }: LedgerEntry): string => `- ${quoted(text)} (${kind}, with: ${holder})`,
   leftEntry: ({ kind, text, holder, work }: WaitingEntry): string =>
     `- ${quoted(text)} (${kind}, with: ${holder}, left by the work ${work})`,
-  policiesHeading: 'Your standing answers:',
+  policiesHeading: 'What you have said yes to, for later sessions too:',
   policy: ({ words, work, at }: Policy): string => `- ${quoted(words)} (${day(at)}, in the work ${work})`,
   settingsHeading: 'Settings that differ from their default:',
 
@@ -37,9 +37,15 @@ export const statusTexts = {
   passesNext: (isLogged: boolean): string =>
     `The next refusal by rule is passed, once${isLogged ? ', and its line in the log holds the reason' : ''}. ` +
     'One that cannot be passed still stands and uses the pass up. The pass counts in this conversation until it is cleared or Claude Code is closed.',
-  unchecked: (session: string): string =>
-    `In the session ${session} a rule that would refuse a call only writes a line into the log from here on. A refusal that cannot be passed still stands. Type /orchestra:do checked to let the rules refuse again.`,
-  checked: (session: string): string => `In the session ${session} the rules refuse again.`,
+  /** What `unchecked` answers, by its field `state`. */
+  unchecked: {
+    on: (session: string): string =>
+      `In the session ${session} a rule that would refuse a call only writes a line into the log from here on. ` +
+      'That counts in this conversation until it is cleared or Claude Code is closed, and a refusal that cannot be ' +
+      'passed still stands. ' +
+      'Type /orchestra:do unchecked state=off to let the rules refuse again.',
+    off: (session: string): string => `In the session ${session} the rules refuse again.`,
+  },
   noSession: 'No session is open in this folder, so there is nothing to switch. Nothing was changed.',
 
   // The self-test of `doctor`. Each step reads behind "passed:" or "failed:".

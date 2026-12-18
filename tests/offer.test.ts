@@ -49,7 +49,7 @@ test('a page under way and the end of a conversation each reach the next request
 
 test('each page for a model brings the tools and the agents, until the conversation ends', async ($, on) => {
   answerBeneath(on)
-  for (const page of ['start', 'setup', 'away', 'back', 'issue']) {
+  for (const page of ['start', 'setup', 'away', 'issue']) {
     expect(await offers($)).toEqual([false, false])
     expect((await $.command.run(typed(page))).text).toBe('the page')
     await $.turn.start({ text: '', turnId: 't2' })
@@ -74,11 +74,9 @@ async function folderOf(conversation: string, sessionEnd: string | null) {
     conversations: [{ id: conversation, title: null, since }],
     start: since,
     end: sessionEnd,
-    account: null,
     way: 'full',
     wayReason: null,
     changedLinesAtOpen: null,
-    unchecked: false,
   }
   const work = {
     format: 1,
@@ -86,7 +84,7 @@ async function folderOf(conversation: string, sessionEnd: string | null) {
     kind: 'build',
     workspace: '/shop',
     remote: null,
-    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null, ci: null },
+    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
     pluginVersion: '1.0.0',
     createdAt: since,
     confirmed: since,

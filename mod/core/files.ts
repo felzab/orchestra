@@ -4,7 +4,6 @@
 /** The folders beside the works. No work may bear one of these names. */
 export const ownFolders: readonly string[] = [
   'policies',
-  'accounts',
   'written',
   'waiting',
   'held',
@@ -17,10 +16,7 @@ export const ownFolders: readonly string[] = [
 /** Under the data root. What stands in angle brackets differs from one file to the next. */
 export const dataFiles: readonly string[] = [
   'my-settings.json',
-  'goals.md',
   'policies/<id>.json',
-  'accounts/<digest>.json',
-  'accounts/at-<key>.json',
   'written/<id>.json',
   'waiting/<workspace>/<work>-<id>.json',
   'held/<workspace>.json',
@@ -31,7 +27,6 @@ export const dataFiles: readonly string[] = [
   '<work>/plan.json',
   '<work>/plan.md',
   '<work>/request.md',
-  '<work>/now.md',
   '<work>/byhand.md',
   '<work>/rulings.jsonl',
   '<work>/amendments.jsonl',

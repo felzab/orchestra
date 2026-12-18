@@ -30,6 +30,8 @@ declare module 'claude-code' {
       folderYes: FolderYes | null
       /** The reason `override` was given: the next refusal is passed where it may be, with it in the log, and uses it up. */
       passOnce: string | null
+      /** The session in which the person switched the refusals off with `unchecked`, `null` for none. */
+      uncheckedSession: string | null
       /** The signatures of the faults this conversation was told of. */
       toldFaults: string[]
       /** The calls of Claude Code's that were refused to orchestra in this conversation, such as `$.env.set`. */

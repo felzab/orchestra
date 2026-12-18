@@ -97,9 +97,8 @@ two, as in `node scripts/claude.ts plugin test .`.
 
 `pnpm run gate` runs the type check, the linter, Prettier, knip, which finds code and packages nothing
 uses, and the checks in `checks/`. `pnpm exec prettier --write .` repairs what Prettier reports. While
-you work, the table in [`.claude/orchestra/addenda/writer.md`](.claude/orchestra/addenda/writer.md) says
-which of them your change needs. For a change in `docs/` alone `pnpm run checks` is enough: CI runs the
-others.
+you work, the table in [`.claude/CLAUDE.md`](.claude/CLAUDE.md) says which of them your change needs. For a
+change in `docs/` alone `pnpm run checks` is enough: CI runs the others.
 
 On each pull request CI runs the same checks on Windows, macOS and Linux, each with Claude Code 2.1.347
 and with its latest release, and reads the workflows for security faults. Its job `gate` is green only
@@ -128,10 +127,10 @@ project's name belongs in a file or a commit message.
 | Files and folders | kebab-case in lower case. A name a tool looks up keeps the tool's case, such as `SKILL.md`, `README.md` or `plugin.json` | the linter for `.ts` files and their folders, the reviewer for every other |
 | TypeScript values and functions | camelCase, with no upper-case constants | the linter |
 | TypeScript types | PascalCase, with no `I` in front | the linter |
-| An operation, its tool and its name after `/orchestra:do` | one name for all three: a lower-case verb, or verb and noun, in kebab-case, such as `land`, `close` or `plan-add` | the list in `mod/ops/registry.ts`, where an operation has one name |
+| An operation, its tool and its name after `/orchestra:do` | one name for all three: a lower-case verb, or verb and noun, in kebab-case, such as `land`, `settle` or `plan-show` | the list in `mod/ops/registry.ts`, where an operation has one name |
 | A test or a check | the name of what it tests, with `.test.ts` in `tests/` or `.check.ts` in `checks/` | the two runners, which start no other file |
 | A checklist | the noun of what it guards, such as `logic` or `words` | the reviewer |
-| A key in a state or configuration file | camelCase, but for the dotted `land.steps`, `tree.setup` and `ci.workflow` | the reviewer |
+| A key in a state or configuration file | camelCase, but for the dotted `land.steps` and `tree.setup` | the reviewer |
 | A term | one word for one thing, and one thing for one word | the reviewer |
 
 ## Commits and pull requests
@@ -189,18 +188,10 @@ evaluation. [`.claude/rules/pages.md`](.claude/rules/pages.md) says how it goes,
 
 ## Releasing
 
-1.0.0 is the first release from this tree, and its steps are written with it. Two steps are settled and
-belong to every release.
-
-**Move the development tools that Dependabot leaves alone:** pnpm in `packageManager` of `package.json`,
-Node in `.node-version`, and with a new major release of Node `@types/node`.
-
-**Move the model the daily job is pinned to.** The daily job is `.github/workflows/watch.yml`, which
-comes with 1.0.0. It evaluates each new release of Claude Code with one model, named by its full id. The
-definitions in `agents/` name their model by an alias such as `opus`, which Anthropic points at a newer
-model in time. From then on nothing evaluates the model the agents run on, until the pin follows. So at
-each release set the id in `watch.yml` to the model the alias names by then. When a new model comes out
-between two releases, the same edit can go in then, without waiting for a release.
+1.0.0 is the first release from this tree, and its steps are written with it. One step is settled and
+belongs to every release: move the development tools that Dependabot leaves alone. These are pnpm in
+`packageManager` of `package.json`, Node in `.node-version`, and with a new major release of Node
+`@types/node`.
 
 ## Settings outside the tree
 
@@ -239,19 +230,9 @@ line gives to the maintainer answers only to an account that administers the rep
   gh secret list --env drives
   ```
 
-- **The environment `watch`**, for the daily job. It admits `main` alone and asks for no approval, since
-  the job runs with nobody there. It gets a secret of the same name with 1.0.0 and holds none before. The
-  last command is for the maintainer.
-
-  ```sh
-  gh api "repos/{owner}/{repo}/environments/watch" --jq ".protection_rules[].type"
-  gh api "repos/{owner}/{repo}/environments/watch/deployment-branch-policies" --jq ".branch_policies[].name"
-  gh secret list --env watch
-  ```
-
-- **Five labels for issues**, each with one sentence that describes it: `fault` for what orchestra
-  reports by itself, `report`, `question` and `wish` for the three forms, and `watch` for what the daily
-  job reports. GitHub's own labels stand beside them.
+- **Four labels for issues**, each with one sentence that describes it: `fault` for what orchestra
+  reports by itself, and `report`, `question` and `wish` for the three forms. GitHub's own labels stand
+  beside them.
 
   ```sh
   gh label list --json name,description
@@ -278,6 +259,7 @@ line gives to the maintainer answers only to an account that administers the rep
 - **Automatic updates from orchestra's marketplace.** Each person has this switch in their own Claude
   Code: type `/plugin` in a terminal session and open orchestra's entry under **Marketplaces**. It is off
   by default, so a release reaches a person by itself only once they switch it on.
-- **The daily job's schedule.** From 1.0.0 on, GitHub switches the job off after 60 days without activity
-  in the repository. One click switches it on again: open the repository's **Actions** tab, choose `watch`
-  in the left sidebar and click **Enable workflow**.
+- **The daily job's schedule.** The daily job is `.github/workflows/watch.yml`, which comes with 1.0.0 and
+  runs the checks with the newest release of Claude Code. GitHub switches it off after 60 days without
+  activity in the repository. One click switches it on again: open the repository's **Actions** tab,
+  choose `watch` in the left sidebar and click **Enable workflow**.

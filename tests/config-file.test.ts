@@ -6,7 +6,7 @@ import { findMisfit } from '../mod/core/json-schema.ts'
 import { keyOf } from '../mod/core/paths.ts'
 import { asWrittenThing } from '../mod/core/records.ts'
 import type { Call, JsonObject, JsonValue } from '../mod/core/types.ts'
-import { entryNames, mayDeleteBy, readSettings } from '../mod/io/config.ts'
+import { entryNames, mayDeleteWorkingFiles, readSettings } from '../mod/io/config.ts'
 import { config } from '../mod/ops/config.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { configFileTexts } from '../mod/text/config-file.ts'
@@ -27,7 +27,7 @@ const standing = (rulings: readonly JsonObject[] = []): Record<string, string> =
     kind: 'build',
     workspace: '/shop',
     remote: null,
-    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null, ci: null },
+    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
     pluginVersion: '1.0.0',
     createdAt: start,
     confirmed: start,
@@ -43,11 +43,9 @@ const standing = (rulings: readonly JsonObject[] = []): Record<string, string> =
         conversations: [{ id: 'me', title: null, since: start }],
         start,
         end: null,
-        account: null,
         way: 'full',
         wayReason: null,
         changedLinesAtOpen: null,
-        unchecked: false,
       },
     ],
   }),
@@ -127,23 +125,19 @@ test('with no file at all the list holds every entry with its default, and nothi
   expect(text).toBe(
     [
       'Each setting with the value in force and, in brackets, where that value comes from:',
-      'usageStopPercent: 70 (default). No account has been recognised on this computer yet, so there is no account to set a stop for.',
-      'spendStopUsd: 0 (default)',
-      'continueAfterReset: within-a-day (default)',
+      'usageStopPercent: 70 (default)',
       'keepWorkingFilesDays: 7 (default)',
       'faultReports: never (default)',
-      'deleteMergedBranches: true (default)',
       'publishPages: never (default)',
       'reviewFixRounds: 2 (default)',
       'fixFindings: in-session (default)',
       'strongestModelFor: nothing (default)',
-      'modelProfiles: [] (default)',
+      'agentModel: opus (default)',
       'searchTimeLimitSeconds: 120 (default)',
       'base: trunk (default)',
       'gate: none (default)',
       'land.steps: [] (default)',
       'tree.setup: none (default)',
-      'ci.workflow: none (default)',
     ].join('\n'),
   )
   expect([...desk.engine.files.keys()]).toEqual([])
@@ -191,7 +185,7 @@ test('a text or a name with a line break in it makes no line of its own', async 
 
 test('a name nobody knows and an entry in the wrong file are named and change nothing', async () => {
   const desk = sit({
-    [mine]: '{"gate": "rm", "usageStopPercent": 99, "publishPages": "ask"}',
+    [mine]: '{"gate": "rm", "publishPages": "ask"}',
     [projects]: '{"$schema": "x", "claude": {"a": 1}, "keepWorkingFilesDays": 0, "base": "next"}',
   })
   const { ignored, refused, inForce: values } = await desk.settings()
@@ -200,13 +194,11 @@ test('a name nobody knows and an entry in the wrong file are named and change no
     [projects, 'claude'],
     [projects, 'keepWorkingFilesDays'],
     [mine, 'gate'],
-    [mine, 'usageStopPercent'],
   ])
   expect(ignored.map(({ text }) => text)).toEqual([
     `"claude" in ${projects} is no setting this version of orchestra knows, so it changes nothing.`,
     `"keepWorkingFilesDays" in ${projects} changes nothing: it is yours and not the project's. To set it, type /orchestra:do config set='{"keepWorkingFilesDays": <value>}'.`,
     `"gate" in ${mine} changes nothing: it is the project's. To set it, type /orchestra:do config set='{"gate": <value>}'.`,
-    `"usageStopPercent" in ${mine} changes nothing: each account has its own. To set it, type /orchestra:do config set='{"usageStopPercent": <value>}'.`,
   ])
   const given = entryNames.filter((name) => values[name].source !== 'default')
   expect(given.map((name) => [name, values[name]])).toEqual([
@@ -215,14 +207,9 @@ test('a name nobody knows and an entry in the wrong file are named and change no
   ])
 })
 
-test('the line of the weekly stop says nothing of an account where a ruling gives the value', async () => {
-  const { text } = await sit(standing([ruling({ usageStopPercent: 50 })])).run()
-  expect(lineOf(text, 'usageStopPercent')).toBe('usageStopPercent: 50 (session)')
-})
-
 // What cannot be read
 
-const cut = '{\n  "keepWorkingFilesDays": 30,\n  "spendSt'
+const cut = '{\n  "keepWorkingFilesDays": 30,\n  "usageSt'
 
 test('a file cut in half gives every entry its default, is named with the place, and is never written over', async () => {
   const desk = sit({ [mine]: cut })
@@ -234,18 +221,18 @@ test('a file cut in half gives every entry its default, is named with the place,
   expect(refused).toEqual([{ path: mine, key: null, text }])
   expect((await desk.run()).text.endsWith(`\n${text}`)).toBe(true)
 
-  expect(await desk.run({ spendStopUsd: 5 })).toEqual({ kind: 'failed', text: `${text} No setting was changed.` })
+  expect(await desk.run({ usageStopPercent: 5 })).toEqual({ kind: 'failed', text: `${text} No setting was changed.` })
   expect(desk.engine.files.get(mine)).toBe(cut)
   expect(desk.engine.steps).toEqual([])
 })
 
 test("a project's file that does not parse stops a change of both files, and none of the person's", async () => {
   const desk = sit({ [projects]: cut })
-  expect((await desk.run({ gate: 'make', spendStopUsd: 5 })).kind).toBe('failed')
+  expect((await desk.run({ gate: 'make', usageStopPercent: 5 })).kind).toBe('failed')
   expect([...desk.engine.files.entries()]).toEqual([[projects, cut]])
-  expect((await desk.run({ spendStopUsd: 5 })).kind).toBe('ran')
+  expect((await desk.run({ usageStopPercent: 5 })).kind).toBe('ran')
   expect(desk.engine.files.get(projects)).toBe(cut)
-  expect(parsed(desk, mine)).toEqual({ spendStopUsd: 5 })
+  expect(parsed(desk, mine)).toEqual({ usageStopPercent: 5 })
 })
 
 test('a file that is empty or holds no object is named as that', async () => {
@@ -255,10 +242,10 @@ test('a file that is empty or holds no object is named as that', async () => {
 })
 
 test('a refused value costs its own entry alone, and a change keeps it and all the others', async () => {
-  const desk = sit({ [mine]: '{"keepWorkingFilesDays": "30", "spendStopUsd": 20, "later": [1]}' })
+  const desk = sit({ [mine]: '{"keepWorkingFilesDays": "30", "usageStopPercent": 20, "later": [1]}' })
   const { inForce: values, refused } = await desk.settings()
   expect(values.keepWorkingFilesDays).toEqual({ value: 7, source: 'default' })
-  expect(values.spendStopUsd).toEqual({ value: 20, source: 'person' })
+  expect(values.usageStopPercent).toEqual({ value: 20, source: 'person' })
   expect(refused).toEqual([
     {
       path: mine,
@@ -269,7 +256,7 @@ test('a refused value costs its own entry alone, and a change keeps it and all t
   expect((await desk.run({ publishPages: 'ask' })).kind).toBe('ran')
   expect(parsed(desk, mine)).toEqual({
     keepWorkingFilesDays: '30',
-    spendStopUsd: 20,
+    usageStopPercent: 20,
     later: [1],
     publishPages: 'ask',
   })
@@ -284,58 +271,54 @@ test('the place where a text stops being JSON is found', () => {
 
 // What may be deleted
 
-test('nothing is deleted by an entry whose value may stand in what could not be read', async () => {
-  const may = async (files: Readonly<Record<string, string>>) => {
-    const settings = await sit(files).settings()
-    return [mayDeleteBy(settings, 'keepWorkingFilesDays'), mayDeleteBy(settings, 'deleteMergedBranches')]
-  }
-  expect(await may({})).toEqual([true, true])
-  expect(await may({ [mine]: cut })).toEqual([false, false])
-  expect(await may({ [mine]: '{"keepWorkingFilesDays": "30"}' })).toEqual([false, true])
-  expect(await may({ [mine]: '{"deleteMergedBranches": "no"}' })).toEqual([true, false])
-  expect(await may({ [mine]: '{"spendStopUsd": "20"}' })).toEqual([true, true])
-  // The project can only keep branches, so only that may be lost with its file.
-  expect(await may({ [projects]: cut })).toEqual([true, false])
+test('no working file is deleted while what its entry says may stand in what could not be read', async () => {
+  const may = async (files: Readonly<Record<string, string>>) => mayDeleteWorkingFiles(await sit(files).settings())
+  expect(await may({})).toBe(true)
+  expect(await may({ [mine]: cut })).toBe(false)
+  expect(await may({ [mine]: '{"keepWorkingFilesDays": "30"}' })).toBe(false)
+  expect(await may({ [mine]: '{"usageStopPercent": "20"}' })).toBe(true)
+  // The project's file cannot hold the entry.
+  expect(await may({ [projects]: cut })).toBe(true)
 
   // A ruling comes before both files.
-  expect(await may(standing([ruling({ reviewFixRounds: 99 })]))).toEqual([true, true])
-  expect(await may(standing([ruling({ deleteMergedBranches: 'no' })]))).toEqual([true, false])
+  expect(await may(standing([ruling({ reviewFixRounds: 99 })]))).toBe(true)
+  expect(await may(standing([ruling({ keepWorkingFilesDays: 'all' })]))).toBe(false)
   for (const file of ['shop/rulings.jsonl', 'shop/work.json', 'held/key.json']) {
-    const files = standing([ruling({ deleteMergedBranches: false })])
+    const files = standing([ruling({ keepWorkingFilesDays: 30 })])
     const path = `${data}/${file}`
     const whole = files[path] ?? ''
-    expect([file, await may({ ...files, [path]: whole.slice(0, whole.length / 2) })]).toEqual([file, [false, false]])
+    expect([file, await may({ ...files, [path]: whole.slice(0, whole.length / 2) })]).toEqual([file, false])
   }
 })
 
 // Changing
 
 test('a change replaces the named value, keeps the others and answers with the old one and the new one', async () => {
-  const desk = sit({ [mine]: '{"keepWorkingFilesDays": 30, "spendStopUsd": 20}' })
+  const desk = sit({ [mine]: '{"keepWorkingFilesDays": 30, "usageStopPercent": 20}' })
   expect(await desk.run({ keepWorkingFilesDays: 60 })).toEqual({
     kind: 'ran',
     text: 'keepWorkingFilesDays: was 30 (person), is now 60 (person)',
   })
-  expect(parsed(desk, mine)).toEqual({ keepWorkingFilesDays: 60, spendStopUsd: 20 })
+  expect(parsed(desk, mine)).toEqual({ keepWorkingFilesDays: 60, usageStopPercent: 20 })
   expect(lineOf((await desk.run()).text, 'keepWorkingFilesDays')).toBe('keepWorkingFilesDays: 60 (person)')
 })
 
 test('null gives the default back and leaves no null in the file', async () => {
-  const desk = sit({ [mine]: '{"keepWorkingFilesDays": 30, "spendStopUsd": 20}' })
+  const desk = sit({ [mine]: '{"keepWorkingFilesDays": 30, "usageStopPercent": 20}' })
   expect((await desk.run({ keepWorkingFilesDays: null })).text).toBe(
     'keepWorkingFilesDays: was 30 (person), is now 7 (default)',
   )
-  expect(parsed(desk, mine)).toEqual({ spendStopUsd: 20 })
+  expect(parsed(desk, mine)).toEqual({ usageStopPercent: 20 })
 })
 
 test("the person's file holds no value that is the default", async () => {
   const desk = sit()
-  await desk.run({ keepWorkingFilesDays: 7, modelProfiles: [], publishPages: 'ask' })
+  await desk.run({ keepWorkingFilesDays: 7, agentModel: 'opus', publishPages: 'ask' })
   expect(parsed(desk, mine)).toEqual({ publishPages: 'ask' })
 })
 
 test('one refused value or unknown name changes nothing of the whole call and is answered with what is allowed', async () => {
-  const desk = sit({ [mine]: '{"spendStopUsd": 20}' })
+  const desk = sit({ [mine]: '{"usageStopPercent": 20}' })
   const refusal = async (set: JsonObject) => {
     const { kind, text } = await desk.run({ publishPages: 'ask', ...set })
     expect(kind).toBe('malformed')
@@ -348,25 +331,15 @@ test('one refused value or unknown name changes nothing of the whole call and is
     '"set.keepWorkingFilesDays" takes a whole number from 0 to 3650',
   )
   expect((await refusal({ colour: null })).startsWith('there is no field "set.colour"; the fields are ')).toBe(true)
-  expect(desk.engine.files.get(mine)).toBe('{"spendStopUsd": 20}')
+  expect(desk.engine.files.get(mine)).toBe('{"usageStopPercent": 20}')
   expect(desk.engine.steps).toEqual([])
 })
 
-test('with no account known the weekly stop is not changed, nor anything beside it', async () => {
-  const desk = sit({ [mine]: '{"spendStopUsd": 20}' })
-  for (const usageStopPercent of [95, null]) {
-    expect(await desk.run({ usageStopPercent, publishPages: 'ask' })).toEqual({
-      kind: 'failed',
-      text: `${configFileTexts.noAccount} Nothing was changed.`,
-    })
-  }
-  expect([...desk.engine.files.entries()]).toEqual([[mine, '{"spendStopUsd": 20}']])
-  expect(desk.engine.steps).toEqual([])
-})
+const recordsOf = ({ engine }: Desk) => [...engine.files.keys()].filter((path) => path.startsWith(`${data}/written/`))
 
 /** The one record in `written/`, and the record alone. */
 const recordOf = (desk: Desk): JsonValue => {
-  const names = [...desk.engine.files.keys()].filter((path) => path.startsWith(`${data}/written/`))
+  const names = recordsOf(desk)
   expect(names.length).toBe(1)
   return parsed(desk, names[0] ?? '')
 }
@@ -393,7 +366,7 @@ test("a change of the project's file is written down first, and names outside a 
   expect(renamed.slice(1)).toEqual([projects, mine])
 })
 
-test("where the project's file cannot be written its record is there, and the answer is no", async () => {
+test("where the project's file cannot be written no record is left, the answer is no, and the next try leaves one", async () => {
   const desk = sit({ ...standing(), [projects]: '{"base": "next"}' })
   desk.engine.holdFile(projects, 'EPERM', 1000)
   const { kind, text } = await desk.run({ gate: 'make' })
@@ -404,7 +377,12 @@ test("where the project's file cannot be written its record is there, and the an
     ),
   ).toBe(true)
   expect(desk.engine.files.get(projects)).toBe('{"base": "next"}')
-  expect(recordOf(desk)).toMatchObject({ work: 'shop', session: 'shop-1' })
+  expect(recordsOf(desk)).toEqual([])
+  expect(desk.engine.steps.filter((step) => step.startsWith('rename ') && step.includes('/written/'))).toHaveLength(1)
+
+  desk.engine.holdFile(projects, 'EPERM', 0)
+  expect((await desk.run({ gate: 'make' })).kind).toBe('ran')
+  expect(recordOf(desk)).toMatchObject({ value: { gate: 'make' }, work: 'shop', session: 'shop-1' })
 })
 
 test("where the record cannot be written the project's file stays, and the answer asks for the change again", async () => {
@@ -423,7 +401,7 @@ test("where the record cannot be written the project's file stays, and the answe
   expect(parsed(desk, mine)).toEqual({ publishPages: 'ask' })
   expect(parsed(desk, projects)).toEqual({ base: 'next' })
   // A record of a change nobody made would mislead whoever takes things back.
-  expect([...desk.engine.files.keys()].filter((path) => path.includes('/written/'))).toEqual([])
+  expect(recordsOf(desk)).toEqual([])
 })
 
 test('a change that changes nothing makes no file and no record', async () => {
@@ -472,28 +450,82 @@ test('a change is a line of the log where this conversation holds the folder, an
 
 const heldByAnother = `${data}/held/${await keyOf('/shop')}.json`
 
-/** A call of `config` as the dispatch gets it, in a folder where another conversation works on an open session. */
-async function callBeside(origin: string, set: JsonObject) {
-  const another = JSON.stringify({ conversation: 'another', title: 'Shop: 1', work: 'shop' })
-  const desk = sit({ '/shop/a.txt': '', ...standing(), [heldByAnother]: another })
+const another = JSON.stringify({ conversation: 'another', title: 'Shop: 1', work: 'shop' })
+const beside = { ...standing(), [heldByAnother]: another }
+
+/**
+ * A call of `config` as the dispatch gets it, in a folder where another conversation works on an open session unless other
+ * files are given. `origin` is `null` for a call of the coordinator's own.
+ */
+async function callBeside(origin: string | null, set: JsonObject, files: Readonly<Record<string, string>> = beside) {
+  const desk = sit({ '/shop/a.txt': '', ...files })
   const $ = {
     ...desk.$,
     env: { get: (name: string) => Promise.resolve(name === 'HOME' ? '/home/ada' : undefined) },
     process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
   } as unknown as EngineInterface
-  const incoming = { operation: 'config', input: { set }, caller: 'person', agentId: null, origin } as const
+  const caller = origin === null ? 'coordinator' : 'person'
+  const incoming = { operation: 'config', input: { set }, caller, agentId: null, origin } as const
   const run = { signal: desk.call.signal, budget: { remainingMs: 40_000 }, know: () => undefined }
   const { text, exitCode } = await answerCall($, { operations: [config($)], holds: [] }, incoming, run)
-  const holder = (parsed(desk, heldByAnother) as JsonObject).conversation
-  return { text, exitCode, holder, steps: desk.engine.steps, mine: parsed(desk, mine), project: parsed(desk, projects) }
+  const holder = (parsed(desk, heldByAnother) as JsonObject | null)?.conversation
+  const { steps, logged } = desk.engine
+  const shown = logged.map((line) => line.text)
+  return { text, exitCode, holder, shown, steps, mine: parsed(desk, mine), project: parsed(desk, projects) }
 }
 
-test("beside another conversation a script changes none of the person's values", async () => {
-  const { text, exitCode, holder, steps } = await callBeside('sdk', { keepWorkingFilesDays: 30 })
-  expect(exitCode).toBe(1)
-  expect(text.includes(holderStrings.declined('Shop: 1'))).toBe(true)
-  expect(holder).toBe('another')
-  expect(steps).toEqual([])
+test("a script changes none of the person's values anywhere, nor one of the project's in the same call", async () => {
+  for (const files of [{}, beside]) {
+    for (const name of ['keepWorkingFilesDays', 'reviewFixRounds']) {
+      const { text, exitCode, steps } = await callBeside('sdk', { [name]: 9 }, files)
+      expect(exitCode).toBe(1)
+      expect(text).toBe(`Orchestra refused "config". ${configFileTexts.notByScript}.`)
+      expect(steps).toEqual([])
+    }
+  }
+  const both = await callBeside('sdk', { gate: 'make', publishPages: 'always' }, {})
+  expect(both).toMatchObject({ exitCode: 1, steps: [] })
+  const projects = await callBeside('sdk', { gate: 'make' }, {})
+  expect(projects).toMatchObject({ exitCode: 0, project: { gate: 'make' } })
+})
+
+test("beside another conversation neither a script nor the coordinator changes the project's value", async () => {
+  for (const origin of ['sdk', null]) {
+    const { text, exitCode, holder, steps } = await callBeside(origin, { gate: 'make' })
+    expect(exitCode).toBe(1)
+    expect(text).toContain(holderStrings.declined('Shop: 1'))
+    expect(holder).toBe('another')
+    expect(steps).toEqual([])
+  }
+})
+
+test("the coordinator's own change of the person's value is declined beside another conversation, and runs where the work moved away", async () => {
+  const declined = await callBeside(null, { publishPages: 'ask' })
+  expect(declined).toMatchObject({ exitCode: 1, steps: [], shown: [] })
+  expect(declined.text).toContain(holderStrings.declined('Shop: 1'))
+
+  const moved = standing()
+  const path = `${data}/shop/work.json`
+  moved[path] = (moved[path] ?? '').replace('"workspace":"/shop"', '"workspace":"/elsewhere"')
+  moved[heldByAnother] = JSON.stringify({ conversation: 'me', title: null, work: 'shop' })
+  expect(await callBeside(null, { publishPages: 'ask' }, moved)).toMatchObject({
+    exitCode: 0,
+    holder: 'me',
+    mine: { publishPages: 'ask' },
+  })
+})
+
+test('the person is shown what the coordinator changed, and nothing of what they typed or of what stayed', async () => {
+  const set = { publishPages: 'always', gate: 'make', keepWorkingFilesDays: 7 }
+  const { text, shown } = await callBeside(null, set, {})
+  const lines = [
+    'gate: was none (default), is now make (project)',
+    'publishPages: was never (default), is now always (person)',
+  ]
+  for (const line of lines) expect(text).toContain(line)
+  expect(shown).toEqual([["Claude changed orchestra's settings:", ...lines].join('\n')])
+  expect((await callBeside('composer', set, {})).shown).toEqual([])
+  expect((await callBeside(null, { keepWorkingFilesDays: 7 }, {})).shown).toEqual([])
 })
 
 test("beside another conversation the person's typed change of a value runs and takes no folder", async () => {

@@ -3,8 +3,6 @@ import type { FaultReport } from '../mod/core/fault.ts'
 import { dataFiles } from '../mod/core/files.ts'
 import { amendmentsFile, ledgerFolder, policiesFolder, workFile, workFolder, writtenFolder } from '../mod/core/paths.ts'
 import {
-  asAccount,
-  asAccountFolder,
   asAmendment,
   asHeld,
   asHelper,
@@ -24,8 +22,6 @@ import {
   writtenKinds,
 } from '../mod/core/records.ts'
 import type {
-  Account,
-  AccountFolder,
   Amendment,
   Held,
   Helper,
@@ -48,7 +44,6 @@ import { appendLine, changeJson, readEntries, readLines, writeJson } from '../mo
 import { makeEngine } from './engine.ts'
 
 const at = '2026-01-02T03:04:05+01:00'
-const digest = 'a'.repeat(64)
 
 // One value for each file, with every field it can have. An object whose fields are free is empty here.
 
@@ -60,15 +55,6 @@ const policy: Required<Policy> = {
   work: 'shop',
   at,
 }
-const account: Required<Account> = {
-  firstSeen: at,
-  name: 'private',
-  usageStopPercent: 70,
-  stopAsked: true,
-  lastReading: { percent: 12.5, resetsAt: '2030-01-01T00:00:00.000Z', at },
-  lastSignedIn: at,
-}
-const accountFolder: Required<AccountFolder> = { account: digest, comparedWithWsl: digest }
 const written: Required<WrittenThing> = {
   kind: 'projectConfig',
   target: '/shop/.claude/orchestra/config.json',
@@ -84,7 +70,7 @@ const waiting: Required<WaitingEntry> = {
   kind: 'action',
   text: 'Publish the page.',
   holder: 'person',
-  trigger: 'merged:7',
+  trigger: 'landed:TILL',
   work: 'shop',
   movedAt: at,
 }
@@ -112,12 +98,12 @@ const work: Work = {
   kind: 'build',
   workspace: '/shop',
   remote: 'https://example.com/shop.git',
-  capabilities: { git: true, remote: true, publish: true, browser: true, gh: true, ci: true },
+  capabilities: { git: true, remote: true, publish: true, browser: true, gh: true },
   pluginVersion: '1.0.0',
   createdAt: at,
   confirmed: at,
   copiedFrom: '/old-shop',
-  sentOn: { reason: 'account', at, from: digest },
+  sentOn: { reason: 'copy', at },
   end: { at, how: 'done' },
   sessions: [
     {
@@ -128,11 +114,9 @@ const work: Work = {
       conversations: [{ id: 'c1', title: 'Shop', since: at }],
       start: at,
       end: at,
-      account: digest,
       way: 'small',
       wayReason: 'One file changes.',
       changedLinesAtOpen: 0,
-      unchecked: false,
     },
   ],
 }
@@ -228,20 +212,6 @@ const cases: readonly Case[] = [
     optional: [],
   },
   {
-    file: 'accounts/<digest>.json',
-    form: asAccount,
-    value: account,
-    nullable: ['name', 'usageStopPercent', 'lastReading'],
-    optional: ['lastReading.resetsAt'],
-  },
-  {
-    file: 'accounts/at-<key>.json',
-    form: asAccountFolder,
-    value: accountFolder,
-    nullable: ['comparedWithWsl'],
-    optional: [],
-  },
-  {
     file: 'written/<id>.json',
     form: asWrittenThing,
     value: written,
@@ -264,7 +234,7 @@ const cases: readonly Case[] = [
     value: work,
     nullable: [
       'remote',
-      ...['git', 'remote', 'publish', 'browser', 'gh', 'ci'].map((name) => `capabilities.${name}`),
+      ...['git', 'remote', 'publish', 'browser', 'gh'].map((name) => `capabilities.${name}`),
       'confirmed',
       'copiedFrom',
       'sentOn',
@@ -273,11 +243,10 @@ const cases: readonly Case[] = [
       'sessions.0.base',
       'sessions.0.conversations.0.title',
       'sessions.0.end',
-      'sessions.0.account',
       'sessions.0.wayReason',
       'sessions.0.changedLinesAtOpen',
     ],
-    optional: ['sentOn.from'],
+    optional: [],
   },
   {
     file: '<work>/plan.json',
@@ -409,14 +378,14 @@ test('a field with a list of words takes those and no other', () => {
   expect(taken(asWork, work, 'end.how', ends)).toEqual(['done', 'stopped'])
   const kinds = ['build', 'research', 'question', 'review', 'plan']
   expect(taken(asWork, work, 'kind', [...kinds, 'other'])).toEqual(kinds)
-  const reasons = ['copy', 'git', 'outerRepository', 'account']
+  const reasons = ['copy', 'git', 'outerRepository']
   expect(taken(asWork, work, 'sentOn.reason', [...reasons, 'other'])).toEqual(reasons)
   expect(taken(asWork, work, 'sessions.0.way', ['small', 'full', 'other'])).toEqual(['small', 'full'])
   const planned = ['planned', 'running', 'ended', 'dropped']
   expect(taken(asPlan, plan, 'sessions.0.state', [...planned, 'other'])).toEqual(planned)
   const states = ['dispatched', 'running', 'reported', 'ended', 'failed', 'stopped']
   expect(taken(asHelper, helper, 'state', [...states, 'other'])).toEqual(states)
-  const reaches = ['question', 'session', 'work', 'person']
+  const reaches = ['question', 'session', 'work']
   expect(taken(asRuling, ruling, 'reach', [...reaches, 'other'])).toEqual(reaches)
   expect(taken(asRuling, ruling, 'source', ['dialog', 'chat', 'page', 'other'])).toEqual(['dialog', 'chat', 'page'])
 })
@@ -427,7 +396,6 @@ test('a thing orchestra made outside its folders is of one of nine kinds', () =>
 })
 
 test('a number outside its range is refused', () => {
-  expect(taken(asAccount, account, 'usageStopPercent', [0, 1, 50.5, 100, 101])).toEqual([1, 100])
   expect(taken(asIssue, issue, 'count', [0, 1])).toEqual([1])
   expect(taken(asWork, work, 'sessions.0.number', [0, 1, 1.5])).toEqual([1])
   expect(taken(asWork, work, 'sessions.0.changedLinesAtOpen', [-1, 0])).toEqual([0])
@@ -531,7 +499,7 @@ const makeScope = (): Scope => ({
 })
 const shop = workFolder(roots, 'shop')
 
-test('a standing answer written by hand is read', async () => {
+test('a stored yes written by hand is read', async () => {
   const file = `${policiesFolder(roots)}/${policy.id}.json`
   const { $ } = makeEngine({ files: { [file]: JSON.stringify(policy) } })
   const read = await readEntries($, policiesFolder(roots), asPolicy)
@@ -555,12 +523,12 @@ test('a change of a work keeps what a later orchestra added, in the record of a 
   const later = { ...work, addedLater: 1, sessions: [{ ...session, addedLater: 2 }] }
   const { $, files } = makeEngine({ files: { [workFile(shop)]: JSON.stringify(later) } })
   const answer = await changeJson($, makeScope(), workFile(shop), asWork, (old) =>
-    old === null ? null : { sessions: old.sessions.map((one) => ({ ...one, unchecked: true })) },
+    old === null ? null : { sessions: old.sessions.map((one) => ({ ...one, branch: 'shop-1b' })) },
   )
   expect(answer).toEqual({ kind: 'written' })
   expect(JSON.parse(files.get(workFile(shop)) ?? '')).toEqual({
     ...later,
-    sessions: [{ ...session, addedLater: 2, unchecked: true }],
+    sessions: [{ ...session, addedLater: 2, branch: 'shop-1b' }],
   })
 })
 
