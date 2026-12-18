@@ -151,8 +151,15 @@ interface Remembered {
 
 /** The edits of each file that are not on the disk yet. A reload of the mod drops them. */
 const unsaved = new Map<string, readonly Edit[]>()
-/** The last try of each file that has one under way. */
-const turns = new Map<string, Promise<unknown>>()
+
+interface Turn {
+  readonly ended: Promise<unknown>
+  /** What it answers, where it only reads the lines of the file. */
+  read?: Promise<LinesRead>
+}
+
+/** The last turn of each file that has one under way. */
+const turns = new Map<string, Turn>()
 /** The segment each folder of lines is at. */
 const segments = new Map<string, Promise<Segment | Shut>>()
 /** Each segment in use, `null` before this conversation's first line there. */
@@ -176,14 +183,14 @@ function drop($: EngineInterface, path: string, edits: readonly Edit[], outcome:
 
 /** Lets the tries of one file follow each other, since each reads the file before it writes it. */
 async function inTurn<T>(path: string, run: () => Promise<T>): Promise<T> {
-  const before = turns.get(path) ?? Promise.resolve()
+  const before = turns.get(path)?.ended ?? Promise.resolve()
   const mine = before.then(run)
-  const ended = mine.catch(() => undefined)
-  turns.set(path, ended)
+  const turn: Turn = { ended: mine.catch(() => undefined) }
+  turns.set(path, turn)
   try {
     return await mine
   } finally {
-    if (turns.get(path) === ended) turns.delete(path)
+    if (turns.get(path) === turn) turns.delete(path)
   }
 }
 
@@ -498,12 +505,30 @@ export async function readLines<T>(
   return { items, unreadable }
 }
 
-async function readLineFile<T>($: EngineInterface, path: string, form: Form<T>, most: number): Promise<Gathered<T>> {
-  // In its turn, so that no line is met on the disk and among those that wait, or at neither place.
-  const { found, lines } = await inTurn(path, async () => {
+/** The text of a file of lines, and the lines that wait for it. */
+interface LinesRead {
+  readonly found: Found<string>
+  readonly lines: readonly string[]
+}
+
+/**
+ * Reads in its turn, so that no line is met on the disk and among those that wait, or at neither place. A read behind
+ * another one shares its answer, so that a file that does not come back costs them one wait.
+ */
+function readInTurn($: EngineInterface, path: string): Promise<LinesRead> {
+  const last = turns.get(path)?.read
+  if (last !== undefined) return last
+  const answer = inTurn(path, async () => {
     const found = await readText($, path)
     return { found, lines: (unsaved.get(path) ?? []).flatMap((edit) => edit.line ?? []) }
   })
+  const turn = turns.get(path)
+  if (turn !== undefined) turn.read = answer
+  return answer
+}
+
+async function readLineFile<T>($: EngineInterface, path: string, form: Form<T>, most: number): Promise<Gathered<T>> {
+  const { found, lines } = await readInTurn($, path)
   const onDisk = found.kind === 'found' ? found.value : null
   const text = onDisk === '' ? onDisk : lines.reduce<string | null>(addLine, onDisk)
   const read = text === null ? { items: [], unreadable: [] } : parseLines(path, text, form, most)
