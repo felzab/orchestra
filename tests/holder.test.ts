@@ -246,7 +246,9 @@ test('beside a work gone quiet a call goes on unasked and says in one sentence w
 })
 
 test('the sentence names each helper that had not reported', async () => {
-  const { $, asked } = beside({ lastLineAt: minutesAgo(120), running: ['A', 'B'] })
+  const reported = { name: 'C', session: 'shop-1', state: 'reported', report: 'reports/C.1.md' }
+  const files = { [`${root}/shop/agents/C.json`]: text(reported) }
+  const { $, asked } = beside({ lastLineAt: minutesAgo(120), running: ['A', 'B'], files })
   const settled = await settleFolder($, callIn($), { kind: 'here' })
   expect(settled.kind === 'free' && settled.note).toMatch(/; these helpers had not reported: A, B\.$/)
   expect(asked).toEqual([])
