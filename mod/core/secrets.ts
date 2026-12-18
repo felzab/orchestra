@@ -56,6 +56,13 @@ const prefixShape = new RegExp(
 /** `eyJ` is how `{"` begins in the writing of a signed token (RFC 7515). */
 const signedShape = /(?:(?<![\w-])|(?<=\\[nrt]|\\u[0-9a-fA-F]{4}))eyJ[\w-]{10,}\.[\w-]{4,}\.[\w-]{16,}/g
 
+/**
+ * The secret half of a key of AWS's has no beginning, and it is mostly given together with the id, behind it. A commit
+ * has 40 signs too and no capital.
+ */
+const awsHalfShape =
+  /A[KS]IA[A-Z0-9]{16}[^]{1,200}?(?<![A-Za-z0-9/+=])(?=[a-z0-9/+]{0,39}[A-Z])([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+=])/dg
+
 /** Whoever marks a key with the mouse may miss the first dashes. */
 const headerShape = /-{0,5}BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/g
 const footerShape = /-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/
@@ -72,6 +79,10 @@ export function findSecrets(text: string): readonly Span[] {
   const spans: Span[] = []
   for (const shape of [prefixShape, signedShape])
     for (const match of text.matchAll(shape)) spans.push({ start: match.index, end: match.index + match[0].length })
+  for (const { indices } of text.matchAll(awsHalfShape)) {
+    const [start, end] = indices?.[1] ?? [0, 0]
+    spans.push({ start, end })
+  }
   return merge([...spans, ...findPrivateKeys(text)])
 }
 

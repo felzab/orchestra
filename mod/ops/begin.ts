@@ -186,7 +186,9 @@ async function isStandingShut($: EngineInterface, call: Call, unreadable: readon
 function whyNotWaiting(call: Call, name: string, items: readonly Work[], unreadable: readonly Unreadable[]): string {
   const away = items.find((work) => work.name === name)
   if (away !== undefined) return workTexts.elsewhere(name, away.workspace)
-  const file = unreadable.find(({ path }) => path === workFile(workFolder(call.place.roots, name)))
+  const folder = workFolder(call.place.roots, name)
+  // Of a folder that is a link the folder itself is named.
+  const file = unreadable.find(({ path }) => path === folder || path === workFile(folder))
   return file === undefined
     ? workTexts.notWaiting(items.filter(({ workspace }) => workspace === call.place.workspace).map((work) => work.name))
     : nameFile(file)
