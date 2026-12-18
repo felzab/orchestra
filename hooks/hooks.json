@@ -1,3 +1,4 @@
 {
-  "description": "Orchestra's one mod, which Claude Code loads by itself."
+  "description": "Orchestra's one mod, which Claude Code loads by itself.",
+  "modules": ["../mod/index.ts"]
 }
