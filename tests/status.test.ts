@@ -306,6 +306,14 @@ const causes: Readonly<Record<string, { readonly line: string; readonly plant: (
     line: `- ${data}/cart/log/0001.jsonl, line 2, cannot be read: `,
     plant: () => makeStatus({ ...oneOfEach, [`${data}/cart/log/0001.jsonl`]: `${logLine('cart-1', today)}{"at\n` }),
   },
+  'a line of the ledger that has not its form': {
+    line: `- ${data}/cart/ledger/0001.jsonl, line 2, cannot be read: `,
+    plant: () => {
+      const path = `${data}/cart/ledger/0001.jsonl`
+      const misspelt = JSON.stringify(entry('Ask for the logo')).replace('"event"', '"evnt"')
+      return makeStatus({ ...oneOfEach, [path]: `${oneOfEach[path] ?? ''}${misspelt}\n` })
+    },
+  },
   'a setting that is refused': {
     line: `- A value in ${data}/my-settings.json does not count: "keepWorkingFilesDays" takes `,
     plant: () => makeStatus({ [`${data}/my-settings.json`]: '{"keepWorkingFilesDays": "30"}' }),
