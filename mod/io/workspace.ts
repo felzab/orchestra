@@ -75,8 +75,9 @@ async function askGit($: EngineInterface, folder: string, question: readonly str
     // In its own words, since they are read below.
     const env = { LC_ALL: 'C' }
     const { exitCode, stdout, stderr } = await $.process.run(['git', ...question], { cwd: folder, env })
-    // Without the bracket the words also stand for a worktree whose main checkout is gone, which is no folder outside git.
-    const isRefused = exitCode !== 0 && !stderr.includes('not a git repository (or any')
+    // Outside git it says `not a git repository (or any ...`. Without the bracket it speaks of a worktree whose main
+    // checkout is gone, and that is no folder outside git.
+    const isRefused = exitCode !== 0 && !stderr.includes('repository (or any')
     return { printed: stdout, refusal: isRefused ? stderr.trim() : null }
   } catch (error) {
     // One that ran out of its time says nothing of the folder, and "outside git" would hide its works.

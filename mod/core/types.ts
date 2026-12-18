@@ -61,6 +61,11 @@ export interface Operation {
   readonly name: string
   readonly summary: string
   readonly input: InputSchema
+  /**
+   * What is wrong with the fields and the schema cannot say, such as two that exclude each other, or `null`. It is a
+   * clause in lower case without a full stop. It is asked right after the schema, before anybody's folder is taken.
+   */
+  readonly findMisfit?: (input: JsonObject) => string | null
   /** Who may call it. The person may also call everything the coordinator may. */
   readonly callers: readonly Caller[]
   readonly changes: Touch | ((input: JsonObject) => Touch)
@@ -118,14 +123,13 @@ export interface Roots {
   readonly passedOver: readonly string[]
 }
 
+/** What a handler answers. Wrong fields never reach one: `findMisfit` of the operation names them. */
 export type Outcome =
   | { readonly kind: 'ran'; readonly text: string }
   /** It did its work and the answer is no, as where a step of `doctor` did not pass. */
   | { readonly kind: 'failed'; readonly text: string }
   /** The handler has stopped, so nothing can pass it. A refusal that `override` may pass comes from a `Hold`. */
   | { readonly kind: 'refused'; readonly refusal: Refusal & { readonly isPassable: false } }
-  /** The registry refuses what the schema can say. A handler says the rest, before it looks at anything else. */
-  | { readonly kind: 'malformed'; readonly reason: string }
 
 /** A refusal by rule. It is no fault. The registry words it for the one who called. */
 export interface Refusal {

@@ -31,7 +31,7 @@ export function makeRegistry($: EngineInterface): Registry {
 
 /** What `claude -p '/orchestra:do <operation>'` ends with. An unknown operation counts as a malformed call. */
 export const exitCodes = { ran: 0, failed: 1, refused: 1, malformed: 2 } as const satisfies Record<
-  Outcome['kind'],
+  Outcome['kind'] | 'malformed',
   Answer['exitCode']
 >
 

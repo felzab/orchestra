@@ -110,7 +110,7 @@ function sit(files: Readonly<Record<string, string>> = {}): Desk {
       if (misfit !== null) return { kind: 'malformed', text: misfit }
       const outcome = await handler({ ...call, input })
       if (outcome.kind === 'refused') return { kind: outcome.kind, text: outcome.refusal.reason }
-      return { kind: outcome.kind, text: outcome.kind === 'malformed' ? outcome.reason : outcome.text }
+      return { kind: outcome.kind, text: outcome.text }
     },
     settings: () => readSettings($, call),
   }

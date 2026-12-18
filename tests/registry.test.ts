@@ -34,6 +34,7 @@ function makeCaller(given: Given = {}, refuses: readonly string[] = []) {
   const $ = {
     ...engine.$,
     session: { ...engine.$.session, root: () => Promise.resolve('/shop') },
+    vcs: { detect: () => Promise.resolve(null) },
     process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
     tool: {
       register: (spec: { name: string }) => {
@@ -235,10 +236,11 @@ test('each outcome has its exit code', async () => {
     { kind: 'ran', text: 'yes' },
     { kind: 'failed', text: 'no' },
     { kind: 'refused', refusal },
-    { kind: 'malformed', reason: 'the name is taken' },
   ]
-  const answers = await Promise.all(outcomes.map((outcome) => call(makeCaller(), answering(outcome))))
+  const operations = [...outcomes.map(answering), { ...ran, findMisfit: () => 'the two exclude each other' }]
+  const answers = await Promise.all(operations.map((operation) => call(makeCaller(), operation)))
   expect(answers.map(({ exitCode }) => exitCode)).toEqual([0, 1, 1, 2])
+  expect(answers[3]?.text).toBe('"planted" did not run, and nothing was changed: the two exclude each other.')
   expect(exitCodes).toEqual({ ran: 0, failed: 1, refused: 1, malformed: 2 })
 })
 
@@ -315,6 +317,32 @@ test('the fields are looked at before the caller and before the folder', async (
   expect((await answerCall(beside.$, makeRegistry(beside.$), script, run)).exitCode).toBe(2)
   const agent = await answerCall(beside.$, makeRegistry(beside.$), callOf('open', 'agent'), run)
   expect(agent.exitCode).toBe(2)
+})
+
+test("fields that do not go together take nobody's folder, whoever calls", async () => {
+  const beside = worked('other', { end: '2026-01-02T03:04:05+00:00' })
+  for (const caller of callers) {
+    for (const [name, input] of [
+      ['open', { work: 'shop' }],
+      ['begin', { work: 'shop', new: true }],
+    ] as const) {
+      const engine = makeCaller(beside)
+      const before = [...engine.files]
+      const answer = await answerCall(engine.$, makeRegistry(engine.$), callOf(name, caller, input), run)
+      expect(answer.exitCode, `${name} by ${caller}`).toBe(2)
+      expect([...engine.files]).toEqual(before)
+    }
+  }
+})
+
+test("a change of settings that cannot be made takes nobody's folder", async () => {
+  const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
+  const before = [...engine.files]
+  const input = { set: { gate: 'pnpm gate', usageStopPercent: 95 } }
+  const { text, exitCode } = await answerCall(engine.$, makeRegistry(engine.$), callOf('config', 'person', input), run)
+  expect(exitCode).toBe(1)
+  expect(text).toEndWith('Nothing was changed.')
+  expect([...engine.files]).toEqual(before)
 })
 
 // The folder

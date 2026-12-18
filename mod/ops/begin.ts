@@ -38,6 +38,7 @@ export function begin($: EngineInterface): Operation {
       },
       additionalProperties: false,
     },
+    findMisfit: ({ work, new: isNew }) => (work !== undefined && isNew === true ? workTexts.oneOrNew : null),
     callers: ['coordinator'],
     changes: 'outside the work',
     handler: (call) => runBegin($, call),
@@ -77,7 +78,6 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
     readonly work?: string
     readonly new?: boolean
   }
-  if (name !== undefined && isNew) return { kind: 'malformed', reason: workTexts.oneOrNew }
   if (isOnNetwork(call)) return endOnNetwork
 
   const { items, unreadable } = await step(workSteps.findWorks, () => findWorks($, call))
