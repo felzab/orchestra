@@ -94,7 +94,9 @@ If no conversation is to go on now, **delete the file**. Nothing is lost, since 
 it anew later. Until then a conversation that is open there changes nothing in the work.
 
 Where the command itself is broken, the file can be written by hand. It holds these three fields, with
-the id of the conversation and the name of the work:
+the id of the conversation and the name of the work. The work is the one whose `work.json` has your
+folder as `workspace`, and a session with `null` as its `end`. The id stands under `conversation` in the
+last line of the file with the highest number in the work's folder `log/`.
 
 ```json
 {
@@ -146,7 +148,8 @@ anew from [the example](#workworkjson):
 - `name` is the name of the work's folder.
 - `workspace` is the path of the project's folder: in git what `git rev-parse --show-toplevel` prints
   there, and otherwise the folder's own path. Where a part of the path is a link, write the path of the
-  folder the link leads to; on Linux and macOS `pwd -P` prints it. Upper and lower case count: each name
+  folder the link leads to; on Linux and macOS `pwd -P` prints it, and in PowerShell
+  `(Get-Item <folder>).Target`. Upper and lower case count: each name
   is spelled as its folder lists it.
 - `sessions`, with each session's `name`, `start` and `conversations`, can be read from the log: each
   line holds its time, its session and its conversation. The session that goes on has `null` as its
@@ -156,8 +159,9 @@ anew from [the example](#workworkjson):
 ### The project's folder was moved or renamed
 
 Several works can belong to one folder, so look into the `work.json` of every work. Where `workspace` is
-the old path, write the new one, spelled as [`work.json` is damaged](#workjson-is-damaged) says. Then
-delete each file in `held/` whose `work` is one of these works, since the new path has another key.
+the old path or begins with it, as that of a worktree inside the project does, write the new one in its
+place, spelled as [`work.json` is damaged](#workjson-is-damaged) says. Then delete each file in `held/`
+whose `work` is one of these works, since the new path has another key.
 
 ### A line of the log or of the ledger is damaged
 
