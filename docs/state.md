@@ -556,17 +556,17 @@ and the fields of a report stay out.
 | `name` | text | The helper's name |
 | `round` | a whole number, 1 or more | The round |
 | `at` | a time | When it was filed |
-| `status` | one of `done`, `done-with-concerns`, `needs-answer`, or `null` | How it ended its work |
-| `summary` | text or `null` | Its summary, at most 1,500 bytes |
-| `done` | a list or `null` | What it did |
+| `status` | one of `done`, `done-with-concerns`, `needs-answer`, or `null` | Needed unless `unstructured` stands: how it ended its work |
+| `summary` | text or `null` | Needed unless `unstructured` stands: its summary, at most 1,500 bytes |
+| `done` | a list or `null` | Needed unless `unstructured` stands: what it did |
 | `done[].what` | text | One thing it did |
 | `done[].evidence` | text | What shows it |
-| `requirements` | a list or `null` | One verdict for each requirement of its order |
+| `requirements` | a list or `null` | Needed unless `unstructured` stands: one verdict for each requirement of its order |
 | `requirements[].id` | text of the form REQ-7 | The requirement |
 | `requirements[].verdict` | one of `met`, `met-in-part`, `not-met`, `built-differently` | How far it is met |
 | `requirements[].evidence` | text | What shows it |
 | `requirements[].reason` | text or `null` | Why it is not met as written |
-| `findings` | a list or `null` | What it found wrong |
+| `findings` | a list or `null` | Needed unless `unstructured` stands: what it found wrong |
 | `findings[].title` | text | The finding in a line |
 | `findings[].class` | one of `important`, `minor`, `optional` | How much it matters |
 | `findings[].silent` | true or false | Whether nothing fails or shows where it bites |
@@ -580,11 +580,11 @@ and the fields of a report stay out.
 | `findings[].repair` | text | The smallest repair |
 | `findings[].proof` | text or `null` | A command or a quoted passage that shows it |
 | `findings[].unproven` | true, false or `null` | Whether it stands without a proof |
-| `questions` | a list of texts or `null` | What it asks |
-| `notVerified` | a list of texts or `null` | What it did not check |
-| `wrongInBrief` | a list of texts or `null` | What its order got wrong |
-| `besides` | a list of texts or `null` | What it met beside its task |
+| `questions` | a list of texts or `null` | Needed unless `unstructured` stands: what it asks |
+| `notVerified` | a list of texts or `null` | Needed unless `unstructured` stands: what it did not check |
+| `wrongInBrief` | a list of texts or `null` | Needed unless `unstructured` stands: what its order got wrong |
+| `besides` | a list of texts or `null` | Needed unless `unstructured` stands: what it met beside its task |
 | `notTested` | a list of texts or `null` | What no test of its covers, a writer's alone |
 | `riskiestLine` | text or `null` | The line it trusts least, a writer's alone |
 | `unstructured` | text or `null` | Its last text, where it ended without a report |
-| `notNamed` | a list of texts or `null` | With `unstructured`: the requirements of its order, which it named none of |
+| `notNamed` | a list of texts or `null` | Needed with `unstructured`: the requirements of its order, which it named none of |
