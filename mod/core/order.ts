@@ -47,8 +47,7 @@ export async function renderOrder(order: Order, parts: readonly BriefPart[]): Pr
   const header = [
     briefTexts.agent(name),
     briefTexts.job(job),
-    // A line break in the title would start a header line of its own, such as a second `Base:`.
-    briefTexts.item(item.id, item.title.replace(/\s*[\r\n]+\s*/g, ' ')),
+    briefTexts.item(item.id, oneLine(item.title)),
     briefTexts.round(round),
   ]
   if (base !== null) header.push(briefTexts.base(base.branch, base.commit))
@@ -66,16 +65,22 @@ export async function renderOrder(order: Order, parts: readonly BriefPart[]): Pr
       listOf(
         order.requirements
           .filter(({ id }) => item.requirements.includes(id))
-          .map(({ id, statement, source, proof }) => briefTexts.requirement(id, statement, source, proof)),
+          .map(({ id, statement, source, proof }) =>
+            briefTexts.requirement(id, oneLine(statement), oneLine(source), oneLine(proof)),
+          ),
       ),
     ),
-    section(briefTexts.premises, listOf(item.premises.map(({ claim, source }) => briefTexts.premise(claim, source)))),
-    section(briefTexts.paths, listOf(item.paths.map(quoted))),
+    section(
+      briefTexts.premises,
+      listOf(item.premises.map(({ claim, source }) => briefTexts.premise(oneLine(claim), oneLine(source)))),
+    ),
+    section(briefTexts.paths, listOf(item.paths.map((path) => quoted(oneLine(path))))),
     section(briefTexts.checklists, listOf(order.checklists.map(quoted))),
     ...added,
     section(briefTexts.always, always.join('\n\n')),
-    // Indented, a line that opens with `#` reads as text, so the notes cannot open a section that grants a place.
-    notes === null ? '' : section(briefTexts.notes, notes.replace(/^(?= {0,3}#)/gm, '    ')),
+    // Every line indented, the notes are one block of text, in which no line is a heading, a list or a header line, so
+    // they cannot open a section that grants a place.
+    notes === null ? '' : section(briefTexts.notes, notes.replace(/^/gm, '    ')),
   ]
   return `${blocks.filter((block) => block !== '').join('\n\n')}\n`
 }
@@ -99,6 +104,8 @@ function placeLine(place: AdmittedPlace): string {
   return place.kind === 'scratch' ? briefTexts.scratch(place.path) : briefTexts.scratchpad(place.path)
 }
 
+/** A typed text on one line: a line break in it would start a line of its own, such as a heading or a second `Base:`. */
+const oneLine = (text: string): string => text.replace(/\s*[\r\n]+\s*/g, ' ')
 const quoted = (path: string): string => `\`${path}\``
 const listOf = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
 const section = (heading: string, body: string): string => (body === '' ? '' : `## ${heading}\n\n${body}`)
