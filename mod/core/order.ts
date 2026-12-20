@@ -47,7 +47,8 @@ export async function renderOrder(order: Order, parts: readonly BriefPart[]): Pr
   const header = [
     briefTexts.agent(name),
     briefTexts.job(job),
-    briefTexts.item(item.id, item.title),
+    // A line break in the title would start a header line of its own, such as a second `Base:`.
+    briefTexts.item(item.id, item.title.replace(/\s*[\r\n]+\s*/g, ' ')),
     briefTexts.round(round),
   ]
   if (base !== null) header.push(briefTexts.base(base.branch, base.commit))
@@ -73,7 +74,8 @@ export async function renderOrder(order: Order, parts: readonly BriefPart[]): Pr
     section(briefTexts.checklists, listOf(order.checklists.map(quoted))),
     ...added,
     section(briefTexts.always, always.join('\n\n')),
-    notes === null ? '' : section(briefTexts.notes, notes),
+    // Indented, a line that opens with `#` reads as text, so the notes cannot open a section that grants a place.
+    notes === null ? '' : section(briefTexts.notes, notes.replace(/^(?= {0,3}#)/gm, '    ')),
   ]
   return `${blocks.filter((block) => block !== '').join('\n\n')}\n`
 }
@@ -92,7 +94,8 @@ function placesSection({ job, item, places, workFolder, treeSetup }: Order): str
 }
 
 function placeLine(place: AdmittedPlace): string {
-  if (place.kind === 'tree') return place.path === null ? briefTexts.treeUnmade : briefTexts.tree(place.path)
+  // The order is written before the dispatch makes the tree, so it names the tree by where the agent starts.
+  if (place.kind === 'tree') return briefTexts.tree
   return place.kind === 'scratch' ? briefTexts.scratch(place.path) : briefTexts.scratchpad(place.path)
 }
 

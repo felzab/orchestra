@@ -10,8 +10,7 @@ export const briefTexts = {
   places: 'Where you may write',
   writeHere: 'Change files only in these places:',
   writeNothing: 'You change no file.',
-  treeUnmade: 'Your own tree: the folder you start in, a checkout of its own.',
-  tree: (path: string) => `Your own tree: \`${path}\``,
+  tree: 'Your own tree: the folder you start in, a checkout of its own.',
   scratch: (path: string) => `Your scratch folder: \`${path}\``,
   scratchpad: (path: string) => `The session's scratchpad: \`${path}\``,
   drafts:
@@ -26,7 +25,7 @@ export const briefTexts = {
   paths: 'Paths',
   checklists: 'Checklists',
 
-  always: 'In every order',
+  always: 'How you work with this order',
   report: 'End with one call of `report`, once everything this order asks is done or only an answer is missing.',
   pageRule:
     'Where a command of this order breaks a rule of a page it names, run it in the form the page gives, and say in your report what you changed.',
