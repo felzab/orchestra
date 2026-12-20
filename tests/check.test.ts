@@ -24,6 +24,13 @@ const placed = {
   [`${elsewhere}/secret.txt`]: '',
 }
 
+/** The same places on Windows, where the home folder is `C:\Users\Ada` and every root stands on drive `C:`. */
+const onWindows = (path: string): string =>
+  path.replace(/^\/home\/ada(?=\/)/, 'C:/Users/Ada').replace(/^\/(?=plugins\/|elsewhere\/)/, 'C:/')
+
+/** Where a link leads: `link` in the work's folder elsewhere, and a second name of the plugin's folder to it. */
+const links: Readonly<Record<string, string>> = { [`${work}/link`]: elsewhere, '/plugins/linked': root }
+
 const agentOf = (id: string, type: string, name: string): AgentInfo =>
   ({ id, type, name, description: name, status: 'running', kind: 'local_agent' }) as unknown as AgentInfo
 
@@ -38,6 +45,16 @@ interface Checked {
   readonly listed: number
 }
 
+interface Setting {
+  readonly beneath?: ToolCheckResult
+  readonly agents?: readonly AgentInfo[]
+  /** `null` for the coordinator's own call, which carries no `agentId`. */
+  readonly agentId?: string | null
+  readonly platform?: 'linux' | 'windows'
+  /** The plugin's folder as `$.plugin.root` gives it. */
+  readonly pluginRoot?: string
+}
+
 /** Checks one call of the agent `a1`, a runner of orchestra's unless `agents` says otherwise, over `beneath`. */
 async function check(
   tool: string,
@@ -46,11 +63,19 @@ async function check(
     beneath = { decision: 'ask' },
     agents = [runner],
     agentId = 'a1',
-  }: { beneath?: ToolCheckResult; agents?: readonly AgentInfo[]; agentId?: string | null } = {},
+    platform = 'linux',
+    pluginRoot = platform === 'windows' ? onWindows(root) : root,
+  }: Setting = {},
 ): Promise<Checked> {
-  const engine = makeCaller({ files: { ...worked(me).files, ...placed } })
+  const isWindows = platform === 'windows'
+  const given = Object.entries({ ...worked(me).files, ...placed })
+  const files = Object.fromEntries(given.map(([path, text]) => [isWindows ? onWindows(path) : path, text]))
+  const env: Record<string, string> = isWindows ? { USERPROFILE: 'C:\\Users\\Ada' } : { HOME: '/home/ada' }
+  const engine = makeCaller({ files, env, platform })
   let listed = 0
-  const { stat } = engine.$.fs
+  const { stat, list, read } = engine.$.fs
+  // A drive's letter answers to either case, as on Windows.
+  const onDisk = (path: string): string => path.replace(/^[a-z]:/, (drive) => drive.toUpperCase())
   const $ = {
     ...engine.$,
     agent: {
@@ -59,12 +84,14 @@ async function check(
         return Promise.resolve(agents)
       },
     },
-    plugin: { root },
+    plugin: { root: pluginRoot },
     fs: {
       ...engine.$.fs,
-      // `link` in the work's folder leads elsewhere.
+      read: (path: string) => read(onDisk(path)),
+      list: (path: string) => list(onDisk(path)),
       stat: async (path: string) => {
-        const real = path.replace(`${work}/link`, elsewhere)
+        const link = Object.keys(links).find((one) => path === one || path.startsWith(`${one}/`))
+        const real = onDisk(link === undefined ? path : path.replace(link, links[link] ?? link))
         return { ...(await stat(real)), realPath: real }
       },
     },
@@ -140,12 +167,43 @@ test('a path that leaves the places by .. or by a link, or a pattern that can, i
     ['Grep', { pattern: 'key', path: `${work}/link` }],
     ['Read', { file_path: `${root}/mod/index.ts` }],
     ['Glob', { pattern: '/elsewhere/*', path: work }],
+    ['Glob', { pattern: 'C:/elsewhere/*', path: work }],
+    ['Glob', { pattern: '\\elsewhere\\*', path: work }],
     ['Glob', { pattern: '../**', path: work }],
     ['Glob', { pattern: '**/*.md' }],
     ['Read', { file_path: 'briefs/S7-EXERCISE.md' }],
   ] as const) {
     expect([tool, input, (await check(tool, input)).verdict]).toEqual([tool, input, asked])
   }
+})
+
+test('on Windows a path with its drive and backslashes is read where it lands, and any other form is asked about', async () => {
+  const windows = { platform: 'windows' } as const
+  const folder = onWindows(work).replaceAll('/', '\\')
+  for (const [tool, input] of [
+    ['Read', { file_path: `${folder}\\briefs\\S7-EXERCISE.md` }],
+    ['Read', { file_path: `c${folder.slice(1)}\\briefs\\S7-EXERCISE.md` }],
+    ['Grep', { pattern: 'tool.check', path: folder }],
+    ['Glob', { pattern: '**\\*.md', path: folder }],
+  ] as const) {
+    expect([tool, input, (await check(tool, input, windows)).verdict]).toEqual([tool, input, allowed])
+  }
+  for (const [tool, input] of [
+    // Git Bash's spelling of the same file, which Claude Code's tools need not read so.
+    ['Read', { file_path: `/c${onWindows(work).slice(2)}/briefs/S7-EXERCISE.md` }],
+    ['Read', { file_path: 'briefs\\S7-EXERCISE.md' }],
+    ['Glob', { pattern: 'C:\\elsewhere\\*', path: folder }],
+    ['Glob', { pattern: 'c:/elsewhere/*', path: folder }],
+    ['Glob', { pattern: '..\\..\\**', path: folder }],
+  ] as const) {
+    expect([tool, input, (await check(tool, input, windows)).verdict]).toEqual([tool, input, asked])
+  }
+})
+
+test("each place is compared in the asked path's spelling, as where the plugin's folder is reached by a link", async () => {
+  const linked = { pluginRoot: '/plugins/linked' }
+  expect((await check('Read', { file_path: `${root}/guide/method.md` }, linked)).verdict).toEqual(allowed)
+  expect((await check('Read', { file_path: '/plugins/linked/guide/method.md' }, linked)).verdict).toEqual(allowed)
 })
 
 test("a shell command, another agent's call and the coordinator's are left as Claude Code answers", async () => {
@@ -165,6 +223,15 @@ test('an agent changes files in its own scratch folder, and in no other', async 
     expect((await check(tool, { file_path: `${scratch}/new/draft.md` })).verdict).toEqual(allowed)
     expect((await check(tool, { file_path: `${session}/scratch/S7-BUILD/notes.md` })).verdict).toEqual(asked)
     expect((await check(tool, { file_path: `${work}/briefs/S7-EXERCISE.md` })).verdict).toEqual(asked)
+  }
+})
+
+test('an agent whose name is no plain word has no scratch folder, so none above its own opens', async () => {
+  for (const name of ['..', 'S7/../..', '']) {
+    const agents = [agentOf('a1', 'orchestra:runner', name)]
+    for (const file of [`${session}/captures/home.png`, `${session}/scratch/S7-BUILD/notes.md`]) {
+      expect([name, file, (await check('Write', { file_path: file }, { agents })).verdict]).toEqual([name, file, asked])
+    }
   }
 })
 
