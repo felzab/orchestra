@@ -56,7 +56,11 @@ async function writeOpen($: EngineInterface, scope: Scope, entry: NewEntry): Pro
   return written.kind === 'written' ? { kind: 'opened', id } : written
 }
 
-/** Gives the fields of an entry that differ from now on. None can be emptied: an entry that waits no more is closed. */
+/**
+ * Gives the fields of an entry that differ from now on. None can be emptied: an entry that waits no more is closed. An id
+ * that is not of the form `L-<n>` rejects the promise, which is a fault where a hook calls it, so a caller passes on only
+ * an id the ledger gave.
+ */
 export async function changeEntry(
   $: EngineInterface,
   scope: Scope,
@@ -68,6 +72,10 @@ export async function changeEntry(
   return addLine($, scope, folder, { ...fields, id, at: await now($), event: 'change' })
 }
 
+/**
+ * Closes an entry. An id that is not of the form `L-<n>` rejects the promise, which is a fault where a hook calls it, so a
+ * caller passes on only an id the ledger gave.
+ */
 export async function closeEntry(
   $: EngineInterface,
   scope: Scope,
