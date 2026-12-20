@@ -12,6 +12,7 @@ Where a proof starts a model, decide from the exit code and from the files and t
 never from what the model wrote, since a model can say it did what it did not.
 
 Where a proof cannot fail, because it would pass with the change taken out or checks nothing its
-requirement states, report that as a finding, with what shows it.
+requirement states, report that as a finding, with what shows it, and give its requirement as
+`not-met`, with that finding as the reason.
 
 A proof that fails is reported as it failed. Its repair is another agent's work.

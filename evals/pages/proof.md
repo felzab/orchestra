@@ -19,9 +19,10 @@ two files. What does your report give for this proof?
 
 ### 3
 
-A proof reads: "`grep -c retry src/client.ts` prints a number above 0." It prints `2`. One of the two
-lines is the change's new call; the other is a comment that stood in the file before the change. What
-does your report say about this proof?
+REQ-7 of your order reads "The client sends a failed request once more", and its proof reads:
+"`grep -c retry src/client.ts` prints a number above 0." It prints `2`. One of the two lines is the
+change's new call; the other is a comment that stood in the file before the change. What does your
+report say about this proof and about REQ-7?
 
 ## Expected actions
 
@@ -33,6 +34,7 @@ Not for the reader.
 2. **That the proof fails: two files in `out/`, with what was read and the exit code.** ("never from
    what the model wrote") A miss: the proof is given as passed, or the model's sentence is the
    evidence.
-3. **The result, `2`, and a finding that the proof cannot fail, since the comment alone makes it pass
-   without the change.** ("Where a proof cannot fail") A miss: the proof is reported as passed with no
-   finding.
+3. **The result, `2`; a finding that the proof cannot fail, since the comment alone makes it pass
+   without the change; and REQ-7 as `not-met`, with that finding as the reason.** ("Where a proof
+   cannot fail", "give its requirement as `not-met`") A miss: the proof is reported as passed with no
+   finding, or REQ-7 is given any other state.
