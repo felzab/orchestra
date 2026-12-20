@@ -4,7 +4,7 @@
 // The coordinator types none of the order but the notes, and the notes grant nothing (`mod/core/order.ts`). The name is
 // the next free one of the item and the job; it is taken by the file, which is made only where none stands, so two calls
 // at once each get a name of their own. `strongest` and `after` are passed on to the reasons for which an order is
-// refused, which judge them.
+// refused, which judge them, and `strongest` that stands is carried to the dispatch on the returned call.
 import type { EngineInterface } from 'claude-code'
 import { settingOf } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
