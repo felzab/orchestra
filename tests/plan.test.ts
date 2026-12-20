@@ -1,0 +1,261 @@
+import type { EngineInterface } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import type { Plan, PlannedSession } from '../mod/core/records.ts'
+import type { Answer, JsonObject, JsonValue, PlanPart } from '../mod/core/types.ts'
+import { answerCall, answerTyped } from '../mod/ops/do.ts'
+import { plan } from '../mod/ops/plan.ts'
+import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
+import { planSteps, planTexts } from '../mod/text/plan.ts'
+import { callOf, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
+import type { Engine } from './engine.ts'
+
+const shop = `${data}/shop`
+const planPath = `${shop}/plan.json`
+
+/** A folder in which this conversation works on `shop`, with the files given beside. */
+function folderOf(files: Readonly<Record<string, string>> = {}): Engine {
+  const mine = worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] })
+  return makeCaller({ files: { ...mine.files, ...files } })
+}
+
+/** Calls `plan` as the coordinator does, with the parts given in place of the registry's. */
+const callPlan = ({ $ }: Pick<Engine, '$'>, input: JsonObject, parts: readonly PlanPart[] = []): Promise<Answer> =>
+  answerCall($, { operations: [plan($, parts)], holds: [] }, callOf('plan', 'coordinator', input), run)
+
+const readPlan = ({ files }: Pick<Engine, 'files'>): Plan & JsonObject =>
+  JSON.parse(files.get(planPath) ?? 'null') as Plan & JsonObject
+
+const requirement = {
+  id: 'REQ-7',
+  statement: 'The shop sells tea.',
+  source: 'request, sentence 1',
+  proof: 'by test, a cup is sold',
+}
+const premise = { claim: 'Tea is sold by the cup.', source: 'request, sentence 2' }
+const item = (over: JsonObject = {}): JsonObject => ({
+  title: 'The till',
+  paths: ['src/till.ts'],
+  requirements: [requirement],
+  premises: [premise],
+  ...over,
+})
+
+const planned = (name: string, state: PlannedSession['state']): PlannedSession => ({
+  number: Number(name.slice(-1)),
+  name,
+  state,
+  specification: `specs/${name}.md`,
+  preconditions: [{ text: 'The tests pass.', command: ['node', 'check.js'] }],
+})
+/** A plan as S2 writes it, with a field this orchestra does not know. */
+const sessionsOnly = { format: 1, sessions: [planned('shop-1', 'running'), planned('shop-2', 'planned')] }
+const withUnknown = { ...sessionsOnly, laterField: { by: 'a later orchestra', count: 2 } }
+
+// The items
+
+test('an item that is wrong is refused with its field named, and the right one beside it is not added', async () => {
+  const wrongs: readonly (readonly [JsonObject, string, number])[] = [
+    [
+      item({ requirements: [{ id: 'REQ-8', statement: 'A cup costs 2.', source: 'ruling 3' }] }),
+      'requirements[0].proof',
+      2,
+    ],
+    [item({ requirements: [{ id: 'REQ-9' }] }), 'requirements[0].id', 1],
+    [item({ expectedChangedLines: -1 }), 'expectedChangedLines', 2],
+    [item({ paths: ['src/../../secrets.txt'] }), 'paths[0]', 1],
+    [item({ paths: ['docs/a.md', '/elsewhere/design/a.md'] }), 'paths[1]', 1],
+    [item({ paths: [`${shop}/design/../../other/specs/a.md`] }), 'paths[0]', 1],
+  ]
+  for (const [wrong, field, exitCode] of wrongs) {
+    const folder = folderOf({ [planPath]: JSON.stringify(sessionsOnly) })
+    const before = folder.files.get(planPath)
+    const answer = await callPlan(folder, { items: [item(), wrong] })
+    expect([field, answer.exitCode]).toEqual([field, exitCode])
+    expect(answer.text).toContain(`"items[1].${field}`)
+    expect(folder.files.get(planPath)).toBe(before)
+  }
+})
+
+test("a relative path that stays in the folder and an absolute one in the work's design/ or specs/ are taken", async () => {
+  const folder = folderOf()
+  const paths = ['src/../docs/a.md', './b.md', `${shop}/design/c.md`, `${shop}/specs/shop-2.md`]
+  expect((await callPlan(folder, { items: [item({ paths })] })).exitCode).toBe(0)
+  expect(readPlan(folder).items?.[0]?.paths).toEqual(paths)
+})
+
+test('an item with its three lists empty is added under S1, and the next one under S2', async () => {
+  const folder = folderOf()
+  const bare = { title: 'Look around', paths: [], requirements: [], premises: [] }
+  expect(await callPlan(folder, { items: [bare] })).toEqual({
+    text: planTexts.added([{ id: 'S1', title: 'Look around' }]),
+    exitCode: 0,
+  })
+  expect(readPlan(folder)).toEqual({ format: 1, sessions: [], requirements: [], items: [{ id: 'S1', ...bare }] })
+  expect((await callPlan(folder, { items: [{ ...bare, expectedChangedLines: 0 }] })).text).toBe(
+    planTexts.added([{ id: 'S2', title: 'Look around' }]),
+  )
+  expect(readPlan(folder).items?.[1]).toEqual({ id: 'S2', ...bare, expectedChangedLines: 0 })
+})
+
+test('a second item that names a requirement of the first by its id alone is added and leaves it as it was', async () => {
+  const folder = folderOf()
+  expect((await callPlan(folder, { items: [item()] })).exitCode).toBe(0)
+  const shelf = item({ title: 'The shelf', requirements: [{ id: 'REQ-7' }], paths: [] })
+  expect(await callPlan(folder, { items: [shelf] })).toEqual({
+    text: planTexts.added([{ id: 'S2', title: 'The shelf' }]),
+    exitCode: 0,
+  })
+  const { requirements, items } = readPlan(folder)
+  expect(requirements).toEqual([requirement])
+  expect(items?.map((one) => [one.id, one.requirements])).toEqual([
+    ['S1', ['REQ-7']],
+    ['S2', ['REQ-7']],
+  ])
+})
+
+test('one call adds two items, the second naming by id alone what the first gives whole', async () => {
+  const folder = folderOf()
+  const answer = await callPlan(folder, { items: [item({ title: 'B', requirements: [{ id: 'REQ-7' }] }), item()] })
+  expect(answer.text).toBe(
+    planTexts.added([
+      { id: 'S1', title: 'B' },
+      { id: 'S2', title: 'The till' },
+    ]),
+  )
+  expect(readPlan(folder).requirements).toEqual([requirement])
+})
+
+// The stored part
+
+test('adding an item keeps the sessions and a field this orchestra does not know as they stood', async () => {
+  const folder = folderOf({ [planPath]: JSON.stringify(withUnknown) })
+  expect((await callPlan(folder, { items: [item()] })).exitCode).toBe(0)
+  const after = readPlan(folder)
+  expect(JSON.stringify(after.sessions)).toBe(JSON.stringify(withUnknown.sessions))
+  expect(JSON.stringify(after.laterField)).toBe(JSON.stringify(withUnknown.laterField))
+  expect(after.items?.map(({ id }) => id)).toEqual(['S1'])
+})
+
+test('an id given a second time with another statement is refused, with both statements shown', async () => {
+  const folder = folderOf()
+  await callPlan(folder, { items: [item()] })
+  const before = folder.files.get(planPath)
+  const coffee = { ...requirement, statement: 'The shop sells coffee.' }
+  const later = await callPlan(folder, { items: [item({ requirements: [coffee] })] })
+  expect(later.exitCode).toBe(1)
+  expect(later.text).toContain(JSON.stringify(requirement.statement))
+  expect(later.text).toContain(JSON.stringify(coffee.statement))
+  expect(later.text).toContain('"items[0].requirements[0].statement"')
+  expect(folder.files.get(planPath)).toBe(before)
+
+  // The same in one call, and the same words a second time are no change.
+  const fresh = folderOf()
+  const both = await callPlan(fresh, { items: [item(), item({ requirements: [coffee] })] })
+  expect(both.exitCode).toBe(1)
+  expect(both.text).toContain('"items[0].requirements[0]" gives REQ-7')
+  expect(fresh.files.has(planPath)).toBe(false)
+  expect((await callPlan(folder, { items: [item()] })).exitCode).toBe(0)
+  expect(readPlan(folder).requirements).toEqual([requirement])
+})
+
+test('opening a planned session keeps the requirements, the items and a field this orchestra does not know', async () => {
+  const kept = {
+    laterField: withUnknown.laterField,
+    requirements: [requirement],
+    items: [{ id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: ['REQ-7'], premises: [premise] }],
+  }
+  const stored = { format: 1, sessions: [planned('shop-1', 'ended'), planned('shop-2', 'planned')], ...kept }
+  const ended = { ...recorded.sessions[0], conversations: [{ id: me, title: null, since: recorded.createdAt }] }
+  const folder = folderOf({
+    [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions: [{ ...ended, end: recorded.createdAt }] }),
+    [planPath]: JSON.stringify(stored),
+  })
+  const { $ } = folder
+  const input = { work: 'shop', session: 'shop-2' }
+  expect((await answerCall($, makeRegistry($), callOf('open', 'person', input), run)).exitCode).toBe(0)
+  const { format, sessions, ...rest } = readPlan(folder)
+  expect([format, sessions.map(({ state }) => state)]).toEqual([1, ['ended', 'running']])
+  expect(rest).toEqual(kept)
+})
+
+// The parts of the plan
+
+/** A part with one field in each item, which refuses the call where that field reads "refused". */
+const tagged: PlanPart = {
+  name: 'tags',
+  itemFields: { tag: { type: 'string', description: 'A word to find the item by.' } },
+  fields: {},
+  check: ({ input }) => Promise.resolve(JSON.stringify(input).includes('"refused"') ? 'This tag is refused.' : null),
+  withItem: ({ tag }): JsonObject => (tag === undefined ? {} : { tag }),
+  inList: () => [],
+}
+
+/** A part with one field beside `items`, stored in a list of its own. */
+const ordered: PlanPart = {
+  name: 'edges',
+  itemFields: {},
+  fields: { edges: { type: 'array', items: { type: 'string' }, description: 'Which item goes before which.' } },
+  check: () => Promise.resolve(null),
+  withItem: () => ({}),
+  inList: ({ edges }) => (edges ?? []) as readonly JsonValue[],
+}
+
+test("a part's field in each item is in the schema and stored with its item, and its refusal writes nothing", async () => {
+  const { $ } = makeCaller()
+  const { items } = plan($, [tagged]).input.properties
+  expect(items?.items?.properties?.tag).toEqual(tagged.itemFields.tag)
+
+  const folder = folderOf({ [planPath]: JSON.stringify(withUnknown) })
+  expect((await callPlan(folder, { items: [item({ tag: 'till' })] }, [tagged])).exitCode).toBe(0)
+  expect(readPlan(folder).items?.[0]).toMatchObject({ id: 'S1', tag: 'till' })
+  const before = folder.files.get(planPath)
+  const refused = await callPlan(folder, { items: [item({ tag: 'refused' })] }, [tagged])
+  expect(refused).toEqual({ text: 'Orchestra refused "plan". This tag is refused.', exitCode: 1 })
+  expect(folder.files.get(planPath)).toBe(before)
+})
+
+test("a part's field beside the items is stored in a list of its own, by a call that adds no item", async () => {
+  const folder = folderOf({ [planPath]: JSON.stringify(withUnknown) })
+  for (const edges of [['S1 before S2'], ['S2 before S3']]) {
+    expect(await callPlan(folder, { edges }, [ordered])).toEqual({ text: planTexts.noItem, exitCode: 0 })
+  }
+  const { edges, items, laterField } = readPlan(folder)
+  expect([edges, items, laterField]).toEqual([['S1 before S2', 'S2 before S3'], [], withUnknown.laterField])
+})
+
+test('with a part taken out, its field is refused as unknown and nothing is written', async () => {
+  const inputs: readonly JsonObject[] = [{ items: [item({ tag: 'till' })] }, { edges: ['S1 before S2'] }]
+  for (const input of inputs) {
+    const folder = folderOf()
+    const { text, exitCode } = await callPlan(folder, input)
+    expect(exitCode).toBe(2)
+    expect(text).toContain('there is no field')
+    expect(folder.files.has(planPath)).toBe(false)
+  }
+})
+
+// Typed, and broken
+
+test('typed twice, plan answers S1 and S2, and a malformed call ends with 2', async () => {
+  const { $ } = folderOf()
+  const type = (args: string): Promise<Answer> => answerTyped($, makeRegistry($), args, 'composer', run)
+  const typed = (title: string): string =>
+    `plan items='[{"title": "${title}", "paths": [], "requirements": [], "premises": []}]'`
+  expect(await type(typed('One'))).toEqual({ text: planTexts.added([{ id: 'S1', title: 'One' }]), exitCode: 0 })
+  expect(await type(typed('Two'))).toEqual({ text: planTexts.added([{ id: 'S2', title: 'Two' }]), exitCode: 0 })
+  expect((await type('plan items=7')).exitCode).toBe(2)
+})
+
+test('a plan that breaks names its step and prints its recipe by hand', async () => {
+  const engine = folderOf()
+  const write = (path: string, text: string): Promise<unknown> =>
+    path.startsWith(planPath) ? Promise.reject(new Error('the disk broke')) : engine.$.fs.write(path, text)
+  const $ = { ...engine.$, fs: { ...engine.$.fs, write } } as unknown as EngineInterface
+  const { text, exitCode } = await callPlan({ $ }, { items: [item()] })
+  const { byHand = [] } = findOperation(makeRegistry($), 'plan') ?? {}
+  expect(byHand.length).toBeGreaterThan(0)
+  expect(exitCode).toBe(1)
+  expect(text).toContain(`It broke at this step: ${planSteps.writePlan}.`)
+  expect(text).toEndWith(byHand.map((line, index) => `${String(index + 1)}. ${line}`).join('\n'))
+  expect(faultsIn(engine)).toHaveLength(1)
+})

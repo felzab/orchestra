@@ -122,7 +122,7 @@ test('the mod registers its tools with their fields, answers one, logs the week 
   })
 
   await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
-  expect(tools.map(({ name }) => name)).toEqual(['begin', 'open', 'status', 'doctor', 'config', 'override'])
+  expect(tools.map(({ name }) => name)).toEqual(['begin', 'open', 'status', 'doctor', 'config', 'override', 'plan'])
   expect(tools.find(({ name }) => name === 'override')).toMatchObject({
     description: 'Passes the next refusal by rule, once',
     inputSchema: { required: ['reason'] },

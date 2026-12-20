@@ -21,11 +21,12 @@ import { config } from './config.ts'
 import { doctor } from './doctor.ts'
 import { open } from './open.ts'
 import { override } from './override.ts'
+import { plan } from './plan.ts'
 import { status } from './status.ts'
 import { unchecked } from './unchecked.ts'
 
 function operations($: EngineInterface): readonly Operation[] {
-  return [begin($), open($), status($), doctor($), config($), override($), unchecked($)]
+  return [begin($), open($), status($), doctor($), config($), override($), unchecked($), plan($, planParts())]
 }
 
 /** What is asked before an operation runs. The first hold brings `$` as a parameter, as `operations` has it. */
