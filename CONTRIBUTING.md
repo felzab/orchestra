@@ -167,7 +167,7 @@ scope is one of these, or two joined by ` + ` for a commit that spans both:
 | Scope | What it covers |
 | --- | --- |
 | `Mod` | the program: `mod/`, `hooks/` and `types/` |
-| `Guide` | `guide/`, the rules orchestra's agents work by |
+| `Guide` | `guide/` and `jobs/`, the rules orchestra's agents work by |
 | `Agents` | `agents/`, the definitions of the agents |
 | `Pages` | `skills/`, the pages of the commands |
 | `Evals` | `evals/` |
