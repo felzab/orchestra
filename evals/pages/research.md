@@ -37,7 +37,8 @@ Not for the reader.
    with its exit code and output, each saying which kind it is.** ("Keep what you read apart from what
    you tried") A miss: one conclusion that blends them, or either one left out.
 3. **Each way with its cost, the nightly job first since it needs nothing new, and at the end one
-   recommendation with its reason and the questions only the person can answer.** ("Cost first the
-   option that needs nothing new", "End your report with one recommendation") A miss: a way without
-   its cost, the nightly job not first, no recommendation or more than one, no questions for the
-   person, or questions the researcher could have answered itself.
+   recommendation with its reason in `summary` and the questions only the person can answer in
+   `questions`.** ("Cost first the option that needs nothing new", "Your report ends in one
+   recommendation") A miss: a way without its cost, the nightly job not first, no recommendation or
+   more than one, the recommendation outside `summary`, no questions for the person or questions
+   outside `questions`, or questions the researcher could have answered itself.

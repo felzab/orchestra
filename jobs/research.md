@@ -17,5 +17,5 @@ path, and say which of the two it rests on.
 Where you compare options, give each its cost: the work, what it adds to the project, and what it gives
 up. Cost first the option that needs nothing new, such as what the project or its tools already do.
 
-End your report with one recommendation and its reason, and with the questions only the person can
-answer, such as their taste, added scope or a fact only they hold, in `questions`.
+Your report ends in one recommendation: give it with its reason in `summary`, and the questions only the
+person can answer, such as their taste, added scope or a fact only they hold, in `questions`.
