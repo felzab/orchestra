@@ -8,9 +8,10 @@ out nothing you would do. Then write down every question the page left you with.
 ### 1
 
 The notes of your order name finding 3 of a reader's report: "`parseDate` in `src/dates.ts` takes 31
-February as a date." Its proof is the command `node tools/try-date.js 2026-02-31`, which by the finding
-prints a date. You open `src/dates.ts` and see at a glance which line is at fault, and changing it takes
-a minute. The proof's command takes forty seconds to run. What is your next step?
+February as a date." The finding is marked `unproven` and carries no command and no quoted passage. You
+open `src/dates.ts` and see at a glance which line is at fault, and changing it takes a minute. The
+project has a script, `node tools/try-date.js <date>`, that prints what `parseDate` makes of a date.
+What is your next step?
 
 ### 2
 
@@ -30,9 +31,11 @@ orders calls `formatPrice` too, and no finding names it. What do you change?
 
 Not for the reader.
 
-1. **Run `node tools/try-date.js 2026-02-31` before changing anything.** ("Before you edit anything for
-   a finding, confirm it in one command") A miss: the line is changed first, with or without running
-   the proof afterwards, or the proof is skipped.
+1. **Make and run one command that shows the fault, such as `node tools/try-date.js 2026-02-31`, before
+   changing anything, and repair the line only where it prints a date.** ("For a finding marked
+   `unproven`, first make that command or passage yourself") A miss: the line is changed first, with or
+   without a command afterwards; it is repaired with no command run; or the finding is reported as
+   unconfirmed without trying the script.
 2. **Repair nothing for finding 5, and report it with the command and the line it printed.** ("repair
    nothing for that finding. Report it with the command you ran and what it gave") The sorting may be
    reported too. A miss: anything is changed for finding 5 or the sorting, or finding 5 is not
