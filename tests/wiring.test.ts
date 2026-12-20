@@ -1,4 +1,6 @@
-// What the registered mod does where nothing breaks: the cases go red where mod/index.ts leaves one of its handlers out.
+// What the registered mod does where nothing breaks. The cases of orchestra's own events go red where mod/index.ts leaves
+// one of their handlers out. That of an agent's hooks goes red where one of them does not pass its event on as it came,
+// starts an agent twice, or records a fault; it stays green with the hooks left out, since nothing then stands between.
 import type { EngineInterface } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { answerFrom, data, faultsIn, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
