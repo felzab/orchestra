@@ -152,7 +152,7 @@ async function runPlan($: EngineInterface, call: Call, parts: readonly PlanPart[
     if (sentence !== null) return refuse(sentence)
   }
   const given = itemsOf(call.input)
-  const misplaced = await step(planSteps.placePaths, () => findMisplaced($, folder, given))
+  const misplaced = await step(planSteps.placePaths, () => findMisplaced($, folder, pathsOf(given)))
   if (misplaced !== null) return refuse(misplaced)
   // Before the requirements are compared, so that one given again with the same secret is the one that stands.
   const stored = await step(planSteps.maskTexts, () => maskCall($, call, given, parts))
@@ -243,7 +243,7 @@ async function maskCall(
 // The paths
 
 /** A path that opens with a drive or a separator. Git Bash's `/c/...` is one too. */
-const isAbsolute = (path: string): boolean => /^(?:[A-Za-z]:)?[\\/]/.test(path)
+export const isAbsolute = (path: string): boolean => /^(?:[A-Za-z]:)?[\\/]/.test(path)
 
 /** Whether a relative path climbs above the folder it starts in, at any point. */
 function leavesFolder(path: string): boolean {
@@ -256,29 +256,40 @@ function leavesFolder(path: string): boolean {
   return false
 }
 
-/** The sentence on the first path that lies where no item's path may, or `null`. */
-async function findMisplaced($: EngineInterface, folder: string, items: readonly GivenItem[]): Promise<string | null> {
+/**
+ * The sentence on the first path that lies where no path an agent is to change may: outside the project's folder, or,
+ * given absolute, outside the work's own design/ and specs/. Each path comes with its field, as a misfit names it.
+ * `folder` is the work's. `brief` asks the same of its own field `paths`.
+ */
+export async function findMisplaced(
+  $: EngineInterface,
+  folder: string,
+  given: readonly (readonly [field: string, path: string])[],
+): Promise<string | null> {
   // Spelled as the given paths are, so that a drive's case, a separator or a link does not decide. Only once an absolute
   // path asks for them, so that a call of relative paths alone does not hang on either folder.
   let folders = null as Promise<readonly [string, string]> | null
-  for (const [index, { paths }] of items.entries()) {
-    for (const [place, path] of paths.entries()) {
-      const field = `items[${String(index)}].paths[${String(place)}]`
-      if (!isAbsolute(path)) {
-        if (leavesFolder(path)) return planTexts.outsideProject(field)
-        continue
-      }
-      folders ??= Promise.all([spellPath($, `${folder}/design`), spellPath($, `${folder}/specs`)])
-      const [design, specs] = await folders
-      // Both folders were spelled, so a path that cannot be, as on a drive that is missing, lies in neither.
-      const spelled = await spellPath($, path).catch(() => null)
-      if (spelled === null || ![design, specs].some((inside) => spelled.startsWith(`${inside}/`))) {
-        return planTexts.elsewhere(field, design, specs)
-      }
+  for (const [field, path] of given) {
+    if (!isAbsolute(path)) {
+      if (leavesFolder(path)) return planTexts.outsideProject(field)
+      continue
+    }
+    folders ??= Promise.all([spellPath($, `${folder}/design`), spellPath($, `${folder}/specs`)])
+    const [design, specs] = await folders
+    // Both folders were spelled, so a path that cannot be, as on a drive that is missing, lies in neither.
+    const spelled = await spellPath($, path).catch(() => null)
+    if (spelled === null || ![design, specs].some((inside) => spelled.startsWith(`${inside}/`))) {
+      return planTexts.elsewhere(field, design, specs)
     }
   }
   return null
 }
+
+/** Each path of the items, with its field. */
+const pathsOf = (items: readonly GivenItem[]): readonly (readonly [string, string])[] =>
+  items.flatMap(({ paths }, index) =>
+    paths.map((path, place) => [`items[${String(index)}].paths[${String(place)}]`, path] as const),
+  )
 
 // The plan
 

@@ -1,0 +1,256 @@
+// Renders one agent's order from an item of the plan and a job, files it in the work's `briefs/`, and gives back the
+// `Agent` call that starts the agent, for the coordinator to make as it stands.
+//
+// The coordinator types none of the order but the notes, and the notes grant nothing (`mod/core/order.ts`). The name is
+// the next free one of the item and the job; it is taken by the file, which is made only where none stands, so two calls
+// at once each get a name of their own. `strongest` and `after` are passed on to the reasons for which an order is
+// refused, which judge them.
+import type { EngineInterface } from 'claude-code'
+import { findOpenSession } from '../core/holder.ts'
+import { findJob, jobs, typeOf, type Job } from '../core/jobs.ts'
+import { renderOrder, type Order } from '../core/order.ts'
+import { briefFile, planFile, scratchFolder, sessionCacheFolder, workFile, workFolder } from '../core/paths.ts'
+import { admittedPlaces } from '../core/places.ts'
+import { asPlan, asWork, type PlannedItem, type Session } from '../core/records.ts'
+import type { BriefPart, BriefRefusal, Call, JsonObject, Operation, Outcome, Schema } from '../core/types.ts'
+import { nextName } from '../io/agents.ts'
+import { readSettings } from '../io/config.ts'
+import { look } from '../io/holder.ts'
+import { createText, reach, readJson } from '../io/store.ts'
+import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
+import { maskWords } from '../io/words.ts'
+import { spellPath } from '../io/workspace.ts'
+import { briefCallTexts, briefSteps } from '../text/brief.ts'
+import { dispatchTexts } from '../text/dispatch.ts'
+import { planTexts } from '../text/plan.ts'
+import { secretStrings } from '../text/secrets.ts'
+import { statusTexts } from '../text/status.ts'
+import { noteByHand, workTexts } from '../text/work.ts'
+import { findMisplaced, isAbsolute } from './plan.ts'
+
+const text: Schema = { type: 'string', minLength: 1 }
+
+export function brief($: EngineInterface, parts: readonly BriefPart[], refusals: readonly BriefRefusal[]): Operation {
+  return {
+    name: 'brief',
+    summary: "Renders an agent's order from an item of the plan and a job, and gives the call that starts the agent",
+    input: {
+      type: 'object',
+      properties: {
+        item: { type: 'string', pattern: '^S[1-9]\\d*$', description: "The id of the plan's item, such as S7." },
+        job: { ...text, description: `What the agent does, one of: ${jobs.join(', ')}.` },
+        notes: {
+          ...text,
+          description:
+            "A few sentences for this agent alone; for a fix, each finding by its report's absolute path and its number there.",
+        },
+        paths: {
+          type: 'array',
+          items: text,
+          description:
+            "Files the agent is to change beyond those its item names, each relative to the project's folder, or absolute inside the work's own design/ or specs/ folder.",
+        },
+        strongest: {
+          type: 'boolean',
+          description: 'Asks for the strongest model, where the setting strongestModelFor allows it for the job.',
+        },
+        after: {
+          ...text,
+          description: 'The name of an agent of this work that does not run, whose work this one takes up.',
+        },
+      },
+      required: ['item', 'job'],
+      additionalProperties: false,
+    },
+    callers: ['coordinator'],
+    changes: 'the work',
+    handler: (call) => runBrief($, call, parts, refusals),
+    byHand: [
+      "Write the order yourself as the prompt of the Agent call: the paths of the guide files in the plugin's guide/ folder, each requirement line of the item from plan.json with its source and proof, and the path of the job's page in the plugin's jobs/ folder.",
+      'Pass isolation "worktree" on the call for a writer, where the project\'s folder has git.',
+      `Write no key, password or other secret into byhand.md, and put "${secretStrings.removed}" in its place.`,
+      noteByHand,
+    ],
+  }
+}
+
+/**
+ * The one reason for which an order is refused on account of a path: a path in `paths` that the agent's type may not
+ * write. A reviewer and a `research` runner change no file, and any other agent changes only what an item's path may
+ * name. No sentence of the notes is judged.
+ */
+export function pathRefusal($: EngineInterface): BriefRefusal {
+  return {
+    name: 'paths',
+    ask: async ({ job, input, folder }) => {
+      const given = pathsOf(input).map((path, index) => [`paths[${String(index)}]`, path] as const)
+      const [first] = given
+      if (first === undefined) return null
+      const found = findJob(job)
+      const writes = found.kind === 'job' && found.type !== 'reviewer' && job !== 'research'
+      return writes ? findMisplaced($, folder, given) : briefCallTexts.noPaths(first[0], first[1], job)
+    },
+  }
+}
+
+/** The fields of a call. `strongest` and `after` are read by the reasons for which an order is refused. */
+interface Given {
+  readonly item: string
+  readonly job: string
+  readonly notes?: string
+  readonly paths?: readonly string[]
+}
+
+/** The dispatch has held the fields to the schema, so each has its type here. */
+const givenOf = (input: JsonObject): Given => input as unknown as Given
+const pathsOf = (input: JsonObject): readonly string[] => givenOf(input).paths ?? []
+
+/** The `Agent` call that starts the agent. `isolation` stands only where the agent gets a tree of its own. */
+interface AgentCall {
+  readonly subagent_type: string
+  readonly name: string
+  readonly description: string
+  readonly prompt: string
+  readonly isolation?: 'worktree'
+}
+
+async function runBrief(
+  $: EngineInterface,
+  call: Call,
+  parts: readonly BriefPart[],
+  refusals: readonly BriefRefusal[],
+): Promise<Outcome> {
+  // The dispatch has taken the folder, unless no work stands there.
+  const standing = await look($, call)
+  if (standing.kind !== 'holds') return { kind: 'failed', text: statusTexts.noWork }
+  const name = standing.held.work
+  const folder = workFolder(call.place.roots, name)
+  const work = await readJson($, workFile(folder), asWork)
+  if (work.kind === 'unreadable') return endUnreadable(work.file)
+  if (work.kind === 'missing') return refuse(workTexts.noWork(name))
+  if (work.value.end !== null) return refuse(workTexts.workEnded(name))
+  const session = findOpenSession(work.value)
+  if (session === null) return refuse(briefCallTexts.noSession(name))
+
+  const { input } = call
+  const fields = givenOf(input)
+  const job = findJob(fields.job)
+  if (job.kind === 'unknown') return refuse(briefCallTexts.unknownJob(fields.job, job.jobs))
+  const plan = await step(briefSteps.readPlan, () => readJson($, planFile(folder), asPlan))
+  if (plan.kind === 'unreadable') return endUnreadable(plan.file)
+  const id = fields.item
+  const item = plan.kind === 'found' ? plan.value.items?.find((one) => one.id === id) : undefined
+  if (item === undefined) return refuse(briefCallTexts.unknownItem(id))
+
+  const facts = { item, job: job.job, session, input, folder }
+  for (const refusal of refusals) {
+    const sentence = await step(briefSteps.askRefusals, () => refusal.ask(facts))
+    if (sentence !== null) return refuse(sentence)
+  }
+  // The order is a file every agent of it reads, so a secret in the notes is not kept there.
+  const given = fields.notes ?? null
+  const notes = given === null ? null : await step(briefSteps.maskNotes, () => maskWords($, call, given))
+  const told = [
+    notes?.isMasked === true ? `${secretStrings.notKept} ${planTexts.maskedIn(['notes'])}` : null,
+    notes?.fault ?? null,
+  ]
+
+  const type = typeOf(job.job)
+  const root = $.plugin.root
+  const gathered = await step(briefSteps.gather, () =>
+    gather($, call, { item, job: job.job, session }, pathsOf(input), folder),
+  )
+  // A writer and every runner but one on `research` work in a tree of their own, where the folder has git.
+  const hasTree = gathered.hasGit && (type === 'writer' || (type === 'runner' && job.job !== 'research'))
+  const order = (agent: string): Order => ({
+    name: agent,
+    job: job.job,
+    round: 1,
+    item: gathered.item,
+    session,
+    base: gathered.base,
+    root,
+    isPlanSession: session.name === `${name}-plan`,
+    hasJobPage: gathered.hasJobPage,
+    places: admittedPlaces({
+      type,
+      tree: hasTree ? { path: null } : null,
+      scratch: scratchFolder(sessionCacheFolder(call.place.roots, name, session.name), agent),
+      session: gathered.info,
+    }),
+    requirements: plan.kind === 'found' ? (plan.value.requirements ?? []) : [],
+    workFolder: gathered.workFolder,
+    treeSetup: gathered.treeSetup,
+    // What a successor's order adds, and the checklists, come with the sessions that build them.
+    successor: [],
+    checklists: [],
+    notes: notes?.text ?? null,
+  })
+
+  // A name is free when it is read. Where another order took it before this one was written, the next is asked for.
+  for (;;) {
+    const found = await step(briefSteps.findName, () => nextName($, folder, item.id, job.job))
+    if (found.kind === 'unreadable') return endUnreadable(found.file)
+    const path = briefFile(folder, found.name)
+    const text = await renderOrder(order(found.name), parts)
+    const made = await step(briefSteps.writeOrder, () => createText($, call, path, text))
+    if (made.kind === 'taken') continue
+    const unwritten = endUnwritten(made)
+    if (unwritten !== null) return { ...unwritten, text: ran([unwritten.text, ...told]).text }
+    const agent: AgentCall = {
+      subagent_type: `orchestra:${type}`,
+      name: found.name,
+      description: briefCallTexts.description(job.job, item.id),
+      prompt: dispatchTexts.orderLine(path),
+      ...(hasTree ? { isolation: 'worktree' } : {}),
+    }
+    return ran([`${briefCallTexts.briefed(path)}\n${JSON.stringify(agent, null, 2)}`, ...told])
+  }
+}
+
+/** What the order is rendered from beside the plan and the session. */
+interface Gathered {
+  /** The item with the call's own paths after its own, an absolute one spelled as the work's folder is. */
+  readonly item: PlannedItem
+  readonly workFolder: string
+  readonly hasGit: boolean
+  readonly base: Order['base']
+  readonly hasJobPage: boolean
+  readonly treeSetup: Order['treeSetup']
+  readonly info: Awaited<ReturnType<EngineInterface['session']['info']>>
+}
+
+/** `more` are the call's own paths, and `folder` the work's. */
+async function gather(
+  $: EngineInterface,
+  call: Call,
+  { item, job, session }: { readonly item: PlannedItem; readonly job: Job; readonly session: Session },
+  more: readonly string[],
+  folder: string,
+): Promise<Gathered> {
+  const page = `${$.plugin.root}/jobs/${job}.md`
+  // Claude Code's own look at the folder, the one by which it makes an agent's tree.
+  const [copy, settings, info, hasPage] = await Promise.all([
+    $.vcs.detect({ path: call.place.workspace }),
+    readSettings($, call),
+    $.session.info(),
+    reach($, page, $.fs.exists(page)),
+  ])
+  const hasGit = copy?.vcs === 'git'
+  // The session's branch as its record names it, and else the one that is checked out; the tree starts at the commit.
+  const named = session.branch ?? copy?.branch ?? null
+  const commit = copy?.revision ?? null
+  // So that a drive's case, a separator or a link does not decide whether a path lies in the work's design/ or specs/.
+  const spell = (path: string): Promise<string> => spellPath($, path).catch(() => path)
+  const paths = [...new Set([...item.paths, ...more])]
+  const spelled = await Promise.all(paths.map((path) => (isAbsolute(path) ? spell(path) : Promise.resolve(path))))
+  return {
+    item: { ...item, paths: spelled },
+    workFolder: await spell(folder),
+    hasGit,
+    base: hasGit && named !== null && commit !== null ? { branch: named, commit } : null,
+    hasJobPage: hasPage.kind === 'found' && hasPage.value,
+    treeSetup: settings.inForce['tree.setup'],
+    info,
+  }
+}
