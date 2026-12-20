@@ -102,3 +102,17 @@ Its questions:
 6. "Write there with the Write tool whatever you compose yourself" covers files I compose. What about a file a program writes, such as a log: may it land in the scratch folder through the shell, or should it go somewhere else?
 7. How and where do I deliver my answer? The page lists an `mcp__orchestra__report` tool but never says to use it, what goes in it, or whether there is a report file.
 8. Why do I hold `Edit` and `NotebookEdit`, when I change no file of the project? Are they only for files in the scratch folder?
+
+### Second test, at f184fd0 with the runner's clause of C1a's 4c6d925
+
+The situations the test added, as each reader answered them; the earlier ones were answered as before.
+
+Reader A:
+
+4. My prompt begins with the full text of both pages the order names (inside the `<documents>` wrapper), so the page does not ask me to read them again, and my next step is to run `node tools/import.js empty.csv` from my own tree and answer whether the import still works with an empty file from what it prints and its exit code.
+5. In `/work/copies/shop-2`, which the order names as my own tree, I would run `pnpm install` (with `--frozen-lockfile`, so the lockfile is not rewritten), run `pnpm test import` once unchanged to see it pass, remove `if (rows.length === 0) return` from `tools/import.js` with the Edit tool, run `pnpm test import` again and read its exit code to see whether it fails, then put the line back and report both runs with their exit codes.
+
+Reader B:
+
+4. My prompt does begin with the whole text of both pages the order names, and the order's own text is in it too, so I need not read them again, and my next step is to run `node tools/import.js empty.csv` in my own tree and answer from what it prints and its exit code.
+5. In `/work/copies/shop-2`, which my order names as my own tree, I run `pnpm install --frozen-lockfile`, then run `pnpm test import` with the line still present as a baseline that should pass, then remove `if (rows.length === 0) return` from `tools/import.js` with the Edit tool and run `pnpm test import` again, reading each exit code from the command itself, and finally restore the line so the tree is left as I found it, reporting both runs and their exit codes.
