@@ -16,8 +16,9 @@ import type {
   PlanPart,
   Touch,
 } from '../core/types.ts'
+import { appliesRule } from '../io/checklists.ts'
 import { begin } from './begin.ts'
-import { brief, pathRefusal } from './brief.ts'
+import { brief, briefHold, pathRefusal, strongestRefusal } from './brief.ts'
 import { config } from './config.ts'
 import { doctor } from './doctor.ts'
 import { open } from './open.ts'
@@ -36,17 +37,17 @@ function operations($: EngineInterface): readonly Operation[] {
     override($),
     unchecked($),
     plan($, planParts()),
-    brief($, briefParts(), briefRefusals($)),
+    brief($, briefParts(), briefRefusals($), checklistRules($)),
   ]
 }
 
-/** What is asked before an operation runs. The first hold brings `$` as a parameter, as `operations` has it. */
-function holds(): readonly Hold[] {
-  return []
+/** What is asked before an operation runs. */
+function holds($: EngineInterface): readonly Hold[] {
+  return [briefHold($, briefRefusals($))]
 }
 
-// The lists below are empty until a session adds its line, but for the reasons `brief` refuses an order, which hold one of
-// their own. Each brings `$` as a parameter with its first entry.
+// The lists below are empty until a session adds its line, but for the reasons `brief` refuses an order and the rules that
+// name its checklists, which hold entries of their own. Each brings `$` as a parameter with its first entry.
 
 /** What `plan` takes and stores beside its own fields. */
 function planParts(): readonly PlanPart[] {
@@ -60,12 +61,12 @@ function briefParts(): readonly BriefPart[] {
 
 /** The reasons for which `brief` refuses an order. */
 function briefRefusals($: EngineInterface): readonly BriefRefusal[] {
-  return [pathRefusal($)]
+  return [pathRefusal($), strongestRefusal($)]
 }
 
 /** The rules that name an order's checklists. The first one reads the header `applies` of each checklist. */
-function checklistRules(): readonly ChecklistRule[] {
-  return []
+function checklistRules($: EngineInterface): readonly ChecklistRule[] {
+  return [appliesRule($)]
 }
 
 /** What is asked before an agent starts, is started again by a message, or is sent back. */
@@ -90,11 +91,11 @@ interface Lists {
 export function makeRegistry($: EngineInterface): Registry & Lists {
   return {
     operations: operations($),
-    holds: holds(),
+    holds: holds($),
     planParts: planParts(),
     briefParts: briefParts(),
     briefRefusals: briefRefusals($),
-    checklistRules: checklistRules(),
+    checklistRules: checklistRules($),
     dispatchHolds: dispatchHolds(),
   }
 }

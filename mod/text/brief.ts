@@ -49,6 +49,14 @@ export const briefCallTexts = {
   unknownItem: (item: string): string => `The plan holds no item ${item}. /orchestra:do plan adds one.`,
   noPaths: (field: string, path: string, job: string): string =>
     `"${field}" names ${quoted(path)}, and an agent on the job "${job}" changes no file: give it no paths.`,
+  /** `sentence` is the one by which `plan` refuses the path, which names its field. */
+  misplaced: (path: string, sentence: string): string => `The path ${quoted(path)} is not taken. ${sentence}`,
+  /** `told` is the sentence on the fault by which the reasons could not be asked. */
+  unjudged: (told: string): string => `The paths could not be judged, so no order was written. ${told}`,
+  /** `value` is the entry's value in force, which only the person sets. */
+  notStrongest: (job: string, value: string): string =>
+    `The person's setting strongestModelFor reads "${value}", which does not let an agent on the job "${job}" run on ` +
+    'the strongest model: brief it without "strongest".',
 
   // What it answers
   /** The `Agent` call follows it, as JSON. */
@@ -61,8 +69,9 @@ export const briefCallTexts = {
 export const briefSteps = {
   readPlan: 'read the plan',
   askRefusals: 'ask the reasons for which an order is refused',
-  maskNotes: 'take secrets out of the notes',
+  maskTexts: 'take secrets out of the notes and the paths',
   gather: 'gather what the order is rendered from',
+  findChecklists: 'find the checklists of the order',
   findName: "find the agent's name",
   writeOrder: 'write the order',
 }
