@@ -112,6 +112,7 @@ export function plan($: EngineInterface, parts: readonly PlanPart[]): Operation 
     changes: 'the work',
     handler: (call) => runPlan($, call, parts),
     byHand: [
+      `Write no key, password or other secret into byhand.md, and put "${secretStrings.removed}" in its place.`,
       'Keep the list of the items, with their requirements, paths and premises, in your reply, and write each item as one line into byhand.md.',
       'Compare the ids by a search for REQ-[0-9]+ over the specification and the briefs.',
       noteByHand,

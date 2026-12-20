@@ -374,5 +374,8 @@ test('a plan that breaks names its step and prints its recipe by hand', async ()
   expect(exitCode).toBe(1)
   expect(text).toContain(`It broke at this step: ${planSteps.writePlan}.`)
   expect(text).toEndWith(byHand.map((line, index) => `${String(index + 1)}. ${line}`).join('\n'))
+  expect(text).toContain(
+    `1. Write no key, password or other secret into byhand.md, and put "${secretStrings.removed}" in its place.`,
+  )
   expect(faultsIn(engine)).toHaveLength(1)
 })
