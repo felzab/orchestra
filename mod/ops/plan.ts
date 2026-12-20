@@ -2,16 +2,19 @@
 //
 // A call is added whole or not at all: where any part of it is refused, nothing is written. Each requirement stands once in
 // the plan and an item names its own by id. The plan is read and written in one change of the file, so what stands there
-// is judged as it is written, and the fields the program does not know stay.
+// is judged as it is written, and the fields the program does not know stay. A secret in the items' texts is taken out
+// before anything is compared or written, since every order rendered from the item would carry it.
 import type { EngineInterface } from 'claude-code'
 import { planFile, workFile, workFolder } from '../core/paths.ts'
 import { asPlan, asWork, type Plan, type PlannedItem } from '../core/records.ts'
 import type { Call, JsonObject, JsonValue, Operation, Outcome, PlanPart, Schema } from '../core/types.ts'
 import { look } from '../io/holder.ts'
 import { changeJson, readJson, type Change } from '../io/store.ts'
-import { endUnreadable, endUnwritten, refuse, step } from '../io/work.ts'
+import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
+import { maskWords } from '../io/words.ts'
 import { spellPath } from '../io/workspace.ts'
 import { planSteps, planTexts } from '../text/plan.ts'
+import { secretStrings } from '../text/secrets.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workTexts } from '../text/work.ts'
 
@@ -145,9 +148,11 @@ async function runPlan($: EngineInterface, call: Call, parts: readonly PlanPart[
     const sentence = await step(planSteps.askParts, () => part.check(call))
     if (sentence !== null) return refuse(sentence)
   }
-  const items = itemsOf(call.input)
-  const misplaced = await step(planSteps.placePaths, () => findMisplaced($, folder, items))
+  const given = itemsOf(call.input)
+  const misplaced = await step(planSteps.placePaths, () => findMisplaced($, folder, given))
   if (misplaced !== null) return refuse(misplaced)
+  // Before the requirements are compared, so that one given again with the same secret is the one that stands.
+  const { items, isMasked, fault } = await step(planSteps.maskTexts, () => maskItems($, call, given))
 
   // Asked anew at each try of the write, from the plan as it stands then.
   let made = null as Made | null
@@ -158,10 +163,49 @@ async function runPlan($: EngineInterface, call: Call, parts: readonly PlanPart[
     }),
   )
   const unwritten = endUnwritten(written)
-  if (unwritten !== null) return unwritten
+  if (unwritten !== null) return { ...unwritten, text: ran([unwritten.text, fault]).text }
   if (made !== null && 'refusal' in made) return refuse(made.refusal)
   const added = made?.added ?? []
-  return { kind: 'ran', text: added.length === 0 ? planTexts.noItem : planTexts.added(added) }
+  return ran([
+    added.length === 0 ? planTexts.noItem : planTexts.added(added),
+    isMasked ? secretStrings.notKept : null,
+    fault,
+  ])
+}
+
+/**
+ * The items with each text the coordinator typed taken through the secret patterns, as the person's own words are. A path
+ * is no free text and stays, and so does what a part adds, which is the part's to look at.
+ */
+async function maskItems(
+  $: EngineInterface,
+  call: Call,
+  items: readonly GivenItem[],
+): Promise<{ readonly items: readonly GivenItem[]; readonly isMasked: boolean; readonly fault: string | null }> {
+  const seen = { isMasked: false, fault: null as string | null }
+  const mask = async (text: string): Promise<string> => {
+    const masked = await maskWords($, call, text)
+    seen.isMasked ||= masked.isMasked
+    seen.fault ??= masked.fault
+    return masked.text
+  }
+  const masked: GivenItem[] = []
+  for (const item of items) {
+    const requirements: GivenRequirement[] = []
+    for (const requirement of item.requirements) {
+      const texts: [string, string][] = []
+      for (const word of words) {
+        const value = requirement[word]
+        if (value !== undefined) texts.push([word, await mask(value)])
+      }
+      requirements.push({ ...requirement, ...Object.fromEntries(texts) })
+    }
+    const premises: PlannedItem['premises'][number][] = []
+    for (const { claim, source } of item.premises)
+      premises.push({ claim: await mask(claim), source: await mask(source) })
+    masked.push({ ...item, title: await mask(item.title), requirements, premises })
+  }
+  return { items: masked, ...seen }
 }
 
 // The paths

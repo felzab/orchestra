@@ -6,16 +6,22 @@ import { answerCall, answerTyped } from '../mod/ops/do.ts'
 import { plan } from '../mod/ops/plan.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { planSteps, planTexts } from '../mod/text/plan.ts'
+import { secretStrings } from '../mod/text/secrets.ts'
 import { callOf, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
 
 const shop = `${data}/shop`
 const planPath = `${shop}/plan.json`
 
-/** A folder in which this conversation works on `shop`, with the files given beside. */
+/**
+ * A folder in which this conversation works on `shop`, with the files given beside. Claude Code's own look for secrets
+ * finds none there, so the patterns alone decide.
+ */
 function folderOf(files: Readonly<Record<string, string>> = {}): Engine {
   const mine = worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] })
-  return makeCaller({ files: { ...mine.files, ...files } })
+  const engine = makeCaller({ files: { ...mine.files, ...files } })
+  const session = { ...engine.$.session, redact: (text: string) => Promise.resolve(text) }
+  return { ...engine, $: { ...engine.$, session } }
 }
 
 /** Calls `plan` as the coordinator does, with the parts given in place of the registry's. */
@@ -232,6 +238,28 @@ test('with a part taken out, its field is refused as unknown and nothing is writ
     expect(text).toContain('there is no field')
     expect(folder.files.has(planPath)).toBe(false)
   }
+})
+
+// Secrets
+
+test("a secret in an item's texts is stored as removed, the person is told once, and it is given again alike", async () => {
+  // Put together as the test runs, so that no scanner takes this file for a leak.
+  const secret = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  const removed = secretStrings.removed
+  const folder = folderOf()
+  const leaky = { ...requirement, statement: `Log in with ${secret}.`, proof: `by test, ${secret} works` }
+  const input = {
+    items: [item({ title: `Till ${secret}`, requirements: [leaky], premises: [{ claim: secret, source: secret }] })],
+  }
+  const { text, exitCode } = await callPlan(folder, input)
+  expect(exitCode).toBe(0)
+  expect(text).toBe(`${planTexts.added([{ id: 'S1', title: `Till ${removed}` }])}\n\n${secretStrings.notKept}`)
+  const { items, requirements } = readPlan(folder)
+  expect(items?.[0]).toMatchObject({ title: `Till ${removed}`, premises: [{ claim: removed, source: removed }] })
+  expect(requirements).toEqual([{ ...leaky, statement: `Log in with ${removed}.`, proof: `by test, ${removed} works` }])
+  expect(folder.files.get(planPath)).not.toContain(secret)
+  // The same words a second time stand as the first did, so they are no other requirement.
+  expect((await callPlan(folder, input)).exitCode).toBe(0)
 })
 
 // Typed, and broken
