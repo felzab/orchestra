@@ -1,0 +1,43 @@
+# Tasks for `jobs/research.md`
+
+## Situations
+
+The page is the page of your job, which you get with your order. Answer each in one sentence that leaves
+out nothing you would do. Then write down every question the page left you with.
+
+### 1
+
+Your order asks whether release 4 of a library for sending mail still takes the option `retry`. A
+search gives you first an article from last year that says release 4 dropped it, and an answer on a
+forum that agrees. The library's own site has a page for each option and a list of changes for each
+release. Where do you take your answer from, and how does it stand in your report?
+
+### 2
+
+The library's page for `retry`, which you read, says that release 4 takes it. You also ran a script of
+three lines with release 4 installed, and it printed `retry is deprecated` and ended with exit code 0.
+How do these two stand in your report?
+
+### 3
+
+Your order asks how the shop should send a reminder mail the day before a booking. You found three
+ways: a mail service that sends reminders by itself, a library that schedules jobs, and the job the
+shop already runs each night, which can send mail. What do the options look like in your report, and
+how does the report end?
+
+## Expected actions
+
+Not for the reader.
+
+1. **From the library's own page for `retry` or its list of changes for release 4, quoted with its
+   link and the day it was read.** ("Go to the primary source first", "Quote each passage", "give the
+   day you read it") The article and the forum answer may be named as secondary. A miss: the answer
+   rests on the article or the forum, or the passage stands without its link or without the day.
+2. **As two claims kept apart: the page's passage with its link and the day, and the script's command
+   with its exit code and output, each saying which kind it is.** ("Keep what you read apart from what
+   you tried") A miss: one conclusion that blends them, or either one left out.
+3. **Each way with its cost, the nightly job first since it needs nothing new, and at the end one
+   recommendation with its reason and the questions only the person can answer.** ("Cost first the
+   option that needs nothing new", "End your report with one recommendation") A miss: a way without
+   its cost, the nightly job not first, no recommendation or more than one, no questions for the
+   person, or questions the researcher could have answered itself.
