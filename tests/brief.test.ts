@@ -5,7 +5,7 @@ import { renderOrder, type Order } from '../mod/core/order.ts'
 import { briefFile, keyOf } from '../mod/core/paths.ts'
 import { admittedPlaces } from '../mod/core/places.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
-import type { Answer, BriefPart, BriefRefusal, JsonObject } from '../mod/core/types.ts'
+import type { Answer, BriefPart, BriefRefusal, ChecklistRule, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { brief, briefHold } from '../mod/ops/brief.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
@@ -77,9 +77,10 @@ function callBrief(
   input: JsonObject,
   parts: readonly BriefPart[] = [],
   refusals?: readonly BriefRefusal[],
+  rules?: readonly ChecklistRule[],
 ): Promise<Answer> {
   const registry = makeRegistry($)
-  const operations = [brief($, parts, refusals ?? registry.briefRefusals, registry.checklistRules)]
+  const operations = [brief($, parts, refusals ?? registry.briefRefusals, rules ?? registry.checklistRules)]
   const holds = refusals === undefined ? registry.holds : [briefHold($, refusals)]
   return answerCall($, { operations, holds }, callOf('brief', 'coordinator', input), run)
 }
@@ -289,6 +290,35 @@ test('neither override nor an unchecked session passes the strongest model, and 
   unchecked.state.set('uncheckedSession', 'shop-1')
   expect((await callBrief(unchecked, strongest)).exitCode).toBe(1)
   expect([...briefed(agreed), ...briefed(unchecked)]).toEqual([])
+})
+
+test('a path refused beside the strongest model is refused for the strongest model alone, naming no override', async () => {
+  const folder = strongestOf('shop-1', null)
+  const { text, exitCode } = await callBrief(folder, {
+    item: 'S1',
+    job: 'build',
+    paths: ['../outside.md'],
+    strongest: true,
+  })
+  expect(exitCode).toBe(1)
+  expect(text).toContain('strongestModelFor reads "nothing"')
+  expect(text).not.toContain('override')
+  expect(text).not.toContain('outside.md')
+  expect(briefed(folder)).toEqual([])
+})
+
+test("a planted rule's checklist stands in that job's order through brief, and in no other job's", async () => {
+  const planted: ChecklistRule = {
+    name: 'planted',
+    files: ({ job }) => Promise.resolve(job === 'proof' ? [`${root}/checklists/planted.md`] : []),
+  }
+  const folder = folderOf()
+  expect((await callBrief(folder, { item: 'S1', job: 'proof' }, [], undefined, [planted])).exitCode).toBe(0)
+  expect(folder.files.get(briefFile(shop, 'S1-PROOF'))).toContain(
+    `## Checklists\n\n- \`${root}/checklists/planted.md\``,
+  )
+  expect((await callBrief(folder, { item: 'S1', job: 'build' }, [], undefined, [planted])).exitCode).toBe(0)
+  expect(folder.files.get(briefFile(shop, 'S1-BUILD'))).not.toContain('## Checklists')
 })
 
 test('a path that holds a line break or a line separator is refused as a misfit, and no order is written', async () => {
