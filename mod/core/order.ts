@@ -75,7 +75,7 @@ export async function renderOrder(order: Order, parts: readonly BriefPart[]): Pr
       listOf(item.premises.map(({ claim, source }) => briefTexts.premise(oneLine(claim), oneLine(source)))),
     ),
     section(briefTexts.paths, listOf(item.paths.map((path) => quoted(oneLine(path))))),
-    section(briefTexts.checklists, listOf(order.checklists.map(quoted))),
+    section(briefTexts.checklists, listOf(order.checklists.map((path) => quoted(oneLine(path))))),
     ...added,
     section(briefTexts.always, always.join('\n\n')),
     // Every line indented, the notes are one block of text, in which no line is a heading, a list or a header line, so
@@ -105,7 +105,7 @@ function placeLine(place: AdmittedPlace): string {
 }
 
 /** A typed text on one line: a line break in it would start a line of its own, such as a heading or a second `Base:`. */
-const oneLine = (text: string): string => text.replace(/\s*[\r\n]+\s*/g, ' ')
+const oneLine = (text: string): string => text.replace(/\s*[\r\n\u0085\u2028\u2029]+\s*/g, ' ')
 const quoted = (path: string): string => `\`${path}\``
 const listOf = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
 const section = (heading: string, body: string): string => (body === '' ? '' : `## ${heading}\n\n${body}`)

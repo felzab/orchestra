@@ -46,7 +46,11 @@ const text: Schema = { type: 'string', minLength: 1 }
  * A text the order renders as one line of its own, so that a line break in it cannot open a section of the order. A
  * description given beside it says what the text is and that it stands on one line, as a misfit names it.
  */
-export const line: Schema = { ...text, pattern: '^[^\\r\\n]+$', description: 'A text on one line.' }
+export const line: Schema = {
+  ...text,
+  pattern: '^[^\\r\\n\\u0085\\u2028\\u2029]+$',
+  description: 'A text on one line.',
+}
 
 export function plan($: EngineInterface, parts: readonly PlanPart[]): Operation {
   const fieldsOf = (pick: (part: PlanPart) => Readonly<Record<string, Schema>>): Record<string, Schema> =>
