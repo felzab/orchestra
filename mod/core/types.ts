@@ -212,11 +212,14 @@ export interface BriefPart {
   readonly text: (facts: OrderFacts) => Promise<string>
 }
 
-/** A reason for which `brief` refuses an order and writes no file. */
+/**
+ * A reason for which `brief` refuses an order and writes no file. An entry that reads a file or a setting is built by a
+ * function that takes `$`, and closes over it.
+ */
 export interface BriefRefusal {
   readonly name: string
-  /** One sentence, or `null`. */
-  readonly ask: (facts: OrderFacts & { readonly input: JsonObject }) => Promise<string | null>
+  /** One sentence, or `null`. `input` holds the call's fields as given, and `folder` is the work's. */
+  readonly ask: (facts: OrderFacts & { readonly input: JsonObject; readonly folder: string }) => Promise<string | null>
 }
 
 /** Which checklists an order names: the files of every rule together. */

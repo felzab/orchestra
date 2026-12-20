@@ -34,3 +34,35 @@ export const briefTexts = {
 
   notes: 'Notes from the coordinator',
 }
+
+/** A text of the caller's, on one line in quotes, so that a line break in it cannot word a line of orchestra's own. */
+const quoted = (words: string): string => JSON.stringify(words)
+
+/** What the coordinator or the person reads where `brief` is called. */
+export const briefCallTexts = {
+  // A call that is refused
+  noSession: (work: string): string =>
+    `No session of the work "${work}" is open, and an order belongs to one. /orchestra:do begin work=${work} says ` +
+    'how the next one opens.',
+  unknownJob: (job: string, jobs: readonly string[]): string =>
+    `There is no job ${quoted(job)}. The jobs are ${jobs.join(', ')}.`,
+  unknownItem: (item: string): string => `The plan holds no item ${item}. /orchestra:do plan adds one.`,
+  noPaths: (field: string, path: string, job: string): string =>
+    `"${field}" names ${quoted(path)}, and an agent on the job "${job}" changes no file: give it no paths.`,
+
+  // What it answers
+  /** The `Agent` call follows it, as JSON. */
+  briefed: (path: string): string => `The order stands in ${path}. Make this call of the tool Agent, as it stands:`,
+  /** The call's `description`, which Claude Code shows while the agent works. */
+  description: (job: string, item: string): string => `${job} of ${item}`,
+}
+
+/** The names of the steps, as the answer gives them where one breaks. */
+export const briefSteps = {
+  readPlan: 'read the plan',
+  askRefusals: 'ask the reasons for which an order is refused',
+  maskNotes: 'take secrets out of the notes',
+  gather: 'gather what the order is rendered from',
+  findName: "find the agent's name",
+  writeOrder: 'write the order',
+}
