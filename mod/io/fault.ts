@@ -83,7 +83,11 @@ export async function guard<T>(
     const told = isStopped
       ? { text: faultTexts.stopped, isFirst: false }
       : await recordFault($, known.scope, error, place)
-    toldOf.set(keyOfThrow(place, error instanceof Error ? error.message : String(error)), told.text)
+    // A `.catch` of `tool.call` on one of Claude Code's own tools, as `Agent`, is handed `String(error)`, such as
+    // `Error: planted`, where every other is handed the message.
+    for (const message of [error instanceof Error ? error.message : String(error), String(error)]) {
+      toldOf.set(keyOfThrow(place, message), told.text)
+    }
     showFault($, place, told)
     throw error
   }
