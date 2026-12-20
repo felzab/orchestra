@@ -37,6 +37,8 @@ export interface Settings {
   readonly ignored: readonly PassedOver[]
   /** The entries for which a file or a ruling may say something that could not be read. */
   readonly unsure: readonly EntryName[]
+  /** What the values in force are drawn from, for a rule that weighs the layers itself, such as `strongestAllows`. */
+  readonly layers: Layers
 }
 
 export const entryNames: readonly EntryName[] = Object.keys(configSchema.properties).filter(isEntry)
@@ -72,6 +74,7 @@ export async function readSettings($: EngineInterface, scope: Scope): Promise<Se
     refused: [...project.refused, ...person.refused, ...ruled.refused],
     ignored: [...project.ignored, ...person.ignored],
     unsure: [...project.unsure, ...person.unsure, ...ruled.unsure],
+    layers,
   }
 }
 

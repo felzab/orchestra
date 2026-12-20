@@ -214,7 +214,9 @@ export type Created = Written | { readonly kind: 'taken' }
 /**
  * Makes a new file, and only where none stands, which it leaves as it is. Of two callers in this process at once one alone
  * makes it, since the look and the write take one turn of the path. Only the conversation that holds a folder writes into
- * its work, so no other process makes the same file meanwhile.
+ * its work, so another process makes the same file only where it takes the folder in the few milliseconds between the
+ * look and the rename, whose rename then replaces this one: a gap too unlikely to close with a claim (docs/platform.md,
+ * D21, builds none).
  */
 export async function createText($: EngineInterface, scope: Scope, path: string, text: string): Promise<Created> {
   // Set at each try, so the last one decides.
