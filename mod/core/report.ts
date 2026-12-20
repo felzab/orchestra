@@ -1,6 +1,74 @@
-// The result an agent gives by the tool `report`: the page people read of it. Pure: the tool writes what this gives.
+// The result an agent gives by the tool `report`: the check of a call's fields, and the page people read of the report.
+// Pure: the tool writes what this gives.
+import { fieldTexts } from '../text/fields.ts'
 import { reportTexts as texts } from '../text/report.ts'
-import type { GivenReport, Report } from './records.ts'
+import { allowedBy, findMisfit } from './json-schema.ts'
+import { asReport, type GivenReport, type Report, reportFields } from './records.ts'
+import type { JsonObject, JsonValue } from './types.ts'
+
+/** The most a summary may hold, in bytes of UTF-8. */
+const summaryBytes = 1500
+
+/** The fields only a writer gives, and a writer has to. */
+const writersOwn: readonly string[] = ['notTested', 'riskiestLine']
+
+/** Who filed a call, which the program knows and the call does not give. */
+export interface Filer {
+  readonly name: string
+  readonly round: number
+  readonly at: string
+  readonly isWriter: boolean
+}
+
+export type Checked =
+  | { readonly kind: 'taken'; readonly report: GivenReport }
+  /** Each fault a clause that names its field. */
+  | { readonly kind: 'refused'; readonly faults: readonly string[] }
+
+/**
+ * The report a `report` call gives, or each field at fault. Every field has to be there, a list with nothing in it given
+ * empty, and a writer's `notTested` and `riskiestLine` too. A finding with no `proof` has to be marked `unproven`.
+ */
+export function checkReport(call: JsonValue, { isWriter, ...filed }: Filer): Checked {
+  if (!isObject(call)) return { kind: 'refused', faults: [fieldTexts.takes('', fieldTexts.object)] }
+  const known = Object.keys(reportFields)
+  const unknown = Object.keys(call).filter((name) => !known.includes(name))
+  const faults = [
+    ...unknown.map((name) => fieldTexts.unknown(name, known)),
+    ...Object.entries(reportFields).flatMap(([name, schema]) => {
+      const value = call[name]
+      if (value === undefined) {
+        return isWriter || !writersOwn.includes(name) ? [fieldTexts.missing(name, allowedBy(schema))] : []
+      }
+      // Checked as a field of an object, so that the clause names it.
+      return findMisfit({ type: 'object', properties: { [name]: schema } }, { [name]: value }) ?? []
+    }),
+    ...(typeof call.summary === 'string' ? tooLong(call.summary) : []),
+    ...(Array.isArray(call.findings) ? unproven(call.findings) : []),
+  ]
+  if (faults.length > 0) return { kind: 'refused', faults }
+  const read = asReport({ ...call, ...filed })
+  if (read.kind === 'misfit') return { kind: 'refused', faults: [read.reason] }
+  // A call that names `unstructured` is refused above, so the form read is that of a given report.
+  return { kind: 'taken', report: read.value as GivenReport }
+}
+
+function tooLong(summary: string): readonly string[] {
+  const bytes = new TextEncoder().encode(summary).length
+  return bytes > summaryBytes ? [texts.tooLong('summary', bytes, summaryBytes)] : []
+}
+
+/** Each finding that has no proof and is not marked `unproven`. */
+function unproven(findings: readonly JsonValue[]): readonly string[] {
+  return findings.flatMap((finding, index) => {
+    const isBare = isObject(finding) && (finding.proof ?? null) === null && finding.unproven !== true
+    return isBare ? [texts.noProof(`findings[${String(index)}]`)] : []
+  })
+}
+
+function isObject(value: JsonValue): value is JsonObject {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
 
 /**
  * The page `reports/<NAME>.<round>.md` of a stored report. It holds every field's content, says "Nothing." under a list

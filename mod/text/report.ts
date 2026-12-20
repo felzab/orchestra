@@ -1,4 +1,4 @@
-/** What a person reads on the page of a report, `reports/<NAME>.<round>.md`. */
+/** What a person reads on the page of a report, `reports/<NAME>.<round>.md`, and where a `report` call is refused. */
 import type { GivenReport } from '../core/records.ts'
 
 type Finding = GivenReport['findings'][number]
@@ -63,6 +63,12 @@ export const reportTexts = {
   repair: (repair: string) => `- Smallest repair: ${repair}`,
   proof: (proof: string) => `- Proof: ${proof}`,
   unproven: '- Proof: none, since it is marked unproven',
+
+  // Where a call is refused, each a clause without a full stop, as those of mod/text/fields.ts are
+  tooLong: (field: string, bytes: number, most: number) =>
+    `"${field}" holds ${String(bytes)} bytes, and takes at most ${String(most)}`,
+  /** `finding` names its place, as `findings[2]`. */
+  noProof: (finding: string) => `"${finding}.proof" is missing; a finding without one is marked "unproven": true`,
 
   // The page of an agent that ended without the call
   unstructured: '## Its last text',

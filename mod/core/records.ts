@@ -644,7 +644,7 @@ const amendment = object<Amendment>({
 const filed = { name: text, round: ordinal, at: time }
 
 /** One list of the fields of a `report` call, from which the tool's schema is built too. */
-const reportFields = {
+export const reportFields = {
   status: { enum: ['done', 'done-with-concerns', 'needs-answer'] },
   summary: text,
   done: listOf(object<ReportFields['done'][number]>({ what: text, evidence: text })),

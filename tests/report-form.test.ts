@@ -1,9 +1,11 @@
 import { expect, test } from 'claude-code/testing'
+import { allowedBy } from '../mod/core/json-schema.ts'
 import { reportFile, reportPage, workFile, workFolder } from '../mod/core/paths.ts'
-import type { GivenReport, UnstructuredReport, Work } from '../mod/core/records.ts'
-import { renderReport } from '../mod/core/report.ts'
-import type { JsonValue, Scope } from '../mod/core/types.ts'
+import { type GivenReport, reportFields, type UnstructuredReport, type Work } from '../mod/core/records.ts'
+import { checkReport, type Filer, renderReport } from '../mod/core/report.ts'
+import type { JsonObject, JsonValue, Scope } from '../mod/core/types.ts'
 import { findUnreadable } from '../mod/io/health.ts'
+import { fieldTexts } from '../mod/text/fields.ts'
 import { reportTexts } from '../mod/text/report.ts'
 import { makeEngine } from './engine.ts'
 
@@ -78,6 +80,57 @@ const report: GivenReport = {
   notTested: ['A reload during a payment'],
   riskiestLine: 'src/cart.ts :: restore',
 }
+
+// The call
+
+const { name, round, at, ...fields } = report
+const call = JSON.parse(JSON.stringify(fields)) as JsonObject
+const writer: Filer = { name, round, at, isWriter: true }
+
+/** The call without these fields. */
+const without = (...names: readonly string[]): JsonObject =>
+  Object.fromEntries(Object.entries(call).filter(([field]) => !names.includes(field)))
+
+/** What a refusal names, or "taken". */
+function faultsOf(given: JsonValue, filer: Filer = writer): readonly string[] | 'taken' {
+  const checked = checkReport(given, filer)
+  return checked.kind === 'taken' ? 'taken' : checked.faults
+}
+
+const missing = (field: keyof typeof reportFields): string => fieldTexts.missing(field, allowedBy(reportFields[field]))
+
+test('a call is taken as the report, with who filed it', () => {
+  expect(checkReport(call, writer)).toEqual({ kind: 'taken', report })
+})
+
+test('a call that leaves out a field is refused with each such field named, and a writer has to give its own', () => {
+  expect(faultsOf(without('wrongInBrief'))).toEqual([missing('wrongInBrief')])
+  expect(faultsOf(without('wrongInBrief', 'besides'))).toEqual([missing('wrongInBrief'), missing('besides')])
+  expect(faultsOf(without('riskiestLine'))).toEqual([missing('riskiestLine')])
+  expect(faultsOf(without('riskiestLine', 'notTested'), { ...writer, isWriter: false })).toBe('taken')
+})
+
+test('a summary of 1,501 bytes is refused naming the field, and one of 1,500 is taken', () => {
+  // The last letter takes two bytes, so the summary is a character shorter than its bytes.
+  const summary = (bytes: number): string => `${'a'.repeat(bytes - 2)}é`
+  expect(faultsOf({ ...call, summary: summary(1501) })).toEqual([reportTexts.tooLong('summary', 1501, 1500)])
+  expect(faultsOf({ ...call, summary: summary(1500) })).toBe('taken')
+})
+
+test('a call with every list empty is taken', () => {
+  const lists = ['done', 'requirements', 'findings', 'questions', 'notVerified', 'wrongInBrief', 'besides', 'notTested']
+  expect(faultsOf({ ...call, ...Object.fromEntries(lists.map((list) => [list, []])) })).toBe('taken')
+})
+
+test('a finding with neither proof nor unproven is refused naming the field, and one marked unproven is taken', () => {
+  const [rounding = {}, race = {}] = call.findings as readonly JsonObject[]
+  const bare = { ...rounding, proof: null }
+  expect(faultsOf({ ...call, findings: [race, bare] })).toEqual([reportTexts.noProof('findings[1]')])
+  const unsaid = Object.fromEntries(Object.entries(bare).filter(([field]) => field !== 'proof'))
+  expect(faultsOf({ ...call, findings: [unsaid] })).toEqual([reportTexts.noProof('findings[0]')])
+  expect(faultsOf({ ...call, findings: [{ ...bare, unproven: false }] })).toEqual([reportTexts.noProof('findings[0]')])
+  expect(faultsOf({ ...call, findings: [race] })).toBe('taken')
+})
 
 /** What Health names of a work in this folder whose reports stand as given. */
 async function namedWith(reports: Readonly<Record<string, string>>): Promise<readonly string[]> {
