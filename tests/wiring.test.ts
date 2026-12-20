@@ -12,7 +12,11 @@ test('an agent starts, works, asks, is checked and ends through the mod as Claud
   mock.clock(on, { now })
   const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
   const step = { turnId: 't1', index: 0, answer: '', toolUses: [], stopReason: 'end_turn', usage: null } as const
-  on('tool.call', { tool: 'Agent' }, () => ({ result: 'started' }))
+  let starts = 0
+  on('tool.call', { tool: 'Agent' }, () => {
+    starts += 1
+    return { result: 'started' }
+  })
   on('tool.call', { tool: 'SendMessage' }, () => ({ result: 'queued' }))
   on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'a1' }))
   // The response beneath has no chunk.
@@ -57,7 +61,7 @@ test('an agent starts, works, asks, is checked and ends through the mod as Claud
   })
   const checked = await $.tool.check({ tool: 'Read', input: { file_path: '/shop/a.txt' }, agentId: 'a1' })
 
-  expect([agent.result, sent.result]).toEqual(['started', 'queued'])
+  expect([agent.result, sent.result, starts]).toEqual(['started', 'queued', 1])
   expect(spawned).toMatchObject({ model: 'claude-opus-5-5', agentId: 'a1' })
   expect([reported.text, completed.text, checked.decision]).toEqual(['beneath', 'answered', 'ask'])
   expect(faultsIn(engine)).toEqual([])
