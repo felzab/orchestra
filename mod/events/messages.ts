@@ -1,14 +1,24 @@
 // The messages between the coordinator and its agents, which go by Claude Code's own `SendMessage`.
 //
 // An agent of orchestra's speaks to the coordinator alone, by `SendMessage` to `main`, and its message opens a question
-// that the coordinator holds. The coordinator's next message to that agent closes it. Each message of the two stands in
-// `messages/<NAME>.md`. A message no agent of orchestra's sends or receives goes on as it came.
+// that the coordinator holds. The coordinator's next message to that agent closes it, once delivered. Each message of the
+// two stands in `messages/<NAME>.md`. A message no agent of orchestra's sends or receives goes on as it came.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
+import { StepFailed } from '../core/fault.ts'
 import { timeAt } from '../core/time.ts'
-import type { GoingOn } from '../core/types.ts'
-import { closeQuestions, findAgent, openQuestion, recordMessage } from '../io/messages.ts'
-import { endUnwritten } from '../io/work.ts'
-import { messageTexts } from '../text/messages.ts'
+import type { Found, GoingOn, Unreadable, Written } from '../core/types.ts'
+import {
+  closeQuestions,
+  findAgent,
+  findQuestions,
+  isOwnAgent,
+  openQuestion,
+  type Party,
+  recordMessage,
+  recordUndelivered,
+} from '../io/messages.ts'
+import { endUnwritten, nameFile } from '../io/work.ts'
+import { messageSteps, messageTexts } from '../text/messages.ts'
 import { makeScope } from './session.ts'
 
 /** The address of the main conversation, as `SendMessage` takes it. */
@@ -17,10 +27,50 @@ const main = 'main'
 /** A field of the call, where it is text. The tool's own schema refuses any other after the hooks. */
 const textOf = (value: unknown): string | null => (typeof value === 'string' ? value : null)
 
+/** Why Claude Code did not deliver the message, or `null` where it did: a refusal, an error, or `success: false`. */
+function undelivered(answer: ToolCallResult): string | null {
+  if (answer.deny !== undefined) return answer.deny
+  if (answer.isError === true) return answer.text ?? ''
+  const result: unknown = answer.result
+  if (typeof result !== 'object' || result === null || !('success' in result) || result.success !== false) return null
+  return 'message' in result && typeof result.message === 'string' ? result.message : (answer.text ?? '')
+}
+
 /**
- * The answer to a `SendMessage` call. Each path that lets the message through ends in one call of `goOn`, after
- * everything is written, so that the question is open before the coordinator can read it and closed before the agent
- * can answer. A refusal comes before `goOn` and never calls it.
+ * What did not go as it should, one at most: the first, which is thrown once the message has gone on, so that it is one
+ * fault and the person is told once. Nothing that was written is undone.
+ */
+class Missed {
+  first: StepFailed | null = null
+
+  /** A write that did not go through. Where another conversation took the folder or the call ended, nothing is amiss. */
+  written(step: string, written: Written | null): void {
+    if (written === null || written.kind === 'written' || written.kind === 'stopped') return
+    this.first ??= new StepFailed(step, new Error(written.kind))
+  }
+
+  unread(step: string, file: Unreadable): void {
+    this.first ??= new StepFailed(step, new Error(file.cause))
+  }
+
+  /** The answer, or the first thing missed, thrown. */
+  answer(answer: ToolCallResult): ToolCallResult {
+    if (this.first !== null) throw this.first
+    return answer
+  }
+}
+
+/** The party a lookup found, with what it could not read noted. */
+function partyOf(found: Found<Party>, missed: Missed): Party | null {
+  if (found.kind === 'unreadable') missed.unread(messageSteps.find, found.file)
+  return found.kind === 'found' ? found.value : null
+}
+
+/**
+ * The answer to a `SendMessage` call. Each path that lets the message through calls `goOn` once, after the record and
+ * the question are written, so that the question is open before the coordinator can read it. A refusal comes before
+ * `goOn` and never calls it. What `goOn` answers decides the rest: a message that was not delivered is noted below its
+ * record and closes no question.
  */
 export async function answerMessage<E extends ToolCallInput>(
   $: EngineInterface,
@@ -30,28 +80,56 @@ export async function answerMessage<E extends ToolCallInput>(
   const call: ToolCallInput = e
   // The hook's matcher lets no other tool through. The test narrows the call to the fields of `SendMessage`.
   if (call.tool !== 'SendMessage') return run.goOn(e)
-  const scope = await makeScope($, run)
-  run.know(scope)
   const { agentId } = call
   const to = textOf(call.to)
   const text = textOf(call.message) ?? ''
   if (agentId !== undefined) {
-    const sender = await findAgent($, scope, (record) => record.agentId === agentId)
-    if (sender === null) return run.goOn(e)
+    if (!(await isOwnAgent($, agentId))) return run.goOn(e)
+    // The one channel reads no file, so that none that cannot be read opens it.
     if (to !== main) return { deny: messageTexts.oneChannel }
-    const at = timeAt(await $.clock.now())
-    await recordMessage($, scope, sender, { at, text, isFromAgent: true })
-    const opened = await openQuestion($, scope, sender.name, text)
-    // A question the ledger did not take is named to the coordinator, who holds it, rather than lost.
-    const unrecorded = opened === null || opened.kind === 'opened' ? null : endUnwritten(opened)
-    if (unrecorded === null) return run.goOn(e)
-    return run.goOn({ ...e, message: `${text}\n\n${messageTexts.unrecorded(unrecorded.text)}` })
   }
-  const receiver =
-    to === null ? null : await findAgent($, scope, (record) => [record.name, record.agentId].includes(to))
-  if (receiver === null) return run.goOn(e)
+  const scope = await makeScope($, run)
+  run.know(scope)
+  const missed = new Missed()
   const at = timeAt(await $.clock.now())
-  await recordMessage($, scope, receiver, { at, text, isFromAgent: false })
-  await closeQuestions($, scope, receiver.name, 'answered', messageTexts.answered(at))
-  return run.goOn(e)
+  if (agentId !== undefined) {
+    const found = await findAgent($, scope, (record) => record.agentId === agentId)
+    const sender = partyOf(found, missed)
+    if (sender === null) {
+      // A question that no file holds is named to the coordinator, who holds it, rather than lost.
+      const reason = found.kind === 'unreadable' ? nameFile(found.file) : null
+      const noted = reason === null ? e : { ...e, message: `${text}\n\n${messageTexts.unrecorded(reason)}` }
+      return missed.answer(await run.goOn(noted))
+    }
+    missed.written(messageSteps.record, await recordMessage($, scope, sender, { at, text, isFromAgent: true }))
+    const opened = await openQuestion($, scope, sender.name, text)
+    const unrecorded = opened === null || opened.kind === 'opened' ? null : endUnwritten(opened)
+    if (opened !== null && opened.kind !== 'opened') missed.written(messageSteps.question, opened)
+    const noted = unrecorded === null ? e : { ...e, message: `${text}\n\n${messageTexts.unrecorded(unrecorded.text)}` }
+    const answer = await run.goOn(noted)
+    const reason = undelivered(answer)
+    if (reason !== null) {
+      missed.written(messageSteps.undelivered, await recordUndelivered($, scope, sender, reason))
+      if (opened?.kind === 'opened') {
+        const closed = await closeQuestions($, scope, [opened.id], 'not sent', messageTexts.notDelivered(reason))
+        missed.written(messageSteps.close, closed)
+      }
+    }
+    return missed.answer(answer)
+  }
+  const found = to === null ? null : await findAgent($, scope, (record) => [record.name, record.agentId].includes(to))
+  const receiver = found === null ? null : partyOf(found, missed)
+  if (receiver === null) return missed.answer(await run.goOn(e))
+  missed.written(messageSteps.record, await recordMessage($, scope, receiver, { at, text, isFromAgent: false }))
+  // Taken before the message goes on, so that a question the agent asks meanwhile is not closed by it.
+  const open = await findQuestions($, scope, receiver.name)
+  const answer = await run.goOn(e)
+  const reason = undelivered(answer)
+  if (reason === null) {
+    const closed = await closeQuestions($, scope, open, 'answered', messageTexts.answered(at))
+    missed.written(messageSteps.close, closed)
+  } else {
+    missed.written(messageSteps.undelivered, await recordUndelivered($, scope, receiver, reason))
+  }
+  return missed.answer(answer)
 }

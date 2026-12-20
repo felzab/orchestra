@@ -12,8 +12,20 @@ export const messageTexts = {
   /** The line above each message in `messages/<NAME>.md`. The message follows below it, as it was sent. */
   heading: (at: string, round: number, name: string, isFromAgent: boolean): string =>
     `## ${at} · round ${String(round)} · ${sender(name, isFromAgent)}`,
+  /** The line below a message in `messages/<NAME>.md` that Claude Code did not deliver, with its reason on one line. */
+  notDelivered: (reason: string): string =>
+    reason === '' ? 'This message was not delivered.' : `This message was not delivered: ${reason}`,
   /** The evidence with which the coordinator's message closes the agent's open question. */
   answered: (at: string): string => `The coordinator sent the agent a message at ${at}.`,
   /** What the coordinator reads below an agent's question that no entry of the ledger holds, with the reason. */
   unrecorded: (reason: string): string => `[Orchestra: this question was not entered in the ledger. ${reason}]`,
+}
+
+/** The names of the steps, as the record of a fault gives them where one does not go through. */
+export const messageSteps = {
+  find: "read the agent's record",
+  record: 'record the message',
+  question: 'enter the question',
+  close: 'close the question',
+  undelivered: 'note the failed delivery',
 }
