@@ -1,25 +1,28 @@
 name: drives
 
-# Headless Claude Code sessions on hosted runners, against the plugin a `drive/**` branch carries in
-# `probe/`. A push runs the pushed commit's own copy of this file, so the boundary around the token
-# is the environment `drives`: GitHub hands its secret to no job before the reviewer approves. An
-# approval is given for the environment and not for one job, so no job that names it waits for
-# another: one click then starts them all. Approve once you have read what the branch changes in this
-# file and its whole `probe/`, which `main` does not hold, since an approved job can do anything with
-# the token, and once the job `load` is green: it needs no approval, and shows whether the probe loads
-# at all. One approval runs four short Haiku sessions on the account.
+# Headless runs of Claude Code on hosted runners, with the plugin of the branch this run checks out.
+#
+# The six jobs `proofs` start without an approval: they get no token of the Claude account, call no model and cost no
+# usage.
+#
+# The six jobs `session` wait until all six `proofs` are green, and then for an approval. A run takes this file from its
+# own branch, so the boundary around the token is the environment `drives`: GitHub hands its secret to no job before the
+# reviewer approves. One approval starts all six, since an approval is given for the environment and none of them waits
+# for another. It runs six short Haiku sessions on the account, one in each job. Approve once you have read all that the
+# branch changes, since an approved job can do anything with the token.
 #
 # The token ends a year after it was made. After a suspected leak, delete the secret on GitHub and
 # remove the token in the Claude account's settings too, since a copy works until then:
 # https://support.claude.com/en/articles/10310342-how-do-i-log-out-of-all-active-sessions
 #
-# `probe/run.sh <folder> <claude arguments>` runs Claude Code once with the branch's plugin, with its
-# data under `<folder>/data`, and exits with Claude Code's own code. `probe/run.sh <folder> loaded`
-# exits 0 where the plugin's mod loaded and 1 where it did not, signed in or not: a command of the mod
-# ends that run with exit code 42. docs/platform.md, D79, gives the form of the call.
+# A further drive that needs no model is one more step of the job `proofs`: a call of scripts/candidate.sh, or of
+# scripts/drive.sh where an exit code alone does not prove it, with a folder of its own. One that calls the model is a
+# step at the end of the job `session`. Only such a step gets the token, and each adds six sessions to the count above.
 on:
   push:
     branches: ["drive/**"]
+  # GitHub offers this only for a file that stands on the default branch.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -37,8 +40,23 @@ defaults:
     shell: bash
 
 jobs:
+  # Read once, so that every job runs the same release.
+  release:
+    name: latest release of Claude Code
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      latest: ${{ steps.npm.outputs.latest }}
+    steps:
+      - id: npm
+        run: |
+          latest=$(npm view @anthropic-ai/claude-code dist-tags.latest)
+          echo "npm's tag latest names $latest"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+
   session:
     name: session (${{ matrix.os }}, Claude Code ${{ matrix.claude }})
+    needs: [release, proofs]
     environment: drives
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -46,11 +64,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        claude: ["2.1.352"]
-        include:
-          # The lowest release that holds every surface the plugin uses.
-          - os: ubuntu-latest
-            claude: "2.1.347"
+        # The first is the lowest release the plugin supports.
+        claude: ["2.1.347", "${{ needs.release.outputs.latest }}"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,34 +74,51 @@ jobs:
         env:
           CLAUDE_VERSION: ${{ matrix.claude }}
       - run: claude --version
-      # No call here passes --bare: a bare run loads no mod and reads no CLAUDE_CODE_OAUTH_TOKEN.
-      # Only the step that needs the token holds it. This one does not: without the mod its text would
-      # reach the model as a prompt, and signed out it fails at once.
+      # Without the mod its command would reach the model as a prompt, and a run without the token fails there at once.
       - name: The mod loaded
-        run: bash probe/run.sh "$RUNNER_TEMP/loaded" loaded
+        run: bash scripts/candidate.sh "$RUNNER_TEMP/loaded" loaded
       # Read is the one built-in tool, so nothing the model calls can run a command beside the token.
       # With none at all, Claude Code refuses the plugin's tools too.
-      - name: One turn with one tool call
+      - name: One turn with the token
         run: |
           [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] ||
             { echo "The environment drives holds no secret CLAUDE_CODE_OAUTH_TOKEN." >&2; exit 1; }
-          bash probe/run.sh "$RUNNER_TEMP/turn" \
-            -p 'Call the tool mcp__probe__echo once with the text "hosted". Then reply with the word done.' \
-            --model haiku --max-turns 3 --tools Read --allowedTools mcp__probe__echo </dev/null
-          grep '"kind":"tool.call echo"' "$RUNNER_TEMP/turn/data/claude-probe/state.jsonl" ||
-            { echo "The turn ended, but the probe recorded no call of mcp__probe__echo." >&2; exit 1; }
+          bash scripts/candidate.sh "$RUNNER_TEMP/turn" 'Reply with the word done.' \
+            --model haiku --max-turns 1 --tools Read </dev/null
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
-  # Reads no token, so it runs before the approval.
-  load:
-    name: load
-    runs-on: ubuntu-latest
+  # Reads no token and names no environment, so it waits for no approval.
+  proofs:
+    name: proofs (${{ matrix.os }}, Claude Code ${{ matrix.claude }})
+    needs: release
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        # The first is the lowest release the plugin supports.
+        claude: ["2.1.347", "${{ needs.release.outputs.latest }}"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: npm install -g @anthropic-ai/claude-code@2.1.352
+      - run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_VERSION"
+        env:
+          CLAUDE_VERSION: ${{ matrix.claude }}
       - run: claude --version
-      - run: bash probe/run.sh "$RUNNER_TEMP/loaded" loaded
+      - name: An unknown operation ends with 2, so the mod loaded
+        run: bash scripts/candidate.sh "$RUNNER_TEMP/loaded" loaded
+      - name: status ends with 0
+        run: bash scripts/candidate.sh "$RUNNER_TEMP/status" '/orchestra:do status' </dev/null
+      - name: open ends with 1 beside the open session of another conversation
+        run: bash scripts/drive.sh "$RUNNER_TEMP/beside" beside
+      # Two names that differ in case alone are told apart on Linux, since the disks of the other two take them for one.
+      # Of the other spellings of a path, the step of doctor below proves those that doctor tries and names.
+      - name: A run works in its checkout, and in a linked worktree in that one
+        run: bash scripts/drive.sh "$RUNNER_TEMP/workspace" workspace
+      - name: doctor passes its four steps and ends with 0
+        run: bash scripts/drive.sh "$RUNNER_TEMP/doctor" doctor
+      - name: doctor names a cache folder it cannot write into and ends with 1
+        run: bash scripts/drive.sh "$RUNNER_TEMP/blocked" blocked

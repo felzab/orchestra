@@ -1,0 +1,10 @@
+{
+  "$schema": "../../schema/config.schema.json",
+  "base": "next",
+  "gate": "pnpm --config.verify-deps-before-run=false -c exec \"pnpm install --frozen-lockfile && pnpm run gate && node scripts/claude.ts plugin validate --strict . && node scripts/claude.ts plugin test .\"",
+  "land.steps": [
+    { "command": "pnpm install --frozen-lockfile", "paths": ["pnpm-lock.yaml"] },
+    { "command": "pnpm run types", "paths": ["mod/**"] }
+  ],
+  "tree.setup": "pnpm install --frozen-lockfile"
+}

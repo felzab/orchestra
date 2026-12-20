@@ -1,12 +1,15 @@
 {
-  "$schema": "../schema/orchestra.schema.json",
+  "$schema": "https://raw.githubusercontent.com/felzab/orchestra/be80a65ffa3fe80897eca26fd58eb94a4d555111/schema/orchestra.schema.json",
   "lenses": {
     "triggers": [
       { "name": "disclosure", "when": ["**"] },
-      { "name": "cost", "when": ["hooks/", "bin/orchestra", "lib/orchestra/events.py", "lib/orchestra/hooks.py"] },
-      { "name": "prompt", "when": ["lenses/", "evals/**/*.md"] },
-      { "name": "data", "when": ["lib/"] },
-      { "name": "practice", "when": ["hooks/", "agents/", "skills/"] },
+      {
+        "name": "prompt",
+        "when": ["skills/**", "agents/**", "guide/**", "jobs/**", "checklists/**", ".claude/**/*.md", "evals/**/*.md"]
+      },
+      { "name": "data", "when": ["mod/io/**", "mod/core/**", "mod/ops/**", "schema/**"] },
+      { "name": "practice", "when": ["mod/**", "hooks/**", "agents/**", "skills/**", ".github/workflows/**"] },
+      { "name": "cost", "when": ["mod/events/**", ".github/workflows/**"] },
       { "name": "accessibility", "when": [] }
     ]
   }

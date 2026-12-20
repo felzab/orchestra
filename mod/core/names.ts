@@ -1,0 +1,35 @@
+// Which names a work and its sessions may have.
+import { nameTexts } from '../text/names.ts'
+import { ownFolders } from './files.ts'
+
+/** A folder in the data root, and whether it holds a work or other files, such as an old programme's. */
+export interface NamedFolder {
+  readonly name: string
+  readonly value: 'work' | 'other'
+}
+
+/** Why no work can have this name, whatever there is already, or `null`. Asked before the name becomes a path. */
+export function refuseName(name: string): string | null {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+){0,2}$/.test(name)) return nameTexts.form
+  return ownFolders.includes(name) ? nameTexts.own(name) : null
+}
+
+/**
+ * Why a new work cannot have this name beside the folders of that name and the project's branches, or `null` where it can.
+ * Upper and lower case count as one here, since on Windows and on a Mac a folder `Shop`, and a branch `Shop-3`, stand in
+ * the way of `shop`.
+ */
+export function refuseTaken(
+  name: string,
+  [folder]: readonly NamedFolder[],
+  branches: readonly string[],
+): string | null {
+  if (folder !== undefined) return folder.value === 'work' ? nameTexts.work(name) : nameTexts.other(folder.name)
+  const session = new RegExp(`^${name}-\\d+$`, 'i')
+  const branch = branches.find((one) => session.test(one))
+  return branch === undefined ? null : nameTexts.branch(branch)
+}
+
+/** Whether a session of this work may have the name. `work` has the form of a name. */
+export const isSessionName = (work: string, session: string): boolean =>
+  new RegExp(`^${work}-(?:plan|[1-9]\\d*)$`).test(session)

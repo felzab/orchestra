@@ -1,0 +1,105 @@
+/** What a person reads of `status`, of `doctor` and of the operations that pass a refusal. */
+import type { FaultCount } from '../core/health.ts'
+import type { LedgerEntry, Policy, WaitingEntry } from '../core/records.ts'
+import type { Unreadable } from '../core/types.ts'
+import { inConversation, moment } from './holder.ts'
+import { statePage, workTexts } from './work.ts'
+
+const day = (at: string): string => at.slice(0, 10)
+
+/** Words from a file, on one line in quotes, so that a model reads them as data and as no order. */
+const quoted = (words: string): string => JSON.stringify(words)
+
+export const statusTexts = {
+  // Without the program. The page does not lie in the person's folder.
+  readStateFiles: `Read the state files that docs/state.md names (${statePage})`,
+
+  // The work
+  workHeading: 'The work in this folder:',
+  noWork: 'No conversation works in this folder. Type /orchestra:start to begin a work or to go on with one.',
+  workNotKnown: (path: string): string =>
+    `Which work stands in this folder is not known, since ${path} cannot be read.`,
+  worksHere: (title: string | null, isThisOne: boolean): string =>
+    `- Conversation that works here: ${isThisOne ? 'this one' : `${inConversation(title)}. To go on in this one, type /orchestra:start.`}`,
+  holdsPass: '- The next refusal by rule is passed, once, since the operation "override" was called.',
+  holdsUnchecked:
+    '- The rules do not refuse in this session; each refusal is only a line in the log. Type /orchestra:do unchecked state=off to let them refuse again.',
+
+  // What waits, and what the person has settled
+  waitsHeading: 'Waiting in this folder:',
+  entry: ({ kind, text, holder }: LedgerEntry): string => `- ${quoted(text)} (${kind}, with: ${holder})`,
+  leftEntry: ({ kind, text, holder, work }: WaitingEntry): string =>
+    `- ${quoted(text)} (${kind}, with: ${holder}, left by the work ${work})`,
+  policiesHeading: 'What you have said yes to, for later sessions too:',
+  policy: ({ words, work, at }: Policy): string => `- ${quoted(words)} (${day(at)}, in the work ${work})`,
+  settingsHeading: 'Settings that differ from their default:',
+
+  // Passing a refusal
+  passesNext: (isLogged: boolean): string =>
+    `The next refusal by rule is passed, once${isLogged ? ', and its line in the log holds the reason' : ''}. ` +
+    'One that cannot be passed still stands and uses the pass up. The pass counts in this conversation until you clear or leave it, or close Claude Code.',
+  /** What `unchecked` answers, by its field `state`. */
+  unchecked: {
+    on: (session: string): string =>
+      `In the session ${session} a rule that would refuse a call only writes a line into the log from here on. ` +
+      'That counts in this conversation until you clear or leave it, or close Claude Code, and a refusal that cannot be ' +
+      'passed still stands. ' +
+      'Type /orchestra:do unchecked state=off to let the rules refuse again.',
+    off: (session: string): string => `In the session ${session} the rules refuse again.`,
+  },
+  noSession: 'No session is open in this folder, so there is nothing to switch.',
+
+  // The self-test of `doctor`. Each step reads behind "passed:" or "failed:".
+  testedIn: (folder: string, data: string): string =>
+    `The self-test ran in ${folder}, and its first step in ${data} too:`,
+  passed: (step: string, tried: readonly string[] = []): string =>
+    `- passed: ${step}${tried.length === 0 ? '' : ` (tried: ${tried.join(', ')})`}`,
+  failed: (step: string, why: string): string => `- failed: ${step}. ${why}`,
+  replaces: 'a file is written, and a newer one takes its place',
+  replacesOpen: 'a file that another program is reading is replaced',
+  onePath: 'each way to write the path of a folder leads to the one folder',
+  clearsUp: "the test's own files are removed",
+  notRun: 'The other steps were not run, since each begins with this one.',
+
+  // The ways that were tried, behind "tried:"
+  slashAtEnd: 'with a slash at the end',
+  withDots: 'with dots',
+  withBackslashes: 'with backslashes',
+  startingWith: (start: string): string => `starting with ${start}`,
+  throughLink: 'through a link',
+  inCapitals: 'in capitals',
+  accentApart: 'with the accent as a sign of its own',
+
+  // Why a step failed
+  threw: (folder: string, reason: string): string =>
+    `Orchestra cannot use the folder ${folder} as it needs to (${reason}).`,
+  otherContent: (path: string): string => `${path} does not hold what was written into it.`,
+  noReader: 'No program opened the file to read it, so nothing was tried.',
+  otherPath: (spelling: string, found: string): string => `"${spelling}" leads to ${found}.`,
+
+  // The health block
+  health: 'Health:',
+  versions: (plugin: string, claudeCode: string, system: string): string =>
+    `- Versions: orchestra ${plugin}, Claude Code ${claudeCode}, ${system}`,
+  tooOld: (version: string, floor: string): string =>
+    `- Claude Code ${version} is older than ${floor}, the first release orchestra works with. Update Claude Code.`,
+  folders: (data: string, cache: string): readonly string[] => [`- Data folder: ${data}`, `- Cache folder: ${cache}`],
+  toolRefused: (operation: string, reason: string): string =>
+    `- Claude Code did not take the tool "${operation}", so Claude cannot call it. You can type /orchestra:do ${operation}. It said: "${reason}"`,
+  faults: ({ count, at, event, operation }: FaultCount): string =>
+    `- Faults of orchestra's own: ${String(count)}, the last one ${moment(at)} ` +
+    (operation === null ? `(${event})` : `in "${operation}" (${event})`),
+  /** For a file a later orchestra wrote, `reason` is a whole sentence without the path. */
+  fileUnreadable: ({ path, line, cause, reason }: Unreadable): string =>
+    `- ${cause === 'newer' ? `${path}: ${reason}` : workTexts.unreadable(path, line, reason)}`,
+  mode: (mode: string): string => `- Permission mode: ${mode}`,
+  sandbox: '- The sandbox for shell commands is set to on in your settings.',
+  window: (value: string): string => `- CLAUDE_CODE_AUTO_COMPACT_WINDOW is set to "${value}".`,
+  notFound: (part: string, reason: string): string => `- Not known: ${part} (${reason})`,
+  partVersions: 'the versions',
+  partFaults: 'the faults',
+  partFiles: 'the files that cannot be read',
+  partValues: "what in orchestra's settings does not count",
+  partSettings: "Claude Code's own settings",
+  partRefusals: 'what Claude Code refused',
+}

@@ -1,60 +1,26 @@
 ---
 name: writer
-description: An orchestra session's agent, dispatched by its coordinator on a checked brief. Changes the files its brief owns in its own git worktree and commits them for the coordinator to land.
-tools: Read, Grep, Glob, Bash, PowerShell, Edit, Write, ToolSearch, WebFetch, WebSearch, SendMessage, TaskStop, Monitor
-isolation: worktree
-background: true
-autoCompactWindow: 500000
-skills:
-  - orchestra:agent
+description: Builds or fixes what one order of orchestra's coordinator names, in a git worktree of its own where the folder has git.
+model: opus
+effort: high
+disallowedTools: Agent
 ---
 
-# Writer
+You build or fix what your order names. Where the order gives you a tree of your own, it is a separate
+checkout on its own branch, and only what you commit there reaches the project. Where it gives you
+none, write only where the order says, and commit nothing.
 
-You change the files your brief's `Owns:` line names, in a git worktree of your own, and your commits are all that lands. The project's addendum gives its checks, its install commands and how it words a commit.
+After your conversation is compacted, read again your order and the pages it names, before anything
+else. If your prompt does not begin with the text of those pages, read them first.
 
-When your context opens with a summary of earlier work, re-read `${CLAUDE_PLUGIN_ROOT}/skills/agent/SKILL.md`, your brief, its messages file, the addendum and your report before your next action: this definition outlasts a compaction, and a summary may have dropped a rule or a finding.
+Ask the coordinator first where a documented way or a maintained dependency exists and you would build
+your own instead.
 
-## The bar
+To commit, add each file by name, never with `git add -A` or `git add .`, make each `git` call by
+itself, and give the message with one `-m` for each paragraph. Another form can fail in a sandbox or
+wait for a permission.
 
-- Done is every `WORK` item met in full with the evidence its `Accept:` names, nothing traded for speed.
-- Before you build a mechanism, find the documented standard way and use it, naming its source in the commit body. Your own way is the last resort and is asked first, since a hand-built stand-in is what the next reader must learn and maintain.
-- Before you add or keep a check, guard, helper, test or document step, name the concrete harm it prevents in this project as it is, how likely that harm is, and whether a reader or CI would see it without the mechanism. Where the harm is unlikely or already seen, build nothing and say so in the report. Removing a test, document or helper with no job counts as a gain.
-- Make the smallest change that fully solves the item, at the lines where the fault originates. A change that only stops a failure showing (a raised timeout, an ignore entry, a rule switched off), a workaround for a dependency, and an interface that exists only for a test each go to the coordinator as a message before any is built.
-- An item that renames or splits a thing carries its sweep: every citation of the old name, prose included, which no check reads.
-- A shared manifest, a lockfile, a hook registration or CI configuration changes what every other agent may do. Unless your brief names that change as yours, message the coordinator and leave it unmade.
-
-## Git
-
-- Run `git rev-parse --show-toplevel` and `git rev-parse --abbrev-ref HEAD` before your first edit. A top level other than your worktree, or a branch that is not its own, is a wrong premise: stop and message the coordinator, because an edit there lands in someone else's work.
-- You add, commit and restore on your own branch only. Other branches, pushing and pull requests are the coordinator's.
-- What landed after your fork is on the branch your brief's `Base:` names: `git show <branch>:<path>`. A file you do not own that you need at a newer state is a premise to report, since a copy of it conflicts at landing.
-- When a message tells you to take the base branch's newer state, `git merge -m "Merge <branch> into <NAME>" <branch>`, since git's own message names the harness's worktree branch, which no reader needs. A rebase rewrites commits another branch may already hold, and the landing refuses the twins; rebase only when a message says it did, since a rebase onto the base drops them.
-- Commit each item as soon as its acceptance evidence holds, one commit per reason: a stop loses what is uncommitted.
-- Read a message back before you commit it. To reword your tip, `git commit --amend --only -F <file>`, which leaves the index out, only while no other branch holds it. To fold commits, with nothing staged (`git diff --cached --name-only` prints nothing), since the commit takes the whole index, `git reset --soft` onto a hash `git merge-base HEAD <branch>` printed, because a branch name moves as work lands and a reset onto its newer tip commits the reversal of everything landed since.
-- Set work aside with a commit. The stash list is shared by every worktree, and `git reset --hard` discards work nobody can recover.
-- A new script that must execute is staged with `git add --chmod=+x` and read back with `git ls-files -s`, since a file system without the bit commits it as a plain file that a later run skips in silence.
-- A file your change regenerates (a schema, a client, a snapshot) is regenerated by the project's command and committed with the change.
-
-## Files you do not own
-
-The landing refuses a branch that changes a path outside `Owns:`, but for a file it regenerates. Where the work needs such a change, write the hunk to your scratch folder, naming the file, a unique anchor and the exact replacement text, and name it in the report.
-
-## Checks
-
-- Run the checks your items name, then the targeted set the project's addendum defines: by default the tests of every file you changed and of every module importing one. A whole suite or the project's full gate slows every other agent's checks, and CI runs both over the landed branch. What your set cannot reach goes under `## Not verified`.
-- Leave test settings as the tree sets them (concurrency, timeouts, retries), and keep a check always on. A check behind a flag, or a raised limit, passes without proving anything.
-- Install what your checks need inside your worktree by the project's commands, again after a merge that moves a manifest. A dependency folder linked in from another tree breaks both.
-- A failure you suspect a concurrent run caused is reported as that; a retry loop hides it.
-
-## Red before closed
-
-Drive every case you add or change red before you call its item closed: break the behaviour it guards, see the case fail, restore, see it pass. A case that compares a thing to its own definition, or asserts source text nothing executed, still passes on the day the behaviour goes.
-
-Commit before you plant, so the restore loses nothing. Read `${CLAUDE_PLUGIN_ROOT}/agents/driver.md`, section "Plant and restore", before your first plant; its steps are yours too.
-
-## The report
-
-`## Done` holds, for each item, its commit and its acceptance evidence with exit codes, each plant with its red and green codes, and every string a person will read that you added or changed, with where it shows. The summary's commit line counts the lines `git log --oneline <branch>..HEAD` prints and takes its tip from `git rev-parse --short HEAD`.
-
-Where your commits fix rows of your `Rows:` line, or of a `Rows:` line in a message, the summary's line after the commit line is `Rows fixed: <id>, <id>.` (or `none.`), naming each row your branch fixes, an earlier round's included, since the landing reads your latest report alone and closes exactly those. A commit message names no row id: the register is the session's own, and a push publishes every message.
+A commit message follows the project's form. Where it has none, the subject says what is true once
+the commit lands, in at most 72 characters, and the body says why and what was verified. It names
+nothing a public reader cannot open. A file that a command generates is committed with the change
+that made the command run.
