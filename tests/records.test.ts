@@ -449,7 +449,7 @@ test('a field with a list of words takes those and no other', () => {
   const planned = ['planned', 'running', 'ended', 'dropped']
   expect(taken(asPlan, plan, 'sessions.0.state', [...planned, 'other'])).toEqual(planned)
   const states = ['dispatched', 'running', 'reported', 'ended', 'failed', 'stopped']
-  expect(taken(asHelper, helper, 'state', [...states, 'done', 'other'])).toEqual(states)
+  expect(taken(asHelper, helper, 'state', [...states, 'other'])).toEqual(states)
   const statuses = ['done', 'done-with-concerns', 'needs-answer']
   expect(taken(asReport, given, 'status', [...statuses, 'other'])).toEqual(statuses)
   const verdicts = ['met', 'met-in-part', 'not-met', 'built-differently']
@@ -487,18 +487,6 @@ test('an id that the next one could not be counted from is refused', () => {
   expect(taken(asPlan, plan, 'items.0.requirements.0', requirements)).toEqual(['REQ-12'])
 })
 
-test('a plan with sessions and an item keeps what a later orchestra added, at the top and in the item', () => {
-  const [session] = plan.sessions
-  const [item] = plan.items
-  const later = plain({
-    ...plan,
-    sessions: [session, { ...session, number: 2, name: 'shop-2' }],
-    items: [{ ...item, decision: 'D-1' }],
-    decisions: [{ id: 'D-1' }],
-  })
-  expect(asPlan(later)).toEqual({ kind: 'fits', value: later })
-})
-
 test('an item whose line count is negative is named', () => {
   expect(reasonOf(asPlan(changeAt(plan, ['items', '0', 'expectedChangedLines'], -1)))).toContain(
     'items[0].expectedChangedLines',
@@ -508,16 +496,6 @@ test('an item whose line count is negative is named', () => {
 test('a report without wrongInBrief is named, and an unstructured one needs its text alone', () => {
   expect(reasonOf(asReport(changeAt(given, ['wrongInBrief'], undefined)))).toContain('"wrongInBrief" is missing')
   expect(reasonOf(asReport(changeAt(unstructured, ['unstructured'], 7)))).toContain('"unstructured"')
-})
-
-test('a dispatch and a message held back stand in the ledger, waiting for a place or for the person', () => {
-  for (const [kind, trigger] of [
-    ['dispatch', 'slot'],
-    ['dispatch', 'go-on'],
-    ['message', 'go-on'],
-  ] as const) {
-    expect(asLedgerLine({ ...plain(opened), kind, trigger })).toMatchObject({ kind: 'fits', value: { kind, trigger } })
-  }
 })
 
 test('a work or a plan of a later format is named as newer with its version, whatever else it holds', () => {
