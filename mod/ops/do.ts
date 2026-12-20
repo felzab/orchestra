@@ -142,9 +142,14 @@ export function breakOff($: EngineInterface, operation: string | null, told: str
 
 const unknown: Answer = { text: commandStrings.unknownOperation, exitCode: exitCodes.malformed }
 
-/** The reason may hold the name of a field as it was given, and somebody may have put a secret there. */
+/**
+ * A text that may quote a path, a name or a field as it was given, where somebody may have put a secret, with the secret
+ * taken out. The log outlives the session, so neither it nor an answer keeps one.
+ */
+const masked = (text: string): string => takeOut(text, findSecrets(text), fieldTexts.secret)
+
 const malformed = (operation: string, reason: string, caller: Caller): Answer => ({
-  text: commandStrings.malformed(operation, takeOut(reason, findSecrets(reason), fieldTexts.secret), caller),
+  text: commandStrings.malformed(operation, masked(reason), caller),
   exitCode: exitCodes.malformed,
 })
 
@@ -183,9 +188,7 @@ export async function refuse(
   refusal: Refusal,
   unsaved: string[],
 ): Promise<Answer> {
-  // A reason may quote a path or a name as it was given, and somebody may have put a secret there. The log outlives the
-  // session, so neither it nor the answer keeps one, as `malformed` keeps none.
-  const reason = takeOut(refusal.reason, findSecrets(refusal.reason), fieldTexts.secret)
+  const reason = masked(refusal.reason)
   await writeLine($, name, call, 'refused', { reason }, unsaved)
   // A pass ends with its process, so whoever writes a script is told of none.
   const told = { ...refusal, reason, isPassable: refusal.isPassable && call.origin !== 'sdk' }
@@ -290,15 +293,17 @@ export async function passes(
   unsaved: string[],
 ): Promise<boolean> {
   if (await isSwitchedOff($, call)) {
-    for (const { reason: refusal } of refusals) await writeLine($, name, call, 'unchecked', { refusal }, unsaved)
+    for (const { reason } of refusals) await writeLine($, name, call, 'unchecked', { refusal: masked(reason) }, unsaved)
     return true
   }
   // `override` passes the next refusal of the coordinator's, so an agent's leaves it standing.
   if (call.caller === 'agent') return false
-  const { value: reason = null } = await $.state.get({ plugin: 'orchestra', key: 'passOnce' })
-  if (reason === null) return false
+  const { value: given = null } = await $.state.get({ plugin: 'orchestra', key: 'passOnce' })
+  if (given === null) return false
   await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, null)
-  for (const { reason: refusal } of refusals) {
+  const reason = masked(given)
+  for (const { reason: stated } of refusals) {
+    const refusal = masked(stated)
     await writeLine($, name, call, 'overridden', { refusal, reason }, unsaved)
     // The model can call `override` unasked, and it need not tell.
     if (call.caller === 'coordinator') $.ui.log(commandStrings.passedOnce(name, refusal, reason))

@@ -556,6 +556,24 @@ test('a refused path that holds a key lands in the log, and in the answer, with 
   expect([...log, text].join('\n')).not.toContain(key)
 })
 
+test('a passed refusal that holds a key lands in the log, and before the person, with the key taken out', async () => {
+  // Put together as the test runs, so that no scanner takes this file for a leak.
+  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  const quoting: Hold = {
+    name: 'planted hold',
+    ask: () => Promise.resolve({ reason: `"paths[0]" names "docs/${key}.md".`, instead: null, isPassable: true }),
+  }
+  const given: [string, unknown][][] = [switchedOff, [['passOnce', `the person agreed to ${key}`]]]
+  for (const state of given) {
+    const engine = makeCaller(worked(me))
+    for (const [name, value] of state) engine.state.set(name, value)
+    expect((await call(engine, ran, [quoting])).exitCode).toBe(0)
+    const log = [...engine.files].filter(([path]) => path.includes('/log/')).map(([, lines]) => lines)
+    expect(log.join('')).toContain('[a secret]')
+    expect([...log, ...engine.logged.map(({ text }) => text)].join('\n')).not.toContain(key)
+  }
+})
+
 test('an unchecked session passes each refusal that may be passed, and no other, and logs every one', async () => {
   const engine = makeCaller(worked(me))
   for (const [key, value] of switchedOff) engine.state.set(key, value)
