@@ -72,10 +72,25 @@ function listing(status: AgentStatus, fields: Partial<AgentInfo> = {}): AgentInf
   } as AgentInfo
 }
 
-/** A `$` whose list of agents is the one given, and that started the agents named. */
+/**
+ * A `$` whose list of agents is the one given, and that started the agents named. Its state keeps a value for each member
+ * of a family, by its `id`, as Claude Code does. Each call answers only after the calls already made, so that two at
+ * once interleave.
+ */
 async function engineWith(list: readonly AgentInfo[], started: readonly string[] = []): Promise<EngineInterface> {
-  const engine = makeEngine()
-  const $ = { ...engine.$, agent: { list: () => Promise.resolve([...list]) } } as unknown as EngineInterface
+  const values = new Map<string, unknown>()
+  const place = ({ key, id }: { key: string; id?: string }): string => `${key}#${id ?? ''}`
+  const later = <T>(work: () => T): Promise<T> => Promise.resolve().then(work)
+  const state = {
+    get: (ref: { key: string; id?: string }) => later(() => ({ value: values.get(place(ref)), version: 0 })),
+    set: (ref: { key: string; id?: string }, value: unknown) =>
+      later(() => {
+        values.set(place(ref), value)
+        return { isSet: true, version: 1 }
+      }),
+  }
+  const agent = { list: () => Promise.resolve([...list]) }
+  const $ = { ...makeEngine().$, agent, state } as unknown as EngineInterface
   for (const name of started) await noteStarted($, 'shop', name)
   return $
 }
@@ -123,13 +138,9 @@ test("an agent of the same name that this process started in another work is not
   expect(await runs($, 'till', record('running'))).toBe(false)
 })
 
-test('an agent is noted once, however often it is started', async () => {
-  const engine = makeEngine()
-  await noteStarted(engine.$, 'shop', 'S7-BUILD')
-  await noteStarted(engine.$, 'shop', 'S7-BUILD')
-  await noteStarted(engine.$, 'till', 'S7-BUILD')
-  expect(engine.state.get('startedAgents')).toEqual([
-    { work: 'shop', name: 'S7-BUILD' },
-    { work: 'till', name: 'S7-BUILD' },
-  ])
+test('two agents started at once are both noted', async () => {
+  const $ = await engineWith([])
+  await Promise.all([noteStarted($, 'shop', 'S7-BUILD'), noteStarted($, 'shop', 'S8-FIX')])
+  expect(await runs($, 'shop', record('running'))).toBe(true)
+  expect(await runs($, 'shop', { ...record('running'), name: 'S8-FIX' })).toBe(true)
 })

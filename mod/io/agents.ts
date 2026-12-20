@@ -41,14 +41,18 @@ export async function runs($: EngineInterface, work: string, record: Helper): Pr
   const { agentId = null, name } = record
   const listed = (await $.agent.list()).find((agent) => (agentId === null ? agent.name === name : agent.id === agentId))
   if (listed !== undefined) return !ended.includes(listed.status)
-  const { value: started = [] } = await $.state.get({ plugin: 'orchestra', key: 'startedAgents' })
-  const isOurs = started.some((agent) => agent.work === work && agent.name === name)
+  const { value: isOurs = false } = await $.state.get({
+    plugin: 'orchestra',
+    key: 'startedAgents',
+    id: `${work}/${name}`,
+  })
   return isOurs && (record.state === 'dispatched' || record.state === 'running')
 }
 
-/** Notes that this conversation has started the agent, for `runs`. Called where the dispatch goes out. */
+/**
+ * Notes that this conversation has started the agent, for `runs`. Called where the dispatch goes out. Each agent has a
+ * value of its own, so two dispatches at once never write over each other's.
+ */
 export async function noteStarted($: EngineInterface, work: string, name: string): Promise<void> {
-  const { value: started = [] } = await $.state.get({ plugin: 'orchestra', key: 'startedAgents' })
-  if (started.some((agent) => agent.work === work && agent.name === name)) return
-  await $.state.set({ plugin: 'orchestra', key: 'startedAgents' }, [...started, { work, name }])
+  await $.state.set({ plugin: 'orchestra', key: 'startedAgents', id: `${work}/${name}` }, true)
 }

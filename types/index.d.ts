@@ -17,12 +17,6 @@ export interface TypedStart {
   turnId: string | null
 }
 
-/** An agent of orchestra's that this conversation started, by its work and its name there. */
-export interface StartedAgent {
-  work: string
-  name: string
-}
-
 declare module 'claude-code' {
   interface PluginState {
     orchestra: {
@@ -47,10 +41,11 @@ declare module 'claude-code' {
       /** The sentences this conversation was told of what the files of settings hold now and orchestra cannot take. */
       toldSettings: string[]
       /**
-       * The agents this conversation started in this process. Empty after a new process or `--resume`, as `$.state` is,
-       * so an agent that `$.agent.list()` no longer names counts as running only where it stands here.
+       * Whether this conversation started an agent in this process, one member for each, under the id `<work>/<NAME>`,
+       * so that two dispatches at once each write their own. Empty after a new process or `--resume`, as `$.state` is, so
+       * an agent that `$.agent.list()` no longer names counts as running only where its member is set.
        */
-      startedAgents: StartedAgent[]
+      startedAgents: StateFamily<boolean>
     }
   }
 }
