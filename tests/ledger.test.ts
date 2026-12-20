@@ -127,6 +127,26 @@ test('a line that does not fit the form is refused, and nothing is written', asy
   expect([...engine.files]).toEqual(before)
 })
 
+test('the writer gives the id, the time and the event of a line, whatever the caller passes on', async () => {
+  const engine = shopWith()
+  const { $ } = engine
+  await openEntry($, scope, dispatch)
+  // An entry as `readOpen` gives it, handed back with a field changed, and once with an `event` beside.
+  const stale = { ...dispatch, id: 'L-1', at: '2020-01-01T00:00:00Z' }
+  const reopened = { ...stale, trigger: 'go-on' }
+  const changed = { ...stale, event: 'open', holder: 'person' }
+  expect(await openEntry($, scope, reopened)).toEqual({ kind: 'opened', id: 'L-2' })
+  expect(await changeEntry($, scope, 'L-2', changed)).toEqual({ kind: 'written' })
+  expect(linesIn(engine, `${ledger}/0001.jsonl`).slice(1)).toEqual([
+    { ...dispatch, id: 'L-2', at, event: 'open', trigger: 'go-on' },
+    { ...dispatch, id: 'L-2', at, event: 'change', holder: 'person' },
+  ])
+  expect((await readOpen($, scope)).items.map((entry) => [entry.id, entry.holder])).toEqual([
+    ['L-1', 'coordinator'],
+    ['L-2', 'person'],
+  ])
+})
+
 test('two entries opened at once get different ids', async () => {
   const { $ } = shopWith()
   const both = await Promise.all([openEntry($, scope, dispatch), openEntry($, scope, dispatch)])

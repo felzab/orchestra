@@ -50,7 +50,9 @@ async function writeOpen($: EngineInterface, scope: Scope, entry: NewEntry): Pro
   const [shut] = unreadable
   if (shut !== undefined) return { kind: 'unreadable', file: shut }
   const id = nextEntryId(items)
-  const written = await addLine($, scope, folder, { id, at: await now($), event: 'open', ...entry })
+  // The writer's own fields come last, here and in a change, so that what a caller passes on, such as an entry as
+  // `readOpen` gave it, sets no id, time or event.
+  const written = await addLine($, scope, folder, { ...entry, id, at: await now($), event: 'open' })
   return written.kind === 'written' ? { kind: 'opened', id } : written
 }
 
@@ -63,7 +65,7 @@ export async function changeEntry(
 ): Promise<Written | null> {
   const folder = await findLedger($, scope)
   if (typeof folder !== 'string') return folder
-  return addLine($, scope, folder, { id, at: await now($), event: 'change', ...fields })
+  return addLine($, scope, folder, { ...fields, id, at: await now($), event: 'change' })
 }
 
 export async function closeEntry(
