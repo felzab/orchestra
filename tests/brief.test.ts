@@ -1,0 +1,318 @@
+import type { EngineInterface } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import { jobs, typeOf } from '../mod/core/jobs.ts'
+import { renderOrder, type Order } from '../mod/core/order.ts'
+import { briefFile, keyOf } from '../mod/core/paths.ts'
+import { admittedPlaces } from '../mod/core/places.ts'
+import type { PlannedItem, Session } from '../mod/core/records.ts'
+import type { Answer, BriefPart, BriefRefusal, JsonObject } from '../mod/core/types.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { brief } from '../mod/ops/brief.ts'
+import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
+import { briefSteps } from '../mod/text/brief.ts'
+import { secretStrings } from '../mod/text/secrets.ts'
+import { callOf, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
+import type { Engine } from './engine.ts'
+
+const root = '/plugin'
+const shop = `${data}/shop`
+const briefs = `${shop}/briefs`
+
+const requirement = {
+  id: 'REQ-7',
+  statement: 'The shop sells tea.',
+  source: 'request, sentence 1',
+  proof: 'by test, a cup is sold',
+}
+const till: PlannedItem = { id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: ['REQ-7'], premises: [] }
+const design: PlannedItem = {
+  id: 'S2',
+  title: 'The design',
+  paths: [`${shop}/specs/shop-2.md`],
+  requirements: [],
+  premises: [],
+}
+const planOf = (items: readonly PlannedItem[]): string =>
+  JSON.stringify({ format: 1, sessions: [], requirements: [requirement], items })
+
+/** The open session as the record holds it, with this conversation in it. */
+const session: Session = {
+  ...recorded.sessions[0],
+  branch: 'shop-1',
+  conversations: [{ id: me, title: null, since: recorded.createdAt }],
+} as Session
+
+/** What Claude Code's look at a checkout gives. */
+const checkout = {
+  vcs: 'git',
+  root: '/shop',
+  mainRoot: null,
+  revision: '0a1b2c3',
+  branch: 'shop-1',
+  defaultBranch: 'main',
+  remote: null,
+}
+
+/** A folder in which this conversation works on `shop`, whose plan holds S1 and S2, with git unless it is said. */
+function folderOf({ hasGit = true, files = {} }: { hasGit?: boolean; files?: Readonly<Record<string, string>> } = {}) {
+  const mine = worked(me, { conversations: session.conversations, branch: 'shop-1' })
+  const plans = { [`${shop}/plan.json`]: planOf([till, design]), [`${root}/jobs/build.md`]: '# build\n' }
+  const engine = makeCaller({ files: { ...mine.files, ...plans, ...files } })
+  return withEngine(engine, { vcs: { detect: () => Promise.resolve(hasGit ? checkout : null) } })
+}
+
+/** The engine with Claude Code's look for secrets, which finds none, the plugin's folder and what is given besides. */
+function withEngine(engine: Engine, more: Readonly<Record<string, unknown>> = {}): Engine {
+  const session = { ...engine.$.session, redact: (text: string) => Promise.resolve(text) }
+  const $ = { ...engine.$, session, plugin: { root }, ...more } as unknown as EngineInterface
+  return { ...engine, $ }
+}
+
+/** Calls `brief` as the coordinator does, with the parts and refusals given, the registry's where none are. */
+function callBrief(
+  { $ }: Pick<Engine, '$'>,
+  input: JsonObject,
+  parts: readonly BriefPart[] = [],
+  refusals: readonly BriefRefusal[] = makeRegistry($).briefRefusals,
+): Promise<Answer> {
+  const operations = [brief($, parts, refusals)]
+  return answerCall($, { operations, holds: [] }, callOf('brief', 'coordinator', input), run)
+}
+
+/** The `Agent` call an answer gives. */
+function agentCallIn(text: string): Record<string, unknown> {
+  const start = text.indexOf('\n{') + 1
+  return JSON.parse(text.slice(start, text.indexOf('\n}', start) + 2)) as Record<string, unknown>
+}
+
+const briefed = ({ files }: Pick<Engine, 'files'>): string[] =>
+  [...files.keys()].filter((path) => path.startsWith(`${briefs}/`))
+
+// The order and the call
+
+test('the order stands at its path as the renderer gives it, and the call names the type, the name and the file', async () => {
+  const folder = folderOf()
+  const answer = await callBrief(folder, { item: 'S1', job: 'build', notes: 'Mind the till.' })
+  expect(answer.exitCode).toBe(0)
+  const path = briefFile(shop, 'S1-BUILD')
+  const order: Order = {
+    name: 'S1-BUILD',
+    job: 'build',
+    round: 1,
+    item: till,
+    session,
+    base: { branch: 'shop-1', commit: '0a1b2c3' },
+    root,
+    isPlanSession: false,
+    hasJobPage: true,
+    places: admittedPlaces({
+      type: 'writer',
+      tree: { path: null },
+      scratch: '/home/ada/.cache/orchestra/shop/shop-1/scratch/S1-BUILD',
+      session: { platform: 'linux' },
+    }),
+    requirements: [requirement],
+    workFolder: shop,
+    treeSetup: { value: null, source: 'default' },
+    successor: [],
+    checklists: [],
+    notes: 'Mind the till.',
+  }
+  expect(folder.files.get(path)).toBe(await renderOrder(order, []))
+  const call = agentCallIn(answer.text)
+  expect(call).toEqual({
+    subagent_type: 'orchestra:writer',
+    name: 'S1-BUILD',
+    description: 'build of S1',
+    prompt: `Your order is the file \`${path}\`.`,
+    isolation: 'worktree',
+  })
+  expect(String(call.prompt).split('\n')).toHaveLength(1)
+  expect(answer.text).toContain(path)
+})
+
+test('the call holds the isolation for a writer and a runner on each job but research, and none without git', async () => {
+  const folder = folderOf()
+  for (const job of jobs) {
+    const type = typeOf(job)
+    const hasTree = type === 'writer' || (type === 'runner' && job !== 'research')
+    const answer = await callBrief(folder, { item: 'S1', job })
+    expect([job, agentCallIn(answer.text).isolation]).toEqual([job, hasTree ? 'worktree' : undefined])
+  }
+  // A research whose item has a path gets no tree either.
+  const research = await callBrief(folder, { item: 'S2', job: 'research' })
+  expect(agentCallIn(research.text)).not.toHaveProperty('isolation')
+  const plain = await callBrief(folderOf({ hasGit: false }), { item: 'S1', job: 'build' })
+  expect(agentCallIn(plain.text)).not.toHaveProperty('isolation')
+})
+
+test('a job, an item or a session that is not there is refused, and no order is written', async () => {
+  const folder = folderOf()
+  const job = await callBrief(folder, { item: 'S1', job: 'review' })
+  expect([job.exitCode, job.text]).toEqual([1, expect.stringContaining(jobs.join(', '))])
+  expect((await callBrief(folder, { item: 'S9', job: 'build' })).exitCode).toBe(1)
+  const ended = { ...session, end: recorded.createdAt }
+  const over = folderOf({ files: worked(me, ended).files })
+  expect((await callBrief(over, { item: 'S1', job: 'build' })).exitCode).toBe(1)
+  expect([...briefed(folder), ...briefed(over)]).toEqual([])
+})
+
+// The refusals
+
+test('a planted refusal of one job refuses it with its sentence and writes nothing, and briefs every other', async () => {
+  const seen: JsonObject[] = []
+  const planted: BriefRefusal = {
+    name: 'planted',
+    ask: ({ job, input, folder }) => {
+      seen.push({ input, folder })
+      return Promise.resolve(job === 'proof' ? 'Proof is refused here.' : null)
+    },
+  }
+  const folder = folderOf()
+  for (const job of jobs) {
+    const answer = await callBrief(folder, { item: 'S1', job, strongest: true }, [], [planted])
+    if (job === 'proof')
+      expect(answer).toEqual({ text: 'Orchestra refused "brief". Proof is refused here.', exitCode: 1 })
+    else expect([job, answer.exitCode]).toEqual([job, 0])
+  }
+  expect(briefed(folder)).toHaveLength(jobs.length - 1)
+  expect(folder.files.has(briefFile(shop, 'S1-PROOF'))).toBe(false)
+  // It sees the fields as given, those it judges among them, and the work's folder.
+  expect(seen[0]).toEqual({ input: { item: 'S1', job: 'build', strongest: true }, folder: shop })
+  expect((await callBrief(folder, { item: 'S1', job: 'proof' }, [], [])).exitCode).toBe(0)
+  expect(folder.files.has(briefFile(shop, 'S1-PROOF'))).toBe(true)
+})
+
+test('paths on a research or a reviewer, and one outside the project or the work, are refused naming the field', async () => {
+  const refusals: readonly (readonly [string, string, string])[] = [
+    ['research', 'docs/a.md', '"paths[0]"'],
+    ['review-code', 'src/till.ts', '"paths[0]"'],
+    ['build', '../outside.md', '"paths[0]"'],
+    ['proof', '/elsewhere/design/a.md', '"paths[0]"'],
+  ]
+  for (const [job, path, field] of refusals) {
+    const folder = folderOf()
+    const { text, exitCode } = await callBrief(folder, { item: 'S1', job, paths: [path] })
+    expect([job, exitCode]).toEqual([job, 1])
+    expect(text).toContain(field)
+    expect(briefed(folder)).toEqual([])
+  }
+})
+
+test("a writer's second document under the work's specs/ is briefed, and stands in its order's paths", async () => {
+  const folder = folderOf()
+  const second = `${shop}/specs/shop-3.md`
+  expect((await callBrief(folder, { item: 'S2', job: 'build', paths: [second] })).exitCode).toBe(0)
+  expect(folder.files.get(briefFile(shop, 'S2-BUILD'))).toContain(`- \`${second}\``)
+})
+
+// The name
+
+test('a second order written between the name and the claim makes the call take the next name, and both stand', async () => {
+  const engine = folderOf()
+  const other = briefFile(shop, 'S1-BUILD')
+  let isPlanted = false
+  const list = (folder: string) => {
+    const listed = engine.$.fs.list(folder)
+    if (folder !== briefs || isPlanted) return listed
+    isPlanted = true
+    return listed.finally(() => engine.files.set(other, 'ANOTHER ORDER\n'))
+  }
+  const $ = { ...engine.$, fs: { ...engine.$.fs, list } } as unknown as EngineInterface
+  const answer = await callBrief({ $ }, { item: 'S1', job: 'build' })
+  expect([isPlanted, agentCallIn(answer.text).name]).toEqual([true, 'S1-BUILD-2'])
+  expect(engine.files.get(other)).toBe('ANOTHER ORDER\n')
+  const order = engine.files.get(briefFile(shop, 'S1-BUILD-2')) ?? ''
+  expect(order).toStartWith('Agent: S1-BUILD-2\n')
+  expect(order).toContain('/scratch/S1-BUILD-2`')
+})
+
+// What the order is rendered from
+
+test('a part registered for the job stands in the filed order', async () => {
+  const part: BriefPart = {
+    name: 'planted',
+    applies: ({ job }) => job === 'build',
+    text: ({ item }) => Promise.resolve(`A planted part for ${item.id}.`),
+  }
+  const folder = folderOf()
+  expect((await callBrief(folder, { item: 'S1', job: 'build' }, [part])).exitCode).toBe(0)
+  expect(folder.files.get(briefFile(shop, 'S1-BUILD'))).toContain('A planted part for S1.')
+})
+
+/** A folder on Windows as Claude Code there answers: a drive in any case, and either separator. */
+async function windowsOf(item: PlannedItem, scratchpadDir?: string) {
+  const winData = 'C:/Users/ada/.local/share/orchestra'
+  const winShop = `${winData}/shop`
+  const work = JSON.stringify({ ...recorded, sessions: [session] })
+  const engine = makeCaller({
+    platform: 'windows',
+    env: { USERPROFILE: 'C:\\Users\\ada' },
+    files: {
+      [`${winData}/held/${await keyOf('/shop')}.json`]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
+      [`${winShop}/work.json`]: work,
+      [`${winShop}/plan.json`]: planOf([item]),
+      [`${winShop}/design/a.md`]: '# The design\n',
+    },
+  })
+  const { files } = engine
+  /** The stored spelling of a path asked for in any case. */
+  const stored = (path: string): string => {
+    const asked = path.toLowerCase()
+    for (const file of files.keys()) {
+      if (file.toLowerCase() === asked) return file
+      if (file.toLowerCase().startsWith(`${asked}/`)) return file.slice(0, path.length)
+    }
+    return path
+  }
+  const stat = async (path: string) => ({ ...(await engine.$.fs.stat(stored(path))), realPath: path })
+  const info = () => Promise.resolve({ transcriptPath: '', platform: 'windows', scratchpadDir })
+  const windows = withEngine(engine, { fs: { ...engine.$.fs, stat } })
+  const $ = { ...windows.$, session: { ...windows.$.session, info } } as unknown as EngineInterface
+  return { engine: { ...windows, $ }, order: briefFile(winShop, `${item.id}-BUILD`) }
+}
+
+test("an item path with backslashes and another drive's case is a draft in the work's design/", async () => {
+  const typed = 'c:\\Users\\ada\\.local\\share\\orchestra\\SHOP\\design\\a.md'
+  const { engine, order } = await windowsOf({ ...till, id: 'S3', paths: [typed] })
+  expect((await callBrief(engine, { item: 'S3', job: 'build' })).exitCode).toBe(0)
+  const text = engine.files.get(order) ?? ''
+  expect(text).toContain('Write your draft of each of your paths into your scratch folder')
+  expect(text).toContain('- `C:/Users/ada/.local/share/orchestra/shop/design/a.md`')
+})
+
+test("the order on Windows names the session's scratchpad, given with backslashes", async () => {
+  const scratchpad = 'C:\\Users\\ada\\AppData\\Local\\Temp\\claude\\s\\1\\scratchpad'
+  const { engine, order } = await windowsOf(till, scratchpad)
+  expect((await callBrief(engine, { item: 'S1', job: 'build' })).exitCode).toBe(0)
+  expect(engine.files.get(order)).toContain(`The session's scratchpad: \`${scratchpad}\``)
+})
+
+// Secrets, and a fault
+
+// Put together as the test runs, so that no scanner takes this file for a leak.
+const secret = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+
+test('a secret in the notes is not kept in the order, and the coordinator is told', async () => {
+  const folder = folderOf()
+  const answer = await callBrief(folder, { item: 'S1', job: 'build', notes: `Log in with ${secret}.` })
+  expect(answer.exitCode).toBe(0)
+  expect(answer.text).toContain(secretStrings.notKept)
+  const order = folder.files.get(briefFile(shop, 'S1-BUILD')) ?? ''
+  expect(order).toContain(`Log in with ${secretStrings.removed}.`)
+  expect(order).not.toContain(secret)
+})
+
+test('a brief that breaks names its step and prints its recipe by hand', async () => {
+  const engine = folderOf()
+  const write = (path: string, text: string): Promise<unknown> =>
+    path.startsWith(briefs) ? Promise.reject(new Error('the disk broke')) : engine.$.fs.write(path, text)
+  const $ = { ...engine.$, fs: { ...engine.$.fs, write } } as unknown as EngineInterface
+  const { text, exitCode } = await callBrief({ $ }, { item: 'S1', job: 'build' })
+  const { byHand = [] } = findOperation(makeRegistry($), 'brief') ?? {}
+  expect(byHand.length).toBeGreaterThan(0)
+  expect(exitCode).toBe(1)
+  expect(text).toContain(`It broke at this step: ${briefSteps.writeOrder}.`)
+  expect(text).toEndWith(byHand.map((line, index) => `${String(index + 1)}. ${line}`).join('\n'))
+  expect(faultsIn(engine)).toHaveLength(1)
+})

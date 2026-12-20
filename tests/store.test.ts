@@ -5,6 +5,7 @@ import {
   appendLine,
   changeJson,
   changeText,
+  createText,
   findRoots,
   readEntries,
   readJson,
@@ -278,6 +279,27 @@ test('a write into a work and each new try of one is asked for first, and no oth
   engine.holdFile(`${work}/work.json`, 'EPERM', 2)
   expect(await writeText(engine.$, scope, `${work}/work.json`, '{}')).toEqual({ kind: 'written' })
   expect(asked).toBe(3)
+})
+
+test('of two callers that make one file at once, one makes it under a name of its own and the other finds it taken', async () => {
+  const { $, files, steps } = makeEngine()
+  const path = `${work}/briefs/S1-BUILD.md`
+  const made = await Promise.all(['first', 'second'].map((text) => createText($, makeScope(), path, text)))
+  expect(made).toEqual([{ kind: 'written' }, { kind: 'taken' }])
+  expect(files.get(path)).toBe('first')
+  expect(steps.filter((one) => one.startsWith('rename '))).toHaveLength(1)
+  expect([...files.keys()].filter(isUnfinished)).toEqual([])
+})
+
+test('a file made in a work is asked for first, and one that is held is tried again', async () => {
+  const engine = makeEngine()
+  const path = `${work}/briefs/S1-BUILD.md`
+  const stopped = makeScope(() => ({ kind: 'stopped' }))
+  expect(await createText(engine.$, stopped, path, 'text')).toEqual({ kind: 'stopped' })
+  expect(engine.files.has(path)).toBe(false)
+  engine.holdFile(path, 'EPERM', 1)
+  expect(await createText(engine.$, makeScope(), path, 'text')).toEqual({ kind: 'written' })
+  expect(engine.files.get(path)).toBe('text')
 })
 
 test('a text a person changed by hand before the write keeps that change', async () => {
