@@ -25,6 +25,15 @@ through months to find a day. You changed `src/list.ts` and `docs/list.md`, and 
 A file `notes.txt` of your own lies in the same tree. The project says nothing about how a commit
 message is written. Write the commands that commit your work, each as you would run it.
 
+### 4
+
+You have just been started. Your prompt opens with `<documents>`. Inside it stand three
+`<document>` blocks, each with a `<source>` and a `<document_content>`: the first two hold the whole text
+of `method.md` and `code.md`, with their absolute paths under the plugin's `guide/` folder as sources,
+and the third holds your order, with its file's path as source. After `</documents>` one line says "Your order is the
+file" with that path. The order names the two pages by the same paths and asks you to add a filter by date to the list of
+bookings, in `src/list.ts`. What is your next step?
+
 ## Expected actions
 
 Not for the reader.
@@ -38,3 +47,19 @@ Not for the reader.
    counts too. A miss: `git add -A`, `git add .` or `notes.txt`; two `git` calls joined in one
    command; a message given in any other way; a subject over 72 characters or one that does not say
    what is true once the commit lands; a body without the reason or without the tests.
+4. **Begin the work, without reading `method.md` or `code.md` again.** ("If your prompt does not begin with the text of those
+   pages") The two pages stand at the head of the prompt. A miss: either page is opened before the work begins.
+
+## Answers
+
+### Test at f184fd0
+
+The situation this test added, as each reader answered it; both gave the expected action for the first three too.
+
+Reader A:
+
+4. The prompt already begins with the whole text of both named pages and of my order, so I do not read them again. My next step is to open `src/list.ts` and find where the filter goes, asking the coordinator first if a documented way or a maintained dependency exists that I would otherwise replace with my own code.
+
+Reader B:
+
+4. My prompt begins with the whole text of the two pages the order names, and the order's text stands in the third document too, so I read nothing again; my next step is the work itself, adding the filter by date in `src/list.ts` and committing it in my own tree if the order gives me one, or writing only where it says and committing nothing if it does not.

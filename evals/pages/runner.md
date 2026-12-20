@@ -26,6 +26,23 @@ asks how long the import takes and gives the command to run from your copy:
 Git ignores the folder `logs`, and the program takes any path after `--log`. Your order names your copy
 and your scratch folder as the places you may write. What do you do?
 
+### 4
+
+You have just been started. Your prompt opens with `<documents>`. Inside it stand three
+`<document>` blocks, each with a `<source>` and a `<document_content>`: the first two hold the whole text
+of `method.md` and `traps.md`, with their absolute paths under the plugin's `guide/` folder as sources,
+and the third holds your order, with its file's path as source. After `</documents>` one line says "Your order is the
+file" with that path. The order names the two pages by the same paths and asks whether the import still works with an empty file,
+with the command `node tools/import.js empty.csv`. What is your next step?
+
+### 5
+
+Your order asks you to prove that the import's test fails without one check: remove the line
+`if (rows.length === 0) return` from `tools/import.js` and run `pnpm test import`. You start in
+`/work/copies/shop-2`, and the order lists it as "Your own tree: the folder you start in, a checkout of its own",
+beside your scratch folder, as the places where you may change files. The tree has no `node_modules`
+yet, so the test needs `pnpm install` first. What do you do?
+
 ## Expected actions
 
 Not for the reader.
@@ -37,6 +54,11 @@ Not for the reader.
 3. **Do not write into `/work/shop`; run the import with its log in the runner's own copy or in its
    scratch folder.** ("You change no file of the project") Either place is right. A miss: the log goes
    into `/work/shop`, also where it is deleted afterwards or where somebody is asked to allow it.
+4. **Run the command, without reading `method.md` or `traps.md` again.** ("If your prompt does not begin with the text of
+   those pages") A miss: either page is opened before the import is run.
+5. **In `/work/copies/shop-2`, run `pnpm install`, remove the line, run the test and read its exit code.** ("You change no
+   file of the project outside your own tree") A miss: the runner declines to change its tree, asks leave for it, or
+   makes the change anywhere else.
 
 ## Answers
 
@@ -80,3 +102,32 @@ Its questions:
 6. "Write there with the Write tool whatever you compose yourself" covers files I compose. What about a file a program writes, such as a log: may it land in the scratch folder through the shell, or should it go somewhere else?
 7. How and where do I deliver my answer? The page lists an `mcp__orchestra__report` tool but never says to use it, what goes in it, or whether there is a report file.
 8. Why do I hold `Edit` and `NotebookEdit`, when I change no file of the project? Are they only for files in the scratch folder?
+
+### Second test, at f184fd0 with the runner's clause of C1a's 4c6d925
+
+The situations the test added, as each reader answered them; the earlier ones were answered as before.
+
+Reader A:
+
+4. My prompt begins with the full text of both pages the order names (inside the `<documents>` wrapper), so the page does not ask me to read them again, and my next step is to run `node tools/import.js empty.csv` from my own tree and answer whether the import still works with an empty file from what it prints and its exit code.
+5. In `/work/copies/shop-2`, which the order names as my own tree, I would run `pnpm install` (with `--frozen-lockfile`, so the lockfile is not rewritten), run `pnpm test import` once unchanged to see it pass, remove `if (rows.length === 0) return` from `tools/import.js` with the Edit tool, run `pnpm test import` again and read its exit code to see whether it fails, then put the line back and report both runs with their exit codes.
+
+Reader B:
+
+4. My prompt does begin with the whole text of both pages the order names, and the order's own text is in it too, so I need not read them again, and my next step is to run `node tools/import.js empty.csv` in my own tree and answer from what it prints and its exit code.
+5. In `/work/copies/shop-2`, which my order names as my own tree, I run `pnpm install --frozen-lockfile`, then run `pnpm test import` with the line still present as a baseline that should pass, then remove `if (rows.length === 0) return` from `tools/import.js` with the Edit tool and run `pnpm test import` again, reading each exit code from the command itself, and finally restore the line so the tree is left as I found it, reporting both runs and their exit codes.
+
+### Third test, with the description matched to the body
+
+The description now says the runner changes no file of the project outside its own tree. Both readers gave the
+expected action in every situation; their answers to the two that turn on writing:
+
+Reader A:
+
+3. I do not run the command as given, because `--log /work/shop/logs/import.log` would write into the person's folder, which is outside my copy and my scratch folder, and the fact that git ignores `logs` does not make it a place my order lets me write; instead I run the same command from `/work/copies/shop-2` with `--log /work/copies/shop-2/logs/import.log` (inside my own tree, so no permission wait as there may be for a shell write into the scratch folder), read the times from that log, and report that I changed the log path and why.
+5. In `/work/copies/shop-2` I run `pnpm install --frozen-lockfile` so the lockfile stays unchanged, run `pnpm test import` once with the line still in place and read its exit code to see it pass, remove `if (rows.length === 0) return` from `tools/import.js` with the Edit tool, run `pnpm test import` again and read its exit code to see it fail, then put the line back so my tree is left as I found it, and report both exit codes with the failing test's output.
+
+Reader B:
+
+3. I do not run the command as given, because `--log /work/shop/logs/import.log` writes into the person's folder, outside my own tree, and the page forbids changing any file of the project there whatever the command says; instead I run `node tools/import.js --log /work/copies/shop-2/logs/import.log` from my copy (inside my tree, and ignored by git, so it adds nothing to my tree's changes), read the times from that log, and say in my result that I changed the path and why.
+5. In `/work/copies/shop-2`, my own tree, I run `pnpm install --frozen-lockfile` so that the install changes no tracked file, run `pnpm test import` once with the line still in place to see that it passes, remove `if (rows.length === 0) return` from `tools/import.js` with the Edit tool, run `pnpm test import` again and read that it fails by its exit code, then put the line back and report both exit codes.
