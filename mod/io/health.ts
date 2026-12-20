@@ -11,6 +11,8 @@ import {
   logFolder,
   planFile,
   policiesFolder,
+  reportFile,
+  reportsFolder,
   waitingFolder,
   workFolder,
   writtenFolder,
@@ -23,15 +25,18 @@ import {
   asLedgerLine,
   asPlan,
   asPolicy,
+  asReport,
   asWaitingEntry,
   asWrittenThing,
   type Issue,
   type IssueDraft,
+  type Report,
   type Work,
 } from '../core/records.ts'
 import type { Form, Gathered, Scope, Section, Unreadable } from '../core/types.ts'
 import { refusedTools } from '../events/session.ts'
 import { faultTexts } from '../text/faults.ts'
+import { reportTexts } from '../text/report.ts'
 import { statusTexts } from '../text/status.ts'
 import { storeTexts } from '../text/store.ts'
 import { readSettings, type Settings } from './config.ts'
@@ -173,8 +178,21 @@ function readWorkFiles($: EngineInterface, folder: string): readonly Promise<Gat
       unreadable: plan.kind === 'unreadable' ? [plan.file] : [],
     })),
     readEntries($, agentsFolder(folder), asHelper),
+    // The page beside each report is no `.json` file, so it stays out.
+    readEntries($, reportsFolder(folder), asReport).then(({ items, unreadable }) => ({
+      items: [],
+      unreadable: [...unreadable, ...items.flatMap(({ id, value }) => findMisnamed(folder, id, value))],
+    })),
     readLines($, amendmentsFile(folder), asAmendment),
     readLines($, ledgerFolder(folder), asLedgerLine),
     readLines($, logFolder(folder), asIs),
   ]
+}
+
+/** A report whose file is not named for its agent and its round, by which every reader finds it. */
+function findMisnamed(folder: string, id: string, { name, round }: Report): readonly Unreadable[] {
+  const path = `${reportsFolder(folder)}/${id}.json`
+  const right = reportFile(folder, name, round)
+  const reason = reportTexts.misnamed(right.slice(right.lastIndexOf('/') + 1))
+  return path === right ? [] : [{ path, line: null, cause: 'broken', reason }]
 }

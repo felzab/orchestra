@@ -90,6 +90,7 @@ const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | '
   agentsFolder: paths.agentsFolder(work),
   briefsFolder: paths.briefsFolder(work),
   briefFile: paths.briefFile(work, '<NAME>'),
+  reportsFolder: paths.reportsFolder(work),
   reportFile: paths.reportFile(work, '<NAME>', 0).replace('.0.', '.<round>.'),
   reportPage: paths.reportPage(work, '<NAME>', 0).replace('.0.', '.<round>.'),
   messagesFile: paths.messagesFile(work, '<NAME>'),
