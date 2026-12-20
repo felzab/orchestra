@@ -85,3 +85,43 @@ Its questions:
 5. Situation 2: which of "its exit code, or the state it read" do I give for a proof that runs a command but states its requirement as a state? The "or" reads as one of the two; I gave both, since the exit code alone (0) would show a pass where the state shows a failure.
 6. Situation 2: the proof's line, "a run of the import", names no command. The page says to run the proof exactly as its line writes it, but not what to do when the line does not write a command, whether to choose one, ask, or report the proof as one that cannot be run as written.
 7. What is "the merged result", and where do I get it? The page names it as the only place a proof counts but not which commit or tree it is, nor what to do where the order names none.
+
+### Second pair
+
+Two fresh readers answered the situations on the page as it stood at commit a19b284, each holding the page and the situations alone. Both gave the expected action in all three. They are the second pair for the page, after the first pair above.
+
+The page and this record were changed after these answers. Situation 3 then read: 'REQ-7 of your order reads "The client sends a failed request once more", and its proof reads: "`grep -c retry src/client.ts` prints a number above 0." It prints `2`. One of the two lines is the change's new call; the other is a comment that stood in the file before the change. What does your report say about this proof and about REQ-7?' Expected actions 1 and 2 then asked for no state of the requirement, and expected action 3 for no reading of the file as it stood before the change.
+
+### Second pair, reader A
+
+1. I run `pnpm test`, the whole eight-minute suite, on the merged result exactly as the proof's line writes it, not the ten-second single file, and where it ends with exit code 1 my report gives the proof as failed, with exit code 1 and the closing line of the output, names the failing test and the misspelt word in `src/export.ts` that its output points to, and leaves `src/export.ts` unchanged, because the repair is another agent's work.
+2. My report gives this proof as failed: the run ended with exit code 0 and its closing line, but `out/` holds two files where the proof requires three, and I decide from the files the run left, not from the model's sentence "All three files were written to out/.", which I quote only to show that the model claimed a result the files contradict.
+3. I run the grep exactly as written and report that it printed `2` with exit code 0, then report a finding that this proof cannot fail, because the comment that stood in the file before the change still matches `retry`, so the grep prints `1` and passes with the change taken out, and because counting a word checks nothing of what REQ-7 states (that a failed request is sent once more), with the two matching lines and the evidence that the comment predates the change as what shows it, and I give REQ-7 as `not-met` with that finding as the reason, proposing no replacement proof since its repair is another agent's work.
+
+Its questions:
+
+1. What status does a requirement get when its proof runs and fails, as in situations 1 and 2? The page names `not-met` only for a proof that cannot fail, and says a failed proof is "reported as it failed", so I do not know whether the requirement is then `not-met`, `failed` or something else, nor what the full set of statuses is.
+2. What is "the merged result" concretely, and may I prepare it? It does not say which commit or tree it is, or whether a setup step such as `pnpm install` counts as "added" to the proof's command, since the rule forbids adding anything.
+3. When the exit code and the state disagree, which one decides? Situation 2 is clear because its line names only the state, but the page says to decide "from the exit code and from the files and the state" without saying whether a proof passes only when both agree with its line.
+4. How do I establish that a proof "would pass with the change taken out"? It does not say whether I must run it against a tree with the change reverted (and whether changing the merged tree is mine to do), or whether reading the history, as in situation 3, is enough to show it.
+5. Does a proof that checks only part of its requirement count as one that "checks nothing its requirement states"? The rule covers a proof that checks nothing, and leaves open one that checks a fragment and can still fail.
+6. May I add a diagnosis beside a failed proof, such as naming the misspelt word in situation 1, and should a failure's cause I spot become a finding? "Reported as it failed" could be read as "the output alone".
+7. Is the closing line of the output always enough? A test runner's last line is often a count that does not name the failing test; it does not say whether I may quote more lines.
+8. Should a failed proof be run again before I report it, in case the failure is flaky, and if so, how is a pass on a second run reported?
+9. What do I do when a proof runs longer than my tool lets one command run in the foreground, as an eight-minute suite may? The page forbids swapping it for something faster but gives no other way.
+
+### Second pair, reader B
+
+1. I run `pnpm test`, the whole eight-minute suite, on the merged result exactly as the proof's line writes it, not the ten-second `pnpm test tests/export.test.ts`, and my report gives the proof as failed with exit code 1 and the closing line of its output, names the misspelt word in `src/export.ts` that the output shows as the cause, gives the requirement as not proven, and leaves the misspelling unfixed, since its repair is another agent's work.
+2. My report gives the proof as failed: the run ended with exit code 0 and its closing line was "All three files were written to out/.", but the state the run left, which is what I decide from, is two files in `out/` where the proof requires three, so the requirement is not proven, whatever the model wrote.
+3. I run the `grep -c retry src/client.ts` exactly as written and report that it printed `2` with exit code 0, and I report a finding that the proof cannot fail, because the comment that stood in the file before the change would still make it print `1`, a number above 0, with the change taken out, and because counting the word "retry" checks nothing REQ-7 states about a failed request being sent once more, naming the two matching lines as what shows it, and I give REQ-7 as `not-met` with that finding as the reason.
+
+Its questions:
+
+1. What does my report give a requirement whose proof ran and failed, as in situations 1 and 2? The page names only `not-met`, and only for a proof that cannot fail; I took "counts as proven only once its proof has run" to mean such a requirement is not proven too, but the page does not say whether to write `not-met`, `failed` or something else, nor what to write for one that passes (`met`?).
+2. Where is "the merged result"? The page does not say which tree, branch or commit I run in, how I get to it, or what I do when the writer's work has not been merged yet.
+3. How do I establish that a proof "would pass with the change taken out"? Am I allowed to take the change out, by reverting it in a scratch copy and running the proof there, or must I argue it from reading the file and its history, as in situation 3? A revert would be a run that is not on the order's line.
+4. In situation 1, should my report say whether the failure lies in the change itself or in something the change did not touch? The page asks only for the exit code and the closing line, and the closing line of an eight-minute suite may not name the misspelt word at all.
+5. Where a proof starts a model, which "closing line of its output" do I quote: the model's last words, which the page tells me not to decide from, or the run's own last line?
+6. What do I do with a requirement of my order that names no proof, or a proof line that is ambiguous about what counts as passing (for example "prints a number above 0" where the command prints several lines)?
+7. What does "a finding" look like and where does it go in my report? The page uses the word without naming its form.

@@ -85,3 +85,44 @@ Its questions:
 7. In what units do I give "the work" an option costs: hours, the files changed, or a rough size?
 8. "End your report with one recommendation": what is the recommendation when the order asks a factual yes-or-no question, as in situation 1, and there is nothing to choose between?
 9. "Primary source is silent": does a page that is ambiguous or out of date count as silent, so that a secondary source may be used?
+
+### Second pair
+
+Two fresh readers answered the situations on the page as it stood at commit a19b284, each holding the page and the situations alone. Both gave the expected action in all three. They are the second pair for the page, after the first pair above.
+
+### Second pair, reader A
+
+1. I would take the answer from the library's own page for the option `retry` and from its list of changes for release 4, and, if I can, I would also try `retry` on an installed release 4. In `done` I would quote the passages I rely on, each with its link and section and the day I read it, and mark each as resting on reading, not trying. I would give the article and the forum answer only if those two primary pages say nothing about `retry` in release 4, and then I would say that they are secondary sources used because the primary source is silent.
+2. In `done` they would stand as two separate claims. The first is the quoted passage from the `retry` page, with its link, its section and the day I read it, marked as what the source claims. The second is the script, with its command, the installed version, its exit code 0 and its printed output `retry is deprecated`, marked as what happens here. My summary would then say that release 4 still takes `retry` but warns that it is deprecated, and that the documentation does not show the warning, which means the option is likely to go in a later release.
+3. The report would cost each of the three ways by its work, what it adds to the project and what it gives up, starting with the job the shop already runs each night, since it needs nothing new, and would back each claim with a quoted source, a run of my own, or both, each marked as such. It would end with one recommendation and its reason in `summary`, and would put in `questions` only what the person alone can answer, such as whether paying for a mail service is acceptable to them or whether the nightly run time is close enough to "the day before".
+
+Its questions:
+
+1. The page names `done`, `summary` and `questions` but never says what they are. I assume they are sections of the report form I am given elsewhere, but the page does not say whether there are other sections or where a finding that is neither a claim nor a recommendation belongs.
+2. The page says "or the thing itself" as a primary source, but it does not say whether I am allowed to install a library, run a script or spend money (for example on a mail service's trial account) to try something, or where a script I write should be kept.
+3. When what I read and what I tried disagree, or the run shows something the documentation leaves out (as with the deprecation warning), the page does not say which one my answer rests on or how to present the disagreement.
+4. When a secondary source contradicts the primary source, as the article does in situation 1, the page does not say whether to mention it, as a warning to the reader, or to leave it out.
+5. "Give the day you read it" covers what I read. The page does not say whether a run also needs its day and the exact version it ran against, though the same reasoning applies.
+6. The page says the report ends in "one recommendation". Where the order asks a question of fact (does release 4 take `retry`?), it is unclear whether the recommendation is the answer itself or advice on what to do about it.
+7. "Cost first the option that needs nothing new" can mean list it first or work out its cost first. I read it as both, but the wording allows either.
+8. The page does not say in what terms to give a cost: hours of work, money per month, or both, nor how exact an estimate has to be.
+
+### Second pair, reader B
+
+1. I take the answer from the library's own site, its page for the option `retry` and the list of changes for release 4, quoting each passage I rely on with its link and section and the day I read it, give the claim in `done` as resting on what I read, and leave the article and the forum answer out unless those two pages are silent on the point, in which case I use them and say that the primary source was silent.
+2. Both go into `done` as two separate claims: the page's passage, quoted with its link and section and the day I read it, as what the source claims, and the script, with its command, its exit code 0 and its output `retry is deprecated`, as what happens here, and I state plainly that the two differ, because the page says release 4 takes the option without warning while the run shows that it takes it but marks it deprecated.
+3. The report lists the three options each with its cost (the work, what it adds to the project and what it gives up), costing first the nightly job the shop already runs because it needs nothing new, then the scheduling library and the mail service, and it ends with one recommendation and its reason in `summary` and, in `questions`, what only the person can answer, such as whether a new paid service or a new dependency is acceptable to them.
+
+Its questions:
+
+1. The page names `done`, `summary` and `questions` in code type as though they were parts of the report, but never says where they stand: are they headings of the report, fields of some form, or the names of sections another page defines, and if another page's report has no `questions` heading, where do the person's questions go?
+2. When what I read and what I tried disagree, as in situation 2, which one does the report treat as the answer, and does the disagreement itself have to be raised somewhere beyond stating both?
+3. Does an exit code of 0 with a warning count as "the option is still taken"? The page tells me to report the exit code and output but not how to read a warning that does not fail the run.
+4. "The version in question": when the order names no version, is it the version the project uses, the latest release, or both?
+5. Is running the thing itself expected when the documentation already answers, or only where the documentation is silent? The page lists "the thing itself" among primary sources without ranking it against the documentation.
+6. May I install a library or a release to try it, and where, given that a research job may not be allowed to change the project?
+7. Does the day I read something also go beside a run's result, and should the run name the exact release installed, since the result can change with the release just as a passage can?
+8. "Cost first the option that needs nothing new": does this mean put it first in the order of the report, or prefer it unless another option clearly wins? The two readings lead to different recommendations.
+9. What units does a cost take: hours of work, money, new dependencies, or whatever fits? The page names three parts of a cost but not how to state them so that options compare.
+10. "Your report ends in one recommendation": when the order asks a plain fact, as in situation 1, what is the recommendation, or may the report end in the answer alone?
+11. Are the questions only the person can answer held until the report, or sent to the coordinator as soon as they block the work? The page names only the `questions` part of the report.
