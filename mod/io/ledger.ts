@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { ledgerFolder, workFile, workFolder } from '../core/paths.ts'
 import { asLedgerLine, asWork, nextEntryId, openEntries, type LedgerEntry } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
-import type { Gathered, Scope, Unreadable, Written } from '../core/types.ts'
+import type { Gathered, JsonObject, Scope, Unreadable, Written } from '../core/types.ts'
 import { look } from './holder.ts'
 import { appendLine, readJson, readLines } from './store.ts'
 
@@ -50,7 +50,7 @@ async function writeOpen($: EngineInterface, scope: Scope, entry: NewEntry): Pro
   const [shut] = unreadable
   if (shut !== undefined) return { kind: 'unreadable', file: shut }
   const id = nextEntryId(items)
-  const written = await appendLine($, scope, folder, { id, at: await now($), event: 'open', ...entry })
+  const written = await addLine($, scope, folder, { id, at: await now($), event: 'open', ...entry })
   return written.kind === 'written' ? { kind: 'opened', id } : written
 }
 
@@ -63,7 +63,7 @@ export async function changeEntry(
 ): Promise<Written | null> {
   const folder = await findLedger($, scope)
   if (typeof folder !== 'string') return folder
-  return appendLine($, scope, folder, { id, at: await now($), event: 'change', ...fields })
+  return addLine($, scope, folder, { id, at: await now($), event: 'change', ...fields })
 }
 
 export async function closeEntry(
@@ -75,7 +75,7 @@ export async function closeEntry(
 ): Promise<Written | null> {
   const folder = await findLedger($, scope)
   if (typeof folder !== 'string') return folder
-  return appendLine($, scope, folder, { id, at: await now($), event: 'close', how, evidence })
+  return addLine($, scope, folder, { id, at: await now($), event: 'close', how, evidence })
 }
 
 /** The entries of the work's ledger that are open, in the order they were opened, and the lines that cannot be read. */
@@ -85,6 +85,16 @@ export async function readOpen($: EngineInterface, scope: Scope): Promise<Gather
   if (typeof folder !== 'string') return { items: [], unreadable: [folder.file] }
   const { items, unreadable } = await readLines($, folder, asLedgerLine)
   return { items: openEntries(items), unreadable }
+}
+
+/**
+ * Adds a line that fits the ledger's form. One that does not, as with an id such as `L7`, would keep every later opening
+ * from being written, so it is thrown back to the caller that made it.
+ */
+async function addLine($: EngineInterface, scope: Scope, folder: string, line: JsonObject): Promise<Written> {
+  const read = asLedgerLine(line)
+  if (read.kind === 'misfit') throw new Error(read.reason)
+  return appendLine($, scope, folder, line)
 }
 
 async function now($: EngineInterface): Promise<string> {

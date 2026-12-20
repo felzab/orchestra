@@ -115,6 +115,14 @@ test('an id beyond what a number holds exactly is counted on from', async () => 
   expect(await openEntry($, scope, dispatch)).toEqual({ kind: 'opened', id: 'L-9007199254740994' })
 })
 
+test('a line that does not fit the form is refused, and nothing is written', async () => {
+  const engine = shopWith()
+  const before = [...engine.files]
+  await expect(closeEntry(engine.$, scope, 'L7', 'done', 'It is done.')).rejects.toThrow('"id"')
+  await expect(changeEntry(engine.$, scope, '', { holder: 'person' })).rejects.toThrow('"id"')
+  expect([...engine.files]).toEqual(before)
+})
+
 test('two entries opened at once get different ids', async () => {
   const { $ } = shopWith()
   const both = await Promise.all([openEntry($, scope, dispatch), openEntry($, scope, dispatch)])
