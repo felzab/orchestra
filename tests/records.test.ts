@@ -119,6 +119,7 @@ const work: Work = {
       way: 'small',
       wayReason: 'One file changes.',
       changedLinesAtOpen: 0,
+      stoppedAt: at,
     },
   ],
 }
@@ -298,6 +299,7 @@ const cases: readonly Case[] = [
       'sessions.0.end',
       'sessions.0.wayReason',
       'sessions.0.changedLinesAtOpen',
+      'sessions.0.stoppedAt',
     ],
     optional: [],
   },

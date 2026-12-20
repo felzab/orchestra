@@ -27,6 +27,7 @@ const session = (number: number, end: string | null): Work['sessions'][0] => ({
   way: 'full',
   wayReason: null,
   changedLinesAtOpen: null,
+  stoppedAt: null,
 })
 
 /** A folder in which this conversation works on `shop`, whose sessions end as given. */

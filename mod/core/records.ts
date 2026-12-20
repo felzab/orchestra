@@ -118,6 +118,8 @@ export interface Session {
   readonly wayReason: string | null
   /** `null` for "not counted". */
   readonly changedLinesAtOpen: number | null
+  /** When the person stopped the session's agents, and `null` where nothing is stopped or the person went on since. */
+  readonly stoppedAt: string | null
 }
 
 export interface Conversation {
@@ -497,6 +499,7 @@ const work = object<Work>({
       way: { enum: ['small', 'full'] },
       wayReason: textOrNull,
       changedLinesAtOpen: orNull({ type: 'integer', minimum: 0 }),
+      stoppedAt: timeOrNull,
     }),
   ),
 })

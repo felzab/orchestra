@@ -23,6 +23,7 @@ const session: Session = {
   way: 'full',
   wayReason: null,
   changedLinesAtOpen: null,
+  stoppedAt: null,
 }
 const shop: Work = {
   format: 1,
