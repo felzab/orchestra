@@ -1,27 +1,62 @@
 // Path globs, as a checklist's `applies` gives them. Claude Code's interface for a mod offers no matcher, and a mod's
 // environment has no Node, so this is the program's own, with the three forms such a glob uses: `**` as a whole segment
-// stands for any number of segments, none included; `*` for any run of characters within a segment, and `?` for one.
-// Every other character stands for itself. A path is compared with `/` between its segments, as a glob has it.
+// stands for any number of segments, none included, and at the end for one or more; `*` for any run of characters within
+// a segment, and `?` for one. A glob holding `{` or `[` is no glob of these, and matches nothing. Every other character
+// stands for itself. A path is compared with `/` between its segments, `.` and `..` taken out, as a glob has it.
 
 /** Whether one of the paths is matched by a glob of the list and by none of its globs behind `!`. */
 export function isMatched(globs: readonly string[], paths: readonly string[]): boolean {
-  const kept = globs.filter((glob) => !glob.startsWith('!')).map(patternOf)
-  const left = globs.filter((glob) => glob.startsWith('!')).map((glob) => patternOf(glob.slice(1)))
+  const kept = globs.filter((glob) => !glob.startsWith('!'))
+  const left = globs.filter((glob) => glob.startsWith('!')).map((glob) => glob.slice(1))
   return paths
-    .map((path) => path.replaceAll('\\', '/').replace(/^(?:\.\/)+/, ''))
-    .some((path) => kept.some((one) => one.test(path)) && !left.some((one) => one.test(path)))
+    .map(segmentsOf)
+    .some((path) => kept.some((glob) => matches(glob, path)) && !left.some((glob) => matches(glob, path)))
 }
 
-function patternOf(glob: string): RegExp {
-  const segments = glob.split('/')
-  const source = segments.map((segment, index) => {
-    const isLast = index === segments.length - 1
-    if (segment === '**') return isLast ? '.*' : '(?:[^/]*/)*'
-    const own = segment
-      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-      .replaceAll('*', '[^/]*')
-      .replaceAll('?', '[^/]')
-    return isLast ? own : `${own}/`
-  })
-  return new RegExp(`^${source.join('')}$`, 'u')
+/** The segments of a path, each `.` dropped and each `..` taking the one before it with it. */
+function segmentsOf(path: string): readonly string[] {
+  const [first = '', ...rest] = path.replaceAll('\\', '/').split('/')
+  const segments: string[] = first === '.' ? [] : [first]
+  for (const segment of rest) {
+    if (segment === '..' && segments.length > 0 && segments.at(-1) !== '..') segments.pop()
+    else if (segment !== '.' && segment !== '') segments.push(segment)
+  }
+  return segments
+}
+
+function matches(glob: string, path: readonly string[]): boolean {
+  if (/[{[]/.test(glob)) return false
+  const parts = glob.split('/')
+  // At the end, `**` stands for one segment or more, as `**/*` does.
+  if (parts.at(-1) === '**') parts.push('*')
+  const isSegmentMatched = (part: string, name: string): boolean =>
+    walk(
+      Array.from(part),
+      Array.from(name),
+      (one) => one === '*',
+      (one, char) => one === '?' || one === char,
+    )
+  return walk(parts, path, (part) => part === '**', isSegmentMatched)
+}
+
+/**
+ * Whether `given` is matched by `pattern`, in which `isAny` marks a part that stands for any run of entries, none
+ * included, and any other part stands for one entry that `fits` it. The greedy walk with two pointers: at a mismatch it
+ * takes up the last such part again with one entry more, so no split is tried twice and no input can make it hang.
+ */
+function walk<P, E>(
+  pattern: readonly P[],
+  given: readonly E[],
+  isAny: (part: P) => boolean,
+  fits: (part: P, entry: E) => boolean,
+): boolean {
+  let [at, from, star, resumed] = [0, 0, -1, 0]
+  while (from < given.length) {
+    const part = pattern[at]
+    if (part !== undefined && isAny(part)) [star, resumed, at] = [at, from, at + 1]
+    else if (part !== undefined && fits(part, given[from] as E)) [at, from] = [at + 1, from + 1]
+    else if (star === -1) return false
+    else [at, resumed, from] = [star + 1, resumed + 1, resumed + 1]
+  }
+  return pattern.slice(at).every(isAny)
 }
