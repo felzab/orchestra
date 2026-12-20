@@ -1,6 +1,7 @@
-// What the registered mod does where nothing breaks. The cases of orchestra's own events go red where mod/index.ts leaves
-// one of their handlers out. That of an agent's hooks goes red where one of them does not pass its event on as it came,
-// starts an agent twice, or records a fault; it stays green with the hooks left out, since nothing then stands between.
+// What the registered mod does where nothing of its own breaks. The cases of orchestra's own events go red where
+// mod/index.ts leaves one of their handlers out. That of an agent's hooks goes red where one of them does not pass its
+// event on as it came, starts an agent twice, or records a fault; it stays green with the hooks left out, since nothing
+// then stands between. That of a failure beneath goes red where the mod records it or runs what failed a second time.
 import type { EngineInterface } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { answerFrom, data, faultsIn, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
@@ -66,6 +67,40 @@ test('an agent starts, works, asks, is checked and ends through the mod as Claud
   expect([agent.result, sent.result, starts]).toEqual(['started', 'queued', 1])
   expect(spawned).toMatchObject({ model: 'claude-opus-5-5', agentId: 'a1' })
   expect([reported.text, completed.text, checked.decision]).toEqual(['beneath', 'answered', 'ask'])
+  expect(faultsIn(engine)).toEqual([])
+})
+
+test("what breaks beneath an agent's hooks is Claude Code's own: it is run once and is no fault", async ($, on) => {
+  const engine = makeCaller()
+  answerFrom(engine, on, me)
+  mock.env(on, { HOME: '/home/ada' })
+  mock.clock(on, { now })
+  const runs = { agent: 0, step: 0 }
+  on('tool.check', () => ({ decision: 'allow' as const }))
+  on('tool.call', { tool: 'Agent' }, () => {
+    runs.agent += 1
+    return Promise.reject(new Error('the call broke beneath'))
+  })
+  on('turn.step', async function* () {
+    runs.step += 1
+    yield { kind: 'text' as const, index: 0, text: 'half' }
+    return Promise.reject(new Error('the stream broke beneath'))
+  })
+
+  const call = $.tool.call({ tool: 'Agent', description: 'Build', prompt: 'Read the order.' })
+  const isCallFailed = await call.then(
+    () => false,
+    () => true,
+  )
+  const chunks: unknown[] = []
+  const stream = $.turn.step({ turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 1, agentId: 'a1' })
+  const isStreamFailed = await (async () => {
+    for await (const chunk of stream) chunks.push(chunk)
+    return false
+  })().catch(() => true)
+
+  expect([isCallFailed, isStreamFailed, runs]).toEqual([true, true, { agent: 1, step: 1 }])
+  expect(chunks).toEqual([{ kind: 'text', index: 0, text: 'half' }])
   expect(faultsIn(engine)).toEqual([])
 })
 

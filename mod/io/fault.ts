@@ -2,7 +2,8 @@
 //
 // Each handler runs through `guard`, which alone sees the error's stack, and each registration in mod/index.ts carries a
 // `.catch` that calls `afterFault` and lets the action go on by `next(e)`. There alone a second `next(e)` runs nothing
-// twice, and a handler that ran out of its time comes there without having thrown.
+// twice, and a handler that ran out of its time comes there without having thrown. Where what lies beneath failed, the
+// failure is Claude Code's own: it is recorded nowhere, and nothing beneath runs again.
 import type { EngineInterface, HookFailure } from 'claude-code'
 import { describeFault, refusedCallIn } from '../core/fault.ts'
 import type { FaultPlace, FaultReport } from '../core/fault.ts'
@@ -14,6 +15,16 @@ import { faultTexts } from '../text/faults.ts'
 import { readHeld } from './holder.ts'
 import { logLine } from './log.ts'
 import { changeJson, findRoots, readLines } from './store.ts'
+
+/**
+ * A failure of what lies beneath a hook, Claude Code's own and never orchestra's: what `next` rejected with, as `cause`.
+ * `guard` throws it on unrecorded, and the `.catch`, finding `next` called, leaves Claude Code's outcome as it came.
+ */
+export class FailedBeneath extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause })
+  }
+}
 
 export interface Told {
   /** The sentence on the fault. The answer of an operation holds it each time. */
@@ -78,6 +89,7 @@ export async function guard<T>(
       lastScope = scope
     })
   } catch (error) {
+    if (error instanceof FailedBeneath) throw error
     // Where Claude Code has given up on the handler, its calls reject for that alone.
     const isStopped = known.scope?.signal.aborted === true
     const told = isStopped
