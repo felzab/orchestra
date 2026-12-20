@@ -30,6 +30,22 @@ const ownTypes = new Set(['orchestra:writer', 'orchestra:runner', 'orchestra:rev
 const tool = 'Agent'
 
 /**
+ * The fields an ordered dispatch keeps of the call: Claude Code's own beside the tool's arguments, the three that `brief`
+ * gives besides the prompt and the isolation, and whether the coordinator waits for the agent. Any other, such as `cwd`,
+ * would move the agent from where its type says it works. The prompt, model, effort and isolation are the order's.
+ */
+const kept = [
+  'tool',
+  'tool_use_id',
+  'agentId',
+  'requestMeta',
+  'subagent_type',
+  'name',
+  'description',
+  'run_in_background',
+]
+
+/**
  * The call as it was made, but that an agent of orchestra's runs on the model and effort its definition names: for a call
  * that a refusal's pass lets through, and for one that goes on past a fault of the handler. Any other agent's call is
  * given back as it is.
@@ -107,7 +123,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
   const hasTree =
     copy?.vcs === 'git' && (agentType === 'writer' || (agentType === 'runner' && order.job !== 'research'))
   const rewritten = {
-    ...Object.fromEntries(Object.entries(fields).filter(([field]) => field !== 'isolation')),
+    ...Object.fromEntries(Object.entries(fields).filter(([field]) => kept.includes(field))),
     prompt,
     model,
     effort,
@@ -175,14 +191,19 @@ interface OrderRead {
   readonly text: string
 }
 
-/** The order, or `null` where none can be read or its header names no job. */
+/**
+ * The order, or `null` where none can be read, where its header names no job, or where its first line names another
+ * agent. A file system that ignores case opens `S1-BUILD`'s order for `s1-build`, a name nothing has noted as started.
+ */
 async function readOrder($: EngineInterface, folder: string, name: string): Promise<OrderRead | null> {
   const found = await readText($, briefFile(folder, name))
   if (found.kind !== 'found') return null
   const text = found.value
   const [header = ''] = text.split('\n\n')
+  const [first, ...lines] = header.split('\n')
+  if (first !== briefTexts.agent(name)) return null
   const prefix = briefTexts.job('')
-  const line = header.split('\n').find((one) => one.startsWith(prefix))
+  const line = lines.find((one) => one.startsWith(prefix))
   const job = findJob(line?.slice(prefix.length) ?? '')
   if (job.kind !== 'job') return null
   return { job: job.job, paths: pathsIn(text), text }

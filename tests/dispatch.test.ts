@@ -138,19 +138,24 @@ const build = orderOf('build')
 
 test("an order found by the call's name puts its prompt, model, effort and isolation in place, and goes on once", async () => {
   const { $ } = await folderOf({ orders: [build] })
-  const { result, made } = await dispatch($, { ...callFor(build), model: 'haiku', effort: 'low', isolation: 'remote' })
+  // What brief never gives is not kept, a folder of the coordinator's choosing among it; but whether it waits.
+  const given = { model: 'haiku', effort: 'low', isolation: 'remote', cwd: '/elsewhere', mode: 'plan' }
+  const { result, made } = await dispatch($, { ...callFor(build), ...given, run_in_background: true })
   expect(result).toEqual({ result: 'started' })
   expect(made).toHaveLength(1)
   const [call = {}] = made
-  expect(call).toMatchObject({
+  expect(call).toEqual({
+    tool: 'Agent',
+    tool_use_id: 'u1',
     subagent_type: 'orchestra:writer',
     name: 'S1-BUILD',
     description: 'build of S1',
+    run_in_background: true,
+    prompt: expect.stringMatching(/^<documents>\n/),
     model: 'opus',
     effort: 'high',
     isolation: 'worktree',
   })
-  expect(String(call.prompt)).toStartWith('<documents>\n')
 })
 
 test('a call without an order, or of another type than its order, is refused naming brief, and starts nothing', async () => {
@@ -191,6 +196,29 @@ test('a name that has started is refused naming SendMessage and brief with after
     expect(deny).toContain('call brief with after="S1-BUILD"')
     expect(deny).not.toContain('override')
   }
+})
+
+test("a started name in another case, or one that holds a path, opens no running agent's order", async () => {
+  const folder = await folderOf({ orders: [build] })
+  await noteStarted(folder.$, 'shop', 'S1-BUILD')
+  /** As Windows and macOS read a path: in any case, and with `..` resolved. */
+  const resolved = (path: string): string => {
+    const parts: string[] = []
+    for (const part of path.split('/')) {
+      if (part === '..') parts.pop()
+      else parts.push(part)
+    }
+    const whole = parts.join('/')
+    return [...folder.files.keys()].find((file) => file.toLowerCase() === whole.toLowerCase()) ?? whole
+  }
+  const read = (path: string) => folder.$.fs.read(resolved(path))
+  const $ = { ...folder.$, fs: { ...folder.$.fs, read } } as unknown as EngineInterface
+  for (const name of ['s1-build', '../briefs/S1-BUILD', 'S1-BUILD/../S1-BUILD']) {
+    const { made, deny } = await dispatch($, { ...callFor(build), name })
+    expect([name, made]).toEqual([name, []])
+    expect(deny).toContain('call brief')
+  }
+  expect((await dispatch($, callFor(build))).deny).toContain('has started already')
 })
 
 // Other agents, and conversations without a session

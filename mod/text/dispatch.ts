@@ -18,11 +18,12 @@ export const dispatchTexts = {
 
 /**
  * Why the dispatch of an agent of orchestra's is refused, each one sentence for the coordinator, behind "Orchestra refused
- * "Agent"." The first two may be passed; the last two name no way past them.
+ * "Agent"." The first three may be passed; the last two name no way past them.
  */
 export const dispatchRefusals = {
+  /** For a call with no name, or one that could be no order's, such as one holding a `/`. */
   noName:
-    "The call names no agent, and each agent of orchestra's starts by the name of its order: call brief, and make the Agent call it gives as it stands.",
+    "The call gives no name that an order of orchestra's can bear, and each agent starts by the name of its order: call brief, and make the Agent call it gives as it stands.",
   noOrder: (name: string, path: string): string =>
     `No order for the agent "${name}" can be read at ${path}: call brief, and make the Agent call it gives as it stands.`,
   otherType: (name: string, ordered: string, given: string): string =>
