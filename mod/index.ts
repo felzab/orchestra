@@ -11,7 +11,7 @@ import type { Register } from 'claude-code'
 import type { FaultPlace } from './core/fault.ts'
 import { answerCheck } from './events/check.ts'
 import { answerCommand, isAnswered, operationTyped } from './events/command.ts'
-import { answerAgentCall, answerSpawn, noteStep } from './events/dispatch.ts'
+import { answerAgentCall, answerSpawn, noteStep, onDefinition } from './events/dispatch.ts'
 import { answerReport, answerTurnEnd } from './events/end.ts'
 import { answerMessage } from './events/messages.ts'
 import { answerToolOffer, isOffered, setOffered } from './events/offer.ts'
@@ -169,7 +169,8 @@ export const register: Register = (on) => {
   ).catch(async ($, e, next) => {
     if (next.called) return undefined
     await afterFault($, placeOfCall(e), next.error)
-    return next(e)
+    // An agent of orchestra's then runs on the model and effort its definition names, whatever the call held.
+    return next(onDefinition(e))
   })
 
   on('agent.spawn', async ($, e, next) =>

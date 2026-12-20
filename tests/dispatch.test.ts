@@ -6,7 +6,7 @@ import { jobs, typeOf, type Job } from '../mod/core/jobs.ts'
 import { renderOrder, type Order } from '../mod/core/order.ts'
 import { briefFile } from '../mod/core/paths.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
-import { answerAgentCall } from '../mod/events/dispatch.ts'
+import { answerAgentCall, onDefinition } from '../mod/events/dispatch.ts'
 import { noteStarted, runs } from '../mod/io/agents.ts'
 import { answerFrom, data, faultsIn, logged, makeCaller, me, recorded, worked } from './caller.ts'
 
@@ -314,8 +314,8 @@ test('override and unchecked pass a call without an order and one of another typ
       const folder = await folderOf({ orders: [build] })
       if (pass === 'override') folder.passOnce()
       else folder.switchOff()
-      const { made, result } = await dispatch(folder.$, { ...fields, model: 'fable' })
-      // On its definition's model, with nothing noted of it.
+      const { made, result } = await dispatch(folder.$, { ...fields, model: 'fable', effort: 'low' })
+      // On its definition's model and effort, with nothing noted of it.
       expect([pass, made]).toEqual([pass, [{ tool: 'Agent', tool_use_id: 'u1', ...fields }]])
       expect(result).toEqual({ result: 'started' })
       expect(logged(folder)).toEqual([pass === 'override' ? 'overridden' : 'unchecked'])
@@ -378,13 +378,24 @@ async function registered(on: On, list: () => { value: AgentInfo[] } | { deny: s
   return { engine, reached }
 }
 
-test('where the handler throws before it goes on, the call reaches Claude Code once as it was made, and one fault is recorded', async ($, on) => {
+test("where the handler throws before it goes on, the call reaches Claude Code once, on the definition's model, and one fault is recorded", async ($, on) => {
   // A call of Claude Code's that gives no answer is a fault, where one it refuses by rule is none.
   const { engine, reached } = await registered(on, () => ({ deny: 'did not answer within 10000ms' }))
-  const { result } = await $.tool.call({ tool: 'Agent', ...callFor(build) })
+  const { result } = await $.tool.call({ tool: 'Agent', ...callFor(build), model: 'fable', effort: 'low' })
   expect([result, reached.length]).toEqual(['started', 1])
+  // As it was made, but that the model and the effort are its definition's.
   expect(reached[0]).toMatchObject(callFor(build))
+  expect([reached[0]?.model, reached[0]?.effort]).toEqual([undefined, undefined])
   expect(faultsIn(engine)).toHaveLength(1)
+})
+
+test("past a fault, an agent of orchestra's goes on without the call's model and effort, and any other as made", () => {
+  const made = { tool: 'Agent', tool_use_id: 'u1', ...callFor(build) }
+  const own = { ...made, model: 'fable', effort: 'low' } as unknown as ToolCallInput
+  expect(onDefinition(own)).toEqual(made)
+  const other = { tool: 'Agent', tool_use_id: 'u2', subagent_type: 'general-purpose', prompt: 'Look.', model: 'haiku' }
+  const given = other as unknown as ToolCallInput
+  expect(onDefinition(given)).toBe(given)
 })
 
 test('where the handler throws after it has gone on, the call reached Claude Code once, its result stands, and one fault is recorded', async ($, on) => {

@@ -30,6 +30,18 @@ const ownTypes = new Set(['orchestra:writer', 'orchestra:runner', 'orchestra:rev
 const tool = 'Agent'
 
 /**
+ * The call as it was made, but that an agent of orchestra's runs on the model and effort its definition names: for a call
+ * that a refusal's pass lets through, and for one that goes on past a fault of the handler. Any other agent's call is
+ * given back as it is.
+ */
+export function onDefinition<E extends ToolCallInput>(e: E): E {
+  const fields = e as unknown as Readonly<Record<string, unknown>>
+  if (typeof fields.subagent_type !== 'string' || !ownTypes.has(fields.subagent_type)) return e
+  const left = Object.entries(fields).filter(([field]) => field !== 'model' && field !== 'effort')
+  return Object.fromEntries(left) as unknown as E
+}
+
+/**
  * The answer to an `Agent` call. A call of orchestra's own types, in a conversation that holds a live session, finds its
  * order by its `name`, and goes on by `goOn` with the prompt, model, effort and isolation the order calls for. Each path
  * that lets the call through calls `goOn` once, and a refusal never.
@@ -69,8 +81,8 @@ export async function answerAgentCall<E extends ToolCallInput>(
   const unordered = async (reason: string): Promise<ToolCallResult> => {
     const refusal: Refusal = { reason, instead: null, isPassable: true }
     if (!(await passes($, tool, call, [refusal], unsaved))) return deny(refusal)
-    // Passed, it goes on as it was made, with no record, on the model its definition names.
-    return withContext(await run.goOn(without(fields, 'model') as unknown as E), unsaved)
+    // Passed, it goes on as it was made, with no record, on the model and effort its definition names.
+    return withContext(await run.goOn(onDefinition(e)), unsaved)
   }
   if (name === null) return unordered(dispatchRefusals.noName)
   const order = await readOrder($, live.folder, name)
@@ -95,7 +107,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
   const hasTree =
     copy?.vcs === 'git' && (agentType === 'writer' || (agentType === 'runner' && order.job !== 'research'))
   const rewritten = {
-    ...without(fields, 'isolation'),
+    ...Object.fromEntries(Object.entries(fields).filter(([field]) => field !== 'isolation')),
     prompt,
     model,
     effort,
@@ -108,10 +120,6 @@ export async function answerAgentCall<E extends ToolCallInput>(
 
 /** A refusal that neither `override` nor `unchecked` passes. */
 const standing = (reason: string): Refusal => ({ reason, instead: null, isPassable: false })
-
-/** The call's fields but one. */
-const without = (fields: Readonly<Record<string, unknown>>, name: string): Record<string, unknown> =>
-  Object.fromEntries(Object.entries(fields).filter(([field]) => field !== name))
 
 /** A name as `brief` gives it, which names a file in `briefs/` and no other. */
 const isName = (name: string): boolean => /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(name)
