@@ -7,16 +7,216 @@ import type {
   ToolCallResult,
   TurnStepInput,
 } from 'claude-code'
-import type { GoingOn } from '../core/types.ts'
-import type { Run } from '../ops/do.ts'
+import { findOpenSession } from '../core/holder.ts'
+import { findJob, typeOf, type Job } from '../core/jobs.ts'
+import { modelOf, strongestAllows } from '../core/model.ts'
+import { agentsFolder, briefFile, workFile, workFolder } from '../core/paths.ts'
+import { promptFiles, promptOf } from '../core/prompt.ts'
+import { asHelper, asWork, type Session } from '../core/records.ts'
+import type { GoingOn, Refusal, Scope } from '../core/types.ts'
+import { noteStarted } from '../io/agents.ts'
+import { readSettings } from '../io/config.ts'
+import { look } from '../io/holder.ts'
+import { readJson, readText } from '../io/store.ts'
+import { type Asking, passes, refuse, type Run, withUnsaved } from '../ops/do.ts'
+import { briefTexts } from '../text/brief.ts'
+import { dispatchRefusals } from '../text/dispatch.ts'
+import { makeScope } from './session.ts'
 
-/** The answer to an `Agent` call. It goes on by `goOn`, with the call as it is or changed, or refuses it. */
-export function answerAgentCall<E extends ToolCallInput>(
+/** Orchestra's three agent types, as the `Agent` call names them. A call of any other type passes as it was made. */
+const ownTypes = new Set(['orchestra:writer', 'orchestra:runner', 'orchestra:reviewer'])
+
+/** The tool's name, which stands for the dispatch in a refusal, a pass and the log's line on either. */
+const tool = 'Agent'
+
+/**
+ * The answer to an `Agent` call. A call of orchestra's own types, in a conversation that holds a live session, finds its
+ * order by its `name`, and goes on by `goOn` with the prompt, model, effort and isolation the order calls for. Each path
+ * that lets the call through calls `goOn` once, and a refusal never.
+ */
+export async function answerAgentCall<E extends ToolCallInput>(
   $: EngineInterface,
   e: E,
   run: GoingOn<E, ToolCallResult>,
 ): Promise<ToolCallResult> {
-  return run.goOn(e)
+  const fields = e as unknown as Readonly<Record<string, unknown>>
+  const type = typeof fields.subagent_type === 'string' ? fields.subagent_type : ''
+  if (!ownTypes.has(type)) return run.goOn(e)
+  const scope = await makeScope($, run)
+  run.know(scope)
+  // Orchestra's agents belong to orchestra's sessions alone: elsewhere the call is the person's own.
+  const live = await findLiveSession($, scope)
+  if (live === null) return run.goOn(e)
+
+  const agentId = e.agentId ?? null
+  const call: Asking = {
+    ...scope,
+    caller: agentId === null ? 'coordinator' : 'agent',
+    agentId,
+    input: {},
+    origin: null,
+  }
+  const unsaved: string[] = []
+  const deny = async (refusal: Refusal): Promise<ToolCallResult> => ({
+    deny: withUnsaved(unsaved, await refuse($, tool, call, refusal, unsaved)).text,
+  })
+  const name = typeof fields.name === 'string' && isName(fields.name) ? fields.name : null
+  // Two agents would write one record, so neither `override` nor `unchecked` passes this.
+  if (name !== null && (await hasStarted($, live.work, live.folder, name))) {
+    return deny(standing(dispatchRefusals.started(name)))
+  }
+  /** A call with no order of its own, or of another type than its order's, which `override` and `unchecked` pass. */
+  const unordered = async (reason: string): Promise<ToolCallResult> => {
+    const refusal: Refusal = { reason, instead: null, isPassable: true }
+    if (!(await passes($, tool, call, [refusal], unsaved))) return deny(refusal)
+    // Passed, it goes on as it was made, with no record, on the model its definition names.
+    return withContext(await run.goOn(without(fields, 'model') as unknown as E), unsaved)
+  }
+  if (name === null) return unordered(dispatchRefusals.noName)
+  const order = await readOrder($, live.folder, name)
+  if (order === null) return unordered(dispatchRefusals.noOrder(name, briefFile(live.folder, name)))
+  const ordered = `orchestra:${typeOf(order.job)}`
+  if (ordered !== type) return unordered(dispatchRefusals.otherType(name, ordered, type))
+
+  const settings = await readSettings($, scope)
+  const isPlanSession = live.session.name === `${live.work}-plan`
+  // `brief` gives the call `model: "fable"` where the entry let the job have the strongest model. The person may have
+  // lowered the entry since, so it is asked again here.
+  const isStrongest = fields.model === 'fable'
+  if (isStrongest && !strongestAllows(settings.layers, order.job, isPlanSession)) {
+    const { value } = settings.inForce.strongestModelFor
+    return deny(standing(dispatchRefusals.strongest(JSON.stringify(value), order.job)))
+  }
+  const { model, effort } = modelOf(settings.layers, isStrongest)
+  const prompt = await promptFor($, scope, { order, isPlanSession, path: briefFile(live.folder, name) })
+  // Claude Code's own look at the folder, the one by which it makes an agent's tree, as `brief` asks it.
+  const copy = await $.vcs.detect({ path: scope.place.workspace })
+  const agentType = typeOf(order.job)
+  const hasTree =
+    copy?.vcs === 'git' && (agentType === 'writer' || (agentType === 'runner' && order.job !== 'research'))
+  const rewritten = {
+    ...without(fields, 'isolation'),
+    prompt,
+    model,
+    effort,
+    ...(hasTree ? { isolation: 'worktree' } : {}),
+  }
+  // Noted as the call goes on: a call in the foreground answers only once the agent has ended.
+  const [result] = await Promise.all([run.goOn(rewritten as unknown as E), noteStarted($, live.work, name)])
+  return result
+}
+
+/** A refusal that neither `override` nor `unchecked` passes. */
+const standing = (reason: string): Refusal => ({ reason, instead: null, isPassable: false })
+
+/** The call's fields but one. */
+const without = (fields: Readonly<Record<string, unknown>>, name: string): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(fields).filter(([field]) => field !== name))
+
+/** A name as `brief` gives it, which names a file in `briefs/` and no other. */
+const isName = (name: string): boolean => /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(name)
+
+/** What the call's result carries besides, where a line of the log could not be written. */
+function withContext(result: ToolCallResult, unsaved: readonly string[]): ToolCallResult {
+  if (unsaved.length === 0 || result.deny !== undefined) return result
+  return { ...result, context: [...(result.context ?? []), ...new Set(unsaved)] }
+}
+
+interface Live {
+  /** The name of the work. */
+  readonly work: string
+  /** Its folder. */
+  readonly folder: string
+  readonly session: Session
+}
+
+/**
+ * The session of the work this conversation holds, where it has no end. A record that cannot be read tells nothing, so
+ * the call then goes on as it was made: the definitions name the model, and the call `brief` gave holds the isolation.
+ */
+async function findLiveSession($: EngineInterface, scope: Scope): Promise<Live | null> {
+  const standing = await look($, scope)
+  if (standing.kind !== 'holds') return null
+  const folder = workFolder(scope.place.roots, standing.held.work)
+  const read = await readJson($, workFile(folder), asWork)
+  if (read.kind !== 'found' || read.value.end !== null) return null
+  const session = findOpenSession(read.value)
+  return session === null ? null : { work: standing.held.work, folder, session }
+}
+
+/**
+ * Whether an agent of this name has started: its record stands, Claude Code's list of agents names it however it ended,
+ * or this conversation started it in this process, which `noteStarted` says.
+ */
+async function hasStarted($: EngineInterface, work: string, folder: string, name: string): Promise<boolean> {
+  const record = await readJson($, `${agentsFolder(folder)}/${name}.json`, asHelper)
+  if (record.kind !== 'missing') return true
+  if ((await $.agent.list()).some((agent) => agent.name === name)) return true
+  const { value: isOurs = false } = await $.state.get({
+    plugin: 'orchestra',
+    key: 'startedAgents',
+    id: `${work}/${name}`,
+  })
+  return isOurs
+}
+
+/** What the dispatch reads of an order: its job, by its header, and the paths it lists. */
+interface OrderRead {
+  readonly job: Job
+  readonly paths: readonly string[]
+  readonly text: string
+}
+
+/** The order, or `null` where none can be read or its header names no job. */
+async function readOrder($: EngineInterface, folder: string, name: string): Promise<OrderRead | null> {
+  const found = await readText($, briefFile(folder, name))
+  if (found.kind !== 'found') return null
+  const text = found.value
+  const [header = ''] = text.split('\n\n')
+  const prefix = briefTexts.job('')
+  const line = header.split('\n').find((one) => one.startsWith(prefix))
+  const job = findJob(line?.slice(prefix.length) ?? '')
+  if (job.kind !== 'job') return null
+  return { job: job.job, paths: pathsIn(text), text }
+}
+
+/**
+ * The paths the order lists under its heading, the item's and the call's own, which `brief` rendered it with. Notes
+ * cannot open such a heading, since the renderer indents a line of theirs that opens with `#`.
+ */
+function pathsIn(text: string): readonly string[] {
+  const heading = `## ${briefTexts.paths}\n\n`
+  const start = text.indexOf(`\n${heading}`)
+  if (start === -1) return []
+  const body = text.slice(start + heading.length + 1).split('\n\n')[0] ?? ''
+  return body
+    .split('\n')
+    .map((line) => /^- `(.*)`$/.exec(line)?.[1])
+    .filter((path) => path !== undefined)
+}
+
+/** The prompt that stands in place of the coordinator's. A page that cannot be read is left out; its source names it. */
+async function promptFor(
+  $: EngineInterface,
+  scope: Scope,
+  { order, isPlanSession, path }: { readonly order: OrderRead; readonly isPlanSession: boolean; readonly path: string },
+): Promise<string> {
+  const files = promptFiles($.plugin.root, scope.place.workspace, { job: order.job, paths: order.paths, isPlanSession })
+  const part = async (file: string) => {
+    const found = await readText($, file)
+    return found.kind === 'found' ? { path: file, text: found.value } : null
+  }
+  const [pages, goalAdditions, jobPage] = await Promise.all([
+    Promise.all(files.pages.map(part)),
+    part(files.goalAdditions),
+    part(files.jobPage),
+  ])
+  return promptOf({
+    pages: pages.filter((page) => page !== null),
+    goalAdditions,
+    jobPage,
+    order: { path, text: order.text },
+  })
 }
 
 /**

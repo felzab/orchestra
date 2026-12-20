@@ -15,3 +15,21 @@ export const dispatchTexts = {
    */
   orderLine: (path: string): string => `Your order is the file \`${path}\`.`,
 }
+
+/**
+ * Why the dispatch of an agent of orchestra's is refused, each one sentence for the coordinator, behind "Orchestra refused
+ * "Agent"." The first two may be passed; the last two name no way past them.
+ */
+export const dispatchRefusals = {
+  noName:
+    "The call names no agent, and each agent of orchestra's starts by the name of its order: call brief, and make the Agent call it gives as it stands.",
+  noOrder: (name: string, path: string): string =>
+    `No order for the agent "${name}" can be read at ${path}: call brief, and make the Agent call it gives as it stands.`,
+  otherType: (name: string, ordered: string, given: string): string =>
+    `The order of "${name}" is for the type ${ordered}, and the call names ${given}: make the Agent call that brief gave, as it stands.`,
+  started: (name: string): string =>
+    `The agent "${name}" has started already: send it more work with SendMessage, or call brief with after="${name}" for a successor that takes its work up.`,
+  /** `value` as JSON, in quotes where it is a text. */
+  strongest: (value: string, job: string): string =>
+    `The person's entry strongestModelFor stands at ${value}, which does not let an agent on the job "${job}" run on the strongest model: make the call without "model".`,
+}
