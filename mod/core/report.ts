@@ -4,7 +4,7 @@ import { fieldTexts } from '../text/fields.ts'
 import { reportTexts as texts } from '../text/report.ts'
 import { allowedBy, findMisfit } from './json-schema.ts'
 import { asReport, type GivenReport, type Report, reportFields } from './records.ts'
-import type { JsonObject, JsonValue } from './types.ts'
+import type { JsonObject, JsonValue, Schema } from './types.ts'
 
 /** The most a summary may hold, in bytes of UTF-8. */
 const summaryBytes = 1500
@@ -27,7 +27,8 @@ export type Checked =
 
 /**
  * The report a `report` call gives, or each field at fault. Every field has to be there, a list with nothing in it given
- * empty, and a writer's `notTested` and `riskiestLine` too. A finding with no `proof` has to be marked `unproven`.
+ * empty, and a field nobody named is refused at any depth. A writer gives `notTested` and `riskiestLine` too, and an agent
+ * that is no writer leaves them out or gives `null`. A finding with no `proof` has to be marked `unproven`.
  */
 export function checkReport(call: JsonValue, { isWriter, ...filed }: Filer): Checked {
   if (!isObject(call)) return { kind: 'refused', faults: [fieldTexts.takes('', fieldTexts.object)] }
@@ -37,13 +38,17 @@ export function checkReport(call: JsonValue, { isWriter, ...filed }: Filer): Che
     ...unknown.map((name) => fieldTexts.unknown(name, known)),
     ...Object.entries(reportFields).flatMap(([name, schema]) => {
       const value = call[name]
-      if (value === undefined) {
-        return isWriter || !writersOwn.includes(name) ? [fieldTexts.missing(name, allowedBy(schema))] : []
+      if (!isWriter && writersOwn.includes(name)) {
+        return value === undefined || value === null ? [] : [texts.writersOwn(name)]
       }
+      if (value === undefined) return [fieldTexts.missing(name, allowedBy(schema))]
       // Checked as a field of an object, so that the clause names it.
-      return findMisfit({ type: 'object', properties: { [name]: schema } }, { [name]: value }) ?? []
+      return findMisfit(closed({ type: 'object', properties: { [name]: schema } }), { [name]: value }) ?? []
     }),
     ...(typeof call.summary === 'string' ? tooLong(call.summary) : []),
+    ...(isWriter && typeof call.riskiestLine === 'string' && !hasText(call.riskiestLine)
+      ? [texts.blank('riskiestLine')]
+      : []),
     ...(Array.isArray(call.findings) ? unproven(call.findings) : []),
   ]
   if (faults.length > 0) return { kind: 'refused', faults }
@@ -53,26 +58,48 @@ export function checkReport(call: JsonValue, { isWriter, ...filed }: Filer): Che
   return { kind: 'taken', report: read.value as GivenReport }
 }
 
+/**
+ * The same schema, but refusing a field it does not name at every depth, so that a misspelt field is named and not stored
+ * unseen. The stored form stays open, since a later orchestra may write a field this one does not know.
+ */
+function closed(schema: Schema): Schema {
+  const { properties, items, anyOf } = schema
+  const inner = properties
+    ? Object.fromEntries(Object.entries(properties).map(([name, field]) => [name, closed(field)]))
+    : undefined
+  return {
+    ...schema,
+    ...(inner ? { properties: inner, additionalProperties: false } : {}),
+    ...(items ? { items: closed(items) } : {}),
+    ...(anyOf ? { anyOf: anyOf.map(closed) } : {}),
+  }
+}
+
 function tooLong(summary: string): readonly string[] {
   const bytes = new TextEncoder().encode(summary).length
   return bytes > summaryBytes ? [texts.tooLong('summary', bytes, summaryBytes)] : []
 }
 
-/** Each finding that has no proof and is not marked `unproven`. */
+/** Each finding whose proof is missing or blank and that is not marked `unproven`. */
 function unproven(findings: readonly JsonValue[]): readonly string[] {
   return findings.flatMap((finding, index) => {
-    const isBare = isObject(finding) && (finding.proof ?? null) === null && finding.unproven !== true
+    const isBare = isObject(finding) && !hasText(finding.proof) && finding.unproven !== true
     return isBare ? [texts.noProof(`findings[${String(index)}]`)] : []
   })
 }
+
+/** Whether a value is a text with something in it besides white space. */
+const hasText = (value: JsonValue | undefined): boolean => typeof value === 'string' && value.trim() !== ''
 
 function isObject(value: JsonValue): value is JsonObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+// The page
+
 /**
  * The page `reports/<NAME>.<round>.md` of a stored report. It holds every field's content, says "Nothing." under a list
- * given empty, and gives each requirement id a line of its own.
+ * given empty, and gives each requirement id a line of its own. What the agent wrote adds no block to it: see `given`.
  */
 export function renderReport(report: Report): string {
   const head = [texts.title(report.name, report.round), '']
@@ -85,7 +112,7 @@ export function renderReport(report: Report): string {
           '',
           texts.unstructured,
           '',
-          report.unstructured,
+          ...given('', report.unstructured),
           '',
           texts.requirements,
           '',
@@ -98,22 +125,23 @@ export function renderReport(report: Report): string {
 function renderGiven(report: GivenReport): readonly string[] {
   const { done, requirements, findings, notTested, riskiestLine } = report
   const section = (heading: string, lines: readonly string[]): readonly string[] => [heading, '', ...lines, '']
-  const plain = (heading: string, items: readonly string[]) => section(heading, listOr(items.map(texts.item)))
+  const plain = (heading: string, items: readonly string[]) =>
+    section(heading, listOr(items.flatMap((item) => given(texts.item, item))))
   return [
     texts.filed(report.at, report.status),
     '',
-    ...section(texts.summary, [report.summary]),
+    ...section(texts.summary, given('', report.summary)),
     ...section(
       texts.done,
-      listOr(done.flatMap(({ what, evidence }) => [texts.item(what), texts.below(texts.evidence, evidence)])),
+      listOr(done.flatMap(({ what, evidence }) => [...given(texts.item, what), ...given(texts.evidence, evidence)])),
     ),
     ...section(
       texts.requirements,
       listOr(
         requirements.flatMap((verdict) => [
           texts.verdict(verdict),
-          texts.below(texts.evidence, verdict.evidence),
-          ...(verdict.reason === null ? [] : [texts.below(texts.reason, verdict.reason)]),
+          ...given(texts.evidence, verdict.evidence),
+          ...(verdict.reason === null ? [] : given(texts.reason, verdict.reason)),
         ]),
       ),
     ),
@@ -126,24 +154,43 @@ function renderGiven(report: GivenReport): readonly string[] {
     ...plain(texts.wrongInBrief, report.wrongInBrief),
     ...plain(texts.besides, report.besides),
     ...(notTested === undefined ? [] : plain(texts.notTested, notTested)),
-    ...(riskiestLine === undefined ? [] : section(texts.riskiestLine, [riskiestLine])),
+    ...(riskiestLine === undefined ? [] : section(texts.riskiestLine, given('', riskiestLine))),
   ]
 }
 
 function renderFinding(finding: GivenReport['findings'][number], index: number): readonly string[] {
   const { title, place, harm, likelihood, checklist, repair, proof } = finding
   return [
-    texts.findingTitle(index + 1, title),
+    ...given(texts.findingTitle(index + 1), title),
     '',
     texts.findingKind(finding),
-    texts.place(place),
-    texts.harm(harm),
-    texts.likelihood(likelihood),
-    ...(checklist === null ? [] : [texts.checklist(checklist)]),
-    texts.repair(repair),
-    proof === null ? texts.unproven : texts.proof(proof),
+    ...given(texts.place, texts.where(place)),
+    ...given(texts.harm, harm),
+    ...given(texts.likelihood, likelihood),
+    ...(checklist === null ? [] : given(texts.checklist, checklist)),
+    ...given(texts.repair, repair),
+    ...(proof === null || !hasText(proof) ? [texts.unproven] : given(texts.proof, proof)),
   ]
 }
 
 /** The lines of a list, or "Nothing." where it was given empty. */
 const listOr = (lines: readonly string[]): readonly string[] => (lines.length === 0 ? [texts.none] : lines)
+
+/** Where a text opens the content of a line or a list's item, the first character that leaves it a paragraph. */
+const opensParagraph = /^(?!\d{1,9}[.)])[\p{L}\p{N}"'(]/u
+
+/**
+ * The lines that put a text the agent gave after `lead`, so that CommonMark 0.31.2 reads it as that text and adds no
+ * heading, list item, table or HTML block. A text of one line stands on the lead's line where it cannot open a block
+ * there; any other goes in a fenced code block below, indented into the item the lead opens. Its fence is one backtick
+ * longer than the longest run of backticks in it, and three at the least, since only such a fence closes it (section 4.5).
+ */
+function given(lead: string, text: string): readonly string[] {
+  const opensLine = /^( *- )?$/.test(lead)
+  if (!/[\r\n]/.test(text) && (!opensLine || opensParagraph.test(text))) return [`${lead}${text}`]
+  const indent = ' '.repeat(/^ *- /.exec(lead)?.[0].length ?? 0)
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length))
+  const fence = '`'.repeat(Math.max(3, longest + 1))
+  const block = [fence, ...text.split(/\r\n|\r|\n/), fence].map((line) => (line === '' ? '' : `${indent}${line}`))
+  return lead === '' ? block : [lead.trimEnd(), ...block]
+}

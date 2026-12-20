@@ -46,29 +46,36 @@ export const reportTexts = {
   riskiestLine: '## The line it trusts least',
   /** Under a heading whose list was given empty. */
   none: 'Nothing.',
-  item: (text: string) => `- ${text}`,
+  // What stands before a text the agent gave, on the same line
+  item: '- ',
   /** An item of a list within an item, which belongs to it. */
-  below: (label: string, text: string) => `  - ${label}: ${text}`,
-  evidence: 'Evidence',
-  reason: 'Reason',
+  evidence: '  - Evidence: ',
+  reason: '  - Reason: ',
+  findingTitle: (number: number) => `### ${String(number)}. `,
+  place: '- Place: ',
+  harm: '- Harm: ',
+  likelihood: '- Likelihood: ',
+  checklist: '- Found by the checklist item: ',
+  repair: '- Smallest repair: ',
+  proof: '- Proof: ',
+  where: ({ path, symbol }: Finding['place']) => `${path} :: ${symbol}`,
   /** One line for each requirement id, so that each can be found by its id. */
   verdict: ({ id, verdict }: Verdict) => `- ${id}: ${verdictWords[verdict]}`,
-  findingTitle: (number: number, title: string) => `### ${String(number)}. ${title}`,
   findingKind: ({ class: weight, silent, origin }: Finding) =>
     `- ${classWords[weight]}, ${silent ? 'silent where it bites' : 'shows where it bites'}, ${originWords[origin]}`,
-  place: ({ path, symbol }: Finding['place']) => `- Place: ${path} :: ${symbol}`,
-  harm: (harm: string) => `- Harm: ${harm}`,
-  likelihood: (likelihood: string) => `- Likelihood: ${likelihood}`,
-  checklist: (item: string) => `- Found by the checklist item: ${item}`,
-  repair: (repair: string) => `- Smallest repair: ${repair}`,
-  proof: (proof: string) => `- Proof: ${proof}`,
   unproven: '- Proof: none, since it is marked unproven',
 
   // Where a call is refused, each a clause without a full stop, as those of mod/text/fields.ts are
   tooLong: (field: string, bytes: number, most: number) =>
     `"${field}" holds ${String(bytes)} bytes, and takes at most ${String(most)}`,
   /** `finding` names its place, as `findings[2]`. */
-  noProof: (finding: string) => `"${finding}.proof" is missing; a finding without one is marked "unproven": true`,
+  noProof: (finding: string) =>
+    `"${finding}.proof" is missing or blank; a finding without one is marked "unproven": true`,
+  blank: (field: string) => `"${field}" is blank, and takes a text with something in it`,
+  writersOwn: (field: string) => `"${field}" is a writer's alone; leave it out or give null`,
+
+  // Where Health names a stored report
+  misnamed: (file: string) => `it holds the report that belongs in ${file}`,
 
   // The page of an agent that ended without the call
   unstructured: '## Its last text',
