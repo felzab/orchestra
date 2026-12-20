@@ -355,6 +355,11 @@ interface Finding {
   readonly unproven?: boolean
 }
 
+/**
+ * The kinds of the log's lines. Two carry a field the next session reads. `stopped` carries `finish`, true where the person
+ * let the agents finish, and the `stopped` line that set `stoppedAt` carries the same `at`, so that a later stop, which
+ * leaves `stoppedAt` as it is, is not taken for it. `ended` carries `state`, one of `ended`, `failed` and `stopped`.
+ */
 export const logKinds = [
   'opened',
   'wentOn',
