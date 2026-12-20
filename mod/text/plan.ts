@@ -26,6 +26,9 @@ export const planTexts = {
   added: (items: readonly { readonly id: string; readonly title: string }[]): string =>
     `Added to the plan: ${items.map(({ id, title }) => `${id} ${quoted(title)}`).join(', ')}.`,
   noItem: 'The plan was written, and no item was added to it.',
+  /** Behind the sentence that something looked like a secret: the fields it was taken out of. */
+  maskedIn: (fields: readonly string[]): string =>
+    `It was taken out of ${fields.map((field) => `"${field}"`).join(', ')}.`,
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

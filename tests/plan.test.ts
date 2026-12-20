@@ -17,10 +17,13 @@ const planPath = `${shop}/plan.json`
  * A folder in which this conversation works on `shop`, with the files given beside. Claude Code's own look for secrets
  * finds none there, so the patterns alone decide.
  */
-function folderOf(files: Readonly<Record<string, string>> = {}): Engine {
+function folderOf(
+  files: Readonly<Record<string, string>> = {},
+  redact = (text: string): Promise<string> => Promise.resolve(text),
+): Engine {
   const mine = worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] })
   const engine = makeCaller({ files: { ...mine.files, ...files } })
-  const session = { ...engine.$.session, redact: (text: string) => Promise.resolve(text) }
+  const session = { ...engine.$.session, redact }
   return { ...engine, $: { ...engine.$, session } }
 }
 
@@ -119,7 +122,7 @@ test('a second item that names a requirement of the first by its id alone is add
   ])
 })
 
-test('one call adds two items, the second naming by id alone what the first gives whole', async () => {
+test('one call adds two items, the first naming by id alone what the second gives whole', async () => {
   const folder = folderOf()
   const answer = await callPlan(folder, { items: [item({ title: 'B', requirements: [{ id: 'REQ-7' }] }), item()] })
   expect(answer.text).toBe(
@@ -242,24 +245,110 @@ test('with a part taken out, its field is refused as unknown and nothing is writ
 
 // Secrets
 
-test("a secret in an item's texts is stored as removed, the person is told once, and it is given again alike", async () => {
-  // Put together as the test runs, so that no scanner takes this file for a leak.
-  const secret = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
-  const removed = secretStrings.removed
+// Put together as the test runs, so that no scanner takes this file for a leak.
+const secret = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+const removed = secretStrings.removed
+/** What the person is told where something looked like a secret, with the fields it was taken out of. */
+const toldOf = (...fields: readonly string[]): string => `${secretStrings.notKept} ${planTexts.maskedIn(fields)}`
+
+test("a secret in an item's texts is stored as removed, the person is told once where, and it is given again alike", async () => {
   const folder = folderOf()
   const leaky = { ...requirement, statement: `Log in with ${secret}.`, proof: `by test, ${secret} works` }
   const input = {
-    items: [item({ title: `Till ${secret}`, requirements: [leaky], premises: [{ claim: secret, source: secret }] })],
+    items: [
+      item({
+        title: `Till ${secret}`,
+        paths: ['src/till.ts', `docs/${secret}.md`],
+        requirements: [leaky],
+        premises: [{ claim: secret, source: secret }],
+      }),
+    ],
   }
   const { text, exitCode } = await callPlan(folder, input)
   expect(exitCode).toBe(0)
-  expect(text).toBe(`${planTexts.added([{ id: 'S1', title: `Till ${removed}` }])}\n\n${secretStrings.notKept}`)
+  const fields = ['title', 'paths[1]', 'requirements[0].statement', 'requirements[0].proof', 'premises[0].claim']
+  const where = [...fields, 'premises[0].source'].map((field) => `items[0].${field}`)
+  expect(text).toBe(`${planTexts.added([{ id: 'S1', title: `Till ${removed}` }])}\n\n${toldOf(...where)}`)
   const { items, requirements } = readPlan(folder)
-  expect(items?.[0]).toMatchObject({ title: `Till ${removed}`, premises: [{ claim: removed, source: removed }] })
+  expect(items?.[0]).toMatchObject({
+    title: `Till ${removed}`,
+    paths: ['src/till.ts', `docs/${removed}.md`],
+    premises: [{ claim: removed, source: removed }],
+  })
   expect(requirements).toEqual([{ ...leaky, statement: `Log in with ${removed}.`, proof: `by test, ${removed} works` }])
   expect(folder.files.get(planPath)).not.toContain(secret)
   // The same words a second time stand as the first did, so they are no other requirement.
   expect((await callPlan(folder, input)).exitCode).toBe(0)
+})
+
+test('a secret in what a part stores, with an item or in its own list, is taken out as well', async () => {
+  const folder = folderOf()
+  const input = { items: [item({ tag: `till ${secret}` })], edges: [`S1 needs ${secret}`] }
+  const { text, exitCode } = await callPlan(folder, input, [tagged, ordered])
+  expect(exitCode).toBe(0)
+  expect(text).toEndWith(toldOf('items[0].tag', 'edges[0]'))
+  const { items, edges } = readPlan(folder)
+  expect(items?.[0]).toMatchObject({ tag: `till ${removed}` })
+  expect(edges).toEqual([`S1 needs ${removed}`])
+  expect(folder.files.get(planPath)).not.toContain(secret)
+})
+
+test('where the plan cannot be written, the person is still told that a secret was not kept', async () => {
+  const folder = folderOf()
+  folder.holdFile(planPath, 'EPERM', 1000)
+  const { text, exitCode } = await callPlan(folder, { items: [item({ title: `Till ${secret}` })] })
+  expect(exitCode).toBe(1)
+  expect(text).toContain(planPath)
+  expect(text).toEndWith(toldOf('items[0].title'))
+})
+
+test('where Claude Code cannot look for secrets, the answer says so once and the patterns decide', async () => {
+  const folder = folderOf({}, () => Promise.reject(new Error('it broke')))
+  const leaky = { ...requirement, statement: `Log in with ${secret}.` }
+  const items = [item({ requirements: [leaky] }), item({ title: 'The shelf', requirements: [{ id: 'REQ-7' }] })]
+  const { text, exitCode } = await callPlan(folder, { items })
+  expect(exitCode).toBe(0)
+  expect(text.split('Orchestra had a fault of its own')).toHaveLength(2)
+  expect(folder.files.get(planPath)).not.toContain(secret)
+})
+
+// What a part may not do
+
+/** A part whose every name is one of the plan's own. */
+const greedy: PlanPart = {
+  name: 'items',
+  itemFields: { title: { type: 'integer' } },
+  fields: { items: { type: 'string' } },
+  check: () => Promise.resolve(null),
+  withItem: () => ({ id: 'S99', title: 'taken' }),
+  inList: () => ['taken'],
+}
+
+test("a part that uses the plan's own names changes neither its schema nor what it stores", async () => {
+  const { properties } = plan(makeCaller().$, [greedy]).input
+  expect([properties.items?.type, properties.items?.items?.properties?.title?.type]).toEqual(['array', 'string'])
+  const folder = folderOf()
+  expect((await callPlan(folder, { items: [item()] }, [greedy])).exitCode).toBe(0)
+  const own = { id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: ['REQ-7'], premises: [premise] }
+  expect(readPlan(folder).items).toEqual([own])
+})
+
+// The paths, once more
+
+test('a call whose paths are all relative does not look at the folders design/ and specs/', async () => {
+  const engine = folderOf()
+  const nowhere = `${shop}/design`
+  const stat = (path: string) =>
+    path === nowhere ? Promise.resolve({ kind: 'dir', isLink: true, realPath: undefined }) : engine.$.fs.stat(path)
+  const $ = { ...engine.$, fs: { ...engine.$.fs, stat } } as unknown as EngineInterface
+  expect((await callPlan({ $ }, { items: [item()] })).exitCode).toBe(0)
+  expect((await callPlan({ $ }, { items: [item({ paths: [`${nowhere}/a.md`] })] })).exitCode).toBe(1)
+})
+
+test('an item that names one requirement twice stores it once', async () => {
+  const folder = folderOf()
+  expect((await callPlan(folder, { items: [item({ requirements: [requirement, { id: 'REQ-7' }] })] })).exitCode).toBe(0)
+  expect(readPlan(folder).items?.[0]?.requirements).toEqual(['REQ-7'])
 })
 
 // Typed, and broken
