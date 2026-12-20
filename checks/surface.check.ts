@@ -53,8 +53,15 @@ test('the mod hooks no event and makes no call that is barred', (t) => {
   )
 })
 
-/** Where nothing of Claude Code's stands beneath, so that the `.catch` may answer with the sentence on the fault. */
-const answered = ["'command.run'", "'tool.call'"]
+/**
+ * Where nothing of Claude Code's stands beneath, so that the `.catch` may answer with the sentence on the fault: a command
+ * of orchestra's and a call of one of its tools, each by the event and the matcher. A hook on one of Claude Code's own
+ * tools, such as `Agent`, has the tool beneath.
+ */
+const answered = [
+  ["'command.run'", '/^orchestra:/'],
+  ["'tool.call'", '/^mcp__orchestra__/'],
+]
 
 test('each hook runs through guard and has a catch that lets the action go on', (t) => {
   const mod = readMod(t)
@@ -88,6 +95,7 @@ test('each hook runs through guard and has a catch that lets the action go on', 
   assert.equal(registered.length, mod.hooks.length, `every hook is registered in ${path}`)
   for (const call of registered) {
     const event = call.arguments[0]?.getText() ?? ''
+    const matcher = call.arguments.length > 2 ? (call.arguments[1]?.getText() ?? '') : ''
     const hook = call.arguments.at(-1)
     assert.ok(isFunction(hook), `the hook on ${event} is written where it is registered`)
     if (calls(hook.body, 'guard').length === 0) faults.push(`the hook on ${event} does not run through guard`)
@@ -103,7 +111,9 @@ test('each hook runs through guard and has a catch that lets the action go on', 
     const given = ts.isBlock(after.body) ? returns(after.body) : [after.body.getText()]
     const others = given.filter((value) => !goesOn.includes(value))
     if (others.length === given.length) faults.push(`the .catch on ${event} never goes on by next(e)`)
-    else if (others.length > 0 && !answered.includes(event)) faults.push(`the .catch on ${event} may stop the action`)
+    else if (others.length > 0 && !answered.some(([one, what = '']) => one === event && matcher.includes(what))) {
+      faults.push(`the .catch on ${event} may stop the action`)
+    }
   }
   assert.deepEqual(faults, [])
 })
