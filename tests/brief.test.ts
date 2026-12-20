@@ -307,6 +307,23 @@ test('a path refused beside the strongest model is refused for the strongest mod
   expect(briefed(folder)).toEqual([])
 })
 
+test('where the paths cannot be judged, the call stays refused, and only override passes it', async () => {
+  const engine = folderOf()
+  // A link to the work's design/ that leads nowhere, so that spelling it breaks.
+  const stat = (path: string) =>
+    path.startsWith(`${shop}/design`) ? Promise.reject(new Error('a link that leads nowhere')) : engine.$.fs.stat(path)
+  const $ = { ...engine.$, fs: { ...engine.$.fs, stat } }
+  const elsewhere = { item: 'S1', job: 'build', paths: ['/elsewhere/a.md'] }
+  const { text, exitCode } = await callBrief({ $ }, elsewhere)
+  expect(exitCode).toBe(1)
+  expect(text).toContain('The paths could not be judged, so no order was written.')
+  expect(text).toContain('call "override"')
+  expect(briefed(engine)).toEqual([])
+  expect(faultsIn(engine)).toHaveLength(1)
+  engine.state.set('passOnce', 'the person agreed')
+  expect((await callBrief({ $ }, elsewhere)).exitCode).toBe(0)
+})
+
 test("a planted rule's checklist stands in that job's order through brief, and in no other job's", async () => {
   const planted: ChecklistRule = {
     name: 'planted',

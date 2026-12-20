@@ -41,6 +41,7 @@ import { secretStrings } from '../text/secrets.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workTexts } from '../text/work.ts'
 import { findMisplaced, isAbsolute, line } from './plan.ts'
+import { tellFault } from './sections.ts'
 
 const text: Schema = { type: 'string', minLength: 1 }
 
@@ -95,24 +96,30 @@ export function brief(
 
 /**
  * The hold by which `override` and `unchecked` may pass a reason for which an order is refused, since the handler's own
- * refusal nothing passes. It asks every reason before the handler does, those nothing passes first, and answers only for
- * a passable one: where one that nothing passes refuses, it answers nothing, and the handler, which asks those again,
- * refuses. So a hold that breaks lets through only what may be passed. Of the passable ones the first that refuses is
- * named.
+ * refusal nothing passes. It asks every reason before the handler does, those nothing passes first, and answers with the
+ * first that refuses; the handler asks those nothing passes again. It fails closed: where it breaks, the paths were not
+ * judged, so it refuses in a way that only `override` or `unchecked` passes, and the handler still refuses what they may
+ * not pass. Of the passable ones the first that refuses is named.
  */
 export function briefHold($: EngineInterface, refusals: readonly BriefRefusal[]): Hold {
   return {
     name: 'brief',
     ask: async ({ name }, call) => {
       if (name !== 'brief') return null
-      const read = await readCall($, call)
-      if (read.kind === 'end') return null
-      const ordered = [...refusals.filter(({ isPassable }) => !isPassable), ...refusals.filter((one) => one.isPassable)]
-      for (const { isPassable, ask } of ordered) {
-        const sentence = await ask(read.facts)
-        if (sentence !== null) return isPassable ? { reason: sentence, instead: null, isPassable } : null
+      try {
+        const read = await readCall($, call)
+        if (read.kind === 'end') return null
+        const ordered = [...refusals.filter((one) => !one.isPassable), ...refusals.filter((one) => one.isPassable)]
+        for (const { isPassable, ask } of ordered) {
+          const sentence = await ask(read.facts)
+          if (sentence !== null) return { reason: sentence, instead: null, isPassable }
+        }
+        return null
+      } catch (error) {
+        if (call.signal.aborted) throw error
+        const told = await tellFault($, call, error, call, name)
+        return { reason: briefCallTexts.unjudged(told), instead: null, isPassable: true }
       }
-      return null
     },
   }
 }
