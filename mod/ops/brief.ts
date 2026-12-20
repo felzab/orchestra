@@ -18,6 +18,7 @@ import type {
   BriefPart,
   BriefRefusal,
   Call,
+  ChecklistRule,
   Hold,
   JsonObject,
   Operation,
@@ -26,6 +27,7 @@ import type {
   Schema,
 } from '../core/types.ts'
 import { nextName } from '../io/agents.ts'
+import { checklistsOf } from '../io/checklists.ts'
 import { readSettings } from '../io/config.ts'
 import { look } from '../io/holder.ts'
 import { createText, reach, readJson } from '../io/store.ts'
@@ -42,7 +44,12 @@ import { findMisplaced, isAbsolute, line } from './plan.ts'
 
 const text: Schema = { type: 'string', minLength: 1 }
 
-export function brief($: EngineInterface, parts: readonly BriefPart[], refusals: readonly BriefRefusal[]): Operation {
+export function brief(
+  $: EngineInterface,
+  parts: readonly BriefPart[],
+  refusals: readonly BriefRefusal[],
+  rules: readonly ChecklistRule[],
+): Operation {
   return {
     name: 'brief',
     summary: "Renders an agent's order from an item of the plan and a job, and gives the call that starts the agent",
@@ -76,7 +83,7 @@ export function brief($: EngineInterface, parts: readonly BriefPart[], refusals:
     },
     callers: ['coordinator'],
     changes: 'the work',
-    handler: (call) => runBrief($, call, parts, refusals),
+    handler: (call) => runBrief($, call, { parts, refusals, rules }),
     byHand: [
       "Write the order yourself as the prompt of the Agent call: the paths of the guide files in the plugin's guide/ folder, each requirement line of the item from plan.json with its source and proof, and the path of the job's page in the plugin's jobs/ folder.",
       'Pass isolation "worktree" on the call for a writer, where the project\'s folder has git.',
@@ -238,12 +245,14 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
   }
 }
 
-async function runBrief(
-  $: EngineInterface,
-  call: Call,
-  parts: readonly BriefPart[],
-  refusals: readonly BriefRefusal[],
-): Promise<Outcome> {
+/** The registry's lists that `brief` reads. */
+interface Lists {
+  readonly parts: readonly BriefPart[]
+  readonly refusals: readonly BriefRefusal[]
+  readonly rules: readonly ChecklistRule[]
+}
+
+async function runBrief($: EngineInterface, call: Call, { parts, refusals, rules }: Lists): Promise<Outcome> {
   const read = await readCall($, call)
   if (read.kind === 'end') return read.outcome
   const { facts, job, work, requirements } = read
@@ -277,6 +286,9 @@ async function runBrief(
   const type = typeOf(job)
   const root = $.plugin.root
   const gathered = await step(briefSteps.gather, () => gather($, call, { item, job, session }, paths, folder))
+  const checklists = await step(briefSteps.findChecklists, () =>
+    checklistsOf(rules, { item: gathered.item, job, work }),
+  )
   // A writer and every runner but one on `research` work in a tree of their own, where the folder has git.
   const hasTree = gathered.hasGit && (type === 'writer' || (type === 'runner' && job !== 'research'))
   const order = (agent: string): Order => ({
@@ -298,9 +310,9 @@ async function runBrief(
     requirements,
     workFolder: gathered.workFolder,
     treeSetup: gathered.treeSetup,
-    // What a successor's order adds, and the checklists, come with the sessions that build them.
+    // What a successor's order adds comes with the session that builds it.
     successor: [],
-    checklists: [],
+    checklists,
     notes,
   })
 

@@ -79,7 +79,7 @@ function callBrief(
   refusals?: readonly BriefRefusal[],
 ): Promise<Answer> {
   const registry = makeRegistry($)
-  const operations = [brief($, parts, refusals ?? registry.briefRefusals)]
+  const operations = [brief($, parts, refusals ?? registry.briefRefusals, registry.checklistRules)]
   const holds = refusals === undefined ? registry.holds : [briefHold($, refusals)]
   return answerCall($, { operations, holds }, callOf('brief', 'coordinator', input), run)
 }
@@ -326,6 +326,15 @@ test('a second order written between the name and the claim makes the call take 
 })
 
 // What the order is rendered from
+
+test("a project's checklist that applies to src/** stands in the order on src/ and the order on a document has none", async () => {
+  const till = '/shop/.claude/orchestra/checklists/till.md'
+  const folder = folderOf({ files: { [till]: '---\napplies: ["src/**"]\nperspective: [code]\n---\n\n# Till\n' } })
+  expect((await callBrief(folder, { item: 'S1', job: 'build' })).exitCode).toBe(0)
+  expect(folder.files.get(briefFile(shop, 'S1-BUILD'))).toContain(`## Checklists\n\n- \`${till}\``)
+  expect((await callBrief(folder, { item: 'S2', job: 'build' })).exitCode).toBe(0)
+  expect(folder.files.get(briefFile(shop, 'S2-BUILD'))).not.toContain('## Checklists')
+})
 
 test('a part registered for the job stands in the filed order', async () => {
   const part: BriefPart = {

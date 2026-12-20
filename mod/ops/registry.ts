@@ -16,6 +16,7 @@ import type {
   PlanPart,
   Touch,
 } from '../core/types.ts'
+import { appliesRule } from '../io/checklists.ts'
 import { begin } from './begin.ts'
 import { brief, briefHold, pathRefusal, strongestRefusal } from './brief.ts'
 import { config } from './config.ts'
@@ -36,7 +37,7 @@ function operations($: EngineInterface): readonly Operation[] {
     override($),
     unchecked($),
     plan($, planParts()),
-    brief($, briefParts(), briefRefusals($)),
+    brief($, briefParts(), briefRefusals($), checklistRules($)),
   ]
 }
 
@@ -45,8 +46,8 @@ function holds($: EngineInterface): readonly Hold[] {
   return [briefHold($, briefRefusals($))]
 }
 
-// The lists below are empty until a session adds its line, but for the reasons `brief` refuses an order, which hold one of
-// their own. Each brings `$` as a parameter with its first entry.
+// The lists below are empty until a session adds its line, but for the reasons `brief` refuses an order and the rules that
+// name its checklists, which hold entries of their own. Each brings `$` as a parameter with its first entry.
 
 /** What `plan` takes and stores beside its own fields. */
 function planParts(): readonly PlanPart[] {
@@ -64,8 +65,8 @@ function briefRefusals($: EngineInterface): readonly BriefRefusal[] {
 }
 
 /** The rules that name an order's checklists. The first one reads the header `applies` of each checklist. */
-function checklistRules(): readonly ChecklistRule[] {
-  return []
+function checklistRules($: EngineInterface): readonly ChecklistRule[] {
+  return [appliesRule($)]
 }
 
 /** What is asked before an agent starts, is started again by a message, or is sent back. */
@@ -94,7 +95,7 @@ export function makeRegistry($: EngineInterface): Registry & Lists {
     planParts: planParts(),
     briefParts: briefParts(),
     briefRefusals: briefRefusals($),
-    checklistRules: checklistRules(),
+    checklistRules: checklistRules($),
     dispatchHolds: dispatchHolds(),
   }
 }

@@ -69,6 +69,7 @@ export const briefSteps = {
   askRefusals: 'ask the reasons for which an order is refused',
   maskTexts: 'take secrets out of the notes and the paths',
   gather: 'gather what the order is rendered from',
+  findChecklists: 'find the checklists of the order',
   findName: "find the agent's name",
   writeOrder: 'write the order',
 }
