@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { Layers } from '../mod/core/config.ts'
 import type { JsonObject } from '../mod/core/types.ts'
-import { modelOf } from '../mod/core/model.ts'
+import { modelOf, strongestAllows } from '../mod/core/model.ts'
 
 const layers = (person: JsonObject, project: JsonObject = {}): Layers => ({
   session: 'shop-1',
@@ -34,4 +34,27 @@ test("a project's file that holds agentModel changes nothing", () => {
     model: 'sonnet',
     effort: 'high',
   })
+})
+
+test("strongestModelFor allows a plan session's build and fix, and with the riskiest review the four review- jobs", () => {
+  // Each value against a plan session's build, a build in a session of the planned work, review-code and research.
+  const cases = [
+    [true, 'build'],
+    [false, 'build'],
+    [false, 'review-code'],
+    [false, 'research'],
+  ] as const
+  const answers = (value: string) =>
+    cases.map(([isPlanSession, job]) => strongestAllows(layers({ strongestModelFor: value }), job, isPlanSession))
+  expect(answers('nothing')).toEqual([false, false, false, false])
+  expect(answers('plans-and-designs')).toEqual([true, false, false, false])
+  expect(answers('plans-designs-and-riskiest-review')).toEqual([true, false, true, false])
+  expect(strongestAllows(layers({ strongestModelFor: 'plans-and-designs' }), 'fix', true)).toBe(true)
+  expect(strongestAllows(layers({}), 'build', true)).toBe(false)
+})
+
+test("a project's file that holds strongestModelFor allows nothing", () => {
+  expect(strongestAllows(layers({}, { strongestModelFor: 'plans-designs-and-riskiest-review' }), 'build', true)).toBe(
+    false,
+  )
 })
