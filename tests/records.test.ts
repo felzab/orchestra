@@ -12,6 +12,7 @@ import {
   asLogLine,
   asPlan,
   asPolicy,
+  asReport,
   asRuling,
   asWaitingEntry,
   asWork,
@@ -23,6 +24,7 @@ import {
 } from '../mod/core/records.ts'
 import type {
   Amendment,
+  GivenReport,
   Held,
   Helper,
   Issue,
@@ -35,6 +37,7 @@ import type {
   Plan,
   Policy,
   Ruling,
+  UnstructuredReport,
   WaitingEntry,
   Work,
   WrittenThing,
@@ -119,7 +122,7 @@ const work: Work = {
     },
   ],
 }
-const plan: Plan = {
+const plan: Required<Plan> = {
   format: 1,
   sessions: [
     {
@@ -131,6 +134,19 @@ const plan: Plan = {
         { text: 'The tests pass.', command: ['npm', 'test'] },
         { text: 'The page is there.', requirement: 'REQ-4' },
       ],
+    },
+  ],
+  requirements: [
+    { id: 'REQ-4', statement: 'The cart shows its total.', source: 'request 2', proof: 'by test, one cart of two' },
+  ],
+  items: [
+    {
+      id: 'S1',
+      title: 'The total of the cart',
+      paths: ['src/cart.ts'],
+      requirements: ['REQ-4'],
+      premises: [{ claim: 'Prices are in cents.', source: 'src/price.ts' }],
+      expectedChangedLines: 40,
     },
   ],
 }
@@ -152,6 +168,45 @@ const helper: Required<Helper> = {
   lastEventAt: at,
   report: 'reports/CART.1.md',
   created: ['/shop/.claude/worktrees/agent-a1'],
+  succeeds: 'S4-BUILD',
+  isSentBack: false,
+}
+const given: Required<GivenReport> = {
+  name: 'CART',
+  round: 1,
+  at,
+  status: 'done-with-concerns',
+  summary: 'The cart shows its total.',
+  done: [{ what: 'Added the total.', evidence: 'npm test, exit 0' }],
+  requirements: [{ id: 'REQ-4', verdict: 'met-in-part', evidence: 'npm test', reason: 'Without taxes.' }],
+  findings: [
+    {
+      title: 'The total ignores taxes',
+      class: 'minor',
+      silent: true,
+      origin: 'earlier',
+      place: { path: 'src/cart.ts', symbol: 'total' },
+      harm: 'A bill is too low.',
+      likelihood: 'Every cart with taxes.',
+      checklist: 'money: each sum names its currency',
+      repair: 'Add the taxes in total.',
+      proof: 'grep -n tax src/cart.ts',
+      unproven: false,
+    },
+  ],
+  questions: ['Are taxes shown apart?'],
+  notVerified: ['The page in a browser.'],
+  wrongInBrief: ['Prices are in euros, not in cents.'],
+  besides: ['The price list is old.'],
+  notTested: ['A cart of a thousand items.'],
+  riskiestLine: 'src/cart.ts :: total',
+}
+const unstructured: Required<UnstructuredReport> = {
+  name: 'CART',
+  round: 2,
+  at,
+  unstructured: 'I am done.',
+  notNamed: ['REQ-4'],
 }
 const opened: Required<LedgerOpen> = {
   id: 'L-1',
@@ -251,8 +306,16 @@ const cases: readonly Case[] = [
     form: asPlan,
     value: plan,
     nullable: ['sessions.0.specification'],
-    optional: [],
+    optional: ['requirements', 'items', 'items.0.expectedChangedLines'],
   },
+  {
+    file: '<work>/reports/<NAME>.<round>.json',
+    form: asReport,
+    value: given,
+    nullable: ['requirements.0.reason', 'findings.0.checklist', 'findings.0.proof'],
+    optional: ['notTested', 'riskiestLine', 'findings.0.unproven'],
+  },
+  { file: '<work>/reports/<NAME>.<round>.json', form: asReport, value: unstructured, nullable: [], optional: [] },
   {
     file: '<work>/agents/<NAME>.json',
     form: asHelper,
@@ -319,7 +382,7 @@ const taken = (form: Form<unknown>, value: object, path: string, tried: readonly
   tried.filter((one) => fits(form, changeAt(value, path.split('.'), one)))
 
 for (const { file, form, value, nullable, optional } of cases) {
-  const name = `${file}${'event' in value ? ` ${String(value.event)}` : ''}`
+  const name = `${file}${'event' in value ? ` ${String(value.event)}` : ''}${'unstructured' in value ? ' unstructured' : ''}`
   const fields = fieldsOf(plain(value))
 
   test(`${name}: the form hands on the value with every field it can have`, () => {
@@ -365,7 +428,7 @@ for (const { file, form, value, nullable, optional } of cases) {
 }
 
 test('each file of JSON has a schema, but for those another file or a later session describes', () => {
-  const elsewhere = ['my-settings.json', '<work>/reports/<NAME>.<round>.json', '<work>/asked/<page>.json']
+  const elsewhere = ['my-settings.json', '<work>/asked/<page>.json']
   const json = dataFiles.filter((file) => /\.jsonl?$/.test(file) && !elsewhere.includes(file))
   expect(sorted(Object.keys(fileSchemas))).toEqual(sorted(json))
   expect(sorted([...new Set(cases.map((one) => one.file))])).toEqual(sorted(json))
@@ -382,7 +445,15 @@ test('a field with a list of words takes those and no other', () => {
   const planned = ['planned', 'running', 'ended', 'dropped']
   expect(taken(asPlan, plan, 'sessions.0.state', [...planned, 'other'])).toEqual(planned)
   const states = ['dispatched', 'running', 'reported', 'ended', 'failed', 'stopped']
-  expect(taken(asHelper, helper, 'state', [...states, 'other'])).toEqual(states)
+  expect(taken(asHelper, helper, 'state', [...states, 'done', 'other'])).toEqual(states)
+  const statuses = ['done', 'done-with-concerns', 'needs-answer']
+  expect(taken(asReport, given, 'status', [...statuses, 'other'])).toEqual(statuses)
+  const verdicts = ['met', 'met-in-part', 'not-met', 'built-differently']
+  expect(taken(asReport, given, 'requirements.0.verdict', [...verdicts, 'not-named'])).toEqual(verdicts)
+  const classes = ['important', 'minor', 'optional']
+  expect(taken(asReport, given, 'findings.0.class', [...classes, 'defect'])).toEqual(classes)
+  const origins = ['this-change', 'earlier']
+  expect(taken(asReport, given, 'findings.0.origin', [...origins, 'other'])).toEqual(origins)
   const reaches = ['question', 'session', 'work']
   expect(taken(asRuling, ruling, 'reach', [...reaches, 'other'])).toEqual(reaches)
   expect(taken(asRuling, ruling, 'source', ['dialog', 'chat', 'page', 'other'])).toEqual(['dialog', 'chat', 'page'])
@@ -402,6 +473,43 @@ test('a number outside its range is refused', () => {
 test('an id that the next one could not be counted from is refused', () => {
   expect(taken(asLedgerLine, opened, 'id', ['L-12', 'L-0', 'L-1a', '12'])).toEqual(['L-12'])
   expect(taken(asAmendment, amendment, 'id', ['AM-12', 'AM-0', '12'])).toEqual(['AM-12'])
+  expect(taken(asPlan, plan, 'items.0.id', ['S12', 'S0', 'S-1', '12'])).toEqual(['S12'])
+  const requirements = ['REQ-12', 'REQ-0', 'REQ12', '12']
+  expect(taken(asPlan, plan, 'requirements.0.id', requirements)).toEqual(['REQ-12'])
+  expect(taken(asPlan, plan, 'items.0.requirements.0', requirements)).toEqual(['REQ-12'])
+})
+
+test('a plan with sessions and an item keeps what a later orchestra added, at the top and in the item', () => {
+  const [session] = plan.sessions
+  const [item] = plan.items
+  const later = plain({
+    ...plan,
+    sessions: [session, { ...session, number: 2, name: 'shop-2' }],
+    items: [{ ...item, decision: 'D-1' }],
+    decisions: [{ id: 'D-1' }],
+  })
+  expect(asPlan(later)).toEqual({ kind: 'fits', value: later })
+})
+
+test('an item whose line count is negative is named', () => {
+  expect(reasonOf(asPlan(changeAt(plan, ['items', '0', 'expectedChangedLines'], -1)))).toContain(
+    'items[0].expectedChangedLines',
+  )
+})
+
+test('a report without wrongInBrief is named, and an unstructured one needs its text alone', () => {
+  expect(reasonOf(asReport(changeAt(given, ['wrongInBrief'], undefined)))).toContain('"wrongInBrief" is missing')
+  expect(reasonOf(asReport(changeAt(unstructured, ['unstructured'], 7)))).toContain('"unstructured"')
+})
+
+test('a dispatch and a message held back stand in the ledger, waiting for a place or for the person', () => {
+  for (const [kind, trigger] of [
+    ['dispatch', 'slot'],
+    ['dispatch', 'go-on'],
+    ['message', 'go-on'],
+  ] as const) {
+    expect(asLedgerLine({ ...plain(opened), kind, trigger })).toMatchObject({ kind: 'fits', value: { kind, trigger } })
+  }
 })
 
 test('a work or a plan of a later format is named as newer with its version, whatever else it holds', () => {
