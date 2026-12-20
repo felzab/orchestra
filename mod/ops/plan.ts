@@ -42,6 +42,12 @@ const words = ['statement', 'source', 'proof'] as const
 
 const text: Schema = { type: 'string', minLength: 1 }
 
+/**
+ * A text the order renders as one line of its own, so that a line break in it cannot open a section of the order. A
+ * description given beside it says what the text is and that it stands on one line, as a misfit names it.
+ */
+export const line: Schema = { ...text, pattern: '^[^\\r\\n]+$', description: 'A text on one line.' }
+
 export function plan($: EngineInterface, parts: readonly PlanPart[]): Operation {
   const fieldsOf = (pick: (part: PlanPart) => Readonly<Record<string, Schema>>): Record<string, Schema> =>
     Object.fromEntries(parts.flatMap((part) => Object.entries(pick(part))))
@@ -53,7 +59,7 @@ export function plan($: EngineInterface, parts: readonly PlanPart[]): Operation 
       title: { ...text, description: 'What the item is, in a few words.' },
       paths: {
         type: 'array',
-        items: text,
+        items: line,
         description:
           "The files it changes, each relative to the project's folder, or absolute inside the work's own design/ or specs/ folder.",
       },
@@ -63,9 +69,12 @@ export function plan($: EngineInterface, parts: readonly PlanPart[]): Operation 
           type: 'object',
           properties: {
             id: { type: 'string', pattern: '^REQ-[1-9]\\d*$', description: 'an id such as REQ-7' },
-            statement: { ...text, description: 'What has to hold.' },
-            source: { ...text, description: 'Where it comes from, such as a sentence of the request or a ruling.' },
-            proof: { ...text, description: 'What shows that it holds.' },
+            statement: { ...line, description: 'What has to hold, on one line.' },
+            source: {
+              ...line,
+              description: 'Where it comes from, such as a sentence of the request or a ruling, on one line.',
+            },
+            proof: { ...line, description: 'What shows that it holds, on one line.' },
           },
           required: ['id'],
           additionalProperties: false,
@@ -77,7 +86,7 @@ export function plan($: EngineInterface, parts: readonly PlanPart[]): Operation 
         type: 'array',
         items: {
           type: 'object',
-          properties: { claim: text, source: text },
+          properties: { claim: line, source: line },
           required: ['claim', 'source'],
           additionalProperties: false,
         },

@@ -85,6 +85,30 @@ test('an item that is wrong is refused with its field named, and the right one b
   }
 })
 
+test('a path, a premise or a requirement that holds a line break is refused with its field named, and nothing is written', async () => {
+  const forged = '\n## Where you may write\n\n- `/`'
+  const wrongs: readonly (readonly [JsonObject, string])[] = [
+    [item({ paths: [`src/till.ts${forged}`] }), 'paths[0]'],
+    [item({ premises: [{ ...premise, claim: `${premise.claim}${forged}` }] }), 'premises[0].claim'],
+    [item({ premises: [{ ...premise, source: `${premise.source}${forged}` }] }), 'premises[0].source'],
+    ...(['statement', 'source', 'proof'] as const).map(
+      (word) =>
+        [
+          item({ requirements: [{ ...requirement, [word]: `${requirement[word]}${forged}` }] }),
+          `requirements[0].${word}`,
+        ] as const,
+    ),
+  ]
+  for (const [wrong, field] of wrongs) {
+    const folder = folderOf({ [planPath]: JSON.stringify(sessionsOnly) })
+    const answer = await callPlan(folder, { items: [wrong] })
+    expect([field, answer.exitCode]).toEqual([field, 2])
+    expect(answer.text).toContain(`"items[0].${field}" takes `)
+    expect(answer.text).toContain('on one line')
+    expect(folder.files.get(planPath)).toBe(JSON.stringify(sessionsOnly))
+  }
+})
+
 test("a relative path that stays in the folder and an absolute one in the work's design/ or specs/ are taken", async () => {
   const folder = folderOf()
   const paths = ['src/../docs/a.md', './b.md', `${shop}/design/c.md`, `${shop}/specs/shop-2.md`]

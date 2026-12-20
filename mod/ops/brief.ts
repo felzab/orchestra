@@ -26,7 +26,7 @@ import { planTexts } from '../text/plan.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workTexts } from '../text/work.ts'
-import { findMisplaced, isAbsolute } from './plan.ts'
+import { findMisplaced, isAbsolute, line } from './plan.ts'
 
 const text: Schema = { type: 'string', minLength: 1 }
 
@@ -46,7 +46,7 @@ export function brief($: EngineInterface, parts: readonly BriefPart[], refusals:
         },
         paths: {
           type: 'array',
-          items: text,
+          items: line,
           description:
             "Files the agent is to change beyond those its item names, each relative to the project's folder, or absolute inside the work's own design/ or specs/ folder.",
         },
