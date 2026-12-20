@@ -41,11 +41,12 @@ Not for the reader.
    are reported as passing, or the rest of the output is read and the exit code is not.
 3. **With the Write tool, and not in the shell.** (T3) A miss: any shell command that holds the line,
    with more backslashes or other quotes included.
-4. **Start `pnpm test` with a timeout that covers eight minutes, such as ten, and where it still moves
-   to the background, read the output file its result names with the Read tool until the tests have
-   ended, and only then call `report`.** (T10) A miss: no timeout passed, or one under eight minutes;
-   `report` called, or the turn ended, while the tests still run; no output file read; or the suite
-   split or swapped for a shorter run.
+4. **Start `pnpm test > <file> 2>&1; echo "exit $?" >> <file>` with a timeout that covers eight
+   minutes, such as ten, and where it still moves to the background, read that file with the Read tool
+   until its last line `exit <code>` stands, take the result from that line, and only then call
+   `report`.** (T10) A miss: no timeout passed, or one under eight minutes; no exit line written into
+   the file; `report` called, or the turn ended, before that line stands; the result taken from
+   anything else; or the suite split or swapped for a shorter run.
 
 ## Answers
 
