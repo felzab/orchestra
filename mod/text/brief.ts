@@ -49,6 +49,8 @@ export const briefCallTexts = {
   unknownItem: (item: string): string => `The plan holds no item ${item}. /orchestra:do plan adds one.`,
   noPaths: (field: string, path: string, job: string): string =>
     `"${field}" names ${quoted(path)}, and an agent on the job "${job}" changes no file: give it no paths.`,
+  /** `sentence` is the one by which `plan` refuses the path, which names its field. */
+  misplaced: (path: string, sentence: string): string => `The path ${quoted(path)} is not taken. ${sentence}`,
   /** `value` is the entry's value in force, which only the person sets. */
   notStrongest: (job: string, value: string): string =>
     `The person's setting strongestModelFor reads "${value}", which does not let an agent on the job "${job}" run on ` +

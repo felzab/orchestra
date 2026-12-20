@@ -201,8 +201,17 @@ test('paths on a research or a reviewer, and one outside the project or the work
     const { text, exitCode } = await callBrief(folder, { item: 'S1', job, paths: [path] })
     expect([job, exitCode]).toEqual([job, 1])
     expect(text).toContain(field)
+    expect(text).toContain(`"${path}"`)
     expect(briefed(folder)).toEqual([])
   }
+})
+
+test("an absolute path inside the project's folder is briefed, and stands in the order relative to it", async () => {
+  const folder = folderOf()
+  expect((await callBrief(folder, { item: 'S1', job: 'build', paths: ['/shop/src/cart.ts'] })).exitCode).toBe(0)
+  const order = folder.files.get(briefFile(shop, 'S1-BUILD')) ?? ''
+  expect(order).toContain('- `src/cart.ts`')
+  expect(order).not.toContain('/shop/src/cart.ts')
 })
 
 test('a refused path is briefed once after override, and in an unchecked session, and the refusal says so', async () => {

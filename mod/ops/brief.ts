@@ -60,7 +60,7 @@ export function brief($: EngineInterface, parts: readonly BriefPart[], refusals:
           type: 'array',
           items: line,
           description:
-            "Files the agent is to change beyond those its item names, each relative to the project's folder, or absolute inside the work's own design/ or specs/ folder.",
+            "Files the agent is to change beyond those its item names, each relative to the project's folder, or absolute inside it or inside the work's own design/ or specs/ folder.",
         },
         strongest: {
           type: 'boolean',
@@ -119,15 +119,34 @@ export function pathRefusal($: EngineInterface): BriefRefusal {
   return {
     name: 'paths',
     isPassable: true,
-    ask: async ({ job, input, folder }) => {
+    ask: async ({ job, input, folder, scope }) => {
       const given = pathsOf(input).map((path, index) => [`paths[${String(index)}]`, path] as const)
       const [first] = given
       if (first === undefined) return null
       const found = findJob(job)
       const writes = found.kind === 'job' && found.type !== 'reviewer' && job !== 'research'
-      return writes ? findMisplaced($, folder, given) : briefCallTexts.noPaths(first[0], first[1], job)
+      if (!writes) return briefCallTexts.noPaths(first[0], first[1], job)
+      for (const [field, path] of given) {
+        const placed = await placeOf($, scope.place.workspace, folder, path)
+        const sentence = await findMisplaced($, folder, [[field, placed]])
+        if (sentence !== null) return briefCallTexts.misplaced(path, sentence)
+      }
+      return null
     },
   }
+}
+
+/**
+ * A path as the order names it: one given absolute inside the project's folder relative to that folder, as the plan
+ * holds every other, and any other as given. `workspace` is the project's folder and `folder` the work's, whose own
+ * paths stay absolute, also where the work's folder lies inside the project's.
+ */
+async function placeOf($: EngineInterface, workspace: string, folder: string, path: string): Promise<string> {
+  if (!isAbsolute(path)) return path
+  const spell = (one: string): Promise<string | null> => spellPath($, one).catch(() => null)
+  const [project, work, spelled] = await Promise.all([spell(workspace), spell(folder), spell(path)])
+  if (project === null || spelled === null || (work !== null && spelled.startsWith(`${work}/`))) return path
+  return spelled.startsWith(`${project}/`) ? spelled.slice(project.length + 1) : path
 }
 
 /**
@@ -309,7 +328,7 @@ async function runBrief(
 
 /** What the order is rendered from beside the plan and the session. */
 interface Gathered {
-  /** The item with the call's own paths after its own, an absolute one spelled as the work's folder is. */
+  /** The item with the call's own paths after its own, placed as `placeOf` says, an absolute one spelled as the work's folder is. */
   readonly item: PlannedItem
   readonly workFolder: string
   readonly hasGit: boolean
@@ -341,7 +360,8 @@ async function gather(
   const commit = copy?.revision ?? null
   // So that a drive's case, a separator or a link does not decide whether a path lies in the work's design/ or specs/.
   const spell = (path: string): Promise<string> => spellPath($, path).catch(() => path)
-  const paths = [...new Set([...item.paths, ...more])]
+  const placed = await Promise.all(more.map((path) => placeOf($, call.place.workspace, folder, path)))
+  const paths = [...new Set([...item.paths, ...placed])]
   const spelled = await Promise.all(paths.map((path) => (isAbsolute(path) ? spell(path) : Promise.resolve(path))))
   return {
     item: { ...item, paths: spelled },
