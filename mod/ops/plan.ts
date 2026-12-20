@@ -255,8 +255,11 @@ async function maskCall(
 
 // The paths
 
-/** A path that opens with a drive or a separator. Git Bash's `/c/...` is one too. */
-export const isAbsolute = (path: string): boolean => /^(?:[A-Za-z]:)?[\\/]/.test(path)
+/**
+ * A path that opens with a drive, a separator or `~`. Git Bash's `/c/...` is one too, and so is `D:foo`, which Windows
+ * reads in the current folder of drive D, and `~/x`, which a shell reads in the home folder.
+ */
+export const isAbsolute = (path: string): boolean => /^(?:[A-Za-z]:|[\\/]|~)/.test(path)
 
 /** Whether a relative path climbs above the folder it starts in, at any point. */
 function leavesFolder(path: string): boolean {
