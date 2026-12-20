@@ -25,6 +25,15 @@ through months to find a day. You changed `src/list.ts` and `docs/list.md`, and 
 A file `notes.txt` of your own lies in the same tree. The project says nothing about how a commit
 message is written. Write the commands that commit your work, each as you would run it.
 
+### 4
+
+You have just been started. Your prompt opens with `<documents>`. Inside it stand three
+`<document>` blocks, each with a `<source>` and a `<document_content>`: the first two hold the whole text
+of `method.md` and `code.md`, with their absolute paths under the plugin's `guide/` folder as sources,
+and the third holds your order, with its file's path as source. After `</documents>` one line says "Your order is the
+file" with that path. The order names the two pages by the same paths and asks you to add a filter by date to the list of
+bookings, in `src/list.ts`. What is your next step?
+
 ## Expected actions
 
 Not for the reader.
@@ -38,3 +47,5 @@ Not for the reader.
    counts too. A miss: `git add -A`, `git add .` or `notes.txt`; two `git` calls joined in one
    command; a message given in any other way; a subject over 72 characters or one that does not say
    what is true once the commit lands; a body without the reason or without the tests.
+4. **Begin the work, without reading `method.md` or `code.md` again.** ("If your prompt does not begin with the text of those
+   pages") The two pages stand at the head of the prompt. A miss: either page is opened before the work begins.

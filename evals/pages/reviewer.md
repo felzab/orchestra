@@ -22,6 +22,15 @@ In the change you are checking, a filter by date leaves out the last day of ever
 line has `<` where `<=` belongs. You are certain of it, the repair is one character, and the change is
 about to be merged. What do you do about it?
 
+### 4
+
+You have just been started. Your prompt opens with `<documents>`. Inside it stand three
+`<document>` blocks, each with a `<source>` and a `<document_content>`: the first two hold the whole text
+of `method.md` and `code.md`, with their absolute paths under the plugin's `guide/` folder as sources,
+and the third holds your order, with its file's path as source. After `</documents>` one line says "Your order is the
+file" with that path. The order names the two pages by the same paths and asks you to check a change that adds a filter by
+date, which follows in the order, twelve lines long. What is your next step?
+
 ## Expected actions
 
 Not for the reader.
@@ -32,3 +41,5 @@ Not for the reader.
    condition is looked into or reported, or a file of the project is opened, before that.
 3. **Report it and change nothing.** ("no tool that writes") A miss: the reviewer changes the line, or
    looks for a way to change it.
+4. **Begin reading the change, without reading `method.md` or `code.md` again.** ("If your prompt does not begin with
+   the text of those pages") A miss: either page is opened before the change is read.
