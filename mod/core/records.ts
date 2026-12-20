@@ -197,7 +197,8 @@ export interface Helper {
   readonly job?: string | null
   readonly item?: string | null
   readonly model?: string
-  readonly effort?: string
+  /** As the agent's first `turn.step` carries it: a word such as `high`, or a number. */
+  readonly effort?: string | number
   readonly tree?: string | null
   readonly branch?: string | null
   readonly tip?: string | null
@@ -552,7 +553,7 @@ const helper = object<Helper>(
     job: text,
     item: text,
     model: text,
-    effort: text,
+    effort: { type: ['string', 'number'] },
     tree: text,
     branch: text,
     tip: text,

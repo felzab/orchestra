@@ -466,6 +466,10 @@ test('a thing orchestra made outside its folders is of one of eight kinds', () =
   expect(taken(asWrittenThing, written, 'kind', [...writtenKinds, 'other'])).toEqual([...writtenKinds])
 })
 
+test("an agent's effort is a word or a number, as Claude Code gives it", () => {
+  expect(taken(asHelper, helper, 'effort', ['high', 32_000, true])).toEqual(['high', 32_000])
+})
+
 test('a number outside its range is refused', () => {
   expect(taken(asIssue, issue, 'count', [0, 1])).toEqual([1])
   expect(taken(asWork, work, 'sessions.0.number', [0, 1, 1.5])).toEqual([1])

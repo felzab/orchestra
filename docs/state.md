@@ -535,7 +535,7 @@ An entry that was opened and closed:
 | `job` | text or `null` | What it was sent out for |
 | `item` | text or `null` | The item of the plan it works on |
 | `model` | text or `null` | The model it runs on |
-| `effort` | text or `null` | How much effort the model gives |
+| `effort` | text, a number or `null` | How much effort the model gives: a word such as `high`, or a number |
 | `tree` | text or `null` | The folder of its own copy of the project |
 | `branch` | text or `null` | The branch it works on |
 | `tip` | text or `null` | The last commit on that branch |
