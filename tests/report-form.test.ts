@@ -1,8 +1,10 @@
 import { expect, test } from 'claude-code/testing'
 import { reportFile, reportPage, workFile, workFolder } from '../mod/core/paths.ts'
-import type { GivenReport, Work } from '../mod/core/records.ts'
-import type { Scope } from '../mod/core/types.ts'
+import type { GivenReport, UnstructuredReport, Work } from '../mod/core/records.ts'
+import { renderReport } from '../mod/core/report.ts'
+import type { JsonValue, Scope } from '../mod/core/types.ts'
 import { findUnreadable } from '../mod/io/health.ts'
+import { reportTexts } from '../mod/text/report.ts'
 import { makeEngine } from './engine.ts'
 
 const roots = { data: '/data/orchestra', cache: '/cache/orchestra', passedOver: [] }
@@ -55,6 +57,19 @@ const report: GivenReport = {
       repair: 'Sum in cents and round once',
       proof: 'node -e "totalOf([0.105, 0.105])" prints 0.22',
     },
+    {
+      title: 'A reload may race the save',
+      class: 'important',
+      silent: false,
+      origin: 'this-change',
+      place: { path: 'src/session.ts', symbol: 'saveCart' },
+      harm: 'The last item added is lost',
+      likelihood: 'Only on a slow disk',
+      checklist: null,
+      repair: 'Await the save before the reload',
+      proof: null,
+      unproven: true,
+    },
   ],
   questions: ['Should an empty cart be kept at all?'],
   notVerified: ['The cart on a phone'],
@@ -74,8 +89,67 @@ async function namedWith(reports: Readonly<Record<string, string>>): Promise<rea
 test('Health names a damaged report, and passes over a sound one and the page beside it', async () => {
   const sound = reportFile(shop, report.name, report.round)
   const page = reportPage(shop, report.name, report.round)
-  expect(await namedWith({ [sound]: JSON.stringify(report), [page]: '# S7-BUILD\n' })).toEqual([])
+  expect(await namedWith({ [sound]: JSON.stringify(report), [page]: renderReport(report) })).toEqual([])
   const lacking: Partial<GivenReport> = { ...report, wrongInBrief: undefined }
   const damaged = reportFile(shop, 'S7-FIX', 1)
   expect(await namedWith({ [sound]: JSON.stringify(report), [damaged]: JSON.stringify(lacking) })).toEqual([damaged])
+})
+
+// The page
+
+/** The fields whose value the page gives in words of its own, each tested by its line below. */
+const inWords = new Set(['status', 'verdict', 'class', 'silent', 'origin', 'unproven'])
+
+/** Each text and number of a value, but those of the fields the page puts in words. */
+function contentOf(value: JsonValue | undefined): readonly string[] {
+  if (typeof value === 'string' || typeof value === 'number') return [String(value)]
+  if (Array.isArray(value)) return value.flatMap(contentOf)
+  if (typeof value !== 'object' || value === null) return []
+  return Object.entries(value).flatMap(([field, inner]) => (inWords.has(field) ? [] : contentOf(inner)))
+}
+
+test("the page of a report holds every field's content, and one line for each requirement id", () => {
+  const page = renderReport(report)
+  const content = contentOf(JSON.parse(JSON.stringify(report)) as JsonValue)
+  expect(content.filter((text) => !page.includes(text))).toEqual([])
+  const lines = page.split('\n')
+  for (const verdict of report.requirements) {
+    expect(lines.filter((line) => line.includes(verdict.id))).toEqual([reportTexts.verdict(verdict)])
+  }
+  const worded = [reportTexts.filed(report.at, report.status), ...report.findings.map(reportTexts.findingKind)]
+  expect(worded.filter((line) => !lines.includes(line))).toEqual([])
+  expect(lines).toContain(reportTexts.unproven)
+})
+
+test('the page says "Nothing." under each list given empty, and leaves out what only a writer gives', () => {
+  const { notTested, riskiestLine, ...plain } = report
+  const lists = ['done', 'requirements', 'findings', 'questions', 'notVerified', 'wrongInBrief', 'besides'] as const
+  const empty = {
+    done: [],
+    requirements: [],
+    findings: [],
+    questions: [],
+    notVerified: [],
+    wrongInBrief: [],
+    besides: [],
+  }
+  const page = renderReport({ ...plain, ...empty })
+  for (const list of lists) expect(page, list).toContain(`${reportTexts[list]}\n\n${reportTexts.none}\n`)
+  const writers = [reportTexts.notTested, reportTexts.riskiestLine, ...(notTested ?? []), riskiestLine]
+  expect(writers.filter((text) => text === undefined || page.includes(text))).toEqual([])
+})
+
+test('the page of an agent that ended without a report holds its text and one line for each requirement id', () => {
+  const ended: UnstructuredReport = {
+    name: 'S7-BUILD',
+    round: 3,
+    at: '2026-01-02T05:06:07+00:00',
+    unstructured: 'I stored the cart.\n\nThe tests pass.',
+    notNamed: ['REQ-3', 'REQ-4'],
+  }
+  const page = renderReport(ended)
+  expect(page).toContain(ended.unstructured)
+  expect(page).toContain(reportTexts.noReport)
+  const lines = page.split('\n')
+  for (const id of ended.notNamed) expect(lines.filter((line) => line.includes(id))).toEqual([reportTexts.notNamed(id)])
 })
