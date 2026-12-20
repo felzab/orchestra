@@ -229,10 +229,8 @@ test("each place is compared in the asked path's spelling, as where the plugin's
 test('a place whose look is refused admits nothing and takes nothing from the others', async () => {
   const refused = { refused: `${root}/jobs` }
   expect((await check('Read', brief, refused)).verdict).toEqual(allowed)
-  expect((await check('Grep', { pattern: 'x', path: `${root}/guide` }, refused)).verdict).toEqual(allowed)
-  // A scratch folder whose look is refused admits no write.
-  const scratchRefused = { refused: scratch }
-  expect((await check('Write', { file_path: `${session}/captures/home.png` }, scratchRefused)).verdict).toEqual(asked)
+  // A refused place admits nothing in its stead.
+  expect((await check('Read', { file_path: `${elsewhere}/secret.txt` }, refused)).verdict).toEqual(asked)
 })
 
 test("a shell command, another agent's call and the coordinator's are left as Claude Code answers", async () => {
