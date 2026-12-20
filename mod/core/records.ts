@@ -253,6 +253,8 @@ export interface LedgerEntry {
    * once, `go-on` for the person to lift a stop, `reset`, or one this release does not know.
    */
   readonly trigger?: string
+  /** With `dispatch` and `message`: the agent whose start or message is held back, by which the entry is found. */
+  readonly agent?: string
 }
 
 /** One question and its answer. */
@@ -444,9 +446,9 @@ const writtenThing = object<WrittenThing>({
 })
 
 const ledgerId: Schema = { type: 'string', pattern: '^L-[1-9]\\d*$', description: 'an id such as L-7' }
-const entryFields = { id: ledgerId, at: time, kind: text, text, holder: text, trigger: text }
+const entryFields = { id: ledgerId, at: time, kind: text, text, holder: text, trigger: text, agent: text }
 
-const waitingEntry = object<WaitingEntry>({ ...entryFields, work: text, movedAt: time }, ['trigger'])
+const waitingEntry = object<WaitingEntry>({ ...entryFields, work: text, movedAt: time }, ['trigger', 'agent'])
 
 const held = object<Held>({ conversation: text, title: textOrNull, work: text })
 
@@ -588,12 +590,13 @@ const ledgerEvent: Schema = {
   properties: { event: { enum: ['open', 'change', 'close'] } },
   required: ['event'],
 }
-const ledgerOpen = object<LedgerOpen>({ ...entryFields, event: { enum: ['open'] } }, ['trigger'])
+const ledgerOpen = object<LedgerOpen>({ ...entryFields, event: { enum: ['open'] } }, ['trigger', 'agent'])
 const ledgerChange = object<LedgerChange>({ ...entryFields, event: { enum: ['change'] } }, [
   'kind',
   'text',
   'holder',
   'trigger',
+  'agent',
 ])
 const ledgerClose = object<LedgerClose>({
   id: ledgerId,

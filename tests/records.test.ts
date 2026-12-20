@@ -74,6 +74,7 @@ const waiting: Required<WaitingEntry> = {
   text: 'Publish the page.',
   holder: 'person',
   trigger: 'landed:TILL',
+  agent: 'TILL',
   work: 'shop',
   movedAt: at,
 }
@@ -217,6 +218,7 @@ const opened: Required<LedgerOpen> = {
   text: 'Land the cart.',
   holder: 'coordinator',
   trigger: 'reported:CART',
+  agent: 'CART',
 }
 const changed: Required<LedgerChange> = { ...opened, event: 'change' }
 const closed: Required<LedgerClose> = { id: 'L-1', at, event: 'close', how: 'landed', evidence: '0123abc' }
@@ -278,7 +280,7 @@ const cases: readonly Case[] = [
     form: asWaitingEntry,
     value: waiting,
     nullable: [],
-    optional: ['trigger'],
+    optional: ['trigger', 'agent'],
   },
   { file: 'held/<workspace>.json', form: asHeld, value: held, nullable: ['title'], optional: [] },
   { file: 'issues/<signature>.json', form: asIssue, value: issue, nullable: ['filed'], optional: [] },
@@ -325,13 +327,13 @@ const cases: readonly Case[] = [
     nullable: ['report'],
     optional: Object.keys(helper).filter((name) => !['name', 'session', 'state', 'report'].includes(name)),
   },
-  { file: ledger, form: asLedgerLine, value: opened, nullable: [], optional: ['trigger'] },
+  { file: ledger, form: asLedgerLine, value: opened, nullable: [], optional: ['trigger', 'agent'] },
   {
     file: ledger,
     form: asLedgerLine,
     value: changed,
     nullable: [],
-    optional: ['kind', 'text', 'holder', 'trigger'],
+    optional: ['kind', 'text', 'holder', 'trigger', 'agent'],
   },
   { file: ledger, form: asLedgerLine, value: closed, nullable: [], optional: [] },
   { file: '<work>/log/<k>.jsonl', form: asLogLine, value: logged, nullable: [], optional: [] },

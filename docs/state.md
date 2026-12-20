@@ -295,6 +295,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `text` | text | What is to be done |
 | `holder` | text | Who has to do it |
 | `trigger` | text or `null` | What it waits for |
+| `agent` | text or `null` | The helper whose start or message is held back |
 | `work` | text | The work that ended |
 | `movedAt` | a time | When the work ended and the entry came here |
 
@@ -512,6 +513,7 @@ entry that is to wait for nothing any more is closed, and a new one is opened wi
 | `text` | text or `null` | On `open` it is needed: what is to be done |
 | `holder` | text or `null` | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or a helper's name |
 | `trigger` | text or `null` | What an action waits for, such as `landed:<NAME>` for the work of a helper, `slot` for room among the helpers that run at once, or `go-on` for you to lift a stop |
+| `agent` | text or `null` | With `dispatch` and `message`: the helper whose start or message is held back |
 | `how` | text or `null` | On `close` it is needed: how the entry ended |
 | `evidence` | text or `null` | On `close` it is needed: what shows it |
 
