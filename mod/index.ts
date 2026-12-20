@@ -5,7 +5,11 @@
 // answers with the sentence on the fault.
 import type { Register } from 'claude-code'
 import type { FaultPlace } from './core/fault.ts'
+import { answerCheck } from './events/check.ts'
 import { answerCommand, isAnswered, operationTyped } from './events/command.ts'
+import { answerAgentCall, answerSpawn, noteStep } from './events/dispatch.ts'
+import { answerReport, answerTurnEnd } from './events/end.ts'
+import { answerMessage } from './events/messages.ts'
 import { answerToolOffer, isOffered, setOffered } from './events/offer.ts'
 import { findHeldWork, makeScope, registerTools } from './events/session.ts'
 import { answerTool } from './events/tool.ts'
@@ -39,6 +43,12 @@ const placeOfTool = (e: { readonly tool: string; readonly agentId?: string }): F
   tool: e.tool,
   agentId: e.agentId ?? null,
   payload: e,
+})
+
+/** A call of one of Claude Code's own tools, which is no operation. */
+const placeOfCall = (e: { readonly tool: string; readonly agentId?: string }): FaultPlace => ({
+  ...placeAt('tool.call', e, e.agentId),
+  tool: e.tool,
 })
 
 /** The plugin's name as Claude Code gives it: with where it came from, as `orchestra@inline`. */
@@ -127,6 +137,70 @@ export const register: Register = (on) => {
     return next(e)
   }).catch(async ($, e, next) => {
     await afterFault($, placeAt('session.measure', e), next.error)
+    return next(e)
+  })
+
+  on('tool.call', { tool: 'Agent' }, async ($, e, next) =>
+    guard($, placeOfCall(e), (know) =>
+      answerAgentCall($, e, { signal: next.signal, budget: next.budget, know, goOn: next }),
+    ),
+  ).catch(async ($, e, next) => {
+    await afterFault($, placeOfCall(e), next.error)
+    return next(e)
+  })
+
+  on('agent.spawn', async ($, e, next) =>
+    guard($, placeAt('agent.spawn', e, e.parentAgentId), (know) =>
+      answerSpawn($, e, { signal: next.signal, budget: next.budget, know, goOn: next }),
+    ),
+  ).catch(async ($, e, next) => {
+    await afterFault($, placeAt('agent.spawn', e, e.parentAgentId), next.error)
+    return next(e)
+  })
+
+  on('turn.step', async function* ($, e, next) {
+    await guard($, placeAt('turn.step', e, e.agentId), (know) =>
+      noteStep($, e, { signal: next.signal, budget: next.budget, know }),
+    )
+    return yield* next(e)
+  }).catch(async function* ($, e, next) {
+    await afterFault($, placeAt('turn.step', e, e.agentId), next.error)
+    return yield* next(e)
+  })
+
+  on('agent.report', async ($, e, next) =>
+    guard($, placeAt('agent.report', e, e.agentId), (know) =>
+      answerReport($, e, { signal: next.signal, budget: next.budget, know, goOn: next }),
+    ),
+  ).catch(async ($, e, next) => {
+    await afterFault($, placeAt('agent.report', e, e.agentId), next.error)
+    return next(e)
+  })
+
+  on('turn.complete', async ($, e, next) =>
+    guard($, placeAt('turn.complete', e, e.agentId), (know) =>
+      answerTurnEnd($, e, { signal: next.signal, budget: next.budget, know, goOn: next }),
+    ),
+  ).catch(async ($, e, next) => {
+    await afterFault($, placeAt('turn.complete', e, e.agentId), next.error)
+    return next(e)
+  })
+
+  on('tool.call', { tool: 'SendMessage' }, async ($, e, next) =>
+    guard($, placeOfCall(e), (know) =>
+      answerMessage($, e, { signal: next.signal, budget: next.budget, know, goOn: next }),
+    ),
+  ).catch(async ($, e, next) => {
+    await afterFault($, placeOfCall(e), next.error)
+    return next(e)
+  })
+
+  on('tool.check', async ($, e, next) =>
+    guard($, placeAt('tool.check', e, e.agentId), (know) =>
+      answerCheck($, e, { signal: next.signal, budget: next.budget, know, goOn: next }),
+    ),
+  ).catch(async ($, e, next) => {
+    await afterFault($, placeAt('tool.check', e, e.agentId), next.error)
     return next(e)
   })
 

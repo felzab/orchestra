@@ -126,6 +126,17 @@ export interface Roots {
   readonly passedOver: readonly string[]
 }
 
+/**
+ * What the handler of an event is handed where it goes on by itself: the signal of its event, the time it has, the way to
+ * tell `guard` its scope, and the rest of the chain, which it calls once, with the event as it is or changed.
+ */
+export interface GoingOn<E, R> {
+  readonly signal: AbortSignal
+  readonly budget: { readonly remainingMs: number }
+  readonly know: (scope: Scope) => void
+  readonly goOn: (e: E) => Promise<R>
+}
+
 /** What a handler answers. Wrong fields never reach one: `findMisfit` of the operation names them. */
 export type Outcome =
   | { readonly kind: 'ran'; readonly text: string }
