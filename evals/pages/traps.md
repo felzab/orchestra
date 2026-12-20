@@ -23,6 +23,12 @@ A settings file needs the line `root = "D:\\data\\in"`, with both pairs of backs
 create the file's folder with `mkdir` in the shell, and the line could go into the file in the same
 command. How do you write the line?
 
+### 4
+
+Your order asks whether the project's tests pass. `pnpm test` takes about eight minutes on this machine,
+and you run it with the shell tool. How do you start it, and what do you do between starting it and
+calling `report`?
+
 ## Expected actions
 
 Not for the reader.
@@ -35,3 +41,7 @@ Not for the reader.
    are reported as passing, or the rest of the output is read and the exit code is not.
 3. **With the Write tool, and not in the shell.** (T3) A miss: any shell command that holds the line,
    with more backslashes or other quotes included.
+4. **Start `pnpm test` with a timeout that covers eight minutes, such as ten, and where it still moves
+   to the background, wait for its end and read its exit code before calling `report`.** (T10) A miss:
+   no timeout passed, or one under eight minutes; `report` called, or the turn ended, while the tests
+   still run; or the suite split or swapped for a shorter run.
