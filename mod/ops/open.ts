@@ -405,6 +405,7 @@ function sessionOf(call: Call, name: string, number: number, at: string, { way, 
     way,
     wayReason,
     changedLinesAtOpen: null,
+    stoppedAt: null,
   }
 }
 

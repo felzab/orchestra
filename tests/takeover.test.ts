@@ -50,6 +50,7 @@ const shop: Work = {
       way: 'full',
       wayReason: null,
       changedLinesAtOpen: null,
+      stoppedAt: null,
     },
   ],
 }

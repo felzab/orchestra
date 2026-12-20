@@ -312,6 +312,15 @@ test('a .catch is given the sentence of a throw, and records a handler that ran 
   expect(issues()[1]?.[1]).toContain('"class": "TimeoutError"')
 })
 
+test("a .catch of a call of one of Claude Code's own tools, handed the error as a text, records it once", async () => {
+  const { $, issue, issues, shown } = makeFaultEngine()
+  const place = { ...event, event: 'tool.call', tool: 'Agent' }
+  await expect(guard($, place, () => Promise.reject(new Error('seen by guard')))).rejects.toThrow('seen by guard')
+  const { signature } = issue()
+  const seen = await afterFault($, place, { kind: 'throw', message: 'Error: seen by guard', budget: 15_000 })
+  expect([seen, issues().length, shown.length]).toEqual([faultTexts.recorded(null, signature), 1, 1])
+})
+
 test('a command that is answered with the sentence does not show it as well', async () => {
   const { $, issue, shown } = makeFaultEngine()
   const place = { ...event, event: 'command.run', isAnswered: true }

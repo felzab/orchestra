@@ -5,6 +5,7 @@
 // rest parameter or in a call through `import * as`, and never goes to a constant that holds a function or to a function
 // taken out of a list. So no type here holds it: it is the first parameter of each function that needs it, and a list
 // whose entries need it is built by a function that takes it, each entry closing over it.
+import type { PlannedItem, Session, Work } from './records.ts'
 
 export type JsonValue = string | number | boolean | null | readonly JsonValue[] | JsonObject
 export interface JsonObject {
@@ -125,6 +126,17 @@ export interface Roots {
   readonly passedOver: readonly string[]
 }
 
+/**
+ * What the handler of an event is handed where it goes on by itself: the signal of its event, the time it has, the way to
+ * tell `guard` its scope, and the rest of the chain, which it calls once, with the event as it is or changed.
+ */
+export interface GoingOn<E, R> {
+  readonly signal: AbortSignal
+  readonly budget: { readonly remainingMs: number }
+  readonly know: (scope: Scope) => void
+  readonly goOn: (e: E) => Promise<R>
+}
+
 /** What a handler answers. Wrong fields never reach one: `findMisfit` of the operation names them. */
 export type Outcome =
   | { readonly kind: 'ran'; readonly text: string }
@@ -167,6 +179,64 @@ export interface Section {
 export interface Hold {
   readonly name: string
   readonly ask: (operation: Operation, call: Call) => Promise<Refusal | null>
+}
+
+/** A part of `plan`: fields of its own in the call, with what it refuses and what it stores in `plan.json`. */
+export interface PlanPart {
+  /** Also the name of its own list in `plan.json`. */
+  readonly name: string
+  /** The fields it adds to each item of the call. */
+  readonly itemFields: Readonly<Record<string, Schema>>
+  /** The fields it adds beside `items`. */
+  readonly fields: Readonly<Record<string, Schema>>
+  /** One sentence with which `plan` refuses the whole call and writes nothing, or `null`. */
+  readonly check: (call: Call) => Promise<string | null>
+  /** What it stores with one item, from that item's fields in the call. */
+  readonly withItem: (item: JsonObject) => JsonObject
+  /** What it adds to its own list, from the fields of the call. */
+  readonly inList: (input: JsonObject) => readonly JsonValue[]
+}
+
+/** What an order is rendered from. */
+interface OrderFacts {
+  readonly item: PlannedItem
+  /** The name of the job's page, such as `build`. */
+  readonly job: string
+  readonly session: Session
+}
+
+/** Lines that every order meeting its condition holds. */
+export interface BriefPart {
+  readonly name: string
+  readonly applies: (facts: OrderFacts) => boolean
+  readonly text: (facts: OrderFacts) => Promise<string>
+}
+
+/** A reason for which `brief` refuses an order and writes no file. */
+export interface BriefRefusal {
+  readonly name: string
+  /** One sentence, or `null`. */
+  readonly ask: (facts: OrderFacts & { readonly input: JsonObject }) => Promise<string | null>
+}
+
+/** Which checklists an order names: the files of every rule together. */
+export interface ChecklistRule {
+  readonly name: string
+  readonly files: (facts: {
+    readonly item: PlannedItem
+    readonly job: string
+    readonly work: Work
+  }) => Promise<readonly string[]>
+}
+
+/**
+ * Asked before an agent is dispatched, before a message starts an ended one again, and before the program sends one back
+ * itself. What is held waits in the ledger under the trigger.
+ */
+export interface DispatchHold {
+  readonly name: string
+  /** The agent's name, as its order has it. */
+  readonly ask: (scope: Scope, agent: string) => Promise<{ readonly trigger: string; readonly sentence: string } | null>
 }
 
 // The store

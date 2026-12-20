@@ -31,6 +31,7 @@ const session = (name: string, change: Partial<Work['sessions'][0]> = {}): Work[
   way: 'small',
   wayReason: null,
   changedLinesAtOpen: null,
+  stoppedAt: null,
   ...change,
 })
 const work = (name: string, ...sessions: Work['sessions']): string =>

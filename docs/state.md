@@ -223,7 +223,7 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/agents/<NAME>.json` | [One helper](#workagentsnamejson) and how far it is | Nothing yet |
 | `<work>/briefs/<NAME>.md` | The order a helper was given | Nothing yet |
 | `<work>/messages/<NAME>.md` | The messages to a helper and from it | Nothing yet |
-| `<work>/reports/<NAME>.<round>.json` | What a helper reported in one round, as data | Nothing yet |
+| `<work>/reports/<NAME>.<round>.json` | [What a helper reported in one round](#workreportsnameroundjson), as data | Nothing yet |
 | `<work>/reports/<NAME>.<round>.md` | The same report as a page to read | Nothing yet |
 | `<work>/asked/<page>.json` | What a page that put decisions to you asked | Nothing yet |
 | `<work>/design/` | The design documents of the work, as Markdown | Nothing yet |
@@ -295,6 +295,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `text` | text | What is to be done |
 | `holder` | text | Who has to do it |
 | `trigger` | text or `null` | What it waits for |
+| `agent` | text or `null` | The helper whose start or message is held back |
 | `work` | text | The work that ended |
 | `movedAt` | a time | When the work ended and the entry came here |
 
@@ -375,6 +376,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `sessions[].way` | one of `small`, `full` | Whether it works in the short way for small changes or in the full one |
 | `sessions[].wayReason` | text or `null` | Why |
 | `sessions[].changedLinesAtOpen` | a whole number, 0 or more, or `null` | How many changed lines stood in the project when it began, `null` where nobody counted |
+| `sessions[].stoppedAt` | a time or `null` | When you stopped the session's helpers or let them finish. While it is set no helper starts; `null` once you went on |
 
 A work in its first session:
 
@@ -414,7 +416,8 @@ A work in its first session:
       "end": null,
       "way": "full",
       "wayReason": null,
-      "changedLinesAtOpen": null
+      "changedLinesAtOpen": null,
+      "stoppedAt": null
     }
   ]
 }
@@ -436,6 +439,20 @@ Each precondition has a `command`, a `requirement` or both.
 | `sessions[].preconditions[].text` | text | The condition in words |
 | `sessions[].preconditions[].command` | a list of texts, at least one, or `null` | The command that checks it, as a program and its arguments: `["node", "check.js"]`. `/orchestra:do begin` shows the command and does not run it. Claude runs it in the shell, where your permission rules count, and the condition holds where it ends with exit code 0 |
 | `sessions[].preconditions[].requirement` | text or `null` | The id of a requirement that has to be met |
+| `requirements` | a list or `null` | Each requirement of the work once |
+| `requirements[].id` | text of the form REQ-7 | Its id. Never give one a second time |
+| `requirements[].statement` | text | What has to hold |
+| `requirements[].source` | text | Where it comes from |
+| `requirements[].proof` | text | What shows that it holds |
+| `items` | a list or `null` | The pieces of work a helper is sent out for |
+| `items[].id` | text of the form S7 | Its id. Never give one a second time |
+| `items[].title` | text | Its title |
+| `items[].paths` | a list of texts | The files it changes: each relative to the project's folder, or absolute inside the work's `design/` or `specs/` |
+| `items[].requirements` | a list of texts | The ids of its requirements |
+| `items[].premises` | a list | What it takes as given |
+| `items[].premises[].claim` | text | The claim |
+| `items[].premises[].source` | text | Where it can be checked |
+| `items[].expectedChangedLines` | a whole number, 0 or more, or `null` | How many lines it is expected to change |
 
 ### `<work>/rulings.jsonl`
 
@@ -492,10 +509,11 @@ entry that is to wait for nothing any more is closed, and a new one is opened wi
 | `id` | text of the form L-7 | The entry's id. One entry has it on all its lines, and no other entry ever gets it |
 | `at` | a time | When the line was written |
 | `event` | one of `open`, `change`, `close` | What the line does |
-| `kind` | text or `null` | On `open` it is needed: what sort of entry it is, such as `finding`, `action`, `step`, `upstream` or `question` |
+| `kind` | text or `null` | On `open` it is needed: what sort of entry it is, such as `finding`, `action`, `step`, `upstream`, `question`, or `dispatch` and `message` for a helper's start or a message held back |
 | `text` | text or `null` | On `open` it is needed: what is to be done |
 | `holder` | text or `null` | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or a helper's name |
-| `trigger` | text or `null` | What an action waits for, such as `landed:<NAME>` for the work of a helper |
+| `trigger` | text or `null` | What an action waits for, such as `landed:<NAME>` for the work of a helper, `slot` for room among the helpers that run at once, or `go-on` for you to lift a stop |
+| `agent` | text or `null` | With `dispatch` and `message`: the helper whose start or message is held back |
 | `how` | text or `null` | On `close` it is needed: how the entry ended |
 | `evidence` | text or `null` | On `close` it is needed: what shows it |
 
@@ -519,7 +537,7 @@ An entry that was opened and closed:
 | `job` | text or `null` | What it was sent out for |
 | `item` | text or `null` | The item of the plan it works on |
 | `model` | text or `null` | The model it runs on |
-| `effort` | text or `null` | How much effort the model gives |
+| `effort` | text, a number or `null` | How much effort the model gives: a word such as `high`, or a number |
 | `tree` | text or `null` | The folder of its own copy of the project |
 | `branch` | text or `null` | The branch it works on |
 | `tip` | text or `null` | The last commit on that branch |
@@ -527,3 +545,48 @@ An entry that was opened and closed:
 | `dispatchedAt` | a time or `null` | When it was sent out |
 | `lastEventAt` | a time or `null` | When something was last heard of it |
 | `created` | a list or `null` | What was made for it, such as its copy and its branch |
+| `succeeds` | text or `null` | The helper whose work it takes up |
+| `isSentBack` | true, false or `null` | Whether orchestra sent it back in this round because it ended without a report |
+
+### `<work>/reports/<NAME>.<round>.json`
+
+A helper's report as it gave it. Where it ended without one, the file holds its last text under `unstructured`
+and the fields of a report stay out.
+
+| Field | Takes | What it holds |
+| --- | --- | --- |
+| `name` | text | The helper's name |
+| `round` | a whole number, 1 or more | The round |
+| `at` | a time | When it was filed |
+| `status` | one of `done`, `done-with-concerns`, `needs-answer`, or `null` | Needed unless `unstructured` stands: how it ended its work |
+| `summary` | text or `null` | Needed unless `unstructured` stands: its summary, at most 1,500 bytes |
+| `done` | a list or `null` | Needed unless `unstructured` stands: what it did |
+| `done[].what` | text | One thing it did |
+| `done[].evidence` | text | What shows it |
+| `requirements` | a list or `null` | Needed unless `unstructured` stands: one verdict for each requirement of its order |
+| `requirements[].id` | text of the form REQ-7 | The requirement |
+| `requirements[].verdict` | one of `met`, `met-in-part`, `not-met`, `built-differently` | How far it is met |
+| `requirements[].evidence` | text | What shows it |
+| `requirements[].reason` | text or `null` | Why it is not met as written |
+| `findings` | a list or `null` | Needed unless `unstructured` stands: what it found wrong |
+| `findings[].title` | text | The finding in a line |
+| `findings[].class` | one of `important`, `minor`, `optional` | How much it matters |
+| `findings[].silent` | true or false | Whether nothing fails or shows where it bites |
+| `findings[].origin` | one of `this-change`, `earlier` | Whether this work brought it in |
+| `findings[].place` | an object | Where it stands |
+| `findings[].place.path` | text | The file |
+| `findings[].place.symbol` | text | The name or the heading in it |
+| `findings[].harm` | text | What goes wrong |
+| `findings[].likelihood` | text | How likely that is |
+| `findings[].checklist` | text or `null` | The item of a checklist that found it |
+| `findings[].repair` | text | The smallest repair |
+| `findings[].proof` | text or `null` | A command or a quoted passage that shows it |
+| `findings[].unproven` | true, false or `null` | Whether it stands without a proof |
+| `questions` | a list of texts or `null` | Needed unless `unstructured` stands: what it asks |
+| `notVerified` | a list of texts or `null` | Needed unless `unstructured` stands: what it did not check |
+| `wrongInBrief` | a list of texts or `null` | Needed unless `unstructured` stands: what its order got wrong |
+| `besides` | a list of texts or `null` | Needed unless `unstructured` stands: what it met beside its task |
+| `notTested` | a list of texts or `null` | What no test of its covers, a writer's alone |
+| `riskiestLine` | text or `null` | The line it trusts least, a writer's alone |
+| `unstructured` | text or `null` | Its last text, where it ended without a report |
+| `notNamed` | a list of texts or `null` | Needed with `unstructured`: the requirements of its order, which it named none of |

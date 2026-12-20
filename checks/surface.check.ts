@@ -53,8 +53,15 @@ test('the mod hooks no event and makes no call that is barred', (t) => {
   )
 })
 
-/** Where nothing of Claude Code's stands beneath, so that the `.catch` may answer with the sentence on the fault. */
-const answered = ["'command.run'", "'tool.call'"]
+/**
+ * Where nothing of Claude Code's stands beneath, so that the `.catch` may answer with the sentence on the fault: a command
+ * of orchestra's and a call of one of its tools, each by the event and the matcher. A hook on one of Claude Code's own
+ * tools, such as `Agent`, has the tool beneath.
+ */
+const answered = [
+  ["'command.run'", '/^orchestra:/'],
+  ["'tool.call'", '/^mcp__orchestra__/'],
+]
 
 test('each hook runs through guard and has a catch that lets the action go on', (t) => {
   const mod = readMod(t)
@@ -67,11 +74,27 @@ test('each hook runs through guard and has a catch that lets the action go on', 
     ...(ts.isCallExpression(node) && node.expression.getText() === name ? [node] : []),
     ...node.getChildren().flatMap((child) => calls(child, name)),
   ]
+  /** A hook is an arrow function, or a generator where its event streams, as `turn.step` does. */
+  const isFunction = (node: ts.Node | undefined): node is ts.ArrowFunction | ts.FunctionExpression =>
+    node !== undefined && (ts.isArrowFunction(node) || ts.isFunctionExpression(node))
   /** What a function returns, as it is written, but for the functions inside it. */
   const returns = (node: ts.Node): string[] => {
     if (ts.isReturnStatement(node)) return [node.expression?.getText() ?? '']
-    return ts.isArrowFunction(node) ? [] : node.getChildren().flatMap(returns)
+    return isFunction(node) ? [] : node.getChildren().flatMap(returns)
   }
+  /** Whether the hook hands `next` to its handler, which goes on by it itself, as `goOn`, marking its failure. */
+  const handsOn = (node: ts.Node): boolean =>
+    calls(node, 'guard').some((one) => one.getText().includes('goOn: onward(next) }'))
+  /**
+   * How the `.catch` of a hook whose `next` may fail beneath it leaves that failure, Claude Code's own, as it came, before
+   * it records anything: absent, or on a stream thrown on, so that nothing beneath runs a second time.
+   */
+  const leaves = {
+    handing: 'if (next.called) return undefined',
+    streaming: 'if (next.called) throw new FailedBeneath(next.error.message)',
+  }
+  /** Going on as a generator does it. */
+  const goesOn = ['next(e)', 'yield* next(e)']
   /** Whether the text reads `$` anywhere but within a call of `guard` and as the hook's own parameter. */
   const usesPast = (node: ts.Node): boolean =>
     !(ts.isCallExpression(node) && node.expression.getText() === 'guard') &&
@@ -81,20 +104,32 @@ test('each hook runs through guard and has a catch that lets the action go on', 
   assert.equal(registered.length, mod.hooks.length, `every hook is registered in ${path}`)
   for (const call of registered) {
     const event = call.arguments[0]?.getText() ?? ''
+    const matcher = call.arguments.length > 2 ? (call.arguments[1]?.getText() ?? '') : ''
     const hook = call.arguments.at(-1)
-    assert.ok(hook && ts.isArrowFunction(hook), `the hook on ${event} is written where it is registered`)
+    assert.ok(isFunction(hook), `the hook on ${event} is written where it is registered`)
     if (calls(hook.body, 'guard').length === 0) faults.push(`the hook on ${event} does not run through guard`)
     if (usesPast(hook.body)) faults.push(`the hook on ${event} calls Claude Code past guard`)
 
     const after = ts.isCallExpression(call.parent.parent) ? call.parent.parent.arguments[0] : undefined
-    assert.ok(after && ts.isArrowFunction(after), `the .catch on ${event} is written where it is registered`)
+    assert.ok(isFunction(after), `the .catch on ${event} is written where it is registered`)
     if (calls(after.body, 'afterFault').length === 0) faults.push(`the .catch on ${event} records nothing`)
     const ahead = ts.isBlock(hook.body) ? returns(hook.body) : [hook.body.getText()]
-    if (!ahead.some((value) => value.includes('next(e)'))) faults.push(`the hook on ${event} never goes on by next(e)`)
-    const given = ts.isBlock(after.body) ? returns(after.body) : [after.body.getText()]
-    const others = given.filter((value) => value !== 'next(e)')
+    if (!handsOn(hook.body) && !ahead.some((value) => value.includes('next(e)'))) {
+      faults.push(`the hook on ${event} never goes on by next(e)`)
+    }
+    const isStream = ts.isFunctionExpression(hook) && hook.asteriskToken !== undefined
+    const opening = handsOn(hook.body) ? leaves.handing : isStream ? leaves.streaming : null
+    const statements = ts.isBlock(after.body) ? [...after.body.statements] : []
+    if (opening !== null && statements[0]?.getText() !== opening) {
+      faults.push(`the .catch on ${event} does not open with: ${opening}`)
+    }
+    const kept = statements.slice(opening === null ? 0 : 1)
+    const given = ts.isBlock(after.body) ? kept.flatMap(returns) : [after.body.getText()]
+    const others = given.filter((value) => !goesOn.includes(value))
     if (others.length === given.length) faults.push(`the .catch on ${event} never goes on by next(e)`)
-    else if (others.length > 0 && !answered.includes(event)) faults.push(`the .catch on ${event} may stop the action`)
+    else if (others.length > 0 && !answered.some(([one, what = '']) => one === event && matcher.includes(what))) {
+      faults.push(`the .catch on ${event} may stop the action`)
+    }
   }
   assert.deepEqual(faults, [])
 })

@@ -2,16 +2,23 @@
 //
 // Each handler runs through `guard`, and each registration has a `.catch` that lets the action go on, so that no fault of
 // orchestra's stops anybody. Where nothing stands beneath, at a command and at a tool of orchestra's own, the `.catch`
-// answers with the sentence on the fault.
+// answers with the sentence on the fault. Where a handler goes on by itself, as at an agent's hooks, a failure of what
+// lies beneath is Claude Code's own: `onward` marks it for `guard`, and a `.catch` that finds `next` called leaves the
+// hook absent, so that Claude Code's outcome stands and nothing beneath runs again (`Caught`, `CatchHandler` and
+// `StreamHook` in Claude Code's declarations).
 import type { Register } from 'claude-code'
 import type { FaultPlace } from './core/fault.ts'
+import { answerCheck } from './events/check.ts'
 import { answerCommand, isAnswered, operationTyped } from './events/command.ts'
+import { answerAgentCall, answerSpawn, noteStep } from './events/dispatch.ts'
+import { answerReport, answerTurnEnd } from './events/end.ts'
+import { answerMessage } from './events/messages.ts'
 import { answerToolOffer, isOffered, setOffered } from './events/offer.ts'
 import { findHeldWork, makeScope, registerTools } from './events/session.ts'
 import { answerTool } from './events/tool.ts'
 import { beginTurn, takePrompt } from './events/turn.ts'
 import { noteUsage } from './events/usage.ts'
-import { afterFault, guard } from './io/fault.ts'
+import { afterFault, FailedBeneath, guard } from './io/fault.ts'
 import { noteEnd } from './io/holder.ts'
 import { readWeek } from './io/usage.ts'
 import { breakOff } from './ops/do.ts'
@@ -40,6 +47,23 @@ const placeOfTool = (e: { readonly tool: string; readonly agentId?: string }): F
   agentId: e.agentId ?? null,
   payload: e,
 })
+
+/** A call of one of Claude Code's own tools, which is no operation. */
+const placeOfCall = (e: { readonly tool: string; readonly agentId?: string }): FaultPlace => ({
+  ...placeAt('tool.call', e, e.agentId),
+  tool: e.tool,
+})
+
+/** The rest of the chain for a handler that goes on by itself, whose failure is marked as Claude Code's own. */
+const onward =
+  <E, R>(next: (e: E) => Promise<R>) =>
+  async (e: E): Promise<R> => {
+    try {
+      return await next(e)
+    } catch (error) {
+      throw new FailedBeneath(error)
+    }
+  }
 
 /** The plugin's name as Claude Code gives it: with where it came from, as `orchestra@inline`. */
 const own = { plugin: /^orchestra(@|$)/ }
@@ -127,6 +151,77 @@ export const register: Register = (on) => {
     return next(e)
   }).catch(async ($, e, next) => {
     await afterFault($, placeAt('session.measure', e), next.error)
+    return next(e)
+  })
+
+  on('tool.call', { tool: 'Agent' }, async ($, e, next) =>
+    guard($, placeOfCall(e), (know) =>
+      answerAgentCall($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+    ),
+  ).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeOfCall(e), next.error)
+    return next(e)
+  })
+
+  on('agent.spawn', async ($, e, next) =>
+    guard($, placeAt('agent.spawn', e, e.parentAgentId), (know) =>
+      answerSpawn($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+    ),
+  ).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeAt('agent.spawn', e, e.parentAgentId), next.error)
+    return next(e)
+  })
+
+  on('turn.step', async function* ($, e, next) {
+    await guard($, placeAt('turn.step', e, e.agentId), (know) =>
+      noteStep($, e, { signal: next.signal, budget: next.budget, know }),
+    )
+    return yield* next(e)
+  }).catch(async function* ($, e, next) {
+    if (next.called) throw new FailedBeneath(next.error.message)
+    await afterFault($, placeAt('turn.step', e, e.agentId), next.error)
+    return yield* next(e)
+  })
+
+  on('agent.report', async ($, e, next) =>
+    guard($, placeAt('agent.report', e, e.agentId), (know) =>
+      answerReport($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+    ),
+  ).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeAt('agent.report', e, e.agentId), next.error)
+    return next(e)
+  })
+
+  on('turn.complete', async ($, e, next) =>
+    guard($, placeAt('turn.complete', e, e.agentId), (know) =>
+      answerTurnEnd($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+    ),
+  ).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeAt('turn.complete', e, e.agentId), next.error)
+    return next(e)
+  })
+
+  on('tool.call', { tool: 'SendMessage' }, async ($, e, next) =>
+    guard($, placeOfCall(e), (know) =>
+      answerMessage($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+    ),
+  ).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeOfCall(e), next.error)
+    return next(e)
+  })
+
+  on('tool.check', async ($, e, next) =>
+    guard($, placeAt('tool.check', e, e.agentId), (know) =>
+      answerCheck($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+    ),
+  ).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeAt('tool.check', e, e.agentId), next.error)
     return next(e)
   })
 
