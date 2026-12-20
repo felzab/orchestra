@@ -65,7 +65,7 @@ export const briefCallTexts = {
 export const briefSteps = {
   readPlan: 'read the plan',
   askRefusals: 'ask the reasons for which an order is refused',
-  maskNotes: 'take secrets out of the notes',
+  maskTexts: 'take secrets out of the notes and the paths',
   gather: 'gather what the order is rendered from',
   findName: "find the agent's name",
   writeOrder: 'write the order',

@@ -236,17 +236,28 @@ async function runBrief(
     const sentence = await step(briefSteps.askRefusals, () => refusal.ask(facts))
     if (sentence !== null) return refuse(sentence)
   }
-  // The order is a file every agent of it reads, so a secret in the notes is not kept there.
-  const given = fields.notes ?? null
-  const notes = given === null ? null : await step(briefSteps.maskNotes, () => maskWords($, call, given))
-  const told = [
-    notes?.isMasked === true ? `${secretStrings.notKept} ${planTexts.maskedIn(['notes'])}` : null,
-    notes?.fault ?? null,
+  // The order is a file every agent of it reads, so a secret in the notes or a path is not kept there. The reasons above
+  // judged the paths as given.
+  const typed = [
+    ...(fields.notes === undefined ? [] : [['notes', fields.notes] as const]),
+    ...pathsOf(input).map((path, index) => [`paths[${String(index)}]`, path] as const),
   ]
+  const masked = await step(briefSteps.maskTexts, async () => {
+    const all = []
+    for (const [field, words] of typed) all.push({ field, ...(await maskWords($, call, words)) })
+    return all
+  })
+  const maskedIn = masked.filter(({ isMasked }) => isMasked).map(({ field }) => field)
+  const told = [
+    maskedIn.length === 0 ? null : `${secretStrings.notKept} ${planTexts.maskedIn(maskedIn)}`,
+    masked.find(({ fault }) => fault !== null)?.fault ?? null,
+  ]
+  const notes = masked.find(({ field }) => field === 'notes')?.text ?? null
+  const paths = masked.filter(({ field }) => field !== 'notes').map(({ text }) => text)
 
   const type = typeOf(job)
   const root = $.plugin.root
-  const gathered = await step(briefSteps.gather, () => gather($, call, { item, job, session }, pathsOf(input), folder))
+  const gathered = await step(briefSteps.gather, () => gather($, call, { item, job, session }, paths, folder))
   // A writer and every runner but one on `research` work in a tree of their own, where the folder has git.
   const hasTree = gathered.hasGit && (type === 'writer' || (type === 'runner' && job !== 'research'))
   const order = (agent: string): Order => ({
@@ -271,7 +282,7 @@ async function runBrief(
     // What a successor's order adds, and the checklists, come with the sessions that build them.
     successor: [],
     checklists: [],
-    notes: notes?.text ?? null,
+    notes,
   })
 
   // A name is free when it is read. Where another order took it before this one was written, the next is asked for.

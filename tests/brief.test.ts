@@ -392,6 +392,16 @@ test('a secret in the notes is not kept in the order, and the coordinator is tol
   expect(order).not.toContain(secret)
 })
 
+test('a secret in a path is not kept in the order, and the coordinator is told which field held it', async () => {
+  const folder = folderOf()
+  const answer = await callBrief(folder, { item: 'S1', job: 'build', paths: ['src/a.ts', `src/${secret}.ts`] })
+  expect(answer.exitCode).toBe(0)
+  expect(answer.text).toContain(`${secretStrings.notKept} It was taken out of "paths[1]".`)
+  const order = folder.files.get(briefFile(shop, 'S1-BUILD')) ?? ''
+  expect(order).toContain(`- \`src/${secretStrings.removed}.ts\``)
+  expect(order).not.toContain(secret)
+})
+
 test('a brief that breaks names its step and prints its recipe by hand', async () => {
   const engine = folderOf()
   const write = (path: string, text: string): Promise<unknown> =>
