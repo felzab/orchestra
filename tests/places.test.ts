@@ -47,6 +47,20 @@ for (const given of ['', 'claude/s/1234/scratchpad', '/claude/s/1234/scratchpad'
   })
 }
 
+test('a scratchpad Claude Code gives on Windows with backslashes is on the list', () => {
+  const pad = String.raw`C:\Users\ada\AppData\Local\Temp\claude\s\1234\scratchpad`
+  const places = admittedPlaces({
+    type: 'writer',
+    tree: null,
+    scratch,
+    session: { scratchpadDir: pad, platform: 'windows' },
+  })
+  expect(places).toEqual([
+    { kind: 'scratch', path: scratch },
+    { kind: 'scratchpad', path: pad },
+  ])
+})
+
 test('in WSL a scratchpad from the root is on the list, and an empty one is not', () => {
   const pad = '/tmp/claude/s/1234/scratchpad'
   const withPad = admittedPlaces({
