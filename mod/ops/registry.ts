@@ -17,6 +17,7 @@ import type {
   Touch,
 } from '../core/types.ts'
 import { begin } from './begin.ts'
+import { brief, pathRefusal } from './brief.ts'
 import { config } from './config.ts'
 import { doctor } from './doctor.ts'
 import { open } from './open.ts'
@@ -26,7 +27,17 @@ import { status } from './status.ts'
 import { unchecked } from './unchecked.ts'
 
 function operations($: EngineInterface): readonly Operation[] {
-  return [begin($), open($), status($), doctor($), config($), override($), unchecked($), plan($, planParts())]
+  return [
+    begin($),
+    open($),
+    status($),
+    doctor($),
+    config($),
+    override($),
+    unchecked($),
+    plan($, planParts()),
+    brief($, briefParts(), briefRefusals($)),
+  ]
 }
 
 /** What is asked before an operation runs. The first hold brings `$` as a parameter, as `operations` has it. */
@@ -34,7 +45,8 @@ function holds(): readonly Hold[] {
   return []
 }
 
-// The lists below are empty until a later session adds its line. Each brings `$` as a parameter with its first entry.
+// The lists below are empty until a session adds its line, but for the reasons `brief` refuses an order, which hold one of
+// their own. Each brings `$` as a parameter with its first entry.
 
 /** What `plan` takes and stores beside its own fields. */
 function planParts(): readonly PlanPart[] {
@@ -47,8 +59,8 @@ function briefParts(): readonly BriefPart[] {
 }
 
 /** The reasons for which `brief` refuses an order. */
-function briefRefusals(): readonly BriefRefusal[] {
-  return []
+function briefRefusals($: EngineInterface): readonly BriefRefusal[] {
+  return [pathRefusal($)]
 }
 
 /** The rules that name an order's checklists. The first one reads the header `applies` of each checklist. */
@@ -81,7 +93,7 @@ export function makeRegistry($: EngineInterface): Registry & Lists {
     holds: holds(),
     planParts: planParts(),
     briefParts: briefParts(),
-    briefRefusals: briefRefusals(),
+    briefRefusals: briefRefusals($),
     checklistRules: checklistRules(),
     dispatchHolds: dispatchHolds(),
   }

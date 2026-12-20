@@ -208,6 +208,28 @@ export function writeText($: EngineInterface, scope: Scope, path: string, text: 
 
 const toText = (value: object): string => `${JSON.stringify(value, null, 2)}\n`
 
+/** What became of a file to be made: `taken` where one stood there already, which is left as it is. */
+export type Created = Written | { readonly kind: 'taken' }
+
+/**
+ * Makes a new file, and only where none stands, which it leaves as it is. Of two callers in this process at once one alone
+ * makes it, since the look and the write take one turn of the path. Only the conversation that holds a folder writes into
+ * its work, so another process makes the same file only where it takes the folder in the few milliseconds between the
+ * look and the rename, whose rename then replaces this one: a gap too unlikely to close with a claim (docs/platform.md,
+ * D21, builds none).
+ */
+export async function createText($: EngineInterface, scope: Scope, path: string, text: string): Promise<Created> {
+  // Set at each try, so the last one decides.
+  const seen = { isTaken: false }
+  const made = await save($, scope, path, () =>
+    tryEdit($, scope, path, (old) => {
+      seen.isTaken = old !== null
+      return seen.isTaken ? { kind: 'same' } : { kind: 'text', text }
+    }),
+  )
+  return seen.isTaken && made.kind === 'written' ? { kind: 'taken' } : made
+}
+
 /** The same for JSON. It is for a new file: one that may already stand is changed by `changeJson`. */
 export function writeJson($: EngineInterface, scope: Scope, path: string, value: object): Promise<Written> {
   return writeText($, scope, path, toText(value))

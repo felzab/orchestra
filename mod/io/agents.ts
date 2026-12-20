@@ -13,7 +13,8 @@ export type NameFound =
 /**
  * The name of the next agent of an item and a job: `<item>-<JOB>`, as `S7-REVIEW-CODE`, then `-2`, `-3` and on. The
  * orders in `briefs/` decide it, since one that was never dispatched has no record and still holds its name. `folder` is
- * the work's.
+ * the work's. The name is free when it is read and is not kept for the caller: whoever writes the order with it takes it,
+ * and asks again where another order has taken it meanwhile.
  */
 export async function nextName($: EngineInterface, folder: string, item: string, job: Job): Promise<NameFound> {
   const base = `${item}-${job.toUpperCase()}`
