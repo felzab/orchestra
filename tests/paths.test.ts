@@ -88,15 +88,49 @@ const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | '
   logFolder: paths.logFolder(work),
   ledgerFolder: paths.ledgerFolder(work),
   agentsFolder: paths.agentsFolder(work),
+  briefsFolder: paths.briefsFolder(work),
+  briefFile: paths.briefFile(work, '<NAME>'),
+  reportFile: paths.reportFile(work, '<NAME>', 0).replace('.0.', '.<round>.'),
+  reportPage: paths.reportPage(work, '<NAME>', 0).replace('.0.', '.<round>.'),
+  messagesFile: paths.messagesFile(work, '<NAME>'),
   resultsFolder: paths.resultsFolder(roots),
   resultFile: paths.resultFile(roots, '<operation>', 0).replace(/19700101T000000Z-[0-9a-f]{8}/, '<id>'),
   doctorFolder: paths.doctorFolder(roots),
+  sessionCacheFolder: paths.sessionCacheFolder(roots, '<work>', '<session>'),
+  scratchFolder: paths.scratchFolder(paths.sessionCacheFolder(roots, '<work>', '<session>'), '<NAME>'),
 }
 
 test('every path orchestra puts together stands in the list of its files, or is a folder of one', () => {
   const listed = [...dataFiles.map((file) => `<data>/${file}`), ...cacheFiles.map((file) => `<cache>/${file}`)]
   const isListed = (path: string): boolean => listed.some((file) => file === path || file.startsWith(`${path}/`))
   expect(Object.entries(given).filter(([, path]) => !isListed(path))).toEqual([])
+})
+
+test("an agent's files stand in its work's folder, and its scratch folder in its session's", () => {
+  const shop: Roots = {
+    data: 'C:/Users/ada/.local/share/orchestra',
+    cache: 'C:/Users/ada/.cache/orchestra',
+    passedOver: [],
+  }
+  const folder = paths.workFolder(shop, 'shop')
+  const session = paths.sessionCacheFolder(shop, 'shop', 'shop-2')
+  expect([
+    paths.briefsFolder(folder),
+    paths.briefFile(folder, 'S7-BUILD-2'),
+    paths.reportFile(folder, 'S7-BUILD-2', 3),
+    paths.reportPage(folder, 'S7-BUILD-2', 3),
+    paths.messagesFile(folder, 'S7-BUILD-2'),
+    session,
+    paths.scratchFolder(session, 'S7-BUILD-2'),
+  ]).toEqual([
+    'C:/Users/ada/.local/share/orchestra/shop/briefs',
+    'C:/Users/ada/.local/share/orchestra/shop/briefs/S7-BUILD-2.md',
+    'C:/Users/ada/.local/share/orchestra/shop/reports/S7-BUILD-2.3.json',
+    'C:/Users/ada/.local/share/orchestra/shop/reports/S7-BUILD-2.3.md',
+    'C:/Users/ada/.local/share/orchestra/shop/messages/S7-BUILD-2.md',
+    'C:/Users/ada/.cache/orchestra/shop/shop-2',
+    'C:/Users/ada/.cache/orchestra/shop/shop-2/scratch/S7-BUILD-2',
+  ])
 })
 
 test('only what lies in the folder of a work lies in a work', () => {
