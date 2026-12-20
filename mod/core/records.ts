@@ -797,17 +797,28 @@ export const asReport: Form<Report> = (value) => {
   return isUnstructured ? asUnstructuredReport(value) : asGivenReport(value)
 }
 
-/** The entries no line has closed, each as it last stood, in the order they were opened. */
+/**
+ * The entries no line has closed, each as it last stood, in the order they were opened. An id is the entry's that opened
+ * it first, so a later `open` of it is passed over, after a `close` too.
+ */
 export function openEntries(lines: readonly LedgerLine[]): readonly LedgerEntry[] {
   const open = new Map<string, LedgerEntry>()
+  const given = new Set<string>()
   for (const line of lines) {
     const { event, ...fields } = line
     const entry = open.get(line.id)
-    if (event === 'open') open.set(line.id, fields as LedgerEntry)
+    if (event === 'open' && !given.has(line.id)) open.set(line.id, fields as LedgerEntry)
     else if (event === 'close') open.delete(line.id)
-    else if (entry) open.set(line.id, { ...entry, ...fields, at: entry.at })
+    else if (event === 'change' && entry) open.set(line.id, { ...entry, ...fields, at: entry.at })
+    if (event === 'open') given.add(line.id)
   }
   return [...open.values()]
+}
+
+/** The id after the highest that any line holds, so that one is never given twice. */
+export function nextEntryId(lines: readonly LedgerLine[]): string {
+  const highest = lines.reduce((most, { id }) => Math.max(most, Number(id.slice('L-'.length))), 0)
+  return `L-${String(highest + 1)}`
 }
 
 /**
