@@ -1792,6 +1792,7 @@ and `get_session`, which no page describes, since a title set by `sessionTitle` 
 | The session's scratchpad folder, `scratchpad_dir` | [Common input fields](https://code.claude.com/docs/en/hooks) | 2.1.257 | none |
 | The model aliases | [Model aliases](https://code.claude.com/docs/en/model-config) | | D30, D34 |
 | `ANTHROPIC_DEFAULT_SONNET_MODEL`, which says what `sonnet` names | [Environment variables](https://code.claude.com/docs/en/model-config) | 1.0.88 | none |
+| `ANTHROPIC_DEFAULT_OPUS_MODEL`, which says what `opus` names | [Environment variables](https://code.claude.com/docs/en/model-config) | | none |
 
 ### Tools, pages and apps
 
