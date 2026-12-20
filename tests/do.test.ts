@@ -543,6 +543,19 @@ test('each way a call of the coordinator can stay refused uses up the pass', asy
   }
 })
 
+test('a refused path that holds a key lands in the log, and in the answer, with the key taken out', async () => {
+  const engine = makeCaller(worked(me))
+  // Put together as the test runs, so that no scanner takes this file for a leak.
+  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  const reason = `"paths[0]" names "docs/${key}.md", and an agent on the job "research" changes no file.`
+  const refusal = { reason, instead: null, isPassable: false } as const
+  const { text, exitCode } = await call(engine, answering({ kind: 'refused', refusal }))
+  const log = [...engine.files].filter(([path]) => path.includes('/log/')).map(([, lines]) => lines)
+  const [line = ''] = log.join('').trim().split('\n')
+  expect([exitCode, (JSON.parse(line) as { reason: string }).reason]).toEqual([1, reason.replace(key, '[a secret]')])
+  expect([...log, text].join('\n')).not.toContain(key)
+})
+
 test('an unchecked session passes each refusal that may be passed, and no other, and logs every one', async () => {
   const engine = makeCaller(worked(me))
   for (const [key, value] of switchedOff) engine.state.set(key, value)

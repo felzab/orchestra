@@ -95,6 +95,11 @@ test('each hook runs through guard and has a catch that lets the action go on', 
   }
   /** Going on as a generator does it. */
   const goesOn = ['next(e)', 'yield* next(e)']
+  /**
+   * Where a `.catch` goes on with the call changed, the one form it may go on by, by the event and the matcher: past a
+   * fault of the dispatch, an agent of orchestra's runs on the model and effort its definition names.
+   */
+  const changedOnward = [["'tool.call'", "{ tool: 'Agent' }", 'next(onDefinition(e))']]
   /** Whether the text reads `$` anywhere but within a call of `guard` and as the hook's own parameter. */
   const usesPast = (node: ts.Node): boolean =>
     !(ts.isCallExpression(node) && node.expression.getText() === 'guard') &&
@@ -123,10 +128,14 @@ test('each hook runs through guard and has a catch that lets the action go on', 
     if (opening !== null && statements[0]?.getText() !== opening) {
       faults.push(`the .catch on ${event} does not open with: ${opening}`)
     }
-    const kept = statements.slice(opening === null ? 0 : 1)
+    // A hook that calls `next` itself may leave a failure beneath it the same way.
+    const opens = statements[0]?.getText() === (isStream ? leaves.streaming : leaves.handing)
+    const kept = statements.slice(opens ? 1 : 0)
     const given = ts.isBlock(after.body) ? kept.flatMap(returns) : [after.body.getText()]
-    const others = given.filter((value) => !goesOn.includes(value))
-    if (others.length === given.length) faults.push(`the .catch on ${event} never goes on by next(e)`)
+    const onward = changedOnward.find(([one, what]) => one === event && what === matcher)?.[2]
+    const ways = onward === undefined ? goesOn : [onward]
+    const others = given.filter((value) => !ways.includes(value))
+    if (others.length === given.length) faults.push(`the .catch on ${event} never goes on by ${ways.join(' or ')}`)
     else if (others.length > 0 && !answered.some(([one, what = '']) => one === event && matcher.includes(what))) {
       faults.push(`the .catch on ${event} may stop the action`)
     }

@@ -91,7 +91,7 @@ export async function answerCall(
   try {
     const misfit = findMisfit(operation.input, input) ?? operation.findMisfit?.(input) ?? null
     if (misfit !== null) return malformed(operation.name, misfit, caller)
-    if (!mayCall(operation, caller, origin)) return await refused($, operation, forWhom(operation, caller), caller)
+    if (!mayCall(operation, caller, origin)) return await refused($, operation.name, forWhom(operation, caller), caller)
 
     scope = await makeScope($, run)
     know(scope)
@@ -113,8 +113,8 @@ export async function answerCall(
       }
     }
     const [refusal] = [...refusals.filter(({ isPassable }) => !isPassable), ...refusals]
-    if (refusal !== undefined && !(refusal.isPassable && (await passes($, operation, call, refusals, unsaved)))) {
-      return finish(await refuse($, operation, call, refusal, unsaved))
+    if (refusal !== undefined && !(refusal.isPassable && (await passes($, operation.name, call, refusals, unsaved)))) {
+      return finish(await refuse($, operation.name, call, refusal, unsaved))
     }
     const answer = await answerOf($, operation, call, await operation.handler(call), unsaved)
     notes.push(...(await tellRefusedSettings($, call, operation.name, answer)))
@@ -152,7 +152,7 @@ const malformed = (operation: string, reason: string, caller: Caller): Answer =>
  * The answer to a call that stays refused. It uses up what `override` gave, which is for the next refusal alone: a later
  * one would pass with a reason that was given for this. `override` passes none of an agent's, so those leave it.
  */
-async function refused($: EngineInterface, { name }: Operation, refusal: Refusal, caller: Caller): Promise<Answer> {
+async function refused($: EngineInterface, name: string, refusal: Refusal, caller: Caller): Promise<Answer> {
   if (caller !== 'agent') await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, null)
   return { text: commandStrings.refused(name, refusal, caller), exitCode: exitCodes.refused }
 }
@@ -166,24 +166,30 @@ const withNotes = (notes: readonly string[], { text, exitCode }: Answer): Answer
  * The answer with each file named behind it that a change of the dispatch's own could not be written into. An operation
  * may have named the same one for a line of its own.
  */
-function withUnsaved(unsaved: readonly string[], { text, exitCode }: Answer): Answer {
+export function withUnsaved(unsaved: readonly string[], { text, exitCode }: Answer): Answer {
   if (unsaved.length === 0) return { text, exitCode }
   const unsaid = [...new Set(unsaved)].filter((sentence) => !text.includes(sentence))
   return { text: [text, ...unsaid].join('\n\n'), exitCode: exitCodes.failed }
 }
 
-/** A refusal of the work's own rules is worth a line of its log, where this conversation holds the folder. */
-async function refuse(
+/**
+ * A refusal of the work's own rules is worth a line of its log, where this conversation holds the folder. `name` is the
+ * operation's, or the tool's where a call of one of Claude Code's own is refused, as an `Agent` call is.
+ */
+export async function refuse(
   $: EngineInterface,
-  operation: Operation,
-  call: Call,
+  name: string,
+  call: Asking,
   refusal: Refusal,
   unsaved: string[],
 ): Promise<Answer> {
-  await writeLine($, operation, call, 'refused', { reason: refusal.reason }, unsaved)
+  // A reason may quote a path or a name as it was given, and somebody may have put a secret there. The log outlives the
+  // session, so neither it nor the answer keeps one, as `malformed` keeps none.
+  const reason = takeOut(refusal.reason, findSecrets(refusal.reason), fieldTexts.secret)
+  await writeLine($, name, call, 'refused', { reason }, unsaved)
   // A pass ends with its process, so whoever writes a script is told of none.
-  const told = call.origin === 'sdk' ? { ...refusal, isPassable: false } : refusal
-  return refused($, operation, told, call.caller)
+  const told = { ...refusal, reason, isPassable: refusal.isPassable && call.origin !== 'sdk' }
+  return refused($, name, told, call.caller)
 }
 
 async function answerOf(
@@ -198,7 +204,7 @@ async function answerOf(
     case 'failed':
       return { text: outcome.text, exitCode: exitCodes[outcome.kind] }
     case 'refused':
-      return refuse($, operation, call, outcome.refusal, unsaved)
+      return refuse($, operation.name, call, outcome.refusal, unsaved)
   }
 }
 
@@ -225,7 +231,7 @@ async function settle($: EngineInterface, operation: Operation, call: Call, unsa
   if (isOfWork ? operation.name === 'open' : !isOwnValue) return null
 
   const settled = await step('take the folder', () => settleFolder($, call, { kind: isOfWork ? 'here' : 'value' }))
-  if (settled.kind === 'declined') return refused($, operation, settled.refusal, call.caller)
+  if (settled.kind === 'declined') return refused($, operation.name, settled.refusal, call.caller)
   if (settled.kind === 'no') return { text: settled.answer, exitCode: exitCodes.failed }
   const { work, note } = settled
   if (work === null) return null
@@ -236,7 +242,7 @@ async function settle($: EngineInterface, operation: Operation, call: Call, unsa
     if (untaken !== null) return { text: untaken.text, exitCode: exitCodes.failed }
   } finally {
     // The file that names this conversation is written first, so it may do so though the rest did not go through.
-    if (!wasHolder && (await isHolder())) await writeLine($, operation, call, 'wentOn', {}, unsaved)
+    if (!wasHolder && (await isHolder())) await writeLine($, operation.name, call, 'wentOn', {}, unsaved)
   }
   const unentered = endUnwritten(await findUnentered($, call, work))
   if (unentered !== null) unsaved.push(unentered.text)
@@ -249,33 +255,42 @@ async function settle($: EngineInterface, operation: Operation, call: Call, unsa
  */
 async function writeLine(
   $: EngineInterface,
-  operation: Operation,
-  call: Call,
+  name: string,
+  call: Asking,
   kind: LogKind,
   fields: JsonObject,
   unsaved: string[],
 ): Promise<void> {
   try {
-    const unwritten = endUnwritten(await logLine($, call, kind, { operation: operation.name, ...fields }))
+    const unwritten = endUnwritten(await logLine($, call, kind, { operation: name, ...fields }))
     if (unwritten !== null) unsaved.push(unwritten.text)
   } catch (error) {
     if (call.signal.aborted) throw error
-    await tellFault($, call, error, call, operation.name, false)
+    await tellFault($, call, error, call, name, false)
   }
 }
 
 // Passing a refusal
 
-/** Whether refusals that may all be passed are: in an unchecked session always, and once together after `override`. */
-async function passes(
+/**
+ * What a refusal, its pass and its line in the log read of a call: its scope, and who made it. The dispatch of an agent
+ * has these too, though it is no call of an operation.
+ */
+export type Asking = Scope & Pick<Call, 'caller' | 'agentId' | 'input' | 'origin'>
+
+/**
+ * Whether refusals that may all be passed are: in an unchecked session always, and once together after `override`.
+ * `name` is the operation's, or the tool's, as for `refuse`.
+ */
+export async function passes(
   $: EngineInterface,
-  operation: Operation,
-  call: Call,
+  name: string,
+  call: Asking,
   refusals: readonly Refusal[],
   unsaved: string[],
 ): Promise<boolean> {
   if (await isSwitchedOff($, call)) {
-    for (const { reason: refusal } of refusals) await writeLine($, operation, call, 'unchecked', { refusal }, unsaved)
+    for (const { reason: refusal } of refusals) await writeLine($, name, call, 'unchecked', { refusal }, unsaved)
     return true
   }
   // `override` passes the next refusal of the coordinator's, so an agent's leaves it standing.
@@ -284,9 +299,9 @@ async function passes(
   if (reason === null) return false
   await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, null)
   for (const { reason: refusal } of refusals) {
-    await writeLine($, operation, call, 'overridden', { refusal, reason }, unsaved)
+    await writeLine($, name, call, 'overridden', { refusal, reason }, unsaved)
     // The model can call `override` unasked, and it need not tell.
-    if (call.caller === 'coordinator') $.ui.log(commandStrings.passedOnce(operation.name, refusal, reason))
+    if (call.caller === 'coordinator') $.ui.log(commandStrings.passedOnce(name, refusal, reason))
   }
   return true
 }
