@@ -19,6 +19,11 @@ test("the person's agentModel names the model, at high", () => {
   expect(modelOf(layers({ agentModel: 'sonnet' }), false)).toEqual({ model: 'sonnet', effort: 'high' })
 })
 
+test('fable named by the person is used as named, with strongestModelFor at nothing', () => {
+  const person = { agentModel: 'fable', strongestModelFor: 'nothing' }
+  expect(modelOf(layers(person), false)).toEqual({ model: 'fable', effort: 'high' })
+})
+
 test('an order for the strongest model runs on fable whatever the agentModel, at high', () => {
   expect(modelOf(layers({ agentModel: 'haiku' }), true)).toEqual({ model: 'fable', effort: 'high' })
 })
