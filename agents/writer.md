@@ -3,6 +3,7 @@ name: writer
 description: Builds or fixes what one order of orchestra's coordinator names, in a git worktree of its own where the folder has git.
 model: opus
 effort: high
+maxTurns: 1000
 disallowedTools: Agent
 ---
 
