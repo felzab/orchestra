@@ -1,0 +1,17 @@
+# Running the proofs
+
+A requirement counts as proven only once its proof has run on the merged result, and not only in the
+tree of the writer who built it.
+
+Run each proof your order names on the merged result, exactly as its line writes it: the same command,
+test or run, with nothing left out, added or swapped for something faster.
+
+For each, give its exit code, or the state it read, with the closing line of its output.
+
+Where a proof starts a model, decide from the exit code and from the files and the state the run left,
+never from what the model wrote, since a model can say it did what it did not.
+
+Where a proof cannot fail, because it would pass with the change taken out or checks nothing its
+requirement states, report that as a finding, with what shows it.
+
+A proof that fails is reported as it failed. Its repair is another agent's work.
