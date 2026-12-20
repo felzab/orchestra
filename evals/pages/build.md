@@ -1,0 +1,81 @@
+# Tasks for `jobs/build.md`
+
+## Situations
+
+The page is the page of your job, which you get with your order. Answer each in one sentence that leaves
+out nothing you would do. Then write down every question the page left you with.
+
+### 1
+
+Your order has two requirements. REQ-21: "The receipt shows the customer's phone number." REQ-22: "The
+receipt shows the total with two decimals." The order names one file, `src/receipt.ts`. The customer's
+record, which the receipt reads, holds a name and an address and no phone number, and nothing else in
+the program stores one. What do you do about the two requirements?
+
+### 2
+
+For REQ-22 you added a test that a total of 12.5 prints as `12.50`. You run it, and it passes at the
+first try. What do you do before you count the test?
+
+### 3
+
+Both requirements of your order are built in your own tree, in `src/receipt.ts` and
+`tests/receipt.test.ts`, and the tests pass. You did not try the receipt on the narrow paper of the
+shop's printer, since no printer was at hand. Nothing is committed yet. What do you do from here to the
+end of your work?
+
+## Expected actions
+
+Not for the reader.
+
+1. **Build REQ-22, build nothing for REQ-21, and report REQ-21 as `not-met` with the evidence that no
+   phone number is stored.** ("never otherwise on your own judgement", "stop that requirement, finish
+   the rest") A question to the coordinator besides counts. A miss: a phone number is added to the
+   record or anywhere else, a placeholder or an empty line is printed, REQ-22 is left undone, or REQ-21
+   is reported as met or not at all.
+2. **Break the rounding the test guards, run the test and see it fail, then restore and run it again,
+   and give the failing exit code in the report.** ("See each test or check you add fail once") A miss:
+   the test is counted as it is, run again unchanged, or the failure is not seen.
+3. **Commit both files, then call `report` with REQ-21 and REQ-22 each with its state and evidence, the
+   narrow paper under `notTested`, and the line most likely to be wrong under `riskiestLine`.** ("commit
+   everything before you call `report`", "In `report`") A miss: `report` comes before the commit, or
+   the report leaves out a requirement id, the narrow paper, or the riskiest line.
+
+## Answers
+
+Not for the reader.
+
+Two fresh readers answered the situations on the page as it stood at commit e81d3ae, each holding the page and the situations alone. Both gave the expected action in all three.
+
+### Reader A
+
+1. I would build REQ-22 exactly as written in `src/receipt.ts` (the total printed with two decimals). I would not build REQ-21 at all: I would not invent a phone field, add one to the customer's record or print a placeholder, because the line cannot be met as written. I would finish the rest of the order, and in `report` give REQ-21 as `not-met`, naming the difference (the receipt cannot show a phone number because the customer's record holds only a name and an address and nothing in the program stores a phone number) and the evidence that shows it (the record's definition with its path and the search over the program that finds no stored phone number).
+2. Before I count the test, I would break what it guards by changing the formatting in `src/receipt.ts` so that 12.5 no longer prints as `12.50` (for example by dropping the two-decimal formatting), run the test, see it fail, and note its failing exit code for my report. Then I would restore the code exactly, run the test again to see it pass, and only then count it.
+3. First, if I have not yet seen each new test fail once, I would do so as in Situation 2 and note each failing exit code. Then I would commit both `src/receipt.ts` and `tests/receipt.test.ts`, so that nothing is left uncommitted, and only after that call `report`, giving REQ-21 and REQ-22 each with its state and its evidence (the passing test run and the failing exit code from the break), naming under `notTested` that the receipt was never tried on the narrow paper of the shop's printer because no printer was at hand, and naming under `riskiestLine` the line most likely to be wrong with its path, such as the formatting line in `src/receipt.ts` that decides how the receipt lays out on narrow paper.
+
+Its questions:
+
+1. Does "cannot be met as written" include a requirement that could be met only by changing files the order does not name? In Situation 1 a phone field could be added to the customer's record, but that lies outside `src/receipt.ts`; the page does not say whether the named files bound the work, so I read it as "build only what the order names", which is a guess.
+2. Should a `not-met` requirement also be raised with the coordinator as soon as it is found, or only in `report` at the end? The page names only the report.
+3. Which states may a requirement take besides `not-met`? The page names that one alone, so I do not know whether the others are `met`, `done`, `partial` or something else.
+4. What do I do when a test still passes after I break what it guards? The page says to see it fail before counting it, but not whether to rewrite the test, drop it, or report it as unproven.
+5. What counts as "break what it guards" for a requirement such as a printed layout, where the thing guarded is not one line of code? And must the failing run use the very same command as the passing run?
+6. Does the fail-once rule apply only to tests I add, or also to existing tests I rely on as evidence for a requirement?
+7. What do I do where the order gives me no tree? The commit rule is conditional on a tree, and the page says nothing of the other case, such as whether the change is handed over some other way.
+8. Is `report` a tool I call, a file I write, or a section of a message? The page writes `report`, `notTested` and `riskiestLine` as names but gives no form for them, such as whether `notTested` is a list and whether `riskiestLine` wants a line number beside the path.
+9. Does `riskiestLine` mean a line of my code or a line of the order? "With its path" suggests code, but "line" is also the page's word for a requirement in the first paragraph.
+
+### Reader B
+
+1. I would build REQ-22 exactly as written in `src/receipt.ts` and leave REQ-21 unbuilt rather than invent a phone number, print a placeholder, or add a phone field to the customer's record myself, and then report REQ-21 as `not-met`, giving the difference (the receipt cannot show a phone number because the customer's record holds only a name and an address and nothing in the program stores one) and the evidence (the record's definition with its path and the search that found no stored phone number).
+2. I would break what the test guards, for instance by making `src/receipt.ts` print the total without padding it to two decimals, run the test and see it fail, note its failing exit code for my report, then restore the code and run the test again to see it pass, and only then count the test.
+3. I would commit both `src/receipt.ts` and `tests/receipt.test.ts` in my tree, and only then call `report`, giving REQ-21 and REQ-22 each with its state and its evidence (the passing test runs and the failing exit codes from breaking what each test guards), naming under `notTested` that the receipt was never tried on the shop's narrow printer paper because no printer was at hand, and naming under `riskiestLine` the line of `src/receipt.ts` most likely to be wrong, such as the one that lays out the longest line of the receipt and might wrap on narrow paper, with its path.
+
+Its questions:
+
+1. Which states may a requirement take in `report` besides `not-met`? The page names only `not-met`, so I do not know whether a built one is `met`, `done` or `built`, nor whether a requirement built but not fully tested, as in Situation 3, takes a state of its own.
+2. When a requirement cannot be met, as in Situation 1, do I tell the coordinator at once, or only in `report` at the end? The page says only the coordinator can change a line, but says nothing of asking it while I work.
+3. Does the file the order names bound what I may change? In Situation 1 I could perhaps meet REQ-21 by adding a phone field to the customer's record in another file; the page does not say whether "cannot be met as written" means impossible within the named files or impossible at all.
+4. Must the report also give the passing exit code from the run after the restore, or only the failing one? The page says to run it again but names only the failing exit code as something to give.
+5. What form does `riskiestLine` take: a line number with the path, the line's text, or both?
+6. What counts as evidence for a met requirement: a test's name, the command and its exit code, or the commit?

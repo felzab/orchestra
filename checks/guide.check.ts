@@ -14,7 +14,7 @@ const pageSizes: Record<string, number> = {
   'guide/dependency-fault.md': 1676,
   'guide/goals.md': 1890,
   'guide/method.md': 1224,
-  'guide/traps.md': 930,
+  'guide/traps.md': 1531,
   'guide/writing.md': 1183,
 }
 

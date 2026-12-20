@@ -1,5 +1,5 @@
-// Holds the words of the program's sentences, the guide pages and the command pages, and keeps every sentence a person
-// reads where these rules see it.
+// Holds the words of the program's sentences, the guide pages, the command pages, the job pages and the checklists, and
+// keeps every sentence a person reads where these rules see it.
 
 import assert from 'node:assert/strict'
 import { globSync, readFileSync } from 'node:fs'
@@ -65,7 +65,7 @@ for (const path of find('mod/**/*.ts')) {
   visit(source, path.startsWith('mod/text/'))
 }
 
-const pageLines = find('{guide,skills}/**/*.md').flatMap((path) =>
+const pageLines = find('{guide,skills,jobs,checklists}/**/*.md').flatMap((path) =>
   read(path)
     .split('\n')
     .map((text, index): Text => ({ place: `${path}:${String(index + 1)}`, text })),
