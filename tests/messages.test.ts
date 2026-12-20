@@ -143,12 +143,15 @@ test("an agent's question to main stands in its file and opens an entry, which t
   // The agent has ended meanwhile, so the answer starts its second round. Each character stands as it was sent.
   const shut = shop([listed('a1', 'completed')], Object.fromEntries(engine.files))
   const answer = 'Blue — "navy",\n## not a heading\n\ttabbed  \r\nand a last line\n\n'
-  const answered = beneath()
+  // The answer stands in the file before it goes on, and the question is closed only once it went.
+  const before: unknown[] = []
+  const answered = beneath(undefined, () => before.push(shut.files.get(fileOf('CART')), openIn(shut.files).length))
   const answering = send('CART', answer)
   expect(await answerMessage(shut.$, answering, answered.run)).toEqual({ result: 'queued' })
   expect(answered.passed).toEqual([answering])
   const reply = `## ${at} · round 2 · the coordinator to CART\n\n\`\`\`\n${answer}\n\`\`\`\n`
   const text = shut.files.get(fileOf('CART')) ?? ''
+  expect(before).toEqual([`${entry}\n${reply}`, 3])
   expect(text).toBe(`${entry}\n${reply}`)
   expect(headingsOf(text)).toEqual([heading, `## ${at} · round 2 · the coordinator to CART`])
   expect(openIn(shut.files).map(({ id }) => id)).toEqual(['L-1', 'L-2'])
