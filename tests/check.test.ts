@@ -55,6 +55,10 @@ interface Setting {
   readonly pluginRoot?: string
   /** A folder whose look the person's rules refuse: Claude Code answers it as unknown, with no `realPath`. */
   readonly refused?: string
+  /** Links beside those every check has. */
+  readonly linked?: Readonly<Record<string, string>>
+  /** Where the cache folder's files really lie, which `~/.cache` then links to. */
+  readonly cacheAt?: string
 }
 
 /** Checks one call of the agent `a1`, a runner of orchestra's unless `agents` says otherwise, over `beneath`. */
@@ -68,11 +72,21 @@ async function check(
     platform = 'linux',
     pluginRoot = platform === 'windows' ? onWindows(root) : root,
     refused,
+    linked = {},
+    cacheAt,
   }: Setting = {},
 ): Promise<Checked> {
   const isWindows = platform === 'windows'
+  const cache = '/home/ada/.cache'
+  const leads: Readonly<Record<string, string>> = {
+    ...links,
+    ...linked,
+    ...(cacheAt === undefined ? {} : { [cache]: cacheAt }),
+  }
   const given = Object.entries({ ...worked(me).files, ...placed })
-  const files = Object.fromEntries(given.map(([path, text]) => [isWindows ? onWindows(path) : path, text]))
+  const placeOf = (path: string): string =>
+    isWindows ? onWindows(path) : cacheAt === undefined ? path : path.replace(`${cache}/`, `${cacheAt}/`)
+  const files = Object.fromEntries(given.map(([path, text]) => [placeOf(path), text]))
   const env: Record<string, string> = isWindows ? { USERPROFILE: 'C:\\Users\\Ada' } : { HOME: '/home/ada' }
   const engine = makeCaller({ files, env, platform })
   let listed = 0
@@ -96,8 +110,8 @@ async function check(
         if (refused !== undefined && (path === refused || path.startsWith(`${refused}/`))) {
           return { kind: 'other', size: 0, mtimeMs: 0, isLink: true }
         }
-        const link = Object.keys(links).find((one) => path === one || path.startsWith(`${one}/`))
-        const real = onDisk(link === undefined ? path : path.replace(link, links[link] ?? link))
+        const link = Object.keys(leads).find((one) => path === one || path.startsWith(`${one}/`))
+        const real = onDisk(link === undefined ? path : path.replace(link, leads[link] ?? link))
         return { ...(await stat(real)), realPath: real }
       },
     },
@@ -239,6 +253,21 @@ test('an agent changes files in its own scratch folder, and in no other', async 
     expect((await check(tool, { file_path: `${session}/scratch/S7-BUILD/notes.md` })).verdict).toEqual(asked)
     expect((await check(tool, { file_path: `${work}/briefs/S7-EXERCISE.md` })).verdict).toEqual(asked)
   }
+})
+
+test('a scratch folder that is itself a link, or stands below one, admits no write to where it leads', async () => {
+  const secret = { file_path: `${scratch}/secret.txt` }
+  const atScratch: Readonly<Record<string, string>> = { [scratch]: elsewhere }
+  const aboveScratch: Readonly<Record<string, string>> = { [`${session}/scratch`]: elsewhere }
+  for (const linked of [atScratch, aboveScratch]) {
+    expect([linked, (await check('Write', secret, { linked })).verdict]).toEqual([linked, asked])
+  }
+})
+
+test('the cache folder reached by a link keeps the scratch folder and the session folder open', async () => {
+  const moved = { cacheAt: '/disk/cache' }
+  expect((await check('Write', { file_path: `${scratch}/notes.md` }, moved)).verdict).toEqual(allowed)
+  expect((await check('Read', { file_path: `${session}/captures/home.png` }, moved)).verdict).toEqual(allowed)
 })
 
 test('an agent whose name is no plain word has no scratch folder, so none above its own opens', async () => {

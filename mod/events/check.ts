@@ -83,20 +83,21 @@ async function isOwnPlace(
   const sessionFolder = open === null ? null : sessionCacheFolder(roots, work, open.name)
   const pages = ['guide', 'jobs', 'checklists'].map((folder) => `${$.plugin.root}/${folder}`)
   const reads = [workFolder(roots, work), ...(sessionFolder === null ? [] : [sessionFolder]), ...pages]
-  // A name that is no plain word could lead out of the scratch folders.
+  // Each place is spelled as `spellPath` spells it, so that `..` or a link in the asked path leads nowhere else. One whose
+  // look is refused, or that leads nowhere, admits nothing and takes nothing from the others.
+  const spell = (folder: string): Promise<string | null> => spellPath($, folder).catch(() => null)
+  // The scratch folder is put together below the session folder's spelling, and not spelled through links of its own, so
+  // that a link at `scratch/` or at the scratch folder leads no write elsewhere: Claude Code's own allow, too, applies only
+  // where both the asked path and the file it resolves to match (permissions, "Symlinks"). A name that is no plain word
+  // could lead out of the scratch folders.
   const isPlainName = /^[\w-]+$/.test(agent.name ?? '')
+  const spelledSession = tool.isWrite && sessionFolder !== null && isPlainName ? await spell(sessionFolder) : null
   const places =
-    sessionFolder === null || agent.name === undefined || !isPlainName
+    spelledSession === null || agent.name === undefined
       ? []
-      : admittedPlaces({ type, tree: null, scratch: scratchFolder(sessionFolder, agent.name), session })
+      : admittedPlaces({ type, tree: null, scratch: scratchFolder(spelledSession, agent.name), session })
   const writes = places.flatMap((place) => (place.kind === 'scratch' ? [place.path] : []))
-  // Each is spelled as `spellPath` spells it, so that `..` or a link in the path leads nowhere else. A folder whose look
-  // is refused, or that leads nowhere, admits nothing and takes nothing from the others.
-  const [path, ...folders] = await Promise.all([
-    spellPath($, asked),
-    ...(tool.isWrite ? writes : reads).map((folder) => spellPath($, folder).catch(() => null)),
-  ])
-  return folders.some(
-    (folder) => folder !== null && (path === folder || path.startsWith(folder.endsWith('/') ? folder : `${folder}/`)),
-  )
+  const [path, ...folders] = await Promise.all([spellPath($, asked), ...(tool.isWrite ? writes : reads.map(spell))])
+  // No place is a root, so one spelled as a root, which ends with its separator, admits nothing.
+  return folders.some((folder) => folder !== null && (path === folder || path.startsWith(`${folder}/`)))
 }
