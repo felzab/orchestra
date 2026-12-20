@@ -20,11 +20,13 @@ test('the three definitions stand in agents/ and no other file', () => {
 })
 
 for (const name of names) {
-  test(`${name} names itself, its model, its effort and a description of one line`, () => {
+  test(`${name} names itself, its model, its effort, its turns and a description of one line`, () => {
     const header = readHeader(readDefinition(name))
     assert.equal(header.get('name'), name)
     assert.equal(header.get('model'), 'opus')
     assert.equal(header.get('effort'), 'high')
+    // While the person is away nothing else ends an agent that runs on, since the usage stop holds new dispatches alone.
+    assert.equal(header.get('maxTurns'), '1000')
     assert.match(header.get('description') ?? '', /^[A-Z].*\.$/)
   })
 
@@ -48,11 +50,26 @@ test('the writer inherits every tool but Agent', () => {
   assert.equal(header.get('tools'), undefined)
 })
 
-test('the runner has a list of tools without Agent and ToolSearch', () => {
+// The two lists below hold no `ToolSearch`: a list without it carries the schema of each tool it names, which saves the
+// agent one request before its first call of `report`.
+
+test('the runner has its twelve tools, and no Agent and no connected tool', () => {
   // Without a list it would inherit both, and the person's connected tools.
-  const tools = readHeader(readDefinition('runner')).get('tools')
-  assert.ok(tools)
-  assert.doesNotMatch(tools, /\b(Agent|ToolSearch)\b/)
+  const tools = readHeader(readDefinition('runner')).get('tools')?.split(', ')
+  assert.deepEqual(tools, [
+    'Bash',
+    'PowerShell',
+    'Read',
+    'Grep',
+    'Glob',
+    'Edit',
+    'Write',
+    'NotebookEdit',
+    'WebFetch',
+    'WebSearch',
+    'SendMessage',
+    'mcp__orchestra__report',
+  ])
 })
 
 test('the reviewer has its five tools, none of which runs or writes', () => {

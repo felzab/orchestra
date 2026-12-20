@@ -68,6 +68,16 @@ export const amendmentsFile = (folder: string): string => `${folder}/amendments.
 export const logFolder = (folder: string): string => `${folder}/log`
 export const ledgerFolder = (folder: string): string => `${folder}/ledger`
 export const agentsFolder = (folder: string): string => `${folder}/agents`
+/** An agent's order. Its name is taken once the file stands, whether or not the agent was dispatched. */
+export const briefsFolder = (folder: string): string => `${folder}/briefs`
+export const briefFile = (folder: string, name: string): string => `${briefsFolder(folder)}/${name}.md`
+/** What an agent reported in one round, as it gave it. */
+export const reportFile = (folder: string, name: string, round: number): string =>
+  `${folder}/reports/${name}.${String(round)}.json`
+/** The page people read of the same report. */
+export const reportPage = (folder: string, name: string, round: number): string =>
+  `${folder}/reports/${name}.${String(round)}.md`
+export const messagesFile = (folder: string, name: string): string => `${folder}/messages/${name}.md`
 
 // Under the cache root
 
@@ -76,3 +86,8 @@ export const resultsFolder = (roots: Roots): string => `${roots.cache}/results`
 export const resultFile = (roots: Roots, operation: string, milliseconds: number): string =>
   `${resultsFolder(roots)}/${operation}-${entryId(milliseconds)}.txt`
 export const doctorFolder = (roots: Roots): string => `${roots.cache}/doctor`
+/** The folder of one session of a work under the cache root; the folders below stand in it. */
+export const sessionCacheFolder = (roots: Roots, work: string, session: string): string =>
+  `${roots.cache}/${work}/${session}`
+/** An agent's scratch folder, where it writes what is neither its tree's nor a file of the work's. */
+export const scratchFolder = (sessionFolder: string, name: string): string => `${sessionFolder}/scratch/${name}`
