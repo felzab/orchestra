@@ -4,7 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import { jobs, typeOf } from '../core/jobs.ts'
 import { agentsFolder, messagesFile, workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asWork, type Helper } from '../core/records.ts'
-import type { Found, Scope, Written } from '../core/types.ts'
+import type { Found, Gathered, Scope, Written } from '../core/types.ts'
 import { messageTexts } from '../text/messages.ts'
 import { runs } from './agents.ts'
 import { look } from './holder.ts'
@@ -14,10 +14,14 @@ import { changeText, readEntries, readJson } from './store.ts'
 /** The agent types of orchestra's own, as `$.agent.list()` names them. */
 const ownTypes = new Set(jobs.map((job) => `orchestra:${typeOf(job)}`))
 
-/** Whether the agent of this id is one of orchestra's, by its type alone, which no file of the work's decides. */
-export async function isOwnAgent($: EngineInterface, agentId: string): Promise<boolean> {
+/**
+ * What `$.agent.list()` says of the agent of this id: one of orchestra's types, another type, or nothing, as after the
+ * agent's task was dropped or in a new process. Only for `unlisted` does its record decide, as `runs` does.
+ */
+export async function listedAs($: EngineInterface, agentId: string): Promise<'own' | 'other' | 'unlisted'> {
   const listed = (await $.agent.list()).find(({ id }) => id === agentId)
-  return listed !== undefined && ownTypes.has(listed.type)
+  if (listed === undefined) return 'unlisted'
+  return ownTypes.has(listed.type) ? 'own' : 'other'
 }
 
 /** An agent of the work this conversation holds. `name` is that of its record's file, so that it names no other folder. */
@@ -95,10 +99,17 @@ export async function recordMessage(
   return changeText($, scope, messagesFile(party.folder, party.name), (old) => appended(old, entry))
 }
 
-/** Adds the line that the message above was not delivered. Line breaks in the reason become spaces. */
-export function recordUndelivered($: EngineInterface, scope: Scope, party: Party, reason: string): Promise<Written> {
-  const line = `${messageTexts.notDelivered(reason.replace(/\s+/g, ' ').trim())}\n`
-  return changeText($, scope, messagesFile(party.folder, party.name), (old) => appended(old, line))
+/**
+ * The line that the message of `at` was not delivered, with the reason on one line, so that no line of it reads as a
+ * heading or a fence.
+ */
+export function undeliveredLine(at: string, reason: string): string {
+  return messageTexts.notDelivered(at, reason.replace(/\s+/g, ' ').trim())
+}
+
+/** Adds a line, as `undeliveredLine` words it, to the agent's file. */
+export function recordUndelivered($: EngineInterface, scope: Scope, party: Party, line: string): Promise<Written> {
+  return changeText($, scope, messagesFile(party.folder, party.name), (old) => appended(old, `${line}\n`))
 }
 
 /** Opens the question of an agent's message, which the coordinator holds. */
@@ -106,10 +117,11 @@ export function openQuestion($: EngineInterface, scope: Scope, agent: string, te
   return openEntry($, scope, { kind: 'question', text, holder: 'coordinator', agent })
 }
 
-/** The ids of the agent's open questions. */
-export async function findQuestions($: EngineInterface, scope: Scope, agent: string): Promise<readonly string[]> {
-  const { items } = await readOpen($, scope)
-  return items.filter((entry) => entry.kind === 'question' && entry.agent === agent).map(({ id }) => id)
+/** The ids of the agent's open questions, and the lines of the ledger that could not be read, which may hold more. */
+export async function findQuestions($: EngineInterface, scope: Scope, agent: string): Promise<Gathered<string>> {
+  const { items, unreadable } = await readOpen($, scope)
+  const ids = items.filter((entry) => entry.kind === 'question' && entry.agent === agent).map(({ id }) => id)
+  return { items: ids, unreadable }
 }
 
 /** Closes each of these entries. It answers the first close that was not written, and `null` where each was. */

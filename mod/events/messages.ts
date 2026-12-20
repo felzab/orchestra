@@ -11,11 +11,12 @@ import {
   closeQuestions,
   findAgent,
   findQuestions,
-  isOwnAgent,
+  listedAs,
   openQuestion,
   type Party,
   recordMessage,
   recordUndelivered,
+  undeliveredLine,
 } from '../io/messages.ts'
 import { endUnwritten, nameFile } from '../io/work.ts'
 import { messageSteps, messageTexts } from '../text/messages.ts'
@@ -83,11 +84,10 @@ export async function answerMessage<E extends ToolCallInput>(
   const { agentId } = call
   const to = textOf(call.to)
   const text = textOf(call.message) ?? ''
-  if (agentId !== undefined) {
-    if (!(await isOwnAgent($, agentId))) return run.goOn(e)
-    // The one channel reads no file, so that none that cannot be read opens it.
-    if (to !== main) return { deny: messageTexts.oneChannel }
-  }
+  const listed = agentId === undefined ? null : await listedAs($, agentId)
+  if (listed === 'other') return run.goOn(e)
+  // For an agent Claude Code lists, the one channel reads no file, so that none that cannot be read opens it.
+  if (listed === 'own' && to !== main) return { deny: messageTexts.oneChannel }
   const scope = await makeScope($, run)
   run.know(scope)
   const missed = new Missed()
@@ -95,6 +95,8 @@ export async function answerMessage<E extends ToolCallInput>(
   if (agentId !== undefined) {
     const found = await findAgent($, scope, (record) => record.agentId === agentId)
     const sender = partyOf(found, missed)
+    // An agent the list does not name is orchestra's where the work's record holds its id.
+    if (to !== main) return sender === null ? missed.answer(await run.goOn(e)) : { deny: messageTexts.oneChannel }
     if (sender === null) {
       // A question that no file holds is named to the coordinator, who holds it, rather than lost.
       const reason = found.kind === 'unreadable' ? nameFile(found.file) : null
@@ -109,10 +111,10 @@ export async function answerMessage<E extends ToolCallInput>(
     const answer = await run.goOn(noted)
     const reason = undelivered(answer)
     if (reason !== null) {
-      missed.written(messageSteps.undelivered, await recordUndelivered($, scope, sender, reason))
+      const line = undeliveredLine(at, reason)
+      missed.written(messageSteps.undelivered, await recordUndelivered($, scope, sender, line))
       if (opened?.kind === 'opened') {
-        const closed = await closeQuestions($, scope, [opened.id], 'not sent', messageTexts.notDelivered(reason))
-        missed.written(messageSteps.close, closed)
+        missed.written(messageSteps.close, await closeQuestions($, scope, [opened.id], 'not sent', line))
       }
     }
     return missed.answer(answer)
@@ -121,15 +123,19 @@ export async function answerMessage<E extends ToolCallInput>(
   const receiver = found === null ? null : partyOf(found, missed)
   if (receiver === null) return missed.answer(await run.goOn(e))
   missed.written(messageSteps.record, await recordMessage($, scope, receiver, { at, text, isFromAgent: false }))
-  // Taken before the message goes on, so that a question the agent asks meanwhile is not closed by it.
+  // Taken before the message goes on, so that a question the agent asks meanwhile is not closed by it. A line that cannot
+  // be read may hold another of its questions, which then stays open.
   const open = await findQuestions($, scope, receiver.name)
+  const [shut] = open.unreadable
+  if (shut !== undefined) missed.unread(messageSteps.close, shut)
   const answer = await run.goOn(e)
   const reason = undelivered(answer)
   if (reason === null) {
-    const closed = await closeQuestions($, scope, open, 'answered', messageTexts.answered(at))
+    const closed = await closeQuestions($, scope, open.items, 'answered', messageTexts.answered(at))
     missed.written(messageSteps.close, closed)
   } else {
-    missed.written(messageSteps.undelivered, await recordUndelivered($, scope, receiver, reason))
+    const line = undeliveredLine(at, reason)
+    missed.written(messageSteps.undelivered, await recordUndelivered($, scope, receiver, line))
   }
   return missed.answer(answer)
 }

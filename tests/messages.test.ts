@@ -143,9 +143,13 @@ test("an agent's question to main stands in its file and opens an entry, which t
   // The agent has ended meanwhile, so the answer starts its second round. Each character stands as it was sent.
   const shut = shop([listed('a1', 'completed')], Object.fromEntries(engine.files))
   const answer = 'Blue — "navy",\n## not a heading\n\ttabbed  \r\nand a last line\n\n'
-  // The answer stands in the file before it goes on, and the question is closed only once it went.
+  // The answer stands in the file before it goes on, and the question is closed only once it went. A question CART asks
+  // while the answer is on its way is not answered by it, and stays open.
   const before: unknown[] = []
-  const answered = beneath(undefined, () => before.push(shut.files.get(fileOf('CART')), openIn(shut.files).length))
+  const answered = beneath(undefined, () => {
+    before.push(shut.files.get(fileOf('CART')), openIn(shut.files).length)
+    shut.files.set(ledger, `${shut.files.get(ledger) ?? ''}${openLine('L-4', 'question', 'CART')}`)
+  })
   const answering = send('CART', answer)
   expect(await answerMessage(shut.$, answering, answered.run)).toEqual({ result: 'queued' })
   expect(answered.passed).toEqual([answering])
@@ -154,7 +158,7 @@ test("an agent's question to main stands in its file and opens an entry, which t
   expect(before).toEqual([`${entry}\n${reply}`, 3])
   expect(text).toBe(`${entry}\n${reply}`)
   expect(headingsOf(text)).toEqual([heading, `## ${at} · round 2 · the coordinator to CART`])
-  expect(openIn(shut.files).map(({ id }) => id)).toEqual(['L-1', 'L-2'])
+  expect(openIn(shut.files).map(({ id }) => id)).toEqual(['L-1', 'L-2', 'L-4'])
   expect(shut.files.get(ledger)).toContain(messageTexts.answered(at))
 })
 
@@ -170,18 +174,40 @@ test("an agent's message to anyone but main is refused with the line's words, an
     [`${data}/shop/work.json`]: '{',
     [`${folder}/agents/CART.json`]: '{',
   }
-  for (const files of [{}, unreadable]) {
-    const engine = shop([listed('a1'), listed('a2')], files)
-    const before = [...engine.files]
-    for (const to of ['SHELF', 'a2', 'helper', 'Main']) {
-      const { passed, run } = beneath()
-      const answer = await answerMessage(engine.$, send(to, 'Take the shelf.', 'a1'), run)
-      expect(answer).toEqual({ deny: messageTexts.oneChannel })
-      expect(passed).toEqual([])
+  for (const type of ['orchestra:writer', 'orchestra:runner', 'orchestra:reviewer']) {
+    for (const files of [{}, unreadable]) {
+      const engine = shop([listed('a1', 'running', type), listed('a2')], files)
+      const before = [...engine.files]
+      for (const to of ['SHELF', 'a2', 'helper', 'Main']) {
+        const { passed, run } = beneath()
+        const answer = await answerMessage(engine.$, send(to, 'Take the shelf.', 'a1'), run)
+        expect(answer).toEqual({ deny: messageTexts.oneChannel })
+        expect(passed).toEqual([])
+      }
+      expect([...engine.files]).toEqual(before)
     }
-    expect([...engine.files]).toEqual(before)
   }
   expect(messageTexts.oneChannel).toContain('message the coordinator, by `SendMessage` to `main`')
+})
+
+test("an agent of orchestra's that Claude Code's list does not name is known by its record", async () => {
+  // As after a restart, where a continued agent may be missing from the list.
+  const engine = shop([])
+  const refused = beneath()
+  const answer = await answerMessage(engine.$, send('SHELF', 'Take the shelf.', 'a1'), refused.run)
+  expect([answer, refused.passed]).toEqual([{ deny: messageTexts.oneChannel }, []])
+  const asked = beneath()
+  await answerMessage(engine.$, send('main', 'Which colour?', 'a1'), asked.run)
+  expect(asked.passed).toHaveLength(1)
+  expect(engine.files.get(fileOf('CART'))).toContain('· CART to the coordinator\n')
+  expect(openIn(engine.files)).toMatchObject([{ kind: 'question', agent: 'CART' }])
+
+  // Where its record cannot be read, whether it is orchestra's is not known: the message goes through, as a fault.
+  const broken = shop([], { [`${folder}/agents/CART.json`]: '{' })
+  const below = beneath()
+  expect(await guarded(broken, send('SHELF', 'Take the shelf.', 'a1'), below)).toBe(true)
+  expect(below.passed).toHaveLength(1)
+  expect([faultsIn(broken), shownIn(broken)].map((list) => list.length)).toEqual([1, 1])
 })
 
 test('a message that no agent of the work sends or receives goes on as it came, and nothing is written', async () => {
@@ -217,14 +243,16 @@ for (const [what, answer] of [
 ] as const) {
   test(`a message ${what} stands in the file as not delivered, and closes no question and opens none`, async () => {
     const engine = shop([listed('a1')], { [ledger]: openLine('L-1', 'question', 'CART') })
+    // The line names the message's time, so that it is not read as another message's.
     const reason = 'deny' in answer ? answer.deny : 'CART is gone'
-    const note = `\n${messageTexts.notDelivered(reason)}\n`
+    const note = `\nThe message of ${at} was not delivered: ${reason}\n`
+    const ending = (end: string): string => (engine.files.get(fileOf('CART')) ?? '').slice(-end.length)
     expect(await answerMessage(engine.$, send('CART', 'Blue.'), beneath(answer).run)).toEqual(answer)
-    expect(engine.files.get(fileOf('CART'))).toMatch(new RegExp(`\`\`\`\n${note}$`))
+    expect(ending(`Blue.\n\`\`\`\n${note}`)).toBe(`Blue.\n\`\`\`\n${note}`)
     expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])
 
     await answerMessage(engine.$, send('main', 'Red?', 'a1'), beneath(answer).run)
-    expect(engine.files.get(fileOf('CART'))).toMatch(new RegExp(`Red\\?\n\`\`\`\n${note}$`))
+    expect(ending(`Red?\n\`\`\`\n${note}`)).toBe(`Red?\n\`\`\`\n${note}`)
     expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])
     expect(linesIn(engine.files).at(-1)).toMatchObject({ id: 'L-2', event: 'close', how: 'not sent' })
   })
@@ -258,20 +286,37 @@ test("where the work's record cannot be read, a message goes through once, with 
   expect(engine.files.has(fileOf('CART'))).toBe(false)
 })
 
-for (const [what, path] of [
-  ['the message file cannot be written', fileOf('CART')],
-  ["the question's close cannot be written", ledger],
+test("where the ledger cannot be read at the answer, the agent's question is closed as far as read, as a fault", async () => {
+  const engine = shop(undefined, { [ledger]: `${openLine('L-1', 'question', 'CART')}{"id":\n` })
+  const below = beneath()
+  expect(await guarded(engine, send('CART', 'Blue.'), below)).toBe(true)
+  expect(below.passed).toHaveLength(1)
+  expect([faultsIn(engine), shownIn(engine)].map((list) => list.length)).toEqual([1, 1])
+  const last = (engine.files.get(ledger) ?? '').trim().split('\n').at(-1) ?? ''
+  expect(JSON.parse(last)).toMatchObject({ id: 'L-1', event: 'close', how: 'answered' })
+})
+
+for (const [what, path, call] of [
+  ['the message file cannot be written', fileOf('CART'), send('CART', 'Blue.')],
+  ["an agent's question cannot be written to its file", fileOf('CART'), send('main', 'Red?', 'a1')],
+  ["the question's close cannot be written", ledger, send('CART', 'Blue.')],
 ] as const) {
   test(`where ${what}, the message goes through once, with one fault and one line`, async () => {
     const engine = shop(undefined, { [ledger]: openLine('L-1', 'question', 'CART') })
     engine.holdFile(path, 'EPERM', Infinity)
     const below = beneath()
-    expect(await guarded(engine, send('CART', 'Blue.'), below)).toBe(true)
+    expect(await guarded(engine, call, below)).toBe(true)
     expect(below.passed).toHaveLength(1)
     expect([faultsIn(engine), shownIn(engine)].map((list) => list.length)).toEqual([1, 1])
-    expect(openIn(engine.files).map(({ id }) => id)).toEqual(path === ledger ? ['L-1'] : [])
   })
 }
+
+test('a close that cannot be written leaves the question open', async () => {
+  const engine = shop(undefined, { [ledger]: openLine('L-1', 'question', 'CART') })
+  engine.holdFile(ledger, 'EPERM', Infinity)
+  await guarded(engine, send('CART', 'Blue.'))
+  expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])
+})
 
 test('a throw in the handler lets the message through once, with one fault, while the stop stands', async ($, on) => {
   // The person's stop holds no message to an agent that runs, so it lets a message through on a fault too.
