@@ -5,6 +5,7 @@
 // two stands in `messages/<NAME>.md`. A message no agent of orchestra's sends or receives goes on as it came.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
+import type { Helper } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Found, GoingOn, Unreadable, Written } from '../core/types.ts'
 import {
@@ -93,17 +94,23 @@ export async function answerMessage<E extends ToolCallInput>(
   const missed = new Missed()
   const at = timeAt(await $.clock.now())
   if (agentId !== undefined) {
-    const found = await findAgent($, scope, (record) => record.agentId === agentId)
+    const isSender = (record: Helper): boolean => record.agentId === agentId
+    // An agent the list does not name is orchestra's where a record holds its id, also in the work this conversation
+    // held before another took the folder, since the refusal writes nothing there.
+    if (to !== main) {
+      const own = partyOf(await findAgent($, scope, isSender, 'held'), missed)
+      return own === null ? missed.answer(await run.goOn(e)) : { deny: messageTexts.oneChannel }
+    }
+    const found = await findAgent($, scope, isSender)
     const sender = partyOf(found, missed)
-    // An agent the list does not name is orchestra's where the work's record holds its id.
-    if (to !== main) return sender === null ? missed.answer(await run.goOn(e)) : { deny: messageTexts.oneChannel }
     if (sender === null) {
       // A question that no file holds is named to the coordinator, who holds it, rather than lost.
       const reason = found.kind === 'unreadable' ? nameFile(found.file) : null
       const noted = reason === null ? e : { ...e, message: `${text}\n\n${messageTexts.unrecorded(reason)}` }
       return missed.answer(await run.goOn(noted))
     }
-    missed.written(messageSteps.record, await recordMessage($, scope, sender, { at, text, isFromAgent: true }))
+    const recorded = await recordMessage($, scope, sender, { at, text, isFromAgent: true })
+    missed.written(messageSteps.record, recorded.written)
     const opened = await openQuestion($, scope, sender.name, text)
     const unrecorded = opened === null || opened.kind === 'opened' ? null : endUnwritten(opened)
     if (opened !== null && opened.kind !== 'opened') missed.written(messageSteps.question, opened)
@@ -112,7 +119,7 @@ export async function answerMessage<E extends ToolCallInput>(
     const reason = undelivered(answer)
     if (reason !== null) {
       const line = undeliveredLine(at, reason)
-      missed.written(messageSteps.undelivered, await recordUndelivered($, scope, sender, line))
+      missed.written(messageSteps.undelivered, await recordUndelivered($, scope, sender, recorded, line))
       if (opened?.kind === 'opened') {
         missed.written(messageSteps.close, await closeQuestions($, scope, [opened.id], 'not sent', line))
       }
@@ -122,7 +129,8 @@ export async function answerMessage<E extends ToolCallInput>(
   const found = to === null ? null : await findAgent($, scope, (record) => [record.name, record.agentId].includes(to))
   const receiver = found === null ? null : partyOf(found, missed)
   if (receiver === null) return missed.answer(await run.goOn(e))
-  missed.written(messageSteps.record, await recordMessage($, scope, receiver, { at, text, isFromAgent: false }))
+  const recorded = await recordMessage($, scope, receiver, { at, text, isFromAgent: false })
+  missed.written(messageSteps.record, recorded.written)
   // Taken before the message goes on, so that a question the agent asks meanwhile is not closed by it. A line that cannot
   // be read may hold another of its questions, which then stays open.
   const open = await findQuestions($, scope, receiver.name)
@@ -135,7 +143,7 @@ export async function answerMessage<E extends ToolCallInput>(
     missed.written(messageSteps.close, closed)
   } else {
     const line = undeliveredLine(at, reason)
-    missed.written(messageSteps.undelivered, await recordUndelivered($, scope, receiver, line))
+    missed.written(messageSteps.undelivered, await recordUndelivered($, scope, receiver, recorded, line))
   }
   return missed.answer(answer)
 }

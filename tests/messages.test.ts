@@ -210,6 +210,21 @@ test("an agent of orchestra's that Claude Code's list does not name is known by 
   expect([faultsIn(broken), shownIn(broken)].map((list) => list.length)).toEqual([1, 1])
 })
 
+test('an unlisted agent of a work another conversation took is still refused, and nothing is written', async () => {
+  // This conversation held the work, and the person went on with it in another one.
+  const engine = shop([], worked('other').files)
+  engine.state.set('heldWork', 'shop')
+  const refused = beneath()
+  const answer = await answerMessage(engine.$, send('SHELF', 'Take the shelf.', 'a1'), refused.run)
+  expect([answer, refused.passed]).toEqual([{ deny: messageTexts.oneChannel }, []])
+  // Its question goes on, and nothing is written into a work this conversation does not hold.
+  const asked = beneath()
+  const asking = send('main', 'Which colour?', 'a1')
+  await answerMessage(engine.$, asking, asked.run)
+  expect(asked.passed).toEqual([asking])
+  expect(engine.steps).toEqual([])
+})
+
 test('a message that no agent of the work sends or receives goes on as it came, and nothing is written', async () => {
   const engine = shop([listed('a1'), listed('a8', 'running', 'Explore')])
   const before = [...engine.files]
@@ -235,6 +250,12 @@ test('a message that no agent of the work sends or receives goes on as it came, 
     }
     expect(other.steps).toEqual([])
   }
+  // An agent Claude Code lists as another type reads no file of the work, so one that cannot be read changes nothing.
+  const unread = shop([listed('a8', 'running', 'Explore')], { [`${data}/shop/work.json`]: '{' })
+  const below = beneath()
+  const asking = send('main', 'Elsewhere.', 'a8')
+  expect(await guarded(unread, asking, below)).toBe(false)
+  expect(below.passed).toEqual([asking])
 })
 
 for (const [what, answer] of [
@@ -257,6 +278,19 @@ for (const [what, answer] of [
     expect(linesIn(engine.files).at(-1)).toMatchObject({ id: 'L-2', event: 'close', how: 'not sent' })
   })
 }
+
+test('the line on a message not delivered stands below that message, where another was written after it', async () => {
+  const engine = shop()
+  const first = `## ${at} · round 1 · the coordinator to CART\n\n\`\`\`\nBlue.\n\`\`\`\n`
+  const second = `## ${at} · round 1 · the coordinator to CART\n\n\`\`\`\nGreen.\n\`\`\`\n`
+  // The second message lands in the file while the first is on its way.
+  const below = beneath({ deny: 'no' }, () => {
+    engine.files.set(fileOf('CART'), `${engine.files.get(fileOf('CART')) ?? ''}\n${second}`)
+  })
+  await answerMessage(engine.$, send('CART', 'Blue.'), below.run)
+  const note = `The message of ${at} was not delivered: no`
+  expect(engine.files.get(fileOf('CART'))).toBe(`${first}\n${note}\n\n${second}`)
+})
 
 test('a question the ledger cannot take reaches the coordinator with the line that keeps it out, as a fault', async () => {
   const engine = shop([listed('a1')], { [ledger]: '{"id":\n' })

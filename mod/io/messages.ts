@@ -7,7 +7,7 @@ import { asHelper, asWork, type Helper } from '../core/records.ts'
 import type { Found, Gathered, Scope, Written } from '../core/types.ts'
 import { messageTexts } from '../text/messages.ts'
 import { runs } from './agents.ts'
-import { look } from './holder.ts'
+import { look, type Standing } from './holder.ts'
 import { closeEntry, type Opened, openEntry, readOpen } from './ledger.ts'
 import { changeText, readEntries, readJson } from './store.ts'
 
@@ -38,16 +38,20 @@ const missing = { kind: 'missing' } as const
  * The agent of the work this conversation holds whose record `isIt` picks. As the ledger, it finds no work where the
  * folder's file names another conversation or none, or where the work's record names another folder. A file it needs that
  * cannot be read is `unreadable`: the folder's file, the work's record, or a record of an agent where none was picked.
+ *
+ * With `held`, for who an agent is alone, which writes nothing, it also searches the work this conversation held where
+ * another conversation has taken the folder since: that work's agents may still run.
  */
 export async function findAgent(
   $: EngineInterface,
   scope: Scope,
   isIt: (record: Helper) => boolean,
+  reach: 'holds' | 'held' = 'holds',
 ): Promise<Found<Party>> {
   const standing = await look($, scope)
   if (standing.kind === 'unknown') return { kind: 'unreadable', file: standing.file }
-  if (standing.kind !== 'holds') return missing
-  const { work } = standing.held
+  const work = standing.kind === 'holds' ? standing.held.work : await heldBefore($, standing.kind, reach)
+  if (work === null) return missing
   const folder = workFolder(scope.place.roots, work)
   const record = await readJson($, workFile(folder), asWork)
   if (record.kind === 'unreadable') return record
@@ -57,6 +61,16 @@ export async function findAgent(
   if (found !== undefined) return { kind: 'found', value: { work, folder, name: found.id, record: found.value } }
   const [shut] = unreadable
   return shut === undefined ? missing : { kind: 'unreadable', file: shut }
+}
+
+/** The work this conversation held, where another conversation has taken the folder since and `held` asks for it. */
+async function heldBefore(
+  $: EngineInterface,
+  standing: Standing['kind'],
+  reach: 'holds' | 'held',
+): Promise<string | null> {
+  if (standing !== 'replaced' || reach !== 'held') return null
+  return (await $.state.get({ plugin: 'orchestra', key: 'heldWork' })).value ?? null
 }
 
 /**
@@ -85,18 +99,25 @@ function fenceOf(text: string): string {
   return '`'.repeat(Math.max(3, longest + 1))
 }
 
+/** What `recordMessage` wrote: whether it went through, and the entry, by which a later line finds its message. */
+export interface Recorded {
+  readonly written: Written
+  readonly entry: string
+}
+
 /** Adds a message to the agent's file below a heading with its time, its round and who sent it. */
 export async function recordMessage(
   $: EngineInterface,
   scope: Scope,
   party: Party,
   message: { readonly at: string; readonly text: string; readonly isFromAgent: boolean },
-): Promise<Written> {
+): Promise<Recorded> {
   const { at, text, isFromAgent } = message
   const heading = messageTexts.heading(at, await roundOf($, party, isFromAgent), party.name, isFromAgent)
   const fence = fenceOf(text)
   const entry = [heading, '', fence, text, fence, ''].join('\n')
-  return changeText($, scope, messagesFile(party.folder, party.name), (old) => appended(old, entry))
+  const written = await changeText($, scope, messagesFile(party.folder, party.name), (old) => appended(old, entry))
+  return { written, entry }
 }
 
 /**
@@ -107,9 +128,24 @@ export function undeliveredLine(at: string, reason: string): string {
   return messageTexts.notDelivered(at, reason.replace(/\s+/g, ' ').trim())
 }
 
-/** Adds a line, as `undeliveredLine` words it, to the agent's file. */
-export function recordUndelivered($: EngineInterface, scope: Scope, party: Party, line: string): Promise<Written> {
-  return changeText($, scope, messagesFile(party.folder, party.name), (old) => appended(old, `${line}\n`))
+/**
+ * Adds a line, as `undeliveredLine` words it, right below the message's own entry, since another message may have been
+ * written after it meanwhile. Where the entry no longer stands, as where it was not written or was changed by hand, the
+ * line goes at the end. Of two entries alike, it goes below the last, and which of them failed does not matter.
+ */
+export function recordUndelivered(
+  $: EngineInterface,
+  scope: Scope,
+  party: Party,
+  { entry }: Recorded,
+  line: string,
+): Promise<Written> {
+  return changeText($, scope, messagesFile(party.folder, party.name), (old) => {
+    const end = old === null ? -1 : old.lastIndexOf(entry)
+    if (old === null || end < 0) return appended(old, `${line}\n`)
+    const after = end + entry.length
+    return `${old.slice(0, after)}\n${line}\n${old.slice(after)}`
+  })
 }
 
 /** Opens the question of an agent's message, which the coordinator holds. */
