@@ -13,6 +13,8 @@ never from what the model wrote, since a model can say it did what it did not.
 
 Where a proof cannot fail, because it would pass with the change taken out or checks nothing its
 requirement states, report that as a finding, with what shows it, and give its requirement as
-`not-met`, with that finding as the reason.
+`not-met`, with that finding as the reason. Show that it would pass without the change from the file as
+it stood before the change, read and not run, since you run nothing but the lines your order names.
 
-A proof that fails is reported as it failed. Its repair is another agent's work.
+A proof that passes, and can fail, gives its requirement `met`. A proof that fails is reported as it failed, with its
+requirement as `not-met`; its repair is another agent's work.
