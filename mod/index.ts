@@ -2,10 +2,11 @@
 //
 // Each handler runs through `guard`, and each registration has a `.catch` that lets the action go on, so that no fault of
 // orchestra's stops anybody. Where nothing stands beneath, at a command and at a tool of orchestra's own, the `.catch`
-// answers with the sentence on the fault. Where a handler goes on by itself, as at an agent's hooks, a failure of what
-// lies beneath is Claude Code's own: `onward` marks it for `guard`, and a `.catch` that finds `next` called leaves the
-// hook absent, so that Claude Code's outcome stands and nothing beneath runs again (`Caught`, `CatchHandler` and
-// `StreamHook` in Claude Code's declarations).
+// answers with the sentence on the fault. Once a hook has called `next`, a failure of what lies beneath is Claude Code's
+// own: a `.catch` that finds `next` called leaves the hook absent, so that Claude Code's outcome stands, nothing beneath
+// runs again and nothing is recorded (`Caught`, `CatchHandler` and `StreamHook` in Claude Code's declarations). Where a
+// handler goes on by itself, as at an agent's hooks, `onward` marks such a failure for `guard` too. `tool.offer` alone
+// leaves it out, since orchestra's own code runs there after `next`.
 import type { Register } from 'claude-code'
 import type { FaultPlace } from './core/fault.ts'
 import { answerCheck } from './events/check.ts'
@@ -78,6 +79,7 @@ export const register: Register = (on) => {
     })
     return next(e)
   }).catch(async ($, e, next) => {
+    if (next.called) return undefined
     await afterFault($, placeAt('session.start', e), next.error)
     return next(e)
   })
@@ -88,6 +90,7 @@ export const register: Register = (on) => {
     )
     return next(e)
   }).catch(async ($, e, next) => {
+    if (next.called) return undefined
     await afterFault($, placeAt('prompt.submit', e), next.error)
     return next(e)
   })
@@ -98,6 +101,7 @@ export const register: Register = (on) => {
     )
     return next(e)
   }).catch(async ($, e, next) => {
+    if (next.called) return undefined
     await afterFault($, placeAt('turn.start', e, e.agentId), next.error)
     return next(e)
   })
@@ -108,6 +112,7 @@ export const register: Register = (on) => {
     )
     return answer ?? next(e)
   }).catch(async ($, e, next) => {
+    if (next.called) return undefined
     const operation = operationTyped($, e)
     const told = await afterFault($, placeOfCommand(e, operation), next.error)
     if (!isAnswered(e.command)) return next(e)
@@ -120,6 +125,7 @@ export const register: Register = (on) => {
     )
     return answer ?? next(e)
   }).catch(async ($, e, next) => {
+    if (next.called) return undefined
     const deny = breakOff($, operationOf(e.tool), await afterFault($, placeOfTool(e), next.error))
     if (deny === null) return next(e)
     return { deny }
@@ -137,6 +143,7 @@ export const register: Register = (on) => {
     const offered = await guard($, placeAt('agent.offer', e, e.agentId), () => isOffered($))
     return offered ? next(e) : { isOffered: false }
   }).catch(async ($, e, next) => {
+    if (next.called) return undefined
     await afterFault($, placeAt('agent.offer', e, e.agentId), next.error)
     return next(e)
   })
@@ -150,6 +157,7 @@ export const register: Register = (on) => {
     })
     return next(e)
   }).catch(async ($, e, next) => {
+    if (next.called) return undefined
     await afterFault($, placeAt('session.measure', e), next.error)
     return next(e)
   })
@@ -232,6 +240,7 @@ export const register: Register = (on) => {
     })
     return next(e)
   }).catch(async ($, e, next) => {
+    if (next.called) return undefined
     await afterFault($, placeAt('session.end', e), next.error)
     return next(e)
   })

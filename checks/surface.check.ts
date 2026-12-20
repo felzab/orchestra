@@ -123,7 +123,9 @@ test('each hook runs through guard and has a catch that lets the action go on', 
     if (opening !== null && statements[0]?.getText() !== opening) {
       faults.push(`the .catch on ${event} does not open with: ${opening}`)
     }
-    const kept = statements.slice(opening === null ? 0 : 1)
+    // A hook that calls `next` itself may leave a failure beneath it the same way.
+    const opens = statements[0]?.getText() === (isStream ? leaves.streaming : leaves.handing)
+    const kept = statements.slice(opens ? 1 : 0)
     const given = ts.isBlock(after.body) ? kept.flatMap(returns) : [after.body.getText()]
     const others = given.filter((value) => !goesOn.includes(value))
     if (others.length === given.length) faults.push(`the .catch on ${event} never goes on by next(e)`)

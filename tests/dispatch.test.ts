@@ -395,3 +395,26 @@ test('where the handler throws after it has gone on, the call reached Claude Cod
   expect(String(reached[0]?.prompt)).toStartWith('<documents>\n')
   expect(faultsIn(engine)).toHaveLength(1)
 })
+
+// A hook that is no agent's: what breaks beneath it after `next` is Claude Code's own.
+
+test("a failure beneath the end of a session is no fault of orchestra's, and nothing beneath runs twice", async ($, on) => {
+  const engine = makeCaller(worked(me))
+  // Claude Code's own end of a session is this test's, below.
+  const others = ((event: string, ...rest: unknown[]) =>
+    event === 'session.end' ? undefined : (on as (...all: unknown[]) => unknown)(event, ...rest)) as On
+  answerFrom(engine, others, me)
+  mock.env(on, { HOME: '/home/ada' })
+  mock.clock(on, { now: Date.parse(at) })
+  let ends = 0
+  on('session.end', () => {
+    ends += 1
+    return Promise.reject(new Error('the end broke beneath'))
+  })
+  const isFailed = await $.session.end({ reason: 'clear', sessionId: me, resume: { id: me } }).then(
+    () => false,
+    () => true,
+  )
+  expect([isFailed, ends]).toEqual([true, 1])
+  expect(faultsIn(engine)).toEqual([])
+})
