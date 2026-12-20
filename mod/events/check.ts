@@ -90,9 +90,13 @@ async function isOwnPlace(
       ? []
       : admittedPlaces({ type, tree: null, scratch: scratchFolder(sessionFolder, agent.name), session })
   const writes = places.flatMap((place) => (place.kind === 'scratch' ? [place.path] : []))
-  // Each is spelled as `spellPath` spells it, so that `..` or a link in the path leads nowhere else.
-  const [path = '', ...folders] = await Promise.all(
-    [asked, ...(tool.isWrite ? writes : reads)].map((one) => spellPath($, one)),
+  // Each is spelled as `spellPath` spells it, so that `..` or a link in the path leads nowhere else. A folder whose look
+  // is refused, or that leads nowhere, admits nothing and takes nothing from the others.
+  const [path, ...folders] = await Promise.all([
+    spellPath($, asked),
+    ...(tool.isWrite ? writes : reads).map((folder) => spellPath($, folder).catch(() => null)),
+  ])
+  return folders.some(
+    (folder) => folder !== null && (path === folder || path.startsWith(folder.endsWith('/') ? folder : `${folder}/`)),
   )
-  return folders.some((folder) => path === folder || path.startsWith(folder.endsWith('/') ? folder : `${folder}/`))
 }

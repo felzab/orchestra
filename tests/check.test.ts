@@ -53,6 +53,8 @@ interface Setting {
   readonly platform?: 'linux' | 'windows'
   /** The plugin's folder as `$.plugin.root` gives it. */
   readonly pluginRoot?: string
+  /** A folder whose look the person's rules refuse: Claude Code answers it as unknown, with no `realPath`. */
+  readonly refused?: string
 }
 
 /** Checks one call of the agent `a1`, a runner of orchestra's unless `agents` says otherwise, over `beneath`. */
@@ -65,6 +67,7 @@ async function check(
     agentId = 'a1',
     platform = 'linux',
     pluginRoot = platform === 'windows' ? onWindows(root) : root,
+    refused,
   }: Setting = {},
 ): Promise<Checked> {
   const isWindows = platform === 'windows'
@@ -90,6 +93,9 @@ async function check(
       read: (path: string) => read(onDisk(path)),
       list: (path: string) => list(onDisk(path)),
       stat: async (path: string) => {
+        if (refused !== undefined && (path === refused || path.startsWith(`${refused}/`))) {
+          return { kind: 'other', size: 0, mtimeMs: 0, isLink: true }
+        }
         const link = Object.keys(links).find((one) => path === one || path.startsWith(`${one}/`))
         const real = onDisk(link === undefined ? path : path.replace(link, links[link] ?? link))
         return { ...(await stat(real)), realPath: real }
@@ -204,6 +210,15 @@ test("each place is compared in the asked path's spelling, as where the plugin's
   const linked = { pluginRoot: '/plugins/linked' }
   expect((await check('Read', { file_path: `${root}/guide/method.md` }, linked)).verdict).toEqual(allowed)
   expect((await check('Read', { file_path: '/plugins/linked/guide/method.md' }, linked)).verdict).toEqual(allowed)
+})
+
+test('a place whose look is refused admits nothing and takes nothing from the others', async () => {
+  const refused = { refused: `${root}/jobs` }
+  expect((await check('Read', brief, refused)).verdict).toEqual(allowed)
+  expect((await check('Grep', { pattern: 'x', path: `${root}/guide` }, refused)).verdict).toEqual(allowed)
+  // A scratch folder whose look is refused admits no write.
+  const scratchRefused = { refused: scratch }
+  expect((await check('Write', { file_path: `${session}/captures/home.png` }, scratchRefused)).verdict).toEqual(asked)
 })
 
 test("a shell command, another agent's call and the coordinator's are left as Claude Code answers", async () => {
