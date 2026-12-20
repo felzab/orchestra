@@ -59,7 +59,7 @@ function placesFor(job: Job, hasGit: boolean) {
     type: typeOf(job),
     tree: hasTree ? { path: null } : null,
     scratch,
-    session: { scratchpadDir },
+    session: { scratchpadDir, platform: 'windows' },
   })
 }
 

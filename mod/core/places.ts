@@ -4,7 +4,10 @@ import type { SessionInfo } from 'claude-code'
 import type { AgentType } from './jobs.ts'
 
 export type AdmittedPlace =
-  /** `null` for a tree the dispatch has not made yet, as when the agent's order is written. */
+  /**
+   * `null` for a tree the dispatch has not made yet, as when the agent's order is written. Such a tree admits no path by
+   * itself: a fence builds its list from the tree's real path.
+   */
   | { readonly kind: 'tree'; readonly path: string | null }
   | { readonly kind: 'scratch' | 'scratchpad'; readonly path: string }
 
@@ -15,7 +18,7 @@ export interface PlacesFor {
   readonly tree: { readonly path: string | null } | null
   readonly scratch: string
   /** What `$.session.info()` gives. */
-  readonly session: Pick<SessionInfo, 'scratchpadDir'>
+  readonly session: Pick<SessionInfo, 'scratchpadDir' | 'platform'>
 }
 
 /**
@@ -27,6 +30,9 @@ export function admittedPlaces({ type, tree, scratch, session }: PlacesFor): Adm
   if (type === 'reviewer') return []
   const places: AdmittedPlace[] = tree === null ? [] : [{ kind: 'tree', path: tree.path }]
   places.push({ kind: 'scratch', path: scratch })
-  if (session.scratchpadDir !== undefined) places.push({ kind: 'scratchpad', path: session.scratchpadDir })
+  const { scratchpadDir, platform } = session
+  // An empty or relative value names no folder, and a fence would read it as the folder the agent works in.
+  const isAbsolute = (platform === 'windows' ? /^[A-Za-z]:[\\/]/ : /^\//).test(scratchpadDir ?? '')
+  if (scratchpadDir !== undefined && isAbsolute) places.push({ kind: 'scratchpad', path: scratchpadDir })
   return places
 }
