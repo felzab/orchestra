@@ -109,6 +109,12 @@ test('two sessions of one work get different ids, the second from above every li
   expect(await openEntry($, scopeOf('next'), dispatch)).toEqual({ kind: 'opened', id: 'L-9' })
 })
 
+test('an id beyond what a number holds exactly is counted on from', async () => {
+  const opened = { id: 'L-9007199254740993', at, event: 'open', kind: 'step', text: 'By hand.', holder: 'person' }
+  const { $ } = shopWith({ [`${ledger}/0001.jsonl`]: linesOf(opened) })
+  expect(await openEntry($, scope, dispatch)).toEqual({ kind: 'opened', id: 'L-9007199254740994' })
+})
+
 test('two entries opened at once get different ids', async () => {
   const { $ } = shopWith()
   const both = await Promise.all([openEntry($, scope, dispatch), openEntry($, scope, dispatch)])

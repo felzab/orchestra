@@ -815,10 +815,16 @@ export function openEntries(lines: readonly LedgerLine[]): readonly LedgerEntry[
   return [...open.values()]
 }
 
-/** The id after the highest that any line holds, so that one is never given twice. */
+/**
+ * The id after the highest that any line holds, so that one is never given twice. It counts in `BigInt`, since a number
+ * typed by hand can pass what a `Number` holds exactly, and the id's pattern lets each one parse.
+ */
 export function nextEntryId(lines: readonly LedgerLine[]): string {
-  const highest = lines.reduce((most, { id }) => Math.max(most, Number(id.slice('L-'.length))), 0)
-  return `L-${String(highest + 1)}`
+  const highest = lines.reduce((most, { id }) => {
+    const number = BigInt(id.slice('L-'.length))
+    return number > most ? number : most
+  }, 0n)
+  return `L-${String(highest + 1n)}`
 }
 
 /**
