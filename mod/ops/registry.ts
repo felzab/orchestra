@@ -2,7 +2,20 @@
 // to the list.
 import type { EngineInterface } from 'claude-code'
 import { isFromPerson } from '../core/holder.ts'
-import type { Answer, Caller, Hold, JsonObject, Operation, Outcome, Touch } from '../core/types.ts'
+import type {
+  Answer,
+  BriefPart,
+  BriefRefusal,
+  Caller,
+  ChecklistRule,
+  DispatchHold,
+  Hold,
+  JsonObject,
+  Operation,
+  Outcome,
+  PlanPart,
+  Touch,
+} from '../core/types.ts'
 import { begin } from './begin.ts'
 import { config } from './config.ts'
 import { doctor } from './doctor.ts'
@@ -20,13 +33,57 @@ function holds(): readonly Hold[] {
   return []
 }
 
+// The lists below are empty until a later session adds its line. Each brings `$` as a parameter with its first entry.
+
+/** What `plan` takes and stores beside its own fields. */
+function planParts(): readonly PlanPart[] {
+  return []
+}
+
+/** What every order meeting a part's condition holds besides. */
+function briefParts(): readonly BriefPart[] {
+  return []
+}
+
+/** The reasons for which `brief` refuses an order. */
+function briefRefusals(): readonly BriefRefusal[] {
+  return []
+}
+
+/** The rules that name an order's checklists. The first one reads the header `applies` of each checklist. */
+function checklistRules(): readonly ChecklistRule[] {
+  return []
+}
+
+/** What is asked before an agent starts, is started again by a message, or is sent back. */
+function dispatchHolds(): readonly DispatchHold[] {
+  return []
+}
+
+/** What a call of an operation reads. */
 export interface Registry {
   readonly operations: readonly Operation[]
   readonly holds: readonly Hold[]
 }
 
-export function makeRegistry($: EngineInterface): Registry {
-  return { operations: operations($), holds: holds() }
+interface Lists {
+  readonly planParts: readonly PlanPart[]
+  readonly briefParts: readonly BriefPart[]
+  readonly briefRefusals: readonly BriefRefusal[]
+  readonly checklistRules: readonly ChecklistRule[]
+  readonly dispatchHolds: readonly DispatchHold[]
+}
+
+export function makeRegistry($: EngineInterface): Registry & Lists {
+  return {
+    operations: operations($),
+    holds: holds(),
+    planParts: planParts(),
+    briefParts: briefParts(),
+    briefRefusals: briefRefusals(),
+    checklistRules: checklistRules(),
+    dispatchHolds: dispatchHolds(),
+  }
 }
 
 /** What `claude -p '/orchestra:do <operation>'` ends with. An unknown operation counts as a malformed call. */

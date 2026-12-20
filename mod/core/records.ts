@@ -145,7 +145,7 @@ interface PlannedRequirement {
 }
 
 /** One piece of work an agent is briefed for. */
-interface PlannedItem {
+export interface PlannedItem {
   /** `S<n>`, by one counter for the work. */
   readonly id: string
   readonly title: string

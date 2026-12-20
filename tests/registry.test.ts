@@ -40,6 +40,12 @@ test('each operation touches and is called by what the design says', () => {
   ])
 })
 
+test('each list a later session adds a line to is empty today', () => {
+  const { planParts, briefParts, briefRefusals, checklistRules, dispatchHolds } = makeRegistry(makeCaller().$)
+  const lists = [planParts, briefParts, briefRefusals, checklistRules, dispatchHolds]
+  expect(lists.map((list) => list.length)).toEqual([0, 0, 0, 0, 0])
+})
+
 test('the person may call what the coordinator may, and not what an agent may', () => {
   const may = (...allowed: Caller[]) =>
     callers.filter((caller) => mayCall({ ...ran, callers: allowed }, caller, callOf('planted', caller).origin))
