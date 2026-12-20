@@ -183,9 +183,12 @@ export async function refuse(
   refusal: Refusal,
   unsaved: string[],
 ): Promise<Answer> {
-  await writeLine($, name, call, 'refused', { reason: refusal.reason }, unsaved)
+  // A reason may quote a path or a name as it was given, and somebody may have put a secret there. The log outlives the
+  // session, so neither it nor the answer keeps one, as `malformed` keeps none.
+  const reason = takeOut(refusal.reason, findSecrets(refusal.reason), fieldTexts.secret)
+  await writeLine($, name, call, 'refused', { reason }, unsaved)
   // A pass ends with its process, so whoever writes a script is told of none.
-  const told = call.origin === 'sdk' ? { ...refusal, isPassable: false } : refusal
+  const told = { ...refusal, reason, isPassable: refusal.isPassable && call.origin !== 'sdk' }
   return refused($, name, told, call.caller)
 }
 
