@@ -19,7 +19,10 @@ export function answerAgentCall<E extends ToolCallInput>(
   return run.goOn(e)
 }
 
-/** The answer to a spawn. It lets the agent start by `goOn`, or refuses it. */
+/**
+ * The answer to a spawn. It lets the agent start by `goOn`, or refuses it with `{ deny }` before it calls `goOn`: a refusal
+ * after `goOn` fails the hook, whose `.catch` then lets the agent start all the same.
+ */
 export function answerSpawn(
   $: EngineInterface,
   e: AgentSpawnInput,
