@@ -218,8 +218,25 @@ export interface BriefPart {
  */
 export interface BriefRefusal {
   readonly name: string
-  /** One sentence, or `null`. `input` holds the call's fields as given, and `folder` is the work's. */
-  readonly ask: (facts: OrderFacts & { readonly input: JsonObject; readonly folder: string }) => Promise<string | null>
+  /**
+   * Whether `override` passes it once and `unchecked` makes a log line of it. Such an entry is asked by the hold of
+   * `brief`, before the handler, since a refusal of the handler's own nothing passes.
+   */
+  readonly isPassable: boolean
+  /** One sentence, or `null`. */
+  readonly ask: (facts: RefusalFacts) => Promise<string | null>
+}
+
+/** What an entry of `BriefRefusal` is asked with. */
+export interface RefusalFacts extends OrderFacts {
+  /** The call's fields as given. */
+  readonly input: JsonObject
+  /** The work's folder. */
+  readonly folder: string
+  /** The call's, by which an entry reads a setting or the project's folder. */
+  readonly scope: Scope
+  /** Whether the session is the work's plan session, the one named `<work>-plan`. */
+  readonly isPlanSession: boolean
 }
 
 /** Which checklists an order names: the files of every rule together. */

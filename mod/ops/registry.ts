@@ -17,7 +17,7 @@ import type {
   Touch,
 } from '../core/types.ts'
 import { begin } from './begin.ts'
-import { brief, pathRefusal } from './brief.ts'
+import { brief, briefHold, pathRefusal } from './brief.ts'
 import { config } from './config.ts'
 import { doctor } from './doctor.ts'
 import { open } from './open.ts'
@@ -40,9 +40,9 @@ function operations($: EngineInterface): readonly Operation[] {
   ]
 }
 
-/** What is asked before an operation runs. The first hold brings `$` as a parameter, as `operations` has it. */
-function holds(): readonly Hold[] {
-  return []
+/** What is asked before an operation runs. */
+function holds($: EngineInterface): readonly Hold[] {
+  return [briefHold($, briefRefusals($))]
 }
 
 // The lists below are empty until a session adds its line, but for the reasons `brief` refuses an order, which hold one of
@@ -90,7 +90,7 @@ interface Lists {
 export function makeRegistry($: EngineInterface): Registry & Lists {
   return {
     operations: operations($),
-    holds: holds(),
+    holds: holds($),
     planParts: planParts(),
     briefParts: briefParts(),
     briefRefusals: briefRefusals($),

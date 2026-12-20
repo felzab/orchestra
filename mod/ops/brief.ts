@@ -11,8 +11,18 @@ import { findJob, jobs, typeOf, type Job } from '../core/jobs.ts'
 import { renderOrder, type Order } from '../core/order.ts'
 import { briefFile, planFile, scratchFolder, sessionCacheFolder, workFile, workFolder } from '../core/paths.ts'
 import { admittedPlaces } from '../core/places.ts'
-import { asPlan, asWork, type PlannedItem, type Session } from '../core/records.ts'
-import type { BriefPart, BriefRefusal, Call, JsonObject, Operation, Outcome, Schema } from '../core/types.ts'
+import { asPlan, asWork, type Plan, type PlannedItem, type Session, type Work } from '../core/records.ts'
+import type {
+  BriefPart,
+  BriefRefusal,
+  Call,
+  Hold,
+  JsonObject,
+  Operation,
+  Outcome,
+  RefusalFacts,
+  Schema,
+} from '../core/types.ts'
 import { nextName } from '../io/agents.ts'
 import { readSettings } from '../io/config.ts'
 import { look } from '../io/holder.ts'
@@ -75,13 +85,38 @@ export function brief($: EngineInterface, parts: readonly BriefPart[], refusals:
 }
 
 /**
+ * The hold by which `override` and `unchecked` may pass a reason for which an order is refused, since the handler's own
+ * refusal nothing passes. It asks every reason before the handler does, those nothing passes first, and answers only for
+ * a passable one: where one that nothing passes refuses, it answers nothing, and the handler, which asks those again,
+ * refuses. So a hold that breaks lets through only what may be passed. Of the passable ones the first that refuses is
+ * named.
+ */
+export function briefHold($: EngineInterface, refusals: readonly BriefRefusal[]): Hold {
+  return {
+    name: 'brief',
+    ask: async ({ name }, call) => {
+      if (name !== 'brief') return null
+      const read = await readCall($, call)
+      if (read.kind === 'end') return null
+      const ordered = [...refusals.filter(({ isPassable }) => !isPassable), ...refusals.filter((one) => one.isPassable)]
+      for (const { isPassable, ask } of ordered) {
+        const sentence = await ask(read.facts)
+        if (sentence !== null) return isPassable ? { reason: sentence, instead: null, isPassable } : null
+      }
+      return null
+    },
+  }
+}
+
+/**
  * The one reason for which an order is refused on account of a path: a path in `paths` that the agent's type may not
  * write. A reviewer and a `research` runner change no file, and any other agent changes only what an item's path may
- * name. No sentence of the notes is judged.
+ * name. No sentence of the notes is judged. `override` passes it.
  */
 export function pathRefusal($: EngineInterface): BriefRefusal {
   return {
     name: 'paths',
+    isPassable: true,
     ask: async ({ job, input, folder }) => {
       const given = pathsOf(input).map((path, index) => [`paths[${String(index)}]`, path] as const)
       const [first] = given
@@ -114,36 +149,63 @@ interface AgentCall {
   readonly isolation?: 'worktree'
 }
 
+/** What a call names, as the order is rendered from it, or the outcome that ends the call before. */
+type Read =
+  | { readonly kind: 'end'; readonly outcome: Outcome }
+  | {
+      readonly kind: 'read'
+      readonly facts: RefusalFacts
+      readonly job: Job
+      readonly work: Work
+      readonly requirements: NonNullable<Plan['requirements']>
+    }
+
+async function readCall($: EngineInterface, call: Call): Promise<Read> {
+  const end = (outcome: Outcome): Read => ({ kind: 'end', outcome })
+  // The dispatch has taken the folder, unless no work stands there.
+  const standing = await look($, call)
+  if (standing.kind !== 'holds') return end({ kind: 'failed', text: statusTexts.noWork })
+  const name = standing.held.work
+  const folder = workFolder(call.place.roots, name)
+  const work = await readJson($, workFile(folder), asWork)
+  if (work.kind === 'unreadable') return end(endUnreadable(work.file))
+  if (work.kind === 'missing') return end(refuse(workTexts.noWork(name)))
+  if (work.value.end !== null) return end(refuse(workTexts.workEnded(name)))
+  const session = findOpenSession(work.value)
+  if (session === null) return end(refuse(briefCallTexts.noSession(name)))
+
+  const { input } = call
+  const fields = givenOf(input)
+  const job = findJob(fields.job)
+  if (job.kind === 'unknown') return end(refuse(briefCallTexts.unknownJob(fields.job, job.jobs)))
+  const plan = await step(briefSteps.readPlan, () => readJson($, planFile(folder), asPlan))
+  if (plan.kind === 'unreadable') return end(endUnreadable(plan.file))
+  const id = fields.item
+  const item = plan.kind === 'found' ? plan.value.items?.find((one) => one.id === id) : undefined
+  if (item === undefined) return end(refuse(briefCallTexts.unknownItem(id)))
+  return {
+    kind: 'read',
+    facts: { item, job: job.job, session, input, folder, scope: call, isPlanSession: session.name === `${name}-plan` },
+    job: job.job,
+    work: work.value,
+    requirements: plan.kind === 'found' ? (plan.value.requirements ?? []) : [],
+  }
+}
+
 async function runBrief(
   $: EngineInterface,
   call: Call,
   parts: readonly BriefPart[],
   refusals: readonly BriefRefusal[],
 ): Promise<Outcome> {
-  // The dispatch has taken the folder, unless no work stands there.
-  const standing = await look($, call)
-  if (standing.kind !== 'holds') return { kind: 'failed', text: statusTexts.noWork }
-  const name = standing.held.work
-  const folder = workFolder(call.place.roots, name)
-  const work = await readJson($, workFile(folder), asWork)
-  if (work.kind === 'unreadable') return endUnreadable(work.file)
-  if (work.kind === 'missing') return refuse(workTexts.noWork(name))
-  if (work.value.end !== null) return refuse(workTexts.workEnded(name))
-  const session = findOpenSession(work.value)
-  if (session === null) return refuse(briefCallTexts.noSession(name))
-
-  const { input } = call
+  const read = await readCall($, call)
+  if (read.kind === 'end') return read.outcome
+  const { facts, job, work, requirements } = read
+  const { item, session, input, folder, isPlanSession } = facts
   const fields = givenOf(input)
-  const job = findJob(fields.job)
-  if (job.kind === 'unknown') return refuse(briefCallTexts.unknownJob(fields.job, job.jobs))
-  const plan = await step(briefSteps.readPlan, () => readJson($, planFile(folder), asPlan))
-  if (plan.kind === 'unreadable') return endUnreadable(plan.file)
-  const id = fields.item
-  const item = plan.kind === 'found' ? plan.value.items?.find((one) => one.id === id) : undefined
-  if (item === undefined) return refuse(briefCallTexts.unknownItem(id))
-
-  const facts = { item, job: job.job, session, input, folder }
-  for (const refusal of refusals) {
+  const { name } = work
+  // A passable reason was asked by the hold of `brief`, and has been passed where it refused.
+  for (const refusal of refusals.filter(({ isPassable }) => !isPassable)) {
     const sentence = await step(briefSteps.askRefusals, () => refusal.ask(facts))
     if (sentence !== null) return refuse(sentence)
   }
@@ -155,22 +217,20 @@ async function runBrief(
     notes?.fault ?? null,
   ]
 
-  const type = typeOf(job.job)
+  const type = typeOf(job)
   const root = $.plugin.root
-  const gathered = await step(briefSteps.gather, () =>
-    gather($, call, { item, job: job.job, session }, pathsOf(input), folder),
-  )
+  const gathered = await step(briefSteps.gather, () => gather($, call, { item, job, session }, pathsOf(input), folder))
   // A writer and every runner but one on `research` work in a tree of their own, where the folder has git.
-  const hasTree = gathered.hasGit && (type === 'writer' || (type === 'runner' && job.job !== 'research'))
+  const hasTree = gathered.hasGit && (type === 'writer' || (type === 'runner' && job !== 'research'))
   const order = (agent: string): Order => ({
     name: agent,
-    job: job.job,
+    job,
     round: 1,
     item: gathered.item,
     session,
     base: gathered.base,
     root,
-    isPlanSession: session.name === `${name}-plan`,
+    isPlanSession,
     hasJobPage: gathered.hasJobPage,
     places: admittedPlaces({
       type,
@@ -178,7 +238,7 @@ async function runBrief(
       scratch: scratchFolder(sessionCacheFolder(call.place.roots, name, session.name), agent),
       session: gathered.info,
     }),
-    requirements: plan.kind === 'found' ? (plan.value.requirements ?? []) : [],
+    requirements,
     workFolder: gathered.workFolder,
     treeSetup: gathered.treeSetup,
     // What a successor's order adds, and the checklists, come with the sessions that build them.
@@ -189,7 +249,7 @@ async function runBrief(
 
   // A name is free when it is read. Where another order took it before this one was written, the next is asked for.
   for (;;) {
-    const found = await step(briefSteps.findName, () => nextName($, folder, item.id, job.job))
+    const found = await step(briefSteps.findName, () => nextName($, folder, item.id, job))
     if (found.kind === 'unreadable') return endUnreadable(found.file)
     const path = briefFile(folder, found.name)
     const text = await renderOrder(order(found.name), parts)
@@ -200,7 +260,7 @@ async function runBrief(
     const agent: AgentCall = {
       subagent_type: `orchestra:${type}`,
       name: found.name,
-      description: briefCallTexts.description(job.job, item.id),
+      description: briefCallTexts.description(job, item.id),
       prompt: dispatchTexts.orderLine(path),
       ...(hasTree ? { isolation: 'worktree' } : {}),
     }

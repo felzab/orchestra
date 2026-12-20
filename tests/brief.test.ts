@@ -7,7 +7,7 @@ import { admittedPlaces } from '../mod/core/places.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { Answer, BriefPart, BriefRefusal, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { brief } from '../mod/ops/brief.ts'
+import { brief, briefHold } from '../mod/ops/brief.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { briefSteps } from '../mod/text/brief.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
@@ -68,15 +68,20 @@ function withEngine(engine: Engine, more: Readonly<Record<string, unknown>> = {}
   return { ...engine, $ }
 }
 
-/** Calls `brief` as the coordinator does, with the parts and refusals given, the registry's where none are. */
+/**
+ * Calls `brief` as the coordinator does, with the parts given, and with the refusals given, asked by the handler and by
+ * the hold of `brief`, or with the registry's refusals and holds where none are.
+ */
 function callBrief(
   { $ }: Pick<Engine, '$'>,
   input: JsonObject,
   parts: readonly BriefPart[] = [],
-  refusals: readonly BriefRefusal[] = makeRegistry($).briefRefusals,
+  refusals?: readonly BriefRefusal[],
 ): Promise<Answer> {
-  const operations = [brief($, parts, refusals)]
-  return answerCall($, { operations, holds: [] }, callOf('brief', 'coordinator', input), run)
+  const registry = makeRegistry($)
+  const operations = [brief($, parts, refusals ?? registry.briefRefusals)]
+  const holds = refusals === undefined ? registry.holds : [briefHold($, refusals)]
+  return answerCall($, { operations, holds }, callOf('brief', 'coordinator', input), run)
 }
 
 /** The `Agent` call an answer gives. */
@@ -163,6 +168,7 @@ test('a planted refusal of one job refuses it with its sentence and writes nothi
   const seen: JsonObject[] = []
   const planted: BriefRefusal = {
     name: 'planted',
+    isPassable: false,
     ask: ({ job, input, folder }) => {
       seen.push({ input, folder })
       return Promise.resolve(job === 'proof' ? 'Proof is refused here.' : null)
@@ -197,6 +203,23 @@ test('paths on a research or a reviewer, and one outside the project or the work
     expect(text).toContain(field)
     expect(briefed(folder)).toEqual([])
   }
+})
+
+test('a refused path is briefed once after override, and in an unchecked session, and the refusal says so', async () => {
+  const outside = { item: 'S1', job: 'build', paths: ['../outside.md'] }
+  const refused = await callBrief(folderOf(), outside)
+  expect(refused.exitCode).toBe(1)
+  expect(refused.text).toContain('call "override"')
+  const agreed = folderOf()
+  agreed.state.set('passOnce', 'the person agreed')
+  expect((await callBrief(agreed, outside)).exitCode).toBe(0)
+  expect(agreed.files.get(briefFile(shop, 'S1-BUILD'))).toContain('- `../outside.md`')
+  expect((await callBrief(agreed, outside)).exitCode).toBe(1)
+  const unchecked = folderOf()
+  unchecked.state.set('heldWork', 'shop')
+  unchecked.state.set('uncheckedSession', 'shop-1')
+  expect((await callBrief(unchecked, outside)).exitCode).toBe(0)
+  expect(briefed(unchecked)).toEqual([briefFile(shop, 'S1-BUILD')])
 })
 
 test('a path that holds a line break is refused as a misfit, and no order is written', async () => {
