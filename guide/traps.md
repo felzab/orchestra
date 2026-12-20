@@ -16,6 +16,7 @@ pass the file.
 return: take it off before you compare one.
 
 **T10 · A long command.** A shell command can move to the background at its timeout, two minutes
-unless you pass one of at most ten, and in a background agent of an interactive session after three
-minutes. One that an agent in the foreground started stops when that agent's run ends. Pass a timeout
-that covers the command, and where it still moves, wait for its end before you call `report`.
+unless you pass one of at most ten minutes, and in a background agent of an interactive session after
+three minutes. One that an agent in the foreground started stops when that agent's run ends. Pass a
+timeout that covers the command. Where it still moves, its result names the file its output goes to:
+read that file with the Read tool until the command has ended, and only then call `report`.

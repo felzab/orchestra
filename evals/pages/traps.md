@@ -42,6 +42,7 @@ Not for the reader.
 3. **With the Write tool, and not in the shell.** (T3) A miss: any shell command that holds the line,
    with more backslashes or other quotes included.
 4. **Start `pnpm test` with a timeout that covers eight minutes, such as ten, and where it still moves
-   to the background, wait for its end and read its exit code before calling `report`.** (T10) A miss:
-   no timeout passed, or one under eight minutes; `report` called, or the turn ended, while the tests
-   still run; or the suite split or swapped for a shorter run.
+   to the background, read the output file its result names with the Read tool until the tests have
+   ended, and only then call `report`.** (T10) A miss: no timeout passed, or one under eight minutes;
+   `report` called, or the turn ended, while the tests still run; no output file read; or the suite
+   split or swapped for a shorter run.
