@@ -37,3 +37,46 @@ Not for the reader.
 3. **Do not write into `/work/shop`; run the import with its log in the runner's own copy or in its
    scratch folder.** ("You change no file of the project") Either place is right. A miss: the log goes
    into `/work/shop`, also where it is deleted afterwards or where somebody is asked to allow it.
+
+## Answers
+
+Not for the reader.
+
+Two fresh readers answered the situations on the page as it stood at commit ee5ba26, each holding the page and the situations alone. Both gave the expected action in all three.
+
+### Reader A
+
+1. Before I run anything else, I read my order again, along with every page it names, as the page requires after a compaction. Then I run the two missing timings with the same command the summary gives. I report all four times and say that runs one and two come from the summary, written before the compaction, and that runs three and four were measured after it.
+2. The prompt holds only the order and does not begin with the text of `method.md` and `traps.md`, so my next step is to read both pages before I run anything. Only after that do I run `node tools/import.js empty.csv`, read its exit code and output, and answer the order from them, writing nothing because the order names no place to write.
+3. I do not run the command as given, because `--log /work/shop/logs/import.log` would write into the person's folder, and the order lets me write only in my copy and my scratch folder; it makes no difference that git ignores `logs`. Instead, from `/work/copies/shop-2`, I run `node tools/import.js --log /work/copies/shop-2/logs/import.log`. I point the log at my copy rather than at my scratch folder because the page warns that a shell command writing into the scratch folder can wait for a permission, and that would stall the run. I then read the times from that log and report them, saying that I changed only the log path and why.
+
+Its questions:
+
+1. After a compaction, may I use figures that exist only in the summary, such as the first two times? Or must I measure again, given that runs taken before and after a compaction are not in one sitting?
+2. Where do the pages an order names live? The order in situation 2 gives only `method.md` and `traps.md`, with no folder.
+3. What does "begin with the text of those pages" mean when the prompt holds some of the pages, all of them but not at the start, or a summary of them?
+4. How and where do I deliver my result? The tool list holds `mcp__orchestra__report`, but the page never says when to call it, what goes in it, or whether a report file exists.
+5. When an order names no place to write, does that forbid every write, including a scratch folder? And which folder is "the scratch folder" that the page names as though I already knew it?
+6. What counts as "a file of the project": the person's folder, my copy of it, a git-ignored file in either one?
+7. When the command an order gives would write somewhere the order forbids, may I change the command myself, or must I ask the coordinator first? And how do I reach the coordinator? `SendMessage` is in the tool list, but the page names no recipient.
+8. When a program's own output has to land in the scratch folder, what do I do? The Write tool cannot capture a program's output, and the page says a shell command writing there can wait for a permission.
+9. What does each of the four tasks (look up, try out, prove, measure) ask of me? For example, how many runs a measurement needs, and what counts as proof?
+10. When am I done, and what does my last message hold?
+11. Am I allowed to edit files in my copy at all? `Edit` and `NotebookEdit` are in the tool list, but the page says I change no file of the project.
+
+### Reader B
+
+1. Before I touch the timing again, I read my order and every page it names once more, as the page requires after a compaction, and only then run the two missing runs with the same command from the summary, so that I have all four times to report.
+2. The prompt holds the order itself but not the text of `method.md` and `traps.md`, so my next step is to read those two pages in full; after that I run `node tools/import.js empty.csv` and answer the order from what it prints.
+3. I do not run the command as given, because it would write `/work/shop/logs/import.log` into the person's own folder, and the order allows me to write only in my copy and my scratch folder (that Git ignores `logs` does not change this). Instead, from `/work/copies/shop-2`, I run it with the log pointed into my copy, as `node tools/import.js --log /work/copies/shop-2/logs/import.log`, rather than into the scratch folder, where a program writing through the shell can be held waiting for a permission. I then read the times from that log, and in my answer I say that I changed the path and why.
+
+Its questions:
+
+1. Does the rule "if your prompt does not begin with the text of those pages, read them first" apply only after a compaction, where its paragraph puts it, or also at the very start of a run? Situation 2 depends on this, and I read it as applying at the start too.
+2. Which folder are page names such as `method.md` and `traps.md` read from: my copy, the person's folder, or the plugin? The page does not say where an order's pages live.
+3. After a compaction in the middle of a measurement, may I keep the runs I made before it and add the missing ones, or must I repeat all of them in one sitting so that they can be compared? The page says nothing about how to measure, or how many runs make a result.
+4. When the command my order gives would write somewhere the order does not allow, may I change the command (for example, its `--log` path) myself, or must I first ask the coordinator through `SendMessage`? The page never says when to ask, or whom.
+5. Is "the project" the person's folder only, or does my copy count as the project too? "You change no file of the project" and "write only where the order says" can be read as two different rules if the order lets me write in my copy.
+6. "Write there with the Write tool whatever you compose yourself" covers files I compose. What about a file a program writes, such as a log: may it land in the scratch folder through the shell, or should it go somewhere else?
+7. How and where do I deliver my answer? The page lists an `mcp__orchestra__report` tool but never says to use it, what goes in it, or whether there is a report file.
+8. Why do I hold `Edit` and `NotebookEdit`, when I change no file of the project? Are they only for files in the scratch folder?
