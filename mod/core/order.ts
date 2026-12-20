@@ -1,0 +1,104 @@
+// An agent's order, rendered from the plan. The coordinator types none of it but the notes, and the notes grant nothing:
+// what the agent may write comes from its list of admitted places alone, so no sentence of the order can contradict it.
+import { briefTexts } from '../text/brief.ts'
+import type { Setting } from './config.ts'
+import type { Job } from './jobs.ts'
+import { typeOf } from './jobs.ts'
+import { guidePages } from './pages.ts'
+import type { AdmittedPlace } from './places.ts'
+import type { Plan, PlannedItem, Session } from './records.ts'
+import type { BriefPart } from './types.ts'
+
+/** What an order is rendered from. */
+export interface Order {
+  readonly name: string
+  readonly job: Job
+  readonly round: number
+  readonly item: PlannedItem
+  readonly session: Session
+  /** The session's branch and its commit, or `null` where the folder has no git. */
+  readonly base: { readonly branch: string; readonly commit: string } | null
+  /** The plugin's folder, as `$.plugin.root` gives it. */
+  readonly root: string
+  /** Whether the session is the work's plan session, the one named `<work>-plan`. */
+  readonly isPlanSession: boolean
+  /** Whether the job's page stands in the plugin's `jobs/`. */
+  readonly hasJobPage: boolean
+  /** As `admittedPlaces` gives them. */
+  readonly places: readonly AdmittedPlace[]
+  /** Every requirement of the plan; the order holds the item's. */
+  readonly requirements: NonNullable<Plan['requirements']>
+  /** The work's folder, whose own `design/` and `specs/` hold a plan session's documents. */
+  readonly workFolder: string
+  /** `tree.setup` as it is in force. */
+  readonly treeSetup: Setting
+  /** What a successor's order says of the agent whose work it takes up; empty for any other. */
+  readonly successor: readonly string[]
+  /** The paths of the checklists that apply. */
+  readonly checklists: readonly string[]
+  readonly notes: string | null
+}
+
+/** The text of the order, each part in its place; a part with nothing to say is left out. */
+export async function renderOrder(order: Order, parts: readonly BriefPart[]): Promise<string> {
+  const { name, job, round, item, session, base, root, notes } = order
+  const facts = { item, job, session }
+  const added = await Promise.all(parts.filter((part) => part.applies(facts)).map((part) => part.text(facts)))
+  const header = [
+    briefTexts.agent(name),
+    briefTexts.job(job),
+    // A line break in the title would start a header line of its own, such as a second `Base:`.
+    briefTexts.item(item.id, item.title.replace(/\s*[\r\n]+\s*/g, ' ')),
+    briefTexts.round(round),
+  ]
+  if (base !== null) header.push(briefTexts.base(base.branch, base.commit))
+  const pages = guidePages(root, { job, paths: item.paths, isPlanSession: order.isPlanSession })
+  if (order.hasJobPage) pages.push(`${root}/jobs/${job}.md`)
+  const always = [briefTexts.report, briefTexts.pageRule]
+  if (typeOf(job) !== 'reviewer') always.push(briefTexts.question)
+  const blocks = [
+    header.join('\n'),
+    order.successor.join('\n'),
+    section(briefTexts.pages, listOf(pages.map(quoted))),
+    placesSection(order),
+    section(
+      briefTexts.requirements,
+      listOf(
+        order.requirements
+          .filter(({ id }) => item.requirements.includes(id))
+          .map(({ id, statement, source, proof }) => briefTexts.requirement(id, statement, source, proof)),
+      ),
+    ),
+    section(briefTexts.premises, listOf(item.premises.map(({ claim, source }) => briefTexts.premise(claim, source)))),
+    section(briefTexts.paths, listOf(item.paths.map(quoted))),
+    section(briefTexts.checklists, listOf(order.checklists.map(quoted))),
+    ...added,
+    section(briefTexts.always, always.join('\n\n')),
+    // Indented, a line that opens with `#` reads as text, so the notes cannot open a section that grants a place.
+    notes === null ? '' : section(briefTexts.notes, notes.replace(/^(?= {0,3}#)/gm, '    ')),
+  ]
+  return `${blocks.filter((block) => block !== '').join('\n\n')}\n`
+}
+
+function placesSection({ job, item, places, workFolder, treeSetup }: Order): string {
+  if (places.length === 0) return section(briefTexts.places, briefTexts.writeNothing)
+  const lines = [briefTexts.writeHere, listOf(places.map(placeLine))]
+  // A plan session's documents are drafts: the coordinator puts each in place once it has been judged.
+  const isDraft =
+    (job === 'build' || job === 'fix') &&
+    item.paths.length > 0 &&
+    item.paths.every((path) => ['design', 'specs'].some((folder) => path.startsWith(`${workFolder}/${folder}/`)))
+  if (isDraft) lines.push(briefTexts.drafts)
+  if (treeSetup.value !== null && places.some(({ kind }) => kind === 'tree')) lines.push(briefTexts.setUp)
+  return section(briefTexts.places, lines.join('\n\n'))
+}
+
+function placeLine(place: AdmittedPlace): string {
+  // The order is written before the dispatch makes the tree, so it names the tree by where the agent starts.
+  if (place.kind === 'tree') return briefTexts.tree
+  return place.kind === 'scratch' ? briefTexts.scratch(place.path) : briefTexts.scratchpad(place.path)
+}
+
+const quoted = (path: string): string => `\`${path}\``
+const listOf = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
+const section = (heading: string, body: string): string => (body === '' ? '' : `## ${heading}\n\n${body}`)

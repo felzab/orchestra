@@ -2,7 +2,7 @@
 // mod/index.ts leaves one of their handlers out. That of an agent's hooks goes red where one of them does not pass its
 // event on as it came, starts an agent twice, or records a fault; it stays green with the hooks left out, since nothing
 // then stands between. That of a failure beneath goes red where the mod records it or runs what failed a second time.
-import type { EngineInterface } from 'claude-code'
+import type { AgentInfo, EngineInterface } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { answerFrom, data, faultsIn, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
 
@@ -31,6 +31,9 @@ test('an agent starts, works, asks, is checked and ends through the mod as Claud
   on('turn.complete', () => ({ text: 'answered' }))
   // Claude Code checks the two calls too, beneath the mod's `tool.call`.
   on('tool.check', (_$, e) => ({ decision: e.tool === 'Read' ? ('ask' as const) : ('allow' as const) }))
+  // The agent is orchestra's, and its read lies in none of the places the mod allows.
+  const listed = { id: 'a1', type: 'orchestra:writer', name: 'S7-BUILD', status: 'running', kind: 'local_agent' }
+  on('agent.list', () => ({ value: [listed as AgentInfo] }))
 
   const agent = await $.tool.call({ tool: 'Agent', description: 'Build', prompt: 'Read the order.' })
   const sent = await $.tool.call({ tool: 'SendMessage', to: 'main', message: 'Done?' })
@@ -122,7 +125,7 @@ test('the mod registers its tools with their fields, answers one, logs the week 
   })
 
   await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
-  expect(tools.map(({ name }) => name)).toEqual(['begin', 'open', 'status', 'doctor', 'config', 'override'])
+  expect(tools.map(({ name }) => name)).toEqual(['begin', 'open', 'status', 'doctor', 'config', 'override', 'plan'])
   expect(tools.find(({ name }) => name === 'override')).toMatchObject({
     description: 'Passes the next refusal by rule, once',
     inputSchema: { required: ['reason'] },
