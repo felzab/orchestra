@@ -162,13 +162,18 @@ interface Given {
 const givenOf = (input: JsonObject): Given => input as unknown as Given
 const pathsOf = (input: JsonObject): readonly string[] => givenOf(input).paths ?? []
 
-/** The `Agent` call that starts the agent. `isolation` stands only where the agent gets a tree of its own. */
+/**
+ * The `Agent` call that starts the agent. `isolation` stands only where the agent gets a tree of its own, and `model` only
+ * where the coordinator asked for the strongest model and no reason refused it: the dispatch takes it as that ask, and
+ * weighs the person's entry again when it starts the agent.
+ */
 interface AgentCall {
   readonly subagent_type: string
   readonly name: string
   readonly description: string
   readonly prompt: string
   readonly isolation?: 'worktree'
+  readonly model?: 'fable'
 }
 
 /** What a call names, as the order is rendered from it, or the outcome that ends the call before. */
@@ -285,6 +290,7 @@ async function runBrief(
       description: briefCallTexts.description(job, item.id),
       prompt: dispatchTexts.orderLine(path),
       ...(hasTree ? { isolation: 'worktree' } : {}),
+      ...(fields.strongest === true ? { model: 'fable' } : {}),
     }
     return ran([`${briefCallTexts.briefed(path)}\n${JSON.stringify(agent, null, 2)}`, ...told])
   }
