@@ -1,12 +1,12 @@
-// The messages between the coordinator and its agents: the file of each agent's, its question in the ledger and the one
-// channel.
+// The messages between the coordinator and its agents: the file of each agent's, its question in the ledger, the one
+// channel, and a fault that lets the message through.
 import type { AgentInfo, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 import { timeAt } from '../mod/core/time.ts'
 import type { GoingOn } from '../mod/core/types.ts'
 import { answerMessage } from '../mod/events/messages.ts'
 import { messageTexts } from '../mod/text/messages.ts'
-import { data, makeCaller, me, worked } from './caller.ts'
+import { answerFrom, data, faultsIn, makeCaller, me, worked } from './caller.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const at = timeAt(now)
@@ -131,4 +131,27 @@ test('a message that no agent of the work sends or receives goes on as it came, 
   expect(passed).toHaveLength(1)
   expect([...engine.files]).toEqual(before)
   expect(other.steps).toEqual([])
+})
+
+test('a throw in the handler lets the message through once, with one fault, while the stop stands', async ($, on) => {
+  // The person's stop holds no message to an agent that runs, so it lets a message through on a fault too.
+  const files = { ...Object.fromEntries(shop().files), ...worked(me, { stoppedAt: at }).files }
+  const engine = makeCaller({ files })
+  answerFrom(engine, on, me)
+  mock.env(on, { HOME: '/home/ada' })
+  mock.clock(on, { now })
+  on('agent.list', () => {
+    throw new Error('planted')
+  })
+  let reached = 0
+  on('tool.call', { tool: 'SendMessage' }, () => {
+    reached += 1
+    return { result: 'queued' }
+  })
+
+  const sent = await $.tool.call({ tool: 'SendMessage', to: 'CART', message: 'Go on.' })
+  expect([sent.result, reached]).toEqual(['queued', 1])
+  const [fault = ''] = faultsIn(engine)
+  expect(faultsIn(engine)).toHaveLength(1)
+  expect(engine.files.get(fault)).toContain('"count": 1')
 })
