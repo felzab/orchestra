@@ -17,7 +17,7 @@ import type {
   Touch,
 } from '../core/types.ts'
 import { begin } from './begin.ts'
-import { brief, briefHold, pathRefusal } from './brief.ts'
+import { brief, briefHold, pathRefusal, strongestRefusal } from './brief.ts'
 import { config } from './config.ts'
 import { doctor } from './doctor.ts'
 import { open } from './open.ts'
@@ -60,7 +60,7 @@ function briefParts(): readonly BriefPart[] {
 
 /** The reasons for which `brief` refuses an order. */
 function briefRefusals($: EngineInterface): readonly BriefRefusal[] {
-  return [pathRefusal($)]
+  return [pathRefusal($), strongestRefusal($)]
 }
 
 /** The rules that name an order's checklists. The first one reads the header `applies` of each checklist. */

@@ -6,8 +6,10 @@
 // at once each get a name of their own. `strongest` and `after` are passed on to the reasons for which an order is
 // refused, which judge them.
 import type { EngineInterface } from 'claude-code'
+import { settingOf } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { findJob, jobs, typeOf, type Job } from '../core/jobs.ts'
+import { strongestAllows } from '../core/model.ts'
 import { renderOrder, type Order } from '../core/order.ts'
 import { briefFile, planFile, scratchFolder, sessionCacheFolder, workFile, workFolder } from '../core/paths.ts'
 import { admittedPlaces } from '../core/places.ts'
@@ -128,12 +130,32 @@ export function pathRefusal($: EngineInterface): BriefRefusal {
   }
 }
 
+/**
+ * The reason for which an order that asks for the strongest model is refused: the person's `strongestModelFor` does not
+ * allow it for the job in this session. Nothing passes it.
+ */
+export function strongestRefusal($: EngineInterface): BriefRefusal {
+  return {
+    name: 'strongest',
+    isPassable: false,
+    ask: async ({ job, input, scope, isPlanSession }) => {
+      const found = findJob(job)
+      if (givenOf(input).strongest !== true || found.kind !== 'job') return null
+      const { layers } = await readSettings($, scope)
+      if (strongestAllows(layers, found.job, isPlanSession)) return null
+      const { value } = settingOf('strongestModelFor', layers)
+      return briefCallTexts.notStrongest(job, typeof value === 'string' ? value : JSON.stringify(value))
+    },
+  }
+}
+
 /** The fields of a call. `strongest` and `after` are read by the reasons for which an order is refused. */
 interface Given {
   readonly item: string
   readonly job: string
   readonly notes?: string
   readonly paths?: readonly string[]
+  readonly strongest?: boolean
 }
 
 /** The dispatch has held the fields to the schema, so each has its type here. */
