@@ -101,12 +101,16 @@ test('two sessions of one work get different ids, the second from above every li
   const { $, files } = engine
   expect(await openEntry($, scope, dispatch)).toEqual({ kind: 'opened', id: 'L-1' })
 
-  // The next session goes on in another conversation, and a segment it wrote by hand holds a higher id.
+  // The next session goes on in another conversation. The first segment holds a higher id by hand than the newest one,
+  // which the next line goes into.
   files.set(`${root}/shop/work.json`, work([session(1, at), session(2, null)]))
   files.set(`${root}/held/key.json`, held('next'))
-  files.set(`${ledger}/0002.jsonl`, linesOf({ id: 'L-7', at, event: 'close', how: 'done', evidence: 'By hand.' }))
+  const closing = { at, event: 'close', how: 'done', evidence: 'By hand.' }
+  files.set(`${ledger}/0001.jsonl`, `${files.get(`${ledger}/0001.jsonl`) ?? ''}${linesOf({ id: 'L-7', ...closing })}`)
+  files.set(`${ledger}/0002.jsonl`, linesOf({ id: 'L-1', ...closing }))
   expect(await openEntry($, scopeOf('next'), dispatch)).toEqual({ kind: 'opened', id: 'L-8' })
   expect(await openEntry($, scopeOf('next'), dispatch)).toEqual({ kind: 'opened', id: 'L-9' })
+  expect(linesIn(engine, `${ledger}/0002.jsonl`)).toHaveLength(3)
 })
 
 test('an id beyond what a number holds exactly is counted on from', async () => {
