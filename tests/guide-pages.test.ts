@@ -30,7 +30,9 @@ const cases: readonly (readonly [Job, readonly string[], boolean, readonly strin
   ['review-code', words, false, ['method', 'code']],
   ['review-words', code, false, ['method', 'writing']],
   ['review-intent', both, true, ['goals', 'method']],
+  ['review-intent', code, false, ['goals', 'method']],
   ['read-plan', [], true, ['goals', 'method']],
+  ['read-plan', words, false, ['goals', 'method']],
 ]
 
 for (const [job, paths, isPlanSession, pages] of cases) {
