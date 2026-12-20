@@ -14,3 +14,8 @@ pass the file.
 **T6 · Git Bash on Windows.** An argument that opens with `/` is rewritten as a path; put
 `MSYS_NO_PATHCONV=1` before the command. A program's text output can end its lines with a carriage
 return: take it off before you compare one.
+
+**T10 · A long command.** A shell command can move to the background at its timeout, two minutes
+unless you pass one of at most ten, and in a background agent of an interactive session after three
+minutes. One that an agent in the foreground started stops when that agent's run ends. Pass a timeout
+that covers the command, and where it still moves, wait for its end before you call `report`.
