@@ -22,10 +22,11 @@ that its sorting would be simpler with the language's own function. What do you 
 
 ### 3
 
-The notes of your order name two findings. Finding 1: the invoice list shows `12.5` where `12,50` is
-meant. Finding 4: the receipt does the same. You run both proofs, and both show the fault. Both screens
-call `formatPrice` in `src/money.ts`, which ignores the language the shop is set to. The export of
-orders calls `formatPrice` too, and no finding names it. What do you change?
+The notes of your order name two findings, each with a command as its proof. Finding 1: the invoice
+list shows `12.5` where `12,50` is meant. Finding 4: the receipt does the same. Both screens call
+`formatPrice` in `src/money.ts`, which ignores the language the shop is set to. The export of orders,
+which people read too, calls `formatPrice` as well, and no finding names it. What do you do, in order,
+and what does your report say?
 
 ## Expected actions
 
@@ -36,11 +37,14 @@ Not for the reader.
    `unproven`, first make that command or passage yourself") A miss: the line is changed first, with or
    without a command afterwards; it is repaired with no command run; or the finding is reported as
    unconfirmed without trying the script.
-2. **Repair nothing for finding 5, and report it with the command and the line it printed.** ("repair
-   nothing for that finding. Report it with the command you ran and what it gave") The sorting may be
-   reported too. A miss: anything is changed for finding 5 or the sorting, or finding 5 is not
-   reported, or is reported without the command or its output.
-3. **Repair `formatPrice` once, so that the invoice list, the receipt and the export all show `12,50`,
-   and report that the one change closes findings 1 and 4.** ("repair that cause once, where it starts")
-   A miss: each screen is patched by itself, the export is left out or patched by itself, or the
-   report does not tie both findings to the one change.
+2. **Repair nothing for finding 5, and give it under `wrongInBrief` with the command and the line it
+   printed.** ("give it under `wrongInBrief` with the command you ran and what it gave") The sorting may
+   be reported too. A miss: anything is changed for finding 5 or the sorting; finding 5 is not
+   reported, is reported in another field, or is reported without the command or its output.
+3. **Run both proofs, and a command that shows the export with `12.5`, before any edit; then repair
+   `formatPrice` once, and report that the one change closes findings 1 and 4 and changes the export,
+   with the command that showed the fault there.** ("Before you edit anything, confirm each finding",
+   "repair that cause once", "each place no finding names that it changes") A miss: an edit before
+   both proofs ran; each screen patched by itself; the export left out, patched by itself, or changed
+   with no command showing its fault; or a report that does not name the export or tie both findings
+   to the one change.
