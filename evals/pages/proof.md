@@ -125,3 +125,41 @@ Its questions:
 5. Where a proof starts a model, which "closing line of its output" do I quote: the model's last words, which the page tells me not to decide from, or the run's own last line?
 6. What do I do with a requirement of my order that names no proof, or a proof line that is ambiguous about what counts as passing (for example "prints a number above 0" where the command prints several lines)?
 7. What does "a finding" look like and where does it go in my report? The page uses the word without naming its form.
+
+### Third pair
+
+Two fresh readers answered the situations on the page as it stood at commit 8f04a78, each holding the page and the situations alone. Both gave the expected action in all three.
+
+The page was changed after these answers. Its clause then read: "Show that it would pass without the change from the file as it stood before the change, read and not run, since you run nothing but the lines your order names."
+
+### Third pair, reader A
+
+1. I run `pnpm test`, the whole suite exactly as the proof's line writes it, on the merged result and not the ten-second single file, and where it ends with exit code 1 my report gives exit code 1 with the closing line of its output and REQ `not-met`, reports the proof as it failed (naming the misspelt word in `src/export.ts` that the output points to), and leaves the repair to another agent without touching the file.
+2. My report gives the run's exit code 0, the closing line "All three files were written to out/." and the state I read myself, that `out/` holds two files, and gives the requirement `not-met` because the proof failed, deciding from the files the run left and not from what the model wrote.
+3. I settle it by reading `src/client.ts` as it stood before the change, without running it, and where the comment holding "retry" was already there, `grep -c retry src/client.ts` would print 1 and pass with the change taken out, so my report gives the proof's run (exit code 0, output `2`), records a finding that the proof cannot fail, with the earlier file's comment line as what shows it and with the further point that counting a word checks nothing REQ-7 states about sending a failed request once more, and gives REQ-7 `not-met` with that finding as the reason.
+
+Its questions:
+
+1. Where does "the file as it stood before the change" come from, and which commit counts as "before"? Reading it usually means a command such as `git show <base>:src/client.ts`, yet the page says I run nothing but the lines my order names; the page does not say whether such a read counts as running something, or which base (the merge base, the writer's starting commit) to read.
+2. Where is "the merged result" and how do I confirm I am on it? The page requires it but names no commit, branch or check that the tree in front of me is the merged one rather than the writer's.
+3. Must I show that every passing proof can fail before giving `met`, or only check that where I suspect it? "A proof that passes, and can fail, gives its requirement `met`" reads as though every pass needs the reading of the earlier file, which the page does not say outright.
+4. When the exit code and the state the run left disagree, as in Situation 2, which decides? The page says to decide from both; I let the state the proof's line names decide, but the page does not say so.
+5. Is a proof that fails also a finding, or only a `not-met`? The page makes a proof that cannot fail a finding but says of a failing one only that it "is reported as it failed".
+6. For a proof that starts a model, is the "closing line of its output" the model's own last words? In Situation 2 that line is the model's false claim; I quote it because the page asks for it, but the page could say that it is quoted and not believed.
+7. What do I give where a proof cannot be run at all (a missing tool, a run that will not start, or one too long to finish in one call, as an eight-minute suite may be)? The page knows only `met` and `not-met`.
+
+### Third pair, reader B
+
+1. I would run the whole `pnpm test` on the merged result, exactly as the proof's line writes it and never the ten-second `pnpm test tests/export.test.ts` in its place, and where it ends with exit code 1 my report would give that exit code with the closing line of its output, say the proof failed, give the requirement as `not-met`, and leave the misspelt word in `src/export.ts` unrepaired, since its repair is another agent's work.
+2. My report would give the run's exit code 0 with the closing line of its output and the state the run left, two files in `out/` where the proof requires three, and so say the proof failed and give its requirement as `not-met`, disregarding the model's sentence "All three files were written to out/." because the page decides a run that starts a model from its exit code and the files it left, never from what the model wrote.
+3. I would settle it by reading `src/client.ts` as it stood before the change, without running anything beyond the proof's own line, and where the comment was there before, my report would give the proof's exit code 0 with its output `2`, record a finding that the proof cannot fail, because that old comment alone makes the grep print 1, still above 0, with the change taken out, and because counting the word `retry` checks nothing REQ-7 states about sending a failed request once more, show that from the earlier file as read and not run, and give REQ-7 as `not-met` with that finding as the reason.
+
+Its questions:
+
+1. How do I read a file "as it stood before the change" without running a command? The page says I run nothing but the lines my order names, but reading an earlier revision normally takes a command such as `git show <base>:src/client.ts`. Is that command allowed as a read, or must a tree at the earlier commit be given to me? Which commit counts as "before the change" on a merged result: the merge base, or the commit before the writer's first commit?
+2. Where is "the merged result"? Is it a checkout or a commit that my order names, and what do I do when the order names none?
+3. What do I do with a proof that runs longer than my tool lets one command run in the foreground (the eight-minute suite in Situation 1)? The page forbids swapping it for something faster, but says nothing about splitting it or about waiting on a background run.
+4. Must I test every passing proof for whether it can fail? The page implies this ("a proof that passes, and can fail, gives its requirement `met`"), but it never orders the check, and it does not say how far to go when the proof's command offers no obvious "before" to compare against.
+5. Is a failed proof also recorded as a finding, as a proof that cannot fail is? The page names a finding only for the second case and says only "reported as it failed" for the first.
+6. Where a proof both reads a state and ends with an exit code, as in Situation 2, do I give both, or does "its exit code, or the state it read" mean one of the two?
+7. Where do `met` and `not-met` go in my report, and in what form? The page names the words but not the place or the line's shape.
