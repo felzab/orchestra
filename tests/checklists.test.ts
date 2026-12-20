@@ -60,9 +60,23 @@ test('the globs given as a YAML block list count as the JSON list does, a quoted
   expect(await namedFor($, ['src/a.txt'])).toEqual([])
 })
 
+test('one glob alone, a comment, and a byte-order mark before the header read as YAML reads them', async () => {
+  const $ = engineOf({
+    [`${plugin}/a.md`]: checklist('applies: src/**'),
+    [`${plugin}/b.md`]: checklist('applies: "src/**" # code alone'),
+    [`${plugin}/c.md`]: checklist('applies: ["src/**", "!**/*.md"] # code alone'),
+    [`${plugin}/d.md`]: checklist('applies:', '  - src/** # code', "  - '!**/*.md'  # but no page"),
+    [`${plugin}/e.md`]: `\uFEFF${checklist('applies: ["src/**"]')}`,
+  })
+  const all = ['a', 'b', 'c', 'd', 'e'].map((name) => `${plugin}/${name}.md`)
+  expect(await namedFor($, ['src/a.ts'])).toEqual(all)
+  expect(await namedFor($, ['src/a.md'])).toEqual(all.filter((path) => !/[cd]\.md$/.test(path)))
+})
+
 test('a checklist whose applies reads a word, or that has no header, is named for no path', async () => {
   const $ = engineOf({
     [`${plugin}/words.md`]: checklist('applies: always'),
+    [`${plugin}/quoted.md`]: checklist('applies: "always" # a word'),
     [`${plugin}/bare.md`]: '# No header\n\napplies: ["**"]\n',
     [`${plugin}/notes.txt`]: checklist('applies: ["**"]'),
   })

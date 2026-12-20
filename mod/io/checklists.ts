@@ -47,25 +47,39 @@ async function matchingIn($: EngineInterface, folder: string, paths: readonly st
 }
 
 /**
- * The globs of the header field `applies`: a list in JSON on its line, as `applies: ["src/**"]`, or a list of YAML's block
- * form on the lines below it, one `- ` entry each, plain or in quotes. Anything else gives none.
+ * The globs of the header field `applies`: a list in JSON on its line, as `applies: ["src/**"]`, a list of YAML's block
+ * form on the lines below it, one `- ` entry each, plain or in quotes, or one glob alone, which holds `*`, `?` or `/`, so
+ * that a word such as `always` is none. A comment after ` #` and a byte-order mark before the header are passed over.
+ * Anything else gives none.
  */
 function appliesOf(text: string): readonly string[] {
-  const lines = text.split(/\r?\n/)
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/)
   const end = lines.indexOf('---', 1)
   if (lines[0] !== '---' || end === -1) return []
   const header = lines.slice(1, end)
   const at = header.findIndex((line) => /^applies:/.test(line))
   if (at === -1) return []
-  const rest = (header[at] ?? '').slice('applies:'.length).trim()
-  if (rest !== '') return asGlobs(rest)
+  const rest = valueOf((header[at] ?? '').slice('applies:'.length))
+  if (rest.startsWith('[')) return asGlobs(rest)
+  if (rest !== '') return [scalarOf(rest)].filter((glob) => /[*?/]/.test(glob))
   const entries = []
   for (const line of header.slice(at + 1)) {
-    const entry = /^\s*-\s+(.+?)\s*$/.exec(line)?.[1]
+    const entry = /^\s*-\s+(.+)$/.exec(line)?.[1]
     if (entry === undefined) break
-    entries.push(entry.startsWith("'") && entry.endsWith("'") ? JSON.stringify(entry.slice(1, -1)) : entry)
+    entries.push(scalarOf(valueOf(entry)))
   }
-  return entries.flatMap((entry) => (entry.startsWith('"') ? asGlobs(`[${entry}]`) : [entry]))
+  return entries.filter((entry) => entry !== '')
+}
+
+/** A value of the header without its comment, which YAML opens with ` #`. */
+const valueOf = (text: string): string => text.replace(/(?:^|\s+)#.*$/, '').trim()
+
+/** A plain value as it stands, and a quoted one without its quotes, or `''` where those do not read. */
+function scalarOf(text: string): string {
+  if (text.startsWith("'") && text.endsWith("'") && text.length > 1) return text.slice(1, -1).replaceAll("''", "'")
+  if (!text.startsWith('"')) return text
+  const [glob = ''] = asGlobs(`[${text}]`)
+  return glob
 }
 
 /** The strings of a list in JSON, or none where the text is no such list. */
