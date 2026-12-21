@@ -39,6 +39,12 @@ export const dispatchRefusals = {
 export const holdTexts = {
   /** The ledger entry of a dispatch that waits. */
   dispatch: (name: string): string => `Dispatch ${name}: make the Agent call that brief gave for it again.`,
+  /**
+   * The ledger entry of a dispatch that waits though a pass let it go on without an order of its own. `what` is the call's
+   * name, or its type where it gives no name.
+   */
+  unordered: (what: string): string =>
+    `Dispatch ${what}: make the same Agent call again, and its refusal needs passing once more.`,
   /** The ledger entry of a message that waits. Its text stands in the agent's messages file, marked as not delivered. */
   message: (name: string, path: string): string =>
     `Send ${name} again the message that ${path} marks as not delivered.`,

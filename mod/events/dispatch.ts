@@ -126,6 +126,13 @@ export async function answerAgentCall<E extends ToolCallInput>(
   const unordered = async (reason: string): Promise<ToolCallResult> => {
     const refusal: Refusal = { reason, instead: null, isPassable: true }
     if (!(await passes($, tool, call, [refusal], unsaved))) return deny(refusal)
+    // A pass is the person's yes to the refusal, and lifts no hold: such an agent too waits in the ledger.
+    const held = await findHold(holds, scope, name ?? '')
+    if (held !== null) {
+      const who = name ?? type
+      const entry = { kind: 'dispatch', text: holdTexts.unordered(who), holder: 'coordinator', trigger: held.trigger }
+      return { deny: await holdBack($, scope, name === null ? entry : { ...entry, agent: name }, { ...held, who }) }
+    }
     // Passed, it goes on as it was made, with no record, on the model and effort its definition names.
     return withContext(await run.goOn(onDefinition(e)), unsaved)
   }
@@ -147,7 +154,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
   const held = await findHold(holds, scope, name)
   if (held !== null) {
     const entry = { kind: 'dispatch', text: holdTexts.dispatch(name), holder: 'coordinator', agent: name }
-    return { deny: await holdBack($, scope, { ...entry, trigger: held.trigger }, held.sentence) }
+    return { deny: await holdBack($, scope, { ...entry, trigger: held.trigger }, { ...held, who: name }) }
   }
   const { model, effort } = modelOf(settings.layers, isStrongest)
   const prompt = await promptFor($, scope, { order, isPlanSession, path: briefFile(live.folder, name) })
@@ -255,17 +262,18 @@ async function findHold(
 
 /**
  * Enters what waits in the ledger and answers what the coordinator reads: the hold's sentence, or, where the entry could
- * not be written, that nothing started and why. What waits never starts unrecorded. `work` is as `openEntry` takes it.
+ * not be written, that nothing started and why. What waits never starts unrecorded. `who` names the agent in that
+ * answer, and `work` is as `openEntry` takes it.
  */
 async function holdBack(
   $: EngineInterface,
   scope: Scope,
-  entry: NewEntry & { readonly agent: string },
-  sentence: string,
+  entry: NewEntry,
+  { sentence, who }: { readonly sentence: string; readonly who: string },
   work?: string,
 ): Promise<string> {
   const opened = await openEntry($, scope, entry, work)
-  return opened?.kind === 'opened' ? sentence : holdTexts.unrecorded(entry.agent, reasonOf(opened))
+  return opened?.kind === 'opened' ? sentence : holdTexts.unrecorded(who, reasonOf(opened))
 }
 
 /** Why a file was not written. Where the ledger was not found, this conversation no longer holds the folder. */
@@ -436,7 +444,7 @@ async function answerResume(
   if (held !== null) {
     const text = holdTexts.message(name, messagesFile(workFolder(scope.place.roots, work), name))
     const entry = { kind: 'message', text, holder: 'coordinator', trigger: held.trigger, agent: name }
-    return { deny: await holdBack($, scope, entry, held.sentence, work) }
+    return { deny: await holdBack($, scope, entry, { ...held, who: name }, work) }
   }
   const result = await run.goOn(e)
   if (result.agentId === undefined) return result
