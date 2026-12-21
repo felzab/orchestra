@@ -67,7 +67,15 @@ function orderOf(job: Job, given: { paths?: readonly string[]; isPlanSession?: b
 }
 
 /** What Claude Code's look at a checkout gives. */
-const checkout = { vcs: 'git', root: '/shop', revision: '0a1b2c3', branch: 'shop-1', defaultBranch: 'main' }
+const checkout = {
+  vcs: 'git',
+  root: '/shop',
+  mainRoot: '/shop',
+  revision: '0a1b2c3',
+  branch: 'shop-1',
+  defaultBranch: 'main',
+  remote: null,
+}
 
 interface Given {
   /** What the session's record holds besides. `null`: the folder holds no work at all. */
@@ -640,6 +648,28 @@ test("the spawn writes the agent's index and its record's id before anything tha
   })
   // Its record holds its id, so nothing takes the agent for one that never started.
   expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7', model: 'claude-opus-5-5' })
+})
+
+test('in a linked worktree the record names the tree under the main checkout, where Claude Code makes it', async () => {
+  const cases = [
+    // The session runs in a linked worktree of the checkout `/main`, and in the main checkout itself.
+    [{ mainRoot: '/main' }, '/main'],
+    [{}, '/shop'],
+  ] as const
+  for (const [given, root] of cases) {
+    const folder = await folderOf({ orders: [build], files: { '/main/a.txt': '' } })
+    const $ = {
+      ...folder.$,
+      vcs: { detect: () => Promise.resolve({ ...checkout, ...given }) },
+    } as unknown as EngineInterface
+    await dispatch($, callFor(build), { beneath: starting($) })
+    const tree = `${root}/.claude/worktrees/agent-a7`
+    expect(readRecord(folder.files)).toMatchObject({
+      tree,
+      branch: 'worktree-agent-a7',
+      created: [expect.anything(), { kind: 'tree', path: tree }, { kind: 'branch', name: 'worktree-agent-a7' }],
+    })
+  }
 })
 
 test('an agent the list gives as waiting runs, and one it gives as completed does not, also where its record reads running', async () => {

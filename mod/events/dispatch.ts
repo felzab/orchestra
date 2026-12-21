@@ -28,6 +28,7 @@ import type { DispatchHold, GoingOn, JsonValue, Refusal, Scope, Written } from '
 import { findStarted, hasEnded, hasStarted, isName, noteStarted, recordFile } from '../io/agents.ts'
 import { readSettings } from '../io/config.ts'
 import { look } from '../io/holder.ts'
+import { spellPath } from '../io/workspace.ts'
 import { closeEntry, type NewEntry, type Opened, openEntry, readOpen } from '../io/ledger.ts'
 import { changeJson, type Created, createText, readJson, readText, removeFile, writeJson } from '../io/store.ts'
 import { endUnwritten } from '../io/work.ts'
@@ -70,7 +71,8 @@ interface Sending {
   readonly folder: string
   /** All of the entry of `started/` but what the spawn gives: the id, and the type a hook may have changed. */
   readonly started: Omit<Started, 'agentId' | 'type'>
-  readonly hasTree: boolean
+  /** The main checkout, under which Claude Code makes the agent's tree, or `null` where the agent gets none. */
+  readonly treeRoot: string | null
 }
 
 const sendings = new Map<string, Sending>()
@@ -184,16 +186,16 @@ export async function answerAgentCall<E extends ToolCallInput>(
   }
   const { model, effort } = modelOf(settings.layers, isStrongest)
   const prompt = await promptFor($, scope, { order, isPlanSession, path: briefFile(live.folder, name) })
-  const hasTree = await hasTreeFor($, scope, order.job)
+  const treeRoot = await treeRootFor($, scope, order.job)
   const rewritten = {
     ...Object.fromEntries(Object.entries(fields).filter(([field]) => kept.includes(field))),
     prompt,
     model,
     effort,
-    ...(hasTree ? { isolation: 'worktree' } : {}),
+    ...(treeRoot === null ? {} : { isolation: 'worktree' }),
   }
 
-  const { claimed, sending, path } = await claimRecord($, scope, live, { name, type, order, hasTree })
+  const { claimed, sending, path } = await claimRecord($, scope, live, { name, type, order, treeRoot })
   if (claimed.kind === 'taken') return deny(standing(dispatchRefusals.started(name)))
   if (claimed.kind !== 'written') return { deny: unclaimed(name, reasonOf(claimed)) }
 
@@ -272,13 +274,20 @@ async function closeWaiting(
 }
 
 /**
- * Whether an agent on this job gets a tree, by Claude Code's own look at the folder, the one by which it makes an agent's
- * tree, as `brief` asks it.
+ * The main checkout, under which Claude Code makes the tree of an agent on this job, or `null` where the agent gets
+ * none. Whether the folder has git is Claude Code's answer to `vcs.detect`, as `brief` asks it. That is no promise that
+ * Claude Code can make the tree: after git is set up within a session it still refuses, while `vcs.detect` answers git
+ * (docs/platform.md, "What makes Claude Code see new git"). In a linked worktree the tree lies under the main checkout
+ * (docs/platform.md, D24), which the same answer names as `mainRoot`.
  */
-async function hasTreeFor($: EngineInterface, scope: Scope, job: Job): Promise<boolean> {
-  const copy = await $.vcs.detect({ path: scope.place.workspace })
+async function treeRootFor($: EngineInterface, scope: Scope, job: Job): Promise<string | null> {
+  const { workspace } = scope.place
+  const copy = await $.vcs.detect({ path: workspace })
   const agentType = typeOf(job)
-  return copy?.vcs === 'git' && (agentType === 'writer' || (agentType === 'runner' && job !== 'research'))
+  const hasTree = copy?.vcs === 'git' && (agentType === 'writer' || (agentType === 'runner' && job !== 'research'))
+  if (!hasTree) return null
+  const { root, mainRoot } = copy
+  return mainRoot === null || mainRoot === root ? workspace : spellPath($, mainRoot)
 }
 
 /**
@@ -293,8 +302,8 @@ async function claimRecord(
     name,
     type,
     order,
-    hasTree,
-  }: { readonly name: string; readonly type: string; readonly order: OrderRead; readonly hasTree: boolean },
+    treeRoot,
+  }: { readonly name: string; readonly type: string; readonly order: OrderRead; readonly treeRoot: string | null },
 ): Promise<{ readonly claimed: Created; readonly sending: Sending; readonly path: string }> {
   const dispatchedAt = timeAt(await $.clock.now())
   const { roots, workspace, conversation } = scope.place
@@ -322,7 +331,7 @@ async function claimRecord(
   const path = recordFile(live.folder, name)
   const claimed = await createText($, scope, path, `${JSON.stringify(record, null, 2)}\n`)
   const started = { workspace, work: live.work, name, session, conversation, dispatchedAt }
-  return { claimed, sending: { scope, folder: live.folder, started, hasTree }, path }
+  return { claimed, sending: { scope, folder: live.folder, started, treeRoot }, path }
 }
 
 /**
@@ -689,8 +698,8 @@ async function recordUnsent(
   if (live === null) return
   const order = await readOrder($, live.folder, name)
   if (order === null || `orchestra:${typeOf(order.job)}` !== e.subagentType) return
-  const hasTree = await hasTreeFor($, scope, order.job)
-  const { claimed, sending } = await claimRecord($, scope, live, { name, type: e.subagentType, order, hasTree })
+  const treeRoot = await treeRootFor($, scope, order.job)
+  const { claimed, sending } = await claimRecord($, scope, live, { name, type: e.subagentType, order, treeRoot })
   if (claimed.kind === 'taken') return
   failOn([claimed])
   await noteSpawn($, sending, e, { agentId, model })
@@ -704,16 +713,16 @@ async function recordUnsent(
  */
 async function noteSpawn(
   $: EngineInterface,
-  { scope, folder, started, hasTree }: Sending,
+  { scope, folder, started, treeRoot }: Sending,
   e: AgentSpawnInput,
   { agentId, model }: { readonly agentId: string; readonly model: string },
 ): Promise<void> {
   const entry = { agentId, ...started, type: e.subagentType }
   const index = await writeJson($, scope, startedFile(scope.place.roots, agentId), entry)
   const now = timeAt(await $.clock.now())
-  // Claude Code names an agent's tree and its branch by its id (docs/platform.md, D24).
-  const tree = hasTree ? `${started.workspace}/.claude/worktrees/agent-${agentId}` : null
-  const branch = hasTree ? `worktree-agent-${agentId}` : null
+  // Claude Code names an agent's tree and its branch by its id, the tree under the main checkout (docs/platform.md, D24).
+  const tree = treeRoot === null ? null : `${treeRoot}/.claude/worktrees/agent-${agentId}`
+  const branch = treeRoot === null ? null : `worktree-agent-${agentId}`
   const made: JsonValue[] =
     tree === null || branch === null
       ? []
