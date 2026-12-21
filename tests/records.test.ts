@@ -133,6 +133,7 @@ const work: Work = {
       wayReason: 'One file changes.',
       changedLinesAtOpen: 0,
       stoppedAt: at,
+      isSwitching: true,
     },
   ],
 }
@@ -316,7 +317,7 @@ const cases: readonly Case[] = [
       'sessions.0.changedLinesAtOpen',
       'sessions.0.stoppedAt',
     ],
-    optional: [],
+    optional: ['sessions.0.isSwitching'],
   },
   {
     file: '<work>/plan.json',
