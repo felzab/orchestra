@@ -28,7 +28,7 @@ import { findStarted, hasStarted, noteStarted, recordFile } from '../io/agents.t
 import { readSettings } from '../io/config.ts'
 import { look } from '../io/holder.ts'
 import { closeEntry, type NewEntry, openEntry, readOpen } from '../io/ledger.ts'
-import { changeJson, createText, readJson, readText, removeFile, writeJson } from '../io/store.ts'
+import { changeJson, type Created, createText, readJson, readText, removeFile, writeJson } from '../io/store.ts'
 import { endUnwritten } from '../io/work.ts'
 import { type Asking, passes, refuse, type Run, withUnsaved } from '../ops/do.ts'
 import { briefTexts } from '../text/brief.ts'
@@ -171,11 +171,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
   }
   const { model, effort } = modelOf(settings.layers, isStrongest)
   const prompt = await promptFor($, scope, { order, isPlanSession, path: briefFile(live.folder, name) })
-  // Claude Code's own look at the folder, the one by which it makes an agent's tree, as `brief` asks it.
-  const copy = await $.vcs.detect({ path: scope.place.workspace })
-  const agentType = typeOf(order.job)
-  const hasTree =
-    copy?.vcs === 'git' && (agentType === 'writer' || (agentType === 'runner' && order.job !== 'research'))
+  const hasTree = await hasTreeFor($, scope, order.job)
   const rewritten = {
     ...Object.fromEntries(Object.entries(fields).filter(([field]) => kept.includes(field))),
     prompt,
@@ -184,39 +180,12 @@ export async function answerAgentCall<E extends ToolCallInput>(
     ...(hasTree ? { isolation: 'worktree' } : {}),
   }
 
-  const dispatchedAt = timeAt(await $.clock.now())
-  const { roots, workspace } = scope.place
-  const scratch = scratchFolder(sessionCacheFolder(roots, live.work, live.session.name), name)
-  const record: Helper = {
-    name,
-    session: live.session.name,
-    state: 'dispatched',
-    report: null,
-    agentId: null,
-    type,
-    job: order.job,
-    item: order.item,
-    tree: null,
-    branch: null,
-    rounds: 1,
-    dispatchedAt,
-    lastEventAt: null,
-    // Named before the folder is made, by the agent itself or by its set-up.
-    created: [{ kind: 'scratch', path: scratch }],
-    succeeds: null,
-    isSentBack: false,
-  }
-  // Made only where none stands, so that of two calls of one name at once one alone goes on.
-  const path = recordFile(live.folder, name)
-  const claimed = await createText($, scope, path, `${JSON.stringify(record, null, 2)}\n`)
+  const { claimed, sending, path } = await claimRecord($, scope, live, { name, type, order, hasTree })
   if (claimed.kind === 'taken') return deny(standing(dispatchRefusals.started(name)))
   if (claimed.kind !== 'written') return { deny: unclaimed(name, reasonOf(claimed)) }
 
   const id = e.tool_use_id
-  const session = live.session.name
-  const { conversation } = scope.place
-  const started = { workspace, work: live.work, name, session, conversation, dispatchedAt }
-  sendings.set(id, { scope, folder: live.folder, started, hasTree })
+  sendings.set(id, sending)
   /**
    * Where the agent did not start, its name is free again and no record says it was sent out. With a signal of its own,
    * since the call may have been abandoned, which aborts the handler's.
@@ -271,6 +240,60 @@ async function closeWaiting($: EngineInterface, scope: Scope, work: string, name
   const [shut] = unreadable
   if (shut !== undefined) throw new StepFailed(dispatchSteps.closeWaiting, new Error(shut.cause))
   failOn(closed, dispatchSteps.closeWaiting)
+}
+
+/**
+ * Whether an agent on this job gets a tree, by Claude Code's own look at the folder, the one by which it makes an agent's
+ * tree, as `brief` asks it.
+ */
+async function hasTreeFor($: EngineInterface, scope: Scope, job: Job): Promise<boolean> {
+  const copy = await $.vcs.detect({ path: scope.place.workspace })
+  const agentType = typeOf(job)
+  return copy?.vcs === 'git' && (agentType === 'writer' || (agentType === 'runner' && job !== 'research'))
+}
+
+/**
+ * Makes the record of an ordered agent as dispatched, only where none stands, so that of two calls of one name at once
+ * one alone goes on, and gives what its spawn then writes.
+ */
+async function claimRecord(
+  $: EngineInterface,
+  scope: Scope,
+  live: Live,
+  {
+    name,
+    type,
+    order,
+    hasTree,
+  }: { readonly name: string; readonly type: string; readonly order: OrderRead; readonly hasTree: boolean },
+): Promise<{ readonly claimed: Created; readonly sending: Sending; readonly path: string }> {
+  const dispatchedAt = timeAt(await $.clock.now())
+  const { roots, workspace, conversation } = scope.place
+  const session = live.session.name
+  const scratch = scratchFolder(sessionCacheFolder(roots, live.work, session), name)
+  const record: Helper = {
+    name,
+    session,
+    state: 'dispatched',
+    report: null,
+    agentId: null,
+    type,
+    job: order.job,
+    item: order.item,
+    tree: null,
+    branch: null,
+    rounds: 1,
+    dispatchedAt,
+    lastEventAt: null,
+    // Named before the folder is made, by the agent itself or by its set-up.
+    created: [{ kind: 'scratch', path: scratch }],
+    succeeds: null,
+    isSentBack: false,
+  }
+  const path = recordFile(live.folder, name)
+  const claimed = await createText($, scope, path, `${JSON.stringify(record, null, 2)}\n`)
+  const started = { workspace, work: live.work, name, session, conversation, dispatchedAt }
+  return { claimed, sending: { scope, folder: live.folder, started, hasTree }, path }
 }
 
 /** A refusal that neither `override` nor `unchecked` passes. */
@@ -430,7 +453,7 @@ export async function answerSpawn(
 ): Promise<AgentSpawnResult> {
   if (e.resume !== undefined) return answerResume($, e, run, { agentId: e.resume.agentId, holds })
   const sending = sendings.get(e.tool_use_id)
-  if (sending === undefined) return run.goOn(e)
+  if (sending === undefined) return answerUnsent($, e, run)
   run.know(sending.scope)
   const result = await run.goOn(e)
   if (result.agentId === undefined) return result
@@ -444,6 +467,36 @@ export async function answerSpawn(
     ),
   )
   await writes
+  return result
+}
+
+/**
+ * The start of an agent whose call no handler sent on, as where the dispatch's handler broke and the call went on as made.
+ * An agent of orchestra's whose order of its name and of its very type stands in the work of a live session, with no
+ * record yet, then gets its record and index as an ordered dispatch does, so that it reads its order and files its
+ * report. One that a pass let go out without an order, or against its order's type, gets none, and an agent of any other
+ * type costs no read. It runs after `goOn`, so that a fault here leaves the start as Claude Code made it.
+ */
+async function answerUnsent(
+  $: EngineInterface,
+  e: AgentSpawnInput,
+  run: GoingOn<AgentSpawnInput, AgentSpawnResult>,
+): Promise<AgentSpawnResult> {
+  const result = await run.goOn(e)
+  const name = e.name !== undefined && isName(e.name) ? e.name : null
+  if (result.agentId === undefined || !ownTypes.has(e.subagentType) || name === null) return result
+  const scope = await makeScope($, run)
+  run.know(scope)
+  const live = await findLiveSession($, scope)
+  if (live === null) return result
+  const order = await readOrder($, live.folder, name)
+  if (order === null || `orchestra:${typeOf(order.job)}` !== e.subagentType) return result
+  const hasTree = await hasTreeFor($, scope, order.job)
+  const type = e.subagentType
+  const { claimed, sending } = await claimRecord($, scope, live, { name, type, order, hasTree })
+  if (claimed.kind === 'taken') return result
+  failOn([claimed])
+  await noteSpawn($, sending, e, { agentId: result.agentId, model: result.model })
   return result
 }
 

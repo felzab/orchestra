@@ -793,6 +793,61 @@ test("where the handler throws before it goes on, the call reaches Claude Code o
   expect(faultsIn(engine)).toHaveLength(1)
 })
 
+test('where the handler throws before it goes on, the agent of an order still reads its order and files its report', async ($, on) => {
+  // Claude Code's look at the folder by git gives no answer at the dispatch, and answers from then on.
+  const looks = { count: 0 }
+  const look = () => {
+    looks.count += 1
+    if (looks.count === 1) throw new Error('did not answer within 10000ms')
+    return null
+  }
+  const planted = Object.fromEntries([['vcs.detect', look]])
+  const { engine } = await registered(on, { planted })
+  on('agent.spawn', (_$, e) => ({ model: 'claude-opus-5-5', agentId: e.name === 'S1-BUILD' ? 'a7' : 'a8' }))
+  on('session.redact', (_$, e) => ({ value: e.text }))
+  // Claude Code itself would ask about a read in the work's folder.
+  on('tool.check', () => ({ decision: 'ask' as const }))
+  await $.tool.call({ tool: 'Agent', ...callFor(build) })
+  const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
+  const spawnOf = (name: string, toolUseId: string) =>
+    $.agent.spawn({
+      tool_use_id: toolUseId,
+      prompt: callFor(build).prompt,
+      description: 'build of S1',
+      subagentType: 'orchestra:writer',
+      name,
+      provider,
+      parentModel: 'claude-opus-5-5',
+      background: true,
+      fork: false,
+    })
+  expect((await spawnOf('S1-BUILD', 'u1')).agentId).toBe('a7')
+  const read = await $.tool.check({ tool: 'Read', input: { file_path: briefFile(shop, 'S1-BUILD') }, agentId: 'a7' })
+  expect(read.decision).toBe('allow')
+  const filed = await $.tool.call({
+    tool: 'mcp__orchestra__report',
+    agentId: 'a7',
+    status: 'done',
+    summary: 'The till is built.',
+    done: [],
+    requirements: [],
+    findings: [],
+    questions: [],
+    notVerified: [],
+    wrongInBrief: [],
+    besides: [],
+    notTested: [],
+    riskiestLine: 'src/till.ts :: total',
+  })
+  expect(filed.deny).toBeUndefined()
+  expect(engine.files.has(`${shop}/reports/S1-BUILD.1.json`)).toBe(true)
+  expect(faultsIn(engine)).toHaveLength(1)
+  // An agent passed out without an order of its own keeps no record.
+  expect((await spawnOf('S9-BUILD', 'u3')).agentId).toBe('a8')
+  expect(engine.files.has(`${shop}/agents/S9-BUILD.json`)).toBe(false)
+  expect(engine.files.has(`${data}/started/a8.json`)).toBe(false)
+})
+
 test("past a fault, an agent of orchestra's goes on without the call's model and effort, and any other as made", () => {
   const made = { tool: 'Agent', tool_use_id: 'u1', ...callFor(build) }
   const own = { ...made, model: 'fable', effort: 'low' } as unknown as ToolCallInput
