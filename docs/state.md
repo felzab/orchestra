@@ -323,6 +323,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `name` | text | The helper's name, under which its record and its order stand in the work |
 | `type` | text | The type of agent, such as `orchestra:writer` |
 | `session` | text | The name of the session that sent it out |
+| `conversation` | text | The id of the conversation that sent it out. After a `/clear` the helper reads and writes in its work only while the folder's file still names this conversation |
 | `dispatchedAt` | a time | When it was sent out |
 
 ### `issues/<signature>.json`

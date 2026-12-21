@@ -77,6 +77,11 @@ export interface Started {
   readonly type: string
   /** The session that sent it out. */
   readonly session: string
+  /**
+   * The conversation that sent it out. After a clear the agent reads and writes in its work only while the folder's file
+   * still names that conversation.
+   */
+  readonly conversation: string
   readonly dispatchedAt: string
 }
 
@@ -482,6 +487,7 @@ const started = object<Started>({
   name: text,
   type: text,
   session: text,
+  conversation: text,
   dispatchedAt: time,
 })
 

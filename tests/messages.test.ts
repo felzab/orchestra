@@ -21,15 +21,16 @@ const record = (name: string, agentId: string) =>
 /** The file in which an agent's spawn noted which work it belongs to. */
 const startedOf = (agentId: string): string => `${data}/started/${agentId}.json`
 
-/** What the spawn of an agent of the work `work` noted of it. */
-const indexOf = (agentId: string, name: string, work = 'shop') =>
+/** What the spawn of an agent of the work 'shop', sent out by the conversation given, noted of it. */
+const indexOf = (agentId: string, name: string, conversation = me) =>
   JSON.stringify({
     agentId,
     workspace: '/shop',
-    work,
+    work: 'shop',
     name,
     type: 'orchestra:writer',
-    session: `${work}-1`,
+    session: 'shop-1',
+    conversation,
     dispatchedAt: '2026-01-02T03:04:05+00:00',
   })
 
@@ -331,14 +332,30 @@ test("after the conversation opened another work, a listed agent's question to m
   expect(engine.files.has(`${data}/till/messages/CART.md`)).toBe(false)
 })
 
+/** The agent CART as the conversation before a clear sent it out, and the folder's file naming `holder`. */
+const cleared = (holder: string) => ({
+  ...worked(holder).files,
+  [startedOf('a1')]: indexOf('a1', 'CART', 'before-the-clear'),
+})
+
 test("after a clear, an agent's question to main stands in its own work by what its spawn noted", async () => {
   // The folder's file names the conversation as it was before the clear, and the state holds no work.
-  const engine = shop([], worked('before-the-clear').files)
+  const engine = shop([], cleared('before-the-clear'))
   const asked = beneath()
   await answerMessage(engine.$, send('main', 'Which colour?', 'a1'), asked.run)
   expect(asked.passed).toHaveLength(1)
   expect(engine.files.get(fileOf('CART'))).toContain('· CART to the coordinator\n')
   expect(openIn(engine.files)).toMatchObject([{ kind: 'question', agent: 'CART' }])
+})
+
+test('after a clear, where a third conversation has taken the folder since, nothing is written into its work', async () => {
+  const engine = shop([], cleared('third'))
+  for (const call of [send('main', 'Which colour?', 'a1'), send('CART', 'Blue.')]) {
+    const { passed, run } = beneath()
+    await answerMessage(engine.$, call, run)
+    expect(passed).toEqual([call])
+  }
+  expect(engine.steps).toEqual([])
 })
 
 test("the coordinator's message to an agent of another type that bears a record's name is not that record's", async () => {

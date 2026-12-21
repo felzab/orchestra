@@ -202,7 +202,8 @@ export async function answerAgentCall<E extends ToolCallInput>(
 
   const id = e.tool_use_id
   const session = live.session.name
-  const started = { workspace, work: live.work, name, session, dispatchedAt }
+  const { conversation } = scope.place
+  const started = { workspace, work: live.work, name, session, conversation, dispatchedAt }
   sendings.set(id, { scope, folder: live.folder, started, hasTree })
   /**
    * Where the agent did not start, its name is free again and no record says it was sent out. With a signal of its own,
@@ -441,8 +442,8 @@ async function answerResume(
   const found = await findStarted($, agentId)
   if (found.kind === 'unreadable') throw new StepFailed(dispatchSteps.started, new Error(found.file.cause))
   if (found.kind === 'missing') return run.goOn(e)
-  const { work, name } = found.value
-  const scope = await makeScope($, run)
+  const { work, name, conversation } = found.value
+  const scope = await makeScope($, run, conversation)
   run.know(scope)
   const held = await findHold(holds, scope, name)
   if (held !== null) {
@@ -473,8 +474,8 @@ export async function noteStep($: EngineInterface, e: TurnStepInput, run: Run): 
   const found = await findStarted($, e.agentId)
   if (found.kind === 'unreadable') throw new StepFailed(dispatchSteps.started, new Error(found.file.cause))
   if (found.kind === 'missing') return
-  const { work, name } = found.value
-  const scope = await makeScope($, run)
+  const { work, name, conversation } = found.value
+  const scope = await makeScope($, run, conversation)
   run.know(scope)
   const now = timeAt(await $.clock.now())
   const { effort } = e

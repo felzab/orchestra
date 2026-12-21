@@ -4,6 +4,7 @@ import { refusedCallIn } from '../core/fault.ts'
 import { keyOf } from '../core/paths.ts'
 import type { Work } from '../core/records.ts'
 import type { Scope, Written } from '../core/types.ts'
+import { lookFor } from '../io/agents.ts'
 import { recordFault, showFault } from '../io/fault.ts'
 import { look, readHeld } from '../io/holder.ts'
 import { findRoots } from '../io/store.ts'
@@ -21,10 +22,15 @@ import { setOffered } from './offer.ts'
  */
 const patience = 0.7
 
-/** Where the conversation stands, for one handler. */
+/**
+ * Where the conversation stands, for one handler. `dispatcher` is the conversation that sent out the agent the handler
+ * writes for, as its entry of `started/` names it: after a clear, nothing is written then where the folder's file names
+ * another conversation.
+ */
 export async function makeScope(
   $: EngineInterface,
   { signal, budget }: Pick<Run, 'signal' | 'budget'>,
+  dispatcher?: string,
 ): Promise<Scope> {
   const roots = await step("find orchestra's folders", () => findRoots($))
   // `$.session.cwd()` would follow the shell's `cd`, and an agent into its worktree.
@@ -37,13 +43,13 @@ export async function makeScope(
     place,
     signal,
     patience: { msLeft: budget.remainingMs * patience },
-    whatBars: () => whatBars($, scope),
+    whatBars: () => whatBars($, scope, dispatcher),
   }
   return scope
 }
 
-async function whatBars($: EngineInterface, scope: Scope): Promise<Written | null> {
-  const standing = await look($, scope)
+async function whatBars($: EngineInterface, scope: Scope, dispatcher?: string): Promise<Written | null> {
+  const standing = dispatcher === undefined ? await look($, scope) : await lookFor($, scope, dispatcher)
   switch (standing.kind) {
     case 'holds':
     case 'stranger':

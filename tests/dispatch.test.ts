@@ -542,7 +542,7 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
   const index = { agentId: 'a7', workspace: '/shop', work: 'shop', name: 'S1-BUILD', type: 'orchestra:writer' }
   expect(await findStarted(folder.$, 'a7')).toEqual({
     kind: 'found',
-    value: { ...index, session: 'shop-1', dispatchedAt: now },
+    value: { ...index, session: 'shop-1', conversation: me, dispatchedAt: now },
   })
   // Its first step says it runs, at the effort the request carries; a later one only when it was last heard of.
   await step(folder.$, 'a7', 'high')
@@ -755,6 +755,7 @@ const startedA7 = {
   name: 'S1-BUILD',
   type: 'orchestra:writer',
   session: 'shop-1',
+  conversation: me,
   dispatchedAt: at,
 }
 

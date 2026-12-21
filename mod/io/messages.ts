@@ -6,7 +6,7 @@ import { agentsFolder, messagesFile, workFile, workFolder } from '../core/paths.
 import { asHelper, asWork, type Helper, type Started } from '../core/records.ts'
 import type { Found, Gathered, Scope, Written } from '../core/types.ts'
 import { messageTexts } from '../text/messages.ts'
-import { findStarted, recordFile, runs } from './agents.ts'
+import { findStarted, lookFor, recordFile, runs } from './agents.ts'
 import { look } from './holder.ts'
 import { closeEntry, type Opened, openEntry, readOpen } from './ledger.ts'
 import { changeText, readEntries, readJson } from './store.ts'
@@ -82,10 +82,10 @@ export async function findReceiver($: EngineInterface, scope: Scope, to: string)
 
 /**
  * The agent of an entry of `started/` with its record, where this conversation may still write into its work: not where
- * another conversation has taken the folder, and not where the work's record names another folder.
+ * another conversation has taken the folder, after a clear too, and not where the work's record names another folder.
  */
-async function partyOf($: EngineInterface, scope: Scope, { work, name }: Started): Promise<Found<Party>> {
-  const standing = await look($, scope)
+async function partyOf($: EngineInterface, scope: Scope, { work, name, conversation }: Started): Promise<Found<Party>> {
+  const standing = await lookFor($, scope, conversation)
   if (standing.kind === 'unknown') return { kind: 'unreadable', file: standing.file }
   if (standing.kind === 'replaced') return missing
   const own = await folderOf($, scope, work)

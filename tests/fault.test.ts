@@ -79,6 +79,7 @@ test("an agent of orchestra's that Claude Code's list leaves out is named by the
     name: 'S1-PROOF',
     type: 'orchestra:runner',
     session: 'shop-1',
+    conversation: 'c1',
     dispatchedAt: '2026-01-02T03:04:05+00:00',
   }
   const engine = makeFaultEngine({ [`${data}/started/a1.json`]: JSON.stringify(noted) })

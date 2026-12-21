@@ -4,7 +4,8 @@ import type { AgentStatus, EngineInterface } from 'claude-code'
 import type { Job } from '../core/jobs.ts'
 import { agentsFolder, briefsFolder, startedFile } from '../core/paths.ts'
 import { asHelper, asStarted, type Helper, type Started } from '../core/records.ts'
-import type { Found, Unreadable } from '../core/types.ts'
+import type { Found, Scope, Unreadable } from '../core/types.ts'
+import { look, readHeld, type Standing } from './holder.ts'
 import { findRoots, reach, readJson } from './store.ts'
 
 /** The next free name, or why the folder of orders could not be read, since a name is never given twice. */
@@ -53,6 +54,21 @@ const isAgentId = (agentId: string): boolean => /^[\w-]+$/.test(agentId)
 export async function findStarted($: EngineInterface, agentId: string): Promise<Found<Started>> {
   if (!isAgentId(agentId)) return { kind: 'missing' }
   return readJson($, startedFile(await findRoots($), agentId), asStarted)
+}
+
+/**
+ * Where this conversation stands towards the folder for an agent that the conversation `dispatcher` sent out: as `look`
+ * answers, but that after a clear, where `look` answers `stranger`, a folder whose file no longer names the dispatcher
+ * counts as taken (`replaced`), and one whose file cannot be read as `unknown`. Such an agent keeps no reads and no
+ * records in a work another conversation took.
+ */
+export async function lookFor($: EngineInterface, scope: Scope, dispatcher: string): Promise<Standing> {
+  const standing = await look($, scope)
+  if (standing.kind !== 'stranger') return standing
+  const held = await readHeld($, scope)
+  if (held.kind === 'unreadable') return { kind: 'unknown', file: held.file }
+  if (held.kind === 'found' && held.value.conversation === dispatcher) return standing
+  return { kind: 'replaced', by: held.kind === 'found' ? held.value : null }
 }
 
 /** The statuses of `$.agent.list()` of an agent that has ended. A message may start it again, under the same id. */

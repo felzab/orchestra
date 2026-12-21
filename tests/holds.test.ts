@@ -126,6 +126,7 @@ const ended = {
     name: 'S1-BUILD',
     type: 'orchestra:writer',
     session: 'shop-1',
+    conversation: me,
     dispatchedAt: '2026-01-02T03:04:05+00:00',
   }),
 }
@@ -205,6 +206,19 @@ test('where the ledger cannot take the entry, nothing starts, and the answer nam
   }
   expect([held.made, resumed.starts]).toEqual([[], []])
   expect([sent.files.get(ledger), messaged.files.get(ledger)]).toEqual([damaged[ledger], damaged[ledger]])
+})
+
+test('after a clear, a message that starts an agent again writes nothing where a third conversation took the folder', async () => {
+  const index = JSON.parse(ended[`${data}/started/a1.json`]) as object
+  const record = `${shop}/agents/S1-BUILD.json`
+  const folder = await folderOf({
+    ...ended,
+    ...worked('third').files,
+    [`${data}/started/a1.json`]: JSON.stringify({ ...index, conversation: 'before-the-clear' }),
+  })
+  const { starts } = await resume(folder.$, [])
+  expect(starts).toHaveLength(1)
+  expect(folder.files.get(record)).toBe(ended[record])
 })
 
 test("a message to an agent that is not one of orchestra's is asked of no entry", async () => {

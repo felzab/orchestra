@@ -44,6 +44,7 @@ const indexOf = (agentId: string, type: string, name: string, work = 'shop') => 
   name,
   type,
   session: `${work}-1`,
+  conversation: me,
   dispatchedAt: '2026-01-02T03:04:05+00:00',
 })
 const helper = agentOf('a2', 'general-purpose', 'S7-EXERCISE')
@@ -74,6 +75,8 @@ interface Setting {
   readonly index?: Readonly<Record<string, object | null>>
   /** Files beside those every check has, or in their place. */
   readonly files?: Readonly<Record<string, string>>
+  /** The work this conversation held, where the folder's file names another one now. */
+  readonly heldWork?: string
 }
 
 /** Checks one call of the agent `a1`, a runner of orchestra's unless `agents` says otherwise, over `beneath`. */
@@ -91,6 +94,7 @@ async function check(
     cacheAt,
     index = {},
     files: more = {},
+    heldWork,
   }: Setting = {},
 ): Promise<Checked> {
   const isWindows = platform === 'windows'
@@ -115,6 +119,7 @@ async function check(
   const files = Object.fromEntries(given.map(([path, text]) => [placeOf(path), text]))
   const env: Record<string, string> = isWindows ? { USERPROFILE: 'C:\\Users\\Ada' } : { HOME: '/home/ada' }
   const engine = makeCaller({ files, env, platform })
+  if (heldWork !== undefined) engine.state.set('heldWork', heldWork)
   let listed = 0
   const { stat, list, read } = engine.$.fs
   // A drive's letter answers to either case, as on Windows.
@@ -304,6 +309,20 @@ test('after the conversation opened another work in the folder, an agent of the 
   expect((await check('Read', { file_path: `${till}/briefs/S7-EXERCISE.md` }, switched)).verdict).toEqual(asked)
   const tillScratch = '/home/ada/.cache/orchestra/till/till-1/scratch/S7-EXERCISE/notes.md'
   expect((await check('Write', { file_path: tillScratch }, switched)).verdict).toEqual(asked)
+})
+
+test('an agent of a work another conversation took reads and writes none of its places', async () => {
+  const taken = { files: worked('other').files, heldWork: 'shop' }
+  expect((await check('Read', brief, taken)).verdict).toEqual(asked)
+  expect((await check('Write', { file_path: `${scratch}/notes.md` }, taken)).verdict).toEqual(asked)
+})
+
+test('after a clear, an agent reads its places while the folder names the conversation that sent it out, and not after', async () => {
+  const sentBefore = { ...indexOf('a1', 'orchestra:runner', 'S7-EXERCISE'), conversation: 'before-the-clear' }
+  const cleared = (holder: string) => ({ agents: [], index: { a1: sentBefore }, files: worked(holder).files })
+  expect((await check('Read', brief, cleared('before-the-clear'))).verdict).toEqual(allowed)
+  expect((await check('Read', brief, cleared('third'))).verdict).toEqual(asked)
+  expect((await check('Write', { file_path: `${scratch}/notes.md` }, cleared('third'))).verdict).toEqual(asked)
 })
 
 // The scratch folder
