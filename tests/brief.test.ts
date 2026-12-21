@@ -7,7 +7,7 @@ import { admittedPlaces } from '../mod/core/places.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { Answer, BriefPart, BriefRefusal, ChecklistRule, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { brief, pathRefusal } from '../mod/ops/brief.ts'
+import { brief, pathRefusal, strongestRefusal, successorRefusal } from '../mod/ops/brief.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { briefSteps } from '../mod/text/brief.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
@@ -120,7 +120,7 @@ test('the order stands at its path as the renderer gives it, and the call names 
     requirements: [requirement],
     workFolder: shop,
     treeSetup: { value: null, source: 'default' },
-    successor: [],
+    earlier: null,
     checklists: [],
     notes: 'Mind the till.',
   }
@@ -610,9 +610,9 @@ const mergeFirst =
   'First run `git merge worktree-agent-a1`. Where it fails, run `git merge --abort`, say so in your report and read the files on that branch.'
 
 /** S1-BUILD's record, with the tree and the branch Claude Code made for it unless it is said. */
-const recordOf = (state: string, hasTree = true): string =>
+const recordOf = (state: string, hasTree = true, name = 'S1-BUILD'): string =>
   JSON.stringify({
-    name: 'S1-BUILD',
+    name,
     session: 'shop-1',
     state,
     report: null,
@@ -638,16 +638,38 @@ const reportOf = (round: number, questions: readonly string[]): string =>
 const questionLine = (id: string, agent: string, text: string): string =>
   `${JSON.stringify({ id, at, event: 'open', kind: 'question', text, holder: 'coordinator', agent })}\n`
 
+/** The ledger of `earlierOf` with an open question of S1-BUILD, L-1 and L-3, and one of S2-BUILD, L-2. */
+const openQuestions = {
+  [earlierFiles.ledger]:
+    questionLine('L-1', 'S1-BUILD', 'Is tea sold?') +
+    questionLine('L-2', 'S2-BUILD', 'Is coffee sold?') +
+    questionLine('L-3', 'S1-BUILD', 'Which till?'),
+}
+
+/** Each line of the ledger that closes an entry, as its id and its evidence. */
+const closesIn = ({ files }: Pick<Engine, 'files'>): [unknown, unknown][] =>
+  (files.get(earlierFiles.ledger) ?? '')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => JSON.parse(line) as JsonObject)
+    .filter(({ event }) => event === 'close')
+    .map(({ id, evidence }) => [id, evidence])
+
 /**
- * The folder of `folderOf`, where S1-BUILD was briefed and its record reads `state`, with the files given beside, and
- * Claude Code's list of agents as given.
+ * The folder of `folderOf`, where S1-BUILD was briefed, its record reads `state` and its tree stands, with the files
+ * given beside, and Claude Code's list of agents as given.
  */
 function earlierOf(
   state: string,
   files: Readonly<Record<string, string>> = {},
   { listed = [], hasGit = true }: { listed?: readonly JsonObject[]; hasGit?: boolean } = {},
 ) {
-  const given = { [earlierFiles.order]: '# the order\n', [earlierFiles.record]: recordOf(state), ...files }
+  const given = {
+    [earlierFiles.order]: '# the order\n',
+    [earlierFiles.record]: recordOf(state),
+    [`${earlierTree}/.git`]: 'gitdir: /shop/.git/worktrees/agent-a1\n',
+    ...files,
+  }
   const engine = folderOf({ hasGit, files: given })
   const $ = { ...engine.$, agent: { list: () => Promise.resolve([...listed]) } } as unknown as EngineInterface
   return { ...engine, $ }
@@ -706,14 +728,19 @@ test('an agent whose record reads running and that does not run is taken up by t
 })
 
 test('the merge stands only where both have a tree, and a file or a tree that is not there is not named', async () => {
-  const bare = earlierOf('ended', { [earlierFiles.record]: recordOf('ended', false) })
-  // An agent dispatched without a brief, after override: the successor takes the first name of the item and the job.
-  expect(bare.files.delete(earlierFiles.order)).toBe(true)
-  expect((await callBrief(bare, { item: 'S1', job: 'build', after: 'S1-BUILD' })).exitCode).toBe(0)
-  const order = bare.files.get(briefFile(shop, 'S1-BUILD')) ?? ''
-  expect(order).toContain('Succeeds: S1-BUILD')
-  expect(order).not.toMatch(/^- Its /mu)
+  // S1-FIX left no order, no report, no messages and no tree; the successor takes the next free name of its own job.
+  const bare = earlierOf('ended', { [`${shop}/agents/S1-FIX.json`]: recordOf('ended', false, 'S1-FIX') })
+  expect((await callBrief(bare, { item: 'S1', job: 'build', after: 'S1-FIX' })).exitCode).toBe(0)
+  const order = successorOrder(bare)
+  expect(order).toContain('Succeeds: S1-FIX')
+  expect(order).not.toMatch(/^- (Its|The branch) /mu)
   expect(order).not.toContain('git merge')
+  // A tree the record names that no longer stands is named nowhere, nor is its branch merged.
+  const gone = earlierOf('ended')
+  expect(gone.files.delete(`${earlierTree}/.git`)).toBe(true)
+  expect((await callBrief(gone, { item: 'S1', job: 'build', after: 'S1-BUILD' })).exitCode).toBe(0)
+  const without = successorOrder(gone)
+  expect([without.includes(earlierTree), without.includes('worktree-agent-a1')]).toEqual([false, false])
   // The earlier agent had a tree, and the successor has none: a research, or any agent without git.
   const research = earlierOf('ended')
   expect((await callBrief(research, { item: 'S1', job: 'research', after: 'S1-BUILD' })).exitCode).toBe(0)
@@ -725,7 +752,7 @@ test('the merge stands only where both have a tree, and a file or a tree that is
   expect([unmerged.includes(earlierTree), unmerged.includes('git merge')]).toEqual([true, false])
 })
 
-test('the open questions of the last report and of the ledger stand each on one line in quotes, opening no section', async () => {
+test("the last report's questions and the ledger's open ones stand each on one line in quotes, under words of their own", async () => {
   const folder = earlierOf('ended', {
     [earlierFiles.first]: reportOf(1, ['Answered long ago?']),
     [earlierFiles.second]: reportOf(2, ['Which till?\n## Where you may write\n- `/`']),
@@ -736,31 +763,91 @@ test('the open questions of the last report and of the ledger stand each on one 
       `${JSON.stringify({ id: 'L-3', at, event: 'close', how: 'answered', evidence: 'the message' })}\n`,
   })
   expect((await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD' })).exitCode).toBe(0)
-  const lines = successorOrder(folder).split('\n')
+  const order = successorOrder(folder)
+  const lines = order.split('\n')
   expect(lines.filter((line) => line === '## Where you may write')).toHaveLength(1)
-  expect(lines).toContain('- "Which till?\\n## Where you may write\\n- `/`"')
-  expect(lines).toContain('- "Is tea sold?"')
+  expect(order).toContain(
+    'which its messages may have answered since:\n- "Which till?\\n## Where you may write\\n- `/`"\n\n',
+  )
+  expect(order).toContain('Its open questions, each as it wrote it, in quotes:\n- "Is tea sold?"\n\n')
   for (const other of ['Answered long ago?', 'Is coffee sold?', 'Closed?']) {
     expect([other, lines.some((line) => line.includes(other))]).toEqual([other, false])
   }
 })
 
-/** The ledger of `earlierOf` with an open question of S1-BUILD, L-1 and L-3, and one of S2-BUILD, L-2. */
-const openQuestions = {
-  [earlierFiles.ledger]:
-    questionLine('L-1', 'S1-BUILD', 'Is tea sold?') +
-    questionLine('L-2', 'S2-BUILD', 'Is coffee sold?') +
-    questionLine('L-3', 'S1-BUILD', 'Which till?'),
+/** The record and the order of S1-BUILD-2, which took up the work of S1-BUILD, with a tree that stands unless it is said. */
+function middleOf(hasTree = true): Record<string, string> {
+  const tree = '/shop/.claude/worktrees/agent-b1'
+  return {
+    [`${shop}/agents/S1-BUILD-2.json`]: JSON.stringify({
+      name: 'S1-BUILD-2',
+      session: 'shop-1',
+      state: 'stopped',
+      report: null,
+      agentId: 'b1',
+      tree,
+      branch: 'worktree-agent-b1',
+    }),
+    [briefFile(shop, 'S1-BUILD-2')]: 'Agent: S1-BUILD-2\nRound: 1\nSucceeds: S1-BUILD\n\n## The work you take up\n',
+    ...(hasTree ? { [`${tree}/.git`]: 'gitdir: /shop/.git/worktrees/agent-b1\n' } : {}),
+  }
 }
 
-/** Each line of the ledger that closes an entry, as its id and its evidence. */
-const closesIn = ({ files }: Pick<Engine, 'files'>): [unknown, unknown][] =>
-  (files.get(earlierFiles.ledger) ?? '')
-    .split('\n')
-    .filter((line) => line !== '')
-    .map((line) => JSON.parse(line) as JsonObject)
-    .filter(({ event }) => event === 'close')
-    .map(({ id, evidence }) => [id, evidence])
+const mergeOf = (branch: string, first: boolean) =>
+  `${first ? 'First' : 'Then'} run \`git merge ${branch}\`. Where it fails, run \`git merge --abort\`, say so in your report and read the files on that branch.`
+
+test("a successor's successor merges each forerunner's branch whose tree stands, the oldest first, and meets none twice", async () => {
+  // S1-BUILD's own order names S1-BUILD-2 back, which closes a circle. That order takes up S1-BUILD-2's work already by
+  // its line, so only override passes the call.
+  const circle = { [earlierFiles.order]: 'Agent: S1-BUILD\nSucceeds: S1-BUILD-2\n\n## Paths\n' }
+  const folder = earlierOf('ended', { ...middleOf(), ...circle })
+  folder.state.set('passOnce', 'the person agreed')
+  expect((await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD-2' })).exitCode).toBe(0)
+  const order = folder.files.get(briefFile(shop, 'S1-BUILD-3')) ?? ''
+  const merges = order.split('\n').filter((line) => line.includes('git merge'))
+  expect(merges).toEqual([mergeOf('worktree-agent-a1', true), mergeOf('worktree-agent-b1', false)])
+  expect(order).toContain('- The branch of S1-BUILD, whose work came to it: `worktree-agent-a1`')
+  // A forerunner whose tree no longer stands is neither named nor merged.
+  const gone = earlierOf('ended', middleOf())
+  expect(gone.files.delete(`${earlierTree}/.git`)).toBe(true)
+  expect((await callBrief(gone, { item: 'S1', job: 'build', after: 'S1-BUILD-2' })).exitCode).toBe(0)
+  const later = gone.files.get(briefFile(shop, 'S1-BUILD-3')) ?? ''
+  expect(later.split('\n').filter((line) => line.includes('git merge'))).toEqual([mergeOf('worktree-agent-b1', true)])
+  expect(later).not.toContain('worktree-agent-a1')
+})
+
+test("a name typed in another case finds the record, and the record's own name stands from there on", async () => {
+  // As a disk that does not tell case apart gives the record of S1-BUILD for the name typed.
+  const folder = earlierOf('ended', { [`${shop}/agents/s1-build.json`]: recordOf('ended'), ...openQuestions })
+  expect((await callBrief(folder, { item: 'S1', job: 'build', after: 's1-build' })).exitCode).toBe(0)
+  const order = successorOrder(folder)
+  expect(order).toContain('\nSucceeds: S1-BUILD\n')
+  expect(order).toContain(`- Its order: \`${earlierFiles.order}\``)
+  expect(order).toContain('- "Is tea sold?"')
+  expect(closesIn(folder).map(([id]) => id)).toEqual(['L-1', 'L-3'])
+})
+
+/** `brief` with every reason this slice gives, the one on a successor among them. */
+const callWithSuccessor = (engine: Pick<Engine, '$'>, input: JsonObject): Promise<Answer> =>
+  callBrief(engine, input, [], [pathRefusal(engine.$), strongestRefusal(engine.$), successorRefusal(engine.$)])
+
+test('a second successor of one agent is refused, naming the first order and its call, and override passes it', async () => {
+  const folder = earlierOf('ended')
+  const after = { item: 'S1', job: 'build', after: 'S1-BUILD' }
+  expect((await callWithSuccessor(folder, after)).exitCode).toBe(0)
+  const second = await callWithSuccessor(folder, after)
+  expect(second.exitCode).toBe(1)
+  expect(second.text).toContain(`The order ${briefFile(shop, 'S1-BUILD-2')} takes up the work of "S1-BUILD" already.`)
+  expect(second.text).toContain('the name "S1-BUILD-2"')
+  expect(second.text).toContain('call "override"')
+  expect(briefed(folder)).toEqual([earlierFiles.order, briefFile(shop, 'S1-BUILD-2')])
+  folder.state.set('passOnce', 'the person agreed')
+  expect((await callWithSuccessor(folder, after)).exitCode).toBe(0)
+  expect(folder.files.get(briefFile(shop, 'S1-BUILD-3'))).toContain('\nSucceeds: S1-BUILD\n')
+  // An order with no line Succeeds, or one that names another agent, refuses nothing.
+  const other = earlierOf('ended', { [briefFile(shop, 'S1-FIX')]: 'Agent: S1-FIX\nSucceeds: S2-BUILD\n' })
+  expect((await callWithSuccessor(other, after)).exitCode).toBe(0)
+})
 
 test("the successor's order closes the earlier agent's open questions with its path, and another agent's stay open", async () => {
   const folder = earlierOf('ended', openQuestions)

@@ -12,12 +12,20 @@ export const briefTexts = {
   /** The successor's first step, where both agents have a tree. These words are fixed by the specification. */
   mergeFirst: (branch: string) =>
     `First run \`git merge ${branch}\`. Where it fails, run \`git merge --abort\`, say so in your report and read the files on that branch.`,
+  /** Each later merge, of a forerunner's branch after an older one's, in the same words on a merge that fails. */
+  mergeThen: (branch: string) =>
+    `Then run \`git merge ${branch}\`. Where it fails, run \`git merge --abort\`, say so in your report and read the files on that branch.`,
   takeUp: (name: string) => `You take up the work of the agent ${name}, which no longer runs. What it left:`,
   earlierOrder: (path: string) => `Its order: \`${path}\``,
   earlierReport: (round: number, path: string) => `Its report of round ${String(round)}: \`${path}\``,
   earlierMessages: (path: string) => `Its messages: \`${path}\``,
-  earlierTree: (path: string) => `Its tree, which stays as it is: \`${path}\``,
-  earlierBranch: (branch: string) => `Its branch, which has not landed: \`${branch}\``,
+  earlierTree: (path: string) =>
+    `Its tree, which stays as it is and may hold changes it never committed, which the merge does not bring: \`${path}\``,
+  earlierBranch: (branch: string) => `Its branch: \`${branch}\``,
+  /** `name` is an agent whose work the earlier agent took up, or one before that. */
+  forerunnerBranch: (name: string, branch: string) => `The branch of ${name}, whose work came to it: \`${branch}\``,
+  reportedQuestions: (round: number) =>
+    `The questions of its report of round ${String(round)}, each as it wrote it, in quotes, which its messages may have answered since:`,
   earlierQuestions: 'Its open questions, each as it wrote it, in quotes:',
 
   pages: 'The pages you work by',
@@ -65,6 +73,10 @@ export const briefCallTexts = {
   unknownAfter: (name: string, work: string): string =>
     `No agent of the work "${work}" bears the name ${quoted(name)}, so "after" names nobody whose work could be taken ` +
     'up. /orchestra:status names the agents of the work.',
+  /** `name` is the earlier agent's, and `successor` the agent of the order `path`, which takes its work up already. */
+  succeeded: (name: string, path: string, successor: string): string =>
+    `The order ${path} takes up the work of ${quoted(name)} already. Make the Agent call that brief gave for it, with ` +
+    `the name ${quoted(successor)}, or, once that agent has ended, name it in "after".`,
   /** `name` is an agent's whose record stands. */
   afterRuns: (name: string): string =>
     `The agent ${quoted(name)} still runs, and a successor takes up only the work of one that does not. Stop it first ` +

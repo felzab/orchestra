@@ -6,15 +6,18 @@
 // at once each get a name of their own. `strongest` is passed on to the reasons for which an order is refused, which
 // judge it, and `strongest` that stands is carried to the dispatch on the returned call. `after` names an agent of the
 // work that does not run, whose work this one takes up: it is judged as the call is read, so that nothing passes its
-// refusal, and the order then says where that agent's order, reports, messages, questions, tree and branch stand.
+// refusal, and the order then says where that agent's order, reports, messages, questions, tree and branch stand, and
+// the branches of the agents whose work came to it. That an order takes the same agent's work up already is one of the
+// reasons, which `override` passes. Once the order is written, the agent's open questions close in the ledger.
 import type { EngineInterface } from 'claude-code'
 import { settingOf } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { findJob, jobs, typeOf, type Job } from '../core/jobs.ts'
 import { strongestAllows } from '../core/model.ts'
-import { renderOrder, successorLines, type Earlier, type Order } from '../core/order.ts'
+import { renderOrder, succeedsIn, type Earlier, type Order } from '../core/order.ts'
 import {
   briefFile,
+  briefsFolder,
   messagesFile,
   planFile,
   reportFile,
@@ -29,9 +32,9 @@ import {
   asPlan,
   asReport,
   asWork,
+  type Helper,
   type Plan,
   type PlannedItem,
-  type Report,
   type Session,
   type Work,
 } from '../core/records.ts'
@@ -48,14 +51,15 @@ import type {
   Refusal,
   RefusalFacts,
   Schema,
+  Unreadable,
 } from '../core/types.ts'
 import { nextName, recordFile, runs } from '../io/agents.ts'
 import { checklistsOf } from '../io/checklists.ts'
 import { readSettings } from '../io/config.ts'
 import { look } from '../io/holder.ts'
 import { closeEntry, readOpen } from '../io/ledger.ts'
-import { createText, reach, readJson } from '../io/store.ts'
-import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
+import { createText, reach, readJson, readText } from '../io/store.ts'
+import { endUnreadable, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { spellPath } from '../io/workspace.ts'
 import { briefCallTexts, briefSteps } from '../text/brief.ts'
@@ -208,6 +212,36 @@ export function strongestRefusal($: EngineInterface): BriefRefusal {
   }
 }
 
+/**
+ * The reason for which a successor's order is refused: an order in the work's `briefs/` takes up the work of the agent
+ * `after` names already, by its line `Succeeds:`, so that one agent's work is not taken up twice. The first order may
+ * have been a mistake, so `override` passes it. An order or a folder of them that cannot be read refuses as well, naming
+ * the file, since it may be that order.
+ */
+export function successorRefusal($: EngineInterface): BriefRefusal {
+  return {
+    name: 'after',
+    isPassable: true,
+    ask: async ({ input, folder }) => {
+      // As `readCall` judged it: the name the earlier agent's record gives.
+      const { after } = givenOf(input)
+      if (after === undefined) return null
+      const listed = await reach($, briefsFolder(folder), $.fs.list(briefsFolder(folder)))
+      if (listed.kind === 'unreadable') return nameFile(listed.file)
+      const names = (listed.kind === 'found' ? listed.value : []).map(({ name }) => name)
+      for (const file of names.filter((name) => name.endsWith('.md')).sort()) {
+        const path = `${briefsFolder(folder)}/${file}`
+        const text = await readText($, path)
+        if (text.kind === 'unreadable') return nameFile(text.file)
+        if (text.kind === 'found' && succeedsIn(text.value) === after) {
+          return briefCallTexts.succeeded(after, path, file.slice(0, -'.md'.length))
+        }
+      }
+      return null
+    },
+  }
+}
+
 /** The fields of a call. `strongest` is read by the reasons for which an order is refused, `after` as the call is read. */
 interface Given {
   readonly item: string
@@ -308,6 +342,8 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
     ...input,
     ...(notes === undefined ? {} : { notes }),
     ...(fields.paths === undefined ? {} : { paths }),
+    // The name the earlier agent's record gives, which the reasons judge.
+    ...(after === null ? {} : { after: after.value.name }),
   }
   return {
     kind: 'read',
@@ -333,34 +369,34 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
 /**
  * The agent `after` names in the work `work`, as its record and the files it left give it, with the ids of its open
  * questions in the ledger, or the outcome that refuses the call: no record of that name stands, or the agent runs by
- * `runs`.
+ * `runs`. From the record on, the agent bears the name its record gives, which a name typed in another case finds where
+ * the disk does not tell case apart.
  */
 async function readEarlier(
   $: EngineInterface,
   scope: Call,
   work: string,
-  name: string,
+  typed: string,
 ): Promise<
   | { readonly kind: 'end'; readonly outcome: Outcome }
   | { readonly kind: 'found'; readonly value: Earlier; readonly open: readonly string[] }
 > {
   const end = (outcome: Outcome) => ({ kind: 'end', outcome }) as const
   const folder = workFolder(scope.place.roots, work)
-  const record = await readJson($, recordFile(folder, name), asHelper)
+  const record = await readJson($, recordFile(folder, typed), asHelper)
   if (record.kind === 'unreadable') return end(endUnreadable(record.file))
-  if (record.kind === 'missing') return end(refuse(briefCallTexts.unknownAfter(name, work)))
+  if (record.kind === 'missing') return end(refuse(briefCallTexts.unknownAfter(typed, work)))
+  const { name, rounds = 1 } = record.value
   if (await runs($, record.value)) return end(refuse(briefCallTexts.afterRuns(name)))
-  const { rounds = 1, tree = null, branch = null } = record.value
-  const stands = (path: string): Promise<Found<boolean>> => reach($, path, $.fs.exists(path))
   const reports: { round: number; path: string }[] = []
-  let last: Report | null = null
+  let reported: Earlier['reported'] = null
   for (let round = 1; round <= rounds; round += 1) {
     const path = reportFile(folder, name, round)
     const report = await readJson($, path, asReport)
     if (report.kind === 'unreadable') return end(endUnreadable(report.file))
     if (report.kind === 'missing') continue
     reports.push({ round, path })
-    last = report.value
+    reported = 'questions' in report.value ? { round, questions: report.value.questions } : null
   }
   const ledger = await readOpen($, scope, work)
   const [shut] = ledger.unreadable
@@ -368,22 +404,69 @@ async function readEarlier(
   const open = ledger.items.filter(({ kind, agent }) => kind === 'question' && agent === name)
   const order = briefFile(folder, name)
   const messages = messagesFile(folder, name)
-  const [hasOrder, hasMessages] = await Promise.all([stands(order), stands(messages)])
-  for (const found of [hasOrder, hasMessages]) if (found.kind === 'unreadable') return end(endUnreadable(found.file))
-  const isThere = (found: Found<boolean>): boolean => found.kind === 'found' && found.value
+  const [orderText, hasMessages, tree] = await Promise.all([
+    readText($, order),
+    reach($, messages, $.fs.exists(messages)),
+    treeOf($, record.value),
+  ])
+  for (const found of [orderText, hasMessages, tree])
+    if (found.kind === 'unreadable') return end(endUnreadable(found.file))
+  const forerunners = await findForerunners($, folder, name, orderText.kind === 'found' ? orderText.value : '')
+  if (forerunners.kind === 'unreadable') return end(endUnreadable(forerunners.file))
   return {
     kind: 'found',
     value: {
       name,
-      order: isThere(hasOrder) ? order : null,
+      order: orderText.kind === 'found' ? order : null,
       reports,
-      messages: isThere(hasMessages) ? messages : null,
-      questions: [...(last !== null && 'questions' in last ? last.questions : []), ...open.map(({ text }) => text)],
-      tree,
-      branch,
+      messages: hasMessages.kind === 'found' && hasMessages.value ? messages : null,
+      reported,
+      open: open.map(({ text }) => text),
+      tree: tree.kind === 'found' ? tree.value : null,
+      forerunners: forerunners.value,
     },
     open: open.map(({ id }) => id),
   }
+}
+
+/** The agent's tree and its branch, where its record names both and the tree stands, and else `missing`. */
+async function treeOf($: EngineInterface, record: Helper): Promise<Found<NonNullable<Earlier['tree']>>> {
+  const { tree = null, branch = null } = record
+  if (tree === null || branch === null) return { kind: 'missing' }
+  const stands = await reach($, tree, $.fs.exists(tree))
+  if (stands.kind !== 'found') return stands
+  return stands.value ? { kind: 'found', value: { path: tree, branch } } : { kind: 'missing' }
+}
+
+/**
+ * The agents whose work came to the agent `name` in turn, followed back by the line `Succeeds:` of each order from its
+ * own, `order`, each whose tree stands with its branch, the oldest first; or the first file that cannot be read. It stops
+ * at a name met before, at one that is no agent's name, and at an order that does not stand.
+ */
+async function findForerunners(
+  $: EngineInterface,
+  folder: string,
+  name: string,
+  order: string,
+): Promise<
+  | { readonly kind: 'found'; readonly value: Earlier['forerunners'] }
+  | { readonly kind: 'unreadable'; readonly file: Unreadable }
+> {
+  const found: { name: string; branch: string }[] = []
+  const met = new Set([name])
+  let before = succeedsIn(order)
+  while (before !== null && !met.has(before) && /^[\w-]+$/u.test(before)) {
+    met.add(before)
+    const record = await readJson($, recordFile(folder, before), asHelper)
+    if (record.kind === 'unreadable') return record
+    const tree = record.kind === 'found' ? await treeOf($, record.value) : null
+    if (tree?.kind === 'unreadable') return tree
+    if (tree?.kind === 'found') found.push({ name: before, branch: tree.value.branch })
+    const text = await readText($, briefFile(folder, before))
+    if (text.kind === 'unreadable') return text
+    before = text.kind === 'found' ? succeedsIn(text.value) : null
+  }
+  return { kind: 'found', value: found.reverse() }
 }
 
 /** The registry's lists that `brief` reads. */
@@ -445,8 +528,7 @@ async function writeBrief(
     requirements,
     workFolder: gathered.workFolder,
     treeSetup: gathered.treeSetup,
-    successor: earlier === null ? [] : successorLines(earlier, hasTree),
-    ...(earlier === null ? {} : { succeeds: earlier.name }),
+    earlier,
     checklists,
     notes,
   })
