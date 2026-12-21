@@ -65,19 +65,20 @@ export async function findSender($: EngineInterface, scope: Scope, agentId: stri
 
 /**
  * The agent of orchestra's a message of the coordinator's goes to: the one Claude Code lists by the address, the latest of
- * that name where two hold it, as `SendMessage` sends it, and then in its own work. A ref Claude Code gives behind a name,
- * as in `CART [3fa9c1]`, is left out.
+ * that name where two hold it, as `SendMessage` sends it, and then in its own work. An address with a ref behind the
+ * name, as `CART [3fa9c1]`, picks one row of ListAgents, which may be another session's agent of that name, and the list
+ * this reads shows no ref: such a message is nobody's, rather than a guess's.
  */
 export async function findReceiver($: EngineInterface, scope: Scope, to: string): Promise<Found<Party>> {
-  const address = to.replace(/ \[[^\]]*\]$/, '')
-  const named = (await $.agent.list()).filter(({ id, name }) => id === address || name === address)
+  if (/ \[[^\]]*\]$/.test(to)) return missing
+  const named = (await $.agent.list()).filter(({ id, name }) => id === to || name === to)
   const [latest] = named.sort((one, other) => other.startTime - one.startTime)
   if (latest !== undefined) {
     const started = await findStarted($, latest.id)
     return started.kind === 'found' ? partyOf($, scope, started.value) : started
   }
   // A name whose task Claude Code has dropped is listed no more, and the held work's records decide it, by its name.
-  return findAgent($, scope, (record) => [record.name, record.agentId].includes(address))
+  return findAgent($, scope, (record) => [record.name, record.agentId].includes(to))
 }
 
 /**
