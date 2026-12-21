@@ -492,6 +492,18 @@ test('after a switch an agent that ends without a report as the last is sent not
   expect(recordOf(folder.files)).toMatchObject({ state: 'ended', report: null })
 })
 
+test('the agent whose end this is is not counted, though its own record could not be written', async () => {
+  const folder = folderOf({ files: stoppedFiles(true), listed: running(agentId) })
+  const write = (path: string, text: string): Promise<void> =>
+    path.startsWith(`${shop}/agents/`)
+      ? Promise.reject(new Error('ENOSPC: no space left on device, write'))
+      : folder.$.fs.write(path, text)
+  const $ = { ...folder.$, fs: { ...folder.$.fs, write } } as unknown as EngineInterface
+  const { result } = await end($, endOf('failed'))
+  expect(recordOf(folder.files)).toMatchObject({ state: 'running' })
+  expect(result.text).toBe(`${endTexts.failed('S1-BUILD')}\n${endTexts.lastEnded(stopTexts.steps)}`)
+})
+
 test('a word changed in the steps of the registry entry changes the text at the last end', async () => {
   const folder = folderOf({ files: { ...stoppedFiles(true), ...withReport }, listed: running(agentId) })
   const words = { ...stopWords(), steps: '1. Ring the bell.' }
