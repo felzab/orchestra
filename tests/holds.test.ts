@@ -183,11 +183,12 @@ test('a call without an order that override passes still waits where an entry ho
 })
 
 test('a held message to an ended agent starts no round, and stands in the ledger naming the agent and its messages file', async () => {
-  const folder = await folderOf(ended)
+  const messages = `${shop}/messages/S1-BUILD.md`
+  // As the coordinator's `SendMessage` records it before the message goes on.
+  const folder = await folderOf({ ...ended, [messages]: '## A message to S1-BUILD\n\n```\nBlue.\n```\n' })
   const hold = stopping()
   const { result, starts } = await resume(folder.$, [hold])
   expect([starts, result, hold.asked]).toEqual([[], { deny: sentence }, ['S1-BUILD']])
-  const messages = `${shop}/messages/S1-BUILD.md`
   expect(linesOf(folder.files)).toEqual([
     expect.objectContaining({ id: 'L-1', kind: 'message', trigger: 'go-on', agent: 'S1-BUILD', holder: 'coordinator' }),
   ])
@@ -247,9 +248,38 @@ test("a held message to an agent of orchestra's type that has no record starts n
         kind: 'message',
         trigger: 'go-on',
         holder: 'coordinator',
-        text: `Send ${who} again the message that was held back: orchestra kept no copy of it, since the agent has no record.`,
+        text: `Send ${who} again the message that was held back: orchestra kept no copy of it.`,
         ...('name' in changed ? { agent: who } : {}),
       }),
     ])
   }
+})
+
+test('a held message that no messages file holds, as one sent by a ref, gets an entry that says to send it again', async () => {
+  const messages = `${shop}/messages/S1-BUILD.md`
+  for (const files of [ended, { ...ended, [messages]: '## A message to S1-BUILD\n\n```\nRed.\n```\n' }]) {
+    const folder = await folderOf(files)
+    const { result, starts } = await resume(folder.$, [stopping()])
+    expect([starts, result]).toEqual([[], { deny: sentence }])
+    expect(linesOf(folder.files)).toEqual([
+      expect.objectContaining({
+        id: 'L-1',
+        kind: 'message',
+        agent: 'S1-BUILD',
+        text: 'Send S1-BUILD again the message that was held back: orchestra kept no copy of it.',
+      }),
+    ])
+  }
+})
+
+test("a name that could be no order's reaches neither the hold nor the entry of a held message", async () => {
+  const folder = await folderOf()
+  const hold = stopping()
+  const { result, starts } = await resume(folder.$, [hold], { name: '../x' })
+  expect([starts, result, hold.asked]).toEqual([[], { deny: sentence }, ['']])
+  const [line] = linesOf(folder.files)
+  expect(line).toEqual(
+    expect.objectContaining({ text: 'Send a1 again the message that was held back: orchestra kept no copy of it.' }),
+  )
+  expect(line).not.toHaveProperty('agent')
 })

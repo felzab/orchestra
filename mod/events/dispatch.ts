@@ -451,7 +451,11 @@ async function answerResume(
   run.know(scope)
   const held = await findHold(holds, scope, name)
   if (held !== null) {
-    const text = holdTexts.message(name, messagesFile(workFolder(scope.place.roots, work), name))
+    // A message sent by a ref, or by the program itself, stands in no messages file, so its entry points at none.
+    const messages = messagesFile(workFolder(scope.place.roots, work), name)
+    const kept = await readText($, messages)
+    const isKept = kept.kind === 'found' && kept.value.includes(e.prompt)
+    const text = isKept ? holdTexts.message(name, messages) : holdTexts.unkeptMessage(name)
     const entry = { kind: 'message', text, holder: 'coordinator', trigger: held.trigger, agent: name }
     return { deny: await holdBack($, scope, entry, { ...held, who: name }, work) }
   }
@@ -474,7 +478,8 @@ async function answerResume(
  * A message that starts an agent of one of orchestra's types again that no entry of `started/` names, as one a pass let
  * go out without an order: asked of each entry of `holds` all the same, and where one holds it, the start is refused and
  * waits in the ledger of the work this conversation holds. No messages file holds the message, so the entry says to send
- * it again, to the agent's name or its id.
+ * it again, to the agent's name or its id. The name is the coordinator's own word, so where it could be no order's, each
+ * hold is asked with no name and the entry names the agent by its id alone, as `answerAgentCall` treats such a call.
  */
 async function resumeUnindexed(
   $: EngineInterface,
@@ -484,12 +489,13 @@ async function resumeUnindexed(
 ): Promise<AgentSpawnResult> {
   const scope = await makeScope($, run)
   run.know(scope)
-  const held = await findHold(holds, scope, e.name ?? '')
+  const name = e.name !== undefined && isName(e.name) ? e.name : null
+  const held = await findHold(holds, scope, name ?? '')
   if (held === null) return run.goOn(e)
-  const who = e.name ?? agentId
+  const who = name ?? agentId
   const entry = { kind: 'message', text: holdTexts.unkeptMessage(who), holder: 'coordinator', trigger: held.trigger }
   return {
-    deny: await holdBack($, scope, e.name === undefined ? entry : { ...entry, agent: e.name }, { ...held, who }),
+    deny: await holdBack($, scope, name === null ? entry : { ...entry, agent: name }, { ...held, who }),
   }
 }
 
