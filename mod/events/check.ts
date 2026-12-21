@@ -2,13 +2,14 @@
 // work's folder, this session's cache folder and orchestra's own pages, and writes its own scratch folder, all outside
 // its tree, where Claude Code would ask each time and refuse under `dontAsk` (docs/platform.md, D60).
 import type { EngineInterface, ToolCheckInput, ToolCheckResult } from 'claude-code'
+import { StepFailed } from '../core/fault.ts'
 import type { AgentType } from '../core/jobs.ts'
 import { scratchFolder, sessionCacheFolder, workFolder } from '../core/paths.ts'
 import { admittedPlaces } from '../core/places.ts'
 import type { GoingOn } from '../core/types.ts'
-import { findStarted } from '../io/agents.ts'
-import { look } from '../io/holder.ts'
+import { findStarted, lookFor } from '../io/agents.ts'
 import { spellPath } from '../io/workspace.ts'
+import { dispatchSteps } from '../text/dispatch.ts'
 import { makeScope } from './session.ts'
 
 /** The verdict. It takes the one beneath from `goOn`, once for every call, and changes it by `allowOpen` alone. */
@@ -67,6 +68,8 @@ async function isOwnPlace(
   const listed = (await $.agent.list()).find(({ id }) => id === e.agentId)
   if (listed !== undefined && !ownTypes.some((one) => listed.type === `orchestra:${one}`)) return false
   const started = await findStarted($, e.agentId)
+  // Where it cannot be read, Claude Code asks, and the person is told once which file keeps the agent's reads shut.
+  if (started.kind === 'unreadable') throw new StepFailed(dispatchSteps.started, new Error(started.file.cause))
   if (started.kind !== 'found') return false
   const { work, name } = started.value
   const type = ownTypes.find((one) => (listed?.type ?? started.value.type) === `orchestra:${one}`)
@@ -77,8 +80,8 @@ async function isOwnPlace(
 
   const scope = await makeScope($, run)
   run.know(scope)
-  // An agent of a work another conversation has taken keeps no reads there.
-  const standing = await look($, scope)
+  // An agent of a work another conversation has taken keeps no reads there, after a clear too.
+  const standing = await lookFor($, scope, started.value.conversation)
   if (standing.kind === 'replaced' || standing.kind === 'unknown') return false
   const { roots } = scope.place
   const sessionFolder = sessionCacheFolder(roots, work, started.value.session)

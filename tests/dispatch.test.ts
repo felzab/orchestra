@@ -119,12 +119,13 @@ const callFor = ({ name, job }: Order) => ({
 /** What stands around the handler: the entries that may hold a dispatch back, and Claude Code beneath. */
 interface Beneath {
   readonly holds?: readonly DispatchHold[]
-  readonly beneath?: (call: ToolCallInput) => Promise<ToolCallResult>
+  /** `interrupt` aborts the handler's signal, as the person's interrupt of the call does. */
+  readonly beneath?: (call: ToolCallInput, interrupt: () => void) => Promise<ToolCallResult>
 }
 
 /**
  * Makes the call through the handler, as the coordinator does unless an agent's id is given. What Claude Code answers
- * beneath is `beneath`'s, which is handed the call.
+ * beneath is `beneath`'s, which is handed the call. Where the handler throws, so does this.
  */
 async function dispatch(
   $: EngineInterface,
@@ -133,11 +134,14 @@ async function dispatch(
 ) {
   const e = { tool: 'Agent', tool_use_id: 'u1', ...fields } as unknown as ToolCallInput
   const calls: ToolCallInput[] = []
-  const goOn = (call: ToolCallInput): Promise<ToolCallResult> => {
-    calls.push(call)
-    return beneath(call)
+  const call = new AbortController()
+  const goOn = (made: ToolCallInput): Promise<ToolCallResult> => {
+    calls.push(made)
+    return beneath(made, () => {
+      call.abort()
+    })
   }
-  const run = { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined, goOn }
+  const run = { signal: call.signal, budget: { remainingMs: 40_000 }, know: () => undefined, goOn }
   const result = await answerAgentCall($, e, run, holds)
   const made: Record<string, unknown>[] = calls.map((call) => ({ ...call }))
   return { e, result, calls, made, deny: result.deny ?? '' }
@@ -434,16 +438,24 @@ test('neither override nor unchecked passes a name that has started or the stron
 
 // The record
 
-/** The spawn of the `Agent` call `u1`, or of a message to the agent `resume`, through the handler. */
+/**
+ * The spawn of the `Agent` call `u1`, or of a message to the agent `resume`, through the handler. `type` is the agent's
+ * type as it reaches the spawn.
+ */
 async function spawn(
   $: EngineInterface,
-  { resume, holds = [], agentId = 'a7' }: { resume?: string; holds?: readonly DispatchHold[]; agentId?: string } = {},
+  {
+    resume,
+    holds = [],
+    agentId = 'a7',
+    type = 'orchestra:writer',
+  }: { resume?: string; holds?: readonly DispatchHold[]; agentId?: string; type?: string } = {},
 ) {
   const e = {
     tool_use_id: 'u1',
     prompt: 'Go on.',
     description: 'build of S1',
-    subagentType: 'orchestra:writer',
+    subagentType: type,
     provider: { plugin: 'orchestra@inline', tier: 'user' },
     parentModel: 'claude-opus-5-5',
     background: true,
@@ -509,6 +521,7 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
       dispatchedAt: now,
       lastEventAt: null,
       created: [{ kind: 'scratch', path: scratch }],
+      succeeds: null,
       isSentBack: false,
     },
   ])
@@ -529,18 +542,46 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
   const index = { agentId: 'a7', workspace: '/shop', work: 'shop', name: 'S1-BUILD', type: 'orchestra:writer' }
   expect(await findStarted(folder.$, 'a7')).toEqual({
     kind: 'found',
-    value: { ...index, session: 'shop-1', dispatchedAt: now },
+    value: { ...index, session: 'shop-1', conversation: me, dispatchedAt: now },
   })
-  // Its first step says it runs, at the effort the request carries; a later one only when it was last heard of.
+  // Its first step says it runs, at the effort the request carries. A later one writes no file, and when the agent was
+  // last heard of stands in the state alone, for the next write of the record.
   await step(folder.$, 'a7', 'high')
-  expect(readRecord(folder.files)).toMatchObject({ state: 'running', effort: 'high' })
-  folder.files.set(recordOf, JSON.stringify({ ...readRecord(folder.files), lastEventAt: null }))
-  await step(folder.$, 'a7', 'low')
   expect(readRecord(folder.files)).toMatchObject({ state: 'running', effort: 'high', lastEventAt: now })
+  await folder.$.clock.sleep(60_000)
+  const written = [...folder.files]
+  await step(folder.$, 'a7', 'low')
+  expect([...folder.files]).toEqual(written)
+  expect(folder.values.get('lastEventAt#a7')).toBe(timeAt(Date.UTC(2026, 0, 2, 3, 5, 5)))
   // A loop that is no agent's of orchestra's leaves every record as it is.
   const before = [...folder.files]
   await step(folder.$, 'a9', 'low')
   expect([...folder.files]).toEqual(before)
+})
+
+test("the spawn writes the agent's index and its record's id before anything that can fail, under the type that starts", async () => {
+  const folder = await folderOf({ orders: [build] })
+  const set = (ref: { key: string }, value: unknown) =>
+    ref.key === 'startedAgents'
+      ? Promise.reject(new Error('planted'))
+      : folder.$.state.set(ref as never, value as never)
+  const $ = { ...folder.$, state: { ...folder.$.state, set } } as unknown as EngineInterface
+  // A hook of another plugin above orchestra's changed the type the agent starts as.
+  const beneath = async (): Promise<ToolCallResult> => {
+    await spawn($, { type: 'orchestra:runner' })
+    return { result: 'started' }
+  }
+  const broke = await dispatch($, callFor(build), { beneath }).then(
+    () => 'went on',
+    (error: unknown) => String(error),
+  )
+  expect(broke).toBe('Error: planted')
+  expect(await findStarted(folder.$, 'a7')).toMatchObject({
+    kind: 'found',
+    value: { name: 'S1-BUILD', type: 'orchestra:runner' },
+  })
+  // Its record holds its id, so nothing takes the agent for one that never started.
+  expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7', model: 'claude-opus-5-5' })
 })
 
 test('an agent the list gives as waiting runs, and one it gives as completed does not, also where its record reads running', async () => {
@@ -568,6 +609,62 @@ test('where the call does not start the agent, its record goes, so that its name
   expect([broke.result, folder.files.has(recordOf)]).toEqual([failed, false])
   expect((await dispatch(folder.$, callFor(build))).made).toHaveLength(1)
   expect(folder.files.has(recordOf)).toBe(true)
+})
+
+test('where the call is interrupted, or breaks beneath, before the agent starts, its record goes too', async () => {
+  const folder = await folderOf({ orders: [build] })
+  // The person interrupts while Claude Code makes the agent's tree, which aborts the handler's signal as well.
+  const stopped = { isError: true, result: 'Interrupted.', text: 'Interrupted.' } as const
+  const interrupted = await dispatch(folder.$, callFor(build), {
+    beneath: (_call, interrupt) => {
+      interrupt()
+      return Promise.resolve(stopped)
+    },
+  })
+  expect([interrupted.result, folder.files.has(recordOf)]).toEqual([stopped, false])
+  const broke = await dispatch(folder.$, callFor(build), {
+    beneath: () => Promise.reject(new Error('A hook beneath broke.')),
+  }).then(
+    () => 'went on',
+    (error: unknown) => String(error),
+  )
+  expect([broke, folder.files.has(recordOf)]).toEqual(['Error: A hook beneath broke.', false])
+  expect((await dispatch(folder.$, callFor(build))).made).toHaveLength(1)
+})
+
+test('where the record cannot be made, nothing starts, and the answer says so and that the call may be made again', async () => {
+  const folder = await folderOf({ orders: [build] })
+  folder.holdFile(recordOf, 'EPERM', Infinity)
+  const { made, deny } = await dispatch(folder.$, callFor(build))
+  expect(made).toEqual([])
+  expect(deny).toStartWith('S1-BUILD did not start, since orchestra could not write its record. ')
+  expect(deny).toContain(recordOf)
+  expect(deny).toEndWith(' The Agent call may be made again.')
+})
+
+test('a record that another program holds after a call that started nothing is a fault', async () => {
+  const folder = await folderOf({ orders: [build] })
+  const remove = () => Promise.reject(new Error('EPERM: operation not permitted, unlink failed: EPERM'))
+  const $ = { ...folder.$, fs: { ...folder.$.fs, remove } } as unknown as EngineInterface
+  const beneath = () => Promise.resolve({ deny: 'A hook of another plugin said no.' })
+  const failed = await dispatch($, callFor(build), { beneath }).then(
+    () => 'went on',
+    (error: unknown) => String(error),
+  )
+  expect(failed).toContain('remove the record of an agent that did not start')
+})
+
+test('an agent that started keeps its record, though its call then ends in error or breaks beneath', async () => {
+  const failed = { isError: true, result: 'It broke.', text: 'It broke.' } as const
+  for (const ending of [() => Promise.resolve(failed), () => Promise.reject(new Error('It broke beneath.'))]) {
+    const folder = await folderOf({ orders: [build] })
+    const beneath = async (): Promise<ToolCallResult> => {
+      await spawn(folder.$)
+      return ending()
+    }
+    await dispatch(folder.$, callFor(build), { beneath }).catch(() => undefined)
+    expect(readRecord(folder.files)).toMatchObject({ name: 'S1-BUILD', agentId: 'a7' })
+  }
 })
 
 test("a dispatch Claude Code's limit keeps back waits in the ledger under slot, and its answer says so", async () => {
@@ -663,6 +760,7 @@ const startedA7 = {
   name: 'S1-BUILD',
   type: 'orchestra:writer',
   session: 'shop-1',
+  conversation: me,
   dispatchedAt: at,
 }
 
@@ -718,7 +816,17 @@ test('where the spawn handler throws after it has gone on, the start stands as C
 })
 
 test("where the step's handler throws, the request goes on once, and one fault is recorded", async ($, on) => {
-  const { engine, reached, done } = beneathAgent(on, { [`${data}/started/a7.json`]: '{' })
+  const { engine, reached, done } = beneathAgent(on, {
+    [`${data}/started/a7.json`]: JSON.stringify(startedA7),
+    [recordOf]: JSON.stringify({ name: 'S1-BUILD', session: 'shop-1', state: 'reported', report: null, agentId: 'a7' }),
+  })
+  // Started again by a message in this process, the agent is heard of at each request, which the state then refuses.
+  const refusal = { isOn: false }
+  on('state.set', { plugin: 'orchestra', key: 'lastEventAt' }, () =>
+    refusal.isOn ? { deny: 'did not answer within 10000ms' } : { value: { isSet: true, version: 1 } },
+  )
+  await $.agent.spawn(resumed)
+  refusal.isOn = true
   const stream = $.turn.step({ turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 1, agentId: 'a7' })
   expect(await stream.next()).toEqual({ done: true, value: done })
   expect(reached.step).toBe(1)

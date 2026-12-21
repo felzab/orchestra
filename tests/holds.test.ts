@@ -64,8 +64,8 @@ const run = <E, R>(goOn: (e: E) => Promise<R>) => ({
   goOn,
 })
 
-/** The `Agent` call `brief` gives for S1-BUILD, through the handler with the holds given. */
-async function dispatch($: EngineInterface, holds: readonly DispatchHold[]) {
+/** The `Agent` call `brief` gives for S1-BUILD, or with the fields given changed, through the handler with the holds given. */
+async function dispatch($: EngineInterface, holds: readonly DispatchHold[], changed: Record<string, unknown> = {}) {
   const e = {
     tool: 'Agent',
     tool_use_id: 'u1',
@@ -73,6 +73,7 @@ async function dispatch($: EngineInterface, holds: readonly DispatchHold[]) {
     name: 'S1-BUILD',
     description: 'build of S1',
     prompt: 'Your order.',
+    ...changed,
   } as unknown as ToolCallInput
   const made: ToolCallInput[] = []
   const goOn = (call: ToolCallInput): Promise<ToolCallResult> => {
@@ -82,13 +83,17 @@ async function dispatch($: EngineInterface, holds: readonly DispatchHold[]) {
   return { result: await answerAgentCall($, e, run(goOn), holds), made }
 }
 
-/** A message that starts the ended agent `a1` again, through the handler with the holds given. */
-async function resume($: EngineInterface, holds: readonly DispatchHold[]) {
+/**
+ * A message that starts the ended agent `a1` again, through the handler with the holds given. `changed` holds the fields
+ * of the spawn that differ, such as its type.
+ */
+async function resume($: EngineInterface, holds: readonly DispatchHold[], changed: Partial<AgentSpawnInput> = {}) {
   const e = {
     tool_use_id: 'u2',
     prompt: 'Blue.',
     description: 'build of S1',
     subagentType: 'orchestra:writer',
+    ...changed,
     provider: { plugin: 'orchestra@inline', tier: 'user' },
     parentModel: 'claude-opus-5-5',
     background: true,
@@ -125,6 +130,7 @@ const ended = {
     name: 'S1-BUILD',
     type: 'orchestra:writer',
     session: 'shop-1',
+    conversation: me,
     dispatchedAt: '2026-01-02T03:04:05+00:00',
   }),
 }
@@ -150,6 +156,30 @@ test("a held dispatch starts no agent, stands in the ledger under its trigger, a
   // With the entry out, it starts.
   const free = await dispatch(folder.$, [])
   expect(free.made).toHaveLength(1)
+})
+
+test('a call without an order that override passes still waits where an entry holds it, and starts nothing', async () => {
+  const cases = [
+    [{ name: 'S9-BUILD' }, 'S9-BUILD'],
+    [{ name: undefined }, 'orchestra:writer'],
+  ] as const
+  for (const [changed, what] of cases) {
+    const folder = await folderOf()
+    folder.state.set('passOnce', 'the person agreed')
+    const hold = stopping()
+    const { result, made } = await dispatch(folder.$, [hold], changed)
+    expect([what, made, result]).toEqual([what, [], { deny: sentence }])
+    expect(linesOf(folder.files)).toEqual([
+      expect.objectContaining({
+        id: 'L-1',
+        kind: 'dispatch',
+        trigger: 'go-on',
+        holder: 'coordinator',
+        text: `Dispatch ${what}: make the same Agent call again, and its refusal needs passing once more.`,
+        ...(changed.name === undefined ? {} : { agent: changed.name }),
+      }),
+    ])
+  }
 })
 
 test('a held message to an ended agent starts no round, and stands in the ledger naming the agent and its messages file', async () => {
@@ -182,9 +212,44 @@ test('where the ledger cannot take the entry, nothing starts, and the answer nam
   expect([sent.files.get(ledger), messaged.files.get(ledger)]).toEqual([damaged[ledger], damaged[ledger]])
 })
 
-test("a message to an agent that is not one of orchestra's is asked of no entry", async () => {
+test('after a clear, a message that starts an agent again writes nothing where a third conversation took the folder', async () => {
+  const index = JSON.parse(ended[`${data}/started/a1.json`]) as object
+  const record = `${shop}/agents/S1-BUILD.json`
+  const folder = await folderOf({
+    ...ended,
+    ...worked('third').files,
+    [`${data}/started/a1.json`]: JSON.stringify({ ...index, conversation: 'before-the-clear' }),
+  })
+  const { starts } = await resume(folder.$, [])
+  expect(starts).toHaveLength(1)
+  expect(folder.files.get(record)).toBe(ended[record])
+})
+
+test("a message to an agent of a type that is not orchestra's is asked of no entry", async () => {
   const folder = await folderOf()
   const hold = stopping()
-  const { starts } = await resume(folder.$, [hold])
+  const { starts } = await resume(folder.$, [hold], { subagentType: 'general-purpose' })
   expect([starts.length, hold.asked]).toEqual([1, []])
+})
+
+test("a held message to an agent of orchestra's type that has no record starts nothing, and its entry says to send it again", async () => {
+  for (const [changed, who] of [
+    [{ name: 'S9-BUILD' }, 'S9-BUILD'],
+    [{}, 'a1'],
+  ] as const) {
+    const folder = await folderOf()
+    const hold = stopping()
+    const { result, starts } = await resume(folder.$, [hold], changed)
+    expect([who, starts, result, hold.asked]).toEqual([who, [], { deny: sentence }, ['name' in changed ? who : '']])
+    expect(linesOf(folder.files)).toEqual([
+      expect.objectContaining({
+        id: 'L-1',
+        kind: 'message',
+        trigger: 'go-on',
+        holder: 'coordinator',
+        text: `Send ${who} again the message that was held back: orchestra kept no copy of it, since the agent has no record.`,
+        ...('name' in changed ? { agent: who } : {}),
+      }),
+    ])
+  }
 })

@@ -13,6 +13,7 @@ import {
   findQuestions,
   findReceiver,
   findSender,
+  hasRef,
   listedAs,
   openQuestion,
   type Party,
@@ -22,7 +23,7 @@ import {
 } from '../io/messages.ts'
 import { endUnwritten, nameFile } from '../io/work.ts'
 import { messageSteps, messageTexts } from '../text/messages.ts'
-import { makeScope } from './session.ts'
+import { makeScope, scopeFor } from './session.ts'
 
 /** The address of the main conversation, as `SendMessage` takes it. */
 const main = 'main'
@@ -110,9 +111,11 @@ export async function answerMessage<E extends ToolCallInput>(
       const noted = reason === null ? e : { ...e, message: `${text}\n\n${messageTexts.unrecorded(reason)}` }
       return missed.answer(await run.goOn(noted))
     }
-    const recorded = await recordMessage($, scope, sender, { at, text, isFromAgent: true })
+    // Written for the conversation that sent the agent out, so that a work another one took since takes nothing.
+    const own = scopeFor($, scope, sender.conversation)
+    const recorded = await recordMessage($, own, sender, { at, text, isFromAgent: true })
     missed.written(messageSteps.record, recorded.written)
-    const opened = await openQuestion($, scope, sender, text)
+    const opened = await openQuestion($, own, sender, text)
     const unrecorded = opened === null || opened.kind === 'opened' ? null : endUnwritten(opened)
     if (opened !== null && opened.kind !== 'opened') missed.written(messageSteps.question, opened)
     const noted = unrecorded === null ? e : { ...e, message: `${text}\n\n${messageTexts.unrecorded(unrecorded.text)}` }
@@ -120,9 +123,9 @@ export async function answerMessage<E extends ToolCallInput>(
     const reason = undelivered(answer)
     if (reason !== null) {
       const line = undeliveredLine(at, reason)
-      missed.written(messageSteps.undelivered, await recordUndelivered($, scope, sender, recorded, line))
+      missed.written(messageSteps.undelivered, await recordUndelivered($, own, sender, recorded, line))
       if (opened?.kind === 'opened') {
-        const closed = await closeQuestions($, scope, sender, [opened.id], { how: 'not sent', evidence: line })
+        const closed = await closeQuestions($, own, sender, [opened.id], { how: 'not sent', evidence: line })
         missed.written(messageSteps.close, closed)
       }
     }
@@ -130,23 +133,29 @@ export async function answerMessage<E extends ToolCallInput>(
   }
   const found = to === null ? null : await findReceiver($, scope, to)
   const receiver = found === null ? null : partyOf(found, missed)
-  if (receiver === null) return missed.answer(await run.goOn(e))
-  const recorded = await recordMessage($, scope, receiver, { at, text, isFromAgent: false })
+  if (receiver === null) {
+    const answer = await run.goOn(e)
+    // Nothing tells which agent a ref names, so no question is closed by it: the coordinator closes one it answers.
+    const isByRef = to !== null && hasRef(to) && answer.deny === undefined
+    return missed.answer(isByRef ? { ...answer, context: [...(answer.context ?? []), messageTexts.byRef] } : answer)
+  }
+  const own = scopeFor($, scope, receiver.conversation)
+  const recorded = await recordMessage($, own, receiver, { at, text, isFromAgent: false })
   missed.written(messageSteps.record, recorded.written)
   // Taken before the message goes on, so that a question the agent asks meanwhile is not closed by it. A line that cannot
   // be read may hold another of its questions, which then stays open.
-  const open = await findQuestions($, scope, receiver)
+  const open = await findQuestions($, own, receiver)
   const [shut] = open.unreadable
   if (shut !== undefined) missed.unread(messageSteps.close, shut)
   const answer = await run.goOn(e)
   const reason = undelivered(answer)
   if (reason === null) {
     const answered = { how: 'answered', evidence: messageTexts.answered(at) }
-    const closed = await closeQuestions($, scope, receiver, open.items, answered)
+    const closed = await closeQuestions($, own, receiver, open.items, answered)
     missed.written(messageSteps.close, closed)
   } else {
     const line = undeliveredLine(at, reason)
-    missed.written(messageSteps.undelivered, await recordUndelivered($, scope, receiver, recorded, line))
+    missed.written(messageSteps.undelivered, await recordUndelivered($, own, receiver, recorded, line))
   }
   return missed.answer(answer)
 }

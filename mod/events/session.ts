@@ -4,6 +4,7 @@ import { refusedCallIn } from '../core/fault.ts'
 import { keyOf } from '../core/paths.ts'
 import type { Work } from '../core/records.ts'
 import type { Scope, Written } from '../core/types.ts'
+import { lookFor } from '../io/agents.ts'
 import { recordFault, showFault } from '../io/fault.ts'
 import { look, readHeld } from '../io/holder.ts'
 import { findRoots } from '../io/store.ts'
@@ -42,8 +43,16 @@ export async function makeScope(
   return scope
 }
 
-async function whatBars($: EngineInterface, scope: Scope): Promise<Written | null> {
-  const standing = await look($, scope)
+/**
+ * The same scope, for writes made for an agent that the conversation `dispatcher` sent out, as its entry of `started/`
+ * names it: after a clear, nothing is written into a work whose folder's file names another conversation.
+ */
+export function scopeFor($: EngineInterface, scope: Scope, dispatcher: string): Scope {
+  return { ...scope, whatBars: () => whatBars($, scope, dispatcher) }
+}
+
+async function whatBars($: EngineInterface, scope: Scope, dispatcher?: string): Promise<Written | null> {
+  const standing = dispatcher === undefined ? await look($, scope) : await lookFor($, scope, dispatcher)
   switch (standing.kind) {
     case 'holds':
     case 'stranger':

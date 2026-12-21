@@ -32,8 +32,8 @@ import { changeJson, createText, readJson, readText, removeFile, writeJson } fro
 import { endUnwritten } from '../io/work.ts'
 import { type Asking, passes, refuse, type Run, withUnsaved } from '../ops/do.ts'
 import { briefTexts } from '../text/brief.ts'
-import { dispatchRefusals, dispatchSteps, holdTexts, limitError } from '../text/dispatch.ts'
-import { makeScope } from './session.ts'
+import { dispatchRefusals, dispatchSteps, holdTexts, limitError, unclaimed } from '../text/dispatch.ts'
+import { makeScope, scopeFor } from './session.ts'
 
 /** Orchestra's three agent types, as the `Agent` call names them. A call of any other type passes as it was made. */
 const ownTypes = new Set(['orchestra:writer', 'orchestra:runner', 'orchestra:reviewer'])
@@ -65,7 +65,8 @@ interface Sending {
   readonly scope: Scope
   /** The work's folder. */
   readonly folder: string
-  readonly started: Omit<Started, 'agentId'>
+  /** All of the entry of `started/` but what the spawn gives: the id, and the type a hook may have changed. */
+  readonly started: Omit<Started, 'agentId' | 'type'>
   readonly hasTree: boolean
 }
 
@@ -126,6 +127,13 @@ export async function answerAgentCall<E extends ToolCallInput>(
   const unordered = async (reason: string): Promise<ToolCallResult> => {
     const refusal: Refusal = { reason, instead: null, isPassable: true }
     if (!(await passes($, tool, call, [refusal], unsaved))) return deny(refusal)
+    // A pass is the person's yes to the refusal, and lifts no hold: such an agent too waits in the ledger.
+    const held = await findHold(holds, scope, name ?? '')
+    if (held !== null) {
+      const who = name ?? type
+      const entry = { kind: 'dispatch', text: holdTexts.unordered(who), holder: 'coordinator', trigger: held.trigger }
+      return { deny: await holdBack($, scope, name === null ? entry : { ...entry, agent: name }, { ...held, who }) }
+    }
     // Passed, it goes on as it was made, with no record, on the model and effort its definition names.
     return withContext(await run.goOn(onDefinition(e)), unsaved)
   }
@@ -147,7 +155,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
   const held = await findHold(holds, scope, name)
   if (held !== null) {
     const entry = { kind: 'dispatch', text: holdTexts.dispatch(name), holder: 'coordinator', agent: name }
-    return { deny: await holdBack($, scope, { ...entry, trigger: held.trigger }, held.sentence) }
+    return { deny: await holdBack($, scope, { ...entry, trigger: held.trigger }, { ...held, who: name }) }
   }
   const { model, effort } = modelOf(settings.layers, isStrongest)
   const prompt = await promptFor($, scope, { order, isPlanSession, path: briefFile(live.folder, name) })
@@ -183,27 +191,39 @@ export async function answerAgentCall<E extends ToolCallInput>(
     lastEventAt: null,
     // Named before the folder is made, by the agent itself or by its set-up.
     created: [{ kind: 'scratch', path: scratch }],
+    succeeds: null,
     isSentBack: false,
   }
   // Made only where none stands, so that of two calls of one name at once one alone goes on.
   const path = recordFile(live.folder, name)
   const claimed = await createText($, scope, path, `${JSON.stringify(record, null, 2)}\n`)
   if (claimed.kind === 'taken') return deny(standing(dispatchRefusals.started(name)))
-  if (claimed.kind !== 'written') return { deny: holdTexts.unrecorded(name, reasonOf(claimed)) }
+  if (claimed.kind !== 'written') return { deny: unclaimed(name, reasonOf(claimed)) }
 
   const id = e.tool_use_id
   const session = live.session.name
-  const started = { workspace, work: live.work, name, type, session, dispatchedAt }
+  const { conversation } = scope.place
+  const started = { workspace, work: live.work, name, session, conversation, dispatchedAt }
   sendings.set(id, { scope, folder: live.folder, started, hasTree })
+  /**
+   * Where the agent did not start, its name is free again and no record says it was sent out. With a signal of its own,
+   * since the call may have been abandoned, which aborts the handler's.
+   */
+  const release = async (): Promise<void> => {
+    const removed = await removeFile($, { ...scope, signal: new AbortController().signal }, path)
+    failOn([removed], dispatchSteps.release)
+  }
   let result: ToolCallResult
   try {
     result = await run.goOn(rewritten as unknown as E)
+  } catch (error) {
+    if (!spawned.delete(id)) await release()
+    throw error
   } finally {
     sendings.delete(id)
   }
   if (spawned.delete(id)) return result
-  // The agent did not start, so its name is free again and no record says it was sent out.
-  if (result.deny !== undefined || result.isError === true) await removeFile($, scope, path)
+  if (result.deny !== undefined || result.isError === true) await release()
   if (result.isError !== true || !(result.text ?? '').startsWith(limitError)) return result
   const entry = {
     kind: 'dispatch',
@@ -245,17 +265,18 @@ async function findHold(
 
 /**
  * Enters what waits in the ledger and answers what the coordinator reads: the hold's sentence, or, where the entry could
- * not be written, that nothing started and why. What waits never starts unrecorded. `work` is as `openEntry` takes it.
+ * not be written, that nothing started and why. What waits never starts unrecorded. `who` names the agent in that
+ * answer, and `work` is as `openEntry` takes it.
  */
 async function holdBack(
   $: EngineInterface,
   scope: Scope,
-  entry: NewEntry & { readonly agent: string },
-  sentence: string,
+  entry: NewEntry,
+  { sentence, who }: { readonly sentence: string; readonly who: string },
   work?: string,
 ): Promise<string> {
   const opened = await openEntry($, scope, entry, work)
-  return opened?.kind === 'opened' ? sentence : holdTexts.unrecorded(entry.agent, reasonOf(opened))
+  return opened?.kind === 'opened' ? sentence : holdTexts.unrecorded(who, reasonOf(opened))
 }
 
 /** Why a file was not written. Where the ledger was not found, this conversation no longer holds the folder. */
@@ -381,9 +402,11 @@ export async function answerSpawn(
   if (result.agentId === undefined) return result
   const { agentId, model } = result
   spawned.add(e.tool_use_id)
-  await noteStarted($, agentId)
+  // The index and the record's id are written before the notes in `$.state`, since every reader knows the agent by them,
+  // and an agent whose record holds no id counts as one that never started. The index takes the type that starts.
+  const entry = { agentId, ...started, type: e.subagentType }
+  const index = await writeJson($, scope, startedFile(scope.place.roots, agentId), entry)
   const now = timeAt(await $.clock.now())
-  const index = await writeJson($, scope, startedFile(scope.place.roots, agentId), { agentId, ...started })
   // Claude Code names an agent's tree and its branch by its id (docs/platform.md, D24).
   const tree = hasTree ? `${started.workspace}/.claude/worktrees/agent-${agentId}` : null
   const branch = hasTree ? `worktree-agent-${agentId}` : null
@@ -399,14 +422,16 @@ export async function answerSpawn(
       ? null
       : { agentId, model, tree, branch, lastEventAt: now, created: [...(old.created ?? []), ...made] },
   )
+  await noteStarted($, agentId)
+  await hear($, agentId, now, true)
   failOn([index, record])
   return result
 }
 
 /** Throws the first write that did not go through, as one fault. Where another conversation took the folder, none is. */
-function failOn(writes: readonly Written[]): void {
+function failOn(writes: readonly Written[], step: string = dispatchSteps.record): void {
   const failed = writes.find(({ kind }) => kind !== 'written' && kind !== 'stopped')
-  if (failed !== undefined) throw new StepFailed(dispatchSteps.record, new Error(failed.kind))
+  if (failed !== undefined) throw new StepFailed(step, new Error(failed.kind))
 }
 
 /** A message that starts an agent again: held back where an entry of `holds` holds it, and otherwise noted. */
@@ -418,20 +443,24 @@ async function answerResume(
 ): Promise<AgentSpawnResult> {
   const found = await findStarted($, agentId)
   if (found.kind === 'unreadable') throw new StepFailed(dispatchSteps.started, new Error(found.file.cause))
-  if (found.kind === 'missing') return run.goOn(e)
-  const { work, name } = found.value
-  const scope = await makeScope($, run)
+  if (found.kind === 'missing') {
+    return ownTypes.has(e.subagentType) ? resumeUnindexed($, e, run, { agentId, holds }) : run.goOn(e)
+  }
+  const { work, name, conversation } = found.value
+  const scope = scopeFor($, await makeScope($, run), conversation)
   run.know(scope)
   const held = await findHold(holds, scope, name)
   if (held !== null) {
     const text = holdTexts.message(name, messagesFile(workFolder(scope.place.roots, work), name))
     const entry = { kind: 'message', text, holder: 'coordinator', trigger: held.trigger, agent: name }
-    return { deny: await holdBack($, scope, entry, held.sentence, work) }
+    return { deny: await holdBack($, scope, entry, { ...held, who: name }, work) }
   }
   const result = await run.goOn(e)
   if (result.agentId === undefined) return result
   await noteStarted($, agentId)
   const now = timeAt(await $.clock.now())
+  // Its record says it runs from here on, so no first request writes it.
+  await hear($, agentId, now, false)
   const path = recordFile(workFolder(scope.place.roots, work), name)
   failOn([
     await changeJson($, scope, path, asHelper, (old) =>
@@ -442,19 +471,59 @@ async function answerResume(
 }
 
 /**
- * Takes note of one request of an agent's loop, which goes on as it is: when the agent was last heard of, and at its
- * first request that it runs, at the effort the request carries. A loop that is no agent's of orchestra's costs one look
- * at the agent's id.
+ * A message that starts an agent of one of orchestra's types again that no entry of `started/` names, as one a pass let
+ * go out without an order: asked of each entry of `holds` all the same, and where one holds it, the start is refused and
+ * waits in the ledger of the work this conversation holds. No messages file holds the message, so the entry says to send
+ * it again, to the agent's name or its id.
  */
-export async function noteStep($: EngineInterface, e: TurnStepInput, run: Run): Promise<void> {
-  if (e.agentId === undefined) return
-  const found = await findStarted($, e.agentId)
-  if (found.kind === 'unreadable') throw new StepFailed(dispatchSteps.started, new Error(found.file.cause))
-  if (found.kind === 'missing') return
-  const { work, name } = found.value
+async function resumeUnindexed(
+  $: EngineInterface,
+  e: AgentSpawnInput,
+  run: GoingOn<AgentSpawnInput, AgentSpawnResult>,
+  { agentId, holds }: { readonly agentId: string; readonly holds: readonly DispatchHold[] },
+): Promise<AgentSpawnResult> {
   const scope = await makeScope($, run)
   run.know(scope)
+  const held = await findHold(holds, scope, e.name ?? '')
+  if (held === null) return run.goOn(e)
+  const who = e.name ?? agentId
+  const entry = { kind: 'message', text: holdTexts.unkeptMessage(who), holder: 'coordinator', trigger: held.trigger }
+  return {
+    deny: await holdBack($, scope, e.name === undefined ? entry : { ...entry, agent: e.name }, { ...held, who }),
+  }
+}
+
+/**
+ * When each agent of orchestra's that this process started, anew or by a message, was last heard of, by its id, and
+ * whether its first request, which writes that it runs, is still to come. The time stands in `$.state` too, and goes into
+ * the record only where the record is written for another reason (REQ-2057).
+ */
+const heard = new Map<string, { readonly at: string; readonly isFirstDue: boolean }>()
+
+/** Notes that the agent of this id was heard of at `at`. */
+async function hear($: EngineInterface, agentId: string, at: string, isFirstDue: boolean): Promise<void> {
+  heard.set(agentId, { at, isFirstDue })
+  await $.state.set({ plugin: 'orchestra', key: 'lastEventAt', id: agentId }, at)
+}
+
+/**
+ * Takes note of one request of an agent's loop, which goes on as it is: when the agent was last heard of, and at the first
+ * request of a new agent that it runs, at the effort the request carries, which alone writes its record. A loop that is
+ * no agent's of orchestra's started in this process costs one look in memory.
+ */
+export async function noteStep($: EngineInterface, e: TurnStepInput, run: Run): Promise<void> {
+  const { agentId } = e
+  const last = agentId === undefined ? undefined : heard.get(agentId)
+  if (agentId === undefined || last === undefined) return
   const now = timeAt(await $.clock.now())
+  await hear($, agentId, now, last.isFirstDue)
+  if (!last.isFirstDue) return
+  const found = await findStarted($, agentId)
+  if (found.kind === 'unreadable') throw new StepFailed(dispatchSteps.started, new Error(found.file.cause))
+  if (found.kind === 'missing') return
+  const { work, name, conversation } = found.value
+  const scope = scopeFor($, await makeScope($, run), conversation)
+  run.know(scope)
   const { effort } = e
   const path = recordFile(workFolder(scope.place.roots, work), name)
   failOn([
@@ -464,4 +533,5 @@ export async function noteStep($: EngineInterface, e: TurnStepInput, run: Run): 
       return { state: 'running' as const, lastEventAt: now, ...(effort === undefined ? {} : { effort }) }
     }),
   ])
+  heard.set(agentId, { at: now, isFirstDue: false })
 }

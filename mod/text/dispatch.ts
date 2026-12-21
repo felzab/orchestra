@@ -39,9 +39,21 @@ export const dispatchRefusals = {
 export const holdTexts = {
   /** The ledger entry of a dispatch that waits. */
   dispatch: (name: string): string => `Dispatch ${name}: make the Agent call that brief gave for it again.`,
+  /**
+   * The ledger entry of a dispatch that waits though a pass let it go on without an order of its own. `what` is the call's
+   * name, or its type where it gives no name.
+   */
+  unordered: (what: string): string =>
+    `Dispatch ${what}: make the same Agent call again, and its refusal needs passing once more.`,
   /** The ledger entry of a message that waits. Its text stands in the agent's messages file, marked as not delivered. */
   message: (name: string, path: string): string =>
     `Send ${name} again the message that ${path} marks as not delivered.`,
+  /**
+   * The ledger entry of a message that waits to start an agent of orchestra's that has no record, so that no messages file
+   * holds the message. `who` is the agent's name, or its id where it has none.
+   */
+  unkeptMessage: (who: string): string =>
+    `Send ${who} again the message that was held back: orchestra kept no copy of it, since the agent has no record.`,
   /** The `Agent` call's answer where Claude Code's limit on agents at once kept it back. `id` is the ledger entry's. */
   slot: (name: string, id: string): string =>
     `As many agents run as Claude Code lets run at once, so the dispatch of ${name} waits in the ledger as ${id}. Orchestra names it once an agent ends; make the call again then.`,
@@ -50,11 +62,19 @@ export const holdTexts = {
     `${name} did not start, and orchestra could not write down that it waits: ${reason}`,
 }
 
+/**
+ * What the coordinator reads where the agent's record could not be made before the call went on, so that nothing started
+ * and nothing waits. `reason` says why.
+ */
+export const unclaimed = (name: string, reason: string): string =>
+  `${name} did not start, since orchestra could not write its record. ${reason} The Agent call may be made again.`
+
 /** The steps of a dispatch, as a fault names the one that broke. */
 export const dispatchSteps = {
   work: 'read the work this conversation holds',
   started: 'read which work the agent belongs to',
   record: "write the agent's record",
+  release: 'remove the record of an agent that did not start',
 }
 
 /**

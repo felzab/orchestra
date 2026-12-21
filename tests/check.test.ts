@@ -44,6 +44,7 @@ const indexOf = (agentId: string, type: string, name: string, work = 'shop') => 
   name,
   type,
   session: `${work}-1`,
+  conversation: me,
   dispatchedAt: '2026-01-02T03:04:05+00:00',
 })
 const helper = agentOf('a2', 'general-purpose', 'S7-EXERCISE')
@@ -74,6 +75,8 @@ interface Setting {
   readonly index?: Readonly<Record<string, object | null>>
   /** Files beside those every check has, or in their place. */
   readonly files?: Readonly<Record<string, string>>
+  /** The work this conversation held, where the folder's file names another one now. */
+  readonly heldWork?: string
 }
 
 /** Checks one call of the agent `a1`, a runner of orchestra's unless `agents` says otherwise, over `beneath`. */
@@ -91,6 +94,7 @@ async function check(
     cacheAt,
     index = {},
     files: more = {},
+    heldWork,
   }: Setting = {},
 ): Promise<Checked> {
   const isWindows = platform === 'windows'
@@ -115,6 +119,7 @@ async function check(
   const files = Object.fromEntries(given.map(([path, text]) => [placeOf(path), text]))
   const env: Record<string, string> = isWindows ? { USERPROFILE: 'C:\\Users\\Ada' } : { HOME: '/home/ada' }
   const engine = makeCaller({ files, env, platform })
+  if (heldWork !== undefined) engine.state.set('heldWork', heldWork)
   let listed = 0
   const { stat, list, read } = engine.$.fs
   // A drive's letter answers to either case, as on Windows.
@@ -274,10 +279,21 @@ test('an agent the list does not name reads and writes its own places by what it
   const unlisted = { agents: [], index: { a1: indexOf('a1', 'orchestra:runner', 'S7-EXERCISE') } }
   expect((await check('Read', brief, unlisted)).verdict).toEqual(allowed)
   expect((await check('Write', { file_path: `${scratch}/notes.md` }, unlisted)).verdict).toEqual(allowed)
-  // The list's type decides where it names the id, and a file that cannot be read admits nothing.
+  // The list's type decides where it names the id.
   const other = { agents: [agentOf('a1', 'general-purpose', 'S7-EXERCISE')], index: unlisted.index }
   expect((await check('Read', brief, other)).verdict).toEqual(asked)
-  expect((await check('Read', brief, { agents: [], index: { a1: null } })).verdict).toEqual(asked)
+})
+
+test('where what the spawn noted cannot be read, the rule fails, so that Claude Code asks and one fault is recorded', async ($, on) => {
+  const engine = makeCaller({ files: { ...worked(me).files, ...placed, [`${data}/started/a1.json`]: '{' } })
+  answerFrom(engine, on, me)
+  mock.env(on, { HOME: '/home/ada' })
+  mock.clock(on, { now: Date.UTC(2026, 0, 2, 3, 4, 5) })
+  on('tool.check', () => ({ decision: 'ask' as const }))
+  on('agent.list', () => ({ value: [] }))
+  const checked = await $.tool.check({ tool: 'Read', input: brief, agentId: 'a1' })
+  expect(checked.decision).toBe('ask')
+  expect(faultsIn(engine)).toHaveLength(1)
 })
 
 test('after the conversation opened another work in the folder, an agent of the first reads and writes its own places alone', async () => {
@@ -293,6 +309,20 @@ test('after the conversation opened another work in the folder, an agent of the 
   expect((await check('Read', { file_path: `${till}/briefs/S7-EXERCISE.md` }, switched)).verdict).toEqual(asked)
   const tillScratch = '/home/ada/.cache/orchestra/till/till-1/scratch/S7-EXERCISE/notes.md'
   expect((await check('Write', { file_path: tillScratch }, switched)).verdict).toEqual(asked)
+})
+
+test('an agent of a work another conversation took reads and writes none of its places', async () => {
+  const taken = { files: worked('other').files, heldWork: 'shop' }
+  expect((await check('Read', brief, taken)).verdict).toEqual(asked)
+  expect((await check('Write', { file_path: `${scratch}/notes.md` }, taken)).verdict).toEqual(asked)
+})
+
+test('after a clear, an agent reads its places while the folder names the conversation that sent it out, and not after', async () => {
+  const sentBefore = { ...indexOf('a1', 'orchestra:runner', 'S7-EXERCISE'), conversation: 'before-the-clear' }
+  const cleared = (holder: string) => ({ agents: [], index: { a1: sentBefore }, files: worked(holder).files })
+  expect((await check('Read', brief, cleared('before-the-clear'))).verdict).toEqual(allowed)
+  expect((await check('Read', brief, cleared('third'))).verdict).toEqual(asked)
+  expect((await check('Write', { file_path: `${scratch}/notes.md` }, cleared('third'))).verdict).toEqual(asked)
 })
 
 // The scratch folder

@@ -323,6 +323,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `name` | text | The helper's name, under which its record and its order stand in the work |
 | `type` | text | The type of agent, such as `orchestra:writer` |
 | `session` | text | The name of the session that sent it out |
+| `conversation` | text | The id of the conversation that sent it out. After a `/clear` the helper reads and writes in its work only while the folder's file still names this conversation. Orchestra tells holders apart by conversation ids alone, so two cases count as the same holder. One: a running Claude Code switches by `/resume` to the conversation that took the folder, and its helpers go on reading and writing in the work. Two: the conversation is resumed in a second Claude Code, which keeps its id, and the helpers of the first go on while the second holds the work |
 | `dispatchedAt` | a time | When it was sent out |
 
 ### `issues/<signature>.json`
@@ -561,7 +562,7 @@ An entry that was opened and closed:
 | `tip` | text or `null` | The last commit on that branch |
 | `rounds` | a whole number, 0 or more, or `null` | The number of its rounds |
 | `dispatchedAt` | a time or `null` | When it was sent out |
-| `lastEventAt` | a time or `null` | When something was last heard of it |
+| `lastEventAt` | a time or `null` | When something was last heard of it, as of the last time orchestra wrote the record for another reason. Its requests after the first change no file |
 | `created` | a list or `null` | What was made for it, each written down before it is made or as soon as its name is known: `{ "kind": "scratch", "path": ... }` for its scratch folder, `{ "kind": "tree", "path": ... }` for its copy and `{ "kind": "branch", "name": ... }` for its branch |
 | `succeeds` | text or `null` | The helper whose work it takes up |
 | `isSentBack` | true, false or `null` | Whether orchestra sent it back in this round because it ended without a report |

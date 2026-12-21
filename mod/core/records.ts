@@ -77,6 +77,11 @@ export interface Started {
   readonly type: string
   /** The session that sent it out. */
   readonly session: string
+  /**
+   * The conversation that sent it out. After a clear the agent reads and writes in its work only while the folder's file
+   * still names that conversation.
+   */
+  readonly conversation: string
   readonly dispatchedAt: string
 }
 
@@ -225,8 +230,8 @@ export interface Helper {
   readonly lastEventAt?: string | null
   /** The things made for it, each written down before it is made. */
   readonly created?: readonly JsonValue[]
-  /** The name of the agent whose work it takes up. Missing where it follows none. */
-  readonly succeeds?: string
+  /** The name of the agent whose work it takes up, `null` where it follows none. */
+  readonly succeeds?: string | null
   /** Whether the program sent it back to call `report` in this round. */
   readonly isSentBack?: boolean
 }
@@ -482,6 +487,7 @@ const started = object<Started>({
   name: text,
   type: text,
   session: text,
+  conversation: text,
   dispatchedAt: time,
 })
 

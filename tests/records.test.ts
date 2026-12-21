@@ -88,6 +88,7 @@ const started: Required<Started> = {
   name: 'S1-BUILD',
   type: 'orchestra:writer',
   session: 'shop-1',
+  conversation: 'c1',
   dispatchedAt: at,
 }
 const report: FaultReport = {
