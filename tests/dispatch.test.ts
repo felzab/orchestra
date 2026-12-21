@@ -473,7 +473,8 @@ async function spawn(
     holds = [],
     agentId = 'a7',
     type = 'orchestra:writer',
-  }: { resume?: string; holds?: readonly DispatchHold[]; agentId?: string; type?: string } = {},
+    name,
+  }: { resume?: string; holds?: readonly DispatchHold[]; agentId?: string; type?: string; name?: string } = {},
 ) {
   const e = {
     tool_use_id: 'u1',
@@ -484,6 +485,7 @@ async function spawn(
     parentModel: 'claude-opus-5-5',
     background: true,
     fork: false,
+    ...(name === undefined ? {} : { name }),
     ...(resume === undefined ? {} : { resume: { agentId: resume } }),
   } as AgentSpawnInput
   const starts: AgentSpawnInput[] = []
@@ -789,6 +791,91 @@ test('a stop that falls while Claude Code makes the agent stops it at once, and 
   // It started: its name is used up, and nothing asks for the same call again.
   expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7' })
   expect(ledgerOf(folder.files)).toEqual([])
+})
+
+/** The `TaskStop` calls an engine was asked for, and that engine, whose `TaskStop` answers as `answer` gives. */
+function stopping(
+  folder: Awaited<ReturnType<typeof folderOf>>,
+  answer: () => Promise<ToolCallResult> = () => Promise.resolve({ result: 'Successfully stopped task' }),
+) {
+  const stops: unknown[] = []
+  const call = (args: unknown) => {
+    stops.push(args)
+    return answer()
+  }
+  return { stops, $: { ...folder.$, tool: { ...folder.$.tool, call } } as unknown as EngineInterface }
+}
+
+/** A planted entry whose first ask breaks, as where the stop's file cannot be read, and that holds nothing after it. */
+function breaksFirst(): DispatchHold {
+  const asked = { count: 0 }
+  return {
+    name: 'planted',
+    ask: () => {
+      asked.count += 1
+      return asked.count === 1 ? Promise.reject(new Error('planted')) : Promise.resolve(null)
+    },
+  }
+}
+
+test('a hold that breaks before the spawn keeps nothing from being written, and the fault is thrown once it started', async () => {
+  // An ordered dispatch, and one whose dispatch handler broke so that its spawn comes with no call in flight.
+  for (const isOrdered of [true, false]) {
+    const folder = await folderOf({ orders: [build] })
+    const thrown: string[] = []
+    const spawned = () =>
+      spawn(folder.$, { holds: [breaksFirst()], ...(isOrdered ? {} : { name: 'S1-BUILD' }) }).then(
+        ({ starts }) => starts.length,
+        (error: unknown) => (thrown.push(String(error)), 1),
+      )
+    if (isOrdered) {
+      const beneath = async (): Promise<ToolCallResult> => {
+        await spawned()
+        return { result: 'started' }
+      }
+      expect((await dispatch(folder.$, callFor(build), { beneath })).result).toEqual({ result: 'started' })
+    } else expect(await spawned()).toBe(1)
+    expect([isOrdered, thrown]).toEqual([isOrdered, ['Error: planted']])
+    expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7' })
+    expect(folder.files.has(`${data}/started/a7.json`)).toBe(true)
+  }
+})
+
+test('a stop that falls while Claude Code makes an agent stops it, whichever way it starts', async () => {
+  const index = { [`${data}/started/a7.json`]: JSON.stringify(startedA7) }
+  const record = {
+    [recordOf]: JSON.stringify({ name: 'S1-BUILD', session: 'shop-1', state: 'reported', report: null }),
+  }
+  const cases = [
+    // A message to an ended agent of an order, and to one that no index names.
+    ['message', { ...index, ...record }, { resume: 'a7' }],
+    ['unindexed message', {}, { resume: 'a7' }],
+    // An agent a pass let out without an order, with a name and without one.
+    ['unordered', {}, { name: 'S9-BUILD' }],
+    ['nameless', {}, {}],
+  ] as const
+  for (const [what, files, given] of cases) {
+    const folder = await folderOf({ orders: [build], files })
+    const { stops, $ } = stopping(folder)
+    const { starts } = await spawn($, { ...given, holds: [stopAfter(1)] })
+    expect([what, starts.length, stops]).toEqual([what, 1, [{ tool: 'TaskStop', task_id: 'a7' }]])
+  }
+})
+
+test("a dispatch's waiting entries close at its spawn, before its call answers, also where the call is abandoned", async () => {
+  const waiting = { id: 'L-1', at, event: 'open', holder: 'coordinator', text: 'Waits.', kind: 'dispatch' }
+  const line = JSON.stringify({ ...waiting, trigger: 'slot', agent: 'S1-BUILD' })
+  const folder = await folderOf({ orders: [build], files: { [`${shop}/ledger/0001.jsonl`]: `${line}\n` } })
+  const closed: unknown[] = []
+  // In the foreground, the call answers at the agent's end; the person interrupts it while the agent works.
+  const beneath = async (_call: ToolCallInput, interrupt: () => void): Promise<ToolCallResult> => {
+    await spawn(folder.$)
+    interrupt()
+    closed.push(...ledgerOf(folder.files).filter((one) => (one as { event: string }).event === 'close'))
+    return { result: 'started' }
+  }
+  await dispatch(folder.$, callFor(build), { beneath })
+  expect(closed).toEqual([expect.objectContaining({ id: 'L-1', how: 'started' })])
 })
 
 test('a conversation that does not hold the folder asks the holds too, and starts nothing where one holds', async () => {
