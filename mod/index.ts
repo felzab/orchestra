@@ -246,7 +246,7 @@ export const register: Register = (on) => {
 
   on('tool.call', { tool: 'SendMessage' }, async ($, e, next) =>
     guard($, placeOfCall(e), (know) =>
-      answerMessage($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+      answerMessage($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }, next.origin),
     ),
   ).catch(async ($, e, next) => {
     if (next.called) return undefined

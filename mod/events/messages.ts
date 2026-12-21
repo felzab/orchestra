@@ -71,20 +71,26 @@ function partyOf(found: Found<Party>, missed: Missed): Party | null {
   return found.kind === 'found' ? found.value : null
 }
 
+/** Orchestra's own plugin, as `next.origin.plugin` names the plugin whose call a hook sees (the pattern `own` of mod/index.ts). */
+const orchestra = /^orchestra(@|$)/
+
 /**
  * The answer to a `SendMessage` call. Each path that lets the message through calls `goOn` once, after the record and
  * the question are written, so that the question is open before the coordinator can read it. A refusal comes before
  * `goOn` and never calls it. What `goOn` answers decides the rest: a message that was not delivered is noted below its
- * record and closes no question.
+ * record and closes no question. The program's own send, by which it sends an agent back, comes through here too, as
+ * `origin` names it: it is no message of the coordinator's, so it goes straight on, kept in no file and answering no
+ * question.
  */
 export async function answerMessage<E extends ToolCallInput>(
   $: EngineInterface,
   e: E,
   run: GoingOn<E, ToolCallResult>,
+  origin: { readonly plugin: string },
 ): Promise<ToolCallResult> {
   const call: ToolCallInput = e
   // The hook's matcher lets no other tool through. The test narrows the call to the fields of `SendMessage`.
-  if (call.tool !== 'SendMessage') return run.goOn(e)
+  if (call.tool !== 'SendMessage' || orchestra.test(origin.plugin)) return run.goOn(e)
   const { agentId } = call
   const to = textOf(call.to)
   const text = textOf(call.message) ?? ''

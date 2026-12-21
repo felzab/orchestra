@@ -108,9 +108,15 @@ function folderOf(change: object = {}) {
     session: {
       ...engine.$.session,
       redact: (text: string) => Promise.resolve(text),
+      // Claude Code passes the program's own send to its hook on `SendMessage` too, as the program's.
       send: async (args: SessionSendArgs) => {
         sent.push(args)
-        await restart(args.text)
+        const e = { tool: 'SendMessage', tool_use_id: 'u3', to: 'S1-BUILD', summary: 'a message', message: args.text }
+        const goOn = async (): Promise<ToolCallResult> => {
+          await restart(args.text)
+          return { result: { success: true } }
+        }
+        await answerMessage($, e as unknown as ToolCallInput, going(goOn), { plugin: 'orchestra' })
         return { isDelivered: true }
       },
     },
@@ -127,6 +133,9 @@ function folderOf(change: object = {}) {
 
 type Folder = ReturnType<typeof folderOf>
 
+/** Whose call the hook sees, as `next.origin` names it: the coordinator's is Claude Code's own. */
+const engineOrigin = { plugin: 'engine' }
+
 /** The coordinator's message to S1-BUILD through the handler, which Claude Code delivers. */
 async function message(folder: Folder, text: string): Promise<void> {
   const e = { tool: 'SendMessage', tool_use_id: 'u1', to: 'S1-BUILD', summary: 'a message', message: text }
@@ -134,7 +143,7 @@ async function message(folder: Folder, text: string): Promise<void> {
     await folder.restart(text)
     return { result: { success: true } }
   }
-  await answerMessage(folder.$, e as unknown as ToolCallInput, going(goOn))
+  await answerMessage(folder.$, e as unknown as ToolCallInput, going(goOn), engineOrigin)
 }
 
 /** The agent's call of `report`. */
@@ -191,6 +200,8 @@ test("the program's own send-back is part of the round it ended, and opens none"
   expect(await end(folder)).toHaveProperty('consumed')
   expect(folder.sent).toEqual([{ to: { agentId }, text: endTexts.callReport }])
   expect(recordOf(folder)).toMatchObject({ rounds: 2, isSentBack: true })
+  // The messages file keeps the coordinator's messages alone.
+  expect(headedRounds(folder)).toEqual([2])
   await report(folder)
   await end(folder)
   expect(recordOf(folder)).toMatchObject({ state: 'reported', rounds: 2 })
