@@ -35,6 +35,7 @@ import { endUnwritten } from '../io/work.ts'
 import { type Asking, passes, refuse, type Run, withUnsaved } from '../ops/do.ts'
 import { markReportFault } from '../ops/report.ts'
 import { briefTexts } from '../text/brief.ts'
+import { messageTexts } from '../text/messages.ts'
 import { endTexts } from '../text/report.ts'
 import { dispatchRefusals, dispatchSteps, holdTexts, limitError, unclaimed } from '../text/dispatch.ts'
 import { makeScope, scopeFor } from './session.ts'
@@ -768,11 +769,18 @@ async function answerResume(
     holdBack: async (held) => {
       // A message sent by a ref, or by the program itself, stands in no messages file, so its entry points at none. One
       // that `SendMessage` recorded is the file's last, written just before it went on, and its entry names it by time.
+      // Where the same text was held before and stands as not delivered, the entry names that first one, so that the
+      // message held again finds its entry.
       const messages = messagesFile(workFolder(scope.place.roots, work), name)
       const kept = await readText($, messages)
-      const last = kept.kind === 'found' ? messagesOf(kept.value).at(-1) : undefined
+      const file = kept.kind === 'found' ? kept.value : ''
+      const all = messagesOf(file)
+      const last = all.at(-1)
       const isKept = last !== undefined && e.prompt !== '' && last.text === e.prompt
-      const text = isKept ? holdTexts.message(name, messages, last.at) : holdTexts.unkeptMessage(name)
+      const unsent = (at: string): boolean => file.includes(messageTexts.notDelivered(at, '').slice(0, -1))
+      const first = all.find(({ at, text }) => text === e.prompt && unsent(at)) ?? last
+      const text =
+        isKept && first !== undefined ? holdTexts.message(name, messages, first.at) : holdTexts.unkeptMessage(name)
       const entry = { kind: 'message', text, holder: 'coordinator', trigger: held.trigger, agent: name }
       return holdBack($, scope, entry, { ...held, who: name }, work)
     },

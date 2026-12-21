@@ -231,6 +231,23 @@ test('of two held messages, the one that starts the agent closes its own entry, 
   expect(closes).toEqual([expect.objectContaining({ id: 'L-2', how: 'started' })])
 })
 
+test('the same message held again, and so kept twice, finds the entry of its first and opens no second one', async () => {
+  const messages = `${shop}/messages/S1-BUILD.md`
+  const first = kept('2026-01-02T03:04:05+00:00', 'Blue.')
+  const folder = await folderOf({ ...ended, [messages]: first })
+  await resume(folder.$, [stopping()], { prompt: 'Blue.' })
+  // As `SendMessage` marks the first not delivered, and records the second below it.
+  const unsent = messageTexts.notDelivered('2026-01-02T03:04:05+00:00', 'held')
+  folder.files.set(messages, `${first}\n${unsent}\n\n${kept('2026-01-02T03:06:05+00:00', 'Blue.')}`)
+  await resume(folder.$, [stopping()], { prompt: 'Blue.' })
+  expect(linesOf(folder.files)).toEqual([
+    expect.objectContaining({
+      id: 'L-1',
+      text: `Send S1-BUILD again the message of 2026-01-02T03:04:05+00:00 that ${messages} marks as not delivered.`,
+    }),
+  ])
+})
+
 test('where the ledger cannot take the entry, nothing starts, and the answer names the line that keeps it out', async () => {
   const damaged = { [ledger]: '{"id":\n' }
   const sent = await folderOf(damaged)
