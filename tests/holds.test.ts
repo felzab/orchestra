@@ -193,10 +193,18 @@ test('a held message to an ended agent starts no round, and stands in the ledger
     expect.objectContaining({ id: 'L-1', kind: 'message', trigger: 'go-on', agent: 'S1-BUILD', holder: 'coordinator' }),
   ])
   expect(JSON.stringify(linesOf(folder.files))).toContain(messages)
-  // With the entry out, the agent starts again, and its record says it runs.
+  // With the entry out, the agent starts again, its record says it runs, and the held message's entry closes, while a
+  // question of the agent's stays open.
+  const question = { id: 'L-2', at: '2026-01-02T03:04:05+00:00', event: 'open', kind: 'question', text: 'Why?' }
+  folder.files.set(
+    ledger,
+    `${folder.files.get(ledger) ?? ''}${JSON.stringify({ ...question, holder: 'coordinator', agent: 'S1-BUILD' })}\n`,
+  )
   const free = await resume(folder.$, [])
   expect(free.starts).toHaveLength(1)
   expect(folder.files.get(`${shop}/agents/S1-BUILD.json`)).toContain('"state": "running"')
+  const closes = linesOf(folder.files).filter((line) => (line as { event: string }).event === 'close')
+  expect(closes).toEqual([expect.objectContaining({ id: 'L-1', how: 'started' })])
 })
 
 test('where the ledger cannot take the entry, nothing starts, and the answer names the line that keeps it out', async () => {

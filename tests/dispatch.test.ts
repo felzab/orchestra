@@ -718,21 +718,23 @@ test("a dispatch Claude Code's limit keeps back waits in the ledger under slot, 
   expect(folder.files.has(recordOf)).toBe(false)
 })
 
-test('once a dispatch that waited for a free place starts, its entry closes, and the next end names nothing', async () => {
+test('once a dispatch that waited starts, its entries close whatever their trigger, and the next end names nothing', async () => {
   const opened = (id: string, fields: object) =>
     JSON.stringify({ id, at, event: 'open', holder: 'coordinator', text: 'Waits.', ...fields })
   const lines = [
     opened('L-1', { kind: 'dispatch', trigger: 'slot', agent: 'S1-BUILD' }),
     opened('L-2', { kind: 'dispatch', trigger: 'go-on', agent: 'S1-BUILD' }),
     opened('L-3', { kind: 'question', agent: 'S2-BUILD' }),
+    opened('L-4', { kind: 'dispatch', trigger: 'go-on', agent: 'S2-BUILD' }),
+    opened('L-5', { kind: 'question', agent: 'S1-BUILD' }),
   ]
   const folder = await folderOf({ orders: [build], files: { [`${shop}/ledger/0001.jsonl`]: `${lines.join('\n')}\n` } })
   const { result } = await dispatch(folder.$, callFor(build), { beneath: starting(folder.$) })
   expect(result).toEqual({ result: 'started' })
   const closes = ledgerOf(folder.files).filter((line) => (line as { event: string }).event === 'close')
-  expect(closes).toEqual([
-    { id: 'L-1', at: now, event: 'close', how: 'started', evidence: `The agent S1-BUILD started at ${now}.` },
-  ])
+  const evidence = `The agent S1-BUILD started at ${now}.`
+  // Another agent's entries, and a question, stay open.
+  expect(closes).toEqual(['L-1', 'L-2'].map((id) => ({ id, at: now, event: 'close', how: 'started', evidence })))
   // The agent ends, and no dispatch waits for a free place any more.
   const submitted: string[] = []
   const prompt = { submit: ({ text }: { text: string }) => (submitted.push(text), Promise.resolve({ text })) }

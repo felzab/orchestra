@@ -204,7 +204,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
     sendings.delete(id)
   }
   if (await takeSpawned(id)) {
-    await closeWaiting($, scope, live.work, name)
+    await closeWaiting($, scope, { work: live.work, name, kind: 'dispatch' })
     return result
   }
   // No agent started for the call, however it was answered: the spawn of one that did comes before the call's answer.
@@ -224,13 +224,18 @@ export async function answerAgentCall<E extends ToolCallInput>(
 }
 
 /**
- * Closes each open entry of the work in which the dispatch of this name waited for a free place among the agents that
- * run at once, since it has started now; an entry of any other trigger stays open. The agent has started, so a close
- * that cannot be written, or a ledger line that cannot be read, is thrown as one fault, and the start stands.
+ * Closes each open entry of the work that held back the agent of this name, whatever it waited for, since the agent has
+ * started now: of the kind `dispatch` at its dispatch, and `message` where a message started it again, whose text the
+ * messages file keeps. Another agent's entries, and a question, stay open. The agent has started, so a close that cannot
+ * be written, or a ledger line that cannot be read, is thrown as one fault, and the start stands.
  */
-async function closeWaiting($: EngineInterface, scope: Scope, work: string, name: string): Promise<void> {
+async function closeWaiting(
+  $: EngineInterface,
+  scope: Scope,
+  { work, name, kind }: { readonly work: string; readonly name: string; readonly kind: 'dispatch' | 'message' },
+): Promise<void> {
   const { items, unreadable } = await readOpen($, scope, work)
-  const waiting = items.filter((entry) => entry.kind === 'dispatch' && entry.trigger === 'slot' && entry.agent === name)
+  const waiting = items.filter((entry) => entry.kind === kind && entry.agent === name)
   const evidence = holdTexts.started(name, timeAt(await $.clock.now()))
   const closed: Written[] = []
   for (const { id } of waiting) {
@@ -572,11 +577,12 @@ async function answerResume(
   // Its record says it runs from here on, so no first request writes it.
   await hear($, agentId, now, false)
   const path = recordFile(workFolder(scope.place.roots, work), name)
-  failOn([
-    await changeJson($, scope, path, asHelper, (old) =>
-      old === null ? null : { state: 'running' as const, lastEventAt: now },
-    ),
-  ])
+  const record = await changeJson($, scope, path, asHelper, (old) =>
+    old === null ? null : { state: 'running' as const, lastEventAt: now },
+  )
+  // Each message held back for it was named to the coordinator when its hold was lifted, and its file keeps the text.
+  await closeWaiting($, scope, { work, name, kind: 'message' })
+  failOn([record])
   return result
 }
 

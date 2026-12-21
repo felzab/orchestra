@@ -57,7 +57,7 @@ export const holdTexts = {
   /** The `Agent` call's answer where Claude Code's limit on agents at once kept it back. `id` is the ledger entry's. */
   slot: (name: string, id: string): string =>
     `As many agents run as Claude Code lets run at once, so the dispatch of ${name} waits in the ledger as ${id}. Orchestra names it once an agent ends; make the call again then.`,
-  /** The evidence with which the entry of a dispatch that waited for a free place closes once its agent starts. */
+  /** The evidence with which an entry that held an agent back, its dispatch or a message to it, closes once it starts. */
   started: (name: string, at: string): string => `The agent ${name} started at ${at}.`,
   /** Where what waits could not be written down, so that nothing started. */
   unrecorded: (name: string, reason: string): string =>
@@ -77,7 +77,7 @@ export const dispatchSteps = {
   started: 'read which work the agent belongs to',
   record: "write the agent's record",
   release: 'remove the record of an agent that did not start',
-  closeWaiting: 'close the entry of the dispatch that waited for a free place',
+  closeWaiting: "close the entries that waited for the agent's start",
 }
 
 /**
