@@ -72,8 +72,20 @@ interface Sending {
 
 const sendings = new Map<string, Sending>()
 
-/** The calls whose agent has started, so that the call knows a failure it answers with is not the start's. */
-const spawned = new Set<string>()
+/**
+ * The calls whose agent has started, each with the spawn's writes, settled whether they went through or not: the call
+ * knows by it that a failure it answers with is not the start's, and answers once the record holds the agent's id.
+ */
+const spawned = new Map<string, Promise<void>>()
+
+/** Whether the call's agent has started, once the spawn's writes are done. The call is forgotten. */
+async function takeSpawned(id: string): Promise<boolean> {
+  const writes = spawned.get(id)
+  if (writes === undefined) return false
+  spawned.delete(id)
+  await writes
+  return true
+}
 
 /**
  * The call as it was made, but that an agent of orchestra's runs on the model and effort its definition names: for a call
@@ -217,12 +229,12 @@ export async function answerAgentCall<E extends ToolCallInput>(
   try {
     result = await run.goOn(rewritten as unknown as E)
   } catch (error) {
-    if (!spawned.delete(id)) await release()
+    if (!(await takeSpawned(id))) await release()
     throw error
   } finally {
     sendings.delete(id)
   }
-  if (spawned.delete(id)) {
+  if (await takeSpawned(id)) {
     await closeWaiting($, scope, live.work, name)
     return result
   }
@@ -419,14 +431,33 @@ export async function answerSpawn(
   if (e.resume !== undefined) return answerResume($, e, run, { agentId: e.resume.agentId, holds })
   const sending = sendings.get(e.tool_use_id)
   if (sending === undefined) return run.goOn(e)
-  const { scope, folder, started, hasTree } = sending
-  run.know(scope)
+  run.know(sending.scope)
   const result = await run.goOn(e)
   if (result.agentId === undefined) return result
-  const { agentId, model } = result
-  spawned.add(e.tool_use_id)
-  // The index and the record's id are written before the notes in `$.state`, since every reader knows the agent by them,
-  // and an agent whose record holds no id counts as one that never started. The index takes the type that starts.
+  const writes = noteSpawn($, sending, e, { agentId: result.agentId, model: result.model })
+  // The call answers once these are done, whether they went through or not, so that no answer leaves the record unwritten.
+  spawned.set(
+    e.tool_use_id,
+    writes.then(
+      () => undefined,
+      () => undefined,
+    ),
+  )
+  await writes
+  return result
+}
+
+/**
+ * Writes what the spawn of a dispatch gives: the agent's index in `started/`, and its id, model, tree and branch in its
+ * record. The index and the record's id are written before the notes in `$.state`, since every reader knows the agent by
+ * them, and an agent whose record holds no id counts as one that never started. The index takes the type that starts.
+ */
+async function noteSpawn(
+  $: EngineInterface,
+  { scope, folder, started, hasTree }: Sending,
+  e: AgentSpawnInput,
+  { agentId, model }: { readonly agentId: string; readonly model: string },
+): Promise<void> {
   const entry = { agentId, ...started, type: e.subagentType }
   const index = await writeJson($, scope, startedFile(scope.place.roots, agentId), entry)
   const now = timeAt(await $.clock.now())
@@ -448,7 +479,6 @@ export async function answerSpawn(
   await noteStarted($, agentId)
   await hear($, agentId, now, true)
   failOn([index, record])
-  return result
 }
 
 /** Throws the first write that did not go through, as one fault. Where another conversation took the folder, none is. */

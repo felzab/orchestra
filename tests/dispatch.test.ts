@@ -659,6 +659,30 @@ test('a record that another program holds after a call that started nothing is a
   expect(failed).toContain('remove the record of an agent that did not start')
 })
 
+test("the call answers only once the spawn's writes are done, so that the record holds the agent's id", async () => {
+  const folder = await folderOf({ orders: [build] })
+  /** Lets other work run for this many turns of the queue of promises. */
+  const turns = async (count: number): Promise<void> => {
+    for (let turn = 0; turn < count; turn += 1) await Promise.resolve()
+  }
+  // The index is written slowly, as where the disk is busy, and Claude Code answers the call once the agent has started.
+  const write = async (path: string, text: string): Promise<void> => {
+    if (path.includes('/started/')) await turns(200)
+    return folder.$.fs.write(path, text)
+  }
+  const $ = { ...folder.$, fs: { ...folder.$.fs, write } } as unknown as EngineInterface
+  const beneath = async (): Promise<ToolCallResult> => {
+    const writes = spawn($)
+    // The spawn has gone on and taken the call: its writes go on while Claude Code answers.
+    await turns(20)
+    void writes.catch(() => undefined)
+    return { result: 'started' }
+  }
+  const { result } = await dispatch($, callFor(build), { beneath })
+  expect(result).toEqual({ result: 'started' })
+  expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7' })
+})
+
 test('an agent that started keeps its record, though its call then ends in error or breaks beneath', async () => {
   const failed = { isError: true, result: 'It broke.', text: 'It broke.' } as const
   for (const ending of [() => Promise.resolve(failed), () => Promise.reject(new Error('It broke beneath.'))]) {
