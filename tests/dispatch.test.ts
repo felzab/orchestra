@@ -872,6 +872,13 @@ test('a hold that breaks before the spawn keeps nothing from being written, and 
   }
 })
 
+test('a hold that breaks hides no hold after it, and the start is refused', async () => {
+  const folder = await folderOf({ orders: [build] })
+  const broken: DispatchHold = { name: 'broken', ask: () => Promise.reject(new Error('planted')) }
+  const { result, starts } = await spawn(folder.$, { name: 'S9-BUILD', holds: [broken, stopAfter(0)] })
+  expect([result, starts]).toEqual([{ deny: stopSentence }, []])
+})
+
 test('a stop that falls while Claude Code makes an agent stops it, whichever way it starts', async () => {
   const index = { [`${data}/started/a7.json`]: JSON.stringify(startedA7) }
   const record = {

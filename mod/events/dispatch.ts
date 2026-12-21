@@ -333,16 +333,26 @@ function withContext(result: ToolCallResult, unsaved: readonly string[]): ToolCa
   return { ...result, context: [...(result.context ?? []), ...new Set(unsaved)] }
 }
 
-/** The first entry of `holds` that holds the agent back, with its trigger and its sentence, or `null` for none. */
+/**
+ * The first entry of `holds` that holds the agent back, with its trigger and its sentence, or `null` for none. Each entry
+ * is asked though one before it broke, so that a broken entry hides no stop; the first break is thrown only where none
+ * holds.
+ */
 export async function findHold(
   holds: readonly DispatchHold[],
   scope: Scope,
   agent: string,
 ): Promise<{ readonly trigger: string; readonly sentence: string } | null> {
+  let fault: { readonly error: unknown } | null = null
   for (const hold of holds) {
-    const held = await hold.ask(scope, agent)
-    if (held !== null) return held
+    try {
+      const held = await hold.ask(scope, agent)
+      if (held !== null) return held
+    } catch (error) {
+      fault ??= { error }
+    }
   }
+  if (fault !== null) throw fault.error
   return null
 }
 
