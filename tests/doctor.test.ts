@@ -101,8 +101,8 @@ test('each checklist whose applies gives no path is named with why, and one that
   }
   for (const [path, text] of Object.entries(files)) disk.files.set(path, text)
   const answer = await runDoctor(disk)
-  expect(answer.exitCode).toBe(1)
-  // The disk passed each step, so the checklists alone make the answer a no.
+  // The disk passed each step, so the answer is a yes: an unread checklist is named, and no step of the self-test.
+  expect(answer.exitCode).toBe(0)
   expect(testLines(answer).map((line) => line.startsWith('- passed: '))).toEqual(steps.map(() => true))
   const block = answer.text.split('\n\n').find((part) => part.startsWith(statusTexts.unreadChecklists)) ?? ''
   expect(block.split('\n').slice(1)).toEqual([
