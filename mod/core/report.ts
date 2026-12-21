@@ -218,8 +218,11 @@ function renderFinding(finding: GivenReport['findings'][number], index: number):
 /** The lines of a list, or "Nothing." where it was given empty. */
 const listOr = (lines: readonly string[]): readonly string[] => (lines.length === 0 ? [texts.none] : lines)
 
-/** Where a text opens the content of a line or a list's item, the first character that leaves it a paragraph. */
-const opensParagraph = /^(?!\d{1,9}[.)])[\p{L}\p{N}"'(]/u
+/**
+ * Where a text opens the content of a line or a list's item, the first character that leaves it a paragraph. A backtick
+ * does, as a code span, but for a run of three or more, which opens a fence (CommonMark 0.31.2, section 4.5).
+ */
+const opensParagraph = /^(?!\d{1,9}[.)])(?!`{3})[\p{L}\p{N}"'(`]/u
 
 /**
  * The lines that put a text the agent gave after `lead`, so that CommonMark 0.31.2 reads it as that text and adds no
