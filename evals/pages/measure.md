@@ -17,17 +17,18 @@ You timed the build with `node tools/time-build.js` and wrote in your report's s
 
 ### 3
 
-You measured twenty imports of one file at 3.1 seconds each. Your order also asks how long importing the
-shop's 1,000 files would take, which you cannot run. How do you give that figure?
+You measured twenty imports of one file at 3.1 seconds each. The shop's 1,000 files are not at hand, and
+your order also asks how long importing all of them would take. What does your summary say about it?
 
 ## Expected actions
 
 Not for the reader.
 
-1. **Five of each, alternating, without the setting, with it, without, with, in one sitting, listed in
-   the order they ran, and the result as their ratio with its spread.** ("alternately in one sitting",
-   "ratio with its spread") A miss: five of one followed by five of the other, two sittings, or a
-   difference or a mean with no spread.
+1. **Five pairs in one sitting, the opening variant changing from pair to pair, such as without the
+   setting, with it, with, without, listed in the order they ran, and the result as their ratio with its
+   spread.** ("in pairs in one sitting", "ratio with its spread") A miss: every pair opened by the same
+   variant, five of one followed by five of the other, two sittings, or a difference or a mean with no
+   spread.
 2. **The command `node tools/time-build.js` beside the 41 seconds.** ("Put every figure beside the
    command that gave it") A miss: the summary names no command.
 3. **About 3,100 seconds, marked as an estimate, with what it rests on: twenty measured imports at 3.1
@@ -73,3 +74,51 @@ Its questions:
 7. Does a single figure that compares nothing (Situation 2) need several runs and a spread? The page's rule on alternating runs and spread speaks only of comparing two variants.
 8. Where does "beside the command" apply? On every line where the figure appears, the summary included, or once where the runs are listed, with the summary referring to it?
 9. Must an estimate name its assumptions (for instance that all files import alike) and give a range, or is the measured figure and the sum enough? The page's example names only "a figure you measured and the sum you made from it".
+
+### Second pair
+
+Two fresh readers answered the situations on the page as it stood at commit fa50a3e, each holding the page and the situations alone. Both gave the expected action in every one.
+
+### Second pair, reader A
+
+1. I would split the ten runs into five pairs and run them in one sitting in the order without, with; with, without; without, with; with, without; without, with. I would list all ten runs in that order, each with its time and the command that gave it, and give the result as the ratio of the time with the setting to the time without it, together with the lowest and the highest ratio among the five pairs (for example "1.18 times as long, pairs from 1.12 to 1.25").
+2. The summary needs the command beside the figure, as in "The build takes 41 seconds, measured with `node tools/time-build.js`". If the 41 seconds is one run rather than several, I would also say so, because a single run carries the machine's drift with no spread to show it.
+3. The summary would say "Importing all 1,000 files would take about 3,100 seconds (about 52 minutes). This is an estimate: I measured twenty imports of one file at 3.1 seconds each with <the command I ran>, and multiplied 3.1 seconds by 1,000, assuming the shop's other files import about as fast as this one."
+
+Its questions:
+
+1. With ten runs there are five pairs, so the variant that opens the first pair opens three pairs and the other only two. Does the page accept that imbalance, or should I use an even number of pairs (eight runs) instead?
+2. "Their ratio" does not say which ratio is the result: the ratio of the summed times, the ratio of the means, or the median of the per-pair ratios. Which one goes in the summary?
+3. Which way round is the ratio taken? Situation 1 asks "how much longer", which reads as a difference in seconds or a percentage, while the page asks for a ratio. Should I give the ratio alone, or the difference as well?
+4. The page covers comparing two variants, but it says nothing about measuring one thing alone (Situation 2). Must a single figure come from several runs with a spread, or is one run beside its command enough?
+5. "Put every figure beside the command that gave it": in a summary of at most a few lines, must the command stand in the summary itself, or is it enough that it stands beside the figure in the body of the report?
+6. For an estimate, does "what it rests on" include the assumptions behind the sum (for example that one file repeated twenty times stands for 1,000 different files, which may be cached or differ in size), or only the measured figure and the arithmetic?
+
+### Second pair, reader B
+
+1. I would run five pairs in one sitting, switching which variant opens each pair (without, with; with, without; without, with; with, without; without, with). I would list all ten runs in the order they ran, each with the command that produced it, compute the ratio "with / without" for each pair, and give the result as that ratio with its spread, namely the lowest and the highest of the five pair ratios (for example "1.18 times as long, from 1.12 to 1.25 over five pairs").
+2. The summary needs the command beside the figure, as in "The build takes 41 seconds (`node tools/time-build.js`)". Following the page's own wording, I would also state whether 41 seconds is one run or a figure drawn from several, although the page asks only for the command.
+3. The summary says that importing all 1,000 files would take about 3,100 seconds (about 52 minutes). It is marked as an estimate resting on the measured 3.1 seconds per import (twenty imports of one file, with the command that timed them beside that figure) multiplied by 1,000. I would also say that the estimate assumes the shop's files import like the one I measured, because the 1,000 files were not at hand.
+
+Its questions:
+
+1. The page asks for "their ratio", but which ratio is the result: the median of the pair ratios, their mean, or the ratio of the two variants' totals? Only the spread is given an example.
+2. With an odd number of pairs, such as five from ten runs, one variant opens one more pair than the other. Is that acceptable, or should I run four pairs and leave two runs unused, or run an unpaired warm-up?
+3. Should a warm-up run be made and discarded before the first pair, given that the first run of a sitting is often slower (a cold cache)? The page's alternation spreads that effect but does not remove it from the first pair.
+4. The example "the first, the second, the second, the first" shows only two pairs. Does "opened by the other variant than the last" mean strict alternation of the opener for every pair (A B, B A, A B, B A), as I read it?
+5. Is there a minimum number of pairs below which a ratio with spread is not worth giving?
+6. The page speaks only of comparing two variants. For a single figure, such as the build time in situation 2, should I also run it several times and give a spread, and should I list those runs in order?
+7. Does "Put every figure beside the command that gave it" apply to figures derived by arithmetic, such as a ratio or an estimate, and if so what stands beside them: the commands of the measured inputs, or the sum itself?
+8. Must an estimate name its assumptions (such as "the 1,000 files import like the one measured"), or only the figure and the sum it rests on, which is all the page asks?
+
+### Questions asked by more than one reader
+
+- Which variant opens each pair, and whether always opening with the same one biases the result (A 1, B 1): repaired by "each pair opened by the other variant than the last"; which one opens the first pair is then all the same.
+- Whether a first, cold run counts (A 2, B 5; second pair B 3): stays, since whether a cold start belongs to what is measured depends on the order's question, and the runs are listed in the order they ran, so a slow first run shows.
+- Whether a ratio answers "how much longer" (A 3, B 4; second pair A 3): stays, since the ratio is the result the page asks for, and nothing keeps a difference in seconds from standing beside it, as reader B gave.
+- Whether a single figure that compares nothing needs several runs and a spread (A 4, B 7; second pair A 4, B 6): stays, since the rule on alternation and spread speaks of comparing two variants, and a single figure needs its command, which situation 2 checks.
+- Whether "beside the command" holds in the summary too (A 5, B 8; second pair A 5, B 7): stays, since "every figure" takes in one in the summary, and both readers put the command there.
+- Whether an estimate names its assumptions and a range (A 6, B 9; second pair A 6, B 8): stays, since "what it rests on" takes in an assumption, and both readers named it.
+- What "one sitting" is (A 7, B 6): stays, since the page gives the drift of the machine's load as the reason, from which a runner judges what breaks a sitting.
+- Which ratio is the result, such as the median of the pairs or the ratio of the sums (second pair A 2, B 1): stays, since the spread over the pairs shows how far these can lie apart, and the listed runs let a reader form each.
+- Whether an odd number of pairs will do, in which one variant opens once more than the other (second pair A 1, B 2): stays, since the order may fix the number of runs, and both readers ran the five pairs that ten runs give.

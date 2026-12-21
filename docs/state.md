@@ -398,6 +398,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `sessions[].wayReason` | text or `null` | Why |
 | `sessions[].changedLinesAtOpen` | a whole number, 0 or more, or `null` | How many changed lines stood in the project when it began, `null` where nobody counted |
 | `sessions[].stoppedAt` | a time or `null` | When you stopped the session's helpers or let them finish. While it is set no helper starts; `null` once you went on |
+| `sessions[].isSwitching` | true, false or `null` | Whether you let the helpers finish before a change of account, so that you are told when the last one has ended. A missing field means `null` |
 
 A work in its first session:
 

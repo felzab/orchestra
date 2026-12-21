@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import type { Layers } from '../mod/core/config.ts'
+import { jobs } from '../mod/core/jobs.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { modelOf, strongestAllows } from '../mod/core/model.ts'
 
@@ -37,7 +38,7 @@ test("a project's file that holds agentModel changes nothing", () => {
 })
 
 test("strongestModelFor allows a plan session's build and fix, and with the riskiest review the four review- jobs", () => {
-  // Each value against a plan session's build, a build in a session of the planned work, review-code and research.
+  // Each value against a plan session's build, a build in a session of the planned work, a review of code and research.
   const cases = [
     [true, 'build'],
     [false, 'build'],
@@ -49,6 +50,9 @@ test("strongestModelFor allows a plan session's build and fix, and with the risk
   expect(answers('nothing')).toEqual([false, false, false, false])
   expect(answers('plans-and-designs')).toEqual([true, false, false, false])
   expect(answers('plans-designs-and-riskiest-review')).toEqual([true, false, true, false])
+  const riskiest = layers({ strongestModelFor: 'plans-designs-and-riskiest-review' })
+  const reviews = jobs.filter((job) => strongestAllows(riskiest, job, false))
+  expect([...reviews].sort()).toEqual(['review-code', 'review-intent', 'review-proof', 'review-words'])
   expect(strongestAllows(layers({ strongestModelFor: 'plans-and-designs' }), 'fix', true)).toBe(true)
   expect(strongestAllows(layers({}), 'build', true)).toBe(false)
 })

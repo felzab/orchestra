@@ -59,7 +59,7 @@ function orderOf(job: Job, given: { paths?: readonly string[]; isPlanSession?: b
     requirements: [],
     workFolder: shop,
     treeSetup: { value: null, source: 'default' },
-    successor: [],
+    earlier: null,
     checklists: [],
     notes: null,
   }

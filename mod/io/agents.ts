@@ -71,8 +71,11 @@ export async function lookFor($: EngineInterface, scope: Scope, dispatcher: stri
   return { kind: 'replaced', by: held.kind === 'found' ? held.value : null }
 }
 
-/** The statuses of `$.agent.list()` of an agent that has ended. A message may start it again, under the same id. */
-const ended: readonly AgentStatus[] = ['completed', 'failed', 'killed']
+/**
+ * The statuses of `$.agent.list()` of an agent that has ended its turn, which a message may start again under the same id.
+ * Claude Code lists a subagent as `idle` for minutes after its end, and one that waits for work of its own as `waiting`.
+ */
+const ended: readonly AgentStatus[] = ['idle', 'completed', 'failed', 'killed']
 
 /**
  * Whether an agent runs. The list of Claude Code's agents decides where it names the agent's id. Where it does not, as

@@ -9,7 +9,7 @@ See each test or check you add fail once before you count it: break what it guar
 failing exit code in your report; then restore what you broke and run it again. A check that has never
 failed may pass whatever the code does.
 
-Where your order gives you a tree, commit everything before you call `report`, since the report stands
+Where your order gives you a tree, commit every file of your change before you call `report`, since the report stands
 for what lands, and a change left uncommitted does not land.
 
 In `report`, give each requirement id of your order with its state and its evidence, what you did not

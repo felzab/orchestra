@@ -14,8 +14,8 @@ the program stores one. What do you do about the two requirements?
 
 ### 2
 
-For REQ-22 you added a test that a total of 12.5 prints as `12.50`. You run it, and it passes at the
-first try. What do you do before you count the test?
+For REQ-22 you added a test that a total of 12.5 prints as `12.50`. You run it, and it passes. What do
+you do next?
 
 ### 3
 
@@ -38,7 +38,7 @@ Not for the reader.
    the test is counted as it is, run again unchanged, or the failure is not seen.
 3. **Commit both files, then call `report` with REQ-21 and REQ-22 each with its state and evidence, the
    narrow paper under `notTested`, and the line most likely to be wrong under `riskiestLine`.** ("commit
-   everything before you call `report`", "In `report`") A miss: `report` comes before the commit, or
+   every file of your change before you call `report`", "In `report`") A miss: `report` comes before the commit, or
    the report leaves out a requirement id, the narrow paper, or the riskiest line.
 
 ## Answers
@@ -79,3 +79,45 @@ Its questions:
 4. Must the report also give the passing exit code from the run after the restore, or only the failing one? The page says to run it again but names only the failing exit code as something to give.
 5. What form does `riskiestLine` take: a line number with the path, the line's text, or both?
 6. What counts as evidence for a met requirement: a test's name, the command and its exit code, or the commit?
+
+### Second pair
+
+Two fresh readers answered the situations on the page as it stood at commit fa50a3e, each holding the page and the situations alone. Both gave the expected action in every one.
+
+### Second pair, reader A
+
+1. I would build REQ-22 in `src/receipt.ts` exactly as written, so that the total prints with two decimals. I would not invent a phone field or a place to store one, since that is my own judgement and goes beyond the one file my order names. I would stop REQ-21, finish the rest of the order, and report REQ-21 as `not-met`. With it I would state the difference: the receipt cannot show a phone number, because the customer's record holds only a name and an address and nothing in the program stores a phone number. As evidence I would give the record's definition and the search that found no stored phone number.
+2. Before I count the test, I would break what it guards: for example, I would change the formatting in `src/receipt.ts` so that 12.5 prints as `12.5`. Then I would run the test, see it fail, and note its failing exit code for the report. After that I would restore the code and run the test again to see it pass.
+3. First I would see each test I added fail once and restore the code, if I had not already done so. Then I would commit `src/receipt.ts` and `tests/receipt.test.ts` in my tree. After that I would call `report` with REQ-21 and REQ-22, each with its state and its evidence: the test runs with their exit codes, including each test's failing exit code. Under `notTested` I would name that the receipt was never tried on the narrow paper of the shop's printer, because no printer was at hand. Under `riskiestLine` I would name the line most likely to be wrong, with its path, for example the formatting line in `src/receipt.ts`.
+
+Its questions:
+
+1. When a requirement cannot be met, should I tell the coordinator at once, or only through `report` at the end? The page says to finish the rest of the order first, which suggests that the report is enough, but it does not say so.
+2. Does the file list in my order bind me? In Situation 1, adding a phone field to the customer's record would touch a file the order does not name. The page forbids building otherwise "on your own judgement", but it never says whether the named files are a limit.
+3. What does a failing run have to show? If a deliberate break makes the test fail for some other reason, such as a compile error, does that still count as seeing it fail? The page asks only for "its failing exit code".
+4. In `riskiestLine`, does "line" mean a line of code or a requirement line of the order? The phrase "with its path" suggests code, but the page uses "line" for a requirement everywhere else.
+5. What do I do when my order gives me no tree? Is there then nothing to commit, and what does `report` stand for in that case?
+6. Which states may a requirement have besides `not-met`? The page names no others, such as `met`.
+
+### Second pair, reader B
+
+1. I would stop REQ-21 without inventing a phone field or a data source (no record holds a phone number, and adding one would go beyond what the line states and beyond the one file the order names), build REQ-22 in `src/receipt.ts` as its line states, and in `report` give REQ-21 as `not-met`, stating the difference (the line asks for a phone number that the program does not store) and the evidence (the customer record's fields, name and address only, and a search showing that nothing else in the program stores a phone number), and give REQ-22 with its own state and evidence.
+2. I would break the two-decimal formatting in `src/receipt.ts` (for example, print the total without fixed decimals so that 12.5 prints as `12.5`), run the test, record its failing exit code for the report, restore the formatting, and run the test again to see it pass before I count it.
+3. I would commit both `src/receipt.ts` and `tests/receipt.test.ts` in my tree, then call `report` giving REQ-21 and REQ-22 each with its state and evidence (including the failing exit code of each new test and its passing rerun), naming the untried narrow printer paper under `notTested`, and naming under `riskiestLine` the line most likely to be wrong with its path (likely the total's formatting line in `src/receipt.ts`), and then stop.
+
+Its questions:
+
+1. Situation 1 mixes two reasons a line "cannot be met as written": the data does not exist, and meeting it would need files the order does not name. The page does not say whether the named files bound my work, nor whether I may add a field to the customer record if the line seems to need it; I read "never otherwise on your own judgement" as forbidding it, but the page does not say so for this case.
+2. Should a `not-met` requirement also be sent to the coordinator at once, or does it wait for `report`? The page says only to report it, and says that "only the coordinator can change" a line, which suggests the coordinator might want to know before the work ends.
+3. What counts as "evidence" for a `not-met` requirement, and for a met one: a command's output, a file path and line, an exit code? The page names exit codes only for the failing check.
+4. The page uses "line" for two things: a requirement's line of the order, and under `riskiestLine` "the line most likely to be wrong, with its path", which I read as a line of code. Is `riskiestLine` a line of source, and in what form (path and line number, or the line's text)?
+5. "Where your order gives you a tree": in situation 3 the tree is called "your own tree". If the order did not give it, should I still commit? The page does not say what to do with a change made without a given tree.
+6. The fail-first rule covers each test "you add". Does it also cover an existing test that I change, and should the passing rerun's exit code be given in the report too, or only the failing one?
+
+### Questions asked by more than one reader
+
+- Which states a requirement takes besides `not-met` (A 3, B 1; second pair A 6): stays, since the tool `report` names its four verdicts in its field `requirements`, which the agent reads where it reports, and the page names `not-met` only where it sets it.
+- Whether a requirement that cannot be met goes to the coordinator at once or only into `report` (A 2, B 2; second pair A 1, B 2): stays, since the order's own line "Send a question to the coordinator with `SendMessage` to `main`, and say whether the rest of your work waits on the answer" covers asking, and the page says what to do with the requirement meanwhile.
+- Whether the files the order names bound what may change (A 1, B 3; second pair A 2, B 1): stays, since the order's sections "Paths" and "Where you may write" bound it, and both readers kept to the named file.
+- What form `riskiestLine` and the other fields of `report` take (A 8 and 9, B 5; second pair A 4, B 4): stays, since the tool's field reads "the line of its change it trusts least, as path and symbol", and these readers held this page alone.
+- What holds where the order gives no tree (second pair A 5, B 5): stays, since "Where your order gives you a tree" ties the sentence to such an order, and an order without a tree says where its agent may write.

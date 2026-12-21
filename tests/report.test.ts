@@ -60,7 +60,8 @@ function folderOf(type = 'orchestra:writer'): Engine {
     },
   })
   const session = { ...engine.$.session, redact: (text: string) => Promise.resolve(text) }
-  return { ...engine, $: { ...engine.$, session } }
+  const agent = { list: () => Promise.resolve([{ id: agentId, status: 'running' }]) }
+  return { ...engine, $: { ...engine.$, session, agent } as unknown as EngineInterface }
 }
 
 /** A writer's call with something in every field. */

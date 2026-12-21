@@ -32,8 +32,11 @@ export interface Order {
   readonly workFolder: string
   /** `tree.setup` as it is in force. */
   readonly treeSetup: Setting
-  /** What a successor's order says of the agent whose work it takes up; empty for any other. */
-  readonly successor: readonly string[]
+  /**
+   * The agent whose work this one takes up, which gives the header line `Succeeds:` and the block after the header, or
+   * `null` where it follows none.
+   */
+  readonly earlier: Earlier | null
   /** The paths of the checklists that apply. */
   readonly checklists: readonly string[]
   readonly notes: string | null
@@ -50,6 +53,7 @@ export async function renderOrder(order: Order, parts: readonly BriefPart[]): Pr
     briefTexts.item(item.id, oneLine(item.title)),
     briefTexts.round(round),
   ]
+  if (order.earlier !== null) header.push(briefTexts.succeeds(oneLine(order.earlier.name)))
   if (base !== null) header.push(briefTexts.base(base.branch, base.commit))
   const pages = guidePages(root, { job, paths: item.paths, isPlanSession: order.isPlanSession })
   if (order.hasJobPage) pages.push(`${root}/jobs/${job}.md`)
@@ -57,7 +61,12 @@ export async function renderOrder(order: Order, parts: readonly BriefPart[]): Pr
   if (typeOf(job) !== 'reviewer') always.push(briefTexts.question)
   const blocks = [
     header.join('\n'),
-    order.successor.join('\n'),
+    order.earlier === null
+      ? ''
+      : successorBlock(
+          order.earlier,
+          order.places.some(({ kind }) => kind === 'tree'),
+        ),
     section(briefTexts.pages, listOf(pages.map(quoted))),
     placesSection(order),
     section(
@@ -102,6 +111,73 @@ function placeLine(place: AdmittedPlace): string {
   // The order is written before the dispatch makes the tree, so it names the tree by where the agent starts.
   if (place.kind === 'tree') return briefTexts.tree
   return place.kind === 'scratch' ? briefTexts.scratch(place.path) : briefTexts.scratchpad(place.path)
+}
+
+/** The agent whose work a successor takes up, as its record and the files it left give it. */
+export interface Earlier {
+  /** As its record gives it. */
+  readonly name: string
+  /** Each path is one that stands, or `null` where none does. */
+  readonly order: string | null
+  /** The stored report of each round that stands, in the order of the rounds. */
+  readonly reports: readonly { readonly round: number; readonly path: string }[]
+  readonly messages: string | null
+  /** The questions of its last stored report, as it wrote them, and that report's round; its messages may answer them. */
+  readonly reported: { readonly round: number; readonly questions: readonly string[] } | null
+  /** Its questions that stand open in the ledger, as it wrote them. */
+  readonly open: readonly string[]
+  /** Its tree and that tree's branch, where its record names both and the tree stands. */
+  readonly tree: { readonly path: string; readonly branch: string } | null
+  /**
+   * Each agent whose work it took up in turn, by the line `Succeeds:` of each order, whose tree stands, with that tree's
+   * branch, the oldest first.
+   */
+  readonly forerunners: readonly { readonly name: string; readonly branch: string }[]
+}
+
+/**
+ * The name that the header line `Succeeds:` of an order gives, or `null` where the order's first block, up to the first
+ * empty line, holds none.
+ */
+export function succeedsIn(order: string): string | null {
+  const [header = ''] = order.split(/\r?\n\r?\n/u)
+  const opening = briefTexts.succeeds('')
+  const line = header.split(/\r?\n/u).find((one) => one.startsWith(opening))
+  const name = line?.slice(opening.length).trim() ?? ''
+  return name === '' ? null : name
+}
+
+/**
+ * The block a successor's order adds after its header. Where the successor gets a tree, the merge of each branch the
+ * earlier agent and its forerunners left comes first, the oldest first, so that no work of theirs is lost. Each question
+ * stands on one line in quotes, as data, so that no line of it can open a heading or a header line.
+ */
+function successorBlock(earlier: Earlier, hasTree: boolean): string {
+  const { name, order, reports, messages, reported, open, tree, forerunners } = earlier
+  const branches = [...forerunners.map(({ branch }) => branch), ...(tree === null ? [] : [tree.branch])]
+  const merges = hasTree
+    ? branches.map((branch, index) => (index === 0 ? briefTexts.mergeFirst : briefTexts.mergeThen)(oneLine(branch)))
+    : []
+  const left = [
+    ...(order === null ? [] : [briefTexts.earlierOrder(oneLine(order))]),
+    ...reports.map(({ round, path }) => briefTexts.earlierReport(round, oneLine(path))),
+    ...(messages === null ? [] : [briefTexts.earlierMessages(oneLine(messages))]),
+    ...(tree === null
+      ? []
+      : [briefTexts.earlierTree(oneLine(tree.path)), briefTexts.earlierBranch(oneLine(tree.branch))]),
+    ...forerunners.map((one) => briefTexts.forerunnerBranch(oneLine(one.name), oneLine(one.branch))),
+  ]
+  const asked = (heading: string, questions: readonly string[]): string[] =>
+    questions.length === 0 ? [] : [heading, listOf(questions.map(onOneLine))]
+  const paragraphs = [
+    section(briefTexts.succession, merges.join('\n\n')),
+    [briefTexts.takeUp(oneLine(name)), ...(left.length === 0 ? [] : [listOf(left)])].join('\n'),
+    asked(briefTexts.reportedQuestions(reported?.round ?? 0), reported?.questions ?? []).join('\n'),
+    asked(briefTexts.earlierQuestions, open).join('\n'),
+  ]
+  // The heading stands also where nothing is merged.
+  const [first, ...rest] = paragraphs
+  return [first === '' ? `## ${briefTexts.succession}` : first, ...rest.filter((one) => one !== '')].join('\n\n')
 }
 
 /**

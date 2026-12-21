@@ -126,3 +126,16 @@ Its questions:
 9. What units does a cost take: hours of work, money, new dependencies, or whatever fits? The page names three parts of a cost but not how to state them so that options compare.
 10. "Your report ends in one recommendation": when the order asks a plain fact, as in situation 1, what is the recommendation, or may the report end in the answer alone?
 11. Are the questions only the person can answer held until the report, or sent to the coordinator as soon as they block the work? The page names only the `questions` part of the report.
+
+### Questions asked by more than one reader
+
+- Where `done`, `summary` and `questions` stand (first pair A 1, B 1; second pair A 1, B 1): stays, since they are fields of the tool `report`, which the order names and which describes each, and these readers held this page alone.
+- Which one the answer rests on where what was read and what was tried differ (first pair A 2, B 3; second pair A 3, B 2): stays, since the page keeps the two apart so that the coordinator and the person weigh them, and the recommendation's reason says which it follows.
+- Whether to install or run the thing, and where (first pair A 3, B 4; second pair A 2, B 6): stays, since "or the thing itself" makes a run a primary source, and the order's section "Where you may write" names the places.
+- Whether a run also gives its day and its release (first pair A 5, B 6; second pair A 5, B 7): stays, since a run is given with its command, exit code and output, and all four readers named the release unasked, so a clause would cost every reader words for what each does already.
+- In what units a cost is given (first pair A 6, B 7; second pair A 8, B 9): stays, since the unit fits the options compared, and the page names the three parts that every cost holds.
+- Whether "Cost first" means listing first or preferring (first pair A 7; second pair A 7, B 8): stays, since it orders the costing, and which option wins is the recommendation's, with its reason.
+- Which version is "in question" where the order names none or the site shows only the latest (first pair A 8, B 5; second pair B 4): stays, since the order or the project's own files name the version in use, and a passage from the latest release is quoted with the day it was read, which shows what it covers.
+- What the recommendation is for a question of fact (first pair B 8; second pair A 6, B 10): stays, since for a question of fact the answer is the one recommendation, and the readers gave the answer in `summary`.
+- Whether to name a secondary source that contradicts the primary one (first pair B 2; second pair A 4): stays, since the page takes such a source only where the primary source is silent, and naming one beside it misleads nobody.
+- Whether the person's questions wait for the report or go to the coordinator at once (first pair B 1; second pair B 11): stays, since the order's line "Send a question to the coordinator with `SendMessage` to `main`" covers a question that blocks the work, and `questions` holds what only the person answers.
