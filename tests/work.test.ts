@@ -1303,3 +1303,9 @@ test('a result goes at a begin once it is a day old', async () => {
     expect([folder.files.has(old), folder.files.has(fresh)]).toEqual([false, true])
   }
 })
+
+test("each line of git's words is quoted, also after a line separator or a next line", () => {
+  expect(workTexts.gitRefusal('one\u2028two\u0085three\r\nfour\rfive')).toBe(
+    'Git would not read this folder. It said:\n> one\n> two\n> three\n> four\n> five',
+  )
+})

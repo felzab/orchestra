@@ -1,11 +1,19 @@
 // What a person reads of the settings: their list, a change of one, and what in a file of them does not count.
 import type { Setting, SettingsFile } from '../core/config.ts'
+import { lineBreaks } from '../core/order.ts'
 import type { JsonValue } from '../core/types.ts'
 
-/** A value as it is typed. A text of several lines stays on one, since a project could word a line of ours in it. */
+/** Each line break. */
+const lineBreak = new RegExp(`[${lineBreaks}]`, 'g')
+
+/**
+ * A value as it is typed. A text of several lines stays on one, since a project could word a line of ours in it: it is
+ * shown as JSON, which writes CR and LF as escapes, and the breaks JSON keeps as they are are written so too.
+ */
 const shown = (value: JsonValue): string => {
   if (value === null) return 'none'
-  return typeof value === 'string' && !/[\r\n]/.test(value) ? value : JSON.stringify(value)
+  if (typeof value === 'string' && value.search(lineBreak) === -1) return value
+  return JSON.stringify(value).replace(lineBreak, (one) => `\\u${one.charCodeAt(0).toString(16).padStart(4, '0')}`)
 }
 const sourced = ({ value, source }: Setting): string => `${shown(value)} (${source})`
 

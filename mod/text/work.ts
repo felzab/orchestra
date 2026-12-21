@@ -1,3 +1,4 @@
+import { lineBreaks } from '../core/order.ts'
 import type { Precondition, Session, Work } from '../core/records.ts'
 import type { Unreadable } from '../core/types.ts'
 import { inConversation } from './holder.ts'
@@ -12,10 +13,13 @@ export const howToMend = `${statePage}#mending-a-file says how a damaged file is
 
 const quoted = (names: readonly string[]): string => names.map((name) => `"${name}"`).join(', ')
 
+/** Each line break, CR and LF together as one. */
+const lineBreak = new RegExp(`\\r\\n|[${lineBreaks}]`)
+
 /** A text of somebody else's, each line behind a sign that marks it as quoted. */
 const quote = (text: string): string =>
   text
-    .split(/\r\n|\r|\n/)
+    .split(lineBreak)
     .map((line) => `> ${line}`)
     .join('\n')
 
