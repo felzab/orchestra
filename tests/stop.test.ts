@@ -14,7 +14,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { stop } from '../mod/ops/stop.ts'
 import { stopTexts } from '../mod/text/stop.ts'
-import { answerFrom, callOf, data, faultsIn, held, logged, makeCaller, me, run, worked } from './caller.ts'
+import { answerFrom, callOf, data, faultsIn, held, logged, makeCaller, me, run, shownIn, worked } from './caller.ts'
 
 const shop = `${data}/shop`
 const workPath = `${shop}/work.json`
@@ -190,6 +190,17 @@ test('finish with goOn is refused as malformed, and changes nothing', async () =
   expect(exitCode).toBe(2)
   expect(text).toContain(stopTexts.finishWithGoOn)
   expect([...folder.files]).toEqual(before)
+})
+
+test('the person is shown a lift that Claude made, and nothing where no stop stood or they lifted it themselves', async () => {
+  const byClaude = folderOf({}, [], { stoppedAt: timeAt(now) })
+  await stopWith(byClaude, { goOn: true })
+  expect(shownIn(byClaude)).toEqual([stopTexts.liftedByClaude])
+  await stopWith(byClaude, { goOn: true })
+  expect(shownIn(byClaude)).toHaveLength(1)
+  const byPerson = folderOf({}, [], { stoppedAt: timeAt(now) })
+  await answerCall(byPerson.$, makeRegistry(byPerson.$), callOf('stop', 'person', { goOn: true }), run)
+  expect([stoppedAtIn(byPerson.files), shownIn(byPerson)]).toEqual([null, []])
 })
 
 test('a script may stop, and may not lift the stop', async () => {

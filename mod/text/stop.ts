@@ -38,6 +38,8 @@ export const stopTexts = {
 
   // Going on
   lifted: 'The stop is lifted, so agents start again.',
+  /** Shown to the person where the coordinator lifted a stop that stood, as a pass of `override` is. */
+  liftedByClaude: "Claude lifted your stop, so orchestra's agents can start again.",
   noStop: 'Nothing was stopped, so agents start as before.',
   /** The entries that waited for the person to go on, which the coordinator makes again now. */
   waited: (entries: readonly LedgerEntry[]): string =>

@@ -138,8 +138,16 @@ async function runStop($: EngineInterface, call: Call, { atOnce }: StopWords): P
       return { kind: 'failed', text: stopTexts.elsewhere(found.work, found.title) }
     case 'live':
       if (!goOn) return hold($, call, found.live, { finish, atOnce })
-      return (await liftStop($, call, found.live.folder)) ?? ran([stopTexts.noStop])
+      return goOnHere($, call, found.live.folder)
   }
+}
+
+/** Lifts the stop by `goOn`. The model can call it unasked, as it can `override`, so the person sees each lift it made. */
+async function goOnHere($: EngineInterface, call: Call, folder: string): Promise<Outcome> {
+  const lifted = await liftStop($, call, folder)
+  if (lifted === null) return ran([stopTexts.noStop])
+  if (call.caller === 'coordinator') $.ui.log(stopTexts.liftedByClaude)
+  return lifted
 }
 
 /** Sets the stop, where none stands, and stops the agents that run, but with `finish`. */
