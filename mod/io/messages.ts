@@ -69,6 +69,9 @@ export async function findSender($: EngineInterface, scope: Scope, agentId: stri
   return started.kind === 'found' ? partyOf($, scope, started.value) : started
 }
 
+/** Whether an address carries a ref of ListAgents behind the name, as `CART [3fa9c1]`. */
+export const hasRef = (to: string): boolean => / \[[^\]]*\]$/.test(to)
+
 /**
  * The agent of orchestra's a message of the coordinator's goes to: the one Claude Code lists by the address, the latest of
  * that name where two hold it, as `SendMessage` sends it, and then in its own work. An address with a ref behind the
@@ -76,7 +79,7 @@ export async function findSender($: EngineInterface, scope: Scope, agentId: stri
  * this reads shows no ref: such a message is nobody's, rather than a guess's.
  */
 export async function findReceiver($: EngineInterface, scope: Scope, to: string): Promise<Found<Party>> {
-  if (/ \[[^\]]*\]$/.test(to)) return missing
+  if (hasRef(to)) return missing
   const named = (await $.agent.list()).filter(({ id, name }) => id === to || name === to)
   const [latest] = named.sort((one, other) => other.startTime - one.startTime)
   if (latest !== undefined) {

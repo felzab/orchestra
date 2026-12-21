@@ -22,6 +22,13 @@ export const messageTexts = {
   answered: (at: string): string => `The coordinator sent the agent a message at ${at}.`,
   /** What the coordinator reads below an agent's question that no entry of the ledger holds, with the reason. */
   unrecorded: (reason: string): string => `[Orchestra: this question was not entered in the ledger. ${reason}]`,
+  /**
+   * What the coordinator reads beside the result of a message it addressed with a ref, which may name another session's
+   * agent, so that orchestra recorded it nowhere.
+   */
+  byRef:
+    "[Orchestra: this message was not recorded, since a ref behind a name may stand for another session's agent. " +
+    "Where it answers an agent's question, close that question in the ledger by hand.]",
 }
 
 /** The names of the steps, as the record of a fault gives them where one does not go through. */

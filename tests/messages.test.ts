@@ -393,12 +393,12 @@ test("the coordinator's message to an agent of another type that bears a record'
   expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])
 })
 
-test("the coordinator's message to a name with Claude Code's ref behind it goes on, and is recorded as nobody's", async () => {
+test("the coordinator's message to a name with Claude Code's ref behind it goes on, is recorded as nobody's, and says so", async () => {
   // The ref picks one row of ListAgents, which may be another session's agent of the name: the list here shows no ref.
   const engine = shop([{ ...listed('a1'), name: 'CART' }], { [ledger]: openLine('L-1', 'question', 'CART') })
   const call = send('CART [3fa9c1]', 'Go on.')
   const { passed, run } = beneath()
-  await answerMessage(engine.$, call, run)
+  expect(await answerMessage(engine.$, call, run)).toEqual({ result: 'queued', context: [messageTexts.byRef] })
   expect(passed).toEqual([call])
   expect(engine.files.has(fileOf('CART'))).toBe(false)
   expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])

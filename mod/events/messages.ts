@@ -13,6 +13,7 @@ import {
   findQuestions,
   findReceiver,
   findSender,
+  hasRef,
   listedAs,
   openQuestion,
   type Party,
@@ -132,7 +133,12 @@ export async function answerMessage<E extends ToolCallInput>(
   }
   const found = to === null ? null : await findReceiver($, scope, to)
   const receiver = found === null ? null : partyOf(found, missed)
-  if (receiver === null) return missed.answer(await run.goOn(e))
+  if (receiver === null) {
+    const answer = await run.goOn(e)
+    // Nothing tells which agent a ref names, so no question is closed by it: the coordinator closes one it answers.
+    const isByRef = to !== null && hasRef(to) && answer.deny === undefined
+    return missed.answer(isByRef ? { ...answer, context: [...(answer.context ?? []), messageTexts.byRef] } : answer)
+  }
   const own = scopeFor($, scope, receiver.conversation)
   const recorded = await recordMessage($, own, receiver, { at, text, isFromAgent: false })
   missed.written(messageSteps.record, recorded.written)
