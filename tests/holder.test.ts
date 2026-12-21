@@ -269,6 +269,25 @@ test('beside a work going on the person is asked once, with the helpers whose wo
   }
 })
 
+test("a call on the work here writes nothing where the work's folder is a link out of the data folder", async () => {
+  const engine = beside({ files: { [heldPath]: text({ conversation: 'me', title: null, work: 'shop' }) } })
+  const linked = (path: string, options?: { resolve: true }) =>
+    path === `${root}/shop`
+      ? Promise.resolve({ kind: 'dir', size: 0, mtimeMs: 0, isLink: options === undefined, realPath: '/old/shop' })
+      : engine.$.fs.stat(path)
+  const $ = { ...engine.$, fs: { ...engine.$.fs, stat: linked } } as unknown as EngineInterface
+  const settled = await settleFolder($, callIn($), { kind: 'here' })
+  expect(settled.kind === 'declined' && settled.refusal.reason).toContain(
+    "it is a link to /old/shop, outside orchestra's",
+  )
+  // A folder of the data folder's own is the work's.
+  expect((await settleFolder(engine.$, callIn(engine.$), { kind: 'here' })).kind).toBe('free')
+  // And one that is gone is no link.
+  engine.files.delete(workPath)
+  engine.files.delete(logPath)
+  expect((await settleFolder(engine.$, callIn(engine.$), { kind: 'here' })).kind).toBe('free')
+})
+
 test('a helper of an earlier session is not at work', async () => {
   const work = {
     sessions: [

@@ -18,6 +18,8 @@ import { setOffered } from '../events/offer.ts'
 import { holderStrings } from '../text/holder.ts'
 import { workTexts } from '../text/work.ts'
 import { changeJson, readEntries, readJson, readLines, writeJson } from './store.ts'
+import { nameFile } from './work.ts'
+import { findAstray } from './works.ts'
 
 export function readHeld($: EngineInterface, scope: Scope): Promise<Found<Held>> {
   return readJson($, heldFile(scope.place), asHeld)
@@ -84,6 +86,9 @@ export async function settleFolder($: EngineInterface, call: Call, goal: Goal): 
   if (goal.kind === 'here') {
     // The folder's file stays where somebody copied or moved the folder by hand, and the record then names the new one.
     const record = await readJson($, workFile(workFolder(call.place.roots, held.value.work)), asWork)
+    // A record read through a link out of the data folder is no work's, as `status` and `begin` judge it.
+    const astray = record.kind === 'found' ? await findAstray($, call.place.roots, held.value.work) : null
+    if (astray !== null) return decline(nameFile(astray))
     // One that has ended goes on nowhere.
     const goesOn = record.kind === 'found' && record.value.end === null
     const workspace = goesOn ? record.value.workspace : call.place.workspace
