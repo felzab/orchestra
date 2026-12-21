@@ -228,7 +228,22 @@ test("an agent of another type, or of another work, that bears the dispatch's na
 
 test('of two calls of one name made at once, one alone goes on', async () => {
   const folder = await folderOf({ orders: [build] })
-  const both = await Promise.all([dispatch(folder.$, callFor(build)), dispatch(folder.$, callFor(build))])
+  // Claude Code's look at the folder answers each call once both have asked, so both have looked for a record by then.
+  let release = (): void => undefined
+  const asked = new Promise<void>((resolve) => {
+    let calls = 0
+    release = () => {
+      calls += 1
+      if (calls === 2) resolve()
+    }
+  })
+  const detect = async () => {
+    release()
+    await asked
+    return checkout
+  }
+  const $ = { ...folder.$, vcs: { detect } } as unknown as EngineInterface
+  const both = await Promise.all([dispatch($, callFor(build)), dispatch($, callFor(build))])
   expect(both.map(({ made }) => made.length).sort()).toEqual([0, 1])
   expect(both.map(({ deny }) => deny).join()).toContain('has started already')
 })
