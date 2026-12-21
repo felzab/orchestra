@@ -220,7 +220,7 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | File | What it is for | Who writes it |
 | --- | --- | --- |
 | `<work>/work.json` | [The work itself](#workworkjson): its folder, its sessions and their conversations | Orchestra, from the first session on |
-| `<work>/plan.json` | [The plan](#workplanjson): the sessions the work is cut into | You. Orchestra sets a session's `state` in it |
+| `<work>/plan.json` | [The plan](#workplanjson): the sessions the work is cut into, and the items helpers are sent out for | You. Orchestra sets a session's `state` in it, and Claude's `plan` call adds items, each with its requirements |
 | `<work>/plan.md` | The plan as a page to read, made from `plan.json`. Mend that file and not this one | Nothing yet |
 | `<work>/request.md` | What you asked for, in your words: each sentence on a line of its own behind its number and a full stop. What you add later stands below under a heading with its date and goes on counting. Keep the numbers, since other files name them | Orchestra |
 | `<work>/byhand.md` | What was done by hand while a part of orchestra was broken, one thing on each line: `- <time> · <operation> · <what was done> · <evidence>` | You or Claude. Each `/orchestra:do begin` shows the lines and leaves them there. Claude enters each one by its own operation and then takes it out of the file |
@@ -231,8 +231,8 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/agents/<NAME>.json` | [One helper](#workagentsnamejson) and how far it is | Orchestra, from the helper's dispatch on |
 | `<work>/briefs/<NAME>.md` | The order a helper was given. The helper's name is taken once the file stands, and the start of a helper of that name reads it | Orchestra, at Claude's `brief` call, once: no later call changes it |
 | `<work>/messages/<NAME>.md` | The messages between the coordinator and a helper. Each stands below a heading `## <time> · round <n> · <who> to <whom>`, as it was sent, between two fences of backticks, and a line below it says where it was not delivered | Orchestra, at each such message |
-| `<work>/reports/<NAME>.<round>.json` | [What a helper reported in one round](#workreportsnameroundjson), as data | Orchestra, at the helper's `report` call |
-| `<work>/reports/<NAME>.<round>.md` | The same report as a page to read | Orchestra, from the data, at the same call. A change made by hand to the data is not shown here |
+| `<work>/reports/<NAME>.<round>.json` | [What a helper reported in one round](#workreportsnameroundjson), as data | Orchestra, at the helper's `report` call. Where the helper ended its round without one, orchestra writes it at that end, with the helper's last text filed as it stands |
+| `<work>/reports/<NAME>.<round>.md` | The same report as a page to read | Orchestra, from the data, each time it writes that file. A change made by hand to the data is not shown here |
 | `<work>/asked/<page>.json` | What a page that put decisions to you asked | Nothing yet |
 | `<work>/design/` | The design documents of the work, as Markdown | Nothing yet |
 | `<work>/specs/<session>.md` | What one planned session has to build | Nothing yet |
