@@ -2,6 +2,7 @@
 // the calls of `goOn`, and each refusal says that there was none.
 import type {
   AgentInfo,
+  AgentReportInput,
   AgentSpawnInput,
   AgentSpawnResult,
   EngineInterface,
@@ -18,8 +19,10 @@ import type { Helper, PlannedItem, Session } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn, noteStep, onDefinition } from '../mod/events/dispatch.ts'
+import { answerReport } from '../mod/events/end.ts'
+import { holdTexts } from '../mod/text/dispatch.ts'
 import { findStarted, runs } from '../mod/io/agents.ts'
-import { answerFrom, data, faultsIn, logged, makeCaller, me, recorded, worked } from './caller.ts'
+import { answerFrom, data, faultsIn, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
 
 const root = '/plugin'
 const shop = `${data}/shop`
@@ -607,7 +610,10 @@ test('where the call does not start the agent, its record goes, so that its name
   const broke = await dispatch(folder.$, callFor(build), { beneath: () => Promise.resolve(failed) })
   // Any error but the limit's is passed on as it came.
   expect([broke.result, folder.files.has(recordOf)]).toEqual([failed, false])
-  expect((await dispatch(folder.$, callFor(build))).made).toHaveLength(1)
+  // A hook of another plugin beneath settles the call with a plain result, and no agent starts.
+  const settled = await dispatch(folder.$, callFor(build))
+  expect([settled.result, folder.files.has(recordOf)]).toEqual([{ result: 'started' }, false])
+  expect((await dispatch(folder.$, callFor(build), { beneath: starting(folder.$) })).made).toHaveLength(1)
   expect(folder.files.has(recordOf)).toBe(true)
 })
 
@@ -654,6 +660,30 @@ test('a record that another program holds after a call that started nothing is a
   expect(failed).toContain('remove the record of an agent that did not start')
 })
 
+test("the call answers only once the spawn's writes are done, so that the record holds the agent's id", async () => {
+  const folder = await folderOf({ orders: [build] })
+  /** Lets other work run for this many turns of the queue of promises. */
+  const turns = async (count: number): Promise<void> => {
+    for (let turn = 0; turn < count; turn += 1) await Promise.resolve()
+  }
+  // The index is written slowly, as where the disk is busy, and Claude Code answers the call once the agent has started.
+  const write = async (path: string, text: string): Promise<void> => {
+    if (path.includes('/started/')) await turns(200)
+    return folder.$.fs.write(path, text)
+  }
+  const $ = { ...folder.$, fs: { ...folder.$.fs, write } } as unknown as EngineInterface
+  const beneath = async (): Promise<ToolCallResult> => {
+    const writes = spawn($)
+    // The spawn has gone on and taken the call: its writes go on while Claude Code answers.
+    await turns(20)
+    void writes.catch(() => undefined)
+    return { result: 'started' }
+  }
+  const { result } = await dispatch($, callFor(build), { beneath })
+  expect(result).toEqual({ result: 'started' })
+  expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7' })
+})
+
 test('an agent that started keeps its record, though its call then ends in error or breaks beneath', async () => {
   const failed = { isError: true, result: 'It broke.', text: 'It broke.' } as const
   for (const ending of [() => Promise.resolve(failed), () => Promise.reject(new Error('It broke beneath.'))]) {
@@ -687,6 +717,104 @@ test("a dispatch Claude Code's limit keeps back waits in the ledger under slot, 
   }
   expect(ledgerOf(folder.files)).toEqual([expect.objectContaining(entry)])
   expect(folder.files.has(recordOf)).toBe(false)
+})
+
+// The person's stop falling while a dispatch is under way
+
+const stopSentence = 'The person has stopped the work: it waits until they go on.'
+
+/** A planted entry that holds nothing for its first `free` asks, as a stop that falls after them, and holds every later. */
+function stopAfter(free: number): DispatchHold {
+  const asked = { count: 0 }
+  return {
+    name: 'planted',
+    ask: () => {
+      asked.count += 1
+      return Promise.resolve(asked.count > free ? { trigger: 'go-on', sentence: stopSentence } : null)
+    },
+  }
+}
+
+/** Claude Code beneath the call, which hands the spawn the holds and answers the call as its spawn went. */
+const startingUnder = ($: EngineInterface, holds: readonly DispatchHold[]) => async (): Promise<ToolCallResult> => {
+  const { result } = await spawn($, { holds })
+  return result.deny === undefined ? { result: 'started' } : { isError: true, result: result.deny, text: result.deny }
+}
+
+test('a stop that falls between the call and its spawn refuses the start, holds the call and frees the name', async () => {
+  const folder = await folderOf({ orders: [build] })
+  const holds = [stopAfter(1)]
+  const { result } = await dispatch(folder.$, callFor(build), { holds, beneath: startingUnder(folder.$, holds) })
+  expect(result).toEqual({ isError: true, result: stopSentence, text: stopSentence })
+  expect(folder.files.has(recordOf)).toBe(false)
+  expect(folder.files.has(`${data}/started/a7.json`)).toBe(false)
+  expect(ledgerOf(folder.files)).toEqual([
+    expect.objectContaining({ id: 'L-1', kind: 'dispatch', trigger: 'go-on', agent: 'S1-BUILD' }),
+  ])
+})
+
+test('a stop that falls while Claude Code makes the agent stops it at once, and the call says so', async () => {
+  const folder = await folderOf({ orders: [build] })
+  const stops: unknown[] = []
+  const call = (args: unknown) => {
+    stops.push(args)
+    return Promise.resolve({ result: 'Successfully stopped task' })
+  }
+  const $ = { ...folder.$, tool: { ...folder.$.tool, call } } as unknown as EngineInterface
+  const holds = [stopAfter(2)]
+  const { result } = await dispatch($, callFor(build), { holds, beneath: startingUnder($, holds) })
+  expect(stops).toEqual([{ tool: 'TaskStop', task_id: 'a7' }])
+  expect(result).toEqual({ result: 'started', context: [holdTexts.stoppedAtStart('S1-BUILD', stopSentence)] })
+  // It started: its name is used up, and nothing asks for the same call again.
+  expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7' })
+  expect(ledgerOf(folder.files)).toEqual([])
+})
+
+test('a conversation that does not hold the folder asks the holds too, and starts nothing where one holds', async () => {
+  const folder = await folderOf({
+    orders: [build],
+    files: { [held]: JSON.stringify({ conversation: 'other', title: 'shop-1', work: 'shop' }) },
+  })
+  const { made, deny } = await dispatch(folder.$, callFor(build), { holds: [stopAfter(0)] })
+  expect(made).toEqual([])
+  expect(deny).toStartWith('S1-BUILD did not start, and orchestra could not write down that it waits: ')
+  // Where nothing holds, the call goes on as made.
+  expect((await dispatch(folder.$, callFor(build))).made).toHaveLength(1)
+})
+
+test('once a dispatch that waited starts, its entries close whatever their trigger, and the next end names nothing', async () => {
+  const opened = (id: string, fields: object) =>
+    JSON.stringify({ id, at, event: 'open', holder: 'coordinator', text: 'Waits.', ...fields })
+  const lines = [
+    opened('L-1', { kind: 'dispatch', trigger: 'slot', agent: 'S1-BUILD' }),
+    opened('L-2', { kind: 'dispatch', trigger: 'go-on', agent: 'S1-BUILD' }),
+    opened('L-3', { kind: 'question', agent: 'S2-BUILD' }),
+    opened('L-4', { kind: 'dispatch', trigger: 'go-on', agent: 'S2-BUILD' }),
+    opened('L-5', { kind: 'question', agent: 'S1-BUILD' }),
+  ]
+  const folder = await folderOf({ orders: [build], files: { [`${shop}/ledger/0001.jsonl`]: `${lines.join('\n')}\n` } })
+  const { result } = await dispatch(folder.$, callFor(build), { beneath: starting(folder.$) })
+  expect(result).toEqual({ result: 'started' })
+  const closes = ledgerOf(folder.files).filter((line) => (line as { event: string }).event === 'close')
+  const evidence = `The agent S1-BUILD started at ${now}.`
+  // Another agent's entries, and a question, stay open.
+  expect(closes).toEqual(['L-1', 'L-2'].map((id) => ({ id, at: now, event: 'close', how: 'started', evidence })))
+  // The agent ends, and no dispatch waits for a free place any more.
+  const submitted: string[] = []
+  const prompt = { submit: ({ text }: { text: string }) => (submitted.push(text), Promise.resolve({ text })) }
+  const $ = { ...folder.$, prompt } as unknown as EngineInterface
+  const e = {
+    agentId: 'a7',
+    subagentType: 'orchestra:writer',
+    status: 'stopped',
+    provider: { plugin: 'orchestra@inline', tier: 'user' },
+    text: '',
+  }
+  const run = { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined }
+  const goOn = (input: AgentReportInput) => Promise.resolve({ text: input.text })
+  await answerReport($, e as unknown as AgentReportInput, { ...run, goOn })
+  expect(submitted).toEqual([])
+  expect(readRecord(folder.files)).toMatchObject({ state: 'stopped' })
 })
 
 // Through the registered mod, as Claude Code answers
@@ -729,6 +857,61 @@ test("where the handler throws before it goes on, the call reaches Claude Code o
   expect(reached[0]).toMatchObject(callFor(build))
   expect([reached[0]?.model, reached[0]?.effort]).toEqual([undefined, undefined])
   expect(faultsIn(engine)).toHaveLength(1)
+})
+
+test('where the handler throws before it goes on, the agent of an order still reads its order and files its report', async ($, on) => {
+  // Claude Code's look at the folder by git gives no answer at the dispatch, and answers from then on.
+  const looks = { count: 0 }
+  const look = () => {
+    looks.count += 1
+    if (looks.count === 1) throw new Error('did not answer within 10000ms')
+    return null
+  }
+  const planted = Object.fromEntries([['vcs.detect', look]])
+  const { engine } = await registered(on, { planted })
+  on('agent.spawn', (_$, e) => ({ model: 'claude-opus-5-5', agentId: e.name === 'S1-BUILD' ? 'a7' : 'a8' }))
+  on('session.redact', (_$, e) => ({ value: e.text }))
+  // Claude Code itself would ask about a read in the work's folder.
+  on('tool.check', () => ({ decision: 'ask' as const }))
+  await $.tool.call({ tool: 'Agent', ...callFor(build) })
+  const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
+  const spawnOf = (name: string, toolUseId: string) =>
+    $.agent.spawn({
+      tool_use_id: toolUseId,
+      prompt: callFor(build).prompt,
+      description: 'build of S1',
+      subagentType: 'orchestra:writer',
+      name,
+      provider,
+      parentModel: 'claude-opus-5-5',
+      background: true,
+      fork: false,
+    })
+  expect((await spawnOf('S1-BUILD', 'u1')).agentId).toBe('a7')
+  const read = await $.tool.check({ tool: 'Read', input: { file_path: briefFile(shop, 'S1-BUILD') }, agentId: 'a7' })
+  expect(read.decision).toBe('allow')
+  const filed = await $.tool.call({
+    tool: 'mcp__orchestra__report',
+    agentId: 'a7',
+    status: 'done',
+    summary: 'The till is built.',
+    done: [],
+    requirements: [],
+    findings: [],
+    questions: [],
+    notVerified: [],
+    wrongInBrief: [],
+    besides: [],
+    notTested: [],
+    riskiestLine: 'src/till.ts :: total',
+  })
+  expect(filed.deny).toBeUndefined()
+  expect(engine.files.has(`${shop}/reports/S1-BUILD.1.json`)).toBe(true)
+  expect(faultsIn(engine)).toHaveLength(1)
+  // An agent passed out without an order of its own keeps no record.
+  expect((await spawnOf('S9-BUILD', 'u3')).agentId).toBe('a8')
+  expect(engine.files.has(`${shop}/agents/S9-BUILD.json`)).toBe(false)
+  expect(engine.files.has(`${data}/started/a8.json`)).toBe(false)
 })
 
 test("past a fault, an agent of orchestra's goes on without the call's model and effort, and any other as made", () => {
