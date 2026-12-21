@@ -153,6 +153,20 @@ test('where an agent ran and none was stopped, or a file could not be read, the 
   }
 })
 
+test('a TaskStop that rejects keeps no other agent from being stopped', async () => {
+  const files = { ...agentOf('a1', 'S3-BUILD'), ...agentOf('a2', 'S4-BUILD') }
+  const listed = [
+    { id: 'a1', status: 'running' },
+    { id: 'a2', status: 'running' },
+  ]
+  const folder = folderOf(files, listed, {}, { a1: 'reject' })
+  const { text, exitCode } = await stopWith(folder)
+  expect([exitCode, folder.stops]).toEqual([1, ['a1', 'a2']])
+  expect(text).toStartWith(
+    `${stopTexts.stopped(['S4-BUILD'])}\n\n${stopTexts.unstopped('S3-BUILD', 'the call was cut')}`,
+  )
+})
+
 test('the reply on one agent says that its work is kept', async () => {
   const folder = folderOf(agentOf('a1', 'S3-BUILD'), [{ id: 'a1', status: 'running' }])
   const { text } = await stopWith(folder)

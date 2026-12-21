@@ -171,8 +171,7 @@ async function hold(
   const unstopped: string[] = []
   if (!finish) {
     for (const { agentId, name } of running.agents) {
-      const result = await step(stopSteps.stop, () => $.tool.call({ tool: 'TaskStop', task_id: agentId }))
-      const refusal = result.deny ?? (result.isError === true ? (result.text ?? '') : null)
+      const refusal = await stopOne($, call, agentId)
       if (refusal === null) ended.push(name)
       else unstopped.push(stopTexts.unstopped(name, refusal))
     }
@@ -190,6 +189,20 @@ async function hold(
   const faults = [...running.unreadable.map(nameFile), endUnwritten(logged)?.text ?? null]
   const answer = ran([...said, stopTexts.howToGoOn, ...faults, atOnce])
   return unstopped.length > 0 || faults.some((one) => one !== null) ? { ...answer, kind: 'failed' } : answer
+}
+
+/**
+ * Stops one agent with Claude Code's `TaskStop`, and gives why it did not stop, or `null`. A call that rejects is that
+ * agent's alone, so the others are still stopped; one Claude Code gave up on ends the stop.
+ */
+async function stopOne($: EngineInterface, scope: Scope, agentId: string): Promise<string | null> {
+  try {
+    const result = await $.tool.call({ tool: 'TaskStop', task_id: agentId })
+    return result.deny ?? (result.isError === true ? (result.text ?? '') : null)
+  } catch (error) {
+    if (scope.signal.aborted) throw error
+    return error instanceof Error ? error.message : String(error)
+  }
 }
 
 /**

@@ -72,6 +72,5 @@ export const stopSteps = {
   take: 'take the folder',
   write: 'write the stop into work.json',
   agents: "find orchestra's agents that run",
-  stop: 'stop an agent',
   ledger: 'read the ledger',
 }
