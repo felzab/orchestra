@@ -172,7 +172,11 @@ Close the conversation first, as step 1 above says.
 - **In `log/`**, mend the line or delete it. The log only tells what happened.
 - **In `ledger/`**, mend the line and delete it only if you know what stood there. With a line whose
   `event` is `open` the entry itself goes, and with one whose `event` is `close` a finished entry is
-  open again. Never give a number a second time. While a line of the ledger cannot be read, orchestra
+  open again. Never give a number a second time: a second `open` of an id is passed over, and the entry
+  that opened it first keeps it. Orchestra gives the number after the highest that any line holds, so
+  where you delete the only line of an id, write in its place a line that closes the same id, such as
+  `{ "id": "L-7", "at": "2026-01-03T09:00:00+01:00", "event": "close", "how": "deleted", "evidence": "the line was damaged" }`,
+  and its number stays taken. While a line of the ledger cannot be read, orchestra
   opens no new entry in the work, since that line may hold the highest number: a helper's start or a
   message that would wait then does not go out, and Claude is told which line to mend.
 
@@ -226,7 +230,7 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/ledger/<k>.jsonl` | [What is open and what was closed](#workledgerkjsonl), one step on each line, in files as the log's | Orchestra, where a helper's question, its start or a message to it waits |
 | `<work>/agents/<NAME>.json` | [One helper](#workagentsnamejson) and how far it is | Orchestra, from the helper's dispatch on |
 | `<work>/briefs/<NAME>.md` | The order a helper was given | Nothing yet |
-| `<work>/messages/<NAME>.md` | The messages to a helper and from it | Nothing yet |
+| `<work>/messages/<NAME>.md` | The messages between the coordinator and a helper. Each stands below a heading `## <time> · round <n> · <who> to <whom>`, as it was sent, between two fences of backticks, and a line below it says where it was not delivered | Orchestra, at each such message |
 | `<work>/reports/<NAME>.<round>.json` | [What a helper reported in one round](#workreportsnameroundjson), as data | Orchestra, at the helper's `report` call |
 | `<work>/reports/<NAME>.<round>.md` | The same report as a page to read | Orchestra, from the data, at the same call. A change made by hand to the data is not shown here |
 | `<work>/asked/<page>.json` | What a page that put decisions to you asked | Nothing yet |
@@ -299,7 +303,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `text` | text | What is to be done |
 | `holder` | text | Who has to do it |
 | `trigger` | text or `null` | What it waits for |
-| `agent` | text or `null` | The helper whose start or message is held back |
+| `agent` | text or `null` | The helper whose start or message is held back, or that asked the question |
 | `work` | text | The work that ended |
 | `movedAt` | a time | When the work ended and the entry came here |
 
@@ -532,7 +536,7 @@ the highest number.
 | `text` | text or `null` | On `open` it is needed: what is to be done |
 | `holder` | text or `null` | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or a helper's name |
 | `trigger` | text or `null` | What an action waits for, such as `landed:<NAME>` for the work of a helper, `slot` for room among the helpers that run at once, or `go-on` for you to lift a stop |
-| `agent` | text or `null` | With `dispatch` and `message`: the helper whose start or message is held back |
+| `agent` | text or `null` | With `dispatch` and `message`: the helper whose start or message is held back. With `question`: the helper that asked |
 | `how` | text or `null` | On `close` it is needed: how the entry ended |
 | `evidence` | text or `null` | On `close` it is needed: what shows it |
 
@@ -544,6 +548,9 @@ An entry that was opened and closed:
 ```
 
 ### `<work>/agents/<NAME>.json`
+
+Each time orchestra writes the record anew it leaves out every field from `agentId` on that is `null`, so such a
+field can be missing, and a missing field means `null`.
 
 | Field | Takes | What it holds |
 | --- | --- | --- |
@@ -570,7 +577,12 @@ An entry that was opened and closed:
 ### `<work>/reports/<NAME>.<round>.json`
 
 A helper's report as it gave it, with each key and token taken out. Where it ended without one, the file holds its last text under `unstructured`
-and the fields of a report stay out.
+and the fields of a report stay out. Every reader finds a report by the file's name, which is its `name` and its
+`round`: a report that stands under another name is renamed to its own, and nothing inside it is changed.
+
+A field below that is "needed unless `unstructured` stands" takes `null` only beside `unstructured`, and can be left
+out there. In a report without `unstructured` each of them has to be there and none is `null`: a list with nothing in it
+is written `[]`.
 
 | Field | Takes | What it holds |
 | --- | --- | --- |
