@@ -118,7 +118,14 @@ export async function answerAgentCall<E extends ToolCallInput>(
   run.know(scope)
   // Orchestra's agents belong to orchestra's sessions alone: elsewhere the call is the person's own.
   const live = await findLiveSession($, scope)
-  if (live === null) return run.goOn(e)
+  if (live === null) {
+    // A stop stands for the work's session, whichever conversation holds the folder. No ledger can be written from here,
+    // so the answer says that nothing waits.
+    const name = typeof fields.name === 'string' && isName(fields.name) ? fields.name : null
+    const held = await findHold(holds, scope, name ?? '')
+    if (held === null) return run.goOn(e)
+    return { deny: await holdBack($, scope, dispatchEntry(name, type, held.trigger), { ...held, who: name ?? type }) }
+  }
 
   const agentId = e.agentId ?? null
   const call: Asking = {
@@ -482,6 +489,14 @@ export async function answerSpawn(
   )
   await writes
   return result
+}
+
+/** The ledger entry of a dispatch that waits under a hold. `who` names it where it has no name. */
+function dispatchEntry(name: string | null, who: string, trigger: string): NewEntry {
+  const entry = { kind: 'dispatch', holder: 'coordinator', trigger }
+  return name === null
+    ? { ...entry, text: holdTexts.unordered(who) }
+    : { ...entry, text: holdTexts.dispatch(name), agent: name }
 }
 
 /**

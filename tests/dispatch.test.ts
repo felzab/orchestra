@@ -21,7 +21,7 @@ import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn, noteStep, onDefinition } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { findStarted, runs } from '../mod/io/agents.ts'
-import { answerFrom, data, faultsIn, logged, makeCaller, me, recorded, worked } from './caller.ts'
+import { answerFrom, data, faultsIn, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
 
 const root = '/plugin'
 const shop = `${data}/shop`
@@ -716,6 +716,34 @@ test("a dispatch Claude Code's limit keeps back waits in the ledger under slot, 
   }
   expect(ledgerOf(folder.files)).toEqual([expect.objectContaining(entry)])
   expect(folder.files.has(recordOf)).toBe(false)
+})
+
+// The person's stop falling while a dispatch is under way
+
+const stopSentence = 'The person has stopped the work: it waits until they go on.'
+
+/** A planted entry that holds nothing for its first `free` asks, as a stop that falls after them, and holds every later. */
+function stopAfter(free: number): DispatchHold {
+  const asked = { count: 0 }
+  return {
+    name: 'planted',
+    ask: () => {
+      asked.count += 1
+      return Promise.resolve(asked.count > free ? { trigger: 'go-on', sentence: stopSentence } : null)
+    },
+  }
+}
+
+test('a conversation that does not hold the folder asks the holds too, and starts nothing where one holds', async () => {
+  const folder = await folderOf({
+    orders: [build],
+    files: { [held]: JSON.stringify({ conversation: 'other', title: 'shop-1', work: 'shop' }) },
+  })
+  const { made, deny } = await dispatch(folder.$, callFor(build), { holds: [stopAfter(0)] })
+  expect(made).toEqual([])
+  expect(deny).toStartWith('S1-BUILD did not start, and orchestra could not write down that it waits: ')
+  // Where nothing holds, the call goes on as made.
+  expect((await dispatch(folder.$, callFor(build))).made).toHaveLength(1)
 })
 
 test('once a dispatch that waited starts, its entries close whatever their trigger, and the next end names nothing', async () => {
