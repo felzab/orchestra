@@ -122,6 +122,14 @@ test('a second stop leaves stoppedAt as it stands, and going on empties it', asy
   expect(folder.files.get(workPath)).toBe(before)
 })
 
+test('the reply on one agent says that its work is kept', async () => {
+  const folder = folderOf(agentOf('a1', 'S3-BUILD'), [{ id: 'a1', status: 'running' }])
+  const { text } = await stopWith(folder)
+  expect(text).toStartWith(
+    'Stopped 1 agent: S3-BUILD.\n\nIts work is kept: its copy of the project stays with everything in it, and nothing new starts until you go on.',
+  )
+})
+
 test('with finish, no agent is stopped, and the stop stands all the same', async () => {
   const folder = folderOf(agentOf('a1', 'S3-BUILD'), [{ id: 'a1', status: 'running' }])
   const { text, exitCode } = await stopWith(folder, { finish: true })

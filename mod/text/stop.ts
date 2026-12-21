@@ -21,7 +21,11 @@ export const stopTexts = {
   // The reply
   stopped: (names: readonly string[]): string => `Stopped ${agents(names.length)}: ${listed(names)}.`,
   noneRan: "No agent of orchestra's was running, so none was stopped.",
-  kept: "Their work is kept: each one's copy of the project stays with everything in it, and nothing new starts until you go on.",
+  /** The owner's words for several agents, and their form for one. */
+  kept: (count: number): string =>
+    count === 1
+      ? 'Its work is kept: its copy of the project stays with everything in it, and nothing new starts until you go on.'
+      : "Their work is kept: each one's copy of the project stays with everything in it, and nothing new starts until you go on.",
   noneStarts: 'Nothing new starts until you go on.',
   howToGoOn: 'To go on, type /orchestra:start, or tell Claude to go on.',
   /** Where Claude Code did not stop an agent. `reason` is its own words. */

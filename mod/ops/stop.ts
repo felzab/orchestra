@@ -157,7 +157,7 @@ async function hold(
     : [
         ended.length === 0 ? stopTexts.noneRan : stopTexts.stopped(ended),
         ...unstopped,
-        ended.length === 0 ? stopTexts.noneStarts : stopTexts.kept,
+        ended.length === 0 ? stopTexts.noneStarts : stopTexts.kept(ended.length),
       ]
   const faults = [...running.unreadable.map(nameFile), endUnwritten(logged)?.text ?? null]
   const answer = ran([...said, stopTexts.howToGoOn, ...faults, atOnce])
