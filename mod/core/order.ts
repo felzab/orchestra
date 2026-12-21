@@ -130,9 +130,14 @@ export interface Earlier {
   readonly tree: { readonly path: string; readonly branch: string } | null
   /**
    * Each agent whose work it took up in turn, by the line `Succeeds:` of each order, whose tree stands, with that tree's
-   * branch, the oldest first.
+   * path and branch and the agent that took its work up, the oldest first.
    */
-  readonly forerunners: readonly { readonly name: string; readonly branch: string }[]
+  readonly forerunners: readonly {
+    readonly name: string
+    readonly path: string
+    readonly branch: string
+    readonly successor: string
+  }[]
 }
 
 /**
@@ -167,7 +172,10 @@ function successorBlock(earlier: Earlier, hasTree: boolean): string {
     ...(tree === null
       ? []
       : [briefTexts.earlierTree(oneLine(tree.path)), briefTexts.earlierBranch(oneLine(tree.branch))]),
-    ...forerunners.map((one) => briefTexts.forerunnerBranch(oneLine(one.name), oneLine(one.branch))),
+    ...forerunners.flatMap(({ name: forerunner, path, branch, successor }) => [
+      briefTexts.forerunnerTree(oneLine(forerunner), oneLine(successor), oneLine(path)),
+      briefTexts.forerunnerBranch(oneLine(forerunner), oneLine(successor), oneLine(branch)),
+    ]),
   ]
   const asked = (heading: string, questions: readonly string[]): string[] =>
     questions.length === 0 ? [] : [heading, listOf(questions.map(onOneLine))]

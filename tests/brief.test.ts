@@ -837,11 +837,16 @@ test("a successor's successor merges each forerunner's branch whose tree stands,
     mergeOf('worktree-agent-b1', false),
     mergeOf('worktree-agent-a1', false),
   ])
-  expect(order).toContain('- The branch of S1-BUILD, whose work came to it: `worktree-agent-a1`')
-  expect(order).toContain('- The branch of S1-BUILD-2, whose work came to it: `worktree-agent-b1`')
-  // A forerunner whose tree no longer stands is neither named nor merged.
+  expect(order).toContain('- The branch of S1-BUILD, whose work S1-BUILD-2 took up: `worktree-agent-a1`')
+  expect(order).toContain('- The branch of S1-BUILD-2, whose work S1-BUILD-3 took up: `worktree-agent-b1`')
+  expect(order).toContain(
+    '- The tree of S1-BUILD-2, whose work S1-BUILD-3 took up, which may hold changes it never committed: ' +
+      '`/shop/.claude/worktrees/agent-b1`',
+  )
+  // A forerunner whose tree no longer stands is neither named nor merged, though git left its folder with a file it ignored.
   const gone = earlierOf('ended', linkOf('S1-BUILD-2', 'S1-BUILD', 'b1'))
   expect(gone.files.delete(`${earlierTree}/.git`)).toBe(true)
+  gone.files.set(`${earlierTree}/build.log`, '')
   expect((await callBrief(gone, { item: 'S1', job: 'build', after: 'S1-BUILD-2' })).exitCode).toBe(0)
   const later = gone.files.get(briefFile(shop, 'S1-BUILD-3')) ?? ''
   expect(later.split('\n').filter((line) => line.includes('git merge'))).toEqual([mergeOf('worktree-agent-b1', true)])

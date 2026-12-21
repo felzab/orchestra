@@ -429,11 +429,14 @@ async function readEarlier(
   }
 }
 
-/** The agent's tree and its branch, where its record names both and the tree stands, and else `missing`. */
+/**
+ * The agent's tree and its branch, where its record names both and the tree stands, and else `missing`. A tree stands
+ * where its `.git` does, since a tree git removed can leave its folder behind, empty or with ignored files.
+ */
 async function treeOf($: EngineInterface, record: Helper): Promise<Found<NonNullable<Earlier['tree']>>> {
   const { tree = null, branch = null } = record
   if (tree === null || branch === null) return { kind: 'missing' }
-  const stands = await reach($, tree, $.fs.exists(tree))
+  const stands = await reach($, `${tree}/.git`, $.fs.exists(`${tree}/.git`))
   if (stands.kind !== 'found') return stands
   return stands.value ? { kind: 'found', value: { path: tree, branch } } : { kind: 'missing' }
 }
@@ -452,8 +455,9 @@ async function findForerunners(
   | { readonly kind: 'found'; readonly value: Earlier['forerunners'] }
   | { readonly kind: 'unreadable'; readonly file: Unreadable }
 > {
-  const found: { name: string; branch: string }[] = []
+  const found: { name: string; path: string; branch: string; successor: string }[] = []
   const met = new Set([name])
+  let successor = name
   let before = succeedsIn(order)
   while (before !== null && !met.has(before) && isName(before)) {
     met.add(before)
@@ -461,9 +465,10 @@ async function findForerunners(
     if (record.kind === 'unreadable') return record
     const tree = record.kind === 'found' ? await treeOf($, record.value) : null
     if (tree?.kind === 'unreadable') return tree
-    if (tree?.kind === 'found') found.push({ name: before, branch: tree.value.branch })
+    if (tree?.kind === 'found') found.push({ name: before, ...tree.value, successor })
     const text = await readText($, briefFile(folder, before))
     if (text.kind === 'unreadable') return text
+    successor = before
     before = text.kind === 'found' ? succeedsIn(text.value) : null
   }
   return { kind: 'found', value: found.reverse() }

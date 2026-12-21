@@ -22,8 +22,11 @@ export const briefTexts = {
   earlierTree: (path: string) =>
     `Its tree, which stays as it is and may hold changes it never committed, which the merge does not bring: \`${path}\``,
   earlierBranch: (branch: string) => `Its branch: \`${branch}\``,
-  /** `name` is an agent whose work the earlier agent took up, or one before that. */
-  forerunnerBranch: (name: string, branch: string) => `The branch of ${name}, whose work came to it: \`${branch}\``,
+  /** `name` is an agent whose work the earlier agent took up, or one before that, and `successor` the agent that took it up. */
+  forerunnerBranch: (name: string, successor: string, branch: string) =>
+    `The branch of ${name}, whose work ${successor} took up: \`${branch}\``,
+  forerunnerTree: (name: string, successor: string, path: string) =>
+    `The tree of ${name}, whose work ${successor} took up, which may hold changes it never committed: \`${path}\``,
   reportedQuestions: (round: number) =>
     `The questions of its report of round ${String(round)}, each as it wrote it, in quotes, which its messages may have answered since:`,
   earlierQuestions: 'Its open questions, each as it wrote it, in quotes:',
