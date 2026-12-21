@@ -1,7 +1,7 @@
 // Runs one call of an operation, a typed one and a tool's alike, and gives its answer.
 //
 // The order is: the fields, who calls, the folder, the holds, the handler. Nothing is read or changed for a call whose
-// fields are wrong.
+// fields are wrong, but by an operation that names each field at fault itself.
 import type { EngineInterface, NextBudget } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { readTyped, type TypedPage } from '../core/fields.ts'
@@ -90,9 +90,11 @@ export async function answerCall(
   const finish = (answer: Answer): Answer => withUnsaved(unsaved, withNotes(notes, answer))
   try {
     // Each field at fault, so that one further call can be right.
-    const misfits = findMisfits(operation.input, input)
-    const misfit = misfits.length > 0 ? misfits.join('; ') : (operation.findMisfit?.(input) ?? null)
-    if (misfit !== null) return await malformed($, operation.name, misfit, caller)
+    if (operation.namesMisfits !== true) {
+      const misfits = findMisfits(operation.input, input)
+      const misfit = misfits.length > 0 ? misfits.join('; ') : (operation.findMisfit?.(input) ?? null)
+      if (misfit !== null) return await malformed($, operation.name, misfit, caller)
+    }
     if (!mayCall(operation, caller, origin)) return await refused($, operation.name, forWhom(operation, caller), caller)
 
     scope = await makeScope($, run)

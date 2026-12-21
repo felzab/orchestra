@@ -67,6 +67,11 @@ export interface Operation {
    * clause in lower case without a full stop. It is asked right after the schema, before anybody's folder is taken.
    */
   readonly findMisfit?: (input: JsonObject) => string | null
+  /**
+   * Whether the handler itself names every field at fault, those the schema names among them, in one answer. The
+   * dispatch then neither walks the schema nor asks `findMisfit`, so that a call wrong in both ways is told once.
+   */
+  readonly namesMisfits?: true
   /** Who may call it. The person may also call everything the coordinator may. `mayCall` says what a script may. */
   readonly callers: readonly Caller[]
   readonly changes: Touch | ((input: JsonObject) => Touch)
