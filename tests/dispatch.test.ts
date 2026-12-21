@@ -609,7 +609,10 @@ test('where the call does not start the agent, its record goes, so that its name
   const broke = await dispatch(folder.$, callFor(build), { beneath: () => Promise.resolve(failed) })
   // Any error but the limit's is passed on as it came.
   expect([broke.result, folder.files.has(recordOf)]).toEqual([failed, false])
-  expect((await dispatch(folder.$, callFor(build))).made).toHaveLength(1)
+  // A hook of another plugin beneath settles the call with a plain result, and no agent starts.
+  const settled = await dispatch(folder.$, callFor(build))
+  expect([settled.result, folder.files.has(recordOf)]).toEqual([{ result: 'started' }, false])
+  expect((await dispatch(folder.$, callFor(build), { beneath: starting(folder.$) })).made).toHaveLength(1)
   expect(folder.files.has(recordOf)).toBe(true)
 })
 

@@ -226,7 +226,8 @@ export async function answerAgentCall<E extends ToolCallInput>(
     await closeWaiting($, scope, live.work, name)
     return result
   }
-  if (result.deny !== undefined || result.isError === true) await release()
+  // No agent started for the call, however it was answered: the spawn of one that did comes before the call's answer.
+  await release()
   if (result.isError !== true || !(result.text ?? '').startsWith(limitError)) return result
   const entry = {
     kind: 'dispatch',
