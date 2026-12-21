@@ -6,6 +6,7 @@
 // folder, it changes nothing and names that conversation.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
+import { jobs, typeOf } from '../core/jobs.ts'
 import { workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asWork, type Session } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
@@ -231,5 +232,28 @@ export function stopHold($: EngineInterface): DispatchHold {
       const stoppedAt = await step(stopSteps.work, () => readStoppedAt($, scope))
       return stoppedAt === null ? null : { trigger: 'go-on', sentence: stopTexts.held(agent === '' ? 'it' : agent) }
     },
+  }
+}
+
+/** Orchestra's three agent types, as Claude Code names them. */
+const ownTypes = new Set(jobs.map((job) => `orchestra:${typeOf(job)}`))
+
+/**
+ * For the `.catch` of a dispatch, or of a start by a message, whose handler broke before it went on: the refusal where the
+ * agent is of orchestra's types and the person's stop stands, and otherwise `null`, also where that cannot be read. It
+ * never throws.
+ */
+export async function refusalWhileStopped(
+  $: EngineInterface,
+  type: unknown,
+  run: Pick<Run, 'signal' | 'budget'>,
+  refusal: string,
+): Promise<string | null> {
+  if (typeof type !== 'string' || !ownTypes.has(type)) return null
+  try {
+    const scope = await makeScope($, run)
+    return (await readStoppedAt($, scope)) === null ? null : refusal
+  } catch {
+    return null
   }
 }

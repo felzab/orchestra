@@ -1,5 +1,6 @@
-// The person's stop: the operation and its command, and the hold it registers.
-import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
+// The person's stop: the operation and its command, the hold it registers, and the two places where a fault refuses while
+// it stands.
+import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, On, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { renderOrder } from '../mod/core/order.ts'
 import { briefFile } from '../mod/core/paths.ts'
@@ -319,3 +320,166 @@ const resumed = {
   fork: false,
   resume: { agentId: 'a7' },
 } as const
+
+// A fault while the stop stands
+
+/**
+ * The registered mod over the work `shop`, with its stop set or not, and over Claude Code's own `Agent` call and spawn,
+ * which count how often each was reached and may do what `beneath` says first.
+ */
+async function registered(
+  on: On,
+  {
+    stoppedAt = null as string | null,
+    files = {} as Record<string, string>,
+    // What a test answers in place of Claude Code, and with `null` leaves unanswered.
+    planted = {} as Record<string, (() => unknown) | null>,
+  },
+  beneath: { agent?: () => ToolCallResult; spawn?: () => void } = {},
+) {
+  const engine = await ordered({ stoppedAt })
+  for (const [path, text] of Object.entries(files)) engine.files.set(path, text)
+  const others = ((event: string, ...rest: unknown[]) =>
+    Object.hasOwn(planted, event) ? undefined : (on as (...all: unknown[]) => unknown)(event, ...rest)) as On
+  answerFrom(engine, others, me)
+  for (const [event, handler] of Object.entries(planted)) {
+    if (handler !== null) (on as (...all: unknown[]) => unknown)(event, handler)
+  }
+  mock.env(on, { HOME: '/home/ada' })
+  mock.clock(on, { now })
+  on('agent.list', () => ({ value: [] }))
+  const reached = { agent: 0, spawn: 0 }
+  on('tool.call', { tool: 'Agent' }, () => {
+    reached.agent += 1
+    return beneath.agent?.() ?? { result: 'started' }
+  })
+  on('agent.spawn', () => {
+    reached.spawn += 1
+    beneath.spawn?.()
+    return { model: 'claude-opus-5-5', agentId: 'a7' }
+  })
+  return { engine, reached }
+}
+
+const callOfS1 = {
+  subagent_type: 'orchestra:writer',
+  name: 'S1-BUILD',
+  description: 'build of S1',
+  prompt: 'Your order.',
+}
+
+/** Claude Code's look at the folder's branch, which the dispatch asks before its holds, is not answered. */
+const settingsBreak = { 'vcs.detect': null }
+
+test('while the stop stands, a dispatch whose handler breaks before it goes on is refused, with one fault', async ($, on) => {
+  const { engine, reached } = await registered(on, { stoppedAt: timeAt(now), planted: settingsBreak })
+  const { deny } = await $.tool.call({ tool: 'Agent', ...callOfS1 })
+  expect([deny, reached.agent]).toEqual([stopTexts.unheldDispatch, 0])
+  expect(faultsIn(engine)).toHaveLength(1)
+})
+
+test('without the stop, a dispatch whose handler breaks before it goes on starts, with one fault', async ($, on) => {
+  const { engine, reached } = await registered(on, { planted: settingsBreak })
+  const { result } = await $.tool.call({ tool: 'Agent', ...callOfS1 })
+  expect([result, reached.agent]).toEqual(['started', 1])
+  expect(faultsIn(engine)).toHaveLength(1)
+})
+
+test('where the stop cannot be read, a dispatch whose handler breaks goes on, with one fault', async ($, on) => {
+  const { engine, reached } = await registered(on, { files: { [workPath]: '{' } })
+  const { result } = await $.tool.call({ tool: 'Agent', ...callOfS1 })
+  expect([result, reached.agent]).toEqual(['started', 1])
+  expect(faultsIn(engine)).toHaveLength(1)
+})
+
+test("a dispatch whose handler breaks after it went on keeps Claude Code's result, though the stop stands by then", async ($, on) => {
+  const holder: { engine?: { files: Map<string, string> } } = {}
+  const stopMeanwhile = () => {
+    const files = holder.engine?.files
+    const work = files === undefined ? null : recordOf(files)
+    if (files !== undefined && work !== null) {
+      const sessions = work.sessions.map((one) => ({ ...one, stoppedAt: timeAt(now) }))
+      files.set(workPath, JSON.stringify({ ...work, sessions }))
+    }
+  }
+  const { engine, reached } = await registered(
+    on,
+    { planted: Object.fromEntries([['fs.remove', () => ({ deny: 'did not answer within 10000ms' })]]) },
+    {
+      agent: () => {
+        stopMeanwhile()
+        return { deny: 'A hook of another plugin said no.' }
+      },
+    },
+  )
+  holder.engine = engine
+  const { deny } = await $.tool.call({ tool: 'Agent', ...callOfS1 })
+  expect([deny, reached.agent]).toEqual(['A hook of another plugin said no.', 1])
+  expect(stoppedAtIn(engine.files)).toBe(timeAt(now))
+  expect(faultsIn(engine)).toHaveLength(1)
+})
+
+/** The index of `a7`, which cannot be read, so that the start by a message breaks before it goes on. */
+const brokenIndex = { [`${data}/started/a7.json`]: '{' }
+
+test('while the stop stands, a message whose start breaks before it goes on starts no agent, with one fault', async ($, on) => {
+  const { engine, reached } = await registered(on, { stoppedAt: timeAt(now), files: brokenIndex })
+  const { deny } = (await $.agent.spawn(resumed)) as { deny?: string }
+  expect([deny, reached.spawn]).toEqual([stopTexts.unheldMessage, 0])
+  expect(faultsIn(engine)).toHaveLength(1)
+})
+
+test('while the stop stands, a message to an agent of another type whose start breaks starts it, with one fault', async ($, on) => {
+  const { engine, reached } = await registered(on, { stoppedAt: timeAt(now), files: brokenIndex })
+  const started = await $.agent.spawn({ ...resumed, subagentType: 'general-purpose' })
+  expect([started.agentId, reached.spawn]).toEqual(['a7', 1])
+  expect(faultsIn(engine)).toHaveLength(1)
+})
+
+for (const [what, files] of [
+  ['without the stop', brokenIndex],
+  ['where the stop cannot be read', { ...brokenIndex, [workPath]: '{' }],
+] as const) {
+  test(`${what}, a message whose start breaks starts the agent, with one fault`, async ($, on) => {
+    const { engine, reached } = await registered(on, { files })
+    const started = await $.agent.spawn(resumed)
+    expect([started.agentId, reached.spawn]).toEqual(['a7', 1])
+    expect(faultsIn(engine)).toHaveLength(1)
+  })
+}
+
+test("a message whose start breaks after it went on keeps Claude Code's start, though the stop stands by then", async ($, on) => {
+  const holder: { engine?: { files: Map<string, string> } } = {}
+  const { engine, reached } = await registered(
+    on,
+    {
+      files: {
+        [`${data}/started/a7.json`]: agentOf('a7', 'S2-BUILD')[`${data}/started/a7.json`] ?? '',
+        [`${shop}/agents/S2-BUILD.json`]: JSON.stringify({
+          name: 'S2-BUILD',
+          session: 'shop-1',
+          state: 'reported',
+          report: null,
+          agentId: 'a7',
+        }),
+      },
+    },
+    {
+      spawn: () => {
+        const files = holder.engine?.files
+        if (files === undefined) return
+        const work = recordOf(files)
+        files.set(
+          workPath,
+          JSON.stringify({ ...work, sessions: work.sessions.map((one) => ({ ...one, stoppedAt: timeAt(now) })) }),
+        )
+      },
+    },
+  )
+  holder.engine = engine
+  on('state.set', { plugin: 'orchestra', key: 'startedAgents' }, () => ({ deny: 'did not answer within 10000ms' }))
+  const started = await $.agent.spawn(resumed)
+  expect([started.agentId, started.model, reached.spawn]).toEqual(['a7', 'claude-opus-5-5', 1])
+  expect(stoppedAtIn(engine.files)).toBe(timeAt(now))
+  expect(faultsIn(engine)).toHaveLength(1)
+})

@@ -100,6 +100,15 @@ test('each hook runs through guard and has a catch that lets the action go on', 
    * fault of the dispatch, an agent of orchestra's runs on the model and effort its definition names.
    */
   const changedOnward = [["'tool.call'", "{ tool: 'Agent' }", 'next(onDefinition(e))']]
+  /**
+   * Where a `.catch` may refuse past a fault, the one exception to going on: while the person's stop stands, the dispatch
+   * of an agent of orchestra's and its start by a message, by the event and the matcher. It refuses by this value alone.
+   */
+  const whileStopped = [
+    ["'tool.call'", "{ tool: 'Agent' }"],
+    ["'agent.spawn'", ''],
+  ]
+  const stoppedRefusal = '{ deny: stopped }'
   /** Whether the text reads `$` anywhere but within a call of `guard` and as the hook's own parameter. */
   const usesPast = (node: ts.Node): boolean =>
     !(ts.isCallExpression(node) && node.expression.getText() === 'guard') &&
@@ -134,7 +143,8 @@ test('each hook runs through guard and has a catch that lets the action go on', 
     const given = ts.isBlock(after.body) ? kept.flatMap(returns) : [after.body.getText()]
     const onward = changedOnward.find(([one, what]) => one === event && what === matcher)?.[2]
     const ways = onward === undefined ? goesOn : [onward]
-    const others = given.filter((value) => !ways.includes(value))
+    const mayRefuse = whileStopped.some(([one, what]) => one === event && what === matcher)
+    const others = given.filter((value) => !ways.includes(value) && !(mayRefuse && value === stoppedRefusal))
     if (others.length === given.length) faults.push(`the .catch on ${event} never goes on by ${ways.join(' or ')}`)
     else if (others.length > 0 && !answered.some(([one, what = '']) => one === event && matcher.includes(what))) {
       faults.push(`the .catch on ${event} may stop the action`)
