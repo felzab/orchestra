@@ -198,6 +198,10 @@ test('paths on a research or a reviewer, and one outside the project or the work
     // Windows reads the first in the current folder of drive D, and a shell the second in the home folder.
     ['build', 'D:notes.md', '"paths[0]"'],
     ['build', '~/notes.md', '"paths[0]"'],
+    // A shell or Windows reads each in the home folder.
+    ['build', '$HOME/notes.md', '"paths[0]"'],
+    ['build', '${HOME}/notes.md', '"paths[0]"'],
+    ['build', '%USERPROFILE%/notes.md', '"paths[0]"'],
   ]
   for (const [job, path, field] of refusals) {
     const folder = folderOf()

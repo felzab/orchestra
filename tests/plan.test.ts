@@ -116,6 +116,21 @@ test("a relative path that stays in the folder and an absolute one in the work's
   expect(readPlan(folder).items?.[0]?.paths).toEqual(paths)
 })
 
+test('a path whose start a shell reads outside the project is refused, and the names of Remix, Next.js and SvelteKit are taken', async () => {
+  for (const path of ['$HOME/x', '${HOME}/x', '%USERPROFILE%\\x', '~/x', '`pwd`/x', 'D:notes.md']) {
+    const folder = folderOf({ [planPath]: JSON.stringify(sessionsOnly) })
+    const { text, exitCode } = await callPlan(folder, { items: [item({ paths: [path] })] })
+    expect([path, exitCode, text]).toEqual([path, 1, expect.stringContaining('"items[0].paths[0]" is no path inside')])
+    // No such path climbed out by "..", and the sentence does not say it did.
+    expect(text).not.toContain('leaves the project')
+    expect(folder.files.get(planPath)).toBe(JSON.stringify(sessionsOnly))
+  }
+  const folder = folderOf()
+  const paths = ['app/routes/concerts.$city.tsx', 'app/blog/[slug]/page.tsx', 'src/routes/[[lang]]/+page.svelte']
+  expect((await callPlan(folder, { items: [item({ paths })] })).exitCode).toBe(0)
+  expect(readPlan(folder).items?.[0]?.paths).toEqual(paths)
+})
+
 test('an item with its three lists empty is added under S1, and the next one under S2', async () => {
   const folder = folderOf()
   const bare = { title: 'Look around', paths: [], requirements: [], premises: [] }
