@@ -70,7 +70,7 @@ export interface Operation {
   /** Who may call it. The person may also call everything the coordinator may. `mayCall` says what a script may. */
   readonly callers: readonly Caller[]
   readonly changes: Touch | ((input: JsonObject) => Touch)
-  readonly handler: (call: Call) => Promise<Outcome>
+  readonly handler: (call: Call) => Promise<Outcome | Passable>
   /** The steps that do the work without the program, one entry a step. */
   readonly byHand: readonly string[]
 }
@@ -142,8 +142,21 @@ export type Outcome =
   | { readonly kind: 'ran'; readonly text: string }
   /** It did its work and the answer is no, as where a step of `doctor` did not pass. */
   | { readonly kind: 'failed'; readonly text: string }
-  /** The handler has stopped, so nothing can pass it. A refusal that `override` may pass comes from a `Hold`. */
+  /** The handler has stopped, so nothing can pass it. A refusal that `override` may pass is `Passable`. */
   | { readonly kind: 'refused'; readonly refusal: Refusal & { readonly isPassable: false } }
+
+/**
+ * A refusal of the handler's own that `override` or `unchecked` may pass, given once it has read the call's state and
+ * judged it, with nothing written yet. Where the dispatch passes it, `goOn` does the rest of the work from that same read,
+ * so what was judged is what is written.
+ */
+export interface Passable {
+  readonly kind: 'refused'
+  readonly refusal: Refusal & { readonly isPassable: true }
+  /** The other refusals of the same read that may be passed, which a pass passes with it. */
+  readonly others: readonly Refusal[]
+  readonly goOn: () => Promise<Outcome>
+}
 
 /** A refusal by rule. It is no fault. The registry words it for the one who called. */
 export interface Refusal {
@@ -174,7 +187,8 @@ export interface Section {
 /**
  * Asked before an operation's handler runs, once the fields, the caller and the folder are settled. Every hold is asked,
  * and a refusal that nobody can pass counts before the others. What is asked before an agent is dispatched is another
- * list.
+ * list. A hold judges nothing the handler reads again, since that may change before the handler writes: a reason drawn
+ * from the operation's own state comes from its handler, as a `Passable` refusal.
  */
 export interface Hold {
   readonly name: string
@@ -218,10 +232,7 @@ export interface BriefPart {
  */
 export interface BriefRefusal {
   readonly name: string
-  /**
-   * Whether `override` passes it once and `unchecked` makes a log line of it. Such an entry is asked by the hold of
-   * `brief`, before the handler, since a refusal of the handler's own nothing passes.
-   */
+  /** Whether `override` passes it once and `unchecked` makes a log line of it. */
   readonly isPassable: boolean
   /** One sentence, or `null`. */
   readonly ask: (facts: RefusalFacts) => Promise<string | null>

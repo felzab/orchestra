@@ -19,10 +19,11 @@ import type {
   BriefRefusal,
   Call,
   ChecklistRule,
-  Hold,
   JsonObject,
   Operation,
   Outcome,
+  Passable,
+  Refusal,
   RefusalFacts,
   Schema,
 } from '../core/types.ts'
@@ -95,33 +96,34 @@ export function brief(
 }
 
 /**
- * The hold by which `override` and `unchecked` may pass a reason for which an order is refused, since the handler's own
- * refusal nothing passes. It asks every reason before the handler does, those nothing passes first, and answers with the
- * first that refuses; the handler asks those nothing passes again. It fails closed: where it breaks, the paths were not
- * judged, so it refuses in a way that only `override` or `unchecked` passes, and the handler still refuses what they may
- * not pass. Of the passable ones the first that refuses is named.
+ * Asks the reasons for which an order is refused, each once, of the read `goOn` writes the order from. Those nothing
+ * passes come first, and one of them that refuses ends the call. One that may be passed and breaks refuses as it would,
+ * naming itself, since its question went unanswered; one nothing passes that breaks ends the call.
  */
-export function briefHold($: EngineInterface, refusals: readonly BriefRefusal[]): Hold {
-  return {
-    name: 'brief',
-    ask: async ({ name }, call) => {
-      if (name !== 'brief') return null
-      try {
-        const read = await readCall($, call)
-        if (read.kind === 'end') return null
-        const ordered = [...refusals.filter((one) => !one.isPassable), ...refusals.filter((one) => one.isPassable)]
-        for (const { isPassable, ask } of ordered) {
-          const sentence = await ask(read.facts)
-          if (sentence !== null) return { reason: sentence, instead: null, isPassable }
-        }
-        return null
-      } catch (error) {
-        if (call.signal.aborted) throw error
-        const told = await tellFault($, call, error, call, name)
-        return { reason: briefCallTexts.unjudged(told), instead: null, isPassable: true }
-      }
-    },
+async function judge(
+  $: EngineInterface,
+  call: Call,
+  facts: RefusalFacts,
+  refusals: readonly BriefRefusal[],
+  goOn: () => Promise<Outcome>,
+): Promise<Outcome | Passable> {
+  for (const { ask } of refusals.filter(({ isPassable }) => !isPassable)) {
+    const sentence = await step(briefSteps.askRefusals, () => ask(facts))
+    if (sentence !== null) return refuse(sentence)
   }
+  const found: (Refusal & { readonly isPassable: true })[] = []
+  for (const { name, ask } of refusals.filter(({ isPassable }) => isPassable)) {
+    try {
+      const sentence = await ask(facts)
+      if (sentence !== null) found.push({ reason: sentence, instead: null, isPassable: true })
+    } catch (error) {
+      if (call.signal.aborted) throw error
+      const told = await tellFault($, call, error, call, 'brief')
+      found.push({ reason: briefCallTexts.unjudged(name, told), instead: null, isPassable: true })
+    }
+  }
+  const [refusal, ...others] = found
+  return refusal === undefined ? goOn() : { kind: 'refused', refusal, others, goOn }
 }
 
 /**
@@ -259,19 +261,26 @@ interface Lists {
   readonly rules: readonly ChecklistRule[]
 }
 
-async function runBrief($: EngineInterface, call: Call, { parts, refusals, rules }: Lists): Promise<Outcome> {
+/**
+ * Reads the call once and judges it, so that the order the dispatch lets it write is the one its reasons were asked of,
+ * also where a plan, a session or the held work changes beside it.
+ */
+async function runBrief($: EngineInterface, call: Call, lists: Lists): Promise<Outcome | Passable> {
   const read = await readCall($, call)
   if (read.kind === 'end') return read.outcome
-  const { facts, job, work, requirements } = read
+  return judge($, call, read.facts, lists.refusals, () => writeBrief($, call, read, lists))
+}
+
+async function writeBrief(
+  $: EngineInterface,
+  call: Call,
+  { facts, job, work, requirements }: Extract<Read, { kind: 'read' }>,
+  { parts, rules }: Lists,
+): Promise<Outcome> {
   const { item, session, input, folder, isPlanSession } = facts
   const fields = givenOf(input)
   const { name } = work
-  // A passable reason was asked by the hold of `brief`, and has been passed where it refused.
-  for (const refusal of refusals.filter(({ isPassable }) => !isPassable)) {
-    const sentence = await step(briefSteps.askRefusals, () => refusal.ask(facts))
-    if (sentence !== null) return refuse(sentence)
-  }
-  // The order is a file every agent of it reads, so a secret in the notes or a path is not kept there. The reasons above
+  // The order is a file every agent of it reads, so a secret in the notes or a path is not kept there. The reasons
   // judged the paths as given.
   const typed = [
     ...(fields.notes === undefined ? [] : [['notes', fields.notes] as const]),

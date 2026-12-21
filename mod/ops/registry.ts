@@ -18,7 +18,7 @@ import type {
 } from '../core/types.ts'
 import { appliesRule } from '../io/checklists.ts'
 import { begin } from './begin.ts'
-import { brief, briefHold, pathRefusal, strongestRefusal } from './brief.ts'
+import { brief, pathRefusal, strongestRefusal } from './brief.ts'
 import { config } from './config.ts'
 import { doctor } from './doctor.ts'
 import { open } from './open.ts'
@@ -42,8 +42,8 @@ function operations($: EngineInterface): readonly Operation[] {
 }
 
 /** What is asked before an operation runs. */
-function holds($: EngineInterface): readonly Hold[] {
-  return [briefHold($, briefRefusals($))]
+function holds(): readonly Hold[] {
+  return []
 }
 
 // The lists below are empty until a session adds its line, but for the reasons `brief` refuses an order and the rules that
@@ -91,7 +91,7 @@ interface Lists {
 export function makeRegistry($: EngineInterface): Registry & Lists {
   return {
     operations: operations($),
-    holds: holds($),
+    holds: holds(),
     planParts: planParts(),
     briefParts: briefParts(),
     briefRefusals: briefRefusals($),
