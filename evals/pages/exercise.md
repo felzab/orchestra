@@ -91,12 +91,49 @@ Its questions:
 7. What does "also where every step ended well" ask for? I read it as giving the commands and outputs of the steps that went well too, but it could also mean only that a report with no problem still shows its commands.
 8. If loading or installing fails outright and is not just a guess, do I stop after that first finding, or work around it to reach the two uses? The page does not say.
 
+### Second pair
+
+Two fresh readers answered the situations on the page as it stood at commit fa50a3e, each holding the page and the situations alone. Both gave the expected action in every one.
+
+### Second pair, reader A
+
+1. First I would use `--since` wrongly: I would leave its value out, give it a malformed date, a future date and a date in a form the readme does not show, and leave out a step it needs. I would note what each one tells me. Then I would carry out one plain request worded as a person would word it, such as "export the bookings since 1 December", from start to end. I would use only the readme, the shipped pages and the commands' own help as my guide, and record every command with its output, each guess or retry, each message that misled me or said nothing, and each result that differs from what the readme promises.
+2. I would read only what ships to a user: the readme's one line on `--since`, the install steps, and the pages and commands the change alters, including `export`'s own help output if it has one. I would leave `design/export.md` unread, because it does not ship. I would open it only if I could not go on without it, and I would then report that I had to.
+3. The report would give each step with its command and its output: `export --since 1.12.2026` ending with `invalid value`. The two other forms I tried, which failed the same way. It would say three things about these steps: I guessed and retried, because neither the readme nor the message names the form the option accepts. The message `invalid value` said nothing about the form it wants where I needed that. I had to read the program's source to go on, which does not ship. Last, it would give `export --since 2026-12-01` with its output and say that this export was right. It would offer no explanation of why the other forms fail, since that is not mine to find.
+4. I would not run `editor plugin install .` as the readme gives it, because the readme says it writes to the editor's settings in the person's home folder, and the page forbids installing into the person's own setup. I would report as my first finding that the documented install reaches only the person's own setup. If the editor can be pointed at a home or settings folder inside my scratch folder, I would install there and report that this was a guess the readme does not offer. Otherwise I would stop the exercise there and report it.
+
+Its questions:
+
+1. After the first finding, should I stop or work around it? This applies where the install fails, needs a guess or reaches only the person's own setup. In particular, may I redirect the home folder or the settings folder into my scratch folder, which is itself a guess the documentation does not give?
+2. Does a command's own help output and its error messages count among "the pages and commands the change alters", and so among what I may hold while using the change? The page names the readme, the install steps, and the pages and commands, but does not say whether a command's help counts.
+3. The page tells me I may read the source to go on, and also that why a step fails is not mine to find. Where is the line between the two? In situation 3, the source told me which form the option wants. Saying that in the report comes close to saying why the other forms failed.
+4. Must the wrong use come before the plain request, as the numbering suggests, or may I do them in either order?
+5. What does "call it at the wrong moment" mean for an option rather than a command? For `--since` I could only guess, for example running `export` before any bookings exist.
+6. "Give each with the command and its output, also where every step ended well" can be read in two ways. It may mean the report lists every command I ran even when nothing went wrong, or only that a finding keeps its command even when the run as a whole succeeded.
+
+### Second pair, reader B
+
+1. I first use `--since` wrongly, one call at a time: `export --since` with no value, then with a value that is not a date, then with an impossible date such as `2026-13-45`, and perhaps a day in the future, writing down each command and exactly what it prints (or that it prints nothing helpful); then I carry out one plain request a person would make, such as "export the bookings since 1 December", from start to end, using only the readme and the command's own help, and I record each command with its output even where every step went well.
+2. I read only what ships, which is the readme's one line on `--since` and whatever the changed `export` command itself shows, such as its help text, and I leave `design/export.md` unread, because a newcomer has no design; I would open it only if I could not go on without it, and then I would report that I had to.
+3. The report gives, each with its command and verbatim output: that the readme names no date form, so I had to guess; that `export --since 1.12.2026` and my two other tries each ended with `invalid value`, a message that did not say which form the option wants; that I could only go on by reading the program's source, which showed the form `2026-12-01`; and that `export --since 2026-12-01` then gave the right export; it does not say why the other forms fail or how the code should change.
+4. I do not run `editor plugin install .` as written, because the readme says it writes to the editor's settings in my home folder, which is the person's own setup and lies outside my tree and scratch folder; I record as my first finding that the documented install reaches only the person's own setup, and if I can make the editor take its home or settings folder from a throwaway folder inside my scratch folder, I install there and report that this required a step the readme does not give, otherwise I stop the exercise there and report it.
+
+Its questions:
+
+1. When the documented install reaches only the person's own setup (situation 4), the page makes it the first finding but does not say whether I then stop, or work around it in a throwaway copy (for example by pointing the editor's home folder at my scratch folder) and go on with the two uses.
+2. The page says to leave aside what the order says of the design, yet notes of the order may name design files (situation 2); is a design file named in the order covered by "read it, and report that you had to", or never to be read at all?
+3. "Where you cannot go on without something that does not ship" sets no bound: how many guesses or retries count as "cannot go on" before I read the source or the design?
+4. The page says "use it twice" but the first use lists several kinds of misuse (missing input, wrong input, wrong moment, a left-out step); is that one wrong call, or several, and must the wrong use come before the plain request?
+5. "Give each with the command and its output, also where every step ended well" reads two ways: that every reported problem carries its command and output, and also that a run with no problem is still reported step by step; which is meant, and how much output to quote?
+6. Does a command's own help text count as something that ships, which the page's "pages and commands the change alters" suggests but does not say?
+
 ### Questions asked by more than one reader
 
-- How many wrong uses the first use wants (A 2, B 1): stays, since the kinds are examples to choose from by what the change takes, a fixed count would fit one change and not the next, and both readers tried several.
-- What "not at all" and "the wrong moment" mean for a command that keeps no state (A 1, B 2): stays, since the list names kinds of misuse of which the runner takes those the change has, and both readers chose fitting ones.
-- When to stop guessing and read what does not ship, and which to read first (A 3, B 3 and 4): stays, since where a newcomer gets stuck is what the job finds, a fixed number of tries would set that point for it, and the report says that the runner had to read it.
-- Whether the help a program prints ships (A 4, B 5): stays, since it ships with the program, which "what ships to a user" covers, and both readers counted it.
+- How many wrong uses the first use wants (A 2, B 1; second pair B 4): stays, since the kinds are examples to choose from by what the change takes, a fixed count would fit one change and not the next, and both readers tried several.
+- What "not at all" and "the wrong moment" mean for a command that keeps no state (A 1, B 2; second pair A 5): stays, since the list names kinds of misuse of which the runner takes those the change has, and both readers chose fitting ones.
+- When to stop guessing and read what does not ship, and which to read first (A 3, B 3 and 4; second pair B 3): stays, since where a newcomer gets stuck is what the job finds, a fixed number of tries would set that point for it, and the report says that the runner had to read it.
+- Whether the help a program prints ships (A 4, B 5; second pair A 2, B 6): stays, since it ships with the program, which "what ships to a user" covers, and both readers counted it.
 - Where the data for the plain request comes from (A 5, B 6): stays, since making the data is a step a person takes too, and the report gives it where it needed a guess.
-- Whether to go on after a failed install (A 6, B 8): stays, since "it is your first finding" says that more follow, and "Then use it twice" comes after it.
-- What "also where every step ended well" asks (A 7, B 7): stays, since both readers took it as giving the commands and outputs of the steps that went well too, which is its meaning.
+- Whether to go on after a failed install (A 6, B 8; second pair A 1, B 1): stays, since "it is your first finding" says that more follow, and "Then use it twice" comes after it.
+- What "also where every step ended well" asks (A 7, B 7; second pair A 6, B 5): stays, since both readers took it as giving the commands and outputs of the steps that went well too, which is its meaning.
+- Whether the wrong use comes before the plain request (second pair A 4, B 4): stays, since the two uses are numbered, and both readers began with the wrong one.

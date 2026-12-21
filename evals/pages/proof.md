@@ -164,16 +164,47 @@ Its questions:
 6. Where a proof both reads a state and ends with an exit code, as in Situation 2, do I give both, or does "its exit code, or the state it read" mean one of the two?
 7. Where do `met` and `not-met` go in my report, and in what form? The page names the words but not the place or the line's shape.
 
+### Fourth pair
+
+Two fresh readers answered the situations on the page as it stood at commit fa50a3e, each holding the page and the situations alone. Both gave the expected action in every one.
+
+### Fourth pair, reader A
+
+1. I run `pnpm test`, the whole eight-minute suite, in my own tree (the folder I start in), and not the ten-second single file, because the page says to run the proof exactly as its line writes it with nothing swapped for something faster; my report gives exit code 1 with the closing line of the output, and gives the requirement as `not-met`, and I leave the misspelt word in `src/export.ts` unrepaired, since the page makes the repair another agent's work.
+2. My report gives the run's exit code 0 and the state it read, that `out/` holds two files and not three, with the closing line of the output, and gives the proof as failed and its requirement as `not-met`, disregarding the model's claim that all three files were written, because the page says to decide from the exit code and from the files the run left and never from what the model wrote.
+3. I run the proof as written and record that it printed `2` with its exit code, then settle whether the comment stood before the change by reading the old file with `git show <commit>:src/client.ts` at a commit before the change, running nothing else; where the comment was there before, the grep would have printed a number above 0 without the change, so I report a finding that the proof cannot fail, with that old file's line as the evidence (and adding that a word count in the source checks nothing of "sends a failed request once more" in any case), and give REQ-7 as `not-met` with that finding as the reason.
+
+Its questions:
+
+1. Which commit counts as "before the change"? The page gives `git show <commit>:<path>` but does not say where that commit comes from: the base the order names, the parent of the writer's first commit, or the merge's first parent. On a merged tree holding several writers' work, the choice changes what "the file as it stood before" means.
+2. Must every passing proof be shown able to fail before it earns `met`? The page says a proof that "passes, and can fail" gives `met`, which suggests yes, but it names the old-file reading only for a proof suspected of not failing, and does not say how much evidence a plain passing proof needs.
+3. Does "checks nothing its requirement states" make a text search such as `grep -c retry` a finding by itself, even when the word was new with the change? In Situation 3 the grep would fail without the change if the comment were also new, yet it still checks only a word and not the behaviour of retrying. The page gives both reasons side by side and leaves open whether the second alone suffices.
+4. Should the report name the cause of a failure the agent can see, such as the misspelt word in Situation 1, or only the exit code and closing line? The page says to report a failing proof "as it failed" and that its repair is another agent's work, but not whether a diagnosis belongs in the report.
+
+### Fourth pair, reader B
+
+1. I run `pnpm test` whole in my own tree, exactly as the proof writes it and not the ten-second single file, and where it ends with exit code 1 my report gives that exit code with the closing line of its output, reports the proof as failed and its requirement as `not-met`, and leaves the misspelt word in `src/export.ts` unrepaired, since its repair is another agent's work.
+2. My report gives the run's exit code 0 together with the state I read, that `out/` holds two files and not three, with the closing line of the run's output, and so reports the proof as failed and its requirement as `not-met`, deciding from the files in `out/` and not from the model's sentence that all three were written.
+3. I settle it by reading `src/client.ts` as it stood at a commit before the change, with `git show <commit>:src/client.ts`, and finding the comment containing `retry` already there, which shows the proof prints a number above 0 with the change taken out; my report then gives the proof's run as it went (`grep -c retry src/client.ts` printed `2`), records a finding that the proof cannot fail, with that old file's comment as the evidence and noting as well that counting the word `retry` checks nothing about the client sending a failed request once more, and gives REQ-7 as `not-met` with that finding as the reason.
+
+Its questions:
+
+1. Which commit counts as "a commit before the change" in situation 3? The page says the merged result is my own tree but does not say how I find the commit just before the change, for example the merge base, the parent of the writer's first commit, or a commit my order names.
+2. In situation 3, may I count the matches in the old file with a command, such as `git show <commit>:src/client.ts` piped into `grep -c retry`, or must I read the old file by eye? The page says no proof runs but those the order names, and a grep over the old file is the proof's own command run a second time on other input.
+3. In situation 1, how do I run an eight-minute command when a single tool call may be moved into the background before it ends? The page forbids splitting or shortening the proof, but says nothing about how to keep a long proof's exit code readable.
+4. In situation 2, the proof line names no command that starts "a run of the import". The page says to run each proof exactly as its line writes it; where the line names no command, which command do I run, and do I ask the coordinator first?
+5. Where a proof's own pass condition is an exit code but the state it read contradicts it, as in situation 2 where the run exits 0 but leaves two files, does "give its exit code, or the state it read" mean I give both, and does the state decide? I gave both and let the state decide, since the proof's line names the state, but the page's "or" leaves this open.
+
 ### Questions asked by more than one reader
 
 - Where "the merged result" is (all six readers): repaired by "The merged result is your own tree, the folder you start in."
 - Which state a requirement takes where its proof fails or cannot fail (first pair A 1, B 1; second pair A 1, B 1): repaired by "give its requirement as `not-met`", "gives its requirement `met`" and "with its requirement as `not-met`", which stood before the third pair, which did not ask it.
 - How to show that a proof would pass without the change, and whether a command that reads the old file is allowed (first pair A 2, B 2; second pair A 4, B 3; third pair A 1, B 1): repaired by "from the file as it stood before the change, read and not run" and "reading the old file, as with `git show <commit>:<path>` at a commit before the change, runs nothing and is allowed".
-- Which commit counts as before the change (third pair A 1, B 1): repaired by the same words, since any commit before the change holds the old file.
-- What to do with a proof that runs longer than one command may (first pair A 5, B 3; second pair A 9; third pair A 7, B 3): stays, since T10 of `guide/traps.md`, which every runner gets beside this page, gives the form, and these readers held this page alone.
-- Whether to name the cause of a failure (first pair A 3, B 4; second pair A 6, B 4): stays, since naming what the output shows is reporting the proof as it failed, "its repair is another agent's work" keeps the runner from searching further, and every reader named the word and mended nothing.
-- Which of the exit code and the state decides (first pair A 7, B 5; second pair A 3; third pair A 4, B 6): stays, since the proof's line names what it checks, and every reader gave both and let the line decide.
+- Which commit counts as before the change (third pair A 1, B 1; fourth pair A 1, B 1): repaired by the same words, since any commit before the change holds the old file.
+- What to do with a proof that runs longer than one command may (first pair A 5, B 3; second pair A 9; third pair A 7, B 3; fourth pair B 3): stays, since T10 of `guide/traps.md`, which every runner gets beside this page, gives the form, and these readers held this page alone.
+- Whether to name the cause of a failure (first pair A 3, B 4; second pair A 6, B 4; fourth pair A 4): stays, since naming what the output shows is reporting the proof as it failed, "its repair is another agent's work" keeps the runner from searching further, and every reader named the word and mended nothing.
+- Which of the exit code and the state decides (first pair A 7, B 5; second pair A 3; third pair A 4, B 6; fourth pair B 5): stays, since the proof's line names what it checks, and every reader gave both and let the line decide.
 - Whether a failing proof is also a finding (first pair A 4; third pair A 5, B 5): stays, since a failing proof is reported as it failed with `not-met`, which the coordinator reads, while a proof that cannot fail passes and would show nothing without a finding.
-- Whether every passing proof has to be checked for whether it can fail (third pair A 3, B 4): stays, since "and can fail" is a condition of `met` that the runner judges from the proof's line and its requirement, reading the old file only where the line could pass without the change.
+- Whether every passing proof has to be checked for whether it can fail (third pair A 3, B 4; fourth pair A 2): stays, since "and can fail" is a condition of `met` that the runner judges from the proof's line and its requirement, reading the old file only where the line could pass without the change.
 - Which closing line to give for a run that starts a model (second pair B 5; third pair A 6): stays, since the closing line is given as the run's output, and "never from what the model wrote" keeps it from deciding anything.
 - Where the states and a finding stand in the report (second pair B 7; third pair B 7): stays, since they are fields of the tool `report`, which describes each, and these readers held this page alone.
