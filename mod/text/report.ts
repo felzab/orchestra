@@ -225,9 +225,16 @@ export const endTexts = {
   /** What the agent itself is sent where it ended without the call. */
   callReport:
     'Your turn ended without a call of the tool report. Call report now, once, with the result of this round.',
-  /** The line that names the dispatch that has waited longest for a free place. `id` is its ledger entry's. */
-  slotFree: (name: string, id: string) =>
-    `An agent has ended, so the dispatch of ${name}, which waits in the ledger as ${id}, may go out now: make the Agent call that brief gave for it again.`,
+  /**
+   * The line that names every dispatch that waits for a free place, the one that has waited longest first, each with the
+   * id of its ledger entry.
+   */
+  slotFree: (waiting: readonly { readonly agent: string; readonly id: string }[]) => {
+    const [first] = waiting
+    const named = waiting.map(({ agent, id }) => `${agent} (${id})`).join(', ')
+    const these = waiting.length === 1 ? 'Waits' : 'Wait, the longest first,'
+    return `${these} for a free place: ${named}. An agent has ended, so the dispatch of ${first?.agent ?? ''} may go out now: make the Agent call that brief gave for it again.`
+  },
 }
 
 /** The steps of the end of an agent, as a fault names the one that broke. */

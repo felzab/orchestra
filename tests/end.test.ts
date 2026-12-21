@@ -6,6 +6,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import { reportFile, reportPage } from '../mod/core/paths.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
 import { answerReport } from '../mod/events/end.ts'
+import { noteEnd } from '../mod/io/holder.ts'
 import { makeRegistry, stopWords } from '../mod/ops/registry.ts'
 import type { StopWords } from '../mod/ops/stop.ts'
 import { endTexts } from '../mod/text/report.ts'
@@ -310,46 +311,86 @@ test("another agent's end goes on as it came", async () => {
   expect(folder.sent).toEqual([])
 })
 
-test('with one dispatch waiting, an agent that ends without a report is sent back, and the waiting one is named after it reports', async () => {
-  const waiting = {
-    id: 'L-1',
+/** A dispatch that waits in the ledger for a free place. */
+const waitingEntry = (id: string, agent: string, trigger = 'slot') =>
+  JSON.stringify({
+    id,
     at: '2026-01-02T03:04:05+00:00',
     event: 'open',
     kind: 'dispatch',
-    text: 'Dispatch S2-BUILD: make the Agent call that brief gave for it again.',
+    text: `Dispatch ${agent}: make the Agent call that brief gave for it again.`,
     holder: 'coordinator',
-    agent: 'S2-BUILD',
-    trigger: 'slot',
-  }
-  const folder = folderOf({ files: { [ledger]: `${JSON.stringify(waiting)}\n` } })
+    agent,
+    trigger,
+  })
+
+const lastLine = (text = ''): string => text.split('\n').at(-1) ?? ''
+
+test('with one dispatch waiting, an agent that ends without a report is sent back, and the end after its report names it', async () => {
+  const folder = folderOf({ files: { [ledger]: `${waitingEntry('L-1', 'S2-BUILD')}\n` } })
   const first = await end(folder.$, endOf('completed'))
-  expect(first.result.consumed).toBeDefined()
-  expect(folder.submitted).toEqual([])
+  expect(first.result).toEqual({ consumed: endTexts.sentBack('S1-BUILD') })
   folder.files.set(stored, JSON.stringify(report))
-  await end(folder.$, endOf('completed'))
-  expect(folder.submitted).toEqual([endTexts.slotFree('S2-BUILD', 'L-1')])
+  const second = await end(folder.$, endOf('completed'))
+  expect(lastLine(second.result.text)).toBe(endTexts.slotFree([{ agent: 'S2-BUILD', id: 'L-1' }]))
+  expect(folder.submitted).toEqual([])
 })
 
-test('ends before the coordinator acts name each waiting dispatch once, the oldest first, and then the oldest again', async () => {
-  const waiting = (id: string, agent: string) =>
-    JSON.stringify({
-      id,
-      at: '2026-01-02T03:04:05+00:00',
-      event: 'open',
-      kind: 'dispatch',
-      text: `Dispatch ${agent}: make the Agent call that brief gave for it again.`,
-      holder: 'coordinator',
-      agent,
-      trigger: 'slot',
-    })
-  const folder = folderOf({ files: { [ledger]: `${waiting('L-1', 'S2-BUILD')}\n${waiting('L-2', 'S3-BUILD')}\n` } })
-  for (let ends = 0; ends < 3; ends += 1) await end(folder.$, endOf('stopped'))
-  // Where every waiting one was named, a line the coordinator missed is not the last.
-  expect(folder.submitted).toEqual([
-    endTexts.slotFree('S2-BUILD', 'L-1'),
-    endTexts.slotFree('S3-BUILD', 'L-2'),
-    endTexts.slotFree('S2-BUILD', 'L-1'),
-  ])
+test('with three waiting, each end names all three in the order they came, and the first may go out', async () => {
+  const lines = [
+    waitingEntry('L-1', 'S2-BUILD'),
+    waitingEntry('L-2', 'S3-BUILD'),
+    waitingEntry('L-3', 'S4-BUILD'),
+    // One that waits for the person to go on is not named here.
+    waitingEntry('L-4', 'S5-BUILD', 'go-on'),
+  ]
+  const folder = folderOf({ files: { [ledger]: `${lines.join('\n')}\n` } })
+  const all = [
+    { agent: 'S2-BUILD', id: 'L-1' },
+    { agent: 'S3-BUILD', id: 'L-2' },
+    { agent: 'S4-BUILD', id: 'L-3' },
+  ]
+  for (const status of ['stopped', 'failed', 'stopped'] as const) {
+    const { result } = await end(folder.$, endOf(status))
+    expect(lastLine(result.text)).toBe(endTexts.slotFree(all))
+  }
+  expect(folder.submitted).toEqual([])
+})
+
+test('while the stop stands an end names no waiting dispatch, and a ledger that cannot be read costs the line alone', async () => {
+  const stopped = folderOf({
+    files: {
+      ...worked(me, { stoppedAt: '2026-01-02T03:10:00+00:00' }).files,
+      [ledger]: `${waitingEntry('L-1', 'S2-BUILD')}\n`,
+    },
+  })
+  const { result } = await end(stopped.$, endOf('failed'))
+  expect(result.text).not.toContain('S2-BUILD')
+  const unread = folderOf({ files: { [ledger]: '{\n' } })
+  const broken = await end(unread.$, endOf('failed'))
+  expect(broken.result).toEqual({ text: endTexts.failed('S1-BUILD') })
+  expect(faultsIn(unread)).toHaveLength(1)
+})
+
+test('an agent that the conversation before a clear sent out is sent nothing, and its last text is filed', async () => {
+  const folder = folderOf()
+  const index = JSON.parse(folder.files.get(`${data}/started/${agentId}.json`) ?? '{}') as Record<string, unknown>
+  folder.files.set(`${data}/started/${agentId}.json`, JSON.stringify({ ...index, conversation: 'before-the-clear' }))
+  noteEnd('before-the-clear', 'clear')
+  try {
+    const { result } = await end(folder.$, endOf('completed'))
+    expect(folder.sent).toEqual([])
+    expect(result).toEqual({ text: endTexts.unstructured('S1-BUILD', page) })
+    expect(folder.files.get(stored)).toContain(marker)
+    // The hold is asked first.
+    const held = folderOf()
+    held.files.set(`${data}/started/${agentId}.json`, JSON.stringify({ ...index, conversation: 'before-the-clear' }))
+    const holding = await end(held.$, endOf('completed'), [stopping])
+    expect(holding.result.text).toStartWith(endTexts.heldEnd('S1-BUILD', 'The person has stopped the work.'))
+    expect(held.files.get(stored)).toBeUndefined()
+  } finally {
+    noteEnd('before-the-clear', 'other')
+  }
 })
 
 test('where the handler throws, the end reaches the coordinator as Claude Code made it, with one fault', async ($, on) => {
