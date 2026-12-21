@@ -63,24 +63,26 @@ export async function answerReport(
   if (record.kind === 'missing') return run.goOn(e)
   const round = record.value.rounds ?? 1
   const stored = await readJson($, reportFile(folder, name, round), asReport)
-  if (stored.kind === 'unreadable') throw new StepFailed(endSteps.readReport, new Error(stored.file.cause))
-  const isFaulted = await hasReportFault($, e.agentId)
+  // An end by error needs no report, and a fault here would pass on Claude Code's end, which holds the error's text.
+  if (stored.kind === 'unreadable' && e.status !== 'failed') {
+    throw new StepFailed(endSteps.readReport, new Error(stored.file.cause))
+  }
 
   const beneath = await run.goOn(e)
   // A hook beneath took the end, and the program has nothing to add to what nobody receives.
   if (beneath.consumed !== undefined) return beneath
   const place: FaultPlace = { event: 'agent.report', operation: null, tool: null, agentId: e.agentId, payload: e }
   const ending: Ending = { scope, work, folder, name, round, agentId: e.agentId, place }
-  // The mark holds for the round that ends here alone.
-  if (isFaulted) await markReportFault($, e.agentId, false)
   const page = reportPage(folder, name, round)
 
-  // The error's text is the platform's, and the record, the log and the text below hold none of it.
+  // The error's text is the platform's, and the record, the log and the text below hold none of it. The text stands
+  // before anything is written, and `settle` throws nothing, so that no fault passes on Claude Code's end.
   if (e.status === 'failed') {
-    const report = stored.kind === 'found' ? page : null
-    await settle($, ending, { state: 'failed', report })
-    return { text: endTexts.failed(name) }
+    const text = endTexts.failed(name)
+    await settle($, ending, { state: 'failed', report: stored.kind === 'found' ? page : null })
+    return { text }
   }
+  const isFaulted = await hasReportFault($, e.agentId)
   if (stored.kind === 'found') {
     await settle($, ending, { state: 'unstructured' in stored.value ? 'ended' : 'reported', report: page })
     return { text: accountOf(name, stored.value, page) }
@@ -172,10 +174,24 @@ async function fileUnstructured(
 /**
  * Writes the record once at the end of a round, with the time the agent was last heard of, adds the line of the log,
  * `reported` or `ended` with the state, and names the dispatch that has waited longest for a free place, since the agent
- * no longer runs. The round's send-back is over, so a later round sends the agent back anew. What cannot be written is
- * recorded as a fault, and the coordinator still receives the end.
+ * no longer runs. The round's send-back, and the mark that a call of `report` broke in it, are over, so a later round
+ * starts without either. It throws nothing: what breaks or cannot be written is recorded as one fault, and the
+ * coordinator still receives the program's text of the end.
  */
 async function settle(
+  $: EngineInterface,
+  ending: Ending,
+  change: { readonly state: Exclude<Helper['state'], 'dispatched' | 'running'>; readonly report?: string | null },
+): Promise<void> {
+  try {
+    await writeEnd($, ending, change)
+  } catch (error) {
+    const { scope, place } = ending
+    showFault($, place, await recordFault($, scope, new StepFailed(endSteps.writeRecord, error), place))
+  }
+}
+
+async function writeEnd(
   $: EngineInterface,
   ending: Ending,
   change: { readonly state: Exclude<Helper['state'], 'dispatched' | 'running'>; readonly report?: string | null },
@@ -185,6 +201,7 @@ async function settle(
   const written = await changeJson($, scope, recordFile(folder, name), asHelper, (old) =>
     old === null ? null : { ...change, isSentBack: false, ...lastEventAt },
   )
+  await markReportFault($, agentId, false)
   const { state } = change
   const logged =
     state === 'reported'

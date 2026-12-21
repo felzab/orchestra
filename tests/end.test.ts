@@ -258,6 +258,27 @@ test('an agent that ends with an error is stored as failed, with no word of the 
   expect(result.text).not.toContain(marker)
 })
 
+test("an end by error whose stored report cannot be read, or whose record cannot be written, still gives the program's text", async () => {
+  const unread = folderOf({ files: { [stored]: '{' } })
+  const broken = folderOf()
+  const write = (path: string, text: string): Promise<void> =>
+    path.startsWith(`${shop}/agents/`)
+      ? Promise.reject(new Error('ENOSPC: no space left on device, write'))
+      : broken.$.fs.write(path, text)
+  const $ = { ...broken.$, fs: { ...broken.$.fs, write } } as unknown as EngineInterface
+  for (const [folder, engine] of [
+    [unread, unread.$],
+    [broken, $],
+  ] as const) {
+    const { result } = await end(engine, endOf('failed'))
+    expect(result).toEqual({ text: endTexts.failed('S1-BUILD') })
+    expect(result.text).not.toContain(marker)
+    expect(folder.sent).toEqual([])
+  }
+  // The record that could not be written is one fault.
+  expect(faultsIn(broken)).toHaveLength(1)
+})
+
 test('an agent that was stopped is sent nothing', async () => {
   const folder = folderOf()
   const { result } = await end(folder.$, endOf('stopped'))
