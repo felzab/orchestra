@@ -104,7 +104,9 @@ export async function answerReport(
 /**
  * Sends the agent back once with the one instruction to call `report`. Only where Claude Code took the message is the
  * end consumed, so that none is lost; otherwise it is passed on as an end without a report. The record says it was sent
- * back before the message goes, since the agent's next end may come before anything written after it.
+ * back before the message goes, since the agent's next end may come before anything written after it, and where it
+ * cannot say so, nothing is sent: the agent would otherwise be sent back at each of its ends, and none reach the
+ * coordinator.
  */
 async function sendBack($: EngineInterface, ending: Ending): Promise<AgentReportResult> {
   const { scope, name, agentId, place } = ending
@@ -113,7 +115,11 @@ async function sendBack($: EngineInterface, ending: Ending): Promise<AgentReport
   const marked = await changeJson($, scope, path, asHelper, (old) =>
     old === null ? null : { isSentBack: true, ...lastEventAt },
   )
-  await tellMissed($, scope, place, [[endSteps.writeRecord, marked]])
+  if (marked.kind !== 'written') {
+    await tellMissed($, scope, place, [[endSteps.writeRecord, marked]])
+    await settle($, ending, { state: 'ended' })
+    return { text: endTexts.unmarked(name) }
+  }
   const sent = await $.session.send({ to: { agentId }, text: endTexts.callReport })
   if (sent.isDelivered) {
     const logged = await logLine($, scope, 'sentBack', { agent: name, round: ending.round })

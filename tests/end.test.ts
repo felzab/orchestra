@@ -184,8 +184,21 @@ test('an agent that ends without a report is sent back once to call report, and 
     'S1-BUILD is still at work: it was sent back to file its report, which follows as a notice.',
   )
   expect(folder.sent).toEqual([{ to: { agentId }, text: endTexts.callReport }])
-  expect(recordOf(folder.files)).toMatchObject({ state: 'running', isSentBack: true, report: null })
+  // The send-back is part of the same round.
+  expect(recordOf(folder.files)).toMatchObject({ state: 'running', isSentBack: true, report: null, rounds: 1 })
   expect(linesOf(folder.files, log).map(({ kind }) => kind)).toEqual(['sentBack'])
+})
+
+test('where the record cannot say that the agent was sent back, nothing is sent, and the end reaches the coordinator', async () => {
+  const folder = folderOf()
+  folder.holdFile(record, 'EPERM', Infinity)
+  const first = await end(folder.$, endOf('completed'))
+  const second = await end(folder.$, endOf('completed'))
+  expect(folder.sent).toEqual([])
+  for (const { result } of [first, second]) {
+    expect(result).toEqual({ text: endTexts.unmarked('S1-BUILD') })
+    expect(result.text).not.toContain(marker)
+  }
 })
 
 test('where Claude Code does not take the send-back, the end is passed on as one without a report', async () => {

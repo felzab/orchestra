@@ -180,6 +180,12 @@ export const endTexts = {
   /** An agent that ended without a report and that Claude Code did not take the send-back to. `reason` is Claude Code's. */
   unsent: (name: string, reason: string) =>
     `${name} has ended without filing its report, and orchestra could not send it back, so it no longer runs: ${reason}`,
+  /**
+   * An agent that ended without a report and that the program did not send back, since its record could not say so and
+   * the agent would otherwise be sent back at each end.
+   */
+  unmarked: (name: string) =>
+    `${name} has ended without filing its report, and it was not sent back, since orchestra could not write down in its record that it was, so it no longer runs.`,
   /** The reason of `{ consumed }`, which a call that waited for the agent answers. */
   sentBack: (name: string) =>
     `${name} is still at work: it was sent back to file its report, which follows as a notice.`,
