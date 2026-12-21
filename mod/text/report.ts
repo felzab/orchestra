@@ -73,6 +73,10 @@ export const reportTexts = {
     `"${finding}.proof" is missing or blank; a finding without one is marked "unproven": true`,
   blank: (field: string) => `"${field}" is blank, and takes a text with something in it`,
   writersOwn: (field: string) => `"${field}" is a writer's alone; leave it out or give null`,
+  /** `field` names the place of the id, as `requirements[2].id`. */
+  notOnOrder: (field: string, id: string) => `"${field}" is ${id}, which your order does not name`,
+  noVerdict: (ids: readonly string[]) =>
+    `"requirements" gives no verdict for ${ids.length === 1 ? '' : 'each of '}${ids.join(', ')}, which your order names`,
 
   // Where Health names a stored report
   misnamed: (file: string) => `it holds the report that belongs in ${file}`,

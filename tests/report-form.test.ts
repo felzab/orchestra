@@ -85,7 +85,7 @@ const report: GivenReport = {
 
 const { name, round, at, ...fields } = report
 const call = JSON.parse(JSON.stringify(fields)) as JsonObject
-const writer: Filer = { name, round, at, isWriter: true }
+const writer: Filer = { name, round, at, isWriter: true, ids: ['REQ-3', 'REQ-4'] }
 
 /** The call without these fields. */
 const without = (...names: readonly string[]): JsonObject =>
@@ -125,7 +125,7 @@ test('a field the call does not know is refused naming it, at the top and inside
   expect(faultsOf({ ...call, notes: 'x' })).toEqual([fieldTexts.unknown('notes', Object.keys(reportFields))])
   const [first = {}] = call.requirements as readonly JsonObject[]
   const misspelt = { ...first, reasons: 'A signed-in buyer waits' }
-  expect(faultsOf({ ...call, requirements: [misspelt] })).toEqual([
+  expect(faultsOf({ ...call, requirements: [misspelt] }, { ...writer, ids: ['REQ-3'] })).toEqual([
     fieldTexts.unknown('requirements[0].reasons', ['id', 'verdict', 'evidence', 'reason']),
   ])
 })
@@ -139,7 +139,19 @@ test('a summary of 1,501 bytes is refused naming the field, and one of 1,500 is 
 
 test('a call with every list empty is taken', () => {
   const lists = ['done', 'requirements', 'findings', 'questions', 'notVerified', 'wrongInBrief', 'besides', 'notTested']
-  expect(faultsOf({ ...call, ...Object.fromEntries(lists.map((list) => [list, []])) })).toBe('taken')
+  const empty = { ...call, ...Object.fromEntries(lists.map((list) => [list, []])) }
+  expect(faultsOf(empty, { ...writer, ids: [] })).toBe('taken')
+})
+
+test('a call that leaves out an id of the order is refused naming each such id, and so is one of an id it lacks', () => {
+  const [met = {}, inPart = {}] = call.requirements as readonly JsonObject[]
+  expect(faultsOf({ ...call, requirements: [inPart] })).toEqual([reportTexts.noVerdict(['REQ-3'])])
+  expect(faultsOf({ ...call, requirements: [] })).toEqual([reportTexts.noVerdict(['REQ-3', 'REQ-4'])])
+  const stranger = { ...met, id: 'REQ-9' }
+  expect(faultsOf({ ...call, requirements: [inPart, stranger, met] })).toEqual([
+    reportTexts.notOnOrder('requirements[1].id', 'REQ-9'),
+  ])
+  expect(faultsOf({ ...call, requirements: [inPart, met] })).toBe('taken')
 })
 
 test('a finding with neither proof nor unproven is refused naming the field, and one marked unproven is taken', () => {

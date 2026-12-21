@@ -18,6 +18,8 @@ export interface Filer {
   readonly round: number
   readonly at: string
   readonly isWriter: boolean
+  /** The requirement ids its order names, each of which the call gives a verdict for. */
+  readonly ids: readonly string[]
 }
 
 export type Checked =
@@ -28,9 +30,10 @@ export type Checked =
 /**
  * The report a `report` call gives, or each field at fault. Every field has to be there, a list with nothing in it given
  * empty, and a field nobody named is refused at any depth. A writer gives `notTested` and `riskiestLine` too, and an agent
- * that is no writer leaves them out or gives `null`. A finding with no `proof` has to be marked `unproven`.
+ * that is no writer leaves them out or gives `null`. A finding with no `proof` has to be marked `unproven`. `requirements`
+ * gives a verdict for each id of the order and for no other.
  */
-export function checkReport(call: JsonValue, { isWriter, ...filed }: Filer): Checked {
+export function checkReport(call: JsonValue, { isWriter, ids, ...filed }: Filer): Checked {
   if (!isObject(call)) return { kind: 'refused', faults: [fieldTexts.takes('', fieldTexts.object)] }
   const known = Object.keys(reportFields)
   const unknown = Object.keys(call).filter((name) => !known.includes(name))
@@ -50,6 +53,7 @@ export function checkReport(call: JsonValue, { isWriter, ...filed }: Filer): Che
       ? [texts.blank('riskiestLine')]
       : []),
     ...(Array.isArray(call.findings) ? unproven(call.findings) : []),
+    ...(Array.isArray(call.requirements) ? offOrder(call.requirements, ids) : []),
   ]
   if (faults.length > 0) return { kind: 'refused', faults }
   const read = asReport({ ...call, ...filed })
@@ -86,6 +90,16 @@ function unproven(findings: readonly JsonValue[]): readonly string[] {
     const isBare = isObject(finding) && !hasText(finding.proof) && finding.unproven !== true
     return isBare ? [texts.noProof(`findings[${String(index)}]`)] : []
   })
+}
+
+/** Each verdict whose id the order does not name, and in one clause every id of the order that has none. */
+function offOrder(verdicts: readonly JsonValue[], ids: readonly string[]): readonly string[] {
+  const given = verdicts.map((verdict) => (isObject(verdict) && typeof verdict.id === 'string' ? verdict.id : null))
+  const strangers = given.flatMap((id, index) =>
+    id === null || ids.includes(id) ? [] : [texts.notOnOrder(`requirements[${String(index)}].id`, id)],
+  )
+  const missing = ids.filter((id) => !given.includes(id))
+  return [...strangers, ...(missing.length === 0 ? [] : [texts.noVerdict(missing)])]
 }
 
 /** Whether a value is a text with something in it besides white space. */
