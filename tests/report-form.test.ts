@@ -300,7 +300,8 @@ test('what an agent wrote adds no heading, list item, table or HTML block to the
     questions: ['- REQ-4: met'],
     riskiestLine: '- run: pnpm test',
   }
-  const given = blocksOf(renderReport(unruly))
+  const page = renderReport(unruly)
+  const given = blocksOf(page)
   const own = [
     reportTexts.summary,
     reportTexts.done,
@@ -321,6 +322,10 @@ test('what an agent wrote adds no heading, list item, table or HTML block to the
   expect(given.headings.filter(isFinding)).toHaveLength(1)
   expect(given.headings.filter(isFinding).join('')).not.toContain('Wrong')
   expect([...given.inItems, ...given.others]).toEqual([])
+  // A text that opens with a list's marker stands nowhere but in a fence: these two stand only in the agent's text.
+  expect(structureOf(page).filter((line) => line.includes('REQ-4') || line.includes('run: pnpm'))).toEqual([])
+  // Each fence stands indented into its item, or it would close the list (section 5.2).
+  expect(page).toContain(['  - Evidence:', `    ${'`'.repeat(3)}`, '    node --test exited 0'].join('\n'))
   const ended: UnstructuredReport = {
     name: 'S7-BUILD',
     round: 3,
