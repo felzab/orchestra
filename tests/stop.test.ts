@@ -165,6 +165,20 @@ test('where an agent ran and none was stopped, or a file could not be read, the 
   }
 })
 
+test('where a file of an agent could not be read, the reply says it may still work, and with finish not that none runs', async () => {
+  for (const input of [{}, { finish: true }] as JsonObject[]) {
+    const folder = folderOf({ [`${data}/started/a1.json`]: '{' }, [{ id: 'a1', status: 'running' }])
+    const { text, exitCode } = await stopWith(folder, input)
+    expect(exitCode).toBe(1)
+    expect(text).toContain(stopTexts.mayWork)
+    expect(text).not.toContain(stopTexts.finishing([]))
+  }
+  // Where every file was read, neither is said.
+  const { text } = await stopWith(folderOf(), { finish: true })
+  expect(text).toContain(stopTexts.finishing([]))
+  expect(text).not.toContain(stopTexts.mayWork)
+})
+
 test('an agent Claude Code did not stop is said to work on, with what to do, also where no reason was given', async () => {
   const folder = folderOf(agentOf('a1', 'S3-BUILD'), [{ id: 'a1', status: 'running' }], {}, { a1: 'error' })
   const { text } = await stopWith(folder)
@@ -221,6 +235,15 @@ test('the person is shown a lift that Claude made, and nothing where no stop sto
   const byPerson = folderOf({}, [], { stoppedAt: timeAt(now) })
   await answerCall(byPerson.$, makeRegistry(byPerson.$), callOf('stop', 'person', { goOn: true }), run)
   expect([stoppedAtIn(byPerson.files), shownIn(byPerson)]).toEqual([null, []])
+})
+
+test('where the stop could not be lifted, the person is shown no lift', async () => {
+  const folder = folderOf({}, [], { stoppedAt: timeAt(now) })
+  folder.holdFile(workPath, 'EPERM', Infinity)
+  const { exitCode } = await stopWith(folder, { goOn: true })
+  expect(exitCode).toBe(1)
+  expect(stoppedAtIn(folder.files)).toBe(timeAt(now))
+  expect(shownIn(folder)).not.toContain(stopTexts.liftedByClaude)
 })
 
 test('a script may stop, and may not lift the stop', async () => {
@@ -281,6 +304,13 @@ test('after a clear, a stop and going on take the folder from the conversation c
     )
     expect((await stopWith(lifted, { goOn: true })).exitCode).toBe(0)
     expect(stoppedAtIn(lifted.files)).toBeNull()
+
+    // A stop the model made, which nobody typed, takes no folder.
+    const unasked = cleared()
+    const before = [...unasked.files]
+    const { text, exitCode } = await stopWith(unasked)
+    expect([exitCode, text]).toEqual([1, stopTexts.elsewhere('shop', 'shop-1')])
+    expect([[...unasked.files], unasked.stops]).toEqual([before, []])
   } finally {
     noteEnd('before-the-clear', 'other')
   }

@@ -117,8 +117,9 @@ async function runStop($: EngineInterface, call: Call, { atOnce }: StopWords): P
   // A model can start a script, so a script may stop and may not lift the stop, as `config` keeps the person's guards.
   if (goOn && call.caller === 'person' && !call.isTyped) return refuse(stopTexts.notByScript)
   const before = await step(stopSteps.work, () => findLive($, call))
-  // The conversation this one was cleared from goes on here without a question, as `begin` takes it.
-  const isCleared = before.kind === 'elsewhere' && isClearedFrom(before.conversation)
+  // The conversation this one was cleared from goes on here without a question, as `begin` takes it for a typed start:
+  // for a typed stop and for `goOn`, and not for a stop the model made unasked.
+  const isCleared = before.kind === 'elsewhere' && (call.isTyped || goOn) && isClearedFrom(before.conversation)
   if (isCleared) {
     const taken = endUntaken(await step(stopSteps.take, () => takeFolder($, call, before.work)))
     if (taken !== null) return taken
@@ -140,10 +141,10 @@ async function runStop($: EngineInterface, call: Call, { atOnce }: StopWords): P
 
 /** Lifts the stop by `goOn`. The model can call it unasked, as it can `override`, so the person sees each lift it made. */
 async function goOnHere($: EngineInterface, call: Call, folder: string): Promise<Outcome> {
-  const lifted = await liftStop($, call, folder)
+  const lifted = await lift($, call, folder)
   if (lifted === null) return ran([stopTexts.noStop])
-  if (call.caller === 'coordinator') $.ui.log(stopTexts.liftedByClaude)
-  return lifted
+  if (lifted.isLifted && call.caller === 'coordinator') $.ui.log(stopTexts.liftedByClaude)
+  return lifted.outcome
 }
 
 /** Sets the stop, where none stands, and stops the agents that run, but with `finish`. */
@@ -175,8 +176,13 @@ async function hold(
   const faults = [endUnwritten(logged)?.text ?? null]
   if (finish) {
     const running = await step(stopSteps.agents, () => findRunning($, work, folder))
-    const said = [stopTexts.finishing(running.agents.map(({ name }) => name)), stopTexts.howToGoOn]
-    const answer = ran([...said, ...running.unreadable.map(nameFile), ...faults, atOnce])
+    // That none runs is said only where every file was read.
+    const isUnknown = running.agents.length === 0 && running.unreadable.length > 0
+    const said = [
+      isUnknown ? stopTexts.startsNone : stopTexts.finishing(running.agents.map(({ name }) => name)),
+      stopTexts.howToGoOn,
+    ]
+    const answer = ran([...said, ...unread(running.unreadable), ...faults, atOnce])
     return running.unreadable.length > 0 || faults.some((one) => one !== null) ? { ...answer, kind: 'failed' } : answer
   }
   const { ended, unstopped, unreadable } = await step(stopSteps.agents, () => stopRunning($, call, work, folder))
@@ -187,10 +193,14 @@ async function hold(
     ...unstopped.map(({ name, reason }) => stopTexts.unstopped(name, reason)),
     ended.length === 0 ? stopTexts.noneStarts : stopTexts.kept(ended.length),
   ]
-  const answer = ran([...said, stopTexts.howToGoOn, ...unreadable.map(nameFile), ...faults, atOnce])
+  const answer = ran([...said, stopTexts.howToGoOn, ...unread(unreadable), ...faults, atOnce])
   const isWhole = unstopped.length === 0 && unreadable.length === 0 && faults.every((one) => one === null)
   return isWhole ? answer : { ...answer, kind: 'failed' }
 }
+
+/** Each file that could not be read, and then that an agent it belongs to may still be at work. */
+const unread = (files: readonly Unreadable[]): readonly string[] =>
+  files.length === 0 ? [] : [...files.map(nameFile), stopTexts.mayWork]
 
 /**
  * Lifts the stop in the work of this folder, which this conversation holds: empties `stoppedAt`, logs it, and names what
@@ -201,6 +211,15 @@ export async function liftStop(
   scope: Scope,
   folder: string,
 ): Promise<(Outcome & { kind: 'ran' | 'failed' }) | null> {
+  return (await lift($, scope, folder))?.outcome ?? null
+}
+
+/** As `liftStop`, and whether the stop was lifted, which a reply that failed afterwards does not say. */
+async function lift(
+  $: EngineInterface,
+  scope: Scope,
+  folder: string,
+): Promise<{ readonly outcome: Outcome & { kind: 'ran' | 'failed' }; readonly isLifted: boolean } | null> {
   // Set within the change, which may run again where another program held the file.
   const change = { wasSet: false }
   const written = await step(stopSteps.write, () =>
@@ -212,7 +231,7 @@ export async function liftStop(
     }),
   )
   const unwritten = endUnwritten(written)
-  if (unwritten !== null) return unwritten
+  if (unwritten !== null) return { outcome: unwritten, isLifted: false }
   if (!change.wasSet) return null
   const logged = endUnwritten(await logLine($, scope, 'stopLifted', {}))
   const ledger = await step(stopSteps.ledger, () => readOpen($, scope))
@@ -223,7 +242,8 @@ export async function liftStop(
     ...ledger.unreadable.map(nameFile),
     logged?.text ?? null,
   ])
-  return logged === null && ledger.unreadable.length === 0 ? answer : { ...answer, kind: 'failed' }
+  const isWhole = logged === null && ledger.unreadable.length === 0
+  return { outcome: isWhole ? answer : { ...answer, kind: 'failed' }, isLifted: true }
 }
 
 /** The person's stop, as an entry of the list the dispatch asks. */

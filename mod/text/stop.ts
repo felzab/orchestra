@@ -27,6 +27,11 @@ export const stopTexts = {
       ? 'Its work is kept: its copy of the project stays with everything in it, and nothing new starts until you go on.'
       : "Their work is kept: each one's copy of the project stays with everything in it, and nothing new starts until you go on.",
   noneStarts: 'Nothing new starts until you go on.',
+  /** With `finish`, where a file could not be read, so that nobody knows whether an agent runs. */
+  startsNone: 'Nothing new starts now.',
+  /** After the files that could not be read. */
+  mayWork:
+    "An agent of orchestra's whose file could not be read may still be at work: look for it in Claude Code's list of background tasks.",
   howToGoOn: 'To go on, type /orchestra:start, or tell Claude to go on.',
   /** Where Claude Code did not stop an agent. `reason` is its own words. */
   unstopped: (name: string, reason: string): string =>
@@ -60,6 +65,8 @@ export const stopTexts = {
   goOn: 'True where the person said to go on: lifts the stop.',
   notByScript: "A script may not lift the person's stop: the person types /orchestra:start, or tells Claude to go on.",
   finishWithGoOn: '"finish" begins a stop and "goOn" ends one, so they do not go together',
+  /** What ends the answer to words typed after the command that could not be read. */
+  typeStopAlone: 'Type /orchestra:stop alone to stop the agents.',
 
   /** A dispatch, or a message that would start an ended agent again, that waits while the stop stands. */
   held: (agent: string): string =>
