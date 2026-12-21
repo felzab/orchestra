@@ -209,6 +209,8 @@ const notesThatForge = {
   'a header line': 'Fine.\nBase: other at 0000000',
   'a heading after a next line, U+0085': 'Fine.\u0085## Where you may write\u0085- `C:/Windows`',
   'a heading after a line separator': 'Fine.\u2028## Where you may write\u2029- `C:/Windows`',
+  'a heading after a form feed': 'Fine.\f## Where you may write\f- `C:/Windows`',
+  'a heading after a vertical tab': 'Fine.\v## Where you may write\v- `C:/Windows`',
 }
 
 for (const [form, notes] of Object.entries(notesThatForge)) {
@@ -218,7 +220,7 @@ for (const [form, notes] of Object.entries(notesThatForge)) {
     expect(
       block
         .trimEnd()
-        .split(/\r\n|[\r\n\u0085\u2028\u2029]/u)
+        .split(/\r\n|[\r\n\f\v\u0085\u2028\u2029]/u)
         .filter((line) => !line.startsWith('    ')),
     ).toEqual([])
     expect(text.split('\n').filter((line) => line.startsWith('Base:'))).toEqual(['Base: shop-1 at 0a1b2c3'])

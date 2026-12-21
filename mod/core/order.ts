@@ -105,11 +105,12 @@ function placeLine(place: AdmittedPlace): string {
 }
 
 /**
- * What ends a line, as the body of a class of a regular expression: CR and LF, NEL (U+0085), and the line and paragraph
- * separators (U+2028, U+2029), as the Unicode Standard's section 5.8, "Newline Guidelines", counts them. A text on one
- * line holds none, and the notes are indented after each.
+ * What ends a line, as the body of a class of a regular expression: CR and LF, NEL (U+0085), the line and paragraph
+ * separators (U+2028, U+2029), and form feed and vertical tab. Each forces a break in Unicode's line breaking (UAX #14),
+ * and the Unicode Standard's section 5.8, "Newline Guidelines", counts all but vertical tab. A text on one line holds
+ * none, and the notes are indented after each.
  */
-export const lineBreaks = '\\r\\n\\u0085\\u2028\\u2029'
+export const lineBreaks = '\\r\\n\\f\\v\\u0085\\u2028\\u2029'
 const breaksInRun = new RegExp(`\\s*[${lineBreaks}]+\\s*`, 'g')
 const lineBreak = new RegExp(`\\r\\n|[${lineBreaks}]`)
 
