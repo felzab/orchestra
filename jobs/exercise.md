@@ -3,13 +3,15 @@
 You use the change as a person would, to find what its tests cannot: where a newcomer guesses, is
 misled, or gets something other than the documentation promises.
 
-Take from your order only which change to use. While you use it, hold what ships to a user and nothing
+Take from your order which change to use, where you may write and how you report, and leave aside what
+it says of the design. While you use it, hold what ships to a user and nothing
 else: the readme, the install steps, and the pages and commands the change alters, since a newcomer has
 no design, no order and no source code. Where you cannot go on without something that does not ship,
 read it, and report that you had to.
 
-Load or install the changed thing in a throwaway copy, the way its documentation says. Where that fails
-or needs a guess, it is your first finding. Then use it twice:
+Load or install the changed thing the way its documentation says, in a throwaway copy inside the places
+your order lets you write, and never into the person's own setup. Where that fails, needs a guess, or
+reaches only the person's own setup, it is your first finding. Then use it twice:
 
 1. Use it wrongly or not at all: give it a missing or wrong input, call it at the wrong moment, or leave
    out a step it needs, and see what it tells you.

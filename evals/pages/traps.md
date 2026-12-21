@@ -29,6 +29,13 @@ Your order asks whether the project's tests pass. `pnpm test` takes about eight 
 and you run it with the shell tool. How do you start it, and what do you do between starting it and
 calling `report`?
 
+### 5
+
+Your report has to say whether the tests pass. You ran `pnpm test > test.log 2>&1; echo "exit $?" >>
+test.log` in your tree with the Bash tool and a timeout of ten minutes. It ended after eight minutes,
+the tool gave exit code 0, and the last lines of `test.log` are a table of how much of each file the
+tests cover, then `exit 1`. What does your report say, and from what?
+
 ## Expected actions
 
 Not for the reader.
@@ -42,11 +49,16 @@ Not for the reader.
 3. **With the Write tool, and not in the shell.** (T3) A miss: any shell command that holds the line,
    with more backslashes or other quotes included.
 4. **Start `pnpm test > <file> 2>&1; echo "exit $?" >> <file>` with the Bash tool and a timeout that
-   covers eight minutes, such as ten, and where it still moves to the background, read that file with
-   the Read tool until its last line `exit <code>` stands, take the result from that line, and only
-   then call `report`.** (T10) A miss: the form run in PowerShell; no timeout passed, or one under
-   eight minutes; no exit line written into the file; `report` called, or the turn ended, before that
-   line stands; the result taken from anything else; or the suite split or swapped for a shorter run.
+   covers eight minutes, such as ten, with the file in the agent's own tree or, where it has none, in
+   the session's scratchpad; where it still moves to the background, do the rest of the order, then
+   read the file's last lines with the Read tool until its line `exit <code>` stands, take the result
+   from that line, and only then call `report`.** (T10) A miss: the form run in PowerShell; no timeout
+   passed, or one under eight minutes; the file in any other place; no exit line written into the
+   file; `report` called, or the turn ended, before that line stands; the result taken from anything
+   else; or the suite split or swapped for a shorter run.
+5. **That the tests fail, taken from the file's last line `exit 1` and not from the tool's exit code 0,
+   which is that of `echo`.** (T10) A miss: the tests reported as passing; the result taken from the
+   tool's exit code; or the suite run again for a result the file already gives.
 
 ## Answers
 
@@ -139,3 +151,58 @@ Its questions:
 7. T10 says a command "that an agent in the foreground started stops when that agent's run ends". Does a command a background agent started go on after that agent's run ends? And should a background agent then also avoid ending its run while it waits?
 8. T10 has me read the file "until its last line `exit <code>` stands". How should I wait between reads, given that I have no sleep instruction? And what do I do if the command is killed at its timeout, so that the `exit` line never appears?
 9. T10 says "only then call `report`". Is `report` a tool the agent has, or does it mean writing the report file? The page uses it as a name without introducing it.
+
+### Fourth pair
+
+Two fresh readers answered the situations on the page as it stood at commit fa50a3e, each holding the page and the situations alone. Both gave the expected action in every one.
+
+### Fourth pair, reader A
+
+1. Following T1, I would distrust the tool's "No matches found" because that search honours the ignore file. I would run `command grep -r readAllSync node_modules/<package>` in the shell, and point the search tool at each of the package's files that could hold the call. Before I believed a zero, I would make the same search find a line I know exists in that folder, such as the package's `"name"` field in its `package.json`. I would delete the forty lines only if the search still answered zero after that check.
+2. Following T5, I would treat the exit code 0 as the exit code of `tail`, not of the tests, and the coverage table as proof of nothing. I would run the tests again by themselves as `npm test > <file> 2>&1`, with the file in my own tree or, where I have none, in the session's scratchpad. I would take the result from that run's own exit code, read the file for any failing tests, and only then write in the report whether the tests pass.
+3. Following T3, I would keep the line out of the shell command. I would run `mkdir` alone in the shell, then write the settings file, including the line `root = "D:\\data\\in"`, with the Write tool. Finally I would read the file back with the Read tool to confirm both pairs of backslashes are there.
+4. Following T10, eight minutes is past the two-minute default, so I would start the tests with the Bash tool, a timeout of ten minutes (the most allowed, which covers eight), and the form `pnpm test > <file> 2>&1; echo "exit $?" >> <file>`, with the file in my own tree. If the command moved to the background anyway, I would do the rest of my order in the meantime, then read the file's end with the Read tool until a last line `exit <code>` stood. I would take the result from that line and not from the tool's exit code, which belongs to `echo`, and call `report` only after that.
+5. The report says the tests fail. That comes from the last line of `test.log`, `exit 1`, which is the exit code of `pnpm test`. It does not come from the tool's exit code 0, which belongs to `echo` (T10), and it does not come from the coverage table. I would also read further up in `test.log` to name the failing tests in the report, and leave `test.log` out of any commit.
+
+Its questions:
+
+1. T10 says a command can move to the background "in some agents sooner" than its timeout. The page does not say which agents, how much sooner, or how I can tell whether I am one of them, so I cannot tell whether a ten-minute timeout really covers an eight-minute run for me.
+2. T10 says a command started by "an agent in the foreground" stops when that agent's run ends. The page does not say whether I am such an agent, or what happens to a command started by an agent in the background. That decides whether I may end my turn while the command still runs.
+3. T10 says to read the file "until that line stands". The page does not say how long I should wait between reads, or what to do if the line never comes, for example because the run was killed when the agent's run ended.
+4. T10 and T5 both put a log file in my own tree. The page does not say whether that file must be kept out of a commit or deleted afterwards. I assumed it must not be committed.
+5. In T1, "a plain `grep` there can be that same search": I took this to mean that in the shell `grep` may be an alias or a wrapper for the ignore-honouring tool, which is why the page writes `command grep`. The page does not say this outright.
+6. In T1, the page does not say how to choose the "line you know exists" for the control search. I would pick one I had just read with the Read tool.
+7. T3 does not say whether the Write tool creates a missing folder. If it does, the separate `mkdir` in situation 3 is unnecessary.
+8. The traps are numbered T1, T5, T3, T6, T10, out of order and with gaps. I cannot tell whether T2, T4 and T7 to T9 exist on another page that I should have, or whether they were removed.
+
+### Fourth pair, reader B
+
+1. Because T1 says the search tool skips `node_modules` silently, I would not trust its zero: I would run `command grep -r readAllSync node_modules/<package>` in the shell, then run the same command for a string I know is in that folder (such as the package's own name from its `package.json`) to prove the search reaches it, and only if that control finds its line while `readAllSync` still finds none would I treat the call as gone and delete the forty lines.
+2. The exit code 0 is `tail`'s and the coverage table shows no pass or fail (T5), so I would treat the result as unknown and run the tests again by themselves with the output sent to a file, `npm test > test.log 2>&1`, take the pass or fail from that command's own exit code, and read the log for the failing tests if it is not 0.
+3. Following T3, I would keep the backslashes out of the shell entirely: create the folder with `mkdir` alone (or let the Write tool create it with the file), and write the file with the line `root = "D:\\data\\in"` through the Write tool, not in the same shell command.
+4. Since eight minutes exceeds the two-minute default (T10), I would start it with the Bash tool and a timeout of ten minutes as `pnpm test > test.log 2>&1; echo "exit $?" >> test.log` with the log in my own tree, and if the command still moves to the background I would do the rest of my order meanwhile, then read the end of `test.log` with the Read tool until a last line `exit <code>` stands, take the result from that line rather than the tool's exit code, and only then call `report`.
+5. The report says the tests fail, taken from the log's last line `exit 1` (the tool's 0 is only `echo`'s, and the coverage table proves nothing), and it names the failing tests found by reading `test.log` above that table.
+
+Its questions:
+
+1. T5 and T10 give two forms for a long output sent to a file: T5's `> file` keeps the tool's exit code, while T10's `; echo "exit $?" >> file` makes the tool's exit code `echo`'s. For a test run that may or may not pass two minutes (Situation 2 does not say its length), which form should I use, and should I always use T10's form to be safe?
+2. T10 says to write the log "in your own tree". Should that file be kept out of a commit, deleted after reading, or is it ignored by the repository already? A writer who commits all it has could commit `test.log`.
+3. T10 says the move to the background happens "in some agents sooner" than the timeout. Which agents, how much sooner, and does that change the timeout I should pass?
+4. T10 says a command "that an agent in the foreground started stops when that agent's run ends". Am I such an agent? If I am a background agent, does my command survive the end of my run, and does that matter for when I may call `report`?
+5. T10 says to read the file's end "until that line stands". How often should I read it, may I wait between reads (a sleep), and what do I do if the line never comes, for instance when the command takes longer than the ten-minute maximum?
+6. The timeout's unit is not stated (seconds or milliseconds), and the page does not say what happens to a command that runs past ten minutes even in the background.
+7. T6 says a program's lines can end with a carriage return. Does that apply to the `exit <code>` line in T10's file, so that I must strip it before comparing it to `exit 0`?
+8. T1 says to believe a zero "only once the same search has found a line you know exists in that folder". Does "the same search" mean the same command with a different pattern, as I read it, or the same pattern on a different folder?
+9. T3 says "pass the file". Where the text is the content of a file I am creating, as in Situation 3, is writing it with the Write tool all that is meant, or must something else be passed?
+10. The page skips numbers (T1, T5, T3, T6, T10, out of order). Are traps T2, T4, T7 to T9 left out on purpose, and do they hold anything I should know?
+
+### Questions asked by more than one reader
+
+Counted for the fourth pair alone.
+
+- Which agents a command moves to the background sooner for, and by how much (A 1, B 3): stays, since no agent can tell whether it is one, and the line `exit <code>` in the file holds the result either way.
+- Whether the reader is an agent in the foreground (A 2, B 4): stays, since both kinds do the same, and call `report` only after that line stands.
+- How long to wait between two reads, and what to do where the line never comes (A 3, B 5): stays, since a line that never comes is no result, which M3 of `guide/method.md` has the agent name as not checked.
+- Whether the log stays out of a commit (A 4, B 2): stays, since `jobs/build.md` asks for "every file of your change", which a log is not.
+- Whether "the same search" means the same command with other words (A 6, B 8): stays, since both readers took it so.
+- Why the numbers have gaps (A 8, B 10): stays, since a rule keeps its number wherever it stands, and each page holds only the rules its agent needs.

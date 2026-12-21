@@ -87,8 +87,8 @@ const linesOf = (files: ReadonlyMap<string, string>, path: string): Record<strin
 test('a stop stops each agent of the work that runs, keeps the rest, and stands in the session as stoppedAt', async () => {
   const listed = [
     { id: 'a1', status: 'running' },
-    { id: 'a2', status: 'idle' },
-    { id: 'a3', status: 'completed' },
+    { id: 'a2', status: 'waiting' },
+    { id: 'a3', status: 'idle' },
     // An agent that is not orchestra's.
     { id: 'x9', status: 'running' },
   ]

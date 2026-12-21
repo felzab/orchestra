@@ -53,11 +53,12 @@ test('a checklist whose applies reads ** and !**/*.md is named for a code path a
 })
 
 test('the globs given as a YAML block list count as the JSON list does, a quoted one behind ! among them', async () => {
-  const block = checklist('applies:', '  - src/**', "  - '!src/**/*.md'", '  - "!**/*.txt"')
+  const block = checklist('applies:', '  - src/**', "  - '!src/**/*.md'", '  - "!**/*.txt"', 'later:', '  - docs/**')
   const $ = engineOf({ [`${plugin}/logic.md`]: block, [`${plugin}/crlf.md`]: block.replaceAll('\n', '\r\n') })
   expect(await namedFor($, ['src/a.ts'])).toEqual([`${plugin}/crlf.md`, `${plugin}/logic.md`])
   expect(await namedFor($, ['src/a.md'])).toEqual([])
   expect(await namedFor($, ['src/a.txt'])).toEqual([])
+  expect(await namedFor($, ['docs/a.ts'])).toEqual([])
 })
 
 test('one glob alone, a comment, and a byte-order mark before the header read as YAML reads them', async () => {
@@ -113,6 +114,14 @@ test("a planted rule that gives one job a file puts it into that job's list for 
   const rules = [...makeRegistry($).checklistRules, planted]
   expect(await namedFor($, [], 'proof', rules)).toEqual([`${plugin}/proof.md`])
   expect(await namedFor($, [], 'build', rules)).toEqual([])
+})
+
+test("an order names the checklists of every rule, the first rule's first, and one that two rules name once", async () => {
+  const $ = engineOf({ [`${project}/till.md`]: checklist('applies: ["src/**"]') })
+  const items = [`${plugin}/proof.md`, `${project}/till.md`]
+  const planted: ChecklistRule = { name: 'planted', files: () => Promise.resolve({ items, unreadable: [] }) }
+  const rules = [...makeRegistry($).checklistRules, planted]
+  expect(await namedFor($, ['src/a.ts'], 'build', rules)).toEqual([`${project}/till.md`, `${plugin}/proof.md`])
 })
 
 test('a rule planted in place of the first leaves out the file the first would name', async () => {

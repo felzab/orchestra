@@ -113,6 +113,14 @@ test('two sessions of one work get different ids, the second from above every li
   expect(linesIn(engine, `${ledger}/0002.jsonl`)).toHaveLength(3)
 })
 
+test('a work whose record names another folder gets no entry', async () => {
+  const record = JSON.stringify({ ...(JSON.parse(work([session(1, null)])) as object), workspace: '/elsewhere' })
+  const engine = shopWith({ [`${root}/shop/work.json`]: record })
+  const before = [...engine.files]
+  expect(await openEntry(engine.$, scope, dispatch)).toBeNull()
+  expect([...engine.files]).toEqual(before)
+})
+
 test('an id beyond what a number holds exactly is counted on from', async () => {
   const opened = { id: 'L-9007199254740993', at, event: 'open', kind: 'step', text: 'By hand.', holder: 'person' }
   const { $ } = shopWith({ [`${ledger}/0001.jsonl`]: linesOf(opened) })
