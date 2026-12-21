@@ -924,20 +924,22 @@ test('an agent a message started that the last look cannot stop is a fault, sinc
   expect((await spawn(stopped.$, { resume: 'a7', holds: [stopAfter(1)] })).starts).toHaveLength(1)
 })
 
-test("a dispatch's waiting entries close at its spawn, before its call answers, also where the call is abandoned", async () => {
+test("a dispatch's spawn writes its record and closes its waiting entries before the call answers, also where it is abandoned", async () => {
   const waiting = { id: 'L-1', at, event: 'open', holder: 'coordinator', text: 'Waits.', kind: 'dispatch' }
   const line = JSON.stringify({ ...waiting, trigger: 'slot', agent: 'S1-BUILD' })
   const folder = await folderOf({ orders: [build], files: { [`${shop}/ledger/0001.jsonl`]: `${line}\n` } })
   const closed: unknown[] = []
-  // In the foreground, the call answers at the agent's end; the person interrupts it while the agent works.
+  // In the foreground, the call answers at the agent's end. The person interrupts the call as Claude Code starts the
+  // agent, which aborts the call's signal and not the spawn's.
   const beneath = async (_call: ToolCallInput, interrupt: () => void): Promise<ToolCallResult> => {
-    await spawn(folder.$)
     interrupt()
+    await spawn(folder.$)
     closed.push(...ledgerOf(folder.files).filter((one) => (one as { event: string }).event === 'close'))
     return { result: 'started' }
   }
   await dispatch(folder.$, callFor(build), { beneath })
   expect(closed).toEqual([expect.objectContaining({ id: 'L-1', how: 'started' })])
+  expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7' })
 })
 
 test('the call says the agent was stopped as it started only where TaskStop stopped it or Claude Code lists it as ended', async () => {
