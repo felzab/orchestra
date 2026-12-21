@@ -903,6 +903,34 @@ test('the call says the agent was stopped as it started only where TaskStop stop
   }
 })
 
+test('a dispatch or a message held again finds its open entry, and opens no second one', async () => {
+  const folder = await folderOf({
+    orders: [build],
+    files: {
+      [`${data}/started/a7.json`]: JSON.stringify({ ...startedA7, name: 'S2-BUILD' }),
+      [`${shop}/agents/S2-BUILD.json`]: JSON.stringify({ name: 'S2-BUILD', session: 'shop-1', state: 'reported' }),
+    },
+  })
+  const limit = 'Concurrent subagent limit reached. You can run 2 subagents at once.'
+  const atLimit = () => Promise.resolve({ isError: true, result: limit, text: limit } as const)
+  for (let time = 0; time < 2; time += 1) {
+    expect((await dispatch(folder.$, callFor(build), { holds: [stopAfter(0)] })).deny).toBe(stopSentence)
+    expect((await dispatch(folder.$, callFor(build), { beneath: atLimit })).deny).toContain(
+      'waits in the ledger as L-2',
+    )
+    expect((await spawn(folder.$, { resume: 'a7', holds: [stopAfter(0)] })).result).toEqual({ deny: stopSentence })
+  }
+  const opened = ledgerOf(folder.files).map((line) => {
+    const { id, kind, trigger } = line as { id: string; kind: string; trigger: string }
+    return [id, kind, trigger]
+  })
+  expect(opened).toEqual([
+    ['L-1', 'dispatch', 'go-on'],
+    ['L-2', 'dispatch', 'slot'],
+    ['L-3', 'message', 'go-on'],
+  ])
+})
+
 test('a conversation that does not hold the folder asks the holds too, and starts nothing where one holds', async () => {
   const folder = await folderOf({
     orders: [build],

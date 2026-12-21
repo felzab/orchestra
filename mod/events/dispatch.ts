@@ -27,7 +27,7 @@ import type { DispatchHold, GoingOn, JsonValue, Refusal, Scope, Written } from '
 import { findStarted, hasStarted, noteStarted, recordFile } from '../io/agents.ts'
 import { readSettings } from '../io/config.ts'
 import { look } from '../io/holder.ts'
-import { closeEntry, type NewEntry, openEntry, readOpen } from '../io/ledger.ts'
+import { closeEntry, type NewEntry, type Opened, openEntry, readOpen } from '../io/ledger.ts'
 import { changeJson, type Created, createText, readJson, readText, removeFile, writeJson } from '../io/store.ts'
 import { endUnwritten } from '../io/work.ts'
 import { type Asking, passes, refuse, type Run, withUnsaved } from '../ops/do.ts'
@@ -225,7 +225,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
     agent: name,
     trigger: 'slot',
   }
-  const opened = await openEntry($, scope, entry)
+  const opened = await enter($, scope, entry)
   return {
     deny: opened?.kind === 'opened' ? holdTexts.slot(name, opened.id) : holdTexts.unrecorded(name, reasonOf(opened)),
   }
@@ -358,8 +358,29 @@ async function holdBack(
   { sentence, who }: { readonly sentence: string; readonly who: string },
   work?: string,
 ): Promise<string> {
-  const opened = await openEntry($, scope, entry, work)
+  const opened = await enter($, scope, entry, work)
   return opened?.kind === 'opened' ? sentence : holdTexts.unrecorded(who, reasonOf(opened))
+}
+
+/**
+ * Enters what waits in the ledger, where it does not wait there yet: an open entry of the same kind, agent, trigger and
+ * text stands for it, as where the same dispatch or message is held a second time, so that nothing is named twice. An
+ * entry that names no agent is opened each time, since nothing tells two such calls apart. `work` is as `openEntry` takes
+ * it.
+ */
+async function enter($: EngineInterface, scope: Scope, entry: NewEntry, work?: string): Promise<Opened | null> {
+  if (entry.agent !== undefined) {
+    const { items } = await readOpen($, scope, work)
+    const same = items.find(
+      (open) =>
+        open.kind === entry.kind &&
+        open.agent === entry.agent &&
+        open.trigger === entry.trigger &&
+        open.text === entry.text,
+    )
+    if (same !== undefined) return { kind: 'opened', id: same.id }
+  }
+  return openEntry($, scope, entry, work)
 }
 
 /** Why a file was not written. Where the ledger was not found, this conversation no longer holds the folder. */
