@@ -196,9 +196,9 @@ export const register: Register = (on) => {
   ).catch(async ($, e, next) => {
     if (next.called) return undefined
     await afterFault($, placeAt('agent.spawn', e, e.parentAgentId), next.error)
-    // As at the dispatch, for a message that would start an ended agent of orchestra's again.
-    const type = e.resume === undefined ? null : e.subagentType
-    const stopped = await refusalWhileStopped($, type, next, stopTexts.unheldMessage)
+    // As at the dispatch, for a new agent of orchestra's and for a message that would start an ended one again.
+    const refusal = e.resume === undefined ? stopTexts.unheldDispatch : stopTexts.unheldMessage
+    const stopped = await refusalWhileStopped($, e.subagentType, next, refusal)
     if (stopped !== null) return { deny: stopped }
     // A new agent started here has no file in `started/` and no id in its record, so no code before `goOn` may throw.
     return next(e)

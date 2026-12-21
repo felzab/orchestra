@@ -585,6 +585,18 @@ test('while the stop stands, a message whose start breaks before it goes on star
   expect(faultsIn(engine)).toHaveLength(1)
 })
 
+test('while the stop stands, a new agent whose start breaks before it goes on does not start, with one fault', async ($, on) => {
+  // The first look for the folder breaks, before any hold is asked.
+  let looks = 0
+  const { engine, reached } = await registered(on, {
+    stoppedAt: timeAt(now),
+    planted: { 'session.root': () => ((looks += 1) === 1 ? { deny: 'did not answer within 10000ms' } : { value: '/shop' }) },
+  })
+  const { deny } = (await $.agent.spawn({ ...resumed, resume: undefined })) as { deny?: string }
+  expect([deny, reached.spawn]).toEqual([stopTexts.unheldDispatch, 0])
+  expect(faultsIn(engine)).toHaveLength(1)
+})
+
 test('the stop of the session refuses there too where another conversation holds the folder', async ($, on) => {
   const elsewhere = { [held]: JSON.stringify({ conversation: 'other', title: 'shop-1', work: 'shop' }) }
   const { reached } = await registered(on, { stoppedAt: timeAt(now), files: { ...brokenIndex, ...elsewhere } })
