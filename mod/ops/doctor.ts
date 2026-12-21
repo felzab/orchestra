@@ -91,8 +91,18 @@ async function runDoctor($: EngineInterface, call: Call): Promise<Outcome> {
 
 /** The line that names a checklist whose `applies` gives no path, and why. */
 function lineOf({ path, why, value }: Unread): string {
-  if (why === 'noHeader') return statusTexts.noHeader(path)
-  return why === 'noField' ? statusTexts.noApplies(path) : statusTexts.noGlob(path, value, appliesWords)
+  switch (why) {
+    case 'noHeader':
+      return statusTexts.noHeader(path)
+    case 'noField':
+      return statusTexts.noApplies(path)
+    case 'noGlob':
+      return statusTexts.noGlob(path, value, appliesWords)
+    case 'unreadGlobs':
+      return statusTexts.unreadGlobs(path, value)
+    case 'onlyExcluded':
+      return statusTexts.onlyExcluded(path, value)
+  }
 }
 
 /** A step that throws has failed, as where the folder cannot be written. That is the answer asked for and no fault. */

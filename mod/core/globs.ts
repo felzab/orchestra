@@ -28,8 +28,11 @@ function segmentsOf(path: string): readonly string[] {
   return segments
 }
 
+/** Whether a glob is of the three forms read here. One holding `{` or `[` is not, and matches nothing. */
+export const isReadable = (glob: string): boolean => !/[{[]/.test(glob)
+
 function matches(glob: string, path: readonly string[]): boolean {
-  if (/[{[]/.test(glob)) return false
+  if (!isReadable(glob)) return false
   const parts = [...segmentsOf(glob.replace(/^[\\/]+/, ''))]
   // At the end, `**` stands for one segment or more, as `**/*` does.
   if (parts.at(-1) === '**') parts.push('*')

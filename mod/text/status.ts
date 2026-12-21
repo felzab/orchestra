@@ -65,12 +65,18 @@ export const statusTexts = {
   unreadChecklists: 'These checklists are named in no order, since their field applies gives no path to match:',
   readChecklists: (words: readonly string[]): string =>
     "Read the header of each checklist in the plugin's checklists/ and the project's .claude/orchestra/checklists/, " +
-    `and name each whose field applies is no list of globs and none of the words ${words.join(', ')}.`,
+    `and name each whose field applies is no list of globs and none of the words ${words.join(', ')}, and each whose ` +
+    'globs that name paths to take all hold { or [, or which has no such glob.',
   noHeader: (path: string): string => `- ${path}: it has no header between two lines of ---.`,
   noApplies: (path: string): string => `- ${path}: its header has no field applies.`,
   noGlob: (path: string, value: string, words: readonly string[]): string =>
     `- ${path}: applies reads ${quoted(value)}, which is no list of globs, no glob holding *, ? or /, and none of ` +
     `the words ${words.join(', ')}.`,
+  unreadGlobs: (path: string, globs: string): string =>
+    `- ${path}: applies gives ${quoted(globs)}, and each glob there that names paths to take holds { or [, which a ` +
+    'glob here may not hold, so it matches no path.',
+  onlyExcluded: (path: string, globs: string): string =>
+    `- ${path}: applies gives ${quoted(globs)}, whose globs all name paths to leave out, so it matches no path.`,
 
   // The ways that were tried, behind "tried:"
   slashAtEnd: 'with a slash at the end',

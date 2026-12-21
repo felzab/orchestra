@@ -86,7 +86,7 @@ test('each step is printed in its order, then the health block, and no file is l
   expect(removed.filter((path) => /\/doctor\/[^/]+$/.test(path))).toHaveLength(2)
 })
 
-test('each checklist whose applies gives no path is named with why, and one that gives globs or a word is not', async () => {
+test('each checklist whose applies gives or matches no path is named with why, and one with a usable glob or a word is not', async () => {
   const disk = makeDisk()
   const project = '/shop/.claude/orchestra/checklists'
   const headed = (...lines: readonly string[]): string => ['---', ...lines, '---', '', '# A checklist', ''].join('\n')
@@ -94,6 +94,9 @@ test('each checklist whose applies gives no path is named with why, and one that
     '/plugin/checklists/logic.md': headed('applies: [src/**, docs/**]'),
     [`${project}/always.md`]: headed('applies: always # every order'),
     [`${project}/bare.md`]: '# No header\n',
+    [`${project}/braces.md`]: headed('applies: ["src/**/*.{ts,tsx}"]'),
+    [`${project}/excluded.md`]: headed('applies: ["!a/**"]'),
+    [`${project}/mixed.md`]: headed('applies: ["src/**/*.{ts,tsx}", "!a/**", "src/**"]'),
     [`${project}/blank.md`]: headed('perspective: [code]'),
     [`${project}/empty.md`]: headed('applies: []'),
     [`${project}/readme.md`]: headed('applies: README.md'),
@@ -108,7 +111,9 @@ test('each checklist whose applies gives no path is named with why, and one that
   expect(block.split('\n').slice(1)).toEqual([
     statusTexts.noHeader(`${project}/bare.md`),
     statusTexts.noApplies(`${project}/blank.md`),
+    statusTexts.unreadGlobs(`${project}/braces.md`, 'src/**/*.{ts,tsx}'),
     statusTexts.noGlob(`${project}/empty.md`, '[]', appliesWords),
+    statusTexts.onlyExcluded(`${project}/excluded.md`, '!a/**'),
     statusTexts.noGlob(`${project}/readme.md`, 'README.md', appliesWords),
     statusTexts.noGlob(`${project}/split.md`, '[src/**,', appliesWords),
   ])

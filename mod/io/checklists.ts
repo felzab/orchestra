@@ -1,7 +1,7 @@
 // Which checklists an order names. Each rule of the registry's list gives files, and the order names those of every rule
 // together; a later session adds a rule for a job, or puts its own in place of the first.
 import type { EngineInterface } from 'claude-code'
-import { isMatched } from '../core/globs.ts'
+import { isMatched, isReadable } from '../core/globs.ts'
 import type { ChecklistRule } from '../core/types.ts'
 import { reach, readText } from './store.ts'
 
@@ -29,19 +29,29 @@ export function appliesRule($: EngineInterface): ChecklistRule {
 }
 
 /**
- * The checklists that the first rule names for no path, though their `applies` reads neither a glob nor a word it knows,
- * so that `doctor` can name each with what it read. `workspace` is the project's folder.
+ * The checklists that the first rule names for no path, though their `applies` reads no word it knows, so that `doctor`
+ * can name each with what it read: those that give no glob, and those whose globs match no path by rule, since each glob
+ * not behind `!` holds `{` or `[`, or none stands so. `workspace` is the project's folder.
  */
 export async function unreadChecklists($: EngineInterface, workspace: string): Promise<readonly Unread[]> {
   const read = await checklistsIn($, workspace)
-  return read.flatMap(({ path, applies }) => (applies.kind === 'none' ? [{ path, ...applies }] : []))
+  return read.flatMap(({ path, applies }): Unread[] => {
+    if (applies.kind === 'none') return [{ path, ...applies }]
+    if (applies.kind === 'word') return []
+    const kept = applies.globs.filter((glob) => !glob.startsWith('!'))
+    if (kept.some(isReadable)) return []
+    return [{ path, why: kept.length === 0 ? 'onlyExcluded' : 'unreadGlobs', value: applies.globs.join(', ') }]
+  })
 }
 
-/** A checklist whose `applies` gives nothing, with why: no header, no field, or a value that is no glob and no word. */
+/**
+ * A checklist whose `applies` gives nothing, with why: no header, no field, a value that is no glob and no word, globs
+ * that each hold `{` or `[`, or globs that each stand behind `!`.
+ */
 export interface Unread {
   readonly path: string
-  readonly why: 'noHeader' | 'noField' | 'noGlob'
-  /** The field's value as it stands on its line, or `''`. */
+  readonly why: 'noHeader' | 'noField' | 'noGlob' | 'unreadGlobs' | 'onlyExcluded'
+  /** The field's value as it stands on its line, the globs it gives for the last two, or `''`. */
   readonly value: string
 }
 
