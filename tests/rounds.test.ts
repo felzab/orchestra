@@ -196,3 +196,18 @@ test("the program's own send-back is part of the round it ended, and opens none"
   expect(recordOf(folder)).toMatchObject({ state: 'reported', rounds: 2 })
   expect(reportsOf(folder)).toEqual([1, 2].map((round) => reportFile(shop, 'S1-BUILD', round)))
 })
+
+test('the marks an end that never settled left standing are taken back as a message opens the next round', async () => {
+  // A hook beneath took the end after the send-back, or after a call of `report` broke, so nothing settled the round.
+  for (const marked of ['isSentBack', 'reportFaulted'] as const) {
+    const folder = folderOf(marked === 'isSentBack' ? { isSentBack: true } : {})
+    if (marked === 'reportFaulted')
+      await folder.$.state.set({ plugin: 'orchestra', key: 'reportFaulted', id: agentId }, true)
+    folder.agent.status = 'completed'
+    await message(folder, 'Round 2: go on.')
+    expect([marked, recordOf(folder).rounds]).toEqual([marked, 2])
+    // Its next end without a report is sent back, and not filed as it stands.
+    expect([marked, await end(folder)]).toEqual([marked, { consumed: endTexts.sentBack('S1-BUILD') }])
+    expect(folder.sent).toEqual([{ to: { agentId }, text: endTexts.callReport }])
+  }
+})

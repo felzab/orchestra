@@ -31,6 +31,7 @@ import { closeEntry, type NewEntry, type Opened, openEntry, readOpen } from '../
 import { changeJson, type Created, createText, readJson, readText, removeFile, writeJson } from '../io/store.ts'
 import { endUnwritten } from '../io/work.ts'
 import { type Asking, passes, refuse, type Run, withUnsaved } from '../ops/do.ts'
+import { markReportFault } from '../ops/report.ts'
 import { briefTexts } from '../text/brief.ts'
 import { endTexts } from '../text/report.ts'
 import { dispatchRefusals, dispatchSteps, holdTexts, limitError, unclaimed } from '../text/dispatch.ts'
@@ -741,7 +742,8 @@ async function answerResume(
  * such start opens a round, as `roundOf` in mod/io/messages.ts heads the message: but the program's own send-back, which
  * is part of the round it ended. The send-back is told apart by its words together with the record's mark that it was
  * sent, which `sendBack` in mod/events/end.ts writes before it sends: the mark alone may stand from an end that never
- * settled, as one a hook beneath took, and the words alone may be the coordinator's.
+ * settled, as one a hook beneath took, and the words alone may be the coordinator's. A new round starts without the
+ * last one's send-back and without the mark that a call of `report` broke in it.
  */
 async function noteResume(
   $: EngineInterface,
@@ -763,8 +765,9 @@ async function noteResume(
     if (old === null) return null
     const running = { state: 'running' as const, lastEventAt: now }
     opened.round = !(old.isSentBack === true && prompt === endTexts.callReport)
-    return opened.round ? { ...running, rounds: (old.rounds ?? 1) + 1 } : running
+    return opened.round ? { ...running, rounds: (old.rounds ?? 1) + 1, isSentBack: false } : running
   })
+  if (opened.round) await markReportFault($, agentId, false)
   await closeWaiting($, scope, { work, name, kind: 'message' })
   failOn([record])
 }
