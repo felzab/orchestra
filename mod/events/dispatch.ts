@@ -402,12 +402,11 @@ export async function answerSpawn(
   if (result.agentId === undefined) return result
   const { agentId, model } = result
   spawned.add(e.tool_use_id)
-  // Written before anything that can fail, since every reader knows the agent by it, and with the type that starts.
+  // The index and the record's id are written before the notes in `$.state`, since every reader knows the agent by them,
+  // and an agent whose record holds no id counts as one that never started. The index takes the type that starts.
   const entry = { agentId, ...started, type: e.subagentType }
   const index = await writeJson($, scope, startedFile(scope.place.roots, agentId), entry)
-  await noteStarted($, agentId)
   const now = timeAt(await $.clock.now())
-  await hear($, agentId, now, true)
   // Claude Code names an agent's tree and its branch by its id (docs/platform.md, D24).
   const tree = hasTree ? `${started.workspace}/.claude/worktrees/agent-${agentId}` : null
   const branch = hasTree ? `worktree-agent-${agentId}` : null
@@ -423,6 +422,8 @@ export async function answerSpawn(
       ? null
       : { agentId, model, tree, branch, lastEventAt: now, created: [...(old.created ?? []), ...made] },
   )
+  await noteStarted($, agentId)
+  await hear($, agentId, now, true)
   failOn([index, record])
   return result
 }

@@ -559,7 +559,7 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
   expect([...folder.files]).toEqual(before)
 })
 
-test("the spawn notes the agent's work before anything that can fail, under the type that starts", async () => {
+test("the spawn writes the agent's index and its record's id before anything that can fail, under the type that starts", async () => {
   const folder = await folderOf({ orders: [build] })
   const set = (ref: { key: string }, value: unknown) =>
     ref.key === 'startedAgents'
@@ -580,6 +580,8 @@ test("the spawn notes the agent's work before anything that can fail, under the 
     kind: 'found',
     value: { name: 'S1-BUILD', type: 'orchestra:runner' },
   })
+  // Its record holds its id, so nothing takes the agent for one that never started.
+  expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7', model: 'claude-opus-5-5' })
 })
 
 test('an agent the list gives as waiting runs, and one it gives as completed does not, also where its record reads running', async () => {
