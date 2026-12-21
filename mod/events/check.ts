@@ -92,10 +92,9 @@ async function isOwnPlace(
   const spell = (folder: string): Promise<string | null> => spellPath($, folder).catch(() => null)
   // The scratch folder is put together below the session folder's spelling, and not spelled through links of its own, so
   // that a link at `scratch/` or at the scratch folder leads no write elsewhere: Claude Code's own allow, too, applies only
-  // where both the asked path and the file it resolves to match (permissions, "Symlinks"). A name that is no plain word
-  // could lead out of the scratch folders.
-  const isPlainName = /^[\w-]+$/.test(name)
-  const spelledSession = tool.isWrite && isPlainName ? await spell(sessionFolder) : null
+  // where both the asked path and the file it resolves to match (permissions, "Symlinks"). A name that holds `..` admits
+  // nothing, since no spelled path holds one.
+  const spelledSession = tool.isWrite ? await spell(sessionFolder) : null
   const places =
     spelledSession === null
       ? []
