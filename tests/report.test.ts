@@ -11,6 +11,7 @@ import { commandStrings } from '../mod/text/commands.ts'
 import { planTexts } from '../mod/text/plan.ts'
 import { reportSteps, reportTexts } from '../mod/text/report.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
+import { workTexts } from '../mod/text/work.ts'
 import { callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
 
@@ -153,16 +154,27 @@ test("a call that leaves out an id of the agent's order comes back naming it, an
   expect(reportsIn(folder)).toEqual([data2, page2])
 })
 
-test('a status of ok is refused by the schema naming the field and the three values, and the next call is stored', async () => {
+test('a status of ok is refused naming the field and the three values, and the next call is stored', async () => {
   const folder = folderOf()
   const answer = await callReport(folder, { ...given, status: 'ok' })
-  expect(answer.exitCode).toBe(2)
+  expect(answer.exitCode).toBe(1)
   expect(answer.text).toContain('"status" takes done, done-with-concerns or needs-answer')
   expect(reportsIn(folder)).toEqual([])
   expect((await callReport(folder, given)).exitCode).toBe(0)
   expect(reportsIn(folder)).toEqual([data2, page2])
   // The call changes no round: the record holds the one it had.
   expect(JSON.parse(folder.files.get(record) ?? '')).toMatchObject({ rounds: 2 })
+})
+
+test('a call wrong in its schema and in what the schema cannot say gets one answer that names every fault', async () => {
+  const folder = folderOf()
+  const summary = 'x'.repeat(1600)
+  const answer = await callReport(folder, { ...given, status: 'ok', summary, unknownField: 1 })
+  expect(answer.exitCode).toBe(1)
+  expect(answer.text).toContain('"status" takes done, done-with-concerns or needs-answer')
+  expect(answer.text).toContain('"summary" holds 1600 bytes, and takes at most 1500')
+  expect(answer.text).toContain('unknownField')
+  expect(reportsIn(folder)).toEqual([])
 })
 
 test('a key in an evidence is taken out of the stored report and of its page, and the agent is told where', async () => {
@@ -208,4 +220,29 @@ test('a report that breaks names its step and prints its recipe by hand', async 
   expect(text).toContain(`It broke at this step: ${reportSteps.writeReport}.`)
   expect(text).toEndWith(byHand.map((line, index) => `${String(index + 1)}. ${line}`).join('\n'))
   expect(faultsIn(engine)).toHaveLength(1)
+  // The agent's end then files its last text and does not send it back.
+  expect(engine.state.get('reportFaulted')).toBe(true)
+})
+
+test('after a clear, a report stands in its work, and where a third conversation has taken the folder since, it does not', async () => {
+  // The index names the conversation as it was before the clear, and the state holds no work.
+  const cleared = (holder: string): Engine => {
+    const folder = folderOf()
+    const index = JSON.parse(folder.files.get(`${data}/started/${agentId}.json`) ?? '') as JsonObject
+    folder.files.set(`${data}/started/${agentId}.json`, JSON.stringify({ ...index, conversation: 'before-the-clear' }))
+    for (const [path, text] of Object.entries(worked(holder).files ?? {})) folder.files.set(path, text)
+    return folder
+  }
+  const kept = cleared('before-the-clear')
+  expect(await callReport(kept, given)).toEqual({ text: reportTexts.stored(2, page2), exitCode: 0 })
+  expect(reportsIn(kept)).toEqual([data2, page2])
+  const taken = cleared('third')
+  expect(await callReport(taken, given)).toEqual({ text: workTexts.stopped, exitCode: 1 })
+  expect(reportsIn(taken)).toEqual([])
+})
+
+test('a call that files nothing because a field is wrong leaves no mark that a call of report broke', async () => {
+  const folder = folderOf()
+  expect((await callReport(folder, { ...given, requirements: [] })).exitCode).toBe(1)
+  expect(folder.state.get('reportFaulted')).toBeUndefined()
 })

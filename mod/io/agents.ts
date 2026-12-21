@@ -1,7 +1,7 @@
 // An agent's name, which work it belongs to, and whether it runs. Whatever needs one of them asks here, so that each is
 // decided in one place.
 import type { AgentStatus, EngineInterface } from 'claude-code'
-import type { Job } from '../core/jobs.ts'
+import { jobs, typeOf, type Job } from '../core/jobs.ts'
 import { agentsFolder, briefsFolder, startedFile } from '../core/paths.ts'
 import { asHelper, asStarted, type Helper, type Started } from '../core/records.ts'
 import type { Found, Scope, Unreadable } from '../core/types.ts'
@@ -76,8 +76,8 @@ const ended: readonly AgentStatus[] = ['completed', 'failed', 'killed']
 
 /**
  * Whether an agent runs. The list of Claude Code's agents decides where it names the agent's id. Where it does not, as
- * after the agent's task was dropped or in a new process, the agent runs only where it was started in this process and
- * its record says it was not seen to end. One whose record holds no id has not started.
+ * after the agent's task was dropped or in a new process, the agent runs only where this conversation started it in this
+ * process and its record says it was not seen to end. A `/clear` begins another conversation, so it empties that memory. One whose record holds no id has not started.
  */
 export async function runs($: EngineInterface, record: Helper): Promise<boolean> {
   const { agentId = null } = record
@@ -88,8 +88,86 @@ export async function runs($: EngineInterface, record: Helper): Promise<boolean>
   return isOurs && (record.state === 'dispatched' || record.state === 'running')
 }
 
+/** Orchestra's three agent types, as Claude Code names them. */
+const ownTypes = new Set<string>(jobs.map((job) => `orchestra:${typeOf(job)}`))
+
+/** Whether Claude Code's name of an agent's type is one of orchestra's three. */
+export const isOwnType = (type: unknown): boolean => typeof type === 'string' && ownTypes.has(type)
+
+/** An agent of orchestra's that runs: Claude Code's id of it, and its name, or its id where no index names it. */
+interface Running {
+  readonly agentId: string
+  readonly name: string
+}
+
 /**
- * Notes that the agent of this id was started in this process, anew or by a message, for `runs`. Each agent has a value
+ * Each agent of orchestra's of this work that runs, by Claude Code's list, the index of `started/` and its record, with
+ * every file among them that could not be read. One of orchestra's types that no index names, as one a pass let out
+ * without an order, is taken by its listed type and named by its id. `folder` is the work's.
+ */
+export async function findRunning(
+  $: EngineInterface,
+  work: string,
+  folder: string,
+): Promise<{ readonly agents: readonly Running[]; readonly unreadable: readonly Unreadable[] }> {
+  const agents: Running[] = []
+  const unreadable: Unreadable[] = []
+  for (const { id, type } of await $.agent.list()) {
+    const started = await findStarted($, id)
+    if (started.kind === 'unreadable') unreadable.push(started.file)
+    if (started.kind === 'missing' && isOwnType(type)) {
+      // The listed status decides, as `runs` reads it for an agent the list names.
+      const unindexed = { name: id, session: '', state: 'running', report: null, agentId: id } as const
+      if (await runs($, unindexed)) agents.push({ agentId: id, name: id })
+    }
+    if (started.kind !== 'found' || started.value.work !== work) continue
+    const record = await readJson($, recordFile(folder, started.value.name), asHelper)
+    if (record.kind === 'unreadable') unreadable.push(record.file)
+    if (record.kind === 'found' && (await runs($, record.value))) agents.push({ agentId: id, name: record.value.name })
+  }
+  return { agents, unreadable }
+}
+
+/** What stopping the agents of a work came to: who ended, who did not and why, and what could not be read. */
+export interface Stopped {
+  readonly ended: readonly string[]
+  /** `reason` is Claude Code's own words, and may be empty. */
+  readonly unstopped: readonly { readonly name: string; readonly reason: string }[]
+  readonly unreadable: readonly Unreadable[]
+}
+
+/**
+ * Stops each agent of orchestra's of this work that runs, as `findRunning` finds them, with Claude Code's `TaskStop`. Its
+ * tree stays as it is. `folder` is the work's.
+ */
+export async function stopRunning($: EngineInterface, scope: Scope, work: string, folder: string): Promise<Stopped> {
+  const { agents, unreadable } = await findRunning($, work, folder)
+  const ended: string[] = []
+  const unstopped: { name: string; reason: string }[] = []
+  for (const { agentId, name } of agents) {
+    const reason = await stopOne($, scope, agentId)
+    if (reason === null) ended.push(name)
+    else unstopped.push({ name, reason })
+  }
+  return { ended, unstopped, unreadable }
+}
+
+/**
+ * Stops one agent, and gives why it did not stop, or `null`. A call that rejects is that agent's alone, so the others are
+ * still stopped; one Claude Code gave up on ends the stop.
+ */
+async function stopOne($: EngineInterface, scope: Scope, agentId: string): Promise<string | null> {
+  try {
+    const result = await $.tool.call({ tool: 'TaskStop', task_id: agentId })
+    return result.deny ?? (result.isError === true ? (result.text ?? '') : null)
+  } catch (error) {
+    if (scope.signal.aborted) throw error
+    return error instanceof Error ? error.message : String(error)
+  }
+}
+
+/**
+ * Notes that this conversation started the agent of this id in this process, anew or by a message, for `runs`. Each agent has a value
  * of its own, so two starts at once never write over each other's.
  */
 export async function noteStarted($: EngineInterface, agentId: string): Promise<void> {

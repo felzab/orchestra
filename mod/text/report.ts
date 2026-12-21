@@ -65,7 +65,7 @@ export const reportTexts = {
 
   // The page
   title: (name: string, round: number) => `# ${name} · round ${String(round)}`,
-  /** `status` is `null` where the agent ended without the call. */
+  /** `status` is `null` where the agent ended with no report filed. */
   filed: (at: string, status: GivenReport['status'] | null) =>
     `Filed at ${at}.${status === null ? '' : ` Status: ${statusWords[status]}.`}`,
   summary: '## Summary',
@@ -119,10 +119,98 @@ export const reportTexts = {
   misnamed: (file: string) =>
     `it holds the report that belongs in ${file}: rename the file so, and change nothing in it`,
 
-  // The page of an agent that ended without the call
+  // The page of an agent that ended with no report filed
   unstructured: '## Its last text',
-  noReport: 'It ended twice without calling report, so its last text stands here as it gave it.',
+  noReport: 'It ended with no report filed, so its last text stands here as it gave it.',
   notNamed: (id: string) => `- ${id}: not named`,
+}
+
+/** The counts of a report's findings by class, as the coordinator reads them. */
+export interface FindingCounts {
+  readonly important: number
+  readonly minor: number
+  readonly optional: number
+}
+
+/**
+ * What the coordinator receives at the end of an agent of orchestra's, in place of the agent's own closing text, and what
+ * the program sends the agent itself. Each is written by the program: what the agent gave stands in it only as the
+ * summary of a stored report.
+ */
+export const endTexts = {
+  /** A report the agent filed by the tool. `page` is the path of its page. */
+  reported: (
+    name: string,
+    {
+      status,
+      summary,
+      counts,
+      hasQuestions,
+      page,
+    }: {
+      readonly status: GivenReport['status']
+      readonly summary: string
+      readonly counts: FindingCounts
+      readonly hasQuestions: boolean
+      readonly page: string
+    },
+  ) =>
+    [
+      `${name} has filed its report. Status: ${statusWords[status]}.`,
+      `Summary: ${summary}`,
+      `Findings: ${String(counts.important)} important, ${String(counts.minor)} minor, ${String(counts.optional)} optional.`,
+      hasQuestions ? 'It asks questions, which the page lists.' : 'It asks no questions.',
+      `The report's page stands at ${page}.`,
+    ].join('\n'),
+  /**
+   * The text of an agent that ended with no report filed, filed as it stands: twice without the call, or once after a
+   * call of it broke. One wording is true of both.
+   */
+  unstructured: (name: string, page: string) =>
+    [
+      `${name} has ended with no report filed, so its last text is filed as it stands, as an unstructured report. Status: unstructured.`,
+      `The report's page stands at ${page}.`,
+    ].join('\n'),
+  /** An agent that ended with an error, of which the program keeps no word. */
+  failed: (name: string) =>
+    `${name} ended with an error and filed no report. Its tree and its record stay as they are, and a message to it continues it.`,
+  /** An agent that was stopped before it filed a report. */
+  stopped: (name: string) =>
+    `${name} was stopped before it filed a report. Its tree and its record stay as they are, and a message to it continues it.`,
+  /** An agent that ended without a report and that a hold kept from being sent back. `sentence` is the hold's. */
+  heldEnd: (name: string, sentence: string) =>
+    `${name} has ended without filing its report, and it was not sent back, so it no longer runs. ${sentence}`,
+  /** An agent that ended without a report and that Claude Code did not take the send-back to. `reason` is Claude Code's. */
+  unsent: (name: string, reason: string) =>
+    `${name} has ended without filing its report, and orchestra could not send it back, so it no longer runs: ${reason}`,
+  /**
+   * An agent that ended without a report and that the program did not send back, since its record could not say so and
+   * the agent would otherwise be sent back at each end.
+   */
+  unmarked: (name: string) =>
+    `${name} has ended without filing its report, and it was not sent back, since orchestra could not write down in its record that it was, so it no longer runs.`,
+  /** The reason of `{ consumed }`, which a call that waited for the agent answers. */
+  sentBack: (name: string) =>
+    `${name} is still at work: it was sent back to file its report, which follows as a notice.`,
+  /** What the agent itself is sent where it ended without the call. */
+  callReport:
+    'Your turn ended without a call of the tool report. Call report now, once, with the result of this round.',
+  /** The line that names the dispatch that has waited longest for a free place. `id` is its ledger entry's. */
+  slotFree: (name: string, id: string) =>
+    `An agent has ended, so the dispatch of ${name}, which waits in the ledger as ${id}, may go out now: make the Agent call that brief gave for it again.`,
+}
+
+/** The steps of the end of an agent, as a fault names the one that broke. */
+export const endSteps = {
+  findAgent: 'read which work the agent belongs to',
+  readRecord: "read the agent's record",
+  readReport: "read the agent's report",
+  readPlan: 'read the plan',
+  writeRecord: "write the agent's record",
+  writeReport: 'write the unstructured report',
+  writePage: "write the unstructured report's page",
+  writeLog: 'write the line of the log',
+  nameWaiting: 'name the dispatch that waits',
 }
 
 /** The names of the steps of the tool, as the answer gives them where one breaks. */

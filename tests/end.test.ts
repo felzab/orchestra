@@ -1,0 +1,390 @@
+// The end of an agent of orchestra's: what the coordinator receives, the send-back, the unstructured report, the end by
+// error and the dispatch that waits for a free place. The payloads are those recorded with Claude Code 2.1.352
+// (checks/payloads/windows/agent.report.*.json), with the agent's id and type made orchestra's.
+import type { AgentReportInput, AgentReportResult, EngineInterface, SessionSendArgs } from 'claude-code'
+import { expect, mock, test } from 'claude-code/testing'
+import { reportFile, reportPage } from '../mod/core/paths.ts'
+import type { DispatchHold } from '../mod/core/types.ts'
+import { answerReport } from '../mod/events/end.ts'
+import { endTexts } from '../mod/text/report.ts'
+import { answerFrom, data, faultsIn, makeCaller, me, worked } from './caller.ts'
+
+const shop = `${data}/shop`
+const agentId = 'a0000000000000001'
+const record = `${shop}/agents/S1-BUILD.json`
+const ledger = `${shop}/ledger/0001.jsonl`
+const log = `${shop}/log/0001.jsonl`
+const marker = 'PERIWINKLE'
+const heardAt = '2026-01-02T03:00:00+00:00'
+const page = reportPage(shop, 'S1-BUILD', 1)
+const stored = reportFile(shop, 'S1-BUILD', 1)
+const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
+
+/** The recorded end of each status, of the agent S1-BUILD, its text holding the marker. */
+const endOf = (status: AgentReportInput['status']): AgentReportInput => ({
+  agentId,
+  subagentType: 'orchestra:writer',
+  status,
+  provider,
+  text: `${marker}: finished`,
+})
+
+/** The plan's S1 names REQ-3 and REQ-4. */
+const plan = {
+  format: 1,
+  sessions: [],
+  requirements: ['REQ-3', 'REQ-4'].map((id) => ({ id, statement: 'It holds.', source: 'ruling 1', proof: 'a test' })),
+  items: [{ id: 'S1', title: 'The cart', paths: ['src/cart.ts'], requirements: ['REQ-3', 'REQ-4'], premises: [] }],
+}
+
+/** A writer's report of round 1, as the tool stores it, with one finding of each class and one question. */
+const report = {
+  name: 'S1-BUILD',
+  round: 1,
+  at: '2026-01-02T03:04:05+00:00',
+  status: 'done-with-concerns',
+  summary: 'The cart keeps its items across a reload.',
+  done: [],
+  requirements: [],
+  findings: (['important', 'optional', 'optional'] as const).map((weight) => ({
+    title: 'A guest loses the cart',
+    class: weight,
+    silent: true,
+    origin: 'earlier',
+    place: { path: 'src/cart.ts', symbol: 'restore' },
+    harm: 'The items go.',
+    likelihood: 'Each guest.',
+    checklist: null,
+    repair: 'Keep it.',
+    proof: 'pnpm test cart',
+  })),
+  questions: ['May a guest keep a cart?'],
+  notVerified: [],
+  wrongInBrief: [],
+  besides: [],
+  notTested: [],
+  riskiestLine: 'src/cart.ts :: restore',
+}
+
+/**
+ * The work `shop`, held by this conversation, in which S1-BUILD of `agentId` runs in round 1, with the record's fields
+ * and the files given. `delivered` is what `$.session.send` answers.
+ */
+function folderOf({
+  change = {},
+  files = {},
+  delivered = { isDelivered: true },
+}: {
+  readonly change?: object
+  readonly files?: Readonly<Record<string, string>>
+  readonly delivered?: { isDelivered: true } | { isDelivered: false; reason: string }
+} = {}) {
+  const index = {
+    agentId,
+    workspace: '/shop',
+    work: 'shop',
+    name: 'S1-BUILD',
+    type: 'orchestra:writer',
+    session: 'shop-1',
+    conversation: me,
+    dispatchedAt: '2026-01-02T03:04:05+00:00',
+  }
+  const helper = { name: 'S1-BUILD', session: 'shop-1', state: 'running', report: null, agentId, item: 'S1', rounds: 1 }
+  const engine = makeCaller({
+    files: {
+      ...worked(me).files,
+      [`${shop}/plan.json`]: JSON.stringify(plan),
+      [`${data}/started/${agentId}.json`]: JSON.stringify(index),
+      [record]: JSON.stringify({ ...helper, ...change }),
+      ...files,
+    },
+  })
+  engine.state.set('lastEventAt', heardAt)
+  const sent: SessionSendArgs[] = []
+  const submitted: string[] = []
+  const $ = {
+    ...engine.$,
+    session: {
+      ...engine.$.session,
+      redact: (text: string) => Promise.resolve(text),
+      send: (args: SessionSendArgs) => {
+        sent.push(args)
+        return Promise.resolve(delivered)
+      },
+    },
+    prompt: {
+      submit: ({ text }: { text: string }) => {
+        submitted.push(text)
+        return Promise.resolve({ text })
+      },
+    },
+    agent: { list: () => Promise.resolve([]) },
+  } as unknown as EngineInterface
+  return { ...engine, $, sent, submitted }
+}
+
+/** Ends the agent through the handler, with the holds given. `beneath` counts the calls of the rest of the chain. */
+async function end($: EngineInterface, e: AgentReportInput, holds: readonly DispatchHold[] = []) {
+  const beneath: AgentReportInput[] = []
+  const goOn = (input: AgentReportInput): Promise<AgentReportResult> => {
+    beneath.push(input)
+    return Promise.resolve({ text: input.text, review: 'off' })
+  }
+  const run = { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined, goOn }
+  return { result: await answerReport($, e, run, holds), beneath }
+}
+
+const recordOf = (files: ReadonlyMap<string, string>): Record<string, unknown> =>
+  JSON.parse(files.get(record) ?? '{}') as Record<string, unknown>
+
+const linesOf = (files: ReadonlyMap<string, string>, path: string): Record<string, unknown>[] =>
+  (files.get(path) ?? '')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => JSON.parse(line) as Record<string, unknown>)
+
+/** A planted entry that holds every agent back, as the person's stop does. */
+const stopping: DispatchHold = {
+  name: 'planted',
+  ask: () => Promise.resolve({ trigger: 'go-on', sentence: 'The person has stopped the work.' }),
+}
+
+test("an end with a stored report gives the coordinator the program's account of it, and none of the agent's text", async () => {
+  // Sent back once in this round, and it filed its report then.
+  const folder = folderOf({ change: { isSentBack: true }, files: { [stored]: JSON.stringify(report) } })
+  const { result, beneath } = await end(folder.$, endOf('completed'))
+  expect(beneath).toHaveLength(1)
+  expect(result).toEqual({
+    text: endTexts.reported('S1-BUILD', {
+      status: 'done-with-concerns',
+      summary: report.summary,
+      counts: { important: 1, minor: 0, optional: 2 },
+      hasQuestions: true,
+      page,
+    }),
+  })
+  for (const part of ['S1-BUILD', 'done with concerns', report.summary, '1 important, 0 minor, 2 optional', page]) {
+    expect(result.text).toContain(part)
+  }
+  expect(result.text).toContain('It asks questions')
+  expect(result.text).not.toContain(marker)
+  // The record is written once, with the state, the page and the time the agent was last heard of, and the round's
+  // send-back is over, so that a later round's end without a report is sent back anew.
+  const written = { state: 'reported', report: page, lastEventAt: heardAt, isSentBack: false }
+  expect(recordOf(folder.files)).toMatchObject(written)
+  expect(linesOf(folder.files, log).map(({ kind }) => kind)).toEqual(['reported'])
+  expect(folder.sent).toEqual([])
+})
+
+test('an agent that ends without a report is sent back once to call report, and its end is consumed', async () => {
+  const folder = folderOf()
+  const { result } = await end(folder.$, endOf('completed'))
+  expect(result).toEqual({ consumed: endTexts.sentBack('S1-BUILD') })
+  expect(result.consumed).toBe(
+    'S1-BUILD is still at work: it was sent back to file its report, which follows as a notice.',
+  )
+  expect(folder.sent).toEqual([{ to: { agentId }, text: endTexts.callReport }])
+  // The send-back is part of the same round.
+  expect(recordOf(folder.files)).toMatchObject({ state: 'running', isSentBack: true, report: null, rounds: 1 })
+  expect(linesOf(folder.files, log).map(({ kind }) => kind)).toEqual(['sentBack'])
+})
+
+test('where the record cannot say that the agent was sent back, nothing is sent, and the end reaches the coordinator', async () => {
+  const folder = folderOf()
+  folder.holdFile(record, 'EPERM', Infinity)
+  const first = await end(folder.$, endOf('completed'))
+  const second = await end(folder.$, endOf('completed'))
+  expect(folder.sent).toEqual([])
+  for (const { result } of [first, second]) {
+    expect(result).toEqual({ text: endTexts.unmarked('S1-BUILD') })
+    expect(result.text).not.toContain(marker)
+  }
+})
+
+test('where Claude Code does not take the send-back, the end is passed on as one without a report', async () => {
+  const folder = folderOf({ delivered: { isDelivered: false, reason: 'the agent is gone' } })
+  const { result } = await end(folder.$, endOf('completed'))
+  expect(result).toEqual({ text: endTexts.unsent('S1-BUILD', 'the agent is gone') })
+  expect(result.text).not.toContain(marker)
+  expect(folder.sent).toHaveLength(1)
+  expect(recordOf(folder.files)).toMatchObject({ state: 'ended', isSentBack: false })
+})
+
+test('with a planted hold, an agent that ends without a report is sent nothing and its end is passed on', async () => {
+  const folder = folderOf()
+  const { result } = await end(folder.$, endOf('completed'), [stopping])
+  expect(result).toEqual({ text: endTexts.heldEnd('S1-BUILD', 'The person has stopped the work.') })
+  expect(folder.sent).toEqual([])
+  expect(recordOf(folder.files)).toMatchObject({ state: 'ended', report: null })
+})
+
+test('a second end without the call files its text as unstructured, naming every requirement id of the order', async () => {
+  const folder = folderOf({ change: { isSentBack: true } })
+  const { result } = await end(folder.$, endOf('completed'))
+  expect(result).toEqual({ text: endTexts.unstructured('S1-BUILD', page) })
+  expect(result.text).toContain('unstructured')
+  expect(result.text).not.toContain(marker)
+  expect(folder.sent).toEqual([])
+  const filed = JSON.parse(folder.files.get(stored) ?? '{}') as Record<string, unknown>
+  expect(filed).toMatchObject({
+    name: 'S1-BUILD',
+    round: 1,
+    unstructured: `${marker}: finished`,
+    notNamed: ['REQ-3', 'REQ-4'],
+  })
+  expect(folder.files.get(page)).toContain(marker)
+  expect(recordOf(folder.files)).toMatchObject({ state: 'ended', report: page, isSentBack: false })
+})
+
+test('after a call of report broke in the round, the first end is filed as unstructured and nothing is sent', async () => {
+  const folder = folderOf()
+  folder.state.set('reportFaulted', true)
+  const { result } = await end(folder.$, endOf('completed'))
+  expect(result).toEqual({ text: endTexts.unstructured('S1-BUILD', page) })
+  expect(folder.sent).toEqual([])
+  expect(folder.files.get(stored)).toContain(marker)
+  // The mark is the round's alone.
+  expect(folder.state.get('reportFaulted')).toBe(false)
+  // The agent called report once and ended once, and neither the page nor the coordinator's text says otherwise.
+  for (const text of [folder.files.get(page) ?? '', result.text ?? '']) {
+    expect(text).not.toContain('twice')
+    expect(text).not.toContain('without calling report')
+  }
+})
+
+test('an agent that ends with an error is stored as failed, with no word of the error anywhere', async () => {
+  const folder = folderOf()
+  const { result } = await end(folder.$, endOf('failed'))
+  expect(result).toEqual({ text: endTexts.failed('S1-BUILD') })
+  expect(folder.sent).toEqual([])
+  expect(recordOf(folder.files)).toMatchObject({ state: 'failed', lastEventAt: heardAt })
+  expect(linesOf(folder.files, log)).toEqual([expect.objectContaining({ kind: 'ended', state: 'failed' })])
+  for (const path of [record, log]) expect(folder.files.get(path), path).not.toContain(marker)
+  expect(result.text).not.toContain(marker)
+})
+
+test("an end by error whose stored report cannot be read, or whose record cannot be written, still gives the program's text", async () => {
+  const unread = folderOf({ files: { [stored]: '{' } })
+  const broken = folderOf()
+  const write = (path: string, text: string): Promise<void> =>
+    path.startsWith(`${shop}/agents/`)
+      ? Promise.reject(new Error('ENOSPC: no space left on device, write'))
+      : broken.$.fs.write(path, text)
+  const $ = { ...broken.$, fs: { ...broken.$.fs, write } } as unknown as EngineInterface
+  for (const [folder, engine] of [
+    [unread, unread.$],
+    [broken, $],
+  ] as const) {
+    const { result } = await end(engine, endOf('failed'))
+    expect(result).toEqual({ text: endTexts.failed('S1-BUILD') })
+    expect(result.text).not.toContain(marker)
+    expect(folder.sent).toEqual([])
+  }
+  // The record that could not be written is one fault.
+  expect(faultsIn(broken)).toHaveLength(1)
+})
+
+test('an agent that was stopped is sent nothing', async () => {
+  const folder = folderOf()
+  const { result } = await end(folder.$, endOf('stopped'))
+  expect(result).toEqual({ text: endTexts.stopped('S1-BUILD') })
+  expect(folder.sent).toEqual([])
+  expect(recordOf(folder.files)).toMatchObject({ state: 'stopped' })
+})
+
+test("another agent's end goes on as it came", async () => {
+  const folder = folderOf()
+  const { result } = await end(folder.$, { ...endOf('completed'), agentId: 'a0000000000000009' })
+  expect(result).toEqual({ text: `${marker}: finished`, review: 'off' })
+  expect(folder.sent).toEqual([])
+})
+
+test('with one dispatch waiting, an agent that ends without a report is sent back, and the waiting one is named after it reports', async () => {
+  const waiting = {
+    id: 'L-1',
+    at: '2026-01-02T03:04:05+00:00',
+    event: 'open',
+    kind: 'dispatch',
+    text: 'Dispatch S2-BUILD: make the Agent call that brief gave for it again.',
+    holder: 'coordinator',
+    agent: 'S2-BUILD',
+    trigger: 'slot',
+  }
+  const folder = folderOf({ files: { [ledger]: `${JSON.stringify(waiting)}\n` } })
+  const first = await end(folder.$, endOf('completed'))
+  expect(first.result.consumed).toBeDefined()
+  expect(folder.submitted).toEqual([])
+  folder.files.set(stored, JSON.stringify(report))
+  await end(folder.$, endOf('completed'))
+  expect(folder.submitted).toEqual([endTexts.slotFree('S2-BUILD', 'L-1')])
+})
+
+test('ends before the coordinator acts name each waiting dispatch once, the oldest first, and then the oldest again', async () => {
+  const waiting = (id: string, agent: string) =>
+    JSON.stringify({
+      id,
+      at: '2026-01-02T03:04:05+00:00',
+      event: 'open',
+      kind: 'dispatch',
+      text: `Dispatch ${agent}: make the Agent call that brief gave for it again.`,
+      holder: 'coordinator',
+      agent,
+      trigger: 'slot',
+    })
+  const folder = folderOf({ files: { [ledger]: `${waiting('L-1', 'S2-BUILD')}\n${waiting('L-2', 'S3-BUILD')}\n` } })
+  for (let ends = 0; ends < 3; ends += 1) await end(folder.$, endOf('stopped'))
+  // Where every waiting one was named, a line the coordinator missed is not the last.
+  expect(folder.submitted).toEqual([
+    endTexts.slotFree('S2-BUILD', 'L-1'),
+    endTexts.slotFree('S3-BUILD', 'L-2'),
+    endTexts.slotFree('S2-BUILD', 'L-1'),
+  ])
+})
+
+test('where the handler throws, the end reaches the coordinator as Claude Code made it, with one fault', async ($, on) => {
+  const engine = makeCaller({ files: { ...worked(me).files, [`${data}/started/${agentId}.json`]: '{"agentId":' } })
+  answerFrom(engine, on, me)
+  mock.env(on, { HOME: '/home/ada' })
+  mock.clock(on, { now: Date.UTC(2026, 0, 2, 3, 4, 5) })
+  on('agent.report', (_$, e) => ({ text: e.text }))
+  const reported = await $.agent.report(endOf('completed'))
+  expect(reported.text).toBe(`${marker}: finished`)
+  expect(faultsIn(engine)).toHaveLength(1)
+})
+
+test("through the mod, while the person's stop stands an agent that ends without a report is sent nothing", async ($, on) => {
+  const index = {
+    agentId,
+    workspace: '/shop',
+    work: 'shop',
+    name: 'S1-BUILD',
+    type: 'orchestra:writer',
+    session: 'shop-1',
+    conversation: me,
+    dispatchedAt: '2026-01-02T03:04:05+00:00',
+  }
+  const helper = { name: 'S1-BUILD', session: 'shop-1', state: 'running', report: null, agentId, item: 'S1', rounds: 1 }
+  const stopped = worked(me, { stoppedAt: '2026-01-02T03:04:05+00:00' })
+  const engine = makeCaller({
+    files: {
+      ...stopped.files,
+      [`${data}/started/${agentId}.json`]: JSON.stringify(index),
+      [record]: JSON.stringify(helper),
+    },
+  })
+  answerFrom(engine, on, me)
+  mock.env(on, { HOME: '/home/ada' })
+  mock.clock(on, { now: Date.UTC(2026, 0, 2, 3, 4, 5) })
+  on('agent.list', () => ({ value: [] }))
+  on('agent.report', (_$, e) => ({ text: e.text }))
+  const sent: unknown[] = []
+  on('session.send', (_$, e) => {
+    sent.push(e)
+    return { isDelivered: true as const }
+  })
+  const reported = await $.agent.report(endOf('completed'))
+  expect(sent).toEqual([])
+  expect(reported.consumed).toBeUndefined()
+  expect(reported.text).toStartWith('S1-BUILD has ended without filing its report, and it was not sent back')
+  expect(reported.text).not.toContain(marker)
+})

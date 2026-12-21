@@ -49,14 +49,22 @@ export const holdTexts = {
   message: (name: string, path: string): string =>
     `Send ${name} again the message that ${path} marks as not delivered.`,
   /**
-   * The ledger entry of a message that waits to start an agent of orchestra's that has no record, so that no messages file
-   * holds the message. `who` is the agent's name, or its id where it has none.
+   * The ledger entry of a message that waits to start an agent of orchestra's and that no messages file holds: one to an
+   * agent with no record, or one sent by a ref. `who` is the agent's name, or its id where it has none.
    */
   unkeptMessage: (who: string): string =>
-    `Send ${who} again the message that was held back: orchestra kept no copy of it, since the agent has no record.`,
+    `Send ${who} again the message that was held back: orchestra kept no copy of it.`,
   /** The `Agent` call's answer where Claude Code's limit on agents at once kept it back. `id` is the ledger entry's. */
   slot: (name: string, id: string): string =>
     `As many agents run as Claude Code lets run at once, so the dispatch of ${name} waits in the ledger as ${id}. Orchestra names it once an agent ends; make the call again then.`,
+  /** The evidence with which an entry that held an agent back, its dispatch or a message to it, closes once it starts. */
+  started: (name: string, at: string): string => `The agent ${name} started at ${at}.`,
+  /**
+   * What the `Agent` call's result says besides, where a hold stood once the agent had started, so that it was stopped at
+   * once. `sentence` is the hold's. No entry asks for the same call again, since the name is used up.
+   */
+  stoppedAtStart: (name: string, sentence: string): string =>
+    `${sentence} ${name} was stopped as it started, so it does no work now: its work goes on in a new order, by brief with after, once the person goes on.`,
   /** Where what waits could not be written down, so that nothing started. */
   unrecorded: (name: string, reason: string): string =>
     `${name} did not start, and orchestra could not write down that it waits: ${reason}`,
@@ -75,6 +83,7 @@ export const dispatchSteps = {
   started: 'read which work the agent belongs to',
   record: "write the agent's record",
   release: 'remove the record of an agent that did not start',
+  closeWaiting: "close the entries that waited for the agent's start",
 }
 
 /**

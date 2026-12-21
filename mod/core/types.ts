@@ -69,7 +69,8 @@ export interface Operation {
   readonly findMisfit?: (input: JsonObject) => string | null
   /**
    * Whether the handler itself names every field at fault, those the schema names among them, in one answer. The
-   * dispatch then neither walks the schema nor asks `findMisfit`, so that a call wrong in both ways is told once.
+   * dispatch then neither walks the schema nor asks `findMisfit`, so that a call wrong in both ways is told once. So only
+   * an operation that takes no folder may set it, since nobody has looked at the fields when the folder is taken.
    */
   readonly namesMisfits?: true
   /** Who may call it. The person may also call everything the coordinator may. `mayCall` says what a script may. */
@@ -142,7 +143,7 @@ export interface GoingOn<E, R> {
   readonly goOn: (e: E) => Promise<R>
 }
 
-/** What a handler answers. Wrong fields never reach one: `findMisfit` of the operation names them. */
+/** What a handler answers. Wrong fields reach one only where the operation `namesMisfits`. */
 export type Outcome =
   | { readonly kind: 'ran'; readonly text: string }
   /** It did its work and the answer is no, as where a step of `doctor` did not pass. */

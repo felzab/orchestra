@@ -404,6 +404,19 @@ test('a one-line text holding raw HTML, and a title ending in a closing #, stand
   for (const text of ['<style>', '"<script>"', 'Fix C #']) expect(page, text).toContain(text)
 })
 
+test('a one-line item that opens with a code span in one or two backticks stays on its line, and three go into a fence', () => {
+  const single = '`git worktree list` shows the tree'
+  const double = '``a ` b`` holds a backtick'
+  const triple = '```js is no code span'
+  const page = renderReport({ ...report, besides: [single, double, triple] })
+  expect(page).toContain(`${reportTexts.item}${single}\n`)
+  expect(page).toContain(`${reportTexts.item}${double}\n`)
+  // Three backticks would open a fence there (CommonMark 0.31.2, section 4.5).
+  expect(page).not.toContain(`${reportTexts.item}${triple}`)
+  expect(structureOf(page).filter((line) => line.includes('```js'))).toEqual([])
+  expect(page).toContain(triple)
+})
+
 test('a text of several lines holding raw HTML stands whole in a fence, not as paragraphs', () => {
   const page = renderReport({ ...report, summary: 'The banner works.\nIt injects a <style> block at the top.' })
   expect(structureOf(page).filter((line) => line.includes('<'))).toEqual([])

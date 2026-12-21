@@ -141,7 +141,7 @@ function isObject(value: JsonValue): value is JsonObject {
 /**
  * The page `reports/<NAME>.<round>.md` of a stored report. It holds every field's content, says "Nothing." under a list
  * given empty, and gives each requirement id a line of its own. What the agent wrote adds no block to it: see `given`,
- * and `prose` for the summary, the harm, the repair and the last text of an agent that made no call, which are prose.
+ * and `prose` for the summary, the harm, the repair and the last text of an agent that filed no report, which are prose.
  */
 export function renderReport(report: Report): string {
   const head = [texts.title(report.name, report.round), '']
@@ -218,8 +218,11 @@ function renderFinding(finding: GivenReport['findings'][number], index: number):
 /** The lines of a list, or "Nothing." where it was given empty. */
 const listOr = (lines: readonly string[]): readonly string[] => (lines.length === 0 ? [texts.none] : lines)
 
-/** Where a text opens the content of a line or a list's item, the first character that leaves it a paragraph. */
-const opensParagraph = /^(?!\d{1,9}[.)])[\p{L}\p{N}"'(]/u
+/**
+ * Where a text opens the content of a line or a list's item, the first character that leaves it a paragraph. A backtick
+ * does, as a code span, but for a run of three or more, which opens a fence (CommonMark 0.31.2, section 4.5).
+ */
+const opensParagraph = /^(?!\d{1,9}[.)])(?!`{3})[\p{L}\p{N}"'(`]/u
 
 /**
  * The lines that put a text the agent gave after `lead`, so that CommonMark 0.31.2 reads it as that text and adds no

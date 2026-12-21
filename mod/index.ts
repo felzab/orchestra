@@ -25,6 +25,8 @@ import { readWeek } from './io/usage.ts'
 import { breakOff } from './ops/do.ts'
 import { exitCodes, makeRegistry } from './ops/registry.ts'
 import { operationOf } from './ops/sections.ts'
+import { refusalWhileStopped } from './ops/stop.ts'
+import { stopTexts } from './text/stop.ts'
 
 const placeAt = (event: string, payload: object, agentId?: string): FaultPlace => ({
   event,
@@ -174,6 +176,10 @@ export const register: Register = (on) => {
   ).catch(async ($, e, next) => {
     if (next.called) return undefined
     await afterFault($, placeOfCall(e), next.error)
+    // While the person's stop stands, an agent of orchestra's does not start where its hold may have broken.
+    const type = (e as { readonly subagent_type?: unknown }).subagent_type
+    const stopped = await refusalWhileStopped($, type, next, stopTexts.unheldDispatch)
+    if (stopped !== null) return { deny: stopped }
     // An agent of orchestra's then runs on the model and effort its definition names, whatever the call held.
     return next(onDefinition(e))
   })
@@ -190,6 +196,10 @@ export const register: Register = (on) => {
   ).catch(async ($, e, next) => {
     if (next.called) return undefined
     await afterFault($, placeAt('agent.spawn', e, e.parentAgentId), next.error)
+    // As at the dispatch, for a new agent of orchestra's and for a message that would start an ended one again.
+    const refusal = e.resume === undefined ? stopTexts.unheldDispatch : stopTexts.unheldMessage
+    const stopped = await refusalWhileStopped($, e.subagentType, next, refusal)
+    if (stopped !== null) return { deny: stopped }
     // A new agent started here has no file in `started/` and no id in its record, so no code before `goOn` may throw.
     return next(e)
   })
@@ -207,7 +217,12 @@ export const register: Register = (on) => {
 
   on('agent.report', async ($, e, next) =>
     guard($, placeAt('agent.report', e, e.agentId), (know) =>
-      answerReport($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+      answerReport(
+        $,
+        e,
+        { signal: next.signal, budget: next.budget, know, goOn: onward(next) },
+        makeRegistry($).dispatchHolds,
+      ),
     ),
   ).catch(async ($, e, next) => {
     if (next.called) return undefined

@@ -100,6 +100,7 @@ const atWork: Facts = {
   sentOn: null,
   lastLineAt: minutesAgo(1),
   running: [],
+  isStopped: false,
   isShut: false,
 }
 
@@ -267,6 +268,35 @@ test('beside a work going on the person is asked once, with the helpers whose wo
     expect(await settleFolder($, callIn($), goOn)).toMatchObject({ kind: 'free', work: 'shop' })
     expect(asked).toEqual([expected])
   }
+})
+
+test("while the person's stop stands, a fresh log asks nothing, and a helper recorded as running still asks", async () => {
+  const stopped = { sessions: [{ ...session, stoppedAt: timeAt(minutesAgo(2)) }] }
+  const quiet = beside({ work: stopped })
+  expect(await settleFolder(quiet.$, callIn(quiet.$), goOn)).toMatchObject({ kind: 'free', work: 'shop' })
+  expect(quiet.asked).toEqual([])
+  const atWork = beside({ work: stopped, running: ['A'], answers: [holderStrings.goOnHere] })
+  expect(await settleFolder(atWork.$, callIn(atWork.$), goOn)).toMatchObject({ kind: 'free', work: 'shop' })
+  expect(atWork.asked).toEqual([holderStrings.question('shop', 'Booking 2', 1, ['A'])])
+})
+
+test("a call on the work here writes nothing where the work's folder is a link out of the data folder", async () => {
+  const engine = beside({ files: { [heldPath]: text({ conversation: 'me', title: null, work: 'shop' }) } })
+  const linked = (path: string, options?: { resolve: true }) =>
+    path === `${root}/shop`
+      ? Promise.resolve({ kind: 'dir', size: 0, mtimeMs: 0, isLink: options === undefined, realPath: '/old/shop' })
+      : engine.$.fs.stat(path)
+  const $ = { ...engine.$, fs: { ...engine.$.fs, stat: linked } } as unknown as EngineInterface
+  const settled = await settleFolder($, callIn($), { kind: 'here' })
+  expect(settled.kind === 'declined' && settled.refusal.reason).toContain(
+    "it is a link to /old/shop, outside orchestra's",
+  )
+  // A folder of the data folder's own is the work's.
+  expect((await settleFolder(engine.$, callIn(engine.$), { kind: 'here' })).kind).toBe('free')
+  // And one that is gone is no link.
+  engine.files.delete(workPath)
+  engine.files.delete(logPath)
+  expect((await settleFolder(engine.$, callIn(engine.$), { kind: 'here' })).kind).toBe('free')
 })
 
 test('a helper of an earlier session is not at work', async () => {
