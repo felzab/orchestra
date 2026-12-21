@@ -407,6 +407,7 @@ export async function answerSpawn(
   const index = await writeJson($, scope, startedFile(scope.place.roots, agentId), entry)
   await noteStarted($, agentId)
   const now = timeAt(await $.clock.now())
+  await hear($, agentId, now, true)
   // Claude Code names an agent's tree and its branch by its id (docs/platform.md, D24).
   const tree = hasTree ? `${started.workspace}/.claude/worktrees/agent-${agentId}` : null
   const branch = hasTree ? `worktree-agent-${agentId}` : null
@@ -455,6 +456,8 @@ async function answerResume(
   if (result.agentId === undefined) return result
   await noteStarted($, agentId)
   const now = timeAt(await $.clock.now())
+  // Its record says it runs from here on, so no first request writes it.
+  await hear($, agentId, now, false)
   const path = recordFile(workFolder(scope.place.roots, work), name)
   failOn([
     await changeJson($, scope, path, asHelper, (old) =>
@@ -465,19 +468,36 @@ async function answerResume(
 }
 
 /**
- * Takes note of one request of an agent's loop, which goes on as it is: when the agent was last heard of, and at its
- * first request that it runs, at the effort the request carries. A loop that is no agent's of orchestra's costs one look
- * at the agent's id.
+ * When each agent of orchestra's that this process started, anew or by a message, was last heard of, by its id, and
+ * whether its first request, which writes that it runs, is still to come. The time stands in `$.state` too, and goes into
+ * the record only where the record is written for another reason (REQ-2057).
+ */
+const heard = new Map<string, { readonly at: string; readonly isFirstDue: boolean }>()
+
+/** Notes that the agent of this id was heard of at `at`. */
+async function hear($: EngineInterface, agentId: string, at: string, isFirstDue: boolean): Promise<void> {
+  heard.set(agentId, { at, isFirstDue })
+  await $.state.set({ plugin: 'orchestra', key: 'lastEventAt', id: agentId }, at)
+}
+
+/**
+ * Takes note of one request of an agent's loop, which goes on as it is: when the agent was last heard of, and at the first
+ * request of a new agent that it runs, at the effort the request carries, which alone writes its record. A loop that is
+ * no agent's of orchestra's started in this process costs one look in memory.
  */
 export async function noteStep($: EngineInterface, e: TurnStepInput, run: Run): Promise<void> {
-  if (e.agentId === undefined) return
-  const found = await findStarted($, e.agentId)
+  const { agentId } = e
+  const last = agentId === undefined ? undefined : heard.get(agentId)
+  if (agentId === undefined || last === undefined) return
+  const now = timeAt(await $.clock.now())
+  await hear($, agentId, now, last.isFirstDue)
+  if (!last.isFirstDue) return
+  const found = await findStarted($, agentId)
   if (found.kind === 'unreadable') throw new StepFailed(dispatchSteps.started, new Error(found.file.cause))
   if (found.kind === 'missing') return
   const { work, name, conversation } = found.value
   const scope = await makeScope($, run, conversation)
   run.know(scope)
-  const now = timeAt(await $.clock.now())
   const { effort } = e
   const path = recordFile(workFolder(scope.place.roots, work), name)
   failOn([
@@ -487,4 +507,5 @@ export async function noteStep($: EngineInterface, e: TurnStepInput, run: Run): 
       return { state: 'running' as const, lastEventAt: now, ...(effort === undefined ? {} : { effort }) }
     }),
   ])
+  heard.set(agentId, { at: now, isFirstDue: false })
 }

@@ -46,6 +46,11 @@ declare module 'claude-code' {
        * as `$.state` is, so an agent that `$.agent.list()` no longer names counts as running only where its member is set.
        */
       startedAgents: StateFamily<boolean>
+      /**
+       * When each agent of orchestra's was last heard of, under Claude Code's id of it (REQ-2057): written into its record
+       * only where the record is written for another reason.
+       */
+      lastEventAt: StateFamily<string>
     }
   }
 }

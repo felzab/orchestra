@@ -562,7 +562,7 @@ An entry that was opened and closed:
 | `tip` | text or `null` | The last commit on that branch |
 | `rounds` | a whole number, 0 or more, or `null` | The number of its rounds |
 | `dispatchedAt` | a time or `null` | When it was sent out |
-| `lastEventAt` | a time or `null` | When something was last heard of it |
+| `lastEventAt` | a time or `null` | When something was last heard of it, as of the last time orchestra wrote the record for another reason. Its requests after the first change no file |
 | `created` | a list or `null` | What was made for it, each written down before it is made or as soon as its name is known: `{ "kind": "scratch", "path": ... }` for its scratch folder, `{ "kind": "tree", "path": ... }` for its copy and `{ "kind": "branch", "name": ... }` for its branch |
 | `succeeds` | text or `null` | The helper whose work it takes up |
 | `isSentBack` | true, false or `null` | Whether orchestra sent it back in this round because it ended without a report |

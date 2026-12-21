@@ -544,12 +544,15 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
     kind: 'found',
     value: { ...index, session: 'shop-1', conversation: me, dispatchedAt: now },
   })
-  // Its first step says it runs, at the effort the request carries; a later one only when it was last heard of.
+  // Its first step says it runs, at the effort the request carries. A later one writes no file, and when the agent was
+  // last heard of stands in the state alone, for the next write of the record.
   await step(folder.$, 'a7', 'high')
-  expect(readRecord(folder.files)).toMatchObject({ state: 'running', effort: 'high' })
-  folder.files.set(recordOf, JSON.stringify({ ...readRecord(folder.files), lastEventAt: null }))
-  await step(folder.$, 'a7', 'low')
   expect(readRecord(folder.files)).toMatchObject({ state: 'running', effort: 'high', lastEventAt: now })
+  await folder.$.clock.sleep(60_000)
+  const written = [...folder.files]
+  await step(folder.$, 'a7', 'low')
+  expect([...folder.files]).toEqual(written)
+  expect(folder.values.get('lastEventAt#a7')).toBe(timeAt(Date.UTC(2026, 0, 2, 3, 5, 5)))
   // A loop that is no agent's of orchestra's leaves every record as it is.
   const before = [...folder.files]
   await step(folder.$, 'a9', 'low')
@@ -811,7 +814,17 @@ test('where the spawn handler throws after it has gone on, the start stands as C
 })
 
 test("where the step's handler throws, the request goes on once, and one fault is recorded", async ($, on) => {
-  const { engine, reached, done } = beneathAgent(on, { [`${data}/started/a7.json`]: '{' })
+  const { engine, reached, done } = beneathAgent(on, {
+    [`${data}/started/a7.json`]: JSON.stringify(startedA7),
+    [recordOf]: JSON.stringify({ name: 'S1-BUILD', session: 'shop-1', state: 'reported', report: null, agentId: 'a7' }),
+  })
+  // Started again by a message in this process, the agent is heard of at each request, which the state then refuses.
+  const refusal = { isOn: false }
+  on('state.set', { plugin: 'orchestra', key: 'lastEventAt' }, () =>
+    refusal.isOn ? { deny: 'did not answer within 10000ms' } : { value: { isSet: true, version: 1 } },
+  )
+  await $.agent.spawn(resumed)
+  refusal.isOn = true
   const stream = $.turn.step({ turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 1, agentId: 'a7' })
   expect(await stream.next()).toEqual({ done: true, value: done })
   expect(reached.step).toBe(1)
