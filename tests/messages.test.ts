@@ -396,12 +396,22 @@ test("the coordinator's message to an agent of another type that bears a record'
 test("the coordinator's message to a name with Claude Code's ref behind it goes on, is recorded as nobody's, and says so", async () => {
   // The ref picks one row of ListAgents, which may be another session's agent of the name: the list here shows no ref.
   const engine = shop([{ ...listed('a1'), name: 'CART' }], { [ledger]: openLine('L-1', 'question', 'CART') })
+  await engine.$.state.set({ plugin: 'orchestra', key: 'offered' }, true)
   const call = send('CART [3fa9c1]', 'Go on.')
   const { passed, run } = beneath()
   expect(await answerMessage(engine.$, call, run)).toEqual({ result: 'queued', context: [messageTexts.byRef] })
   expect(passed).toEqual([call])
   expect(engine.files.has(fileOf('CART'))).toBe(false)
   expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])
+})
+
+test('in a plain chat, a message to a name with a ref goes on with its answer unchanged', async () => {
+  // REQ-2070: no handler of this session changes a call in a conversation that is not orchestra's.
+  const engine = shop([{ ...listed('a1'), name: 'CART' }])
+  const call = send('CART [3fa9c1]', 'Go on.')
+  const { passed, run } = beneath()
+  expect(await answerMessage(engine.$, call, run)).toEqual({ result: 'queued' })
+  expect(passed).toEqual([call])
 })
 
 test('the line on a message not delivered stands below that message, where another was written after it', async () => {

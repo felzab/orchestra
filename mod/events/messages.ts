@@ -23,6 +23,7 @@ import {
 } from '../io/messages.ts'
 import { endUnwritten, nameFile } from '../io/work.ts'
 import { messageSteps, messageTexts } from '../text/messages.ts'
+import { isOffered } from './offer.ts'
 import { makeScope, scopeFor } from './session.ts'
 
 /** The address of the main conversation, as `SendMessage` takes it. */
@@ -136,7 +137,8 @@ export async function answerMessage<E extends ToolCallInput>(
   if (receiver === null) {
     const answer = await run.goOn(e)
     // Nothing tells which agent a ref names, so no question is closed by it: the coordinator closes one it answers.
-    const isByRef = to !== null && hasRef(to) && answer.deny === undefined
+    // A plain chat is told nothing, since no handler changes a call there (REQ-2070).
+    const isByRef = to !== null && hasRef(to) && answer.deny === undefined && (await isOffered($))
     return missed.answer(isByRef ? { ...answer, context: [...(answer.context ?? []), messageTexts.byRef] } : answer)
   }
   const own = scopeFor($, scope, receiver.conversation)
