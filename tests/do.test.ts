@@ -143,6 +143,16 @@ test('a call with a wrong field changes nothing and ends with 2', async () => {
   }
 })
 
+test('a call with two wrong fields names both, so that one further call can be right', async () => {
+  const engine = makeCaller(worked('other'))
+  const input = { item: 'S0', job: 7 }
+  const answer = await answerCall(engine.$, makeRegistry(engine.$), callOf('brief', 'coordinator', input), run)
+  expect(answer.exitCode).toBe(2)
+  expect(answer.text).toContain(
+    `"item" takes the id of the plan's item, such as S7; "job" takes a text that is not empty.`,
+  )
+})
+
 test('the fields are looked at before the caller and before the folder', async () => {
   const beside = makeCaller(worked('other'))
   const script = { ...callOf('open', 'person'), origin: 'sdk' }
