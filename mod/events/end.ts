@@ -30,6 +30,8 @@ import { makeScope, scopeFor } from './session.ts'
 /** The agent whose end this is, in its own work. */
 interface Ending {
   readonly scope: Scope
+  /** Its work, and the work's folder. */
+  readonly work: string
   readonly folder: string
   readonly name: string
   readonly round: number
@@ -68,7 +70,7 @@ export async function answerReport(
   // A hook beneath took the end, and the program has nothing to add to what nobody receives.
   if (beneath.consumed !== undefined) return beneath
   const place: FaultPlace = { event: 'agent.report', operation: null, tool: null, agentId: e.agentId, payload: e }
-  const ending: Ending = { scope, folder, name, round, agentId: e.agentId, place }
+  const ending: Ending = { scope, work, folder, name, round, agentId: e.agentId, place }
   // The mark holds for the round that ends here alone.
   if (isFaulted) await markReportFault($, e.agentId, false)
   const page = reportPage(folder, name, round)
@@ -202,18 +204,30 @@ async function lastEventOf($: EngineInterface, agentId: string): Promise<{ reado
 }
 
 /**
- * Submits one line that names the dispatch that has waited longest for a free place among the agents that run at once.
- * The line waits for the coordinator's turn to end, so it is not waited for here; where it fails, that is one fault.
+ * Submits one line that names the dispatch that has waited longest for a free place among the agents that run at once,
+ * of those no end has named yet, since each end frees one place. Where every waiting one was named, the oldest is named
+ * again, so that a line the coordinator missed is not the last. The line waits for the coordinator's turn to end, so it
+ * is not waited for here; where it fails, that is one fault.
  */
-async function nameWaiting($: EngineInterface, { scope, place }: Ending): Promise<void> {
-  const { items, unreadable } = await readOpen($, scope)
+async function nameWaiting($: EngineInterface, { scope, work, folder, place }: Ending): Promise<void> {
+  const { items, unreadable } = await readOpen($, scope, work)
   const [shut] = unreadable
   if (shut !== undefined)
     await tellMissed($, scope, place, [[endSteps.nameWaiting, { kind: 'unreadable', file: shut }]])
-  const waiting = items.find(
+  const keyOf = ({ id }: { readonly id: string }): string => `${folder}#${id}`
+  const all = items.filter(
     (entry) => entry.kind === 'dispatch' && entry.trigger === 'slot' && entry.agent !== undefined,
   )
-  if (waiting?.agent === undefined) return
+  const { value: named = [] } = await $.state.get({ plugin: 'orchestra', key: 'namedDispatches' })
+  const waiting = all.find((entry) => !named.includes(keyOf(entry))) ?? all[0]
+  // What another work's ending named stays, and of this work only what still waits.
+  const open = new Set(all.map(keyOf))
+  const kept = named.filter((key) => !key.startsWith(`${folder}#`) || open.has(key))
+  if (waiting?.agent === undefined) {
+    await $.state.set({ plugin: 'orchestra', key: 'namedDispatches' }, kept)
+    return
+  }
+  await $.state.set({ plugin: 'orchestra', key: 'namedDispatches' }, [...new Set([...kept, keyOf(waiting)])])
   void $.prompt.submit({ text: endTexts.slotFree(waiting.agent, waiting.id) }).catch(async (error: unknown) => {
     showFault($, place, await recordFault($, scope, new StepFailed(endSteps.nameWaiting, error), place))
   })

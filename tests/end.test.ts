@@ -293,6 +293,28 @@ test('with one dispatch waiting, an agent that ends without a report is sent bac
   expect(folder.submitted).toEqual([endTexts.slotFree('S2-BUILD', 'L-1')])
 })
 
+test('ends before the coordinator acts name each waiting dispatch once, the oldest first, and then the oldest again', async () => {
+  const waiting = (id: string, agent: string) =>
+    JSON.stringify({
+      id,
+      at: '2026-01-02T03:04:05+00:00',
+      event: 'open',
+      kind: 'dispatch',
+      text: `Dispatch ${agent}: make the Agent call that brief gave for it again.`,
+      holder: 'coordinator',
+      agent,
+      trigger: 'slot',
+    })
+  const folder = folderOf({ files: { [ledger]: `${waiting('L-1', 'S2-BUILD')}\n${waiting('L-2', 'S3-BUILD')}\n` } })
+  for (let ends = 0; ends < 3; ends += 1) await end(folder.$, endOf('stopped'))
+  // Where every waiting one was named, a line the coordinator missed is not the last.
+  expect(folder.submitted).toEqual([
+    endTexts.slotFree('S2-BUILD', 'L-1'),
+    endTexts.slotFree('S3-BUILD', 'L-2'),
+    endTexts.slotFree('S2-BUILD', 'L-1'),
+  ])
+})
+
 test('where the handler throws, the end reaches the coordinator as Claude Code made it, with one fault', async ($, on) => {
   const engine = makeCaller({ files: { ...worked(me).files, [`${data}/started/${agentId}.json`]: '{"agentId":' } })
   answerFrom(engine, on, me)
