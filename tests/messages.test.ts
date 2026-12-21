@@ -446,7 +446,7 @@ test("the coordinator's message to a name with Claude Code's ref behind it goes 
 })
 
 test('in a plain chat, a message to a name with a ref goes on with its answer unchanged', async () => {
-  // REQ-2070: no handler of this session changes a call in a conversation that is not orchestra's.
+  // No handler changes a call in a conversation that is not orchestra's.
   const engine = shop([{ ...listed('a1'), name: 'CART' }])
   const call = send('CART [3fa9c1]', 'Go on.')
   const { passed, run } = beneath()

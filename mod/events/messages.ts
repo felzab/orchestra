@@ -143,7 +143,7 @@ export async function answerMessage<E extends ToolCallInput>(
   if (receiver === null) {
     const answer = await run.goOn(e)
     // Nothing tells which agent a ref names, so no question is closed by it: the coordinator closes one it answers.
-    // A plain chat is told nothing, since no handler changes a call there (REQ-2070).
+    // A plain chat is told nothing, since no handler changes a call there.
     const isByRef = to !== null && hasRef(to) && answer.deny === undefined && (await isOffered($))
     return missed.answer(isByRef ? { ...answer, context: [...(answer.context ?? []), messageTexts.byRef] } : answer)
   }

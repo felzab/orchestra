@@ -107,7 +107,7 @@ const setUp = 'Read `set-up.txt` in the scratch folder named like the folder you
 const drafts =
   'Write your draft of each of your paths into your scratch folder: the coordinator puts the judged draft in its place.'
 
-test('an order holds its parts in the sequence of REQ-2004', async () => {
+test('an order holds its parts in their sequence', async () => {
   const part: BriefPart = { name: 'planted', applies: () => true, text: () => Promise.resolve('PART-MARK') }
   const text = await render(
     'build',
