@@ -17,7 +17,7 @@ import { isClearedFrom, look, readHeld, takeFolder } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { changeJson, readJson } from '../io/store.ts'
-import { endUnreadable, endUntaken, endUnwritten, nameFile, ran, step } from '../io/work.ts'
+import { endUnreadable, endUntaken, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { stopSteps, stopTexts } from '../text/stop.ts'
 import type { Run } from './do.ts'
 
@@ -118,6 +118,8 @@ async function runStop($: EngineInterface, call: Call, { atOnce }: StopWords): P
     readonly finish?: boolean
     readonly goOn?: boolean
   }
+  // A model can start a script, so a script may stop and may not lift the stop, as `config` keeps the person's guards.
+  if (goOn && call.caller === 'person' && !call.isTyped) return refuse(stopTexts.notByScript)
   const before = await step(stopSteps.work, () => findLive($, call))
   // The conversation this one was cleared from goes on here without a question, as `begin` takes it.
   const isCleared = before.kind === 'elsewhere' && isClearedFrom(before.conversation)

@@ -192,6 +192,16 @@ test('finish with goOn is refused as malformed, and changes nothing', async () =
   expect([...folder.files]).toEqual(before)
 })
 
+test('a script may stop, and may not lift the stop', async () => {
+  const folder = folderOf()
+  const script = (input: JsonObject) => ({ ...callOf('stop', 'person', input), origin: 'sdk' })
+  expect((await answerCall(folder.$, makeRegistry(folder.$), script({}), run)).exitCode).toBe(0)
+  const lifted = await answerCall(folder.$, makeRegistry(folder.$), script({ goOn: true }), run)
+  expect(lifted.exitCode).toBe(1)
+  expect(lifted.text).toContain(stopTexts.notByScript)
+  expect(stoppedAtIn(folder.files)).toBe(timeAt(now))
+})
+
 test("an agent's call of stop is refused by the caller rule", async () => {
   const folder = folderOf()
   const { text, exitCode } = await stopWith(folder, {}, 'agent')

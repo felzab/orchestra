@@ -55,6 +55,7 @@ export const stopTexts = {
   summary: "Stops orchestra's agents and keeps their work, and starts none until the person goes on",
   finish: 'True to let the agents that run finish by themselves, as before a change of account, and stop none.',
   goOn: 'True where the person said to go on: lifts the stop.',
+  notByScript: "A script may not lift the person's stop: the person types /orchestra:start, or tells Claude to go on.",
   finishWithGoOn: '"finish" begins a stop and "goOn" ends one, so they do not go together',
 
   /** A dispatch, or a message that would start an ended agent again, that waits while the stop stands. */
