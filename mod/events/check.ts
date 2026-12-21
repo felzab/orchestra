@@ -101,6 +101,6 @@ async function isOwnPlace(
       : admittedPlaces({ type, tree: null, scratch: scratchFolder(spelledSession, name), session })
   const writes = places.flatMap((place) => (place.kind === 'scratch' ? [place.path] : []))
   const [path, ...folders] = await Promise.all([spellPath($, asked), ...(tool.isWrite ? writes : reads.map(spell))])
-  // No place is a root, so one spelled as a root, which ends with its separator, admits nothing.
+  // A root ends with its separator, so a place that a link makes one admits nothing below it.
   return folders.some((folder) => folder !== null && (path === folder || path.startsWith(`${folder}/`)))
 }

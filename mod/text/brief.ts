@@ -8,6 +8,26 @@ export const briefTexts = {
   succeeds: (name: string) => `Succeeds: ${name}`,
   base: (branch: string, commit: string) => `Base: ${branch} at ${commit}`,
 
+  succession: 'The work you take up',
+  /** The successor's first step, where both agents have a tree. These words are fixed by the specification. */
+  mergeFirst: (branch: string) =>
+    `First run \`git merge ${branch}\`. Where it fails, run \`git merge --abort\`, say so in your report and read the files on that branch.`,
+  /** Each later merge, of a forerunner's branch after an older one's, in the same words on a merge that fails. */
+  mergeThen: (branch: string) =>
+    `Then run \`git merge ${branch}\`. Where it fails, run \`git merge --abort\`, say so in your report and read the files on that branch.`,
+  takeUp: (name: string) => `You take up the work of the agent ${name}, which no longer runs. What it left:`,
+  earlierOrder: (path: string) => `Its order: \`${path}\``,
+  earlierReport: (round: number, path: string) => `Its report of round ${String(round)}: \`${path}\``,
+  earlierMessages: (path: string) => `Its messages: \`${path}\``,
+  earlierTree: (path: string) =>
+    `Its tree, which stays as it is and may hold changes it never committed, which the merge does not bring: \`${path}\``,
+  earlierBranch: (branch: string) => `Its branch: \`${branch}\``,
+  /** `name` is an agent whose work the earlier agent took up, or one before that. */
+  forerunnerBranch: (name: string, branch: string) => `The branch of ${name}, whose work came to it: \`${branch}\``,
+  reportedQuestions: (round: number) =>
+    `The questions of its report of round ${String(round)}, each as it wrote it, in quotes, which its messages may have answered since:`,
+  earlierQuestions: 'Its open questions, each as it wrote it, in quotes:',
+
   pages: 'The pages you work by',
   places: 'Where you may write',
   writeHere: 'Change files only in these places:',
@@ -49,6 +69,18 @@ export const briefCallTexts = {
   unknownJob: (job: string, jobs: readonly string[]): string =>
     `There is no job ${quoted(job)}. The jobs are ${jobs.join(', ')}.`,
   unknownItem: (item: string): string => `The plan holds no item ${item}. /orchestra:do plan adds one.`,
+  /** `name` is the caller's `after`. */
+  unknownAfter: (name: string, work: string): string =>
+    `No agent of the work "${work}" bears the name ${quoted(name)}, so "after" names nobody whose work could be taken ` +
+    'up. /orchestra:status names the agents of the work.',
+  /** `name` is the earlier agent's, and `successor` the agent of the order `path`, which takes its work up already. */
+  succeeded: (name: string, path: string, successor: string): string =>
+    `The order ${path} takes up the work of ${quoted(name)} already. Make the Agent call that brief gave for it, with ` +
+    `the name ${quoted(successor)}, or, once that agent has ended, name it in "after".`,
+  /** `name` is an agent's whose record stands. */
+  afterRuns: (name: string): string =>
+    `The agent ${quoted(name)} still runs, and a successor takes up only the work of one that does not. Stop it first ` +
+    "with Claude Code's TaskStop, or send it more work with SendMessage.",
   noPaths: (field: string, path: string, job: string): string =>
     `"${field}" names ${quoted(path)}, and an agent on the job "${job}" changes no file: give it no paths.`,
   /** `folder` is the work's. `brief` takes each form `plan` takes, and an absolute path inside the project too. */
@@ -67,6 +99,12 @@ export const briefCallTexts = {
   // What it answers
   /** The `Agent` call follows it, as JSON. */
   briefed: (path: string): string => `The order stands in ${path}. Make this call of the tool Agent, as it stands:`,
+  /** `name` is the earlier agent's, and `why` the sentence on what kept the close from being written. */
+  unclosed: (id: string, name: string, why: string): string =>
+    `The order carries the open question ${id} of ${name}, which stays open in the ledger all the same: ${why}`,
+  ledgerLeft: "The work's ledger is no longer this conversation's to write.",
+  /** How an open question of an earlier agent was closed, in its line of the ledger. */
+  handedOn: "carried by the successor's order",
   /** The call's `description`, which Claude Code shows while the agent works. */
   description: (job: string, item: string): string => `${job} of ${item}`,
 }
@@ -74,6 +112,7 @@ export const briefCallTexts = {
 /** The names of the steps, as the answer gives them where one breaks. */
 export const briefSteps = {
   readPlan: 'read the plan',
+  readEarlier: 'read what the earlier agent left',
   askRefusals: 'ask the reasons for which an order is refused',
   maskTexts: 'take secrets out of the notes and the paths',
   placePaths: "place the paths in the project's folder",

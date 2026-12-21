@@ -19,6 +19,7 @@ import { findHeldWork, makeScope, registerTools } from './events/session.ts'
 import { answerTool } from './events/tool.ts'
 import { beginTurn, takePrompt } from './events/turn.ts'
 import { noteUsage } from './events/usage.ts'
+import { isOwnType } from './io/agents.ts'
 import { afterFault, FailedBeneath, guard } from './io/fault.ts'
 import { noteEnd } from './io/holder.ts'
 import { readWeek } from './io/usage.ts'
@@ -134,7 +135,10 @@ export const register: Register = (on) => {
   })
 
   on('tool.offer', { provider: own }, async ($, e, next) => {
-    const offered = await guard($, placeAt('tool.offer', e, e.agentId), () => isOffered($))
+    // An agent of orchestra's keeps its own tools to its end, since it outlives the conversation that sent it out: a clear
+    // empties the flag while the agent works on, and it could not file its report.
+    const offered =
+      isOwnType(e.subagentType) || (await guard($, placeAt('tool.offer', e, e.agentId), () => isOffered($)))
     return answerToolOffer(offered, () => next(e))
   }).catch(async ($, e, next) => {
     await afterFault($, placeAt('tool.offer', e, e.agentId), next.error)

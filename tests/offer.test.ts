@@ -59,6 +59,17 @@ test('each page for a model brings the tools and the agents, until the conversat
   }
 })
 
+test("an agent of orchestra's is offered its tools after a clear too, and another agent and the chat are not", async ($, on) => {
+  answerBeneath(on)
+  await $.command.run(typed('start'))
+  await $.session.end(end)
+  const asked = { tool: 'mcp__orchestra__report', provider, for: 'call', agentId: 'a1' } as const
+  const isOfferedTo = async (subagentType: string) => (await $.tool.offer({ ...asked, subagentType })).isOffered
+  expect(await isOfferedTo('orchestra:runner')).toBe(true)
+  expect(await isOfferedTo('general-purpose')).toBe(false)
+  expect((await $.tool.offer(tool)).isOffered).toBe(false)
+})
+
 // A folder with a work of this conversation's, and what a start of the mod finds there
 
 const me = 'this-conversation'
