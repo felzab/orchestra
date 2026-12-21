@@ -24,7 +24,7 @@ import { promptFiles, promptOf } from '../core/prompt.ts'
 import { asHelper, asWork, type Helper, type Session, type Started } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { DispatchHold, GoingOn, JsonValue, Refusal, Scope, Written } from '../core/types.ts'
-import { findStarted, hasStarted, noteStarted, recordFile } from '../io/agents.ts'
+import { findStarted, hasEnded, hasStarted, noteStarted, recordFile } from '../io/agents.ts'
 import { readSettings } from '../io/config.ts'
 import { look } from '../io/holder.ts'
 import { closeEntry, type NewEntry, type Opened, openEntry, readOpen } from '../io/ledger.ts'
@@ -584,9 +584,6 @@ async function start(
   return result
 }
 
-/** The statuses of `$.agent.list()` of an agent that has ended, as `runs` in mod/io/agents.ts reads them. */
-const endedStatuses = new Set(['completed', 'failed', 'killed'])
-
 /**
  * Stops an agent that a hold holds now that its index and record are written: the stop writes its mark before it lists
  * the agents, so either its list sees the index or this look sees the stop. The agent has started, so its name is used
@@ -608,8 +605,7 @@ async function stopIfHeld(
   )
   if (stopped === null) return holdTexts.stoppedAtStart(name, held.sentence)
   const listed = (await $.agent.list()).find(({ id }) => id === agentId)
-  const hasEnded = listed !== undefined && endedStatuses.has(listed.status)
-  return hasEnded
+  return listed !== undefined && hasEnded(listed.status)
     ? holdTexts.stoppedAtStart(name, held.sentence)
     : holdTexts.unstoppedAtStart(name, held.sentence, stopped)
 }

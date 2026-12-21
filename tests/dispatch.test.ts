@@ -917,8 +917,9 @@ test('the call says the agent was stopped as it started only where TaskStop stop
       [],
       holdTexts.unstoppedAtStart('S1-BUILD', stopSentence, 'It broke.'),
     ],
-    // The stop got there first.
+    // The stop got there first, or the agent ended its turn as it was stopped.
     [() => Promise.resolve(refused), ['killed'], holdTexts.stoppedAtStart('S1-BUILD', stopSentence)],
+    [() => Promise.resolve(refused), ['idle'], holdTexts.stoppedAtStart('S1-BUILD', stopSentence)],
   ] as const
   for (const [answer, statuses, note] of cases) {
     const folder = await folderOf({ orders: [build] })

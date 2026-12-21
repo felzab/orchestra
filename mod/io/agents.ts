@@ -77,6 +77,9 @@ export async function lookFor($: EngineInterface, scope: Scope, dispatcher: stri
  */
 const ended: readonly AgentStatus[] = ['idle', 'completed', 'failed', 'killed']
 
+/** Whether `$.agent.list()` gives an agent with this status as one that has ended. */
+export const hasEnded = (status: AgentStatus): boolean => ended.includes(status)
+
 /**
  * Whether an agent runs. The list of Claude Code's agents decides where it names the agent's id. Where it does not, as
  * after the agent's task was dropped or in a new process, the agent runs only where this conversation started it in this
@@ -86,7 +89,7 @@ export async function runs($: EngineInterface, record: Helper): Promise<boolean>
   const { agentId = null } = record
   if (agentId === null) return false
   const listed = (await $.agent.list()).find(({ id }) => id === agentId)
-  if (listed !== undefined) return !ended.includes(listed.status)
+  if (listed !== undefined) return !hasEnded(listed.status)
   const { value: isOurs = false } = await $.state.get({ plugin: 'orchestra', key: 'startedAgents', id: agentId })
   return isOurs && (record.state === 'dispatched' || record.state === 'running')
 }
