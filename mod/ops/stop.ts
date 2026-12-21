@@ -6,13 +6,12 @@
 // folder, it changes nothing and names that conversation, unless this one began as that one's clear.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
-import { jobs, typeOf } from '../core/jobs.ts'
 import { workFile, workFolder } from '../core/paths.ts'
-import { asHelper, asWork, type Session } from '../core/records.ts'
+import { asWork, type Session } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, DispatchHold, JsonObject, Operation, Outcome, Scope, Unreadable } from '../core/types.ts'
 import { makeScope } from '../events/session.ts'
-import { findStarted, recordFile, runs } from '../io/agents.ts'
+import { findRunning, isOwnType, stopRunning } from '../io/agents.ts'
 import { isClearedFrom, look, readHeld, takeFolder } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
@@ -20,9 +19,6 @@ import { changeJson, readJson } from '../io/store.ts'
 import { endUnreadable, endUntaken, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { stopSteps, stopTexts } from '../text/stop.ts'
 import type { Run } from './do.ts'
-
-/** Orchestra's three agent types, as Claude Code names them. */
-const ownTypes = new Set<string>(jobs.map((job) => `orchestra:${typeOf(job)}`))
 
 /** What the registry's entry of `stop` says, from which its reply and the page of commands take it. */
 export interface StopWords {
@@ -176,71 +172,24 @@ async function hold(
   // The line that set the stop carries its time, so that a later stop, which leaves it as it is, is not taken for it.
   const logged = await logLine($, call, 'stopped', { finish, ...(change.isSet ? { at } : {}) })
 
-  const running = await step(stopSteps.agents, () => findRunning($, work, folder))
-  const ended: string[] = []
-  const unstopped: string[] = []
-  if (!finish) {
-    for (const { agentId, name } of running.agents) {
-      const refusal = await stopOne($, call, agentId)
-      if (refusal === null) ended.push(name)
-      else unstopped.push(stopTexts.unstopped(name, refusal))
-    }
+  const faults = [endUnwritten(logged)?.text ?? null]
+  if (finish) {
+    const running = await step(stopSteps.agents, () => findRunning($, work, folder))
+    const said = [stopTexts.finishing(running.agents.map(({ name }) => name)), stopTexts.howToGoOn]
+    const answer = ran([...said, ...running.unreadable.map(nameFile), ...faults, atOnce])
+    return running.unreadable.length > 0 || faults.some((one) => one !== null) ? { ...answer, kind: 'failed' } : answer
   }
-  const names = running.agents.map(({ name }) => name)
+  const { ended, unstopped, unreadable } = await step(stopSteps.agents, () => stopRunning($, call, work, folder))
   // That none ran is said only where every file was read and none ran: else what was not stopped, or not read, is said.
-  const isNoneSeen = running.agents.length === 0 && running.unreadable.length === 0
-  const said = finish
-    ? [stopTexts.finishing(names)]
-    : [
-        ended.length > 0 ? stopTexts.stopped(ended) : isNoneSeen ? stopTexts.noneRan : null,
-        ...unstopped,
-        ended.length === 0 ? stopTexts.noneStarts : stopTexts.kept(ended.length),
-      ]
-  const faults = [...running.unreadable.map(nameFile), endUnwritten(logged)?.text ?? null]
-  const answer = ran([...said, stopTexts.howToGoOn, ...faults, atOnce])
-  return unstopped.length > 0 || faults.some((one) => one !== null) ? { ...answer, kind: 'failed' } : answer
-}
-
-/**
- * Stops one agent with Claude Code's `TaskStop`, and gives why it did not stop, or `null`. A call that rejects is that
- * agent's alone, so the others are still stopped; one Claude Code gave up on ends the stop.
- */
-async function stopOne($: EngineInterface, scope: Scope, agentId: string): Promise<string | null> {
-  try {
-    const result = await $.tool.call({ tool: 'TaskStop', task_id: agentId })
-    return result.deny ?? (result.isError === true ? (result.text ?? '') : null)
-  } catch (error) {
-    if (scope.signal.aborted) throw error
-    return error instanceof Error ? error.message : String(error)
-  }
-}
-
-/**
- * Each agent of orchestra's of this work that runs, by Claude Code's list, the index of `started/` and its record. One of
- * orchestra's types that no index names, as one a pass let out without an order, is taken by its listed type and named by
- * its id.
- */
-async function findRunning(
-  $: EngineInterface,
-  work: string,
-  folder: string,
-): Promise<{ agents: readonly { agentId: string; name: string }[]; unreadable: readonly Unreadable[] }> {
-  const agents: { agentId: string; name: string }[] = []
-  const unreadable: Unreadable[] = []
-  for (const { id, type } of await $.agent.list()) {
-    const started = await findStarted($, id)
-    if (started.kind === 'unreadable') unreadable.push(started.file)
-    if (started.kind === 'missing' && ownTypes.has(type)) {
-      // The listed status decides, as `runs` reads it for an agent the list names.
-      const unindexed = { name: id, session: '', state: 'running', report: null, agentId: id } as const
-      if (await runs($, unindexed)) agents.push({ agentId: id, name: id })
-    }
-    if (started.kind !== 'found' || started.value.work !== work) continue
-    const record = await readJson($, recordFile(folder, started.value.name), asHelper)
-    if (record.kind === 'unreadable') unreadable.push(record.file)
-    if (record.kind === 'found' && (await runs($, record.value))) agents.push({ agentId: id, name: record.value.name })
-  }
-  return { agents, unreadable }
+  const isNoneSeen = ended.length === 0 && unstopped.length === 0 && unreadable.length === 0
+  const said = [
+    ended.length > 0 ? stopTexts.stopped(ended) : isNoneSeen ? stopTexts.noneRan : null,
+    ...unstopped.map(({ name, reason }) => stopTexts.unstopped(name, reason)),
+    ended.length === 0 ? stopTexts.noneStarts : stopTexts.kept(ended.length),
+  ]
+  const answer = ran([...said, stopTexts.howToGoOn, ...unreadable.map(nameFile), ...faults, atOnce])
+  const isWhole = unstopped.length === 0 && unreadable.length === 0 && faults.every((one) => one === null)
+  return isWhole ? answer : { ...answer, kind: 'failed' }
 }
 
 /**
@@ -299,7 +248,7 @@ export async function refusalWhileStopped(
   run: Pick<Run, 'signal' | 'budget'>,
   refusal: string,
 ): Promise<string | null> {
-  if (typeof type !== 'string' || !ownTypes.has(type)) return null
+  if (!isOwnType(type)) return null
   try {
     const scope = await makeScope($, run)
     return (await readStoppedAt($, scope)) === null ? null : refusal
