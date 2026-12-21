@@ -180,6 +180,36 @@ export const endTexts = {
   /** An agent that ended without a report and that a hold kept from being sent back. `sentence` is the hold's. */
   heldEnd: (name: string, sentence: string) =>
     `${name} has ended without filing its report, and it was not sent back, so it no longer runs. ${sentence}`,
+  /** An agent that ended without a report while the person's stop stands, which keeps it from being sent back. */
+  endedWhileStopped: (name: string) =>
+    `${name} has ended without filing its report, and it was not sent back, since the person's stop stands, so it no longer runs. Its branch and its tree stay as they are, and once the person goes on, a successor takes its work up.`,
+
+  // What an end adds while the person's stop stands
+  /** The agents of orchestra's of the work that still work besides the one that ended. */
+  stillWork: (names: readonly string[]) =>
+    names.length === 0
+      ? "The person's stop stands, and no other agent of orchestra's is at work."
+      : `The person's stop stands, and ${names.length === 1 ? '1 other agent' : `${String(names.length)} other agents`} of orchestra's still ${names.length === 1 ? 'works' : 'work'}: ${names.join(', ')}.`,
+  /** After the file that could not be read, in place of `stillWork`. */
+  notCounted: "The person's stop stands, and orchestra could not tell how many of its agents are still at work.",
+  /** After `notCounted` where the stop is `/orchestra:switch`, whose person waits to be told. */
+  notCountedSwitching:
+    "The person waits to change the account: tell them that orchestra cannot tell whether one of its agents still works, and that Claude Code's list of background tasks shows it.",
+  /** An agent that its own conversation stopped since another conversation took the folder. */
+  stoppedElsewhere: (name: string) =>
+    `${name} was stopped, since another conversation took this folder. Its tree stays as it is.`,
+  /**
+   * The last end after `/orchestra:switch`, whoever stopped the agent: what the coordinator does, and what it tells the
+   * person. `steps` are the registry's.
+   */
+  lastEnded: (steps: string) =>
+    [
+      "That was the last of orchestra's agents at work, and the person waits to change the Claude account.",
+      'Take in what needs no new agent, start nothing else, and ask the person nothing.',
+      "Then tell the person these words as they stand, in your reply and once by Claude Code's tool PushNotification; where you have no such tool, your reply alone tells them:",
+      'The last agent has ended, so you can change the account now.',
+      steps,
+    ].join('\n'),
   /** An agent that ended without a report and that Claude Code did not take the send-back to. `reason` is Claude Code's. */
   unsent: (name: string, reason: string) =>
     `${name} has ended without filing its report, and orchestra could not send it back, so it no longer runs: ${reason}`,
@@ -195,9 +225,16 @@ export const endTexts = {
   /** What the agent itself is sent where it ended without the call. */
   callReport:
     'Your turn ended without a call of the tool report. Call report now, once, with the result of this round.',
-  /** The line that names the dispatch that has waited longest for a free place. `id` is its ledger entry's. */
-  slotFree: (name: string, id: string) =>
-    `An agent has ended, so the dispatch of ${name}, which waits in the ledger as ${id}, may go out now: make the Agent call that brief gave for it again.`,
+  /**
+   * The line that names every dispatch that waits for a free place, the one that has waited longest first, each with the
+   * id of its ledger entry.
+   */
+  slotFree: (waiting: readonly { readonly agent: string; readonly id: string }[]) => {
+    const [first] = waiting
+    const named = waiting.map(({ agent, id }) => `${agent} (${id})`).join(', ')
+    const these = waiting.length === 1 ? 'Waits' : 'Wait, the longest first,'
+    return `${these} for a free place: ${named}. An agent has ended, so the dispatch of ${first?.agent ?? ''} may go out now: make the Agent call that brief gave for it again.`
+  },
 }
 
 /** The steps of the end of an agent, as a fault names the one that broke. */
@@ -211,6 +248,7 @@ export const endSteps = {
   writePage: "write the unstructured report's page",
   writeLog: 'write the line of the log',
   nameWaiting: 'name the dispatch that waits',
+  countRunning: 'count the agents that still work',
 }
 
 /** The names of the steps of the tool, as the answer gives them where one breaks. */

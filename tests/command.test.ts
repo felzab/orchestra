@@ -123,3 +123,16 @@ test('a page of its own counts the place of a mistake in its own words', async (
   const answer = await answerCommand($, { ...typed, presentation, args: 'shop' }, run)
   expect(answer?.text).toContain('(character 1 after /orchestra:status: shop)')
 })
+
+test('words typed after /orchestra:stop that are no field end with saying to type it alone', async () => {
+  const { $ } = makeCaller()
+  const typed = { command: 'orchestra:stop', origin: { kind: 'composer' as const } }
+  const presentation = { isFullscreen: false, columns: 80 }
+  const answer = await answerCommand($, { ...typed, presentation, args: 'all agents now' }, run)
+  expect(answer?.exitCode).toBe(2)
+  expect(answer?.text).toContain('(character 1 after /orchestra:stop: all agents now)')
+  expect(answer?.text).toEndWith(' Type /orchestra:stop alone to stop the agents.')
+  // A page of a call that takes fields keeps its answer.
+  const status = await answerCommand($, { ...typed, command: 'orchestra:status', presentation, args: 'shop' }, run)
+  expect(status?.text).not.toContain('alone')
+})
