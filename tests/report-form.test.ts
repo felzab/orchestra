@@ -111,13 +111,16 @@ test('a call that leaves out a field is refused with each such field named, and 
   expect(faultsOf(without('riskiestLine', 'notTested'), { ...writer, isWriter: false })).toBe('taken')
 })
 
-test("an agent that is no writer may give a writer's own fields as null, and nothing else", () => {
+test("an agent that is no writer may give a writer's own fields as null or empty, and nothing else", () => {
   const other: Filer = { ...writer, isWriter: false }
   const taken = checkReport({ ...call, riskiestLine: null, notTested: null }, other)
   const plain = Object.fromEntries(
     Object.entries(report).filter(([field]) => !['notTested', 'riskiestLine'].includes(field)),
   )
   expect(taken).toEqual({ kind: 'taken', report: plain })
+  // As a list with nothing in it is given, and nothing of it is kept, so its page shows no section of a writer's.
+  const empty = checkReport({ ...call, riskiestLine: null, notTested: [] }, other)
+  expect(empty).toEqual({ kind: 'taken', report: plain })
   expect(faultsOf(call, other)).toEqual([reportTexts.writersOwn('notTested'), reportTexts.writersOwn('riskiestLine')])
 })
 

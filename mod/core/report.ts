@@ -30,8 +30,8 @@ export type Checked =
 /**
  * The report a `report` call gives, or each field at fault. Every field has to be there, a list with nothing in it given
  * empty, and a field nobody named is refused at any depth. A writer gives `notTested` and `riskiestLine` too, and an agent
- * that is no writer leaves them out or gives `null`. A finding with no `proof` has to be marked `unproven`. `requirements`
- * gives a verdict for each id of the order and for no other.
+ * that is no writer leaves them out or gives `null` or an empty list, and nothing of them is kept. A finding with no
+ * `proof` has to be marked `unproven`. `requirements` gives a verdict for each id of the order and for no other.
  */
 export function checkReport(call: JsonValue, { isWriter, ids, ...filed }: Filer): Checked {
   if (!isObject(call)) return { kind: 'refused', faults: [fieldTexts.takes('', fieldTexts.object)] }
@@ -42,7 +42,9 @@ export function checkReport(call: JsonValue, { isWriter, ids, ...filed }: Filer)
     ...Object.entries(reportFields).flatMap(([name, schema]) => {
       const value = call[name]
       if (!isWriter && writersOwn.includes(name)) {
-        return value === undefined || value === null ? [] : [texts.writersOwn(name)]
+        // An empty list as well, since the rule that a list with nothing in it is given empty reads so.
+        const isUnsaid = value === undefined || value === null || (Array.isArray(value) && value.length === 0)
+        return isUnsaid ? [] : [texts.writersOwn(name)]
       }
       if (value === undefined) return [fieldTexts.missing(name, allowedBy(schema))]
       // Checked as a field of an object, so that the clause names it.
@@ -56,7 +58,9 @@ export function checkReport(call: JsonValue, { isWriter, ids, ...filed }: Filer)
     ...(Array.isArray(call.requirements) ? offOrder(call.requirements, ids) : []),
   ]
   if (faults.length > 0) return { kind: 'refused', faults }
-  const read = asReport({ ...call, ...filed })
+  // What an agent that is no writer gave of a writer's own fields holds nothing, and its page shows no section of them.
+  const kept = isWriter ? call : Object.fromEntries(Object.entries(call).filter(([name]) => !writersOwn.includes(name)))
+  const read = asReport({ ...kept, ...filed })
   if (read.kind === 'misfit') return { kind: 'refused', faults: [read.reason] }
   // A call that names `unstructured` is refused above, so the form read is that of a given report.
   return { kind: 'taken', report: read.value as GivenReport }
