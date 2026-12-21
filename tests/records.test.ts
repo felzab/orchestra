@@ -637,7 +637,7 @@ test('a change of a work keeps what a later orchestra added, in the record of a 
   })
 })
 
-test('what two sessions of a work opened stands in its one ledger, each once and open', async () => {
+test('an entry of a kind that only a later release knows stands open beside the others', async () => {
   const { $ } = makeEngine()
   for (const [id, kind] of [
     ['L-1', 'finding'],
