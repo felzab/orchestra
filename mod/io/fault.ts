@@ -76,11 +76,13 @@ export async function recordFault(
 
 /**
  * Runs a handler, which hands its scope to `know` as soon as it has one. Where the handler throws, the fault is recorded,
- * the person is shown its sentence the first time, and the error is thrown on to the registration's `.catch`.
+ * the person is shown its sentence the first time, and the error is thrown on to the registration's `.catch`. `signal`
+ * is the handler's own (`next.signal`), which tells that Claude Code has given up on it, also before it has a scope.
  */
 export async function guard<T>(
   $: EngineInterface,
   place: FaultPlace,
+  signal: AbortSignal,
   run: (know: (scope: Scope) => void) => Promise<T>,
 ): Promise<T> {
   const known: { scope: Scope | null } = { scope: null }
@@ -92,7 +94,7 @@ export async function guard<T>(
   } catch (error) {
     if (error instanceof FailedBeneath) throw error
     // Where Claude Code has given up on the handler, its calls reject for that alone.
-    const isStopped = known.scope?.signal.aborted === true
+    const isStopped = signal.aborted
     const told = isStopped
       ? { text: faultTexts.stopped, isFirst: false }
       : await recordFault($, known.scope, error, place)

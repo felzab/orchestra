@@ -547,7 +547,8 @@ const causes: Readonly<Record<string, { readonly line: string; readonly plant: (
       const engine = makeStatus()
       const place = { event: 'turn.start', operation: null, tool: null, agentId: null, payload: {} }
       const refuse = () => Promise.reject(new Error('orchestra: $.env.set: refused by the organization'))
-      for (const run of [refuse, refuse]) await guard(engine.$, place, run).catch(() => undefined)
+      for (const run of [refuse, refuse])
+        await guard(engine.$, place, new AbortController().signal, run).catch(() => undefined)
       expect([...engine.files.keys()].filter((path) => path.includes('/issues/'))).toEqual([])
       return engine
     },

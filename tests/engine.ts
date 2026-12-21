@@ -17,12 +17,22 @@ export interface Given {
   readonly answers?: readonly string[]
 }
 
+/** A value of the state, as `$.state` names it: a member of a family has an `id` beside its key. */
+interface StateRef {
+  readonly key: string
+  readonly id?: string
+}
+
+/** Where `Engine.state` keeps a value: under its key, and a member of a family under `<key>#<id>`, as Claude Code keeps one apart. */
+const keyOf = ({ key, id }: StateRef): string => (id === undefined ? key : `${key}#${id}`)
+
 export interface Engine {
   readonly $: EngineInterface
   /** Each file by its path with forward slashes. */
   readonly files: Map<string, string>
   /** When a file was last changed, in milliseconds. One that was given stands at 0 until a test says otherwise. */
   readonly changedAt: Map<string, number>
+  /** Each value of the state by its key, and a member of a family by `<key>#<id>`. */
   readonly state: Map<string, unknown>
   /** The questions that were asked. */
   readonly asked: string[]
@@ -122,10 +132,10 @@ export function makeEngine(given: Given = {}): Engine {
       },
     },
     state: {
-      get: ({ key }: { key: string }) => answer(() => ({ value: state.get(key), version: 0 })),
-      set: ({ key }: { key: string }, value: unknown) =>
+      get: (ref: StateRef) => answer(() => ({ value: state.get(keyOf(ref)), version: 0 })),
+      set: (ref: StateRef, value: unknown) =>
         answer(() => {
-          state.set(key, value)
+          state.set(keyOf(ref), value)
           return { isSet: true, version: 1 }
         }),
     },

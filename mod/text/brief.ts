@@ -12,18 +12,22 @@ export const briefTexts = {
   /** The successor's first step, where both agents have a tree. These words are fixed by the specification. */
   mergeFirst: (branch: string) =>
     `First run \`git merge ${branch}\`. Where it fails, run \`git merge --abort\`, say so in your report and read the files on that branch.`,
-  /** Each later merge, of a forerunner's branch after an older one's, in the same words on a merge that fails. */
+  /** Each later merge, of a forerunner's branch after a newer one's, in the same words on a merge that fails. */
   mergeThen: (branch: string) =>
     `Then run \`git merge ${branch}\`. Where it fails, run \`git merge --abort\`, say so in your report and read the files on that branch.`,
   takeUp: (name: string) => `You take up the work of the agent ${name}, which no longer runs. What it left:`,
   earlierOrder: (path: string) => `Its order: \`${path}\``,
   earlierReport: (round: number, path: string) => `Its report of round ${String(round)}: \`${path}\``,
   earlierMessages: (path: string) => `Its messages: \`${path}\``,
+  takenUpBefore: (path: string) => `An order that took up this work before, which carries its questions: \`${path}\``,
   earlierTree: (path: string) =>
     `Its tree, which stays as it is and may hold changes it never committed, which the merge does not bring: \`${path}\``,
   earlierBranch: (branch: string) => `Its branch: \`${branch}\``,
-  /** `name` is an agent whose work the earlier agent took up, or one before that. */
-  forerunnerBranch: (name: string, branch: string) => `The branch of ${name}, whose work came to it: \`${branch}\``,
+  /** `name` is an agent whose work the earlier agent took up, or one before that, and `successor` the agent that took it up. */
+  forerunnerBranch: (name: string, successor: string, branch: string) =>
+    `The branch of ${name}, whose work ${successor} took up: \`${branch}\``,
+  forerunnerTree: (name: string, successor: string, path: string) =>
+    `The tree of ${name}, whose work ${successor} took up, which may hold changes it never committed: \`${path}\``,
   reportedQuestions: (round: number) =>
     `The questions of its report of round ${String(round)}, each as it wrote it, in quotes, which its messages may have answered since:`,
   earlierQuestions: 'Its open questions, each as it wrote it, in quotes:',
@@ -75,8 +79,8 @@ export const briefCallTexts = {
     'up. /orchestra:status names the agents of the work.',
   /** `name` is the earlier agent's, and `successor` the agent of the order `path`, which takes its work up already. */
   succeeded: (name: string, path: string, successor: string): string =>
-    `The order ${path} takes up the work of ${quoted(name)} already. Make the Agent call that brief gave for it, with ` +
-    `the name ${quoted(successor)}, or, once that agent has ended, name it in "after".`,
+    `The order ${path} takes up the work of ${quoted(name)} already. If its agent has not started, make the Agent call ` +
+    `that brief gave for it, with the name ${quoted(successor)}; once that agent has ended, name it in "after".`,
   /** `name` is an agent's whose record stands. */
   afterRuns: (name: string): string =>
     `The agent ${quoted(name)} still runs, and a successor takes up only the work of one that does not. Stop it first ` +

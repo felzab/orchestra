@@ -126,13 +126,23 @@ export interface Earlier {
   readonly reported: { readonly round: number; readonly questions: readonly string[] } | null
   /** Its questions that stand open in the ledger, as it wrote them. */
   readonly open: readonly string[]
+  /**
+   * Each order that took up its work before, as where a refusal of a second successor was passed: the first closed its
+   * open questions into that order, which so carries them.
+   */
+  readonly takenUp: readonly string[]
   /** Its tree and that tree's branch, where its record names both and the tree stands. */
   readonly tree: { readonly path: string; readonly branch: string } | null
   /**
    * Each agent whose work it took up in turn, by the line `Succeeds:` of each order, whose tree stands, with that tree's
-   * branch, the oldest first.
+   * path and branch and the agent that took its work up, the oldest first.
    */
-  readonly forerunners: readonly { readonly name: string; readonly branch: string }[]
+  readonly forerunners: readonly {
+    readonly name: string
+    readonly path: string
+    readonly branch: string
+    readonly successor: string
+  }[]
 }
 
 /**
@@ -149,12 +159,14 @@ export function succeedsIn(order: string): string | null {
 
 /**
  * The block a successor's order adds after its header. Where the successor gets a tree, the merge of each branch the
- * earlier agent and its forerunners left comes first, the oldest first, so that no work of theirs is lost. Each question
+ * earlier agent and its forerunners left comes first, the newest first: the earlier agent's own branch, which holds what
+ * it merged of its forerunners already, with any conflict there resolved, and then each forerunner's, for what it did
+ * not merge, so that no work of theirs is lost. Each question
  * stands on one line in quotes, as data, so that no line of it can open a heading or a header line.
  */
 function successorBlock(earlier: Earlier, hasTree: boolean): string {
-  const { name, order, reports, messages, reported, open, tree, forerunners } = earlier
-  const branches = [...forerunners.map(({ branch }) => branch), ...(tree === null ? [] : [tree.branch])]
+  const { name, order, reports, messages, reported, open, takenUp, tree, forerunners } = earlier
+  const branches = [...(tree === null ? [] : [tree.branch]), ...forerunners.map(({ branch }) => branch).reverse()]
   const merges = hasTree
     ? branches.map((branch, index) => (index === 0 ? briefTexts.mergeFirst : briefTexts.mergeThen)(oneLine(branch)))
     : []
@@ -162,10 +174,14 @@ function successorBlock(earlier: Earlier, hasTree: boolean): string {
     ...(order === null ? [] : [briefTexts.earlierOrder(oneLine(order))]),
     ...reports.map(({ round, path }) => briefTexts.earlierReport(round, oneLine(path))),
     ...(messages === null ? [] : [briefTexts.earlierMessages(oneLine(messages))]),
+    ...takenUp.map((path) => briefTexts.takenUpBefore(oneLine(path))),
     ...(tree === null
       ? []
       : [briefTexts.earlierTree(oneLine(tree.path)), briefTexts.earlierBranch(oneLine(tree.branch))]),
-    ...forerunners.map((one) => briefTexts.forerunnerBranch(oneLine(one.name), oneLine(one.branch))),
+    ...forerunners.flatMap(({ name: forerunner, path, branch, successor }) => [
+      briefTexts.forerunnerTree(oneLine(forerunner), oneLine(successor), oneLine(path)),
+      briefTexts.forerunnerBranch(oneLine(forerunner), oneLine(successor), oneLine(branch)),
+    ]),
   ]
   const asked = (heading: string, questions: readonly string[]): string[] =>
     questions.length === 0 ? [] : [heading, listOf(questions.map(onOneLine))]

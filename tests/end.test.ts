@@ -106,7 +106,7 @@ function folderOf({
       ...files,
     },
   })
-  engine.state.set('lastEventAt', heardAt)
+  engine.state.set(`lastEventAt#${agentId}`, heardAt)
   const sent: SessionSendArgs[] = []
   const submitted: string[] = []
   const $ = {
@@ -250,13 +250,13 @@ test('a second end without the call files its text as unstructured, naming every
 
 test('after a call of report broke in the round, the first end is filed as unstructured and nothing is sent', async () => {
   const folder = folderOf()
-  folder.state.set('reportFaulted', true)
+  folder.state.set(`reportFaulted#${agentId}`, true)
   const { result } = await end(folder.$, endOf('completed'))
   expect(result).toEqual({ text: endTexts.unstructured('S1-BUILD', page) })
   expect(folder.sent).toEqual([])
   expect(folder.files.get(stored)).toContain(marker)
   // The mark is the round's alone.
-  expect(folder.state.get('reportFaulted')).toBe(false)
+  expect(folder.state.get(`reportFaulted#${agentId}`)).toBe(false)
   // The agent called report once and ended once, and neither the page nor the coordinator's text says otherwise.
   for (const text of [folder.files.get(page) ?? '', result.text ?? '']) {
     expect(text).not.toContain('twice')

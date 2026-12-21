@@ -607,6 +607,16 @@ test('a call of the conversation named already leaves alone a record whose dispa
   expect(read(engine, agentPath('F'))).toMatchObject({ state: 'dispatched' })
 })
 
+test('a record another program held as the folder was taken is marked by the next call that changes the work', async () => {
+  const engine = withAgents()
+  engine.holdFile(agentPath('A'), 'EBUSY', 100)
+  await takeFolder(engine.$, callIn(engine.$), 'shop')
+  expect(engine.states()).toEqual(['running', 'stopped', 'running', 'reported', 'running'])
+  engine.holdFile(agentPath('A'), 'EBUSY', 0)
+  await takeFolder(engine.$, callIn(engine.$), 'shop')
+  expect(engine.states()).toEqual(['stopped', 'stopped', 'running', 'reported', 'running'])
+})
+
 test('a record that cannot be written is one fault, and the folder is taken all the same', async () => {
   const engine = withAgents()
   engine.holdFile(agentPath('A'), 'EBUSY', 100)

@@ -45,9 +45,12 @@ export const holdTexts = {
    */
   unordered: (what: string): string =>
     `Dispatch ${what}: make the same Agent call again, and its refusal needs passing once more.`,
-  /** The ledger entry of a message that waits. Its text stands in the agent's messages file, marked as not delivered. */
-  message: (name: string, path: string): string =>
-    `Send ${name} again the message that ${path} marks as not delivered.`,
+  /**
+   * The ledger entry of a message that waits. Its text stands in the agent's messages file below the heading of `at`,
+   * marked as not delivered.
+   */
+  message: (name: string, path: string, at: string): string =>
+    `Send ${name} again the message of ${at} that ${path} marks as not delivered.`,
   /**
    * The ledger entry of a message that waits to start an agent of orchestra's and that no messages file holds: one to an
    * agent with no record, or one sent by a ref. `who` is the agent's name, or its id where it has none.
@@ -65,6 +68,13 @@ export const holdTexts = {
    */
   stoppedAtStart: (name: string, sentence: string): string =>
     `${sentence} ${name} was stopped as it started, so it does no work now: its work goes on in a new order, by brief with after, once the person goes on.`,
+  /**
+   * What the `Agent` call's result says besides where a hold stood once the agent had started and `TaskStop` did not stop
+   * it. `reason` is Claude Code's own words, and may be empty.
+   */
+  unstoppedAtStart: (name: string, sentence: string, reason: string): string =>
+    `${sentence} ${name} started as it fell, and orchestra could not stop it, so it works on: stop it with TaskStop.` +
+    (reason === '' ? '' : ` Claude Code answered: ${reason}`),
   /** Where what waits could not be written down, so that nothing started. */
   unrecorded: (name: string, reason: string): string =>
     `${name} did not start, and orchestra could not write down that it waits: ${reason}`,
@@ -84,6 +94,7 @@ export const dispatchSteps = {
   record: "write the agent's record",
   release: 'remove the record of an agent that did not start',
   closeWaiting: "close the entries that waited for the agent's start",
+  stopAtStart: "stop an agent that started as the person's stop fell",
 }
 
 /**

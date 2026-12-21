@@ -249,9 +249,7 @@ export async function takeFolder(
   const isNewer = entered.kind === 'unreadable' && entered.file.cause === 'newer'
   // It is stopped where another conversation has been named by now, or Claude Code has given up on the handler.
   if (entered.kind === 'stopped' || isNewer) return entered
-  // One named already may have a dispatch of its own on its way, whose record holds no id yet. The same conversation in
-  // a new process is marked where `findHeldWork` finds it.
-  if (!wasNamed) await markGone($, scope, work)
+  await markGone($, scope, work, wasNamed)
   return { kind: 'written' }
 }
 
@@ -261,12 +259,14 @@ const gonePlace: FaultPlace = { event: 'folder.take', operation: null, tool: nul
 /**
  * Sets to `stopped` each record of the open session of this work that reads `dispatched` or `running` and whose agent
  * does not run by `runs`, so that nobody waits for an agent that died with an earlier process. One the list names as
- * running, as after a `/clear` in the same process, stays as it is. Run where a conversation goes on with a session.
+ * running, as after a `/clear` in the same process, stays as it is. Run where a conversation goes on with a session, and
+ * at each later call of it that changes the work, since a record that another program held then is written now. In such
+ * a call (`wasNamed`) one without an id is this conversation's own dispatch on its way, and stays too.
  * What cannot be read or written is one fault, which it records and shows, and it throws nothing.
  */
-export async function markGone($: EngineInterface, scope: Scope, work: string): Promise<void> {
+export async function markGone($: EngineInterface, scope: Scope, work: string, wasNamed = false): Promise<void> {
   try {
-    const missed = await findMissed($, scope, work)
+    const missed = await findMissed($, scope, work, wasNamed)
     if (missed !== null) throw new Error(missed)
   } catch (error) {
     if (scope.signal.aborted) return
@@ -275,7 +275,7 @@ export async function markGone($: EngineInterface, scope: Scope, work: string): 
 }
 
 /** Marks as `markGone` says, and gives the cause of the first record that was not marked, or `null`. */
-async function findMissed($: EngineInterface, scope: Scope, work: string): Promise<string | null> {
+async function findMissed($: EngineInterface, scope: Scope, work: string, wasNamed: boolean): Promise<string | null> {
   const folder = workFolder(scope.place.roots, work)
   const record = await readJson($, workFile(folder), asWork)
   if (record.kind === 'unreadable') return record.file.cause
@@ -285,6 +285,7 @@ async function findMissed($: EngineInterface, scope: Scope, work: string): Promi
   const causes: string[] = agents.unreadable.map(({ cause }) => cause)
   for (const { value } of agents.items) {
     if (value.session !== open.name || !isLive(value) || (await runs($, value))) continue
+    if (wasNamed && (value.agentId ?? null) === null) continue
     const marked = await changeJson($, scope, recordFile(folder, value.name), asHelper, (old) =>
       old !== null && isLive(old) ? { state: 'stopped' as const } : null,
     )

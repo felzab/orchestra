@@ -117,10 +117,11 @@ async function folderOf($: EngineInterface, scope: Scope, work: string): Promise
 
 /**
  * The round a message belongs to: the agent's own message to the one it runs in, and the coordinator's to an agent that
- * has ended to the round the message starts.
+ * has ended to the round the message starts, which its start then counts (`noteResume` in mod/events/dispatch.ts). A
+ * record that counts none is in its first round, as a report reads it.
  */
 async function roundOf($: EngineInterface, { record }: Party, isFromAgent: boolean): Promise<number> {
-  const rounds = record.rounds ?? 0
+  const rounds = record.rounds ?? 1
   const startsOne = !isFromAgent && !(await runs($, record))
   return startsOne ? rounds + 1 : Math.max(rounds, 1)
 }

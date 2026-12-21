@@ -822,7 +822,7 @@ function linkOf(name: string, succeeds: string, id: string): Record<string, stri
 const mergeOf = (branch: string, first: boolean) =>
   `${first ? 'First' : 'Then'} run \`git merge ${branch}\`. Where it fails, run \`git merge --abort\`, say so in your report and read the files on that branch.`
 
-test("a successor's successor merges each forerunner's branch whose tree stands, the oldest first, and meets none twice", async () => {
+test("a successor's successor merges each forerunner's branch whose tree stands, the newest first, and meets none twice", async () => {
   // S1-BUILD-3 took up S1-BUILD-2's work, which took up S1-BUILD's; S1-BUILD's own order names S1-BUILD-3 back, which
   // closes a circle. That order takes up S1-BUILD-3's work already by its line, so only override passes the call.
   const circle = { [earlierFiles.order]: 'Agent: S1-BUILD\nSucceeds: S1-BUILD-3\n\n## Paths\n' }
@@ -833,15 +833,20 @@ test("a successor's successor merges each forerunner's branch whose tree stands,
   const order = folder.files.get(briefFile(shop, 'S1-BUILD-4')) ?? ''
   const merges = order.split('\n').filter((line) => line.includes('git merge'))
   expect(merges).toEqual([
-    mergeOf('worktree-agent-a1', true),
+    mergeOf('worktree-agent-c1', true),
     mergeOf('worktree-agent-b1', false),
-    mergeOf('worktree-agent-c1', false),
+    mergeOf('worktree-agent-a1', false),
   ])
-  expect(order).toContain('- The branch of S1-BUILD, whose work came to it: `worktree-agent-a1`')
-  expect(order).toContain('- The branch of S1-BUILD-2, whose work came to it: `worktree-agent-b1`')
-  // A forerunner whose tree no longer stands is neither named nor merged.
+  expect(order).toContain('- The branch of S1-BUILD, whose work S1-BUILD-2 took up: `worktree-agent-a1`')
+  expect(order).toContain('- The branch of S1-BUILD-2, whose work S1-BUILD-3 took up: `worktree-agent-b1`')
+  expect(order).toContain(
+    '- The tree of S1-BUILD-2, whose work S1-BUILD-3 took up, which may hold changes it never committed: ' +
+      '`/shop/.claude/worktrees/agent-b1`',
+  )
+  // A forerunner whose tree no longer stands is neither named nor merged, though git left its folder with a file it ignored.
   const gone = earlierOf('ended', linkOf('S1-BUILD-2', 'S1-BUILD', 'b1'))
   expect(gone.files.delete(`${earlierTree}/.git`)).toBe(true)
+  gone.files.set(`${earlierTree}/build.log`, '')
   expect((await callBrief(gone, { item: 'S1', job: 'build', after: 'S1-BUILD-2' })).exitCode).toBe(0)
   const later = gone.files.get(briefFile(shop, 'S1-BUILD-3')) ?? ''
   expect(later.split('\n').filter((line) => line.includes('git merge'))).toEqual([mergeOf('worktree-agent-b1', true)])
@@ -875,10 +880,26 @@ test('a second successor of one agent is refused, naming the first order and its
   expect(briefed(folder)).toEqual([earlierFiles.order, briefFile(shop, 'S1-BUILD-2')])
   folder.state.set('passOnce', 'the person agreed')
   expect((await callWithSuccessor(folder, after)).exitCode).toBe(0)
-  expect(folder.files.get(briefFile(shop, 'S1-BUILD-3'))).toContain('\nSucceeds: S1-BUILD\n')
+  const third = folder.files.get(briefFile(shop, 'S1-BUILD-3')) ?? ''
+  expect(third).toContain('\nSucceeds: S1-BUILD\n')
+  // The first order carries the questions its brief closed, so the passed one names it.
+  expect(third).toContain(
+    `- An order that took up this work before, which carries its questions: \`${briefFile(shop, 'S1-BUILD-2')}\``,
+  )
   // An order with no line Succeeds, or one that names another agent, refuses nothing.
   const other = earlierOf('ended', { [briefFile(shop, 'S1-FIX')]: 'Agent: S1-FIX\nSucceeds: S2-BUILD\n' })
   expect((await callWithSuccessor(other, after)).exitCode).toBe(0)
+})
+
+test('the refusal names the newest order that takes the work up, as the numbers count, and says which call fits when', async () => {
+  const order = (name: string) => ({ [briefFile(shop, name)]: `Agent: ${name}\nSucceeds: S1-BUILD\n` })
+  const folder = earlierOf('ended', { ...order('S1-BUILD-10'), ...order('S1-BUILD-2'), ...order('S1-BUILD-3') })
+  const { exitCode, text } = await callWithSuccessor(folder, { item: 'S1', job: 'build', after: 'S1-BUILD' })
+  expect(exitCode).toBe(1)
+  expect(text).toContain(
+    `The order ${briefFile(shop, 'S1-BUILD-10')} takes up the work of "S1-BUILD" already. If its agent has not started, ` +
+      'make the Agent call that brief gave for it, with the name "S1-BUILD-10"; once that agent has ended, name it in "after".',
+  )
 })
 
 test("the successor's order closes the earlier agent's open questions with its path, and another agent's stay open", async () => {
