@@ -2,7 +2,8 @@
 // environment has no Node, so this is the program's own, with the three forms such a glob uses: `**` as a whole segment
 // stands for any number of segments, none included, and at the end for one or more; `*` for any run of characters within
 // a segment, and `?` for one. A glob holding `{` or `[` is no glob of these, and matches nothing. Every other character
-// stands for itself. A path is compared with `/` between its segments, `.` and `..` taken out, as a glob has it.
+// stands for itself. A glob and a path are split into segments alike, `.`, `..` and empty segments taken out, and a glob
+// is read from the project's folder also where it opens with `/`, as a `.gitignore` reads one.
 
 /** Whether one of the paths is matched by a glob of the list and by none of its globs behind `!`. */
 export function isMatched(globs: readonly string[], paths: readonly string[]): boolean {
@@ -13,7 +14,10 @@ export function isMatched(globs: readonly string[], paths: readonly string[]): b
     .some((path) => kept.some((glob) => matches(glob, path)) && !left.some((glob) => matches(glob, path)))
 }
 
-/** The segments of a path, each `.` dropped and each `..` taking the one before it with it. */
+/**
+ * The segments of a path or a glob, each `.` and each empty one dropped and each `..` taking the one before it with it.
+ * An absolute path keeps its empty first segment, so that a glob naming a folder of the project does not match it.
+ */
 function segmentsOf(path: string): readonly string[] {
   const [first = '', ...rest] = path.replaceAll('\\', '/').split('/')
   const segments: string[] = first === '.' ? [] : [first]
@@ -26,7 +30,7 @@ function segmentsOf(path: string): readonly string[] {
 
 function matches(glob: string, path: readonly string[]): boolean {
   if (/[{[]/.test(glob)) return false
-  const parts = glob.split('/')
+  const parts = [...segmentsOf(glob.replace(/^[\\/]+/, ''))]
   // At the end, `**` stands for one segment or more, as `**/*` does.
   if (parts.at(-1) === '**') parts.push('*')
   const isSegmentMatched = (part: string, name: string): boolean =>

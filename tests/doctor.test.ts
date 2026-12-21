@@ -1,6 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Answer } from '../mod/core/types.ts'
+import { appliesWords } from '../mod/io/checklists.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { statusTexts } from '../mod/text/status.ts'
@@ -83,6 +84,34 @@ test('each step is printed in its order, then the health block, and no file is l
   expect([...disk.files]).toEqual(before)
   // This disk knows no empty folder, so the two of the test are looked for among what was removed.
   expect(removed.filter((path) => /\/doctor\/[^/]+$/.test(path))).toHaveLength(2)
+})
+
+test('each checklist whose applies gives no path is named with why, and one that gives globs or a word is not', async () => {
+  const disk = makeDisk()
+  const project = '/shop/.claude/orchestra/checklists'
+  const headed = (...lines: readonly string[]): string => ['---', ...lines, '---', '', '# A checklist', ''].join('\n')
+  const files = {
+    '/plugin/checklists/logic.md': headed('applies: [src/**, docs/**]'),
+    [`${project}/always.md`]: headed('applies: always # every order'),
+    [`${project}/bare.md`]: '# No header\n',
+    [`${project}/blank.md`]: headed('perspective: [code]'),
+    [`${project}/empty.md`]: headed('applies: []'),
+    [`${project}/readme.md`]: headed('applies: README.md'),
+    [`${project}/split.md`]: headed('applies: [src/**,', '  docs/**]'),
+  }
+  for (const [path, text] of Object.entries(files)) disk.files.set(path, text)
+  const answer = await runDoctor(disk)
+  expect(answer.exitCode).toBe(1)
+  // The disk passed each step, so the checklists alone make the answer a no.
+  expect(testLines(answer).map((line) => line.startsWith('- passed: '))).toEqual(steps.map(() => true))
+  const block = answer.text.split('\n\n').find((part) => part.startsWith(statusTexts.unreadChecklists)) ?? ''
+  expect(block.split('\n').slice(1)).toEqual([
+    statusTexts.noHeader(`${project}/bare.md`),
+    statusTexts.noApplies(`${project}/blank.md`),
+    statusTexts.noGlob(`${project}/empty.md`, '[]', appliesWords),
+    statusTexts.noGlob(`${project}/readme.md`, 'README.md', appliesWords),
+    statusTexts.noGlob(`${project}/split.md`, '[src/**,', appliesWords),
+  ])
 })
 
 test('the open file is replaced while the other program has it open', async () => {

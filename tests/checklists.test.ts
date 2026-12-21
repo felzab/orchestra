@@ -73,6 +73,18 @@ test('one glob alone, a comment, and a byte-order mark before the header read as
   expect(await namedFor($, ['src/a.md'])).toEqual(all.filter((path) => !/[cd]\.md$/.test(path)))
 })
 
+test('a flow list of YAML gives its globs, plain or in single quotes, as the JSON list does', async () => {
+  const $ = engineOf({
+    [`${plugin}/a.md`]: checklist('applies: [src/**, docs/**]'),
+    [`${plugin}/b.md`]: checklist("applies: ['src/**']"),
+    [`${plugin}/c.md`]: checklist(`applies: [ "src/**" , 'it''s/**', !**/*.md ]`),
+  })
+  expect(await namedFor($, ['src/a.ts'])).toEqual([`${plugin}/a.md`, `${plugin}/b.md`, `${plugin}/c.md`])
+  expect(await namedFor($, ['docs/a.md'])).toEqual([`${plugin}/a.md`])
+  expect(await namedFor($, ["it's/a.ts"])).toEqual([`${plugin}/c.md`])
+  expect(await namedFor($, ['src/a.md'])).toEqual([`${plugin}/a.md`, `${plugin}/b.md`])
+})
+
 test('a checklist whose applies reads a word, or that has no header, is named for no path', async () => {
   const $ = engineOf({
     [`${plugin}/words.md`]: checklist('applies: always'),

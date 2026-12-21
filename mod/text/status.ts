@@ -61,6 +61,17 @@ export const statusTexts = {
   clearsUp: "the test's own files are removed",
   notRun: 'The other steps were not run, since each begins with this one.',
 
+  // Checklists that an order never names, though their field applies was meant to name paths
+  unreadChecklists: 'These checklists are named in no order, since their field applies gives no path to match:',
+  readChecklists: (words: readonly string[]): string =>
+    "Read the header of each checklist in the plugin's checklists/ and the project's .claude/orchestra/checklists/, " +
+    `and name each whose field applies is no list of globs and none of the words ${words.join(', ')}.`,
+  noHeader: (path: string): string => `- ${path}: it has no header between two lines of ---.`,
+  noApplies: (path: string): string => `- ${path}: its header has no field applies.`,
+  noGlob: (path: string, value: string, words: readonly string[]): string =>
+    `- ${path}: applies reads ${quoted(value)}, which is no list of globs, no glob holding *, ? or /, and none of ` +
+    `the words ${words.join(', ')}.`,
+
   // The ways that were tried, behind "tried:"
   slashAtEnd: 'with a slash at the end',
   withDots: 'with dots',
