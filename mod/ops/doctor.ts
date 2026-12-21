@@ -1,8 +1,10 @@
-// Tries on the real disk what the store rests on, with the store's own functions, and then shows the health block.
+// Tries on the real disk what the store rests on, with the store's own functions, names each checklist whose field
+// `applies` gives no path, and then shows the health block.
 import type { EngineInterface } from 'claude-code'
 import { doctorDataFolder, doctorFolder } from '../core/paths.ts'
 import { entryId } from '../core/time.ts'
 import type { Call, Operation, Outcome, Scope, Written } from '../core/types.ts'
+import { appliesWords, unreadChecklists, type Unread } from '../io/checklists.ts'
 import { health } from '../io/health.ts'
 import { readText, removeFile, writeText } from '../io/store.ts'
 import { endUnwritten } from '../io/work.ts'
@@ -26,6 +28,7 @@ export function doctor($: EngineInterface): Operation {
     byHand: [
       `${statusTexts.readStateFiles}.`,
       'Write a file in the cache folder and rename it over another, to see that the disk lets you.',
+      statusTexts.readChecklists(appliesWords),
     ],
   }
 }
@@ -78,9 +81,17 @@ async function runDoctor($: EngineInterface, call: Call): Promise<Outcome> {
     ...lines,
     ...(results.length < steps.length ? [statusTexts.notRun] : []),
   ]
+  const unread = await unreadChecklists($, call.place.workspace)
+  const checklists = unread.length === 0 ? [] : [[statusTexts.unreadChecklists, ...unread.map(lineOf)].join('\n')]
   const block = await printSections($, call, 'doctor', [health($)])
-  const hasPassed = results.every(({ why }) => why === null)
-  return { kind: hasPassed ? 'ran' : 'failed', text: `${test.join('\n')}\n\n${block}` }
+  const hasPassed = results.every(({ why }) => why === null) && unread.length === 0
+  return { kind: hasPassed ? 'ran' : 'failed', text: [test.join('\n'), ...checklists, block].join('\n\n') }
+}
+
+/** The line that names a checklist whose `applies` gives no path, and why. */
+function lineOf({ path, why, value }: Unread): string {
+  if (why === 'noHeader') return statusTexts.noHeader(path)
+  return why === 'noField' ? statusTexts.noApplies(path) : statusTexts.noGlob(path, value, appliesWords)
 }
 
 /** A step that throws has failed, as where the folder cannot be written. That is the answer asked for and no fault. */

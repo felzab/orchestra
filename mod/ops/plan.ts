@@ -6,6 +6,7 @@
 // part's included, is taken out before anything is compared or written, since every order rendered from the item would
 // carry it.
 import type { EngineInterface } from 'claude-code'
+import { lineBreaks } from '../core/order.ts'
 import { planFile, workFile, workFolder } from '../core/paths.ts'
 import { asPlan, asWork, type Plan, type PlannedItem } from '../core/records.ts'
 import type { Call, JsonObject, JsonValue, Operation, Outcome, PlanPart, Schema } from '../core/types.ts'
@@ -48,7 +49,7 @@ const text: Schema = { type: 'string', minLength: 1 }
  */
 export const line: Schema = {
   ...text,
-  pattern: '^[^\\r\\n\\u0085\\u2028\\u2029]+$',
+  pattern: `^[^${lineBreaks}]+$`,
   description: 'A text on one line.',
 }
 
@@ -255,11 +256,19 @@ async function maskCall(
 
 // The paths
 
+/** A path that opens with a drive and a separator, or with a separator, as Git Bash's `/c/...` does. */
+export const isAbsolute = (path: string): boolean => /^(?:[A-Za-z]:)?[\\/]/.test(path)
+
 /**
- * A path that opens with a drive, a separator or `~`. Git Bash's `/c/...` is one too, and so is `D:foo`, which Windows
- * reads in the current folder of drive D, and `~/x`, which a shell reads in the home folder.
+ * Whether a path is one relative to the project's folder, by what it is: its first segment a plain name, of letters,
+ * marks, digits, spaces and `. _ - + @ ( ) [ ]`, and no segment climbing out. Every other start, such as `~`, `$HOME`,
+ * `%USERPROFILE%` or `D:` with no separator, a shell or Windows reads outside the folder. A later segment may hold any
+ * character, as file names of Remix (`$city`) and Next.js (`[slug]`) do: it stays under the plain name before it.
  */
-export const isAbsolute = (path: string): boolean => /^(?:[A-Za-z]:|[\\/]|~)/.test(path)
+function isInProject(path: string): boolean {
+  const [first = ''] = path.split(/[\\/]/)
+  return /^[\p{L}\p{M}\p{N} ._+@()[\]-]+$/u.test(first) && !leavesFolder(path)
+}
 
 /** Whether a relative path climbs above the folder it starts in, at any point. */
 function leavesFolder(path: string): boolean {
@@ -287,7 +296,7 @@ export async function findMisplaced(
   let folders = null as Promise<readonly [string, string]> | null
   for (const [field, path] of given) {
     if (!isAbsolute(path)) {
-      if (leavesFolder(path)) return planTexts.outsideProject(field)
+      if (!isInProject(path)) return planTexts.outsideProject(field)
       continue
     }
     folders ??= Promise.all([spellPath($, `${folder}/design`), spellPath($, `${folder}/specs`)])

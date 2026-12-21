@@ -80,7 +80,7 @@ export async function renderOrder(order: Order, parts: readonly BriefPart[]): Pr
     section(briefTexts.always, always.join('\n\n')),
     // Every line indented, the notes are one block of text, in which no line is a heading, a list or a header line, so
     // they cannot open a section that grants a place.
-    notes === null ? '' : section(briefTexts.notes, notes.replace(/^/gm, '    ')),
+    notes === null ? '' : section(briefTexts.notes, indented(notes)),
   ]
   return `${blocks.filter((block) => block !== '').join('\n\n')}\n`
 }
@@ -104,8 +104,24 @@ function placeLine(place: AdmittedPlace): string {
   return place.kind === 'scratch' ? briefTexts.scratch(place.path) : briefTexts.scratchpad(place.path)
 }
 
+/**
+ * What ends a line, as the body of a class of a regular expression: CR and LF, NEL (U+0085), and the line and paragraph
+ * separators (U+2028, U+2029), as the Unicode Standard's section 5.8, "Newline Guidelines", counts them. A text on one
+ * line holds none, and the notes are indented after each.
+ */
+export const lineBreaks = '\\r\\n\\u0085\\u2028\\u2029'
+const breaksInRun = new RegExp(`\\s*[${lineBreaks}]+\\s*`, 'g')
+const lineBreak = new RegExp(`\\r\\n|[${lineBreaks}]`)
+
 /** A typed text on one line: a line break in it would start a line of its own, such as a heading or a second `Base:`. */
-const oneLine = (text: string): string => text.replace(/\s*[\r\n\u0085\u2028\u2029]+\s*/g, ' ')
+const oneLine = (text: string): string => text.replace(breaksInRun, ' ')
+
+/** Each line of the text indented, each line break written as LF. */
+const indented = (text: string): string =>
+  text
+    .split(lineBreak)
+    .map((line) => `    ${line}`)
+    .join('\n')
 const quoted = (path: string): string => `\`${path}\``
 const listOf = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
 const section = (heading: string, body: string): string => (body === '' ? '' : `## ${heading}\n\n${body}`)

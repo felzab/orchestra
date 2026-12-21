@@ -16,6 +16,10 @@ const cases: readonly (readonly [string, readonly string[], readonly string[]])[
   // A glob holding `{` or `[` is no glob of the forms read, and matches nothing, not even a path spelled as it is.
   ['src/*.{ts,tsx}', [], ['src/a.ts', 'src/*.{ts,tsx}']],
   ['src/[ab].ts', [], ['src/a.ts', 'src/[ab].ts']],
+  // A glob is split as a path is, and read from the project's folder where it opens with `/`, as a `.gitignore` reads it.
+  ['/src/**', ['src/a.ts', './src/x/b.ts'], ['srcx/a.ts', 'docs/src/a.ts', 'src', '/src/a.ts']],
+  ['./src/**', ['src/a.ts', './src/x/b.ts'], ['srcx/a.ts', 'docs/src/a.ts', 'src']],
+  ['src//a.ts', ['src/a.ts', 'src//a.ts'], ['src/b.ts', 'src/x/a.ts']],
 ]
 
 for (const [glob, matched, unmatched] of cases) {

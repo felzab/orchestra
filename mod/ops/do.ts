@@ -112,11 +112,22 @@ export async function answerCall(
         notes.push(commandStrings.checkSkipped(name, await tellFault($, scope, error, call, operation.name)))
       }
     }
-    const [refusal] = [...refusals.filter(({ isPassable }) => !isPassable), ...refusals]
-    if (refusal !== undefined && !(refusal.isPassable && (await passes($, operation.name, call, refusals, unsaved)))) {
+    /** The answer of a refusal among these that stays, or `null` where none does. */
+    const standing = async (found: readonly Refusal[]): Promise<Answer | null> => {
+      const [refusal] = [...found.filter(({ isPassable }) => !isPassable), ...found]
+      if (refusal === undefined || (refusal.isPassable && (await passes($, operation.name, call, found, unsaved)))) {
+        return null
+      }
       return finish(await refuse($, operation.name, call, refusal, unsaved))
     }
-    const answer = await answerOf($, operation, call, await operation.handler(call), unsaved)
+    const held = await standing(refusals)
+    if (held !== null) return held
+    const handled = await operation.handler(call)
+    // A refusal of the handler's own was judged from the read its rest writes from.
+    const passable = 'goOn' in handled ? await standing([handled.refusal, ...handled.others]) : null
+    if (passable !== null) return passable
+    const outcome = 'goOn' in handled ? await handled.goOn() : handled
+    const answer = await answerOf($, operation, call, outcome, unsaved)
     notes.push(...(await tellRefusedSettings($, call, operation.name, answer)))
     return withUnsaved(unsaved, await keepShort($, call, operation, withNotes(notes, answer)))
   } catch (error) {

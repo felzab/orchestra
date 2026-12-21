@@ -7,7 +7,7 @@ import { admittedPlaces } from '../mod/core/places.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { Answer, BriefPart, BriefRefusal, ChecklistRule, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { brief, briefHold } from '../mod/ops/brief.ts'
+import { brief, pathRefusal } from '../mod/ops/brief.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { briefSteps } from '../mod/text/brief.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
@@ -69,8 +69,8 @@ function withEngine(engine: Engine, more: Readonly<Record<string, unknown>> = {}
 }
 
 /**
- * Calls `brief` as the coordinator does, with the parts given, and with the refusals given, asked by the handler and by
- * the hold of `brief`, or with the registry's refusals and holds where none are.
+ * Calls `brief` as the coordinator does, with the parts, the refusals and the rules given, or with the registry's where
+ * none are.
  */
 function callBrief(
   { $ }: Pick<Engine, '$'>,
@@ -81,8 +81,7 @@ function callBrief(
 ): Promise<Answer> {
   const registry = makeRegistry($)
   const operations = [brief($, parts, refusals ?? registry.briefRefusals, rules ?? registry.checklistRules)]
-  const holds = refusals === undefined ? registry.holds : [briefHold($, refusals)]
-  return answerCall($, { operations, holds }, callOf('brief', 'coordinator', input), run)
+  return answerCall($, { operations, holds: registry.holds }, callOf('brief', 'coordinator', input), run)
 }
 
 /** The `Agent` call an answer gives. */
@@ -199,6 +198,10 @@ test('paths on a research or a reviewer, and one outside the project or the work
     // Windows reads the first in the current folder of drive D, and a shell the second in the home folder.
     ['build', 'D:notes.md', '"paths[0]"'],
     ['build', '~/notes.md', '"paths[0]"'],
+    // A shell or Windows reads each in the home folder.
+    ['build', '$HOME/notes.md', '"paths[0]"'],
+    ['build', '${HOME}/notes.md', '"paths[0]"'],
+    ['build', '%USERPROFILE%/notes.md', '"paths[0]"'],
   ]
   for (const [job, path, field] of refusals) {
     const folder = folderOf()
@@ -316,12 +319,62 @@ test('where the paths cannot be judged, the call stays refused, and only overrid
   const elsewhere = { item: 'S1', job: 'build', paths: ['/elsewhere/a.md'] }
   const { text, exitCode } = await callBrief({ $ }, elsewhere)
   expect(exitCode).toBe(1)
-  expect(text).toContain('The paths could not be judged, so no order was written.')
+  expect(text).toContain('The check "paths" of the order broke, so no order was written.')
   expect(text).toContain('call "override"')
   expect(briefed(engine)).toEqual([])
   expect(faultsIn(engine)).toHaveLength(1)
   engine.state.set('passOnce', 'the person agreed')
   expect((await callBrief({ $ }, elsewhere)).exitCode).toBe(0)
+})
+
+test('a plan that breaks as it is read ends the call at that step, blaming no check and offering no override', async () => {
+  const engine = folderOf()
+  const read = (path: string): Promise<string> => {
+    if (path === `${shop}/plan.json`) throw new Error('the disk broke')
+    return engine.$.fs.read(path)
+  }
+  const $ = { ...engine.$, fs: { ...engine.$.fs, read } } as unknown as EngineInterface
+  const { text, exitCode } = await callBrief({ $ }, { item: 'S1', job: 'build', paths: ['src/cart.ts'] })
+  expect(exitCode).toBe(1)
+  expect(text).toContain(`It broke at this step: ${briefSteps.readPlan}.`)
+  expect(text).not.toContain('could not be judged')
+  expect(text).not.toContain('override')
+  expect(briefed(engine)).toEqual([])
+})
+
+test('a plan that gains the item while the call runs is judged and written from one read, so the path stays refused', async () => {
+  const engine = folderOf()
+  let reads = 0
+  // The first read finds no S1, as before a call of plan beside this one, and every later read finds it.
+  const read = (path: string): Promise<string> => {
+    if (path !== `${shop}/plan.json`) return engine.$.fs.read(path)
+    reads += 1
+    return reads === 1 ? Promise.resolve(planOf([design])) : engine.$.fs.read(path)
+  }
+  const $ = { ...engine.$, fs: { ...engine.$.fs, read } } as unknown as EngineInterface
+  const { exitCode } = await callBrief({ $ }, { item: 'S1', job: 'build', paths: ['../outside.md'] })
+  expect([exitCode, reads]).toEqual([1, 1])
+  expect(briefed(engine)).toEqual([])
+})
+
+test('a reason nothing passes that refuses at its first ask is not asked again, so the order is not written', async () => {
+  let asks = 0
+  const turning: BriefRefusal = {
+    name: 'turning',
+    isPassable: false,
+    ask: () => {
+      asks += 1
+      return Promise.resolve(asks === 1 ? 'The week is used up.' : null)
+    },
+  }
+  const folder = folderOf()
+  // Given for the path, which this reason does not let pass.
+  folder.state.set('passOnce', 'the person agreed')
+  const outside = { item: 'S1', job: 'build', paths: ['../outside.md'] }
+  const { text, exitCode } = await callBrief(folder, outside, [], [turning, pathRefusal(folder.$)])
+  expect([exitCode, asks]).toEqual([1, 1])
+  expect(text).toContain('The week is used up.')
+  expect(briefed(folder)).toEqual([])
 })
 
 test("a planted rule's checklist stands in that job's order through brief, and in no other job's", async () => {

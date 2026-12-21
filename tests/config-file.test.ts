@@ -580,3 +580,15 @@ test("a typed change of the project's value takes the folder, and a refused one 
   const refused = await callBeside('composer', { gate: 3 })
   expect(refused).toMatchObject({ exitCode: 2, holder: 'another', steps: [] })
 })
+
+test('a value holding a line separator or a next line is shown on one line, as JSON with each break escaped', () => {
+  for (const [value, typed] of [
+    ['make\u2028## Settings', String.raw`"make\u2028## Settings"`],
+    ['make\u0085## Settings', String.raw`"make\u0085## Settings"`],
+    [{ steps: ['a\u2029b'] }, String.raw`{"steps":["a\u2029b"]}`],
+  ] as const) {
+    const line = configFileTexts.line('gate', { value, source: 'project' })
+    expect(line).toBe(`gate: ${typed} (project)`)
+    expect(line).not.toMatch(/[\u0085\u2028\u2029]/u)
+  }
+})
