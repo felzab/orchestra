@@ -397,7 +397,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `sessions[].way` | one of `small`, `full` | Whether it works in the short way for small changes or in the full one |
 | `sessions[].wayReason` | text or `null` | Why |
 | `sessions[].changedLinesAtOpen` | a whole number, 0 or more, or `null` | How many changed lines stood in the project when it began, `null` where nobody counted |
-| `sessions[].stoppedAt` | a time or `null` | When you stopped the session's helpers or let them finish. While it is set no helper starts; `null` once you went on |
+| `sessions[].stoppedAt` | a time or `null` | When you stopped the session's helpers or let them finish. This version writes `null` when the session opens and reads it nowhere, so a time written here stops nothing |
 
 A work in its first session:
 
@@ -535,7 +535,7 @@ the highest number.
 | `kind` | text or `null` | On `open` it is needed: what sort of entry it is, such as `finding`, `action`, `step`, `upstream`, `question`, or `dispatch` and `message` for a helper's start or a message held back |
 | `text` | text or `null` | On `open` it is needed: what is to be done |
 | `holder` | text or `null` | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or a helper's name |
-| `trigger` | text or `null` | What an action waits for, such as `landed:<NAME>` for the work of a helper, `slot` for room among the helpers that run at once, or `go-on` for you to lift a stop |
+| `trigger` | text or `null` | What the entry waits for. This version writes `slot`, for room among the helpers that run at once. A later one writes others, such as `landed:<NAME>` for the work of a helper or `go-on` for you to lift a stop |
 | `agent` | text or `null` | With `dispatch` and `message`: the helper whose start or message is held back. With `question`: the helper that asked |
 | `how` | text or `null` | On `close` it is needed: how the entry ended |
 | `evidence` | text or `null` | On `close` it is needed: what shows it |
@@ -556,8 +556,8 @@ field can be missing, and a missing field means `null`.
 | --- | --- | --- |
 | `name` | text | The helper's name |
 | `session` | text | The name of the session that sent it out |
-| `state` | one of `dispatched`, `running`, `reported`, `ended`, `failed`, `stopped` | How far it is. With `running`, orchestra asks before another conversation takes the folder, if the last line of the log is less than an hour old |
-| `report` | text or `null` | The path of its report, `null` while there is none |
+| `state` | one of `dispatched`, `running`, `reported`, `ended`, `failed`, `stopped` | How far it is. With `running`, orchestra asks before another conversation takes the folder, if the last line of the log is less than an hour old. This version writes `dispatched` and `running` alone |
+| `report` | text or `null` | The path of the page of its last report. This version leaves it `null`: the report stands in `reports/` |
 | `agentId` | text or `null` | Claude Code's id of it |
 | `type` | text or `null` | The type of agent |
 | `job` | text or `null` | What it was sent out for |
