@@ -76,8 +76,8 @@ const ended: readonly AgentStatus[] = ['completed', 'failed', 'killed']
 
 /**
  * Whether an agent runs. The list of Claude Code's agents decides where it names the agent's id. Where it does not, as
- * after the agent's task was dropped or in a new process, the agent runs only where it was started in this process and
- * its record says it was not seen to end. One whose record holds no id has not started.
+ * after the agent's task was dropped or in a new process, the agent runs only where this conversation started it in this
+ * process and its record says it was not seen to end. A `/clear` begins another conversation, so it empties that memory. One whose record holds no id has not started.
  */
 export async function runs($: EngineInterface, record: Helper): Promise<boolean> {
   const { agentId = null } = record
@@ -167,7 +167,7 @@ async function stopOne($: EngineInterface, scope: Scope, agentId: string): Promi
 }
 
 /**
- * Notes that the agent of this id was started in this process, anew or by a message, for `runs`. Each agent has a value
+ * Notes that this conversation started the agent of this id in this process, anew or by a message, for `runs`. Each agent has a value
  * of its own, so two starts at once never write over each other's.
  */
 export async function noteStarted($: EngineInterface, agentId: string): Promise<void> {
