@@ -17,6 +17,7 @@ test('each tool is registered by name, and one that is refused costs only itself
     'plan',
     'brief',
     'report',
+    'stop',
   ])
   // Claude Code lists a tool by its name alone as long as nothing is said of it.
   expect(engine.tools.filter((spec) => 'isDeferred' in spec)).toEqual([])
@@ -30,7 +31,7 @@ test('a tool that Claude Code does not take for a mistake of ours is a fault as 
   const open = 'orchestra: $.tool.register: inputSchema.type must be "object" (host check)'
   const engine = makeCaller({}, { open })
   await registerTools(engine.$)
-  expect(engine.tools).toHaveLength(8)
+  expect(engine.tools).toHaveLength(9)
   expect(refusedTools()).toEqual([{ operation: 'open', reason: open }])
   expect(faultsIn(engine)).toHaveLength(1)
   expect(shownIn(engine)[0]).toStartWith('Orchestra had a fault of its own in "open".')
