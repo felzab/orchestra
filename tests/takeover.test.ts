@@ -477,9 +477,11 @@ test('after a clear, the conversation that goes on leaves an agent the list name
     { id: 'a2', status: 'completed' },
   ]
   const me = await started({ conversation: 'me', files, listed })
-  expect(await takeFolder(me.$, me.scope, 'shop')).toEqual({ kind: 'written' })
-  expect(statesIn(me)).toEqual(['running', 'stopped'])
+  const taken = await takeFolder(me.$, me.scope, 'shop')
+  // What the clear left is forgotten before anything is asserted, so that no later test meets it.
   noteEnd('old', 'other')
+  expect(taken).toEqual({ kind: 'written' })
+  expect(statesIn(me)).toEqual(['running', 'stopped'])
 })
 
 test('a command typed before any turn finds the work as well, and the turn after it does not look again', async () => {
