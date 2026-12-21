@@ -78,8 +78,8 @@ export const briefCallTexts = {
     'up. /orchestra:status names the agents of the work.',
   /** `name` is the earlier agent's, and `successor` the agent of the order `path`, which takes its work up already. */
   succeeded: (name: string, path: string, successor: string): string =>
-    `The order ${path} takes up the work of ${quoted(name)} already. Make the Agent call that brief gave for it, with ` +
-    `the name ${quoted(successor)}, or, once that agent has ended, name it in "after".`,
+    `The order ${path} takes up the work of ${quoted(name)} already. If its agent has not started, make the Agent call ` +
+    `that brief gave for it, with the name ${quoted(successor)}; once that agent has ended, name it in "after".`,
   /** `name` is an agent's whose record stands. */
   afterRuns: (name: string): string =>
     `The agent ${quoted(name)} still runs, and a successor takes up only the work of one that does not. Stop it first ` +

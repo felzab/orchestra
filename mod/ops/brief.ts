@@ -226,20 +226,40 @@ export function successorRefusal($: EngineInterface): BriefRefusal {
       // As `readCall` judged it: the name the earlier agent's record gives.
       const { after } = givenOf(input)
       if (after === undefined) return null
-      const listed = await reach($, briefsFolder(folder), $.fs.list(briefsFolder(folder)))
-      if (listed.kind === 'unreadable') return nameFile(listed.file)
-      const names = (listed.kind === 'found' ? listed.value : []).map(({ name }) => name)
-      for (const file of names.filter((name) => name.endsWith('.md')).sort()) {
-        const path = `${briefsFolder(folder)}/${file}`
-        const text = await readText($, path)
-        if (text.kind === 'unreadable') return nameFile(text.file)
-        if (text.kind === 'found' && succeedsIn(text.value) === after) {
-          return briefCallTexts.succeeded(after, path, file.slice(0, -'.md'.length))
-        }
-      }
-      return null
+      const orders = await findSuccessors($, folder, after)
+      if (orders.kind === 'unreadable') return nameFile(orders.file)
+      // The newest, which a call after a pass made last.
+      const newest = orders.kind === 'found' ? orders.value.at(-1) : undefined
+      return newest === undefined ? null : briefCallTexts.succeeded(after, newest.path, newest.name)
     },
   }
+}
+
+/**
+ * Each order in the work's folder `folder` that takes up the work of the agent `after` by its line `Succeeds:`, by its
+ * agent's name and its path, the oldest first, as the numbers of the names count (`S1-BUILD-10` after `S1-BUILD-2`); or
+ * the first file that cannot be read, which may be such an order.
+ */
+async function findSuccessors(
+  $: EngineInterface,
+  folder: string,
+  after: string,
+): Promise<Found<readonly { readonly name: string; readonly path: string }[]>> {
+  const listed = await reach($, briefsFolder(folder), $.fs.list(briefsFolder(folder)))
+  if (listed.kind === 'unreadable') return listed
+  const names = (listed.kind === 'found' ? listed.value : [])
+    .map(({ name }) => name)
+    .filter((name) => name.endsWith('.md'))
+    .map((file) => file.slice(0, -'.md'.length))
+    .sort((one, other) => one.localeCompare(other, 'en', { numeric: true }))
+  const found: { name: string; path: string }[] = []
+  for (const name of names) {
+    const path = briefFile(folder, name)
+    const text = await readText($, path)
+    if (text.kind === 'unreadable') return text
+    if (text.kind === 'found' && succeedsIn(text.value) === after) found.push({ name, path })
+  }
+  return { kind: 'found', value: found }
 }
 
 /** The fields of a call. `strongest` is read by the reasons for which an order is refused, `after` as the call is read. */

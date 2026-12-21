@@ -886,6 +886,17 @@ test('a second successor of one agent is refused, naming the first order and its
   expect((await callWithSuccessor(other, after)).exitCode).toBe(0)
 })
 
+test('the refusal names the newest order that takes the work up, as the numbers count, and says which call fits when', async () => {
+  const order = (name: string) => ({ [briefFile(shop, name)]: `Agent: ${name}\nSucceeds: S1-BUILD\n` })
+  const folder = earlierOf('ended', { ...order('S1-BUILD-10'), ...order('S1-BUILD-2'), ...order('S1-BUILD-3') })
+  const { exitCode, text } = await callWithSuccessor(folder, { item: 'S1', job: 'build', after: 'S1-BUILD' })
+  expect(exitCode).toBe(1)
+  expect(text).toContain(
+    `The order ${briefFile(shop, 'S1-BUILD-10')} takes up the work of "S1-BUILD" already. If its agent has not started, ` +
+      'make the Agent call that brief gave for it, with the name "S1-BUILD-10"; once that agent has ended, name it in "after".',
+  )
+})
+
 test("the successor's order closes the earlier agent's open questions with its path, and another agent's stay open", async () => {
   const folder = earlierOf('ended', openQuestions)
   const answer = await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD' })
