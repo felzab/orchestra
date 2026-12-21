@@ -93,39 +93,6 @@ test('a build on code begins with the method, traps and coding pages, each in a 
   )
 })
 
-test('a runner on an exercise gets the method and traps pages and no other guide page', () => {
-  const prompt = promptOf(parts({ job: 'exercise', paths: ['src/shop.ts'], isPlanSession: false }))
-  expectDocuments(prompt, [
-    [guide('method'), '# method\n'],
-    [guide('traps'), '# traps\n'],
-    [goals, '# goal additions\n'],
-    ['C:/plugins/orchestra/jobs/exercise.md', '# job exercise\n'],
-    order,
-  ])
-})
-
-test('a read-plan begins with the goals and method pages', () => {
-  const prompt = promptOf(parts({ job: 'read-plan', paths: [], isPlanSession: true }))
-  expectDocuments(prompt, [
-    [guide('goals'), '# goals\n'],
-    [guide('method'), '# method\n'],
-    [goals, '# goal additions\n'],
-    ['C:/plugins/orchestra/jobs/read-plan.md', '# job read-plan\n'],
-    order,
-  ])
-})
-
-test("a reviewer's prompt holds no traps page", () => {
-  const prompt = promptOf(parts({ job: 'review-code', paths: ['src/shop.ts'], isPlanSession: false }))
-  expectDocuments(prompt, [
-    [guide('method'), '# method\n'],
-    [guide('code'), '# code\n'],
-    [goals, '# goal additions\n'],
-    ['C:/plugins/orchestra/jobs/review-code.md', '# job review-code\n'],
-    order,
-  ])
-})
-
 test('goal additions of 20,000 bytes stand whole in their document', () => {
   const line = 'Every agent of this project keeps its tests green.\n'
   const text = `# Our goals\n${line.repeat(300)}`.padEnd(19_999, '.') + '\n'

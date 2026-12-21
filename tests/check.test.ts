@@ -336,6 +336,11 @@ test('an agent changes files in its own scratch folder, and in no other', async 
   }
 })
 
+test("a folder whose name goes on where the agent's own ends, as the next agent's of its job does, stays closed", async () => {
+  expect((await check('Write', { file_path: `${scratch}-2/notes.md` })).verdict).toEqual(asked)
+  expect((await check('Read', { file_path: `${work}-2/briefs/S7-EXERCISE.md` })).verdict).toEqual(asked)
+})
+
 test('a scratch folder that is itself a link, or stands below one, admits no write to where it leads', async () => {
   const secret = { file_path: `${scratch}/secret.txt` }
   const atScratch: Readonly<Record<string, string>> = { [scratch]: elsewhere }
@@ -351,7 +356,7 @@ test('the cache folder reached by a link keeps the scratch folder and the sessio
   expect((await check('Read', { file_path: `${session}/captures/home.png` }, moved)).verdict).toEqual(allowed)
 })
 
-test('an agent whose name is no plain word has no scratch folder, so none above its own opens', async () => {
+test('an agent whose name would lead out of its scratch folder writes nowhere above it', async () => {
   for (const name of ['..', 'S7/../..', '']) {
     const agents = [agentOf('a1', 'orchestra:runner', name)]
     for (const file of [`${session}/captures/home.png`, `${session}/scratch/S7-BUILD/notes.md`]) {

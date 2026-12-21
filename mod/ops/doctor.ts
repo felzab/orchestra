@@ -84,7 +84,7 @@ async function runDoctor($: EngineInterface, call: Call): Promise<Outcome> {
   const unread = await unreadChecklists($, call.place.workspace)
   const checklists = unread.length === 0 ? [] : [[statusTexts.unreadChecklists, ...unread.map(lineOf)].join('\n')]
   const block = await printSections($, call, 'doctor', [health($)])
-  // The answer is the self-test's alone (REQ-1241); an unread checklist is named beside it.
+  // The answer is the self-test's alone; an unread checklist is named beside it.
   const hasPassed = results.every(({ why }) => why === null)
   return { kind: hasPassed ? 'ran' : 'failed', text: [test.join('\n'), ...checklists, block].join('\n\n') }
 }

@@ -143,6 +143,11 @@ export interface Session {
   readonly changedLinesAtOpen: number | null
   /** When the person stopped the session's agents, and `null` where nothing is stopped or the person went on since. */
   readonly stoppedAt: string | null
+  /**
+   * Whether the stop that stands is `/orchestra:switch`, which lets the agents finish before a change of account, so that
+   * the end of the last one tells the person. False or missing where none stands or a plain one came since.
+   */
+  readonly isSwitching?: boolean
 }
 
 export interface Conversation {
@@ -379,9 +384,8 @@ interface Finding {
 }
 
 /**
- * The kinds of the log's lines. Two carry a field the next session reads. `stopped` carries `finish`, true where the person
- * let the agents finish, and the `stopped` line that set `stoppedAt` carries the same `at`, so that a later stop, which
- * leaves `stoppedAt` as it is, is not taken for it. `ended` carries `state`, one of `ended`, `failed` and `stopped`.
+ * The kinds of the log's lines. Two carry a field of their own: `stopped` carries `finish`, true where the person let the
+ * agents finish, and `ended` carries `state`, one of `ended`, `failed` and `stopped`.
  */
 export const logKinds = [
   'opened',
@@ -530,19 +534,23 @@ const work = object<Work>({
   sentOn: orNull(object<SentOn>({ reason: { enum: ['git', 'outerRepository'] }, at: time })),
   end: orNull(object<NonNullable<Work['end']>>({ at: time, how: { enum: ['done', 'stopped'] } })),
   sessions: listOf(
-    object<Session>({
-      number: ordinal,
-      name: text,
-      branch: textOrNull,
-      base: textOrNull,
-      conversations: listOf(object<Conversation>({ id: text, title: textOrNull, since: time })),
-      start: time,
-      end: timeOrNull,
-      way: { enum: ['small', 'full'] },
-      wayReason: textOrNull,
-      changedLinesAtOpen: orNull({ type: 'integer', minimum: 0 }),
-      stoppedAt: timeOrNull,
-    }),
+    object<Session>(
+      {
+        number: ordinal,
+        name: text,
+        branch: textOrNull,
+        base: textOrNull,
+        conversations: listOf(object<Conversation>({ id: text, title: textOrNull, since: time })),
+        start: time,
+        end: timeOrNull,
+        way: { enum: ['small', 'full'] },
+        wayReason: textOrNull,
+        changedLinesAtOpen: orNull({ type: 'integer', minimum: 0 }),
+        stoppedAt: timeOrNull,
+        isSwitching: { type: 'boolean' },
+      },
+      ['isSwitching'],
+    ),
   ),
 })
 

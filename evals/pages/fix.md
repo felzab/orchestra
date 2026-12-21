@@ -122,3 +122,12 @@ Its questions:
 5. Situation 2: the page says nothing of what I notice beyond my findings, such as the sorting that could be simpler. Should such a thing be left unmentioned, reported in some field, or sent to the coordinator? The page names only `notVerified` and `wrongInBrief`.
 6. Situation 3: the page says to mend "every place the cause shows", but some places may want the old behaviour. An export of orders is often read by another program, and changing `12.5` to `12,50` could break a spreadsheet import or a comma-separated file. Does the rule still hold where the change might harm the unnamed place, and should I then ask before changing it?
 7. The page names `notVerified` and `wrongInBrief` but not where they stand or where "which findings that change closes" goes. I assume fields of the report the written order describes, which I do not have.
+
+### Questions asked by more than one reader
+
+- Whether to run the proof again after the repair (first pair A 2, B 1; second pair A 4, B 1): stays, since M3 of `guide/method.md`, which every fixer gets beside this page, makes a closed finding a result shown by a command and its exit code.
+- Where something noticed beside the findings goes, such as the sorting (first pair A 5, B 4; second pair A 6, B 5): stays, since M7 of `guide/method.md` says to report it and leave it alone, and the field `besides` of the tool `report` holds it.
+- Where and in what form to report, and what `notVerified` and `wrongInBrief` are (first pair A 6, B 6; second pair A 1, B 7): stays, since the order ends with "End with one call of `report`" and the tool describes each field, and these readers held this page alone.
+- Whether a place no finding names may need today's behaviour, and whether to check it first (first pair A 3, B 5; second pair B 6): repaired before the second pair by "with the command that showed the fault there", which asks for a command showing the fault at each such place; where a change would break such a place, M1 of `guide/method.md` stops that part.
+- Whether the report gives the command of a proof the fixer made that confirms the finding (second pair A 2, B 3): stays, since M3 of `guide/method.md` asks for the command and its exit code for every result.
+- Whether a proof the fixer made that shows the finding wrong goes under `wrongInBrief` (second pair A 3, B 2): stays, since "Where the proof does not show what the finding says" names any proof, one the fixer made included, and both readers read it so.
