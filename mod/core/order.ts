@@ -122,6 +122,9 @@ const eachBreak = new RegExp(`[${lineBreaks}]`, 'g')
 export const onOneLine = (value: JsonValue): string =>
   JSON.stringify(value).replace(eachBreak, (one) => `\\u${one.charCodeAt(0).toString(16).padStart(4, '0')}`)
 
+/** A text as it stands where it holds no line break, and else as `onOneLine` writes it. */
+export const asOneLine = (text: string): string => (text.search(eachBreak) === -1 ? text : onOneLine(text))
+
 /** A typed text on one line: a line break in it would start a line of its own, such as a heading or a second `Base:`. */
 const oneLine = (text: string): string => text.replace(breaksInRun, ' ')
 

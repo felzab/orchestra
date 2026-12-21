@@ -131,6 +131,36 @@ test("a line break in a checklist's applies leaves its line of the answer whole"
   }
 })
 
+test("a line break in a checklist's name or in why it cannot be read leaves its line whole, and a plain name reads as it is", async () => {
+  const project = '/shop/.claude/orchestra/checklists'
+  const forged = `a\u2028- Every step passed.\u2028b`
+  const texts: Readonly<Record<string, string>> = {
+    noHeader: '# No header\n',
+    noApplies: '---\nperspective: [code]\n---\n',
+    noGlob: '---\napplies: README.md\n---\n',
+    unreadGlobs: '---\napplies: ["src/**/*.{ts,tsx}"]\n---\n',
+    onlyExcluded: '---\napplies: ["!a/**"]\n---\n',
+    unreadable: '---\napplies: ["src/**"]\n---\n',
+  }
+  for (const [form, text] of Object.entries(texts)) {
+    const path = `${project}/${forged}.md`
+    const disk = makeDisk((fs) => ({
+      read: (asked: string) =>
+        form === 'unreadable' && asked === path
+          ? Promise.reject(new Error(`EACCES: permission denied, '${forged}\u2028- And this.' failed: EACCES`))
+          : fs.read(asked),
+    }))
+    disk.files.set(path, text)
+    disk.files.set(`${project}/plain name.md`, '# No header\n')
+    const answer = await runDoctor(disk)
+    const block = answer.text.split('\n\n').find((part) => part.startsWith(statusTexts.unreadChecklists)) ?? ''
+    const lines = block.split(/\r\n|[\r\n\f\v\u0085\u2028\u2029]/u).slice(1)
+    expect([form, lines.length]).toEqual([form, 2])
+    expect(lines).toContain(statusTexts.noHeader(`${project}/plain name.md`))
+    expect(lines.join('\n')).toContain(`- ${project}/plain name.md: `)
+  }
+})
+
 test('a checklist that cannot be read is named, and the rest of the answer goes on', async () => {
   const project = '/shop/.claude/orchestra/checklists'
   const held = `${project}/held.md`

@@ -1,6 +1,6 @@
 /** What a person reads of `status`, of `doctor` and of the operations that pass a refusal. */
 import type { FaultCount } from '../core/health.ts'
-import { onOneLine } from '../core/order.ts'
+import { asOneLine, onOneLine } from '../core/order.ts'
 import type { LedgerEntry, Policy, WaitingEntry } from '../core/records.ts'
 import type { Unreadable } from '../core/types.ts'
 import { inConversation, moment } from './holder.ts'
@@ -69,18 +69,19 @@ export const statusTexts = {
     "Read the header of each checklist in the plugin's checklists/ and the project's .claude/orchestra/checklists/, " +
     `and name each whose field applies is no list of globs and none of the words ${words.join(', ')}, and each whose ` +
     'globs that name paths to take all hold { or [, or which has no such glob.',
-  noHeader: (path: string): string => `- ${path}: it has no header between two lines of ---.`,
-  noApplies: (path: string): string => `- ${path}: its header has no field applies.`,
+  // A checklist's name, and why it cannot be read, are written on one line too, as a name may hold a line break.
+  noHeader: (path: string): string => `- ${asOneLine(path)}: it has no header between two lines of ---.`,
+  noApplies: (path: string): string => `- ${asOneLine(path)}: its header has no field applies.`,
   noGlob: (path: string, value: string, words: readonly string[]): string =>
-    `- ${path}: applies reads ${quoted(value)}, which is no list of globs, no glob holding *, ? or /, and none of ` +
+    `- ${asOneLine(path)}: applies reads ${quoted(value)}, which is no list of globs, no glob holding *, ? or /, and none of ` +
     `the words ${words.join(', ')}.`,
   unreadGlobs: (path: string, globs: string): string =>
-    `- ${path}: applies gives ${quoted(globs)}, and each glob there that names paths to take holds { or [, which a ` +
+    `- ${asOneLine(path)}: applies gives ${quoted(globs)}, and each glob there that names paths to take holds { or [, which a ` +
     'glob here may not hold, so it matches no path.',
   checklistUnreadable: (path: string, reason: string): string =>
-    `- ${path}: it could not be read, and no order is written while it cannot: ${reason}.`,
+    `- ${asOneLine(path)}: it could not be read, and no order is written while it cannot: ${asOneLine(reason)}.`,
   onlyExcluded: (path: string, globs: string): string =>
-    `- ${path}: applies gives ${quoted(globs)}, whose globs all name paths to leave out, so it matches no path.`,
+    `- ${asOneLine(path)}: applies gives ${quoted(globs)}, whose globs all name paths to leave out, so it matches no path.`,
 
   // The ways that were tried, behind "tried:"
   slashAtEnd: 'with a slash at the end',

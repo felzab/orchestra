@@ -1,10 +1,7 @@
 // What a person reads of the settings: their list, a change of one, and what in a file of them does not count.
 import type { Setting, SettingsFile } from '../core/config.ts'
-import { lineBreaks, onOneLine } from '../core/order.ts'
+import { asOneLine, onOneLine } from '../core/order.ts'
 import type { JsonValue } from '../core/types.ts'
-
-/** A line break. */
-const lineBreak = new RegExp(`[${lineBreaks}]`)
 
 /**
  * A value as it is typed. A text of several lines stays on one, since a project could word a line of ours in it: it is
@@ -12,8 +9,7 @@ const lineBreak = new RegExp(`[${lineBreaks}]`)
  */
 const shown = (value: JsonValue): string => {
   if (value === null) return 'none'
-  if (typeof value === 'string' && !lineBreak.test(value)) return value
-  return onOneLine(value)
+  return typeof value === 'string' ? asOneLine(value) : onOneLine(value)
 }
 const sourced = ({ value, source }: Setting): string => `${shown(value)} (${source})`
 
