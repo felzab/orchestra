@@ -59,6 +59,12 @@ export const holdTexts = {
     `As many agents run as Claude Code lets run at once, so the dispatch of ${name} waits in the ledger as ${id}. Orchestra names it once an agent ends; make the call again then.`,
   /** The evidence with which an entry that held an agent back, its dispatch or a message to it, closes once it starts. */
   started: (name: string, at: string): string => `The agent ${name} started at ${at}.`,
+  /**
+   * What the `Agent` call's result says besides, where a hold stood once the agent had started, so that it was stopped at
+   * once. `sentence` is the hold's. No entry asks for the same call again, since the name is used up.
+   */
+  stoppedAtStart: (name: string, sentence: string): string =>
+    `${sentence} ${name} was stopped as it started, so it does no work now: its work goes on in a new order, by brief with after, once the person goes on.`,
   /** Where what waits could not be written down, so that nothing started. */
   unrecorded: (name: string, reason: string): string =>
     `${name} did not start, and orchestra could not write down that it waits: ${reason}`,

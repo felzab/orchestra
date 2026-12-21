@@ -20,6 +20,7 @@ import { timeAt } from '../mod/core/time.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn, noteStep, onDefinition } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
+import { holdTexts } from '../mod/text/dispatch.ts'
 import { findStarted, runs } from '../mod/io/agents.ts'
 import { answerFrom, data, faultsIn, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
 
@@ -750,6 +751,23 @@ test('a stop that falls between the call and its spawn refuses the start, holds 
   expect(ledgerOf(folder.files)).toEqual([
     expect.objectContaining({ id: 'L-1', kind: 'dispatch', trigger: 'go-on', agent: 'S1-BUILD' }),
   ])
+})
+
+test('a stop that falls while Claude Code makes the agent stops it at once, and the call says so', async () => {
+  const folder = await folderOf({ orders: [build] })
+  const stops: unknown[] = []
+  const call = (args: unknown) => {
+    stops.push(args)
+    return Promise.resolve({ result: 'Successfully stopped task' })
+  }
+  const $ = { ...folder.$, tool: { ...folder.$.tool, call } } as unknown as EngineInterface
+  const holds = [stopAfter(2)]
+  const { result } = await dispatch($, callFor(build), { holds, beneath: startingUnder($, holds) })
+  expect(stops).toEqual([{ tool: 'TaskStop', task_id: 'a7' }])
+  expect(result).toEqual({ result: 'started', context: [holdTexts.stoppedAtStart('S1-BUILD', stopSentence)] })
+  // It started: its name is used up, and nothing asks for the same call again.
+  expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7' })
+  expect(ledgerOf(folder.files)).toEqual([])
 })
 
 test('a conversation that does not hold the folder asks the holds too, and starts nothing where one holds', async () => {

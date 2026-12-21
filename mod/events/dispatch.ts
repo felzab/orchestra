@@ -73,18 +73,21 @@ interface Sending {
 const sendings = new Map<string, Sending>()
 
 /**
- * The calls whose agent has started, each with the spawn's writes, settled whether they went through or not: the call
- * knows by it that a failure it answers with is not the start's, and answers once the record holds the agent's id.
+ * The calls whose agent has started, each with the spawn's writes and its last look at the holds, settled whether they
+ * went through or not: the call knows by it that a failure it answers with is not the start's, answers once the record
+ * holds the agent's id, and says besides where the agent was stopped as it started.
  */
-const spawned = new Map<string, Promise<void>>()
+const spawned = new Map<string, Promise<string | null>>()
 
-/** Whether the call's agent has started, once the spawn's writes are done. The call is forgotten. */
-async function takeSpawned(id: string): Promise<boolean> {
+/**
+ * Whether the call's agent has started, once the spawn's writes are done, with the sentence the call's result says
+ * besides, or `null` for none. The call is forgotten.
+ */
+async function takeSpawned(id: string): Promise<{ readonly note: string | null } | null> {
   const writes = spawned.get(id)
-  if (writes === undefined) return false
+  if (writes === undefined) return null
   spawned.delete(id)
-  await writes
-  return true
+  return { note: await writes }
 }
 
 /**
@@ -205,14 +208,15 @@ export async function answerAgentCall<E extends ToolCallInput>(
   try {
     result = await run.goOn(rewritten as unknown as E)
   } catch (error) {
-    if (!(await takeSpawned(id))) await release()
+    if ((await takeSpawned(id)) === null) await release()
     throw error
   } finally {
     sendings.delete(id)
   }
-  if (await takeSpawned(id)) {
+  const taken = await takeSpawned(id)
+  if (taken !== null) {
     await closeWaiting($, scope, { work: live.work, name, kind: 'dispatch' })
-    return result
+    return taken.note === null ? result : withContext(result, [taken.note])
   }
   // No agent started for the call, however it was answered: the spawn of one that did comes before the call's answer.
   await release()
@@ -323,7 +327,10 @@ const standing = (reason: string): Refusal => ({ reason, instead: null, isPassab
 /** A name as `brief` gives it, which names a file in `briefs/` and no other. */
 const isName = (name: string): boolean => /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(name)
 
-/** What the call's result carries besides, where a line of the log could not be written. */
+/**
+ * What the call's result carries besides: where a line of the log could not be written, or where the agent was stopped as
+ * it started.
+ */
 function withContext(result: ToolCallResult, unsaved: readonly string[]): ToolCallResult {
   if (unsaved.length === 0 || result.deny !== undefined) return result
   return { ...result, context: [...(result.context ?? []), ...new Set(unsaved)] }
@@ -485,17 +492,40 @@ export async function answerSpawn(
   }
   const result = await run.goOn(e)
   if (result.agentId === undefined) return result
-  const writes = noteSpawn($, sending, e, { agentId: result.agentId, model: result.model })
+  const { agentId } = result
+  const written = noteSpawn($, sending, e, { agentId, model: result.model }).then(
+    () => null,
+    (error: unknown) => ({ error }),
+  )
+  const looked = written.then(() => stopIfHeld($, scope, holds, { name, agentId }))
   // The call answers once these are done, whether they went through or not, so that no answer leaves the record unwritten.
   spawned.set(
     e.tool_use_id,
-    writes.then(
-      () => undefined,
-      () => undefined,
-    ),
+    looked.catch(() => null),
   )
-  await writes
+  const failure = await written
+  await looked
+  if (failure !== null) throw failure.error
   return result
+}
+
+/**
+ * Stops an agent that a hold holds now that its index and record are written, as where the person's stop fell while
+ * Claude Code made it: the stop writes its mark before it lists the agents, so either its list sees the index or this
+ * look sees the stop. The agent has started, so its name is used up, its record ends as stopped through its end, and no
+ * entry asks for the same call again. A `TaskStop` refused because the stop got there first is no fault. It gives the
+ * sentence for the call's result, or `null` where nothing holds.
+ */
+async function stopIfHeld(
+  $: EngineInterface,
+  scope: Scope,
+  holds: readonly DispatchHold[],
+  { name, agentId }: { readonly name: string; readonly agentId: string },
+): Promise<string | null> {
+  const held = await findHold(holds, scope, name)
+  if (held === null) return null
+  await $.tool.call({ tool: 'TaskStop', task_id: agentId })
+  return holdTexts.stoppedAtStart(name, held.sentence)
 }
 
 /** The ledger entry of a dispatch that waits under a hold. `who` names it where it has no name. */
@@ -540,6 +570,7 @@ async function answerUnsent(
   if (claimed.kind === 'taken') return result
   failOn([claimed])
   await noteSpawn($, sending, e, { agentId: result.agentId, model: result.model })
+  await stopIfHeld($, scope, holds, { name, agentId: result.agentId })
   return result
 }
 
