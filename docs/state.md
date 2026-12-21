@@ -229,7 +229,7 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/log/<k>.jsonl` | [What happened](#worklogkjsonl), one thing on each line. A file that has reached 1 MiB takes no more lines, and the next number begins | Orchestra |
 | `<work>/ledger/<k>.jsonl` | [What is open and what was closed](#workledgerkjsonl), one step on each line, in files as the log's | Orchestra, where a helper's question, its start or a message to it waits |
 | `<work>/agents/<NAME>.json` | [One helper](#workagentsnamejson) and how far it is | Orchestra, from the helper's dispatch on |
-| `<work>/briefs/<NAME>.md` | The order a helper was given | Nothing yet |
+| `<work>/briefs/<NAME>.md` | The order a helper was given. The helper's name is taken once the file stands, and the start of a helper of that name reads it | Orchestra, at Claude's `brief` call, once: no later call changes it |
 | `<work>/messages/<NAME>.md` | The messages between the coordinator and a helper. Each stands below a heading `## <time> · round <n> · <who> to <whom>`, as it was sent, between two fences of backticks, and a line below it says where it was not delivered | Orchestra, at each such message |
 | `<work>/reports/<NAME>.<round>.json` | [What a helper reported in one round](#workreportsnameroundjson), as data | Orchestra, at the helper's `report` call |
 | `<work>/reports/<NAME>.<round>.md` | The same report as a page to read | Orchestra, from the data, at the same call. A change made by hand to the data is not shown here |
@@ -257,7 +257,7 @@ None of these needs mending. Delete what you like while no conversation works on
 | `results/<operation>-<id>.txt` | The whole text of an answer that was too long to show | Orchestra | At the first `/orchestra:do begin` once it is a day old |
 | `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep its files | Orchestra | What lies in it, at the end of that test |
 | `trash/` | Folders on their way out: each is moved here and then deleted | Nothing yet | At once |
-| `<work>/<session>/scratch/<NAME>/` | The working files of a helper | Nothing yet | When you delete it |
+| `<work>/<session>/scratch/<NAME>/` | The working files of a helper | The helper itself, which orchestra lets write there | When you delete it |
 | `<work>/<session>/scratch/agent-<id>/set-up.txt` | What the project's set-up command printed in a helper's own copy of the project | Nothing yet | When you delete it |
 | `<work>/<session>/captures/` | Pictures of the pages Claude looked at | Nothing yet | When you delete it |
 | `<work>/<session>/pages/` | The pages that put decisions to you, with their pictures | Nothing yet | When you delete it |
