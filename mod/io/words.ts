@@ -16,12 +16,13 @@ export interface Masked {
 /**
  * Looks in two ways, by Claude Code's own rules and by the shapes of `findSecrets`. Where Claude Code's cannot run, the
  * shapes decide alone and the fault is recorded once, without a word of the text. The person is shown it, but for a call
- * of their own, whose answer holds it.
+ * of their own, whose answer holds it. `scope` is `null` before a call has one, and `instead` stands in a secret's place.
  */
 export async function maskWords(
   $: EngineInterface,
-  scope: Scope & Partial<Pick<Call, 'caller'>>,
+  scope: (Scope & Partial<Pick<Call, 'caller'>>) | null,
   text: string,
+  instead: string = secretStrings.removed,
 ): Promise<Masked> {
   const spans: Span[] = [...findSecrets(text)]
   let fault: string | null = null
@@ -34,11 +35,11 @@ export async function maskWords(
     } catch (error) {
       if (fault !== null) continue
       const told = await recordFault($, scope, error, redactPlace)
-      showFault($, { ...redactPlace, isAnswered: scope.caller === 'person' }, told)
+      showFault($, { ...redactPlace, isAnswered: scope?.caller === 'person' }, told)
       fault = told.text
     }
   }
-  const kept = takeOut(text, spans, secretStrings.removed)
+  const kept = takeOut(text, spans, instead)
   return { text: kept, isMasked: kept !== text, fault }
 }
 

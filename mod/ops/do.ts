@@ -9,12 +9,12 @@ import { allowedBy, findMisfits, typesOf } from '../core/json-schema.ts'
 import { resultFile, workFile, workFolder } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
 import type { LogKind } from '../core/records.ts'
-import { findSecrets, takeOut } from '../core/secrets.ts'
 import type { Answer, Call, Caller, JsonObject, Operation, Outcome, Refusal, Scope } from '../core/types.ts'
 import { makeScope, seekHeldWork } from '../events/session.ts'
 import { countsAsTyped, findUnentered, look, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { readJson, writeText } from '../io/store.ts'
+import { maskWords } from '../io/words.ts'
 import { endUntaken, endUnwritten, step } from '../io/work.ts'
 import { commandStrings } from '../text/commands.ts'
 import { faultTexts } from '../text/faults.ts'
@@ -61,7 +61,7 @@ export async function answerTyped(
     case 'unknown':
       return unknown
     case 'malformed':
-      return malformed(typed.operation, typed.reason, 'person')
+      return malformed($, typed.operation, typed.reason, 'person')
     case 'call':
       return answerCall(
         $,
@@ -92,7 +92,7 @@ export async function answerCall(
     // Each field at fault, so that one further call can be right.
     const misfits = findMisfits(operation.input, input)
     const misfit = misfits.length > 0 ? misfits.join('; ') : (operation.findMisfit?.(input) ?? null)
-    if (misfit !== null) return malformed(operation.name, misfit, caller)
+    if (misfit !== null) return await malformed($, operation.name, misfit, caller)
     if (!mayCall(operation, caller, origin)) return await refused($, operation.name, forWhom(operation, caller), caller)
 
     scope = await makeScope($, run)
@@ -164,14 +164,19 @@ const unknown: Answer = { text: commandStrings.unknownOperation, exitCode: exitC
 
 /**
  * A text that may quote a path, a name or a field as it was given, where somebody may have put a secret, with the secret
- * taken out. The log outlives the session, so neither it nor an answer keeps one.
+ * taken out, as the person's own words are. The log outlives the session, so neither it nor an answer keeps one. `scope`
+ * is `null` before the call has one.
  */
-const masked = (text: string): string => takeOut(text, findSecrets(text), fieldTexts.secret)
+async function masked($: EngineInterface, scope: Asking | null, text: string): Promise<string> {
+  return (await maskWords($, scope, text, fieldTexts.secret)).text
+}
 
-const malformed = (operation: string, reason: string, caller: Caller): Answer => ({
-  text: commandStrings.malformed(operation, masked(reason), caller),
-  exitCode: exitCodes.malformed,
-})
+async function malformed($: EngineInterface, operation: string, reason: string, caller: Caller): Promise<Answer> {
+  return {
+    text: commandStrings.malformed(operation, await masked($, null, reason), caller),
+    exitCode: exitCodes.malformed,
+  }
+}
 
 /**
  * The answer to a call that stays refused. It uses up what `override` gave, which is for the next refusal alone: a later
@@ -210,7 +215,7 @@ export async function refuse(
   unsaved: string[],
   work: string | null = null,
 ): Promise<Answer> {
-  const reason = masked(refusal.reason)
+  const reason = await masked($, call, refusal.reason)
   await writeLine($, name, call, 'refused', { reason }, unsaved, work)
   // A pass ends with its process, so whoever writes a script is told of none.
   const told = { ...refusal, reason, isPassable: refusal.isPassable && call.origin !== 'sdk' }
@@ -320,7 +325,7 @@ export async function passes(
   const line = (kind: LogKind, fields: JsonObject): Promise<void> =>
     writeLine($, name, call, kind, fields, unsaved, work)
   if (await isSwitchedOff($, call, work)) {
-    for (const { reason } of refusals) await line('unchecked', { refusal: masked(reason) })
+    for (const { reason } of refusals) await line('unchecked', { refusal: await masked($, call, reason) })
     return true
   }
   // `override` passes the next refusal of the coordinator's, so an agent's leaves it standing.
@@ -328,9 +333,9 @@ export async function passes(
   const { value: given = null } = await $.state.get({ plugin: 'orchestra', key: 'passOnce' })
   if (given === null) return false
   await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, null)
-  const reason = masked(given)
+  const reason = await masked($, call, given)
   for (const { reason: stated } of refusals) {
-    const refusal = masked(stated)
+    const refusal = await masked($, call, stated)
     await line('overridden', { refusal, reason })
     // The model can call `override` unasked, and it need not tell.
     if (call.caller === 'coordinator') $.ui.log(commandStrings.passedOnce(name, refusal, reason))
