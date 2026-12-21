@@ -342,7 +342,46 @@ test('what an agent wrote adds no heading, list item, table or HTML block to the
     reportTexts.unstructured,
     reportTexts.requirements,
   ])
-  expect(lines.filter((line) => line.includes('REQ-3'))).toEqual([reportTexts.notNamed('REQ-3')])
+  const items = lines.filter((line) => /^ {0,3}[-*+] /.test(line))
+  expect(items.filter((line) => line.includes('REQ-3'))).toEqual([reportTexts.notNamed('REQ-3')])
+})
+
+test('prose of several lines stands as paragraphs, indented into its item, and no line of it opens a block', () => {
+  const [rounding] = report.findings
+  const openers = [
+    '# a',
+    '- b',
+    '+ c',
+    '* d',
+    '> e',
+    '= f',
+    '| g |',
+    ': h',
+    '[i]: /j',
+    '___',
+    '```k',
+    '~~~l',
+    '1. m',
+    '2) n',
+  ]
+  const text = `Opening words.\n${openers.join('\n')}\n\n   A second paragraph.`
+  const escaped = [...openers.slice(0, -2).map((line) => `\\${line}`), '1\\. m', '2\\) n']
+  const lines = (lead: string, indent: string) =>
+    [
+      `${lead}Opening words.`,
+      ...[...escaped, '', 'A second paragraph.'].map((line) => line && `${indent}${line}`),
+    ].join('\n')
+  const page = renderReport({
+    ...report,
+    summary: text,
+    findings: rounding ? [{ ...rounding, harm: text, repair: text }] : [],
+  })
+  expect(page).toContain(`${reportTexts.summary}\n\n${lines('', '')}\n\n${reportTexts.done}`)
+  expect(page).toContain(lines(reportTexts.harm, '  '))
+  expect(page).toContain(lines(reportTexts.repair, '  '))
+  const given = blocksOf(page)
+  expect(given.headings).toHaveLength(12)
+  expect([...given.inItems, ...given.others]).toEqual([])
 })
 
 test('a one-line text holding raw HTML, and a title ending in a closing #, stand whole in a fence', () => {

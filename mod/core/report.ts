@@ -140,7 +140,8 @@ function isObject(value: JsonValue): value is JsonObject {
 
 /**
  * The page `reports/<NAME>.<round>.md` of a stored report. It holds every field's content, says "Nothing." under a list
- * given empty, and gives each requirement id a line of its own. What the agent wrote adds no block to it: see `given`.
+ * given empty, and gives each requirement id a line of its own. What the agent wrote adds no block to it: see `given`,
+ * and `prose` for the summary, the harm, the repair and the last text of an agent that made no call, which are prose.
  */
 export function renderReport(report: Report): string {
   const head = [texts.title(report.name, report.round), '']
@@ -153,7 +154,7 @@ export function renderReport(report: Report): string {
           '',
           texts.unstructured,
           '',
-          ...given('', report.unstructured),
+          ...prose('', report.unstructured),
           '',
           texts.requirements,
           '',
@@ -171,7 +172,7 @@ function renderGiven(report: GivenReport): readonly string[] {
   return [
     texts.filed(report.at, report.status),
     '',
-    ...section(texts.summary, given('', report.summary)),
+    ...section(texts.summary, prose('', report.summary)),
     ...section(
       texts.done,
       listOr(done.flatMap(({ what, evidence }) => [...given(texts.item, what), ...given(texts.evidence, evidence)])),
@@ -206,10 +207,10 @@ function renderFinding(finding: GivenReport['findings'][number], index: number):
     '',
     texts.findingKind(finding),
     ...given(texts.place, texts.where(place)),
-    ...given(texts.harm, harm),
+    ...prose(texts.harm, harm),
     ...given(texts.likelihood, likelihood),
     ...(checklist === null ? [] : given(texts.checklist, checklist)),
-    ...given(texts.repair, repair),
+    ...prose(texts.repair, repair),
     ...(proof === null || !hasText(proof) ? [texts.unproven] : given(texts.proof, proof)),
   ]
 }
@@ -237,4 +238,28 @@ function given(lead: string, text: string): readonly string[] {
   const fence = '`'.repeat(Math.max(3, longest + 1))
   const block = [fence, ...text.split(/\r\n|\r|\n/), fence].map((line) => (line === '' ? '' : `${indent}${line}`))
   return lead === '' ? block : [lead.trimEnd(), ...block]
+}
+
+/**
+ * Where a line of prose opens, what could start a block (sections 4 and 5), underline the line before as a heading
+ * (section 4.3), open a table's row (GFM, section 4.10) or define a link (section 4.7).
+ */
+const opensBlock = /^(?:[#>+*=|:[_-]|`{3}|~{3})/
+
+/**
+ * The lines that put a text of prose the agent gave after `lead`, as `given` does, but as paragraphs, so that a page
+ * shown rendered wraps them. Each line is indented into the item the lead opens, without the white space it had, and a
+ * line that could open a block starts with a backslash, which CommonMark 0.31.2 shows as nothing (section 2.4). A text
+ * of one line, and one holding raw HTML, goes to `given`.
+ */
+function prose(lead: string, text: string): readonly string[] {
+  const lines = text.trim().split(/\r\n|\r|\n/)
+  if (lines.length === 1 || text.includes('<')) return given(lead, text)
+  const indent = ' '.repeat(/^ *- /.exec(lead)?.[0].length ?? 0)
+  const escaped = (line: string): string =>
+    opensBlock.test(line) ? `\\${line}` : line.replace(/^(\d{1,9})([.)])/, '$1\\$2')
+  const [first = '', ...rest] = lines.map((line) => line.trim())
+  // After the words of a lead the first line opens nothing.
+  const opening = /^( *- )?$/.test(lead) ? escaped(first) : first
+  return [`${lead}${opening}`, ...rest.map((line) => (line === '' ? '' : `${indent}${escaped(line)}`))]
 }
