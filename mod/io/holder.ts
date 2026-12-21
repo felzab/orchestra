@@ -10,13 +10,17 @@ import {
   minutesBetween,
   typePage,
 } from '../core/holder.ts'
+import { type FaultPlace, StepFailed } from '../core/fault.ts'
 import { agentsFolder, heldFile, logFolder, workFile, workFolder } from '../core/paths.ts'
-import { asHeld, asHelper, asLogLine, asWork, type Held, type Work } from '../core/records.ts'
+import { asHeld, asHelper, asLogLine, asWork, type Held, type Helper, type Work } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Found, Refusal, Scope, Unreadable, Written } from '../core/types.ts'
 import { setOffered } from '../events/offer.ts'
 import { holderStrings } from '../text/holder.ts'
+import { takeoverStrings } from '../text/takeover.ts'
 import { workTexts } from '../text/work.ts'
+import { recordFile, runs } from './agents.ts'
+import { recordFault, showFault } from './fault.ts'
 import { changeJson, readEntries, readJson, readLines, writeJson } from './store.ts'
 import { nameFile } from './work.ts'
 import { findAstray } from './works.ts'
@@ -244,8 +248,51 @@ export async function takeFolder(
   // Nothing is changed in a work that a later orchestra wrote, also where this conversation was named for it already.
   const isNewer = entered.kind === 'unreadable' && entered.file.cause === 'newer'
   // It is stopped where another conversation has been named by now, or Claude Code has given up on the handler.
-  return entered.kind === 'stopped' || isNewer ? entered : { kind: 'written' }
+  if (entered.kind === 'stopped' || isNewer) return entered
+  await markGone($, scope, work)
+  return { kind: 'written' }
 }
+
+/** Where a fault of `markGone` came up: wherever a conversation goes on with a session. */
+const gonePlace: FaultPlace = { event: 'folder.take', operation: null, tool: null, agentId: null, payload: null }
+
+/**
+ * Sets to `stopped` each record of the open session of this work that reads `dispatched` or `running` and whose agent
+ * does not run by `runs`, so that nobody waits for an agent that died with an earlier process. One the list names as
+ * running, as after a `/clear` in the same process, stays as it is. Run where a conversation goes on with a session.
+ * What cannot be read or written is one fault, which it records and shows, and it throws nothing.
+ */
+export async function markGone($: EngineInterface, scope: Scope, work: string): Promise<void> {
+  try {
+    const missed = await findMissed($, scope, work)
+    if (missed !== null) throw new Error(missed)
+  } catch (error) {
+    if (scope.signal.aborted) return
+    showFault($, gonePlace, await recordFault($, scope, new StepFailed(takeoverStrings.markGone, error), gonePlace))
+  }
+}
+
+/** Marks as `markGone` says, and gives the cause of the first record that was not marked, or `null`. */
+async function findMissed($: EngineInterface, scope: Scope, work: string): Promise<string | null> {
+  const folder = workFolder(scope.place.roots, work)
+  const record = await readJson($, workFile(folder), asWork)
+  if (record.kind === 'unreadable') return record.file.cause
+  const open = record.kind === 'found' ? findOpenSession(record.value) : null
+  if (open === null) return null
+  const agents = await readEntries($, agentsFolder(folder), asHelper)
+  const causes: string[] = agents.unreadable.map(({ cause }) => cause)
+  for (const { value } of agents.items) {
+    if (value.session !== open.name || !isLive(value) || (await runs($, value))) continue
+    const marked = await changeJson($, scope, recordFile(folder, value.name), asHelper, (old) =>
+      old !== null && isLive(old) ? { state: 'stopped' as const } : null,
+    )
+    // Another conversation took the folder meanwhile, which is no fault.
+    if (marked.kind !== 'written' && marked.kind !== 'stopped') causes.push(marked.kind)
+  }
+  return causes[0] ?? null
+}
+
+const isLive = ({ state }: Helper): boolean => state === 'dispatched' || state === 'running'
 
 /** The record of the work as held where `takeFolder` could not enter this conversation there, which it does not say. */
 export async function findUnentered($: EngineInterface, { place }: Scope, work: string): Promise<Written | null> {

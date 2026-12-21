@@ -113,6 +113,7 @@ test('the mod registers its tools with their fields, answers one, logs the week 
   answerFrom(engine, on, me)
   mock.env(on, { HOME: '/home/ada' })
   mock.clock(on, { now })
+  on('agent.list', () => ({ value: [] }))
   const tools: { name: string; description?: string; inputSchema?: object }[] = []
   on('tool.register', (_$, e) => {
     tools.push(e)

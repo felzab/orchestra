@@ -8,6 +8,13 @@ export const takeoverStrings = {
     `Another piece of work goes on in this folder now, in ${inConversation(title)}. This one stays as it is. ` +
     'Type /orchestra:start to go on here.',
   answerLost: 'Your answer was not recorded.',
+  /** Names each agent that `TaskStop` did not end. */
+  unstopped: (names: readonly string[]): string =>
+    `Claude Code did not stop ${names.length === 1 ? 'this agent' : 'these agents'} of the work, which may still be ` +
+    `at work: ${names.join(', ')}. Stop ${names.length === 1 ? 'it' : 'them'} from Claude Code's list of background tasks.`,
+
+  /** The step that sets the records of agents that died with an earlier process to `stopped`. */
+  markGone: 'mark as stopped the agents that no longer run',
 
   /** For the model alone, which sees nothing of what the person is shown. */
   forModel: (sentence: string): string =>

@@ -1,8 +1,9 @@
 // What a conversation does when another one has taken its folder.
 import type { EngineInterface } from 'claude-code'
 import { workFile, workFolder } from '../core/paths.ts'
-import { asWork } from '../core/records.ts'
+import { asHelper, asWork } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
+import { recordFile, stopRunning } from '../io/agents.ts'
 import { countsAsTyped, look } from '../io/holder.ts'
 import { readJson } from '../io/store.ts'
 import { takeoverStrings } from '../text/takeover.ts'
@@ -20,8 +21,9 @@ export async function workToLose($: EngineInterface): Promise<string | null> {
 
 /**
  * Run before each prompt and each turn of the main conversation, and before each edit the coordinator itself makes.
- * Where another conversation has taken the folder, it tells the person and the model, withdraws the tools and
- * gives the sentence, with which the edit under way is refused. Every later call gives `null`, until this conversation
+ * Where another conversation has taken the folder, it stops this conversation's own agents, tells the person and the
+ * model, withdraws the tools and gives the sentence, with which the edit under way is refused. An agent that did not
+ * stop is named in that sentence, and where the work has ended, in a line of its own. Every later call gives `null`, until this conversation
  * takes the folder back or is opened again. It writes no file. `isAnswerLost`: the person had just answered a question.
  *
  * The edit under way is every edit of the message the model has already sent, so whoever asks before an edit refuses
@@ -36,19 +38,44 @@ export async function stepBack($: EngineInterface, scope: Scope, isAnswerLost = 
   if (standing.kind !== 'replaced' || standing.by === null) return null
   const { title, work } = standing.by
 
-  // The place to stop this conversation's own helpers, whose trees stay. None can be started yet.
+  const unstopped = await stopOwn($, scope, heldWork)
   const isSilent = await isOver($, scope, heldWork)
   await setOffered($, false)
   await $.state.set({ plugin: 'orchestra', key: 'isReplaced' }, true)
-  if (isSilent) return null
+  const left = unstopped.length === 0 ? null : takeoverStrings.unstopped(unstopped)
+  if (isSilent) {
+    // Nothing is said of a work that has ended, but an agent at work still is.
+    if (left !== null) $.ui.log(left)
+    return null
+  }
 
   const said = work === heldWork ? takeoverStrings.sameWork(title) : takeoverStrings.otherWork(title)
-  const sentence = isAnswerLost ? `${said} ${takeoverStrings.answerLost}` : said
+  const sentence = [said, isAnswerLost ? takeoverStrings.answerLost : null, left]
+    .filter((one) => one !== null)
+    .join(' ')
   $.ui.log(sentence)
   // The line above never reaches the model, and this one never the person.
   const text = takeoverStrings.forModel(sentence)
   await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } })
   return sentence
+}
+
+/**
+ * Stops this conversation's own agents of the work, as `stop` does, and gives the name of each that did not stop. Claude
+ * Code lists the agents of this process alone, those sent out before a `/clear` among them, and `stop` stops those of
+ * the work that run. Their trees stay. It writes nothing into the work, whose folder is another's now: the end of each
+ * comes through `agent.report`, whose writes the look bars. So the record of each stopped one is set in this
+ * conversation's memory alone, for `runs`, where the list no longer names it.
+ */
+async function stopOwn($: EngineInterface, scope: Scope, work: string): Promise<readonly string[]> {
+  const folder = workFolder(scope.place.roots, work)
+  const { ended, unstopped } = await stopRunning($, scope, work, folder)
+  for (const name of ended) {
+    const record = await readJson($, recordFile(folder, name), asHelper)
+    const agentId = record.kind === 'found' ? (record.value.agentId ?? null) : null
+    if (agentId !== null) await $.state.set({ plugin: 'orchestra', key: 'startedAgents', id: agentId }, false)
+  }
+  return unstopped.map(({ name }) => name)
 }
 
 /** Whether a work has its end, or is gone. One that cannot be read now may still go on. */
