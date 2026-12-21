@@ -263,7 +263,11 @@ async function settle($: EngineInterface, operation: Operation, call: Call, unsa
   if (isOfWork ? operation.name === 'open' : !isOwnValue) return null
 
   const settled = await step('take the folder', () => settleFolder($, call, { kind: isOfWork ? 'here' : 'value' }))
-  if (settled.kind === 'declined') return refused($, operation.name, settled.refusal, call.caller)
+  // It names the title of another conversation, where somebody may have put a secret.
+  if (settled.kind === 'declined') {
+    const reason = await masked($, call, settled.refusal.reason)
+    return refused($, operation.name, { ...settled.refusal, reason }, call.caller)
+  }
   if (settled.kind === 'no') return { text: settled.answer, exitCode: exitCodes.failed }
   const { work, note } = settled
   if (work === null) return null

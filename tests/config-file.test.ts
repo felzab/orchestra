@@ -518,6 +518,16 @@ test("beside another conversation neither a script nor the coordinator changes t
   }
 })
 
+test("a secret in the other conversation's title does not reach the answer that declines the folder", async () => {
+  // Put together as the test runs, so that no scanner takes this file for a leak.
+  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  const titled = JSON.stringify({ conversation: 'another', title: `Use ${key}`, work: 'shop' })
+  const { text, exitCode } = await callBeside(null, { gate: 'make' }, { ...standing(), [heldByAnother]: titled })
+  expect(exitCode).toBe(1)
+  expect(text).toContain(holderStrings.declined('Use [a secret]'))
+  expect(text).not.toContain(key)
+})
+
 test("the coordinator's own change of the person's value is declined beside another conversation, and runs where the work moved away", async () => {
   const declined = await callBeside(null, { publishPages: 'ask' })
   expect(declined).toMatchObject({ exitCode: 1, steps: [], shown: [] })
