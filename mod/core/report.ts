@@ -92,14 +92,21 @@ function unproven(findings: readonly JsonValue[]): readonly string[] {
   })
 }
 
-/** Each verdict whose id the order does not name, and in one clause every id of the order that has none. */
+/**
+ * Each verdict whose id the order does not name, each one but `met` without a reason, and in one clause every id of the
+ * order that has none.
+ */
 function offOrder(verdicts: readonly JsonValue[], ids: readonly string[]): readonly string[] {
   const given = verdicts.map((verdict) => (isObject(verdict) && typeof verdict.id === 'string' ? verdict.id : null))
   const strangers = given.flatMap((id, index) =>
     id === null || ids.includes(id) ? [] : [texts.notOnOrder(`requirements[${String(index)}].id`, id)],
   )
+  const unreasoned = verdicts.flatMap((verdict, index) => {
+    const isBare = isObject(verdict) && verdict.verdict !== 'met' && !hasText(verdict.reason)
+    return isBare ? [texts.noReason(`requirements[${String(index)}]`)] : []
+  })
   const missing = ids.filter((id) => !given.includes(id))
-  return [...strangers, ...(missing.length === 0 ? [] : [texts.noVerdict(missing)])]
+  return [...strangers, ...unreasoned, ...(missing.length === 0 ? [] : [texts.noVerdict(missing)])]
 }
 
 /** Whether a value is a text with something in it besides white space. */

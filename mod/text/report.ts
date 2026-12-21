@@ -75,6 +75,8 @@ export const reportTexts = {
   writersOwn: (field: string) => `"${field}" is a writer's alone; leave it out or give null`,
   /** `field` names the place of the id, as `requirements[2].id`. */
   notOnOrder: (field: string, id: string) => `"${field}" is ${id}, which your order does not name`,
+  /** `verdict` names its place, as `requirements[2]`. */
+  noReason: (verdict: string) => `"${verdict}.reason" is missing or blank; a verdict other than met gives its reason`,
   noVerdict: (ids: readonly string[]) =>
     `"requirements" gives no verdict for ${ids.length === 1 ? '' : 'each of '}${ids.join(', ')}, which your order names`,
 

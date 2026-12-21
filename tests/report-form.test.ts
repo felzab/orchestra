@@ -154,6 +154,22 @@ test('a call that leaves out an id of the order is refused naming each such id, 
   expect(faultsOf({ ...call, requirements: [inPart, met] })).toBe('taken')
 })
 
+test('a verdict other than met without a reason is refused naming its place', () => {
+  const [met = {}, inPart = {}] = call.requirements as readonly JsonObject[]
+  expect(faultsOf({ ...call, requirements: [met, { ...inPart, reason: null }] })).toEqual([
+    reportTexts.noReason('requirements[1]'),
+  ])
+  expect(
+    faultsOf({
+      ...call,
+      requirements: [
+        { ...met, verdict: 'not-met' },
+        { ...inPart, reason: ' ' },
+      ],
+    }),
+  ).toEqual([reportTexts.noReason('requirements[0]'), reportTexts.noReason('requirements[1]')])
+})
+
 test('a finding with neither proof nor unproven is refused naming the field, and one marked unproven is taken', () => {
   const [rounding = {}, race = {}] = call.findings as readonly JsonObject[]
   const bare = { ...rounding, proof: null }
