@@ -190,6 +190,7 @@ export const register: Register = (on) => {
   ).catch(async ($, e, next) => {
     if (next.called) return undefined
     await afterFault($, placeAt('agent.spawn', e, e.parentAgentId), next.error)
+    // A new agent started here has no file in `started/` and no id in its record, so no code before `goOn` may throw.
     return next(e)
   })
 
