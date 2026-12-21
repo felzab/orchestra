@@ -71,6 +71,7 @@ export const briefSteps = {
   readPlan: 'read the plan',
   askRefusals: 'ask the reasons for which an order is refused',
   maskTexts: 'take secrets out of the notes and the paths',
+  placePaths: "place the paths in the project's folder",
   gather: 'gather what the order is rendered from',
   findChecklists: 'find the checklists of the order',
   findName: "find the agent's name",

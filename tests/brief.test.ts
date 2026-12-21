@@ -548,6 +548,17 @@ test('a secret in a path is not kept in the order, and the coordinator is told w
   expect(order).not.toContain(secret)
 })
 
+test('a path that climbs out once a secret-shaped segment is taken out of it is refused, quoting no secret', async () => {
+  // Judged as given, its depth never falls below the folder; the secret's shape spans "1//" and the segment behind.
+  const token = `1//${'A'.repeat(34)}`
+  const folder = folderOf()
+  const { text, exitCode } = await callBrief(folder, { item: 'S1', job: 'build', paths: [`a/${token}/../../../x`] })
+  expect(exitCode).toBe(1)
+  expect(text).toContain(`"a/${secretStrings.removed}/../../../x"`)
+  expect(text).not.toContain(token)
+  expect(briefed(folder)).toEqual([])
+})
+
 test('a brief that breaks names its step and prints its recipe by hand', async () => {
   const engine = folderOf()
   const write = (path: string, text: string): Promise<unknown> =>

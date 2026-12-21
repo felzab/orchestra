@@ -165,11 +165,11 @@ async function runPlan($: EngineInterface, call: Call, parts: readonly PlanPart[
     const sentence = await step(planSteps.askParts, () => part.check(call))
     if (sentence !== null) return refuse(sentence)
   }
-  const given = itemsOf(call.input)
-  const misplaced = await step(planSteps.placePaths, () => findMisplaced($, folder, pathsOf(given)))
+  // Before the requirements are compared, so that one given again with the same secret is the one that stands, and before
+  // the paths are judged, so that those judged are those stored.
+  const stored = await step(planSteps.maskTexts, () => maskCall($, call, itemsOf(call.input), parts))
+  const misplaced = await step(planSteps.placePaths, () => findMisplaced($, folder, pathsOf(stored.items)))
   if (misplaced !== null) return refuse(misplaced)
-  // Before the requirements are compared, so that one given again with the same secret is the one that stands.
-  const stored = await step(planSteps.maskTexts, () => maskCall($, call, given, parts))
   const told = [
     stored.fields.length === 0 ? null : `${secretStrings.notKept} ${planTexts.maskedIn(stored.fields)}`,
     stored.fault,
