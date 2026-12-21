@@ -734,6 +734,24 @@ function stopAfter(free: number): DispatchHold {
   }
 }
 
+/** Claude Code beneath the call, which hands the spawn the holds and answers the call as its spawn went. */
+const startingUnder = ($: EngineInterface, holds: readonly DispatchHold[]) => async (): Promise<ToolCallResult> => {
+  const { result } = await spawn($, { holds })
+  return result.deny === undefined ? { result: 'started' } : { isError: true, result: result.deny, text: result.deny }
+}
+
+test('a stop that falls between the call and its spawn refuses the start, holds the call and frees the name', async () => {
+  const folder = await folderOf({ orders: [build] })
+  const holds = [stopAfter(1)]
+  const { result } = await dispatch(folder.$, callFor(build), { holds, beneath: startingUnder(folder.$, holds) })
+  expect(result).toEqual({ isError: true, result: stopSentence, text: stopSentence })
+  expect(folder.files.has(recordOf)).toBe(false)
+  expect(folder.files.has(`${data}/started/a7.json`)).toBe(false)
+  expect(ledgerOf(folder.files)).toEqual([
+    expect.objectContaining({ id: 'L-1', kind: 'dispatch', trigger: 'go-on', agent: 'S1-BUILD' }),
+  ])
+})
+
 test('a conversation that does not hold the folder asks the holds too, and starts nothing where one holds', async () => {
   const folder = await folderOf({
     orders: [build],

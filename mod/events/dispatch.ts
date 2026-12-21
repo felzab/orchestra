@@ -474,8 +474,15 @@ export async function answerSpawn(
 ): Promise<AgentSpawnResult> {
   if (e.resume !== undefined) return answerResume($, e, run, { agentId: e.resume.agentId, holds })
   const sending = sendings.get(e.tool_use_id)
-  if (sending === undefined) return answerUnsent($, e, run)
-  run.know(sending.scope)
+  if (sending === undefined) return answerUnsent($, e, run, holds)
+  const { scope } = sending
+  run.know(scope)
+  const { name } = sending.started
+  // A hold that fell since the call asked, as the person's stop: the start is refused, and the call's record goes.
+  const held = await findHold(holds, scope, name)
+  if (held !== null) {
+    return { deny: await holdBack($, scope, dispatchEntry(name, name, held.trigger), { ...held, who: name }) }
+  }
   const result = await run.goOn(e)
   if (result.agentId === undefined) return result
   const writes = noteSpawn($, sending, e, { agentId: result.agentId, model: result.model })
@@ -510,12 +517,19 @@ async function answerUnsent(
   $: EngineInterface,
   e: AgentSpawnInput,
   run: GoingOn<AgentSpawnInput, AgentSpawnResult>,
+  holds: readonly DispatchHold[],
 ): Promise<AgentSpawnResult> {
-  const result = await run.goOn(e)
-  const name = e.name !== undefined && isName(e.name) ? e.name : null
-  if (result.agentId === undefined || !ownTypes.has(e.subagentType) || name === null) return result
+  if (!ownTypes.has(e.subagentType)) return run.goOn(e)
   const scope = await makeScope($, run)
   run.know(scope)
+  const name = e.name !== undefined && isName(e.name) ? e.name : null
+  const held = await findHold(holds, scope, name ?? '')
+  if (held !== null) {
+    const who = name ?? e.subagentType
+    return { deny: await holdBack($, scope, dispatchEntry(name, who, held.trigger), { ...held, who }) }
+  }
+  const result = await run.goOn(e)
+  if (result.agentId === undefined || name === null) return result
   const live = await findLiveSession($, scope)
   if (live === null) return result
   const order = await readOrder($, live.folder, name)
