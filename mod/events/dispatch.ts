@@ -140,7 +140,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
   }
   const unsaved: string[] = []
   const deny = async (refusal: Refusal): Promise<ToolCallResult> => ({
-    deny: withUnsaved(unsaved, await refuse($, tool, call, refusal, unsaved)).text,
+    deny: withUnsaved(unsaved, await refuse($, tool, call, refusal, unsaved, live.work)).text,
   })
   const name = typeof fields.name === 'string' && isName(fields.name) ? fields.name : null
   // Two agents would write one record, so neither `override` nor `unchecked` passes this.
@@ -148,7 +148,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
   /** A call with no order of its own, or of another type than its order's, which `override` and `unchecked` pass. */
   const unordered = async (reason: string): Promise<ToolCallResult> => {
     const refusal: Refusal = { reason, instead: null, isPassable: true }
-    if (!(await passes($, tool, call, [refusal], unsaved))) return deny(refusal)
+    if (!(await passes($, tool, call, [refusal], unsaved, live.work))) return deny(refusal)
     // A pass is the person's yes to the refusal, and lifts no hold: such an agent too waits in the ledger.
     const held = await findHold(holds, scope, name ?? '')
     if (held !== null) {

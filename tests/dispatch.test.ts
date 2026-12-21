@@ -410,6 +410,27 @@ test('override and unchecked pass a call without an order and one of another typ
   }
 })
 
+test("where the conversation goes to another, unchecked work after the dispatch's look, that work's switch passes nothing", async () => {
+  const folder = await folderOf({ orders: [build] })
+  const otherSession = { ...(recorded.sessions[0] as Session), name: 'other-1', branch: null }
+  const other = { ...recorded, name: 'other', sessions: [otherSession] }
+  folder.files.set(`${data}/other/work.json`, JSON.stringify(other))
+  folder.values.set('uncheckedSession#', 'other-1')
+  // Right after the read of the order, as where an `open` of the same conversation ran beside the call.
+  const read = (path: string): Promise<string> => {
+    const text = folder.$.fs.read(path)
+    if (path === briefFile(shop, 'S9-BUILD')) {
+      folder.files.set(held, JSON.stringify({ conversation: me, work: 'other' }))
+      folder.values.set('heldWork#', 'other')
+    }
+    return text
+  }
+  const $ = { ...folder.$, fs: { ...folder.$.fs, read } } as unknown as EngineInterface
+  const { made, deny } = await dispatch($, { ...callFor(build), name: 'S9-BUILD' })
+  expect(made).toEqual([])
+  expect(deny).toContain('No order for the agent "S9-BUILD"')
+})
+
 test('neither override nor unchecked passes a name that has started or the strongest model the entry refuses', async () => {
   const refusals = {
     started: (folder: Awaited<ReturnType<typeof folderOf>>) => {
