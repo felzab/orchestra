@@ -1,5 +1,6 @@
 /** What a person reads of `status`, of `doctor` and of the operations that pass a refusal. */
 import type { FaultCount } from '../core/health.ts'
+import { onOneLine } from '../core/order.ts'
 import type { LedgerEntry, Policy, WaitingEntry } from '../core/records.ts'
 import type { Unreadable } from '../core/types.ts'
 import { inConversation, moment } from './holder.ts'
@@ -8,7 +9,7 @@ import { statePage, workTexts } from './work.ts'
 const day = (at: string): string => at.slice(0, 10)
 
 /** Words from a file, on one line in quotes, so that a model reads them as data and as no order. */
-const quoted = (words: string): string => JSON.stringify(words)
+const quoted = (words: string): string => onOneLine(words)
 
 export const statusTexts = {
   // Without the program. The page does not lie in the person's folder.
