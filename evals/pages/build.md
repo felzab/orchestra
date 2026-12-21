@@ -79,3 +79,10 @@ Its questions:
 4. Must the report also give the passing exit code from the run after the restore, or only the failing one? The page says to run it again but names only the failing exit code as something to give.
 5. What form does `riskiestLine` take: a line number with the path, the line's text, or both?
 6. What counts as evidence for a met requirement: a test's name, the command and its exit code, or the commit?
+
+### Questions asked by more than one reader
+
+- Which states a requirement takes besides `not-met` (A 3, B 1): stays, since the tool `report` names its four verdicts in its field `requirements`, which the agent reads where it reports, and the page names `not-met` only where it sets it.
+- Whether a requirement that cannot be met goes to the coordinator at once or only into `report` (A 2, B 2): stays, since the order's own line "Send a question to the coordinator with `SendMessage` to `main`, and say whether the rest of your work waits on the answer" covers asking, and the page says what to do with the requirement meanwhile.
+- Whether the files the order names bound what may change (A 1, B 3): stays, since the order's sections "Paths" and "Where you may write" bound it, and both readers kept to the named file.
+- What form `riskiestLine` and the other fields of `report` take (A 8 and 9, B 5): stays, since the tool's field reads "the line of its change it trusts least, as path and symbol", and these readers held this page alone.
