@@ -599,6 +599,14 @@ test('a conversation that takes the folder sets to stopped each agent of the ses
   expect(engine.states()).toEqual(['stopped', 'stopped', 'running', 'reported', 'running'])
 })
 
+test('a call of the conversation named already leaves alone a record whose dispatch has no id yet', async () => {
+  // The record of a dispatch of its own, between its claim and its spawn.
+  const inFlight = { [agentPath('F')]: text({ name: 'F', session: 'shop-1', state: 'dispatched', report: null }) }
+  const engine = withAgents({ files: inFlight })
+  expect(await takeFolder(engine.$, callIn(engine.$, as('old')), 'shop')).toEqual({ kind: 'written' })
+  expect(read(engine, agentPath('F'))).toMatchObject({ state: 'dispatched' })
+})
+
 test('a record that cannot be written is one fault, and the folder is taken all the same', async () => {
   const engine = withAgents()
   engine.holdFile(agentPath('A'), 'EBUSY', 100)

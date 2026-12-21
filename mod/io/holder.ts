@@ -249,7 +249,9 @@ export async function takeFolder(
   const isNewer = entered.kind === 'unreadable' && entered.file.cause === 'newer'
   // It is stopped where another conversation has been named by now, or Claude Code has given up on the handler.
   if (entered.kind === 'stopped' || isNewer) return entered
-  await markGone($, scope, work)
+  // One named already may have a dispatch of its own on its way, whose record holds no id yet. The same conversation in
+  // a new process is marked where `findHeldWork` finds it.
+  if (!wasNamed) await markGone($, scope, work)
   return { kind: 'written' }
 }
 
