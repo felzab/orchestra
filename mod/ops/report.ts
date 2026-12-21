@@ -13,7 +13,10 @@ import type { Call, Operation, Outcome } from '../core/types.ts'
 import { findStarted, recordFile } from '../io/agents.ts'
 import { readJson, writeJson, writeText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
+import { maskValue } from '../io/words.ts'
+import { planTexts } from '../text/plan.ts'
 import { reportSteps, reportTexts } from '../text/report.ts'
+import { secretStrings } from '../text/secrets.ts'
 
 export function report($: EngineInterface): Operation {
   return {
@@ -53,9 +56,15 @@ async function runReport($: EngineInterface, call: Call): Promise<Outcome> {
   const plan = await step(reportSteps.readPlan, () => readJson($, planFile(folder), asPlan))
   if (plan.kind === 'unreadable') return endUnreadable(plan.file)
 
+  // The report is a file the coordinator reads and its page is shown, so a secret in it is not kept, as in a plan.
+  const masked = await step(reportSteps.maskTexts, () => maskValue($, call, call.input, ''))
+  const told = [
+    masked.fields.length === 0 ? null : `${secretStrings.notKept} ${planTexts.maskedIn(masked.fields)}`,
+    masked.fault,
+  ]
   const at = timeAt(await $.clock.now())
   const ids = idsOf(plan.kind === 'found' ? plan.value : null, item)
-  const checked = checkReport(call.input, { name, round, at, isWriter: type === 'orchestra:writer', ids })
+  const checked = checkReport(masked.value, { name, round, at, isWriter: type === 'orchestra:writer', ids })
   // Not a refusal by rule: the agent mends the fields and calls again.
   if (checked.kind === 'refused') return { kind: 'failed', text: reportTexts.notFiled(checked.faults) }
   // Each written whole, so a later call of the round replaces both.
@@ -65,5 +74,5 @@ async function runReport($: EngineInterface, call: Call): Promise<Outcome> {
   if (unfiled !== null) return unfiled
   const page = reportPage(folder, name, round)
   const shown = await step(reportSteps.writePage, () => writeText($, call, page, renderReport(checked.report)))
-  return endUnwritten(shown) ?? ran([reportTexts.stored(round, page)])
+  return endUnwritten(shown) ?? ran([reportTexts.stored(round, page), ...told])
 }

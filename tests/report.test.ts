@@ -8,7 +8,9 @@ import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { commandStrings } from '../mod/text/commands.ts'
+import { planTexts } from '../mod/text/plan.ts'
 import { reportSteps, reportTexts } from '../mod/text/report.ts'
+import { secretStrings } from '../mod/text/secrets.ts'
 import { callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
 
@@ -32,7 +34,10 @@ const plan = {
   ],
 }
 
-/** A work in which this conversation holds the session that sent out S1-BUILD, of the type given, now in its round 2. */
+/**
+ * A work in which this conversation holds the session that sent out S1-BUILD, of the type given, now in its round 2.
+ * Claude Code's look for secrets finds none, so the shapes of orchestra's own decide.
+ */
 function folderOf(type = 'orchestra:writer'): Engine {
   const index = {
     agentId,
@@ -44,7 +49,7 @@ function folderOf(type = 'orchestra:writer'): Engine {
     dispatchedAt: '2026-01-02T03:04:05+00:00',
   }
   const helper = { name: 'S1-BUILD', session: 'shop-1', state: 'running', report: null, agentId, item: 'S1', rounds: 2 }
-  return makeCaller({
+  const engine = makeCaller({
     files: {
       ...worked(me).files,
       [`${shop}/plan.json`]: JSON.stringify(plan),
@@ -52,6 +57,8 @@ function folderOf(type = 'orchestra:writer'): Engine {
       [record]: JSON.stringify(helper),
     },
   })
+  const session = { ...engine.$.session, redact: (text: string) => Promise.resolve(text) }
+  return { ...engine, $: { ...engine.$, session } }
 }
 
 /** A writer's call with something in every field. */
@@ -155,6 +162,22 @@ test('a status of ok is refused by the schema naming the field and the three val
   expect(reportsIn(folder)).toEqual([data2, page2])
   // The call changes no round: the record holds the one it had.
   expect(JSON.parse(folder.files.get(record) ?? '')).toMatchObject({ rounds: 2 })
+})
+
+test('a key in an evidence is taken out of the stored report and of its page, and the agent is told where', async () => {
+  // Made up and put together as the test runs, so that no scanner takes this file for a leak.
+  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  const [met = {}, notMet = {}] = verdicts
+  const keyed = { ...given, requirements: [{ ...met, evidence: `curl -H "token ${key}" exited 0` }, notMet] }
+  const folder = folderOf()
+  const answer = await callReport(folder, keyed)
+  expect(answer.exitCode).toBe(0)
+  const kept = `curl -H "token ${secretStrings.removed}" exited 0`
+  for (const path of [data2, page2]) expect(folder.files.get(path), path).not.toContain(key)
+  const stored = JSON.parse(folder.files.get(data2) ?? '') as GivenReport
+  expect(stored.requirements[0]?.evidence).toBe(kept)
+  expect(folder.files.get(page2)).toContain(kept)
+  expect(answer.text).toContain(`${secretStrings.notKept} ${planTexts.maskedIn(['requirements[0].evidence'])}`)
 })
 
 test('a report that breaks names its step and prints its recipe by hand', async () => {

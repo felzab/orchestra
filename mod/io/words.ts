@@ -1,7 +1,7 @@
-// Takes the secrets out of the person's words before they are written to any file.
+// Takes the secrets out of the person's words, and an agent's, before they are written to any file.
 import type { EngineInterface } from 'claude-code'
 import { cutPieces, findMasked, findSecrets, takeOut, type Span } from '../core/secrets.ts'
-import type { Call, Scope } from '../core/types.ts'
+import type { Call, JsonValue, Scope } from '../core/types.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { recordFault, showFault } from './fault.ts'
 
@@ -41,6 +41,48 @@ export async function maskWords(
   const kept = takeOut(text, spans, secretStrings.removed)
   return { text: kept, isMasked: kept !== text, fault }
 }
+
+/** A value with each text in it taken through `maskWords`. */
+export interface MaskedValue {
+  readonly value: JsonValue
+  /** The place of each text a secret was taken out of, as a misfit names a field, such as `items[0].title`. */
+  readonly fields: readonly string[]
+  /** The first sentence where Claude Code could not look and the shapes decided alone, or `null`. */
+  readonly fault: string | null
+}
+
+/**
+ * Takes every text within a value through `maskWords`, at any depth, and keeps the rest as it is. `field` names the value
+ * as a misfit names a field, and `''` names none, so that each place within it is named from there.
+ */
+export async function maskValue(
+  $: EngineInterface,
+  scope: Scope & Partial<Pick<Call, 'caller'>>,
+  value: JsonValue,
+  field: string,
+): Promise<MaskedValue> {
+  const fields: string[] = []
+  const seen = { fault: null as string | null }
+  const mask = async (inner: JsonValue, at: string): Promise<JsonValue> => {
+    if (typeof inner === 'string') {
+      const masked = await maskWords($, scope, inner)
+      if (masked.isMasked) fields.push(at)
+      seen.fault ??= masked.fault
+      return masked.text
+    }
+    if (inner === null || typeof inner !== 'object') return inner
+    const entries = isList(inner) ? [...inner.entries()] : Object.entries(inner)
+    const done: [string | number, JsonValue][] = []
+    for (const [key, one] of entries) {
+      const place = typeof key === 'number' ? `${at}[${String(key)}]` : at === '' ? key : `${at}.${key}`
+      done.push([key, await mask(one, place)])
+    }
+    return isList(inner) ? done.map(([, one]) => one) : Object.fromEntries(done)
+  }
+  return { value: await mask(value, field), fields, fault: seen.fault }
+}
+
+const isList = (value: JsonValue): value is readonly JsonValue[] => Array.isArray(value)
 
 /** What Claude Code alone finds and looks so is mostly a word, as "at" in "Passwords: at least 12 characters". */
 const isWord = /^(?:.{1,7}|\p{Lu}?\p{Ll}+)$/su

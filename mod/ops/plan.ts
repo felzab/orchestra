@@ -13,7 +13,7 @@ import type { Call, JsonObject, JsonValue, Operation, Outcome, PlanPart, Schema 
 import { look } from '../io/holder.ts'
 import { changeJson, readJson, type Change } from '../io/store.ts'
 import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
-import { maskWords } from '../io/words.ts'
+import { maskValue } from '../io/words.ts'
 import { spellPath } from '../io/workspace.ts'
 import { planSteps, planTexts } from '../text/plan.ts'
 import { secretStrings } from '../text/secrets.ts'
@@ -216,21 +216,12 @@ async function maskCall(
 ): Promise<Stored> {
   const fields: string[] = []
   const seen = { fault: null as string | null }
-  /** Each text within a value, at any depth. */
+  /** Each text within a value, at any depth, with what was taken out of it gathered for the whole call. */
   const mask = async (value: JsonValue, field: string): Promise<JsonValue> => {
-    if (typeof value === 'string') {
-      const masked = await maskWords($, call, value)
-      if (masked.isMasked) fields.push(field)
-      seen.fault ??= masked.fault
-      return masked.text
-    }
-    if (value === null || typeof value !== 'object') return value
-    const entries = isList(value) ? [...value.entries()] : Object.entries(value)
-    const done: [string | number, JsonValue][] = []
-    for (const [key, inner] of entries) {
-      done.push([key, await mask(inner, typeof key === 'number' ? `${field}[${String(key)}]` : `${field}.${key}`)])
-    }
-    return isList(value) ? done.map(([, inner]) => inner) : Object.fromEntries(done)
+    const masked = await maskValue($, call, value, field)
+    fields.push(...masked.fields)
+    seen.fault ??= masked.fault
+    return masked.value
   }
   const items: GivenItem[] = []
   const withItems: JsonObject[] = []
