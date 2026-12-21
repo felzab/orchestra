@@ -119,6 +119,22 @@ test('each checklist whose applies gives or matches no path is named with why, a
   ])
 })
 
+test('a checklist that cannot be read is named, and the rest of the answer goes on', async () => {
+  const project = '/shop/.claude/orchestra/checklists'
+  const held = `${project}/held.md`
+  const disk = makeDisk((fs) => ({
+    read: (path: string) =>
+      path === held ? Promise.reject(new Error(`EACCES: permission denied, '${path}' failed: EACCES`)) : fs.read(path),
+  }))
+  disk.files.set(held, '---\napplies: ["src/**"]\n---\n')
+  const answer = await runDoctor(disk)
+  expect(answer.exitCode).toBe(0)
+  const block = answer.text.split('\n\n').find((part) => part.startsWith(statusTexts.unreadChecklists)) ?? ''
+  const lines = block.split('\n').slice(1)
+  expect([lines.length, lines[0]]).toEqual([1, expect.stringContaining(`- ${held}: it could not be read`)])
+  expect(answer.text).toContain(`\n\n${statusTexts.health}\n`)
+})
+
 test('the open file is replaced while the other program has it open', async () => {
   const disk = makeDisk()
   await runDoctor(disk)

@@ -255,14 +255,17 @@ export interface RefusalFacts extends OrderFacts {
   readonly isPlanSession: boolean
 }
 
-/** Which checklists an order names: the files of every rule together. */
+/**
+ * Which checklists an order names: the files of every rule together. A rule gives back each file or folder that is there
+ * and could not be read, which ends the order's call.
+ */
 export interface ChecklistRule {
   readonly name: string
   readonly files: (facts: {
     readonly item: PlannedItem
     readonly job: string
     readonly work: Work
-  }) => Promise<readonly string[]>
+  }) => Promise<Gathered<string>>
 }
 
 /**

@@ -62,7 +62,8 @@ export const statusTexts = {
   notRun: 'The other steps were not run, since each begins with this one.',
 
   // Checklists that an order never names, though their field applies was meant to name paths
-  unreadChecklists: 'These checklists are named in no order, since their field applies gives no path to match:',
+  unreadChecklists:
+    'These checklists are named in no order, since their field applies gives no path to match, or they cannot be read:',
   readChecklists: (words: readonly string[]): string =>
     "Read the header of each checklist in the plugin's checklists/ and the project's .claude/orchestra/checklists/, " +
     `and name each whose field applies is no list of globs and none of the words ${words.join(', ')}, and each whose ` +
@@ -75,6 +76,8 @@ export const statusTexts = {
   unreadGlobs: (path: string, globs: string): string =>
     `- ${path}: applies gives ${quoted(globs)}, and each glob there that names paths to take holds { or [, which a ` +
     'glob here may not hold, so it matches no path.',
+  checklistUnreadable: (path: string, reason: string): string =>
+    `- ${path}: it could not be read, and no order is written while it cannot: ${reason}.`,
   onlyExcluded: (path: string, globs: string): string =>
     `- ${path}: applies gives ${quoted(globs)}, whose globs all name paths to leave out, so it matches no path.`,
 

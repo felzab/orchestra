@@ -403,7 +403,8 @@ test('a reason nothing passes that refuses at its first ask is not asked again, 
 test("a planted rule's checklist stands in that job's order through brief, and in no other job's", async () => {
   const planted: ChecklistRule = {
     name: 'planted',
-    files: ({ job }) => Promise.resolve(job === 'proof' ? [`${root}/checklists/planted.md`] : []),
+    files: ({ job }) =>
+      Promise.resolve({ items: job === 'proof' ? [`${root}/checklists/planted.md`] : [], unreadable: [] }),
   }
   const folder = folderOf()
   expect((await callBrief(folder, { item: 'S1', job: 'proof' }, [], undefined, [planted])).exitCode).toBe(0)
@@ -454,6 +455,34 @@ test('a second order written between the name and the claim makes the call take 
 })
 
 // What the order is rendered from
+
+test('a checklist or a folder of them that is there and cannot be read ends the call naming it, and one not there does not', async () => {
+  const project = '/shop/.claude/orchestra/checklists'
+  const till = `${project}/till.md`
+  for (const [path, call] of [
+    [till, 'read'],
+    [project, 'list'],
+  ] as const) {
+    const engine = folderOf({ files: { [till]: '---\napplies: ["src/**"]\n---\n\n# Till\n' } })
+    const refused = (asked: string): boolean => asked === path
+    const fs = {
+      ...engine.$.fs,
+      [call]: (asked: string) =>
+        refused(asked)
+          ? Promise.reject(new Error(`EACCES: permission denied, '${asked}' failed: EACCES`))
+          : engine.$.fs[call](asked),
+    }
+    const $ = { ...engine.$, fs }
+    const { text, exitCode } = await callBrief({ $ }, { item: 'S1', job: 'build' })
+    expect([path, exitCode]).toEqual([path, 1])
+    expect(text).toContain(path)
+    expect(briefed(engine)).toEqual([])
+  }
+  // Without the project's folder of checklists, the order is written.
+  const bare = folderOf()
+  expect((await callBrief(bare, { item: 'S1', job: 'build' })).exitCode).toBe(0)
+  expect(briefed(bare)).toEqual([briefFile(shop, 'S1-BUILD')])
+})
 
 test("a project's checklist that applies to src/** stands in the order on src/ and the order on a document has none", async () => {
   const till = '/shop/.claude/orchestra/checklists/till.md'

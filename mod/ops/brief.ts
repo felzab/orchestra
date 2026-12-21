@@ -328,9 +328,11 @@ async function writeBrief(
   const type = typeOf(job)
   const root = $.plugin.root
   const gathered = await step(briefSteps.gather, () => gather($, call, { item, job, session }, paths, folder))
-  const checklists = await step(briefSteps.findChecklists, () =>
-    checklistsOf(rules, { item: gathered.item, job, work }),
-  )
+  const found = await step(briefSteps.findChecklists, () => checklistsOf(rules, { item: gathered.item, job, work }))
+  // A checklist that cannot be read would be left out of the order without a word.
+  const [unreadable] = found.unreadable
+  if (unreadable !== undefined) return endUnreadable(unreadable)
+  const checklists = found.items
   // A writer and every runner but one on `research` work in a tree of their own, where the folder has git.
   const hasTree = gathered.hasGit && (type === 'writer' || (type === 'runner' && job !== 'research'))
   const order = (agent: string): Order => ({

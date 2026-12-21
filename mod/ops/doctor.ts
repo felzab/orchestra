@@ -102,6 +102,8 @@ function lineOf({ path, why, value }: Unread): string {
       return statusTexts.unreadGlobs(path, value)
     case 'onlyExcluded':
       return statusTexts.onlyExcluded(path, value)
+    case 'unreadable':
+      return statusTexts.checklistUnreadable(path, value)
   }
 }
 
