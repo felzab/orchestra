@@ -745,6 +745,63 @@ test('the open questions of the last report and of the ledger stand each on one 
   }
 })
 
+/** The ledger of `earlierOf` with an open question of S1-BUILD, L-1 and L-3, and one of S2-BUILD, L-2. */
+const openQuestions = {
+  [earlierFiles.ledger]:
+    questionLine('L-1', 'S1-BUILD', 'Is tea sold?') +
+    questionLine('L-2', 'S2-BUILD', 'Is coffee sold?') +
+    questionLine('L-3', 'S1-BUILD', 'Which till?'),
+}
+
+/** Each line of the ledger that closes an entry, as its id and its evidence. */
+const closesIn = ({ files }: Pick<Engine, 'files'>): [unknown, unknown][] =>
+  (files.get(earlierFiles.ledger) ?? '')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => JSON.parse(line) as JsonObject)
+    .filter(({ event }) => event === 'close')
+    .map(({ id, evidence }) => [id, evidence])
+
+test("the successor's order closes the earlier agent's open questions with its path, and another agent's stay open", async () => {
+  const folder = earlierOf('ended', openQuestions)
+  const answer = await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD' })
+  expect(answer.exitCode).toBe(0)
+  const order = briefFile(shop, 'S1-BUILD-2')
+  expect(closesIn(folder)).toEqual([
+    ['L-1', order],
+    ['L-3', order],
+  ])
+  expect(answer.text).not.toContain('stays open')
+})
+
+test('an order that is refused or not written closes no question', async () => {
+  const listed = [{ id: 'a1', type: 'orchestra:writer', status: 'running' }]
+  const running = earlierOf('running', openQuestions, { listed })
+  expect((await callBrief(running, { item: 'S1', job: 'build', after: 'S1-BUILD' })).exitCode).toBe(1)
+  // Refused by a reason asked after the earlier agent was read.
+  const outside = earlierOf('ended', openQuestions)
+  const refused = await callBrief(outside, { item: 'S1', job: 'build', after: 'S1-BUILD', paths: ['../outside.md'] })
+  expect(refused.exitCode).toBe(1)
+  const unwritten = earlierOf('ended', openQuestions)
+  const write = (path: string, text: string): Promise<unknown> =>
+    path.startsWith(briefs) ? Promise.reject(new Error('the disk broke')) : unwritten.$.fs.write(path, text)
+  const $ = { ...unwritten.$, fs: { ...unwritten.$.fs, write } } as unknown as EngineInterface
+  expect((await callBrief({ $ }, { item: 'S1', job: 'build', after: 'S1-BUILD' })).exitCode).toBe(1)
+  for (const folder of [running, outside, unwritten]) expect(closesIn(folder)).toEqual([])
+})
+
+test('a close that cannot be written leaves the order and its call as they are, and names the question that stays open', async () => {
+  const folder = earlierOf('ended', openQuestions)
+  folder.holdFile(earlierFiles.ledger, 'EPERM', Infinity)
+  const answer = await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD' })
+  expect(answer.exitCode).toBe(0)
+  expect(agentCallIn(answer.text)).toMatchObject({ name: 'S1-BUILD-2' })
+  expect(successorOrder(folder)).toContain('- "Is tea sold?"')
+  expect(answer.text).toContain('The order carries the open question L-1 of S1-BUILD, which stays open')
+  expect(answer.text).toContain('The order carries the open question L-3 of S1-BUILD, which stays open')
+  expect(closesIn(folder)).toEqual([])
+})
+
 // Secrets, and a fault
 
 // Put together as the test runs, so that no scanner takes this file for a leak.

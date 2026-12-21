@@ -53,7 +53,7 @@ import { nextName, recordFile, runs } from '../io/agents.ts'
 import { checklistsOf } from '../io/checklists.ts'
 import { readSettings } from '../io/config.ts'
 import { look } from '../io/holder.ts'
-import { readOpen } from '../io/ledger.ts'
+import { closeEntry, readOpen } from '../io/ledger.ts'
 import { createText, reach, readJson } from '../io/store.ts'
 import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
@@ -251,6 +251,8 @@ type Read =
       readonly requirements: NonNullable<Plan['requirements']>
       /** The agent `after` names, or `null` where the call names none. */
       readonly earlier: Earlier | null
+      /** The ids of its questions open in the ledger, which its successor's order carries. */
+      readonly handedOn: readonly string[]
     }
 
 async function readCall($: EngineInterface, call: Call): Promise<Read> {
@@ -324,19 +326,24 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
     work: work.value,
     requirements: plan.kind === 'found' ? (plan.value.requirements ?? []) : [],
     earlier: after?.value ?? null,
+    handedOn: after?.open ?? [],
   }
 }
 
 /**
- * The agent `after` names in the work `work`, as its record and the files it left give it, or the outcome that refuses
- * the call: no record of that name stands, or the agent runs by `runs`.
+ * The agent `after` names in the work `work`, as its record and the files it left give it, with the ids of its open
+ * questions in the ledger, or the outcome that refuses the call: no record of that name stands, or the agent runs by
+ * `runs`.
  */
 async function readEarlier(
   $: EngineInterface,
   scope: Call,
   work: string,
   name: string,
-): Promise<{ readonly kind: 'end'; readonly outcome: Outcome } | { readonly kind: 'found'; readonly value: Earlier }> {
+): Promise<
+  | { readonly kind: 'end'; readonly outcome: Outcome }
+  | { readonly kind: 'found'; readonly value: Earlier; readonly open: readonly string[] }
+> {
   const end = (outcome: Outcome) => ({ kind: 'end', outcome }) as const
   const folder = workFolder(scope.place.roots, work)
   const record = await readJson($, recordFile(folder, name), asHelper)
@@ -358,7 +365,7 @@ async function readEarlier(
   const ledger = await readOpen($, scope, work)
   const [shut] = ledger.unreadable
   if (shut !== undefined) return end(endUnreadable(shut))
-  const open = ledger.items.filter(({ kind, agent }) => kind === 'question' && agent === name).map(({ text }) => text)
+  const open = ledger.items.filter(({ kind, agent }) => kind === 'question' && agent === name)
   const order = briefFile(folder, name)
   const messages = messagesFile(folder, name)
   const [hasOrder, hasMessages] = await Promise.all([stands(order), stands(messages)])
@@ -371,10 +378,11 @@ async function readEarlier(
       order: isThere(hasOrder) ? order : null,
       reports,
       messages: isThere(hasMessages) ? messages : null,
-      questions: [...(last !== null && 'questions' in last ? last.questions : []), ...open],
+      questions: [...(last !== null && 'questions' in last ? last.questions : []), ...open.map(({ text }) => text)],
       tree,
       branch,
     },
+    open: open.map(({ id }) => id),
   }
 }
 
@@ -398,7 +406,7 @@ async function runBrief($: EngineInterface, call: Call, lists: Lists): Promise<O
 async function writeBrief(
   $: EngineInterface,
   call: Call,
-  { facts, told, job, work, requirements, earlier }: Extract<Read, { kind: 'read' }>,
+  { facts, told, held, job, work, requirements, earlier, handedOn }: Extract<Read, { kind: 'read' }>,
   { parts, rules }: Lists,
 ): Promise<Outcome> {
   const { item, session, input, folder, isPlanSession } = facts
@@ -461,8 +469,36 @@ async function writeBrief(
       ...(hasTree ? { isolation: 'worktree' } : {}),
       ...(fields.strongest === true ? { model: 'fable' } : {}),
     }
-    return ran([`${briefCallTexts.briefed(path)}\n${JSON.stringify(agent, null, 2)}`, ...told])
+    // Only once the order that carries them stands; one that stays open is named, and the order stands all the same.
+    const unclosed = earlier === null ? [] : await closeHandedOn($, call, held, earlier.name, handedOn, path)
+    return ran([`${briefCallTexts.briefed(path)}\n${JSON.stringify(agent, null, 2)}`, ...told, ...unclosed])
   }
+}
+
+/**
+ * Closes each open question of the earlier agent `name` in the ledger of the work `work`, with the path of the order that
+ * now carries them as the evidence, and gives a sentence for each that stays open.
+ */
+async function closeHandedOn(
+  $: EngineInterface,
+  call: Call,
+  work: string,
+  name: string,
+  ids: readonly string[],
+  order: string,
+): Promise<string[]> {
+  const unclosed: string[] = []
+  for (const id of ids) {
+    try {
+      const closed = await closeEntry($, call, id, briefCallTexts.handedOn, order, work)
+      if (closed?.kind === 'written') continue
+      unclosed.push(briefCallTexts.unclosed(id, name, endUnwritten(closed)?.text ?? briefCallTexts.ledgerLeft))
+    } catch (error) {
+      if (call.signal.aborted) throw error
+      unclosed.push(briefCallTexts.unclosed(id, name, await tellFault($, call, error, call, 'brief')))
+    }
+  }
+  return unclosed
 }
 
 /** What the order is rendered from beside the plan and the session. */
