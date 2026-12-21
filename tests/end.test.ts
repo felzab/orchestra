@@ -245,6 +245,11 @@ test('after a call of report broke in the round, the first end is filed as unstr
   expect(folder.files.get(stored)).toContain(marker)
   // The mark is the round's alone.
   expect(folder.state.get('reportFaulted')).toBe(false)
+  // The agent called report once and ended once, and neither the page nor the coordinator's text says otherwise.
+  for (const text of [folder.files.get(page) ?? '', result.text ?? '']) {
+    expect(text).not.toContain('twice')
+    expect(text).not.toContain('without calling report')
+  }
 })
 
 test('an agent that ends with an error is stored as failed, with no word of the error anywhere', async () => {

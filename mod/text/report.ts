@@ -65,7 +65,7 @@ export const reportTexts = {
 
   // The page
   title: (name: string, round: number) => `# ${name} · round ${String(round)}`,
-  /** `status` is `null` where the agent ended without the call. */
+  /** `status` is `null` where the agent ended with no report filed. */
   filed: (at: string, status: GivenReport['status'] | null) =>
     `Filed at ${at}.${status === null ? '' : ` Status: ${statusWords[status]}.`}`,
   summary: '## Summary',
@@ -119,9 +119,9 @@ export const reportTexts = {
   misnamed: (file: string) =>
     `it holds the report that belongs in ${file}: rename the file so, and change nothing in it`,
 
-  // The page of an agent that ended without the call
+  // The page of an agent that ended with no report filed
   unstructured: '## Its last text',
-  noReport: 'It ended twice without calling report, so its last text stands here as it gave it.',
+  noReport: 'It ended with no report filed, so its last text stands here as it gave it.',
   notNamed: (id: string) => `- ${id}: not named`,
 }
 
@@ -162,10 +162,13 @@ export const endTexts = {
       hasQuestions ? 'It asks questions, which the page lists.' : 'It asks no questions.',
       `The report's page stands at ${page}.`,
     ].join('\n'),
-  /** The text of an agent that ended without the call, filed as it stands. */
+  /**
+   * The text of an agent that ended with no report filed, filed as it stands: twice without the call, or once after a
+   * call of it broke. One wording is true of both.
+   */
   unstructured: (name: string, page: string) =>
     [
-      `${name} has ended without calling report, so its last text is filed as it stands, as an unstructured report. Status: unstructured.`,
+      `${name} has ended with no report filed, so its last text is filed as it stands, as an unstructured report. Status: unstructured.`,
       `The report's page stands at ${page}.`,
     ].join('\n'),
   /** An agent that ended with an error, of which the program keeps no word. */

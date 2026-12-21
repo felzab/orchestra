@@ -141,7 +141,7 @@ function isObject(value: JsonValue): value is JsonObject {
 /**
  * The page `reports/<NAME>.<round>.md` of a stored report. It holds every field's content, says "Nothing." under a list
  * given empty, and gives each requirement id a line of its own. What the agent wrote adds no block to it: see `given`,
- * and `prose` for the summary, the harm, the repair and the last text of an agent that made no call, which are prose.
+ * and `prose` for the summary, the harm, the repair and the last text of an agent that filed no report, which are prose.
  */
 export function renderReport(report: Report): string {
   const head = [texts.title(report.name, report.round), '']
