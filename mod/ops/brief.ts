@@ -53,7 +53,7 @@ import type {
   Schema,
   Unreadable,
 } from '../core/types.ts'
-import { nextName, recordFile, runs } from '../io/agents.ts'
+import { isName, nextName, recordFile, runs } from '../io/agents.ts'
 import { checklistsOf } from '../io/checklists.ts'
 import { readSettings } from '../io/config.ts'
 import { look } from '../io/holder.ts'
@@ -226,20 +226,40 @@ export function successorRefusal($: EngineInterface): BriefRefusal {
       // As `readCall` judged it: the name the earlier agent's record gives.
       const { after } = givenOf(input)
       if (after === undefined) return null
-      const listed = await reach($, briefsFolder(folder), $.fs.list(briefsFolder(folder)))
-      if (listed.kind === 'unreadable') return nameFile(listed.file)
-      const names = (listed.kind === 'found' ? listed.value : []).map(({ name }) => name)
-      for (const file of names.filter((name) => name.endsWith('.md')).sort()) {
-        const path = `${briefsFolder(folder)}/${file}`
-        const text = await readText($, path)
-        if (text.kind === 'unreadable') return nameFile(text.file)
-        if (text.kind === 'found' && succeedsIn(text.value) === after) {
-          return briefCallTexts.succeeded(after, path, file.slice(0, -'.md'.length))
-        }
-      }
-      return null
+      const orders = await findSuccessors($, folder, after)
+      if (orders.kind === 'unreadable') return nameFile(orders.file)
+      // The newest, which a call after a pass made last.
+      const newest = orders.kind === 'found' ? orders.value.at(-1) : undefined
+      return newest === undefined ? null : briefCallTexts.succeeded(after, newest.path, newest.name)
     },
   }
+}
+
+/**
+ * Each order in the work's folder `folder` that takes up the work of the agent `after` by its line `Succeeds:`, by its
+ * agent's name and its path, the oldest first, as the numbers of the names count (`S1-BUILD-10` after `S1-BUILD-2`); or
+ * the first file that cannot be read, which may be such an order.
+ */
+async function findSuccessors(
+  $: EngineInterface,
+  folder: string,
+  after: string,
+): Promise<Found<readonly { readonly name: string; readonly path: string }[]>> {
+  const listed = await reach($, briefsFolder(folder), $.fs.list(briefsFolder(folder)))
+  if (listed.kind === 'unreadable') return listed
+  const names = (listed.kind === 'found' ? listed.value : [])
+    .map(({ name }) => name)
+    .filter((name) => name.endsWith('.md'))
+    .map((file) => file.slice(0, -'.md'.length))
+    .sort((one, other) => one.localeCompare(other, 'en', { numeric: true }))
+  const found: { name: string; path: string }[] = []
+  for (const name of names) {
+    const path = briefFile(folder, name)
+    const text = await readText($, path)
+    if (text.kind === 'unreadable') return text
+    if (text.kind === 'found' && succeedsIn(text.value) === after) found.push({ name, path })
+  }
+  return { kind: 'found', value: found }
 }
 
 /** The fields of a call. `strongest` is read by the reasons for which an order is refused, `after` as the call is read. */
@@ -413,6 +433,9 @@ async function readEarlier(
     if (found.kind === 'unreadable') return end(endUnreadable(found.file))
   const forerunners = await findForerunners($, folder, name, orderText.kind === 'found' ? orderText.value : '')
   if (forerunners.kind === 'unreadable') return end(endUnreadable(forerunners.file))
+  // Where the refusal of a second successor was passed, the questions the first order closed stand in that order.
+  const takenUp = await findSuccessors($, folder, name)
+  if (takenUp.kind === 'unreadable') return end(endUnreadable(takenUp.file))
   return {
     kind: 'found',
     value: {
@@ -422,6 +445,7 @@ async function readEarlier(
       messages: hasMessages.kind === 'found' && hasMessages.value ? messages : null,
       reported,
       open: open.map(({ text }) => text),
+      takenUp: takenUp.kind === 'found' ? takenUp.value.map(({ path }) => path) : [],
       tree: tree.kind === 'found' ? tree.value : null,
       forerunners: forerunners.value,
     },
@@ -429,11 +453,14 @@ async function readEarlier(
   }
 }
 
-/** The agent's tree and its branch, where its record names both and the tree stands, and else `missing`. */
+/**
+ * The agent's tree and its branch, where its record names both and the tree stands, and else `missing`. A tree stands
+ * where its `.git` does, since a tree git removed can leave its folder behind, empty or with ignored files.
+ */
 async function treeOf($: EngineInterface, record: Helper): Promise<Found<NonNullable<Earlier['tree']>>> {
   const { tree = null, branch = null } = record
   if (tree === null || branch === null) return { kind: 'missing' }
-  const stands = await reach($, tree, $.fs.exists(tree))
+  const stands = await reach($, `${tree}/.git`, $.fs.exists(`${tree}/.git`))
   if (stands.kind !== 'found') return stands
   return stands.value ? { kind: 'found', value: { path: tree, branch } } : { kind: 'missing' }
 }
@@ -452,18 +479,20 @@ async function findForerunners(
   | { readonly kind: 'found'; readonly value: Earlier['forerunners'] }
   | { readonly kind: 'unreadable'; readonly file: Unreadable }
 > {
-  const found: { name: string; branch: string }[] = []
+  const found: { name: string; path: string; branch: string; successor: string }[] = []
   const met = new Set([name])
+  let successor = name
   let before = succeedsIn(order)
-  while (before !== null && !met.has(before) && /^[\w-]+$/u.test(before)) {
+  while (before !== null && !met.has(before) && isName(before)) {
     met.add(before)
     const record = await readJson($, recordFile(folder, before), asHelper)
     if (record.kind === 'unreadable') return record
     const tree = record.kind === 'found' ? await treeOf($, record.value) : null
     if (tree?.kind === 'unreadable') return tree
-    if (tree?.kind === 'found') found.push({ name: before, branch: tree.value.branch })
+    if (tree?.kind === 'found') found.push({ name: before, ...tree.value, successor })
     const text = await readText($, briefFile(folder, before))
     if (text.kind === 'unreadable') return text
+    successor = before
     before = text.kind === 'found' ? succeedsIn(text.value) : null
   }
   return { kind: 'found', value: found.reverse() }

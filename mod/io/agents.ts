@@ -31,6 +31,9 @@ export async function nextName($: EngineInterface, folder: string, item: string,
   return { kind: 'name', name: last === 0 ? base : `${base}-${String(last + 1)}` }
 }
 
+/** A name as `brief` gives an agent, which names a file in `briefs/` and in `agents/` and no other. */
+export const isName = (name: string): boolean => /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(name)
+
 /** The file of an agent's record in its work's folder. */
 export const recordFile = (folder: string, name: string): string => `${agentsFolder(folder)}/${name}.json`
 
@@ -77,6 +80,9 @@ export async function lookFor($: EngineInterface, scope: Scope, dispatcher: stri
  */
 const ended: readonly AgentStatus[] = ['idle', 'completed', 'failed', 'killed']
 
+/** Whether `$.agent.list()` gives an agent with this status as one that has ended. */
+export const hasEnded = (status: AgentStatus): boolean => ended.includes(status)
+
 /**
  * Whether an agent runs. The list of Claude Code's agents decides where it names the agent's id. Where it does not, as
  * after the agent's task was dropped or in a new process, the agent runs only where this conversation started it in this
@@ -86,7 +92,7 @@ export async function runs($: EngineInterface, record: Helper): Promise<boolean>
   const { agentId = null } = record
   if (agentId === null) return false
   const listed = (await $.agent.list()).find(({ id }) => id === agentId)
-  if (listed !== undefined) return !ended.includes(listed.status)
+  if (listed !== undefined) return !hasEnded(listed.status)
   const { value: isOurs = false } = await $.state.get({ plugin: 'orchestra', key: 'startedAgents', id: agentId })
   return isOurs && (record.state === 'dispatched' || record.state === 'running')
 }

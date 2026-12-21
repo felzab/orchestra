@@ -120,6 +120,7 @@ test('an order holds its parts in the sequence of REQ-2004', async () => {
         reported: null,
         open: [],
         tree: null,
+        takenUp: [],
         forerunners: [],
       },
       checklists: [`${root}/checklists/CHECKLIST-MARK.md`],
@@ -308,6 +309,7 @@ const earlier: Earlier = {
   reported: null,
   open: [],
   tree: { path: 'C:/shop/.claude/worktrees/agent-a1', branch: 'worktree-agent-a1' },
+  takenUp: [],
   forerunners: [],
 }
 const mergeOf = (branch: string, first = true) =>
@@ -331,25 +333,30 @@ test("the merge of the earlier agent's branch comes first in the successor's blo
   for (const text of others) expect(text).not.toContain('git merge')
 })
 
-test("each forerunner's branch is named and merged the oldest first, before the earlier agent's own", async () => {
+test("the earlier agent's own branch is merged first, and then each forerunner's, the newest first", async () => {
+  const tree = (id: string) => `C:/shop/.claude/worktrees/agent-${id}`
   const forerunners = [
-    { name: 'S1-BUILD-A', branch: 'worktree-agent-a0' },
-    { name: 'S1-BUILD-B', branch: 'worktree-agent-b0' },
+    { name: 'S1-BUILD-A', path: tree('a0'), branch: 'worktree-agent-a0', successor: 'S1-BUILD-B' },
+    { name: 'S1-BUILD-B', path: tree('b0'), branch: 'worktree-agent-b0', successor: 'S1-BUILD' },
   ]
   const text = await successorOf('build', { forerunners })
   expect(blockOf(text).slice(0, 3)).toEqual([
-    mergeOf('worktree-agent-a0'),
+    mergeOf('worktree-agent-a1'),
     mergeOf('worktree-agent-b0', false),
-    mergeOf('worktree-agent-a1', false),
+    mergeOf('worktree-agent-a0', false),
   ])
-  expect(text).toContain('- The branch of S1-BUILD-A, whose work came to it: `worktree-agent-a0`')
-  expect(text).toContain('- The branch of S1-BUILD-B, whose work came to it: `worktree-agent-b0`')
+  // Each forerunner's tree beside its branch, since it may hold what was never committed, by the names of both agents.
+  expect(text).toContain(
+    `- The tree of S1-BUILD-A, whose work S1-BUILD-B took up, which may hold changes it never committed: \`${tree('a0')}\`\n` +
+      '- The branch of S1-BUILD-A, whose work S1-BUILD-B took up: `worktree-agent-a0`\n',
+  )
+  expect(text).toContain('- The branch of S1-BUILD-B, whose work S1-BUILD took up: `worktree-agent-b0`')
   // Without a tree of its own the successor is told each branch and merges none.
   const research = await successorOf('research', { forerunners, tree: null })
-  expect(research).toContain('- The branch of S1-BUILD-A, whose work came to it: `worktree-agent-a0`')
+  expect(research).toContain('- The branch of S1-BUILD-A, whose work S1-BUILD-B took up: `worktree-agent-a0`')
   expect(research).not.toContain('git merge')
-  // Where the earlier agent left no tree, the oldest forerunner's merge is the first.
-  expect(blockOf(await successorOf('build', { forerunners, tree: null }))[0]).toBe(mergeOf('worktree-agent-a0'))
+  // Where the earlier agent left no tree, the newest forerunner's merge is the first.
+  expect(blockOf(await successorOf('build', { forerunners, tree: null }))[0]).toBe(mergeOf('worktree-agent-b0'))
 })
 
 test("a successor's order names each file and the tree and branch the earlier agent left, and those alone", async () => {
