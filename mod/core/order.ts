@@ -126,6 +126,11 @@ export interface Earlier {
   readonly reported: { readonly round: number; readonly questions: readonly string[] } | null
   /** Its questions that stand open in the ledger, as it wrote them. */
   readonly open: readonly string[]
+  /**
+   * Each order that took up its work before, as where a refusal of a second successor was passed: the first closed its
+   * open questions into that order, which so carries them.
+   */
+  readonly takenUp: readonly string[]
   /** Its tree and that tree's branch, where its record names both and the tree stands. */
   readonly tree: { readonly path: string; readonly branch: string } | null
   /**
@@ -160,7 +165,7 @@ export function succeedsIn(order: string): string | null {
  * stands on one line in quotes, as data, so that no line of it can open a heading or a header line.
  */
 function successorBlock(earlier: Earlier, hasTree: boolean): string {
-  const { name, order, reports, messages, reported, open, tree, forerunners } = earlier
+  const { name, order, reports, messages, reported, open, takenUp, tree, forerunners } = earlier
   const branches = [...(tree === null ? [] : [tree.branch]), ...forerunners.map(({ branch }) => branch).reverse()]
   const merges = hasTree
     ? branches.map((branch, index) => (index === 0 ? briefTexts.mergeFirst : briefTexts.mergeThen)(oneLine(branch)))
@@ -169,6 +174,7 @@ function successorBlock(earlier: Earlier, hasTree: boolean): string {
     ...(order === null ? [] : [briefTexts.earlierOrder(oneLine(order))]),
     ...reports.map(({ round, path }) => briefTexts.earlierReport(round, oneLine(path))),
     ...(messages === null ? [] : [briefTexts.earlierMessages(oneLine(messages))]),
+    ...takenUp.map((path) => briefTexts.takenUpBefore(oneLine(path))),
     ...(tree === null
       ? []
       : [briefTexts.earlierTree(oneLine(tree.path)), briefTexts.earlierBranch(oneLine(tree.branch))]),

@@ -120,6 +120,7 @@ test('an order holds its parts in the sequence of REQ-2004', async () => {
         reported: null,
         open: [],
         tree: null,
+        takenUp: [],
         forerunners: [],
       },
       checklists: [`${root}/checklists/CHECKLIST-MARK.md`],
@@ -308,6 +309,7 @@ const earlier: Earlier = {
   reported: null,
   open: [],
   tree: { path: 'C:/shop/.claude/worktrees/agent-a1', branch: 'worktree-agent-a1' },
+  takenUp: [],
   forerunners: [],
 }
 const mergeOf = (branch: string, first = true) =>

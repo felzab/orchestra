@@ -880,7 +880,12 @@ test('a second successor of one agent is refused, naming the first order and its
   expect(briefed(folder)).toEqual([earlierFiles.order, briefFile(shop, 'S1-BUILD-2')])
   folder.state.set('passOnce', 'the person agreed')
   expect((await callWithSuccessor(folder, after)).exitCode).toBe(0)
-  expect(folder.files.get(briefFile(shop, 'S1-BUILD-3'))).toContain('\nSucceeds: S1-BUILD\n')
+  const third = folder.files.get(briefFile(shop, 'S1-BUILD-3')) ?? ''
+  expect(third).toContain('\nSucceeds: S1-BUILD\n')
+  // The first order carries the questions its brief closed, so the passed one names it.
+  expect(third).toContain(
+    `- An order that took up this work before, which carries its questions: \`${briefFile(shop, 'S1-BUILD-2')}\``,
+  )
   // An order with no line Succeeds, or one that names another agent, refuses nothing.
   const other = earlierOf('ended', { [briefFile(shop, 'S1-FIX')]: 'Agent: S1-FIX\nSucceeds: S2-BUILD\n' })
   expect((await callWithSuccessor(other, after)).exitCode).toBe(0)

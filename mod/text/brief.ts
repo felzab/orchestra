@@ -19,6 +19,7 @@ export const briefTexts = {
   earlierOrder: (path: string) => `Its order: \`${path}\``,
   earlierReport: (round: number, path: string) => `Its report of round ${String(round)}: \`${path}\``,
   earlierMessages: (path: string) => `Its messages: \`${path}\``,
+  takenUpBefore: (path: string) => `An order that took up this work before, which carries its questions: \`${path}\``,
   earlierTree: (path: string) =>
     `Its tree, which stays as it is and may hold changes it never committed, which the merge does not bring: \`${path}\``,
   earlierBranch: (branch: string) => `Its branch: \`${branch}\``,

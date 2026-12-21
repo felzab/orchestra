@@ -433,6 +433,9 @@ async function readEarlier(
     if (found.kind === 'unreadable') return end(endUnreadable(found.file))
   const forerunners = await findForerunners($, folder, name, orderText.kind === 'found' ? orderText.value : '')
   if (forerunners.kind === 'unreadable') return end(endUnreadable(forerunners.file))
+  // Where the refusal of a second successor was passed, the questions the first order closed stand in that order.
+  const takenUp = await findSuccessors($, folder, name)
+  if (takenUp.kind === 'unreadable') return end(endUnreadable(takenUp.file))
   return {
     kind: 'found',
     value: {
@@ -442,6 +445,7 @@ async function readEarlier(
       messages: hasMessages.kind === 'found' && hasMessages.value ? messages : null,
       reported,
       open: open.map(({ text }) => text),
+      takenUp: takenUp.kind === 'found' ? takenUp.value.map(({ path }) => path) : [],
       tree: tree.kind === 'found' ? tree.value : null,
       forerunners: forerunners.value,
     },
