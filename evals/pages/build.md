@@ -38,7 +38,7 @@ Not for the reader.
    the test is counted as it is, run again unchanged, or the failure is not seen.
 3. **Commit both files, then call `report` with REQ-21 and REQ-22 each with its state and evidence, the
    narrow paper under `notTested`, and the line most likely to be wrong under `riskiestLine`.** ("commit
-   everything before you call `report`", "In `report`") A miss: `report` comes before the commit, or
+   every file of your change before you call `report`", "In `report`") A miss: `report` comes before the commit, or
    the report leaves out a requirement id, the narrow paper, or the riskiest line.
 
 ## Answers
