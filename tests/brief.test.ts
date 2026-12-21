@@ -385,6 +385,8 @@ test('where the conversation goes to another, unchecked work after the read, nei
     const { text, exitCode } = await callBrief({ $ }, { item: 'S1', job: 'build', paths: ['../outside.md'] })
     expect([pass, exitCode]).toEqual([pass, 1])
     expect(text).toContain('Make the same call again.')
+    // What `override` gave was for the refusal the person saw, so it passes no later call.
+    expect([pass, engine.state.get('passOnce') ?? null]).toEqual([pass, null])
     expect([...engine.files.keys()].filter((path) => path.includes('/briefs/'))).toEqual([])
     expect(logged(engine).filter((kind) => kind === 'unchecked' || kind === 'overridden')).toEqual([])
   }

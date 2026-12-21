@@ -130,10 +130,10 @@ export async function answerCall(
     if (held !== null) return held
     const handled = await operation.handler(call)
     // A refusal of the handler's own was judged from the read its rest writes from. Where the conversation has gone to
-    // another work since, nothing of that work decides it: the call is made again. What `override` gave stays for it.
+    // another work since, nothing of that work decides it: the call is made again, and what `override` gave is used up.
     if ('goOn' in handled && !(await isHeld($, call, handled.work))) {
       const moved: Refusal = { reason: commandStrings.workMoved(handled.work), instead: null, isPassable: false }
-      return finish({ text: commandStrings.refused(operation.name, moved, caller), exitCode: exitCodes.refused })
+      return finish(await refused($, operation.name, moved, caller))
     }
     const passable = 'goOn' in handled ? await standing([handled.refusal, ...handled.others], handled.work) : null
     if (passable !== null) return passable
