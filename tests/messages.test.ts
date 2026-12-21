@@ -92,7 +92,7 @@ const send = (to: string, message: string, agentId?: string): ToolCallInput => (
 /** Runs the handler as the mod does, through `guard`, and answers whether it threw. */
 async function guarded({ $ }: { $: EngineInterface }, e: ToolCallInput, below = beneath()): Promise<boolean> {
   const place = { event: 'tool.call', operation: null, tool: 'SendMessage', agentId: null, payload: e }
-  const run = guard($, place, (know) => answerMessage($, e, { ...below.run, know }, engineOrigin))
+  const run = guard($, place, below.run.signal, (know) => answerMessage($, e, { ...below.run, know }, engineOrigin))
   return run.then(
     () => false,
     () => true,
