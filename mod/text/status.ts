@@ -34,8 +34,8 @@ const until = (trigger: string | null): string => {
   if (trigger === 'go-on') return ', until you go on after the stop'
   if (trigger === 'reset') return ', until your usage limit resets'
   const [, event = '', name = ''] = /^(landed|reported):(.+)$/s.exec(trigger) ?? []
-  if (event === 'landed') return `, until the work of ${quoted(name)} has landed`
-  if (event === 'reported') return `, until ${quoted(name)} has reported`
+  if (event === 'landed') return `, until the work of ${asOneLine(name)} has landed`
+  if (event === 'reported') return `, until ${asOneLine(name)} has reported`
   return `, until ${quoted(trigger)}`
 }
 
@@ -63,24 +63,24 @@ export const statusTexts = {
   policy: ({ words, work, at }: Policy): string => `- ${quoted(words)} (${day(at)}, in the work ${work})`,
   settingsHeading: 'Settings that differ from their default:',
 
-  // The agents of the work at hand. A name, a model and an effort come from a record, so each stands in quotes.
+  // The agents of the work at hand. A name, a model or an effort with a line break stands in quotes.
   agentsHeading: 'Agents of this work:',
   agentsElsewhere: (title: string | null): string =>
     `Agents of this work, as the records of ${inConversation(title)}, which works here, give them:`,
   running: ({ name, word, model, effort, quiet }: Running): string =>
-    `- ${quoted(name)}, ${word === null ? 'an agent' : `a ${word}`}` +
-    (model === null ? '' : ` on ${quoted(model)}`) +
-    (effort === null ? '' : ` at effort ${quoted(effort)}`) +
+    `- ${asOneLine(name)}, ${word === null ? 'an agent' : `a ${word}`}` +
+    (model === null ? '' : ` on ${asOneLine(model)}`) +
+    (effort === null ? '' : ` at effort ${asOneLine(effort)}`) +
     `, at work${quiet === null ? '' : `; last heard from ${ago(quiet)}`}`,
   waitsToStart: (name: string | null, trigger: string | null): string =>
-    `- ${name === null ? 'An agent without a name' : quoted(name)} waits to start${until(trigger)}`,
+    `- ${name === null ? 'An agent without a name' : asOneLine(name)} waits to start${until(trigger)}`,
   messageWaits: (name: string | null, trigger: string | null): string =>
-    `- A message to ${name === null ? 'an agent without a name' : quoted(name)} waits${until(trigger)}`,
+    `- A message to ${name === null ? 'an agent without a name' : asOneLine(name)} waits${until(trigger)}`,
   stoppedAgent: (name: string, word: string | null, successor: string | null): string =>
-    `- ${quoted(name)}${word === null ? '' : `, a ${word},`} was stopped` +
-    (successor === null ? '' : `; ${quoted(successor)} takes its work up`),
+    `- ${asOneLine(name)}${word === null ? '' : `, a ${word},`} was stopped` +
+    (successor === null ? '' : `; ${asOneLine(successor)} takes its work up`),
   failedAgent: (name: string, word: string | null): string =>
-    `- ${quoted(name)}${word === null ? '' : `, a ${word},`} ended with an error and was not continued`,
+    `- ${asOneLine(name)}${word === null ? '' : `, a ${word},`} ended with an error and was not continued`,
 
   // Passing a refusal
   passesNext: (isLogged: boolean): string =>
