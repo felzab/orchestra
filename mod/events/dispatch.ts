@@ -251,7 +251,7 @@ function withContext(result: ToolCallResult, unsaved: readonly string[]): ToolCa
 }
 
 /** The first entry of `holds` that holds the agent back, with its trigger and its sentence, or `null` for none. */
-async function findHold(
+export async function findHold(
   holds: readonly DispatchHold[],
   scope: Scope,
   agent: string,

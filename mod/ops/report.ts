@@ -26,7 +26,7 @@ export function report($: EngineInterface): Operation {
     input: reportInput,
     callers: ['agent'],
     changes: 'outside the work',
-    handler: (call) => runReport($, call),
+    handler: (call) => runMarked($, call),
     byHand: [
       'End your turn with your report as your final text, each field of the report under a heading of its own: status, summary, done, requirements, findings, questions, notVerified, wrongInBrief and besides, and for a writer notTested and riskiestLine.',
       'Write no file under reports/ yourself: orchestra or the coordinator files that text.',
@@ -35,9 +35,34 @@ export function report($: EngineInterface): Operation {
 }
 
 /** The requirement ids the order of an item names, in the plan's order, as the order lists them. */
-function idsOf(plan: Plan | null, item: string | null): readonly string[] {
+export function idsOf(plan: Plan | null, item: string | null): readonly string[] {
   const planned = plan?.items?.find(({ id }) => id === item)
   return (plan?.requirements ?? []).map(({ id }) => id).filter((id) => planned?.requirements.includes(id) ?? false)
+}
+
+/**
+ * Sets or clears the mark that a call of `report` by this agent broke in its present round, by which the end of its run
+ * files its last text as it stands and does not send it back.
+ */
+export async function markReportFault($: EngineInterface, agentId: string, isFaulted: boolean): Promise<void> {
+  await $.state.set({ plugin: 'orchestra', key: 'reportFaulted', id: agentId }, isFaulted)
+}
+
+/** Whether a call of `report` by this agent broke in its present round. */
+export async function hasReportFault($: EngineInterface, agentId: string): Promise<boolean> {
+  const { value = false } = await $.state.get({ plugin: 'orchestra', key: 'reportFaulted', id: agentId })
+  return value
+}
+
+/** The call, which marks the agent where it breaks and throws the same error on, so that the fault is recorded as ever. */
+async function runMarked($: EngineInterface, call: Call): Promise<Outcome> {
+  try {
+    return await runReport($, call)
+  } catch (error) {
+    // A mark that cannot be set leaves the end to send the agent back, and the fault is thrown on as it came.
+    if (call.agentId !== null) await markReportFault($, call.agentId, true).catch(() => undefined)
+    throw error
+  }
 }
 
 async function runReport($: EngineInterface, call: Call): Promise<Outcome> {
