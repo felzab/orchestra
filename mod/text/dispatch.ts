@@ -55,6 +55,7 @@ export const dispatchSteps = {
   work: 'read the work this conversation holds',
   started: 'read which work the agent belongs to',
   record: "write the agent's record",
+  release: 'remove the record of an agent that did not start',
 }
 
 /**

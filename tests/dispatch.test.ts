@@ -119,12 +119,13 @@ const callFor = ({ name, job }: Order) => ({
 /** What stands around the handler: the entries that may hold a dispatch back, and Claude Code beneath. */
 interface Beneath {
   readonly holds?: readonly DispatchHold[]
-  readonly beneath?: (call: ToolCallInput) => Promise<ToolCallResult>
+  /** `interrupt` aborts the handler's signal, as the person's interrupt of the call does. */
+  readonly beneath?: (call: ToolCallInput, interrupt: () => void) => Promise<ToolCallResult>
 }
 
 /**
  * Makes the call through the handler, as the coordinator does unless an agent's id is given. What Claude Code answers
- * beneath is `beneath`'s, which is handed the call.
+ * beneath is `beneath`'s, which is handed the call. Where the handler throws, so does this.
  */
 async function dispatch(
   $: EngineInterface,
@@ -133,11 +134,14 @@ async function dispatch(
 ) {
   const e = { tool: 'Agent', tool_use_id: 'u1', ...fields } as unknown as ToolCallInput
   const calls: ToolCallInput[] = []
-  const goOn = (call: ToolCallInput): Promise<ToolCallResult> => {
-    calls.push(call)
-    return beneath(call)
+  const call = new AbortController()
+  const goOn = (made: ToolCallInput): Promise<ToolCallResult> => {
+    calls.push(made)
+    return beneath(made, () => {
+      call.abort()
+    })
   }
-  const run = { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined, goOn }
+  const run = { signal: call.signal, budget: { remainingMs: 40_000 }, know: () => undefined, goOn }
   const result = await answerAgentCall($, e, run, holds)
   const made: Record<string, unknown>[] = calls.map((call) => ({ ...call }))
   return { e, result, calls, made, deny: result.deny ?? '' }
@@ -568,6 +572,52 @@ test('where the call does not start the agent, its record goes, so that its name
   expect([broke.result, folder.files.has(recordOf)]).toEqual([failed, false])
   expect((await dispatch(folder.$, callFor(build))).made).toHaveLength(1)
   expect(folder.files.has(recordOf)).toBe(true)
+})
+
+test('where the call is interrupted, or breaks beneath, before the agent starts, its record goes too', async () => {
+  const folder = await folderOf({ orders: [build] })
+  // The person interrupts while Claude Code makes the agent's tree, which aborts the handler's signal as well.
+  const stopped = { isError: true, result: 'Interrupted.', text: 'Interrupted.' } as const
+  const interrupted = await dispatch(folder.$, callFor(build), {
+    beneath: (_call, interrupt) => {
+      interrupt()
+      return Promise.resolve(stopped)
+    },
+  })
+  expect([interrupted.result, folder.files.has(recordOf)]).toEqual([stopped, false])
+  const broke = await dispatch(folder.$, callFor(build), {
+    beneath: () => Promise.reject(new Error('A hook beneath broke.')),
+  }).then(
+    () => 'went on',
+    (error: unknown) => String(error),
+  )
+  expect([broke, folder.files.has(recordOf)]).toEqual(['Error: A hook beneath broke.', false])
+  expect((await dispatch(folder.$, callFor(build))).made).toHaveLength(1)
+})
+
+test('a record that another program holds after a call that started nothing is a fault', async () => {
+  const folder = await folderOf({ orders: [build] })
+  const remove = () => Promise.reject(new Error('EPERM: operation not permitted, unlink failed: EPERM'))
+  const $ = { ...folder.$, fs: { ...folder.$.fs, remove } } as unknown as EngineInterface
+  const beneath = () => Promise.resolve({ deny: 'A hook of another plugin said no.' })
+  const failed = await dispatch($, callFor(build), { beneath }).then(
+    () => 'went on',
+    (error: unknown) => String(error),
+  )
+  expect(failed).toContain('remove the record of an agent that did not start')
+})
+
+test('an agent that started keeps its record, though its call then ends in error or breaks beneath', async () => {
+  const failed = { isError: true, result: 'It broke.', text: 'It broke.' } as const
+  for (const ending of [() => Promise.resolve(failed), () => Promise.reject(new Error('It broke beneath.'))]) {
+    const folder = await folderOf({ orders: [build] })
+    const beneath = async (): Promise<ToolCallResult> => {
+      await spawn(folder.$)
+      return ending()
+    }
+    await dispatch(folder.$, callFor(build), { beneath }).catch(() => undefined)
+    expect(readRecord(folder.files)).toMatchObject({ name: 'S1-BUILD', agentId: 'a7' })
+  }
 })
 
 test("a dispatch Claude Code's limit keeps back waits in the ledger under slot, and its answer says so", async () => {

@@ -195,15 +195,25 @@ export async function answerAgentCall<E extends ToolCallInput>(
   const session = live.session.name
   const started = { workspace, work: live.work, name, type, session, dispatchedAt }
   sendings.set(id, { scope, folder: live.folder, started, hasTree })
+  /**
+   * Where the agent did not start, its name is free again and no record says it was sent out. With a signal of its own,
+   * since the call may have been abandoned, which aborts the handler's.
+   */
+  const release = async (): Promise<void> => {
+    const removed = await removeFile($, { ...scope, signal: new AbortController().signal }, path)
+    failOn([removed], dispatchSteps.release)
+  }
   let result: ToolCallResult
   try {
     result = await run.goOn(rewritten as unknown as E)
+  } catch (error) {
+    if (!spawned.delete(id)) await release()
+    throw error
   } finally {
     sendings.delete(id)
   }
   if (spawned.delete(id)) return result
-  // The agent did not start, so its name is free again and no record says it was sent out.
-  if (result.deny !== undefined || result.isError === true) await removeFile($, scope, path)
+  if (result.deny !== undefined || result.isError === true) await release()
   if (result.isError !== true || !(result.text ?? '').startsWith(limitError)) return result
   const entry = {
     kind: 'dispatch',
@@ -404,9 +414,9 @@ export async function answerSpawn(
 }
 
 /** Throws the first write that did not go through, as one fault. Where another conversation took the folder, none is. */
-function failOn(writes: readonly Written[]): void {
+function failOn(writes: readonly Written[], step: string = dispatchSteps.record): void {
   const failed = writes.find(({ kind }) => kind !== 'written' && kind !== 'stopped')
-  if (failed !== undefined) throw new StepFailed(dispatchSteps.record, new Error(failed.kind))
+  if (failed !== undefined) throw new StepFailed(step, new Error(failed.kind))
 }
 
 /** A message that starts an agent again: held back where an entry of `holds` holds it, and otherwise noted. */
