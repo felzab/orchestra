@@ -17,6 +17,11 @@ export const stopTexts = {
   atOnce: 'To stop at once while Claude is working, press the stop button, or Esc in a terminal, first.',
   waysOfClaudeCode:
     'Claude Code stops agents itself too: in a terminal, Ctrl+X Ctrl+K, pressed twice, stops all of them; in the desktop app, each entry of the pane Background tasks can be stopped; from the phone, one at a time through Remote Control.',
+  /** The two steps of a change of account, which every reply and every text of `/orchestra:switch` takes from there. */
+  steps: [
+    '1. Change the account: in the desktop app, sign out and in from the app menu; in a terminal, type /login.',
+    '2. Type /orchestra:start; in the app, in a new session in this folder.',
+  ].join('\n'),
 
   // The reply
   stopped: (names: readonly string[]): string => `Stopped ${agents(names.length)}: ${listed(names)}.`,
@@ -36,11 +41,32 @@ export const stopTexts = {
   /** Where Claude Code did not stop an agent. `reason` is its own words. */
   unstopped: (name: string, reason: string): string =>
     `${name} is still working: Claude Code did not stop it${reason.trim() === '' ? '' : ` (${reason.trim()})`}. Stop it from Claude Code's list of background tasks.`,
-  /** With `finish`: the agents that run end by themselves. */
+  /** Before the two steps in the reply of a stop that came after `/orchestra:switch`. */
+  toChange: 'To go on with another account:',
+
+  // The reply of `/orchestra:switch`, the owner's words, with their form for one agent beside that for several
+  /** The agents that run, which end by themselves. */
   finishing: (names: readonly string[]): string =>
-    names.length === 0
-      ? "Nothing new starts now, and no agent of orchestra's is running."
-      : `Nothing new starts now. ${agents(names.length)} still ${names.length === 1 ? 'works' : 'work'} and each will finish and file its report: ${names.join(', ')}.`,
+    names.length === 1
+      ? `Nothing new starts now. 1 agent still works and will finish and file its report: ${names.join('')}.`
+      : `Nothing new starts now. ${agents(names.length)} still work and each will finish and file its report: ${names.join(', ')}.`,
+  /** What follows `finishing`. */
+  untilLast: (count: number): string =>
+    [
+      count === 1
+        ? 'You are told when it has ended; keep this conversation open until then.'
+        : 'You are told when the last one has ended; keep this conversation open until then.',
+      'You need not wait if your usage limit comes first: nothing saved is lost.',
+      count === 1 ? 'To end it at once, type /orchestra:stop.' : 'To end them at once, type /orchestra:stop.',
+      'To go on with this account after all, type /orchestra:start.',
+    ].join(' '),
+  /** In place of `finishing` and `untilLast` where no agent runs. */
+  canChange:
+    "Nothing new starts now, and no agent of orchestra's is running, so you can change the account now. To go on with this account after all, type /orchestra:start.",
+  /** In place of `untilLast` where a file could not be read, so that nobody knows whether an agent runs. */
+  goOnAfterAll: 'To go on with this account after all, type /orchestra:start.',
+  /** Before the two steps. */
+  then: 'Then:',
 
   // Going on
   lifted: 'The stop is lifted: new agents can start again.',
@@ -67,6 +93,7 @@ export const stopTexts = {
   finishWithGoOn: '"finish" begins a stop and "goOn" ends one, so they do not go together',
   /** What ends the answer to words typed after the command that could not be read. */
   typeStopAlone: 'Type /orchestra:stop alone to stop the agents.',
+  typeSwitchAlone: 'Type /orchestra:switch alone to let the agents finish before you change the account.',
 
   /** A dispatch, or a message that would start an ended agent again, that waits while the stop stands. */
   held: (agent: string): string =>
@@ -83,5 +110,6 @@ export const stopSteps = {
   take: 'take the folder',
   write: 'write the stop into work.json',
   agents: "find orchestra's agents that run",
+  log: 'read the log',
   ledger: 'read the ledger',
 }

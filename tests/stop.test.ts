@@ -11,7 +11,7 @@ import { answerCommand } from '../mod/events/command.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { noteEnd } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { makeRegistry } from '../mod/ops/registry.ts'
+import { makeRegistry, stopWords } from '../mod/ops/registry.ts'
 import { stop } from '../mod/ops/stop.ts'
 import { stopTexts } from '../mod/text/stop.ts'
 import { answerFrom, callOf, data, faultsIn, held, logged, makeCaller, me, run, shownIn, worked } from './caller.ts'
@@ -171,11 +171,11 @@ test('where a file of an agent could not be read, the reply says it may still wo
     const { text, exitCode } = await stopWith(folder, input)
     expect(exitCode).toBe(1)
     expect(text).toContain(stopTexts.mayWork)
-    expect(text).not.toContain(stopTexts.finishing([]))
+    expect(text).not.toContain(stopTexts.canChange)
   }
   // Where every file was read, neither is said.
   const { text } = await stopWith(folderOf(), { finish: true })
-  expect(text).toContain(stopTexts.finishing([]))
+  expect(text).toContain(stopTexts.canChange)
   expect(text).not.toContain(stopTexts.mayWork)
 })
 
@@ -318,10 +318,104 @@ test('after a clear, a stop and going on take the folder from the conversation c
 
 test("a word changed in the registry's words of stop changes the reply", async () => {
   const folder = folderOf()
-  const words = { atOnce: 'Press the big red button.', waysOfClaudeCode: stopTexts.waysOfClaudeCode }
+  const words = { ...stopWords(), atOnce: 'Press the big red button.' }
   const registry = { operations: [stop(folder.$, words)], holds: [] }
   const { text } = await answerCall(folder.$, registry, callOf('stop', 'coordinator'), run)
   expect(text).toEndWith('\n\nPress the big red button.')
+})
+
+// The change of account
+
+/** What the person typed, as a page of its own. */
+const typedPage = ({ $ }: { $: EngineInterface }, command: string, args = '') =>
+  answerCommand(
+    $,
+    { command, args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } },
+    run,
+  )
+
+const twoRunning = () =>
+  folderOf({ ...agentOf('a1', 'S3-BUILD'), ...agentOf('a2', 'S4-REVIEW-CODE') }, [
+    { id: 'a1', status: 'running' },
+    { id: 'a2', status: 'running' },
+  ])
+
+test("/orchestra:switch stops nobody, sets the stop with finish, and gives the owner's words with the two steps", async () => {
+  const folder = twoRunning()
+  const answer = await typedPage(folder, 'orchestra:switch')
+  expect(answer?.exitCode).toBe(0)
+  expect(folder.stops).toEqual([])
+  expect(answer?.text).toBe(
+    [
+      'Nothing new starts now. 2 agents still work and each will finish and file its report: S3-BUILD, S4-REVIEW-CODE.',
+      'You are told when the last one has ended; keep this conversation open until then. You need not wait if your usage limit comes first: nothing saved is lost. To end them at once, type /orchestra:stop. To go on with this account after all, type /orchestra:start.',
+      'Then:\n1. Change the account: in the desktop app, sign out and in from the app menu; in a terminal, type /login.\n2. Type /orchestra:start; in the app, in a new session in this folder.',
+    ].join('\n\n'),
+  )
+  expect(stoppedAtIn(folder.files)).toBe(timeAt(now))
+  const [line] = linesOf(folder.files, `${shop}/log/0001.jsonl`)
+  expect(line).toMatchObject({ kind: 'stopped', finish: true, at: timeAt(now) })
+})
+
+test('/orchestra:switch on one agent speaks of it alone, and on none says the account can change now', async () => {
+  const one = folderOf(agentOf('a1', 'S3-BUILD'), [{ id: 'a1', status: 'running' }])
+  const { text = '' } = (await typedPage(one, 'orchestra:switch')) ?? {}
+  expect(text).toStartWith(
+    'Nothing new starts now. 1 agent still works and will finish and file its report: S3-BUILD.\n\nYou are told when it has ended; keep this conversation open until then.',
+  )
+  expect(text).toContain('To end it at once, type /orchestra:stop.')
+  const none = folderOf()
+  const answer = await typedPage(none, 'orchestra:switch')
+  expect(answer).toEqual({ text: `${stopTexts.canChange}\n\nThen:\n${stopTexts.steps}`, exitCode: 0 })
+  expect(stoppedAtIn(none.files)).toBe(timeAt(now))
+})
+
+test('/orchestra:switch typed again names those still at work and keeps the time of the stop', async () => {
+  const folder = twoRunning()
+  await typedPage(folder, 'orchestra:switch')
+  await folder.$.clock.sleep(60_000)
+  const again = await typedPage(folder, 'orchestra:switch')
+  expect(again?.text).toStartWith(stopTexts.finishing(['S3-BUILD', 'S4-REVIEW-CODE']))
+  expect(stoppedAtIn(folder.files)).toBe(timeAt(now))
+})
+
+test('/orchestra:stop after a switch stops the rest and gives the steps before its last sentence, and a plain one none', async () => {
+  const folder = twoRunning()
+  await typedPage(folder, 'orchestra:switch')
+  const stopped = await typedPage(folder, 'orchestra:stop')
+  expect([stopped?.exitCode, folder.stops]).toEqual([0, ['a1', 'a2']])
+  expect(stopped?.text).toEndWith(`\n\n${stopTexts.toChange}\n${stopTexts.steps}\n\n${stopTexts.atOnce}`)
+  // Typed again, it still gives them, since the stop that stands came with finish.
+  expect((await typedPage(folder, 'orchestra:stop'))?.text).toContain(stopTexts.steps)
+
+  const plain = twoRunning()
+  const answer = await typedPage(plain, 'orchestra:stop')
+  expect(answer?.text).not.toContain(stopTexts.steps)
+  expect(answer?.text).not.toContain(stopTexts.toChange)
+})
+
+test('/orchestra:switch with goOn, or with words that are no field, does not run and says how to type it', async () => {
+  const folder = folderOf()
+  const before = [...folder.files]
+  const goOn = await typedPage(folder, 'orchestra:switch', 'goOn=true')
+  expect(goOn?.exitCode).toBe(2)
+  expect(goOn?.text).toContain(stopTexts.finishWithGoOn)
+  const words = await typedPage(folder, 'orchestra:switch', 'now please')
+  expect(words?.exitCode).toBe(2)
+  expect(words?.text).toContain('(character 1 after /orchestra:switch: now please)')
+  expect(words?.text).toEndWith(` ${stopTexts.typeSwitchAlone}`)
+  expect([...folder.files]).toEqual(before)
+})
+
+test("a word changed in the steps of the registry's entry changes the replies of switch and of the stop after it", async () => {
+  const folder = twoRunning()
+  const words = { ...stopWords(), steps: '1. Ring the bell.' }
+  const registry = { operations: [stop(folder.$, words)], holds: [] }
+  const switched = await answerCall(folder.$, registry, callOf('stop', 'person', { finish: true }), run)
+  expect(switched.text).toEndWith('Then:\n1. Ring the bell.')
+  const stopped = await answerCall(folder.$, registry, callOf('stop', 'person'), run)
+  expect(stopped.text).toContain(`${stopTexts.toChange}\n1. Ring the bell.`)
+  for (const { text } of [switched, stopped]) expect(text).not.toContain(stopTexts.steps)
 })
 
 test('a stop that breaks prints its recipe', async () => {

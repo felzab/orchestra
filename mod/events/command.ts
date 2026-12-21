@@ -21,6 +21,7 @@ const pages: readonly Page[] = [
   { command: 'orchestra:do', words: '' },
   { command: 'orchestra:status', words: 'status ' },
   { command: 'orchestra:stop', words: 'stop ', alone: stopTexts.typeStopAlone },
+  { command: 'orchestra:switch', words: 'stop finish=true ', alone: stopTexts.typeSwitchAlone },
   { command: 'orchestra:start', words: null },
   { command: 'orchestra:setup', words: null },
   { command: 'orchestra:away', words: null },

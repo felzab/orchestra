@@ -6,8 +6,8 @@
 // folder, it changes nothing and names that conversation, unless this one began as that one's clear.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
-import { workFile, workFolder } from '../core/paths.ts'
-import { asWork, type Session } from '../core/records.ts'
+import { logFolder, workFile, workFolder } from '../core/paths.ts'
+import { asLogLine, asWork, type LogLine, type Session } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, DispatchHold, JsonObject, Operation, Outcome, Scope, Unreadable } from '../core/types.ts'
 import { makeScope } from '../events/session.ts'
@@ -15,7 +15,7 @@ import { findRunning, isOwnType, stopRunning } from '../io/agents.ts'
 import { isClearedFrom, look, readHeld, takeFolder } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
-import { changeJson, readJson } from '../io/store.ts'
+import { changeJson, readJson, readLines } from '../io/store.ts'
 import { endUnreadable, endUntaken, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { stopSteps, stopTexts } from '../text/stop.ts'
 import type { Run } from './do.ts'
@@ -26,6 +26,8 @@ export interface StopWords {
   readonly atOnce: string
   /** How Claude Code itself stops agents, for the page of commands. */
   readonly waysOfClaudeCode: string
+  /** The two steps of a change of account, for `/orchestra:switch` and the end of the last agent after it. */
+  readonly steps: string
 }
 
 export function stop($: EngineInterface, words: StopWords): Operation {
@@ -109,7 +111,7 @@ async function readStoppedAt($: EngineInterface, scope: Scope): Promise<string |
   }
 }
 
-async function runStop($: EngineInterface, call: Call, { atOnce }: StopWords): Promise<Outcome> {
+async function runStop($: EngineInterface, call: Call, words: StopWords): Promise<Outcome> {
   const { finish = false, goOn = false } = call.input as JsonObject & {
     readonly finish?: boolean
     readonly goOn?: boolean
@@ -134,7 +136,7 @@ async function runStop($: EngineInterface, call: Call, { atOnce }: StopWords): P
     case 'elsewhere':
       return { kind: 'failed', text: stopTexts.elsewhere(found.work, found.title) }
     case 'live':
-      if (!goOn) return hold($, call, found.live, { finish, atOnce })
+      if (!goOn) return hold($, call, found.live, { finish, words })
       return goOnHere($, call, found.live.folder)
   }
 }
@@ -147,19 +149,24 @@ async function goOnHere($: EngineInterface, call: Call, folder: string): Promise
   return lifted.outcome
 }
 
-/** Sets the stop, where none stands, and stops the agents that run, but with `finish`. */
+/**
+ * Sets the stop, where none stands, and stops the agents that run, but with `finish`, which lets them end by themselves
+ * before a change of account. A stop without it, while one with it stands, gives the steps of that change too.
+ */
 async function hold(
   $: EngineInterface,
   call: Call,
   { work, folder }: Live,
-  { finish, atOnce }: { readonly finish: boolean; readonly atOnce: string },
+  { finish, words: { atOnce, steps } }: { readonly finish: boolean; readonly words: StopWords },
 ): Promise<Outcome> {
   const at = timeAt(await $.clock.now())
-  // Set within the change, which may run again where another program held the file.
-  const change = { isSet: false }
+  // Set within the change, which may run again where another program held the file. `standing` is the stop's time where
+  // one stood before.
+  const change: { isSet: boolean; standing: string | null } = { isSet: false, standing: null }
   const written = await step(stopSteps.write, () =>
     changeJson($, call, workFile(folder), asWork, (old) => {
       const open = old === null ? null : findOpenSession(old)
+      change.standing = open?.stoppedAt ?? null
       change.isSet = old !== null && open !== null && open.stoppedAt === null
       if (old === null || !change.isSet) return null
       return { sessions: old.sessions.map((one) => (one === open ? { ...one, stoppedAt: at } : one)) }
@@ -176,15 +183,24 @@ async function hold(
   const faults = [endUnwritten(logged)?.text ?? null]
   if (finish) {
     const running = await step(stopSteps.agents, () => findRunning($, work, folder))
+    const names = running.agents.map(({ name }) => name)
     // That none runs is said only where every file was read.
-    const isUnknown = running.agents.length === 0 && running.unreadable.length > 0
-    const said = [
-      isUnknown ? stopTexts.startsNone : stopTexts.finishing(running.agents.map(({ name }) => name)),
-      stopTexts.howToGoOn,
-    ]
-    const answer = ran([...said, ...unread(running.unreadable), ...faults, atOnce])
+    const isNoneSeen = names.length === 0 && running.unreadable.length === 0
+    const said = isNoneSeen
+      ? [stopTexts.canChange]
+      : [
+          names.length > 0 ? stopTexts.finishing(names) : stopTexts.startsNone,
+          ...unread(running.unreadable),
+          names.length > 0 ? stopTexts.untilLast(names.length) : stopTexts.goOnAfterAll,
+        ]
+    const answer = ran([...said, ...faults, `${stopTexts.then}\n${steps}`])
     return running.unreadable.length > 0 || faults.some((one) => one !== null) ? { ...answer, kind: 'failed' } : answer
   }
+  // A stop that stood came with `finish` where the line that set it says so.
+  const { standing } = change
+  const before = standing === null ? null : await step(stopSteps.log, () => readStop($, folder, standing))
+  if (before?.kind === 'unreadable') faults.push(nameFile(before.file))
+  const toChange = before?.kind === 'found' && before.isFinish ? `${stopTexts.toChange}\n${steps}` : null
   const { ended, unstopped, unreadable } = await step(stopSteps.agents, () => stopRunning($, call, work, folder))
   // That none ran is said only where every file was read and none ran: else what was not stopped, or not read, is said.
   const isNoneSeen = ended.length === 0 && unstopped.length === 0 && unreadable.length === 0
@@ -193,9 +209,31 @@ async function hold(
     ...unstopped.map(({ name, reason }) => stopTexts.unstopped(name, reason)),
     ended.length === 0 ? stopTexts.noneStarts : stopTexts.kept(ended.length),
   ]
-  const answer = ran([...said, stopTexts.howToGoOn, ...unread(unreadable), ...faults, atOnce])
+  const answer = ran([...said, stopTexts.howToGoOn, ...unread(unreadable), ...faults, toChange, atOnce])
   const isWhole = unstopped.length === 0 && unreadable.length === 0 && faults.every((one) => one === null)
   return isWhole ? answer : { ...answer, kind: 'failed' }
+}
+
+/** What the log says of the stop set at a time: whether it came with `finish`, and whether a stop without it followed. */
+type StopRead =
+  | { readonly kind: 'found'; readonly isFinish: boolean; readonly isStoppedSince: boolean }
+  | { readonly kind: 'unreadable'; readonly file: Unreadable }
+
+/**
+ * Reads the log of the work of this folder for the line of the call that set the stop of `stoppedAt`, which carries the
+ * same time. Where no such line stands, as where the log was lost, the stop counts as one without `finish`.
+ */
+export async function readStop($: EngineInterface, folder: string, stoppedAt: string): Promise<StopRead> {
+  const { items, unreadable } = await readLines($, logFolder(folder), asLogLine)
+  const set = items.findIndex(({ kind, at }) => kind === 'stopped' && at === stoppedAt)
+  const [shut] = unreadable
+  if (set === -1 && shut !== undefined) return { kind: 'unreadable', file: shut }
+  const isPlain = ({ kind, finish }: LogLine): boolean => kind === 'stopped' && finish !== true
+  return {
+    kind: 'found',
+    isFinish: items[set]?.finish === true,
+    isStoppedSince: set !== -1 && items.slice(set + 1).some(isPlain),
+  }
 }
 
 /** Each file that could not be read, and then that an agent it belongs to may still be at work. */
