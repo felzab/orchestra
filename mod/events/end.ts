@@ -36,7 +36,7 @@ import { nameFile } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { stopWords } from '../ops/registry.ts'
 import { hasReportFault, idsOf, markReportFault } from '../ops/report.ts'
-import { readStop, type StopWords } from '../ops/stop.ts'
+import type { StopWords } from '../ops/stop.ts'
 import { endSteps, endTexts } from '../text/report.ts'
 import { findHold } from './dispatch.ts'
 import { makeScope, scopeFor } from './session.ts'
@@ -89,10 +89,14 @@ export async function answerReport(
   const place: FaultPlace = { event: 'agent.report', operation: null, tool: null, agentId: e.agentId, payload: e }
   const ending: Ending = { scope, work, folder, name, round, agentId: e.agentId, place }
   const page = reportPage(folder, name, round)
-  /** The text of the end, with what the person's stop adds to it, which is said after the record is written. */
-  const told = async (text: string, isStopped = false): Promise<AgentReportResult> => {
-    const added = await whileStopped($, ending, words, isStopped)
-    return { text: [text, ...(added ?? [])].join('\n') }
+  /**
+   * The text of the end, with what the person's stop adds to it, which is said after the record is written. Where another
+   * conversation has taken the folder, nothing is added: the stop is that conversation's.
+   */
+  const told = async (text: string, isGone: boolean, isStopped = false): Promise<AgentReportResult> => {
+    if (isGone) return { text }
+    const { lines } = await whileStopped($, ending, words, isStopped)
+    return { text: [text, ...lines].join('\n') }
   }
 
   // The error's text is the platform's, and the record, the log and the text below hold none of it. The text stands
@@ -100,64 +104,76 @@ export async function answerReport(
   // end.
   if (e.status === 'failed') {
     const text = endTexts.failed(name)
-    await settle($, ending, { state: 'failed', report: stored.kind === 'found' ? page : null })
-    return told(text)
+    return told(text, await settle($, ending, { state: 'failed', report: stored.kind === 'found' ? page : null }))
   }
   const isFaulted = await hasReportFault($, e.agentId)
   if (stored.kind === 'found') {
-    await settle($, ending, { state: 'unstructured' in stored.value ? 'ended' : 'reported', report: page })
-    return told(accountOf(name, stored.value, page))
+    const state = 'unstructured' in stored.value ? 'ended' : 'reported'
+    return told(accountOf(name, stored.value, page), await settle($, ending, { state, report: page }))
   }
   if (e.status === 'stopped') {
-    await settle($, ending, { state: 'stopped' })
-    return told(endTexts.stopped(name), true)
+    // A conversation that lost the folder stops its own agents, and no message continues one there.
+    if (await settle($, ending, { state: 'stopped' })) return { text: endTexts.stoppedElsewhere(name) }
+    return told(endTexts.stopped(name), false, true)
   }
   // It ended a second time without the call, or after a call of it broke: its last text is filed as it stands.
   if (isFaulted || record.value.isSentBack === true) {
     const filed = await fileUnstructured($, ending, record.value.item ?? null, e.text)
-    await settle($, ending, { state: 'ended', report: page })
-    return told(accountOf(name, filed, page))
+    return told(accountOf(name, filed, page), await settle($, ending, { state: 'ended', report: page }))
   }
   const held = await findHold(holds, scope, name)
   if (held !== null) {
-    await settle($, ending, { state: 'ended' })
+    const isGone = await settle($, ending, { state: 'ended' })
     // While the person's stop stands, a successor takes its work up once they go on.
-    const added = await whileStopped($, ending, words, false)
-    const text = added === null ? endTexts.heldEnd(name, held.sentence) : endTexts.endedWhileStopped(name)
-    return { text: [text, ...(added ?? [])].join('\n') }
+    const { stands, lines } = isGone ? nothing : await whileStopped($, ending, words, false)
+    const text = stands ? endTexts.endedWhileStopped(name) : endTexts.heldEnd(name, held.sentence)
+    return { text: [text, ...lines].join('\n') }
   }
   return sendBack($, ending)
 }
 
+/** What an end adds while the person's stop stands: whether it is known to stand, and the lines. */
+interface WhileStopped {
+  readonly stands: boolean
+  readonly lines: readonly string[]
+}
+
+const nothing: WhileStopped = { stands: false, lines: [] }
+
 /**
- * What the end of an agent adds while the person's stop stands in its work, or `null` where none stands: how many of
- * orchestra's agents still work, for an end nobody stopped (`isStopped` false), and at the last end after
- * `/orchestra:switch`, whoever stopped it, what the coordinator does and tells the person. It throws nothing: a fault is
- * recorded, and the end then says that the count is not known.
+ * What the end of an agent adds while the person's stop stands in its work: how many of orchestra's agents still work, for
+ * an end nobody stopped (`isStopped` false), and at the last end after `/orchestra:switch`, whoever stopped it, what the
+ * coordinator does and tells the person. Where `work.json` cannot be read, it names the file and claims no stop. It throws
+ * nothing: a fault is recorded, and the end then says that the count is not known, where a stop was known to stand.
  */
 async function whileStopped(
   $: EngineInterface,
   ending: Ending,
   words: StopWords,
   isStopped: boolean,
-): Promise<readonly string[] | null> {
+): Promise<WhileStopped> {
+  // What is known before a step breaks.
+  const known = { stands: false, isSwitching: false }
+  /** Where the count cannot be told: under a switch, the coordinator tells the person so. */
+  const uncounted = (): readonly string[] =>
+    known.isSwitching ? [endTexts.notCounted, endTexts.notCountedSwitching] : [endTexts.notCounted]
   try {
     const { folder } = ending
     const work = await readJson($, workFile(folder), asWork)
-    if (work.kind === 'unreadable') return [nameFile(work.file), endTexts.notCounted]
-    const stoppedAt = work.kind === 'found' ? (findOpenSession(work.value)?.stoppedAt ?? null) : null
-    if (stoppedAt === null) return null
-    const stop = await readStop($, folder, stoppedAt)
-    if (stop.kind === 'unreadable') return [nameFile(stop.file), endTexts.notCounted]
+    if (work.kind === 'unreadable') return { stands: false, lines: [nameFile(work.file)] }
+    const session = work.kind === 'found' ? findOpenSession(work.value) : null
+    if (session === null || session.stoppedAt === null) return nothing
+    known.stands = true
+    known.isSwitching = session.isSwitching === true
     const others = await countOthers($, ending)
-    if (others.kind === 'unreadable') return [nameFile(others.file), endTexts.notCounted]
-    const isSwitch = stop.isFinish && !stop.isStoppedSince
-    if (others.names.length === 0 && isSwitch) return [endTexts.lastEnded(words.steps)]
-    return isStopped ? [] : [endTexts.stillWork(others.names)]
+    if (others.kind === 'unreadable') return { stands: true, lines: [nameFile(others.file), ...uncounted()] }
+    if (others.names.length === 0 && known.isSwitching)
+      return { stands: true, lines: [endTexts.lastEnded(words.steps)] }
+    return { stands: true, lines: isStopped ? [] : [endTexts.stillWork(others.names)] }
   } catch (error) {
     const { scope, place } = ending
     showFault($, place, await recordFault($, scope, new StepFailed(endSteps.countRunning, error), place))
-    return [endTexts.notCounted]
+    return { stands: known.stands, lines: known.stands ? uncounted() : [] }
   }
 }
 
@@ -260,18 +276,20 @@ async function fileUnstructured(
  * `reported` or `ended` with the state, and names the dispatch that has waited longest for a free place, since the agent
  * no longer runs. The round's send-back, and the mark that a call of `report` broke in it, are over, so a later round
  * starts without either. It throws nothing: what breaks or cannot be written is recorded as one fault, and the
- * coordinator still receives the program's text of the end.
+ * coordinator still receives the program's text of the end. It answers whether another conversation has taken the
+ * folder, as the record's write says: the work is then that conversation's, and nothing more is written or named here.
  */
 async function settle(
   $: EngineInterface,
   ending: Ending,
   change: { readonly state: Exclude<Helper['state'], 'dispatched' | 'running'>; readonly report?: string | null },
-): Promise<void> {
+): Promise<boolean> {
   try {
-    await writeEnd($, ending, change)
+    return await writeEnd($, ending, change)
   } catch (error) {
     const { scope, place } = ending
     showFault($, place, await recordFault($, scope, new StepFailed(endSteps.writeRecord, error), place))
+    return false
   }
 }
 
@@ -279,13 +297,14 @@ async function writeEnd(
   $: EngineInterface,
   ending: Ending,
   change: { readonly state: Exclude<Helper['state'], 'dispatched' | 'running'>; readonly report?: string | null },
-): Promise<void> {
+): Promise<boolean> {
   const { scope, folder, name, round, agentId, place } = ending
   const lastEventAt = await lastEventOf($, agentId)
   const written = await changeJson($, scope, recordFile(folder, name), asHelper, (old) =>
     old === null ? null : { ...change, isSentBack: false, ...lastEventAt },
   )
   await markReportFault($, agentId, false)
+  if (written.kind === 'stopped') return true
   const { state } = change
   const logged =
     state === 'reported'
@@ -296,6 +315,7 @@ async function writeEnd(
     [endSteps.writeLog, logged],
   ])
   await nameWaiting($, ending)
+  return false
 }
 
 /** The time the agent was last heard of, as `$.state` keeps it, as a change of the record, or none where none is kept. */

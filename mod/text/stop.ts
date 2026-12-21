@@ -41,8 +41,10 @@ export const stopTexts = {
   /** Where Claude Code did not stop an agent. `reason` is its own words. */
   unstopped: (name: string, reason: string): string =>
     `${name} is still working: Claude Code did not stop it${reason.trim() === '' ? '' : ` (${reason.trim()})`}. Stop it from Claude Code's list of background tasks.`,
-  /** Before the two steps in the reply of a stop that came after `/orchestra:switch`. */
+  /** Before the two steps in the reply of a stop after `/orchestra:switch`, and of a switch where no session is open. */
   toChange: 'To go on with another account:',
+  /** In place of `toChange` and the steps where an agent may still work after a stop that came after a switch. */
+  switchAfter: 'To change the account after that, type /orchestra:switch.',
 
   // The reply of `/orchestra:switch`, the owner's words, with their form for one agent beside that for several
   /** The agents that run, which end by themselves. */
@@ -50,16 +52,20 @@ export const stopTexts = {
     names.length === 1
       ? `Nothing new starts now. 1 agent still works and will finish and file its report: ${names.join('')}.`
       : `Nothing new starts now. ${agents(names.length)} still work and each will finish and file its report: ${names.join(', ')}.`,
-  /** What follows `finishing`. */
-  untilLast: (count: number): string =>
+  /** What follows `finishing`. That the person is told stands only where every file was read (`isTold`). */
+  untilLast: (count: number, isTold: boolean): string =>
     [
-      count === 1
-        ? 'You are told when it has ended; keep this conversation open until then.'
-        : 'You are told when the last one has ended; keep this conversation open until then.',
+      !isTold
+        ? null
+        : count === 1
+          ? 'You are told when it has ended; keep this conversation open until then.'
+          : 'You are told when the last one has ended; keep this conversation open until then.',
       'You need not wait if your usage limit comes first: nothing saved is lost.',
       count === 1 ? 'To end it at once, type /orchestra:stop.' : 'To end them at once, type /orchestra:stop.',
       'To go on with this account after all, type /orchestra:start.',
-    ].join(' '),
+    ]
+      .filter((sentence) => sentence !== null)
+      .join(' '),
   /** In place of `finishing` and `untilLast` where no agent runs. */
   canChange:
     "Nothing new starts now, and no agent of orchestra's is running, so you can change the account now. To go on with this account after all, type /orchestra:start.",
@@ -110,6 +116,5 @@ export const stopSteps = {
   take: 'take the folder',
   write: 'write the stop into work.json',
   agents: "find orchestra's agents that run",
-  log: 'read the log',
   ledger: 'read the ledger',
 }

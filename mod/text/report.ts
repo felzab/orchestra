@@ -192,6 +192,12 @@ export const endTexts = {
       : `The person's stop stands, and ${names.length === 1 ? '1 other agent' : `${String(names.length)} other agents`} of orchestra's still ${names.length === 1 ? 'works' : 'work'}: ${names.join(', ')}.`,
   /** After the file that could not be read, in place of `stillWork`. */
   notCounted: "The person's stop stands, and orchestra could not tell how many of its agents are still at work.",
+  /** After `notCounted` where the stop is `/orchestra:switch`, whose person waits to be told. */
+  notCountedSwitching:
+    "The person waits to change the account: tell them that orchestra cannot tell whether one of its agents still works, and that Claude Code's list of background tasks shows it.",
+  /** An agent that its own conversation stopped since another conversation took the folder. */
+  stoppedElsewhere: (name: string) =>
+    `${name} was stopped, since another conversation took this folder. Its tree stays as it is.`,
   /**
    * The last end after `/orchestra:switch`, whoever stopped the agent: what the coordinator does, and what it tells the
    * person. `steps` are the registry's.

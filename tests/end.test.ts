@@ -10,7 +10,7 @@ import { makeRegistry, stopWords } from '../mod/ops/registry.ts'
 import type { StopWords } from '../mod/ops/stop.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { stopTexts } from '../mod/text/stop.ts'
-import { answerFrom, data, faultsIn, makeCaller, me, worked } from './caller.ts'
+import { answerFrom, data, faultsIn, held, makeCaller, me, worked } from './caller.ts'
 
 const shop = `${data}/shop`
 const agentId = 'a0000000000000001'
@@ -404,23 +404,15 @@ test("through the mod, while the person's stop stands an agent that ends without
 
 const stoppedAt = '2026-01-02T03:10:00+00:00'
 
-/** A line of the log of `shop` with the kind `stopped`. */
-const stopLine = (finish: boolean, at: string) =>
-  JSON.stringify({ at, kind: 'stopped', session: 'shop-1', conversation: me, finish })
-
 /**
- * The files of the work `shop` with its stop set at `stoppedAt` by a call with `finish` or without it, the lines given
- * after that one, and the index and the record of each further agent named, by its id and state.
+ * The files of the work `shop` with its stop set at `stoppedAt`, a switch or a plain one, and the index and the record of
+ * each further agent named, by its id and state.
  */
 function stoppedFiles(
-  finish: boolean,
+  isSwitching: boolean,
   others: Readonly<Record<string, readonly [string, string]>> = {},
-  after: readonly string[] = [],
 ): Record<string, string> {
-  const files: Record<string, string> = {
-    ...worked(me, { stoppedAt }).files,
-    [log]: [stopLine(finish, stoppedAt), ...after, ''].join('\n'),
-  }
+  const files: Record<string, string> = { ...worked(me, { stoppedAt, isSwitching }).files }
   for (const [id, [name, state]] of Object.entries(others)) {
     files[`${data}/started/${id}.json`] = JSON.stringify({
       agentId: id,
@@ -512,23 +504,57 @@ test('a word changed in the steps of the registry entry changes the text at the 
   expect(result.text).not.toContain(stopTexts.steps)
 })
 
-test('under a plain stop, and after a plain stop that followed a switch, no end says that the account can change', async () => {
+test('under a plain stop no end says that the account can change', async () => {
   const plain = folderOf({ files: { ...stoppedFiles(false), ...withReport }, listed: running(agentId) })
   const unstopped = await end(plain.$, endOf('completed'))
   expect(unstopped.result.text).toEndWith(`\n${endTexts.stillWork([])}`)
   const stoppedPlain = folderOf({ files: stoppedFiles(false), listed: running(agentId) })
   expect((await end(stoppedPlain.$, endOf('stopped'))).result).toEqual({ text: endTexts.stopped('S1-BUILD') })
-  const later = stopLine(false, '2026-01-02T03:20:00+00:00')
-  const afterSwitch = folderOf({ files: stoppedFiles(true, {}, [later]), listed: running(agentId) })
-  expect((await end(afterSwitch.$, endOf('stopped'))).result).toEqual({ text: endTexts.stopped('S1-BUILD') })
 })
 
 test('where a file of another agent cannot be read, the end says the count is not known and names no number', async () => {
-  const files = { ...stoppedFiles(true), ...withReport, [`${data}/started/b2.json`]: '{' }
-  const folder = folderOf({ files, listed: running(agentId, 'b2') })
-  const { result } = await end(folder.$, endOf('completed'))
-  expect(result.text).toEndWith(`\n${endTexts.notCounted}`)
-  expect(result.text).toContain('started/b2.json')
-  expect(result.text).not.toContain(endTexts.lastEnded(stopTexts.steps))
-  expect(result.text).not.toMatch(/still works?:/)
+  for (const isSwitching of [false, true]) {
+    const files = { ...stoppedFiles(isSwitching), ...withReport, [`${data}/started/b2.json`]: '{' }
+    const folder = folderOf({ files, listed: running(agentId, 'b2') })
+    const { result } = await end(folder.$, endOf('completed'))
+    // Under a switch the coordinator tells the waiting person that nobody can tell.
+    const tail = isSwitching ? `${endTexts.notCounted}\n${endTexts.notCountedSwitching}` : endTexts.notCounted
+    expect(result.text).toEndWith(`\n${tail}`)
+    expect(result.text).toContain('started/b2.json')
+    expect(result.text).not.toContain(endTexts.lastEnded(stopTexts.steps))
+    expect(result.text).not.toMatch(/still works?:/)
+  }
+})
+
+test('where work.json cannot be read, the end names it and claims no stop', async () => {
+  const folder = folderOf({ files: { [`${shop}/work.json`]: '{' }, listed: running(agentId) })
+  const planted: DispatchHold = { name: 'planted', ask: () => Promise.resolve({ trigger: 'go-on', sentence: 'Wait.' }) }
+  const { result } = await end(folder.$, endOf('completed'), [planted])
+  expect(result.text).toStartWith(endTexts.heldEnd('S1-BUILD', 'Wait.'))
+  expect(result.text).toContain('work.json')
+  expect(result.text).not.toContain("The person's stop stands")
+})
+
+test('where another conversation took the folder, an end names no waiting dispatch and adds nothing of a stop', async () => {
+  const waiting = JSON.stringify({
+    id: 'L-1',
+    at: '2026-01-02T03:04:05+00:00',
+    event: 'open',
+    kind: 'dispatch',
+    text: 'Dispatch S2-BUILD: make the Agent call that brief gave for it again.',
+    holder: 'coordinator',
+    agent: 'S2-BUILD',
+    trigger: 'slot',
+  })
+  const taken = { [held]: JSON.stringify({ conversation: 'other', title: 'shop-2', work: 'shop' }) }
+  const folder = folderOf({
+    files: { ...stoppedFiles(true), ...taken, [ledger]: `${waiting}\n` },
+    listed: running(agentId),
+  })
+  const stopped = await end(folder.$, endOf('stopped'))
+  expect(stopped.result).toEqual({ text: endTexts.stoppedElsewhere('S1-BUILD') })
+  expect(stopped.result.text).not.toContain('message')
+  const failed = await end(folder.$, endOf('failed'))
+  expect(failed.result).toEqual({ text: endTexts.failed('S1-BUILD') })
+  expect(folder.submitted).toEqual([])
 })

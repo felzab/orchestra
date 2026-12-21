@@ -1,6 +1,15 @@
 // The person's stop: the operation and its command, the hold it registers, and the two places where a fault refuses while
 // it stands.
-import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, On, ToolCallInput, ToolCallResult } from 'claude-code'
+import type {
+  AgentReportInput,
+  AgentReportResult,
+  AgentSpawnInput,
+  AgentSpawnResult,
+  EngineInterface,
+  On,
+  ToolCallInput,
+  ToolCallResult,
+} from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { renderOrder } from '../mod/core/order.ts'
 import { briefFile } from '../mod/core/paths.ts'
@@ -9,10 +18,12 @@ import { timeAt } from '../mod/core/time.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
+import { answerReport } from '../mod/events/end.ts'
 import { noteEnd } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry, stopWords } from '../mod/ops/registry.ts'
 import { stop } from '../mod/ops/stop.ts'
+import { endTexts } from '../mod/text/report.ts'
 import { stopTexts } from '../mod/text/stop.ts'
 import { answerFrom, callOf, data, faultsIn, held, logged, makeCaller, me, run, shownIn, worked } from './caller.ts'
 
@@ -105,21 +116,10 @@ test('a stop stops each agent of the work that runs, keeps the rest, and stands 
       'To stop at once while Claude is working, press the stop button, or Esc in a terminal, first.',
     ].join('\n\n'),
   )
-  const at = timeAt(now)
-  expect(stoppedAtIn(folder.files)).toBe(at)
-  // The line that set the stop carries its time.
+  expect(stoppedAtIn(folder.files)).toBe(timeAt(now))
+  expect(recordOf(folder.files).sessions[0]?.isSwitching).toBe(false)
   const [line] = linesOf(folder.files, `${shop}/log/0001.jsonl`)
-  expect(line).toMatchObject({ kind: 'stopped', finish: false, at })
-})
-
-test('the log line that set the stop carries the time of stoppedAt, though the clock moved meanwhile', async () => {
-  const folder = folderOf()
-  let ticks = 0
-  // Each reading of the clock is a second later than the one before.
-  const clock = { ...folder.$.clock, now: () => Promise.resolve(now + 1000 * ticks++) }
-  await stopWith({ $: { ...folder.$, clock } })
-  const [line] = linesOf(folder.files, `${shop}/log/0001.jsonl`)
-  expect(line?.at).toBe(stoppedAtIn(folder.files))
+  expect(line).toMatchObject({ kind: 'stopped', finish: false })
 })
 
 test('a second stop leaves stoppedAt as it stands, and going on empties it', async () => {
@@ -304,13 +304,6 @@ test('after a clear, a stop and going on take the folder from the conversation c
     )
     expect((await stopWith(lifted, { goOn: true })).exitCode).toBe(0)
     expect(stoppedAtIn(lifted.files)).toBeNull()
-
-    // A stop the model made, which nobody typed, takes no folder.
-    const unasked = cleared()
-    const before = [...unasked.files]
-    const { text, exitCode } = await stopWith(unasked)
-    expect([exitCode, text]).toEqual([1, stopTexts.elsewhere('shop', 'shop-1')])
-    expect([[...unasked.files], unasked.stops]).toEqual([before, []])
   } finally {
     noteEnd('before-the-clear', 'other')
   }
@@ -353,8 +346,51 @@ test("/orchestra:switch stops nobody, sets the stop with finish, and gives the o
     ].join('\n\n'),
   )
   expect(stoppedAtIn(folder.files)).toBe(timeAt(now))
+  expect(recordOf(folder.files).sessions[0]?.isSwitching).toBe(true)
   const [line] = linesOf(folder.files, `${shop}/log/0001.jsonl`)
-  expect(line).toMatchObject({ kind: 'stopped', finish: true, at: timeAt(now) })
+  expect(line).toMatchObject({ kind: 'stopped', finish: true })
+})
+
+test('/orchestra:switch where a file could not be read does not promise to tell', async () => {
+  const folder = folderOf({ ...agentOf('a1', 'S3-BUILD'), [`${data}/started/a2.json`]: '{' }, [
+    { id: 'a1', status: 'running' },
+    { id: 'a2', status: 'running' },
+  ])
+  const answer = await typedPage(folder, 'orchestra:switch')
+  expect(answer?.exitCode).toBe(1)
+  expect(answer?.text).toContain(stopTexts.mayWork)
+  expect(answer?.text).not.toContain('You are told')
+  expect(answer?.text).toEndWith(`Then:\n${stopTexts.steps}`)
+})
+
+test('/orchestra:switch where no session is open says so and gives the steps', async () => {
+  const empty = folderOf()
+  empty.files.delete(held)
+  expect(await typedPage(empty, 'orchestra:switch')).toEqual({
+    text: `${stopTexts.noSession}\n\n${stopTexts.toChange}\n${stopTexts.steps}`,
+    exitCode: 0,
+  })
+  // A plain stop there gives none.
+  expect(await typedPage(empty, 'orchestra:stop')).toEqual({ text: stopTexts.noSession, exitCode: 0 })
+})
+
+test('a switch typed while a plain stop stands is a switch, and going on ends it', async () => {
+  const folder = folderOf(agentOf('a1', 'S3-BUILD'), [{ id: 'a1', status: 'running' }], {}, { a1: 'deny' })
+  await typedPage(folder, 'orchestra:stop')
+  expect(recordOf(folder.files).sessions[0]?.isSwitching).toBe(false)
+  await typedPage(folder, 'orchestra:switch')
+  expect(recordOf(folder.files).sessions[0]).toMatchObject({ stoppedAt: timeAt(now), isSwitching: true })
+  // The agent that did not stop then ends, the last one, and its end tells.
+  const ended = { agentId: 'a1', subagentType: 'orchestra:writer', status: 'failed', text: 'out of usage' } as const
+  const told = await answerReport(
+    folder.$,
+    { ...ended, provider: { plugin: 'orchestra@inline', tier: 'user' } },
+    going((e: AgentReportInput): Promise<AgentReportResult> => Promise.resolve({ text: e.text })),
+    [],
+  )
+  expect(told.text).toBe(`${endTexts.failed('S3-BUILD')}\n${endTexts.lastEnded(stopTexts.steps)}`)
+  await stopWith(folder, { goOn: true })
+  expect(recordOf(folder.files).sessions[0]).toMatchObject({ stoppedAt: null, isSwitching: false })
 })
 
 test('/orchestra:switch on one agent speaks of it alone, and on none says the account can change now', async () => {
@@ -385,13 +421,30 @@ test('/orchestra:stop after a switch stops the rest and gives the steps before i
   const stopped = await typedPage(folder, 'orchestra:stop')
   expect([stopped?.exitCode, folder.stops]).toEqual([0, ['a1', 'a2']])
   expect(stopped?.text).toEndWith(`\n\n${stopTexts.toChange}\n${stopTexts.steps}\n\n${stopTexts.atOnce}`)
-  // Typed again, it still gives them, since the stop that stands came with finish.
-  expect((await typedPage(folder, 'orchestra:stop'))?.text).toContain(stopTexts.steps)
+  // That stop ended the switch, so one typed again gives none.
+  expect((await typedPage(folder, 'orchestra:stop'))?.text).not.toContain(stopTexts.steps)
 
   const plain = twoRunning()
   const answer = await typedPage(plain, 'orchestra:stop')
   expect(answer?.text).not.toContain(stopTexts.steps)
   expect(answer?.text).not.toContain(stopTexts.toChange)
+})
+
+test('/orchestra:stop after a switch where an agent did not stop gives no steps, and says to switch after that', async () => {
+  const folder = folderOf(
+    { ...agentOf('a1', 'S3-BUILD'), ...agentOf('a2', 'S4-BUILD') },
+    [
+      { id: 'a1', status: 'running' },
+      { id: 'a2', status: 'running' },
+    ],
+    {},
+    { a2: 'deny' },
+  )
+  await typedPage(folder, 'orchestra:switch')
+  const stopped = await typedPage(folder, 'orchestra:stop')
+  expect(stopped?.exitCode).toBe(1)
+  expect(stopped?.text).not.toContain(stopTexts.steps)
+  expect(stopped?.text).toEndWith(`\n\n${stopTexts.switchAfter}\n\n${stopTexts.atOnce}`)
 })
 
 test('/orchestra:switch with goOn, or with words that are no field, does not run and says how to type it', async () => {
