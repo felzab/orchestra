@@ -22,15 +22,10 @@ import { setOffered } from './offer.ts'
  */
 const patience = 0.7
 
-/**
- * Where the conversation stands, for one handler. `dispatcher` is the conversation that sent out the agent the handler
- * writes for, as its entry of `started/` names it: after a clear, nothing is written then where the folder's file names
- * another conversation.
- */
+/** Where the conversation stands, for one handler. */
 export async function makeScope(
   $: EngineInterface,
   { signal, budget }: Pick<Run, 'signal' | 'budget'>,
-  dispatcher?: string,
 ): Promise<Scope> {
   const roots = await step("find orchestra's folders", () => findRoots($))
   // `$.session.cwd()` would follow the shell's `cd`, and an agent into its worktree.
@@ -43,9 +38,17 @@ export async function makeScope(
     place,
     signal,
     patience: { msLeft: budget.remainingMs * patience },
-    whatBars: () => whatBars($, scope, dispatcher),
+    whatBars: () => whatBars($, scope),
   }
   return scope
+}
+
+/**
+ * The same scope, for writes made for an agent that the conversation `dispatcher` sent out, as its entry of `started/`
+ * names it: after a clear, nothing is written into a work whose folder's file names another conversation.
+ */
+export function scopeFor($: EngineInterface, scope: Scope, dispatcher: string): Scope {
+  return { ...scope, whatBars: () => whatBars($, scope, dispatcher) }
 }
 
 async function whatBars($: EngineInterface, scope: Scope, dispatcher?: string): Promise<Written | null> {

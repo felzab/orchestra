@@ -30,6 +30,8 @@ export interface Party {
   readonly folder: string
   readonly name: string
   readonly record: Helper
+  /** The conversation that sent it out, for whom what is written of it is written. */
+  readonly conversation: string
 }
 
 const missing = { kind: 'missing' } as const
@@ -49,7 +51,11 @@ async function findAgent($: EngineInterface, scope: Scope, isIt: (record: Helper
   const folder = own.value
   const { items, unreadable } = await readEntries($, agentsFolder(folder), asHelper)
   const found = items.find(({ value }) => isIt(value))
-  if (found !== undefined) return { kind: 'found', value: { work, folder, name: found.id, record: found.value } }
+  // No entry of `started/` names it, and this conversation holds its work, so it writes for itself.
+  const { conversation } = scope.place
+  if (found !== undefined) {
+    return { kind: 'found', value: { work, folder, name: found.id, record: found.value, conversation } }
+  }
   const [shut] = unreadable
   return shut === undefined ? missing : { kind: 'unreadable', file: shut }
 }
@@ -93,7 +99,9 @@ async function partyOf($: EngineInterface, scope: Scope, { work, name, conversat
   if (own.kind !== 'found') return own
   const folder = own.value
   const record = await readJson($, recordFile(folder, name), asHelper)
-  return record.kind === 'found' ? { kind: 'found', value: { work, folder, name, record: record.value } } : record
+  return record.kind === 'found'
+    ? { kind: 'found', value: { work, folder, name, record: record.value, conversation } }
+    : record
 }
 
 /** The folder of a work whose record names this folder, as the ledger finds it. */

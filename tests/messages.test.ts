@@ -348,6 +348,29 @@ test("after a clear, an agent's question to main stands in its own work by what 
   expect(openIn(engine.files)).toMatchObject([{ kind: 'question', agent: 'CART' }])
 })
 
+test('after a clear, where a third conversation takes the folder while the message is on its way, its question stays open', async () => {
+  const engine = shop([{ ...listed('a1'), name: 'CART' }], {
+    ...cleared('before-the-clear'),
+    [ledger]: openLine('L-1', 'question', 'CART'),
+  })
+  const takeover = worked('third').files ?? {}
+  const below = beneath(undefined, () => {
+    for (const [path, text] of Object.entries(takeover)) engine.files.set(path, text)
+  })
+  await answerMessage(engine.$, send('CART', 'Blue.'), below.run)
+  expect(below.passed).toHaveLength(1)
+  expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])
+
+  // CART's own question, which Claude Code refuses while the folder is taken: neither its line nor its close is written.
+  const asking = shop([{ ...listed('a1'), name: 'CART' }], cleared('before-the-clear'))
+  const refused = beneath({ deny: 'no' }, () => {
+    for (const [path, text] of Object.entries(takeover)) asking.files.set(path, text)
+  })
+  await answerMessage(asking.$, send('main', 'Red?', 'a1'), refused.run)
+  expect(asking.files.get(fileOf('CART'))).not.toContain('was not delivered')
+  expect(linesIn(asking.files).map(({ event }) => event)).toEqual(['open'])
+})
+
 test('after a clear, where a third conversation has taken the folder since, nothing is written into its work', async () => {
   const engine = shop([], cleared('third'))
   for (const call of [send('main', 'Which colour?', 'a1'), send('CART', 'Blue.')]) {

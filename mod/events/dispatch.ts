@@ -33,7 +33,7 @@ import { endUnwritten } from '../io/work.ts'
 import { type Asking, passes, refuse, type Run, withUnsaved } from '../ops/do.ts'
 import { briefTexts } from '../text/brief.ts'
 import { dispatchRefusals, dispatchSteps, holdTexts, limitError, unclaimed } from '../text/dispatch.ts'
-import { makeScope } from './session.ts'
+import { makeScope, scopeFor } from './session.ts'
 
 /** Orchestra's three agent types, as the `Agent` call names them. A call of any other type passes as it was made. */
 const ownTypes = new Set(['orchestra:writer', 'orchestra:runner', 'orchestra:reviewer'])
@@ -447,7 +447,7 @@ async function answerResume(
     return ownTypes.has(e.subagentType) ? resumeUnindexed($, e, run, { agentId, holds }) : run.goOn(e)
   }
   const { work, name, conversation } = found.value
-  const scope = await makeScope($, run, conversation)
+  const scope = scopeFor($, await makeScope($, run), conversation)
   run.know(scope)
   const held = await findHold(holds, scope, name)
   if (held !== null) {
@@ -522,7 +522,7 @@ export async function noteStep($: EngineInterface, e: TurnStepInput, run: Run): 
   if (found.kind === 'unreadable') throw new StepFailed(dispatchSteps.started, new Error(found.file.cause))
   if (found.kind === 'missing') return
   const { work, name, conversation } = found.value
-  const scope = await makeScope($, run, conversation)
+  const scope = scopeFor($, await makeScope($, run), conversation)
   run.know(scope)
   const { effort } = e
   const path = recordFile(workFolder(scope.place.roots, work), name)
