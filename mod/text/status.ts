@@ -11,6 +11,34 @@ const day = (at: string): string => at.slice(0, 10)
 /** Words from a file, on one line in quotes, so that a model reads them as data and as no order. */
 const quoted = (words: string): string => onOneLine(words)
 
+/** An agent that runs, as its line names it. `word` is its job's, `effort` one other than orchestra named. */
+export interface Running {
+  readonly name: string
+  readonly word: string | null
+  readonly model: string | null
+  readonly effort: string | null
+  /** The minutes since it was last heard from, `null` where no time is known. */
+  readonly quiet: number | null
+}
+
+const ago = (minutes: number): string => {
+  if (minutes === 0) return 'less than a minute ago'
+  if (minutes === 1) return '1 minute ago'
+  return minutes < 120 ? `${String(minutes)} minutes ago` : `${String(Math.floor(minutes / 60))} hours ago`
+}
+
+/** What a dispatch or a message waits for, by its ledger entry's trigger. */
+const until = (trigger: string | null): string => {
+  if (trigger === null) return ''
+  if (trigger === 'slot') return ', until a place among the agents at work is free'
+  if (trigger === 'go-on') return ', until you go on after the stop'
+  if (trigger === 'reset') return ', until your usage limit resets'
+  const [, event = '', name = ''] = /^(landed|reported):(.+)$/s.exec(trigger) ?? []
+  if (event === 'landed') return `, until the work of ${quoted(name)} has landed`
+  if (event === 'reported') return `, until ${quoted(name)} has reported`
+  return `, until ${quoted(trigger)}`
+}
+
 export const statusTexts = {
   // Without the program. The page does not lie in the person's folder.
   readStateFiles: `Read the state files that docs/state.md names (${statePage})`,
@@ -34,6 +62,25 @@ export const statusTexts = {
   policiesHeading: 'What you have said yes to, for later sessions too:',
   policy: ({ words, work, at }: Policy): string => `- ${quoted(words)} (${day(at)}, in the work ${work})`,
   settingsHeading: 'Settings that differ from their default:',
+
+  // The agents of the work at hand. A name, a model and an effort come from a record, so each stands in quotes.
+  agentsHeading: 'Agents of this work:',
+  agentsElsewhere: (title: string | null): string =>
+    `Agents of this work, as the records of ${inConversation(title)}, which works here, give them:`,
+  running: ({ name, word, model, effort, quiet }: Running): string =>
+    `- ${quoted(name)}, ${word === null ? 'an agent' : `a ${word}`}` +
+    (model === null ? '' : ` on ${quoted(model)}`) +
+    (effort === null ? '' : ` at effort ${quoted(effort)}`) +
+    `, at work${quiet === null ? '' : `; last heard from ${ago(quiet)}`}`,
+  waitsToStart: (name: string | null, trigger: string | null): string =>
+    `- ${name === null ? 'An agent without a name' : quoted(name)} waits to start${until(trigger)}`,
+  messageWaits: (name: string | null, trigger: string | null): string =>
+    `- A message to ${name === null ? 'an agent without a name' : quoted(name)} waits${until(trigger)}`,
+  stoppedAgent: (name: string, word: string | null, successor: string | null): string =>
+    `- ${quoted(name)}${word === null ? '' : `, a ${word},`} was stopped` +
+    (successor === null ? '' : `; ${quoted(successor)} takes its work up`),
+  failedAgent: (name: string, word: string | null): string =>
+    `- ${quoted(name)}${word === null ? '' : `, a ${word},`} ended with an error and was not continued`,
 
   // Passing a refusal
   passesNext: (isLogged: boolean): string =>
