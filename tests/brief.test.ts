@@ -213,6 +213,15 @@ test('paths on a research or a reviewer, and one outside the project or the work
   }
 })
 
+test('the refusal of a path names each form brief takes, an absolute one inside the project among them', async () => {
+  for (const path of ['../outside.md', '/elsewhere/a.md']) {
+    const { text } = await callBrief(folderOf(), { item: 'S1', job: 'build', paths: [path] })
+    expect(text).toContain("a path is relative to the project's folder")
+    expect(text).toContain("or is absolute inside the project's folder")
+    expect(text).toContain(`${shop}/design/ or ${shop}/specs/`)
+  }
+})
+
 test("an absolute path inside the project's folder is briefed, and stands in the order relative to it", async () => {
   const folder = folderOf()
   expect((await callBrief(folder, { item: 'S1', job: 'build', paths: ['/shop/src/cart.ts'] })).exitCode).toBe(0)

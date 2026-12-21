@@ -143,8 +143,8 @@ export function pathRefusal($: EngineInterface): BriefRefusal {
       const writes = found.kind === 'job' && found.type !== 'reviewer' && job !== 'research'
       if (!writes) return briefCallTexts.noPaths(first[0], first[1], job)
       for (const [field, path] of given) {
-        const sentence = await findMisplaced($, folder, [[field, path]])
-        if (sentence !== null) return briefCallTexts.misplaced(path, sentence)
+        const isMisplaced = (await findMisplaced($, folder, [[field, path]])) !== null
+        if (isMisplaced) return briefCallTexts.misplaced(field, path, folder)
       }
       return null
     },
