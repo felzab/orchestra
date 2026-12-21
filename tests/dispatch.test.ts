@@ -594,10 +594,12 @@ test('the record names the agent whose work it takes up where the first block of
   const line = 'Succeeds: S0-BUILD'
   const cases = [
     [build, (text: string) => text.replace('Round: 1\n', `Round: 1\n${line}\n`), 'S0-BUILD'],
+    // As `brief` reads the line too, where a hand left a space behind the name.
+    [build, (text: string) => text.replace('Round: 1\n', `Round: 1\n${line} \n`), 'S0-BUILD'],
     [build, (text: string) => text, null],
     // The same words in the notes, and in a block after the first.
     [{ ...build, notes: line }, (text: string) => text, null],
-    [{ ...build, successor: [line] }, (text: string) => text, null],
+    [build, (text: string) => text.replace('Round: 1\n', `Round: 1\n\n${line}\n`), null],
   ] as const
   for (const [order, changed, succeeds] of cases) {
     const folder = await folderOf({ orders: [order] })

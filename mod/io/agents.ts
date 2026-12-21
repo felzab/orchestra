@@ -31,6 +31,9 @@ export async function nextName($: EngineInterface, folder: string, item: string,
   return { kind: 'name', name: last === 0 ? base : `${base}-${String(last + 1)}` }
 }
 
+/** A name as `brief` gives an agent, which names a file in `briefs/` and in `agents/` and no other. */
+export const isName = (name: string): boolean => /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(name)
+
 /** The file of an agent's record in its work's folder. */
 export const recordFile = (folder: string, name: string): string => `${agentsFolder(folder)}/${name}.json`
 

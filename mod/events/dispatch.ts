@@ -20,11 +20,12 @@ import {
   workFile,
   workFolder,
 } from '../core/paths.ts'
+import { succeedsIn } from '../core/order.ts'
 import { promptFiles, promptOf } from '../core/prompt.ts'
 import { asHelper, asWork, type Helper, type Session, type Started } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { DispatchHold, GoingOn, JsonValue, Refusal, Scope, Written } from '../core/types.ts'
-import { findStarted, hasEnded, hasStarted, noteStarted, recordFile } from '../io/agents.ts'
+import { findStarted, hasEnded, hasStarted, isName, noteStarted, recordFile } from '../io/agents.ts'
 import { readSettings } from '../io/config.ts'
 import { look } from '../io/holder.ts'
 import { closeEntry, type NewEntry, type Opened, openEntry, readOpen } from '../io/ledger.ts'
@@ -323,9 +324,6 @@ function lastMessageOf(file: string): string | null {
 /** A refusal that neither `override` nor `unchecked` passes. */
 const standing = (reason: string): Refusal => ({ reason, instead: null, isPassable: false })
 
-/** A name as `brief` gives it, which names a file in `briefs/` and no other. */
-const isName = (name: string): boolean => /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(name)
-
 /**
  * What the call's result carries besides: where a line of the log could not be written, or where the agent was stopped as
  * it started.
@@ -448,10 +446,9 @@ async function readOrder($: EngineInterface, folder: string, name: string): Prom
       .find((one) => one.startsWith(opening))
       ?.slice(opening.length)
       .split(between)[0] ?? null
-  // The first block alone names it, so that no line of the notes or of any later part does.
-  const before = briefTexts.succeeds('')
-  const predecessor = lines.find((one) => one.startsWith(before))?.slice(before.length)
-  const succeeds = predecessor !== undefined && isName(predecessor) ? predecessor : null
+  // Read as `brief` reads it, from the first block alone, so that no line of the notes or of a later part names it.
+  const predecessor = succeedsIn(text)
+  const succeeds = predecessor !== null && isName(predecessor) ? predecessor : null
   return { job: job.job, item, succeeds, paths: pathsIn(text), text }
 }
 
@@ -558,9 +555,9 @@ async function start(
   run: GoingOn<AgentSpawnInput, AgentSpawnResult>,
   { scope, holds, name, holdBack: refused, write, onStarted }: Starting,
 ): Promise<AgentSpawnResult> {
-  const faults: { readonly error: unknown }[] = []
+  let fault: { readonly error: unknown } | null = null
   const held = await findHold(holds, scope, name).catch((error: unknown) => {
-    faults.push({ error })
+    fault = { error }
     return null
   })
   if (held !== null) return { deny: await refused(held) }
@@ -574,13 +571,12 @@ async function start(
     const looked = written.then(() => stopIfHeld($, scope, holds, { name, agentId }))
     onStarted?.(looked.catch(() => null))
     const failure = await written
-    if (failure !== null) faults.push(failure)
+    fault ??= failure
     await looked.catch((error: unknown) => {
-      faults.push({ error })
+      fault ??= { error }
     })
   }
-  const [first] = faults
-  if (first !== undefined) throw first.error
+  if (fault !== null) throw fault.error
   return result
 }
 

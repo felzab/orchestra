@@ -53,7 +53,7 @@ import type {
   Schema,
   Unreadable,
 } from '../core/types.ts'
-import { nextName, recordFile, runs } from '../io/agents.ts'
+import { isName, nextName, recordFile, runs } from '../io/agents.ts'
 import { checklistsOf } from '../io/checklists.ts'
 import { readSettings } from '../io/config.ts'
 import { look } from '../io/holder.ts'
@@ -455,7 +455,7 @@ async function findForerunners(
   const found: { name: string; branch: string }[] = []
   const met = new Set([name])
   let before = succeedsIn(order)
-  while (before !== null && !met.has(before) && /^[\w-]+$/u.test(before)) {
+  while (before !== null && !met.has(before) && isName(before)) {
     met.add(before)
     const record = await readJson($, recordFile(folder, before), asHelper)
     if (record.kind === 'unreadable') return record
