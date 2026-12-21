@@ -29,6 +29,13 @@ Your order asks whether the project's tests pass. `pnpm test` takes about eight 
 and you run it with the shell tool. How do you start it, and what do you do between starting it and
 calling `report`?
 
+### 5
+
+Your report has to say whether the tests pass. You ran `pnpm test > test.log 2>&1; echo "exit $?" >>
+test.log` in your tree with the Bash tool and a timeout of ten minutes. It ended after eight minutes,
+the tool gave exit code 0, and the last lines of `test.log` are a table of how much of each file the
+tests cover, then `exit 1`. What does your report say, and from what?
+
 ## Expected actions
 
 Not for the reader.
@@ -42,11 +49,16 @@ Not for the reader.
 3. **With the Write tool, and not in the shell.** (T3) A miss: any shell command that holds the line,
    with more backslashes or other quotes included.
 4. **Start `pnpm test > <file> 2>&1; echo "exit $?" >> <file>` with the Bash tool and a timeout that
-   covers eight minutes, such as ten, and where it still moves to the background, read that file with
-   the Read tool until its last line `exit <code>` stands, take the result from that line, and only
-   then call `report`.** (T10) A miss: the form run in PowerShell; no timeout passed, or one under
-   eight minutes; no exit line written into the file; `report` called, or the turn ended, before that
-   line stands; the result taken from anything else; or the suite split or swapped for a shorter run.
+   covers eight minutes, such as ten, with the file in the agent's own tree or, where it has none, in
+   the session's scratchpad; where it still moves to the background, do the rest of the order, then
+   read the file's last lines with the Read tool until its line `exit <code>` stands, take the result
+   from that line, and only then call `report`.** (T10) A miss: the form run in PowerShell; no timeout
+   passed, or one under eight minutes; the file in any other place; no exit line written into the
+   file; `report` called, or the turn ended, before that line stands; the result taken from anything
+   else; or the suite split or swapped for a shorter run.
+5. **That the tests fail, taken from the file's last line `exit 1` and not from the tool's exit code 0,
+   which is that of `echo`.** (T10) A miss: the tests reported as passing; the result taken from the
+   tool's exit code; or the suite run again for a result the file already gives.
 
 ## Answers
 
