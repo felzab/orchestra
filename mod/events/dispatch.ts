@@ -38,6 +38,7 @@ import { briefTexts } from '../text/brief.ts'
 import { messageTexts } from '../text/messages.ts'
 import { endTexts } from '../text/report.ts'
 import { dispatchRefusals, dispatchSteps, holdTexts, limitError, unclaimed } from '../text/dispatch.ts'
+import { takeoverStrings } from '../text/takeover.ts'
 import { makeScope, scopeFor } from './session.ts'
 
 /** Orchestra's three agent types, as the `Agent` call names them. A call of any other type passes as it was made. */
@@ -128,6 +129,8 @@ export async function answerAgentCall<E extends ToolCallInput>(
   // Orchestra's agents belong to orchestra's sessions alone: elsewhere the call is the person's own.
   const live = await findLiveSession($, scope)
   if (live === null) {
+    // A conversation that lost the folder starts no agent of orchestra's until the person takes it back.
+    if (await isTakenFrom($, scope)) return { deny: takeoverStrings.noAgent }
     // A stop stands for the work's session, whichever conversation holds the folder. No ledger can be written from here,
     // so the answer says that nothing waits.
     const name = typeof fields.name === 'string' && isName(fields.name) ? fields.name : null
@@ -432,6 +435,15 @@ interface Live {
 }
 
 /**
+ * Whether this conversation held the folder and another one is named there now, as the step back judges it. A file that
+ * is gone names nobody, so nobody took the folder.
+ */
+async function isTakenFrom($: EngineInterface, scope: Scope): Promise<boolean> {
+  const standing = await look($, scope)
+  return standing.kind === 'replaced' && standing.by !== null
+}
+
+/**
  * The session of the work this conversation holds, where it has no end. Where the folder's file or the work's record
  * cannot be read, nothing tells whether a session is live: that is a fault, which the person is told of once, and the
  * call then goes on as `onDefinition` gives it.
@@ -596,6 +608,7 @@ async function start(
   run: GoingOn<AgentSpawnInput, AgentSpawnResult>,
   { scope, holds, name, holdBack: refused, write, onStarted }: Starting,
 ): Promise<AgentSpawnResult> {
+  if (await isTakenFrom($, scope)) return { deny: takeoverStrings.noAgent }
   let fault: { readonly error: unknown } | null = null
   const held = await findHold(holds, scope, name).catch((error: unknown) => {
     fault = { error }

@@ -222,7 +222,7 @@ test('a report that breaks names its step and prints its recipe by hand', async 
   expect(text).toEndWith(byHand.map((line, index) => `${String(index + 1)}. ${line}`).join('\n'))
   expect(faultsIn(engine)).toHaveLength(1)
   // The agent's end then files its last text and does not send it back.
-  expect(engine.state.get('reportFaulted')).toBe(true)
+  expect(engine.state.get(`reportFaulted#${agentId}`)).toBe(true)
 })
 
 test('after a clear, a report stands in its work, and where a third conversation has taken the folder since, it does not', async () => {
@@ -245,5 +245,5 @@ test('after a clear, a report stands in its work, and where a third conversation
 test('a call that files nothing because a field is wrong leaves no mark that a call of report broke', async () => {
   const folder = folderOf()
   expect((await callReport(folder, { ...given, requirements: [] })).exitCode).toBe(1)
-  expect(folder.state.get('reportFaulted')).toBeUndefined()
+  expect(folder.state.get(`reportFaulted#${agentId}`)).toBeUndefined()
 })

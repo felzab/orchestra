@@ -22,6 +22,7 @@ import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn, noteStep, onDefinition } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { dispatchSteps, holdTexts } from '../mod/text/dispatch.ts'
+import { takeoverStrings } from '../mod/text/takeover.ts'
 import { findStarted, runs } from '../mod/io/agents.ts'
 import { answerFrom, data, faultsIn, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
 
@@ -1036,6 +1037,54 @@ test('a conversation that does not hold the folder asks the holds too, and start
   expect(deny).toStartWith('S1-BUILD did not start, and orchestra could not write down that it waits: ')
   // Where nothing holds, the call goes on as made.
   expect((await dispatch(folder.$, callFor(build))).made).toHaveLength(1)
+})
+
+/** The folder's file naming `holder`, with the index and the record of S1-BUILD as `a7`, which `by` sent out. */
+const sentOutBy = (holder: string, by: string): Record<string, string> => ({
+  [held]: JSON.stringify({ conversation: holder, title: null, work: 'shop' }),
+  [`${data}/started/a7.json`]: JSON.stringify({
+    agentId: 'a7',
+    workspace: '/shop',
+    work: 'shop',
+    name: 'S1-BUILD',
+    type: 'orchestra:writer',
+    session: 'shop-1',
+    conversation: by,
+    dispatchedAt: at,
+  }),
+  [recordOf]: JSON.stringify({ name: 'S1-BUILD', session: 'shop-1', state: 'reported', report: null, agentId: 'a7' }),
+})
+
+test('a conversation that lost the folder starts no agent, by a call or by a message', async () => {
+  const folder = await folderOf({ orders: [build], files: sentOutBy('other', me) })
+  folder.values.set('heldWork#', 'shop')
+  const called = await dispatch(folder.$, callFor(build))
+  expect([called.made, called.deny]).toEqual([[], takeoverStrings.noAgent])
+  const messaged = await spawn(folder.$, { resume: 'a7' })
+  expect([messaged.starts, messaged.result]).toEqual([[], { deny: takeoverStrings.noAgent }])
+  // One that no index names, as one a pass let out without an order.
+  folder.files.delete(`${data}/started/a7.json`)
+  const unindexed = await spawn(folder.$, { resume: 'a7' })
+  expect([unindexed.starts, unindexed.result]).toEqual([[], { deny: takeoverStrings.noAgent }])
+})
+
+test('a conversation that never held the folder, and the one that a clear began, start agents as before', async () => {
+  // Neither holds a work in its state, which a clear empties.
+  for (const holder of ['other', 'before-the-clear']) {
+    const folder = await folderOf({ orders: [build], files: sentOutBy(holder, holder) })
+    expect([holder, (await dispatch(folder.$, callFor(build))).made.length]).toEqual([holder, 1])
+    expect([holder, (await spawn(folder.$, { resume: 'a7' })).starts.length]).toEqual([holder, 1])
+  }
+})
+
+test("where the folder's file is gone, nobody took the folder, so a conversation that held it is not refused", async () => {
+  const folder = await folderOf({ orders: [build], files: sentOutBy(me, me) })
+  folder.files.delete(held)
+  folder.values.set('heldWork#', 'shop')
+  const called = await dispatch(folder.$, callFor(build))
+  expect([called.made.length, called.deny]).toEqual([1, ''])
+  const messaged = await spawn(folder.$, { resume: 'a7' })
+  expect([messaged.starts.length, messaged.result.deny]).toEqual([1, undefined])
 })
 
 test('once a dispatch that waited starts, its entries close whatever their trigger, and the next end names nothing', async () => {
