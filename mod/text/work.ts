@@ -85,6 +85,9 @@ export const workTexts = {
     ].join(' · '),
   helpers: (work: string, names: readonly string[]): string =>
     `These helpers of "${work}" have not reported: ${names.map((name) => JSON.stringify(name)).join(', ')}. Give out again what is still needed of their tasks.`,
+  /** For the model: helpers that still run in this process, as after a `/clear`, whose end comes by itself. */
+  helpersAtWork: (work: string, names: readonly string[]): string =>
+    `These helpers of "${work}" are still at work: ${names.map((name) => JSON.stringify(name)).join(', ')}. Do not give out their tasks again: each one's end reaches you by itself.`,
   byHand: (path: string): string =>
     `While an operation was broken this was done by hand. The lines are quoted from ${path} and are shown until they are ` +
     'taken out of it. Look first whether it was entered already. Enter each other one through its own operation, one that may word a decision of the person only on their ' +
