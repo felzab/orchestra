@@ -25,6 +25,8 @@ export function report($: EngineInterface): Operation {
     summary:
       'Files your report: once at the end of each round, and again in the same round to replace a call that was refused or wrong',
     input: reportInput,
+    // `checkReport` names each misfit of the schema beside its own faults, so that one further call can be right.
+    namesMisfits: true,
     callers: ['agent'],
     changes: 'outside the work',
     handler: (call) => runMarked($, call),

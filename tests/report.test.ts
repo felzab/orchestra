@@ -154,16 +154,27 @@ test("a call that leaves out an id of the agent's order comes back naming it, an
   expect(reportsIn(folder)).toEqual([data2, page2])
 })
 
-test('a status of ok is refused by the schema naming the field and the three values, and the next call is stored', async () => {
+test('a status of ok is refused naming the field and the three values, and the next call is stored', async () => {
   const folder = folderOf()
   const answer = await callReport(folder, { ...given, status: 'ok' })
-  expect(answer.exitCode).toBe(2)
+  expect(answer.exitCode).toBe(1)
   expect(answer.text).toContain('"status" takes done, done-with-concerns or needs-answer')
   expect(reportsIn(folder)).toEqual([])
   expect((await callReport(folder, given)).exitCode).toBe(0)
   expect(reportsIn(folder)).toEqual([data2, page2])
   // The call changes no round: the record holds the one it had.
   expect(JSON.parse(folder.files.get(record) ?? '')).toMatchObject({ rounds: 2 })
+})
+
+test('a call wrong in its schema and in what the schema cannot say gets one answer that names every fault', async () => {
+  const folder = folderOf()
+  const summary = 'x'.repeat(1600)
+  const answer = await callReport(folder, { ...given, status: 'ok', summary, unknownField: 1 })
+  expect(answer.exitCode).toBe(1)
+  expect(answer.text).toContain('"status" takes done, done-with-concerns or needs-answer')
+  expect(answer.text).toContain('"summary" holds 1600 bytes, and takes at most 1500')
+  expect(answer.text).toContain('unknownField')
+  expect(reportsIn(folder)).toEqual([])
 })
 
 test('a key in an evidence is taken out of the stored report and of its page, and the agent is told where', async () => {
