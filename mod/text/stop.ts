@@ -82,7 +82,7 @@ export const stopTexts = {
   /** The entries that waited for the person to go on, which the coordinator makes again now. */
   waited: (entries: readonly LedgerEntry[]): string =>
     [
-      'These waited for the stop to be lifted; make each again now:',
+      'These waited for the stop to be lifted, or for a free place; make each again now:',
       ...entries.map(({ id, text }) => `- ${id}: ${text}`),
     ].join('\n'),
 

@@ -374,6 +374,34 @@ test('/orchestra:switch where no session is open says so and gives the steps', a
   expect(await typedPage(empty, 'orchestra:stop')).toEqual({ text: stopTexts.noSession, exitCode: 0 })
 })
 
+test('after a switch and going on, a plain stop with no agent at work gives no steps', async () => {
+  const folder = folderOf()
+  await typedPage(folder, 'orchestra:switch')
+  await stopWith(folder, { goOn: true })
+  const { text, exitCode } = await stopWith(folder)
+  expect(exitCode).toBe(0)
+  expect(text).not.toContain(stopTexts.steps)
+  expect(text).not.toContain(stopTexts.toChange)
+})
+
+test('going on names what waited for a free place beside what waited for the person', async () => {
+  const folder = stoppedIn(me)
+  const slot = {
+    id: 'L-2',
+    at: timeAt(now),
+    event: 'open',
+    kind: 'dispatch',
+    text: 'Dispatch S2-BUILD: make the Agent call that brief gave for it again.',
+    holder: 'coordinator',
+    trigger: 'slot',
+    agent: 'S2-BUILD',
+  }
+  folder.files.set(ledger, `${folder.files.get(ledger) ?? ''}${JSON.stringify(slot)}\n`)
+  const { text } = await stopWith(folder, { goOn: true })
+  expect(text).toContain('- L-1: Dispatch S1-BUILD: make the Agent call that brief gave for it again.')
+  expect(text).toContain('- L-2: Dispatch S2-BUILD: make the Agent call that brief gave for it again.')
+})
+
 test('a switch typed while a plain stop stands is a switch, and going on ends it', async () => {
   const folder = folderOf(agentOf('a1', 'S3-BUILD'), [{ id: 'a1', status: 'running' }], {}, { a1: 'deny' })
   await typedPage(folder, 'orchestra:stop')

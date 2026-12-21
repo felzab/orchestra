@@ -251,7 +251,8 @@ async function lift(
   if (!change.wasSet) return null
   const logged = endUnwritten(await logLine($, scope, 'stopLifted', {}))
   const ledger = await step(stopSteps.ledger, () => readOpen($, scope))
-  const waiting = ledger.items.filter(({ trigger }) => trigger === 'go-on')
+  // What waited for a free place was named at no end while the stop stood.
+  const waiting = ledger.items.filter(({ trigger }) => trigger === 'go-on' || trigger === 'slot')
   const answer = ran([
     stopTexts.lifted,
     waiting.length === 0 ? null : stopTexts.waited(waiting),
