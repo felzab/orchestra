@@ -302,7 +302,7 @@ async function claimRecord(
     lastEventAt: null,
     // Named before the folder is made, by the agent itself or by its set-up.
     created: [{ kind: 'scratch', path: scratch }],
-    succeeds: null,
+    succeeds: order.succeeds,
     isSentBack: false,
   }
   const path = recordFile(live.folder, name)
@@ -414,10 +414,14 @@ async function findLiveSession($: EngineInterface, scope: Scope): Promise<Live |
   return session === null ? null : { work: standing.held.work, folder, session }
 }
 
-/** What the dispatch reads of an order: its job and its item, by its header, and the paths it lists. */
+/**
+ * What the dispatch reads of an order: its job, its item and the agent whose work it takes up, by its header, and the
+ * paths it lists.
+ */
 interface OrderRead {
   readonly job: Job
   readonly item: string | null
+  readonly succeeds: string | null
   readonly paths: readonly string[]
   readonly text: string
 }
@@ -444,7 +448,11 @@ async function readOrder($: EngineInterface, folder: string, name: string): Prom
       .find((one) => one.startsWith(opening))
       ?.slice(opening.length)
       .split(between)[0] ?? null
-  return { job: job.job, item, paths: pathsIn(text), text }
+  // The first block alone names it, so that no line of the notes or of any later part does.
+  const before = briefTexts.succeeds('')
+  const predecessor = lines.find((one) => one.startsWith(before))?.slice(before.length)
+  const succeeds = predecessor !== undefined && isName(predecessor) ? predecessor : null
+  return { job: job.job, item, succeeds, paths: pathsIn(text), text }
 }
 
 /**

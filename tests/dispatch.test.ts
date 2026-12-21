@@ -585,6 +585,30 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
   expect([...folder.files]).toEqual(before)
 })
 
+test('the record names the agent whose work it takes up where the first block of its order does, and no other line', async () => {
+  const line = 'Succeeds: S0-BUILD'
+  const cases = [
+    [build, (text: string) => text.replace('Round: 1\n', `Round: 1\n${line}\n`), 'S0-BUILD'],
+    [build, (text: string) => text, null],
+    // The same words in the notes, and in a block after the first.
+    [{ ...build, notes: line }, (text: string) => text, null],
+    [{ ...build, successor: [line] }, (text: string) => text, null],
+  ] as const
+  for (const [order, changed, succeeds] of cases) {
+    const folder = await folderOf({ orders: [order] })
+    const path = briefFile(shop, 'S1-BUILD')
+    folder.files.set(path, changed(folder.files.get(path) ?? ''))
+    // As the dispatch wrote it, before the spawn adds what Claude Code gives.
+    const seen: unknown[] = []
+    const beneath = (): Promise<ToolCallResult> => {
+      seen.push(readRecord(folder.files).succeeds)
+      return Promise.resolve({ result: 'started' })
+    }
+    await dispatch(folder.$, callFor(build), { beneath })
+    expect([order, seen]).toEqual([order, [succeeds]])
+  }
+})
+
 test("the spawn writes the agent's index and its record's id before anything that can fail, under the type that starts", async () => {
   const folder = await folderOf({ orders: [build] })
   const set = (ref: { key: string }, value: unknown) =>
