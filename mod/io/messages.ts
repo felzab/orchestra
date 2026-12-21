@@ -3,11 +3,11 @@
 import type { EngineInterface } from 'claude-code'
 import { jobs, typeOf } from '../core/jobs.ts'
 import { agentsFolder, messagesFile, workFile, workFolder } from '../core/paths.ts'
-import { asHelper, asWork, type Helper } from '../core/records.ts'
+import { asHelper, asWork, type Helper, type Started } from '../core/records.ts'
 import type { Found, Gathered, Scope, Written } from '../core/types.ts'
 import { messageTexts } from '../text/messages.ts'
-import { runs } from './agents.ts'
-import { look, type Standing } from './holder.ts'
+import { findStarted, recordFile, runs } from './agents.ts'
+import { look } from './holder.ts'
 import { closeEntry, type Opened, openEntry, readOpen } from './ledger.ts'
 import { changeText, readEntries, readJson } from './store.ts'
 
@@ -24,7 +24,7 @@ export async function listedAs($: EngineInterface, agentId: string): Promise<'ow
   return ownTypes.has(listed.type) ? 'own' : 'other'
 }
 
-/** An agent of the work this conversation holds. `name` is that of its record's file, so that it names no other folder. */
+/** An agent of orchestra's, in its own work. `name` is that of its record's file, so that it names no other folder. */
 export interface Party {
   readonly work: string
   readonly folder: string
@@ -38,24 +38,15 @@ const missing = { kind: 'missing' } as const
  * The agent of the work this conversation holds whose record `isIt` picks. As the ledger, it finds no work where the
  * folder's file names another conversation or none, or where the work's record names another folder. A file it needs that
  * cannot be read is `unreadable`: the folder's file, the work's record, or a record of an agent where none was picked.
- *
- * With `held`, for who an agent is alone, which writes nothing, it also searches the work this conversation held where
- * another conversation has taken the folder since: that work's agents may still run.
  */
-export async function findAgent(
-  $: EngineInterface,
-  scope: Scope,
-  isIt: (record: Helper) => boolean,
-  reach: 'holds' | 'held' = 'holds',
-): Promise<Found<Party>> {
+async function findAgent($: EngineInterface, scope: Scope, isIt: (record: Helper) => boolean): Promise<Found<Party>> {
   const standing = await look($, scope)
   if (standing.kind === 'unknown') return { kind: 'unreadable', file: standing.file }
-  const work = standing.kind === 'holds' ? standing.held.work : await heldBefore($, standing.kind, reach)
-  if (work === null) return missing
-  const folder = workFolder(scope.place.roots, work)
-  const record = await readJson($, workFile(folder), asWork)
-  if (record.kind === 'unreadable') return record
-  if (record.kind === 'missing' || record.value.workspace !== scope.place.workspace) return missing
+  if (standing.kind !== 'holds') return missing
+  const { work } = standing.held
+  const own = await folderOf($, scope, work)
+  if (own.kind !== 'found') return own
+  const folder = own.value
   const { items, unreadable } = await readEntries($, agentsFolder(folder), asHelper)
   const found = items.find(({ value }) => isIt(value))
   if (found !== undefined) return { kind: 'found', value: { work, folder, name: found.id, record: found.value } }
@@ -63,23 +54,62 @@ export async function findAgent(
   return shut === undefined ? missing : { kind: 'unreadable', file: shut }
 }
 
-/** The work this conversation held, where another conversation has taken the folder since and `held` asks for it. */
-async function heldBefore(
-  $: EngineInterface,
-  standing: Standing['kind'],
-  reach: 'holds' | 'held',
-): Promise<string | null> {
-  if (standing !== 'replaced' || reach !== 'held') return null
-  return (await $.state.get({ plugin: 'orchestra', key: 'heldWork' })).value ?? null
+/**
+ * The agent of orchestra's of this id, in its own work, whichever work this conversation holds now: `missing` for any
+ * other agent, and where another conversation has taken the folder, since such an agent keeps no records there.
+ */
+export async function findSender($: EngineInterface, scope: Scope, agentId: string): Promise<Found<Party>> {
+  const started = await findStarted($, agentId)
+  return started.kind === 'found' ? partyOf($, scope, started.value) : started
+}
+
+/**
+ * The agent of orchestra's a message of the coordinator's goes to: the one Claude Code lists by the address, the latest of
+ * that name where two hold it, as `SendMessage` sends it, and then in its own work. A ref Claude Code gives behind a name,
+ * as in `CART [3fa9c1]`, is left out.
+ */
+export async function findReceiver($: EngineInterface, scope: Scope, to: string): Promise<Found<Party>> {
+  const address = to.replace(/ \[[^\]]*\]$/, '')
+  const named = (await $.agent.list()).filter(({ id, name }) => id === address || name === address)
+  const [latest] = named.sort((one, other) => other.startTime - one.startTime)
+  if (latest !== undefined) {
+    const started = await findStarted($, latest.id)
+    return started.kind === 'found' ? partyOf($, scope, started.value) : started
+  }
+  // A name whose task Claude Code has dropped is listed no more, and the held work's records decide it, by its name.
+  return findAgent($, scope, (record) => [record.name, record.agentId].includes(address))
+}
+
+/**
+ * The agent of an entry of `started/` with its record, where this conversation may still write into its work: not where
+ * another conversation has taken the folder, and not where the work's record names another folder.
+ */
+async function partyOf($: EngineInterface, scope: Scope, { work, name }: Started): Promise<Found<Party>> {
+  const standing = await look($, scope)
+  if (standing.kind === 'unknown') return { kind: 'unreadable', file: standing.file }
+  if (standing.kind === 'replaced') return missing
+  const own = await folderOf($, scope, work)
+  if (own.kind !== 'found') return own
+  const folder = own.value
+  const record = await readJson($, recordFile(folder, name), asHelper)
+  return record.kind === 'found' ? { kind: 'found', value: { work, folder, name, record: record.value } } : record
+}
+
+/** The folder of a work whose record names this folder, as the ledger finds it. */
+async function folderOf($: EngineInterface, scope: Scope, work: string): Promise<Found<string>> {
+  const folder = workFolder(scope.place.roots, work)
+  const record = await readJson($, workFile(folder), asWork)
+  if (record.kind !== 'found') return record
+  return record.value.workspace === scope.place.workspace ? { kind: 'found', value: folder } : missing
 }
 
 /**
  * The round a message belongs to: the agent's own message to the one it runs in, and the coordinator's to an agent that
  * has ended to the round the message starts.
  */
-async function roundOf($: EngineInterface, { work, record }: Party, isFromAgent: boolean): Promise<number> {
+async function roundOf($: EngineInterface, { record }: Party, isFromAgent: boolean): Promise<number> {
   const rounds = record.rounds ?? 0
-  const startsOne = !isFromAgent && !(await runs($, work, record))
+  const startsOne = !isFromAgent && !(await runs($, record))
   return startsOne ? rounds + 1 : Math.max(rounds, 1)
 }
 
@@ -131,7 +161,8 @@ export function undeliveredLine(at: string, reason: string): string {
 /**
  * Adds a line, as `undeliveredLine` words it, right below the message's own entry, since another message may have been
  * written after it meanwhile. Where the entry no longer stands, as where it was not written or was changed by hand, the
- * line goes at the end. Of two entries alike, it goes below the last, and which of them failed does not matter.
+ * line goes at the end. It is the first that stands so, since a later message may quote it whole, and of two entries
+ * alike which of them failed does not matter.
  */
 export function recordUndelivered(
   $: EngineInterface,
@@ -141,35 +172,38 @@ export function recordUndelivered(
   line: string,
 ): Promise<Written> {
   return changeText($, scope, messagesFile(party.folder, party.name), (old) => {
-    const end = old === null ? -1 : old.lastIndexOf(entry)
+    const end = old === null ? -1 : old.indexOf(entry)
     if (old === null || end < 0) return appended(old, `${line}\n`)
     const after = end + entry.length
     return `${old.slice(0, after)}\n${line}\n${old.slice(after)}`
   })
 }
 
-/** Opens the question of an agent's message, which the coordinator holds. */
-export function openQuestion($: EngineInterface, scope: Scope, agent: string, text: string): Promise<Opened | null> {
-  return openEntry($, scope, { kind: 'question', text, holder: 'coordinator', agent })
+/** Opens the question of an agent's message, which the coordinator holds, in the ledger of the agent's own work. */
+export function openQuestion($: EngineInterface, scope: Scope, party: Party, text: string): Promise<Opened | null> {
+  return openEntry($, scope, { kind: 'question', text, holder: 'coordinator', agent: party.name }, party.work)
 }
 
 /** The ids of the agent's open questions, and the lines of the ledger that could not be read, which may hold more. */
-export async function findQuestions($: EngineInterface, scope: Scope, agent: string): Promise<Gathered<string>> {
-  const { items, unreadable } = await readOpen($, scope)
-  const ids = items.filter((entry) => entry.kind === 'question' && entry.agent === agent).map(({ id }) => id)
+export async function findQuestions($: EngineInterface, scope: Scope, party: Party): Promise<Gathered<string>> {
+  const { items, unreadable } = await readOpen($, scope, party.work)
+  const ids = items.filter((entry) => entry.kind === 'question' && entry.agent === party.name).map(({ id }) => id)
   return { items: ids, unreadable }
 }
 
-/** Closes each of these entries. It answers the first close that was not written, and `null` where each was. */
+/**
+ * Closes each of these entries of the agent's work. It answers the first close that was not written, and `null` where
+ * each was.
+ */
 export async function closeQuestions(
   $: EngineInterface,
   scope: Scope,
+  party: Party,
   ids: readonly string[],
-  how: string,
-  evidence: string,
+  { how, evidence }: { readonly how: string; readonly evidence: string },
 ): Promise<Written | null> {
   for (const id of ids) {
-    const closed = await closeEntry($, scope, id, how, evidence)
+    const closed = await closeEntry($, scope, id, how, evidence, party.work)
     if (closed !== null && closed.kind !== 'written') return closed
   }
   return null

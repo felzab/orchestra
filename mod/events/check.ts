@@ -2,14 +2,12 @@
 // work's folder, this session's cache folder and orchestra's own pages, and writes its own scratch folder, all outside
 // its tree, where Claude Code would ask each time and refuse under `dontAsk` (docs/platform.md, D60).
 import type { EngineInterface, ToolCheckInput, ToolCheckResult } from 'claude-code'
-import { findOpenSession } from '../core/holder.ts'
 import type { AgentType } from '../core/jobs.ts'
-import { scratchFolder, sessionCacheFolder, workFile, workFolder } from '../core/paths.ts'
+import { scratchFolder, sessionCacheFolder, workFolder } from '../core/paths.ts'
 import { admittedPlaces } from '../core/places.ts'
-import { asWork } from '../core/records.ts'
 import type { GoingOn } from '../core/types.ts'
+import { findStarted } from '../io/agents.ts'
 import { look } from '../io/holder.ts'
-import { readJson } from '../io/store.ts'
 import { spellPath } from '../io/workspace.ts'
 import { makeScope } from './session.ts'
 
@@ -65,24 +63,27 @@ async function isOwnPlace(
   const isPatternInside =
     typeof pattern === 'string' && !/^(?:[\\/]|[A-Za-z]:)/.test(pattern) && !pattern.includes('..')
   if (e.agentId === undefined || tool === undefined || typeof asked !== 'string' || !isPatternInside) return false
-  const agent = (await $.agent.list()).find(({ id }) => id === e.agentId)
-  const type = ownTypes.find((one) => agent?.type === `orchestra:${one}`)
-  if (agent === undefined || type === undefined) return false
+  // The list's type decides where it names the agent, and the record of its spawn where it does not.
+  const listed = (await $.agent.list()).find(({ id }) => id === e.agentId)
+  if (listed !== undefined && !ownTypes.some((one) => listed.type === `orchestra:${one}`)) return false
+  const started = await findStarted($, e.agentId)
+  if (started.kind !== 'found') return false
+  const { work, name } = started.value
+  const type = ownTypes.find((one) => (listed?.type ?? started.value.type) === `orchestra:${one}`)
+  if (type === undefined) return false
   const session = await $.session.info()
   // A relative path is read from the agent's own folder, which the program does not know here.
   if (!(session.platform === 'windows' ? /^[A-Za-z]:[\\/]/ : /^\//).test(asked)) return false
 
   const scope = await makeScope($, run)
   run.know(scope)
+  // An agent of a work another conversation has taken keeps no reads there.
   const standing = await look($, scope)
-  if (standing.kind !== 'holds') return false
+  if (standing.kind === 'replaced' || standing.kind === 'unknown') return false
   const { roots } = scope.place
-  const { work } = standing.held
-  const record = await readJson($, workFile(workFolder(roots, work)), asWork)
-  const open = record.kind === 'found' ? findOpenSession(record.value) : null
-  const sessionFolder = open === null ? null : sessionCacheFolder(roots, work, open.name)
+  const sessionFolder = sessionCacheFolder(roots, work, started.value.session)
   const pages = ['guide', 'jobs', 'checklists'].map((folder) => `${$.plugin.root}/${folder}`)
-  const reads = [workFolder(roots, work), ...(sessionFolder === null ? [] : [sessionFolder]), ...pages]
+  const reads = [workFolder(roots, work), sessionFolder, ...pages]
   // Each place is spelled as `spellPath` spells it, so that `..` or a link in the asked path leads nowhere else. One whose
   // look is refused, or that leads nowhere, admits nothing and takes nothing from the others.
   const spell = (folder: string): Promise<string | null> => spellPath($, folder).catch(() => null)
@@ -90,12 +91,12 @@ async function isOwnPlace(
   // that a link at `scratch/` or at the scratch folder leads no write elsewhere: Claude Code's own allow, too, applies only
   // where both the asked path and the file it resolves to match (permissions, "Symlinks"). A name that is no plain word
   // could lead out of the scratch folders.
-  const isPlainName = /^[\w-]+$/.test(agent.name ?? '')
-  const spelledSession = tool.isWrite && sessionFolder !== null && isPlainName ? await spell(sessionFolder) : null
+  const isPlainName = /^[\w-]+$/.test(name)
+  const spelledSession = tool.isWrite && isPlainName ? await spell(sessionFolder) : null
   const places =
-    spelledSession === null || agent.name === undefined
+    spelledSession === null
       ? []
-      : admittedPlaces({ type, tree: null, scratch: scratchFolder(spelledSession, agent.name), session })
+      : admittedPlaces({ type, tree: null, scratch: scratchFolder(spelledSession, name), session })
   const writes = places.flatMap((place) => (place.kind === 'scratch' ? [place.path] : []))
   const [path, ...folders] = await Promise.all([spellPath($, asked), ...(tool.isWrite ? writes : reads.map(spell))])
   // No place is a root, so one spelled as a root, which ends with its separator, admits nothing.

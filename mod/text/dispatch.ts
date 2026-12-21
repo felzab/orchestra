@@ -34,3 +34,31 @@ export const dispatchRefusals = {
   strongest: (value: string, job: string): string =>
     `The person's entry strongestModelFor stands at ${value}, which does not let an agent on the job "${job}" run on the strongest model: make the call without "model".`,
 }
+
+/** What the coordinator reads where a dispatch, or a message that would start an agent again, waits. */
+export const holdTexts = {
+  /** The ledger entry of a dispatch that waits. */
+  dispatch: (name: string): string => `Dispatch ${name}: make the Agent call that brief gave for it again.`,
+  /** The ledger entry of a message that waits. Its text stands in the agent's messages file, marked as not delivered. */
+  message: (name: string, path: string): string =>
+    `Send ${name} again the message that ${path} marks as not delivered.`,
+  /** The `Agent` call's answer where Claude Code's limit on agents at once kept it back. `id` is the ledger entry's. */
+  slot: (name: string, id: string): string =>
+    `As many agents run as Claude Code lets run at once, so the dispatch of ${name} waits in the ledger as ${id}. Orchestra names it once an agent ends; make the call again then.`,
+  /** Where what waits could not be written down, so that nothing started. */
+  unrecorded: (name: string, reason: string): string =>
+    `${name} did not start, and orchestra could not write down that it waits: ${reason}`,
+}
+
+/** The steps of a dispatch, as a fault names the one that broke. */
+export const dispatchSteps = {
+  work: 'read the work this conversation holds',
+  started: 'read which work the agent belongs to',
+  record: "write the agent's record",
+}
+
+/**
+ * What Claude Code answers an `Agent` call with where its limit on agents at once keeps it back, as recorded with 2.1.352
+ * (docs/platform.md, D27). The program knows the answer by it and shows it to nobody.
+ */
+export const limitError = 'Concurrent subagent limit reached'

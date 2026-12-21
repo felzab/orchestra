@@ -62,6 +62,24 @@ export interface Held {
   readonly work: string
 }
 
+/**
+ * Which work one of orchestra's agents belongs to, by Claude Code's id of it, in `started/`. No source of Claude Code's
+ * says so, and the conversation's own work changes with a switch of works in the folder or a clear.
+ */
+export interface Started {
+  readonly agentId: string
+  /** The folder the work is about. */
+  readonly workspace: string
+  readonly work: string
+  /** Its name, by which its record and its order stand in the work. */
+  readonly name: string
+  /** As the `Agent` call named it, such as `orchestra:writer`. */
+  readonly type: string
+  /** The session that sent it out. */
+  readonly session: string
+  readonly dispatchedAt: string
+}
+
 /** One fault of orchestra's own, in `issues/`. */
 export interface Issue {
   readonly signature: string
@@ -457,6 +475,16 @@ const waitingEntry = object<WaitingEntry>({ ...entryFields, work: text, movedAt:
 
 const held = object<Held>({ conversation: text, title: textOrNull, work: text })
 
+const started = object<Started>({
+  agentId: text,
+  workspace: text,
+  work: text,
+  name: text,
+  type: text,
+  session: text,
+  dispatchedAt: time,
+})
+
 const issue = object<Issue>({
   signature: text,
   count: ordinal,
@@ -691,6 +719,7 @@ export const fileSchemas: Readonly<Record<string, Schema>> = {
   'written/<id>.json': writtenThing,
   'waiting/<workspace>/<work>-<id>.json': waitingEntry,
   'held/<workspace>.json': held,
+  'started/<agentId>.json': started,
   'issues/<signature>.json': issue,
   'issues/<id>.json': issueDraft,
   '<work>/work.json': work,
@@ -761,6 +790,7 @@ export const asPolicy: Form<Policy> = formOf(policy)
 export const asWrittenThing: Form<WrittenThing> = formOf(writtenThing)
 export const asWaitingEntry: Form<WaitingEntry> = formOf(waitingEntry)
 export const asHeld: Form<Held> = formOf(held)
+export const asStarted: Form<Started> = formOf(started)
 export const asIssue: Form<Issue> = formOf(issue)
 export const asIssueDraft: Form<IssueDraft> = formOf(issueDraft)
 export const asWork: Form<Work> = versioned(formOf(work))

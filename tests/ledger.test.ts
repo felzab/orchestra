@@ -182,3 +182,16 @@ test('a conversation that does not hold the work writes nothing into its ledger 
   expect(await readOpen(engine.$, scope)).toEqual({ items: [], unreadable: [] })
   expect(engine.steps).toEqual([])
 })
+
+test('with a work named, its own ledger is opened, read and closed, though the conversation holds another now', async () => {
+  const engine = shopWith({
+    [`${root}/held/key.json`]: JSON.stringify({ conversation: 'me', title: null, work: 'till' }),
+    [`${root}/till/work.json`]: work([session(1, null)]),
+  })
+  expect(await openEntry(engine.$, scope, dispatch, 'shop')).toEqual({ kind: 'opened', id: 'L-1' })
+  expect((await readOpen(engine.$, scope, 'shop')).items).toMatchObject([{ id: 'L-1', agent: 'CART' }])
+  expect(await readOpen(engine.$, scope)).toEqual({ items: [], unreadable: [] })
+  expect(await closeEntry(engine.$, scope, 'L-1', 'done', 'It is done.', 'shop')).toEqual({ kind: 'written' })
+  expect((await readOpen(engine.$, scope, 'shop')).items).toEqual([])
+  expect([...engine.files.keys()].filter((path) => path.startsWith(`${root}/till/ledger`))).toEqual([])
+})
