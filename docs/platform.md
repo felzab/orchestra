@@ -679,7 +679,8 @@ unless a line says otherwise:
 - **Where it is not honoured**, without the handler or where the handler throws, `e.base` reads `fresh` and the
   worktree stands on the remote's `main`.
 - **In a linked worktree** the agent's worktree starts from that worktree's head, its folder lies under the main
-  checkout, and the files `.worktreeinclude` names come from the main checkout.
+  checkout, and the files `.worktreeinclude` names come from the main checkout. There `$.vcs.detect` gives the main
+  checkout as `mainRoot` (2.1.354 on Windows).
 - **Names and lock.** The folder is `.claude/worktrees/agent-<agentId>`, the branch `worktree-agent-<agentId>`. The
   worktree is locked while the agent runs and no longer once it has ended.
 - **What goes at the agent's end.** Where the agent changed nothing and the set-up left only ignored files, the

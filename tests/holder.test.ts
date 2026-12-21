@@ -248,7 +248,7 @@ test('the sentence names each helper that had not reported', async () => {
   const files = { [`${root}/shop/agents/C.json`]: text(reported), [`${root}/shop/agents/D.json`]: text(again) }
   const { $, asked } = beside({ lastLineAt: minutesAgo(120), running: ['A', 'B'], files })
   const settled = await settleFolder($, callIn($), { kind: 'here' })
-  expect(settled.kind === 'free' && settled.note).toMatch(/ These helpers had not reported: A, B, D\.$/)
+  expect(settled.kind === 'free' && settled.note).toMatch(/ These agents had not reported: A, B, D\.$/)
   expect(asked).toEqual([])
 })
 
@@ -260,7 +260,7 @@ test('beside a work going on the person is asked once, with the helpers whose wo
     [{ title: null, lastLineAt: minutesAgo(3) }, question('another conversation', '3 minutes')],
     [
       { lastLineAt: minutesAgo(6), running: ['A', 'B'] },
-      `${question("'Booking 2'", '6 minutes')} 2 of its helpers are still at work: A, B. What they have not saved in git stays in their own copies and is not part of the work.`,
+      `${question("'Booking 2'", '6 minutes')} 2 of its agents are still at work: A, B. What they have not saved in git stays in their own copies and is not part of the work.`,
     ],
   ]
   for (const [given, expected] of cases) {
@@ -308,7 +308,7 @@ test('a helper of an earlier session is not at work', async () => {
   }
   const { $, asked } = beside({ work, lastLineAt: minutesAgo(6), running: ['A'] })
   const settled = await settleFolder($, callIn($), goOn)
-  expect(settled.kind === 'free' && settled.note).not.toMatch(/helpers/)
+  expect(settled.kind === 'free' && settled.note).not.toMatch(/agents/)
   expect(asked).toEqual([])
 })
 

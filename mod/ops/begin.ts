@@ -50,7 +50,7 @@ export function begin($: EngineInterface): Operation {
     handler: (call) => runBegin($, call),
     byHand: [
       'Find the work whose work.json in the data root names this folder and has no end.',
-      "Read the folder's file in held/. It may name another conversation whose session has no end. If its log was written in the last five minutes, or in the last hour while a helper is running, say which one it is and ask before going on.",
+      "Read the folder's file in held/. It may name another conversation whose session has no end. If its log was written in the last five minutes, or in the last hour while an agent is running, say which one it is and ask before going on.",
       'Write this conversation into that file.',
       'Where the person typed /orchestra:start and the open session of work.json has a stoppedAt, set it to null, and name each open entry of the ledger whose trigger is go-on.',
       "Read work.json, plan.json and the last note in the work's folder.",

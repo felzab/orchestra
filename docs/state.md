@@ -30,24 +30,24 @@ Five words are used throughout:
   the work is.
 - A **session** is one stretch of a work, with a beginning and an end.
 - A **conversation** is one of Claude Code's. A session can go through several.
-- A **helper** is an agent a session sends out.
+- An **agent** is one of Claude Code's subagents that a session sends out.
 - The **ledger** is the list of everything in a work that is still open.
 
 A part of a name in angle brackets differs from file to file:
 
 | In a name | What stands there |
 | --- | --- |
-| `<work>`, `<session>`, `<NAME>` | the name of the work, of the session, such as `shop-2`, or of the helper |
+| `<work>`, `<session>`, `<NAME>` | the name of the work, of the session, such as `shop-2`, or of the agent |
 | `<workspace>` | the key of the folder the work is about. [How to work it out](#which-file-belongs-to-a-folder) |
 | `<k>` | a number of four digits, from `0001` on |
-| `<round>` | the number of a helper's round |
+| `<round>` | the number of an agent's round |
 | `<page>` | the name of a page that put decisions to you |
 | `<operation>` | the word behind `/orchestra:do`, such as `status` |
 | `<file>` | the name of the file that is being written |
 | `<signature>` | twelve hex digits that name a fault |
-| `<agentId>` | Claude Code's id of a helper, such as `a0123456789abcdef` |
+| `<agentId>` | Claude Code's id of an agent, such as `a0123456789abcdef` |
 | `<time>` | a moment in UTC, such as `20260102T030405Z` |
-| `<id>` | `<time>`, a hyphen and eight hex digits, such as `20260102T030405Z-0a1b2c3d`. In `waiting/` it is the entry's id in the ledger, such as `L-7`; in the name of a temporary file it is eight hex digits alone; in `agent-<id>` it is Claude Code's id of the helper |
+| `<id>` | `<time>`, a hyphen and eight hex digits, such as `20260102T030405Z-0a1b2c3d`. In `waiting/` it is the entry's id in the ledger, such as `L-7`; in the name of a temporary file it is eight hex digits alone; in `agent-<id>` it is Claude Code's id of the agent |
 
 ## Mending a file
 
@@ -177,7 +177,7 @@ Close the conversation first, as step 1 above says.
   where you delete the only line of an id, write in its place a line that closes the same id, such as
   `{ "id": "L-7", "at": "2026-01-03T09:00:00+01:00", "event": "close", "how": "deleted", "evidence": "the line was damaged" }`,
   and its number stays taken. While a line of the ledger cannot be read, orchestra
-  opens no new entry in the work, since that line may hold the highest number: a helper's start or a
+  opens no new entry in the work, since that line may hold the highest number: an agent's start or a
   message that would wait then does not go out, and Claude is told which line to mend.
 
 An empty file in either folder can be deleted. Never renumber the others.
@@ -207,7 +207,7 @@ this work, and each file in `started/` whose `work` is this work. Nothing brings
 | `written/<id>.json` | [One thing orchestra made or changed](#writtenidjson) outside its two roots. Keep these files: no other place names those things | Orchestra, before it changes a project's configuration file | When you delete it |
 | `waiting/<workspace>/<work>-<id>.json` | [One open entry](#waitingworkspacework-idjson) of a work that has ended | Nothing yet | When you delete it, because it is done |
 | `held/<workspace>.json` | [The conversation that works in a folder](#heldworkspacejson). It locks nothing and never runs out | Orchestra, when a conversation takes the folder | When you delete it. The end of a session leaves it |
-| `started/<agentId>.json` | [Which work a helper belongs to](#startedagentidjson), by Claude Code's id of it. Where it cannot be read, orchestra does not know the helper as its own: it records none of its messages, and Claude Code asks before it reads the work's files | Orchestra, when the helper starts | When you delete it, or when [the work goes](#a-work-is-to-go-altogether). Delete none of a helper that still runs |
+| `started/<agentId>.json` | [Which work an agent belongs to](#startedagentidjson), by Claude Code's id of it. Where it cannot be read, orchestra does not know the agent as its own: it records none of its messages, and Claude Code asks before it reads the work's files | Orchestra, when the agent starts | When you delete it, or when [the work goes](#a-work-is-to-go-altogether). Delete none of an agent that still runs |
 | `issues/<signature>.json` | [One fault of orchestra's own](#issuessignaturejson) and how often it was met | Orchestra, at each fault | When you delete it. The report of the fault goes with it, so send it first if you mean to |
 | `issues/<id>.json` | [The draft of a question or a wish](#issuesidjson) to orchestra's makers | Nothing yet | When you delete it |
 | `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep these files | Orchestra | What lies in it, at the end of that test. What a crash left there you can delete |
@@ -220,18 +220,18 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | File | What it is for | Who writes it |
 | --- | --- | --- |
 | `<work>/work.json` | [The work itself](#workworkjson): its folder, its sessions and their conversations | Orchestra, from the first session on |
-| `<work>/plan.json` | [The plan](#workplanjson): the sessions the work is cut into, and the items helpers are sent out for | You. Orchestra sets a session's `state` in it, and Claude's `plan` call adds items, each with its requirements |
+| `<work>/plan.json` | [The plan](#workplanjson): the sessions the work is cut into, and the items agents are sent out for | You. Orchestra sets a session's `state` in it, and Claude's `plan` call adds items, each with its requirements |
 | `<work>/plan.md` | The plan as a page to read, made from `plan.json`. Mend that file and not this one | Nothing yet |
 | `<work>/request.md` | What you asked for, in your words: each sentence on a line of its own behind its number and a full stop. What you add later stands below under a heading with its date and goes on counting. Keep the numbers, since other files name them | Orchestra |
 | `<work>/byhand.md` | What was done by hand while a part of orchestra was broken, one thing on each line: `- <time> · <operation> · <what was done> · <evidence>` | You or Claude. Each `/orchestra:do begin` shows the lines and leaves them there. Claude enters each one by its own operation and then takes it out of the file |
 | `<work>/rulings.jsonl` | [Your answers](#workrulingsjsonl), one on each line | Nothing yet |
 | `<work>/amendments.jsonl` | [Where the work left the plan](#workamendmentsjsonl), one change on each line | Nothing yet |
 | `<work>/log/<k>.jsonl` | [What happened](#worklogkjsonl), one thing on each line. A file that has reached 1 MiB takes no more lines, and the next number begins | Orchestra |
-| `<work>/ledger/<k>.jsonl` | [What is open and what was closed](#workledgerkjsonl), one step on each line, in files as the log's | Orchestra, where a helper's question, its start or a message to it waits |
-| `<work>/agents/<NAME>.json` | [One helper](#workagentsnamejson) and how far it is | Orchestra, from the helper's dispatch on |
-| `<work>/briefs/<NAME>.md` | The order a helper was given. The helper's name is taken once the file stands, and the start of a helper of that name reads it | Orchestra, at Claude's `brief` call, once: no later call changes it |
-| `<work>/messages/<NAME>.md` | The messages between the coordinator and a helper. Each stands below a heading `## <time> · round <n> · <who> to <whom>`, as it was sent, between two fences of backticks, and a line below it says where it was not delivered | Orchestra, at each such message |
-| `<work>/reports/<NAME>.<round>.json` | [What a helper reported in one round](#workreportsnameroundjson), as data | Orchestra, at the helper's `report` call. Where the helper ended its round without one, orchestra writes it at that end, with the helper's last text filed as it stands |
+| `<work>/ledger/<k>.jsonl` | [What is open and what was closed](#workledgerkjsonl), one step on each line, in files as the log's | Orchestra, where an agent's question, its start or a message to it waits |
+| `<work>/agents/<NAME>.json` | [One agent](#workagentsnamejson) and how far it is | Orchestra, from the agent's dispatch on |
+| `<work>/briefs/<NAME>.md` | The order an agent was given. The agent's name is taken once the file stands, and the start of an agent of that name reads it | Orchestra, at Claude's `brief` call, once: no later call changes it |
+| `<work>/messages/<NAME>.md` | The messages between the coordinator and an agent. Each stands below a heading `## <time> · round <n> · <who> to <whom>`, as it was sent, between two fences of backticks, and a line below it says where it was not delivered | Orchestra, at each such message |
+| `<work>/reports/<NAME>.<round>.json` | [What an agent reported in one round](#workreportsnameroundjson), as data | Orchestra, at the agent's `report` call. Where the agent ended its round without one, orchestra writes it at that end, with the agent's last text filed as it stands |
 | `<work>/reports/<NAME>.<round>.md` | The same report as a page to read | Orchestra, from the data, each time it writes that file. A change made by hand to the data is not shown here |
 | `<work>/asked/<page>.json` | What a page that put decisions to you asked | Nothing yet |
 | `<work>/design/` | The design documents of the work, as Markdown | Nothing yet |
@@ -257,8 +257,8 @@ None of these needs mending. Delete what you like while no conversation works on
 | `results/<operation>-<id>.txt` | The whole text of an answer that was too long to show | Orchestra | At the first `/orchestra:do begin` once it is a day old |
 | `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep its files | Orchestra | What lies in it, at the end of that test |
 | `trash/` | Folders on their way out: each is moved here and then deleted | Nothing yet | At once |
-| `<work>/<session>/scratch/<NAME>/` | The working files of a helper | The helper itself, which orchestra lets write there | When you delete it |
-| `<work>/<session>/scratch/agent-<id>/set-up.txt` | What the project's set-up command printed in a helper's own copy of the project | Nothing yet | When you delete it |
+| `<work>/<session>/scratch/<NAME>/` | The working files of an agent | The agent itself, which orchestra lets write there | When you delete it |
+| `<work>/<session>/scratch/agent-<id>/set-up.txt` | What the project's set-up command printed in an agent's own copy of the project | Nothing yet | When you delete it |
 | `<work>/<session>/captures/` | Pictures of the pages Claude looked at | Nothing yet | When you delete it |
 | `<work>/<session>/pages/` | The pages that put decisions to you, with their pictures | Nothing yet | When you delete it |
 | `<work>/<session>/gate/` | What the project's own check printed | Nothing yet | When you delete it |
@@ -303,7 +303,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `text` | text | What is to be done |
 | `holder` | text | Who has to do it |
 | `trigger` | text or `null` | What it waits for |
-| `agent` | text or `null` | The helper whose start or message is held back, or that asked the question |
+| `agent` | text or `null` | The agent whose start or message is held back, or that asked the question |
 | `work` | text | The work that ended |
 | `movedAt` | a time | When the work ended and the entry came here |
 
@@ -321,13 +321,13 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 
 | Field | Takes | What it holds |
 | --- | --- | --- |
-| `agentId` | text | Claude Code's id of the helper, which is the file's name |
+| `agentId` | text | Claude Code's id of the agent, which is the file's name |
 | `workspace` | text | The path of the project's folder the work is about |
-| `work` | text | The work the helper belongs to |
-| `name` | text | The helper's name, under which its record and its order stand in the work |
+| `work` | text | The work the agent belongs to |
+| `name` | text | The agent's name, under which its record and its order stand in the work |
 | `type` | text | The type of agent, such as `orchestra:writer` |
 | `session` | text | The name of the session that sent it out |
-| `conversation` | text | The id of the conversation that sent it out. The helper reads and writes in its work while the folder's file names this conversation or the conversation running in the same Claude Code. So after a `/clear`, where the new conversation takes the folder back with `/orchestra:start`, the helpers sent out before go on, as designed; where another conversation took the folder, they read and write there no more. Two more cases count as the same holder, since orchestra compares conversation ids alone. One: a running Claude Code switches by `/resume` to the conversation that took the folder, and its helpers go on reading and writing in the work. Two: the conversation is resumed in a second Claude Code, which keeps its id, and the helpers of the first go on while the second holds the work |
+| `conversation` | text | The id of the conversation that sent it out. The agent reads and writes in its work while the folder's file names this conversation or the conversation running in the same Claude Code. So after a `/clear`, where the new conversation takes the folder back with `/orchestra:start`, the agents sent out before go on, as designed; where another conversation took the folder, they read and write there no more, and the conversation that lost it stops them at its next look. Two more cases count as the same holder, since orchestra compares conversation ids alone. One: a running Claude Code switches by `/resume` to the conversation that took the folder, and its agents go on reading and writing in the work. Two: the conversation is resumed in a second Claude Code, which keeps its id, and the agents of the first go on while the second holds the work |
 | `dispatchedAt` | a time | When it was sent out |
 
 ### `issues/<signature>.json`
@@ -397,8 +397,8 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `sessions[].way` | one of `small`, `full` | Whether it works in the short way for small changes or in the full one |
 | `sessions[].wayReason` | text or `null` | Why |
 | `sessions[].changedLinesAtOpen` | a whole number, 0 or more, or `null` | How many changed lines stood in the project when it began, `null` where nobody counted |
-| `sessions[].stoppedAt` | a time or `null` | When you stopped the session's helpers or let them finish. While it is set no helper starts; `null` once you went on |
-| `sessions[].isSwitching` | true, false or `null` | Whether you let the helpers finish before a change of account, so that you are told when the last one has ended. A missing field means `null` |
+| `sessions[].stoppedAt` | a time or `null` | When you stopped the session's agents or let them finish. While it is set no agent starts; `null` once you went on |
+| `sessions[].isSwitching` | true, false or `null` | Whether you let the agents finish before a change of account, so that you are told when the last one has ended. A missing field means `null` |
 
 A work in its first session:
 
@@ -466,7 +466,7 @@ Each precondition has a `command`, a `requirement` or both.
 | `requirements[].statement` | text | What has to hold |
 | `requirements[].source` | text | Where it comes from |
 | `requirements[].proof` | text | What shows that it holds |
-| `items` | a list or `null` | The pieces of work a helper is sent out for |
+| `items` | a list or `null` | The pieces of work an agent is sent out for |
 | `items[].id` | text of the form S7 | Its id. Never give one a second time |
 | `items[].title` | text | Its title |
 | `items[].paths` | a list of texts | The files it changes: each relative to the project's folder, or absolute inside the work's `design/` or `specs/` |
@@ -533,11 +533,11 @@ the highest number.
 | `id` | text of the form L-7 | The entry's id. One entry has it on all its lines, and no other entry ever gets it |
 | `at` | a time | When the line was written |
 | `event` | one of `open`, `change`, `close` | What the line does |
-| `kind` | text or `null` | On `open` it is needed: what sort of entry it is, such as `finding`, `action`, `step`, `upstream`, `question`, or `dispatch` and `message` for a helper's start or a message held back |
+| `kind` | text or `null` | On `open` it is needed: what sort of entry it is, such as `finding`, `action`, `step`, `upstream`, `question`, or `dispatch` and `message` for an agent's start or a message held back |
 | `text` | text or `null` | On `open` it is needed: what is to be done |
-| `holder` | text or `null` | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or a helper's name |
-| `trigger` | text or `null` | What the entry waits for. This version writes `slot`, for room among the helpers that run at once, and `go-on`, for you to lift a stop. A later one writes others, such as `landed:<NAME>` for the work of a helper |
-| `agent` | text or `null` | With `dispatch` and `message`: the helper whose start or message is held back. With `question`: the helper that asked |
+| `holder` | text or `null` | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or an agent's name |
+| `trigger` | text or `null` | What the entry waits for. This version writes `slot`, for room among the agents that run at once, and `go-on`, for you to lift a stop. A later one writes others, such as `landed:<NAME>` for the work of an agent |
+| `agent` | text or `null` | With `dispatch` and `message`: the agent whose start or message is held back. With `question`: the agent that asked |
 | `how` | text or `null` | On `close` it is needed: how the entry ended |
 | `evidence` | text or `null` | On `close` it is needed: what shows it |
 
@@ -555,9 +555,9 @@ field can be missing, and a missing field means `null`.
 
 | Field | Takes | What it holds |
 | --- | --- | --- |
-| `name` | text | The helper's name |
+| `name` | text | The agent's name |
 | `session` | text | The name of the session that sent it out |
-| `state` | one of `dispatched`, `running`, `reported`, `ended`, `failed`, `stopped` | How far it is. With `running`, orchestra asks before another conversation takes the folder, if the last line of the log is less than an hour old. |
+| `state` | one of `dispatched`, `running`, `reported`, `ended`, `failed`, `stopped` | How far it is. With `running`, orchestra asks before another conversation takes the folder, if the last line of the log is less than an hour old. A conversation that goes on with the session sets `dispatched` and `running` to `stopped` where the agent no longer runs |
 | `report` | text or `null` | The path of the page of its last report, `null` while there is none |
 | `agentId` | text or `null` | Claude Code's id of it |
 | `type` | text or `null` | The type of agent |
@@ -568,16 +568,16 @@ field can be missing, and a missing field means `null`.
 | `tree` | text or `null` | The folder of its own copy of the project |
 | `branch` | text or `null` | The branch it works on |
 | `tip` | text or `null` | The last commit on that branch |
-| `rounds` | a whole number, 0 or more, or `null` | The number of its rounds |
+| `rounds` | a whole number, 0 or more, or `null` | The number of its rounds: 1 from its dispatch, and one more at each message that starts it again after it has ended. Orchestra's own message to an agent that ended without a report opens none |
 | `dispatchedAt` | a time or `null` | When it was sent out |
 | `lastEventAt` | a time or `null` | When something was last heard of it, as of the last time orchestra wrote the record for another reason. Its requests after the first change no file |
 | `created` | a list or `null` | What was made for it, each written down before it is made or as soon as its name is known: `{ "kind": "scratch", "path": ... }` for its scratch folder, `{ "kind": "tree", "path": ... }` for its copy and `{ "kind": "branch", "name": ... }` for its branch |
-| `succeeds` | text or `null` | The helper whose work it takes up |
+| `succeeds` | text or `null` | The agent whose work it takes up |
 | `isSentBack` | true, false or `null` | Whether orchestra sent it back in this round because it ended without a report |
 
 ### `<work>/reports/<NAME>.<round>.json`
 
-A helper's report as it gave it, with each key and token taken out. Where it ended without one, the file holds its last text under `unstructured`
+An agent's report as it gave it, with each key and token taken out. Where it ended without one, the file holds its last text under `unstructured`
 and the fields of a report stay out. Every reader finds a report by the file's name, which is its `name` and its
 `round`: a report that stands under another name is renamed to its own, and nothing inside it is changed.
 
@@ -587,7 +587,7 @@ is written `[]`.
 
 | Field | Takes | What it holds |
 | --- | --- | --- |
-| `name` | text | The helper's name |
+| `name` | text | The agent's name |
 | `round` | a whole number, 1 or more | The round |
 | `at` | a time | When it was filed |
 | `status` | one of `done`, `done-with-concerns`, `needs-answer`, or `null` | Needed unless `unstructured` stands: how it ended its work |
