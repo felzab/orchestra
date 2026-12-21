@@ -259,6 +259,9 @@ export async function findUnentered($: EngineInterface, { place }: Scope, work: 
 /** The conversation this one was cleared from. It stands here since `$.state` is empty after a clear. */
 let clearedFrom: string | null = null
 
+/** Whether this conversation began as the clear of that one, so that it goes on in its place without a question. */
+export const isClearedFrom = (conversation: string): boolean => clearedFrom !== null && conversation === clearedFrom
+
 /** Run at `session.end`. It keeps the id of a conversation that was cleared, and calls nothing: the time is short. */
 export function noteEnd(conversation: string, reason: string): void {
   clearedFrom = reason === 'clear' ? conversation : null

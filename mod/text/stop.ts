@@ -69,6 +69,7 @@ export const stopTexts = {
 /** The steps of `stop`, as a fault names the one that broke. */
 export const stopSteps = {
   work: 'read the work this conversation holds',
+  take: 'take the folder',
   write: 'write the stop into work.json',
   agents: "find orchestra's agents that run",
   stop: 'stop an agent',

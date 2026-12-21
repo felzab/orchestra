@@ -3,7 +3,7 @@
 //
 // The stop stands in the record of the work's open session as `stoppedAt`, so that it outlasts a reload and the process.
 // It changes no part of the work a conversation must take the folder for: called where another conversation holds the
-// folder, it changes nothing and names that conversation.
+// folder, it changes nothing and names that conversation, unless this one began as that one's clear.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { jobs, typeOf } from '../core/jobs.ts'
@@ -13,11 +13,11 @@ import { timeAt } from '../core/time.ts'
 import type { Call, DispatchHold, JsonObject, Operation, Outcome, Scope, Unreadable } from '../core/types.ts'
 import { makeScope } from '../events/session.ts'
 import { findStarted, recordFile, runs } from '../io/agents.ts'
-import { look, readHeld } from '../io/holder.ts'
+import { isClearedFrom, look, readHeld, takeFolder } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { changeJson, readJson } from '../io/store.ts'
-import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
+import { endUnreadable, endUntaken, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { stopSteps, stopTexts } from '../text/stop.ts'
 import type { Run } from './do.ts'
 
@@ -68,6 +68,7 @@ type Found =
   | {
       readonly kind: 'elsewhere'
       readonly work: string
+      readonly conversation: string
       readonly title: string | null
       readonly stoppedAt: string | null
     }
@@ -79,7 +80,7 @@ async function findLive($: EngineInterface, scope: Scope): Promise<Found> {
   const held = standing.kind === 'holds' ? { kind: 'found' as const, value: standing.held } : await readHeld($, scope)
   if (held.kind === 'unreadable') return { kind: 'unreadable', file: held.file }
   if (held.kind === 'missing') return { kind: 'none' }
-  const { work, title } = held.value
+  const { work, title, conversation } = held.value
   const folder = workFolder(scope.place.roots, work)
   const record = await readJson($, workFile(folder), asWork)
   if (record.kind === 'unreadable') return { kind: 'unreadable', file: record.file }
@@ -87,7 +88,7 @@ async function findLive($: EngineInterface, scope: Scope): Promise<Found> {
   if (session === null) return { kind: 'none' }
   return standing.kind === 'holds'
     ? { kind: 'live', live: { work, folder, session } }
-    : { kind: 'elsewhere', work, title, stoppedAt: session.stoppedAt }
+    : { kind: 'elsewhere', work, conversation, title, stoppedAt: session.stoppedAt }
 }
 
 /**
@@ -114,7 +115,15 @@ async function runStop($: EngineInterface, call: Call, { atOnce }: StopWords): P
     readonly finish?: boolean
     readonly goOn?: boolean
   }
-  const found = await step(stopSteps.work, () => findLive($, call))
+  const before = await step(stopSteps.work, () => findLive($, call))
+  // The conversation this one was cleared from goes on here without a question, as `begin` takes it.
+  const isCleared = before.kind === 'elsewhere' && isClearedFrom(before.conversation)
+  if (isCleared) {
+    const taken = endUntaken(await step(stopSteps.take, () => takeFolder($, call, before.work)))
+    if (taken !== null) return taken
+    await logLine($, call, 'wentOn', { operation: 'stop' })
+  }
+  const found = isCleared ? await step(stopSteps.work, () => findLive($, call)) : before
   switch (found.kind) {
     case 'unreadable':
       return endUnreadable(found.file)

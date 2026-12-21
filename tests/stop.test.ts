@@ -9,6 +9,7 @@ import { timeAt } from '../mod/core/time.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
+import { noteEnd } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { stop } from '../mod/ops/stop.ts'
@@ -169,6 +170,35 @@ test('beside the conversation that holds the folder a stop changes nothing and n
   expect(await stopWith(empty)).toEqual({ text: stopTexts.noSession, exitCode: 0 })
   const ended = folderOf({}, [], { end: timeAt(now) })
   expect(await stopWith(ended)).toEqual({ text: stopTexts.noSession, exitCode: 0 })
+})
+
+test('after a clear, a stop and going on take the folder from the conversation cleared, and act', async () => {
+  const cleared = () => {
+    const folder = folderOf(agentOf('a1', 'S3-BUILD'), [{ id: 'a1', status: 'running' }])
+    folder.files.set(held, JSON.stringify({ conversation: 'before-the-clear', title: 'shop-1', work: 'shop' }))
+    return folder
+  }
+  noteEnd('before-the-clear', 'clear')
+  try {
+    const stopped = cleared()
+    const typed = await answerCall(stopped.$, makeRegistry(stopped.$), callOf('stop', 'person'), run)
+    expect([typed.exitCode, stopped.stops]).toEqual([0, ['a1']])
+    expect(stoppedAtIn(stopped.files)).toBe(timeAt(now))
+    expect(stopped.files.get(held)).toContain(me)
+
+    const lifted = cleared()
+    lifted.files.set(
+      workPath,
+      JSON.stringify({
+        ...recordOf(lifted.files),
+        sessions: [{ ...recordOf(lifted.files).sessions[0], stoppedAt: timeAt(now) }],
+      }),
+    )
+    expect((await stopWith(lifted, { goOn: true })).exitCode).toBe(0)
+    expect(stoppedAtIn(lifted.files)).toBeNull()
+  } finally {
+    noteEnd('before-the-clear', 'other')
+  }
 })
 
 test("a word changed in the registry's words of stop changes the reply", async () => {
