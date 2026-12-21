@@ -227,8 +227,8 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/agents/<NAME>.json` | [One helper](#workagentsnamejson) and how far it is | Orchestra, from the helper's dispatch on |
 | `<work>/briefs/<NAME>.md` | The order a helper was given | Nothing yet |
 | `<work>/messages/<NAME>.md` | The messages to a helper and from it | Nothing yet |
-| `<work>/reports/<NAME>.<round>.json` | [What a helper reported in one round](#workreportsnameroundjson), as data | Nothing yet |
-| `<work>/reports/<NAME>.<round>.md` | The same report as a page to read | Nothing yet |
+| `<work>/reports/<NAME>.<round>.json` | [What a helper reported in one round](#workreportsnameroundjson), as data | Orchestra, at the helper's `report` call |
+| `<work>/reports/<NAME>.<round>.md` | The same report as a page to read | Orchestra, from the data, at the same call. A change made by hand to the data is not shown here |
 | `<work>/asked/<page>.json` | What a page that put decisions to you asked | Nothing yet |
 | `<work>/design/` | The design documents of the work, as Markdown | Nothing yet |
 | `<work>/specs/<session>.md` | What one planned session has to build | Nothing yet |
@@ -568,7 +568,7 @@ An entry that was opened and closed:
 
 ### `<work>/reports/<NAME>.<round>.json`
 
-A helper's report as it gave it. Where it ended without one, the file holds its last text under `unstructured`
+A helper's report as it gave it, with each key and token taken out. Where it ended without one, the file holds its last text under `unstructured`
 and the fields of a report stay out.
 
 | Field | Takes | What it holds |
