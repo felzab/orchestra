@@ -394,6 +394,11 @@ test('neither override nor unchecked passes a name that has started or the stron
       folder.files.set(recordOf, ended)
       return Promise.resolve(callFor(build))
     },
+    // A refusal that may be passed comes after the started name, so a pass of it cannot start a second agent of the name.
+    startedOfOtherType: (folder: Awaited<ReturnType<typeof folderOf>>) => {
+      folder.files.set(recordOf, ended)
+      return Promise.resolve({ ...callFor(build), subagent_type: 'orchestra:runner' })
+    },
     strongest: () => Promise.resolve({ ...callFor(build), model: 'fable' }),
   }
   for (const [what, prepare] of Object.entries(refusals)) {
