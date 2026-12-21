@@ -265,9 +265,18 @@ test("a held message to an agent of orchestra's type that has no record starts n
 
 test('a held message that no messages file holds, as one sent by a ref, gets an entry that says to send it again', async () => {
   const messages = `${shop}/messages/S1-BUILD.md`
-  for (const files of [ended, { ...ended, [messages]: '## A message to S1-BUILD\n\n```\nRed.\n```\n' }]) {
+  // An older message of the same words was delivered, and the agent answered it, so the file's last message is the
+  // agent's own.
+  const older = '## A message to S1-BUILD\n\n```\nGo on.\n```\n\n## A message from S1-BUILD\n\n```\nDone.\n```\n'
+  const cases = [
+    [ended, 'Blue.'],
+    [{ ...ended, [messages]: '## A message to S1-BUILD\n\n```\nRed.\n```\n' }, 'Blue.'],
+    [{ ...ended, [messages]: older }, 'Go on.'],
+    [{ ...ended, [messages]: older }, ''],
+  ] as const
+  for (const [files, prompt] of cases) {
     const folder = await folderOf(files)
-    const { result, starts } = await resume(folder.$, [stopping()])
+    const { result, starts } = await resume(folder.$, [stopping()], { prompt })
     expect([starts, result]).toEqual([[], { deny: sentence }])
     expect(linesOf(folder.files)).toEqual([
       expect.objectContaining({

@@ -301,6 +301,15 @@ async function claimRecord(
   return { claimed, sending: { scope, folder: live.folder, started, hasTree }, path }
 }
 
+/**
+ * The text of the last message a messages file holds, or `null` for none. Each stands between two fences of the same
+ * run of backticks, longer than any run in the text (`recordMessage` in mod/io/messages.ts).
+ */
+function lastMessageOf(file: string): string | null {
+  const blocks = [...file.matchAll(/^(`{3,})\n([\s\S]*?)\n\1$/gm)]
+  return blocks.at(-1)?.[2] ?? null
+}
+
 /** A refusal that neither `override` nor `unchecked` passes. */
 const standing = (reason: string): Refusal => ({ reason, instead: null, isPassable: false })
 
@@ -562,10 +571,11 @@ async function answerResume(
   run.know(scope)
   const held = await findHold(holds, scope, name)
   if (held !== null) {
-    // A message sent by a ref, or by the program itself, stands in no messages file, so its entry points at none.
+    // A message sent by a ref, or by the program itself, stands in no messages file, so its entry points at none. One
+    // that `SendMessage` recorded is the file's last, written just before it went on.
     const messages = messagesFile(workFolder(scope.place.roots, work), name)
     const kept = await readText($, messages)
-    const isKept = kept.kind === 'found' && kept.value.includes(e.prompt)
+    const isKept = kept.kind === 'found' && e.prompt !== '' && lastMessageOf(kept.value) === e.prompt
     const text = isKept ? holdTexts.message(name, messages) : holdTexts.unkeptMessage(name)
     const entry = { kind: 'message', text, holder: 'coordinator', trigger: held.trigger, agent: name }
     return { deny: await holdBack($, scope, entry, { ...held, who: name }, work) }
