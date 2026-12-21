@@ -27,7 +27,7 @@ import type { DispatchHold, GoingOn, JsonValue, Refusal, Scope, Written } from '
 import { findStarted, hasStarted, noteStarted, recordFile } from '../io/agents.ts'
 import { readSettings } from '../io/config.ts'
 import { look } from '../io/holder.ts'
-import { type NewEntry, openEntry } from '../io/ledger.ts'
+import { closeEntry, type NewEntry, openEntry, readOpen } from '../io/ledger.ts'
 import { changeJson, createText, readJson, readText, removeFile, writeJson } from '../io/store.ts'
 import { endUnwritten } from '../io/work.ts'
 import { type Asking, passes, refuse, type Run, withUnsaved } from '../ops/do.ts'
@@ -222,7 +222,10 @@ export async function answerAgentCall<E extends ToolCallInput>(
   } finally {
     sendings.delete(id)
   }
-  if (spawned.delete(id)) return result
+  if (spawned.delete(id)) {
+    await closeWaiting($, scope, live.work, name)
+    return result
+  }
   if (result.deny !== undefined || result.isError === true) await release()
   if (result.isError !== true || !(result.text ?? '').startsWith(limitError)) return result
   const entry = {
@@ -236,6 +239,25 @@ export async function answerAgentCall<E extends ToolCallInput>(
   return {
     deny: opened?.kind === 'opened' ? holdTexts.slot(name, opened.id) : holdTexts.unrecorded(name, reasonOf(opened)),
   }
+}
+
+/**
+ * Closes each open entry of the work in which the dispatch of this name waited for a free place among the agents that
+ * run at once, since it has started now; an entry of any other trigger stays open. The agent has started, so a close
+ * that cannot be written, or a ledger line that cannot be read, is thrown as one fault, and the start stands.
+ */
+async function closeWaiting($: EngineInterface, scope: Scope, work: string, name: string): Promise<void> {
+  const { items, unreadable } = await readOpen($, scope, work)
+  const waiting = items.filter((entry) => entry.kind === 'dispatch' && entry.trigger === 'slot' && entry.agent === name)
+  const evidence = holdTexts.started(name, timeAt(await $.clock.now()))
+  const closed: Written[] = []
+  for (const { id } of waiting) {
+    const written = await closeEntry($, scope, id, 'started', evidence, work)
+    if (written !== null) closed.push(written)
+  }
+  const [shut] = unreadable
+  if (shut !== undefined) throw new StepFailed(dispatchSteps.closeWaiting, new Error(shut.cause))
+  failOn(closed, dispatchSteps.closeWaiting)
 }
 
 /** A refusal that neither `override` nor `unchecked` passes. */

@@ -2,6 +2,7 @@
 // the calls of `goOn`, and each refusal says that there was none.
 import type {
   AgentInfo,
+  AgentReportInput,
   AgentSpawnInput,
   AgentSpawnResult,
   EngineInterface,
@@ -18,6 +19,7 @@ import type { Helper, PlannedItem, Session } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn, noteStep, onDefinition } from '../mod/events/dispatch.ts'
+import { answerReport } from '../mod/events/end.ts'
 import { findStarted, runs } from '../mod/io/agents.ts'
 import { answerFrom, data, faultsIn, logged, makeCaller, me, recorded, worked } from './caller.ts'
 
@@ -687,6 +689,39 @@ test("a dispatch Claude Code's limit keeps back waits in the ledger under slot, 
   }
   expect(ledgerOf(folder.files)).toEqual([expect.objectContaining(entry)])
   expect(folder.files.has(recordOf)).toBe(false)
+})
+
+test('once a dispatch that waited for a free place starts, its entry closes, and the next end names nothing', async () => {
+  const opened = (id: string, fields: object) =>
+    JSON.stringify({ id, at, event: 'open', holder: 'coordinator', text: 'Waits.', ...fields })
+  const lines = [
+    opened('L-1', { kind: 'dispatch', trigger: 'slot', agent: 'S1-BUILD' }),
+    opened('L-2', { kind: 'dispatch', trigger: 'go-on', agent: 'S1-BUILD' }),
+    opened('L-3', { kind: 'question', agent: 'S2-BUILD' }),
+  ]
+  const folder = await folderOf({ orders: [build], files: { [`${shop}/ledger/0001.jsonl`]: `${lines.join('\n')}\n` } })
+  const { result } = await dispatch(folder.$, callFor(build), { beneath: starting(folder.$) })
+  expect(result).toEqual({ result: 'started' })
+  const closes = ledgerOf(folder.files).filter((line) => (line as { event: string }).event === 'close')
+  expect(closes).toEqual([
+    { id: 'L-1', at: now, event: 'close', how: 'started', evidence: `The agent S1-BUILD started at ${now}.` },
+  ])
+  // The agent ends, and no dispatch waits for a free place any more.
+  const submitted: string[] = []
+  const prompt = { submit: ({ text }: { text: string }) => (submitted.push(text), Promise.resolve({ text })) }
+  const $ = { ...folder.$, prompt } as unknown as EngineInterface
+  const e = {
+    agentId: 'a7',
+    subagentType: 'orchestra:writer',
+    status: 'stopped',
+    provider: { plugin: 'orchestra@inline', tier: 'user' },
+    text: '',
+  }
+  const run = { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined }
+  const goOn = (input: AgentReportInput) => Promise.resolve({ text: input.text })
+  await answerReport($, e as unknown as AgentReportInput, { ...run, goOn })
+  expect(submitted).toEqual([])
+  expect(readRecord(folder.files)).toMatchObject({ state: 'stopped' })
 })
 
 // Through the registered mod, as Claude Code answers
