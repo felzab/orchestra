@@ -1,0 +1,235 @@
+// The person's stop: it stops every agent of orchestra's that runs, keeps each one's tree, and from then on holds every
+// dispatch and every message that would start an ended agent again, until the person goes on.
+//
+// The stop stands in the record of the work's open session as `stoppedAt`, so that it outlasts a reload and the process.
+// It changes no part of the work a conversation must take the folder for: called where another conversation holds the
+// folder, it changes nothing and names that conversation.
+import type { EngineInterface } from 'claude-code'
+import { findOpenSession } from '../core/holder.ts'
+import { workFile, workFolder } from '../core/paths.ts'
+import { asHelper, asWork, type Session } from '../core/records.ts'
+import { timeAt } from '../core/time.ts'
+import type { Call, DispatchHold, JsonObject, Operation, Outcome, Scope, Unreadable } from '../core/types.ts'
+import { makeScope } from '../events/session.ts'
+import { findStarted, recordFile, runs } from '../io/agents.ts'
+import { look, readHeld } from '../io/holder.ts'
+import { readOpen } from '../io/ledger.ts'
+import { logLine } from '../io/log.ts'
+import { changeJson, readJson } from '../io/store.ts'
+import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
+import { stopSteps, stopTexts } from '../text/stop.ts'
+import type { Run } from './do.ts'
+
+/** What the registry's entry of `stop` says, from which its reply and the page of commands take it. */
+export interface StopWords {
+  /** The reply's last sentence. */
+  readonly atOnce: string
+  /** How Claude Code itself stops agents, for the page of commands. */
+  readonly waysOfClaudeCode: string
+}
+
+export function stop($: EngineInterface, words: StopWords): Operation {
+  return {
+    name: 'stop',
+    summary: stopTexts.summary,
+    input: {
+      type: 'object',
+      properties: {
+        finish: { type: 'boolean', description: stopTexts.finish },
+        goOn: { type: 'boolean', description: stopTexts.goOn },
+      },
+      additionalProperties: false,
+    },
+    findMisfit: ({ finish, goOn }) => (finish === true && goOn === true ? stopTexts.finishWithGoOn : null),
+    callers: ['coordinator'],
+    changes: 'outside the work',
+    handler: (call) => runStop($, call, words),
+    byHand: [
+      "Stop each of orchestra's agents that runs with Claude Code's own TaskStop, or, before a change of account, let each one end by itself.",
+      'Make no Agent call and send no message to an agent that has ended, until the person says to go on.',
+    ],
+  }
+}
+
+/** The open session of the work this conversation holds, with the work's name and folder. */
+interface Live {
+  readonly work: string
+  readonly folder: string
+  readonly session: Session
+}
+
+/** Where the conversation stands towards a stop. */
+type Found =
+  | { readonly kind: 'live'; readonly live: Live }
+  /** No work stands in the folder with an open session. */
+  | { readonly kind: 'none' }
+  /** Another conversation holds the folder, and its work's session is open. */
+  | { readonly kind: 'elsewhere'; readonly work: string; readonly title: string | null }
+  | { readonly kind: 'unreadable'; readonly file: Unreadable }
+
+async function findLive($: EngineInterface, scope: Scope): Promise<Found> {
+  const standing = await look($, scope)
+  if (standing.kind === 'unknown') return { kind: 'unreadable', file: standing.file }
+  const held = standing.kind === 'holds' ? { kind: 'found' as const, value: standing.held } : await readHeld($, scope)
+  if (held.kind === 'unreadable') return { kind: 'unreadable', file: held.file }
+  if (held.kind === 'missing') return { kind: 'none' }
+  const { work, title } = held.value
+  const folder = workFolder(scope.place.roots, work)
+  const record = await readJson($, workFile(folder), asWork)
+  if (record.kind === 'unreadable') return { kind: 'unreadable', file: record.file }
+  const session = record.kind === 'found' ? findOpenSession(record.value) : null
+  if (session === null) return { kind: 'none' }
+  return standing.kind === 'holds'
+    ? { kind: 'live', live: { work, folder, session } }
+    : { kind: 'elsewhere', work, title }
+}
+
+/**
+ * When the person's stop was set in the work this conversation holds, or `null` where none stands. It throws where that
+ * cannot be read, since nobody then knows whether the stop stands.
+ */
+async function readStoppedAt($: EngineInterface, scope: Scope): Promise<string | null> {
+  const found = await findLive($, scope)
+  if (found.kind === 'unreadable') throw new Error(found.file.cause)
+  return found.kind === 'live' ? found.live.session.stoppedAt : null
+}
+
+async function runStop($: EngineInterface, call: Call, { atOnce }: StopWords): Promise<Outcome> {
+  const { finish = false, goOn = false } = call.input as JsonObject & {
+    readonly finish?: boolean
+    readonly goOn?: boolean
+  }
+  const found = await step(stopSteps.work, () => findLive($, call))
+  switch (found.kind) {
+    case 'unreadable':
+      return endUnreadable(found.file)
+    case 'none':
+      return ran([stopTexts.noSession])
+    case 'elsewhere':
+      return { kind: 'failed', text: stopTexts.elsewhere(found.work, found.title) }
+    case 'live':
+      return goOn ? liftStop($, call, found.live) : hold($, call, found.live, { finish, atOnce })
+  }
+}
+
+/** Sets the stop, where none stands, and stops the agents that run, but with `finish`. */
+async function hold(
+  $: EngineInterface,
+  call: Call,
+  { work, folder }: Live,
+  { finish, atOnce }: { readonly finish: boolean; readonly atOnce: string },
+): Promise<Outcome> {
+  const at = timeAt(await $.clock.now())
+  // Set within the change, which may run again where another program held the file.
+  const change = { isSet: false }
+  const written = await step(stopSteps.write, () =>
+    changeJson($, call, workFile(folder), asWork, (old) => {
+      const open = old === null ? null : findOpenSession(old)
+      change.isSet = old !== null && open !== null && open.stoppedAt === null
+      if (old === null || !change.isSet) return null
+      return { sessions: old.sessions.map((one) => (one === open ? { ...one, stoppedAt: at } : one)) }
+    }),
+  )
+  // Nothing may be stopped that nothing then keeps from starting again.
+  const unwritten = endUnwritten(written)
+  if (unwritten !== null) return unwritten
+  // The line that set the stop carries its time, so that a later stop, which leaves it as it is, is not taken for it.
+  const logged = await logLine($, call, 'stopped', { finish, ...(change.isSet ? { at } : {}) })
+
+  const running = await step(stopSteps.agents, () => findRunning($, work, folder))
+  const ended: string[] = []
+  const unstopped: string[] = []
+  if (!finish) {
+    for (const { agentId, name } of running.agents) {
+      const result = await step(stopSteps.stop, () => $.tool.call({ tool: 'TaskStop', task_id: agentId }))
+      const refusal = result.deny ?? (result.isError === true ? (result.text ?? '') : null)
+      if (refusal === null) ended.push(name)
+      else unstopped.push(stopTexts.unstopped(name, refusal))
+    }
+  }
+  const names = running.agents.map(({ name }) => name)
+  const said = finish
+    ? [stopTexts.finishing(names)]
+    : [
+        ended.length === 0 ? stopTexts.noneRan : stopTexts.stopped(ended),
+        ...unstopped,
+        ended.length === 0 ? stopTexts.noneStarts : stopTexts.kept,
+      ]
+  const faults = [...running.unreadable.map(nameFile), endUnwritten(logged)?.text ?? null]
+  const answer = ran([...said, stopTexts.howToGoOn, ...faults, atOnce])
+  return unstopped.length > 0 || faults.some((one) => one !== null) ? { ...answer, kind: 'failed' } : answer
+}
+
+/** Each agent of orchestra's of this work that runs, by Claude Code's list, the index of `started/` and its record. */
+async function findRunning(
+  $: EngineInterface,
+  work: string,
+  folder: string,
+): Promise<{ agents: readonly { agentId: string; name: string }[]; unreadable: readonly Unreadable[] }> {
+  const agents: { agentId: string; name: string }[] = []
+  const unreadable: Unreadable[] = []
+  for (const { id } of await $.agent.list()) {
+    const started = await findStarted($, id)
+    if (started.kind === 'unreadable') unreadable.push(started.file)
+    if (started.kind !== 'found' || started.value.work !== work) continue
+    const record = await readJson($, recordFile(folder, started.value.name), asHelper)
+    if (record.kind === 'unreadable') unreadable.push(record.file)
+    if (record.kind === 'found' && (await runs($, record.value))) agents.push({ agentId: id, name: record.value.name })
+  }
+  return { agents, unreadable }
+}
+
+/** Lifts the stop: empties `stoppedAt`, logs it, and names what waited for it, or says that nothing was stopped. */
+async function liftStop(
+  $: EngineInterface,
+  scope: Scope,
+  { folder }: Live,
+): Promise<Outcome & { kind: 'ran' | 'failed' }> {
+  // Set within the change, which may run again where another program held the file.
+  const change = { wasSet: false }
+  const written = await step(stopSteps.write, () =>
+    changeJson($, scope, workFile(folder), asWork, (old) => {
+      const open = old === null ? null : findOpenSession(old)
+      change.wasSet = old !== null && open !== null && open.stoppedAt !== null
+      if (old === null || !change.wasSet) return null
+      return { sessions: old.sessions.map((one) => (one === open ? { ...one, stoppedAt: null } : one)) }
+    }),
+  )
+  const unwritten = endUnwritten(written)
+  if (unwritten !== null) return unwritten
+  if (!change.wasSet) return ran([stopTexts.noStop])
+  const logged = endUnwritten(await logLine($, scope, 'stopLifted', {}))
+  const ledger = await step(stopSteps.ledger, () => readOpen($, scope))
+  const waiting = ledger.items.filter(({ trigger }) => trigger === 'go-on')
+  const answer = ran([
+    stopTexts.lifted,
+    waiting.length === 0 ? null : stopTexts.waited(waiting),
+    ...ledger.unreadable.map(nameFile),
+    logged?.text ?? null,
+  ])
+  return logged === null && ledger.unreadable.length === 0 ? answer : { ...answer, kind: 'failed' }
+}
+
+/**
+ * Run where the person types `/orchestra:start`: in the conversation that holds the folder, that lifts the stop, and the
+ * model is told what waited for it.
+ */
+export async function goOnByStart($: EngineInterface, run: Run): Promise<void> {
+  const scope = await makeScope($, run)
+  run.know(scope)
+  const found = await step(stopSteps.work, () => findLive($, scope))
+  if (found.kind !== 'live' || found.live.session.stoppedAt === null) return
+  const { text } = await liftStop($, scope, found.live)
+  await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } })
+}
+
+/** The person's stop, as an entry of the list the dispatch asks. */
+export function stopHold($: EngineInterface): DispatchHold {
+  return {
+    name: "the person's stop",
+    ask: async (scope, agent) => {
+      const stoppedAt = await step(stopSteps.work, () => readStoppedAt($, scope))
+      return stoppedAt === null ? null : { trigger: 'go-on', sentence: stopTexts.held(agent === '' ? 'it' : agent) }
+    },
+  }
+}

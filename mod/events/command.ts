@@ -4,6 +4,7 @@ import type { Answer } from '../core/types.ts'
 import { countsAsTyped, noteStart } from '../io/holder.ts'
 import { answerTyped, type Run } from '../ops/do.ts'
 import { findOperation, makeRegistry } from '../ops/registry.ts'
+import { goOnByStart } from '../ops/stop.ts'
 import { setOffered } from './offer.ts'
 
 interface Page {
@@ -17,6 +18,7 @@ interface Page {
 const pages: readonly Page[] = [
   { command: 'orchestra:do', words: '' },
   { command: 'orchestra:status', words: 'status ' },
+  { command: 'orchestra:stop', words: 'stop ' },
   { command: 'orchestra:start', words: null },
   { command: 'orchestra:setup', words: null },
   { command: 'orchestra:away', words: null },
@@ -45,6 +47,8 @@ export async function answerCommand($: EngineInterface, e: CommandRunInput, run:
   const name = e.command.slice('orchestra:'.length)
   if ((name === 'start' || name === 'setup') && (await countsAsTyped($, e.origin.kind, name))) {
     await noteStart($, name)
+    // The person goes on after a stop.
+    if (name === 'start') await goOnByStart($, run)
   }
   return null
 }

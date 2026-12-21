@@ -141,6 +141,7 @@ async function settleBeside(
     sentOn: work?.sentOn ?? null,
     lastLineAt,
     running,
+    isStopped: (open?.stoppedAt ?? null) !== null,
     isShut: shut !== undefined,
   })
   if (verdict === 'declined') {

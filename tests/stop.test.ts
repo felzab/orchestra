@@ -1,0 +1,321 @@
+// The person's stop: the operation and its command, and the hold it registers.
+import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
+import { expect, mock, test } from 'claude-code/testing'
+import { renderOrder } from '../mod/core/order.ts'
+import { briefFile } from '../mod/core/paths.ts'
+import type { PlannedItem, Session, Work } from '../mod/core/records.ts'
+import { timeAt } from '../mod/core/time.ts'
+import type { JsonObject } from '../mod/core/types.ts'
+import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
+import { stop } from '../mod/ops/stop.ts'
+import { stopTexts } from '../mod/text/stop.ts'
+import { answerFrom, callOf, data, faultsIn, held, logged, makeCaller, me, run, worked } from './caller.ts'
+
+const shop = `${data}/shop`
+const workPath = `${shop}/work.json`
+const ledger = `${shop}/ledger/0001.jsonl`
+const now = Date.UTC(2026, 0, 2, 3, 4, 5)
+
+/** An agent of orchestra's of the work `shop`, by its id and name, with its index and its record. */
+const agentOf = (agentId: string, name: string, state = 'running'): Record<string, string> => ({
+  [`${data}/started/${agentId}.json`]: JSON.stringify({
+    agentId,
+    workspace: '/shop',
+    work: 'shop',
+    name,
+    type: 'orchestra:writer',
+    session: 'shop-1',
+    conversation: me,
+    dispatchedAt: timeAt(now),
+  }),
+  [`${shop}/agents/${name}.json`]: JSON.stringify({ name, session: 'shop-1', state, report: null, agentId }),
+})
+
+/**
+ * The work `shop`, held by this conversation, with the files given, where Claude Code lists the agents given and answers
+ * `TaskStop` for each. `stops` holds each id it was asked to stop.
+ */
+function folderOf(
+  files: Readonly<Record<string, string>> = {},
+  listed: readonly { id: string; status: string }[] = [],
+  session: Partial<Session> = {},
+) {
+  const engine = makeCaller({ files: { ...worked(me, session).files, ...files } })
+  const stops: string[] = []
+  const appended: string[] = []
+  const $ = {
+    ...engine.$,
+    plugin: { root: '/plugin' },
+    agent: { list: () => Promise.resolve(listed) },
+    tool: {
+      ...engine.$.tool,
+      call: (input: { tool: string; task_id: string }) => {
+        stops.push(input.task_id)
+        return Promise.resolve({ result: 'Successfully stopped task', text: 'Successfully stopped task' })
+      },
+    },
+    session: {
+      ...engine.$.session,
+      append: ({ message }: { message: { content: { text: string }[] } }) => {
+        appended.push(message.content.map(({ text }) => text).join(''))
+        return Promise.resolve()
+      },
+    },
+  } as unknown as EngineInterface
+  return { ...engine, $, stops, appended }
+}
+
+const stopWith = (
+  { $ }: { $: EngineInterface },
+  input: JsonObject = {},
+  caller: 'coordinator' | 'agent' = 'coordinator',
+) => answerCall($, makeRegistry($), callOf('stop', caller, input), run)
+
+const recordOf = (files: ReadonlyMap<string, string>): Work => JSON.parse(files.get(workPath) ?? '') as Work
+const stoppedAtIn = (files: ReadonlyMap<string, string>) => recordOf(files).sessions[0]?.stoppedAt
+
+const linesOf = (files: ReadonlyMap<string, string>, path: string): Record<string, unknown>[] =>
+  (files.get(path) ?? '')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => JSON.parse(line) as Record<string, unknown>)
+
+// The operation
+
+test('a stop stops each agent of the work that runs, keeps the rest, and stands in the session as stoppedAt', async () => {
+  const listed = [
+    { id: 'a1', status: 'running' },
+    { id: 'a2', status: 'idle' },
+    { id: 'a3', status: 'completed' },
+    // An agent that is not orchestra's.
+    { id: 'x9', status: 'running' },
+  ]
+  const files = { ...agentOf('a1', 'S3-BUILD'), ...agentOf('a2', 'S4-REVIEW-CODE'), ...agentOf('a3', 'S2-BUILD') }
+  const folder = folderOf(files, listed)
+  const { text, exitCode } = await stopWith(folder)
+  expect(exitCode).toBe(0)
+  expect(folder.stops).toEqual(['a1', 'a2'])
+  expect(text).toBe(
+    [
+      'Stopped 2 agents: S3-BUILD and S4-REVIEW-CODE.',
+      "Their work is kept: each one's copy of the project stays with everything in it, and nothing new starts until you go on.",
+      'To go on, type /orchestra:start, or tell Claude to go on.',
+      'To stop at once while Claude is working, press the stop button, or Esc in a terminal, first.',
+    ].join('\n\n'),
+  )
+  const at = timeAt(now)
+  expect(stoppedAtIn(folder.files)).toBe(at)
+  // The line that set the stop carries its time.
+  const [line] = linesOf(folder.files, `${shop}/log/0001.jsonl`)
+  expect(line).toMatchObject({ kind: 'stopped', finish: false, at })
+})
+
+test('a second stop leaves stoppedAt as it stands, and going on empties it', async () => {
+  const folder = folderOf()
+  await stopWith(folder)
+  const first = stoppedAtIn(folder.files)
+  await folder.$.clock.sleep(60_000)
+  expect((await stopWith(folder)).exitCode).toBe(0)
+  expect(stoppedAtIn(folder.files)).toBe(first)
+  expect((await stopWith(folder, { goOn: true })).text).toBe(stopTexts.lifted)
+  expect(stoppedAtIn(folder.files)).toBeNull()
+  expect(logged(folder)).toEqual(['stopped', 'stopped', 'stopLifted'])
+  // Going on where nothing is stopped changes nothing.
+  const before = folder.files.get(workPath)
+  expect((await stopWith(folder, { goOn: true })).text).toBe(stopTexts.noStop)
+  expect(folder.files.get(workPath)).toBe(before)
+})
+
+test('with finish, no agent is stopped, and the stop stands all the same', async () => {
+  const folder = folderOf(agentOf('a1', 'S3-BUILD'), [{ id: 'a1', status: 'running' }])
+  const { text, exitCode } = await stopWith(folder, { finish: true })
+  expect([exitCode, folder.stops]).toEqual([0, []])
+  expect(text).toStartWith(stopTexts.finishing(['S3-BUILD']))
+  expect(stoppedAtIn(folder.files)).toBe(timeAt(now))
+})
+
+test('finish with goOn is refused as malformed, and changes nothing', async () => {
+  const folder = folderOf()
+  const before = [...folder.files]
+  const { text, exitCode } = await stopWith(folder, { finish: true, goOn: true })
+  expect(exitCode).toBe(2)
+  expect(text).toContain(stopTexts.finishWithGoOn)
+  expect([...folder.files]).toEqual(before)
+})
+
+test("an agent's call of stop is refused by the caller rule", async () => {
+  const folder = folderOf()
+  const { text, exitCode } = await stopWith(folder, {}, 'agent')
+  expect(exitCode).toBe(1)
+  expect(text).toStartWith('Orchestra refused "stop". Only the coordinator and the person may call it.')
+  expect(stoppedAtIn(folder.files)).toBeNull()
+})
+
+test('beside the conversation that holds the folder a stop changes nothing and names it, and with no session says so', async () => {
+  for (const input of [{}, { goOn: true }] as JsonObject[]) {
+    const folder = folderOf(agentOf('a1', 'S3-BUILD'), [{ id: 'a1', status: 'running' }])
+    folder.files.set(held, JSON.stringify({ conversation: 'other', title: 'Booking 2', work: 'shop' }))
+    const before = [...folder.files]
+    const { text, exitCode } = await stopWith(folder, input)
+    expect([exitCode, text]).toEqual([1, stopTexts.elsewhere('shop', 'Booking 2')])
+    expect([[...folder.files], folder.stops]).toEqual([before, []])
+  }
+  const empty = folderOf()
+  empty.files.delete(held)
+  expect(await stopWith(empty)).toEqual({ text: stopTexts.noSession, exitCode: 0 })
+  const ended = folderOf({}, [], { end: timeAt(now) })
+  expect(await stopWith(ended)).toEqual({ text: stopTexts.noSession, exitCode: 0 })
+})
+
+test("a word changed in the registry's words of stop changes the reply", async () => {
+  const folder = folderOf()
+  const words = { atOnce: 'Press the big red button.', waysOfClaudeCode: stopTexts.waysOfClaudeCode }
+  const registry = { operations: [stop(folder.$, words)], holds: [] }
+  const { text } = await answerCall(folder.$, registry, callOf('stop', 'coordinator'), run)
+  expect(text).toEndWith('\n\nPress the big red button.')
+})
+
+test('a stop that breaks prints its recipe', async () => {
+  const folder = folderOf()
+  const $ = { ...folder.$, agent: { list: () => Promise.reject(new Error('planted')) } } as unknown as EngineInterface
+  const { text, exitCode } = await stopWith({ $ })
+  expect(exitCode).toBe(1)
+  expect(text).toContain("It broke at this step: find orchestra's agents that run.")
+  expect(text).toContain("1. Stop each of orchestra's agents that runs with Claude Code's own TaskStop")
+})
+
+// The hold
+
+const item: PlannedItem = { id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: [], premises: [] }
+
+/** The files of `shop` with the order of S1-BUILD and the agent `a1` of S2-BUILD, which has ended. */
+async function ordered(session: Partial<Session> = {}) {
+  const folder = folderOf(agentOf('a1', 'S2-BUILD', 'reported'), [], session)
+  const order = {
+    name: 'S1-BUILD',
+    job: 'build',
+    round: 1,
+    item,
+    session: { ...(recordOf(folder.files).sessions[0] as Session) },
+    base: null,
+    root: '/plugin',
+    isPlanSession: false,
+    hasJobPage: false,
+    places: [],
+    requirements: [],
+    workFolder: shop,
+    treeSetup: { value: null, source: 'default' },
+    successor: [],
+    checklists: [],
+    notes: null,
+  } as const
+  folder.files.set(briefFile(shop, 'S1-BUILD'), await renderOrder(order, []))
+  return folder
+}
+
+const going = <E, R>(goOn: (e: E) => Promise<R>) => ({
+  signal: new AbortController().signal,
+  budget: { remainingMs: 40_000 },
+  know: () => undefined,
+  goOn,
+})
+
+/** An `Agent` call of S1-BUILD and a message that starts `a1` again, through the registry's own holds. */
+async function startBoth($: EngineInterface) {
+  const call = {
+    tool: 'Agent',
+    tool_use_id: 'u1',
+    subagent_type: 'orchestra:writer',
+    name: 'S1-BUILD',
+    description: 'build of S1',
+    prompt: 'Your order.',
+  } as unknown as ToolCallInput
+  const made: unknown[] = []
+  const dispatched = await answerAgentCall(
+    $,
+    call,
+    going((e: ToolCallInput): Promise<ToolCallResult> => {
+      made.push(e)
+      return Promise.resolve({ result: 'started' })
+    }),
+    makeRegistry($).dispatchHolds,
+  )
+  const spawn = { ...resumed, resume: { agentId: 'a1' } } as AgentSpawnInput
+  const resumedResult = await answerSpawn(
+    $,
+    spawn,
+    going((e: AgentSpawnInput): Promise<AgentSpawnResult> => {
+      made.push(e)
+      return Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a1' })
+    }),
+    makeRegistry($).dispatchHolds,
+  )
+  return { dispatched, resumedResult, made }
+}
+
+test('while the stop stands a dispatch and a message to an ended agent wait in the ledger under go-on, and both go out after', async () => {
+  const folder = await ordered()
+  await stopWith(folder)
+  // A reload of the mod reads the stop again from the record.
+  const reloaded = folderOf(Object.fromEntries(folder.files))
+  const { dispatched, resumedResult, made } = await startBoth(reloaded.$)
+  expect(made).toEqual([])
+  expect(dispatched).toEqual({ deny: stopTexts.held('S1-BUILD') })
+  expect(resumedResult).toEqual({ deny: stopTexts.held('S2-BUILD') })
+  const entries = linesOf(reloaded.files, ledger)
+  expect(entries.map(({ kind, trigger, agent }) => [kind, trigger, agent])).toEqual([
+    ['dispatch', 'go-on', 'S1-BUILD'],
+    ['message', 'go-on', 'S2-BUILD'],
+  ])
+
+  // Going on names both, and then both go out.
+  const { text } = await stopWith(reloaded, { goOn: true })
+  expect(text).toContain('- L-1: Dispatch S1-BUILD: make the Agent call that brief gave for it again.')
+  expect(text).toContain('- L-2: Send S2-BUILD again the message that')
+  expect((await startBoth(reloaded.$)).made).toHaveLength(2)
+})
+
+test('a typed start lifts the stop in the conversation that holds the folder, and tells the model what waited', async ($, on) => {
+  const folder = await ordered({ stoppedAt: timeAt(now) })
+  folder.files.set(
+    ledger,
+    `${JSON.stringify({ id: 'L-1', at: timeAt(now), event: 'open', kind: 'dispatch', text: 'Dispatch S1-BUILD: again.', holder: 'coordinator', trigger: 'go-on', agent: 'S1-BUILD' })}\n`,
+  )
+  answerFrom(folder, on, me)
+  mock.env(on, { HOME: '/home/ada' })
+  mock.clock(on, { now })
+  const appended: string[] = []
+  on('session.append', (_$, e) => {
+    appended.push(JSON.stringify(e))
+    return { deny: 'it is only listed' }
+  })
+  const typed = (kind: 'sdk' | 'composer') =>
+    $.command.run({
+      command: 'orchestra:start',
+      args: '',
+      origin: { kind },
+      presentation: { isFullscreen: false, columns: 80 },
+    })
+  // A script's start counts as typed by nobody.
+  await typed('sdk')
+  expect(stoppedAtIn(folder.files)).toBe(timeAt(now))
+  await typed('composer')
+  expect(stoppedAtIn(folder.files)).toBeNull()
+  expect(appended.join()).toContain('L-1: Dispatch S1-BUILD: again.')
+  expect(faultsIn(folder)).toEqual([])
+})
+
+/** A message that starts an ended agent of orchestra's again. */
+const resumed = {
+  tool_use_id: 'u2',
+  prompt: 'Blue.',
+  description: 'build of S2',
+  subagentType: 'orchestra:writer',
+  provider: { plugin: 'orchestra@inline', tier: 'user' },
+  parentModel: 'claude-opus-5-5',
+  background: true,
+  fork: false,
+  resume: { agentId: 'a7' },
+} as const
