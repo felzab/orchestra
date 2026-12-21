@@ -257,6 +257,14 @@ async function startBoth($: EngineInterface) {
   return { dispatched, resumedResult, made }
 }
 
+test('the stop of the session holds a message where another conversation holds the folder', async () => {
+  const folder = await ordered({ stoppedAt: timeAt(now) })
+  folder.files.set(held, JSON.stringify({ conversation: 'other', title: 'shop-1', work: 'shop' }))
+  const { resumedResult } = await startBoth(folder.$)
+  expect(resumedResult.deny).toContain('S2-BUILD')
+  expect(resumedResult).not.toHaveProperty('agentId')
+})
+
 test('while the stop stands a dispatch and a message to an ended agent wait in the ledger under go-on, and both go out after', async () => {
   const folder = await ordered()
   await stopWith(folder)
@@ -460,6 +468,13 @@ test('while the stop stands, a message whose start breaks before it goes on star
   const { deny } = (await $.agent.spawn(resumed)) as { deny?: string }
   expect([deny, reached.spawn]).toEqual([stopTexts.unheldMessage, 0])
   expect(faultsIn(engine)).toHaveLength(1)
+})
+
+test('the stop of the session refuses there too where another conversation holds the folder', async ($, on) => {
+  const elsewhere = { [held]: JSON.stringify({ conversation: 'other', title: 'shop-1', work: 'shop' }) }
+  const { reached } = await registered(on, { stoppedAt: timeAt(now), files: { ...brokenIndex, ...elsewhere } })
+  const { deny } = (await $.agent.spawn(resumed)) as { deny?: string }
+  expect([deny, reached.spawn]).toEqual([stopTexts.unheldMessage, 0])
 })
 
 test('while the stop stands, a message to an agent of another type whose start breaks starts it, with one fault', async ($, on) => {

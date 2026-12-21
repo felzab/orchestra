@@ -65,7 +65,12 @@ type Found =
   /** No work stands in the folder with an open session. */
   | { readonly kind: 'none' }
   /** Another conversation holds the folder, and its work's session is open. */
-  | { readonly kind: 'elsewhere'; readonly work: string; readonly title: string | null }
+  | {
+      readonly kind: 'elsewhere'
+      readonly work: string
+      readonly title: string | null
+      readonly stoppedAt: string | null
+    }
   | { readonly kind: 'unreadable'; readonly file: Unreadable }
 
 async function findLive($: EngineInterface, scope: Scope): Promise<Found> {
@@ -82,17 +87,26 @@ async function findLive($: EngineInterface, scope: Scope): Promise<Found> {
   if (session === null) return { kind: 'none' }
   return standing.kind === 'holds'
     ? { kind: 'live', live: { work, folder, session } }
-    : { kind: 'elsewhere', work, title }
+    : { kind: 'elsewhere', work, title, stoppedAt: session.stoppedAt }
 }
 
 /**
- * When the person's stop was set in the work this conversation holds, or `null` where none stands. It throws where that
- * cannot be read, since nobody then knows whether the stop stands.
+ * When the person's stop was set in the open session of the work that stands in this folder, or `null` where none stands.
+ * The stop is the session's, so it counts whichever conversation holds the folder. It throws where that cannot be read,
+ * since nobody then knows whether the stop stands.
  */
 async function readStoppedAt($: EngineInterface, scope: Scope): Promise<string | null> {
   const found = await findLive($, scope)
-  if (found.kind === 'unreadable') throw new Error(found.file.cause)
-  return found.kind === 'live' ? found.live.session.stoppedAt : null
+  switch (found.kind) {
+    case 'unreadable':
+      throw new Error(found.file.cause)
+    case 'none':
+      return null
+    case 'elsewhere':
+      return found.stoppedAt
+    case 'live':
+      return found.live.session.stoppedAt
+  }
 }
 
 async function runStop($: EngineInterface, call: Call, { atOnce }: StopWords): Promise<Outcome> {
