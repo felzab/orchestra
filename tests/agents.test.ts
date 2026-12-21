@@ -95,14 +95,14 @@ async function engineWith(list: readonly AgentInfo[], started: readonly string[]
   return $
 }
 
-for (const status of ['pending', 'running', 'waiting', 'idle'] as const) {
+for (const status of ['pending', 'running', 'waiting'] as const) {
   test(`an agent the list gives as ${status} runs, whatever its record reads`, async () => {
     const $ = await engineWith([listing(status)])
     expect(await runs($, record('reported'))).toBe(true)
   })
 }
 
-for (const status of ['completed', 'failed', 'killed'] as const) {
+for (const status of ['idle', 'completed', 'failed', 'killed'] as const) {
   test(`an agent the list gives as ${status} does not run, also where its record reads running`, async () => {
     const $ = await engineWith([listing(status)], ['a1'])
     expect(await runs($, record('running'))).toBe(false)

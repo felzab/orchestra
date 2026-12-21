@@ -44,7 +44,7 @@ async function folderOf(files: Readonly<Record<string, string>> = {}) {
     requirements: [],
     workFolder: shop,
     treeSetup: { value: null, source: 'default' },
-    successor: [],
+    earlier: null,
     checklists: [],
     notes: null,
   } as const
