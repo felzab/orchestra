@@ -56,6 +56,13 @@ export const holdTexts = {
     `${name} did not start, and orchestra could not write down that it waits: ${reason}`,
 }
 
+/**
+ * What the coordinator reads where the agent's record could not be made before the call went on, so that nothing started
+ * and nothing waits. `reason` says why.
+ */
+export const unclaimed = (name: string, reason: string): string =>
+  `${name} did not start, since orchestra could not write its record. ${reason} The Agent call may be made again.`
+
 /** The steps of a dispatch, as a fault names the one that broke. */
 export const dispatchSteps = {
   work: 'read the work this conversation holds',

@@ -32,7 +32,7 @@ import { changeJson, createText, readJson, readText, removeFile, writeJson } fro
 import { endUnwritten } from '../io/work.ts'
 import { type Asking, passes, refuse, type Run, withUnsaved } from '../ops/do.ts'
 import { briefTexts } from '../text/brief.ts'
-import { dispatchRefusals, dispatchSteps, holdTexts, limitError } from '../text/dispatch.ts'
+import { dispatchRefusals, dispatchSteps, holdTexts, limitError, unclaimed } from '../text/dispatch.ts'
 import { makeScope } from './session.ts'
 
 /** Orchestra's three agent types, as the `Agent` call names them. A call of any other type passes as it was made. */
@@ -197,7 +197,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
   const path = recordFile(live.folder, name)
   const claimed = await createText($, scope, path, `${JSON.stringify(record, null, 2)}\n`)
   if (claimed.kind === 'taken') return deny(standing(dispatchRefusals.started(name)))
-  if (claimed.kind !== 'written') return { deny: holdTexts.unrecorded(name, reasonOf(claimed)) }
+  if (claimed.kind !== 'written') return { deny: unclaimed(name, reasonOf(claimed)) }
 
   const id = e.tool_use_id
   const session = live.session.name

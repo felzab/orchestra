@@ -596,6 +596,16 @@ test('where the call is interrupted, or breaks beneath, before the agent starts,
   expect((await dispatch(folder.$, callFor(build))).made).toHaveLength(1)
 })
 
+test('where the record cannot be made, nothing starts, and the answer says so and that the call may be made again', async () => {
+  const folder = await folderOf({ orders: [build] })
+  folder.holdFile(recordOf, 'EPERM', Infinity)
+  const { made, deny } = await dispatch(folder.$, callFor(build))
+  expect(made).toEqual([])
+  expect(deny).toStartWith('S1-BUILD did not start, since orchestra could not write its record. ')
+  expect(deny).toContain(recordOf)
+  expect(deny).toEndWith(' The Agent call may be made again.')
+})
+
 test('a record that another program holds after a call that started nothing is a fault', async () => {
   const folder = await folderOf({ orders: [build] })
   const remove = () => Promise.reject(new Error('EPERM: operation not permitted, unlink failed: EPERM'))
