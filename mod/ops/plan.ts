@@ -165,11 +165,11 @@ async function runPlan($: EngineInterface, call: Call, parts: readonly PlanPart[
     const sentence = await step(planSteps.askParts, () => part.check(call))
     if (sentence !== null) return refuse(sentence)
   }
-  const given = itemsOf(call.input)
-  const misplaced = await step(planSteps.placePaths, () => findMisplaced($, folder, pathsOf(given)))
+  // Before the requirements are compared, so that one given again with the same secret is the one that stands, and before
+  // the paths are judged, so that those judged are those stored.
+  const stored = await step(planSteps.maskTexts, () => maskCall($, call, itemsOf(call.input), parts))
+  const misplaced = await step(planSteps.placePaths, () => findMisplaced($, folder, pathsOf(stored.items)))
   if (misplaced !== null) return refuse(misplaced)
-  // Before the requirements are compared, so that one given again with the same secret is the one that stands.
-  const stored = await step(planSteps.maskTexts, () => maskCall($, call, given, parts))
   const told = [
     stored.fields.length === 0 ? null : `${secretStrings.notKept} ${planTexts.maskedIn(stored.fields)}`,
     stored.fault,
@@ -254,11 +254,14 @@ export const isAbsolute = (path: string): boolean => /^(?:[A-Za-z]:)?[\\/]/.test
  * Whether a path is one relative to the project's folder, by what it is: its first segment a plain name, of letters,
  * marks, digits, spaces and `. _ - + @ ( ) [ ]`, and no segment climbing out. Every other start, such as `~`, `$HOME`,
  * `%USERPROFILE%` or `D:` with no separator, a shell or Windows reads outside the folder. A later segment may hold any
- * character, as file names of Remix (`$city`) and Next.js (`[slug]`) do: it stays under the plain name before it.
+ * character, as file names of Remix (`$city`) and Next.js (`[slug]`) do: it stays under the plain name before it. A
+ * segment of dots and spaces alone but `.` and `..` names no file, and Windows trims a last one such as `.. ` to `..`.
  */
 function isInProject(path: string): boolean {
-  const [first = ''] = path.split(/[\\/]/)
-  return /^[\p{L}\p{M}\p{N} ._+@()[\]-]+$/u.test(first) && !leavesFolder(path)
+  const segments = path.split(/[\\/]/)
+  const [first = ''] = segments
+  const isTrimmed = segments.some((name) => /^[. ]+$/.test(name) && name !== '.' && name !== '..')
+  return /^[\p{L}\p{M}\p{N} ._+@()[\]-]+$/u.test(first) && !isTrimmed && !leavesFolder(path)
 }
 
 /** Whether a relative path climbs above the folder it starts in, at any point. */

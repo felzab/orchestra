@@ -141,6 +141,8 @@ export function makeEngine(given: Given = {}): Engine {
       id: () => answer(() => given.conversation ?? 'this-conversation'),
       cwd: () => answer(() => given.cwd ?? '/shop'),
       root: () => answer(() => given.root ?? '/shop'),
+      // Claude Code's own look for secrets, which finds none.
+      redact: (text: string) => answer(() => text),
     },
     ui: {
       ask: (question: string) =>

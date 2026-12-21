@@ -67,6 +67,11 @@ export interface Operation {
    * clause in lower case without a full stop. It is asked right after the schema, before anybody's folder is taken.
    */
   readonly findMisfit?: (input: JsonObject) => string | null
+  /**
+   * Whether the handler itself names every field at fault, those the schema names among them, in one answer. The
+   * dispatch then neither walks the schema nor asks `findMisfit`, so that a call wrong in both ways is told once.
+   */
+  readonly namesMisfits?: true
   /** Who may call it. The person may also call everything the coordinator may. `mayCall` says what a script may. */
   readonly callers: readonly Caller[]
   readonly changes: Touch | ((input: JsonObject) => Touch)
@@ -155,6 +160,8 @@ export interface Passable {
   readonly refusal: Refusal & { readonly isPassable: true }
   /** The other refusals of the same read that may be passed, which a pass passes with it. */
   readonly others: readonly Refusal[]
+  /** The name of the work whose state was judged, which decides the pass and holds its line. */
+  readonly work: string
   readonly goOn: () => Promise<Outcome>
 }
 
@@ -240,7 +247,10 @@ export interface BriefRefusal {
 
 /** What an entry of `BriefRefusal` is asked with. */
 export interface RefusalFacts extends OrderFacts {
-  /** The call's fields as given. */
+  /**
+   * The call's fields, with `notes` and `paths` as the order holds them: each with its secrets taken out, and each path
+   * placed relative to the project's folder where it lies inside it.
+   */
   readonly input: JsonObject
   /** The work's folder. */
   readonly folder: string
@@ -250,14 +260,17 @@ export interface RefusalFacts extends OrderFacts {
   readonly isPlanSession: boolean
 }
 
-/** Which checklists an order names: the files of every rule together. */
+/**
+ * Which checklists an order names: the files of every rule together. A rule gives back each file or folder that is there
+ * and could not be read, which ends the order's call.
+ */
 export interface ChecklistRule {
   readonly name: string
   readonly files: (facts: {
     readonly item: PlannedItem
     readonly job: string
     readonly work: Work
-  }) => Promise<readonly string[]>
+  }) => Promise<Gathered<string>>
 }
 
 /**

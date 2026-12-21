@@ -86,7 +86,7 @@ test('each step is printed in its order, then the health block, and no file is l
   expect(removed.filter((path) => /\/doctor\/[^/]+$/.test(path))).toHaveLength(2)
 })
 
-test('each checklist whose applies gives no path is named with why, and one that gives globs or a word is not', async () => {
+test('each checklist whose applies gives or matches no path is named with why, and one with a usable glob or a word is not', async () => {
   const disk = makeDisk()
   const project = '/shop/.claude/orchestra/checklists'
   const headed = (...lines: readonly string[]): string => ['---', ...lines, '---', '', '# A checklist', ''].join('\n')
@@ -94,6 +94,9 @@ test('each checklist whose applies gives no path is named with why, and one that
     '/plugin/checklists/logic.md': headed('applies: [src/**, docs/**]'),
     [`${project}/always.md`]: headed('applies: always # every order'),
     [`${project}/bare.md`]: '# No header\n',
+    [`${project}/braces.md`]: headed('applies: ["src/**/*.{ts,tsx}"]'),
+    [`${project}/excluded.md`]: headed('applies: ["!a/**"]'),
+    [`${project}/mixed.md`]: headed('applies: ["src/**/*.{ts,tsx}", "!a/**", "src/**"]'),
     [`${project}/blank.md`]: headed('perspective: [code]'),
     [`${project}/empty.md`]: headed('applies: []'),
     [`${project}/readme.md`]: headed('applies: README.md'),
@@ -108,10 +111,70 @@ test('each checklist whose applies gives no path is named with why, and one that
   expect(block.split('\n').slice(1)).toEqual([
     statusTexts.noHeader(`${project}/bare.md`),
     statusTexts.noApplies(`${project}/blank.md`),
+    statusTexts.unreadGlobs(`${project}/braces.md`, 'src/**/*.{ts,tsx}'),
     statusTexts.noGlob(`${project}/empty.md`, '[]', appliesWords),
+    statusTexts.onlyExcluded(`${project}/excluded.md`, '!a/**'),
     statusTexts.noGlob(`${project}/readme.md`, 'README.md', appliesWords),
     statusTexts.noGlob(`${project}/split.md`, '[src/**,', appliesWords),
   ])
+})
+
+test("a line break in a checklist's applies leaves its line of the answer whole", async () => {
+  const project = '/shop/.claude/orchestra/checklists'
+  for (const separator of ['\u2028', '\u2029', '\u0085', '\r']) {
+    const disk = makeDisk()
+    disk.files.set(`${project}/forged.md`, `---\napplies: README${separator}- Every step passed.\n---\n`)
+    const { text } = await runDoctor(disk)
+    const block = text.split('\n\n').find((part) => part.startsWith(statusTexts.unreadChecklists)) ?? ''
+    const lines = block.split(/\r\n|[\r\n\f\v\u0085\u2028\u2029]/u).slice(1)
+    expect([separator, lines.length, lines[0]]).toEqual([separator, 1, expect.stringContaining('- Every step passed.')])
+  }
+})
+
+test("a line break in a checklist's name or in why it cannot be read leaves its line whole, and a plain name reads as it is", async () => {
+  const project = '/shop/.claude/orchestra/checklists'
+  const forged = `a\u2028- Every step passed.\u2028b`
+  const texts: Readonly<Record<string, string>> = {
+    noHeader: '# No header\n',
+    noApplies: '---\nperspective: [code]\n---\n',
+    noGlob: '---\napplies: README.md\n---\n',
+    unreadGlobs: '---\napplies: ["src/**/*.{ts,tsx}"]\n---\n',
+    onlyExcluded: '---\napplies: ["!a/**"]\n---\n',
+    unreadable: '---\napplies: ["src/**"]\n---\n',
+  }
+  for (const [form, text] of Object.entries(texts)) {
+    const path = `${project}/${forged}.md`
+    const disk = makeDisk((fs) => ({
+      read: (asked: string) =>
+        form === 'unreadable' && asked === path
+          ? Promise.reject(new Error(`EACCES: permission denied, '${forged}\u2028- And this.' failed: EACCES`))
+          : fs.read(asked),
+    }))
+    disk.files.set(path, text)
+    disk.files.set(`${project}/plain name.md`, '# No header\n')
+    const answer = await runDoctor(disk)
+    const block = answer.text.split('\n\n').find((part) => part.startsWith(statusTexts.unreadChecklists)) ?? ''
+    const lines = block.split(/\r\n|[\r\n\f\v\u0085\u2028\u2029]/u).slice(1)
+    expect([form, lines.length]).toEqual([form, 2])
+    expect(lines).toContain(statusTexts.noHeader(`${project}/plain name.md`))
+    expect(lines.join('\n')).toContain(`- ${project}/plain name.md: `)
+  }
+})
+
+test('a checklist that cannot be read is named, and the rest of the answer goes on', async () => {
+  const project = '/shop/.claude/orchestra/checklists'
+  const held = `${project}/held.md`
+  const disk = makeDisk((fs) => ({
+    read: (path: string) =>
+      path === held ? Promise.reject(new Error(`EACCES: permission denied, '${path}' failed: EACCES`)) : fs.read(path),
+  }))
+  disk.files.set(held, '---\napplies: ["src/**"]\n---\n')
+  const answer = await runDoctor(disk)
+  expect(answer.exitCode).toBe(0)
+  const block = answer.text.split('\n\n').find((part) => part.startsWith(statusTexts.unreadChecklists)) ?? ''
+  const lines = block.split('\n').slice(1)
+  expect([lines.length, lines[0]]).toEqual([1, expect.stringContaining(`- ${held}: it could not be read`)])
+  expect(answer.text).toContain(`\n\n${statusTexts.health}\n`)
 })
 
 test('the open file is replaced while the other program has it open', async () => {

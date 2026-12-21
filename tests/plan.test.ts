@@ -131,6 +131,30 @@ test('a path whose start a shell reads outside the project is refused, and the n
   expect(readPlan(folder).items?.[0]?.paths).toEqual(paths)
 })
 
+test('a part of dots and spaces alone is refused, as Windows trims it, and a name that holds dots or a space is taken', async () => {
+  for (const path of ['.. ', 'a/../.. ', 'a/. ./b']) {
+    const folder = folderOf({ [planPath]: JSON.stringify(sessionsOnly) })
+    const { text, exitCode } = await callPlan(folder, { items: [item({ paths: [path] })] })
+    expect([path, exitCode, text]).toEqual([path, 1, expect.stringContaining('"items[0].paths[0]" is no path inside')])
+    expect(folder.files.get(planPath)).toBe(JSON.stringify(sessionsOnly))
+  }
+  const folder = folderOf()
+  const paths = ['...a', 'a b', 'src/.env', './a/../b']
+  expect((await callPlan(folder, { items: [item({ paths })] })).exitCode).toBe(0)
+  expect(readPlan(folder).items?.[0]?.paths).toEqual(paths)
+})
+
+test('a path that climbs out once a secret-shaped segment is taken out of it is refused, and the plan stays', async () => {
+  // Judged as given, its depth never falls below the folder; the secret's shape spans "1//" and the segment behind.
+  const token = `1//${'A'.repeat(34)}`
+  const folder = folderOf({ [planPath]: JSON.stringify(sessionsOnly) })
+  const { text, exitCode } = await callPlan(folder, { items: [item({ paths: [`a/${token}/../../../x`] })] })
+  expect(exitCode).toBe(1)
+  expect(text).toContain('"items[0].paths[0]"')
+  expect(text).not.toContain(token)
+  expect(folder.files.get(planPath)).toBe(JSON.stringify(sessionsOnly))
+})
+
 test('an item with its three lists empty is added under S1, and the next one under S2', async () => {
   const folder = folderOf()
   const bare = { title: 'Look around', paths: [], requirements: [], premises: [] }

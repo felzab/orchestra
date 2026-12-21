@@ -103,7 +103,7 @@ export function brief(
 async function judge(
   $: EngineInterface,
   call: Call,
-  facts: RefusalFacts,
+  { facts, held }: Pick<Extract<Read, { kind: 'read' }>, 'facts' | 'held'>,
   refusals: readonly BriefRefusal[],
   goOn: () => Promise<Outcome>,
 ): Promise<Outcome | Passable> {
@@ -123,7 +123,7 @@ async function judge(
     }
   }
   const [refusal, ...others] = found
-  return refusal === undefined ? goOn() : { kind: 'refused', refusal, others, goOn }
+  return refusal === undefined ? goOn() : { kind: 'refused', refusal, others, work: held, goOn }
 }
 
 /**
@@ -135,7 +135,7 @@ export function pathRefusal($: EngineInterface): BriefRefusal {
   return {
     name: 'paths',
     isPassable: true,
-    ask: async ({ job, input, folder, scope }) => {
+    ask: async ({ job, input, folder }) => {
       const given = pathsOf(input).map((path, index) => [`paths[${String(index)}]`, path] as const)
       const [first] = given
       if (first === undefined) return null
@@ -143,9 +143,8 @@ export function pathRefusal($: EngineInterface): BriefRefusal {
       const writes = found.kind === 'job' && found.type !== 'reviewer' && job !== 'research'
       if (!writes) return briefCallTexts.noPaths(first[0], first[1], job)
       for (const [field, path] of given) {
-        const placed = await placeOf($, scope.place.workspace, folder, path)
-        const sentence = await findMisplaced($, folder, [[field, placed]])
-        if (sentence !== null) return briefCallTexts.misplaced(path, sentence)
+        const isMisplaced = (await findMisplaced($, folder, [[field, path]])) !== null
+        if (isMisplaced) return briefCallTexts.misplaced(field, path, folder)
       }
       return null
     },
@@ -154,15 +153,16 @@ export function pathRefusal($: EngineInterface): BriefRefusal {
 
 /**
  * A path as the order names it: one given absolute inside the project's folder relative to that folder, as the plan
- * holds every other, and any other as given. `workspace` is the project's folder and `folder` the work's, whose own
- * paths stay absolute, also where the work's folder lies inside the project's.
+ * holds every other, any other absolute one spelled, so that a drive's case, a separator or a link does not decide where
+ * it lies, and a relative one as given. `workspace` is the project's folder and `folder` the work's, whose own paths stay
+ * absolute, also where the work's folder lies inside the project's. One that cannot be spelled stays as given.
  */
 async function placeOf($: EngineInterface, workspace: string, folder: string, path: string): Promise<string> {
   if (!isAbsolute(path)) return path
   const spell = (one: string): Promise<string | null> => spellPath($, one).catch(() => null)
   const [project, work, spelled] = await Promise.all([spell(workspace), spell(folder), spell(path)])
-  if (project === null || spelled === null || (work !== null && spelled.startsWith(`${work}/`))) return path
-  return spelled.startsWith(`${project}/`) ? spelled.slice(project.length + 1) : path
+  if (spelled === null || (work !== null && spelled.startsWith(`${work}/`))) return spelled ?? path
+  return project !== null && spelled.startsWith(`${project}/`) ? spelled.slice(project.length + 1) : spelled
 }
 
 /**
@@ -217,6 +217,10 @@ type Read =
   | {
       readonly kind: 'read'
       readonly facts: RefusalFacts
+      /** The sentences on secrets taken out of the notes and the paths, for the answer. */
+      readonly told: readonly (string | null)[]
+      /** The name of the work this conversation held when it was read, whose folder `facts` names. */
+      readonly held: string
       readonly job: Job
       readonly work: Work
       readonly requirements: NonNullable<Plan['requirements']>
@@ -245,9 +249,46 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
   const id = fields.item
   const item = plan.kind === 'found' ? plan.value.items?.find((one) => one.id === id) : undefined
   if (item === undefined) return end(refuse(briefCallTexts.unknownItem(id)))
+
+  // The order is a file every agent of it reads, so a secret in the notes or a path is not kept there. The reasons judge
+  // what the order holds: each text with its secrets taken out once, then each path placed once.
+  const typed = [
+    ...(fields.notes === undefined ? [] : [['notes', fields.notes] as const]),
+    ...pathsOf(input).map((path, index) => [`paths[${String(index)}]`, path] as const),
+  ]
+  const masked = await step(briefSteps.maskTexts, async () => {
+    const all = []
+    for (const [field, words] of typed) all.push({ field, ...(await maskWords($, call, words)) })
+    return all
+  })
+  const maskedIn = masked.filter(({ isMasked }) => isMasked).map(({ field }) => field)
+  const told = [
+    maskedIn.length === 0 ? null : `${secretStrings.notKept} ${planTexts.maskedIn(maskedIn)}`,
+    masked.find(({ fault }) => fault !== null)?.fault ?? null,
+  ]
+  const notes = masked.find(({ field }) => field === 'notes')?.text
+  const given = masked.filter(({ field }) => field !== 'notes').map(({ text }) => text)
+  const paths = await step(briefSteps.placePaths, () =>
+    Promise.all(given.map((path) => placeOf($, call.place.workspace, folder, path))),
+  )
+  const judged: JsonObject = {
+    ...input,
+    ...(notes === undefined ? {} : { notes }),
+    ...(fields.paths === undefined ? {} : { paths }),
+  }
   return {
     kind: 'read',
-    facts: { item, job: job.job, session, input, folder, scope: call, isPlanSession: session.name === `${name}-plan` },
+    facts: {
+      item,
+      job: job.job,
+      session,
+      input: judged,
+      folder,
+      scope: call,
+      isPlanSession: session.name === `${name}-plan`,
+    },
+    told,
+    held: name,
     job: job.job,
     work: work.value,
     requirements: plan.kind === 'found' ? (plan.value.requirements ?? []) : [],
@@ -268,43 +309,30 @@ interface Lists {
 async function runBrief($: EngineInterface, call: Call, lists: Lists): Promise<Outcome | Passable> {
   const read = await readCall($, call)
   if (read.kind === 'end') return read.outcome
-  return judge($, call, read.facts, lists.refusals, () => writeBrief($, call, read, lists))
+  return judge($, call, read, lists.refusals, () => writeBrief($, call, read, lists))
 }
 
 async function writeBrief(
   $: EngineInterface,
   call: Call,
-  { facts, job, work, requirements }: Extract<Read, { kind: 'read' }>,
+  { facts, told, job, work, requirements }: Extract<Read, { kind: 'read' }>,
   { parts, rules }: Lists,
 ): Promise<Outcome> {
   const { item, session, input, folder, isPlanSession } = facts
+  // The notes and the paths as they were judged, which the order holds.
   const fields = givenOf(input)
+  const notes = fields.notes ?? null
+  const paths = pathsOf(input)
   const { name } = work
-  // The order is a file every agent of it reads, so a secret in the notes or a path is not kept there. The reasons
-  // judged the paths as given.
-  const typed = [
-    ...(fields.notes === undefined ? [] : [['notes', fields.notes] as const]),
-    ...pathsOf(input).map((path, index) => [`paths[${String(index)}]`, path] as const),
-  ]
-  const masked = await step(briefSteps.maskTexts, async () => {
-    const all = []
-    for (const [field, words] of typed) all.push({ field, ...(await maskWords($, call, words)) })
-    return all
-  })
-  const maskedIn = masked.filter(({ isMasked }) => isMasked).map(({ field }) => field)
-  const told = [
-    maskedIn.length === 0 ? null : `${secretStrings.notKept} ${planTexts.maskedIn(maskedIn)}`,
-    masked.find(({ fault }) => fault !== null)?.fault ?? null,
-  ]
-  const notes = masked.find(({ field }) => field === 'notes')?.text ?? null
-  const paths = masked.filter(({ field }) => field !== 'notes').map(({ text }) => text)
 
   const type = typeOf(job)
   const root = $.plugin.root
   const gathered = await step(briefSteps.gather, () => gather($, call, { item, job, session }, paths, folder))
-  const checklists = await step(briefSteps.findChecklists, () =>
-    checklistsOf(rules, { item: gathered.item, job, work }),
-  )
+  const found = await step(briefSteps.findChecklists, () => checklistsOf(rules, { item: gathered.item, job, work }))
+  // A checklist that cannot be read would be left out of the order without a word.
+  const [unreadable] = found.unreadable
+  if (unreadable !== undefined) return endUnreadable(unreadable)
+  const checklists = found.items
   // A writer and every runner but one on `research` work in a tree of their own, where the folder has git.
   const hasTree = gathered.hasGit && (type === 'writer' || (type === 'runner' && job !== 'research'))
   const order = (agent: string): Order => ({
@@ -356,7 +384,7 @@ async function writeBrief(
 
 /** What the order is rendered from beside the plan and the session. */
 interface Gathered {
-  /** The item with the call's own paths after its own, placed as `placeOf` says, an absolute one spelled as the work's folder is. */
+  /** The item with the call's own paths after its own, an absolute one of its own spelled as the work's folder is. */
   readonly item: PlannedItem
   readonly workFolder: string
   readonly hasGit: boolean
@@ -366,7 +394,7 @@ interface Gathered {
   readonly info: Awaited<ReturnType<EngineInterface['session']['info']>>
 }
 
-/** `more` are the call's own paths, and `folder` the work's. */
+/** `more` are the call's own paths, placed as `placeOf` says, and `folder` the work's. */
 async function gather(
   $: EngineInterface,
   call: Call,
@@ -388,11 +416,9 @@ async function gather(
   const commit = copy?.revision ?? null
   // So that a drive's case, a separator or a link does not decide whether a path lies in the work's design/ or specs/.
   const spell = (path: string): Promise<string> => spellPath($, path).catch(() => path)
-  const placed = await Promise.all(more.map((path) => placeOf($, call.place.workspace, folder, path)))
-  const paths = [...new Set([...item.paths, ...placed])]
-  const spelled = await Promise.all(paths.map((path) => (isAbsolute(path) ? spell(path) : Promise.resolve(path))))
+  const own = await Promise.all(item.paths.map((path) => (isAbsolute(path) ? spell(path) : Promise.resolve(path))))
   return {
-    item: { ...item, paths: spelled },
+    item: { ...item, paths: [...new Set([...own, ...more])] },
     workFolder: await spell(folder),
     hasGit,
     base: hasGit && named !== null && commit !== null ? { branch: named, commit } : null,

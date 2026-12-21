@@ -11,7 +11,8 @@ import { brief, pathRefusal } from '../mod/ops/brief.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { briefSteps } from '../mod/text/brief.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { callOf, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { workTexts } from '../mod/text/work.ts'
+import { callOf, data, faultsIn, held, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
 
 const root = '/plugin'
@@ -213,6 +214,15 @@ test('paths on a research or a reviewer, and one outside the project or the work
   }
 })
 
+test('the refusal of a path names each form brief takes, an absolute one inside the project among them', async () => {
+  for (const path of ['../outside.md', '/elsewhere/a.md']) {
+    const { text } = await callBrief(folderOf(), { item: 'S1', job: 'build', paths: [path] })
+    expect(text).toContain("a path is relative to the project's folder")
+    expect(text).toContain("or is absolute inside the project's folder")
+    expect(text).toContain(`${shop}/design/ or ${shop}/specs/`)
+  }
+})
+
 test("an absolute path inside the project's folder is briefed, and stands in the order relative to it", async () => {
   const folder = folderOf()
   expect((await callBrief(folder, { item: 'S1', job: 'build', paths: ['/shop/src/cart.ts'] })).exitCode).toBe(0)
@@ -357,6 +367,61 @@ test('a plan that gains the item while the call runs is judged and written from 
   expect(briefed(engine)).toEqual([])
 })
 
+test('where the conversation goes to another, unchecked work after the read, neither it nor override passes', async () => {
+  for (const pass of ['unchecked', 'override'] as const) {
+    const engine = folderOf()
+    const other = `${data}/other`
+    const otherSession = { ...session, name: 'other-1', branch: null }
+    engine.files.set(`${other}/work.json`, JSON.stringify({ ...recorded, name: 'other', sessions: [otherSession] }))
+    if (pass === 'unchecked') engine.state.set('uncheckedSession', 'other-1')
+    else engine.state.set('passOnce', 'the person agreed')
+    // Right after the plan's read, as where an `open` of the same conversation ran beside the call.
+    const read = (path: string): Promise<string> => {
+      const text = engine.$.fs.read(path)
+      if (path === `${shop}/plan.json`) engine.files.set(held, JSON.stringify({ conversation: me, work: 'other' }))
+      return text
+    }
+    const $ = { ...engine.$, fs: { ...engine.$.fs, read } } as unknown as EngineInterface
+    const { text, exitCode } = await callBrief({ $ }, { item: 'S1', job: 'build', paths: ['../outside.md'] })
+    expect([pass, exitCode]).toEqual([pass, 1])
+    expect(text).toContain('Make the same call again.')
+    // What `override` gave was for the refusal the person saw, so it passes no later call.
+    expect([pass, engine.state.get('passOnce') ?? null]).toEqual([pass, null])
+    expect([...engine.files.keys()].filter((path) => path.includes('/briefs/'))).toEqual([])
+    expect(logged(engine).filter((kind) => kind === 'unchecked' || kind === 'overridden')).toEqual([])
+  }
+})
+
+test('where the conversation goes to another work after the check that it holds the judged one, the call ends with 1', async () => {
+  for (const pass of ['unchecked', 'override'] as const) {
+    const engine = folderOf()
+    const other = `${data}/other`
+    const otherSession = { ...session, name: 'other-1', branch: null }
+    engine.files.set(`${other}/work.json`, JSON.stringify({ ...recorded, name: 'other', sessions: [otherSession] }))
+    if (pass === 'unchecked') engine.state.set('uncheckedSession', 'other-1')
+    else engine.state.set('passOnce', 'the person agreed')
+    // The first read of the held file after the plan's is the check that the judged work is still held; the folder
+    // goes to the other work once that read is done.
+    let isPlanRead = false
+    const read = async (path: string): Promise<string> => {
+      const text = await engine.$.fs.read(path)
+      if (path === `${shop}/plan.json`) isPlanRead = true
+      else if (path === held && isPlanRead) {
+        isPlanRead = false
+        engine.files.set(held, JSON.stringify({ conversation: me, work: 'other' }))
+      }
+      return text
+    }
+    const $ = { ...engine.$, fs: { ...engine.$.fs, read } } as unknown as EngineInterface
+    const { text, exitCode } = await callBrief({ $ }, { item: 'S1', job: 'build', paths: ['../outside.md'] })
+    expect([pass, exitCode]).toEqual([pass, 1])
+    expect(text).toContain(workTexts.stopped)
+    // The other work's switch passes nothing judged on this one; a pass of the person's own stays a pass, said unlogged.
+    expect([pass, briefed(engine).length]).toEqual([pass, pass === 'unchecked' ? 0 : 1])
+    expect(logged(engine).filter((kind) => kind === 'unchecked' || kind === 'overridden')).toEqual([])
+  }
+})
+
 test('a reason nothing passes that refuses at its first ask is not asked again, so the order is not written', async () => {
   let asks = 0
   const turning: BriefRefusal = {
@@ -380,7 +445,8 @@ test('a reason nothing passes that refuses at its first ask is not asked again, 
 test("a planted rule's checklist stands in that job's order through brief, and in no other job's", async () => {
   const planted: ChecklistRule = {
     name: 'planted',
-    files: ({ job }) => Promise.resolve(job === 'proof' ? [`${root}/checklists/planted.md`] : []),
+    files: ({ job }) =>
+      Promise.resolve({ items: job === 'proof' ? [`${root}/checklists/planted.md`] : [], unreadable: [] }),
   }
   const folder = folderOf()
   expect((await callBrief(folder, { item: 'S1', job: 'proof' }, [], undefined, [planted])).exitCode).toBe(0)
@@ -431,6 +497,34 @@ test('a second order written between the name and the claim makes the call take 
 })
 
 // What the order is rendered from
+
+test('a checklist or a folder of them that is there and cannot be read ends the call naming it, and one not there does not', async () => {
+  const project = '/shop/.claude/orchestra/checklists'
+  const till = `${project}/till.md`
+  for (const [path, call] of [
+    [till, 'read'],
+    [project, 'list'],
+  ] as const) {
+    const engine = folderOf({ files: { [till]: '---\napplies: ["src/**"]\n---\n\n# Till\n' } })
+    const refused = (asked: string): boolean => asked === path
+    const fs = {
+      ...engine.$.fs,
+      [call]: (asked: string) =>
+        refused(asked)
+          ? Promise.reject(new Error(`EACCES: permission denied, '${asked}' failed: EACCES`))
+          : engine.$.fs[call](asked),
+    }
+    const $ = { ...engine.$, fs }
+    const { text, exitCode } = await callBrief({ $ }, { item: 'S1', job: 'build' })
+    expect([path, exitCode]).toEqual([path, 1])
+    expect(text).toContain(path)
+    expect(briefed(engine)).toEqual([])
+  }
+  // Without the project's folder of checklists, the order is written.
+  const bare = folderOf()
+  expect((await callBrief(bare, { item: 'S1', job: 'build' })).exitCode).toBe(0)
+  expect(briefed(bare)).toEqual([briefFile(shop, 'S1-BUILD')])
+})
 
 test("a project's checklist that applies to src/** stands in the order on src/ and the order on a document has none", async () => {
   const till = '/shop/.claude/orchestra/checklists/till.md'
@@ -523,6 +617,17 @@ test('a secret in a path is not kept in the order, and the coordinator is told w
   const order = folder.files.get(briefFile(shop, 'S1-BUILD')) ?? ''
   expect(order).toContain(`- \`src/${secretStrings.removed}.ts\``)
   expect(order).not.toContain(secret)
+})
+
+test('a path that climbs out once a secret-shaped segment is taken out of it is refused, quoting no secret', async () => {
+  // Judged as given, its depth never falls below the folder; the secret's shape spans "1//" and the segment behind.
+  const token = `1//${'A'.repeat(34)}`
+  const folder = folderOf()
+  const { text, exitCode } = await callBrief(folder, { item: 'S1', job: 'build', paths: [`a/${token}/../../../x`] })
+  expect(exitCode).toBe(1)
+  expect(text).toContain(`"a/${secretStrings.removed}/../../../x"`)
+  expect(text).not.toContain(token)
+  expect(briefed(folder)).toEqual([])
 })
 
 test('a brief that breaks names its step and prints its recipe by hand', async () => {

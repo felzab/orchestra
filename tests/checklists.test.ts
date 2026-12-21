@@ -36,7 +36,7 @@ function namedFor(
   job = 'build',
   rules: readonly ChecklistRule[] = makeRegistry($).checklistRules,
 ): Promise<readonly string[]> {
-  return checklistsOf(rules, { item: itemOn(...paths), job, work })
+  return checklistsOf(rules, { item: itemOn(...paths), job, work }).then(({ items }) => items)
 }
 
 test("a project's checklist that applies to src/** is named for a path under src/ and for no other", async () => {
@@ -108,7 +108,7 @@ test("a planted rule that gives one job a file puts it into that job's list for 
   const $ = engineOf({})
   const planted: ChecklistRule = {
     name: 'planted',
-    files: ({ job }) => Promise.resolve(job === 'proof' ? [`${plugin}/proof.md`] : []),
+    files: ({ job }) => Promise.resolve({ items: job === 'proof' ? [`${plugin}/proof.md`] : [], unreadable: [] }),
   }
   const rules = [...makeRegistry($).checklistRules, planted]
   expect(await namedFor($, [], 'proof', rules)).toEqual([`${plugin}/proof.md`])
@@ -117,7 +117,7 @@ test("a planted rule that gives one job a file puts it into that job's list for 
 
 test('a rule planted in place of the first leaves out the file the first would name', async () => {
   const $ = engineOf({ [`${project}/till.md`]: checklist('applies: ["src/**"]') })
-  const planted: ChecklistRule = { name: 'planted', files: () => Promise.resolve([]) }
+  const planted: ChecklistRule = { name: 'planted', files: () => Promise.resolve({ items: [], unreadable: [] }) }
   expect(await namedFor($, ['src/a.ts'], 'build', [planted])).toEqual([])
   expect(await namedFor($, ['src/a.ts'], 'build', [appliesRule($)])).toEqual([`${project}/till.md`])
 })
