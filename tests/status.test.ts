@@ -456,9 +456,9 @@ test('a dispatch and a message that wait are named with what they wait for, in t
   expect(await agentLines(engine)).toEqual([
     statusTexts.agentsHeading,
     '- S4-BUILD waits to start, until a place among the agents at work is free',
-    '- A message to S1-BUILD waits, until you go on: type /orchestra:start, or tell Claude to go on',
+    '- A message to S1-BUILD waits, until you go on',
     "- S5-FIX waits to start, until S4-BUILD's work is merged",
-    '- S6-BUILD waits to start, until you go on: type /orchestra:start, or tell Claude to go on',
+    '- S6-BUILD waits to start, until you go on',
   ])
   expect(text).not.toContain('Held ')
   expect(text).toContain('delete the folder')
@@ -491,7 +491,7 @@ test('a stopped agent stays listed, and names the agent that takes its work up',
   expect(lines).toEqual([statusTexts.agentsHeading, `${line}; S1-FIX-2 takes its work up`])
 })
 
-test('the way on closes the section once, and not while the stop stands', async () => {
+test('the way on closes the section once, and neither while the stop stands nor where Claude cannot act', async () => {
   const left = {
     ...agent('S1-FIX', { state: 'stopped' }),
     ...agent('S2-BUILD', { state: 'failed' }),
@@ -504,6 +504,20 @@ test('the way on closes the section once, and not while the stop stands', async 
   const held = await agentLines(makeAgents({ ...left, ...stopped }, []))
   expect(held).toHaveLength(4)
   expect(held).not.toContain(statusTexts.goOnWithLeft)
+  const elsewhere = await agentLines(makeAgents(left, [], {}, 'other'))
+  expect(elsewhere).toHaveLength(4)
+  expect(elsewhere).not.toContain(statusTexts.goOnWithLeft)
+})
+
+test('a stop that stands is said with how to go on, also where no agent is left', async () => {
+  const files = { [`${data}/cart/work.json`]: work('cart', session('cart-1', { stoppedAt: today })) }
+  expect(await printStatus(makeAgents(files, []))).toContain(
+    '\n- Nothing new starts until you go on: type /orchestra:start, or tell Claude to go on.\n',
+  )
+  expect(await printStatus(makeAgents(files, [], {}, 'other'))).toContain(
+    '\n- Nothing new starts until you go on: type /orchestra:start.\n',
+  )
+  expect(await printStatus(makeAgents({}, []))).not.toContain('Nothing new starts')
 })
 
 // The health block: each line stands where its cause does, and nowhere else

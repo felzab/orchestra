@@ -86,7 +86,9 @@ async function describeAgents(
     }
   }
   const waiting = openEntries(ledger.items).flatMap((entry) => describeEntry(entry, isStopped))
-  const lines = [...running, ...waiting, ...ended, ...(isLeft && !isStopped ? [statusTexts.goOnWithLeft] : [])]
+  // While the stop stands the section on the work says how to go on, and Claude in another conversation cannot.
+  const isForClaude = isLeft && isOurs && !isStopped
+  const lines = [...running, ...waiting, ...ended, ...(isForClaude ? [statusTexts.goOnWithLeft] : [])]
   if (lines.length === 0) return []
   return [isOurs ? statusTexts.agentsHeading : statusTexts.agentsElsewhere(held.value.title), ...lines]
 }

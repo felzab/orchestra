@@ -31,7 +31,7 @@ const ago = (minutes: number): string => {
 const until = (trigger: string | null): string => {
   if (trigger === null) return ''
   if (trigger === 'slot') return ', until a place among the agents at work is free'
-  if (trigger === 'go-on') return ', until you go on: type /orchestra:start, or tell Claude to go on'
+  if (trigger === 'go-on') return ', until you go on'
   if (trigger === 'reset') return ', until your usage limit resets'
   const [, event = '', name = ''] = /^(landed|reported):(.+)$/s.exec(trigger) ?? []
   if (event === 'landed') return `, until ${asOneLine(name)}'s work is merged`
@@ -50,6 +50,9 @@ export const statusTexts = {
     `Which work stands in this folder is not known, since ${path} cannot be read.`,
   worksHere: (title: string | null, isThisOne: boolean): string =>
     `- Conversation that works here: ${isThisOne ? 'this one' : `${inConversation(title)}. To go on in this one, type /orchestra:start.`}`,
+  /** That the person's stop stands. In another conversation than the one that works here, Claude cannot lift it. */
+  stopStands: (isThisOne: boolean): string =>
+    `- Nothing new starts until you go on: type /orchestra:start${isThisOne ? ', or tell Claude to go on' : ''}.`,
   holdsPass: '- The next refusal by rule is passed, once, since the operation "override" was called.',
   holdsUnchecked:
     '- The rules do not refuse in this session; each refusal is only a line in the log. Type /orchestra:do unchecked state=off to let them refuse again.',
