@@ -17,6 +17,7 @@ import type {
   Touch,
 } from '../core/types.ts'
 import { appliesRule } from '../io/checklists.ts'
+import { stopTexts } from '../text/stop.ts'
 import { begin } from './begin.ts'
 import { brief, pathRefusal, strongestRefusal } from './brief.ts'
 import { config } from './config.ts'
@@ -26,6 +27,7 @@ import { override } from './override.ts'
 import { plan } from './plan.ts'
 import { report } from './report.ts'
 import { status } from './status.ts'
+import { stop, stopHold, type StopWords } from './stop.ts'
 import { unchecked } from './unchecked.ts'
 
 function operations($: EngineInterface): readonly Operation[] {
@@ -40,7 +42,16 @@ function operations($: EngineInterface): readonly Operation[] {
     plan($, planParts()),
     brief($, briefParts(), briefRefusals($), checklistRules($)),
     report($),
+    stop($, stopWords()),
   ]
+}
+
+/**
+ * What `stop` says beside its own reply, standing here once: its reply ends with `atOnce`, and the page of commands takes
+ * both from here.
+ */
+function stopWords(): StopWords {
+  return { atOnce: stopTexts.atOnce, waysOfClaudeCode: stopTexts.waysOfClaudeCode }
 }
 
 /** What is asked before an operation runs. */
@@ -72,8 +83,8 @@ function checklistRules($: EngineInterface): readonly ChecklistRule[] {
 }
 
 /** What is asked before an agent starts, is started again by a message, or is sent back. */
-function dispatchHolds(): readonly DispatchHold[] {
-  return []
+function dispatchHolds($: EngineInterface): readonly DispatchHold[] {
+  return [stopHold($)]
 }
 
 /** What a call of an operation reads. */
@@ -98,7 +109,7 @@ export function makeRegistry($: EngineInterface): Registry & Lists {
     briefParts: briefParts(),
     briefRefusals: briefRefusals($),
     checklistRules: checklistRules($),
-    dispatchHolds: dispatchHolds(),
+    dispatchHolds: dispatchHolds($),
   }
 }
 

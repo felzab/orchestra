@@ -29,6 +29,7 @@ import { findWorkspace } from '../io/workspace.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workSteps, workTexts } from '../text/work.ts'
 import { printSections } from './sections.ts'
+import { liftStop } from './stop.ts'
 
 export function begin($: EngineInterface): Operation {
   return {
@@ -50,6 +51,7 @@ export function begin($: EngineInterface): Operation {
       'Find the work whose work.json in the data root names this folder and has no end.',
       "Read the folder's file in held/. It may name another conversation whose session has no end. If its log was written in the last five minutes, or in the last hour while a helper is running, say which one it is and ask before going on.",
       'Write this conversation into that file.',
+      'Where the person typed /orchestra:start and the open session of work.json has a stoppedAt, set it to null, and name each open entry of the ledger whose trigger is go-on.',
       "Read work.json, plan.json and the last note in the work's folder.",
       'Run the precondition commands of the next session and say what was found.',
       noteByHand,
@@ -168,6 +170,8 @@ async function goOn(
       ? null
       : await step(workSteps.writeLog, () => logLine($, call, 'wentOn', { operation: 'begin' }))
   await step(workSteps.sweep, () => sweepLeftovers($, call))
+  // A typed start is the person's word to go on after a stop, and the folder taken here uses it up.
+  const lifted = call.isTyped ? await liftStop($, call, folder) : null
 
   const open = findOpenSession(work.value)
   const view: View = { states: [state], goesOn: true, byHand, unreadable: [...files, ...byHand.unreadable] }
@@ -180,9 +184,10 @@ async function goOn(
     await printSections($, call, 'begin', parts($, view)),
     others.length === 0 ? null : workTexts.waitToo(name, others),
     byHand.fault,
+    lifted?.text ?? null,
     ...new Set(unsaved.map(({ text }) => text)),
   ])
-  return unsaved.length === 0 ? said : { ...said, kind: 'failed' }
+  return unsaved.length === 0 && lifted?.kind !== 'failed' ? said : { ...said, kind: 'failed' }
 }
 
 /** The record of the work that stands in the folder where it is among the files that cannot be read, or `null`. */

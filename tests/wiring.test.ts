@@ -135,6 +135,7 @@ test('the mod registers its tools with their fields, answers one, logs the week 
     'plan',
     'brief',
     'report',
+    'stop',
   ])
   expect(tools.find(({ name }) => name === 'override')).toMatchObject({
     description: 'Passes the next refusal by rule, once',

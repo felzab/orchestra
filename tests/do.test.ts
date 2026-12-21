@@ -109,22 +109,11 @@ test('each refusal names the operation and its reason, and says what its reader 
 
 test('a call with a wrong field changes nothing and ends with 2', async () => {
   const { operations } = makeRegistry(makeCaller().$)
-  for (const { name, input } of operations) {
+  for (const { name, input } of operations.filter(({ namesMisfits }) => namesMisfits !== true)) {
     const rights: Readonly<Record<string, JsonObject>> = {
       open: { work: 'shop' },
       override: { reason: 'why' },
       brief: { item: 'S1', job: 'build' },
-      report: {
-        status: 'done',
-        summary: 'Done.',
-        done: [],
-        requirements: [],
-        findings: [],
-        questions: [],
-        notVerified: [],
-        wrongInBrief: [],
-        besides: [],
-      },
     }
     const right = rights[name] ?? {}
     const wrong: [string, JsonObject][] = [['no-such-field', { ...right, 'no-such-field': 1 }]]

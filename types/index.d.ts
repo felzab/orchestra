@@ -51,6 +51,16 @@ declare module 'claude-code' {
        * only where the record is written for another reason.
        */
       lastEventAt: StateFamily<string>
+      /**
+       * Whether a call of `report` by the agent of this id broke in its present round, under Claude Code's id of it: its
+       * end is then filed as it stands and the agent is not sent back. A report stored later and each end clear it.
+       */
+      reportFaulted: StateFamily<boolean>
+      /**
+       * The dispatches that wait for a free place and that an agent's end has named to the coordinator, each as
+       * `<work folder>#<ledger id>`, so that the next end names another. An entry leaves once it is open no more.
+       */
+      namedDispatches: string[]
     }
   }
 }

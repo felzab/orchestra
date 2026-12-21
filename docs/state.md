@@ -172,7 +172,11 @@ Close the conversation first, as step 1 above says.
 - **In `log/`**, mend the line or delete it. The log only tells what happened.
 - **In `ledger/`**, mend the line and delete it only if you know what stood there. With a line whose
   `event` is `open` the entry itself goes, and with one whose `event` is `close` a finished entry is
-  open again. Never give a number a second time. While a line of the ledger cannot be read, orchestra
+  open again. Never give a number a second time: a second `open` of an id is passed over, and the entry
+  that opened it first keeps it. Orchestra gives the number after the highest that any line holds, so
+  where you delete the only line of an id, write in its place a line that closes the same id, such as
+  `{ "id": "L-7", "at": "2026-01-03T09:00:00+01:00", "event": "close", "how": "deleted", "evidence": "the line was damaged" }`,
+  and its number stays taken. While a line of the ledger cannot be read, orchestra
   opens no new entry in the work, since that line may hold the highest number: a helper's start or a
   message that would wait then does not go out, and Claude is told which line to mend.
 
@@ -216,7 +220,7 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | File | What it is for | Who writes it |
 | --- | --- | --- |
 | `<work>/work.json` | [The work itself](#workworkjson): its folder, its sessions and their conversations | Orchestra, from the first session on |
-| `<work>/plan.json` | [The plan](#workplanjson): the sessions the work is cut into | You. Orchestra sets a session's `state` in it |
+| `<work>/plan.json` | [The plan](#workplanjson): the sessions the work is cut into, and the items helpers are sent out for | You. Orchestra sets a session's `state` in it, and Claude's `plan` call adds items, each with its requirements |
 | `<work>/plan.md` | The plan as a page to read, made from `plan.json`. Mend that file and not this one | Nothing yet |
 | `<work>/request.md` | What you asked for, in your words: each sentence on a line of its own behind its number and a full stop. What you add later stands below under a heading with its date and goes on counting. Keep the numbers, since other files name them | Orchestra |
 | `<work>/byhand.md` | What was done by hand while a part of orchestra was broken, one thing on each line: `- <time> · <operation> · <what was done> · <evidence>` | You or Claude. Each `/orchestra:do begin` shows the lines and leaves them there. Claude enters each one by its own operation and then takes it out of the file |
@@ -225,10 +229,10 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/log/<k>.jsonl` | [What happened](#worklogkjsonl), one thing on each line. A file that has reached 1 MiB takes no more lines, and the next number begins | Orchestra |
 | `<work>/ledger/<k>.jsonl` | [What is open and what was closed](#workledgerkjsonl), one step on each line, in files as the log's | Orchestra, where a helper's question, its start or a message to it waits |
 | `<work>/agents/<NAME>.json` | [One helper](#workagentsnamejson) and how far it is | Orchestra, from the helper's dispatch on |
-| `<work>/briefs/<NAME>.md` | The order a helper was given | Nothing yet |
-| `<work>/messages/<NAME>.md` | The messages to a helper and from it | Nothing yet |
-| `<work>/reports/<NAME>.<round>.json` | [What a helper reported in one round](#workreportsnameroundjson), as data | Orchestra, at the helper's `report` call |
-| `<work>/reports/<NAME>.<round>.md` | The same report as a page to read | Orchestra, from the data, at the same call. A change made by hand to the data is not shown here |
+| `<work>/briefs/<NAME>.md` | The order a helper was given. The helper's name is taken once the file stands, and the start of a helper of that name reads it | Orchestra, at Claude's `brief` call, once: no later call changes it |
+| `<work>/messages/<NAME>.md` | The messages between the coordinator and a helper. Each stands below a heading `## <time> · round <n> · <who> to <whom>`, as it was sent, between two fences of backticks, and a line below it says where it was not delivered | Orchestra, at each such message |
+| `<work>/reports/<NAME>.<round>.json` | [What a helper reported in one round](#workreportsnameroundjson), as data | Orchestra, at the helper's `report` call. Where the helper ended its round without one, orchestra writes it at that end, with the helper's last text filed as it stands |
+| `<work>/reports/<NAME>.<round>.md` | The same report as a page to read | Orchestra, from the data, each time it writes that file. A change made by hand to the data is not shown here |
 | `<work>/asked/<page>.json` | What a page that put decisions to you asked | Nothing yet |
 | `<work>/design/` | The design documents of the work, as Markdown | Nothing yet |
 | `<work>/specs/<session>.md` | What one planned session has to build | Nothing yet |
@@ -253,7 +257,7 @@ None of these needs mending. Delete what you like while no conversation works on
 | `results/<operation>-<id>.txt` | The whole text of an answer that was too long to show | Orchestra | At the first `/orchestra:do begin` once it is a day old |
 | `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep its files | Orchestra | What lies in it, at the end of that test |
 | `trash/` | Folders on their way out: each is moved here and then deleted | Nothing yet | At once |
-| `<work>/<session>/scratch/<NAME>/` | The working files of a helper | Nothing yet | When you delete it |
+| `<work>/<session>/scratch/<NAME>/` | The working files of a helper | The helper itself, which orchestra lets write there | When you delete it |
 | `<work>/<session>/scratch/agent-<id>/set-up.txt` | What the project's set-up command printed in a helper's own copy of the project | Nothing yet | When you delete it |
 | `<work>/<session>/captures/` | Pictures of the pages Claude looked at | Nothing yet | When you delete it |
 | `<work>/<session>/pages/` | The pages that put decisions to you, with their pictures | Nothing yet | When you delete it |
@@ -299,7 +303,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `text` | text | What is to be done |
 | `holder` | text | Who has to do it |
 | `trigger` | text or `null` | What it waits for |
-| `agent` | text or `null` | The helper whose start or message is held back |
+| `agent` | text or `null` | The helper whose start or message is held back, or that asked the question |
 | `work` | text | The work that ended |
 | `movedAt` | a time | When the work ended and the entry came here |
 
@@ -531,8 +535,8 @@ the highest number.
 | `kind` | text or `null` | On `open` it is needed: what sort of entry it is, such as `finding`, `action`, `step`, `upstream`, `question`, or `dispatch` and `message` for a helper's start or a message held back |
 | `text` | text or `null` | On `open` it is needed: what is to be done |
 | `holder` | text or `null` | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or a helper's name |
-| `trigger` | text or `null` | What an action waits for, such as `landed:<NAME>` for the work of a helper, `slot` for room among the helpers that run at once, or `go-on` for you to lift a stop |
-| `agent` | text or `null` | With `dispatch` and `message`: the helper whose start or message is held back |
+| `trigger` | text or `null` | What the entry waits for. This version writes `slot`, for room among the helpers that run at once, and `go-on`, for you to lift a stop. A later one writes others, such as `landed:<NAME>` for the work of a helper |
+| `agent` | text or `null` | With `dispatch` and `message`: the helper whose start or message is held back. With `question`: the helper that asked |
 | `how` | text or `null` | On `close` it is needed: how the entry ended |
 | `evidence` | text or `null` | On `close` it is needed: what shows it |
 
@@ -545,12 +549,15 @@ An entry that was opened and closed:
 
 ### `<work>/agents/<NAME>.json`
 
+Each time orchestra writes the record anew it leaves out every field from `agentId` on that is `null`, so such a
+field can be missing, and a missing field means `null`.
+
 | Field | Takes | What it holds |
 | --- | --- | --- |
 | `name` | text | The helper's name |
 | `session` | text | The name of the session that sent it out |
-| `state` | one of `dispatched`, `running`, `reported`, `ended`, `failed`, `stopped` | How far it is. With `running`, orchestra asks before another conversation takes the folder, if the last line of the log is less than an hour old |
-| `report` | text or `null` | The path of its report, `null` while there is none |
+| `state` | one of `dispatched`, `running`, `reported`, `ended`, `failed`, `stopped` | How far it is. With `running`, orchestra asks before another conversation takes the folder, if the last line of the log is less than an hour old. |
+| `report` | text or `null` | The path of the page of its last report, `null` while there is none |
 | `agentId` | text or `null` | Claude Code's id of it |
 | `type` | text or `null` | The type of agent |
 | `job` | text or `null` | What it was sent out for |
@@ -570,7 +577,12 @@ An entry that was opened and closed:
 ### `<work>/reports/<NAME>.<round>.json`
 
 A helper's report as it gave it, with each key and token taken out. Where it ended without one, the file holds its last text under `unstructured`
-and the fields of a report stay out.
+and the fields of a report stay out. Every reader finds a report by the file's name, which is its `name` and its
+`round`: a report that stands under another name is renamed to its own, and nothing inside it is changed.
+
+A field below that is "needed unless `unstructured` stands" takes `null` only beside `unstructured`, and can be left
+out there. In a report without `unstructured` each of them has to be there and none is `null`: a list with nothing in it
+is written `[]`.
 
 | Field | Takes | What it holds |
 | --- | --- | --- |
