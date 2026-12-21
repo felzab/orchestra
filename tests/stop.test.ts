@@ -112,6 +112,16 @@ test('a stop stops each agent of the work that runs, keeps the rest, and stands 
   expect(line).toMatchObject({ kind: 'stopped', finish: false, at })
 })
 
+test('the log line that set the stop carries the time of stoppedAt, though the clock moved meanwhile', async () => {
+  const folder = folderOf()
+  let ticks = 0
+  // Each reading of the clock is a second later than the one before.
+  const clock = { ...folder.$.clock, now: () => Promise.resolve(now + 1000 * ticks++) }
+  await stopWith({ $: { ...folder.$, clock } })
+  const [line] = linesOf(folder.files, `${shop}/log/0001.jsonl`)
+  expect(line?.at).toBe(stoppedAtIn(folder.files))
+})
+
 test('a second stop leaves stoppedAt as it stands, and going on empties it', async () => {
   const folder = folderOf()
   await stopWith(folder)
