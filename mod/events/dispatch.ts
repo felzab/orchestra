@@ -32,6 +32,7 @@ import { changeJson, type Created, createText, readJson, readText, removeFile, w
 import { endUnwritten } from '../io/work.ts'
 import { type Asking, passes, refuse, type Run, withUnsaved } from '../ops/do.ts'
 import { briefTexts } from '../text/brief.ts'
+import { endTexts } from '../text/report.ts'
 import { dispatchRefusals, dispatchSteps, holdTexts, limitError, unclaimed } from '../text/dispatch.ts'
 import { makeScope, scopeFor } from './session.ts'
 
@@ -727,7 +728,7 @@ async function answerResume(
       const entry = { kind: 'message', text, holder: 'coordinator', trigger: held.trigger, agent: name }
       return holdBack($, scope, entry, { ...held, who: name }, work)
     },
-    write: ({ agentId: id }) => noteResume($, scope, { work, name, agentId: id }),
+    write: ({ agentId: id }) => noteResume($, scope, { work, name, agentId: id, prompt: e.prompt }),
   })
 }
 
@@ -735,20 +736,35 @@ async function answerResume(
  * Writes what a start by a message gives: that this process started the agent, and in its record that it runs. Each
  * message held back for it was named to the coordinator when its hold was lifted, and its file keeps the text, so its
  * entries close.
+ *
+ * A message starts an agent only after it has ended, since one to an agent that runs is delivered into its turn, so each
+ * such start opens a round, as `roundOf` in mod/io/messages.ts heads the message: but the program's own send-back, which
+ * is part of the round it ended. The send-back is told apart by its words together with the record's mark that it was
+ * sent, which `sendBack` in mod/events/end.ts writes before it sends: the mark alone may stand from an end that never
+ * settled, as one a hook beneath took, and the words alone may be the coordinator's.
  */
 async function noteResume(
   $: EngineInterface,
   scope: Scope,
-  { work, name, agentId }: { readonly work: string; readonly name: string; readonly agentId: string },
+  {
+    work,
+    name,
+    agentId,
+    prompt,
+  }: { readonly work: string; readonly name: string; readonly agentId: string; readonly prompt: string },
 ): Promise<void> {
   await noteStarted($, agentId)
   const now = timeAt(await $.clock.now())
   // Its record says it runs from here on, so no first request writes it.
   await hear($, agentId, now, false)
   const path = recordFile(workFolder(scope.place.roots, work), name)
-  const record = await changeJson($, scope, path, asHelper, (old) =>
-    old === null ? null : { state: 'running' as const, lastEventAt: now },
-  )
+  const opened = { round: false }
+  const record = await changeJson($, scope, path, asHelper, (old) => {
+    if (old === null) return null
+    const running = { state: 'running' as const, lastEventAt: now }
+    opened.round = !(old.isSentBack === true && prompt === endTexts.callReport)
+    return opened.round ? { ...running, rounds: (old.rounds ?? 1) + 1 } : running
+  })
   await closeWaiting($, scope, { work, name, kind: 'message' })
   failOn([record])
 }
