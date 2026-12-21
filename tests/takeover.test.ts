@@ -385,21 +385,55 @@ test('the look that finds the folder taken stops its agents and writes nothing, 
   }
 })
 
-test('an agent Claude Code did not stop is named to the person, also where the work has ended', async () => {
+test('the person and the model read once which helpers of which work orchestra stopped, and that their copies stay', async () => {
+  const old = await holding({ files: agentFiles(), listed: bothRun() })
+  old.takeOver('Till', 'till')
+  await old.turn()
+  const done =
+    "Orchestra stopped the helpers of 'shop' that were at work from here: S1-BUILD and S2-BUILD. Their copies of the project stay as they are."
+  expect(takeoverStrings.stopped('shop', ['S1-BUILD', 'S2-BUILD'])).toBe(done)
+  expect(takeoverStrings.stopped('shop', ['S1-BUILD'])).toBe(
+    "Orchestra stopped the helper of 'shop' that was at work from here: S1-BUILD. Its copy of the project stays as it is.",
+  )
+  const sentence = `${another("'Till'")} ${done}`
+  expect([old.shown, old.toModel]).toEqual([[sentence], [takeoverStrings.forModel(sentence)]])
+  await old.turn()
+  expect([old.shown.length, old.toModel.length]).toEqual([1, 1])
+})
+
+test('a helper Claude Code did not stop is named with /tasks, also where the work has ended', async () => {
   const old = await holding({ files: agentFiles(), listed: bothRun(), refusing: ['a2'] })
   old.takeOver('Booking 2')
   await old.turn()
-  const left = takeoverStrings.unstopped(['S2-BUILD'])
-  expect(old.shown).toEqual([`${goesOn("'Booking 2'")} ${left}`])
+  const left = takeoverStrings.unstopped('shop', ['S2-BUILD'])
   expect(left).toBe(
-    "Claude Code did not stop this agent of the work, which may still be at work: S2-BUILD. Stop it from Claude Code's list of background tasks.",
+    "Orchestra could not stop this helper of 'shop', which may still be at work: S2-BUILD. Stop it with /tasks.",
   )
+  expect(old.shown).toEqual([`${goesOn("'Booking 2'")} ${takeoverStrings.stopped('shop', ['S1-BUILD'])} ${left}`])
 
   const ended = await holding({ files: agentFiles(), listed: bothRun(), refusing: ['a1', 'a2'] })
   ended.files.set(`${data}/shop/work.json`, JSON.stringify({ ...shop, end: { at: start, how: 'done' } }))
   ended.takeOver('Booking 2')
   await ended.turn()
-  expect([ended.shown, ended.toModel]).toEqual([[takeoverStrings.unstopped(['S1-BUILD', 'S2-BUILD'])], []])
+  const both = takeoverStrings.unstopped('shop', ['S1-BUILD', 'S2-BUILD'])
+  expect(both).toBe(
+    "Orchestra could not stop these helpers of 'shop', which may still be at work: S1-BUILD and S2-BUILD. Stop them with /tasks.",
+  )
+  expect([ended.shown, ended.toModel]).toEqual([[both], [takeoverStrings.forModel(both)]])
+})
+
+test('an index that cannot be read is named, since whether its helper still works is not known', async () => {
+  const index = `${data}/started/a2.json`
+  const old = await holding({ files: agentFiles(), listed: bothRun() })
+  old.files.set(index, '{')
+  old.takeOver('Booking 2')
+  await old.turn()
+  const unread = takeoverStrings.unread(index)
+  expect(unread).toBe(
+    `Orchestra could not read ${index}, so it does not know whether the helper it names is still at work. /tasks lists every helper.`,
+  )
+  expect(old.stops).toEqual(['a1'])
+  expect(old.shown).toEqual([`${goesOn("'Booking 2'")} ${takeoverStrings.stopped('shop', ['S1-BUILD'])} ${unread}`])
 })
 
 test('a typed start that still counts and a plain chat stop nobody', async () => {
