@@ -31,10 +31,10 @@ const ago = (minutes: number): string => {
 const until = (trigger: string | null): string => {
   if (trigger === null) return ''
   if (trigger === 'slot') return ', until a place among the agents at work is free'
-  if (trigger === 'go-on') return ', until you go on after the stop'
+  if (trigger === 'go-on') return ', until you go on: type /orchestra:start, or tell Claude to go on'
   if (trigger === 'reset') return ', until your usage limit resets'
   const [, event = '', name = ''] = /^(landed|reported):(.+)$/s.exec(trigger) ?? []
-  if (event === 'landed') return `, until the work of ${asOneLine(name)} has landed`
+  if (event === 'landed') return `, until ${asOneLine(name)}'s work is merged`
   if (event === 'reported') return `, until ${asOneLine(name)} has reported`
   return `, until ${quoted(trigger)}`
 }
@@ -66,7 +66,8 @@ export const statusTexts = {
   // The agents of the work at hand. A name, a model or an effort with a line break stands in quotes.
   agentsHeading: 'Agents of this work:',
   agentsElsewhere: (title: string | null): string =>
-    `Agents of this work, as the records of ${inConversation(title)}, which works here, give them:`,
+    `Agents of this work, as ${title === null ? 'another conversation' : `the conversation ${inConversation(title)}`}, ` +
+    'which works in this folder, recorded them; whether they still run cannot be seen from here:',
   running: ({ name, word, model, effort, quiet }: Running): string =>
     `- ${asOneLine(name)}, ${word === null ? 'an agent' : `a ${word}`}` +
     (model === null ? '' : ` on ${asOneLine(model)}`) +
@@ -76,11 +77,19 @@ export const statusTexts = {
     `- ${name === null ? 'An agent without a name' : asOneLine(name)} waits to start${until(trigger)}`,
   messageWaits: (name: string | null, trigger: string | null): string =>
     `- A message to ${name === null ? 'an agent without a name' : asOneLine(name)} waits${until(trigger)}`,
+  startsAgain: (name: string | null): string =>
+    `- ${name === null ? 'An agent without a name' : asOneLine(name)} waits to be started again, since your stop was lifted`,
+  sentAgain: (name: string | null): string =>
+    `- A message to ${name === null ? 'an agent without a name' : asOneLine(name)} waits to be sent again, since your stop was lifted`,
   stoppedAgent: (name: string, word: string | null, successor: string | null): string =>
-    `- ${asOneLine(name)}${word === null ? '' : `, a ${word},`} was stopped` +
+    `- ${asOneLine(name)}${word === null ? '' : `, a ${word},`} was stopped before it reported` +
     (successor === null ? '' : `; ${asOneLine(successor)} takes its work up`),
   failedAgent: (name: string, word: string | null): string =>
     `- ${asOneLine(name)}${word === null ? '' : `, a ${word},`} ended with an error and was not continued`,
+  endedUnreported: (name: string, word: string | null): string =>
+    `- ${asOneLine(name)}${word === null ? '' : `, a ${word},`} ended without filing its report and was not continued`,
+  /** Closes the section once where a line names an agent that no longer runs and that nobody took up. */
+  goOnWithLeft: 'To go on with the work of an agent that no longer runs, tell Claude so.',
 
   // Passing a refusal
   passesNext: (isLogged: boolean): string =>

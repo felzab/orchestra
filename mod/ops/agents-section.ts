@@ -1,10 +1,10 @@
 // The section `Agents` of `status`: which agents of the work at hand run, which wait and why, and which were stopped or
 // failed and were not taken up. It goes by events alone, as the records and `$.state` hold them, and writes nothing.
 import type { EngineInterface } from 'claude-code'
-import { minutesBetween } from '../core/holder.ts'
+import { findOpenSession, minutesBetween } from '../core/holder.ts'
 import { findJob, jobWord } from '../core/jobs.ts'
 import { modelOf } from '../core/model.ts'
-import { agentsFolder, briefsFolder, ledgerFolder, workFolder } from '../core/paths.ts'
+import { agentsFolder, briefsFolder, ledgerFolder, reportPage, workFolder } from '../core/paths.ts'
 import { asHelper, asLedgerLine, type Helper, type LedgerEntry, openEntries, type Work } from '../core/records.ts'
 import type { Gathered, Scope, Section } from '../core/types.ts'
 import { runs } from '../io/agents.ts'
@@ -50,17 +50,23 @@ async function describeAgents(
     $.clock.now(),
   ])
   const named = modelOf(layers, false).effort
+  const isStopped = (findOpenSession(work)?.stoppedAt ?? null) !== null
   const running: string[] = []
   const ended: string[] = []
+  /** Whether a line names an agent that no longer runs and that nobody took up. */
+  let isLeft = false
   for (const { value: record } of records.items) {
     const word = wordOf(record)
+    const { name } = record
+    const successor = successors.get(name) ?? null
     const isRunning = isOurs ? await runs($, record) : isUnderWay(record)
     if (isRunning) {
-      const last = await lastHeard($, record)
+      // Another conversation's record holds the time of its last write, which is not its agent's last event.
+      const last = isOurs ? await lastHeard($, record) : null
       const { model = null, effort = null } = record
       running.push(
         statusTexts.running({
-          name: record.name,
+          name,
           word,
           model,
           effort: effort === null || String(effort) === named ? null : String(effort),
@@ -69,17 +75,27 @@ async function describeAgents(
       )
     } else if (record.state === 'stopped' || isUnderWay(record)) {
       // One whose record says it runs and that runs no more was stopped by the end of its process.
-      ended.push(statusTexts.stoppedAgent(record.name, word, successors.get(record.name) ?? null))
-    } else if (record.state === 'failed' && !successors.has(record.name)) {
-      ended.push(statusTexts.failedAgent(record.name, word))
+      ended.push(statusTexts.stoppedAgent(name, word, successor))
+      isLeft ||= successor === null
+    } else if (record.state === 'failed' && successor === null) {
+      ended.push(statusTexts.failedAgent(name, word))
+      isLeft = true
+    } else if (record.state === 'ended' && successor === null && !hasReportOfRound(folder, record)) {
+      ended.push(statusTexts.endedUnreported(name, word))
+      isLeft = true
     }
   }
-  const lines = [...running, ...openEntries(ledger.items).flatMap(describeEntry), ...ended]
+  const waiting = openEntries(ledger.items).flatMap((entry) => describeEntry(entry, isStopped))
+  const lines = [...running, ...waiting, ...ended, ...(isLeft && !isStopped ? [statusTexts.goOnWithLeft] : [])]
   if (lines.length === 0) return []
   return [isOurs ? statusTexts.agentsHeading : statusTexts.agentsElsewhere(held.value.title), ...lines]
 }
 
 const isUnderWay = ({ state }: Helper): boolean => state === 'dispatched' || state === 'running'
+
+/** Whether the record names the report of its present round, which an end without the call leaves out. */
+const hasReportOfRound = (folder: string, { name, report, rounds = 1 }: Helper): boolean =>
+  report === reportPage(folder, name, rounds)
 
 /** The word a person reads for the agent's job, or `null` where its record names none this release knows. */
 function wordOf({ job = null }: Helper): string | null {
@@ -87,10 +103,19 @@ function wordOf({ job = null }: Helper): string | null {
   return found.kind === 'job' ? jobWord(found.job) : null
 }
 
-/** A dispatch or a message that waits, with what it waits for. Each other entry is the section `waiting`'s. */
-function describeEntry({ kind, agent, trigger }: LedgerEntry): readonly string[] {
-  if (kind === 'dispatch') return [statusTexts.waitsToStart(agent ?? null, trigger ?? null)]
-  if (kind === 'message') return [statusTexts.messageWaits(agent ?? null, trigger ?? null)]
+/**
+ * A dispatch or a message that waits, with what it waits for. One held for the stop waits for nobody once the stop is
+ * lifted, until the coordinator makes it again. Each other entry is the section `waiting`'s.
+ */
+function describeEntry(entry: LedgerEntry, isStopped: boolean): readonly string[] {
+  const { kind } = entry
+  const agent = entry.agent ?? null
+  const trigger = entry.trigger ?? null
+  const isLifted = trigger === 'go-on' && !isStopped
+  if (kind === 'dispatch') {
+    return [isLifted ? statusTexts.startsAgain(agent) : statusTexts.waitsToStart(agent, trigger)]
+  }
+  if (kind === 'message') return [isLifted ? statusTexts.sentAgain(agent) : statusTexts.messageWaits(agent, trigger)]
   return []
 }
 

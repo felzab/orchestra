@@ -300,17 +300,23 @@ const order = (name: string, header: readonly string[], notes = ''): Files => ({
 })
 
 /**
- * `status` where this conversation, or `holder`, works on `cart`: `$.agent.list()` gives `listed` as running, and
+ * `status` where this conversation, or `holder`, works on `cart`: `$.agent.list()` gives `listed` with `status`, and
  * `$.state` keeps `kept` as when each agent was last heard from, by its id.
  */
-function makeAgents(files: Files, listed: readonly string[], kept: Files = {}, holderOf = me): Engine {
+function makeAgents(
+  files: Files,
+  listed: readonly string[],
+  kept: Files = {},
+  holderOf = me,
+  status = 'running',
+): Engine {
   const engine = makeStatus({ ...oneOfEach, [`${data}/held/${key}.json`]: holder(holderOf, 'Cart 2'), ...files })
   type Asked = Parameters<EngineInterface['state']['get']>[0]
   const get = (asked: Asked) =>
     asked.key === 'lastEventAt'
       ? Promise.resolve({ value: 'id' in asked ? kept[asked.id] : undefined, version: 0 })
       : engine.$.state.get(asked)
-  const list = () => Promise.resolve(listed.map((id) => ({ id, type: 'orchestra:writer', status: 'running' })))
+  const list = () => Promise.resolve(listed.map((id) => ({ id, type: 'orchestra:writer', status })))
   const $ = { ...engine.$, agent: { list }, state: { ...engine.$.state, get } } as unknown as EngineInterface
   return { ...engine, $ }
 }
@@ -389,21 +395,40 @@ test('a value with a line break, and a trigger this release does not know, stand
   ])
 })
 
-test('in a conversation that does not hold the folder the records count as they stand, and are said to be its', async () => {
-  // The list of this process names none of the other's agents.
-  const engine = makeAgents(agent('S1-BUILD'), [], {}, 'other')
+test('in a conversation that does not hold the folder the records count as they stand, with no time, and are said to be its', async () => {
+  // The list of this process names none of the other's agents, and its record's time is no last event.
+  const engine = makeAgents(agent('S1-BUILD'), [], { 'id-S1-BUILD': twelveMinutesBack }, 'other')
   const before = [...engine.files]
   expect(await agentLines(engine)).toEqual([
-    statusTexts.agentsElsewhere('Cart 2'),
-    '- S1-BUILD, a writer on opus, at work; last heard from 30 minutes ago',
+    "Agents of this work, as the conversation 'Cart 2', which works in this folder, recorded them; whether they still run cannot be seen from here:",
+    '- S1-BUILD, a writer on opus, at work',
   ])
   expect([...engine.files]).toEqual(before)
+})
+
+test('an agent that Claude Code lists as idle after its report has no line', async () => {
+  const reported = agent('S1-BUILD', { state: 'reported', report: `${data}/cart/reports/S1-BUILD.1.md`, rounds: 1 })
+  expect(await agentLines(makeAgents(reported, ['id-S1-BUILD'], {}, me, 'idle'))).toEqual([])
+})
+
+test('an agent that ended without the report of its round, and that nobody took up, is listed with the way on', async () => {
+  const unreported = agent('S1-BUILD', { state: 'ended', report: `${data}/cart/reports/S1-BUILD.1.md`, rounds: 2 })
+  expect(await agentLines(makeAgents(unreported, []))).toEqual([
+    statusTexts.agentsHeading,
+    '- S1-BUILD, a writer, ended without filing its report and was not continued',
+    statusTexts.goOnWithLeft,
+  ])
+  const filed = agent('S1-BUILD', { state: 'ended', report: `${data}/cart/reports/S1-BUILD.2.md`, rounds: 2 })
+  expect(await agentLines(makeAgents(filed, []))).toEqual([])
+  const takenUp = { ...unreported, ...order('S1-BUILD-2', ['Succeeds: S1-BUILD']) }
+  expect(await agentLines(makeAgents(takenUp, []))).toEqual([])
 })
 
 test('where this conversation holds the folder, an agent its process does not run is no longer at work', async () => {
   expect(await agentLines(makeAgents(agent('S1-BUILD'), []))).toEqual([
     statusTexts.agentsHeading,
-    '- S1-BUILD, a writer, was stopped',
+    '- S1-BUILD, a writer, was stopped before it reported',
+    statusTexts.goOnWithLeft,
   ])
 })
 
@@ -422,23 +447,33 @@ test('a dispatch and a message that wait are named with what they wait for, in t
     held('L-2', 'dispatch', 'S4-BUILD', 'slot'),
     held('L-3', 'message', 'S1-BUILD', 'go-on'),
     held('L-4', 'dispatch', 'S5-FIX', 'landed:S4-BUILD'),
+    held('L-5', 'dispatch', 'S6-BUILD', 'go-on'),
   ].join('')
-  const engine = makeAgents({ ...agent('S1-BUILD', { state: 'ended' }), [path]: ledger }, [])
+  const files = { ...agent('S1-BUILD', { state: 'reported' }), [path]: ledger }
+  const stopped = { [`${data}/cart/work.json`]: work('cart', session('cart-1', { stoppedAt: today })) }
+  const engine = makeAgents({ ...files, ...stopped }, [])
   const text = await printStatus(engine)
   expect(await agentLines(engine)).toEqual([
     statusTexts.agentsHeading,
     '- S4-BUILD waits to start, until a place among the agents at work is free',
-    '- A message to S1-BUILD waits, until you go on after the stop',
-    '- S5-FIX waits to start, until the work of S4-BUILD has landed',
+    '- A message to S1-BUILD waits, until you go on: type /orchestra:start, or tell Claude to go on',
+    "- S5-FIX waits to start, until S4-BUILD's work is merged",
+    '- S6-BUILD waits to start, until you go on: type /orchestra:start, or tell Claude to go on',
   ])
   expect(text).not.toContain('Held ')
   expect(text).toContain('delete the folder')
+  // Once the stop is lifted, what it held waits for nobody but the coordinator.
+  expect((await agentLines(makeAgents(files, []))).slice(2)).toEqual([
+    '- A message to S1-BUILD waits to be sent again, since your stop was lifted',
+    "- S5-FIX waits to start, until S4-BUILD's work is merged",
+    '- S6-BUILD waits to be started again, since your stop was lifted',
+  ])
 })
 
 test('a failed agent is listed until an order takes it up, dispatched or not, and the same words in notes do not count', async () => {
   const failed = agent('S2-BUILD', { state: 'failed' })
   const line = '- S2-BUILD, a writer, ended with an error and was not continued'
-  expect(await agentLines(makeAgents(failed, []))).toEqual([statusTexts.agentsHeading, line])
+  expect(await agentLines(makeAgents(failed, []))).toEqual([statusTexts.agentsHeading, line, statusTexts.goOnWithLeft])
   const inNotes = order('S3-BUILD', [], 'Succeeds: S2-BUILD')
   expect(await agentLines(makeAgents({ ...failed, ...inNotes }, []))).toContain(line)
   // The successor's order was never dispatched, so it has no record.
@@ -450,12 +485,25 @@ test('a failed agent is listed until an order takes it up, dispatched or not, an
 
 test('a stopped agent stays listed, and names the agent that takes its work up', async () => {
   const stopped = agent('S1-FIX', { state: 'stopped', job: 'fix' })
-  expect(await agentLines(makeAgents(stopped, []))).toEqual([
-    statusTexts.agentsHeading,
-    '- S1-FIX, a writer, was stopped',
-  ])
+  const line = '- S1-FIX, a writer, was stopped before it reported'
+  expect(await agentLines(makeAgents(stopped, []))).toEqual([statusTexts.agentsHeading, line, statusTexts.goOnWithLeft])
   const lines = await agentLines(makeAgents({ ...stopped, ...order('S1-FIX-2', ['Succeeds: S1-FIX']) }, []))
-  expect(lines).toEqual([statusTexts.agentsHeading, '- S1-FIX, a writer, was stopped; S1-FIX-2 takes its work up'])
+  expect(lines).toEqual([statusTexts.agentsHeading, `${line}; S1-FIX-2 takes its work up`])
+})
+
+test('the way on closes the section once, and not while the stop stands', async () => {
+  const left = {
+    ...agent('S1-FIX', { state: 'stopped' }),
+    ...agent('S2-BUILD', { state: 'failed' }),
+    ...agent('S3-BUILD', { state: 'ended' }),
+  }
+  const lines = await agentLines(makeAgents(left, []))
+  expect(lines.filter((line) => line === statusTexts.goOnWithLeft)).toHaveLength(1)
+  expect(lines.at(-1)).toBe(statusTexts.goOnWithLeft)
+  const stopped = { [`${data}/cart/work.json`]: work('cart', session('cart-1', { stoppedAt: today })) }
+  const held = await agentLines(makeAgents({ ...left, ...stopped }, []))
+  expect(held).toHaveLength(4)
+  expect(held).not.toContain(statusTexts.goOnWithLeft)
 })
 
 // The health block: each line stands where its cause does, and nowhere else
