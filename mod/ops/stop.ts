@@ -21,6 +21,9 @@ import { endUnreadable, endUntaken, endUnwritten, nameFile, ran, step } from '..
 import { stopSteps, stopTexts } from '../text/stop.ts'
 import type { Run } from './do.ts'
 
+/** Orchestra's three agent types, as Claude Code names them. */
+const ownTypes = new Set<string>(jobs.map((job) => `orchestra:${typeOf(job)}`))
+
 /** What the registry's entry of `stop` says, from which its reply and the page of commands take it. */
 export interface StopWords {
   /** The reply's last sentence. */
@@ -175,10 +178,12 @@ async function hold(
     }
   }
   const names = running.agents.map(({ name }) => name)
+  // That none ran is said only where every file was read and none ran: else what was not stopped, or not read, is said.
+  const isNoneSeen = running.agents.length === 0 && running.unreadable.length === 0
   const said = finish
     ? [stopTexts.finishing(names)]
     : [
-        ended.length === 0 ? stopTexts.noneRan : stopTexts.stopped(ended),
+        ended.length > 0 ? stopTexts.stopped(ended) : isNoneSeen ? stopTexts.noneRan : null,
         ...unstopped,
         ended.length === 0 ? stopTexts.noneStarts : stopTexts.kept(ended.length),
       ]
@@ -187,7 +192,11 @@ async function hold(
   return unstopped.length > 0 || faults.some((one) => one !== null) ? { ...answer, kind: 'failed' } : answer
 }
 
-/** Each agent of orchestra's of this work that runs, by Claude Code's list, the index of `started/` and its record. */
+/**
+ * Each agent of orchestra's of this work that runs, by Claude Code's list, the index of `started/` and its record. One of
+ * orchestra's types that no index names, as one a pass let out without an order, is taken by its listed type and named by
+ * its id.
+ */
 async function findRunning(
   $: EngineInterface,
   work: string,
@@ -195,9 +204,14 @@ async function findRunning(
 ): Promise<{ agents: readonly { agentId: string; name: string }[]; unreadable: readonly Unreadable[] }> {
   const agents: { agentId: string; name: string }[] = []
   const unreadable: Unreadable[] = []
-  for (const { id } of await $.agent.list()) {
+  for (const { id, type } of await $.agent.list()) {
     const started = await findStarted($, id)
     if (started.kind === 'unreadable') unreadable.push(started.file)
+    if (started.kind === 'missing' && ownTypes.has(type)) {
+      // The listed status decides, as `runs` reads it for an agent the list names.
+      const unindexed = { name: id, session: '', state: 'running', report: null, agentId: id } as const
+      if (await runs($, unindexed)) agents.push({ agentId: id, name: id })
+    }
     if (started.kind !== 'found' || started.value.work !== work) continue
     const record = await readJson($, recordFile(folder, started.value.name), asHelper)
     if (record.kind === 'unreadable') unreadable.push(record.file)
@@ -250,9 +264,6 @@ export function stopHold($: EngineInterface): DispatchHold {
     },
   }
 }
-
-/** Orchestra's three agent types, as Claude Code names them. */
-const ownTypes = new Set(jobs.map((job) => `orchestra:${typeOf(job)}`))
 
 /**
  * For the `.catch` of a dispatch, or of a start by a message, whose handler broke before it went on: the refusal where the

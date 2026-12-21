@@ -38,12 +38,13 @@ const agentOf = (agentId: string, name: string, state = 'running'): Record<strin
 
 /**
  * The work `shop`, held by this conversation, with the files given, where Claude Code lists the agents given and answers
- * `TaskStop` for each. `stops` holds each id it was asked to stop.
+ * `TaskStop` for each, but that it refuses or rejects the ids `refusing` names. `stops` holds each id it was asked to stop.
  */
 function folderOf(
   files: Readonly<Record<string, string>> = {},
-  listed: readonly { id: string; status: string }[] = [],
+  listed: readonly { id: string; status: string; type?: string }[] = [],
   session: Partial<Session> = {},
+  refusing: Readonly<Record<string, 'deny' | 'reject'>> = {},
 ) {
   const engine = makeCaller({ files: { ...worked(me, session).files, ...files } })
   const stops: string[] = []
@@ -55,6 +56,8 @@ function folderOf(
       ...engine.$.tool,
       call: (input: { tool: string; task_id: string }) => {
         stops.push(input.task_id)
+        if (refusing[input.task_id] === 'deny') return Promise.resolve({ deny: 'No task of that id.' })
+        if (refusing[input.task_id] === 'reject') return Promise.reject(new Error('the call was cut'))
         return Promise.resolve({ result: 'Successfully stopped task', text: 'Successfully stopped task' })
       },
     },
@@ -121,6 +124,33 @@ test('a second stop leaves stoppedAt as it stands, and going on empties it', asy
   const before = folder.files.get(workPath)
   expect((await stopWith(folder, { goOn: true })).text).toBe(stopTexts.noStop)
   expect(folder.files.get(workPath)).toBe(before)
+})
+
+test("an agent of orchestra's type that no index names is stopped too, and one another work's index names is not", async () => {
+  const otherWork = JSON.stringify({
+    ...JSON.parse(agentOf('c3', 'S9-BUILD')[`${data}/started/c3.json`] ?? '{}'),
+    work: 'till',
+  })
+  const listed = [
+    { id: 'b9', status: 'running', type: 'orchestra:writer' },
+    { id: 'c3', status: 'running', type: 'orchestra:writer' },
+    { id: 'd4', status: 'running', type: 'general-purpose' },
+    { id: 'e5', status: 'completed', type: 'orchestra:runner' },
+  ]
+  const folder = folderOf({ [`${data}/started/c3.json`]: otherWork }, listed)
+  const { text } = await stopWith(folder)
+  expect(folder.stops).toEqual(['b9'])
+  expect(text).toStartWith('Stopped 1 agent: b9.')
+})
+
+test('where an agent ran and none was stopped, or a file could not be read, the reply does not say that none ran', async () => {
+  const refused = folderOf(agentOf('a1', 'S3-BUILD'), [{ id: 'a1', status: 'running' }], {}, { a1: 'deny' })
+  const unread = folderOf({ [`${data}/started/a1.json`]: '{' }, [{ id: 'a1', status: 'running' }])
+  for (const folder of [refused, unread]) {
+    const { text, exitCode } = await stopWith(folder)
+    expect(exitCode).toBe(1)
+    expect(text).not.toContain(stopTexts.noneRan)
+  }
 })
 
 test('the reply on one agent says that its work is kept', async () => {
