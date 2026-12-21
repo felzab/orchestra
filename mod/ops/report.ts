@@ -10,6 +10,7 @@ import { asHelper, asPlan, type Plan } from '../core/records.ts'
 import { checkReport, renderReport, reportInput } from '../core/report.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
+import { scopeFor } from '../events/session.ts'
 import { findStarted, recordFile } from '../io/agents.ts'
 import { readJson, writeJson, writeText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
@@ -72,7 +73,10 @@ async function runReport($: EngineInterface, call: Call): Promise<Outcome> {
   const started = await step(reportSteps.findAgent, () => findStarted($, agentId))
   if (started.kind === 'unreadable') return endUnreadable(started.file)
   if (started.kind === 'missing') return refuse(reportTexts.notOurs)
-  const { work, name, type } = started.value
+  const { work, name, type, conversation } = started.value
+  // Each write asks what bars it for the conversation that sent the agent out, as every writer for an agent does, so that
+  // a report after a clear lands in no work another conversation has taken since.
+  const own = scopeFor($, call, conversation)
   const folder = workFolder(call.place.roots, work)
   const record = await step(reportSteps.readRecord, () => readJson($, recordFile(folder, name), asHelper))
   if (record.kind === 'unreadable') return endUnreadable(record.file)
@@ -94,12 +98,12 @@ async function runReport($: EngineInterface, call: Call): Promise<Outcome> {
   if (checked.kind === 'refused') return { kind: 'failed', text: reportTexts.notFiled(checked.faults) }
   // Each written whole, so a later call of the round replaces both.
   const data = reportFile(folder, name, round)
-  const filed = await step(reportSteps.writeReport, () => writeJson($, call, data, checked.report))
+  const filed = await step(reportSteps.writeReport, () => writeJson($, own, data, checked.report))
   // The agent may end its turn with the report as its text now, so it hears of the secret all the same, as in a plan.
   const unfiled = endUnwritten(filed)
   if (unfiled !== null) return { ...unfiled, text: ran([unfiled.text, ...told]).text }
   const page = reportPage(folder, name, round)
-  const shown = await step(reportSteps.writePage, () => writeText($, call, page, renderReport(checked.report)))
+  const shown = await step(reportSteps.writePage, () => writeText($, own, page, renderReport(checked.report)))
   const unshown = endUnwritten(shown)
   if (unshown !== null) return { ...unshown, text: ran([unshown.text, ...told]).text }
   return ran([reportTexts.stored(round, page), ...told])

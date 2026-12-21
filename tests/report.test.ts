@@ -11,6 +11,7 @@ import { commandStrings } from '../mod/text/commands.ts'
 import { planTexts } from '../mod/text/plan.ts'
 import { reportSteps, reportTexts } from '../mod/text/report.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
+import { workTexts } from '../mod/text/work.ts'
 import { callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
 
@@ -210,6 +211,23 @@ test('a report that breaks names its step and prints its recipe by hand', async 
   expect(faultsIn(engine)).toHaveLength(1)
   // The agent's end then files its last text and does not send it back.
   expect(engine.state.get('reportFaulted')).toBe(true)
+})
+
+test('after a clear, a report stands in its work, and where a third conversation has taken the folder since, it does not', async () => {
+  // The index names the conversation as it was before the clear, and the state holds no work.
+  const cleared = (holder: string): Engine => {
+    const folder = folderOf()
+    const index = JSON.parse(folder.files.get(`${data}/started/${agentId}.json`) ?? '') as JsonObject
+    folder.files.set(`${data}/started/${agentId}.json`, JSON.stringify({ ...index, conversation: 'before-the-clear' }))
+    for (const [path, text] of Object.entries(worked(holder).files ?? {})) folder.files.set(path, text)
+    return folder
+  }
+  const kept = cleared('before-the-clear')
+  expect(await callReport(kept, given)).toEqual({ text: reportTexts.stored(2, page2), exitCode: 0 })
+  expect(reportsIn(kept)).toEqual([data2, page2])
+  const taken = cleared('third')
+  expect(await callReport(taken, given)).toEqual({ text: workTexts.stopped, exitCode: 1 })
+  expect(reportsIn(taken)).toEqual([])
 })
 
 test('a call that files nothing because a field is wrong leaves no mark that a call of report broke', async () => {
