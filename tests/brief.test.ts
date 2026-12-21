@@ -43,13 +43,13 @@ const session: Session = {
   conversations: [{ id: me, title: null, since: recorded.createdAt }],
 } as Session
 
-/** What Claude Code's look at a checkout gives. */
+/** What Claude Code's look at a checkout gives. Its branch is not the session's, which the line `Base:` names. */
 const checkout = {
   vcs: 'git',
   root: '/shop',
   mainRoot: null,
   revision: '0a1b2c3',
-  branch: 'shop-1',
+  branch: 'elsewhere',
   defaultBranch: 'main',
   remote: null,
 }
@@ -221,6 +221,32 @@ test('the refusal of a path names each form brief takes, an absolute one inside 
     expect(text).toContain("or is absolute inside the project's folder")
     expect(text).toContain(`${shop}/design/ or ${shop}/specs/`)
   }
+})
+
+test("a path in the work's own design/ stays absolute in the order where the work's folder lies inside the project's", async () => {
+  // The data folder inside the project's, as where XDG_DATA_HOME points there.
+  const inner = '/shop/.data/orchestra'
+  const innerShop = `${inner}/shop`
+  const engine = makeCaller({
+    env: { HOME: '/home/ada', XDG_DATA_HOME: '/shop/.data' },
+    files: {
+      [`${inner}/held/${await keyOf('/shop')}.json`]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
+      [`${innerShop}/work.json`]: JSON.stringify({ ...recorded, sessions: [session] }),
+      [`${innerShop}/plan.json`]: planOf([till]),
+      [`${innerShop}/design/a.md`]: '# The design\n',
+    },
+  })
+  const folder = withEngine(engine, { vcs: { detect: () => Promise.resolve(checkout) } })
+  const answer = await callBrief(folder, { item: 'S1', job: 'build', paths: [`${innerShop}/design/a.md`] })
+  expect(answer.exitCode).toBe(0)
+  expect(engine.files.get(briefFile(innerShop, 'S1-BUILD'))).toContain(`\n- \`${innerShop}/design/a.md\`\n`)
+})
+
+test("a path of the call that its item names already stands in the order's paths once", async () => {
+  const folder = folderOf()
+  expect((await callBrief(folder, { item: 'S1', job: 'build', paths: ['src/till.ts'] })).exitCode).toBe(0)
+  const order = folder.files.get(briefFile(shop, 'S1-BUILD')) ?? ''
+  expect(order.split('\n').filter((line) => line === '- `src/till.ts`')).toHaveLength(1)
 })
 
 test("an absolute path inside the project's folder is briefed, and stands in the order relative to it", async () => {
@@ -775,21 +801,21 @@ test("the last report's questions and the ledger's open ones stand each on one l
   }
 })
 
-/** The record and the order of S1-BUILD-2, which took up the work of S1-BUILD, with a tree that stands unless it is said. */
-function middleOf(hasTree = true): Record<string, string> {
-  const tree = '/shop/.claude/worktrees/agent-b1'
+/** The record and the order of `name`, which took up the work of `succeeds`, with its tree `agent-<id>`, which stands. */
+function linkOf(name: string, succeeds: string, id: string): Record<string, string> {
+  const tree = `/shop/.claude/worktrees/agent-${id}`
   return {
-    [`${shop}/agents/S1-BUILD-2.json`]: JSON.stringify({
-      name: 'S1-BUILD-2',
+    [`${shop}/agents/${name}.json`]: JSON.stringify({
+      name,
       session: 'shop-1',
       state: 'stopped',
       report: null,
-      agentId: 'b1',
+      agentId: id,
       tree,
-      branch: 'worktree-agent-b1',
+      branch: `worktree-agent-${id}`,
     }),
-    [briefFile(shop, 'S1-BUILD-2')]: 'Agent: S1-BUILD-2\nRound: 1\nSucceeds: S1-BUILD\n\n## The work you take up\n',
-    ...(hasTree ? { [`${tree}/.git`]: 'gitdir: /shop/.git/worktrees/agent-b1\n' } : {}),
+    [briefFile(shop, name)]: `Agent: ${name}\nRound: 1\nSucceeds: ${succeeds}\n\n## The work you take up\n`,
+    [`${tree}/.git`]: `gitdir: /shop/.git/worktrees/agent-${id}\n`,
   }
 }
 
@@ -797,18 +823,24 @@ const mergeOf = (branch: string, first: boolean) =>
   `${first ? 'First' : 'Then'} run \`git merge ${branch}\`. Where it fails, run \`git merge --abort\`, say so in your report and read the files on that branch.`
 
 test("a successor's successor merges each forerunner's branch whose tree stands, the oldest first, and meets none twice", async () => {
-  // S1-BUILD's own order names S1-BUILD-2 back, which closes a circle. That order takes up S1-BUILD-2's work already by
-  // its line, so only override passes the call.
-  const circle = { [earlierFiles.order]: 'Agent: S1-BUILD\nSucceeds: S1-BUILD-2\n\n## Paths\n' }
-  const folder = earlierOf('ended', { ...middleOf(), ...circle })
+  // S1-BUILD-3 took up S1-BUILD-2's work, which took up S1-BUILD's; S1-BUILD's own order names S1-BUILD-3 back, which
+  // closes a circle. That order takes up S1-BUILD-3's work already by its line, so only override passes the call.
+  const circle = { [earlierFiles.order]: 'Agent: S1-BUILD\nSucceeds: S1-BUILD-3\n\n## Paths\n' }
+  const chain = { ...linkOf('S1-BUILD-2', 'S1-BUILD', 'b1'), ...linkOf('S1-BUILD-3', 'S1-BUILD-2', 'c1') }
+  const folder = earlierOf('ended', { ...chain, ...circle })
   folder.state.set('passOnce', 'the person agreed')
-  expect((await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD-2' })).exitCode).toBe(0)
-  const order = folder.files.get(briefFile(shop, 'S1-BUILD-3')) ?? ''
+  expect((await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD-3' })).exitCode).toBe(0)
+  const order = folder.files.get(briefFile(shop, 'S1-BUILD-4')) ?? ''
   const merges = order.split('\n').filter((line) => line.includes('git merge'))
-  expect(merges).toEqual([mergeOf('worktree-agent-a1', true), mergeOf('worktree-agent-b1', false)])
+  expect(merges).toEqual([
+    mergeOf('worktree-agent-a1', true),
+    mergeOf('worktree-agent-b1', false),
+    mergeOf('worktree-agent-c1', false),
+  ])
   expect(order).toContain('- The branch of S1-BUILD, whose work came to it: `worktree-agent-a1`')
+  expect(order).toContain('- The branch of S1-BUILD-2, whose work came to it: `worktree-agent-b1`')
   // A forerunner whose tree no longer stands is neither named nor merged.
-  const gone = earlierOf('ended', middleOf())
+  const gone = earlierOf('ended', linkOf('S1-BUILD-2', 'S1-BUILD', 'b1'))
   expect(gone.files.delete(`${earlierTree}/.git`)).toBe(true)
   expect((await callBrief(gone, { item: 'S1', job: 'build', after: 'S1-BUILD-2' })).exitCode).toBe(0)
   const later = gone.files.get(briefFile(shop, 'S1-BUILD-3')) ?? ''
