@@ -49,7 +49,7 @@ export async function answerReport(
   $: EngineInterface,
   e: AgentReportInput,
   run: GoingOn<AgentReportInput, AgentReportResult>,
-  holds: readonly DispatchHold[] = [],
+  holds: readonly DispatchHold[],
 ): Promise<AgentReportResult> {
   const found = await findStarted($, e.agentId)
   if (found.kind === 'unreadable') throw new StepFailed(endSteps.findAgent, new Error(found.file.cause))

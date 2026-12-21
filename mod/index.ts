@@ -217,7 +217,12 @@ export const register: Register = (on) => {
 
   on('agent.report', async ($, e, next) =>
     guard($, placeAt('agent.report', e, e.agentId), (know) =>
-      answerReport($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+      answerReport(
+        $,
+        e,
+        { signal: next.signal, budget: next.budget, know, goOn: onward(next) },
+        makeRegistry($).dispatchHolds,
+      ),
     ),
   ).catch(async ($, e, next) => {
     if (next.called) return undefined

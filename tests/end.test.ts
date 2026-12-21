@@ -351,3 +351,40 @@ test('where the handler throws, the end reaches the coordinator as Claude Code m
   expect(reported.text).toBe(`${marker}: finished`)
   expect(faultsIn(engine)).toHaveLength(1)
 })
+
+test("through the mod, while the person's stop stands an agent that ends without a report is sent nothing", async ($, on) => {
+  const index = {
+    agentId,
+    workspace: '/shop',
+    work: 'shop',
+    name: 'S1-BUILD',
+    type: 'orchestra:writer',
+    session: 'shop-1',
+    conversation: me,
+    dispatchedAt: '2026-01-02T03:04:05+00:00',
+  }
+  const helper = { name: 'S1-BUILD', session: 'shop-1', state: 'running', report: null, agentId, item: 'S1', rounds: 1 }
+  const stopped = worked(me, { stoppedAt: '2026-01-02T03:04:05+00:00' })
+  const engine = makeCaller({
+    files: {
+      ...stopped.files,
+      [`${data}/started/${agentId}.json`]: JSON.stringify(index),
+      [record]: JSON.stringify(helper),
+    },
+  })
+  answerFrom(engine, on, me)
+  mock.env(on, { HOME: '/home/ada' })
+  mock.clock(on, { now: Date.UTC(2026, 0, 2, 3, 4, 5) })
+  on('agent.list', () => ({ value: [] }))
+  on('agent.report', (_$, e) => ({ text: e.text }))
+  const sent: unknown[] = []
+  on('session.send', (_$, e) => {
+    sent.push(e)
+    return { isDelivered: true as const }
+  })
+  const reported = await $.agent.report(endOf('completed'))
+  expect(sent).toEqual([])
+  expect(reported.consumed).toBeUndefined()
+  expect(reported.text).toStartWith('S1-BUILD has ended without filing its report, and it was not sent back')
+  expect(reported.text).not.toContain(marker)
+})
