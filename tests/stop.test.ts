@@ -590,7 +590,9 @@ test('while the stop stands, a new agent whose start breaks before it goes on do
   let looks = 0
   const { engine, reached } = await registered(on, {
     stoppedAt: timeAt(now),
-    planted: { 'session.root': () => ((looks += 1) === 1 ? { deny: 'did not answer within 10000ms' } : { value: '/shop' }) },
+    planted: Object.fromEntries([
+      ['session.root', () => ((looks += 1) === 1 ? { deny: 'did not answer within 10000ms' } : { value: '/shop' })],
+    ]),
   })
   const { deny } = (await $.agent.spawn({ ...resumed, resume: undefined })) as { deny?: string }
   expect([deny, reached.spawn]).toEqual([stopTexts.unheldDispatch, 0])
