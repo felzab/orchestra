@@ -211,3 +211,10 @@ test('the marks an end that never settled left standing are taken back as a mess
     expect(folder.sent).toEqual([{ to: { agentId }, text: endTexts.callReport }])
   }
 })
+
+test("one agent's mark that a call of report broke is its own, and another agent's end is sent back", async () => {
+  const folder = folderOf()
+  await folder.$.state.set({ plugin: 'orchestra', key: 'reportFaulted', id: 'a0000000000000002' }, true)
+  expect(await end(folder)).toEqual({ consumed: endTexts.sentBack('S1-BUILD') })
+  expect(folder.files.has(reportFile(shop, 'S1-BUILD', 1))).toBe(false)
+})
