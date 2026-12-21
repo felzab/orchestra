@@ -54,6 +54,9 @@ export const commandStrings = {
   isForPerson: 'Only the person may call it',
   isForCoordinator: 'Only the coordinator and the person may call it',
   isForAgents: 'Only an agent may call it',
+  /** Where the conversation went to another work between the judging of a call and its pass. */
+  workMoved: (work: string): string =>
+    `The call was judged on the work "${work}", which this conversation no longer holds, so nothing was done. Make the same call again`,
 
   // A fault
   /** `told` is the sentence on the fault, which need not name the operation: a held file or a refused call is none. */

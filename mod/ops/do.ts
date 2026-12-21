@@ -114,19 +114,26 @@ export async function answerCall(
         notes.push(commandStrings.checkSkipped(name, await tellFault($, scope, error, call, operation.name)))
       }
     }
-    /** The answer of a refusal among these that stays, or `null` where none does. */
-    const standing = async (found: readonly Refusal[]): Promise<Answer | null> => {
+    /**
+     * The answer of a refusal among these that stays, or `null` where none does. `work` is the one a handler judged, which
+     * decides the pass and holds its line; `null` reads the work held now.
+     */
+    const standing = async (found: readonly Refusal[], work: string | null): Promise<Answer | null> => {
       const [refusal] = [...found.filter(({ isPassable }) => !isPassable), ...found]
-      if (refusal === undefined || (refusal.isPassable && (await passes($, operation.name, call, found, unsaved)))) {
-        return null
-      }
-      return finish(await refuse($, operation.name, call, refusal, unsaved))
+      if (refusal === undefined) return null
+      if (refusal.isPassable && (await passes($, operation.name, call, found, unsaved, work))) return null
+      return finish(await refuse($, operation.name, call, refusal, unsaved, work))
     }
-    const held = await standing(refusals)
+    const held = await standing(refusals, null)
     if (held !== null) return held
     const handled = await operation.handler(call)
-    // A refusal of the handler's own was judged from the read its rest writes from.
-    const passable = 'goOn' in handled ? await standing([handled.refusal, ...handled.others]) : null
+    // A refusal of the handler's own was judged from the read its rest writes from. Where the conversation has gone to
+    // another work since, nothing of that work decides it: the call is made again. What `override` gave stays for it.
+    if ('goOn' in handled && !(await isHeld($, call, handled.work))) {
+      const moved: Refusal = { reason: commandStrings.workMoved(handled.work), instead: null, isPassable: false }
+      return finish({ text: commandStrings.refused(operation.name, moved, caller), exitCode: exitCodes.refused })
+    }
+    const passable = 'goOn' in handled ? await standing([handled.refusal, ...handled.others], handled.work) : null
     if (passable !== null) return passable
     const outcome = 'goOn' in handled ? await handled.goOn() : handled
     const answer = await answerOf($, operation, call, outcome, unsaved)
@@ -192,7 +199,8 @@ export function withUnsaved(unsaved: readonly string[], { text, exitCode }: Answ
 
 /**
  * A refusal of the work's own rules is worth a line of its log, where this conversation holds the folder. `name` is the
- * operation's, or the tool's where a call of one of Claude Code's own is refused, as an `Agent` call is.
+ * operation's, or the tool's where a call of one of Claude Code's own is refused, as an `Agent` call is. `work` is the one
+ * a handler judged, as for `passes`.
  */
 export async function refuse(
   $: EngineInterface,
@@ -200,9 +208,10 @@ export async function refuse(
   call: Asking,
   refusal: Refusal,
   unsaved: string[],
+  work: string | null = null,
 ): Promise<Answer> {
   const reason = masked(refusal.reason)
-  await writeLine($, name, call, 'refused', { reason }, unsaved)
+  await writeLine($, name, call, 'refused', { reason }, unsaved, work)
   // A pass ends with its process, so whoever writes a script is told of none.
   const told = { ...refusal, reason, isPassable: refusal.isPassable && call.origin !== 'sdk' }
   return refused($, name, told, call.caller)
@@ -267,7 +276,7 @@ async function settle($: EngineInterface, operation: Operation, call: Call, unsa
 
 /**
  * Writes a line of the work's log. One that breaks takes nothing from the call, so its fault is shown alone. For one that
- * was not written `unsaved` gets the sentence.
+ * was not written `unsaved` gets the sentence. `work` is as for `logLine`.
  */
 async function writeLine(
   $: EngineInterface,
@@ -276,9 +285,10 @@ async function writeLine(
   kind: LogKind,
   fields: JsonObject,
   unsaved: string[],
+  work: string | null = null,
 ): Promise<void> {
   try {
-    const unwritten = endUnwritten(await logLine($, call, kind, { operation: name, ...fields }))
+    const unwritten = endUnwritten(await logLine($, call, kind, { operation: name, ...fields }, work))
     if (unwritten !== null) unsaved.push(unwritten.text)
   } catch (error) {
     if (call.signal.aborted) throw error
@@ -296,7 +306,8 @@ export type Asking = Scope & Pick<Call, 'caller' | 'agentId' | 'input' | 'origin
 
 /**
  * Whether refusals that may all be passed are: in an unchecked session always, and once together after `override`.
- * `name` is the operation's, or the tool's, as for `refuse`.
+ * `name` is the operation's, or the tool's, as for `refuse`. `work` is the one a handler judged, whose session decides
+ * `unchecked` and whose log holds the lines; `null` reads the work held now, as for a refusal that names none.
  */
 export async function passes(
   $: EngineInterface,
@@ -304,9 +315,12 @@ export async function passes(
   call: Asking,
   refusals: readonly Refusal[],
   unsaved: string[],
+  work: string | null = null,
 ): Promise<boolean> {
-  if (await isSwitchedOff($, call)) {
-    for (const { reason } of refusals) await writeLine($, name, call, 'unchecked', { refusal: masked(reason) }, unsaved)
+  const line = (kind: LogKind, fields: JsonObject): Promise<void> =>
+    writeLine($, name, call, kind, fields, unsaved, work)
+  if (await isSwitchedOff($, call, work)) {
+    for (const { reason } of refusals) await line('unchecked', { refusal: masked(reason) })
     return true
   }
   // `override` passes the next refusal of the coordinator's, so an agent's leaves it standing.
@@ -317,7 +331,7 @@ export async function passes(
   const reason = masked(given)
   for (const { reason: stated } of refusals) {
     const refusal = masked(stated)
-    await writeLine($, name, call, 'overridden', { refusal, reason }, unsaved)
+    await line('overridden', { refusal, reason })
     // The model can call `override` unasked, and it need not tell.
     if (call.caller === 'coordinator') $.ui.log(commandStrings.passedOnce(name, refusal, reason))
   }
@@ -326,13 +340,19 @@ export async function passes(
 
 /**
  * Whether `unchecked` counts here: in the folder whose work this conversation holds, and in no other it has gone to since,
- * where neither the log nor `status` would say so.
+ * where neither the log nor `status` would say so. `work`, where given, is the one that counts, and only while held.
  */
-async function isSwitchedOff($: EngineInterface, scope: Scope): Promise<boolean> {
+async function isSwitchedOff($: EngineInterface, scope: Scope, work: string | null): Promise<boolean> {
   const standing = await look($, scope)
-  if (standing.kind !== 'holds') return false
+  if (standing.kind !== 'holds' || (work !== null && standing.held.work !== work)) return false
   const read = await readJson($, workFile(workFolder(scope.place.roots, standing.held.work)), asWork)
   return read.kind === 'found' && isUnchecked($, read.value)
+}
+
+/** Whether this conversation holds the work of this name. */
+async function isHeld($: EngineInterface, scope: Scope, work: string): Promise<boolean> {
+  const standing = await look($, scope)
+  return standing.kind === 'holds' && standing.held.work === work
 }
 
 // What the answer holds

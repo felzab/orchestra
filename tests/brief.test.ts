@@ -11,7 +11,7 @@ import { brief, pathRefusal } from '../mod/ops/brief.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { briefSteps } from '../mod/text/brief.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { callOf, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { callOf, data, faultsIn, held, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
 
 const root = '/plugin'
@@ -355,6 +355,29 @@ test('a plan that gains the item while the call runs is judged and written from 
   const { exitCode } = await callBrief({ $ }, { item: 'S1', job: 'build', paths: ['../outside.md'] })
   expect([exitCode, reads]).toEqual([1, 1])
   expect(briefed(engine)).toEqual([])
+})
+
+test('where the conversation goes to another, unchecked work after the read, neither it nor override passes', async () => {
+  for (const pass of ['unchecked', 'override'] as const) {
+    const engine = folderOf()
+    const other = `${data}/other`
+    const otherSession = { ...session, name: 'other-1', branch: null }
+    engine.files.set(`${other}/work.json`, JSON.stringify({ ...recorded, name: 'other', sessions: [otherSession] }))
+    if (pass === 'unchecked') engine.state.set('uncheckedSession', 'other-1')
+    else engine.state.set('passOnce', 'the person agreed')
+    // Right after the plan's read, as where an `open` of the same conversation ran beside the call.
+    const read = (path: string): Promise<string> => {
+      const text = engine.$.fs.read(path)
+      if (path === `${shop}/plan.json`) engine.files.set(held, JSON.stringify({ conversation: me, work: 'other' }))
+      return text
+    }
+    const $ = { ...engine.$, fs: { ...engine.$.fs, read } } as unknown as EngineInterface
+    const { text, exitCode } = await callBrief({ $ }, { item: 'S1', job: 'build', paths: ['../outside.md'] })
+    expect([pass, exitCode]).toEqual([pass, 1])
+    expect(text).toContain('Make the same call again.')
+    expect([...engine.files.keys()].filter((path) => path.includes('/briefs/'))).toEqual([])
+    expect(logged(engine).filter((kind) => kind === 'unchecked' || kind === 'overridden')).toEqual([])
+  }
 })
 
 test('a reason nothing passes that refuses at its first ask is not asked again, so the order is not written', async () => {

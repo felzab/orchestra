@@ -103,7 +103,7 @@ export function brief(
 async function judge(
   $: EngineInterface,
   call: Call,
-  facts: RefusalFacts,
+  { facts, held }: Pick<Extract<Read, { kind: 'read' }>, 'facts' | 'held'>,
   refusals: readonly BriefRefusal[],
   goOn: () => Promise<Outcome>,
 ): Promise<Outcome | Passable> {
@@ -123,7 +123,7 @@ async function judge(
     }
   }
   const [refusal, ...others] = found
-  return refusal === undefined ? goOn() : { kind: 'refused', refusal, others, goOn }
+  return refusal === undefined ? goOn() : { kind: 'refused', refusal, others, work: held, goOn }
 }
 
 /**
@@ -217,6 +217,8 @@ type Read =
   | {
       readonly kind: 'read'
       readonly facts: RefusalFacts
+      /** The name of the work this conversation held when it was read, whose folder `facts` names. */
+      readonly held: string
       readonly job: Job
       readonly work: Work
       readonly requirements: NonNullable<Plan['requirements']>
@@ -248,6 +250,7 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
   return {
     kind: 'read',
     facts: { item, job: job.job, session, input, folder, scope: call, isPlanSession: session.name === `${name}-plan` },
+    held: name,
     job: job.job,
     work: work.value,
     requirements: plan.kind === 'found' ? (plan.value.requirements ?? []) : [],
@@ -268,7 +271,7 @@ interface Lists {
 async function runBrief($: EngineInterface, call: Call, lists: Lists): Promise<Outcome | Passable> {
   const read = await readCall($, call)
   if (read.kind === 'end') return read.outcome
-  return judge($, call, read.facts, lists.refusals, () => writeBrief($, call, read, lists))
+  return judge($, call, read, lists.refusals, () => writeBrief($, call, read, lists))
 }
 
 async function writeBrief(

@@ -155,6 +155,8 @@ export interface Passable {
   readonly refusal: Refusal & { readonly isPassable: true }
   /** The other refusals of the same read that may be passed, which a pass passes with it. */
   readonly others: readonly Refusal[]
+  /** The name of the work whose state was judged, which decides the pass and holds its line. */
+  readonly work: string
   readonly goOn: () => Promise<Outcome>
 }
 
