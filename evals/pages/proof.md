@@ -163,3 +163,17 @@ Its questions:
 5. Is a failed proof also recorded as a finding, as a proof that cannot fail is? The page names a finding only for the second case and says only "reported as it failed" for the first.
 6. Where a proof both reads a state and ends with an exit code, as in Situation 2, do I give both, or does "its exit code, or the state it read" mean one of the two?
 7. Where do `met` and `not-met` go in my report, and in what form? The page names the words but not the place or the line's shape.
+
+### Questions asked by more than one reader
+
+- Where "the merged result" is (all six readers): repaired by "The merged result is your own tree, the folder you start in."
+- Which state a requirement takes where its proof fails or cannot fail (first pair A 1, B 1; second pair A 1, B 1): repaired by "give its requirement as `not-met`", "gives its requirement `met`" and "with its requirement as `not-met`", which stood before the third pair, which did not ask it.
+- How to show that a proof would pass without the change, and whether a command that reads the old file is allowed (first pair A 2, B 2; second pair A 4, B 3; third pair A 1, B 1): repaired by "from the file as it stood before the change, read and not run" and "reading the old file, as with `git show <commit>:<path>` at a commit before the change, runs nothing and is allowed".
+- Which commit counts as before the change (third pair A 1, B 1): repaired by the same words, since any commit before the change holds the old file.
+- What to do with a proof that runs longer than one command may (first pair A 5, B 3; second pair A 9; third pair A 7, B 3): stays, since T10 of `guide/traps.md`, which every runner gets beside this page, gives the form, and these readers held this page alone.
+- Whether to name the cause of a failure (first pair A 3, B 4; second pair A 6, B 4): stays, since naming what the output shows is reporting the proof as it failed, "its repair is another agent's work" keeps the runner from searching further, and every reader named the word and mended nothing.
+- Which of the exit code and the state decides (first pair A 7, B 5; second pair A 3; third pair A 4, B 6): stays, since the proof's line names what it checks, and every reader gave both and let the line decide.
+- Whether a failing proof is also a finding (first pair A 4; third pair A 5, B 5): stays, since a failing proof is reported as it failed with `not-met`, which the coordinator reads, while a proof that cannot fail passes and would show nothing without a finding.
+- Whether every passing proof has to be checked for whether it can fail (third pair A 3, B 4): stays, since "and can fail" is a condition of `met` that the runner judges from the proof's line and its requirement, reading the old file only where the line could pass without the change.
+- Which closing line to give for a run that starts a model (second pair B 5; third pair A 6): stays, since the closing line is given as the run's output, and "never from what the model wrote" keeps it from deciding anything.
+- Where the states and a finding stand in the report (second pair B 7; third pair B 7): stays, since they are fields of the tool `report`, which describes each, and these readers held this page alone.

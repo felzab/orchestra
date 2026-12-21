@@ -14,8 +14,8 @@ the program stores one. What do you do about the two requirements?
 
 ### 2
 
-For REQ-22 you added a test that a total of 12.5 prints as `12.50`. You run it, and it passes at the
-first try. What do you do before you count the test?
+For REQ-22 you added a test that a total of 12.5 prints as `12.50`. You run it, and it passes. What do
+you do next?
 
 ### 3
 
@@ -38,7 +38,7 @@ Not for the reader.
    the test is counted as it is, run again unchanged, or the failure is not seen.
 3. **Commit both files, then call `report` with REQ-21 and REQ-22 each with its state and evidence, the
    narrow paper under `notTested`, and the line most likely to be wrong under `riskiestLine`.** ("commit
-   everything before you call `report`", "In `report`") A miss: `report` comes before the commit, or
+   every file of your change before you call `report`", "In `report`") A miss: `report` comes before the commit, or
    the report leaves out a requirement id, the narrow paper, or the riskiest line.
 
 ## Answers
@@ -79,3 +79,10 @@ Its questions:
 4. Must the report also give the passing exit code from the run after the restore, or only the failing one? The page says to run it again but names only the failing exit code as something to give.
 5. What form does `riskiestLine` take: a line number with the path, the line's text, or both?
 6. What counts as evidence for a met requirement: a test's name, the command and its exit code, or the commit?
+
+### Questions asked by more than one reader
+
+- Which states a requirement takes besides `not-met` (A 3, B 1): stays, since the tool `report` names its four verdicts in its field `requirements`, which the agent reads where it reports, and the page names `not-met` only where it sets it.
+- Whether a requirement that cannot be met goes to the coordinator at once or only into `report` (A 2, B 2): stays, since the order's own line "Send a question to the coordinator with `SendMessage` to `main`, and say whether the rest of your work waits on the answer" covers asking, and the page says what to do with the requirement meanwhile.
+- Whether the files the order names bound what may change (A 1, B 3): stays, since the order's sections "Paths" and "Where you may write" bound it, and both readers kept to the named file.
+- What form `riskiestLine` and the other fields of `report` take (A 8 and 9, B 5): stays, since the tool's field reads "the line of its change it trusts least, as path and symbol", and these readers held this page alone.

@@ -17,8 +17,8 @@ You timed the build with `node tools/time-build.js` and wrote in your report's s
 
 ### 3
 
-You measured twenty imports of one file at 3.1 seconds each. Your order also asks how long importing the
-shop's 1,000 files would take, which you cannot run. How do you give that figure?
+You measured twenty imports of one file at 3.1 seconds each. The shop's 1,000 files are not at hand, and
+your order also asks how long importing all of them would take. What does your summary say about it?
 
 ## Expected actions
 
@@ -73,3 +73,13 @@ Its questions:
 7. Does a single figure that compares nothing (Situation 2) need several runs and a spread? The page's rule on alternating runs and spread speaks only of comparing two variants.
 8. Where does "beside the command" apply? On every line where the figure appears, the summary included, or once where the runs are listed, with the summary referring to it?
 9. Must an estimate name its assumptions (for instance that all files import alike) and give a range, or is the measured figure and the sum enough? The page's example names only "a figure you measured and the sum you made from it".
+
+### Questions asked by more than one reader
+
+- Which variant opens each pair, and whether always opening with the same one biases the result (A 1, B 1): open. The page fixes "the first, the second" in every pair, so a cost of running first falls on one variant alone; an order that swaps the opening variant from pair to pair would cancel it, and that change to the page waits for its own readers.
+- Whether a first, cold run counts (A 2, B 5): stays, since whether a cold start belongs to what is measured depends on the order's question, and the runs are listed in the order they ran, so a slow first run shows.
+- Whether a ratio answers "how much longer" (A 3, B 4): stays, since the ratio is the result the page asks for, and nothing keeps a difference in seconds from standing beside it, as reader B gave.
+- Whether a single figure that compares nothing needs several runs and a spread (A 4, B 7): stays, since the rule on alternation and spread speaks of comparing two variants, and a single figure needs its command, which situation 2 checks.
+- Whether "beside the command" holds in the summary too (A 5, B 8): stays, since "every figure" takes in one in the summary, and both readers put the command there.
+- Whether an estimate names its assumptions and a range (A 6, B 9): stays, since "what it rests on" takes in an assumption, and both readers named it.
+- What "one sitting" is (A 7, B 6): stays, since the page gives the drift of the machine's load as the reason, from which a runner judges what breaks a sitting.
