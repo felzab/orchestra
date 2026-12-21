@@ -71,6 +71,22 @@ function makeScope(signal = new AbortController().signal): Scope {
 
 // What a fault holds
 
+test("an agent of orchestra's that Claude Code's list leaves out is named by the type its spawn noted", async () => {
+  const noted = {
+    agentId: 'a1',
+    workspace: '/shop',
+    work: 'shop',
+    name: 'S1-PROOF',
+    type: 'orchestra:runner',
+    session: 'shop-1',
+    dispatchedAt: '2026-01-02T03:04:05+00:00',
+  }
+  const engine = makeFaultEngine({ [`${data}/started/a1.json`]: JSON.stringify(noted) })
+  const $ = { ...engine.$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
+  await expect(guard($, { ...event, agentId: 'a1' }, () => Promise.reject(new Error('x')))).rejects.toThrow('x')
+  expect(engine.issue().report.where).toMatchObject({ agent: 'orchestra:runner' })
+})
+
 test('a fault holds no path, no name and no key of anybody, wherever they stood', async () => {
   const planted = ['/home/ada/secret-shop', 'Ada Lovelace', 'sk-planted-0123456789']
   const all = planted.join(' ')

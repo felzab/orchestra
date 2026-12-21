@@ -3,7 +3,7 @@
 import type { AgentInfo, EngineInterface, ToolCheckInput, ToolCheckResult } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { answerCheck } from '../mod/events/check.ts'
-import { answerFrom, data, faultsIn, makeCaller, me, worked } from './caller.ts'
+import { answerFrom, data, faultsIn, held, makeCaller, me, worked } from './caller.ts'
 
 const work = `${data}/shop`
 const session = '/home/ada/.cache/orchestra/shop/shop-1'
@@ -35,6 +35,17 @@ const agentOf = (id: string, type: string, name: string): AgentInfo =>
   ({ id, type, name, description: name, status: 'running', kind: 'local_agent' }) as unknown as AgentInfo
 
 const runner = agentOf('a1', 'orchestra:runner', 'S7-EXERCISE')
+
+/** What the spawn of an agent of the work `shop` notes of it. */
+const indexOf = (agentId: string, type: string, name: string, work = 'shop') => ({
+  agentId,
+  workspace: '/shop',
+  work,
+  name,
+  type,
+  session: `${work}-1`,
+  dispatchedAt: '2026-01-02T03:04:05+00:00',
+})
 const helper = agentOf('a2', 'general-purpose', 'S7-EXERCISE')
 
 interface Checked {
@@ -59,6 +70,10 @@ interface Setting {
   readonly linked?: Readonly<Record<string, string>>
   /** Where the cache folder's files really lie, which `~/.cache` then links to. */
   readonly cacheAt?: string
+  /** The agents the spawn noted besides the listed ones of orchestra's, by their ids, `null` for a file that cannot be read. */
+  readonly index?: Readonly<Record<string, object | null>>
+  /** Files beside those every check has, or in their place. */
+  readonly files?: Readonly<Record<string, string>>
 }
 
 /** Checks one call of the agent `a1`, a runner of orchestra's unless `agents` says otherwise, over `beneath`. */
@@ -74,6 +89,8 @@ async function check(
     refused,
     linked = {},
     cacheAt,
+    index = {},
+    files: more = {},
   }: Setting = {},
 ): Promise<Checked> {
   const isWindows = platform === 'windows'
@@ -83,7 +100,16 @@ async function check(
     ...linked,
     ...(cacheAt === undefined ? {} : { [cache]: cacheAt }),
   }
-  const given = Object.entries({ ...worked(me).files, ...placed })
+  // Where each agent of orchestra's the list names was started, as its spawn noted it, and those `index` adds.
+  const own = agents.filter(({ type }) => type.startsWith('orchestra:'))
+  const noted: Record<string, object | null> = Object.fromEntries(
+    own.map((agent) => [agent.id, indexOf(agent.id, agent.type, agent.name ?? '')]),
+  )
+  const started = Object.entries({ ...noted, ...index }).map(([id, value]): [string, string] => [
+    `${data}/started/${id}.json`,
+    JSON.stringify(value),
+  ])
+  const given = Object.entries({ ...worked(me).files, ...placed, ...Object.fromEntries(started), ...more })
   const placeOf = (path: string): string =>
     isWindows ? onWindows(path) : cacheAt === undefined ? path : path.replace(`${cache}/`, `${cacheAt}/`)
   const files = Object.fromEntries(given.map(([path, text]) => [placeOf(path), text]))
@@ -240,6 +266,33 @@ test("a shell command, another agent's call and the coordinator's are left as Cl
   expect([shell.verdict, helped.verdict, coordinator.verdict]).toEqual([asked, asked, asked])
   // `tool.check` runs for every call of the conversation.
   expect([shell.listed, helped.listed, coordinator.listed]).toEqual([0, 1, 0])
+})
+
+// Which agent of orchestra's, and of which work
+
+test('an agent the list does not name reads and writes its own places by what its spawn noted, and one of another type none', async () => {
+  const unlisted = { agents: [], index: { a1: indexOf('a1', 'orchestra:runner', 'S7-EXERCISE') } }
+  expect((await check('Read', brief, unlisted)).verdict).toEqual(allowed)
+  expect((await check('Write', { file_path: `${scratch}/notes.md` }, unlisted)).verdict).toEqual(allowed)
+  // The list's type decides where it names the id, and a file that cannot be read admits nothing.
+  const other = { agents: [agentOf('a1', 'general-purpose', 'S7-EXERCISE')], index: unlisted.index }
+  expect((await check('Read', brief, other)).verdict).toEqual(asked)
+  expect((await check('Read', brief, { agents: [], index: { a1: null } })).verdict).toEqual(asked)
+})
+
+test('after the conversation opened another work in the folder, an agent of the first reads and writes its own places alone', async () => {
+  const till = `${data}/till`
+  const switched = {
+    files: {
+      [held]: JSON.stringify({ conversation: me, title: 'till-1', work: 'till' }),
+      [`${till}/briefs/S7-EXERCISE.md`]: '',
+    },
+  }
+  expect((await check('Read', brief, switched)).verdict).toEqual(allowed)
+  expect((await check('Write', { file_path: `${scratch}/notes.md` }, switched)).verdict).toEqual(allowed)
+  expect((await check('Read', { file_path: `${till}/briefs/S7-EXERCISE.md` }, switched)).verdict).toEqual(asked)
+  const tillScratch = '/home/ada/.cache/orchestra/till/till-1/scratch/S7-EXERCISE/notes.md'
+  expect((await check('Write', { file_path: tillScratch }, switched)).verdict).toEqual(asked)
 })
 
 // The scratch folder

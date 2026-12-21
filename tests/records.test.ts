@@ -5,6 +5,7 @@ import { amendmentsFile, ledgerFolder, policiesFolder, workFile, workFolder, wri
 import {
   asAmendment,
   asHeld,
+  asStarted,
   asHelper,
   asIssue,
   asIssueDraft,
@@ -37,6 +38,7 @@ import type {
   Plan,
   Policy,
   Ruling,
+  Started,
   UnstructuredReport,
   WaitingEntry,
   Work,
@@ -79,6 +81,15 @@ const waiting: Required<WaitingEntry> = {
   movedAt: at,
 }
 const held: Required<Held> = { conversation: 'c1', title: 'Shop', work: 'shop' }
+const started: Required<Started> = {
+  agentId: 'a0123456789abcdef',
+  workspace: 'C:/Users/ada/shop',
+  work: 'shop',
+  name: 'S1-BUILD',
+  type: 'orchestra:writer',
+  session: 'shop-1',
+  dispatchedAt: at,
+}
 const report: FaultReport = {
   signature: '0123456789ab',
   versions: { plugin: '1.0.0', claudeCode: '2.1.352', system: 'linux 6' },
@@ -283,6 +294,7 @@ const cases: readonly Case[] = [
     optional: ['trigger', 'agent'],
   },
   { file: 'held/<workspace>.json', form: asHeld, value: held, nullable: ['title'], optional: [] },
+  { file: 'started/<agentId>.json', form: asStarted, value: started, nullable: [], optional: [] },
   { file: 'issues/<signature>.json', form: asIssue, value: issue, nullable: ['filed'], optional: [] },
   { file: 'issues/<id>.json', form: asIssueDraft, value: draft, nullable: [], optional: [] },
   {

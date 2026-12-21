@@ -1,10 +1,11 @@
-// An agent's name, and whether it runs. Whatever needs either asks here, so that each is decided in one place.
+// An agent's name, which work it belongs to, and whether it runs. Whatever needs one of them asks here, so that each is
+// decided in one place.
 import type { AgentStatus, EngineInterface } from 'claude-code'
 import type { Job } from '../core/jobs.ts'
-import { briefsFolder } from '../core/paths.ts'
-import type { Helper } from '../core/records.ts'
-import type { Unreadable } from '../core/types.ts'
-import { reach } from './store.ts'
+import { agentsFolder, briefsFolder, startedFile } from '../core/paths.ts'
+import { asHelper, asStarted, type Helper, type Started } from '../core/records.ts'
+import type { Found, Unreadable } from '../core/types.ts'
+import { findRoots, reach, readJson } from './store.ts'
 
 /** The next free name, or why the folder of orders could not be read, since a name is never given twice. */
 export type NameFound =
@@ -29,31 +30,52 @@ export async function nextName($: EngineInterface, folder: string, item: string,
   return { kind: 'name', name: last === 0 ? base : `${base}-${String(last + 1)}` }
 }
 
+/** The file of an agent's record in its work's folder. */
+export const recordFile = (folder: string, name: string): string => `${agentsFolder(folder)}/${name}.json`
+
+/**
+ * Whether an agent of this name has started in the work of this folder: its record stands, which the dispatch makes
+ * before the agent starts. One that cannot be read counts as started, since its agent may run.
+ */
+export async function hasStarted($: EngineInterface, folder: string, name: string): Promise<boolean> {
+  return (await readJson($, recordFile(folder, name), asHelper)).kind !== 'missing'
+}
+
+/** An id as Claude Code gives it, which names a file in `started/` and no other. */
+const isAgentId = (agentId: string): boolean => /^[\w-]+$/.test(agentId)
+
+/**
+ * Which of orchestra's works, by which name and type, the agent of this id belongs to, as its spawn wrote it. `missing`
+ * for any other agent and for one dispatched before the spawn was seen. Every place that asks which work an agent is of
+ * asks here, since none of Claude Code's sources says so and the conversation's own work changes with a switch of works
+ * in the folder or a clear.
+ */
+export async function findStarted($: EngineInterface, agentId: string): Promise<Found<Started>> {
+  if (!isAgentId(agentId)) return { kind: 'missing' }
+  return readJson($, startedFile(await findRoots($), agentId), asStarted)
+}
+
 /** The statuses of `$.agent.list()` of an agent that has ended. A message may start it again, under the same id. */
 const ended: readonly AgentStatus[] = ['completed', 'failed', 'killed']
 
 /**
- * Whether an agent runs. The list of Claude Code's agents decides where it names the agent, by its id once the record
- * holds one and by its name before. Where it does not, as after the agent's task was dropped or in a new process, the
- * agent runs only where this conversation started it in this process and its record says it was not seen to end.
- * `work` is the name of the record's work.
+ * Whether an agent runs. The list of Claude Code's agents decides where it names the agent's id. Where it does not, as
+ * after the agent's task was dropped or in a new process, the agent runs only where it was started in this process and
+ * its record says it was not seen to end. One whose record holds no id has not started.
  */
-export async function runs($: EngineInterface, work: string, record: Helper): Promise<boolean> {
-  const { agentId = null, name } = record
-  const listed = (await $.agent.list()).find((agent) => (agentId === null ? agent.name === name : agent.id === agentId))
+export async function runs($: EngineInterface, record: Helper): Promise<boolean> {
+  const { agentId = null } = record
+  if (agentId === null) return false
+  const listed = (await $.agent.list()).find(({ id }) => id === agentId)
   if (listed !== undefined) return !ended.includes(listed.status)
-  const { value: isOurs = false } = await $.state.get({
-    plugin: 'orchestra',
-    key: 'startedAgents',
-    id: `${work}/${name}`,
-  })
+  const { value: isOurs = false } = await $.state.get({ plugin: 'orchestra', key: 'startedAgents', id: agentId })
   return isOurs && (record.state === 'dispatched' || record.state === 'running')
 }
 
 /**
- * Notes that this conversation has started the agent, for `runs`. Called where the dispatch goes out. Each agent has a
- * value of its own, so two dispatches at once never write over each other's.
+ * Notes that the agent of this id was started in this process, anew or by a message, for `runs`. Each agent has a value
+ * of its own, so two starts at once never write over each other's.
  */
-export async function noteStarted($: EngineInterface, work: string, name: string): Promise<void> {
-  await $.state.set({ plugin: 'orchestra', key: 'startedAgents', id: `${work}/${name}` }, true)
+export async function noteStarted($: EngineInterface, agentId: string): Promise<void> {
+  await $.state.set({ plugin: 'orchestra', key: 'startedAgents', id: agentId }, true)
 }

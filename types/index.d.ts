@@ -41,9 +41,9 @@ declare module 'claude-code' {
       /** The sentences this conversation was told of what the files of settings hold now and orchestra cannot take. */
       toldSettings: string[]
       /**
-       * Whether this conversation started an agent in this process, one member for each, under the id `<work>/<NAME>`,
-       * so that two dispatches at once each write their own. Empty after a new process or `--resume`, as `$.state` is, so
-       * an agent that `$.agent.list()` no longer names counts as running only where its member is set.
+       * Whether an agent of orchestra's was started in this process, anew or by a message, one member for each, under
+       * Claude Code's id of it, so that two starts at once each write their own. Empty after a new process or `--resume`,
+       * as `$.state` is, so an agent that `$.agent.list()` no longer names counts as running only where its member is set.
        */
       startedAgents: StateFamily<boolean>
     }

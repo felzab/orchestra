@@ -1,0 +1,190 @@
+// The holds: each reason for which a dispatch, or a message that would start an ended agent again, waits in the ledger
+// instead of going out. A planted entry stands in for the person's stop, which a later session registers.
+import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import { renderOrder } from '../mod/core/order.ts'
+import { briefFile } from '../mod/core/paths.ts'
+import type { PlannedItem, Session } from '../mod/core/records.ts'
+import type { DispatchHold } from '../mod/core/types.ts'
+import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
+import { data, makeCaller, me, recorded, worked } from './caller.ts'
+
+const shop = `${data}/shop`
+const ledger = `${shop}/ledger/0001.jsonl`
+const item: PlannedItem = { id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: [], premises: [] }
+const sentence = 'The person has stopped the work: it waits until they go on.'
+
+/** A planted entry that holds every agent back, and says which it was asked about. */
+function stopping(): DispatchHold & { readonly asked: string[] } {
+  const asked: string[] = []
+  return {
+    name: 'planted',
+    asked,
+    ask: (_scope, agent) => {
+      asked.push(agent)
+      return Promise.resolve({ trigger: 'go-on', sentence })
+    },
+  }
+}
+
+/** The work `shop`, held by this conversation, with the order of S1-BUILD and the files given. */
+async function folderOf(files: Readonly<Record<string, string>> = {}) {
+  const engine = makeCaller({ files: { ...worked(me).files, ...files } })
+  const order = {
+    name: 'S1-BUILD',
+    job: 'build',
+    round: 1,
+    item,
+    session: recorded.sessions[0] as Session,
+    base: null,
+    root: '/plugin',
+    isPlanSession: false,
+    hasJobPage: false,
+    places: [],
+    requirements: [],
+    workFolder: shop,
+    treeSetup: { value: null, source: 'default' },
+    successor: [],
+    checklists: [],
+    notes: null,
+  } as const
+  engine.files.set(briefFile(shop, 'S1-BUILD'), await renderOrder(order, []))
+  const $ = {
+    ...engine.$,
+    plugin: { root: '/plugin' },
+    agent: { list: () => Promise.resolve([]) },
+  } as unknown as EngineInterface
+  return { ...engine, $ }
+}
+
+const run = <E, R>(goOn: (e: E) => Promise<R>) => ({
+  signal: new AbortController().signal,
+  budget: { remainingMs: 40_000 },
+  know: () => undefined,
+  goOn,
+})
+
+/** The `Agent` call `brief` gives for S1-BUILD, through the handler with the holds given. */
+async function dispatch($: EngineInterface, holds: readonly DispatchHold[]) {
+  const e = {
+    tool: 'Agent',
+    tool_use_id: 'u1',
+    subagent_type: 'orchestra:writer',
+    name: 'S1-BUILD',
+    description: 'build of S1',
+    prompt: 'Your order.',
+  } as unknown as ToolCallInput
+  const made: ToolCallInput[] = []
+  const goOn = (call: ToolCallInput): Promise<ToolCallResult> => {
+    made.push(call)
+    return Promise.resolve({ result: 'started' })
+  }
+  return { result: await answerAgentCall($, e, run(goOn), holds), made }
+}
+
+/** A message that starts the ended agent `a1` again, through the handler with the holds given. */
+async function resume($: EngineInterface, holds: readonly DispatchHold[]) {
+  const e = {
+    tool_use_id: 'u2',
+    prompt: 'Blue.',
+    description: 'build of S1',
+    subagentType: 'orchestra:writer',
+    provider: { plugin: 'orchestra@inline', tier: 'user' },
+    parentModel: 'claude-opus-5-5',
+    background: true,
+    fork: false,
+    resume: { agentId: 'a1' },
+  } as AgentSpawnInput
+  const starts: AgentSpawnInput[] = []
+  const goOn = (input: AgentSpawnInput): Promise<AgentSpawnResult> => {
+    starts.push(input)
+    return Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a1' })
+  }
+  return { result: await answerSpawn($, e, run(goOn), holds), starts }
+}
+
+const linesOf = (files: ReadonlyMap<string, string>): unknown[] =>
+  (files.get(ledger) ?? '')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => JSON.parse(line) as unknown)
+
+/** The agent S1-BUILD, `a1`, which has ended, with what its spawn noted. */
+const ended = {
+  [`${shop}/agents/S1-BUILD.json`]: JSON.stringify({
+    name: 'S1-BUILD',
+    session: 'shop-1',
+    state: 'reported',
+    report: null,
+    agentId: 'a1',
+  }),
+  [`${data}/started/a1.json`]: JSON.stringify({
+    agentId: 'a1',
+    workspace: '/shop',
+    work: 'shop',
+    name: 'S1-BUILD',
+    type: 'orchestra:writer',
+    session: 'shop-1',
+    dispatchedAt: '2026-01-02T03:04:05+00:00',
+  }),
+}
+
+test("a held dispatch starts no agent, stands in the ledger under its trigger, and answers with the entry's sentence", async () => {
+  const folder = await folderOf()
+  const hold = stopping()
+  const { result, made } = await dispatch(folder.$, [hold])
+  expect([made, result, hold.asked]).toEqual([[], { deny: sentence }, ['S1-BUILD']])
+  expect(linesOf(folder.files)).toEqual([
+    expect.objectContaining({
+      id: 'L-1',
+      event: 'open',
+      kind: 'dispatch',
+      trigger: 'go-on',
+      agent: 'S1-BUILD',
+      holder: 'coordinator',
+      text: 'Dispatch S1-BUILD: make the Agent call that brief gave for it again.',
+    }),
+  ])
+  // A dispatch that waits is an entry, and no record of an agent that runs.
+  expect(folder.files.has(`${shop}/agents/S1-BUILD.json`)).toBe(false)
+  // With the entry out, it starts.
+  const free = await dispatch(folder.$, [])
+  expect(free.made).toHaveLength(1)
+})
+
+test('a held message to an ended agent starts no round, and stands in the ledger naming the agent and its messages file', async () => {
+  const folder = await folderOf(ended)
+  const hold = stopping()
+  const { result, starts } = await resume(folder.$, [hold])
+  expect([starts, result, hold.asked]).toEqual([[], { deny: sentence }, ['S1-BUILD']])
+  const messages = `${shop}/messages/S1-BUILD.md`
+  expect(linesOf(folder.files)).toEqual([
+    expect.objectContaining({ id: 'L-1', kind: 'message', trigger: 'go-on', agent: 'S1-BUILD', holder: 'coordinator' }),
+  ])
+  expect(JSON.stringify(linesOf(folder.files))).toContain(messages)
+  // With the entry out, the agent starts again, and its record says it runs.
+  const free = await resume(folder.$, [])
+  expect(free.starts).toHaveLength(1)
+  expect(folder.files.get(`${shop}/agents/S1-BUILD.json`)).toContain('"state": "running"')
+})
+
+test('where the ledger cannot take the entry, nothing starts, and the answer names the line that keeps it out', async () => {
+  const damaged = { [ledger]: '{"id":\n' }
+  const sent = await folderOf(damaged)
+  const held = await dispatch(sent.$, [stopping()])
+  const messaged = await folderOf({ ...ended, ...damaged })
+  const resumed = await resume(messaged.$, [stopping()])
+  for (const { result } of [held, resumed]) {
+    expect(result.deny).toContain('S1-BUILD did not start, and orchestra could not write down that it waits:')
+    expect(result.deny).toContain(`${ledger}, line 1,`)
+  }
+  expect([held.made, resumed.starts]).toEqual([[], []])
+  expect([sent.files.get(ledger), messaged.files.get(ledger)]).toEqual([damaged[ledger], damaged[ledger]])
+})
+
+test("a message to an agent that is not one of orchestra's is asked of no entry", async () => {
+  const folder = await folderOf()
+  const hold = stopping()
+  const { starts } = await resume(folder.$, [hold])
+  expect([starts.length, hold.asked]).toEqual([1, []])
+})

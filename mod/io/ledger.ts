@@ -17,16 +17,20 @@ type Shut = { readonly kind: 'unreadable'; readonly file: Unreadable }
 
 /**
  * The ledger of the work this conversation holds, found as `logLine` finds the log. `null` where the folder's file names
- * another conversation or none, and where the work has no record in this folder: nothing is written then.
+ * another conversation or none, and where the work has no record in this folder: nothing is written then. With `work`,
+ * that work's, as of an agent whose own work the conversation has since left for another in the folder: the store still
+ * writes nothing where another conversation has taken the folder.
  */
-async function findLedger($: EngineInterface, scope: Scope): Promise<string | Shut | null> {
-  const standing = await look($, scope)
-  if (standing.kind === 'unknown') return { kind: 'unreadable', file: standing.file }
-  if (standing.kind !== 'holds') return null
-  const folder = workFolder(scope.place.roots, standing.held.work)
-  const work = await readJson($, workFile(folder), asWork)
-  if (work.kind === 'unreadable') return work
-  if (work.kind === 'missing' || work.value.workspace !== scope.place.workspace) return null
+async function findLedger($: EngineInterface, scope: Scope, work?: string): Promise<string | Shut | null> {
+  if (work === undefined) {
+    const standing = await look($, scope)
+    if (standing.kind === 'unknown') return { kind: 'unreadable', file: standing.file }
+    return standing.kind === 'holds' ? findLedger($, scope, standing.held.work) : null
+  }
+  const folder = workFolder(scope.place.roots, work)
+  const record = await readJson($, workFile(folder), asWork)
+  if (record.kind === 'unreadable') return record
+  if (record.kind === 'missing' || record.value.workspace !== scope.place.workspace) return null
   return ledgerFolder(folder)
 }
 
@@ -35,16 +39,17 @@ let opening: Promise<unknown> = Promise.resolve()
 
 /**
  * Opens an entry under the next id that no line of the work's ledger holds, whatever session or segment wrote it. A line
- * that cannot be read may hold the highest, so then nothing is written and the line is named.
+ * that cannot be read may hold the highest, so then nothing is written and the line is named. `work` is as `findLedger`
+ * takes it.
  */
-export function openEntry($: EngineInterface, scope: Scope, entry: NewEntry): Promise<Opened | null> {
-  const mine = opening.then(() => writeOpen($, scope, entry))
+export function openEntry($: EngineInterface, scope: Scope, entry: NewEntry, work?: string): Promise<Opened | null> {
+  const mine = opening.then(() => writeOpen($, scope, entry, work))
   opening = mine.catch(() => undefined)
   return mine
 }
 
-async function writeOpen($: EngineInterface, scope: Scope, entry: NewEntry): Promise<Opened | null> {
-  const folder = await findLedger($, scope)
+async function writeOpen($: EngineInterface, scope: Scope, entry: NewEntry, work?: string): Promise<Opened | null> {
+  const folder = await findLedger($, scope, work)
   if (typeof folder !== 'string') return folder
   const { items, unreadable } = await readLines($, folder, asLedgerLine)
   const [shut] = unreadable
@@ -82,15 +87,19 @@ export async function closeEntry(
   id: string,
   how: string,
   evidence: string,
+  work?: string,
 ): Promise<Written | null> {
-  const folder = await findLedger($, scope)
+  const folder = await findLedger($, scope, work)
   if (typeof folder !== 'string') return folder
   return addLine($, scope, folder, { id, at: await now($), event: 'close', how, evidence })
 }
 
-/** The entries of the work's ledger that are open, in the order they were opened, and the lines that cannot be read. */
-export async function readOpen($: EngineInterface, scope: Scope): Promise<Gathered<LedgerEntry>> {
-  const folder = await findLedger($, scope)
+/**
+ * The entries of the work's ledger that are open, in the order they were opened, and the lines that cannot be read.
+ * `work` is as `findLedger` takes it.
+ */
+export async function readOpen($: EngineInterface, scope: Scope, work?: string): Promise<Gathered<LedgerEntry>> {
+  const folder = await findLedger($, scope, work)
   if (folder === null) return { items: [], unreadable: [] }
   if (typeof folder !== 'string') return { items: [], unreadable: [folder.file] }
   const { items, unreadable } = await readLines($, folder, asLedgerLine)

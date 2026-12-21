@@ -12,6 +12,7 @@ import { asIssue, asLogLine, logKinds } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Roots, Scope } from '../core/types.ts'
 import { faultTexts } from '../text/faults.ts'
+import { findStarted } from './agents.ts'
 import { readHeld } from './holder.ts'
 import { logLine } from './log.ts'
 import { changeJson, findRoots, readLines } from './store.ts'
@@ -196,9 +197,15 @@ function readMode($: EngineInterface): Promise<string | null> {
   return orNull(async () => (await $.state.get({ plugin: 'engine', key: 'mode' })).value ?? null)
 }
 
+/** The type of the agent of this id: as Claude Code lists it, and where it lists none, as its spawn noted it. */
 function readAgentType($: EngineInterface, agentId: string | null): Promise<string | null> {
   if (agentId === null) return Promise.resolve(null)
-  return orNull(async () => (await $.agent.list()).find(({ id }) => id === agentId)?.type ?? null)
+  return orNull(async () => {
+    const listed = (await $.agent.list()).find(({ id }) => id === agentId)?.type
+    if (listed !== undefined) return listed
+    const started = await findStarted($, agentId)
+    return started.kind === 'found' ? started.value.type : null
+  })
 }
 
 /** Each is `unknown` where it cannot be read. */

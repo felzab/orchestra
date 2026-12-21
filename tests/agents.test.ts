@@ -73,9 +73,9 @@ function listing(status: AgentStatus, fields: Partial<AgentInfo> = {}): AgentInf
 }
 
 /**
- * A `$` whose list of agents is the one given, and that started the agents named. Its state keeps a value for each member
- * of a family, by its `id`, as Claude Code does. Each call answers only after the calls already made, so that two at
- * once interleave.
+ * A `$` whose list of agents is the one given, and that started the agents of the ids given. Its state keeps a value for
+ * each member of a family, by its `id`, as Claude Code does. Each call answers only after the calls already made, so
+ * that two at once interleave.
  */
 async function engineWith(list: readonly AgentInfo[], started: readonly string[] = []): Promise<EngineInterface> {
   const values = new Map<string, unknown>()
@@ -91,56 +91,50 @@ async function engineWith(list: readonly AgentInfo[], started: readonly string[]
   }
   const agent = { list: () => Promise.resolve([...list]) }
   const $ = { ...makeEngine().$, agent, state } as unknown as EngineInterface
-  for (const name of started) await noteStarted($, 'shop', name)
+  for (const agentId of started) await noteStarted($, agentId)
   return $
 }
 
 for (const status of ['pending', 'running', 'waiting', 'idle'] as const) {
   test(`an agent the list gives as ${status} runs, whatever its record reads`, async () => {
     const $ = await engineWith([listing(status)])
-    expect(await runs($, 'shop', record('reported'))).toBe(true)
+    expect(await runs($, record('reported'))).toBe(true)
   })
 }
 
 for (const status of ['completed', 'failed', 'killed'] as const) {
   test(`an agent the list gives as ${status} does not run, also where its record reads running`, async () => {
-    const $ = await engineWith([listing(status)], ['S7-BUILD'])
-    expect(await runs($, 'shop', record('running'))).toBe(false)
+    const $ = await engineWith([listing(status)], ['a1'])
+    expect(await runs($, record('running'))).toBe(false)
   })
 }
 
-test('the list names an agent by its id once the record holds one, and by its name before', async () => {
+test('the list names an agent by its id, and one whose record holds none has not started, whoever bears its name', async () => {
   const $ = await engineWith([listing('completed'), listing('running', { id: 'a2', name: 'S7-BUILD' })])
-  expect(await runs($, 'shop', record('running', 'a1'))).toBe(false)
-  expect(await runs($, 'shop', record('running', 'a2'))).toBe(true)
-  const before = await engineWith([listing('waiting', { id: 'a3' })])
-  expect(await runs(before, 'shop', record('dispatched', null))).toBe(true)
+  expect(await runs($, record('running', 'a1'))).toBe(false)
+  expect(await runs($, record('running', 'a2'))).toBe(true)
+  // A general-purpose agent, or one of another work, that bears the name decides nothing.
+  const other = await engineWith([listing('waiting', { id: 'a3', type: 'general-purpose' })])
+  expect(await runs(other, record('dispatched', null))).toBe(false)
 })
 
 for (const state of ['dispatched', 'running'] as const) {
   test(`an agent the list does not name runs where this process started it and its record reads ${state}`, async () => {
-    expect(await runs(await engineWith([], ['S7-BUILD']), 'shop', record(state))).toBe(true)
-    expect(await runs(await engineWith([]), 'shop', record(state))).toBe(false)
-    expect(
-      await runs(await engineWith([listing('running', { id: 'a9', name: 'S8-FIX' })]), 'shop', record(state)),
-    ).toBe(false)
+    expect(await runs(await engineWith([], ['a1']), record(state))).toBe(true)
+    expect(await runs(await engineWith([]), record(state))).toBe(false)
+    expect(await runs(await engineWith([listing('running', { id: 'a9' })], ['a9']), record(state))).toBe(false)
   })
 }
 
 for (const state of ['reported', 'ended', 'failed', 'stopped'] as const) {
   test(`an agent the list does not name does not run where its record reads ${state}`, async () => {
-    expect(await runs(await engineWith([], ['S7-BUILD']), 'shop', record(state))).toBe(false)
+    expect(await runs(await engineWith([], ['a1']), record(state))).toBe(false)
   })
 }
 
-test("an agent of the same name that this process started in another work is not this one's", async () => {
-  const $ = await engineWith([], ['S7-BUILD'])
-  expect(await runs($, 'till', record('running'))).toBe(false)
-})
-
 test('two agents started at once are both noted', async () => {
   const $ = await engineWith([])
-  await Promise.all([noteStarted($, 'shop', 'S7-BUILD'), noteStarted($, 'shop', 'S8-FIX')])
-  expect(await runs($, 'shop', record('running'))).toBe(true)
-  expect(await runs($, 'shop', { ...record('running'), name: 'S8-FIX' })).toBe(true)
+  await Promise.all([noteStarted($, 'a1'), noteStarted($, 'a2')])
+  expect(await runs($, record('running'))).toBe(true)
+  expect(await runs($, record('running', 'a2'))).toBe(true)
 })

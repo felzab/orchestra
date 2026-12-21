@@ -23,7 +23,7 @@ import { afterFault, FailedBeneath, guard } from './io/fault.ts'
 import { noteEnd } from './io/holder.ts'
 import { readWeek } from './io/usage.ts'
 import { breakOff } from './ops/do.ts'
-import { exitCodes } from './ops/registry.ts'
+import { exitCodes, makeRegistry } from './ops/registry.ts'
 import { operationOf } from './ops/sections.ts'
 
 const placeAt = (event: string, payload: object, agentId?: string): FaultPlace => ({
@@ -164,7 +164,12 @@ export const register: Register = (on) => {
 
   on('tool.call', { tool: 'Agent' }, async ($, e, next) =>
     guard($, placeOfCall(e), (know) =>
-      answerAgentCall($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+      answerAgentCall(
+        $,
+        e,
+        { signal: next.signal, budget: next.budget, know, goOn: onward(next) },
+        makeRegistry($).dispatchHolds,
+      ),
     ),
   ).catch(async ($, e, next) => {
     if (next.called) return undefined
@@ -175,7 +180,12 @@ export const register: Register = (on) => {
 
   on('agent.spawn', async ($, e, next) =>
     guard($, placeAt('agent.spawn', e, e.parentAgentId), (know) =>
-      answerSpawn($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+      answerSpawn(
+        $,
+        e,
+        { signal: next.signal, budget: next.budget, know, goOn: onward(next) },
+        makeRegistry($).dispatchHolds,
+      ),
     ),
   ).catch(async ($, e, next) => {
     if (next.called) return undefined

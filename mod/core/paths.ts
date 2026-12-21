@@ -48,6 +48,8 @@ export const issueFile = (roots: Roots, signature: string): string => `${issuesF
 export const waitingFolder = (place: Place): string => `${place.roots.data}/waiting/${place.workspaceKey}`
 export const heldFolder = (roots: Roots): string => `${roots.data}/held`
 export const heldFile = (place: Place): string => `${heldFolder(place.roots)}/${place.workspaceKey}.json`
+/** Which work one of orchestra's agents belongs to, by Claude Code's id of it. */
+export const startedFile = (roots: Roots, agentId: string): string => `${roots.data}/started/${agentId}.json`
 
 /** The folder of one work; the files below stand in it. */
 export const workFolder = (roots: Roots, work: string): string => `${roots.data}/${work}`

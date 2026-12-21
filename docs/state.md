@@ -45,6 +45,7 @@ A part of a name in angle brackets differs from file to file:
 | `<operation>` | the word behind `/orchestra:do`, such as `status` |
 | `<file>` | the name of the file that is being written |
 | `<signature>` | twelve hex digits that name a fault |
+| `<agentId>` | Claude Code's id of a helper, such as `a0123456789abcdef` |
 | `<time>` | a moment in UTC, such as `20260102T030405Z` |
 | `<id>` | `<time>`, a hyphen and eight hex digits, such as `20260102T030405Z-0a1b2c3d`. In `waiting/` it is the entry's id in the ledger, such as `L-7`; in the name of a temporary file it is eight hex digits alone; in `agent-<id>` it is Claude Code's id of the helper |
 
@@ -171,7 +172,9 @@ Close the conversation first, as step 1 above says.
 - **In `log/`**, mend the line or delete it. The log only tells what happened.
 - **In `ledger/`**, mend the line and delete it only if you know what stood there. With a line whose
   `event` is `open` the entry itself goes, and with one whose `event` is `close` a finished entry is
-  open again. Never give a number a second time.
+  open again. Never give a number a second time. While a line of the ledger cannot be read, orchestra
+  opens no new entry in the work, since that line may hold the highest number: a helper's start or a
+  message that would wait then does not go out, and Claude is told which line to mend.
 
 An empty file in either folder can be deleted. Never renumber the others.
 
@@ -183,8 +186,8 @@ Update orchestra, and leave the field `format` alone.
 ### A work is to go altogether
 
 Orchestra deletes no work by itself. Close its conversations, then delete the work's folder under the
-data root, the folder of the same name under the cache root, and the file in `held/` whose `work` is
-this work. Nothing brings them back.
+data root, the folder of the same name under the cache root, the file in `held/` whose `work` is
+this work, and each file in `started/` whose `work` is this work. Nothing brings them back.
 
 ## Under the data root
 
@@ -200,6 +203,7 @@ this work. Nothing brings them back.
 | `written/<id>.json` | [One thing orchestra made or changed](#writtenidjson) outside its two roots. Keep these files: no other place names those things | Orchestra, before it changes a project's configuration file | When you delete it |
 | `waiting/<workspace>/<work>-<id>.json` | [One open entry](#waitingworkspacework-idjson) of a work that has ended | Nothing yet | When you delete it, because it is done |
 | `held/<workspace>.json` | [The conversation that works in a folder](#heldworkspacejson). It locks nothing and never runs out | Orchestra, when a conversation takes the folder | When you delete it. The end of a session leaves it |
+| `started/<agentId>.json` | [Which work a helper belongs to](#startedagentidjson), by Claude Code's id of it. Where it cannot be read, orchestra does not know the helper as its own: it records none of its messages, and Claude Code asks before it reads the work's files | Orchestra, when the helper starts | When you delete it, or when [the work goes](#a-work-is-to-go-altogether). Delete none of a helper that still runs |
 | `issues/<signature>.json` | [One fault of orchestra's own](#issuessignaturejson) and how often it was met | Orchestra, at each fault | When you delete it. The report of the fault goes with it, so send it first if you mean to |
 | `issues/<id>.json` | [The draft of a question or a wish](#issuesidjson) to orchestra's makers | Nothing yet | When you delete it |
 | `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep these files | Orchestra | What lies in it, at the end of that test. What a crash left there you can delete |
@@ -219,8 +223,8 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/rulings.jsonl` | [Your answers](#workrulingsjsonl), one on each line | Nothing yet |
 | `<work>/amendments.jsonl` | [Where the work left the plan](#workamendmentsjsonl), one change on each line | Nothing yet |
 | `<work>/log/<k>.jsonl` | [What happened](#worklogkjsonl), one thing on each line. A file that has reached 1 MiB takes no more lines, and the next number begins | Orchestra |
-| `<work>/ledger/<k>.jsonl` | [What is open and what was closed](#workledgerkjsonl), one step on each line, in files as the log's | Nothing yet |
-| `<work>/agents/<NAME>.json` | [One helper](#workagentsnamejson) and how far it is | Nothing yet |
+| `<work>/ledger/<k>.jsonl` | [What is open and what was closed](#workledgerkjsonl), one step on each line, in files as the log's | Orchestra, where a helper's question, its start or a message to it waits |
+| `<work>/agents/<NAME>.json` | [One helper](#workagentsnamejson) and how far it is | Orchestra, from the helper's dispatch on |
 | `<work>/briefs/<NAME>.md` | The order a helper was given | Nothing yet |
 | `<work>/messages/<NAME>.md` | The messages to a helper and from it | Nothing yet |
 | `<work>/reports/<NAME>.<round>.json` | [What a helper reported in one round](#workreportsnameroundjson), as data | Nothing yet |
@@ -308,6 +312,18 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `conversation` | text | The id of the conversation, as Claude Code gives it |
 | `title` | text or `null` | Its title at that moment |
 | `work` | text | The work it works on |
+
+### `started/<agentId>.json`
+
+| Field | Takes | What it holds |
+| --- | --- | --- |
+| `agentId` | text | Claude Code's id of the helper, which is the file's name |
+| `workspace` | text | The path of the project's folder the work is about |
+| `work` | text | The work the helper belongs to |
+| `name` | text | The helper's name, under which its record and its order stand in the work |
+| `type` | text | The type of agent, such as `orchestra:writer` |
+| `session` | text | The name of the session that sent it out |
+| `dispatchedAt` | a time | When it was sent out |
 
 ### `issues/<signature>.json`
 
@@ -503,6 +519,8 @@ An entry begins with a line whose `event` is `open`. It stays open until a line 
 `event` `close`. A line with `change` gives its `id`, its time and the fields that are different from then
 on. It can give a field another value and not empty it: with `null` the field keeps what it held. So an
 entry that is to wait for nothing any more is closed, and a new one is opened without a `trigger`.
+While one line of the ledger cannot be read, no new entry is opened in the work, since that line may hold
+the highest number.
 
 | Field | Takes | What it holds |
 | --- | --- | --- |
@@ -544,7 +562,7 @@ An entry that was opened and closed:
 | `rounds` | a whole number, 0 or more, or `null` | The number of its rounds |
 | `dispatchedAt` | a time or `null` | When it was sent out |
 | `lastEventAt` | a time or `null` | When something was last heard of it |
-| `created` | a list or `null` | What was made for it, such as its copy and its branch |
+| `created` | a list or `null` | What was made for it, each written down before it is made or as soon as its name is known: `{ "kind": "scratch", "path": ... }` for its scratch folder, `{ "kind": "tree", "path": ... }` for its copy and `{ "kind": "branch", "name": ... }` for its branch |
 | `succeeds` | text or `null` | The helper whose work it takes up |
 | `isSentBack` | true, false or `null` | Whether orchestra sent it back in this round because it ended without a report |
 
