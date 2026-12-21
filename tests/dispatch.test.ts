@@ -16,11 +16,12 @@ import { jobs, typeOf, type Job } from '../mod/core/jobs.ts'
 import { renderOrder, type Order } from '../mod/core/order.ts'
 import { briefFile } from '../mod/core/paths.ts'
 import type { Helper, PlannedItem, Session } from '../mod/core/records.ts'
+import type { StepFailed } from '../mod/core/fault.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn, noteStep, onDefinition } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
-import { holdTexts } from '../mod/text/dispatch.ts'
+import { dispatchSteps, holdTexts } from '../mod/text/dispatch.ts'
 import { findStarted, runs } from '../mod/io/agents.ts'
 import { answerFrom, data, faultsIn, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
 
@@ -898,6 +899,29 @@ test('a stop that falls while Claude Code makes an agent stops it, whichever way
     const { starts } = await spawn($, { ...given, holds: [stopAfter(1)] })
     expect([what, starts.length, stops]).toEqual([what, 1, [{ tool: 'TaskStop', task_id: 'a7' }]])
   }
+})
+
+test('an agent a message started that the last look cannot stop is a fault, since no Agent call says so', async () => {
+  const folder = await folderOf({
+    orders: [build],
+    files: {
+      [`${data}/started/a7.json`]: JSON.stringify(startedA7),
+      [recordOf]: JSON.stringify({ name: 'S1-BUILD', session: 'shop-1', state: 'reported', report: null }),
+    },
+  })
+  const refused = { isError: true, result: 'No task a7 is running.', text: 'No task a7 is running.' } as const
+  const { $ } = stopping(folder, () => Promise.resolve(refused))
+  const thrown = await spawn($, { resume: 'a7', holds: [stopAfter(1)] }).then(
+    () => null,
+    (error: unknown) => error as StepFailed,
+  )
+  expect([thrown?.step, String((thrown?.cause as Error | undefined)?.message)]).toEqual([
+    dispatchSteps.stopAtStart,
+    holdTexts.unstoppedAtStart('S1-BUILD', stopSentence, refused.text),
+  ])
+  // Where TaskStop stops it, nothing is amiss.
+  const stopped = stopping(folder)
+  expect((await spawn(stopped.$, { resume: 'a7', holds: [stopAfter(1)] })).starts).toHaveLength(1)
 })
 
 test("a dispatch's waiting entries close at its spawn, before its call answers, also where the call is abandoned", async () => {

@@ -91,6 +91,7 @@ export const dispatchSteps = {
   record: "write the agent's record",
   release: 'remove the record of an agent that did not start',
   closeWaiting: "close the entries that waited for the agent's start",
+  stopAtStart: "stop an agent that started as the person's stop fell",
 }
 
 /**

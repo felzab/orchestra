@@ -548,7 +548,11 @@ interface Starting {
   readonly holdBack: (held: { readonly trigger: string; readonly sentence: string }) => Promise<string>
   /** What is written once Claude Code gives the agent's id, or `null` for nothing. */
   readonly write: ((started: { readonly agentId: string; readonly model: string }) => Promise<void>) | null
-  /** Given, as soon as the agent has started, what its writes and the last look come to: the sentence the call says besides. */
+  /**
+   * Given, as soon as the agent has started, what its writes and the last look come to: the sentence the call says
+   * besides. Where no call is there to say it, an agent the last look could not stop is a fault, so that the person hears
+   * of it.
+   */
   readonly onStarted?: (note: Promise<string | null>) => void
 }
 
@@ -557,7 +561,8 @@ interface Starting {
  * keeps nothing from being written down: the agent starts, and the fault is thrown once the rest is done. The agent starts
  * by `goOn`; with the id Claude Code gives it, `write` writes its index and record; then the holds are asked once more,
  * and an agent held now is stopped, as where the person's stop fell while Claude Code made it. A fault after `goOn` leaves
- * the start as Claude Code made it, and the first is thrown, as one.
+ * the start as Claude Code made it, and the first is thrown, as one: where nothing says what the last look came to, an
+ * agent it could not stop is one too.
  */
 async function start(
   $: EngineInterface,
@@ -579,12 +584,16 @@ async function start(
       (error: unknown) => ({ error }),
     )
     const looked = written.then(() => stopIfHeld($, scope, holds, { name, agentId }))
-    onStarted?.(looked.catch(() => null))
+    onStarted?.(looked.then((look) => look?.sentence ?? null).catch(() => null))
     const failure = await written
     fault ??= failure
-    await looked.catch((error: unknown) => {
+    const look = await looked.catch((error: unknown) => {
       fault ??= { error }
+      return null
     })
+    if (onStarted === undefined && look?.isStopped === false) {
+      fault ??= { error: new StepFailed(dispatchSteps.stopAtStart, new Error(look.sentence)) }
+    }
   }
   if (fault !== null) throw fault.error
   return result
@@ -594,26 +603,28 @@ async function start(
  * Stops an agent that a hold holds now that its index and record are written: the stop writes its mark before it lists
  * the agents, so either its list sees the index or this look sees the stop. The agent has started, so its name is used
  * up, its record ends as stopped through its end, and no entry asks for the same call again. It gives the sentence for the
- * call's result, or `null` where nothing holds. The agent counts as stopped only where `TaskStop` went through, or where
- * Claude Code lists it as ended, as where the stop got there first; otherwise the sentence says that it runs and why.
+ * call's result and whether the agent was stopped, or `null` where nothing holds. The agent counts as stopped only where
+ * `TaskStop` went through, or where Claude Code lists it as ended, as where the stop got there first; otherwise the
+ * sentence says that it runs and why.
  */
 async function stopIfHeld(
   $: EngineInterface,
   scope: Scope,
   holds: readonly DispatchHold[],
   { name, agentId }: { readonly name: string; readonly agentId: string },
-): Promise<string | null> {
+): Promise<{ readonly sentence: string; readonly isStopped: boolean } | null> {
   const held = await findHold(holds, scope, name)
   if (held === null) return null
+  const stoppedAtStart = { sentence: holdTexts.stoppedAtStart(name, held.sentence), isStopped: true }
   const stopped = await $.tool.call({ tool: 'TaskStop', task_id: agentId }).then(
     (result) => result.deny ?? (result.isError === true ? (result.text ?? '') : null),
     (error: unknown) => (error instanceof Error ? error.message : String(error)),
   )
-  if (stopped === null) return holdTexts.stoppedAtStart(name, held.sentence)
+  if (stopped === null) return stoppedAtStart
   const listed = (await $.agent.list()).find(({ id }) => id === agentId)
   return listed !== undefined && hasEnded(listed.status)
-    ? holdTexts.stoppedAtStart(name, held.sentence)
-    : holdTexts.unstoppedAtStart(name, held.sentence, stopped)
+    ? stoppedAtStart
+    : { sentence: holdTexts.unstoppedAtStart(name, held.sentence, stopped), isStopped: false }
 }
 
 /** The ledger entry of a dispatch that waits under a hold. `who` names it where it has no name. */
