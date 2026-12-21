@@ -46,6 +46,7 @@ function folderOf(type = 'orchestra:writer'): Engine {
     name: 'S1-BUILD',
     type,
     session: 'shop-1',
+    conversation: me,
     dispatchedAt: '2026-01-02T03:04:05+00:00',
   }
   const helper = { name: 'S1-BUILD', session: 'shop-1', state: 'running', report: null, agentId, item: 'S1', rounds: 2 }
