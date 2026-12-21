@@ -11,6 +11,7 @@ import { brief, pathRefusal } from '../mod/ops/brief.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { briefSteps } from '../mod/text/brief.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
+import { workTexts } from '../mod/text/work.ts'
 import { callOf, data, faultsIn, held, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
 
@@ -385,6 +386,36 @@ test('where the conversation goes to another, unchecked work after the read, nei
     expect([pass, exitCode]).toEqual([pass, 1])
     expect(text).toContain('Make the same call again.')
     expect([...engine.files.keys()].filter((path) => path.includes('/briefs/'))).toEqual([])
+    expect(logged(engine).filter((kind) => kind === 'unchecked' || kind === 'overridden')).toEqual([])
+  }
+})
+
+test('where the conversation goes to another work after the check that it holds the judged one, the call ends with 1', async () => {
+  for (const pass of ['unchecked', 'override'] as const) {
+    const engine = folderOf()
+    const other = `${data}/other`
+    const otherSession = { ...session, name: 'other-1', branch: null }
+    engine.files.set(`${other}/work.json`, JSON.stringify({ ...recorded, name: 'other', sessions: [otherSession] }))
+    if (pass === 'unchecked') engine.state.set('uncheckedSession', 'other-1')
+    else engine.state.set('passOnce', 'the person agreed')
+    // The first read of the held file after the plan's is the check that the judged work is still held; the folder
+    // goes to the other work once that read is done.
+    let isPlanRead = false
+    const read = async (path: string): Promise<string> => {
+      const text = await engine.$.fs.read(path)
+      if (path === `${shop}/plan.json`) isPlanRead = true
+      else if (path === held && isPlanRead) {
+        isPlanRead = false
+        engine.files.set(held, JSON.stringify({ conversation: me, work: 'other' }))
+      }
+      return text
+    }
+    const $ = { ...engine.$, fs: { ...engine.$.fs, read } } as unknown as EngineInterface
+    const { text, exitCode } = await callBrief({ $ }, { item: 'S1', job: 'build', paths: ['../outside.md'] })
+    expect([pass, exitCode]).toEqual([pass, 1])
+    expect(text).toContain(workTexts.stopped)
+    // The other work's switch passes nothing judged on this one; a pass of the person's own stays a pass, said unlogged.
+    expect([pass, briefed(engine).length]).toEqual([pass, pass === 'unchecked' ? 0 : 1])
     expect(logged(engine).filter((kind) => kind === 'unchecked' || kind === 'overridden')).toEqual([])
   }
 })

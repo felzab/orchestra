@@ -13,7 +13,8 @@ import { appendLine, readJson } from './store.ts'
  * It writes nothing and answers `null` where the folder's file names another conversation or none, and where the work has
  * no session yet: a log alone would make a folder of the work's name that `open` then refuses. Between two sessions the
  * line bears the name of the last, but for `usage`, which is written of a session without an end alone. `about` names the
- * work the line is about, where a call judged one: it writes nothing where the conversation now holds another.
+ * work the line is about, where a call judged one: where the conversation now holds another, it writes nothing and
+ * answers `stopped`.
  */
 export async function logLine(
   $: EngineInterface,
@@ -24,7 +25,9 @@ export async function logLine(
 ): Promise<Written | null> {
   const standing = await look($, scope)
   if (standing.kind === 'unknown') return { kind: 'unreadable', file: standing.file }
-  if (standing.kind !== 'holds' || (about !== null && standing.held.work !== about)) return null
+  if (standing.kind !== 'holds') return null
+  // The line is owed to that work, so its loss is said.
+  if (about !== null && standing.held.work !== about) return { kind: 'stopped' }
   const folder = workFolder(scope.place.roots, standing.held.work)
   const work = await readJson($, workFile(folder), asWork)
   if (work.kind === 'unreadable') return work
