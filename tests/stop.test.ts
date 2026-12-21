@@ -324,7 +324,7 @@ async function ordered(session: Partial<Session> = {}) {
     requirements: [],
     workFolder: shop,
     treeSetup: { value: null, source: 'default' },
-    successor: [],
+    earlier: null,
     checklists: [],
     notes: null,
   } as const

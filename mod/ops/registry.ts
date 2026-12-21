@@ -19,7 +19,7 @@ import type {
 import { appliesRule } from '../io/checklists.ts'
 import { stopTexts } from '../text/stop.ts'
 import { begin } from './begin.ts'
-import { brief, pathRefusal, strongestRefusal } from './brief.ts'
+import { brief, pathRefusal, strongestRefusal, successorRefusal } from './brief.ts'
 import { config } from './config.ts'
 import { doctor } from './doctor.ts'
 import { open } from './open.ts'
@@ -74,7 +74,7 @@ function briefParts(): readonly BriefPart[] {
 
 /** The reasons for which `brief` refuses an order. */
 function briefRefusals($: EngineInterface): readonly BriefRefusal[] {
-  return [pathRefusal($), strongestRefusal($)]
+  return [pathRefusal($), strongestRefusal($), successorRefusal($)]
 }
 
 /** The rules that name an order's checklists. The first one reads the header `applies` of each checklist. */
