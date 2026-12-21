@@ -32,8 +32,10 @@ export interface Order {
   readonly workFolder: string
   /** `tree.setup` as it is in force. */
   readonly treeSetup: Setting
-  /** What a successor's order says of the agent whose work it takes up; empty for any other. */
+  /** What a successor's order says of the agent whose work it takes up, as `successorLines` gives it; empty for any other. */
   readonly successor: readonly string[]
+  /** The name of the agent whose work this one takes up, for the header line `Succeeds:`; left out where it follows none. */
+  readonly succeeds?: string
   /** The paths of the checklists that apply. */
   readonly checklists: readonly string[]
   readonly notes: string | null
@@ -50,6 +52,7 @@ export async function renderOrder(order: Order, parts: readonly BriefPart[]): Pr
     briefTexts.item(item.id, oneLine(item.title)),
     briefTexts.round(round),
   ]
+  if (order.succeeds !== undefined) header.push(briefTexts.succeeds(oneLine(order.succeeds)))
   if (base !== null) header.push(briefTexts.base(base.branch, base.commit))
   const pages = guidePages(root, { job, paths: item.paths, isPlanSession: order.isPlanSession })
   if (order.hasJobPage) pages.push(`${root}/jobs/${job}.md`)
@@ -102,6 +105,47 @@ function placeLine(place: AdmittedPlace): string {
   // The order is written before the dispatch makes the tree, so it names the tree by where the agent starts.
   if (place.kind === 'tree') return briefTexts.tree
   return place.kind === 'scratch' ? briefTexts.scratch(place.path) : briefTexts.scratchpad(place.path)
+}
+
+/** The agent whose work a successor takes up, as its record and the files it left give it. */
+export interface Earlier {
+  readonly name: string
+  /** Each path is one that stands, or `null` where none does. */
+  readonly order: string | null
+  /** The stored report of each round that stands, in the order of the rounds. */
+  readonly reports: readonly { readonly round: number; readonly path: string }[]
+  readonly messages: string | null
+  /** As the agent wrote them: those of its last stored report, then those still open in the ledger. */
+  readonly questions: readonly string[]
+  /** As its record names them, each `null` where it does not. */
+  readonly tree: string | null
+  readonly branch: string | null
+}
+
+/**
+ * The block a successor's order adds after its header. Where the successor gets a tree and the earlier agent had a
+ * branch, the merge of that branch comes first, so that no work of the earlier agent is lost. Each question stands on one
+ * line in quotes, as data, so that no line of it can open a heading or a header line.
+ */
+export function successorLines(earlier: Earlier, hasTree: boolean): string[] {
+  const { name, order, reports, messages, questions, tree, branch } = earlier
+  const merge = hasTree && branch !== null ? [briefTexts.mergeFirst(oneLine(branch)), ''] : []
+  const left = [
+    ...(order === null ? [] : [briefTexts.earlierOrder(oneLine(order))]),
+    ...reports.map(({ round, path }) => briefTexts.earlierReport(round, oneLine(path))),
+    ...(messages === null ? [] : [briefTexts.earlierMessages(oneLine(messages))]),
+    ...(tree === null ? [] : [briefTexts.earlierTree(oneLine(tree))]),
+    ...(branch === null ? [] : [briefTexts.earlierBranch(oneLine(branch))]),
+  ]
+  const asked = questions.length === 0 ? [] : ['', briefTexts.earlierQuestions, listOf(questions.map(onOneLine))]
+  return [
+    `## ${briefTexts.succession}`,
+    '',
+    ...merge,
+    briefTexts.takeUp(oneLine(name)),
+    ...(left.length === 0 ? [] : [listOf(left)]),
+    ...asked,
+  ]
 }
 
 /**

@@ -3,22 +3,44 @@
 //
 // The coordinator types none of the order but the notes, and the notes grant nothing (`mod/core/order.ts`). The name is
 // the next free one of the item and the job; it is taken by the file, which is made only where none stands, so two calls
-// at once each get a name of their own. `strongest` and `after` are passed on to the reasons for which an order is
-// refused, which judge them, and `strongest` that stands is carried to the dispatch on the returned call.
+// at once each get a name of their own. `strongest` is passed on to the reasons for which an order is refused, which
+// judge it, and `strongest` that stands is carried to the dispatch on the returned call. `after` names an agent of the
+// work that does not run, whose work this one takes up: it is judged as the call is read, so that nothing passes its
+// refusal, and the order then says where that agent's order, reports, messages, questions, tree and branch stand.
 import type { EngineInterface } from 'claude-code'
 import { settingOf } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { findJob, jobs, typeOf, type Job } from '../core/jobs.ts'
 import { strongestAllows } from '../core/model.ts'
-import { renderOrder, type Order } from '../core/order.ts'
-import { briefFile, planFile, scratchFolder, sessionCacheFolder, workFile, workFolder } from '../core/paths.ts'
+import { renderOrder, successorLines, type Earlier, type Order } from '../core/order.ts'
+import {
+  briefFile,
+  messagesFile,
+  planFile,
+  reportFile,
+  scratchFolder,
+  sessionCacheFolder,
+  workFile,
+  workFolder,
+} from '../core/paths.ts'
 import { admittedPlaces } from '../core/places.ts'
-import { asPlan, asWork, type Plan, type PlannedItem, type Session, type Work } from '../core/records.ts'
+import {
+  asHelper,
+  asPlan,
+  asReport,
+  asWork,
+  type Plan,
+  type PlannedItem,
+  type Report,
+  type Session,
+  type Work,
+} from '../core/records.ts'
 import type {
   BriefPart,
   BriefRefusal,
   Call,
   ChecklistRule,
+  Found,
   JsonObject,
   Operation,
   Outcome,
@@ -27,10 +49,11 @@ import type {
   RefusalFacts,
   Schema,
 } from '../core/types.ts'
-import { nextName } from '../io/agents.ts'
+import { nextName, recordFile, runs } from '../io/agents.ts'
 import { checklistsOf } from '../io/checklists.ts'
 import { readSettings } from '../io/config.ts'
 import { look } from '../io/holder.ts'
+import { readOpen } from '../io/ledger.ts'
 import { createText, reach, readJson } from '../io/store.ts'
 import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
@@ -76,7 +99,8 @@ export function brief(
           description: 'Asks for the strongest model, where the setting strongestModelFor allows it for the job.',
         },
         after: {
-          ...text,
+          type: 'string',
+          pattern: '^[\\w-]+$',
           description: 'The name of an agent of this work that does not run, whose work this one takes up.',
         },
       },
@@ -184,13 +208,14 @@ export function strongestRefusal($: EngineInterface): BriefRefusal {
   }
 }
 
-/** The fields of a call. `strongest` and `after` are read by the reasons for which an order is refused. */
+/** The fields of a call. `strongest` is read by the reasons for which an order is refused, `after` as the call is read. */
 interface Given {
   readonly item: string
   readonly job: string
   readonly notes?: string
   readonly paths?: readonly string[]
   readonly strongest?: boolean
+  readonly after?: string
 }
 
 /** The dispatch has held the fields to the schema, so each has its type here. */
@@ -224,6 +249,8 @@ type Read =
       readonly job: Job
       readonly work: Work
       readonly requirements: NonNullable<Plan['requirements']>
+      /** The agent `after` names, or `null` where the call names none. */
+      readonly earlier: Earlier | null
     }
 
 async function readCall($: EngineInterface, call: Call): Promise<Read> {
@@ -249,6 +276,10 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
   const id = fields.item
   const item = plan.kind === 'found' ? plan.value.items?.find((one) => one.id === id) : undefined
   if (item === undefined) return end(refuse(briefCallTexts.unknownItem(id)))
+  // Judged here and not among the reasons, so that neither override nor an unchecked session passes it.
+  const { after: named } = fields
+  const after = named === undefined ? null : await step(briefSteps.readEarlier, () => readEarlier($, call, name, named))
+  if (after?.kind === 'end') return after
 
   // The order is a file every agent of it reads, so a secret in the notes or a path is not kept there. The reasons judge
   // what the order holds: each text with its secrets taken out once, then each path placed once.
@@ -292,6 +323,58 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
     job: job.job,
     work: work.value,
     requirements: plan.kind === 'found' ? (plan.value.requirements ?? []) : [],
+    earlier: after?.value ?? null,
+  }
+}
+
+/**
+ * The agent `after` names in the work `work`, as its record and the files it left give it, or the outcome that refuses
+ * the call: no record of that name stands, or the agent runs by `runs`.
+ */
+async function readEarlier(
+  $: EngineInterface,
+  scope: Call,
+  work: string,
+  name: string,
+): Promise<{ readonly kind: 'end'; readonly outcome: Outcome } | { readonly kind: 'found'; readonly value: Earlier }> {
+  const end = (outcome: Outcome) => ({ kind: 'end', outcome }) as const
+  const folder = workFolder(scope.place.roots, work)
+  const record = await readJson($, recordFile(folder, name), asHelper)
+  if (record.kind === 'unreadable') return end(endUnreadable(record.file))
+  if (record.kind === 'missing') return end(refuse(briefCallTexts.unknownAfter(name, work)))
+  if (await runs($, record.value)) return end(refuse(briefCallTexts.afterRuns(name)))
+  const { rounds = 1, tree = null, branch = null } = record.value
+  const stands = (path: string): Promise<Found<boolean>> => reach($, path, $.fs.exists(path))
+  const reports: { round: number; path: string }[] = []
+  let last: Report | null = null
+  for (let round = 1; round <= rounds; round += 1) {
+    const path = reportFile(folder, name, round)
+    const report = await readJson($, path, asReport)
+    if (report.kind === 'unreadable') return end(endUnreadable(report.file))
+    if (report.kind === 'missing') continue
+    reports.push({ round, path })
+    last = report.value
+  }
+  const ledger = await readOpen($, scope, work)
+  const [shut] = ledger.unreadable
+  if (shut !== undefined) return end(endUnreadable(shut))
+  const open = ledger.items.filter(({ kind, agent }) => kind === 'question' && agent === name).map(({ text }) => text)
+  const order = briefFile(folder, name)
+  const messages = messagesFile(folder, name)
+  const [hasOrder, hasMessages] = await Promise.all([stands(order), stands(messages)])
+  for (const found of [hasOrder, hasMessages]) if (found.kind === 'unreadable') return end(endUnreadable(found.file))
+  const isThere = (found: Found<boolean>): boolean => found.kind === 'found' && found.value
+  return {
+    kind: 'found',
+    value: {
+      name,
+      order: isThere(hasOrder) ? order : null,
+      reports,
+      messages: isThere(hasMessages) ? messages : null,
+      questions: [...(last !== null && 'questions' in last ? last.questions : []), ...open],
+      tree,
+      branch,
+    },
   }
 }
 
@@ -315,7 +398,7 @@ async function runBrief($: EngineInterface, call: Call, lists: Lists): Promise<O
 async function writeBrief(
   $: EngineInterface,
   call: Call,
-  { facts, told, job, work, requirements }: Extract<Read, { kind: 'read' }>,
+  { facts, told, job, work, requirements, earlier }: Extract<Read, { kind: 'read' }>,
   { parts, rules }: Lists,
 ): Promise<Outcome> {
   const { item, session, input, folder, isPlanSession } = facts
@@ -354,8 +437,8 @@ async function writeBrief(
     requirements,
     workFolder: gathered.workFolder,
     treeSetup: gathered.treeSetup,
-    // What a successor's order adds comes with the session that builds it.
-    successor: [],
+    successor: earlier === null ? [] : successorLines(earlier, hasTree),
+    ...(earlier === null ? {} : { succeeds: earlier.name }),
     checklists,
     notes,
   })

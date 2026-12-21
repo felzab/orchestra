@@ -8,6 +8,18 @@ export const briefTexts = {
   succeeds: (name: string) => `Succeeds: ${name}`,
   base: (branch: string, commit: string) => `Base: ${branch} at ${commit}`,
 
+  succession: 'The work you take up',
+  /** The successor's first step, where both agents have a tree. These words are fixed by the specification. */
+  mergeFirst: (branch: string) =>
+    `First run \`git merge ${branch}\`. Where it fails, run \`git merge --abort\`, say so in your report and read the files on that branch.`,
+  takeUp: (name: string) => `You take up the work of the agent ${name}, which no longer runs. What it left:`,
+  earlierOrder: (path: string) => `Its order: \`${path}\``,
+  earlierReport: (round: number, path: string) => `Its report of round ${String(round)}: \`${path}\``,
+  earlierMessages: (path: string) => `Its messages: \`${path}\``,
+  earlierTree: (path: string) => `Its tree, which stays as it is: \`${path}\``,
+  earlierBranch: (branch: string) => `Its branch, which has not landed: \`${branch}\``,
+  earlierQuestions: 'Its open questions, each as it wrote it, in quotes:',
+
   pages: 'The pages you work by',
   places: 'Where you may write',
   writeHere: 'Change files only in these places:',
@@ -49,6 +61,14 @@ export const briefCallTexts = {
   unknownJob: (job: string, jobs: readonly string[]): string =>
     `There is no job ${quoted(job)}. The jobs are ${jobs.join(', ')}.`,
   unknownItem: (item: string): string => `The plan holds no item ${item}. /orchestra:do plan adds one.`,
+  /** `name` is the caller's `after`. */
+  unknownAfter: (name: string, work: string): string =>
+    `No agent of the work "${work}" bears the name ${quoted(name)}, so "after" names nobody whose work could be taken ` +
+    'up. /orchestra:status names the agents of the work.',
+  /** `name` is an agent's whose record stands. */
+  afterRuns: (name: string): string =>
+    `The agent ${quoted(name)} still runs, and a successor takes up only the work of one that does not. Stop it first ` +
+    "with Claude Code's TaskStop, or send it more work with SendMessage.",
   noPaths: (field: string, path: string, job: string): string =>
     `"${field}" names ${quoted(path)}, and an agent on the job "${job}" changes no file: give it no paths.`,
   /** `folder` is the work's. `brief` takes each form `plan` takes, and an absolute path inside the project too. */
@@ -74,6 +94,7 @@ export const briefCallTexts = {
 /** The names of the steps, as the answer gives them where one breaks. */
 export const briefSteps = {
   readPlan: 'read the plan',
+  readEarlier: 'read what the earlier agent left',
   askRefusals: 'ask the reasons for which an order is refused',
   maskTexts: 'take secrets out of the notes and the paths',
   placePaths: "place the paths in the project's folder",
