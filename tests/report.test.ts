@@ -180,6 +180,21 @@ test('a key in an evidence is taken out of the stored report and of its page, an
   expect(answer.text).toContain(`${secretStrings.notKept} ${planTexts.maskedIn(['requirements[0].evidence'])}`)
 })
 
+test('where the report or its page cannot be written, the agent is still told that a key was not kept', async () => {
+  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  const [met = {}, notMet = {}] = verdicts
+  const keyed = { ...given, requirements: [{ ...met, evidence: `curl -H "token ${key}" exited 0` }, notMet] }
+  const told = `${secretStrings.notKept} ${planTexts.maskedIn(['requirements[0].evidence'])}`
+  for (const held of [data2, page2]) {
+    const folder = folderOf()
+    folder.holdFile(held, 'EPERM', 1000)
+    const answer = await callReport(folder, keyed)
+    expect(answer.exitCode, held).toBe(1)
+    expect(answer.text, held).toContain(held)
+    expect(answer.text, held).toEndWith(told)
+  }
+})
+
 test('a report that breaks names its step and prints its recipe by hand', async () => {
   const engine = folderOf()
   const write = (path: string, text: string): Promise<unknown> =>

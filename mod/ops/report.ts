@@ -70,9 +70,12 @@ async function runReport($: EngineInterface, call: Call): Promise<Outcome> {
   // Each written whole, so a later call of the round replaces both.
   const data = reportFile(folder, name, round)
   const filed = await step(reportSteps.writeReport, () => writeJson($, call, data, checked.report))
+  // The agent may end its turn with the report as its text now, so it hears of the secret all the same, as in a plan.
   const unfiled = endUnwritten(filed)
-  if (unfiled !== null) return unfiled
+  if (unfiled !== null) return { ...unfiled, text: ran([unfiled.text, ...told]).text }
   const page = reportPage(folder, name, round)
   const shown = await step(reportSteps.writePage, () => writeText($, call, page, renderReport(checked.report)))
-  return endUnwritten(shown) ?? ran([reportTexts.stored(round, page), ...told])
+  const unshown = endUnwritten(shown)
+  if (unshown !== null) return { ...unshown, text: ran([unshown.text, ...told]).text }
+  return ran([reportTexts.stored(round, page), ...told])
 }

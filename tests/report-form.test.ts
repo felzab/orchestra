@@ -403,3 +403,9 @@ test('a one-line text holding raw HTML, and a title ending in a closing #, stand
   expect(lines.filter((line) => line.startsWith('### 1.'))).toEqual([reportTexts.findingTitle(1).trimEnd()])
   for (const text of ['<style>', '"<script>"', 'Fix C #']) expect(page, text).toContain(text)
 })
+
+test('a text of several lines holding raw HTML stands whole in a fence, not as paragraphs', () => {
+  const page = renderReport({ ...report, summary: 'The banner works.\nIt injects a <style> block at the top.' })
+  expect(structureOf(page).filter((line) => line.includes('<'))).toEqual([])
+  expect(page).toContain('It injects a <style> block at the top.')
+})
