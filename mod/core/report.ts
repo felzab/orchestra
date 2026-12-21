@@ -2,9 +2,9 @@
 // Pure: the tool writes what this gives.
 import { fieldTexts } from '../text/fields.ts'
 import { reportTexts as texts } from '../text/report.ts'
-import { allowedBy, findMisfit } from './json-schema.ts'
+import { allowedBy, findMisfit, typesOf } from './json-schema.ts'
 import { asReport, type GivenReport, type Report, reportFields } from './records.ts'
-import type { JsonObject, JsonValue, Schema } from './types.ts'
+import type { InputSchema, JsonObject, JsonValue, Schema } from './types.ts'
 
 /** The most a summary may hold, in bytes of UTF-8. */
 const summaryBytes = 1500
@@ -60,6 +60,22 @@ export function checkReport(call: JsonValue, { isWriter, ids, ...filed }: Filer)
   if (read.kind === 'misfit') return { kind: 'refused', faults: [read.reason] }
   // A call that names `unstructured` is refused above, so the form read is that of a given report.
   return { kind: 'taken', report: read.value as GivenReport }
+}
+
+/**
+ * The fields of the tool `report`, closed as the check holds them, each with what the agent reads of it. One schema serves
+ * every agent, so a writer's own two take `null` and are not required here: `checkReport` asks them of a writer alone.
+ */
+export const reportInput: InputSchema = {
+  type: 'object',
+  properties: Object.fromEntries(
+    Object.entries(reportFields).map(([name, schema]: [string, Schema]) => {
+      const field = writersOwn.includes(name) ? { ...schema, type: [...typesOf(schema), 'null' as const] } : schema
+      return [name, { ...closed(field), description: texts.fields[name as keyof typeof reportFields] }]
+    }),
+  ),
+  required: Object.keys(reportFields).filter((name) => !writersOwn.includes(name)),
+  additionalProperties: false,
 }
 
 /**

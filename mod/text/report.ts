@@ -1,5 +1,8 @@
-/** What a person reads on the page of a report, `reports/<NAME>.<round>.md`, and where a `report` call is refused. */
-import type { GivenReport } from '../core/records.ts'
+/**
+ * What a person reads on the page of a report, `reports/<NAME>.<round>.md`, and what an agent reads of the tool `report`:
+ * its fields, its answer and where a call is refused.
+ */
+import type { GivenReport, reportFields } from '../core/records.ts'
 
 type Finding = GivenReport['findings'][number]
 type Verdict = GivenReport['requirements'][number]
@@ -28,7 +31,38 @@ const originWords: Readonly<Record<Finding['origin'], string>> = {
   earlier: 'there before this change',
 }
 
+/** What the agent reads of each field of the tool. */
+const fields: Readonly<Record<keyof typeof reportFields, string>> = {
+  status:
+    'How the round ended: done; done-with-concerns, where something stands that the coordinator should weigh; or needs-answer, where you wait on a question.',
+  summary: 'What you did and found, in words a reader who saw none of your work follows, in at most 1,500 bytes.',
+  done: 'Each thing you did, with the evidence that it holds, such as a command and its exit code.',
+  requirements:
+    'For each requirement id your order names, and for no other: its verdict, the evidence, and for every verdict but met the reason, which is null where it was met.',
+  findings:
+    'Each finding: its title; class, one of important, minor and optional; silent, true where nothing fails or shows where it bites; origin, this-change where this change brought it in and earlier where it stood before; place, its path and symbol; harm; likelihood; checklist, the checklist item that found it, or null; repair, the smallest repair; and proof, a command or a quoted passage, or null with unproven true.',
+  questions: 'What you need the coordinator or the person to answer.',
+  notVerified: 'What you could not check, each with the command that would check it.',
+  wrongInBrief: 'Each claim of your order that the files contradict.',
+  besides: 'What you met beside your task and left as it was.',
+  notTested: "A writer's alone, and a writer gives it: what its tests do not reach. Any other agent leaves it out.",
+  riskiestLine:
+    "A writer's alone, and a writer gives it: the line of its change it trusts least, as path and symbol. Any other agent leaves it out.",
+}
+
 export const reportTexts = {
+  // The tool
+  fields,
+  /** `page` is the path of the page beside the stored report. */
+  stored: (round: number, page: string) =>
+    `Your report of round ${String(round)} is filed, and its page stands at ${page}. A further call in this round replaces both.`,
+  /** Each fault a clause of `checkReport`. */
+  notFiled: (faults: readonly string[]) =>
+    `Nothing was filed: ${faults.join('; ')}. Call report again with each of these mended.`,
+  notOurs: 'Orchestra keeps the reports of its own agents alone, and this agent is none of them.',
+  noRecord: (name: string, work: string) =>
+    `Orchestra holds no record of ${name} in the work ${work}, so it cannot tell the round of this report.`,
+
   // The page
   title: (name: string, round: number) => `# ${name} · round ${String(round)}`,
   /** `status` is `null` where the agent ended without the call. */
@@ -87,4 +121,13 @@ export const reportTexts = {
   unstructured: '## Its last text',
   noReport: 'It ended twice without calling report, so its last text stands here as it gave it.',
   notNamed: (id: string) => `- ${id}: not named`,
+}
+
+/** The names of the steps of the tool, as the answer gives them where one breaks. */
+export const reportSteps = {
+  findAgent: 'read which work the agent belongs to',
+  readRecord: "read the agent's record",
+  readPlan: 'read the plan',
+  writeReport: 'write the report',
+  writePage: "write the report's page",
 }

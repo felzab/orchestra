@@ -39,6 +39,7 @@ test('each operation touches and is called by what the design says', () => {
     ['unchecked', 'the work', ['person'], false],
     ['plan', 'the work', ['coordinator'], true],
     ['brief', 'the work', ['coordinator'], true],
+    ['report', 'outside the work', ['agent'], true],
   ])
 })
 

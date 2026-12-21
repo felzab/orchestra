@@ -114,6 +114,17 @@ test('a call with a wrong field changes nothing and ends with 2', async () => {
       open: { work: 'shop' },
       override: { reason: 'why' },
       brief: { item: 'S1', job: 'build' },
+      report: {
+        status: 'done',
+        summary: 'Done.',
+        done: [],
+        requirements: [],
+        findings: [],
+        questions: [],
+        notVerified: [],
+        wrongInBrief: [],
+        besides: [],
+      },
     }
     const right = rights[name] ?? {}
     const wrong: [string, JsonObject][] = [['no-such-field', { ...right, 'no-such-field': 1 }]]
