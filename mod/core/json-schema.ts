@@ -3,11 +3,17 @@ import { fieldTexts } from '../text/fields.ts'
 import type { JsonObject, JsonValue, Schema, SchemaType } from './types.ts'
 
 /**
- * What does not fit, as the field and what it allows, or `null` where the value fits. It is a clause without a full stop,
- * names a field inside another as `set.name` or `request[0]`, and never holds the value.
+ * Each thing that does not fit, as the field and what it allows, and none where the value fits. Each is a clause without
+ * a full stop, names a field inside another as `set.name` or `request[0]`, and never holds the value. A field nobody
+ * named comes before the others of its object, since a misspelt field is missing under its right name too.
  */
+export function findMisfits(schema: Schema, value: JsonValue): readonly string[] {
+  return misfitsAt('', schema, value)
+}
+
+/** The first of `findMisfits`, or `null` where the value fits. */
 export function findMisfit(schema: Schema, value: JsonValue): string | null {
-  return misfitAt('', schema, value)
+  return findMisfits(schema, value)[0] ?? null
 }
 
 /** The types a schema lets through. Its `type` holds beside `enum` and `anyOf`, and one without any of them lets all by. */
@@ -40,54 +46,49 @@ function isList(value: JsonValue): value is readonly JsonValue[] {
   return Array.isArray(value)
 }
 
-function misfitAt(field: string, schema: Schema, value: JsonValue): string | null {
-  const refused = (): string => fieldTexts.takes(field, allowedBy(schema))
-  if (!isOfType(typesOf(schema), value)) return refused()
-  if (schema.enum && !schema.enum.includes(value)) return refused()
+function misfitsAt(field: string, schema: Schema, value: JsonValue): readonly string[] {
+  const refused = [fieldTexts.takes(field, allowedBy(schema))]
+  if (!isOfType(typesOf(schema), value)) return refused
+  if (schema.enum && !schema.enum.includes(value)) return refused
   if (schema.anyOf) {
-    const misfits = schema.anyOf.map((one) => misfitAt(field, one, value))
-    if (!misfits.includes(null)) {
-      // What an alternative of the value's type says names the field further down.
-      const near = misfits.filter(
-        (misfit, index): misfit is string => misfit !== null && isOfType(typesOf(schema.anyOf?.[index] ?? {}), value),
+    const misfits = schema.anyOf.map((one) => misfitsAt(field, one, value))
+    if (!misfits.some((one) => one.length === 0)) {
+      // What an alternative of the value's type says names the field further down, its first misfit for each.
+      const near = misfits.flatMap(([first], index) =>
+        first !== undefined && isOfType(typesOf(schema.anyOf?.[index] ?? {}), value) ? [first] : [],
       )
-      return near.length === 0 ? refused() : fieldTexts.either(near)
+      return near.length === 0 ? refused : [fieldTexts.either(near)]
     }
   }
-  if (typeof value === 'string') return isTextOf(schema, value) ? null : refused()
+  if (typeof value === 'string') return isTextOf(schema, value) ? [] : refused
   if (typeof value === 'number') {
     const { minimum = -Infinity, maximum = Infinity } = schema
-    return Number.isFinite(value) && value >= minimum && value <= maximum ? null : refused()
+    return Number.isFinite(value) && value >= minimum && value <= maximum ? [] : refused
   }
-  if (typeof value === 'boolean' || value === null) return null
-  if (!isList(value)) return misfitInside(field, schema, value)
-  if (value.length < (schema.minItems ?? 0)) return refused()
+  if (typeof value === 'boolean' || value === null) return []
+  if (!isList(value)) return misfitsInside(field, schema, value)
+  if (value.length < (schema.minItems ?? 0)) return refused
   const { items } = schema
-  return items ? firstOf(value.map((entry, index) => () => misfitAt(`${field}[${String(index)}]`, items, entry))) : null
+  return items ? value.flatMap((entry, index) => misfitsAt(`${field}[${String(index)}]`, items, entry)) : []
 }
 
-function misfitInside(field: string, schema: Schema, value: JsonObject): string | null {
+function misfitsInside(field: string, schema: Schema, value: JsonObject): readonly string[] {
   const inside = (name: string): string => (field === '' ? name : `${field}.${name}`)
   const names = Object.keys(value)
-  // First, since a misspelt field is missing under its right name too.
-  if (schema.additionalProperties === false) {
-    const unknown = names.find((name) => fieldOf(schema, name) === undefined)
-    if (unknown !== undefined) return fieldTexts.unknown(inside(unknown), Object.keys(schema.properties ?? {}))
-  }
-  const missing = schema.required?.find((name) => !Object.hasOwn(value, name))
-  if (missing !== undefined) {
-    const its = fieldOf(schema, missing)
-    return fieldTexts.missing(inside(missing), its ? allowedBy(its) : null)
-  }
-  return firstOf(names.map((name) => () => misfitAt(inside(name), fieldOf(schema, name) ?? {}, value[name] ?? null)))
-}
-
-function firstOf(checks: readonly (() => string | null)[]): string | null {
-  for (const check of checks) {
-    const misfit = check()
-    if (misfit !== null) return misfit
-  }
-  return null
+  const known = Object.keys(schema.properties ?? {})
+  const unknown =
+    schema.additionalProperties === false ? names.filter((name) => fieldOf(schema, name) === undefined) : []
+  const missing = (schema.required ?? []).filter((name) => !Object.hasOwn(value, name))
+  return [
+    ...unknown.map((name) => fieldTexts.unknown(inside(name), known)),
+    ...missing.map((name) => {
+      const its = fieldOf(schema, name)
+      return fieldTexts.missing(inside(name), its ? allowedBy(its) : null)
+    }),
+    ...names
+      .filter((name) => !unknown.includes(name))
+      .flatMap((name) => misfitsAt(inside(name), fieldOf(schema, name) ?? {}, value[name] ?? null)),
+  ]
 }
 
 function isTextOf({ minLength = 0, pattern }: Schema, text: string): boolean {
@@ -99,10 +100,20 @@ function isTextOf({ minLength = 0, pattern }: Schema, text: string): boolean {
 /** In words, what a schema lets through, as `findMisfit` says it. */
 export function allowedBy(schema: Schema): string {
   if (schema.enum) {
-    return fieldTexts.either(schema.enum.map((one) => (typeof one === 'string' ? one : JSON.stringify(one))))
+    return eitherOf(schema.enum.map((one) => (typeof one === 'string' ? one : JSON.stringify(one))))
   }
-  if (schema.type !== undefined) return fieldTexts.either(typesOf(schema).map((type) => allowedOf(type, schema)))
-  return schema.anyOf ? fieldTexts.either(schema.anyOf.map(allowedBy)) : fieldTexts.anything
+  if (schema.type !== undefined) return eitherOf(typesOf(schema).map((type) => allowedOf(type, schema)))
+  return schema.anyOf ? eitherOf(schema.anyOf.map(allowedBy)) : fieldTexts.anything
+}
+
+/**
+ * The alternatives joined by "or". Where one of them holds a comma itself, the "or" is set off by a comma too, so that a
+ * list that may be null reads "a list, each a text, or null" and not as a list whose each entry may be null.
+ */
+function eitherOf(allowed: readonly string[]): string {
+  const last = allowed.at(-1)
+  const isSetOff = allowed.length > 1 && last !== undefined && allowed.some((one) => one.includes(','))
+  return isSetOff ? `${allowed.slice(0, -1).join(', ')}, or ${last}` : fieldTexts.either(allowed)
 }
 
 function allowedOf(type: SchemaType, schema: Schema): string {

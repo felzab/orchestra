@@ -5,7 +5,7 @@
 import type { EngineInterface, NextBudget } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { readTyped, type TypedPage } from '../core/fields.ts'
-import { allowedBy, findMisfit, typesOf } from '../core/json-schema.ts'
+import { allowedBy, findMisfits, typesOf } from '../core/json-schema.ts'
 import { resultFile, workFile, workFolder } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
 import type { LogKind } from '../core/records.ts'
@@ -89,7 +89,9 @@ export async function answerCall(
   const unsaved: string[] = []
   const finish = (answer: Answer): Answer => withUnsaved(unsaved, withNotes(notes, answer))
   try {
-    const misfit = findMisfit(operation.input, input) ?? operation.findMisfit?.(input) ?? null
+    // Each field at fault, so that one further call can be right.
+    const misfits = findMisfits(operation.input, input)
+    const misfit = misfits.length > 0 ? misfits.join('; ') : (operation.findMisfit?.(input) ?? null)
     if (misfit !== null) return malformed(operation.name, misfit, caller)
     if (!mayCall(operation, caller, origin)) return await refused($, operation.name, forWhom(operation, caller), caller)
 

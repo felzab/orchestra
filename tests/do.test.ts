@@ -114,6 +114,17 @@ test('a call with a wrong field changes nothing and ends with 2', async () => {
       open: { work: 'shop' },
       override: { reason: 'why' },
       brief: { item: 'S1', job: 'build' },
+      report: {
+        status: 'done',
+        summary: 'Done.',
+        done: [],
+        requirements: [],
+        findings: [],
+        questions: [],
+        notVerified: [],
+        wrongInBrief: [],
+        besides: [],
+      },
     }
     const right = rights[name] ?? {}
     const wrong: [string, JsonObject][] = [['no-such-field', { ...right, 'no-such-field': 1 }]]
@@ -130,6 +141,16 @@ test('a call with a wrong field changes nothing and ends with 2', async () => {
       expect([...engine.files]).toEqual(before)
     }
   }
+})
+
+test('a call with two wrong fields names both, so that one further call can be right', async () => {
+  const engine = makeCaller(worked('other'))
+  const input = { item: 'S0', job: 7 }
+  const answer = await answerCall(engine.$, makeRegistry(engine.$), callOf('brief', 'coordinator', input), run)
+  expect(answer.exitCode).toBe(2)
+  expect(answer.text).toContain(
+    `"item" takes the id of the plan's item, such as S7; "job" takes a text that is not empty.`,
+  )
 })
 
 test('the fields are looked at before the caller and before the folder', async () => {
@@ -597,6 +618,9 @@ test('the operations and the fields of one are listed', async () => {
   expect(fields.text).toContain('- reason (required): a text')
   const { text } = await answerTyped($, makeRegistry($), 'config ?', 'composer', run)
   expect(text).toContain('- set: an object, typed as JSON in single quotes, with \\n for a line break. ')
+  // A list that may be null is no list whose entries may be.
+  const report = await answerTyped($, makeRegistry($), 'report ?', 'composer', run)
+  expect(report.text).toContain('- notTested: a list, each a text, or null, typed as JSON')
 })
 
 test('the fields of an operation show a list as it can be typed', async () => {
