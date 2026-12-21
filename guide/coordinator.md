@@ -53,6 +53,10 @@ it. An ordered check is never skipped. Ask in the first turn after they write ag
 
 **K10 · Give no agent a deadline or a token budget.** Under pressure a model checks less.
 
+**K14 · In auto mode Claude Code refuses each agent's first dispatch,** since orchestra writes the order
+into your call after the mode has reviewed it. Where a refusal says that a hook changed the call, make
+the call once more with exactly the input it quotes. Where that is refused too, tell the person.
+
 **M13 · File a `note` at once** when something in how the work is done goes wrong, could have gone
 better, or took steps no page describes.
 
