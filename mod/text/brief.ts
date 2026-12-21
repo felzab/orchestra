@@ -4,6 +4,8 @@ export const briefTexts = {
   job: (job: string) => `Job: ${job}`,
   item: (id: string, title: string) => `Item: ${id} · ${title}`,
   round: (round: number) => `Round: ${String(round)}`,
+  /** The agent whose work this one takes up. The order's first block alone holds it, where `status` finds it. */
+  succeeds: (name: string) => `Succeeds: ${name}`,
   base: (branch: string, commit: string) => `Base: ${branch} at ${commit}`,
 
   pages: 'The pages you work by',
