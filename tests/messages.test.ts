@@ -332,6 +332,22 @@ test("after the conversation opened another work, a listed agent's question to m
   expect(engine.files.has(`${data}/till/messages/CART.md`)).toBe(false)
 })
 
+test('where Claude Code lists two agents of one name, the message goes to the one that started last, in its own work', async () => {
+  // Shop's CART started first, and till's CART, of the work the conversation opened since, after it.
+  const agents = [
+    { ...listed('b1'), name: 'CART', startTime: 2 },
+    { ...listed('a1'), name: 'CART', startTime: 1 },
+  ]
+  const engine = shop(agents, {
+    ...switched,
+    [startedOf('b1')]: JSON.stringify({ ...(JSON.parse(indexOf('b1', 'CART')) as object), work: 'till' }),
+  })
+  engine.state.set('heldWork', 'till')
+  await answerMessage(engine.$, send('CART', 'Blue.'), beneath().run)
+  expect(engine.files.get(`${data}/till/messages/CART.md`)).toContain('· the coordinator to CART\n')
+  expect(engine.files.has(fileOf('CART'))).toBe(false)
+})
+
 /** The agent CART as the conversation before a clear sent it out, and the folder's file naming `holder`. */
 const cleared = (holder: string) => ({
   ...worked(holder).files,
@@ -369,6 +385,14 @@ test('after a clear, where a third conversation takes the folder while the messa
   await answerMessage(asking.$, send('main', 'Red?', 'a1'), refused.run)
   expect(asking.files.get(fileOf('CART'))).not.toContain('was not delivered')
   expect(linesIn(asking.files).map(({ event }) => event)).toEqual(['open'])
+})
+
+test("after a clear, a folder's file that cannot be read lets the agent's question through, with one fault", async () => {
+  const engine = shop([], { ...cleared('before-the-clear'), [held]: '{' })
+  const asked = beneath()
+  expect(await guarded(engine, send('main', 'Which colour?', 'a1'), asked)).toBe(true)
+  expect(asked.passed).toHaveLength(1)
+  expect(faultsIn(engine)).toHaveLength(1)
 })
 
 test('after a clear, where a third conversation has taken the folder since, nothing is written into its work', async () => {

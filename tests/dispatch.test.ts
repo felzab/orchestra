@@ -442,6 +442,11 @@ test('neither override nor unchecked passes a name that has started or the stron
       folder.files.set(recordOf, ended)
       return Promise.resolve({ ...callFor(build), subagent_type: 'orchestra:runner' })
     },
+    // A record that cannot be read may be a running agent's.
+    unreadableOfOtherType: (folder: Awaited<ReturnType<typeof folderOf>>) => {
+      folder.files.set(recordOf, '{')
+      return Promise.resolve({ ...callFor(build), subagent_type: 'orchestra:runner' })
+    },
     strongest: () => Promise.resolve({ ...callFor(build), model: 'fable' }),
   }
   for (const [what, prepare] of Object.entries(refusals)) {
