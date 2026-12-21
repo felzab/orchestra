@@ -6,6 +6,7 @@
 // part's included, is taken out before anything is compared or written, since every order rendered from the item would
 // carry it.
 import type { EngineInterface } from 'claude-code'
+import { lineBreaks } from '../core/order.ts'
 import { planFile, workFile, workFolder } from '../core/paths.ts'
 import { asPlan, asWork, type Plan, type PlannedItem } from '../core/records.ts'
 import type { Call, JsonObject, JsonValue, Operation, Outcome, PlanPart, Schema } from '../core/types.ts'
@@ -48,7 +49,7 @@ const text: Schema = { type: 'string', minLength: 1 }
  */
 export const line: Schema = {
   ...text,
-  pattern: '^[^\\r\\n\\u0085\\u2028\\u2029]+$',
+  pattern: `^[^${lineBreaks}]+$`,
   description: 'A text on one line.',
 }
 
