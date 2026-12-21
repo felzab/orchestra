@@ -7,6 +7,7 @@ import { briefFile } from '../mod/core/paths.ts'
 import type { PlannedItem, Session, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { JsonObject } from '../mod/core/types.ts'
+import { answerCommand } from '../mod/events/command.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
@@ -45,7 +46,6 @@ function folderOf(
 ) {
   const engine = makeCaller({ files: { ...worked(me, session).files, ...files } })
   const stops: string[] = []
-  const appended: string[] = []
   const $ = {
     ...engine.$,
     plugin: { root: '/plugin' },
@@ -57,15 +57,8 @@ function folderOf(
         return Promise.resolve({ result: 'Successfully stopped task', text: 'Successfully stopped task' })
       },
     },
-    session: {
-      ...engine.$.session,
-      append: ({ message }: { message: { content: { text: string }[] } }) => {
-        appended.push(message.content.map(({ text }) => text).join(''))
-        return Promise.resolve()
-      },
-    },
   } as unknown as EngineInterface
-  return { ...engine, $, stops, appended }
+  return { ...engine, $, stops }
 }
 
 const stopWith = (
@@ -278,34 +271,66 @@ test('while the stop stands a dispatch and a message to an ended agent wait in t
   expect((await startBoth(reloaded.$)).made).toHaveLength(2)
 })
 
-test('a typed start lifts the stop in the conversation that holds the folder, and tells the model what waited', async ($, on) => {
-  const folder = await ordered({ stoppedAt: timeAt(now) })
-  folder.files.set(
-    ledger,
-    `${JSON.stringify({ id: 'L-1', at: timeAt(now), event: 'open', kind: 'dispatch', text: 'Dispatch S1-BUILD: again.', holder: 'coordinator', trigger: 'go-on', agent: 'S1-BUILD' })}\n`,
-  )
-  answerFrom(folder, on, me)
-  mock.env(on, { HOME: '/home/ada' })
-  mock.clock(on, { now })
-  const appended: string[] = []
-  on('session.append', (_$, e) => {
-    appended.push(JSON.stringify(e))
-    return { deny: 'it is only listed' }
+// Going on by a typed start, which begin uses up where it takes the folder
+
+/** The work `shop` with its stop set and a dispatch that waited for it, held by `holder`. */
+function stoppedIn(holder: string) {
+  const folder = folderOf({}, [], { stoppedAt: timeAt(now) })
+  folder.files.set(held, JSON.stringify({ conversation: holder, title: 'shop-1', work: 'shop' }))
+  const entry = {
+    id: 'L-1',
+    at: timeAt(now),
+    event: 'open',
+    kind: 'dispatch',
+    text: 'Dispatch S1-BUILD: make the Agent call that brief gave for it again.',
+    holder: 'coordinator',
+    trigger: 'go-on',
+    agent: 'S1-BUILD',
+  }
+  folder.files.set(ledger, `${JSON.stringify(entry)}\n`)
+  return folder
+}
+
+/** The model's `begin` in the turn of a typed start, as the start page has it call. */
+const beginAfterStart = (folder: ReturnType<typeof folderOf>) => {
+  folder.state.set('typedStart', { page: 'start', turnId: 'one' })
+  return answerCall(folder.$, makeRegistry(folder.$), callOf('begin', 'coordinator'), run)
+}
+
+for (const [where, holder] of [
+  ['in another conversation', 'other'],
+  ['in the conversation that holds the folder', me],
+] as const) {
+  test(`a typed start lifts the stop ${where} where begin takes the folder, and names what waited`, async () => {
+    const folder = stoppedIn(holder)
+    const { text, exitCode } = await beginAfterStart(folder)
+    expect(exitCode).toBe(0)
+    expect(stoppedAtIn(folder.files)).toBeNull()
+    expect(text).toContain(stopTexts.lifted)
+    expect(text).toContain('- L-1: Dispatch S1-BUILD: make the Agent call that brief gave for it again.')
+    expect(logged(folder)).toContain('stopLifted')
   })
-  const typed = (kind: 'sdk' | 'composer') =>
-    $.command.run({
-      command: 'orchestra:start',
-      args: '',
-      origin: { kind },
-      presentation: { isFullscreen: false, columns: 80 },
-    })
-  // A script's start counts as typed by nobody.
-  await typed('sdk')
+}
+
+test('a begin that nobody typed a start for leaves the stop standing, and so does one after a script typed it', async () => {
+  const unasked = stoppedIn(me)
+  expect((await answerCall(unasked.$, makeRegistry(unasked.$), callOf('begin', 'coordinator'), run)).exitCode).toBe(0)
+  expect(stoppedAtIn(unasked.files)).toBe(timeAt(now))
+
+  // `claude -p '/orchestra:start'` comes from `sdk`, which counts as typed by nobody.
+  const scripted = stoppedIn(me)
+  const page = { command: 'orchestra:start', args: '', presentation: { isFullscreen: false, columns: 80 } }
+  await answerCommand(scripted.$, { ...page, origin: { kind: 'sdk' } }, run)
+  expect((await answerCall(scripted.$, makeRegistry(scripted.$), callOf('begin', 'coordinator'), run)).exitCode).toBe(0)
+  expect(stoppedAtIn(scripted.files)).toBe(timeAt(now))
+})
+
+test('a stop after a typed start stands through the begin of that start', async () => {
+  const folder = folderOf()
+  folder.state.set('typedStart', { page: 'start', turnId: 'one' })
+  await stopWith(folder, {}, 'coordinator')
+  expect((await answerCall(folder.$, makeRegistry(folder.$), callOf('begin', 'coordinator'), run)).exitCode).toBe(0)
   expect(stoppedAtIn(folder.files)).toBe(timeAt(now))
-  await typed('composer')
-  expect(stoppedAtIn(folder.files)).toBeNull()
-  expect(appended.join()).toContain('L-1: Dispatch S1-BUILD: again.')
-  expect(faultsIn(folder)).toEqual([])
 })
 
 /** A message that starts an ended agent of orchestra's again. */

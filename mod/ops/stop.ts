@@ -109,7 +109,8 @@ async function runStop($: EngineInterface, call: Call, { atOnce }: StopWords): P
     case 'elsewhere':
       return { kind: 'failed', text: stopTexts.elsewhere(found.work, found.title) }
     case 'live':
-      return goOn ? liftStop($, call, found.live) : hold($, call, found.live, { finish, atOnce })
+      if (!goOn) return hold($, call, found.live, { finish, atOnce })
+      return (await liftStop($, call, found.live.folder)) ?? ran([stopTexts.noStop])
   }
 }
 
@@ -134,6 +135,8 @@ async function hold(
   // Nothing may be stopped that nothing then keeps from starting again.
   const unwritten = endUnwritten(written)
   if (unwritten !== null) return unwritten
+  // A start the person typed before the stop is not their word to go on, which `begin` would take it for.
+  await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, null)
   // The line that set the stop carries its time, so that a later stop, which leaves it as it is, is not taken for it.
   const logged = await logLine($, call, 'stopped', { finish, ...(change.isSet ? { at } : {}) })
 
@@ -180,12 +183,15 @@ async function findRunning(
   return { agents, unreadable }
 }
 
-/** Lifts the stop: empties `stoppedAt`, logs it, and names what waited for it, or says that nothing was stopped. */
-async function liftStop(
+/**
+ * Lifts the stop in the work of this folder, which this conversation holds: empties `stoppedAt`, logs it, and names what
+ * waited for it. `null` where no stop stood. `goOn` calls it, and `begin` where it takes the folder for a typed start.
+ */
+export async function liftStop(
   $: EngineInterface,
   scope: Scope,
-  { folder }: Live,
-): Promise<Outcome & { kind: 'ran' | 'failed' }> {
+  folder: string,
+): Promise<(Outcome & { kind: 'ran' | 'failed' }) | null> {
   // Set within the change, which may run again where another program held the file.
   const change = { wasSet: false }
   const written = await step(stopSteps.write, () =>
@@ -198,7 +204,7 @@ async function liftStop(
   )
   const unwritten = endUnwritten(written)
   if (unwritten !== null) return unwritten
-  if (!change.wasSet) return ran([stopTexts.noStop])
+  if (!change.wasSet) return null
   const logged = endUnwritten(await logLine($, scope, 'stopLifted', {}))
   const ledger = await step(stopSteps.ledger, () => readOpen($, scope))
   const waiting = ledger.items.filter(({ trigger }) => trigger === 'go-on')
@@ -209,19 +215,6 @@ async function liftStop(
     logged?.text ?? null,
   ])
   return logged === null && ledger.unreadable.length === 0 ? answer : { ...answer, kind: 'failed' }
-}
-
-/**
- * Run where the person types `/orchestra:start`: in the conversation that holds the folder, that lifts the stop, and the
- * model is told what waited for it.
- */
-export async function goOnByStart($: EngineInterface, run: Run): Promise<void> {
-  const scope = await makeScope($, run)
-  run.know(scope)
-  const found = await step(stopSteps.work, () => findLive($, scope))
-  if (found.kind !== 'live' || found.live.session.stoppedAt === null) return
-  const { text } = await liftStop($, scope, found.live)
-  await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } })
 }
 
 /** The person's stop, as an entry of the list the dispatch asks. */
