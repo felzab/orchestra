@@ -438,16 +438,24 @@ test('neither override nor unchecked passes a name that has started or the stron
 
 // The record
 
-/** The spawn of the `Agent` call `u1`, or of a message to the agent `resume`, through the handler. */
+/**
+ * The spawn of the `Agent` call `u1`, or of a message to the agent `resume`, through the handler. `type` is the agent's
+ * type as it reaches the spawn.
+ */
 async function spawn(
   $: EngineInterface,
-  { resume, holds = [], agentId = 'a7' }: { resume?: string; holds?: readonly DispatchHold[]; agentId?: string } = {},
+  {
+    resume,
+    holds = [],
+    agentId = 'a7',
+    type = 'orchestra:writer',
+  }: { resume?: string; holds?: readonly DispatchHold[]; agentId?: string; type?: string } = {},
 ) {
   const e = {
     tool_use_id: 'u1',
     prompt: 'Go on.',
     description: 'build of S1',
-    subagentType: 'orchestra:writer',
+    subagentType: type,
     provider: { plugin: 'orchestra@inline', tier: 'user' },
     parentModel: 'claude-opus-5-5',
     background: true,
@@ -546,6 +554,29 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
   const before = [...folder.files]
   await step(folder.$, 'a9', 'low')
   expect([...folder.files]).toEqual(before)
+})
+
+test("the spawn notes the agent's work before anything that can fail, under the type that starts", async () => {
+  const folder = await folderOf({ orders: [build] })
+  const set = (ref: { key: string }, value: unknown) =>
+    ref.key === 'startedAgents'
+      ? Promise.reject(new Error('planted'))
+      : folder.$.state.set(ref as never, value as never)
+  const $ = { ...folder.$, state: { ...folder.$.state, set } } as unknown as EngineInterface
+  // A hook of another plugin above orchestra's changed the type the agent starts as.
+  const beneath = async (): Promise<ToolCallResult> => {
+    await spawn($, { type: 'orchestra:runner' })
+    return { result: 'started' }
+  }
+  const broke = await dispatch($, callFor(build), { beneath }).then(
+    () => 'went on',
+    (error: unknown) => String(error),
+  )
+  expect(broke).toBe('Error: planted')
+  expect(await findStarted(folder.$, 'a7')).toMatchObject({
+    kind: 'found',
+    value: { name: 'S1-BUILD', type: 'orchestra:runner' },
+  })
 })
 
 test('an agent the list gives as waiting runs, and one it gives as completed does not, also where its record reads running', async () => {

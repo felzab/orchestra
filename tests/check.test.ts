@@ -274,10 +274,21 @@ test('an agent the list does not name reads and writes its own places by what it
   const unlisted = { agents: [], index: { a1: indexOf('a1', 'orchestra:runner', 'S7-EXERCISE') } }
   expect((await check('Read', brief, unlisted)).verdict).toEqual(allowed)
   expect((await check('Write', { file_path: `${scratch}/notes.md` }, unlisted)).verdict).toEqual(allowed)
-  // The list's type decides where it names the id, and a file that cannot be read admits nothing.
+  // The list's type decides where it names the id.
   const other = { agents: [agentOf('a1', 'general-purpose', 'S7-EXERCISE')], index: unlisted.index }
   expect((await check('Read', brief, other)).verdict).toEqual(asked)
-  expect((await check('Read', brief, { agents: [], index: { a1: null } })).verdict).toEqual(asked)
+})
+
+test('where what the spawn noted cannot be read, the rule fails, so that Claude Code asks and one fault is recorded', async ($, on) => {
+  const engine = makeCaller({ files: { ...worked(me).files, ...placed, [`${data}/started/a1.json`]: '{' } })
+  answerFrom(engine, on, me)
+  mock.env(on, { HOME: '/home/ada' })
+  mock.clock(on, { now: Date.UTC(2026, 0, 2, 3, 4, 5) })
+  on('tool.check', () => ({ decision: 'ask' as const }))
+  on('agent.list', () => ({ value: [] }))
+  const checked = await $.tool.check({ tool: 'Read', input: brief, agentId: 'a1' })
+  expect(checked.decision).toBe('ask')
+  expect(faultsIn(engine)).toHaveLength(1)
 })
 
 test('after the conversation opened another work in the folder, an agent of the first reads and writes its own places alone', async () => {

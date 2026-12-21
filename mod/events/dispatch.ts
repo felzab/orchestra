@@ -65,7 +65,8 @@ interface Sending {
   readonly scope: Scope
   /** The work's folder. */
   readonly folder: string
-  readonly started: Omit<Started, 'agentId'>
+  /** All of the entry of `started/` but what the spawn gives: the id, and the type a hook may have changed. */
+  readonly started: Omit<Started, 'agentId' | 'type'>
   readonly hasTree: boolean
 }
 
@@ -201,7 +202,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
 
   const id = e.tool_use_id
   const session = live.session.name
-  const started = { workspace, work: live.work, name, type, session, dispatchedAt }
+  const started = { workspace, work: live.work, name, session, dispatchedAt }
   sendings.set(id, { scope, folder: live.folder, started, hasTree })
   /**
    * Where the agent did not start, its name is free again and no record says it was sent out. With a signal of its own,
@@ -400,9 +401,11 @@ export async function answerSpawn(
   if (result.agentId === undefined) return result
   const { agentId, model } = result
   spawned.add(e.tool_use_id)
+  // Written before anything that can fail, since every reader knows the agent by it, and with the type that starts.
+  const entry = { agentId, ...started, type: e.subagentType }
+  const index = await writeJson($, scope, startedFile(scope.place.roots, agentId), entry)
   await noteStarted($, agentId)
   const now = timeAt(await $.clock.now())
-  const index = await writeJson($, scope, startedFile(scope.place.roots, agentId), { agentId, ...started })
   // Claude Code names an agent's tree and its branch by its id (docs/platform.md, D24).
   const tree = hasTree ? `${started.workspace}/.claude/worktrees/agent-${agentId}` : null
   const branch = hasTree ? `worktree-agent-${agentId}` : null
