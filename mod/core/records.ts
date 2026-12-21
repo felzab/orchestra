@@ -78,8 +78,8 @@ export interface Started {
   /** The session that sent it out. */
   readonly session: string
   /**
-   * The conversation that sent it out. After a clear the agent reads and writes in its work only while the folder's file
-   * still names that conversation.
+   * The conversation that sent it out. The agent reads and writes in its work while the folder's file names that
+   * conversation or the one running in this process (`lookFor` in `mod/io/agents.ts`).
    */
   readonly conversation: string
   readonly dispatchedAt: string
