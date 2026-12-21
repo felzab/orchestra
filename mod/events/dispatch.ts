@@ -443,7 +443,9 @@ async function answerResume(
 ): Promise<AgentSpawnResult> {
   const found = await findStarted($, agentId)
   if (found.kind === 'unreadable') throw new StepFailed(dispatchSteps.started, new Error(found.file.cause))
-  if (found.kind === 'missing') return run.goOn(e)
+  if (found.kind === 'missing') {
+    return ownTypes.has(e.subagentType) ? resumeUnindexed($, e, run, { agentId, holds }) : run.goOn(e)
+  }
   const { work, name, conversation } = found.value
   const scope = await makeScope($, run, conversation)
   run.know(scope)
@@ -466,6 +468,29 @@ async function answerResume(
     ),
   ])
   return result
+}
+
+/**
+ * A message that starts an agent of one of orchestra's types again that no entry of `started/` names, as one a pass let
+ * go out without an order: asked of each entry of `holds` all the same, and where one holds it, the start is refused and
+ * waits in the ledger of the work this conversation holds. No messages file holds the message, so the entry says to send
+ * it again, to the agent's name or its id.
+ */
+async function resumeUnindexed(
+  $: EngineInterface,
+  e: AgentSpawnInput,
+  run: GoingOn<AgentSpawnInput, AgentSpawnResult>,
+  { agentId, holds }: { readonly agentId: string; readonly holds: readonly DispatchHold[] },
+): Promise<AgentSpawnResult> {
+  const scope = await makeScope($, run)
+  run.know(scope)
+  const held = await findHold(holds, scope, e.name ?? '')
+  if (held === null) return run.goOn(e)
+  const who = e.name ?? agentId
+  const entry = { kind: 'message', text: holdTexts.unkeptMessage(who), holder: 'coordinator', trigger: held.trigger }
+  return {
+    deny: await holdBack($, scope, e.name === undefined ? entry : { ...entry, agent: e.name }, { ...held, who }),
+  }
 }
 
 /**

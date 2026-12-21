@@ -48,6 +48,12 @@ export const holdTexts = {
   /** The ledger entry of a message that waits. Its text stands in the agent's messages file, marked as not delivered. */
   message: (name: string, path: string): string =>
     `Send ${name} again the message that ${path} marks as not delivered.`,
+  /**
+   * The ledger entry of a message that waits to start an agent of orchestra's that has no record, so that no messages file
+   * holds the message. `who` is the agent's name, or its id where it has none.
+   */
+  unkeptMessage: (who: string): string =>
+    `Send ${who} again the message that was held back: orchestra kept no copy of it, since the agent has no record.`,
   /** The `Agent` call's answer where Claude Code's limit on agents at once kept it back. `id` is the ledger entry's. */
   slot: (name: string, id: string): string =>
     `As many agents run as Claude Code lets run at once, so the dispatch of ${name} waits in the ledger as ${id}. Orchestra names it once an agent ends; make the call again then.`,

@@ -83,13 +83,17 @@ async function dispatch($: EngineInterface, holds: readonly DispatchHold[], chan
   return { result: await answerAgentCall($, e, run(goOn), holds), made }
 }
 
-/** A message that starts the ended agent `a1` again, through the handler with the holds given. */
-async function resume($: EngineInterface, holds: readonly DispatchHold[]) {
+/**
+ * A message that starts the ended agent `a1` again, through the handler with the holds given. `changed` holds the fields
+ * of the spawn that differ, such as its type.
+ */
+async function resume($: EngineInterface, holds: readonly DispatchHold[], changed: Partial<AgentSpawnInput> = {}) {
   const e = {
     tool_use_id: 'u2',
     prompt: 'Blue.',
     description: 'build of S1',
     subagentType: 'orchestra:writer',
+    ...changed,
     provider: { plugin: 'orchestra@inline', tier: 'user' },
     parentModel: 'claude-opus-5-5',
     background: true,
@@ -221,9 +225,31 @@ test('after a clear, a message that starts an agent again writes nothing where a
   expect(folder.files.get(record)).toBe(ended[record])
 })
 
-test("a message to an agent that is not one of orchestra's is asked of no entry", async () => {
+test("a message to an agent of a type that is not orchestra's is asked of no entry", async () => {
   const folder = await folderOf()
   const hold = stopping()
-  const { starts } = await resume(folder.$, [hold])
+  const { starts } = await resume(folder.$, [hold], { subagentType: 'general-purpose' })
   expect([starts.length, hold.asked]).toEqual([1, []])
+})
+
+test("a held message to an agent of orchestra's type that has no record starts nothing, and its entry says to send it again", async () => {
+  for (const [changed, who] of [
+    [{ name: 'S9-BUILD' }, 'S9-BUILD'],
+    [{}, 'a1'],
+  ] as const) {
+    const folder = await folderOf()
+    const hold = stopping()
+    const { result, starts } = await resume(folder.$, [hold], changed)
+    expect([who, starts, result, hold.asked]).toEqual([who, [], { deny: sentence }, ['name' in changed ? who : '']])
+    expect(linesOf(folder.files)).toEqual([
+      expect.objectContaining({
+        id: 'L-1',
+        kind: 'message',
+        trigger: 'go-on',
+        holder: 'coordinator',
+        text: `Send ${who} again the message that was held back: orchestra kept no copy of it, since the agent has no record.`,
+        ...('name' in changed ? { agent: who } : {}),
+      }),
+    ])
+  }
 })
