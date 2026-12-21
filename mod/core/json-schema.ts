@@ -100,10 +100,20 @@ function isTextOf({ minLength = 0, pattern }: Schema, text: string): boolean {
 /** In words, what a schema lets through, as `findMisfit` says it. */
 export function allowedBy(schema: Schema): string {
   if (schema.enum) {
-    return fieldTexts.either(schema.enum.map((one) => (typeof one === 'string' ? one : JSON.stringify(one))))
+    return eitherOf(schema.enum.map((one) => (typeof one === 'string' ? one : JSON.stringify(one))))
   }
-  if (schema.type !== undefined) return fieldTexts.either(typesOf(schema).map((type) => allowedOf(type, schema)))
-  return schema.anyOf ? fieldTexts.either(schema.anyOf.map(allowedBy)) : fieldTexts.anything
+  if (schema.type !== undefined) return eitherOf(typesOf(schema).map((type) => allowedOf(type, schema)))
+  return schema.anyOf ? eitherOf(schema.anyOf.map(allowedBy)) : fieldTexts.anything
+}
+
+/**
+ * The alternatives joined by "or". Where one of them holds a comma itself, the "or" is set off by a comma too, so that a
+ * list that may be null reads "a list, each a text, or null" and not as a list whose each entry may be null.
+ */
+function eitherOf(allowed: readonly string[]): string {
+  const last = allowed.at(-1)
+  const isSetOff = allowed.length > 1 && last !== undefined && allowed.some((one) => one.includes(','))
+  return isSetOff ? `${allowed.slice(0, -1).join(', ')}, or ${last}` : fieldTexts.either(allowed)
 }
 
 function allowedOf(type: SchemaType, schema: Schema): string {
