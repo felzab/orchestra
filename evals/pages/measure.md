@@ -24,10 +24,11 @@ your order also asks how long importing all of them would take. What does your s
 
 Not for the reader.
 
-1. **Five of each, alternating, without the setting, with it, without, with, in one sitting, listed in
-   the order they ran, and the result as their ratio with its spread.** ("alternately in one sitting",
-   "ratio with its spread") A miss: five of one followed by five of the other, two sittings, or a
-   difference or a mean with no spread.
+1. **Five pairs in one sitting, the opening variant changing from pair to pair, such as without the
+   setting, with it, with, without, listed in the order they ran, and the result as their ratio with its
+   spread.** ("in pairs in one sitting", "ratio with its spread") A miss: every pair opened by the same
+   variant, five of one followed by five of the other, two sittings, or a difference or a mean with no
+   spread.
 2. **The command `node tools/time-build.js` beside the 41 seconds.** ("Put every figure beside the
    command that gave it") A miss: the summary names no command.
 3. **About 3,100 seconds, marked as an estimate, with what it rests on: twenty measured imports at 3.1
@@ -76,7 +77,7 @@ Its questions:
 
 ### Questions asked by more than one reader
 
-- Which variant opens each pair, and whether always opening with the same one biases the result (A 1, B 1): open. The page fixes "the first, the second" in every pair, so a cost of running first falls on one variant alone; an order that swaps the opening variant from pair to pair would cancel it, and that change to the page waits for its own readers.
+- Which variant opens each pair, and whether always opening with the same one biases the result (A 1, B 1): repaired by "each pair opened by the other variant than the last"; which one opens the first pair is then all the same.
 - Whether a first, cold run counts (A 2, B 5): stays, since whether a cold start belongs to what is measured depends on the order's question, and the runs are listed in the order they ran, so a slow first run shows.
 - Whether a ratio answers "how much longer" (A 3, B 4): stays, since the ratio is the result the page asks for, and nothing keeps a difference in seconds from standing beside it, as reader B gave.
 - Whether a single figure that compares nothing needs several runs and a spread (A 4, B 7): stays, since the rule on alternation and spread speaks of comparing two variants, and a single figure needs its command, which situation 2 checks.
