@@ -878,6 +878,31 @@ test("a dispatch's waiting entries close at its spawn, before its call answers, 
   expect(closed).toEqual([expect.objectContaining({ id: 'L-1', how: 'started' })])
 })
 
+test('the call says the agent was stopped as it started only where TaskStop stopped it or Claude Code lists it as ended', async () => {
+  const refused = { isError: true, result: 'No task a7 is running.', text: 'No task a7 is running.' } as const
+  const cases = [
+    [() => Promise.resolve(refused), [], holdTexts.unstoppedAtStart('S1-BUILD', stopSentence, refused.text)],
+    [() => Promise.resolve({ deny: 'Not now.' }), [], holdTexts.unstoppedAtStart('S1-BUILD', stopSentence, 'Not now.')],
+    [
+      () => Promise.reject(new Error('It broke.')),
+      [],
+      holdTexts.unstoppedAtStart('S1-BUILD', stopSentence, 'It broke.'),
+    ],
+    // The stop got there first.
+    [() => Promise.resolve(refused), ['killed'], holdTexts.stoppedAtStart('S1-BUILD', stopSentence)],
+  ] as const
+  for (const [answer, statuses, note] of cases) {
+    const folder = await folderOf({ orders: [build] })
+    for (const status of statuses) {
+      folder.listed.push({ id: 'a7', name: 'S1-BUILD', status, type: 'orchestra:writer' } as AgentInfo)
+    }
+    const { $ } = stopping(folder, answer)
+    const holds = [stopAfter(2)]
+    const { result } = await dispatch($, callFor(build), { holds, beneath: startingUnder($, holds) })
+    expect(result).toEqual({ result: 'started', context: [note] })
+  }
+})
+
 test('a conversation that does not hold the folder asks the holds too, and starts nothing where one holds', async () => {
   const folder = await folderOf({
     orders: [build],

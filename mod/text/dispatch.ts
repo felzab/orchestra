@@ -65,6 +65,13 @@ export const holdTexts = {
    */
   stoppedAtStart: (name: string, sentence: string): string =>
     `${sentence} ${name} was stopped as it started, so it does no work now: its work goes on in a new order, by brief with after, once the person goes on.`,
+  /**
+   * What the `Agent` call's result says besides where a hold stood once the agent had started and `TaskStop` did not stop
+   * it. `reason` is Claude Code's own words, and may be empty.
+   */
+  unstoppedAtStart: (name: string, sentence: string, reason: string): string =>
+    `${sentence} ${name} started as it fell, and orchestra could not stop it, so it works on: stop it with TaskStop.` +
+    (reason === '' ? '' : ` Claude Code answered: ${reason}`),
   /** Where what waits could not be written down, so that nothing started. */
   unrecorded: (name: string, reason: string): string =>
     `${name} did not start, and orchestra could not write down that it waits: ${reason}`,

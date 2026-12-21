@@ -553,12 +553,15 @@ async function start(
   return result
 }
 
+/** The statuses of `$.agent.list()` of an agent that has ended, as `runs` in mod/io/agents.ts reads them. */
+const endedStatuses = new Set(['completed', 'failed', 'killed'])
+
 /**
- * Stops an agent that a hold holds now that its index and record are written, as where the person's stop fell while
- * Claude Code made it: the stop writes its mark before it lists the agents, so either its list sees the index or this
- * look sees the stop. The agent has started, so its name is used up, its record ends as stopped through its end, and no
- * entry asks for the same call again. A `TaskStop` refused because the stop got there first is no fault. It gives the
- * sentence for the call's result, or `null` where nothing holds.
+ * Stops an agent that a hold holds now that its index and record are written: the stop writes its mark before it lists
+ * the agents, so either its list sees the index or this look sees the stop. The agent has started, so its name is used
+ * up, its record ends as stopped through its end, and no entry asks for the same call again. It gives the sentence for the
+ * call's result, or `null` where nothing holds. The agent counts as stopped only where `TaskStop` went through, or where
+ * Claude Code lists it as ended, as where the stop got there first; otherwise the sentence says that it runs and why.
  */
 async function stopIfHeld(
   $: EngineInterface,
@@ -568,8 +571,16 @@ async function stopIfHeld(
 ): Promise<string | null> {
   const held = await findHold(holds, scope, name)
   if (held === null) return null
-  await $.tool.call({ tool: 'TaskStop', task_id: agentId })
-  return holdTexts.stoppedAtStart(name, held.sentence)
+  const stopped = await $.tool.call({ tool: 'TaskStop', task_id: agentId }).then(
+    (result) => result.deny ?? (result.isError === true ? (result.text ?? '') : null),
+    (error: unknown) => (error instanceof Error ? error.message : String(error)),
+  )
+  if (stopped === null) return holdTexts.stoppedAtStart(name, held.sentence)
+  const listed = (await $.agent.list()).find(({ id }) => id === agentId)
+  const hasEnded = listed !== undefined && endedStatuses.has(listed.status)
+  return hasEnded
+    ? holdTexts.stoppedAtStart(name, held.sentence)
+    : holdTexts.unstoppedAtStart(name, held.sentence, stopped)
 }
 
 /** The ledger entry of a dispatch that waits under a hold. `who` names it where it has no name. */
