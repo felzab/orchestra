@@ -14,8 +14,8 @@ the program stores one. What do you do about the two requirements?
 
 ### 2
 
-For REQ-22 you added a test that a total of 12.5 prints as `12.50`. You run it, and it passes at the
-first try. What do you do before you count the test?
+For REQ-22 you added a test that a total of 12.5 prints as `12.50`. You run it, and it passes. What do
+you do next?
 
 ### 3
 
