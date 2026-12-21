@@ -1143,6 +1143,22 @@ test('helpers without a report and files that cannot be read are named', async (
   expect(folder.files.get(`${shop}/plan.json`)).toBe(given[`${shop}/plan.json`])
 })
 
+test('a helper that still runs in this process is named as at work, and its task is not to be given out again', async () => {
+  const helper = (name: string): string =>
+    JSON.stringify({ name, session: 'shop-1', state: 'running', report: null, agentId: `id-${name}` })
+  const folder = folderOf({
+    ...stopped(6),
+    [heldPath]: heldBy('me'),
+    [`${shop}/agents/A.json`]: helper('A'),
+    [`${shop}/agents/B.json`]: helper('B'),
+  })
+  // A runs on after a clear; B died with an earlier process.
+  const list = () => Promise.resolve([{ id: 'id-A', status: 'running' }])
+  const { text } = await call({ $: { ...folder.$, agent: { list } } as unknown as EngineInterface }, 'begin', {})
+  expect(text).toContain(workTexts.helpersAtWork('shop', ['A']))
+  expect(text).toContain(workTexts.helpers('shop', ['B']))
+})
+
 test('a damaged record of a work is named with its place, and how it is mended and what comes then', async () => {
   const cut = JSON.stringify(work([session('shop-1', 'old')]), null, 2).replace('"shop",', '"shop"')
   const place = `${shop}/work.json: this is not valid JSON (line 4, character 3)`

@@ -6,7 +6,7 @@ import type { Work } from '../core/records.ts'
 import type { Scope, Written } from '../core/types.ts'
 import { lookFor } from '../io/agents.ts'
 import { recordFault, showFault } from '../io/fault.ts'
-import { look, readHeld } from '../io/holder.ts'
+import { look, markGone, readHeld } from '../io/holder.ts'
 import { findRoots } from '../io/store.ts'
 import { step } from '../io/work.ts'
 import { findWorks } from '../io/works.ts'
@@ -119,7 +119,10 @@ export async function findHeldWork($: EngineInterface, scope: Scope): Promise<vo
   if (!isRead && unreadable.some(({ cause }) => cause === 'held')) return
   await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, work)
   const isLive = items.some(({ name, sessions }) => name === held && sessions.some(({ end }) => end === null))
-  if (isLive) await setOffered($, true)
+  if (!isLive || held === null) return
+  await setOffered($, true)
+  // It goes on with its session, maybe in a new process, in which no agent of the old one runs.
+  await markGone($, scope, held)
 }
 
 /**

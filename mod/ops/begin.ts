@@ -2,8 +2,9 @@
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { byHandFile, planFile, workFile, workFolder } from '../core/paths.ts'
-import { asPlan, asWork, readByHand, type Work } from '../core/records.ts'
+import { asHelper, asPlan, asWork, readByHand, type Work } from '../core/records.ts'
 import type { Call, Gathered, JsonObject, Operation, Outcome, Scope, Section, Unreadable } from '../core/types.ts'
+import { recordFile, runs } from '../io/agents.ts'
 import { findUnreadable } from '../io/health.ts'
 import { findUnentered, look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
@@ -74,7 +75,7 @@ interface View {
 function parts($: EngineInterface, view: View): readonly Section[] {
   return [
     { name: 'works', lines: (scope) => Promise.resolve(listWorks(scope, view)) },
-    { name: 'helpers', lines: () => Promise.resolve(listHelpers(view)) },
+    { name: 'helpers', lines: (scope) => listHelpers($, scope, view) },
     { name: 'by hand', lines: () => Promise.resolve(listByHand(view)) },
     { name: 'git', lines: (scope) => listGitRefusal($, scope.place.workspace) },
     { name: 'unreadable files', lines: () => Promise.resolve(listUnreadable(view)) },
@@ -267,10 +268,24 @@ function listWorks(scope: Scope, { states, goesOn }: View): readonly string[] {
   return states.flatMap(list)
 }
 
-function listHelpers({ states }: View): readonly string[] {
-  return states
-    .filter(({ helpers }) => helpers.length > 0)
-    .map(({ work, helpers }) => workTexts.helpers(work.name, helpers))
+/**
+ * The helpers that have not reported, those that still run by `runs` apart, as after a `/clear` in this process: their
+ * tasks are not to be given out again. A record that cannot be read counts as not at work.
+ */
+async function listHelpers($: EngineInterface, { place }: Scope, { states }: View): Promise<readonly string[]> {
+  const lines: string[] = []
+  for (const { work, helpers } of states) {
+    const folder = workFolder(place.roots, work.name)
+    const atWork: string[] = []
+    for (const name of helpers) {
+      const record = await readJson($, recordFile(folder, name), asHelper)
+      if (record.kind === 'found' && (await runs($, record.value))) atWork.push(name)
+    }
+    const left = helpers.filter((name) => !atWork.includes(name))
+    if (atWork.length > 0) lines.push(workTexts.helpersAtWork(work.name, atWork))
+    if (left.length > 0) lines.push(workTexts.helpers(work.name, left))
+  }
+  return lines
 }
 
 function listByHand({ byHand }: View): readonly string[] {
