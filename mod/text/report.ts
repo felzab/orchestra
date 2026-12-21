@@ -115,7 +115,9 @@ export const reportTexts = {
     `"requirements" gives no verdict for ${ids.length === 1 ? '' : 'each of '}${ids.join(', ')}, which your order names`,
 
   // Where Health names a stored report
-  misnamed: (file: string) => `it holds the report that belongs in ${file}`,
+  /** A report is found by its file's name, so the file is moved, and its agent and round inside stay as they are. */
+  misnamed: (file: string) =>
+    `it holds the report that belongs in ${file}: rename the file so, and change nothing in it`,
 
   // The page of an agent that ended without the call
   unstructured: '## Its last text',

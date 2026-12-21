@@ -204,6 +204,10 @@ test("Health names a report whose file's name is not its agent's and its round's
   for (const misnamed of [reportFile(shop, report.name, 1), reportFile(shop, 'S7-FIX', report.round)]) {
     expect(await namedWith({ [misnamed]: JSON.stringify(report) }), misnamed).toEqual([misnamed])
   }
+  // The person is sent to the name the report belongs under, and not into the file.
+  const files = { [workFile(shop)]: JSON.stringify(work), [reportFile(shop, 'S7-FIX', 1)]: JSON.stringify(report) }
+  const [found] = await findUnreadable(makeEngine({ files }).$, scope)
+  expect(found?.reason).toBe(reportTexts.misnamed('S7-BUILD.8.json'))
 })
 
 // The page
