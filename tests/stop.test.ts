@@ -44,7 +44,7 @@ function folderOf(
   files: Readonly<Record<string, string>> = {},
   listed: readonly { id: string; status: string; type?: string }[] = [],
   session: Partial<Session> = {},
-  refusing: Readonly<Record<string, 'deny' | 'reject'>> = {},
+  refusing: Readonly<Record<string, 'deny' | 'reject' | 'error'>> = {},
 ) {
   const engine = makeCaller({ files: { ...worked(me, session).files, ...files } })
   const stops: string[] = []
@@ -58,6 +58,8 @@ function folderOf(
         stops.push(input.task_id)
         if (refusing[input.task_id] === 'deny') return Promise.resolve({ deny: 'No task of that id.' })
         if (refusing[input.task_id] === 'reject') return Promise.reject(new Error('the call was cut'))
+        // An error answered with no text of its own.
+        if (refusing[input.task_id] === 'error') return Promise.resolve({ result: null, isError: true })
         return Promise.resolve({ result: 'Successfully stopped task', text: 'Successfully stopped task' })
       },
     },
@@ -151,6 +153,14 @@ test('where an agent ran and none was stopped, or a file could not be read, the 
     expect(exitCode).toBe(1)
     expect(text).not.toContain(stopTexts.noneRan)
   }
+})
+
+test('an agent Claude Code did not stop is said to work on, with what to do, also where no reason was given', async () => {
+  const folder = folderOf(agentOf('a1', 'S3-BUILD'), [{ id: 'a1', status: 'running' }], {}, { a1: 'error' })
+  const { text } = await stopWith(folder)
+  expect(text).toStartWith(
+    "S3-BUILD is still working: Claude Code did not stop it. Stop it from Claude Code's list of background tasks.",
+  )
 })
 
 test('a TaskStop that rejects keeps no other agent from being stopped', async () => {

@@ -29,7 +29,8 @@ export const stopTexts = {
   noneStarts: 'Nothing new starts until you go on.',
   howToGoOn: 'To go on, type /orchestra:start, or tell Claude to go on.',
   /** Where Claude Code did not stop an agent. `reason` is its own words. */
-  unstopped: (name: string, reason: string): string => `${name} could not be stopped: ${reason}`,
+  unstopped: (name: string, reason: string): string =>
+    `${name} is still working: Claude Code did not stop it${reason.trim() === '' ? '' : ` (${reason.trim()})`}. Stop it from Claude Code's list of background tasks.`,
   /** With `finish`: the agents that run end by themselves. */
   finishing: (names: readonly string[]): string =>
     names.length === 0
@@ -37,10 +38,10 @@ export const stopTexts = {
       : `Nothing new starts now. ${agents(names.length)} still ${names.length === 1 ? 'works' : 'work'} and each will finish and file its report: ${names.join(', ')}.`,
 
   // Going on
-  lifted: 'The stop is lifted, so agents start again.',
+  lifted: 'The stop is lifted: new agents can start again.',
   /** Shown to the person where the coordinator lifted a stop that stood, as a pass of `override` is. */
   liftedByClaude: "Claude lifted your stop, so orchestra's agents can start again.",
-  noStop: 'Nothing was stopped, so agents start as before.',
+  noStop: 'No stop stood, so nothing changed.',
   /** The entries that waited for the person to go on, which the coordinator makes again now. */
   waited: (entries: readonly LedgerEntry[]): string =>
     [
