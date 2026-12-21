@@ -225,8 +225,8 @@ export interface Helper {
   readonly lastEventAt?: string | null
   /** The things made for it, each written down before it is made. */
   readonly created?: readonly JsonValue[]
-  /** The name of the agent whose work it takes up. Missing where it follows none. */
-  readonly succeeds?: string
+  /** The name of the agent whose work it takes up, `null` where it follows none. */
+  readonly succeeds?: string | null
   /** Whether the program sent it back to call `report` in this round. */
   readonly isSentBack?: boolean
 }

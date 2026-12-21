@@ -513,6 +513,7 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
       dispatchedAt: now,
       lastEventAt: null,
       created: [{ kind: 'scratch', path: scratch }],
+      succeeds: null,
       isSentBack: false,
     },
   ])

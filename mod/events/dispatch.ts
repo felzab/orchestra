@@ -190,6 +190,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
     lastEventAt: null,
     // Named before the folder is made, by the agent itself or by its set-up.
     created: [{ kind: 'scratch', path: scratch }],
+    succeeds: null,
     isSentBack: false,
   }
   // Made only where none stands, so that of two calls of one name at once one alone goes on.
