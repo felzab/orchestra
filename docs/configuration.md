@@ -7,8 +7,10 @@ The last column says whose an entry is. `person`: it is yours and holds in every
 computer. `project`: it is the same for everybody who works on the project, and stands in a file
 that is committed with it. `both`: it is yours, and a project may set it too.
 
-Two of them act in this version: `agentModel` and `strongestModelFor` choose the model an agent runs on.
-The others are kept and shown, and nothing acts on them yet.
+Three of them act in this version. `agentModel` and `strongestModelFor` choose the model an agent runs
+on. Where `tree.setup` is set, every order that gives an agent a tree of its own tells the agent to read
+a file `set-up.txt` in a scratch folder, which this version does not write, so that read fails and the
+command is not run. The others are kept and shown, and nothing acts on them yet.
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
