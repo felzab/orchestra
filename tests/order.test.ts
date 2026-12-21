@@ -331,16 +331,16 @@ test("the merge of the earlier agent's branch comes first in the successor's blo
   for (const text of others) expect(text).not.toContain('git merge')
 })
 
-test("each forerunner's branch is named and merged the oldest first, before the earlier agent's own", async () => {
+test("the earlier agent's own branch is merged first, and then each forerunner's, the newest first", async () => {
   const forerunners = [
     { name: 'S1-BUILD-A', branch: 'worktree-agent-a0' },
     { name: 'S1-BUILD-B', branch: 'worktree-agent-b0' },
   ]
   const text = await successorOf('build', { forerunners })
   expect(blockOf(text).slice(0, 3)).toEqual([
-    mergeOf('worktree-agent-a0'),
+    mergeOf('worktree-agent-a1'),
     mergeOf('worktree-agent-b0', false),
-    mergeOf('worktree-agent-a1', false),
+    mergeOf('worktree-agent-a0', false),
   ])
   expect(text).toContain('- The branch of S1-BUILD-A, whose work came to it: `worktree-agent-a0`')
   expect(text).toContain('- The branch of S1-BUILD-B, whose work came to it: `worktree-agent-b0`')
@@ -348,8 +348,8 @@ test("each forerunner's branch is named and merged the oldest first, before the 
   const research = await successorOf('research', { forerunners, tree: null })
   expect(research).toContain('- The branch of S1-BUILD-A, whose work came to it: `worktree-agent-a0`')
   expect(research).not.toContain('git merge')
-  // Where the earlier agent left no tree, the oldest forerunner's merge is the first.
-  expect(blockOf(await successorOf('build', { forerunners, tree: null }))[0]).toBe(mergeOf('worktree-agent-a0'))
+  // Where the earlier agent left no tree, the newest forerunner's merge is the first.
+  expect(blockOf(await successorOf('build', { forerunners, tree: null }))[0]).toBe(mergeOf('worktree-agent-b0'))
 })
 
 test("a successor's order names each file and the tree and branch the earlier agent left, and those alone", async () => {

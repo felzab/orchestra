@@ -822,7 +822,7 @@ function linkOf(name: string, succeeds: string, id: string): Record<string, stri
 const mergeOf = (branch: string, first: boolean) =>
   `${first ? 'First' : 'Then'} run \`git merge ${branch}\`. Where it fails, run \`git merge --abort\`, say so in your report and read the files on that branch.`
 
-test("a successor's successor merges each forerunner's branch whose tree stands, the oldest first, and meets none twice", async () => {
+test("a successor's successor merges each forerunner's branch whose tree stands, the newest first, and meets none twice", async () => {
   // S1-BUILD-3 took up S1-BUILD-2's work, which took up S1-BUILD's; S1-BUILD's own order names S1-BUILD-3 back, which
   // closes a circle. That order takes up S1-BUILD-3's work already by its line, so only override passes the call.
   const circle = { [earlierFiles.order]: 'Agent: S1-BUILD\nSucceeds: S1-BUILD-3\n\n## Paths\n' }
@@ -833,9 +833,9 @@ test("a successor's successor merges each forerunner's branch whose tree stands,
   const order = folder.files.get(briefFile(shop, 'S1-BUILD-4')) ?? ''
   const merges = order.split('\n').filter((line) => line.includes('git merge'))
   expect(merges).toEqual([
-    mergeOf('worktree-agent-a1', true),
+    mergeOf('worktree-agent-c1', true),
     mergeOf('worktree-agent-b1', false),
-    mergeOf('worktree-agent-c1', false),
+    mergeOf('worktree-agent-a1', false),
   ])
   expect(order).toContain('- The branch of S1-BUILD, whose work came to it: `worktree-agent-a1`')
   expect(order).toContain('- The branch of S1-BUILD-2, whose work came to it: `worktree-agent-b1`')
