@@ -7,6 +7,7 @@ import { briefFile } from '../mod/core/paths.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
+import { messageTexts } from '../mod/text/messages.ts'
 import { data, makeCaller, me, recorded, worked } from './caller.ts'
 
 const shop = `${data}/shop`
@@ -108,6 +109,10 @@ async function resume($: EngineInterface, holds: readonly DispatchHold[], change
   return { result: await answerSpawn($, e, run(goOn), holds), starts }
 }
 
+/** A message as `SendMessage` records it in the messages file, below its heading of `at`. */
+const kept = (at: string, text: string, isFromAgent = false): string =>
+  `${messageTexts.heading(at, 2, 'S1-BUILD', isFromAgent)}\n\n\`\`\`\n${text}\n\`\`\`\n`
+
 const linesOf = (files: ReadonlyMap<string, string>): unknown[] =>
   (files.get(ledger) ?? '')
     .split('\n')
@@ -185,7 +190,7 @@ test('a call without an order that override passes still waits where an entry ho
 test('a held message to an ended agent starts no round, and stands in the ledger naming the agent and its messages file', async () => {
   const messages = `${shop}/messages/S1-BUILD.md`
   // As the coordinator's `SendMessage` records it before the message goes on.
-  const folder = await folderOf({ ...ended, [messages]: '## A message to S1-BUILD\n\n```\nBlue.\n```\n' })
+  const folder = await folderOf({ ...ended, [messages]: kept('2026-01-02T03:04:05+00:00', 'Blue.') })
   const hold = stopping()
   const { result, starts } = await resume(folder.$, [hold])
   expect([starts, result, hold.asked]).toEqual([[], { deny: sentence }, ['S1-BUILD']])
@@ -205,6 +210,25 @@ test('a held message to an ended agent starts no round, and stands in the ledger
   expect(folder.files.get(`${shop}/agents/S1-BUILD.json`)).toContain('"state": "running"')
   const closes = linesOf(folder.files).filter((line) => (line as { event: string }).event === 'close')
   expect(closes).toEqual([expect.objectContaining({ id: 'L-1', how: 'started' })])
+})
+
+test('of two held messages, the one that starts the agent closes its own entry, and the other stays open', async () => {
+  const messages = `${shop}/messages/S1-BUILD.md`
+  const red = kept('2026-01-02T03:04:05+00:00', 'Red.')
+  const folder = await folderOf({ ...ended, [messages]: red })
+  await resume(folder.$, [stopping()], { prompt: 'Red.' })
+  folder.files.set(messages, `${red}\n${kept('2026-01-02T03:06:05+00:00', 'Blue.')}`)
+  await resume(folder.$, [stopping()], { prompt: 'Blue.' })
+  // The same message held again stands in its entry already.
+  await resume(folder.$, [stopping()], { prompt: 'Blue.' })
+  const opened = linesOf(folder.files).map((line) => (line as { text: string }).text)
+  expect(opened).toEqual([
+    `Send S1-BUILD again the message of 2026-01-02T03:04:05+00:00 that ${messages} marks as not delivered.`,
+    `Send S1-BUILD again the message of 2026-01-02T03:06:05+00:00 that ${messages} marks as not delivered.`,
+  ])
+  expect((await resume(folder.$, [], { prompt: 'Blue.' })).starts).toHaveLength(1)
+  const closes = linesOf(folder.files).filter((line) => (line as { event: string }).event === 'close')
+  expect(closes).toEqual([expect.objectContaining({ id: 'L-2', how: 'started' })])
 })
 
 test('where the ledger cannot take the entry, nothing starts, and the answer names the line that keeps it out', async () => {
@@ -267,10 +291,10 @@ test('a held message that no messages file holds, as one sent by a ref, gets an 
   const messages = `${shop}/messages/S1-BUILD.md`
   // An older message of the same words was delivered, and the agent answered it, so the file's last message is the
   // agent's own.
-  const older = '## A message to S1-BUILD\n\n```\nGo on.\n```\n\n## A message from S1-BUILD\n\n```\nDone.\n```\n'
+  const older = `${kept('2026-01-02T03:04:05+00:00', 'Go on.')}\n${kept('2026-01-02T03:05:05+00:00', 'Done.', true)}`
   const cases = [
     [ended, 'Blue.'],
-    [{ ...ended, [messages]: '## A message to S1-BUILD\n\n```\nRed.\n```\n' }, 'Blue.'],
+    [{ ...ended, [messages]: kept('2026-01-02T03:04:05+00:00', 'Red.') }, 'Blue.'],
     [{ ...ended, [messages]: older }, 'Go on.'],
     [{ ...ended, [messages]: older }, ''],
   ] as const

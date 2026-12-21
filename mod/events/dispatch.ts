@@ -235,18 +235,31 @@ export async function answerAgentCall<E extends ToolCallInput>(
 }
 
 /**
- * Closes each open entry of the work that held back the agent of this name, whatever it waited for, since the agent has
- * started now: of the kind `dispatch` at its dispatch, and `message` where a message started it again, whose text the
- * messages file keeps. Another agent's entries, and a question, stay open. The agent has started, so a close that cannot
- * be written, or a ledger line that cannot be read, is thrown as one fault, and the start stands.
+ * Closes each open entry of the work that held back the agent of this name, since the agent has started now: each of the
+ * kind `dispatch` at its dispatch, whatever it waited for, and where a message started it again, the entry of each held
+ * message that its messages file keeps with the very text that started it. Another held message stays open, as does
+ * another agent's entry and a question. The agent has started, so a close that cannot be written, or a ledger line or a
+ * messages file that cannot be read, is thrown as one fault, and the start stands.
  */
 async function closeWaiting(
   $: EngineInterface,
   scope: Scope,
-  { work, name, kind }: { readonly work: string; readonly name: string; readonly kind: 'dispatch' | 'message' },
+  { work, name, message }: { readonly work: string; readonly name: string; readonly message?: string },
 ): Promise<void> {
   const { items, unreadable } = await readOpen($, scope, work)
-  const waiting = items.filter((entry) => entry.kind === kind && entry.agent === name)
+  const path = messagesFile(workFolder(scope.place.roots, work), name)
+  const kept = message === undefined ? null : await readText($, path)
+  if (kept?.kind === 'unreadable') throw new StepFailed(dispatchSteps.closeWaiting, new Error(kept.file.cause))
+  const carried = new Set(
+    (kept?.kind === 'found' ? messagesOf(kept.value) : [])
+      .filter(({ text }) => text === message)
+      .map(({ at }) => holdTexts.message(name, path, at)),
+  )
+  const waiting = items.filter(
+    (entry) =>
+      entry.agent === name &&
+      (message === undefined ? entry.kind === 'dispatch' : entry.kind === 'message' && carried.has(entry.text)),
+  )
   const evidence = holdTexts.started(name, timeAt(await $.clock.now()))
   const closed: Written[] = []
   for (const { id } of waiting) {
@@ -313,12 +326,15 @@ async function claimRecord(
 }
 
 /**
- * The text of the last message a messages file holds, or `null` for none. Each stands between two fences of the same
- * run of backticks, longer than any run in the text (`recordMessage` in mod/io/messages.ts).
+ * Each message a messages file holds, in its order, with the time its heading opens with (`messageTexts.heading`). Each
+ * stands below its heading between two fences of the same run of backticks, longer than any run in the text
+ * (`recordMessage` in mod/io/messages.ts).
  */
-function lastMessageOf(file: string): string | null {
-  const blocks = [...file.matchAll(/^(`{3,})\n([\s\S]*?)\n\1$/gm)]
-  return blocks.at(-1)?.[2] ?? null
+function messagesOf(file: string): readonly { readonly at: string; readonly text: string }[] {
+  return [...file.matchAll(/^## (\S+) · [^\n]*\n\n(`{3,})\n([\s\S]*?)\n\2$/gm)].map(([, at = '', , text = '']) => ({
+    at,
+    text,
+  }))
 }
 
 /** A refusal that neither `override` nor `unchecked` passes. */
@@ -530,7 +546,7 @@ export async function answerSpawn(
         () => null,
         (error: unknown) => ({ error }),
       )
-      await closeWaiting($, scope, { work, name, kind: 'dispatch' })
+      await closeWaiting($, scope, { work, name })
       if (noted !== null) throw noted.error
     },
     // The call answers once these are done, whether they went through or not, so that no answer leaves the record unwritten.
@@ -678,7 +694,7 @@ async function recordUnsent(
   if (claimed.kind === 'taken') return
   failOn([claimed])
   await noteSpawn($, sending, e, { agentId, model })
-  await closeWaiting($, scope, { work: live.work, name, kind: 'dispatch' })
+  await closeWaiting($, scope, { work: live.work, name })
 }
 
 /**
@@ -742,11 +758,12 @@ async function answerResume(
     name,
     holdBack: async (held) => {
       // A message sent by a ref, or by the program itself, stands in no messages file, so its entry points at none. One
-      // that `SendMessage` recorded is the file's last, written just before it went on.
+      // that `SendMessage` recorded is the file's last, written just before it went on, and its entry names it by time.
       const messages = messagesFile(workFolder(scope.place.roots, work), name)
       const kept = await readText($, messages)
-      const isKept = kept.kind === 'found' && e.prompt !== '' && lastMessageOf(kept.value) === e.prompt
-      const text = isKept ? holdTexts.message(name, messages) : holdTexts.unkeptMessage(name)
+      const last = kept.kind === 'found' ? messagesOf(kept.value).at(-1) : undefined
+      const isKept = last !== undefined && e.prompt !== '' && last.text === e.prompt
+      const text = isKept ? holdTexts.message(name, messages, last.at) : holdTexts.unkeptMessage(name)
       const entry = { kind: 'message', text, holder: 'coordinator', trigger: held.trigger, agent: name }
       return holdBack($, scope, entry, { ...held, who: name }, work)
     },
@@ -789,7 +806,7 @@ async function noteResume(
     return opened.round ? { ...running, rounds: (old.rounds ?? 1) + 1, isSentBack: false } : running
   })
   if (opened.round) await markReportFault($, agentId, false)
-  await closeWaiting($, scope, { work, name, kind: 'message' })
+  await closeWaiting($, scope, { work, name, message: prompt })
   failOn([record])
 }
 

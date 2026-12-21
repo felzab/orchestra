@@ -45,9 +45,12 @@ export const holdTexts = {
    */
   unordered: (what: string): string =>
     `Dispatch ${what}: make the same Agent call again, and its refusal needs passing once more.`,
-  /** The ledger entry of a message that waits. Its text stands in the agent's messages file, marked as not delivered. */
-  message: (name: string, path: string): string =>
-    `Send ${name} again the message that ${path} marks as not delivered.`,
+  /**
+   * The ledger entry of a message that waits. Its text stands in the agent's messages file below the heading of `at`,
+   * marked as not delivered.
+   */
+  message: (name: string, path: string, at: string): string =>
+    `Send ${name} again the message of ${at} that ${path} marks as not delivered.`,
   /**
    * The ledger entry of a message that waits to start an agent of orchestra's and that no messages file holds: one to an
    * agent with no record, or one sent by a ref. `who` is the agent's name, or its id where it has none.
