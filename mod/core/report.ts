@@ -218,13 +218,16 @@ const opensParagraph = /^(?!\d{1,9}[.)])[\p{L}\p{N}"'(]/u
 
 /**
  * The lines that put a text the agent gave after `lead`, so that CommonMark 0.31.2 reads it as that text and adds no
- * heading, list item, table or HTML block. A text of one line stands on the lead's line where it cannot open a block
- * there; any other goes in a fenced code block below, indented into the item the lead opens. Its fence is one backtick
- * longer than the longest run of backticks in it, and three at the least, since only such a fence closes it (section 4.5).
+ * heading, list item, table or HTML block, and hides none of it. A text of one line stands on the lead's line where it
+ * cannot open a block there, holds no raw HTML, which a browser may read the rest of the page into (section 6.6), and,
+ * after a heading's lead, ends in no closing sequence of `#`, which the heading drops (section 4.2). Any other goes in a
+ * fenced code block below, indented into the item the lead opens. Its fence is one backtick longer than the longest run
+ * of backticks in it, and three at the least, since only such a fence closes it (section 4.5).
  */
 function given(lead: string, text: string): readonly string[] {
   const opensLine = /^( *- )?$/.test(lead)
-  if (!/[\r\n]/.test(text) && (!opensLine || opensParagraph.test(text))) return [`${lead}${text}`]
+  const losesEnd = lead.startsWith('#') && /(^|[ \t])#+[ \t]*$/.test(text)
+  if (!/[\r\n<]/.test(text) && !losesEnd && (!opensLine || opensParagraph.test(text))) return [`${lead}${text}`]
   const indent = ' '.repeat(/^ *- /.exec(lead)?.[0].length ?? 0)
   const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length))
   const fence = '`'.repeat(Math.max(3, longest + 1))

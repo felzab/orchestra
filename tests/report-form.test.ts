@@ -341,3 +341,19 @@ test('what an agent wrote adds no heading, list item, table or HTML block to the
   ])
   expect(lines.filter((line) => line.includes('REQ-3'))).toEqual([reportTexts.notNamed('REQ-3')])
 })
+
+test('a one-line text holding raw HTML, and a title ending in a closing #, stand whole in a fence', () => {
+  const [rounding] = report.findings
+  const page = renderReport({
+    ...report,
+    summary: 'The banner injects a <style> block',
+    findings: rounding ? [{ ...rounding, title: 'Fix C #' }] : [],
+    notVerified: ['grep -c "<script>" dist/index.html prints 0'],
+  })
+  const lines = structureOf(page)
+  // A browser reads what follows such a tag as the tag's own text (CommonMark 0.31.2, section 6.6).
+  expect(lines.filter((line) => line.includes('<'))).toEqual([])
+  // A heading drops a closing sequence of # (section 4.2), so the title stands below it.
+  expect(lines.filter((line) => line.startsWith('### 1.'))).toEqual([reportTexts.findingTitle(1).trimEnd()])
+  for (const text of ['<style>', '"<script>"', 'Fix C #']) expect(page, text).toContain(text)
+})
