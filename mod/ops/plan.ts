@@ -254,11 +254,14 @@ export const isAbsolute = (path: string): boolean => /^(?:[A-Za-z]:)?[\\/]/.test
  * Whether a path is one relative to the project's folder, by what it is: its first segment a plain name, of letters,
  * marks, digits, spaces and `. _ - + @ ( ) [ ]`, and no segment climbing out. Every other start, such as `~`, `$HOME`,
  * `%USERPROFILE%` or `D:` with no separator, a shell or Windows reads outside the folder. A later segment may hold any
- * character, as file names of Remix (`$city`) and Next.js (`[slug]`) do: it stays under the plain name before it.
+ * character, as file names of Remix (`$city`) and Next.js (`[slug]`) do: it stays under the plain name before it. A
+ * segment of dots and spaces alone but `.` and `..` names no file, and Windows trims a last one such as `.. ` to `..`.
  */
 function isInProject(path: string): boolean {
-  const [first = ''] = path.split(/[\\/]/)
-  return /^[\p{L}\p{M}\p{N} ._+@()[\]-]+$/u.test(first) && !leavesFolder(path)
+  const segments = path.split(/[\\/]/)
+  const [first = ''] = segments
+  const isTrimmed = segments.some((name) => /^[. ]+$/.test(name) && name !== '.' && name !== '..')
+  return /^[\p{L}\p{M}\p{N} ._+@()[\]-]+$/u.test(first) && !isTrimmed && !leavesFolder(path)
 }
 
 /** Whether a relative path climbs above the folder it starts in, at any point. */

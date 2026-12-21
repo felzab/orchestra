@@ -17,7 +17,8 @@ export const planTexts = {
     `"${field}" gives it with the ${part} ${quoted(now)}: give it by its id alone, or the new one under an id of its own`,
   outsideProject: (field: string): string =>
     `"${field}" is no path inside the project's folder: a path is relative to that folder, opens with a plain name and ` +
-    `never climbs out by "..", or is absolute inside the work's own design/ or specs/ folder`,
+    `never climbs out by ".." nor holds a part of dots and spaces alone, or is absolute inside the work's own design/ or ` +
+    'specs/ folder',
   elsewhere: (field: string, design: string, specs: string): string =>
     `"${field}" is absolute and lies neither in ${design} nor in ${specs}: a path is relative to the project's folder, ` +
     'or absolute inside one of these two',
