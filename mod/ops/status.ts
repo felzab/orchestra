@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 import { configSchema } from '../core/config.ts'
+import { findOpenSession } from '../core/holder.ts'
 import { heldFile, ledgerFolder, policiesFolder, waitingFolder, workFile, workFolder } from '../core/paths.ts'
 import { asLedgerLine, asPolicy, asWaitingEntry, asWork, openEntries, type Work } from '../core/records.ts'
 import type { Answer, Call, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
@@ -12,6 +13,7 @@ import { findShut, findWorks } from '../io/works.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
+import { agentKinds, agentsSection } from './agents-section.ts'
 import { printSections, tellFault } from './sections.ts'
 import { isUnchecked } from './unchecked.ts'
 
@@ -39,6 +41,7 @@ function sections($: EngineInterface, call: Call): readonly Section[] {
   return [
     { name: 'work', lines: async (scope) => [...(await describeHere($, scope, works)), ...(await describePass($))] },
     { name: 'waiting', lines: (scope) => describeWaiting($, scope, works) },
+    agentsSection($, works, settings),
     { name: 'stored yeses', lines: (scope) => describePolicies($, scope) },
     { name: 'settings', lines: () => describeSettings(settings) },
     health($, works, settings),
@@ -73,6 +76,7 @@ async function describeHere(
     statusTexts.workHeading,
     `- ${describeWork(await readState($, scope, work.value), scope)}`,
     statusTexts.worksHere(title, isThisOne),
+    ...((findOpenSession(work.value)?.stoppedAt ?? null) === null ? [] : [statusTexts.stopStands(isThisOne)]),
     // In a conversation that lost the folder the rules refuse again.
     ...(isThisOne && (await isUnchecked($, work.value)) ? [statusTexts.holdsUnchecked] : []),
   ]
@@ -102,7 +106,10 @@ async function describeWaiting(
   ])
   const lines = [
     ...states.map((state) => `- ${describeWork(state, scope)}`),
-    ...openEntries(ledger?.items ?? []).map(statusTexts.entry),
+    // An agent that waits stands in the section of the agents.
+    ...openEntries(ledger?.items ?? [])
+      .filter(({ kind }) => !agentKinds.includes(kind))
+      .map(statusTexts.entry),
     ...left.items.map(({ value }) => statusTexts.leftEntry(value)),
   ]
   return lines.length === 0 ? [] : [statusTexts.waitsHeading, ...lines]
