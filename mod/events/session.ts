@@ -92,7 +92,11 @@ let refused: readonly RefusedTool[] = []
 /** The tools refused at this session's start. */
 export const refusedTools = (): readonly RefusedTool[] => refused
 
-/** Each is registered by itself, so that a refusal costs that one tool alone. Claude Code then lists them by name. */
+/**
+ * Each is registered by itself, so that a refusal costs that one tool alone. Claude Code then lists them by name. None is
+ * marked `isConcurrencySafe`, so Claude Code runs two calls of one message one after the other, which spares `land`,
+ * `undo` and `gate` a queue of their own.
+ */
 export async function registerTools($: EngineInterface): Promise<void> {
   const found: RefusedTool[] = []
   for (const { name, summary, input } of makeRegistry($).operations.filter(hasTool)) {

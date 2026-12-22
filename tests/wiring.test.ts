@@ -3,7 +3,7 @@
 // event on as it came, starts an agent twice, or records a fault; it stays green with the hooks left out, since nothing
 // then stands between. That of a failure beneath goes red where the mod records it or runs what failed a second time.
 import type { AgentInfo, EngineInterface, On } from 'claude-code'
-import { expect, mock, test } from 'claude-code/testing'
+import { type Engine, expect, mock, test } from 'claude-code/testing'
 import { answerFrom, data, faultsIn, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
@@ -151,6 +151,105 @@ test("what breaks beneath each other hook that goes on is Claude Code's own too:
   expect(runs).toEqual(once)
   expect(faultsIn(engine)).toEqual([])
 })
+
+/**
+ * One event that orchestra stands between: what lies beneath it, how it is raised and what it answers. `settings.read` is
+ * none of them, since the test kit raises it nowhere: its function has a test in tests/base-ref.test.ts.
+ */
+interface Passing {
+  readonly event: string
+  readonly beneath: (on: On, note: () => void) => void
+  readonly raise: ($: Engine) => Promise<unknown>
+  readonly answer: unknown
+}
+
+const made = { path: '/trees/one', vcs: 'git', branch: 'worktree-agent-a1' }
+const isolated = { name: 'agent-a1', from: '/shop', for: 'agent', agentId: 'a1', base: 'fresh' } as const
+const passing: readonly Passing[] = [
+  {
+    event: 'vcs.isolate',
+    beneath: (on, note) =>
+      on('vcs.isolate', () => {
+        note()
+        return made
+      }),
+    raise: ($) => $.vcs.isolate(isolated),
+    answer: made,
+  },
+  {
+    event: 'vcs.release',
+    beneath: (on, note) =>
+      on('vcs.release', () => {
+        note()
+        return { isReleased: true as const }
+      }),
+    raise: ($) =>
+      $.vcs.release({ ...made, name: 'agent-a1', agentId: 'a1', isDiscard: false, reason: 'the subagent ended' }),
+    answer: { isReleased: true },
+  },
+  ...[
+    { tool: 'Bash', command: 'git status' },
+    { tool: 'PowerShell', command: 'git status' },
+    { tool: 'Edit', file_path: '/shop/a.txt', old_string: 'a', new_string: 'b' },
+    { tool: 'Write', file_path: '/shop/a.txt', content: 'b' },
+    { tool: 'NotebookEdit', notebook_path: '/shop/a.ipynb', new_source: 'b' },
+    { tool: 'Read', file_path: '/shop/a.txt' },
+    { tool: 'Grep', pattern: 'till', path: '/shop' },
+  ].map((call) => ({
+    event: `tool.call of ${call.tool}`,
+    beneath: (on: On, note: () => void) =>
+      on('tool.call', { tool: /^(Bash|PowerShell|Edit|Write|NotebookEdit|Read|Grep)$/ }, () => {
+        note()
+        return { result: 'done' }
+      }),
+    raise: async ($: Engine) =>
+      (await $.tool.call({ ...call, agentId: 'a1' } as unknown as Parameters<Engine['tool']['call']>[0])).result,
+    answer: 'done',
+  })),
+]
+
+for (const { event, beneath, raise, answer } of passing) {
+  test(`${event} goes through the mod once as Claude Code answers, and is no fault`, async ($, on) => {
+    const engine = makeCaller(worked(me))
+    answerFrom(engine, on, me)
+    mock.env(on, { HOME: '/home/ada' })
+    mock.clock(on, { now })
+    on('agent.list', () => ({ value: [{ id: 'a1', type: 'orchestra:writer' } as AgentInfo] }))
+    on('tool.check', () => ({ decision: 'allow' as const }))
+    let times = 0
+    beneath(on, () => {
+      times += 1
+    })
+    const answered = await raise($)
+    expect([answered, times, faultsIn(engine)]).toEqual([answer, 1, []])
+  })
+}
+
+for (const call of [
+  { tool: 'Bash', command: 'git status' },
+  { tool: 'Edit', file_path: '/shop/a.txt', old_string: 'a', new_string: 'b' },
+] as const) {
+  test(`a call of ${call.tool} goes on once past a handler that breaks before it, and one fault is recorded`, async ($, on) => {
+    const engine = makeCaller(worked(me))
+    answerFrom(engine, on, me)
+    mock.env(on, { HOME: '/home/ada' })
+    mock.clock(on, { now })
+    on('tool.check', () => ({ decision: 'allow' as const }))
+    // A list that is none breaks the first look at whose call it is, which is the handler's own.
+    let looks = 0
+    on('agent.list', () => {
+      looks += 1
+      return { value: looks === 1 ? (null as unknown as []) : [] }
+    })
+    let times = 0
+    on('tool.call', { tool: /^(Bash|Edit)$/ }, () => {
+      times += 1
+      return { result: 'done' }
+    })
+    const { result } = await $.tool.call({ ...call, agentId: 'a1' })
+    expect([result, times, faultsIn(engine).length]).toEqual(['done', 1, 1])
+  })
+}
 
 test('the mod registers its tools with their fields, answers one, logs the week and steps back', async ($, on) => {
   const mine = { conversations: [{ id: me, title: null, since: recorded.createdAt }] }

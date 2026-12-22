@@ -14,9 +14,15 @@ import type {
   Operation,
   Outcome,
   PlanPart,
+  StartSteps,
   Touch,
 } from '../core/types.ts'
 import { appliesRule } from '../io/checklists.ts'
+import { takeClaims } from '../io/claims.ts'
+import { mayRun } from '../io/command-approval.ts'
+import { noteListing } from '../io/outside-changes.ts'
+import { treeOf } from '../io/tree-record.ts'
+import { setUpNote } from '../io/tree-setup.ts'
 import { stopTexts } from '../text/stop.ts'
 import { begin } from './begin.ts'
 import { brief, pathRefusal, strongestRefusal, successorRefusal } from './brief.ts'
@@ -85,6 +91,17 @@ function checklistRules($: EngineInterface): readonly ChecklistRule[] {
 /** What is asked before an agent starts or is started again by a message. */
 function dispatchHolds($: EngineInterface): readonly DispatchHold[] {
   return [stopHold($)]
+}
+
+/** What the start of an agent asks of the modules around it. */
+export function startSteps($: EngineInterface): StartSteps {
+  return {
+    mayRun: (scope, command) => mayRun($, scope, command),
+    treeOf: (scope, asked) => treeOf($, scope, asked),
+    takeClaims: (scope, agent) => takeClaims($, scope, agent),
+    setUpNote: (scope, agentId) => setUpNote($, scope, agentId),
+    noteListing: (scope, agentId) => noteListing($, scope, agentId),
+  }
 }
 
 /** What a call of an operation reads. */

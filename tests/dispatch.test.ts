@@ -21,6 +21,7 @@ import { timeAt } from '../mod/core/time.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn, noteStep, onDefinition } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
+import { startSteps } from '../mod/ops/registry.ts'
 import { dispatchSteps } from '../mod/text/dispatch.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
 import { findStarted } from '../mod/io/agents.ts'
@@ -155,7 +156,7 @@ async function dispatch(
     })
   }
   const run = { signal: call.signal, budget: { remainingMs: 40_000 }, know: () => undefined, goOn }
-  const result = await answerAgentCall($, e, run, holds)
+  const result = await answerAgentCall($, e, run, holds, startSteps($))
   const made: Record<string, unknown>[] = calls.map((call) => ({ ...call }))
   return { e, result, calls, made, deny: result.deny ?? '' }
 }
@@ -532,7 +533,7 @@ async function spawn(
     return Promise.resolve({ model: 'claude-opus-5-5', agentId })
   }
   const run = { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined, goOn }
-  return { result: await answerSpawn($, e, run, holds), starts }
+  return { result: await answerSpawn($, e, run, holds, startSteps($)), starts }
 }
 
 /** One request of the agent's loop through the handler. */

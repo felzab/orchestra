@@ -183,6 +183,50 @@ export interface Answer {
   readonly exitCode: 0 | 1 | 2
 }
 
+// An agent's tree
+
+/** The git worktree of one agent. */
+export interface AgentTree {
+  /** Claude Code's id of the agent, which its folder and its branch bear. */
+  readonly agentId: string
+  readonly path: string
+  readonly branch: string
+  /** The commit it began at, `null` where nobody noted one. */
+  readonly commit: string | null
+}
+
+/** What is known of an agent whose tree is asked for. */
+export interface AskedTree {
+  readonly agentId: string
+  /** The main checkout, under which the tree lies. */
+  readonly root: string
+  /** The work's folder, whose log names a tree from before its set-up on. */
+  readonly folder: string
+}
+
+/**
+ * Whether a command of the project's file may run: the person allowed it as it stands, or said no to it in this session,
+ * or nobody could be asked.
+ */
+export type Approval = 'allowed' | 'refused' | 'unasked'
+
+/**
+ * What the start of an agent asks of the modules that keep its tree, its paths and the changes made while it works. Built
+ * by a function that takes `$`, each entry closing over it.
+ */
+export interface StartSteps {
+  /** Puts the command of the tree's set-up to the person, before the agent's record is made. */
+  readonly mayRun: (scope: Scope, command: string) => Promise<Approval>
+  readonly treeOf: (scope: Scope, asked: AskedTree) => Promise<AgentTree>
+  readonly takeClaims: (
+    scope: Scope,
+    agent: { readonly work: string; readonly name: string; readonly succeeds: string },
+  ) => Promise<void>
+  /** A sentence for the reply to the dispatch, or `null`. */
+  readonly setUpNote: (scope: Scope, agentId: string) => Promise<string | null>
+  readonly noteListing: (scope: Scope, agentId: string) => Promise<void>
+}
+
 // Lists a later session adds a line to. An entry's place in its list is its place in the order.
 
 /** A part of what `status` prints or of the view `begin` answers with. */

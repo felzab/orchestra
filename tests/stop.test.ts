@@ -21,7 +21,7 @@ import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { noteEnd } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { makeRegistry, stopWords } from '../mod/ops/registry.ts'
+import { makeRegistry, startSteps, stopWords } from '../mod/ops/registry.ts'
 import { stop } from '../mod/ops/stop.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { messageTexts } from '../mod/text/messages.ts'
@@ -584,6 +584,7 @@ async function startBoth($: EngineInterface) {
       return Promise.resolve({ result: 'started' })
     }),
     makeRegistry($).dispatchHolds,
+    startSteps($),
   )
   const spawn = { ...resumed, resume: { agentId: 'a1' } } as AgentSpawnInput
   const resumedResult = await answerSpawn(
@@ -594,6 +595,7 @@ async function startBoth($: EngineInterface) {
       return Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a1' })
     }),
     makeRegistry($).dispatchHolds,
+    startSteps($),
   )
   return { dispatched, resumedResult, made }
 }
@@ -658,6 +660,7 @@ test('once the person goes on and each start is made, nothing waits: a dispatch 
         return Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a1b' })
       }),
       holds,
+      startSteps(folder.$),
     )
   const call = (name: string, id: string) =>
     answerAgentCall(
@@ -669,6 +672,7 @@ test('once the person goes on and each start is made, nothing waits: a dispatch 
         return { result: 'started' }
       }),
       holds,
+      startSteps(folder.$),
     )
   const message = (agentId: string) =>
     answerSpawn(
@@ -679,6 +683,7 @@ test('once the person goes on and each start is made, nothing waits: a dispatch 
         return Promise.resolve({ model: 'claude-opus-5-5', agentId })
       }),
       holds,
+      startSteps(folder.$),
     )
   const startAll = async () => {
     await call('S1-BUILD', 'u1')

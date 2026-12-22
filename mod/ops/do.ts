@@ -2,7 +2,7 @@
 //
 // The order is: the fields, who calls, the folder, the holds, the handler. Nothing is read or changed for a call whose
 // fields are wrong, but by an operation that names each field at fault itself.
-import type { EngineInterface, NextBudget } from 'claude-code'
+import type { EngineInterface, NextBudget, ToolCallResult } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { readTyped, type TypedPage } from '../core/fields.ts'
 import { allowedBy, findMisfits, typesOf } from '../core/json-schema.ts'
@@ -347,6 +347,37 @@ export async function passes(
     if (call.caller === 'coordinator') $.ui.log(commandStrings.passedOnce(name, refusal, reason))
   }
   return true
+}
+
+/**
+ * What becomes of a refusal of one of Claude Code's own tools, by its name: the text the call is refused with, or `null`
+ * where there is no refusal or it was passed, and the sentences on what could not be logged. `agentId` is `null` for the
+ * coordinator's own call.
+ */
+export async function settleRefusal(
+  $: EngineInterface,
+  scope: Scope,
+  tool: string,
+  agentId: string | null,
+  refusal: Refusal | null,
+): Promise<{ readonly deny: string | null; readonly unsaved: readonly string[] }> {
+  const unsaved: string[] = []
+  if (refusal === null) return { deny: null, unsaved }
+  const call: Asking = {
+    ...scope,
+    caller: agentId === null ? 'coordinator' : 'agent',
+    agentId,
+    input: {},
+    origin: null,
+  }
+  if (refusal.isPassable && (await passes($, tool, call, [refusal], unsaved))) return { deny: null, unsaved }
+  return { deny: withUnsaved(unsaved, await refuse($, tool, call, refusal, unsaved)).text, unsaved: [] }
+}
+
+/** The result of a tool's call with these sentences beside it, which a refusal goes without. */
+export function withContext(result: ToolCallResult, sentences: readonly string[]): ToolCallResult {
+  if (sentences.length === 0 || result.deny !== undefined) return result
+  return { ...result, context: [...(result.context ?? []), ...new Set(sentences)] }
 }
 
 /**

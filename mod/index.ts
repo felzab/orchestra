@@ -12,10 +12,16 @@ import type { FaultPlace } from './core/fault.ts'
 import { answerCheck } from './events/check.ts'
 import { answerCommand, isAnswered, operationTyped } from './events/command.ts'
 import { answerAgentCall, answerSpawn, noteStep, onDefinition } from './events/dispatch.ts'
+import { answerFileCall } from './events/edits.ts'
 import { answerReport } from './events/end.ts'
+import { isolatePastFault } from './events/isolate-fault.ts'
+import { answerIsolate } from './events/isolate.ts'
 import { answerMessage, ownPlugin } from './events/messages.ts'
 import { answerToolOffer, isOffered, setOffered } from './events/offer.ts'
+import { answerRelease } from './events/release.ts'
 import { findHeldWork, makeScope, registerTools } from './events/session.ts'
+import { layBaseRef } from './events/settings.ts'
+import { answerShellCall } from './events/shell.ts'
 import { answerTool } from './events/tool.ts'
 import { beginTurn, takePrompt } from './events/turn.ts'
 import { noteUsage } from './events/usage.ts'
@@ -24,7 +30,7 @@ import { afterFault, FailedBeneath, guard } from './io/fault.ts'
 import { noteEnd } from './io/holder.ts'
 import { readWeek } from './io/usage.ts'
 import { breakOff } from './ops/do.ts'
-import { exitCodes, makeRegistry } from './ops/registry.ts'
+import { exitCodes, makeRegistry, startSteps } from './ops/registry.ts'
 import { operationOf } from './ops/sections.ts'
 import { refusalWhileStopped } from './ops/stop.ts'
 import { stopTexts } from './text/stop.ts'
@@ -175,6 +181,7 @@ export const register: Register = (on) => {
         e,
         { signal: next.signal, budget: next.budget, know, goOn: onward(next) },
         makeRegistry($).dispatchHolds,
+        startSteps($),
       ),
     ),
   ).catch(async ($, e, next) => {
@@ -195,6 +202,7 @@ export const register: Register = (on) => {
         e,
         { signal: next.signal, budget: next.budget, know, goOn: onward(next) },
         makeRegistry($).dispatchHolds,
+        startSteps($),
       ),
     ),
   ).catch(async ($, e, next) => {
@@ -246,6 +254,59 @@ export const register: Register = (on) => {
   ).catch(async ($, e, next) => {
     if (next.called) return undefined
     await afterFault($, placeAt('tool.check', e, e.agentId), next.error)
+    return next(e)
+  })
+
+  on('tool.call', { tool: /^(Bash|PowerShell)$/ }, async ($, e, next) =>
+    guard($, placeOfCall(e), next.signal, (know) =>
+      answerShellCall($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+    ),
+  ).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeOfCall(e), next.error)
+    return next(e)
+  })
+
+  on('tool.call', { tool: /^(Edit|Write|NotebookEdit|Read|Grep)$/ }, async ($, e, next) =>
+    guard($, placeOfCall(e), next.signal, (know) =>
+      answerFileCall($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+    ),
+  ).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeOfCall(e), next.error)
+    return next(e)
+  })
+
+  on('settings.read', async ($, e, next) =>
+    guard($, placeAt('settings.read', e), next.signal, (know) =>
+      layBaseRef($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+    ),
+  ).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeAt('settings.read', e), next.error)
+    return next(e)
+  })
+
+  on('vcs.isolate', async ($, e, next) =>
+    guard($, placeAt('vcs.isolate', e, e.agentId), next.signal, (know) =>
+      answerIsolate($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+    ),
+  ).catch(async ($, e, next) => {
+    // A tree made past a fault of orchestra's is the agent's, whether or not the handler had gone on before it broke.
+    const made = await isolatePastFault($, e, next)
+    if (made === null && next.called) return undefined
+    await afterFault($, placeAt('vcs.isolate', e, e.agentId), next.error)
+    if (made !== null) return made
+    return next(e)
+  })
+
+  on('vcs.release', async ($, e, next) =>
+    guard($, placeAt('vcs.release', e, e.agentId), next.signal, (know) =>
+      answerRelease($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+    ),
+  ).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeAt('vcs.release', e, e.agentId), next.error)
     return next(e)
   })
 

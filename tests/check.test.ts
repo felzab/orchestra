@@ -273,6 +273,10 @@ test("a shell command, another agent's call and the coordinator's are left as Cl
   expect([shell.listed, helped.listed, coordinator.listed]).toEqual([0, 1, 0])
 })
 
+test("a change of a notebook in an agent's own scratch folder is left as Claude Code answers", async () => {
+  expect((await check('NotebookEdit', { notebook_path: `${scratch}/till.ipynb` })).verdict).toEqual(asked)
+})
+
 // Which agent of orchestra's, and of which work
 
 test('an agent the list does not name reads and writes its own places by what its spawn noted, and one of another type none', async () => {
