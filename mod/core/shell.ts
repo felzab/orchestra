@@ -25,8 +25,6 @@ interface ShellPart {
    * Windows, opens with `/`.
    */
   readonly folder: string | null
-  /** In Bash, the variables set for it alone, as in `LC_ALL=C sort`. */
-  readonly variables: Readonly<Record<string, string>>
   /** In Bash, whether a pipe hands it its input, or a redirect of the loop or group it stands in. */
   readonly isAfterPipe: boolean
 }
@@ -921,7 +919,7 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
   }
   let folder = start
   const parts = commands.map(({ words, isInner }): ShellPart => {
-    const part = { words, redirects: [], folder, variables: {}, isAfterPipe: false }
+    const part = { words, redirects: [], folder, isAfterPipe: false }
     if (powerShellMove.test(words[0] ?? '')) {
       const [given = '', ...more] = words.slice(1).filter((word) => !/^-(?:Path|LiteralPath)$/i.test(word))
       const target = given.replace(
@@ -1020,7 +1018,6 @@ class Walk {
           words: [],
           redirects: node.redirects,
           folder: from ?? null,
-          variables: {},
           isAfterPipe: isFed,
         })
         return outcome
@@ -1057,10 +1054,6 @@ class Walk {
         words: node.words.map(({ text }) => text),
         redirects: node.redirects,
         folder: from ?? null,
-        variables:
-          node.words.length === 0
-            ? {}
-            : Object.fromEntries(node.settings.map(({ name, values }) => [name, values?.[0]?.text ?? ''])),
         isAfterPipe: isFed,
       })
     }

@@ -22,7 +22,6 @@ test('one command is one part, with nothing beside it', () => {
         words: ['sort', '-u', 'my list.txt'],
         redirects: [{ operator: '2>', target: 'err.txt' }],
         folder: '/shop',
-        variables: { LC_ALL: 'C' },
         isAfterPipe: false,
       },
     ],
@@ -271,7 +270,6 @@ test('each variable that is set stands with the values written out', () => {
       ['export P=/x; P+=:/y; echo B=1 "C"=2', { P: ['/x'] }],
     ],
   )
-  expect(bash('A=1; b').parts[0]?.variables).toEqual({})
 })
 
 test('a command that cannot be read to its end is not whole, and every command before that is kept', () => {
