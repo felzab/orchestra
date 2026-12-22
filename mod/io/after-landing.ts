@@ -19,7 +19,10 @@ export async function clearLanded($: EngineInterface, { scope, folder, agent, tr
   const own = await removeTree($, scope, tree, 'landed')
   if (own.kind === 'kept') said.push(own.why)
   let { succeeds = null } = agent
-  while (succeeds !== null) {
+  // Two records name each other only where one was edited by hand.
+  const met = new Set([agent.name])
+  while (succeeds !== null && !met.has(succeeds)) {
+    met.add(succeeds)
     const record = await readJson($, recordFile(folder, succeeds), asHelper)
     if (record.kind === 'unreadable') said.push(afterLandingTexts.unread(succeeds, nameFile(record.file)))
     if (record.kind !== 'found') break
