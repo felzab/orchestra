@@ -73,9 +73,6 @@ export const statusTexts = {
 
   // The agents of the work at hand. A name, a model or an effort with a line break stands in quotes.
   agentsHeading: 'Agents of this work:',
-  agentsElsewhere: (title: string | null): string =>
-    `Agents of this work, as ${title === null ? 'another conversation' : `the conversation ${inConversation(title)}`}, ` +
-    'which works in this folder, recorded them; whether they still run cannot be seen from here:',
   running: ({ name, word, model, effort, quiet }: Running): string =>
     `- ${asOneLine(name)}, ${word === null ? 'an agent' : `a ${word}`}` +
     (model === null ? '' : ` on ${asOneLine(model)}`) +

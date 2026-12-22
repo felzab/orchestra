@@ -382,27 +382,16 @@ test('a value with a line break, and a trigger this release does not know, stand
   ])
 })
 
-test('in a conversation that does not hold the folder the records count as they stand, with no time, and are said to be its', async () => {
-  // The list of this process names none of the other's agents, and its record's time is no last event.
-  const engine = makeAgents(agent('S1-BUILD'), [], { 'id-S1-BUILD': twelveMinutesBack }, 'other')
-  const before = [...engine.files]
-  expect(await agentLines(engine)).toEqual([
-    "Agents of this work, as the conversation 'Cart 2', which works in this folder, recorded them; whether they still run cannot be seen from here:",
-    '- S1-BUILD, a writer on opus, at work',
-  ])
-  expect([...engine.files]).toEqual(before)
-})
-
-test('after a clear the new conversation reads of the agents as the holder does, the time from the record', async () => {
+test('a conversation that the file in held/ does not name reads of no agent, also after a clear, and leaves their records', async () => {
   noteEnd('old', 'clear')
   try {
-    // The clear emptied what this process kept of the agent's events, so its record gives the time.
-    const engine = makeAgents(agent('S1-BUILD'), ['id-S1-BUILD'], {}, 'old')
-    expect(await agentLines(engine)).toEqual([
-      statusTexts.agentsHeading,
-      '- S1-BUILD, a writer on opus, at work; last heard from 30 minutes ago',
-    ])
-    expect(await printStatus(engine)).toContain('\n- Conversation that works here: this one\n')
+    // The second holder is the conversation this one was cleared from.
+    for (const holderOf of ['other', 'old']) {
+      const engine = makeAgents(agent('S1-BUILD'), ['id-S1-BUILD'], {}, holderOf)
+      const before = [...engine.files]
+      expect([holderOf, await agentLines(engine)]).toEqual([holderOf, []])
+      expect([...engine.files]).toEqual(before)
+    }
   } finally {
     noteEnd('old', 'other')
   }
@@ -498,7 +487,7 @@ test('a stopped agent stays listed, and names the agent that takes its work up',
   expect(await agentLines(makeAgents({ ...stopped, ...both }, []))).toContain(`${line}; S1-FIX-10 takes its work up`)
 })
 
-test('the way on closes the section once, and neither while the stop stands nor where Claude cannot act', async () => {
+test('the way on closes the section once, and not while the stop stands', async () => {
   const left = {
     ...agent('S1-FIX', { state: 'stopped' }),
     ...agent('S2-BUILD', { state: 'failed' }),
@@ -511,9 +500,6 @@ test('the way on closes the section once, and neither while the stop stands nor 
   const held = await agentLines(makeAgents({ ...left, ...stopped }, []))
   expect(held).toHaveLength(4)
   expect(held).not.toContain(statusTexts.goOnWithLeft)
-  const elsewhere = await agentLines(makeAgents(left, [], {}, 'other'))
-  expect(elsewhere).toHaveLength(4)
-  expect(elsewhere).not.toContain(statusTexts.goOnWithLeft)
 })
 
 test('a stop that stands is said with how to go on, also where no agent is left', async () => {

@@ -9,7 +9,7 @@ import { asHelper, asLedgerLine, type Helper, type LedgerEntry, openEntries, typ
 import type { Gathered, Scope, Section } from '../core/types.ts'
 import { isUnderWay, readOrders, runs } from '../io/agents.ts'
 import type { Settings } from '../io/config.ts'
-import { isHolder, readHeld } from '../io/holder.ts'
+import { readHeld } from '../io/holder.ts'
 import { readEntries, readLines } from '../io/store.ts'
 import { statusTexts } from '../text/status.ts'
 
@@ -25,9 +25,9 @@ export function agentsSection(
 }
 
 /**
- * The agents of the work this folder holds. In a conversation that does not hold the folder the records count as they
- * stand, since the other process's agents are not in this one's list. A record or an order that cannot be read costs its
- * own line alone; the health block names it.
+ * The agents of the work this folder holds. In a conversation that `held/` does not name, one after a clear among them,
+ * it says nothing: Claude Code's own list names its agents. A record or an order that cannot be read costs its own line
+ * alone; the health block names it.
  */
 async function describeAgents(
   $: EngineInterface,
@@ -36,11 +36,10 @@ async function describeAgents(
   settings: Promise<Settings>,
 ): Promise<readonly string[]> {
   const [held, { items }] = await Promise.all([readHeld($, scope), works])
-  if (held.kind !== 'found') return []
+  if (held.kind !== 'found' || held.value.conversation !== scope.place.conversation) return []
   const work = items.find(({ name }) => name === held.value.work)
   if (work === undefined) return []
   const folder = workFolder(scope.place.roots, work.name)
-  const isOurs = isHolder(scope, held.value)
   const [records, ledger, orders, { layers }, now] = await Promise.all([
     readEntries($, agentsFolder(folder), asHelper),
     readLines($, ledgerFolder(folder), asLedgerLine),
@@ -62,10 +61,8 @@ async function describeAgents(
     const word = wordOf(record)
     const { name } = record
     const successor = successors.get(name) ?? null
-    const isRunning = isOurs ? await runs($, record) : isUnderWay(record)
-    if (isRunning) {
-      // Another conversation's record holds the time of its last write, which is not its agent's last event.
-      const last = isOurs ? await lastHeard($, record) : null
+    if (await runs($, record)) {
+      const last = await lastHeard($, record)
       const { model = null, effort = null } = record
       running.push(
         statusTexts.running({
@@ -89,11 +86,9 @@ async function describeAgents(
     }
   }
   const waiting = openEntries(ledger.items).flatMap((entry) => describeEntry(entry, isStopped))
-  // While the stop stands the section on the work says how to go on, and Claude in another conversation cannot.
-  const isForClaude = isLeft && isOurs && !isStopped
-  const lines = [...running, ...waiting, ...ended, ...(isForClaude ? [statusTexts.goOnWithLeft] : [])]
-  if (lines.length === 0) return []
-  return [isOurs ? statusTexts.agentsHeading : statusTexts.agentsElsewhere(held.value.title), ...lines]
+  // While the stop stands the section on the work says how to go on.
+  const lines = [...running, ...waiting, ...ended, ...(isLeft && !isStopped ? [statusTexts.goOnWithLeft] : [])]
+  return lines.length === 0 ? [] : [statusTexts.agentsHeading, ...lines]
 }
 
 /** Whether the record names the report of its present round, which an end without the call leaves out. */
