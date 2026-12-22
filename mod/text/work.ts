@@ -1,7 +1,7 @@
 import { lineBreaks } from '../core/order.ts'
-import type { Precondition, Session, Work } from '../core/records.ts'
+import type { Helper, Precondition, Session, Work } from '../core/records.ts'
 import type { Unreadable } from '../core/types.ts'
-import { inConversation } from './holder.ts'
+import { inConversation, moment } from './holder.ts'
 import { secretStrings } from './secrets.ts'
 
 /** The page that describes each file, by its address: it does not lie in the person's folder. */
@@ -22,6 +22,15 @@ const quote = (text: string): string =>
     .split(lineBreak)
     .map((line) => `> ${line}`)
     .join('\n')
+
+/** The agents by their names, each with when it was sent out where its record says so. */
+const sentOut = (agents: readonly Sent[]): string =>
+  agents
+    .map(({ name, dispatchedAt }) =>
+      dispatchedAt === undefined ? JSON.stringify(name) : `${JSON.stringify(name)} (sent out ${moment(dispatchedAt)})`,
+    )
+    .join(', ')
+type Sent = Pick<Helper, 'name' | 'dispatchedAt'>
 
 export interface LastSession {
   readonly work: string
@@ -76,7 +85,8 @@ export const workTexts = {
     `This conversation goes on with the work "${work}", in its session "${session}". Its level of checking is ${way}.`,
   /** `next` is the name of the planned session that comes next, and `null` where the plan cannot be read. */
   goesOnBetween: (work: string, next: string | Unplanned | null): string => {
-    const said = `This conversation goes on with the work "${work}". No session of it is open.`
+    const goesOn = `This conversation goes on with the work "${work}".`
+    const said = `${goesOn} No session of it is open.`
     if (next === null) return said
     if (typeof next === 'string')
       return `${said} The next one begins by /orchestra:do open work=${work} session=${next}.`
@@ -84,8 +94,17 @@ export const workTexts = {
     const where = isNew
       ? `make the file ${planPath} with this line`
       : `add this entry to the end of the list "sessions" in ${planPath}`
-    return `${said} None is planned. To plan one, ${where}:\n${json}\nThen /orchestra:do open work=${work} session=${session} begins it.`
+    return (
+      `${goesOn} Its sessions have all ended, and none is planned. There are two ways on, and the person says which: ` +
+      'end the work, by `end` with their words in the field "endsWork", or open its next session. ' +
+      `For that, ${where}:\n${json}\nThen /orchestra:do open work=${work} session=${session} begins it.`
+    )
   },
+  /** In a conversation that has the whole of an ended session in it. */
+  beginsElsewhere: (session: string): string =>
+    `Nothing was begun: this conversation still holds a whole session that has ended, and "${session}" would carry all ` +
+    'of it along. To begin it, open a new conversation in this folder or type /clear here, and then type ' +
+    '/orchestra:start.',
   next: (session: string): string => `  Next planned session: ${JSON.stringify(session)}.`,
   preconditions:
     '  Before it begins each of these has to hold, and none was checked. Run each command through the shell tool: it ' +
@@ -97,16 +116,18 @@ export const workTexts = {
       ...(command === undefined ? [] : [`command [${command.map((part) => JSON.stringify(part)).join(', ')}]`]),
       ...(requirement === undefined ? [] : [`requirement ${JSON.stringify(requirement)}`]),
     ].join(' · '),
-  helpers: (work: string, names: readonly string[]): string =>
-    `These agents of "${work}" have not reported: ${names.map((name) => JSON.stringify(name)).join(', ')}. ` +
+  helpers: (work: string, agents: readonly Sent[]): string =>
+    `These agents of "${work}" have not reported: ${sentOut(agents)}. ` +
     "Take up each one's work that is still needed by brief with after=<its name>, which carries its branch and its questions.",
+  helperCount: (count: number, folder: string): string =>
+    `Agents that have not reported: ${String(count)}, each with its record in ${folder}.`,
   /** For the model: agents of a work that another conversation works on, whose list this process does not have. */
   helpersElsewhere: (work: string, names: readonly string[]): string =>
     `These agents of "${work}" have not reported: ${names.map((name) => JSON.stringify(name)).join(', ')}. ` +
     `Another conversation works on "${work}", so whether they still run cannot be seen from here.`,
   /** For the model: agents that still run in this process, as after a `/clear`, whose end comes by itself. */
-  helpersAtWork: (work: string, names: readonly string[]): string =>
-    `These agents of "${work}" are still at work: ${names.map((name) => JSON.stringify(name)).join(', ')}. Do not give out their tasks again: each one's end reaches you by itself.`,
+  helpersAtWork: (work: string, agents: readonly Sent[]): string =>
+    `These agents of "${work}" are still at work: ${sentOut(agents)}. Do not give out their tasks again: each one's end reaches you by itself.`,
   byHand: (path: string): string =>
     `While an operation was broken this was done by hand. The lines are quoted from ${path} and are shown until they are ` +
     'taken out of it. Look first whether it was entered already. Enter each other one through its own operation, one that may word a decision of the person only on their ' +
@@ -212,6 +233,7 @@ export const workSteps = {
   maskRequest: 'take secrets out of the request',
   maskReason: 'take secrets out of the reason for the level of checking',
   takeFolder: 'name this conversation for the folder',
+  endAway: 'count the person as back',
   readByHand: 'read what was done by hand',
   sweep: 'delete what ended sessions left',
   seeToBranch: "check out the session's branch",

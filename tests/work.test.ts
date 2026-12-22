@@ -667,7 +667,8 @@ test('the one work that was stopped is gone on with, and the answer says where i
   expect(exitCode).toBe(0)
   expect(folder.asked).toEqual([])
   expect(text).toStartWith("'shop' was last worked on in 'Booking 2'")
-  expect(text).toEndWith(`${workTexts.goesOnInSession('shop', 'shop-1', 'thorough')}\n\n${looked}`)
+  expect(text).toContain(workTexts.goesOnInSession('shop', 'shop-1', 'thorough'))
+  expect(text).toEndWith(looked)
   // Who was there before is said once.
   expect(text.split('last worked on')).toHaveLength(2)
   expect(changedSince(folder, given)).toEqual([heldPath, logPath, `${shop}/work.json`].sort())
@@ -705,7 +706,8 @@ test('a work is found though the file that names the conversation of its folder 
   folder.files.delete(heldPath)
   const { text, exitCode } = await call(folder, 'begin', {})
   expect(exitCode).toBe(0)
-  expect(text).toBe(`${workTexts.goesOnInSession('shop', 'shop-1', 'thorough')}\n\n${looked}`)
+  // Nobody has to be told of another conversation, since none is named.
+  expect(text).toStartWith(workTexts.goesOnInSession('shop', 'shop-1', 'thorough'))
   expect(readHeld(folder)).toMatchObject({ conversation: 'me', work: 'shop' })
   // Beside an open session the one after it is named in a line of its own.
   folder.files.set(`${shop}/plan.json`, JSON.stringify(plan(planned('shop-2'))))
@@ -758,6 +760,9 @@ test('between two sessions with none planned, what begin gives to write and to t
     else folder.files.set(path, JSON.stringify(old))
     const { text, exitCode } = await call(folder, 'begin', {})
     expect([exitCode, text.includes(path)]).toEqual([0, true])
+    // The other way on is to end the work, and it comes first.
+    expect(text.indexOf('end the work, by `end`')).toBeGreaterThan(-1)
+    expect(text.indexOf('end the work, by `end`')).toBeLessThan(text.indexOf('/orchestra:do open'))
     const json = JSON.parse(/^\{.*\}$/m.exec(text)?.[0] ?? '{}') as Plan & PlannedSession
     folder.files.set(path, JSON.stringify(old === null ? json : { ...old, sessions: [...old.sessions, json] }))
     const command = /\/orchestra:do open \S+ \S+/.exec(text)?.[0] ?? ''
@@ -814,7 +819,7 @@ test('with several works begin names them and takes none, until it is given a na
   expect(folder.steps).toEqual([])
   const taken = await call(folder, 'begin', { work: 'till' })
   expect(taken.text).toContain(workTexts.goesOnInSession('till', 'till-1', 'thorough'))
-  expect(taken.text).toContain(workTexts.helpers('till', ['H']))
+  expect(taken.text).toContain(workTexts.helpers('till', [{ name: 'H' }]))
   expect(readHeld(folder)).toMatchObject({ conversation: 'me', work: 'till' })
   // From here on a bare one goes on with the work at hand, and names the other one.
   const bare = await call(folder, 'begin', {})
@@ -992,8 +997,8 @@ test('a helper that still runs in this process is named as at work, and its task
   // A runs on after a clear, B died with an earlier process, and C has reported.
   const list = () => Promise.resolve([{ id: 'id-A', status: 'running' }])
   const { text } = await call({ $: { ...folder.$, agent: { list } } as unknown as EngineInterface }, 'begin', {})
-  expect(text).toContain(workTexts.helpersAtWork('shop', ['A']))
-  expect(text).toContain(workTexts.helpers('shop', ['B']))
+  expect(text).toContain(workTexts.helpersAtWork('shop', [{ name: 'A' }]))
+  expect(text).toContain(workTexts.helpers('shop', [{ name: 'B' }]))
 })
 
 test('begin names brief with after as the way on, and of a work another conversation holds, that nobody can see', async () => {
@@ -1023,7 +1028,7 @@ test('begin names brief with after as the way on, and of a work another conversa
     'These agents of "till" have not reported: "B". Take up each one\'s work that is still needed by brief with ' +
       'after=<its name>, which carries its branch and its questions.',
   )
-  expect(text).not.toContain(workTexts.helpersAtWork('shop', ['A']))
+  expect(text).not.toContain(workTexts.helpersAtWork('shop', [{ name: 'A' }]))
 })
 
 test('a typed start whose lift of the stop cannot be written ends with 1, and the stop stands', async () => {
