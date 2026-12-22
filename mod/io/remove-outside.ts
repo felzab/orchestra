@@ -32,7 +32,7 @@ const treesLine = '.claude/worktrees/'
 export async function listOutside($: EngineInterface, scope: Scope, work: string | null): Promise<readonly Outside[]> {
   const found = await gather($, scope, work)
   const made = await Promise.all(found.made.map(({ value }) => judgeMade($, value, found)))
-  const left = await Promise.all(found.going.map((one) => listLeft($, scope, one)))
+  const left = await Promise.all(found.going.map((one) => listLeft($, one)))
   return [
     ...[...made, ...left].flat(),
     ...found.unreadable.map(({ path, reason }) => ({ thing: path, stays: outsideTexts.unreadable(reason) })),
@@ -62,9 +62,24 @@ export async function takeOutside($: EngineInterface, scope: Scope, work: string
   return said
 }
 
+/** What a work that goes left in its project, by its own records. */
+interface Going {
+  readonly work: Work
+  /**
+   * Where git is asked: the work's folder, or the main checkout where that was a linked worktree that is gone by now, since
+   * the agents' trees lie there (docs/platform.md, D24). `null` where neither stands.
+   */
+  readonly folder: string | null
+  readonly repository: string
+  /** The name of the folder of each agent's tree. */
+  readonly trees: ReadonlySet<string>
+  readonly branches: ReadonlySet<string>
+  readonly unreadable: readonly { readonly path: string; readonly reason: string }[]
+}
+
 /** What a removal is about. */
 interface Gathered {
-  readonly going: readonly Work[]
+  readonly going: readonly Going[]
   /** The repositories of the works that stay, each by git's own folder. */
   readonly others: readonly string[]
   /** Whether a work's record cannot be read, so that its repository is not known. */
@@ -81,10 +96,9 @@ async function gather($: EngineInterface, scope: Scope, work: string | null): Pr
   const works = await findAllWorks($, roots)
   const written = await readEntries($, writtenFolder(roots), asWrittenThing)
   const isGoing = ({ name }: Work): boolean => work === null || name === work
-  const going = works.items.filter(isGoing)
-  const own = await Promise.all(going.map(({ workspace }) => repositoryOf($, workspace)))
+  const going = await Promise.all(works.items.filter(isGoing).map((one) => readGoing($, scope, one)))
   const others = works.items.filter((one) => !isGoing(one))
-  const configs = going.map(({ workspace }) =>
+  const configs = going.map(({ work: { workspace } }) =>
     settingsPath({ ...scope, place: { ...scope.place, workspace } }, 'project'),
   )
   const open = written.items.filter(({ value }) => value.takenBack === null)
@@ -93,7 +107,7 @@ async function gather($: EngineInterface, scope: Scope, work: string | null): Pr
     (kind === 'git' || kind === 'projectConfig' || (kind === 'excludeLine' && value === treesLine)) &&
     (work === null ||
       configs.includes(target) ||
-      own.some((folder) => target === folder || target === excludeOf(folder)))
+      going.some(({ repository }) => target === repository || target === excludeOf(repository)))
   return {
     going,
     others: await Promise.all(others.map(({ workspace }) => repositoryOf($, workspace))),
@@ -150,43 +164,54 @@ function withoutLine(text: string): string | null {
   return place === -1 ? null : lines.toSpliced(place, 1).join('')
 }
 
-/** The trees and branches that still stand of a work's agents, landed or not, and of its sessions. */
-async function listLeft($: EngineInterface, scope: Scope, work: Work): Promise<readonly Outside[]> {
-  const { workspace } = work
-  const folder = workFolder(scope.place.roots, work.name)
-  const agents = await readEntries($, agentsFolder(folder), asHelper)
-  const log = await readLines($, logFolder(folder), asLogLine)
-  const unread = [...agents.unreadable, ...log.unreadable].map(({ path, reason }) => ({
-    thing: path,
-    stays: outsideTexts.unreadable(reason),
-  }))
+async function readGoing($: EngineInterface, scope: Scope, work: Work): Promise<Going> {
+  const records = workFolder(scope.place.roots, work.name)
+  // An agent whose record cannot be read counts as running, and then nothing is removed.
+  const agents = (await readEntries($, agentsFolder(records), asHelper)).items.map(({ value }) => value)
+  const log = await readLines($, logFolder(records), asLogLine)
   // The log alone knows the tree of an agent that was killed before its record named it, and what was discarded.
-  const known = [
-    ...agents.items.map(({ value }) => value),
-    ...log.items.flatMap((line) => (isOfKind(line, 'treeMade') ? [line] : [])),
-    ...log.items.flatMap((line) => (isOfKind(line, 'discarded') ? line.branches : [])),
-    ...work.sessions.filter(({ isBranchOurs }) => isBranchOurs === true),
-  ]
-  const names = new Set(known.flatMap((one) => ('agentId' in one && one.agentId ? [`agent-${one.agentId}`] : [])))
-  const recorded = new Set(known.flatMap(({ branch }) => branch ?? []))
-  if (names.size + recorded.size === 0 || !(await $.fs.exists(`${workspace}/.git`))) return unread
+  const made = log.items.flatMap((line) => (isOfKind(line, 'treeMade') ? [line] : []))
+  const discarded = log.items.flatMap((line) => (isOfKind(line, 'discarded') ? line.branches : []))
+  const sessions = work.sessions.filter(({ isBranchOurs }) => isBranchOurs === true)
+  const paths = [...agents.map(({ tree }) => tree ?? ''), ...made.map(({ path }) => path)]
+  let folder: string | null = null
+  for (const place of new Set([work.workspace, ...paths.map((path) => path.split(`/${treesLine}`)[0] ?? '')])) {
+    if (place !== '' && (await $.fs.exists(`${place}/.git`))) folder ??= place
+  }
+  return {
+    work,
+    folder,
+    repository: await repositoryOf($, folder ?? work.workspace),
+    trees: new Set([...agents, ...made].flatMap(({ agentId }) => (agentId ? [`agent-${agentId}`] : []))),
+    branches: new Set([...agents, ...made, ...discarded, ...sessions].flatMap(({ branch }) => branch ?? [])),
+    unreadable: log.unreadable,
+  }
+}
 
-  const checkouts = await listCheckouts($, workspace)
-  const refs = await askGit($, workspace, ['for-each-ref', '--format=%(refname)', 'refs/heads'])
-  if (checkouts === null || refs === null) return [{ thing: workspace, stays: outsideTexts.notAsked }, ...unread]
-  const trees = checkouts.filter(({ path, isThere }) => isThere && names.has(path.split(`/${treesLine}`).at(-1) ?? ''))
+/** The trees and branches that still stand of a work's agents, landed or not, and of its sessions. */
+async function listLeft($: EngineInterface, going: Going): Promise<readonly Outside[]> {
+  const { folder } = going
+  const unread = going.unreadable.map(({ path, reason }) => ({ thing: path, stays: outsideTexts.unreadable(reason) }))
+  if (folder === null || going.trees.size + going.branches.size === 0) return unread
+
+  const checkouts = await listCheckouts($, folder)
+  const refs = await askGit($, folder, ['for-each-ref', '--format=%(refname)', 'refs/heads'])
+  if (checkouts === null || refs === null) return [{ thing: folder, stays: outsideTexts.notAsked }, ...unread]
+  const isOurs = ({ path, isThere }: Checkout): boolean =>
+    isThere && going.trees.has(path.split(`/${treesLine}`).at(-1) ?? '')
+  const trees = checkouts.filter(isOurs)
   const barOf = (branch: string): string => {
     const on = checkouts.find((one) => one.branch === branch)
     if (on === undefined) return ''
-    if (!on.isThere) return outsideTexts.copyGone(workspace, on.path, on.lock !== null)
+    if (!on.isThere) return outsideTexts.copyGone(folder, on.path, on.lock !== null)
     return trees.includes(on) ? outsideTexts.copyAbove : outsideTexts.folderOn(on.path)
   }
-  const branches = refs.map((ref) => ref.replace('refs/heads/', '')).filter((branch) => recorded.has(branch))
+  const branches = refs.map((ref) => ref.replace('refs/heads/', '')).filter((branch) => going.branches.has(branch))
   return [
-    ...(await Promise.all(trees.map((tree) => judgeTree($, workspace, tree)))),
+    ...(await Promise.all(trees.map((tree) => judgeTree($, folder, tree)))),
     ...branches.map((branch) => ({
       thing: outsideTexts.branchName(branch),
-      stays: outsideTexts.branch(workspace, branch, barOf(branch)),
+      stays: outsideTexts.branch(folder, branch, barOf(branch)),
     })),
     ...unread,
   ]

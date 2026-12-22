@@ -261,6 +261,26 @@ test('what is the person\u2019s to delete is named, each with its command, and n
   expect((await list($, 'gone')).map(({ thing }) => thing)).toEqual(expected.slice(-2).map(([thing]) => thing))
 })
 
+test('of a work whose linked worktree is gone, all is named that its agents left in the main checkout', async () => {
+  const made = { kind: 'treeMade', agentId: 'a1', path: treeOf('a1'), branch: 'worktree-agent-a1', commit: null }
+  const inLog = { at: recorded.createdAt, session: 'shop-1', conversation: 'other', isOurs: true, ...made }
+  for (const noted of [
+    agentFiles('a1', 'S1-BUILD'),
+    { [`${data}/shop/log/0001.jsonl`]: `${JSON.stringify(inLog)}\n` },
+  ]) {
+    const { $ } = project({
+      made: (git) => {
+        git('worktree', 'add', '-b', 'worktree-agent-a1', treeOf('a1'))
+      },
+      files: { ...workOf('shop', { workspace: '/trees/gone' }), ...noted, ...written('one', {}), [file]: `${line}\n` },
+    })
+    const listed = await list($, 'shop')
+    const things = [lineThing, treeOf('a1'), 'the Git branch worktree-agent-a1']
+    expect(listed.slice(0, -1).map(({ thing }) => thing)).toEqual(things)
+    expect(listed.at(-2)?.stays).toContain('git -C "/shop" branch')
+  }
+})
+
 test('where git cannot be asked, that is said in place of the branches', async () => {
   const files = { ...workOf('shop'), ...agentFiles('a1', 'S1-BUILD') }
   const { $ } = project({ files, hasNoGit: true })
