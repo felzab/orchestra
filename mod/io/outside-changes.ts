@@ -13,7 +13,7 @@ import { findRunning, findStarted } from './agents.ts'
 import { recordFault, showFault } from './fault.ts'
 import { historyOf } from './history.ts'
 import { logLine } from './log.ts'
-import { inTurn, isOwnWrite, reach, readLines, type Stand } from './store.ts'
+import { inTurn, isOwnWrite, isTemporary, reach, readLines, type Stand } from './store.ts'
 import { readChanges, readStands } from './tree-setup.ts'
 import { spellPath } from './workspace.ts'
 
@@ -236,7 +236,7 @@ async function listFolder($: EngineInterface, folder: string): Promise<Map<strin
       const path = `${folder}/${name}`
       if (kind === 'dir') return listFolder($, path)
       // A file that orchestra is about to put in place.
-      return /\.tmp-[0-9a-f]{8}$/.test(name) ? [] : [[path, { size, mtimeMs }]]
+      return isTemporary(name) ? [] : [[path, { size, mtimeMs }]]
     }),
   )
   return new Map(below.flatMap((some) => [...some]))

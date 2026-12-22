@@ -12,6 +12,8 @@ interface Going {
 interface Staying {
   readonly thing: string
   readonly stays: string
+  /** Whether that sentence names something to do before the yes. */
+  readonly isUrgent?: boolean
 }
 
 /** An agent by its name and that of its work. */
@@ -49,11 +51,15 @@ const answers = {
   work: 'Delete what orchestra keeps',
   works: 'Delete the works',
   worksAndSettings: 'Delete the works and my settings',
+  /** Where nothing but these is there. */
+  settings: 'Delete my settings',
   nothing: 'Delete nothing',
 }
 
 /** What the question is about. */
 export interface Listed {
+  /** The names of the works that go. */
+  readonly works: readonly string[]
   readonly goes: readonly Going[]
   /** What the person set, or `null` where the question is about one work. */
   readonly own: readonly Going[] | null
@@ -81,41 +87,67 @@ const mayWork = (agents: readonly Agent[], shown = agents.length): string | null
 
 const goesIf = (own: readonly Going[] | null): string =>
   own === null ? 'This is deleted if you say so:' : `This is deleted by each answer but "${answers.nothing}":`
-const ownIf = `This is what you set. It is deleted only by "${answers.worksAndSettings}":`
+const ownIf = (goes: readonly Going[]): string =>
+  `This is what you set. It is deleted only by "${goes.length === 0 ? answers.settings : answers.worksAndSettings}":`
+
+/** On the folders and files beside the works, whose names say nothing to anybody. */
+function onNotes(goes: readonly Going[], works: readonly string[]): string | null {
+  const isNote = ({ path, size }: Going): boolean => size !== null && !works.some((name) => path.endsWith(`/${name}`))
+  return goes.some(isNote) ? "Whatever there is not named after a work holds orchestra's own notes." : null
+}
 
 export const removeTexts = {
   answers,
 
   // The question
   /** The whole list. */
-  list: ({ goes, own, stays, unsure, roots }: Listed): string =>
+  list: ({ works, goes, own, stays, unsure, roots }: Listed): string =>
     paragraphs([
       going(goesIf(own), goes, roots),
-      going(ownIf, own ?? [], roots),
+      onNotes(goes, works),
+      going(ownIf(goes), own ?? [], roots),
       removeTexts.staying(stays),
       mayWork(unsure),
     ]),
   /** What stands in the question where the whole list is too long for it: so many of what goes, and of what stays the number. */
-  shortList: ({ goes, own, stays, unsure, roots }: Listed, shown: number): string =>
+  shortList: ({ works, goes, own, stays, unsure, roots }: Listed, shown: number): string =>
     paragraphs([
       [
         going(goesIf(own), goes.slice(0, shown), roots) ?? goesIf(own),
         ...(shown === goes.length ? [] : [`- and ${String(goes.length - shown)} more, listed above`]),
         `Together: ${sizeOf(goes.reduce((sum, { size }) => sum + (size ?? 0), 0))}.`,
       ].join('\n'),
-      going(ownIf, own ?? [], roots),
+      onNotes(goes.slice(0, shown), works),
+      going(ownIf(goes), own ?? [], roots),
       `${stays.length === 1 ? '1 thing stays' : `${String(stays.length)} things stay`}. The whole list stands in the conversation above. What stays is named once more in the reply, with the command that deletes it where there is one.`,
+      stays.some(({ isUrgent }) => isUrgent)
+        ? 'Before you delete anything, read what stays in the list above: the folder of a project is no longer where it was, and something may have to be done first.'
+        : null,
       mayWork(unsure, unsureShown),
     ]),
   staying: (stays: readonly Staying[]): string | null =>
     stays.length === 0
       ? null
-      : ['This stays:', ...stays.map(({ thing, stays: why }) => `- ${thing}: ${why}`)].join('\n'),
-  question: (list: string, work: string | null): string =>
-    paragraphs([
+      : [
+          stays.some((one) => one.stays.includes('`'))
+            ? 'This stays. Type a command that is given here into a terminal, without the marks around it:'
+            : 'This stays:',
+          ...stays.map(({ thing, stays: why }) => `- ${thing}: ${why}`),
+        ].join('\n'),
+  question: (list: string, { works, own }: Listed): string => {
+    const [work = ''] = works
+    const isAll = own !== null
+    return paragraphs([
       list,
-      `Nothing brings back what is deleted. Your project's own files and Git commits stay. Delete what orchestra keeps ${work === null ? 'on this computer' : `about the work "${work}"`}?`,
-    ]),
+      works.length === 0
+        ? null
+        : `With ${isAll ? 'each' : 'the'} work go your request, its plan, its design documents and the reports of its agents. They lie in the work's folder and nowhere else, so first copy what you want to keep to a folder of your own.${isAll ? ' This covers the works of all your projects.' : ''}`,
+      isAll && works.length > 1
+        ? `To delete one work alone, choose "${answers.nothing}" and type the command with its name, as in /orchestra:remove work=${work}`
+        : null,
+      `Nothing brings back what is deleted. Your project's own files and Git commits stay. Delete what orchestra keeps ${isAll ? 'on this computer' : `about the work "${work}"`}?`,
+    ])
+  },
   notOurs:
     'It belongs to no work that this version of orchestra can read, so it is left. Delete it yourself if you no longer need it.',
   /** Of a work whose folder is a link within the data root. */

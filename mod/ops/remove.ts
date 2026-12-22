@@ -22,7 +22,7 @@ import { askWhole } from '../io/long-question.ts'
 import { removeFolder } from '../io/remove-folder.ts'
 import { takeHeld } from '../io/remove-held.ts'
 import { listOutside, takeOutside } from '../io/remove-outside.ts'
-import { reach, readEntries, readLines } from '../io/store.ts'
+import { isTemporary, reach, readEntries, readLines } from '../io/store.ts'
 import { nameFile, ran, step } from '../io/work.ts'
 import { findAllWorks, findShut } from '../io/works.ts'
 import { type Agent, type Listed, removeSteps, removeTexts } from '../text/remove.ts'
@@ -87,10 +87,11 @@ type Outside = Awaited<ReturnType<typeof listOutside>>
 interface Staying {
   readonly thing: string
   readonly stays: string
+  readonly isUrgent?: boolean
 }
 
 const staying = (outside: Outside): readonly Staying[] =>
-  outside.flatMap(({ thing, stays }) => (stays === null ? [] : [{ thing, stays }]))
+  outside.flatMap(({ stays, ...one }) => (stays === null ? [] : [{ ...one, stays }]))
 
 async function runRemove($: EngineInterface, call: Call): Promise<Outcome> {
   const { roots } = call.place
@@ -103,20 +104,22 @@ async function runRemove($: EngineInterface, call: Call): Promise<Outcome> {
   const { bar, unsure } = await lookForAgents()
   if (bar !== null) return { kind: 'failed', text: bar }
   const stays = [...strange, ...staying(outside)]
+  const lines = outside.filter((one) => one.stays === null).map(({ thing }) => thing)
   const goes = [
     ...works.flatMap(({ folder, beside }) => [folder, ...beside]),
     ...shared,
-    ...outside.filter((one) => one.stays === null).map(({ thing }) => ({ path: thing, size: null })),
+    ...lines.map((path) => ({ path, size: null })),
   ]
   if (goes.length + own.length === 0) return ran([removeTexts.nothingKept, removeTexts.staying(stays)])
   const listed = {
+    works: names,
     goes,
     own: work === null ? own : null,
     stays,
     unsure: unsure.filter((agent) => names.includes(agent.work)),
     roots: [...new Set([roots.data, roots.cache])],
   }
-  const words = await ask($, listed, work)
+  const words = await ask($, listed)
   if (typeof words !== 'string') return words
   call.signal.throwIfAborted()
   const since = await lookForAgents()
@@ -127,40 +130,36 @@ async function runRemove($: EngineInterface, call: Call): Promise<Outcome> {
     return { kind: 'failed', text: removeTexts.newWork }
   }
 
-  const said: string[] = []
+  const { value: heldWork = null } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
   for (const name of names) {
-    const freed = await step(removeSteps.free, () => takeHeld($, call, name))
-    if (freed.kind === 'stops') return { kind: 'failed', text: `${removeTexts.noneYet} ${freed.text}` }
-    // Without `work` the damaged ones it leaves go or stay with the folder, as listed.
-    if (work !== null) said.push(...freed.said)
+    const why = await step(removeSteps.free, () => takeHeld($, call, name))
+    if (why !== null) return { kind: 'failed', text: `${removeTexts.noneYet} ${why}` }
+    // Otherwise this conversation would take its folder for lost to another one.
+    if (name === heldWork) await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, null)
   }
-  // Both read the records of the works, so they come before those go.
-  said.push(...(await step(removeSteps.outside, () => takeOutside($, call, work))))
-  const left = staying(await step(removeSteps.outside, () => listOutside($, call, work)))
-  const isWithOwn = words === removeTexts.answers.worksAndSettings
+  // It reads the records of the works, so it comes before those go.
+  const said = await step(removeSteps.outside, () => takeOutside($, call, work, lines))
+  const isWithOwn = [removeTexts.answers.worksAndSettings, removeTexts.answers.settings].includes(words)
   const stayed = await step(removeSteps.take, () => take($, call, listing, isWithOwn))
   const settings = own.length === 0 ? null : isWithOwn ? 'deleted' : 'left'
   const deleted = work === null ? removeTexts.deletedAll(settings) : removeTexts.deletedWork(work)
-  const answer = ran([
-    stayed.length === 0 ? deleted : removeTexts.stuck(stayed),
-    ...said,
-    removeTexts.staying([...strange, ...left]),
-  ])
+  const answer = ran([stayed.length === 0 ? deleted : removeTexts.stuck(stayed), ...said, removeTexts.staying(stays)])
   return stayed.length === 0 ? answer : { ...answer, kind: 'failed' }
 }
 
 /** Puts the question, and gives the answer that deletes, or how the call ends without one. */
-async function ask($: EngineInterface, listed: Listed, work: string | null): Promise<string | Outcome> {
+async function ask($: EngineInterface, listed: Listed): Promise<string | Outcome> {
   const { answers } = removeTexts
-  const offered = listed.own === null ? [answers.work] : [answers.works, answers.worksAndSettings]
+  const ofAll = listed.goes.length === 0 ? [answers.settings] : [answers.works, answers.worksAndSettings]
+  const offered = listed.own === null ? [answers.work] : ofAll
   const list = removeTexts.list(listed)
   const asked = await askWhole(
     $,
     {
-      whole: removeTexts.question(list, work),
+      whole: removeTexts.question(list, listed),
       list,
       count: listed.goes.length,
-      short: (shown) => removeTexts.question(removeTexts.shortList(listed, shown), work),
+      short: (shown) => removeTexts.question(removeTexts.shortList(listed, shown), listed),
     },
     [...offered, answers.nothing],
   )
@@ -251,8 +250,6 @@ async function isEmptied($: EngineInterface, path: string, { kind, isLink }: Ent
   return (await entriesOf($, path, unread)).length + unread.length === 0
 }
 
-/** What a write that was cut short left beside its file. */
-const isTemporary = (name: string): boolean => /\.tmp-[0-9a-f]{8}$/.test(name)
 const isLeftover = ({ path }: Thing): boolean => isTemporary(path)
 
 type Entry = Awaited<ReturnType<EngineInterface['fs']['list']>>[number]

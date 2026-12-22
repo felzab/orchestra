@@ -158,6 +158,9 @@ export function isOwnWrite(path: string, now: Stand | null): boolean {
   return left.size === now.size && left.mtimeMs === now.mtimeMs
 }
 
+/** Whether this is the name or the path of what a write that was cut short leaves beside its file. */
+export const isTemporary = (name: string): boolean => /\.tmp-[0-9a-f]{8}$/.test(name)
+
 async function replace($: EngineInterface, path: string, text: string): Promise<Written> {
   const unfinished = `${path}.tmp-${randomHex()}`
   try {
