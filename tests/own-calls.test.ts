@@ -6,7 +6,7 @@ import type { Scope } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { answerFileCall } from '../mod/events/edits.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
-import { agentFiles, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { agentFiles, data, held, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const started = agentFiles('a1', 'S1-BUILD')
 
@@ -18,6 +18,8 @@ interface Setting {
   readonly isReplaced?: boolean
   /** Whether the work's session has its end. */
   readonly hasEnded?: boolean
+  /** The file that is damaged: the work's record, or the one that names who holds the folder. */
+  readonly damaged?: string
   /** A page the person typed before the call. */
   readonly typed?: string
 }
@@ -28,10 +30,11 @@ interface Setting {
  */
 async function make(
   fields: Record<string, unknown>,
-  { isOffered = true, heldWork = 'shop', isReplaced = false, hasEnded = false, typed }: Setting = {},
+  { isOffered = true, heldWork = 'shop', isReplaced = false, hasEnded = false, damaged, typed }: Setting = {},
 ) {
   const work = worked(me, { end: hasEnded ? recorded.createdAt : null })
   const engine = makeCaller({ files: { ...work.files, ...started } })
+  if (damaged !== undefined) engine.files.set(damaged, '{"format":')
   engine.state.set('offered', isOffered)
   engine.state.set('heldWork', heldWork)
   engine.state.set('isReplaced', isReplaced)
@@ -116,6 +119,17 @@ test('once its session has ended a chat is judged no more, also after a page typ
     for (const fields of [bash, edit])
       expect([typed, fields, await call(fields, setting)]).toEqual([typed, fields, false])
   }
+})
+
+test("where the work's record or the folder's file cannot be read, the calls are judged on, and none is a fault", async () => {
+  for (const damaged of [`${data}/shop/work.json`, held]) {
+    for (const fields of [bash, edit])
+      expect([damaged, fields, await call(fields, { damaged })]).toEqual([damaged, fields, true])
+  }
+})
+
+test("a shell command of an agent of orchestra's that Claude Code lists reads no file, in a live session too", async () => {
+  expect(await make({ ...bash, agentId: 'a2' })).toEqual({ isJudged: true, startedRead: 0, filesRead: 0 })
 })
 
 test('a chat that is offered the tools and holds no work reads no file at a call', async () => {
