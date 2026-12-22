@@ -8,16 +8,8 @@ import {
   type Setting,
   type SettingsFile,
 } from '../core/config.ts'
-import type { Call, JsonObject, Operation, Outcome } from '../core/types.ts'
-import {
-  changeSettings,
-  entryNames,
-  isSame,
-  readSettings,
-  settingsPath,
-  type Changed,
-  type Settings,
-} from '../io/config.ts'
+import type { Call, JsonObject, Operation, Outcome, Written } from '../core/types.ts'
+import { changeSettings, entryNames, isSame, readSettings, settingsPath, type Settings } from '../io/config.ts'
 import { logLine } from '../io/log.ts'
 import { refuse } from '../io/work.ts'
 import { configFileTexts, configPage } from '../text/config-file.ts'
@@ -143,8 +135,7 @@ async function change(
   }
 }
 
-function reasonOf(written: Exclude<Changed, { kind: 'written' }>): string {
-  if (written.kind === 'unrecorded') return configFileTexts.unrecorded(written.folder)
+function reasonOf(written: Exclude<Written, { kind: 'written' }>): string {
   if (written.kind === 'held') return storeTexts.held(written.path)
   if (written.kind === 'stopped') return faultTexts.stopped
   return configFileTexts.unread(written.file.path, written.file.reason)

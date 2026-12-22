@@ -67,7 +67,5 @@ export const fieldTexts = {
     placed(`only a JSON list or object stands in single quotes, so "${field}" needs double quotes`, at, found),
   notApart: (field: string, at: Spot, found: string) =>
     placed(`a space is missing after the value of "${field}"`, at, found),
-  badJson: (field: string | null, at: Spot, found: string) =>
-    placed(field === null ? 'this is no valid JSON' : `the value of "${field}" is no valid JSON`, at, found),
-  afterJson: (at: Spot, found: string) => placed('nothing may follow the JSON object', at, found),
+  badJson: (field: string, at: Spot, found: string) => placed(`the value of "${field}" is no valid JSON`, at, found),
 }

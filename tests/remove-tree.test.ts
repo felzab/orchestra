@@ -413,7 +413,7 @@ test('a tree that holds something, or whose agent may run, stays with all in it 
     await arrange(one)
     const before = one.stands()
     const removed = await one.remove(reason, change)
-    expect([name, removed.kind, one.stands(), one.steps]).toEqual([name, 'kept', before, []])
+    expect([name, removed, one.stands(), one.steps]).toMatchObject([name, { kind: 'kept', isBegun: false }, before, []])
     expect(removed.kind === 'kept' ? removed.why : '').toContain(says)
     expect(one.files.get('C:/mine/keep.txt')).toEqual('mine\n')
   }
@@ -450,7 +450,8 @@ test('each link git does not track goes as a link before git is called, and one 
       path.endsWith(name) ? Promise.reject(new Error(`${path} failed: ${code}`)) : disk[call](path)
     Object.assign(other.$, { fs: { ...disk, [call]: fail } })
     const stayed = await other.remove('landed')
-    expect([stayed.kind, other.calls.some(({ line }) => line.includes('worktree remove'))]).toEqual(['kept', false])
+    expect(stayed).toMatchObject({ kind: 'kept', isBegun: true })
+    expect(other.calls.some(({ line }) => line.includes('worktree remove'))).toBe(false)
     expect(stayed.kind === 'kept' ? stayed.why : '').toContain(says)
   }
 })
@@ -493,6 +494,7 @@ test('what stays once git has begun is named: a folder for the person to delete,
   // The second call meets a folder git no longer lists, and deletes nothing in it.
   for (let time = 0; time < 2; time += 1) {
     const removed = await one.remove('landed')
+    expect(removed).toMatchObject({ kind: 'kept', isBegun: true })
     whys.push(removed.kind === 'kept' ? removed.why : '')
     const { isListed, hasBranch } = one.stands()
     expect([isListed, hasBranch, one.files.has(`${inTree}/ignored/open.txt`)]).toEqual([false, false, true])

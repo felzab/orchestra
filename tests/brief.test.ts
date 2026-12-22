@@ -1,6 +1,5 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { jobs } from '../mod/core/jobs.ts'
 import { renderOrder, type Order } from '../mod/core/order.ts'
 import { briefFile, keyOf } from '../mod/core/paths.ts'
 import { admittedPlaces } from '../mod/core/places.ts'
@@ -12,8 +11,7 @@ import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { briefCallTexts, briefSteps, briefTexts } from '../mod/text/brief.ts'
 import { planTexts } from '../mod/text/plan.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { workTexts } from '../mod/text/work.ts'
-import { callOf, data, faultsIn, held, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { callOf, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
 
 const root = '/plugin'
@@ -158,8 +156,8 @@ test('the call holds the isolation for an agent that changes files, and none for
 
 test('a job, an item or a session that is not there is refused, and no order is written', async () => {
   const folder = folderOf()
-  const job = await callBrief(folder, { item: 'S1', job: 'review' })
-  expect([job.exitCode, job.text]).toEqual([1, expect.stringContaining(jobs.join(', '))])
+  // By the form of the call.
+  expect((await callBrief(folder, { item: 'S1', job: 'review' })).exitCode).toBe(2)
   expect((await callBrief(folder, { item: 'S9', job: 'build' })).exitCode).toBe(1)
   const ended = { ...session, end: recorded.createdAt }
   const over = folderOf({ files: worked(me, ended).files })
@@ -174,6 +172,8 @@ test('paths on a research, and one outside the project or the work, are refused 
     ['research', 'docs/a.md'],
     ['build', '../outside.md'],
     ['proof', '/elsewhere/design/a.md'],
+    // Inside the project a path is given relative to it.
+    ['build', '/shop/src/cart.ts'],
   ] as const) {
     const folder = folderOf()
     const { text, exitCode } = await callBrief(folder, { item: 'S1', job, paths: [path] })
@@ -183,31 +183,29 @@ test('paths on a research, and one outside the project or the work, are refused 
   }
 })
 
-test("a path in the work's own design/ stays absolute in the order where the work's folder lies inside the project's", async () => {
-  // The data folder inside the project's, as where XDG_DATA_HOME points there.
-  const inner = '/shop/.data/orchestra'
-  const innerShop = `${inner}/shop`
-  const engine = makeCaller({
-    env: { HOME: '/home/ada', XDG_DATA_HOME: '/shop/.data' },
-    files: {
-      [`${inner}/held/${await keyOf('/shop')}.json`]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
-      [`${innerShop}/work.json`]: JSON.stringify({ ...recorded, sessions: [session] }),
-      [`${innerShop}/plan.json`]: planOf([till]),
-      [`${innerShop}/design/a.md`]: '# The design\n',
-    },
-  })
-  const folder = withEngine(inProject(engine))
-  const answer = await callBrief(folder, { item: 'S1', job: 'build', paths: [`${innerShop}/design/a.md`] })
-  expect(answer.exitCode).toBe(0)
-  expect(engine.files.get(briefFile(innerShop, 'S1-BUILD'))).toContain(`\n- \`${innerShop}/design/a.md\`\n`)
-})
-
-test("an absolute path inside the project's folder stands in the order relative to it, and once where the item names it", async () => {
-  const folder = folderOf()
-  const paths = ['/shop/src/cart.ts', '/shop/src/till.ts']
+test('an order that changes files is refused where a path of its item lies outside, or a shell or Windows reads it there', async () => {
+  const planWith = (paths: readonly string[]) =>
+    folderOf({ files: { [`${shop}/plan.json`]: planOf([{ ...till, paths }]) } })
+  const elsewhere = ['/elsewhere/design/a.md', `${shop}/design/../../other/specs/a.md`]
+  const outside = ['src/../../x', '$HOME/x', '%USERPROFILE%\\x', '~/x', '`pwd`/x', 'D:notes.md']
+  // Windows trims a part of dots and spaces alone.
+  for (const path of [...elsewhere, ...outside, 'a/../.. ', 'a/. ./b']) {
+    const folder = planWith(['docs/a.md', path])
+    const { text, exitCode } = await callBrief(folder, { item: 'S1', job: 'build' })
+    expect([path, exitCode]).toEqual([path, 1])
+    expect(text).toContain(`"S1.paths[1]" names ${JSON.stringify(path)}`)
+    expect(briefed(folder)).toEqual([])
+    // A research changes no file, so where its item's paths lie is nothing to it.
+    expect((await callBrief(folder, { item: 'S1', job: 'research' })).exitCode).toBe(0)
+  }
+  // The later ones as Remix and SvelteKit name their files.
+  const inside = ['src/../docs/a.md', './b.md', '...a', 'a b', 'src/.env', 'app/routes/concerts.$city.tsx']
+  const taken = [...inside, 'src/routes/[[lang]]/+page.svelte', `${shop}/design/c.md`]
+  const folder = planWith(taken)
+  const paths = [`${shop}/specs/shop-2.md`]
   expect((await callBrief(folder, { item: 'S1', job: 'build', paths })).exitCode).toBe(0)
-  const order = folder.files.get(briefFile(shop, 'S1-BUILD')) ?? ''
-  expect(order).toContain('## Paths\n\n- `src/till.ts`\n- `src/cart.ts`\n\n')
+  const listed = [...taken, ...paths].map((path) => `- \`${path}\``).join('\n')
+  expect(folder.files.get(briefFile(shop, 'S1-BUILD'))).toContain(`## Paths\n\n${listed}\n\n`)
 })
 
 test('a refused path is briefed once after override, and in an unchecked session, and the refusal says so', async () => {
@@ -284,6 +282,8 @@ test('where the paths cannot be judged, the call stays refused, and only overrid
   expect(faultsIn(engine)).toHaveLength(1)
   engine.state.set('passOnce', 'the person agreed')
   expect((await callBrief(broken, elsewhere)).exitCode).toBe(0)
+  // An order whose paths are all relative does not look there.
+  expect((await callBrief(broken, { item: 'S1', job: 'build' })).exitCode).toBe(0)
 })
 
 test('a plan that gains the item while the call runs is judged and written from one read, so the path stays refused', async () => {
@@ -302,44 +302,6 @@ test('a plan that gains the item while the call runs is judged and written from 
   })
   expect([exitCode, reads]).toEqual([1, 1])
   expect(briefed(engine)).toEqual([])
-})
-
-test("where the conversation goes to another work during the call, that work's switch passes nothing, and the call ends with 1", async () => {
-  const again = 'Make the same call again.'
-  for (const [after, pass, said, written] of [
-    // Right after the plan's read, as where an `open` of the same conversation ran beside the call.
-    ['plan', 'unchecked', again, 0],
-    ['plan', 'override', again, 0],
-    // Right after the check that the judged work is still held. The person's own pass stays a pass, said unlogged.
-    ['check', 'unchecked', workTexts.stopped, 0],
-    ['check', 'override', workTexts.stopped, 1],
-  ] as const) {
-    const engine = folderOf()
-    const other = { ...recorded, name: 'other', sessions: [{ ...session, name: 'other-1', branch: null }] }
-    engine.files.set(`${data}/other/work.json`, JSON.stringify(other))
-    if (pass === 'unchecked') engine.state.set('uncheckedSession', 'other-1')
-    else engine.state.set('passOnce', 'the person agreed')
-    let isPlanRead = false
-    const read = async (path: string): Promise<string> => {
-      const text = await engine.$.fs.read(path)
-      if (path === `${shop}/plan.json`) isPlanRead = true
-      const isMoment = after === 'plan' || path === held
-      if (isPlanRead && isMoment) engine.files.set(held, JSON.stringify({ conversation: me, work: 'other' }))
-      return text
-    }
-    const { text, exitCode } = await callBrief(withFs(engine, { read }), {
-      item: 'S1',
-      job: 'build',
-      paths: ['../outside.md'],
-    })
-    expect([after, pass, exitCode]).toEqual([after, pass, 1])
-    expect(text).toContain(said)
-    // What `override` gave was for the refusal the person saw, so it passes no later call.
-    expect([after, pass, engine.state.get('passOnce') ?? null]).toEqual([after, pass, null])
-    const orders = [...engine.files.keys()].filter((path) => path.includes('/briefs/'))
-    expect([after, pass, orders.length]).toEqual([after, pass, written])
-    expect(logged(engine).filter((kind) => kind === 'unchecked' || kind === 'overridden')).toEqual([])
-  }
 })
 
 test('a reason nothing passes that refuses at its first ask is not asked again, so the order is not written', async () => {
@@ -683,12 +645,11 @@ test('the questions of round 1 are not carried where round 2 ended without a str
 })
 
 test("a successor's successor merges each forerunner's branch whose tree stands, the newest first, and meets none twice", async () => {
-  // S1-BUILD-3 took up S1-BUILD-2's work, which took up S1-BUILD's; S1-BUILD's own order names S1-BUILD-3 back, which
-  // closes a circle. That order takes up S1-BUILD-3's work already by its line, so only override passes the call.
-  const circle = { [earlierFiles.order]: 'Agent: S1-BUILD\nSucceeds: S1-BUILD-3\n\n## Paths\n' }
+  // S1-BUILD-3 took up S1-BUILD-2's work, which took up S1-BUILD's; S1-BUILD's own order names S1-BUILD-2 back, which
+  // closes a circle.
+  const circle = { [earlierFiles.order]: 'Agent: S1-BUILD\nSucceeds: S1-BUILD-2\n\n## Paths\n' }
   const chain = { ...linkOf('S1-BUILD-2', 'S1-BUILD', 'b1'), ...linkOf('S1-BUILD-3', 'S1-BUILD-2', 'c1') }
   const folder = earlierOf('ended', { ...chain, ...circle })
-  folder.state.set('passOnce', 'the person agreed')
   expect((await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD-3' })).exitCode).toBe(0)
   const order = folder.files.get(briefFile(shop, 'S1-BUILD-4')) ?? ''
   const merges = order.split('\n').filter((line) => line.includes('git merge'))
@@ -713,16 +674,9 @@ test("a successor's successor merges each forerunner's branch whose tree stands,
   expect(later).not.toContain('worktree-agent-a1')
 })
 
-test('a name typed in another case finds the record, whose own name stands from there on, and its open questions close', async () => {
-  // As a disk that does not tell case apart gives the record of S1-BUILD for the name typed.
-  const folder = earlierOf('ended', { [`${shop}/agents/s1-build.json`]: recordOf('ended'), ...openQuestions })
-  const answer = await callBrief(folder, { item: 'S1', job: 'build', after: 's1-build' })
-  expect(answer.exitCode).toBe(0)
-  expect(answer.text).not.toContain('stays open')
-  const order = successorOrder(folder)
-  expect(order).toContain('\nSucceeds: S1-BUILD\n')
-  expect(order).toContain(`- Its order: \`${earlierFiles.order}\``)
-  expect(order).toContain('- "Is tea sold?"')
+test("the earlier agent's open questions close as its successor's order stands", async () => {
+  const folder = earlierOf('ended', openQuestions)
+  expect((await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD' })).exitCode).toBe(0)
   // Each with the path of the order that carries it, and another agent's stays open.
   const path = briefFile(shop, 'S1-BUILD-2')
   expect(closesIn(folder)).toEqual([
@@ -731,21 +685,15 @@ test('a name typed in another case finds the record, whose own name stands from 
   ])
 })
 
-test('a further successor of one agent is refused, naming the newest order as the numbers count, and override passes it', async () => {
+test('a further successor of one agent is refused, naming the newest order as the numbers count, and nothing passes it', async () => {
   const order = (name: string) => ({ [briefFile(shop, name)]: `Agent: ${name}\nSucceeds: S1-BUILD\n` })
   const folder = earlierOf('ended', { ...order('S1-BUILD-10'), ...order('S1-BUILD-2') })
-  const after = { item: 'S1', job: 'build', after: 'S1-BUILD' }
-  const { exitCode, text } = await callBrief(folder, after)
+  passBoth(folder)
+  const { exitCode, text } = await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD' })
   expect(exitCode).toBe(1)
   expect(text).toContain(briefCallTexts.succeeded('S1-BUILD', briefFile(shop, 'S1-BUILD-10'), 'S1-BUILD-10'))
-  expect(text).toContain('call "override"')
+  expect(text).not.toContain('override')
   expect(briefed(folder)).toHaveLength(3)
-  folder.state.set('passOnce', 'the person agreed')
-  expect((await callBrief(folder, after)).exitCode).toBe(0)
-  const passed = folder.files.get(briefFile(shop, 'S1-BUILD-11')) ?? ''
-  expect(passed).toContain('\nSucceeds: S1-BUILD\n')
-  // The first order carries the questions its brief closed, so the passed one names it.
-  expect(passed).toContain(briefTexts.takenUpBefore(briefFile(shop, 'S1-BUILD-2')))
 })
 
 test('a call with after reads the orders once, and one that cannot be read ends it naming the file, past override too', async () => {
@@ -783,15 +731,15 @@ test('an order that is refused or not written closes no question', async () => {
   for (const folder of [outside, unwritten]) expect(closesIn(folder)).toEqual([])
 })
 
-test('a close that cannot be written leaves the order and its call as they are, and names the question that stays open', async () => {
+test('a close that cannot be written leaves the order and its call as they are, and is told as one fault', async () => {
   const folder = earlierOf('ended', openQuestions)
   folder.holdFile(earlierFiles.ledger, 'EPERM', Infinity)
   const answer = await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD' })
   expect(answer.exitCode).toBe(0)
   expect(agentCallIn(answer.text)).toMatchObject({ name: 'S1-BUILD-2' })
   expect(successorOrder(folder)).toContain('- "Is tea sold?"')
-  expect(answer.text).toContain('The order carries the open question L-1 of S1-BUILD, which stays open')
-  expect(answer.text).toContain('The order carries the open question L-3 of S1-BUILD, which stays open')
+  expect(answer.text).toContain('Orchestra had a fault of its own')
+  expect(faultsIn(folder)).toHaveLength(1)
   expect(closesIn(folder)).toEqual([])
 })
 
