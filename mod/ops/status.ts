@@ -9,15 +9,13 @@ import { health } from '../io/health.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { describeWork, readState } from '../io/work.ts'
-import { findShut, findWorks } from '../io/works.ts'
+import { findBothWorks, findShut } from '../io/works.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
 import { agentKinds, agentsSection } from './agents-section.ts'
 import { branchSection } from './branch-section.ts'
 import { changedSection } from './changed-section.ts'
-import { keptSection } from './kept-section.ts'
-import { sandboxSection } from './sandbox-section.ts'
 import { printSections, tellFault } from './sections.ts'
 import { isUnchecked } from './unchecked.ts'
 import { unlandedSection } from './unlanded-section.ts'
@@ -41,19 +39,20 @@ export function status($: EngineInterface): Operation {
 /** What `status` prints, in this order. A later session adds its section in a file of its own and its line here. */
 function sections($: EngineInterface, call: Call): readonly Section[] {
   // Each is read once for all the sections, since the one opens the record of every work there is and the other asks git.
-  const works = findWorks($, call)
+  const both = findBothWorks($, call)
+  const works = both.then(({ here }) => here)
+  const allWorks = both.then(({ all }) => all)
   const settings = readSettings($, call)
   return [
     { name: 'work', lines: async (scope) => [...(await describeHere($, scope, works)), ...(await describePass($))] },
     { name: 'waiting', lines: (scope) => describeWaiting($, scope, works) },
     agentsSection($, works, settings),
     unlandedSection($, works),
-    keptSection($, works),
     changedSection($, works),
-    branchSection($, works),
+    // The branch of an ended session is named too.
+    branchSection($, allWorks),
     { name: 'stored yeses', lines: (scope) => describePolicies($, scope) },
     { name: 'settings', lines: () => describeSettings(settings) },
-    sandboxSection($),
     health($, works, settings),
   ]
 }

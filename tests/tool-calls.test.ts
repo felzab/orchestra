@@ -41,7 +41,7 @@ test('a Glob reads the folder it names, unless its pattern can leave it', () => 
 })
 
 test('a call of a shell gives its command, and any other tool or a call without one is none', () => {
-  const call = { command: 'git status', isReadOnly: false, agentId: null }
+  const call = { command: 'git status', isReadOnly: false, leavesSandbox: false, agentId: null }
   expect(shellCallOf('Bash', { command: 'git status' })).toEqual({ tool: 'Bash', ...call })
   expect(shellCallOf('PowerShell', { command: 'git status' })).toEqual({ tool: 'PowerShell', ...call })
   expect(shellCallOf('Bash', { command: 'git status' }, 'a1', true)).toMatchObject({ agentId: 'a1', isReadOnly: true })

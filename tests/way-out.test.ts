@@ -6,9 +6,7 @@ test('no copy is named yet', () => {
   const leaving = {
     folder: '/drive/shop',
     projects: '/home/ada/Projects',
-    isSynced: false,
     taken: [],
-    isWindows: false,
   }
-  expect(wayOut(leaving)).toEqual({ copyTo: null, copyCommand: null })
+  expect(wayOut(leaving)).toEqual({ copyTo: null })
 })
