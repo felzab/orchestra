@@ -7,8 +7,8 @@ import { git } from './git.ts'
 import { historyOf } from './history.ts'
 import { refusedPlaceOf } from './refused-places.ts'
 import { reach } from './store.ts'
-import { isAnswered, syncedOf } from './synced.ts'
-import { below, spellPath } from './workspace.ts'
+import { homeOf, isAnswered, syncedOf } from './synced.ts'
+import { below } from './workspace.ts'
 
 type Notes = FolderLook['notes']
 
@@ -29,7 +29,8 @@ interface Walk {
 
 /**
  * Whether the folder has git, and one note for each thing that stands in the way. Where one of the looks breaks the call
- * rejects, unless `onFault` takes the error: then the notes of the others stand.
+ * rejects, unless `onFault` takes the error: then the notes of the others stand. `refusal` holds git's own words where it
+ * cannot read the folder.
  */
 export async function lookAtFolder(
   $: EngineInterface,
@@ -37,7 +38,7 @@ export async function lookAtFolder(
   onFault: (error: unknown) => void = (error) => {
     throw error
   },
-): Promise<FolderLook & Pick<Walk, 'cutAt'>> {
+): Promise<FolderLook & Pick<Walk, 'cutAt'> & { readonly refusal: string | null }> {
   const { workspace } = scope.place
   const take = <T>(look: Promise<T>, instead: T): Promise<T> =>
     look.catch((error: unknown) => {
@@ -59,6 +60,7 @@ export async function lookAtFolder(
     git: history.git,
     notes: [...ignored, ...refused, ...synced, ...uncommitted, ...walk.notes],
     cutAt: walk.cutAt,
+    refusal: history.git === 'unreadable' ? history.refusal : null,
   }
 }
 
@@ -68,9 +70,7 @@ async function noteSynced($: EngineInterface, scope: Scope): Promise<Notes> {
   const { workspace } = scope.place
   const synced = await syncedOf($, workspace)
   if (synced === null || (!synced.isCertain && (await isAnswered($, scope)))) return []
-  const { platform } = await $.session.info()
-  const home = platform === 'windows' ? await $.env.get('USERPROFILE') : await $.env.get('HOME')
-  const projects = await spellPath($, `${home ?? ''}/Projects`)
+  const projects = `${await homeOf($)}/Projects`
   const listed = await reach($, projects, $.fs.list(projects))
   const taken = listed.kind === 'found' ? listed.value.map(({ name }) => name) : []
   return [{ kind: 'synced', ...synced, ...wayOut({ folder: workspace, projects, taken }) }]
@@ -82,9 +82,13 @@ async function noteRefused($: EngineInterface, folder: string): Promise<Notes> {
 }
 
 async function noteUncommitted($: EngineInterface, folder: string): Promise<Notes> {
-  // Without `-z` git writes a name with a space or a letter outside ASCII in quotes.
-  const answer = await git($, folder, ['status', '--porcelain', '-z'])
-  if (answer === 'missing' || answer.exitCode !== 0) throw new Error(answer === 'missing' ? answer : answer.stderr)
+  // Without `-z` git writes a name with a space or a letter outside ASCII in quotes, and without `-unormal` a setting of
+  // the person's can leave the new files out.
+  const answer = await git($, folder, ['status', '--porcelain', '-z', '-unormal'])
+  // One that is longer than a call gives back ends in the middle of a path.
+  if (answer === 'missing' || answer.exitCode !== 0 || answer.isCut) {
+    throw new Error(answer === 'missing' ? answer : answer.stderr)
+  }
   const entries = answer.stdout.split('\0').filter((entry) => entry !== '')
   const paths: string[] = []
   for (let at = 0; at < entries.length; at += 1) {

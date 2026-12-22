@@ -120,7 +120,7 @@ test('an agent whose work another conversation took changes files in its own tre
   expect(deny).toContain('/shop/a.txt cannot be changed, since this agent may change no file now.')
 })
 
-/** What git prints in a worktree of a bare repository, and where another account owns the folder. */
+/** How git lists the worktrees of a bare repository, and what it says to anything where another account owns the folder. */
 const answers = {
   bare: {
     exitCode: 0,
@@ -151,7 +151,12 @@ async function edit(root: string, path: string, tool = 'Edit', answer?: keyof ty
   const { $ } = withGit(engine, made)
   const beside = {
     vcs: { detect: () => Promise.resolve({ vcs: 'git', root, mainRoot: '/bare' }) },
-    process: { run: () => Promise.resolve(answer === undefined ? null : answers[answer]) },
+    process: {
+      run: (argv: readonly string[], init: object) =>
+        answer === 'refuses' || (answer === 'bare' && argv.includes('worktree'))
+          ? Promise.resolve(answers[answer])
+          : $.process.run(argv, init),
+    },
   }
   const session = { ...$.session, root: () => Promise.resolve(root) }
   const own = { ...$, ...(answer === undefined ? {} : beside), session } as unknown as EngineInterface
