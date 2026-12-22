@@ -9,6 +9,8 @@ interface ProjectInit {
   readonly output?: string
   /** `null` for no limit. */
   readonly timeoutMs: number | null
+  /** Whether the person may be asked about a command they have not judged yet, as `mayRun` takes it. */
+  readonly mayAsk: boolean
 }
 
 type ProjectRun =
