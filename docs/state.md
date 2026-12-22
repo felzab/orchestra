@@ -585,6 +585,10 @@ Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged` and `ownEdit`
 - `ownEdit`: Claude set out to change a file of the project itself, and not through an agent. `path` is the file's
   whole path.
 
+Orchestra refuses an agent a change outside its own places. For the agent's shell commands this fence
+is a reminder that stops the common mistake at the moment it is made; it is no security boundary.
+Where it misses a change to the project's folder or to the work's own, a line `changedOutside` names the file.
+
 ### `<work>/ledger/<k>.jsonl`
 
 An entry begins with a line whose `event` is `open`. It stays open until a line with the same `id` and the
