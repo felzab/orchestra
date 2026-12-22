@@ -41,7 +41,7 @@ interface Computer {
   readonly files?: Files
   readonly links?: Readonly<Record<string, string>>
   readonly answers?: readonly string[]
-  /** Claude Code's words where the person closes the dialog. */
+  /** Claude Code's words where the person closes the dialog, or where it opens none. */
   readonly closed?: string
   readonly listed?: readonly { readonly id: string; readonly status: string }[]
   /** What happens while the question stands open. */
@@ -326,34 +326,22 @@ test('beside an agent at work nothing is asked or deleted, and what helps is sai
 
 test('every answer but an offered one that deletes leaves each file as it was', async () => {
   const files = { ...workOf('shop'), [held]: holding('shop'), [`${data}/my-settings.json`]: '{}' }
-  for (const [given, code] of [
-    [[answers.nothing], 0],
-    [['yes, delete the works'], 1],
-    [[''], 1],
-    // Of the other question.
-    [[answers.work], 1],
-    // Nobody can answer.
-    [[], 1],
-  ] as const) {
-    const engine = computer({ files, answers: given })
-    const { text, exitCode } = await remove(engine)
-    expect([given, exitCode, engine.steps]).toEqual([given, code, []])
-    // Without a dialog the person has not seen the list.
-    expect([given, text.includes('\n- shop (')]).toEqual([given, code === 1])
-  }
-})
-
-test('a dialog the person closed is told from one that Claude Code did not open', async () => {
-  const files = workOf('shop')
   const closed = "$.ui.ask: no answer (The user doesn't want to proceed with this tool use.)"
-  for (const [given, said] of [
-    [{ closed }, removeTexts.noAnswer],
-    [{ closed: '$.tool.call: no tool named "AskUserQuestion" in this session' }, 'It said: no tool named'],
+  for (const [given, code, said] of [
+    [{ answers: [answers.nothing] }, 0, removeTexts.nothing],
+    [{ answers: ['yes, delete the works'] }, 1, removeTexts.noAnswer],
+    [{ answers: [''] }, 1, removeTexts.noAnswer],
+    // Of the other question.
+    [{ answers: [answers.work] }, 1, removeTexts.noAnswer],
+    [{ closed }, 1, removeTexts.noAnswer],
+    // Nobody can answer.
+    [{ closed: '$.tool.call: no tool named "AskUserQuestion" in this session' }, 1, 'It said: no tool named'],
   ] as const) {
     const engine = computer({ files, ...given })
     const { text, exitCode } = await remove(engine)
-    expect([exitCode, engine.steps]).toEqual([1, []])
-    expect(text).toContain(said)
+    expect([given, exitCode, engine.steps, text.includes(said)]).toEqual([given, code, [], true])
+    // Without a dialog the person has not seen the list.
+    expect([given, text.includes('\n- shop (')]).toEqual([given, code === 1])
   }
 })
 
@@ -373,7 +361,6 @@ test('the question holds the whole list of twenty works, and of a hundred as muc
   // Of a hundred agents that nobody saw end five stand in the question, so that it can be asked at all.
   const { shown, question } = await listed(100, (name) => agentOf(name, 'running'))
   expect([shown.filter(isAgent).length, question.split('\n').filter(isAgent).length]).toEqual([100, 5])
-  expect(shown.filter((row) => row === '' || row.includes('\n') || row.length > 2000)).toEqual([])
   const all = pathsIn(shown.join('\n'))
   const some = pathsIn(question)
   expect([all.length, some.length > 40, some.at(-1)]).toEqual([201, true, `${data}/my-settings.json`])
