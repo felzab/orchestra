@@ -48,12 +48,15 @@ export function settingsPath(scope: Scope, file: SettingsFile): string {
   return file === 'person' ? settingsFile(roots) : `${workspace}/.claude/orchestra/config.json`
 }
 
-/** Every value in force with its source, and what in the files does not count. It writes nothing. */
-export async function readSettings($: EngineInterface, scope: Scope): Promise<Settings> {
+/**
+ * Every value in force with its source, and what in the files does not count. It writes nothing. `about` names the work
+ * whose rulings count, and without it that is the one that stands in this folder.
+ */
+export async function readSettings($: EngineInterface, scope: Scope, about: string | null = null): Promise<Settings> {
   const [project, person, ruled, copy] = await Promise.all([
     readLayer($, scope, 'project'),
     readLayer($, scope, 'person'),
-    readRulings($, scope),
+    readRulings($, scope, about),
     // Its `defaultBranch` is "the line of work changes land on", by Claude Code's own declarations (`VcsWorkingCopy`).
     $.vcs.detect({ path: scope.place.workspace }),
   ])
@@ -173,9 +176,10 @@ interface Ruled extends Pick<Settings, 'refused' | 'unsure'> {
   readonly session: string | null
 }
 
-/** What the person ruled for the work in this folder, each value checked as one in a file is. */
-async function readRulings($: EngineInterface, scope: Scope): Promise<Ruled> {
-  const { work, session, isUnsure } = await findStanding($, scope)
+/** What the person ruled for the work `about`, or without one for that in this folder, each value checked as in a file. */
+async function readRulings($: EngineInterface, scope: Scope, about: string | null): Promise<Ruled> {
+  const { work, session, isUnsure } =
+    about === null ? await findStanding($, scope) : { work: about, session: null, isUnsure: false }
   if (work === null) return { rulings: [], session, refused: [], unsure: isUnsure ? entryNames : [] }
   const path = rulingsFile(workFolder(scope.place.roots, work))
   const { items, unreadable } = await readLines($, path, asRuling)
