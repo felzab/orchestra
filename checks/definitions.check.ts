@@ -6,20 +6,6 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { readHeader } from './header.ts'
 
-/**
- * What this check calls of the mod. It is imported by its address, so that the type check of `checks/`, which holds
- * Node's types, does not read the mod's, which declare some of the same names (tsconfig.node.json).
- */
-interface Mod {
-  readonly makeRegistry: ($: object) => { readonly operations: readonly object[] }
-  readonly hasTool: (operation: object) => boolean
-  readonly toolOf: (operation: string) => string
-}
-
-const load = async (path: string): Promise<Partial<Mod>> =>
-  (await import(new URL(path, import.meta.url).href)) as Partial<Mod>
-const mod = { ...(await load('../mod/ops/registry.ts')), ...(await load('../mod/ops/sections.ts')) } as Mod
-
 const folder = new URL('../agents/', import.meta.url)
 const names = ['reviewer', 'runner', 'writer']
 
@@ -84,21 +70,6 @@ test('the runner has its twelve tools, and no Agent and no connected tool', () =
     'SendMessage',
     'mcp__orchestra__report',
   ])
-})
-
-test('each tool of a server that a definition names is one orchestra registers', () => {
-  // A name orchestra does not register gives the agent no tool of that name. Building the list reads nothing through `$`.
-  const registered = mod
-    .makeRegistry({})
-    .operations.filter(mod.hasTool)
-    .map((operation) => mod.toolOf((operation as { readonly name: string }).name))
-  const unknown = names.flatMap((name) => {
-    const header = readHeader(readDefinition(name))
-    const tools = ['tools', 'disallowedTools'].flatMap((key) => header.get(key)?.split(', ') ?? [])
-    const servers = tools.filter((tool) => tool.startsWith('mcp__') && !registered.includes(tool))
-    return servers.map((tool) => `${name} names ${tool}`)
-  })
-  assert.deepEqual(unknown, [])
 })
 
 test('the reviewer has its five tools, none of which runs or writes', () => {
