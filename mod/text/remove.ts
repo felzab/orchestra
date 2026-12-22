@@ -54,6 +54,8 @@ const answers = {
 
 /** What the question is about. */
 export interface Listed {
+  /** The names of the works that go. */
+  readonly works: readonly string[]
   readonly goes: readonly Going[]
   /** What the person set, or `null` where the question is about one work. */
   readonly own: readonly Going[] | null
@@ -111,11 +113,20 @@ export const removeTexts = {
     stays.length === 0
       ? null
       : ['This stays:', ...stays.map(({ thing, stays: why }) => `- ${thing}: ${why}`)].join('\n'),
-  question: (list: string, work: string | null): string =>
-    paragraphs([
+  question: (list: string, { works, own }: Listed): string => {
+    const [work = ''] = works
+    const isAll = own !== null
+    return paragraphs([
       list,
-      `Nothing brings back what is deleted. Your project's own files and Git commits stay. Delete what orchestra keeps ${work === null ? 'on this computer' : `about the work "${work}"`}?`,
-    ]),
+      works.length === 0
+        ? null
+        : `With ${isAll ? 'each' : 'the'} work go your request, its plan, its design documents and the reports of its agents. They lie in the work's folder and nowhere else, so first copy what you want to keep to a folder of your own.${isAll ? ' This covers the works of all your projects.' : ''}`,
+      isAll && works.length > 1
+        ? `To delete one work alone, choose "${answers.nothing}" and type the command with its name, as in /orchestra:remove work=${work}`
+        : null,
+      `Nothing brings back what is deleted. Your project's own files and Git commits stay. Delete what orchestra keeps ${isAll ? 'on this computer' : `about the work "${work}"`}?`,
+    ])
+  },
   notOurs:
     'It belongs to no work that this version of orchestra can read, so it is left. Delete it yourself if you no longer need it.',
   /** Of a work whose folder is a link within the data root. */

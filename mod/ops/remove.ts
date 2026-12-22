@@ -111,13 +111,14 @@ async function runRemove($: EngineInterface, call: Call): Promise<Outcome> {
   ]
   if (goes.length + own.length === 0) return ran([removeTexts.nothingKept, removeTexts.staying(stays)])
   const listed = {
+    works: names,
     goes,
     own: work === null ? own : null,
     stays,
     unsure: unsure.filter((agent) => names.includes(agent.work)),
     roots: [...new Set([roots.data, roots.cache])],
   }
-  const words = await ask($, listed, work)
+  const words = await ask($, listed)
   if (typeof words !== 'string') return words
   call.signal.throwIfAborted()
   const since = await lookForAgents()
@@ -143,17 +144,17 @@ async function runRemove($: EngineInterface, call: Call): Promise<Outcome> {
 }
 
 /** Puts the question, and gives the answer that deletes, or how the call ends without one. */
-async function ask($: EngineInterface, listed: Listed, work: string | null): Promise<string | Outcome> {
+async function ask($: EngineInterface, listed: Listed): Promise<string | Outcome> {
   const { answers } = removeTexts
   const offered = listed.own === null ? [answers.work] : [answers.works, answers.worksAndSettings]
   const list = removeTexts.list(listed)
   const asked = await askWhole(
     $,
     {
-      whole: removeTexts.question(list, work),
+      whole: removeTexts.question(list, listed),
       list,
       count: listed.goes.length,
-      short: (shown) => removeTexts.question(removeTexts.shortList(listed, shown), work),
+      short: (shown) => removeTexts.question(removeTexts.shortList(listed, shown), listed),
     },
     [...offered, answers.nothing],
   )

@@ -175,6 +175,9 @@ test('each name orchestra keeps is on the list, and each answer deletes what it 
     // The link counts as nothing: each of the seven files in the work's cache folder holds two bytes.
     if (!isAll) expect(asked[0]).toContain(`In ${cache}:\n- shop (14 B)`)
     expect(asked[0]?.includes('my-settings.json')).toBe(isAll)
+    // No other place holds these, and whoever wants to delete one work alone learns how.
+    expect(asked[0]).toContain('first copy what you want to keep')
+    expect(asked[0]?.includes('as in /orchestra:remove work=shop\n')).toBe(isAll)
 
     const isLeft = (path: string): boolean => made.files.get(path) === before.get(path)
     expect(own.filter(isLeft)).toEqual(own.filter(stays))
@@ -363,7 +366,9 @@ test('the question holds the whole list of twenty works, and of a hundred as muc
   expect([shown.filter(isAgent).length, question.split('\n').filter(isAgent).length]).toEqual([100, 5])
   const all = pathsIn(shown.join('\n'))
   const some = pathsIn(question)
-  expect([all.length, some.length > 40, some.at(-1)]).toEqual([201, true, `${data}/my-settings.json`])
+  // One row more would not fit.
+  const isFull = question.length > 1950
+  expect([all.length, isFull, some.at(-1)]).toEqual([201, true, `${data}/my-settings.json`])
   expect(all).toEqual(expect.arrayContaining([...some]))
   expect(question).toContain(`and ${String(all.length - some.length)} more, listed above`)
   expect(question).toContain('1 thing stays.')
