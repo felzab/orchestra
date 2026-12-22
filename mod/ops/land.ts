@@ -96,13 +96,17 @@ async function runLand(
 ): Promise<Outcome | Passable> {
   const bar = await step(landSteps.askBars, () => barOf($, call))
   if (bar.kind === 'stops') return failed(bar.text)
-  const prepared = await step(landSteps.readWork, () => prepare($, call, bar, call.input.agent as string))
+  const read = () => step(landSteps.readWork, () => prepare($, call, bar, call.input.agent as string))
+  const found = await read()
+  if (found.kind === 'stops') return failed(found.text)
+  const open = await step(landSteps.findOpen, () => steps.findOpenLanding(found.landing))
+  if (open.kind === 'stops') return failed(open.text)
+  if (open.commit !== null) return finish($, found, steps, { commit: open.commit, ran: null, said: open.said })
+
+  // The look may have noted a commit of an earlier call in the record, which counts from here on as none of the agent's.
+  const prepared = await read()
   if (prepared.kind === 'stops') return failed(prepared.text)
   const { landing } = prepared
-
-  const open = await step(landSteps.findOpen, () => steps.findOpenLanding(landing))
-  if (open.kind === 'stops') return failed(open.text)
-  if (open.commit !== null) return finish($, prepared, steps, { commit: open.commit, ran: null, said: open.said })
   const why = await step(landSteps.lookAtTree, () => findUnready($, prepared, steps))
   if (why !== null) return failed(why)
 

@@ -491,3 +491,27 @@ test('the checks see every path the landing would change and the commits of the 
     }),
   ).toEqual({ paths: ['src/till.ts'], stepPaths: ['made.txt', 'src/till.ts'] })
 })
+
+test("a commit of an earlier call that the look for an open landing notes counts as none of the agent's", async () => {
+  const made = shop()
+  const own = made.commit(tree, { 'src/till.ts': 'till\n' })
+  const left = made.commit(tree, { 'made.txt': '' })
+  const seen: LandingFacts[] = []
+  const { exitCode } = await landAs(made, {
+    findOpenLanding: () => {
+      made.record({ landCommits: [left] })
+      return Promise.resolve(goes({ commit: null }))
+    },
+    askChecks: (_checks, facts) => {
+      seen.push(facts)
+      return Promise.resolve([])
+    },
+  })
+  expect(exitCode).toBe(0)
+  expect(seen[0]).toMatchObject({
+    agent: { landCommits: [left] },
+    commits: [own],
+    paths: ['src/till.ts'],
+    stepPaths: ['made.txt'],
+  })
+})
