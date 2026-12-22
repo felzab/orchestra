@@ -535,7 +535,7 @@ test('a sweep that breaks leaves the rest of the answer of begin standing, and i
   const $ = { ...folder.$, fs: { ...folder.$.fs, list } } as unknown as EngineInterface
   const { text, exitCode } = await beginAfterStart({ ...folder, $ })
   expect(exitCode).toBe(0)
-  expect(text).toContain(workTexts.goesOnInSession('shop', 'shop-1', 'full'))
+  expect(text).toContain(workTexts.goesOnInSession('shop', 'shop-1', 'thorough'))
   expect(text).toContain(stopTexts.lifted)
   const [fault = '', ...others] = faultsIn(folder)
   expect(others).toEqual([])

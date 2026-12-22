@@ -5,14 +5,15 @@
 // itself alone. The report goes into the work that index names, which the conversation that sent the agent out holds, so
 // the call takes no folder; each write asks what bars it, as every write into a work does.
 import type { EngineInterface } from 'claude-code'
-import { planFile, reportFile, reportPage, workFolder } from '../core/paths.ts'
-import { asHelper, asPlan, type Plan } from '../core/records.ts'
+import { readFacts } from '../core/order.ts'
+import { briefFile, reportFile, reportPage, workFolder } from '../core/paths.ts'
+import { asHelper } from '../core/records.ts'
 import { checkReport, renderReport, reportInput } from '../core/report.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
 import { scopeFor } from '../events/session.ts'
 import { findStarted, recordFile } from '../io/agents.ts'
-import { readJson, writeJson, writeText } from '../io/store.ts'
+import { readJson, readText, writeJson, writeText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { maskValue } from '../io/words.ts'
 import { planTexts } from '../text/plan.ts'
@@ -35,12 +36,6 @@ export function report($: EngineInterface): Operation {
       'Write no file under reports/ yourself: orchestra or the coordinator files that text.',
     ],
   }
-}
-
-/** The requirement ids the order of an item names, in the plan's order, as the order lists them. */
-function idsOf(plan: Plan | null, item: string | null): readonly string[] {
-  const planned = plan?.items?.find(({ id }) => id === item)
-  return (plan?.requirements ?? []).map(({ id }) => id).filter((id) => planned?.requirements.includes(id) ?? false)
 }
 
 /**
@@ -83,9 +78,11 @@ async function runReport($: EngineInterface, call: Call): Promise<Outcome> {
   const record = await step(reportSteps.readRecord, () => readJson($, recordFile(folder, name), asHelper))
   if (record.kind === 'unreadable') return endUnreadable(record.file)
   if (record.kind === 'missing') return refuse(reportTexts.noRecord(name, work))
-  const { rounds: round = 1, item = null } = record.value
-  const plan = await step(reportSteps.readPlan, () => readJson($, planFile(folder), asPlan))
-  if (plan.kind === 'unreadable') return endUnreadable(plan.file)
+  const { rounds: round = 1 } = record.value
+  // The order the agent was given and not the plan, which may have moved a requirement since. One that is gone or cannot
+  // be read names none, so that no agent is kept from filing its report.
+  const order = await step(reportSteps.readOrder, () => readText($, briefFile(folder, name)))
+  const { requirements: ids = [] } = (order.kind === 'found' ? readFacts(order.value, name) : null) ?? {}
 
   // The report is a file the coordinator reads and its page is shown, so a secret in it is not kept, as in a plan.
   const masked = await step(reportSteps.maskTexts, () => maskValue($, call, call.input, ''))
@@ -94,7 +91,6 @@ async function runReport($: EngineInterface, call: Call): Promise<Outcome> {
     masked.fault,
   ]
   const at = timeAt(await $.clock.now())
-  const ids = idsOf(plan.kind === 'found' ? plan.value : null, item)
   const checked = checkReport(masked.value, { name, round, at, isWriter: type === 'orchestra:writer', ids })
   // Not a refusal by rule: the agent mends the fields and calls again.
   if (checked.kind === 'refused') return { kind: 'failed', text: reportTexts.notFiled(checked.faults) }

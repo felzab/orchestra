@@ -1,0 +1,56 @@
+// Where a requirement comes from, and which of the person's rulings still count.
+import type { Ruling } from './records.ts'
+
+/** What the source of a requirement names. */
+interface Source {
+  /** The numbers of sentences of the request. */
+  readonly sentences: readonly number[]
+  readonly rulings: readonly number[]
+  /** What it was derived from, in words. */
+  readonly derived: string | null
+}
+
+/**
+ * Reads `sentence <n>` and `ruling <n>`, several set apart by commas, and `derived: <part>` last or alone, whose words may
+ * hold commas themselves. Any other form gives `null`.
+ */
+export function readSource(text: string): Source | null {
+  const match = /^(?:(.*?),)??\s*derived:(.*)$/su.exec(text)
+  const before = match === null ? text : match[1]
+  const derived = match?.[2]?.trim() ?? null
+  if (derived === '') return null
+  const sentences: number[] = []
+  const rulings: number[] = []
+  for (const part of before?.split(',') ?? []) {
+    const [, kind, number] = /^(sentence|ruling) ([1-9]\d*)$/u.exec(part.trim()) ?? []
+    if (kind === undefined) return null
+    const numbers = kind === 'sentence' ? sentences : rulings
+    numbers.push(Number(number))
+  }
+  return { sentences, rulings, derived }
+}
+
+/** A ruling that counts, with each number it is known by. */
+interface StandingRuling {
+  readonly ruling: Ruling
+  readonly numbers: readonly number[]
+}
+
+/**
+ * The rulings that count, by the order of `rulings.jsonl`. A line that replaces another with the same answer widens it and
+ * counts under the numbers of both. One with another answer ends it, and so does one that withdraws it.
+ */
+export function standingRulings(rulings: readonly Ruling[]): readonly StandingRuling[] {
+  let standing: readonly StandingRuling[] = []
+  for (const ruling of rulings) {
+    const { number, answer, replaces, withdraws } = ruling
+    const widened = standing.find(
+      (one) => one.numbers.some((each) => each === replaces) && one.ruling.answer === answer,
+    )
+    standing = [
+      ...standing.filter(({ numbers }) => !numbers.some((each) => each === replaces || each === withdraws)),
+      { ruling, numbers: [...(widened?.numbers ?? []), number] },
+    ]
+  }
+  return standing
+}
