@@ -336,6 +336,23 @@ test('a new file that the set-up staged stands in the way of neither merge, and 
   expect(files.get(`${tree}/packages.txt`)).toBe('by the set-up\n')
 })
 
+test('a revert the person has settled and not committed stays open, and the result names its two ends', async () => {
+  const made = await project({ 'a.txt': 'a\n', 'b.txt': 'b\n' })
+  const { git, commit, files, stateOf } = made
+  commit('/shop', { 'b.txt': 'one\n' })
+  commit('/shop', { 'b.txt': 'two\n' })
+  commit(tree, { 'a.txt': 'till\n' })
+  git.run(tree, ['merge', '--no-ff', '--no-edit', 'shop-1'])
+  git.run('/shop', ['revert', '--no-edit', 'HEAD~1'])
+  files.set('/shop/b.txt', 'settled\n')
+  git.run('/shop', ['add', 'b.txt'])
+  const open = () => git.run('/shop', ['rev-parse', '--verify', 'REVERT_HEAD'])
+  const before = [stateOf('/shop'), open()]
+  expect(open().exitCode).toBe(0)
+  expect(await landLast(made)).toMatchObject({ kind: 'stops', text: expect.stringContaining('git revert --quit') })
+  expect([stateOf('/shop'), open()]).toEqual(before)
+})
+
 test("a merge the person has open in the checkout is not the landing's and stays open", async () => {
   const made = await project({ 'a.txt': 'a\n', 'b.txt': 'b\n' })
   const { git, commit, stateOf } = made
