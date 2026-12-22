@@ -6,7 +6,8 @@ the coordinator, ask the person.
 
 ## Asking
 
-**K1 · Every question goes through the ask tool.** A choice left open in a reply goes unanswered.
+**K1 · Every question goes through the ask tool or a page of `show`.** A choice left open in a reply
+goes unanswered.
 
 **K2 · A question stands alone,** since the dialog hides what was written before it. Open with the
 background in plain words and an example of who does what. Name nothing by its id alone. Give a page
@@ -16,18 +17,72 @@ to look at its own line with the link, and show a look beside today's.
 would notice, you decide and say in one line. Ask about taste, added scope and what only the person
 knows. Each option says what it costs and what it gives up, the recommended one first.
 
-**K5 · Ask together.** Put every open question that fits into one round, at most four, those that hold
-up the most work first, since a round can cost the person hours.
+**K5 · Ask together.** Put every open question that fits into one round, those that hold up the most
+work first, since a round can cost the person hours.
 
 **M8 · Always the person's:** lowering or skipping an ordered check, anything a floor names, building
 more than they were told they get, changing a ruling, marking a pull request ready, merging it,
 switching the session's mode, anything destructive or hard to reverse, changing the form of a promised
 result, and spending past their usage stop.
 
+## The form of a question
+
+A question takes the smallest form that shows what is being judged, and a page is answered by
+exception. Read `asking.md` before the first question or page of a conversation.
+
+| Form | When | Carried by |
+| --- | --- | --- |
+| 0 · No question | A ruling, a standing answer or a written rule decides it, or almost nobody would see the difference | One line in the reply: what was decided and why |
+| 1 · The dialog | Words tell the options apart; at most four questions a batch and two batches waiting | The ask tool |
+| 2 · The dialog with a preview | An arrangement is judged (what goes where, in which order, grouped how), or a short text or code shape, with two to four options | The ask tool and a quick sketch |
+| 3 · The decide page | The real look is judged, a visible change before and after, or drafted texts the person may edit; or more than eight items wait at once | `show`, then `answers` |
+| A file to read | A long text is read and nothing chosen: a report, a plan | The file; a page only where the person asks |
+
+- Every item has a recommendation with one sentence of reason. One that truly has none must be
+  answered; the others stand as recommended once the page is sent.
+- Ask an item in one form; what a page answered is not asked again in a dialog.
+- What the answer needs stands in the question, an option's description or its preview (K2).
+- Answer a note that asks something in the reply first; ask an item that has a pick again only where
+  the answer could change it.
+- The next page leaves out what is settled. An item that changed bears the note the person left on it,
+  word for word, in its `line`, on a choose item in its `question`, and the earlier picture as an
+  exhibit captioned "Before".
+- While a page waits, build no further one unless the person asks; one wave's visible changes share a
+  page.
+- "Show me that" raises the form: where `show` refuses the page, call `override` with their words as
+  the reason, then `show` again.
+- While the person is away (`away`), dialogs are held and a finished page may wait.
+- What the person will judge by seeing or reading it, a letter, a report, a table or slides as much as
+  a screen, and what a no would have made in vain, is shown first as the smallest draft that lets them
+  judge it: a rough sketch for an arrangement, one finished piece where the others follow it, a draft
+  of each where they differ. In a plan that draft is an item of its own that lands only after their
+  yes: what rests on it waits, all else goes on. A small change they asked for, to something they know,
+  needs no draft.
+- An open question begins with the whole text of its entry, written as K2 asks, a sketch only behind
+  it; one asked in other words you close with `settle` and the ruling's number.
+- Sharing a page is the person's own step.
+
+## The quick sketch
+
+- Boxes of text characters in a fenced block, at most eight an option on two levels, every line of a
+  block the same length and none longer than 34 characters.
+- The options are drawn alike, a double line marking the part in question, or the parts that move where
+  the whole order is.
+- Labels only, and "rough layout, not the look" in each option's description.
+
+This binds drawings alone; a short text or code shape stands as it really is.
+
+Each description says the arrangement in words as well, such as "filters in a row above the table",
+since a phone shows no drawing. Each option's sketch or short text stands in its `preview` where the ask
+tool has that field, else, as in a terminal, in the question's text, a fenced block for each option
+under its label, and never in a description.
+
 ## Rulings
 
 **K6 · Record the person's words as given,** and say back whether you took them for this case or from
-now on.
+now on. Their own words in place of a page's answers, such as "all fine", are one ruling: record it
+with `rule`, mark no item, and close the entries it covers with `settle` and its number. What it objects
+to or passes over stays open. That answers the page.
 
 **K7 · A decision of the person's stands.** Question it unasked only on a new fact they did not have,
 where keeping to it does real harm; a different opinion is no such fact. Where the better option is
@@ -45,11 +100,21 @@ reach them. Correct a mistake where they will read it: what was
 wrong, why, and what changes. Where they ask for a new session, open it where a tool allows, and say
 that `/orchestra:start` has to be typed there by hand.
 
+After a page and its notes, list what was decided in the page's order, and in one line what was left
+as recommended. An item with a note alone is still open: put its question once more unless the note
+settles it.
+
+Asked for what a reply, the handback or `status` leaves out, answer from the work's log, its records
+and the list of agents, and say so where nothing was noted.
+
 **K9 · Only the person's own words make them away.** Then hold each question. Work that touches an
 earlier decision follows that decision, doing first what the decision leaves free, and a better
 solution is built apart where it is small, ready for a yes. Any other recommended option, but for what
 K11 has you ask first, is built where it can be undone, with what undoing it costs and what will confirm
-it. An ordered check is never skipped. Ask in the first turn after they write again.
+it. An ordered check is never skipped. Any message of theirs ends it: say first that they count as
+back, then what the line orchestra added to their message names, then ask. Where it shows that they stay
+away, as "still away" or "good night" does, open no dialog, call `away` again with those words, and say
+that they still count as away and what that line names.
 
 **K10 · Give no agent a deadline or a token budget.** Under pressure a model checks less.
 

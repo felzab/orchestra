@@ -197,13 +197,13 @@ export interface Setting {
 
 /** The value of an entry that is in force, and where it came from: the first of these that holds one. */
 export function settingOf(name: EntryName, layers: Layers): Setting {
-  const withdrawn = new Set(layers.rulings.map(({ withdraws }) => withdraws))
+  const ended = new Set(layers.rulings.flatMap(({ withdraws, replaces }) => [withdraws, replaces]))
   const ruled = (reach: 'session' | 'work') =>
     layers.rulings.findLast(
       (ruling) =>
         ruling.reach === reach &&
         (reach === 'work' || ruling.session === layers.session) &&
-        !withdrawn.has(ruling.number) &&
+        !ended.has(ruling.number) &&
         ruling.sets?.[name] !== undefined,
     )?.sets?.[name]
   const held = (file: SettingsFile) => (countsIn(file, name) ? layers[file][name] : undefined)
