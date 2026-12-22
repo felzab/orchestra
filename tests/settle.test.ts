@@ -1,0 +1,266 @@
+// The operation `settle`: what it opens, what becomes of an entry, and who gets a requirement this session ends without.
+import type { EngineInterface } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import type { LedgerEntry, Plan } from '../mod/core/records.ts'
+import { timeAt } from '../mod/core/time.ts'
+import type { JsonObject } from '../mod/core/types.ts'
+import { makeScope } from '../mod/events/session.ts'
+import { closeFixed, readOpen, reopenFixed } from '../mod/io/ledger.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
+import { secretStrings } from '../mod/text/secrets.ts'
+import { settleTexts } from '../mod/text/settle.ts'
+import { workTexts } from '../mod/text/work.ts'
+import { callOf, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
+
+const shop = `${data}/shop`
+const ledger = `${shop}/ledger/0001.jsonl`
+const plan = `${shop}/plan.json`
+const at = recorded.createdAt
+const minute = 60_000
+
+const session = (number: number, state: string) => ({
+  ...{ number, name: `shop-${String(number)}`, state, specification: null, preconditions: [] },
+})
+const item = (id: string, given: object = {}) => ({
+  ...{ id, title: id, paths: [], requirements: [], premises: [], ...given },
+})
+const requirement = (id: string, source: string) => ({
+  ...{ id, statement: `${id} holds.`, source, proof: 'by test', session: 'shop-1' },
+})
+const ruling = (number: number, given: object = {}) => ({
+  ...{ number, at, session: 'shop-1', question: null, options: [], recommended: null, answer: 'Yes.' },
+  ...{ reach: 'work', source: 'chat', withdraws: null, sets: null, note: null, replaces: null, ...given },
+})
+const finding = { kind: 'finding', holder: 'coordinator', class: 'minor', harm: 'A sale is lost.', likelihood: 'low' }
+const linesOf = (lines: readonly object[]): string => lines.map((line) => `${JSON.stringify(line)}\n`).join('')
+
+const openLine = (entry: object, index: number) => ({ id: `L-${String(index + 1)}`, at, event: 'open', ...entry })
+
+/** The work `shop` in its first session, with these entries open as L-1, L-2 and so on. */
+function shopWith(entries: readonly object[] = [], more: Readonly<Record<string, string>> = {}) {
+  const mine = worked(me, { conversations: [{ id: me, title: null, since: at }] })
+  const engine = makeCaller({
+    files: {
+      ...mine.files,
+      [`${shop}/briefs/S1-BUILD.md`]: 'The order.',
+      [plan]: JSON.stringify({
+        format: 1,
+        sessions: [session(1, 'running'), session(2, 'planned'), session(3, 'ended')],
+        // Its work has landed once before.
+        items: [item('S1', { landed: '0a1b2c3' }), item('S2', { dropped: 'Nobody needs it.' })],
+        requirements: [
+          requirement('REQ-1', 'derived: the till'),
+          requirement('REQ-2', 'sentence 1, derived: the till'),
+          requirement('REQ-3', 'ruling 1'),
+          requirement('REQ-4', 'the request'),
+        ],
+      }),
+      [`${shop}/rulings.jsonl`]: linesOf([ruling(1), ruling(2), ruling(3), ruling(4, { withdraws: 3 })]),
+      ...(entries.length === 0 ? {} : { [ledger]: linesOf(entries.map(openLine)) }),
+      ...more,
+    },
+  })
+  const redact = (text: string) => Promise.resolve(text)
+  const $ = {
+    ...engine.$,
+    session: { ...engine.$.session, redact },
+    agent: { list: () => Promise.resolve([]) },
+  } as unknown as EngineInterface
+  const call = (operation: string, input: JsonObject = {}) =>
+    answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), { ...run })
+  return {
+    ...engine,
+    $,
+    settle: (input: JsonObject) => call('settle', input),
+    status: async () => (await call('status')).text,
+    scope: () => makeScope($, run),
+    open: async (): Promise<readonly LedgerEntry[]> => (await readOpen($, await makeScope($, run))).items,
+    planned: () => JSON.parse(engine.files.get(plan) ?? '') as Plan,
+    closes: () =>
+      (engine.files.get(ledger) ?? '')
+        .split('\n')
+        .filter((line) => line.includes('"event":"close"'))
+        .map((line) => JSON.parse(line) as { id: string; how: string; evidence: string })
+        .map(({ id, how, evidence }) => [id, how, evidence]),
+  }
+}
+
+test('a finding to be fixed ends with the next landing of its item, and one that is asked is a question under its id', async () => {
+  const one = shopWith([
+    { ...finding, class: 'important', text: 'The till is slow.' },
+    { ...finding, text: 'A word is wrong.' },
+    { ...finding, text: 'The till could print.' },
+  ])
+  const before = Date.parse(at) - minute
+  const question = { text: 'Shall the till print?', options: ['Yes', 'No'], recommended: 'No' }
+  const { text, exitCode } = await one.settle({
+    fix: [
+      { id: 'L-1', item: 'S1' },
+      { id: 'L-2', item: 'S1' },
+    ],
+    ask: [{ id: 'L-3', ...question }],
+  })
+  expect([exitCode, text]).toEqual([0, expect.stringContaining('L-1 to S1, L-2 to S1')])
+  expect(await one.open()).toMatchObject([
+    { id: 'L-1', kind: 'finding', item: 'S1' },
+    { id: 'L-2', kind: 'finding', item: 'S1' },
+    { id: 'L-3', kind: 'question', holder: 'person', ...question },
+  ])
+
+  const now = await one.$.clock.now()
+  const ids = async () => (await one.open()).map(({ id }) => id)
+  await closeFixed(one.$, await one.scope(), 'S1', '4d5e6f7', timeAt(before))
+  expect(await ids()).toEqual(['L-1', 'L-2', 'L-3'])
+  await closeFixed(one.$, await one.scope(), 'S1', '4d5e6f7', timeAt(now + minute))
+  expect(one.closes()).toEqual([
+    ['L-1', 'fixed', '4d5e6f7'],
+    ['L-2', 'fixed', '4d5e6f7'],
+  ])
+  await reopenFixed(one.$, await one.scope(), '4d5e6f7')
+  expect((await one.open()).slice(1).map((entry) => [entry.id, entry.text, entry.item])).toEqual([
+    ['L-4', `${workTexts.openAgain('L-1')}The till is slow.`, 'S1'],
+    ['L-5', `${workTexts.openAgain('L-2')}A word is wrong.`, 'S1'],
+  ])
+})
+
+test('each kind is opened with its holder, listed by status and closed, and what waits for an agent closes as moot', async () => {
+  const one = shopWith([
+    { kind: 'dispatch', text: 'Start CART.', holder: 'coordinator', trigger: 'slot', agent: 'CART' },
+    { kind: 'message', text: 'Go on.', holder: 'coordinator', trigger: 'go-on', agent: 'TILL' },
+    { kind: 'question', text: 'Which port?', holder: 'coordinator', agent: 'TILL' },
+  ])
+  const triggers = ['landed:S1', 'landed:S2', 'reported:S1-BUILD', 'slot', 'reset', 'go-on']
+  const opened: readonly (JsonObject & { kind: string; text: string; holder: string })[] = [
+    { ...finding, text: 'The till is slow.', proof: 'A run.', stage: 'the gate', item: 'S1' },
+    { kind: 'step', text: 'Renew the certificate.', holder: 'person' },
+    { kind: 'upstream', text: 'The printer driver stops.', holder: 'https://example.org/issues/7' },
+    { kind: 'question', text: 'Which colour?', holder: 'person', options: ['Red', 'Blue'], recommended: 'Red' },
+    ...triggers.map((trigger) => ({ kind: 'action', text: `At ${trigger}.`, holder: 'coordinator', trigger })),
+  ]
+  const { text } = await one.settle({ open: opened })
+  expect(text).toBe(
+    settleTexts.opened(opened.map(({ kind }, index) => ({ id: `L-${String(index + 4)}`, kind }))),
+  )
+  expect((await one.open()).slice(3)).toMatchObject(opened)
+  const listed = await one.status()
+  for (const { text: said, kind, holder } of opened) {
+    expect(listed).toContain(`"${said}" (${kind}, with: ${holder})`)
+  }
+
+  const moved = { id: 'L-5', holder: 'shop-2' }
+  expect((await one.settle({ leave: [moved] })).exitCode).toBe(0)
+  expect((await one.open()).find(({ id }) => id === 'L-5')).toMatchObject({ kind: 'step', ...moved })
+
+  const words = ['moot', 'moot', 'ruled', 'fixed', 'not a defect', 'moot', 'ruled', ...triggers.map(() => 'moot')]
+  const close = words.map((how, index) => ({ id: `L-${String(index + 1)}`, how, evidence: 'Seen.' }))
+  expect((await one.settle({ close })).exitCode).toBe(0)
+  expect(await one.open()).toEqual([])
+  expect(one.closes()).toEqual(close.map(({ id, how, evidence }) => [id, how, evidence]))
+})
+
+test('a call with one thing wrong in it does nothing, and names what is wrong', async () => {
+  const one = shopWith([
+    { ...finding, text: 'The till is slow.' },
+    { kind: 'claim', text: 'src/till.ts', holder: 'S1-BUILD' },
+    { kind: 'message', text: 'Go on.', holder: 'coordinator', trigger: 'go-on', agent: 'TILL' },
+    { kind: 'step', text: 'Renew the certificate.', holder: 'person' },
+    { kind: 'question', text: 'Which port?', holder: 'coordinator', agent: 'TILL' },
+  ])
+  const good = { id: 'L-1', how: 'fixed', evidence: '4d5e6f7' }
+  const action = { kind: 'action', text: 'Look again.', holder: 'coordinator' }
+  const question = { text: 'Which colour?', options: ['Red', 'Blue'], recommended: 'Red' }
+  const cases: readonly (readonly [exitCode: 1 | 2, names: string, input: JsonObject])[] = [
+    [1, 'L-4', { close: [good, { id: 'L-4', how: 'moot' }] }],
+    [1, 'L-4', { close: [good, { id: 'L-4', how: 'moot', evidence: '  ' }] }],
+    [1, '"handed off"', { close: [good, { id: 'L-4', how: 'handed off', evidence: 'shop-2' }] }],
+    [1, '"Fixed"', { close: [{ ...good, how: 'Fixed' }] }],
+    [1, 'L-9', { close: [good, { ...good, id: 'L-9' }] }],
+    [1, 'L-1 is named twice', { close: [good], fix: [{ id: 'L-1', item: 'S1' }] }],
+    [1, '"claim"', { close: [good, { ...good, id: 'L-2', how: 'moot' }] }],
+    [1, 'L-3', { close: [{ ...good, id: 'L-3' }] }],
+    [2, 'close[0].id', { close: [{ ...good, id: 'L-07' }] }],
+    [1, 'L-4', { fix: [{ id: 'L-4', item: 'S1' }] }],
+    [1, 'S9', { fix: [{ id: 'L-1', item: 'S9' }] }],
+    [1, 'S2', { fix: [{ id: 'L-1', item: 'S2' }] }],
+    [1, 'L-2', { ask: [{ id: 'L-2', ...question }] }],
+    [2, 'ask[0].recommended', { ask: [{ id: 'L-1', ...question, recommended: 'Green' }] }],
+    [1, 'L-5', { leave: [{ id: 'L-5', holder: 'person' }] }],
+    [2, 'open[1].trigger', { open: [{ ...action, trigger: 'slot' }, action] }],
+    [2, 'open[0].trigger', { open: [{ ...action, trigger: 'tomorrow' }] }],
+    [2, 'open[0].trigger', { open: [{ ...action, trigger: 'landed:' }] }],
+    [1, 'landed:S9', { open: [{ ...action, trigger: 'slot' }, { ...action, trigger: 'landed:S9' }] }],
+    [1, 'reported:CART', { open: [{ ...action, trigger: 'reported:CART' }] }],
+    [2, 'open[0].trigger', { open: [{ ...action, kind: 'step', trigger: 'slot' }] }],
+    [2, 'open[0].harm', { open: [{ kind: 'finding', text: 'Slow.', holder: 'coordinator', class: 'minor' }] }],
+    [2, 'open[0].holder', { open: [{ kind: 'question', holder: 'coordinator', ...question }] }],
+    [2, 'open[0].kind', { open: [{ kind: 'claim', text: 'src/till.ts', holder: 'S1-BUILD' }] }],
+    [2, settleTexts.apart, { close: [good, { ...good, id: 'old-L-1' }] }],
+    [2, settleTexts.nothingGiven, { close: [] }],
+    // Its evidence would close the finding, were the requirement not refused.
+    [1, 'REQ-9', { close: [good], carry: [{ requirement: 'REQ-9', holder: 'person' }] }],
+    [1, 'REQ-2', { carry: [{ requirement: 'REQ-2', holder: 'person' }] }],
+    [1, 'REQ-3', { carry: [{ requirement: 'REQ-3', holder: 'shop-2' }] }],
+    [1, 'REQ-4', { carry: [{ requirement: 'REQ-4', holder: 'shop-2' }] }],
+    // Taken back since.
+    [1, 'ruling 3', { carry: [{ requirement: 'REQ-2', holder: 'shop-2', ruling: 3 }] }],
+    ...['shop-1', 'shop-3', 'shop-9', 'coordinator'].map(
+      (holder) => [1, `"${holder}"`, { carry: [{ requirement: 'REQ-1', holder }] }] as const,
+    ),
+  ]
+  const before = [one.files.get(ledger), one.files.get(plan)]
+  for (const [code, names, input] of cases) {
+    const { exitCode, text } = await one.settle(input)
+    expect([input, exitCode, text]).toEqual([input, code, expect.stringContaining(names)])
+    expect([input, one.files.get(ledger), one.files.get(plan)]).toEqual([input, ...before])
+  }
+  expect(faultsIn(one)).toEqual([])
+})
+
+test('a requirement is carried to a later session, whose own it is then, or to somebody by a step that names it', async () => {
+  const one = shopWith()
+  const { exitCode } = await one.settle({
+    carry: [
+      { requirement: 'REQ-1', holder: 'shop-2' },
+      { requirement: 'REQ-2', holder: 'person', ruling: 2 },
+    ],
+  })
+  expect(exitCode).toBe(0)
+  const byId = () => new Map(one.planned().requirements?.map((each) => [each.id, each]))
+  expect(byId().get('REQ-1')).toMatchObject({ session: 'shop-2', carried: { holder: 'shop-2', ruling: null } })
+  expect(byId().get('REQ-2')).toMatchObject({ session: 'shop-1', carried: { holder: 'person', ruling: 2 } })
+  expect(byId().get('REQ-3')).toEqual(requirement('REQ-3', 'ruling 1'))
+  expect(one.planned().items).toEqual([item('S1', { landed: '0a1b2c3' }), item('S2', { dropped: 'Nobody needs it.' })])
+  const step = { id: 'L-1', kind: 'step', holder: 'person', requirement: 'REQ-2' }
+  expect(await one.open()).toMatchObject([{ ...step, text: settleTexts.step('REQ-2', 'REQ-2 holds.') }])
+
+  // Once more, as after a call that could not write the plan, and this time to another holder.
+  one.holdFile(plan, 'EPERM', 1000)
+  const again = { requirement: 'REQ-2', holder: 'https://example.org/issues/7', ruling: 2 }
+  expect((await one.settle({ carry: [again] })).exitCode).toBe(1)
+  expect(await one.open()).toMatchObject([{ ...step, holder: again.holder }])
+  one.holdFile(plan, 'EPERM', 0)
+  expect((await one.settle({ carry: [again] })).exitCode).toBe(0)
+  expect(byId().get('REQ-2')).toMatchObject({ carried: { holder: again.holder, ruling: 2 } })
+  expect(await one.open()).toHaveLength(1)
+})
+
+test('between two sessions entries are opened too, and a secret in one is taken out first', async () => {
+  const between = { ...recorded, sessions: recorded.sessions.map((each) => ({ ...each, end: at })) }
+  const one = shopWith([], { [`${shop}/work.json`]: JSON.stringify(between) })
+  const key = `ghp_${'a1B2'.repeat(9)}`
+  const { exitCode, text } = await one.settle({ open: [{ kind: 'step', text: `Renew ${key}.`, holder: 'person' }] })
+  expect([exitCode, text]).toEqual([0, expect.stringContaining('"open[0].text"')])
+  expect(await one.open()).toMatchObject([{ text: `Renew ${secretStrings.removed}.` }])
+
+  one.files.set(`${shop}/work.json`, JSON.stringify({ ...between, end: { at, how: 'done' } }))
+  const late = await one.settle({ close: [{ id: 'L-1', how: 'moot', evidence: 'Seen.' }] })
+  expect([late.exitCode, late.text]).toEqual([1, expect.stringContaining('shop-L-7')])
+})
+
+test('where a file that may hold what a call names cannot be read, the refusal names that file too', async () => {
+  const one = shopWith([], { [plan]: '{"cut', [ledger]: '{"id":\n' })
+  const { text } = await one.settle({ fix: [{ id: 'L-1', item: 'S1' }] })
+  expect(text).toContain(plan)
+  expect(text).toContain(ledger)
+})
