@@ -71,7 +71,8 @@ async function listOwn(
 /** What stands within `within`, a folder of the person's, where the landing has `one`: that file, or one in its way. */
 async function findInside($: EngineInterface, folder: string, within: string, one: string): Promise<string | null> {
   const names = one.split('/')
-  for (let count = within.split('/').length; count < names.length; count += 1) {
+  // `within` ends with `/`. It counts itself, since git gives a link to a folder on Windows (a junction) as a folder.
+  for (let count = within.split('/').length - 1; count < names.length; count += 1) {
     const above = names.slice(0, count).join('/')
     if (!(await $.fs.exists(`${folder}/${above}`))) return null
     const { kind, isLink } = await $.fs.stat(`${folder}/${above}`)
