@@ -24,4 +24,5 @@ run with the Bash tool: `<command> > <file> 2>&1; echo "exit $?" >> <file>`. Tak
 file's last line `exit <code>`, since the tool's exit code is that of `echo`. Where the command still
 moves, do the rest of your order, then read the file's end with the Read tool until that line stands,
 with `sleep 100` between two looks, and only then call `report`. A single wait of over five minutes costs
-more than many looks, since your whole conversation is then paid for anew.
+more than many looks, since your whole conversation is then paid for anew. Delete such a file from your
+own tree before you report: a tree with a file in no commit does not land.
