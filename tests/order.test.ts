@@ -332,16 +332,6 @@ const successorOf = (job: Job, given: Partial<Earlier> = {}) =>
 const blockOf = (text: string) =>
   ((text.split('## The work you take up\n\n')[1] ?? '').split('\n## ')[0] ?? '').trimEnd().split('\n\n')
 
-test("the merge of the earlier agent's branch comes first in the successor's block where both have a tree, and nowhere else", async () => {
-  expect(blockOf(await successorOf('build'))[0]).toBe(mergeOf('worktree-agent-a1'))
-  const others = [
-    await successorOf('build', { tree: null }),
-    await successorOf('research'),
-    await successorOf('research', { tree: null }),
-  ]
-  for (const text of others) expect(text).not.toContain('git merge')
-})
-
 test("the earlier agent's own branch is merged first, and then each forerunner's, the newest first", async () => {
   const tree = (id: string) => `C:/shop/.claude/worktrees/agent-${id}`
   const forerunners = [

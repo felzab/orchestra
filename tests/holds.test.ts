@@ -7,6 +7,7 @@ import { briefFile } from '../mod/core/paths.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
 import { messageTexts } from '../mod/text/messages.ts'
 import { data, makeCaller, me, recorded, worked } from './caller.ts'
 
@@ -191,6 +192,21 @@ test('a call without an order that override passes still waits where an entry ho
         ...(changed.name === undefined ? {} : { agent: changed.name }),
       }),
     ])
+  }
+})
+
+test("the person's stop holds an ordered dispatch after override and under unchecked, which pass no hold", async () => {
+  for (const pass of ['override', 'unchecked'] as const) {
+    const folder = await folderOf(worked(me, { stoppedAt: '2026-01-02T03:04:05+00:00' }).files)
+    if (pass === 'override') folder.state.set('passOnce', 'the person agreed')
+    else {
+      folder.state.set('heldWork', 'shop')
+      folder.state.set('uncheckedSession', 'shop-1')
+    }
+    const { result, made } = await dispatch(folder.$, makeRegistry(folder.$).dispatchHolds)
+    const held = 'Nothing new starts until the person goes on, so S1-BUILD waits in the ledger; orchestra names it then.'
+    expect([pass, made, result]).toEqual([pass, [], { deny: held }])
+    expect(linesOf(folder.files)).toEqual([expect.objectContaining({ kind: 'dispatch', agent: 'S1-BUILD' })])
   }
 })
 
