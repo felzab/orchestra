@@ -204,7 +204,7 @@ export const register: Register = (on) => {
     const refusal = e.resume === undefined ? stopTexts.unheldDispatch : stopTexts.unheldMessage
     const stopped = await refusalWhileStopped($, e.subagentType, next, refusal)
     if (stopped !== null) return { deny: stopped }
-    // A new agent started here has no file in `started/` and no id in its record, so no code before `goOn` may throw.
+    // A start that broke before it went on goes on as made, with no file in `started/` and no id in a record.
     return next(e)
   })
 

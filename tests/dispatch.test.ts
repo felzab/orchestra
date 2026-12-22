@@ -1130,7 +1130,10 @@ async function registered(
   {
     answer = () => ({ result: 'started' }),
     planted = {},
-  }: { answer?: () => ToolCallResult; planted?: Readonly<Record<string, () => unknown>> } = {},
+  }: {
+    answer?: (e: ToolCallInput) => ToolCallResult | Promise<ToolCallResult>
+    planted?: Readonly<Record<string, () => unknown>>
+  } = {},
 ) {
   const engine = makeCaller(worked(me))
   engine.files.set(briefFile(shop, 'S1-BUILD'), await renderOrder(build, []))
@@ -1146,10 +1149,61 @@ async function registered(
   const reached: Record<string, unknown>[] = []
   on('tool.call', { tool: 'Agent' }, (_$, e) => {
     reached.push({ ...e })
-    return answer()
+    return answer(e)
   })
   return { engine, reached }
 }
+
+/**
+ * Makes the folder's file unreadable and Claude Code's state refuse its next read, once `breakOnce` is called: the look
+ * at whether another conversation took the folder then throws, as where the file is half written and the state does not
+ * answer in time. The file is whole again as the state refuses.
+ */
+function breakTheLook(on: On, { files }: { readonly files: Map<string, string> }) {
+  const once = { isOn: false, file: '' }
+  on('state.get', { plugin: 'orchestra', key: 'heldWork' }, (_$, e, next) => {
+    if (!once.isOn) return next(e)
+    once.isOn = false
+    files.set(held, once.file)
+    return { deny: 'did not answer within 10000ms' }
+  })
+  return () => {
+    once.isOn = true
+    once.file = files.get(held) ?? ''
+    files.set(held, '{')
+  }
+}
+
+test('where the look at the folder breaks at the spawn of a call, the agent keeps its record, its name is used, and one fault is recorded', async ($, on) => {
+  const breaking: { breakOnce?: () => void } = {}
+  const { engine, reached } = await registered(on, {
+    answer: async (e) => {
+      breaking.breakOnce?.()
+      const started = await $.agent.spawn({
+        tool_use_id: e.tool_use_id,
+        prompt: String((e as { readonly prompt?: unknown }).prompt),
+        description: 'build of S1',
+        subagentType: 'orchestra:writer',
+        name: 'S1-BUILD',
+        provider: { plugin: 'orchestra@inline', tier: 'user' },
+        parentModel: 'claude-opus-5-5',
+        background: true,
+        fork: false,
+      })
+      return { result: `started ${String(started.agentId)}` }
+    },
+  })
+  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'a7' }))
+  breaking.breakOnce = breakTheLook(on, engine)
+  const { result } = await $.tool.call({ tool: 'Agent', ...callFor(build) })
+  expect(result).toBe('started a7')
+  expect(JSON.parse(engine.files.get(recordOf) ?? '{}')).toMatchObject({ name: 'S1-BUILD', agentId: 'a7' })
+  expect(engine.files.has(`${data}/started/a7.json`)).toBe(true)
+  expect(faultsIn(engine)).toHaveLength(1)
+  // A second call of the name starts nothing.
+  const again = await $.tool.call({ tool: 'Agent', ...callFor(build) })
+  expect([again.deny, reached.length]).toEqual([expect.stringContaining('has started already') as unknown, 1])
+})
 
 test("where the handler throws before it goes on, the call reaches Claude Code once, on the definition's model, and one fault is recorded", async ($, on) => {
   // A call of Claude Code's that gives no answer is a fault, where one it refuses by rule is none.
@@ -1289,6 +1343,19 @@ test('where the spawn handler throws before it goes on, the agent starts once, a
   const { engine, reached } = beneathAgent(on, { [`${data}/started/a7.json`]: '{' })
   const started = await $.agent.spawn(resumed)
   expect([started.agentId, reached.spawn]).toEqual(['a7', 1])
+  expect(faultsIn(engine)).toHaveLength(1)
+})
+
+test('where the look at the folder breaks at the start by a message, the round is counted, and one fault is recorded', async ($, on) => {
+  const { engine, reached } = beneathAgent(on, {
+    [`${data}/started/a7.json`]: JSON.stringify(startedA7),
+    [recordOf]: JSON.stringify({ name: 'S1-BUILD', session: 'shop-1', state: 'reported', report: null, agentId: 'a7' }),
+  })
+  const breakOnce = breakTheLook(on, engine)
+  breakOnce()
+  const started = await $.agent.spawn(resumed)
+  expect([started.agentId, reached.spawn]).toEqual(['a7', 1])
+  expect(JSON.parse(engine.files.get(recordOf) ?? '{}')).toMatchObject({ state: 'running', rounds: 2 })
   expect(faultsIn(engine)).toHaveLength(1)
 })
 

@@ -389,8 +389,8 @@ export async function findHold(
 
 /**
  * Enters what waits in the ledger and answers what the coordinator reads: the hold's sentence, or, where the entry could
- * not be written, that nothing started and why. What waits never starts unrecorded. `who` names the agent in that
- * answer, and `work` is as `openEntry` takes it.
+ * not be written, that nothing started and why. What waits never starts unrecorded, so it throws nothing: a hook's
+ * `.catch` would let the agent start. `who` names the agent in that answer, and `work` is as `openEntry` takes it.
  */
 async function holdBack(
   $: EngineInterface,
@@ -399,8 +399,12 @@ async function holdBack(
   { sentence, who }: { readonly sentence: string; readonly who: string },
   work?: string,
 ): Promise<string> {
-  const opened = await enter($, scope, entry, work)
-  return opened?.kind === 'opened' ? sentence : holdTexts.unrecorded(who, reasonOf(opened))
+  try {
+    const opened = await enter($, scope, entry, work)
+    return opened?.kind === 'opened' ? sentence : holdTexts.unrecorded(who, reasonOf(opened))
+  } catch (error) {
+    return holdTexts.unrecorded(who, error instanceof Error ? error.message : String(error))
+  }
 }
 
 /**
@@ -597,8 +601,9 @@ interface Starting {
 }
 
 /**
- * The steps of every start. The holds are asked, and where one holds, nothing starts. A hold that throws is a fault that
- * keeps nothing from being written down: the agent starts, and the fault is thrown once the rest is done. The agent starts
+ * The steps of every start. The holds are asked, and where one holds, nothing starts. Nothing before `goOn` throws, since
+ * a hook's `.catch` would start the agent with nothing written: a look at the folder or a hold that throws is a fault that
+ * keeps nothing from being written down, and is thrown once the rest is done. The agent starts
  * by `goOn`; with the id Claude Code gives it, `write` writes its index and record; then the holds are asked once more,
  * and an agent held now is stopped, as where the person's stop fell while Claude Code made it. A fault after `goOn` leaves
  * the start as Claude Code made it, and the first is thrown, as one: where nothing says what the last look came to, an
@@ -610,8 +615,12 @@ async function start(
   run: GoingOn<AgentSpawnInput, AgentSpawnResult>,
   { scope, holds, name, holdBack: refused, write, onStarted }: Starting,
 ): Promise<AgentSpawnResult> {
-  if (await isTakenFrom($, scope)) return { deny: takeoverStrings.noAgent }
   let fault: { readonly error: unknown } | null = null
+  const isTaken = await isTakenFrom($, scope).catch((error: unknown) => {
+    fault = { error }
+    return false
+  })
+  if (isTaken) return { deny: takeoverStrings.noAgent }
   const held = await findHold(holds, scope, name).catch((error: unknown) => {
     fault = { error }
     return null
