@@ -80,7 +80,7 @@ async function describeAgents(
       // One whose record says it runs and that runs no more was stopped by the end of its process.
       ended.push(statusTexts.stoppedAgent(name, word, successor))
       isLeft ||= successor === null
-    } else if (record.state === 'failed' && successor === null) {
+    } else if (record.state === 'failed' && successor === null && !hasReportOfRound(folder, record)) {
       ended.push(statusTexts.failedAgent(name, word))
       isLeft = true
     } else if (record.state === 'ended' && successor === null && !hasReportOfRound(folder, record)) {

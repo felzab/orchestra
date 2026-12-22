@@ -22,7 +22,7 @@ import {
 import { renderReport } from '../core/report.ts'
 import { timeAt } from '../core/time.ts'
 import type { GoingOn, Scope, Unreadable, Written } from '../core/types.ts'
-import { findRunning, findStarted, noteStarted, recordFile } from '../io/agents.ts'
+import { findRunning, findStarted, isUnderWay, noteStarted, recordFile } from '../io/agents.ts'
 import { recordFault, showFault } from '../io/fault.ts'
 import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
@@ -212,13 +212,11 @@ async function countOthers(
     if (agent.agentId === agentId) continue
     const record = await readJson($, recordFile(folder, agent.name), asHelper)
     if (record.kind === 'unreadable') return record
-    if (record.kind === 'found' && hasEnded(record.value) && !waiting.has(agent.agentId)) continue
+    if (record.kind === 'found' && !isUnderWay(record.value) && !waiting.has(agent.agentId)) continue
     names.push(agent.name)
   }
   return { kind: 'count', names }
 }
-
-const hasEnded = ({ state }: Helper): boolean => state !== 'dispatched' && state !== 'running'
 
 /**
  * Sends the agent back once with the one instruction to call `report`. Only where Claude Code took the message is the

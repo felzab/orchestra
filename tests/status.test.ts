@@ -495,6 +495,9 @@ test('a failed agent is listed until an order takes it up, dispatched or not, an
   // The successor's order was never dispatched, so it has no record.
   const successor = order('S2-BUILD-2', ['Succeeds: S2-BUILD'])
   expect(await agentLines(makeAgents({ ...failed, ...successor }, []))).toEqual([])
+  // Its error came after its report, so its work was reported.
+  const reported = agent('S2-BUILD', { state: 'failed', report: `${data}/cart/reports/S2-BUILD.1.md`, rounds: 1 })
+  expect(await agentLines(makeAgents(reported, []))).toEqual([])
   // One that a message started again reads running.
   expect((await agentLines(makeAgents(agent('S2-BUILD'), ['id-S2-BUILD'])))[1]).toContain('at work')
 })
