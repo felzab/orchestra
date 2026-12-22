@@ -33,6 +33,8 @@ interface Listed {
   readonly head: string
   /** `null` where it stands on a commit alone. */
   readonly branch: string | null
+  /** The reason of its lock, an empty text where none was given, or `null` where it is not locked. */
+  readonly lock: string | null
 }
 
 /**
@@ -145,11 +147,12 @@ export async function listTrees($: EngineInterface, folder: string): Promise<rea
   if (!(await $.fs.exists(`${folder}/.git`))) return []
   const listed: Listed[] = []
   for (const line of await askGit($, folder, ['worktree', 'list', '--porcelain'])) {
-    const [, word = '', value = ''] = /^(\S+) (.*)$/.exec(line) ?? []
+    const [, word = '', value = ''] = /^(\S+)(?: (.*))?$/.exec(line) ?? []
     const last = listed.at(-1)
-    if (word === 'worktree') listed.push({ path: value, head: '', branch: null })
+    if (word === 'worktree') listed.push({ path: value, head: '', branch: null, lock: null })
     else if (word === 'HEAD' && last) listed.splice(-1, 1, { ...last, head: value })
     else if (word === 'branch' && last) listed.splice(-1, 1, { ...last, branch: value.replace(/^refs\/heads\//, '') })
+    else if (word === 'locked' && last) listed.splice(-1, 1, { ...last, lock: value })
   }
   return listed
 }
