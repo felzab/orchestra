@@ -8,20 +8,22 @@ interface Whose {
   readonly branch: string
 }
 
-const openCall = ({ work, session }: Whose): string => `/orchestra:do open work=${work} session=${session}`
-const makesAnew = (whose: Whose): string =>
-  `${openCall(whose)} makes it anew, without any commit that stood on the old one.`
+/** `open` makes a branch, checks the old one out or takes the one that stands, by what it finds. */
+const byOpen = (whose: Whose): string =>
+  `/orchestra:do open work=${whose.work} session=${whose.session} puts the session on a Git branch again, which may ` +
+  'lack the commits of the old one.'
 
 export const ownChangesTexts = {
   notThere: (whose: Whose, words: string): string =>
     `This session's Git branch "${whose.branch}" does not exist, so this folder is still on the branch it was on. ` +
-    `Git said:\n${workTexts.quote(words)}\n\n${makesAnew(whose)}`,
+    `Git said:\n${workTexts.quote(words)}\n\nIf the branch was renamed, or only the remote still has it, bring it back ` +
+    `in Git under this name first. Otherwise ${byOpen(whose)}`,
   noCommits: (whose: Whose): string =>
-    `This folder has no Git commits of its own any more, so this session's branch "${whose.branch}" is not there. ` +
-    makesAnew(whose),
+    `No Git commit is checked out in this folder, so this session's branch "${whose.branch}" was not checked out ` +
+    `either. ${byOpen(whose)}`,
   /** `standing` is the branch checked out, or `null` for none. */
   leftAlone: (whose: Whose, standing: string | null): string =>
-    `This worktree stands on ${standing === null ? 'no Git branch' : `the Git branch "${standing}"`} and not on this ` +
-    `session's branch "${whose.branch}". Nothing was switched, since begin switches no branch in a worktree. ` +
-    `${openCall(whose)} checks the session's branch out.`,
+    'This folder is a second checkout of the project (a Git worktree). It stands on ' +
+    `${standing === null ? 'no Git branch' : `the Git branch "${standing}"`} and not on this session's branch ` +
+    `"${whose.branch}", and nothing was switched. ${byOpen(whose)}`,
 }
