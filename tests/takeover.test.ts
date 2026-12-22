@@ -292,10 +292,6 @@ test('the look that finds the folder taken stops its agents and writes nothing, 
     expect(old.shown).toEqual([`${said} ${takeoverStrings.stopped('shop', ['S1-BUILD', 'S2-BUILD'])}`])
     for (const agentId of ['a1', 'a2']) await endOf(old.$, agentId)
     expect([label, [...old.files]]).toEqual([label, before])
-    // Known in its memory alone, for a list that no longer names them.
-    for (const agentId of ['a1', 'a2']) {
-      expect([label, agentId, old.state.get(`startedAgents#${agentId}`)]).toEqual([label, agentId, false])
-    }
     await old.turn()
     expect([label, old.stops.length]).toEqual([label, 2])
   }

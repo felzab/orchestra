@@ -26,7 +26,7 @@ import { promptFiles, promptOf } from '../core/prompt.ts'
 import { asHelper, asWork, type Helper, type Session, type Started } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { DispatchHold, GoingOn, JsonValue, Refusal, Scope, StartSteps, Written } from '../core/types.ts'
-import { findStarted, hasStarted, isName, isOwnType, noteStarted, recordFile } from '../io/agents.ts'
+import { findStarted, hasStarted, isName, isOwnType, recordFile } from '../io/agents.ts'
 import { readSettings, type Settings } from '../io/config.ts'
 import { historyOf } from '../io/history.ts'
 import { look } from '../io/holder.ts'
@@ -737,7 +737,6 @@ async function noteSpawn(
     followed.succeeds = old.succeeds ?? null
     return { agentId, model, tree, branch, lastEventAt: now, created: [...(old.created ?? []), ...made] }
   })
-  await noteStarted($, agentId)
   await hear($, agentId, now, true)
   failOn([index, record])
   if (asked?.fault) throw asked.fault.error
@@ -856,7 +855,6 @@ async function noteResume(
     readonly status: AgentStatus | undefined
   },
 ): Promise<void> {
-  await noteStarted($, agentId)
   const now = timeAt(await $.clock.now())
   // Its record says it runs from here on, so no first request writes it.
   await hear($, agentId, now, false)

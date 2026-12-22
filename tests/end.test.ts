@@ -5,7 +5,6 @@ import type { AgentReportInput, AgentReportResult, EngineInterface, SessionSendA
 import { expect, mock, test } from 'claude-code/testing'
 import { reportFile, reportPage } from '../mod/core/paths.ts'
 import { answerReport } from '../mod/events/end.ts'
-import { noteStarted, runs } from '../mod/io/agents.ts'
 import { noteEnd } from '../mod/io/holder.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { stopTexts } from '../mod/text/stop.ts'
@@ -565,15 +564,4 @@ test("each way of ending in each state of the folder gives one true text, the pr
       expect(folder.called, cell).toEqual(state === 'switch' && way !== 'first' ? [notified] : [])
     }
   }
-})
-
-test('an end whose record could not be written no longer counts as running once Claude Code no longer lists the agent', async () => {
-  const folder = folderOf({ files: takenFiles })
-  await noteStarted(folder.$, agentId)
-  const helper = { name: 'S1-BUILD', session: 'shop-1', state: 'running', report: null, agentId } as const
-  expect(await runs(folder.$, helper)).toBe(true)
-  await end(folder.$, endOf('failed'))
-  // The write was barred, so the record still reads running.
-  expect(recordOf(folder.files)).toMatchObject({ state: 'running' })
-  expect(await runs(folder.$, helper)).toBe(false)
 })

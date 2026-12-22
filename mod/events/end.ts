@@ -21,7 +21,7 @@ import {
 import { renderReport } from '../core/report.ts'
 import { timeAt } from '../core/time.ts'
 import type { GoingOn, Scope, Unreadable, Written } from '../core/types.ts'
-import { findRunning, findStarted, isUnderWay, noteStarted, recordFile } from '../io/agents.ts'
+import { findRunning, findStarted, isUnderWay, recordFile } from '../io/agents.ts'
 import { endClaims } from '../io/claims.ts'
 import { recordFault, showFault } from '../io/fault.ts'
 import { readOpen } from '../io/ledger.ts'
@@ -64,9 +64,6 @@ export async function answerReport(
   const found = await findStarted($, e.agentId)
   if (found.kind === 'unreadable') throw new StepFailed(endSteps.findAgent, new Error(found.file.cause))
   if (found.kind === 'missing') return run.goOn(e)
-  // An end this process saw is an end, whatever comes of its record, so that `runs` no longer counts the agent once
-  // Claude Code's list forgets it. A send-back notes it as started again.
-  await $.state.set({ plugin: 'orchestra', key: 'startedAgents', id: e.agentId }, false)
   const { work, name, conversation: dispatcher } = found.value
   const scope = scopeFor($, await makeScope($, run), dispatcher)
   run.know(scope)
@@ -253,7 +250,6 @@ async function sendBack(
   }
   const sent = await $.session.send({ to: { agentId }, text: endTexts.callReport })
   if (!sent.isDelivered) return fileLast()
-  await noteStarted($, agentId)
   return { consumed: endTexts.sentBack(name) }
 }
 
