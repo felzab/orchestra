@@ -327,6 +327,33 @@ test("a hook that refuses the steps' commit is quoted, and their files and the m
   expect(made.recorded().stepsBegan).toBeDefined()
 })
 
+test('a hook that runs out of its ten minutes is named as one, and a commit it was behind stands', async () => {
+  for (const hook of ['pre-commit', 'post-commit']) {
+    const get = (): Made => made
+    const does: Command = () => {
+      put(get, 'list.json')
+      return undefined
+    }
+    const made = await makeTree({ steps: { build: { paths: ['src/**'], does } } })
+    if (hook === 'pre-commit') made.git.hooks.set(hook, 'it is ended before it answers\n')
+    const run = async (argv: readonly string[], init: object) => {
+      const answer = await made.$.process.run(argv, init)
+      if (argv.includes('commit'))
+        throw new Error('orchestra: $.process.run(git) aborted: still running after 600000ms')
+      return answer
+    }
+    const $ = { ...made.$, process: { ...made.$.process, run } } as unknown as EngineInterface
+    const answer = await runSteps($, made.landing)
+    if (hook === 'pre-commit') {
+      expect(answer).toEqual({ kind: 'stops', text: expect.stringContaining('ten minutes') })
+      expect(made.recorded().stepsBegan).toBeDefined()
+    } else {
+      expect(answer).toMatchObject({ kind: 'goes', paths: ['list.json'] })
+      expect(made.recorded().landCommits).toEqual([made.run(tree, 'rev-parse', 'HEAD')])
+    }
+  }
+})
+
 test('where the record cannot be written, no step runs, and behind the steps the landing ends', async () => {
   const get = (): Made => made
   const hold = () => {

@@ -1,7 +1,7 @@
 // A landing that a crash or a stop cut short.
 import type { EngineInterface } from 'claude-code'
 import type { Landing } from '../core/landing.ts'
-import { logFolder } from '../core/paths.ts'
+import { agentsFolder, logFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, isOfKind } from '../core/records.ts'
 import type { Phase } from '../core/types.ts'
 import { landAgainTexts } from '../text/land-again.ts'
@@ -10,7 +10,7 @@ import { git } from './git.ts'
 import { branchAt } from './landing-bars.ts'
 import { goBack, takeBack } from './merge.ts'
 import { undoOf } from './revert.ts'
-import { changeJson, readLines } from './store.ts'
+import { changeJson, readEntries, readLines } from './store.ts'
 import { changedBeyondSetUp } from './tree-setup.ts'
 import { endUnwritten } from './work.ts'
 
@@ -18,12 +18,19 @@ type Found = Phase<{ readonly commit: string | null }>
 
 const nothing: Phase = { kind: 'goes', said: [] }
 
+/** Where the agent's branch stands. Both are `null` where it is gone. */
+export interface BranchTip {
+  /** Its last commit. */
+  readonly tip: string | null
+  /** The last commit that it and the session's branch both hold, which is its own last where nothing was added since. */
+  readonly shared: string | null
+}
+
 /** Clears what an earlier call left open, and gives its commit where that call had merged already. */
-export async function findOpenLanding($: EngineInterface, landing: Landing): Promise<Found> {
-  const { tree, scope } = landing
-  const { workspace } = scope.place
-  const tip = await commitAt($, workspace, `refs/heads/${tree.branch}`)
-  const landed = await findLanded($, landing, tip)
+export async function findOpenLanding($: EngineInterface, landing: Landing, stand: BranchTip): Promise<Found> {
+  const { tree } = landing
+  const { tip } = stand
+  const landed = await findLanded($, landing, stand)
   if (landed.kind === 'stops') return landed
   if (landed.commit !== null) return landed
   // Without a `.git` of its own git would answer in the tree's folder for the checkout around it.
@@ -43,23 +50,23 @@ const stop = (texts: readonly string[]): Phase<never> => ({ kind: 'stops', text:
 
 /**
  * The landing that holds all of the agent's branch, where it stands. Git is asked, since a kill can leave out the log's
- * line; the log is asked where the branch is gone. It stops where an earlier landing of the branch was undone and still
- * stands in the branch, since git takes the commits of that landing for merged and would leave them out.
+ * line; where the branch is gone the log is asked. It stops where an earlier landing of the
+ * branch was undone and still stands in the branch, since git takes the commits of that landing for merged and would leave
+ * them out.
  */
-async function findLanded($: EngineInterface, landing: Landing, tip: string | null): Promise<Found> {
-  const { scope, folder, agent, sessionTip } = landing
+async function findLanded($: EngineInterface, landing: Landing, { tip, shared }: BranchTip): Promise<Found> {
+  const { scope, folder, agent, sessionBranch, sessionTip } = landing
   const { workspace } = scope.place
   const lines = await readLines($, logFolder(folder), asLogLine)
-  const logged = lines.items.flatMap((line) =>
-    isOfKind(line, 'landed') && line.agent === agent.name ? [line.commit] : [],
-  )
-  logged.reverse()
-  // The last commit that both branches hold, which is the tip where nothing was added since.
-  const shared = tip === null ? null : (await ask($, workspace, ['merge-base', tip, sessionTip])).trim()
+  const landingsOf = (names: ReadonlySet<string>): readonly string[] =>
+    lines.items.flatMap((line) => (isOfKind(line, 'landed') && names.has(line.agent) ? [line.commit] : [])).reverse()
+  const own = landingsOf(new Set([agent.name]))
+  // The landing of a successor takes the branch away too, once it holds all of it, and logs the successor's name alone.
+  const logged = tip === null && own.length === 0 ? landingsOf(await followersOf($, folder, agent.name)) : own
   const brought = shared === null ? null : await mergeOf($, workspace, shared, sessionTip)
   const last = tip === null ? (logged[0] ?? null) : shared === tip ? brought : null
   if (tip === null && last !== null && !(await isIn($, workspace, last, sessionTip))) {
-    return stop([landAgainTexts.notHeld(agent.name, last)])
+    return stop([landAgainTexts.notHeld(agent.name, last, sessionBranch)])
   }
   if (last !== null && (await undoOf($, workspace, last)) === null) return { kind: 'goes', said: [], commit: last }
 
@@ -69,6 +76,17 @@ async function findLanded($: EngineInterface, landing: Landing, tip: string | nu
     return stop([landAgainTexts.undone(agent.name, earlier, undo)])
   }
   return { kind: 'goes', said: [], commit: null }
+}
+
+/** The agents that took this one's work up, each from the one before, as their records name them. */
+async function followersOf($: EngineInterface, folder: string, name: string): Promise<ReadonlySet<string>> {
+  const { items } = await readEntries($, agentsFolder(folder), asHelper)
+  const found = new Set([name])
+  // One that is added here is visited too.
+  for (const one of found) {
+    for (const { value } of items) if (value.succeeds === one) found.add(value.name)
+  }
+  return found
 }
 
 /**
@@ -97,7 +115,10 @@ async function bringBack($: EngineInterface, landing: Landing, tip: string): Pro
   if (at.kind === 'stops' || at.branch !== null) return nothing
   const [head = '', first = '', second] = (await ask($, tree.path, ['log', '-1', '--format=%H %P'])).trim().split(' ')
   if (!(await isIn($, tree.path, second === tip ? first : head, sessionTip))) return nothing
-  const { isBack, said } = await goBack($, landing)
+  // Git switches back by itself beside a merge that is staged or made, and refuses beside an open one. It refuses too over
+  // a file that an agent wrote anew, which went on here after the kill, and force would write over that.
+  const isOpen = (await openMergeIn($, tree.path)) === tip
+  const { isBack, said } = await goBack($, landing, isOpen)
   return isBack ? { kind: 'goes', said } : stop(said)
 }
 
@@ -110,18 +131,11 @@ async function clearTree($: EngineInterface, landing: Landing): Promise<Phase> {
   const open = await openMergeIn($, tree.path)
   const status = await stagedIn($, tree.path)
   if (open === null ? status.length === 0 : !(await isIn($, tree.path, open, sessionTip))) return nothing
-  if (!(await isWhole($, tree.path, open ?? sessionTip, status))) return nothing
-  return takeAway($, landing, tree.path, open)
-}
-
-/** Whether index and disk hold what merging `theirs` gives and nothing else is staged, so that no work goes with it. */
-async function isWhole(
-  $: EngineInterface,
-  folder: string,
-  theirs: string,
-  staged: readonly StatusLine[],
-): Promise<boolean> {
-  return !staged.some(isHalf) && (await isStagedMerge($, folder, theirs))
+  // Index and disk hold what the merge gives and nothing else is staged, so that no work goes with it.
+  if (status.some(isHalf) || !(await isStagedMerge($, tree.path, open ?? sessionTip))) return nothing
+  // A kill in the hook `pre-merge-commit` leaves it staged with no `MERGE_HEAD`.
+  const { isBack, said } = await takeBack($, landing, open === null ? ['reset', '--merge'] : ['merge', '--abort'])
+  return isBack ? { kind: 'goes', said } : stop(said)
 }
 
 /** Whether what is staged is exactly what merging `theirs` into `HEAD` gives. A git older than 2.38 cannot say it: no. */
@@ -130,13 +144,6 @@ async function isStagedMerge($: EngineInterface, folder: string, theirs: string)
   const merged = await git($, folder, ['merge-tree', '--write-tree', 'HEAD', theirs])
   if (staged === 'missing' || merged === 'missing' || staged.exitCode !== 0 || merged.exitCode !== 0) return false
   return merged.stdout.split('\n')[0] === staged.stdout.trim()
-}
-
-/** Takes back the merge in this folder. A kill in the hook `pre-merge-commit` leaves it staged with no `MERGE_HEAD`. */
-async function takeAway($: EngineInterface, landing: Landing, folder: string, open: string | null): Promise<Phase> {
-  const command = open === null ? ['reset', '--merge'] : ['merge', '--abort']
-  const { isBack, said } = await takeBack($, landing, folder, command)
-  return isBack ? { kind: 'goes', said } : stop(said)
 }
 
 /** Why the landing stops over what a step left in the tree, or `null`. In a clean tree the mark of the steps goes. */

@@ -5,7 +5,7 @@ import type { Phase, Scope } from '../core/types.ts'
 import { mergeTexts } from '../text/merge.ts'
 import { revertTexts } from '../text/revert.ts'
 import { git, type GitResult } from './git.ts'
-import { gitWithHooks } from './hooks.ts'
+import { gitWithHooks, isLate } from './hooks.ts'
 import type { Unbarred } from './landing-bars.ts'
 import { bringIn, pathsWith, statusOf } from './merge.ts'
 import { removeFolder } from './remove-folder.ts'
@@ -66,7 +66,7 @@ async function makeUndo(
     ...(isMerge ? ['-m', '1'] : []),
     landing,
   ]).catch((error: unknown) => {
-    if (String(error).includes('did not finish')) return 'late' as const
+    if (isLate(error)) return 'late' as const
     throw error
   })
   // One that was cut off behind its commit, as in the hook `post-commit`, is made.
@@ -77,8 +77,10 @@ async function makeUndo(
   if (conflicts.length > 0) return { kind: 'conflict', paths: conflicts }
   if (answer === 'late') return stops(mergeTexts.late, revertTexts.unchanged)
   const why = mergeTexts.refused(wordsOf(answer))
-  // After a hook or a signing that refused, all of it stands staged, whatever code git ends with.
-  return status.length === 0 ? stops(revertTexts.notHeld, why) : stops(why, revertTexts.unchanged)
+  // After a hook or a signing that refused, all of it stands staged, and git 2.56 ends with 1 there too. Any other failure
+  // leaves nothing staged either, but has another code.
+  const isEmpty = answer !== 'missing' && answer.exitCode === 1 && status.length === 0
+  return isEmpty ? stops(revertTexts.notHeld, why) : stops(why, revertTexts.unchanged)
 }
 
 /** For the worktree, whose folder lies deeper than the project's: Windows ends a path at 260 signs otherwise. */

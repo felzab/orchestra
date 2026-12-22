@@ -474,12 +474,18 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       return staged !== undefined || sparesIgnored || !isIgnored(at, path)
     })
   }
-  const overwritten = (paths: readonly string[], exitCode: number): GitAnswer =>
-    ended(
-      exitCode,
-      '',
-      `error: Your local changes to the following files would be overwritten by merge:\n${printed(paths.map((path) => `\t${path}`))}Aborting\n`,
+  /** Git's words over files in the way, the tracked ones and the others each in a list of their own. */
+  const overwritten = (at: Checkout, paths: readonly string[], exitCode: number): GitAnswer => {
+    const isTracked = (path: string): boolean => at.index.has(path) || treeOf(headOf(at)).has(path)
+    const lists = [
+      ['Your local changes to the following files', paths.filter(isTracked)],
+      ['The following untracked working tree files', paths.filter((path) => !isTracked(path))],
+    ] as const
+    const said = lists.flatMap(([what, some]) =>
+      some.length === 0 ? [] : [`error: ${what} would be overwritten by merge:`, ...some.map((path) => `\t${path}`)],
     )
+    return ended(exitCode, '', printed([...said, 'Aborting']))
+  }
 
   /** Merges what lies between `base` and `theirs` into the checkout, as `merge`, `revert` and `cherry-pick` do. */
   const bringIn = (
@@ -505,14 +511,14 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     if (staged.length > 0) {
       // Beside a revert git names no file here.
       return isMerge
-        ? overwritten(staged, 2)
+        ? overwritten(at, staged, 2)
         : ended(128, '', `error: your local changes would be overwritten by ${kind}.\n`)
     }
     if (at.open !== null)
       throw new Error(`The made-up git begins no ${kind} beside an open ${at.open.kind} with nothing staged.`)
     const { files: result, unmerged } = mergeTrees(base, head, theirs)
     const ways = inTheWay(at, head, result)
-    if (ways.length > 0) return overwritten(ways, isMerge ? 2 : 128)
+    if (ways.length > 0) return overwritten(at, ways, isMerge ? 2 : 128)
     if (kind === 'revert' && unmerged.size === 0 && same(head, result)) return ended(1, 'nothing to commit\n')
     const changed = [...new Set([...head.keys(), ...result.keys()])].filter(
       (path) => head.get(path) !== result.get(path),
@@ -567,7 +573,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     if (locked !== null) return { ...locked, exitCode: 1 }
     const [from, to] = [treeOf(head), treeOf(commit)]
     const ways = inTheWay(at, from, to, sparesIgnored)
-    if (ways.length > 0) return overwritten(ways, 1)
+    if (ways.length > 0) return overwritten(at, ways, 1)
     const changed = [...new Set([...from.keys(), ...to.keys()])].filter((path) => from.get(path) !== to.get(path))
     const kept = changed.find((path) => from.has(path) && to.has(path) && isHeld(at, path))
     if (kept !== undefined) {
@@ -943,7 +949,10 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     },
     switch: (at, args) => {
       const isNew = args.includes('-c')
-      allow('switch', args, ['-c', '--detach', '--no-track', '--no-guess', '--no-overwrite-ignore'], isNew ? 2 : 1)
+      const ignoring = ['--no-overwrite-ignore', '--overwrite-ignore']
+      allow('switch', args, ['-c', '--detach', '--no-track', '--no-guess', ...ignoring], isNew ? 2 : 1)
+      // The last of the two counts.
+      const sparesIgnored = args.findLast((arg) => ignoring.includes(arg)) === ignoring[0]
       const words = wordsOf(args)
       const [name = '', base = 'HEAD'] = words
       if (at.open !== null) {
@@ -965,8 +974,8 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const locked = isNew && words.length === 1 ? null : lockedBy(at)
       if (locked !== null) return locked
       const from = treeOf(headOf(at))
-      const ways = inTheWay(at, from, treeOf(to), args.includes('--no-overwrite-ignore'))
-      if (ways.length > 0) return overwritten(ways, 1)
+      const ways = inTheWay(at, from, treeOf(to), sparesIgnored)
+      if (ways.length > 0) return overwritten(at, ways, 1)
       const kept = lay(at, from, treeOf(to)).filter((path) => treeOf(to).has(path) && isHeld(at, path))
       at.branch = args.includes('--detach') ? null : name
       at.detached = args.includes('--detach') ? to : null
