@@ -744,7 +744,7 @@ async function answerResume(
   run.know(scope)
   const path = recordFile(workFolder(scope.place.roots, work), name)
   const record = await readJson($, path, asHelper)
-  const status = (await $.agent.list()).find(({ id }) => id === agentId)?.status
+  const status = await statusOf($, agentId)
   const resume = resumeOf(record.kind === 'found' ? record.value : null, e.prompt, status)
   // An agent that waits for its own background work has not ended, so the send-back is taken back, and it stays at work.
   if (resume === 'sendBack' && status === 'waiting') {
@@ -846,12 +846,18 @@ async function noteResume(
   failOn([record, ...(logged === null ? [] : [logged])])
 }
 
+/** What Claude Code's own list says of the agent of this id; nothing where it lists none. */
+async function statusOf($: EngineInterface, agentId: string): Promise<AgentStatus | undefined> {
+  return (await $.agent.list()).find(({ id }) => id === agentId)?.status
+}
+
 /**
  * A message that starts an agent of one of orchestra's types again that no entry of `started/` names, as one a pass let
- * go out without an order: asked of each entry of `holds` all the same, and where one holds it, the start is refused and
- * waits in the ledger of the work this conversation holds. No messages file holds the message, so the entry says to send
- * it again, to the agent's name or its id. The name is the coordinator's own word, so where it could be no order's, each
- * hold is asked with no name and the entry names the agent by its id alone, as `answerAgentCall` treats such a call.
+ * go out without an order: asked of each entry of `holds` all the same, but where it waits for its own work, and where
+ * one holds it, the start is refused and waits in the ledger of the work this conversation holds. No messages file holds
+ * the message, so the entry says to send it again, to the agent's name or its id. The name is the coordinator's own
+ * word, so where it could be no order's, each hold is asked with no name and the entry names the agent by its id alone,
+ * as `answerAgentCall` treats such a call.
  */
 async function resumeUnindexed(
   $: EngineInterface,
@@ -865,7 +871,7 @@ async function resumeUnindexed(
   const who = name ?? agentId
   return start($, e, run, {
     scope,
-    holds,
+    holds: (await statusOf($, agentId)) === 'waiting' ? [] : holds,
     name: name ?? '',
     holdBack: (held) => {
       const entry = {

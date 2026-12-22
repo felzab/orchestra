@@ -381,6 +381,14 @@ test("a held message to an agent of orchestra's type that has no record starts n
   }
 })
 
+test("an agent of orchestra's type that has no record and waits for its own work is woken past every entry", async () => {
+  const folder = await folderOf()
+  const waiting = { list: () => Promise.resolve([{ id: 'a1', status: 'waiting' }]) }
+  const hold = stopping()
+  const { starts } = await resume({ ...folder.$, agent: waiting } as unknown as EngineInterface, [hold])
+  expect([starts.length, hold.asked, linesOf(folder.files)]).toEqual([1, [], []])
+})
+
 test('a held message that no messages file holds, as one sent by a ref, gets an entry that says to send it again', async () => {
   const messages = `${shop}/messages/S1-BUILD.md`
   // An older message of the same words was delivered, and the agent answered it, so the file's last message is the
