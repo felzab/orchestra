@@ -141,6 +141,19 @@ test("a file with a change of the person's is named, and so is one that git does
   expect(await carriedCheck($).ask(await factsOf($, free, free))).toBe(null)
 })
 
+test('a link to a folder that stands where the landing has one is named, and nothing is brought behind it', async () => {
+  // Git names a junction of Windows as the folder it leads to. The made-up git has a link as macOS and Linux do.
+  const engine = makeCaller({
+    files: { ...worked(me).files, '/elsewhere/other.txt': 'mine\n' },
+    links: { '/shop/mine': '/elsewhere' },
+  })
+  const run = () => Promise.resolve({ exitCode: 0, stdout: '!! mine/\0', stderr: '' })
+  const $ = { ...engine.$, process: { run } } as unknown as EngineInterface
+  expect(await carriedCheck($).ask(await factsOf($, ['mine/inner.txt']))).toBe(
+    landingCarriedTexts.carried([], ['mine']),
+  )
+})
+
 test("a landing stops where nobody knows whether it would write over a file of the person's", async () => {
   const files = { ...worked(me).files, '/shop/.gitignore': 'made/', '/shop/made/x.txt': 'mine\n' }
   const engine = makeCaller({ files })
