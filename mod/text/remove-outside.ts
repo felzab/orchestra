@@ -86,7 +86,7 @@ export const outsideTexts = {
                 ]),
             ...lockedBy(folder, tree, lock),
             // Windows ends a path at 260 signs otherwise, and the removal stops half way.
-            `To delete the copy: \`git -c core.longpaths=true -C "${folder}" worktree remove "${tree}"\`. Git refuses while files in it are in no Git commit; look through those first.`,
+            `To delete the copy: \`git -c core.longpaths=true -C "${folder}" worktree remove "${tree}"\`. Git refuses while it holds new or changed files that are in no Git commit; look through those first. Files that Git ignores, such as .env, are deleted with the copy.`,
           ]),
     ].join(' '),
   /** It is not looked into, since Git answers nothing there before the repair. */
@@ -95,7 +95,7 @@ export const outsideTexts = {
   branchName: (branch: string): string => `the Git branch ${branch}`,
   /** `bar` is the sentence on what stands on it, or empty. */
   branch: (folder: string, branch: string, bar: string): string =>
-    `It stays, with the work in its Git commits. ${bar}If that work is not in your main branch yet, switch to the main branch and run ${inFolder(folder, `merge ${branch}`)} first. Deleting the branch deletes for good whatever of that work is on no other branch: ${inFolder(folder, `branch -D ${branch}`)}.`,
+    `It stays, with the work in its Git commits. ${bar}If you want to keep that work and it is not in your main branch yet, switch to the main branch and run ${inFolder(folder, `merge ${branch}`)} first. Deleting the branch deletes for good whatever of that work is on no other branch: ${inFolder(folder, `branch -D ${branch}`)}.`,
   copyAbove: 'Delete the copy of the project named above first. ',
   /** By `worktree prune` git would forget each other worktree too whose folder is out of reach. */
   copyGone: (folder: string, tree: string, lock: string | null): string =>

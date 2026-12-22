@@ -301,7 +301,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       ],
     ],
     ['the Git branch worktree-agent-a1', [copyAbove, branch('worktree-agent-a1')]],
-    ['the Git branch worktree-agent-a2', ['Git commits. If that work is not in your main branch yet', `Deleting the branch ${branch('worktree-agent-a2')}`]],
+    ['the Git branch worktree-agent-a2', ['Git commits. If you want to keep that work', `Deleting the branch ${branch('worktree-agent-a2')}`]],
     ['the Git branch worktree-agent-a3', [copyAbove, branch('worktree-agent-a3')]],
     ['the Git branch worktree-agent-a8', [gone(treeOf('a8')), branch('worktree-agent-a8')]],
     ['the Git branch worktree-agent-a9', [unlock('a9'), gone(treeOf('a9')), branch('worktree-agent-a9')]],
