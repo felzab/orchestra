@@ -10,7 +10,7 @@ import { landStepsTexts } from '../text/land-steps.ts'
 import { mergeTexts } from '../text/merge.ts'
 import { recordFile } from './agents.ts'
 import { readSettings } from './config.ts'
-import { git, type GitResult } from './git.ts'
+import { ask, git, type GitResult } from './git.ts'
 import { gitWithHooks, isLate } from './hooks.ts'
 import { runProject } from './project-command.ts'
 import { type Change, changeJson, removeFile } from './store.ts'
@@ -120,13 +120,6 @@ async function keepSetUpFiles($: EngineInterface, { scope, tree }: Landing): Pro
 /** What git and a hook of the project's printed. */
 const wordsOf = (answer: GitResult | 'missing'): string =>
   answer === 'missing' ? answer : `${answer.stdout}\n${answer.stderr}`.trim()
-
-/** What git prints. It throws in git's words where git does not answer, which breaks the landing. */
-async function ask($: EngineInterface, folder: string, args: readonly string[]): Promise<string> {
-  const answer = await git($, folder, args)
-  if (answer === 'missing' || answer.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${wordsOf(answer)}`)
-  return answer.stdout
-}
 
 const entriesOf = (printed: string): readonly string[] => printed.split('\0').filter((entry) => entry !== '')
 

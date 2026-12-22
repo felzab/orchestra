@@ -9,6 +9,7 @@ import { git, type GitResult } from './git.ts'
 import { remoteName } from './remote.ts'
 import { switchTo } from './session-cut.ts'
 import { readJson } from './store.ts'
+import { commitOf } from './tree-record.ts'
 
 /**
  * A question to the remote or to GitHub. `begin` waits for it, so it has a time of its own, and nobody is there to type a
@@ -44,10 +45,10 @@ export async function settleBranch(
   const { branch, base, end } = session
   const folder = scope.place.workspace
   const remote = await remoteName($, folder)
-  const findTip = () => tipOf($, folder, `refs/heads/${branch}`)
+  const findTip = () => commitOf($, folder, `refs/heads/${branch}`)
   // Where nothing of it is left the host is not asked: every ended session comes by here at each `begin`.
   const isHere = end !== null && (await findTip()) !== null
-  const isTracked = remote !== null && (await tipOf($, folder, `refs/remotes/${remote}/${branch}`)) !== null
+  const isTracked = remote !== null && (await commitOf($, folder, `refs/remotes/${remote}/${branch}`)) !== null
   if (!isHere && !isTracked) return null
   const pull = remote === null ? null : await askPull($, folder, branch)
   const said: (string | null)[] = []
@@ -114,7 +115,7 @@ async function settleHere(
     if (switched.kind === 'partly') held = sessionCutTexts.filesHeld(switched.words)
   }
   const said = (text: string | null): string | null => [text, held].filter((one) => one !== null).join('\n\n') || null
-  if ((await tipOf($, folder, `refs/heads/${branch}`)) !== tip) return said(stays(branchReasons.otherCommit))
+  if ((await commitOf($, folder, `refs/heads/${branch}`)) !== tip) return said(stays(branchReasons.otherCommit))
   // The plain `-d` refuses a branch that was merged as one squashed commit.
   const refusal = await refusalOf(git($, folder, ['branch', '-D', branch]))
   if (refusal !== null) return said(branchTexts.refused(branch, refusal))
@@ -137,10 +138,6 @@ export async function checkedOut($: EngineInterface, folder: string): Promise<st
 export async function hasChanges($: EngineInterface, folder: string): Promise<boolean> {
   const answer = await git($, folder, ['status', '--porcelain', '-z', '-uall'])
   return answer === 'missing' || answer.exitCode !== 0 || answer.stdout !== ''
-}
-
-async function tipOf($: EngineInterface, folder: string, ref: string): Promise<string | null> {
-  return firstLine(await git($, folder, ['rev-parse', '--verify', '--quiet', ref]))
 }
 
 /** Whether the base holds this commit, here or as the remote's was last fetched. */

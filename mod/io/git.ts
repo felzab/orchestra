@@ -39,3 +39,30 @@ export async function git(
     return 'missing'
   }
 }
+
+/** What git prints. That it fails is a fault here, for a question that has an answer. */
+export async function ask($: EngineInterface, folder: string, args: readonly string[]): Promise<string> {
+  const answer = await git($, folder, args)
+  if (answer === 'missing') throw new Error('git could not be started')
+  if (answer.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${answer.stderr.trim()}`)
+  return answer.stdout
+}
+
+/**
+ * Whether `commit` is `other` or lies before it. Where git cannot say, as of a commit it does not know, that is a fault, and
+ * a plain no where the caller asks for it.
+ */
+export async function isIn(
+  $: EngineInterface,
+  folder: string,
+  commit: string,
+  other: string,
+  whereUnsure?: 'no',
+): Promise<boolean> {
+  const answer = await git($, folder, ['merge-base', '--is-ancestor', commit, other])
+  if (whereUnsure === undefined) {
+    if (answer === 'missing') throw new Error('git could not be started')
+    if (answer.exitCode > 1) throw new Error(`git merge-base: ${answer.stderr.trim()}`)
+  }
+  return answer !== 'missing' && answer.exitCode === 0
+}

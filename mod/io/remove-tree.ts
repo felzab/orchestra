@@ -156,7 +156,7 @@ export async function standOf($: EngineInterface, scope: Scope, { agentId, branc
 }
 
 /** The last commit of a branch, or `null` where there is no such branch. */
-async function tipOf($: EngineInterface, folder: string, branch: string): Promise<string | null> {
+export async function tipOf($: EngineInterface, folder: string, branch: string): Promise<string | null> {
   const answer = await runGit($, folder, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
   if (answer !== 'missing' && answer.exitCode === 1) return null
   return printedBy(answer).trim()
