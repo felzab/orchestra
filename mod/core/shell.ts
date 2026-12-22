@@ -1039,9 +1039,9 @@ class Walk {
   private targetOf(name: string, args: readonly Word[], from: Folder): Folder {
     if (from === undefined || !bashMoves.includes(name)) return from
     const [operand] = args
-    if (name === 'cd' && operand === undefined) return '~'
-    if (name !== 'cd' || operand === undefined || args.length > 1 || operand.text === '-' || operand.isPattern)
-      return null
+    if (operand === undefined) return name === 'cd' ? '~' : null
+    // A `-`, and a `+1` of `pushd`, name a folder the shell remembers.
+    if (name === 'popd' || args.length > 1 || /^[-+]\d*$/.test(operand.text) || operand.isPattern) return null
     const value = this.valueOf(operand)
     if (value === null) return null
     return placeOf(this.isWindows ? value.replace(/^\/([A-Za-z])(?=\/|$)/, '$1:') : value, from, this.isWindows)
