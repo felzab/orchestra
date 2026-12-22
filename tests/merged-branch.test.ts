@@ -246,7 +246,13 @@ test('after the end the branch goes here where nothing on it can be lost, and th
       'the base checked out in another tree',
       { pull: 'MERGED', after: (git) => git('worktree', 'add', '/other', 'main') },
       { here: true, on: 'shop-1' },
-      'already used',
+      'already used by worktree\n\nIf Git names files of yours here',
+    ],
+    [
+      'a file that another program holds',
+      { pull: 'MERGED', after: (_git, _files, made) => made.held.add('/shop/a.txt') },
+      { here: false, on: 'main' },
+      "replace these files, since another program holds them open:\n> error: unable to unlink old 'a.txt'",
     ],
     [
       'the branch checked out in another tree',
