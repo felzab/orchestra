@@ -26,7 +26,9 @@ behaves, read the documentation or source of the version installed here, not you
 to do next. No fallback hides it.
 
 **C13 · Each test has one job.** Test what could break unnoticed, once, at the lowest level that sees
-it, against the project's real code. See the test fail before you count it.
+it, against the project's real code. See the test fail before you count it. Write none for what another
+test or a check catches, and put cases that take one path into one test. A test in your files
+with nothing of its own goes, once you saw another catch its fault.
 
 **C19 · A comment says why,** in one sentence, where the code cannot. It tells no history: no "now",
 "no longer" or "before this existed".
