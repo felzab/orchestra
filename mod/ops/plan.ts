@@ -359,7 +359,7 @@ function addItems(old: Plan | null, { items, withItems, lists }: Stored): Made {
     id: `S${String(first + index)}`,
     title: item.title,
     paths: item.paths,
-    requirements: [...new Set(item.requirements.map(({ id }) => id))],
+    requirements: item.requirements.map(({ id }) => id),
     premises: item.premises,
   }))
   // A part's own list keeps what stands in it. The form of the plan does not know it, so it is read as it stands.

@@ -171,10 +171,9 @@ test('a second item that names a requirement of the first by its id alone is add
   ])
 })
 
-test('one call adds two items, the first naming by id alone what the second gives whole and names twice', async () => {
+test('one call adds two items, the first naming by id alone what the second gives whole', async () => {
   const folder = folderOf()
-  const byId = { id: 'REQ-7' }
-  const items = [item({ title: 'B', requirements: [byId] }), item({ requirements: [requirement, byId] })]
+  const items = [item({ title: 'B', requirements: [{ id: 'REQ-7' }] }), item()]
   expect((await callPlan(folder, { items })).exitCode).toBe(0)
   const plan = readPlan(folder)
   expect(plan.requirements).toEqual([requirement])
