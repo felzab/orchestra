@@ -1,12 +1,12 @@
 // The branch of a session.
 import type { EngineInterface, ProcessRunInit } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Session, Work } from '../mod/core/records.ts'
+import type { Session, Work, WrittenThing } from '../mod/core/records.ts'
 import type { Phase } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { cutBranch } from '../mod/io/session-cut.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
-import { data, makeCaller, me, run, withGit, worked } from './caller.ts'
+import { data, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
 
 const goes: Phase = { kind: 'goes', said: [] }
@@ -62,6 +62,19 @@ function shopOn(first: string, steps: Steps = [], change: Partial<Session> = {})
 const ours = (branch: string, base: string | null): Partial<Session> => ({ branch, base, isBranchOurs: true })
 const emptied: Partial<Session> = { branch: null, base: null, isBranchOurs: undefined }
 
+/** What stands behind `switch --no-overwrite-ignore` where the branch is made, before the ref it begins at. */
+const cutBy = '--no-track -c shop-1'
+/** What `written/` holds once orchestra has set the git of `/shop` up. */
+const setUp: WrittenThing = {
+  kind: 'git',
+  target: '/shop/.git',
+  value: null,
+  work: 'shop',
+  session: 'shop-1',
+  at: recorded.createdAt,
+  takenBack: null,
+}
+
 const remote = 'remote add origin https://example.com/shop.git'
 /** The remote's default branch is `trunk`, which holds a commit more there than here. */
 const behind = [remote, more, 'push origin trunk', 'remote set-head origin trunk', 'switch --detach HEAD~1']
@@ -100,6 +113,21 @@ test('a session begins at the branch that was given, else at the one that is set
     { first: 'trunk', steps: [remote, 'push origin trunk', 'remote set-head origin trunk', more], base: 'trunk' },
     { first: 'trunk', steps: [...behind, ...back], base: 'trunk', at: 'origin/trunk' },
     { first: 'trunk', steps: [...behind, ...back, more], base: 'trunk' },
+    // In a fork, the branch of the project it comes from.
+    {
+      first: 'main',
+      steps: [
+        'remote add upstream https://example.com/up.git',
+        more,
+        'push upstream main',
+        'switch --detach HEAD~1',
+        'branch -D main',
+        'switch -c main',
+      ],
+      set: 'upstream/main',
+      base: 'main',
+      at: 'upstream/main',
+    },
     // The branch stands on the remote alone.
     { first: 'trunk', steps: [...behind, 'branch -D trunk'], base: 'trunk', at: 'origin/trunk' },
   ]
@@ -145,11 +173,10 @@ test('where git makes no branch the call stops with its words, and neither check
 })
 
 test('a second call makes the branch that is missing, checks out the one that stands, and else does nothing', async () => {
-  const cut = '--no-track -c shop-1'
   const cases: readonly (readonly [string, Steps, Partial<Session>, readonly string[]])[] = [
     ['it is checked out', ['switch -c shop-1'], ours('shop-1', 'main'), []],
     ['another one is', ['switch -c shop-1', 'switch main'], ours('shop-1', 'main'), ['shop-1']],
-    ['a kill came before git made it', ['switch -c dev'], ours('shop-1', 'dev'), [`${cut} refs/heads/dev`]],
+    ['a kill came before git made it', ['switch -c dev'], ours('shop-1', 'dev'), [`${cutBy} refs/heads/dev`]],
   ]
   for (const [, steps, before, expected] of cases) {
     const shop = shopOn('main', steps, before)
@@ -169,21 +196,57 @@ test('a branch that stands and that git does not check out stays in the record',
   expect(shop.session()).toEqual(ours('shop-1', 'main'))
 })
 
-test('a linked worktree keeps its branch, one without a branch gets one, and the main checkout is left alone', async () => {
-  for (const [words, branch, isOurs] of [
-    ['worktree add -b mine /tree', 'mine', false],
-    ['worktree add --detach /tree', 'shop-1', true],
+test('no switch leaves commits behind that stand on no branch, and a session without a base begins at them', async () => {
+  const mine = ['switch --detach HEAD', more]
+  const stops: Phase = { kind: 'stops', text: sessionCutTexts.onNoBranch }
+  for (const [first, steps, before, ended] of [
+    ['main', mine, emptied, stops],
+    ['main', ['switch -c shop-1', ...mine], ours('shop-1', 'main'), stops],
+    ['work', mine, emptied, goes],
   ] as const) {
-    const shop = shopOn('main', [words])
+    const shop = shopOn(first, steps, before)
+    const commit = shop.call('rev-parse HEAD')
+    expect(await shop.cut()).toEqual(ended)
+    expect(shop.call('rev-parse HEAD')).toBe(commit)
+    expect(shop.session()).toEqual(ended === goes ? ours('shop-1', null) : before)
+  }
+})
+
+test('a file another program holds is named with the way back, and the branch stands in the record', async () => {
+  const shop = shopOn('main', ['switch -c side'])
+  shop.files.set('/shop/a.txt', 'side')
+  shop.call('commit -am side')
+  shop.git.held.add('/shop/a.txt')
+  const text = sessionCutTexts.filesHeld("error: unable to unlink old 'a.txt': Invalid argument")
+  expect(await shop.cut()).toEqual({ kind: 'stops', text })
+  expect([shop.session(), shop.call('branch --show-current')]).toEqual([ours('shop-1', 'main'), 'shop-1'])
+})
+
+test('a linked worktree and a folder orchestra set up keep their branch, and no main checkout is changed for a worktree', async () => {
+  const mine = 'worktree add -b mine /tree'
+  const own = (branch: string): Partial<Session> => ({ branch, base: null, isBranchOurs: false })
+  for (const { steps, inTree = [], before = emptied, folder = '/tree', after, switches = [] } of [
+    { steps: [mine], after: own('mine') },
+    { steps: ['worktree add --detach /tree'], after: ours('shop-1', 'main'), switches: [`${cutBy} refs/heads/main`] },
+    // Somebody switched it since the first call.
+    { steps: [mine], inTree: ['switch -c other'], before: own('mine'), after: own('mine'), switches: ['mine'] },
+    { steps: [], folder: '/shop', after: own('main') },
+  ] as readonly {
+    readonly steps: Steps
+    readonly inTree?: Steps
+    readonly before?: Partial<Session>
+    readonly folder?: string
+    readonly after: Partial<Session>
+    readonly switches?: readonly string[]
+  }[]) {
+    const shop = shopOn('main', steps, before)
+    for (const step of inTree) shop.call(step, '/tree')
+    if (folder === '/shop') shop.files.set(`${data}/written/one.json`, JSON.stringify(setUp))
     const status = shop.call('status --porcelain')
-    expect(await shop.cut(null, '/tree')).toEqual(goes)
-    expect(shop.git.checkouts()).toEqual([
-      { path: '/shop', branch: 'main' },
-      { path: '/tree', branch },
-    ])
-    expect(shop.session()).toEqual(isOurs ? ours('shop-1', 'main') : { branch, base: null, isBranchOurs: false })
-    expect(shop.call('status --porcelain')).toBe(status)
-    expect(shop.calls.filter(({ cwd }) => cwd !== '/tree')).toEqual([])
-    expect(shop.switches()).toHaveLength(isOurs ? 1 : 0)
+    expect(await shop.cut(null, folder)).toEqual(goes)
+    expect([shop.session(), shop.call('branch --show-current', folder)]).toEqual([after, after.branch])
+    expect(shop.switches()).toEqual(switches.map((words) => `switch --no-overwrite-ignore ${words}`))
+    expect([shop.call('branch --show-current'), shop.call('status --porcelain')]).toEqual(['main', status])
+    expect(shop.calls.filter(({ cwd }) => cwd !== folder)).toEqual([])
   }
 })
