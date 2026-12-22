@@ -20,7 +20,7 @@ import {
 } from '../core/records.ts'
 import { renderReport } from '../core/report.ts'
 import { timeAt } from '../core/time.ts'
-import type { DispatchHold, GoingOn, Scope, Unreadable, Written } from '../core/types.ts'
+import type { GoingOn, Scope, Unreadable, Written } from '../core/types.ts'
 import { findRunning, findStarted, noteStarted, recordFile } from '../io/agents.ts'
 import { recordFault, showFault } from '../io/fault.ts'
 import { readOpen } from '../io/ledger.ts'
@@ -32,7 +32,6 @@ import { stopWords } from '../ops/registry.ts'
 import { hasReportFault, idsOf, markReportFault } from '../ops/report.ts'
 import type { StopWords } from '../ops/stop.ts'
 import { endSteps, endTexts } from '../text/report.ts'
-import { findHold } from './dispatch.ts'
 import { makeScope, scopeFor } from './session.ts'
 
 /** The agent whose end this is, in its own work. */
@@ -53,14 +52,12 @@ interface Ending {
 /**
  * What the agent's parent receives. For an agent of orchestra's it is the program's own text, or `{ consumed }` where the
  * agent was sent back to file its report. Any other agent's end goes on as `goOn` gives it. A fault of the handler's,
- * before `goOn` or after it, leaves the end as Claude Code made it. Each entry of `holds` is asked before the program sends
- * an agent back, and where one holds, nothing is sent.
+ * before `goOn` or after it, leaves the end as Claude Code made it.
  */
 export async function answerReport(
   $: EngineInterface,
   e: AgentReportInput,
   run: GoingOn<AgentReportInput, AgentReportResult>,
-  holds: readonly DispatchHold[],
   words: StopWords = stopWords(),
 ): Promise<AgentReportResult> {
   const found = await findStarted($, e.agentId)
@@ -115,28 +112,16 @@ export async function answerReport(
   // clear, Claude Code takes a message to an agent of the cleared conversation and never starts it again.
   if (isFaulted || record.value.isSentBack === true || dispatcher !== scope.place.conversation) return fileLast()
   // While the person changes the account, each agent files its report, as the switch's reply says, so the send-back
-  // passes the stop. A hold that cannot be asked is one fault, and the agent is not sent back.
+  // passes the stop. Under a plain stop, or where the stop cannot be read, nothing starts, and its last text is filed.
   const recorded = await readJson($, workFile(folder), asWork)
-  const isSwitching = recorded.kind === 'found' && findOpenSession(recorded.value)?.isSwitching === true
-  const held = isSwitching
-    ? null
-    : await findHold(holds, scope, name).catch(async (error: unknown) => {
-        showFault($, place, await recordFault($, scope, error, place))
-        return 'unknown' as const
-      })
-  if (held === 'unknown') return close({ state: 'ended' }, { text: endTexts.holdUnknown(name) })
-  if (held !== null) {
-    // While the person's stop stands, a successor takes its work up once they go on.
-    const said = { text: endTexts.heldEnd(name, held.sentence), whileStopped: endTexts.endedWhileStopped(name) }
-    return close({ state: 'ended' }, said)
-  }
-  return sendBack($, ending)
+  const session = recorded.kind === 'found' ? findOpenSession(recorded.value) : null
+  const isHeld = recorded.kind === 'unreadable' || (session !== null && session.stoppedAt !== null && session.isSwitching !== true)
+  return isHeld ? fileLast() : sendBack($, ending, fileLast)
 }
 
 /** What an end says, which `closeEnd` tells. */
 interface Said {
   readonly text: string
-  readonly whileStopped?: string
   readonly isContinued?: boolean
   readonly isStopped?: boolean
 }
@@ -145,16 +130,16 @@ type Change = { readonly state: Exclude<Helper['state'], 'dispatched' | 'running
 
 /**
  * The one way an end that was not sent back goes: it writes the record, and gives `text` with what follows it. That is
- * that another conversation took the folder; or, while the person's stop stands, `whileStopped` in place of `text`, and
- * how many others still work unless `isStopped`; or, where none stands, that a message continues the agent where
- * `isContinued`, and the line on the dispatches that wait for a free place. The last end after `/orchestra:switch`
- * notifies the person too. It throws nothing.
+ * that another conversation took the folder; or, while the person's stop stands, how many others still work unless
+ * `isStopped`; or, where none stands, that a message continues the agent where `isContinued`, and the line on the
+ * dispatches that wait for a free place. The last end after `/orchestra:switch` notifies the person too. It throws
+ * nothing.
  */
 async function closeEnd($: EngineInterface, ending: Ending, change: Change, said: Said): Promise<AgentReportResult> {
-  const { text, whileStopped: stoppedText = text, isContinued = false, isStopped = false } = said
+  const { text, isContinued = false, isStopped = false } = said
   if (await settle($, ending, change)) return { text: `${text}\n${endTexts.elsewhere}` }
   const { stands, lines, isLast } = await whileStopped($, ending, isStopped)
-  const own = stands === true ? stoppedText : stands === false && isContinued ? `${text} ${endTexts.continues}` : text
+  const own = stands === false && isContinued ? `${text} ${endTexts.continues}` : text
   const waiting = stands === false ? await waitingLine($, ending) : null
   // The person is notified by the program itself, and what comes of it changes nothing: the reply tells them too.
   if (isLast === true) {
@@ -230,12 +215,15 @@ const hasEnded = ({ state }: Helper): boolean => state !== 'dispatched' && state
 
 /**
  * Sends the agent back once with the one instruction to call `report`. Only where Claude Code took the message is the
- * end consumed, so that none is lost; otherwise it is passed on as an end without a report. The record says it was sent
- * back before the message goes, since the agent's next end may come before anything written after it, and where it
- * cannot say so, nothing is sent: the agent would otherwise be sent back at each of its ends, and none reach the
- * coordinator.
+ * end consumed, so that none is lost; otherwise its last text is filed by `fileLast`. The record says it was sent back
+ * before the message goes, since the agent's next end may come before anything written after it, and where it cannot
+ * say so, nothing is sent: the agent would otherwise be sent back at each of its ends, and none reach the coordinator.
  */
-async function sendBack($: EngineInterface, ending: Ending): Promise<AgentReportResult> {
+async function sendBack(
+  $: EngineInterface,
+  ending: Ending,
+  fileLast: () => Promise<AgentReportResult>,
+): Promise<AgentReportResult> {
   const { scope, name, agentId, place } = ending
   const lastEventAt = await lastEventOf($, agentId)
   const path = recordFile(ending.folder, name)
@@ -246,16 +234,14 @@ async function sendBack($: EngineInterface, ending: Ending): Promise<AgentReport
   if (marked.kind === 'stopped') return closeEnd($, ending, { state: 'ended' }, { text: endTexts.notSentBack(name) })
   if (marked.kind !== 'written') {
     await tellMissed($, scope, place, [[endSteps.writeRecord, marked]])
-    return closeEnd($, ending, { state: 'ended' }, { text: endTexts.unmarked(name) })
+    return fileLast()
   }
   const sent = await $.session.send({ to: { agentId }, text: endTexts.callReport })
-  if (sent.isDelivered) {
-    await noteStarted($, agentId)
-    const logged = await logLine($, scope, 'sentBack', { agent: name, round: ending.round }, null, ending.dispatcher)
-    await tellMissed($, scope, place, [[endSteps.writeLog, logged]])
-    return { consumed: endTexts.sentBack(name) }
-  }
-  return closeEnd($, ending, { state: 'ended' }, { text: endTexts.unsent(name, sent.reason) })
+  if (!sent.isDelivered) return fileLast()
+  await noteStarted($, agentId)
+  const logged = await logLine($, scope, 'sentBack', { agent: name, round: ending.round }, null, ending.dispatcher)
+  await tellMissed($, scope, place, [[endSteps.writeLog, logged]])
+  return { consumed: endTexts.sentBack(name) }
 }
 
 /** What the coordinator reads of a stored report. */

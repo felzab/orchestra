@@ -161,7 +161,7 @@ async function end(folder: Folder, status: AgentInfo['status'] = 'completed') {
   folder.agent.status = status
   const e = { agentId, subagentType: 'orchestra:writer', status: 'completed', provider, text: 'Done.' }
   const goOn = (input: AgentReportInput) => Promise.resolve({ text: input.text })
-  return answerReport(folder.$, e as unknown as AgentReportInput, going(goOn), [])
+  return answerReport(folder.$, e as unknown as AgentReportInput, going(goOn))
 }
 
 const recordOf = (folder: Folder): Record<string, unknown> =>

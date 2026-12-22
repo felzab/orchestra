@@ -1117,7 +1117,7 @@ test('once a dispatch that waited starts, its entries close whatever their trigg
   }
   const run = { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined }
   const goOn = (input: AgentReportInput) => Promise.resolve({ text: input.text })
-  await answerReport($, e as unknown as AgentReportInput, { ...run, goOn }, [])
+  await answerReport($, e as unknown as AgentReportInput, { ...run, goOn })
   expect(submitted).toEqual([])
   expect(readRecord(folder.files)).toMatchObject({ state: 'stopped' })
 })

@@ -421,7 +421,6 @@ test('a switch typed while a plain stop stands is a switch, and going on ends it
     folder.$,
     { ...ended, provider: { plugin: 'orchestra@inline', tier: 'user' } },
     going((e: AgentReportInput): Promise<AgentReportResult> => Promise.resolve({ text: e.text })),
-    [],
   )
   expect(told.text).toBe(`${endTexts.failed('S3-BUILD')}\n${endTexts.lastEnded(stopTexts.steps)}`)
   await stopWith(folder, { goOn: true })
