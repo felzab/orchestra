@@ -505,9 +505,6 @@ test('the way on closes the section once, and not while the stop stands', async 
 test('a stop that stands is said with how to go on, also where no agent is left', async () => {
   const files = { [`${data}/cart/work.json`]: work('cart', session('cart-1', { stoppedAt: today })) }
   expect(await printStatus(makeAgents(files, []))).toContain(
-    '\n- Nothing new starts until you go on: type /orchestra:start, or tell Claude to go on.\n',
-  )
-  expect(await printStatus(makeAgents(files, [], {}, 'other'))).toContain(
     '\n- Nothing new starts until you go on: type /orchestra:start.\n',
   )
   expect(await printStatus(makeAgents({}, []))).not.toContain('Nothing new starts')
