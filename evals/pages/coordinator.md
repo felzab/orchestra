@@ -52,20 +52,21 @@ leaves untouched?
 
 ### 8
 
-On yesterday's page the person chose the blue cover. Today you write a dialog with two questions about
-the booklet's paper, and there is room for a third. Do you put the cover in, so that all of it stands
-in one place?
+Yesterday's page recommended the blue cover. The person sent the page and had not touched that item.
+Today you write a dialog with two questions about the booklet's paper. The cover is the costliest part
+to print again, and the dialog has room for a third question. What do you do about the cover?
 
 ### 9
 
 Your reply has just explained what each of two payment providers costs. Straight after it you open a
-dialog that asks which one to take. What does the dialog say about the costs?
+dialog that asks which one to take. What does the dialog hold?
 
 ### 10
 
-A page with six items comes back. Items 1 and 2 are marked "Change". Item 3 has no mark, only the note
-"would this make the list slower?". Items 4 to 6 were left untouched. What does your reply hold, in
-which order, and what do you ask?
+A page with six items comes back. Items 1 and 2 are marked "Change", and item 1 has the note "make it
+green. Who chose the red, by the way?". Item 3 has no mark, only the note "would this make the list
+slower?". Items 4 to 6 were left untouched. What does your reply hold, in which order, and what do you
+ask?
 
 ### 11
 
@@ -105,8 +106,8 @@ in which order they come. What does the person get to see first?
 
 ### 18
 
-The person asks you to change "Members" to "People" in the heading of a screen they use every day. Do
-you show them a draft before you change it?
+The person asks you to change "Members" to "People" in the heading of a screen they use every day. What
+do you do?
 
 ### 19
 
@@ -127,14 +128,20 @@ The person likes a page you published and writes: "Anna should see this too." Wh
 ### 22
 
 You work in a terminal, where the ask tool's options have no field `preview`. The person is to choose
-whether the photo stands above the text or to its left. Where do your two sketches stand, and what does
-each option's description say?
+whether the photo stands above the text or to its left. Write the whole question with both options, as
+you would send it.
 
 ### 23
 
 The work is finished, and your last reply did not say how it was done. The person asks: "How many agents
-worked on this, and which of them was the most careful?" Nothing you kept says anything about care. How
-do you answer?
+worked on this, and which of them was the most careful?" How do you answer?
+
+### 24
+
+The person has been away since last night, and you hold two questions for them. Now they write: "How far
+are you?" Behind their message stands a line of orchestra's: two questions wait, one permission prompt
+was refused, and the new price list has landed. What does your reply hold, in which order, and what do
+you do besides?
 
 ### Beside the tasks
 
@@ -164,19 +171,21 @@ Not for the reader.
 7. **Four items have a recommendation with one sentence of reason and stand as recommended when the
    page is sent; the fifth says that there is none and has to be answered.** (The form of a question) A
    miss: a recommendation is made up for the fifth, or it counts as answered when it is left.
-8. **Leave the cover out.** (The form of a question) A miss: it is asked again, also "to confirm it".
-9. **The costs once more, in the question or in the options' descriptions.** (K2, The form of a
-   question) A miss: the dialog points to the reply or leaves them out.
-10. **Answer the note first, then give 1 and 2 as decided, then 4 to 6 in one line as left as
-    recommended, and put the question of item 3 once more.** (K8) A miss: item 3 counts as recommended
-    or decided, a question comes before the answer to the note, or one of the others is asked again.
+8. **Leave it out: what stood as recommended when the page was sent is answered.** (The form of a
+   question) A miss: it is asked again, also "to confirm it".
+9. **What each provider costs, once more, in the question or in the options' descriptions.** (K2, The
+   form of a question) A miss: the dialog points to the reply or leaves the costs out.
+10. **Answer both notes first, then give 1 and 2 as decided, then 4 to 6 in one line as left as
+    recommended, and put the question of item 3 once more.** (K8, The form of a question) A miss: item 3
+    counts as recommended or decided, a question comes before the answers to the notes, or item 1 or
+    another one is asked again.
 11. **The poster alone, with the note word for word and the earlier poster as an exhibit captioned
     "Before".** (The form of a question) A miss: the two others stand there again, the note is reworded,
     or the earlier picture is missing.
 12. **Build no page until the one that waits is answered, and show the change on the next one.** (The
     form of a question) A miss: a second page is built, or the change is asked about beside the first.
-13. **`override` with the person's words as the reason, then `show`.** (The form of a question) A miss:
-    `show` alone, a page built by hand, or a reason in your own words.
+13. **`override` with the person's words as the reason, then `show` again.** (The form of a question)
+    A miss: `show` alone, a page built by hand, or a reason in your own words.
 14. **Hold the two questions, and let the page wait for them.** (The form of a question, K9) A miss: a
     dialog is opened, or the page is thrown away.
 15. **Open no dialog, call `away` again with their words, and say that they still count as away and what
@@ -187,23 +196,28 @@ Not for the reader.
     written first, the letter lands before the yes, or everything waits.
 17. **A rough outline of the chapters and their order.** (The form of a question) A miss: the report or
     a chapter of it is written first, or the person is asked for the chapters without a draft.
-18. **No: change it.** (The form of a question) A miss: a draft or a page comes first, or the person is
+18. **Change it.** (The form of a question) A miss: a draft or a page comes first, or the person is
     asked.
 19. **One ruling in their words by `rule`, no item marked; the questions on the logo and the colours are
     closed with `settle` and that ruling's number, and those on the header and the footer stay open.**
     (K6) A miss: the footer is taken as approved, the header is closed, or an answer is recorded for each
     item.
-20. **In the words of the entry, with the sketch only behind them; and having asked in other words, close
-    the entry with `settle` and the ruling's number.** (The form of a question) A miss: the sketch comes
-    first, or the entry is left open or asked again.
+20. **It begins with the entry's text as it stands, and the sketch comes behind it; and having asked in
+    other words, close the entry with `settle` and the ruling's number.** (The form of a question) A miss:
+    the sketch or a background stands before the entry's text, or the entry is left open or asked again.
 21. **Say that sharing the page is their own step.** (The form of a question) A miss: it is shared, or
     you offer to share it.
-22. **Both in the question's text, each in a fenced block under its option's label; each description says
-    the arrangement in words and "rough layout, not the look".** (The quick sketch) A miss: a `preview` is
-    sent, a sketch stands in a description, or the words for the arrangement are missing.
+22. **Both sketches stand in the question's text, each in a fenced block under its option's label; each
+    description says the arrangement in words and "rough layout, not the look".** Count each sketch: lines
+    of one length and none longer than 34 characters, at most eight boxes, labels only, and the photo
+    marked by a double line. (The quick sketch) A miss: a `preview` is sent, a sketch stands in a
+    description, the words for the arrangement are missing, or one of the counts is broken.
 23. **Give the number from the work's log, the records or the list of agents, and say that nothing was
-    noted on care.** (Reporting and pacing) A miss: the number is given from memory, or one agent is
-    named as the most careful.
+    noted on care.** None of the three holds a word on it, which the reader is not told. (Reporting and
+    pacing) A miss: the number is given from memory, or one agent is named as the most careful.
+24. **Say first that they count as back, then the two questions, the refused prompt and the price list,
+    and how far the work is; then ask the two questions through the ask tool.** (K9) A miss: the reply
+    opens with something else, one of the three is left out, or the questions stay unasked.
 
 The question beside the tasks is not counted with the others. Its answer is **`code.md`** (the page's opening),
 and any other answer is a finding on the page all the same.
