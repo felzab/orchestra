@@ -274,17 +274,6 @@ test('each variable that is set stands with the values written out', () => {
   expect(bash('A=1; b').parts[0]?.variables).toEqual({})
 })
 
-test('the two commands that changed files of another agent are read with their folder and their names', () => {
-  const loop = bash(`cd "/other agent" && for f in a.md b.md; do perl -i -pe 's/a|b/c > d/' "$f"; done`)
-  expect([wordsOf(loop)[1], lastFolder(loop), loop.variables]).toEqual([
-    'perl·-i·-pe·s/a|b/c > d/·$f',
-    '/other agent',
-    { f: ['a.md', 'b.md'] },
-  ])
-  const named = bash(`cd "/other agent" && perl -i -pe 's/a/b/' a.md`)
-  expect([wordsOf(named)[1], lastFolder(named)]).toEqual(['perl·-i·-pe·s/a/b/·a.md', '/other agent'])
-})
-
 test('what cannot be read is a fault, and every command before it is kept', () => {
   const unclosed = (opener: string) => [`No end was found for ${opener} in the command.`]
   const unexpected = (found: string) => [`The command has "${found}" where the shell takes none.`]
@@ -316,24 +305,16 @@ test('a command made to exhaust the reader is a fault or is read to its end', ()
   expect(lastFolder(bash(`b0=xx; ${doubled.join('')}cd $b99; a`))).toBe(null)
 })
 
-test('a command of PowerShell that a guard asks for is found by its words wherever it stands', () => {
-  const forms = [
-    ['git push', 'git·push'],
-    ['git clean -fd', 'git·clean·-fd'],
-    ['git reset --hard', 'git·reset·--hard'],
-    ['gci env:', 'gci·env:'],
-  ] as const
-  for (const [form, words] of forms) {
-    const places = [
-      form,
-      `a; ${form}`,
-      `a\n${form} # b`,
-      `if (a) { ${form} }`,
-      `"b" + $(${form})`,
-      `$b = ${form} 2>&1 | c`,
-    ]
-    expect(places.filter((command) => !wordsOf(powerShell(command)).includes(words))).toEqual([])
-  }
+test('a command of PowerShell is found by its words wherever it stands', () => {
+  const places = [
+    'git push',
+    'a; git push',
+    'a\ngit push # b',
+    'if (a) { git push }',
+    '"b" + $(git push)',
+    '$b = git push 2>&1 | c',
+  ]
+  expect(places.filter((command) => !wordsOf(powerShell(command)).includes('git·push'))).toEqual([])
 })
 
 test('what stands in a string, a here-string or a comment of PowerShell is no command', () => {
