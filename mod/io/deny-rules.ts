@@ -1,6 +1,5 @@
 // The person's rules on their files, as Claude Code itself answers them.
 import type { EngineInterface, ToolCheckResult } from 'claude-code'
-import type { Scope } from '../core/types.ts'
 
 /**
  * A rule whose tool is one for files, or whose tool's name holds a wildcard that may cover one, as `*` does and `mcp__*`
@@ -23,7 +22,6 @@ export async function mayHoldRules($: EngineInterface): Promise<boolean> {
  */
 export async function ruleFor(
   $: EngineInterface,
-  _scope: Scope,
   use: 'read' | 'change',
   original: string,
 ): Promise<'deny' | 'ask' | null> {

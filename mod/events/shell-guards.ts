@@ -135,7 +135,8 @@ interface Asked {
 /**
  * Whether the checkout an agent's git acts on lies in one of the agent's places, or in a folder the command works out,
  * which nobody can tell. The checkout is asked for and not the folder: a tree that lost its `.git` is a folder of the
- * main checkout. The agent's tree is told by the shell's folder, which names one of an agent without a record too.
+ * main checkout. The look by the shell's folder is for the agent of another plugin with a worktree of its own, of which
+ * `placesOf` knows nothing.
  */
 async function isInOwnPlace($: EngineInterface, scope: Scope, asked: Asked): Promise<boolean> {
   const { agentId, cwd, call, command, part, loss } = asked

@@ -13,7 +13,7 @@ export function deniedCheck($: EngineInterface): LandingCheck {
     name: 'denied paths',
     isPassable: false,
     ask: async ({ scope, paths }) => {
-      const asked = paths.map((path) => ruleFor($, scope, 'change', `${scope.place.workspace}/${path}`))
+      const asked = paths.map((path) => ruleFor($, 'change', `${scope.place.workspace}/${path}`))
       const rules = await Promise.allSettled(asked)
       const denied = paths.filter((_path, index) => {
         const rule = rules[index]
