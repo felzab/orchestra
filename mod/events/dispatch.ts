@@ -137,9 +137,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
     // so the answer says that nothing waits.
     const name = typeof fields.name === 'string' && isName(fields.name) ? fields.name : null
     const held = await findHold(holds, scope, name ?? '')
-    if (held === null) return run.goOn(e)
-    const entry = dispatchEntry(name, name ?? type, held.trigger, false)
-    return { deny: await holdBack($, scope, entry, { ...held, who: name ?? type }) }
+    return held === null ? run.goOn(e) : { deny: holdTexts.heldUnkept(name ?? type) }
   }
 
   const agentId = e.agentId ?? null
@@ -657,7 +655,7 @@ async function stopIfHeld(
 ): Promise<{ readonly sentence: string; readonly isStopped: boolean } | null> {
   const held = await findHold(holds, scope, name)
   if (held === null) return null
-  const stoppedAtStart = { sentence: holdTexts.stoppedAtStart(name, held.sentence), isStopped: true }
+  const stoppedAtStart = { sentence: holdTexts.stoppedAtStart(name), isStopped: true }
   const stopped = await $.tool.call({ tool: 'TaskStop', task_id: agentId }).then(
     (result) => result.deny ?? (result.isError === true ? (result.text ?? '') : null),
     (error: unknown) => (error instanceof Error ? error.message : String(error)),
@@ -666,7 +664,7 @@ async function stopIfHeld(
   const listed = (await $.agent.list()).find(({ id }) => id === agentId)
   return listed !== undefined && hasEnded(listed.status)
     ? stoppedAtStart
-    : { sentence: holdTexts.unstoppedAtStart(name, held.sentence, stopped), isStopped: false }
+    : { sentence: holdTexts.unstoppedAtStart(name, stopped), isStopped: false }
 }
 
 /**

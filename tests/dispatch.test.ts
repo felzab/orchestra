@@ -808,6 +808,12 @@ test("a dispatch Claude Code's limit keeps back waits in the ledger under slot, 
 // The person's stop falling while a dispatch is under way
 
 const stopSentence = 'The person has stopped the work: it waits until they go on.'
+/** What the call's result says where the stop fell as S1-BUILD started, and it was stopped, or it was not and why. */
+const stoppedS1 =
+  "S1-BUILD started while the person's stop was being set, so orchestra stopped it at once, and it does no work now: its work goes on in a new order, by brief with after, once the person goes on."
+const unstoppedS1 = (reason: string) =>
+  "S1-BUILD started while the person's stop was being set, and orchestra could not stop it, so it works on: stop it with TaskStop." +
+  (reason === '' ? '' : ` Claude Code answered: ${reason}`)
 
 /** A planted entry that holds nothing for its first `free` asks, as a stop that falls after them, and holds every later. */
 function stopAfter(free: number): DispatchHold {
@@ -850,7 +856,7 @@ test('a stop that falls while Claude Code makes the agent stops it at once, and 
   const holds = [stopAfter(2)]
   const { result } = await dispatch($, callFor(build), { holds, beneath: startingUnder($, holds) })
   expect(stops).toEqual([{ tool: 'TaskStop', task_id: 'a7' }])
-  expect(result).toEqual({ result: 'started', context: [holdTexts.stoppedAtStart('S1-BUILD', stopSentence)] })
+  expect(result).toEqual({ result: 'started', context: [stoppedS1] })
   // It started: its name is used up, and nothing asks for the same call again.
   expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7' })
   expect(ledgerOf(folder.files)).toEqual([])
@@ -948,7 +954,7 @@ test('an agent a message started that the last look cannot stop is a fault, sinc
   )
   expect([thrown?.step, String((thrown?.cause as Error | undefined)?.message)]).toEqual([
     dispatchSteps.stopAtStart,
-    holdTexts.unstoppedAtStart('S1-BUILD', stopSentence, refused.text),
+    unstoppedS1(refused.text),
   ])
   // Where TaskStop stops it, nothing is amiss.
   const stopped = stopping(folder)
@@ -976,16 +982,16 @@ test("a dispatch's spawn writes its record and closes its waiting entries before
 test('the call says the agent was stopped as it started only where TaskStop stopped it or Claude Code lists it as ended', async () => {
   const refused = { isError: true, result: 'No task a7 is running.', text: 'No task a7 is running.' } as const
   const cases = [
-    [() => Promise.resolve(refused), [], holdTexts.unstoppedAtStart('S1-BUILD', stopSentence, refused.text)],
-    [() => Promise.resolve({ deny: 'Not now.' }), [], holdTexts.unstoppedAtStart('S1-BUILD', stopSentence, 'Not now.')],
+    [() => Promise.resolve(refused), [], unstoppedS1(refused.text)],
+    [() => Promise.resolve({ deny: 'Not now.' }), [], unstoppedS1('Not now.')],
     [
       () => Promise.reject(new Error('It broke.')),
       [],
-      holdTexts.unstoppedAtStart('S1-BUILD', stopSentence, 'It broke.'),
+      unstoppedS1('It broke.'),
     ],
     // The stop got there first, or the agent ended its turn as it was stopped.
-    [() => Promise.resolve(refused), ['killed'], holdTexts.stoppedAtStart('S1-BUILD', stopSentence)],
-    [() => Promise.resolve(refused), ['idle'], holdTexts.stoppedAtStart('S1-BUILD', stopSentence)],
+    [() => Promise.resolve(refused), ['killed'], stoppedS1],
+    [() => Promise.resolve(refused), ['idle'], stoppedS1],
   ] as const
   for (const [answer, statuses, note] of cases) {
     const folder = await folderOf({ orders: [build] })
@@ -1034,7 +1040,11 @@ test('a conversation that does not hold the folder asks the holds too, and start
   })
   const { made, deny } = await dispatch(folder.$, callFor(build), { holds: [stopAfter(0)] })
   expect(made).toEqual([])
-  expect(deny).toStartWith('S1-BUILD did not start, and orchestra could not write down that it waits: ')
+  // No ledger is this conversation's, so the answer says that nothing waits, and no entry is opened.
+  expect(deny).toBe(
+    "Nothing new starts until the person goes on, so S1-BUILD did not start. This conversation holds no session of orchestra's, so nothing waits for it in a ledger: make the same call again once the person goes on.",
+  )
+  expect(ledgerOf(folder.files)).toEqual([])
   // Where nothing holds, the call goes on as made.
   expect((await dispatch(folder.$, callFor(build))).made).toHaveLength(1)
 })
