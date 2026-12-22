@@ -55,6 +55,11 @@ function shop(hasWork = true) {
   if (hasWork) commit(tree, { 'till.txt': 'one\n' })
 
   const engine = withGit(made, git)
+  /** Where the agent's branch stands, as `land` hands it on. */
+  const stand = (sessionTip: string) => {
+    const tip = git.commitOf(branch)
+    return { tip, shared: tip === null ? null : does('/shop', 'merge-base', tip, sessionTip) }
+  }
   const find = async (agent: Partial<Helper> = {}, change: Partial<Landing> = {}) => {
     for (const [path, text] of Object.entries(agentFiles('a7', 'S1-BUILD', { state: 'reported', ...agent }))) {
       files.set(path, text)
@@ -65,7 +70,7 @@ function shop(hasWork = true) {
       paths: ['till.txt'],
       ...change,
     })
-    return findOpenLanding(engine.$, landing)
+    return findOpenLanding(engine.$, landing, stand(landing.sessionTip))
   }
   /** Every file but the program's own, the tips, and the branch and git's status of each checkout that stands. */
   const state = () => ({
@@ -80,7 +85,7 @@ function shop(hasWork = true) {
         ].map((args) => does(folder, ...args)),
       ),
   })
-  return { ...engine, git, does, commit, merge, undo, log, began, find, state }
+  return { ...engine, git, does, commit, merge, undo, log, began, stand, find, state }
 }
 type Shop = ReturnType<typeof shop>
 
@@ -450,7 +455,7 @@ test('in a folder that lost its .git nothing is asked of git', async () => {
   const $ = { ...made.$, process: { run } } as unknown as EngineInterface
   const agent = { name: 'S1-BUILD', session: 'shop-1', state: 'reported', report: null, stepsBegan: began } as const
   const landing = await landingOf($, { agent, sessionTip: made.git.commitOf('shop-1') ?? '' })
-  expect(await findOpenLanding($, landing)).toEqual(none)
+  expect(await findOpenLanding($, landing, made.stand(landing.sessionTip))).toEqual(none)
   expect([...new Set(folders)]).toEqual(['/shop'])
 })
 

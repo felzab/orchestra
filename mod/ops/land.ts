@@ -21,7 +21,7 @@ import { clearLanded } from '../io/after-landing.ts'
 import { isName, ownTypeOf, recordFile, runs } from '../io/agents.ts'
 import { endClaims } from '../io/claims.ts'
 import { git } from '../io/git.ts'
-import { findOpenLanding } from '../io/land-again.ts'
+import { type BranchTip, findOpenLanding } from '../io/land-again.ts'
 import { runSteps } from '../io/land-steps.ts'
 import { barOf, branchAt, type Unbarred } from '../io/landing-bars.ts'
 import { logLine } from '../io/log.ts'
@@ -38,7 +38,7 @@ import { askChecks } from './landing-checks.ts'
 /** What `land` asks of the modules around it, in the order in which it asks. */
 function landingSteps($: EngineInterface) {
   return {
-    findOpenLanding: (landing: Landing) => findOpenLanding($, landing),
+    findOpenLanding: (landing: Landing, stand: BranchTip) => findOpenLanding($, landing, stand),
     changedBeyondSetUp: (scope: Scope, tree: AgentTree) => changedBeyondSetUp($, scope, tree),
     askChecks: (checks: readonly LandingCheck[], facts: LandingFacts, notes: string[]) =>
       askChecks($, checks, facts, notes),
@@ -152,7 +152,7 @@ async function judge(
   const prepared = await step(landSteps.readWork, () => prepare($, call, bar, found))
   if (prepared.kind === 'stops') return failed(prepared.text)
   const { landing } = prepared
-  const open = await step(landSteps.findOpen, () => steps.findOpenLanding(landing))
+  const open = await step(landSteps.findOpen, () => steps.findOpenLanding(landing, prepared))
   if (open.kind === 'stops') return failed(open.text)
   // It can name a copy of the person's own edit, so it stands in front of the answer however the call ends.
   call.notes.push(...open.said)
@@ -181,10 +181,8 @@ async function judge(
 }
 
 /** What is known of the work before anything is changed. */
-interface Prepared {
+interface Prepared extends BranchTip {
   readonly landing: Landing
-  /** The last commit of the agent's branch, or `null` where the branch is gone. */
-  readonly tip: string | null
   /** What the steps of an earlier call changed on the branch. */
   readonly stepPaths: readonly string[]
 }
@@ -227,7 +225,7 @@ async function prepare(
   const sessionTip = await tipOf($, workspace, sessionBranch)
   if (sessionTip === null) throw new Error('no session branch')
   const tip = await tipOf($, workspace, branch)
-  const { ownCommits, paths, stepPaths } =
+  const { ownCommits, paths, stepPaths, shared } =
     tip === null ? nothing : await readBranch($, workspace, { sessionTip, tip, landCommits: agent.landCommits ?? [] })
   const landing: Landing = {
     scope,
@@ -242,10 +240,10 @@ async function prepare(
     ownCommits,
     leftBySetUp: await leftBySetUp($, scope, agentId),
   }
-  return { kind: 'goes', said: [], landing, tip, stepPaths }
+  return { kind: 'goes', said: [], landing, tip, shared, stepPaths }
 }
 
-const nothing = { ownCommits: [], paths: [], stepPaths: [] }
+const nothing = { ownCommits: [], paths: [], stepPaths: [], shared: null }
 
 /** The commit the agent's tree began at, by the record's last entry of a tree, or `null` where it holds none. */
 function beganAt({ created = [] }: Helper): string | null {
@@ -276,8 +274,8 @@ async function readBranch(
     return [...new Set(each.flat())]
   }
   const own = commits.filter(isOwn)
-  const base = (await ask($, folder, ['merge-base', sessionTip, tip])).trim()
-  const all = await changedPaths($, folder, base, tip)
+  const shared = (await ask($, folder, ['merge-base', sessionTip, tip])).trim()
+  const all = await changedPaths($, folder, shared, tip)
   // A merge of `land`'s has two parents, and a commit of the steps has one.
   const stepPaths = await changedIn(commits.filter((commit) => !isOwn(commit) && commit.length === 2))
   const ownPaths = stepPaths.length === 0 ? all : await changedIn(own)
@@ -285,6 +283,7 @@ async function readBranch(
     ownCommits: own.map(([id = '']) => id),
     paths: all.filter((path) => !stepPaths.includes(path) || ownPaths.includes(path)),
     stepPaths,
+    shared,
   }
 }
 

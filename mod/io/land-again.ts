@@ -18,12 +18,19 @@ type Found = Phase<{ readonly commit: string | null }>
 
 const nothing: Phase = { kind: 'goes', said: [] }
 
+/** Where the agent's branch stands. Both are `null` where it is gone. */
+export interface BranchTip {
+  /** Its last commit. */
+  readonly tip: string | null
+  /** The last commit that it and the session's branch both hold, which is its own last where nothing was added since. */
+  readonly shared: string | null
+}
+
 /** Clears what an earlier call left open, and gives its commit where that call had merged already. */
-export async function findOpenLanding($: EngineInterface, landing: Landing): Promise<Found> {
-  const { tree, scope } = landing
-  const { workspace } = scope.place
-  const tip = await commitAt($, workspace, `refs/heads/${tree.branch}`)
-  const landed = await findLanded($, landing, tip)
+export async function findOpenLanding($: EngineInterface, landing: Landing, stand: BranchTip): Promise<Found> {
+  const { tree } = landing
+  const { tip } = stand
+  const landed = await findLanded($, landing, stand)
   if (landed.kind === 'stops') return landed
   if (landed.commit !== null) return landed
   // Without a `.git` of its own git would answer in the tree's folder for the checkout around it.
@@ -47,7 +54,7 @@ const stop = (texts: readonly string[]): Phase<never> => ({ kind: 'stops', text:
  * branch was undone and still stands in the branch, since git takes the commits of that landing for merged and would leave
  * them out.
  */
-async function findLanded($: EngineInterface, landing: Landing, tip: string | null): Promise<Found> {
+async function findLanded($: EngineInterface, landing: Landing, { tip, shared }: BranchTip): Promise<Found> {
   const { scope, folder, agent, sessionBranch, sessionTip } = landing
   const { workspace } = scope.place
   const lines = await readLines($, logFolder(folder), asLogLine)
@@ -56,8 +63,6 @@ async function findLanded($: EngineInterface, landing: Landing, tip: string | nu
   const own = landingsOf(new Set([agent.name]))
   // The landing of a successor takes the branch away too, once it holds all of it, and logs the successor's name alone.
   const logged = tip === null && own.length === 0 ? landingsOf(await followersOf($, folder, agent.name)) : own
-  // The last commit that both branches hold, which is the tip where nothing was added since.
-  const shared = tip === null ? null : (await ask($, workspace, ['merge-base', tip, sessionTip])).trim()
   const brought = shared === null ? null : await mergeOf($, workspace, shared, sessionTip)
   const last = tip === null ? (logged[0] ?? null) : shared === tip ? brought : null
   if (tip === null && last !== null && !(await isIn($, workspace, last, sessionTip))) {
