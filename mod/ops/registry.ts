@@ -99,11 +99,11 @@ function checklistRules($: EngineInterface): readonly ChecklistRule[] {
 }
 
 /**
- * What is asked before an agent starts or is started again by a message. The stop is first: one that breaks hides those
- * behind it.
+ * What is asked before an agent starts or is started again by a message. The landing is first: it reads no file, so it
+ * cannot break and hide the stop.
  */
 function dispatchHolds($: EngineInterface): readonly DispatchHold[] {
-  return [stopHold($), landHold($)]
+  return [landHold($), stopHold($)]
 }
 
 /** The reasons for which a landing is refused before it merges. */
