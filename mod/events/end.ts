@@ -98,8 +98,11 @@ export async function answerReport(
   // The error's text is the platform's, and the record, the log and the text below hold none of it. The text stands
   // before anything is written, and `closeEnd` throws nothing, so that no fault passes on Claude Code's end.
   if (e.status === 'failed') {
-    const report = stored.kind === 'found' ? page : null
-    return close({ state: 'failed', report }, { text: endTexts.failed(name), isContinued: true })
+    // A report filed before the error is the round's account all the same.
+    if (stored.kind === 'found') {
+      return close({ state: 'failed', report: page }, { text: accountOf(name, stored.value, page) })
+    }
+    return close({ state: 'failed', report: null }, { text: endTexts.failed(name), isContinued: true })
   }
   const isFaulted = await hasReportFault($, e.agentId)
   if (stored.kind === 'found') {

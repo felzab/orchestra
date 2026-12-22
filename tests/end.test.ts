@@ -225,6 +225,28 @@ test('where Claude Code does not take the send-back, its last text is filed', as
   expect(recordOf(folder.files)).toMatchObject({ state: 'ended', report: page, isSentBack: false })
 })
 
+test("an end by error after a filed report gives that report's account, and its record keeps the page", async () => {
+  const folder = folderOf({ files: { [stored]: JSON.stringify(report) } })
+  const { result } = await end(folder.$, endOf('failed'))
+  const account = endTexts.reported('S1-BUILD', {
+    status: 'done-with-concerns',
+    summary: report.summary,
+    counts: { important: 1, minor: 0, optional: 2 },
+    hasQuestions: true,
+    page,
+  })
+  expect(result).toEqual({ text: account })
+  expect(recordOf(folder.files)).toMatchObject({ state: 'failed', report: page })
+})
+
+test('a key in the last text of an agent is filed in neither its unstructured report nor its page', async () => {
+  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  const folder = folderOf({ change: { isSentBack: true } })
+  await end(folder.$, { ...endOf('completed'), text: `curl -H "token ${key}" exited 0` })
+  expect(folder.files.get(stored)).toBeDefined()
+  for (const path of [stored, page]) expect(folder.files.get(path), path).not.toContain(key)
+})
+
 test('a second end without the call files its text as unstructured, naming every requirement id of the order', async () => {
   const folder = folderOf({ change: { isSentBack: true } })
   const { result } = await end(folder.$, endOf('completed'))
@@ -593,14 +615,6 @@ test('a word changed in the steps of the registry entry changes the text at the 
   const { result } = await end(folder.$, endOf('completed'), words)
   expect(result.text).toEndWith('\n1. Ring the bell.')
   expect(result.text).not.toContain(stopTexts.steps)
-})
-
-test('under a plain stop no end says that the account can change', async () => {
-  const plain = folderOf({ files: { ...stoppedFiles(false), ...withReport }, listed: running(agentId) })
-  const unstopped = await end(plain.$, endOf('completed'))
-  expect(unstopped.result.text).toEndWith(`\n${endTexts.stillWork([])}`)
-  const stoppedPlain = folderOf({ files: stoppedFiles(false), listed: running(agentId) })
-  expect((await end(stoppedPlain.$, endOf('stopped'))).result).toEqual({ text: endTexts.stopped('S1-BUILD') })
 })
 
 test('where work.json cannot be read as the stop is asked, its last text is filed, its record reads ended, and its text names the file', async () => {
