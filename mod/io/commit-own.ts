@@ -3,10 +3,18 @@ import type { EngineInterface } from 'claude-code'
 import type { Scope } from '../core/types.ts'
 import { notYetTexts } from '../text/not-yet.ts'
 
-/** What a commit came to. `leftOut` names each path that stays uncommitted. */
+/** The paths that stay uncommitted, in one list or the other. */
+interface Uncommitted {
+  /** Each one left out by a rule or a line, as it should be. */
+  readonly leftOut: readonly string[]
+  /** Each one that could not be read, which a caller that passed over it names to the person. */
+  readonly unreadable: readonly string[]
+}
+
+/** What a commit came to. */
 type Committed =
-  | { readonly kind: 'committed'; readonly commit: string; readonly leftOut: readonly string[] }
-  | { readonly kind: 'nothing'; readonly leftOut: readonly string[] }
+  | ({ readonly kind: 'committed'; readonly commit: string } & Uncommitted)
+  | ({ readonly kind: 'nothing' } & Uncommitted)
   /** Another program holds this file, and nothing was committed. */
   | { readonly kind: 'held'; readonly path: string }
   /** Git or a hook of the project's refused it, in its own words. */
