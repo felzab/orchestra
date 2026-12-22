@@ -7,9 +7,10 @@ import type { Scope } from '../core/types.ts'
 import { notUtf8 } from '../text/exclude-line.ts'
 import { type Borne, lineReasons, outsideTexts } from '../text/remove-outside.ts'
 import { settingsPath } from './config.ts'
+import { changeExclude } from './exclude-line.ts'
 import { git } from './git.ts'
 import { untrackedLinks } from './remove-tree.ts'
-import { changeJson, changeText, type Entry, reach, readEntries, readLines, readText } from './store.ts'
+import { changeJson, type Entry, reach, readEntries, readLines, readText } from './store.ts'
 import { listTrees } from './unlanded.ts'
 import { findAllWorks } from './works.ts'
 import { spellPath } from './workspace.ts'
@@ -66,7 +67,7 @@ export async function takeOutside(
       continue
     }
     const { target } = value
-    const written = await changeText($, scope, target, (text) => withoutLine(text ?? ''))
+    const written = await changeExclude($, target, withoutLine)
     if (written.kind !== 'written') {
       said.push(outsideTexts.lineHeld(treesLine, target))
       continue

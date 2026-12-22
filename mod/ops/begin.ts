@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { byHandFile, planFile, workFile, workFolder } from '../core/paths.ts'
-import { asHelper, asPlan, asWork, readByHand, type Work } from '../core/records.ts'
+import { asHelper, asPlan, asWork, type PlannedSession, readByHand, type Work } from '../core/records.ts'
 import type { Call, Gathered, JsonObject, Operation, Outcome, Scope, Section, Unreadable } from '../core/types.ts'
 import { recordFile, runs } from '../io/agents.ts'
 import { findUnreadable } from '../io/health.ts'
@@ -27,7 +27,7 @@ import {
 import { maskWords, type Masked } from '../io/words.ts'
 import { findShut, findWorks } from '../io/works.ts'
 import { statusTexts } from '../text/status.ts'
-import { noteByHand, workSteps, workTexts } from '../text/work.ts'
+import { noteByHand, type Unplanned, workSteps, workTexts } from '../text/work.ts'
 import { folderSection } from './folder-section.ts'
 import { printSections, tellFault } from './sections.ts'
 import { liftStop } from './stop.ts'
@@ -201,11 +201,10 @@ async function goOn(
 
   const open = findOpenSession(work.value)
   const view: View = { states: [state], goesOn: true, byHand, unreadable: [...files, ...byHand.unreadable] }
-  const isPlanRead = !state.unreadable.some(({ path }) => path === planFile(folder))
   const unlogged = endUnwritten(logged)
   const said = ran([
     open === null
-      ? workTexts.goesOnBetween(name, planFile(folder), isPlanRead ? (state.next?.name ?? null) : undefined)
+      ? workTexts.goesOnBetween(name, await findNext($, planFile(folder), state))
       : workTexts.goesOnInSession(name, open.name, open.way),
     await printSections($, call, 'begin', parts($, view)),
     others.length === 0 ? null : workTexts.waitToo(name, others),
@@ -216,6 +215,26 @@ async function goOn(
     unlogged?.text ?? null,
   ])
   return unlogged === null && lifted?.kind !== 'failed' ? said : { ...said, kind: 'failed' }
+}
+
+/**
+ * The planned session that comes next by its name, what is to be written for one where none is planned, or `null` where
+ * the plan cannot be read.
+ */
+async function findNext(
+  $: EngineInterface,
+  planPath: string,
+  { work, next }: WorkState,
+): Promise<string | Unplanned | null> {
+  if (next !== null) return next.name
+  const plan = await readJson($, planPath, asPlan)
+  if (plan.kind === 'unreadable') return null
+  const known = [...work.sessions, ...(plan.kind === 'found' ? plan.value.sessions : [])]
+  const number = Math.max(0, ...known.map(({ name }) => Number(name.slice(`${work.name}-`.length)) || 0)) + 1
+  const session = `${work.name}-${String(number)}`
+  const entry: PlannedSession = { number, name: session, state: 'planned', specification: null, preconditions: [] }
+  const isNew = plan.kind === 'missing'
+  return { planPath, isNew, json: JSON.stringify(isNew ? { format: 1, sessions: [entry] } : entry), session }
 }
 
 /** The record of the work that stands in the folder where it is among the files that cannot be read, or `null`. */

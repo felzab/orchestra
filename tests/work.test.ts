@@ -541,7 +541,7 @@ test('a session that cannot be opened is refused with the reason, and no file ch
     ],
     [files, { work: 'till', session: 'till-2' }, workTexts.noWork('till')],
     [files, { work: 'shop', session: 'shop-1' }, workTexts.sessionOver('shop-1', 'shop')],
-    [files, { work: 'shop', session: 'shop-9' }, workTexts.notPlanned(['shop-2'], 'shop', '')],
+    [files, { work: 'shop', session: 'shop-9' }, workTexts.notPlanned(['shop-2'], 'shop', `${shop}/plan.json`)],
     // A kill can come between the end of a session's record and its state in the plan.
     [
       { ...files, [`${shop}/plan.json`]: JSON.stringify(plan(planned('shop-1'))) },
@@ -736,20 +736,31 @@ test('a planned session is named with each command, which is not run, and the on
   ])
 })
 
-test('between two sessions without a plan begin says how the next one is planned', async () => {
-  const given = betweenSessions()
-  const folder = folderOf({ ...given, [`${shop}/plan.json`]: JSON.stringify(plan()) })
-  const { text, exitCode } = await call(folder, 'begin', {})
-  expect(exitCode).toBe(0)
-  expect(text).toContain('No session of it is open. None is planned.')
-  expect(text).toContain(`${shop}/plan.json`)
+test('between two sessions with none planned, what begin gives to write and to type opens the next one', async () => {
+  const path = `${shop}/plan.json`
+  const dropped = plan(planned('shop-1', { state: 'ended' }), planned('shop-2', { state: 'dropped' }))
+  for (const [old, name] of [
+    [null, 'shop-2'],
+    [plan(), 'shop-2'],
+    [dropped, 'shop-3'],
+  ] as const) {
+    const folder = folderOf(betweenSessions())
+    if (old === null) folder.files.delete(path)
+    else folder.files.set(path, JSON.stringify(old))
+    const { text, exitCode } = await call(folder, 'begin', {})
+    expect([exitCode, text.includes(path)]).toEqual([0, true])
+    const json = JSON.parse(/^\{.*\}$/m.exec(text)?.[0] ?? '{}') as Plan & PlannedSession
+    folder.files.set(path, JSON.stringify(old === null ? json : { ...old, sessions: [...old.sessions, json] }))
+    const command = /\/orchestra:do open \S+ \S+/.exec(text)?.[0] ?? ''
+    expect((await type(inProject(folder), command)).text).toContain(workTexts.opened(name, 'shop', shop))
+  }
 })
 
 test('beside a damaged plan begin names the file, and asks for no new one in its place', async () => {
   const given = { ...betweenSessions(), [`${shop}/plan.json`]: '{"format":' }
   const { text, exitCode } = await call(folderOf(given), 'begin', {})
   expect(exitCode).toBe(0)
-  expect(text).toContain(`${workTexts.goesOnBetween('shop', '')}\n\n${looked}`)
+  expect(text).toContain(`${workTexts.goesOnBetween('shop', null)}\n\n${looked}`)
   expect(text).toContain(`${looked}\n\n${workTexts.unreadables}\n- ${shop}/plan.json: `)
 })
 

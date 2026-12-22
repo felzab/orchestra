@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import type { WrittenThing } from '../mod/core/records.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { excludeLines } from '../mod/io/exclude-line.ts'
+import { listOutside, takeOutside } from '../mod/io/remove-outside.ts'
 import { data, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
 
@@ -34,7 +35,7 @@ function project(text: string | null, files: Readonly<Record<string, string>> = 
     [...engine.files].flatMap(([path, one]) =>
       path.startsWith(`${data}/written/`) ? [JSON.parse(one) as WrittenThing] : [],
     )
-  return { ...engine, excludeFrom, entries }
+  return { ...engine, $, excludeFrom, entries }
 }
 
 test('the line is noted and then written on a line of its own, and every other byte stays', async () => {
@@ -57,9 +58,19 @@ test('the line is noted and then written on a line of its own, and every other b
     expect(await one.excludeFrom('/shop')).toEqual([{ kind: 'written' }])
     expect(one.files.get(file)).toBe(after)
     expect(one.entries()).toMatchObject([noted])
-    const renamed = one.steps.filter((step) => step.startsWith('rename')).map((step) => step.split(' ')[2] ?? '')
-    expect(renamed.at(-1)).toBe(file)
+    // Behind the note, and in its place: a rename would leave the file to its owner alone.
+    expect(one.steps.at(-1)).toBe(`write ${file}`)
   }
+})
+
+test('the removal takes the line out in the same way, and leaves every other', async () => {
+  const { $, excludeFrom, files, steps } = project('# mine\n')
+  await excludeFrom('/shop')
+  const scope = await makeScope($, run)
+  const going = (await listOutside($, scope, null)).filter(({ stays }) => stays === null).map(({ thing }) => thing)
+  steps.length = 0
+  await takeOutside($, scope, null, going)
+  expect([files.get(file), steps[0]]).toEqual(['# mine\n', `write ${file}`])
 })
 
 test('a line that is there already is neither written nor noted as made by orchestra', async () => {
@@ -70,6 +81,13 @@ test('a line that is there already is neither written nor noted as made by orche
 test('a file that is not saved as UTF-8 is left as it is, since its letters would be lost', async () => {
   const { excludeFrom, entries, steps } = project('# B\uFFFDro\n')
   expect([await excludeFrom('/shop'), entries(), steps]).toMatchObject([[{ kind: 'unreadable' }], [], []])
+})
+
+test('a file that another program holds keeps its text, and is named', async () => {
+  const { excludeFrom, files, holdFile } = project('# mine\n')
+  holdFile(file, 'EBUSY', Infinity)
+  expect(await excludeFrom('/shop')).toEqual([{ kind: 'held', path: file }])
+  expect(files.get(file)).toBe('# mine\n')
 })
 
 test('of three trees at once one writes the line, in the main repository from wherever the session runs', async () => {
