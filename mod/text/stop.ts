@@ -29,8 +29,8 @@ export const stopTexts = {
   /** The words for several agents, and their form for one. */
   kept: (count: number): string =>
     count === 1
-      ? 'Its work is kept: its copy of the project stays with everything in it, and nothing new starts until you go on.'
-      : "Their work is kept: each one's copy of the project stays with everything in it, and nothing new starts until you go on.",
+      ? 'Its work is kept: nothing the agent wrote is deleted, and nothing new starts until you go on.'
+      : 'Their work is kept: nothing an agent wrote is deleted, and nothing new starts until you go on.',
   noneStarts: 'Nothing new starts until you go on.',
   /** With `finish`, where a file could not be read, so that nobody knows whether an agent runs. */
   startsNone: 'Nothing new starts now.',
@@ -60,6 +60,7 @@ export const stopTexts = {
         : count === 1
           ? 'You are told when it has ended; keep this conversation open until then.'
           : 'You are told when the last one has ended; keep this conversation open until then.',
+      isTold ? 'To see who still works, type /orchestra:status.' : null,
       'You need not wait if your usage limit comes first: nothing saved is lost.',
       count === 1 ? 'To end it at once, type /orchestra:stop.' : 'To end them at once, type /orchestra:stop.',
     ]

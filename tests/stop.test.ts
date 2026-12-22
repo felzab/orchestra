@@ -111,7 +111,7 @@ test('a stop stops each agent of the work that runs, keeps the rest, and stands 
   expect(text).toBe(
     [
       'Stopped 2 agents: S3-BUILD and S4-REVIEW-CODE.',
-      "Their work is kept: each one's copy of the project stays with everything in it, and nothing new starts until you go on.",
+      'Their work is kept: nothing an agent wrote is deleted, and nothing new starts until you go on.',
       'To go on, type /orchestra:start, or tell Claude to go on.',
       'To stop at once while Claude is working, press the stop button, or Esc in a terminal, first.',
     ].join('\n\n'),
@@ -204,8 +204,13 @@ test('a TaskStop that rejects keeps no other agent from being stopped', async ()
 test('the reply on one agent says that its work is kept', async () => {
   const folder = folderOf(agentOf('a1', 'S3-BUILD'), [{ id: 'a1', status: 'running' }])
   const { text } = await stopWith(folder)
-  expect(text).toStartWith(
-    'Stopped 1 agent: S3-BUILD.\n\nIts work is kept: its copy of the project stays with everything in it, and nothing new starts until you go on.',
+  expect(text).toBe(
+    [
+      'Stopped 1 agent: S3-BUILD.',
+      'Its work is kept: nothing the agent wrote is deleted, and nothing new starts until you go on.',
+      'To go on, type /orchestra:start, or tell Claude to go on.',
+      'To stop at once while Claude is working, press the stop button, or Esc in a terminal, first.',
+    ].join('\n\n'),
   )
 })
 
@@ -341,7 +346,7 @@ test('/orchestra:switch stops nobody, sets the stop with finish, and gives its w
   expect(answer?.text).toBe(
     [
       'Nothing new starts now. 2 agents still work and each will finish and file its report: S3-BUILD, S4-REVIEW-CODE.',
-      'You are told when the last one has ended; keep this conversation open until then. You need not wait if your usage limit comes first: nothing saved is lost. To end them at once, type /orchestra:stop.',
+      'You are told when the last one has ended; keep this conversation open until then. To see who still works, type /orchestra:status. You need not wait if your usage limit comes first: nothing saved is lost. To end them at once, type /orchestra:stop.',
       'Then:\n1. Change the account: in the desktop app, sign out and in from the app menu; in a terminal, type /login.\n2. Type /orchestra:start; in the app, in a new session in this folder.',
       'To go on with this account after all, type /orchestra:start.',
     ].join('\n\n'),
@@ -361,6 +366,7 @@ test('/orchestra:switch where a file could not be read does not promise to tell'
   expect(answer?.exitCode).toBe(1)
   expect(answer?.text).toContain(stopTexts.mayWork)
   expect(answer?.text).not.toContain('You are told')
+  expect(answer?.text).not.toContain('/orchestra:status')
   expect(answer?.text).toEndWith(`Then:\n${stopTexts.steps}\n\n${stopTexts.goOnAfterAll}`)
 })
 
@@ -425,10 +431,14 @@ test('a switch typed while a plain stop stands is a switch, and going on ends it
 test('/orchestra:switch on one agent speaks of it alone, and on none says the account can change now', async () => {
   const one = folderOf(agentOf('a1', 'S3-BUILD'), [{ id: 'a1', status: 'running' }])
   const { text = '' } = (await typedPage(one, 'orchestra:switch')) ?? {}
-  expect(text).toStartWith(
-    'Nothing new starts now. 1 agent still works and will finish and file its report: S3-BUILD.\n\nYou are told when it has ended; keep this conversation open until then.',
+  expect(text).toBe(
+    [
+      'Nothing new starts now. 1 agent still works and will finish and file its report: S3-BUILD.',
+      'You are told when it has ended; keep this conversation open until then. To see who still works, type /orchestra:status. You need not wait if your usage limit comes first: nothing saved is lost. To end it at once, type /orchestra:stop.',
+      'Then:\n1. Change the account: in the desktop app, sign out and in from the app menu; in a terminal, type /login.\n2. Type /orchestra:start; in the app, in a new session in this folder.',
+      'To go on with this account after all, type /orchestra:start.',
+    ].join('\n\n'),
   )
-  expect(text).toContain('To end it at once, type /orchestra:stop.')
   const none = folderOf()
   const answer = await typedPage(none, 'orchestra:switch')
   expect(answer).toEqual({
