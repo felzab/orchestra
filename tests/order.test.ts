@@ -209,7 +209,7 @@ test("the earlier agent's own branch is merged first, and then each forerunner's
   const mergesOf = async (job: Job, given: Partial<Earlier>) =>
     (await render(job, { earlier: { ...earlier, ...given } })).split('\n').filter((line) => line.includes('git merge'))
   expect(await mergesOf('build', { forerunners })).toEqual([
-    'First run `git merge worktree-agent-a1`. Where it fails, run `git merge --abort`, say so in your report and read the files on that branch.',
+    'First run `git merge worktree-agent-a1`.',
     briefTexts.mergeThen('worktree-agent-b0'),
     briefTexts.mergeThen('worktree-agent-a0'),
   ])

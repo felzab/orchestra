@@ -12,11 +12,9 @@ export const briefTexts = {
 
   succession: 'The work you take up',
   /** The successor's first step, where both agents have a tree. These words are fixed by the specification. */
-  mergeFirst: (branch: string) =>
-    `First run \`git merge ${branch}\`. Where it fails, run \`git merge --abort\`, say so in your report and read the files on that branch.`,
-  /** Each later merge, of a forerunner's branch after a newer one's, in the same words on a merge that fails. */
-  mergeThen: (branch: string) =>
-    `Then run \`git merge ${branch}\`. Where it fails, run \`git merge --abort\`, say so in your report and read the files on that branch.`,
+  mergeFirst: (branch: string) => `First run \`git merge ${branch}\`.`,
+  /** Each later merge, of a forerunner's branch after a newer one's. */
+  mergeThen: (branch: string) => `Then run \`git merge ${branch}\`.`,
   takeUp: (name: string) => `You take up the work of the agent ${name}, which no longer runs. What it left:`,
   earlierOrder: (path: string) => `Its order: \`${path}\``,
   earlierReport: (round: number, path: string) => `Its report of round ${String(round)}: \`${path}\``,
