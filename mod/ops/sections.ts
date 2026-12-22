@@ -36,7 +36,7 @@ export async function tellFault(
   $: EngineInterface,
   scope: Scope | null,
   error: unknown,
-  call: Pick<Call, 'caller' | 'agentId' | 'input'>,
+  call: Pick<Call, 'caller' | 'agentId'>,
   operation: string,
   isInAnswer = true,
 ): Promise<string> {
@@ -46,14 +46,13 @@ export async function tellFault(
   return told.text
 }
 
-function placeOf(call: Pick<Call, 'caller' | 'agentId' | 'input'>, operation: string): FaultPlace {
+function placeOf(call: Pick<Call, 'caller' | 'agentId'>, operation: string): FaultPlace {
   const isTool = call.caller !== 'person'
   return {
     event: isTool ? 'tool.call' : 'command.run',
     operation,
     tool: isTool ? toolOf(operation) : null,
     agentId: call.agentId,
-    payload: call.input,
   }
 }
 

@@ -1,6 +1,5 @@
 // Brings an agent's work from its tree onto the session's branch, as one commit that `undo` takes back.
 import type { EngineInterface } from 'claude-code'
-import { StepFailed } from '../core/fault.ts'
 import type { Landing } from '../core/landing.ts'
 import { logFolder, planFile } from '../core/paths.ts'
 import { asHelper, asLogLine, asPlan, isOfKind, type Helper, type PlannedItem } from '../core/records.ts'
@@ -25,7 +24,6 @@ import { git } from '../io/git.ts'
 import { findOpenLanding } from '../io/land-again.ts'
 import { runSteps } from '../io/land-steps.ts'
 import { barOf, branchAt, type Unbarred } from '../io/landing-bars.ts'
-import { closeEntry, readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { mergeInTree, mergeLast } from '../io/merge.ts'
 import { runBetweenLooks } from '../io/outside-changes.ts'
@@ -37,7 +35,6 @@ import { landSteps, landTexts } from '../text/land.ts'
 import { noteByHand } from '../text/work.ts'
 import { carriedCheck } from './landing-carried.ts'
 import { askChecks } from './landing-checks.ts'
-import { tellFault } from './sections.ts'
 
 /** What `land` asks of the modules around it, in the order in which it asks. */
 function landingSteps($: EngineInterface) {
@@ -94,9 +91,6 @@ const stops = (text: string): Phase<never> => ({ kind: 'stops', text })
 /** The landings under way in this process, each with its agent's name, so that none outlasts the process. */
 const underWay = new Set<{ readonly agent: string }>()
 
-/** What a held message waits for, as its ledger entry names it. */
-const triggerOf = (agent: string): string => `landed:${agent}`
-
 /**
  * The landing of an agent's work, as an entry of the list the dispatch asks. An agent at work would write into the tree
  * whose changes the landing commits. The person is told of each message held: Claude Code shows one they typed to the
@@ -108,7 +102,7 @@ export function landHold($: EngineInterface): DispatchHold {
     ask: (_scope, agent) => {
       if (![...underWay].some((landing) => landing.agent === agent)) return Promise.resolve(null)
       $.ui.log(landTexts.heldForPerson(agent))
-      return Promise.resolve({ trigger: triggerOf(agent), sentence: landTexts.held(agent) })
+      return Promise.resolve({ trigger: `landed:${agent}`, sentence: landTexts.held(agent) })
     },
   }
 }
@@ -116,14 +110,9 @@ export function landHold($: EngineInterface): DispatchHold {
 /**
  * Runs a part of a landing with its agent held back, or gives why it does not run, where the agent runs already. The hold
  * stands before Claude Code answers whether it runs, so that no start falls between the two. It ends with the part,
- * whatever way that ends, and what waited for it is named then.
+ * whatever way that ends.
  */
-async function whileHeld<T>(
-  $: EngineInterface,
-  call: Call,
-  { work, agent }: Pick<Landing, 'work' | 'agent'>,
-  part: () => Promise<T>,
-): Promise<T | Outcome> {
+async function whileHeld<T>($: EngineInterface, agent: Helper, part: () => Promise<T>): Promise<T | Outcome> {
   const landing = { agent: agent.name }
   underWay.add(landing)
   try {
@@ -131,29 +120,6 @@ async function whileHeld<T>(
     return await part()
   } finally {
     underWay.delete(landing)
-    await nameHeld($, call, work, agent.name)
-  }
-}
-
-/**
- * Names each message the landing held back in front of the call's answer, and closes its entry: the agent may never start
- * again, and its file keeps the text. It throws nothing, since the landing has its own outcome by now.
- */
-async function nameHeld($: EngineInterface, call: Call, work: string, name: string): Promise<void> {
-  try {
-    const { items } = await readOpen($, call, work)
-    const waiting = items.filter(({ agent, trigger }) => agent === name && trigger === triggerOf(name))
-    if (waiting.length === 0) return
-    call.notes.push(landTexts.waited(name, waiting))
-    for (const { id } of waiting) {
-      const unclosed = endUnwritten(await closeEntry($, call, id, 'named', landTexts.namedAtEnd, work))
-      if (unclosed !== null) call.notes.push(unclosed.text)
-    }
-  } catch (error) {
-    // Where Claude Code has given up on the call, nobody reads its answer, and the ledger keeps what waits.
-    if (call.signal.aborted) return
-    const fault = new StepFailed(landSteps.nameHeld, error)
-    call.notes.push(landTexts.heldUnread(name, await tellFault($, call, fault, call, 'land')))
   }
 }
 
@@ -173,7 +139,7 @@ async function runLand(
   if (bar.kind === 'stops') return failed(bar.text)
   const found = await step(landSteps.readWork, () => findAgent($, bar.folder, call.input.agent as string))
   if (found.kind === 'stops') return failed(found.text)
-  return whileHeld($, call, { work: bar.work, agent: found.agent }, () => judge($, call, bar, found, checks, steps))
+  return whileHeld($, found.agent, () => judge($, call, bar, found, checks, steps))
 }
 
 /** Looks at the work, asks the checks and lands it. */
@@ -212,7 +178,7 @@ async function judge(
   const [refusal, ...others] = refusals
   if (refusal === undefined) return bring($, call, prepared, steps, facts)
   // The hold ends with this answer, since the refusal may stand.
-  const goOn = (): Promise<Outcome> => whileHeld($, call, landing, () => bring($, call, prepared, steps, facts))
+  const goOn = (): Promise<Outcome> => whileHeld($, landing.agent, () => bring($, call, prepared, steps, facts))
   return { kind: 'refused', refusal: { ...refusal, isPassable: true }, others, work: landing.work, goOn }
 }
 
@@ -373,6 +339,8 @@ async function bring(
   if (bar.kind === 'stops') return failed(bar.text)
   const tip = await step(landSteps.askBars, () => tipOf($, call.place.workspace, sessionBranch))
   if (tip !== sessionTip) return failed(landTexts.moved(sessionBranch))
+  // A start that was on its way as the hold began, or whose handler broke, was not held.
+  if (await step(landSteps.askBars, () => runs($, landing.agent))) return failed(landTexts.runs(landing.agent.name))
   const last = await step(landSteps.mergeLast, () => steps.mergeLast(landing))
   if (last.kind === 'stops') return failed(last.text)
   return finish($, prepared, steps, {

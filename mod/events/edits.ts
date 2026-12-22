@@ -38,7 +38,7 @@ export async function answerFileCall<E extends ToolCallInput>(
     missed.push(...unsaved)
     return deny
   }
-  const place = { event: 'tool.call', operation: null, tool: e.tool, agentId, payload: e }
+  const place = { event: 'tool.call', operation: null, tool: e.tool, agentId }
   const deny = await askEach($, scope, place, [
     async () => (isWrite ? settle(await fenceEdit($, scope, call)) : null),
     async () => {

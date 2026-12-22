@@ -34,7 +34,6 @@ const work = (sessions: readonly object[]): string =>
     pluginVersion: '1.0.0',
     createdAt: start,
     confirmed: start,
-    sentOn: null,
     end: null,
     sessions,
   })

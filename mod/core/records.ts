@@ -118,15 +118,8 @@ export interface Work {
   readonly createdAt: string
   /** When the person said yes to the playback. */
   readonly confirmed: string | null
-  readonly sentOn: SentOn | null
   readonly end: { readonly at: string; readonly how: 'done' | 'stopped' } | null
   readonly sessions: readonly Session[]
-}
-
-/** Orchestra itself sent the person to a new conversation, which therefore takes the folder without a question. */
-export interface SentOn {
-  readonly reason: 'git' | 'outerRepository'
-  readonly at: string
 }
 
 export interface Session {
@@ -620,8 +613,6 @@ const issue = object<Issue>({
     versions: object<FaultReport['versions']>({ plugin: text, claudeCode: text, system: text }),
     where: { type: 'object', properties: { step: takesNull(text) } },
     what: { type: 'object' },
-    payload: { type: 'object' },
-    around: { type: 'object' },
   }),
   filed: textOrNull,
 })
@@ -646,7 +637,6 @@ const work = object<Work>({
   pluginVersion: text,
   createdAt: time,
   confirmed: timeOrNull,
-  sentOn: orNull(object<SentOn>({ reason: { enum: ['git', 'outerRepository'] }, at: time })),
   end: orNull(object<NonNullable<Work['end']>>({ at: time, how: { enum: ['done', 'stopped'] } })),
   sessions: listOf(
     object<Session>(

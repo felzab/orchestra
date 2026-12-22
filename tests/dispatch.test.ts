@@ -490,14 +490,16 @@ const ledgerOf = (files: ReadonlyMap<string, string>): unknown[] =>
 test('the record stands as dispatched before the call goes on, and its spawn, its first step and each step fill it', async () => {
   const folder = await folderOf({ orders: [build] })
   const seen: unknown[] = []
+  const scratch = `${cache}/shop/shop-1/scratch/S1-BUILD`
   const beneath = async (): Promise<ToolCallResult> => {
-    seen.push(readRecord(folder.files))
+    // Its scratch folder stands empty before it starts.
+    seen.push(await folder.$.fs.list(scratch), readRecord(folder.files))
     return starting(folder.$)()
   }
   const { made } = await dispatch(folder.$, callFor(build), { beneath })
   expect(made).toHaveLength(1)
-  const scratch = `${cache}/shop/shop-1/scratch/S1-BUILD`
   expect(seen).toEqual([
+    [],
     {
       name: 'S1-BUILD',
       session: 'shop-1',
@@ -664,6 +666,14 @@ test('where the record cannot be made, nothing starts, and the answer says so an
   expect(deny).toStartWith('S1-BUILD did not start, since orchestra could not write its record. ')
   expect(deny).toContain(recordOf)
   expect(deny).toEndWith(' The Agent call may be made again.')
+})
+
+test('where its scratch folder cannot be made, the agent starts all the same', async () => {
+  const folder = await folderOf({ orders: [build] })
+  const write = (path: string, text: string) =>
+    path.startsWith(cache) ? Promise.reject(new Error('EACCES: failed: EACCES')) : folder.$.fs.write(path, text)
+  const $ = { ...folder.$, fs: { ...folder.$.fs, write } } as unknown as EngineInterface
+  expect((await dispatch($, callFor(build))).made).toHaveLength(1)
 })
 
 test('a record that another program holds after a call that started nothing is a fault', async () => {

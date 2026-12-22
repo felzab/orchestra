@@ -44,16 +44,39 @@ let beforeStep: ReadonlyMap<string, Stand | null> | null = null
  * Runs a step of orchestra's own that changes the session's checkout, as the merge of a landing or the revert of an undo.
  * Until git commits it reports what it staged, which nobody can tell from another's change. So a look that falls into the
  * step takes the checkout as it stood right before. No look waits for the step, so an agent may start or end within it.
+ * What somebody only committed before leaves the listings first, since the step may change it.
  */
 export async function runBetweenLooks<T>($: EngineInterface, scope: Scope, step: () => Promise<T>): Promise<T> {
   await inTurn(looks, async () => {
     // Where git does not say it, the step runs all the same.
-    beforeStep = await listCheckout($, scope.place.workspace).catch(() => null)
+    const checkout = await listCheckout($, scope.place.workspace).catch(() => null)
+    beforeStep = checkout
+    if (checkout !== null) await forgetCommitted($, scope, checkout).catch(() => undefined)
   })
   try {
     return await step()
   } finally {
     beforeStep = null
+  }
+}
+
+/**
+ * Takes each file of the checkout out of the listings that git reports no more and that stands on the disk as it did: it
+ * was committed. One that was changed besides stays, and is named.
+ */
+async function forgetCommitted(
+  $: EngineInterface,
+  { place }: Scope,
+  checkout: ReadonlyMap<string, Stand | null>,
+): Promise<void> {
+  for (const { files } of listings.values()) {
+    for (const [path, stand] of files) {
+      // The work's folder is listed too, and may lie in a project that is the person's home folder.
+      if (checkout.has(path) || !path.startsWith(`${place.workspace}/`) || path.startsWith(`${place.roots.data}/`)) {
+        continue
+      }
+      if (isSame(stand, await standOf($, path))) files.delete(path)
+    }
   }
 }
 
@@ -121,7 +144,7 @@ async function compare($: EngineInterface, scope: Scope, agentId: string): Promi
     (error: unknown) => error,
   )
   if (failure !== null) {
-    const place = { event: 'agent.report', operation: null, tool: null, agentId, payload: null }
+    const place = { event: 'agent.report', operation: null, tool: null, agentId }
     showFault($, place, await recordFault($, scope, new StepFailed(endSteps.writeLog, failure), place))
   }
   return outsideChangesTexts.told(agents, paths)

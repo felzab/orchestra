@@ -73,7 +73,7 @@ export async function answerReport(
   const beneath = await run.goOn(e)
   // A hook beneath took the end, and the program has nothing to add to what nobody receives.
   if (beneath.consumed !== undefined) return beneath
-  const place: FaultPlace = { event: 'agent.report', operation: null, tool: null, agentId: e.agentId, payload: e }
+  const place: FaultPlace = { event: 'agent.report', operation: null, tool: null, agentId: e.agentId }
   const ending: Ending = { scope, work, folder, name, round, agentId: e.agentId, place, words }
   const page = reportPage(folder, name, round)
   const close = (change: Change, said: Said): Promise<AgentReportResult> => closeEnd($, ending, change, said)

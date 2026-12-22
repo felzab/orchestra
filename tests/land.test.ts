@@ -12,7 +12,6 @@ import { answerCall } from '../mod/ops/do.ts'
 import { land, landHold, type LandingSteps } from '../mod/ops/land.ts'
 import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
 import { landTexts } from '../mod/text/land.ts'
-import { messageTexts } from '../mod/text/messages.ts'
 import {
   agentFiles,
   callOf,
@@ -34,6 +33,7 @@ const branch = 'worktree-agent-a7'
 const recordOf = (name: string): string => `${data}/shop/agents/${name}.json`
 const plan = `${data}/shop/plan.json`
 const log = `${data}/shop/log/0001.jsonl`
+const work = `${data}/shop/work.json`
 const item: PlannedItem = { id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: [], premises: [] }
 
 const goes = <T extends object>(more: T): Phase<T> => ({ kind: 'goes', said: [], ...more })
@@ -312,7 +312,6 @@ test("in a linked worktree the landing goes to that checkout's branch, and the m
   made.does('/shop', 'worktree', 'add', '/linked', 'shop-1')
   // The folder's file bears the folder's own key.
   made.files.set(held.replace(await keyOf('/shop'), await keyOf('/linked')), made.files.get(held) ?? '')
-  const work = `${data}/shop/work.json`
   made.files.set(work, (made.files.get(work) ?? '').replace('"workspace":"/shop"', '"workspace":"/linked"'))
   const main = made.git.commitOf('main')
   const $ = { ...made.$, session: { ...made.$.session, root: () => Promise.resolve('/linked') } }
@@ -329,6 +328,8 @@ test('what changes while a step runs stops the landing before the last merge', a
     [({ files }) => files.set(held, JSON.stringify({ conversation: 'other', title: null, work: 'shop' })), 'taken'],
     [({ does }) => does('/shop', 'switch', 'main'), '"main"'],
     [({ commit }) => commit('/shop', { 'c.txt': 'c\n' }), 'got another commit'],
+    // Started just as the hold began, so that Claude Code listed it as ended still.
+    [({ listed }) => listed.push({ id: 'a7', status: 'running' }), 'S1-BUILD still runs'],
   ]
   for (const [meanwhile, word] of cases) {
     const made = shop()
@@ -470,10 +471,10 @@ test('a landing that cannot be recorded is named with the file, and without its 
 })
 
 /** A message that would start the ended S1-BUILD again, through the registry's own holds, and whether it went out. */
-async function send({ $ }: Pick<Shop, '$'>, prompt: string) {
+async function send({ $ }: Pick<Shop, '$'>) {
   const e = {
     tool_use_id: 'u2',
-    prompt,
+    prompt: 'Blue.',
     description: 'build of S1',
     subagentType: 'orchestra:writer',
     provider: { plugin: 'orchestra@inline', tier: 'user' },
@@ -507,30 +508,27 @@ test('while a landing runs a message starts its agent not, and once it has ended
     const made = shop()
     made.commit(tree, { 'src/till.ts': 'till\n' })
     if (checks.length > 0) made.state.set('passOnce', 'The person agreed.')
-    // As the coordinator's own message stands in the agent's file.
-    const heading = messageTexts.heading('2026-01-02T03:04:05+00:00', 2, 'S1-BUILD', false)
-    made.files.set(`${data}/shop/messages/S1-BUILD.md`, `${heading}\n\n\`\`\`\nBlue.\n\`\`\`\n`)
     const during: unknown[] = []
-    const answer = await landAs(
+    const { exitCode: code } = await landAs(
       made,
       {
         runSteps: async (landing) => {
-          during.push(await send(made, 'Blue.'))
+          during.push(await send(made))
+          // The person's stop cannot be read at this moment, so that asking for it breaks.
+          const read = made.files.get(work) ?? ''
+          made.files.set(work, '{')
+          during.push(await send(made))
+          made.files.set(work, read)
           return runSteps === undefined ? made.steps.runSteps(landing) : runSteps()
         },
       },
       checks,
     )
-    expect(during).toEqual([{ deny: landTexts.held('S1-BUILD'), isOut: false }])
+    const isHeld = { deny: landTexts.held('S1-BUILD'), isOut: false }
+    expect(during).toEqual([isHeld, isHeld])
     expect(shownIn(made)).toContain(landTexts.heldForPerson('S1-BUILD'))
-    expect(answer.exitCode).toBe(exitCode)
-    expect(answer.text).toContain('- Send S1-BUILD again the message of 2026-01-02T03:04:05+00:00')
-    const lines = (made.files.get(`${data}/shop/ledger/0001.jsonl`) ?? '').trim().split('\n')
-    expect(lines.map((line) => JSON.parse(line) as object)).toMatchObject([
-      { id: 'L-1', event: 'open', trigger: 'landed:S1-BUILD' },
-      { id: 'L-1', event: 'close' },
-    ])
-    expect(await send(made, 'Blue.')).toEqual({ deny: null, isOut: true })
+    expect(code).toBe(exitCode)
+    expect(await send(made)).toEqual({ deny: null, isOut: true })
   }
 })
 

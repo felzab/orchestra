@@ -14,6 +14,7 @@ import { checkedOut } from './merged-branch.ts'
 import { reach, readJson } from './store.ts'
 import { branchOf } from './tree-record.ts'
 import { changedBeyondSetUp, leftBySetUp, readChanges } from './tree-setup.ts'
+import { listTrees } from './unlanded.ts'
 import { spellPath } from './workspace.ts'
 
 /** Why a tree may go, which decides what is looked at before it does. */
@@ -76,8 +77,9 @@ async function takeAway(
 ): Promise<readonly string[]> {
   // The removal runs from here and never from the tree: on Windows a program that stands in a folder keeps it there.
   const { workspace } = scope.place
-  const { path, main, entry } = await findTree($, workspace, tree)
+  // First, since it says so where there is no git or no repository here, of which `listTrees` gives an empty list.
   const tip = await tipOf($, workspace, tree.branch)
+  const { path, main, entry } = await findTree($, workspace, tree)
   const isLanded = tip !== null && (await isInSession($, scope, tree.agentId, tip))
   if (entry !== undefined) await judgeEntry($, workspace, entry, { tree, reason })
   const isThere = await $.fs.exists(path)
@@ -105,29 +107,7 @@ async function takeAway(
   return refusal === null ? left : [...left, treeTexts.branchLeft(tree.branch, refusal)]
 }
 
-/** A checkout as `git worktree list` has it. `branch` is the whole name of its ref, `null` where it stands on none. */
-interface Listed {
-  readonly path: string
-  readonly head: string
-  readonly branch: string | null
-  /** The reason of its lock, an empty text where none was given, or `null` where it is not locked. */
-  readonly lock: string | null
-}
-
-async function listTrees($: EngineInterface, folder: string): Promise<readonly Listed[]> {
-  const blocks = (await ask($, folder, ['worktree', 'list', '--porcelain'])).split('\n\n').filter((one) => one !== '')
-  return blocks.map((block) => {
-    const lines = block.split('\n')
-    const valueOf = (name: string): string | undefined =>
-      lines.find((line) => `${line} `.startsWith(`${name} `))?.slice(name.length + 1)
-    return {
-      path: valueOf('worktree') ?? '',
-      head: valueOf('HEAD') ?? '',
-      branch: valueOf('branch') ?? null,
-      lock: valueOf('locked') ?? null,
-    }
-  })
-}
+type Listed = Awaited<ReturnType<typeof listTrees>>[number]
 
 /**
  * The tree's path in the one spelling, that of the main checkout, and what git lists there, if it does. A tree or a branch
@@ -203,8 +183,8 @@ async function judgeEntry(
   if (branch === null) {
     const holding = await ask($, workspace, ['for-each-ref', '--format=%(refname)', '--contains', head, 'refs/heads'])
     if (holding === '') throw new Stays(treeReasons.onNoBranch(head))
-  } else if (branch !== `refs/heads/${tree.branch}` && reason !== 'discarded') {
-    throw new Stays(treeReasons.otherBranch(branch.replace(/^refs\/heads\//, '')))
+  } else if (branch !== tree.branch && reason !== 'discarded') {
+    throw new Stays(treeReasons.otherBranch(branch))
   }
 }
 
