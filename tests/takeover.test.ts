@@ -68,9 +68,8 @@ interface Started {
   readonly answers?: readonly string[]
   /** How long after the first moment it begins. */
   readonly minutesLater?: number
-  /** The agents Claude Code lists, of which `TaskStop` ends each but those `refusing` names. */
+  /** The agents Claude Code lists, of which `TaskStop` ends each. */
   readonly listed?: { id: string; status: string }[]
-  readonly refusing?: readonly string[]
 }
 
 /** A conversation in the folder, with the files and the state it finds there. `stops` holds each id it stopped. */
@@ -81,7 +80,6 @@ async function started({
   answers = [],
   minutesLater = 0,
   listed = [],
-  refusing = [],
 }: Started = {}) {
   const engine = makeEngine({
     now: now + minutesLater * 60_000,
@@ -105,7 +103,6 @@ async function started({
     tool: {
       call: (input: { task_id: string }) => {
         stops.push(input.task_id)
-        if (refusing.includes(input.task_id)) return Promise.resolve({ deny: 'No task of that id.' })
         const agent = listed.find(({ id }) => id === input.task_id)
         if (agent !== undefined) agent.status = 'killed'
         return Promise.resolve({ result: 'Successfully stopped task', text: 'Successfully stopped task' })
@@ -158,16 +155,12 @@ const edit = async ({ $, scope }: Awaited<ReturnType<typeof holding>>): Promise<
   (await stepBack($, scope)) ?? 'edited'
 
 const goesOn = (where: string): string =>
-  `This work goes on in ${where}, so orchestra writes nothing into it from here any more. Type /orchestra:start to go on here.`
-const another = (where: string): string =>
-  `Another piece of work goes on in this folder now, in ${where}. This one stays as it is. Type /orchestra:start to go on here.`
+  `Orchestra works in ${where} now, so it writes nothing from here any more. Type /orchestra:start to go on here.`
 
-test('a replaced conversation says once where the work goes on, and which work has the folder', async () => {
+test('a replaced conversation says once where orchestra works now, whichever work took the folder', async () => {
   const cases: [title: string | null, work: string, sentence: string][] = [
     ['Booking 2', 'shop', goesOn("'Booking 2'")],
-    [null, 'shop', goesOn('another conversation')],
-    ['Till', 'till', another("'Till'")],
-    [null, 'till', another('another conversation')],
+    [null, 'till', goesOn('another conversation')],
   ]
   for (const [title, work, sentence] of cases) {
     const old = await holding()
@@ -294,6 +287,9 @@ test('the look that finds the folder taken stops its agents and writes nothing, 
     const before = [...old.files]
     await old.turn()
     expect([label, old.stops]).toEqual([label, ['a1', 'a2']])
+    // Of a work that has ended nothing is said but which of its agents were stopped, and why.
+    const said = label === 'work ended' ? 'Another conversation has taken this folder.' : goesOn("'Booking 2'")
+    expect(old.shown).toEqual([`${said} ${takeoverStrings.stopped('shop', ['S1-BUILD', 'S2-BUILD'])}`])
     for (const agentId of ['a1', 'a2']) await endOf(old.$, agentId)
     expect([label, [...old.files]]).toEqual([label, before])
     // Known in its memory alone, for a list that no longer names them.
@@ -311,38 +307,10 @@ test('the person and the model read once which agents of which work orchestra st
   await old.turn()
   const done = takeoverStrings.stopped('shop', ['S1-BUILD', 'S2-BUILD'])
   expect(done).toContain('S1-BUILD and S2-BUILD. Nothing they wrote is deleted.')
-  const sentence = `${another("'Till'")} ${done}`
+  const sentence = `${goesOn("'Till'")} ${done}`
   expect([old.shown, old.toModel]).toEqual([[sentence], [takeoverStrings.forModel(sentence)]])
   await old.turn()
   expect([old.shown.length, old.toModel.length]).toEqual([1, 1])
-})
-
-test('an agent Claude Code did not stop is named with where to stop it, also where the work has ended', async () => {
-  const old = await holding({ files: agentFiles(), listed: bothRun(), refusing: ['a2'] })
-  old.takeOver('Booking 2')
-  await old.turn()
-  const left = takeoverStrings.unstopped('shop', ['S2-BUILD'])
-  expect(old.shown).toEqual([`${goesOn("'Booking 2'")} ${takeoverStrings.stopped('shop', ['S1-BUILD'])} ${left}`])
-
-  const ended = await holding({ files: agentFiles(), listed: bothRun(), refusing: ['a1', 'a2'] })
-  ended.files.set(`${data}/shop/work.json`, JSON.stringify({ ...shop, end: { at: start, how: 'done' } }))
-  ended.takeOver('Booking 2')
-  await ended.turn()
-  const both = takeoverStrings.unstopped('shop', ['S1-BUILD', 'S2-BUILD'])
-  const said = `Another conversation has taken this folder. ${both}`
-  expect([ended.shown, ended.toModel]).toEqual([[said], [takeoverStrings.forModel(said)]])
-})
-
-test('an index that cannot be read is named, since its agent was not stopped', async () => {
-  const index = `${data}/started/a2.json`
-  const old = await holding({ files: agentFiles(), listed: bothRun() })
-  old.files.set(index, '{')
-  old.takeOver('Booking 2')
-  await old.turn()
-  const unread = takeoverStrings.unread(index)
-  expect(unread).toContain(index)
-  expect(old.stops).toEqual(['a1'])
-  expect(old.shown).toEqual([`${goesOn("'Booking 2'")} ${takeoverStrings.stopped('shop', ['S1-BUILD'])} ${unread}`])
 })
 
 test('a typed start that still counts and a plain chat stop nobody', async () => {
@@ -578,6 +546,6 @@ test('beside a work going on, begin asks, open takes the yes, and the first conv
 
   const first = await started({ files: me.files, state: old.state, minutesLater: 1 })
   await first.turn()
-  expect(first.shown).toEqual([another('another conversation')])
+  expect(first.shown).toEqual([goesOn('another conversation')])
   expect(ofShop(first)).toEqual(ofShop(old))
 })
