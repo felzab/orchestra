@@ -1,5 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/felzab/orchestra/be80a65ffa3fe80897eca26fd58eb94a4d555111/schema/orchestra.schema.json",
+  "models": { "default": { "model": "opus", "effort": "high" } },
   "lenses": {
     "triggers": [
       { "name": "disclosure", "when": ["**"] },
