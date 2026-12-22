@@ -148,8 +148,6 @@ export const workTexts = {
       : `Planned: ${planned.join(', ')}. Open one by /orchestra:do open work=${work} session=<its name>.`),
 
   // Where something does not go through
-  onNetwork:
-    'Orchestra cannot work in a network folder. Copy the project to a folder on this computer and start there.',
   unreadable: (path: string, line: number | null, reason: string): string =>
     `${path}${line === null ? '' : `, line ${String(line)},`} cannot be read: ${reason}.`,
   /** What to do about it, behind that sentence. Of the other two causes the reason says it. */

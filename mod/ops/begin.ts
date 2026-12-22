@@ -13,12 +13,10 @@ import { readJson, readText, sweepLeftovers } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
 import {
   describeWork,
-  endOnNetwork,
   endUnreadable,
   endUnsettled,
   endUntaken,
   endUnwritten,
-  isOnNetwork,
   nameFile,
   ran,
   readState,
@@ -89,7 +87,6 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
     readonly work?: string
     readonly new?: boolean
   }
-  if (isOnNetwork(call)) return endOnNetwork
 
   const found = await step(workSteps.findWorks, () => findWorks($, call))
   const { items: waiting, unreadable } = found
@@ -174,7 +171,7 @@ async function goOn(
   const folder = workFolder(call.place.roots, name)
   // Looked at first, so that nobody is asked about a folder that is not taken then.
   const plan = await readJson($, planFile(folder), asPlan)
-  if (plan.kind === 'unreadable' && ['newer', 'slow'].includes(plan.file.cause)) return endUnreadable(plan.file)
+  if (plan.kind === 'unreadable' && plan.file.cause === 'slow') return endUnreadable(plan.file)
   const settled = await settleFolder($, call, { kind: 'named', work: name })
   if (settled.kind !== 'free') return endUnsettled(settled)
 

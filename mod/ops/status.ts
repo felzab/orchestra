@@ -1,16 +1,14 @@
 import type { EngineInterface } from 'claude-code'
-import { configSchema } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { heldFile, ledgerFolder, policiesFolder, waitingFolder, workFile, workFolder } from '../core/paths.ts'
 import { asLedgerLine, asPolicy, asWaitingEntry, asWork, openEntries, type Work } from '../core/records.ts'
 import type { Answer, Call, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
-import { entryNames, readRefused, readSettings, type Settings } from '../io/config.ts'
+import { readRefused, readSettings } from '../io/config.ts'
 import { health } from '../io/health.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { describeWork, readState } from '../io/work.ts'
 import { findBothWorks, findShut } from '../io/works.ts'
-import { configFileTexts } from '../text/config-file.ts'
 import { statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
 import { agentKinds, agentsSection } from './agents-section.ts'
@@ -52,7 +50,6 @@ function sections($: EngineInterface, call: Call): readonly Section[] {
     changedSection($, works),
     branchSection($, allWorks),
     { name: 'stored yeses', lines: (scope) => describePolicies($, scope) },
-    { name: 'settings', lines: () => describeSettings(settings) },
     health($, works, settings),
   ]
 }
@@ -127,16 +124,6 @@ async function describeWaiting(
 async function describePolicies($: EngineInterface, { place }: Scope): Promise<readonly string[]> {
   const { items } = await readEntries($, policiesFolder(place.roots), asPolicy)
   return items.length === 0 ? [] : [statusTexts.policiesHeading, ...items.map(({ value }) => statusTexts.policy(value))]
-}
-
-async function describeSettings(settings: Promise<Settings>): Promise<readonly string[]> {
-  const { inForce } = await settings
-  const lines = entryNames.flatMap((name) => {
-    const setting = inForce[name]
-    const isDefault = JSON.stringify(setting.value) === JSON.stringify(configSchema.properties[name].default)
-    return setting.source === 'default' || isDefault ? [] : [`- ${configFileTexts.line(name, setting)}`]
-  })
-  return lines.length === 0 ? [] : [statusTexts.settingsHeading, ...lines]
 }
 
 /**

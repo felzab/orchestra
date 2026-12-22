@@ -194,7 +194,6 @@ test('fields that make neither a new work nor a planned session are malformed an
 })
 
 test('a name that is taken is refused and nothing is written', async () => {
-  const git: Programs = (argv) => ({ exitCode: 0, stdout: argv.includes('refs/heads') ? 'shop-3\n' : '' })
   const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
   // This conversation's own work, at the path that the name would lead to.
   const astray = { [`${data}/../shop/work.json`]: JSON.stringify(work([session('shop-1', 'me')])) }
@@ -215,7 +214,6 @@ test('a name that is taken is refused and nothing is written', async () => {
       'already a work named "shop"',
     ],
     [folderOf({ [`${shop}/request.md`]: '1. Mine.\n' }), newShop, 'not a work of this version'],
-    [folderOf({}, {}, git), newShop, 'a branch "shop-3"'],
   ]
   for (const [folder, input, said] of cases) {
     const answer = await call(folder, 'open', input)
@@ -450,28 +448,6 @@ test('a work that another conversation opens meanwhile keeps the folder', async 
   expect((await call(typed.folder, 'open', input)).exitCode).toBe(0)
   expect(typed.plain.asked).toHaveLength(1)
   expect(readHeld(typed.plain)).toMatchObject({ conversation: 'me', work: 'till' })
-})
-
-test('nobody is asked about an open that is refused whatever they say', async () => {
-  const open = async (given: Parameters<typeof folderOf>[0], input: JsonObject, git?: Programs): Promise<string> => {
-    const folder = folderOf({ ...stopped(1), ...given }, { answers: ['Go on here'] }, git)
-    const { text, exitCode } = await call(folder, 'open', input)
-    expect([exitCode, folder.asked, folder.steps], JSON.stringify(input)).toEqual([1, [], []])
-    return text
-  }
-  const till = { ...newShop, work: 'till' }
-  expect(await open({}, newShop)).toContain(workTexts.madeAlready('shop'))
-  expect(await open({}, { work: 'shop', session: 'shop-2' })).toContain(workTexts.otherOpen('shop-1', 'shop'))
-  expect(await open({}, { work: 'cafe', session: 'cafe-1' })).toContain(workTexts.noWork('cafe'))
-  expect(await open({ [`${data}/till/request.md`]: '1. Mine.\n' }, till)).toContain('not a work of this version')
-  const branch: Programs = (argv) => ({ exitCode: 0, stdout: argv.includes('refs/heads') ? 'till-3\n' : '' })
-  expect(await open({}, till, branch)).toContain('a branch "till-3"')
-  const cut = { [`${data}/till/work.json`]: '{"format":' }
-  expect(await open(cut, { work: 'till', session: 'till-2' })).toContain(`${data}/till/work.json cannot be read`)
-  const later = { [`${shop}/plan.json`]: '{"format":2,"pluginVersion":"1.4.0"}' }
-  const begun = folderOf({ ...stopped(1), ...later }, { answers: ['Go on here'] })
-  expect((await call(begun, 'begin', {})).text).toContain('Update orchestra to go on with it.')
-  expect(begun.asked).toEqual([])
 })
 
 test('what has to hold before the next session stands behind its name, and the other works behind both', async () => {
@@ -973,27 +949,19 @@ test('status and doctor run and name a data folder that cannot be listed', async
   }
 })
 
-test('a work or a plan of a later orchestra is refused with the version, and no file changes', async () => {
+test('a work of a later orchestra is refused with the version, and no file changes', async () => {
   const later = { ...work([session('shop-1', 'old')]), format: 2, pluginVersion: '1.4.0', sessions: 'another form' }
-  const plan = { [`${shop}/plan.json`]: '{"format":2,"pluginVersion":"1.4.0"}' }
-  const cases: Record<string, string>[] = [
-    { ...stopped(6), [`${shop}/work.json`]: JSON.stringify(later) },
-    { ...stopped(6), ...plan },
-    // This conversation holds the folder, so a refusal would leave a line in the log.
-    { ...stopped(6), ...plan, [heldPath]: heldBy('me') },
-  ]
-  for (const given of cases) {
-    for (const [operation, input] of [
-      ['begin', {}],
-      ['begin', { work: 'shop' }],
-      ['open', { work: 'shop', session: 'shop-2' }],
-    ] as const) {
-      const folder = folderOf(given)
-      const { text, exitCode } = await call(folder, operation, input)
-      expect(exitCode).toBe(1)
-      expect(text).toContain('This work was written by orchestra 1.4.0. Update orchestra to go on with it.')
-      expect(changedSince(folder, given)).toEqual([])
-    }
+  const given = { ...stopped(6), [`${shop}/work.json`]: JSON.stringify(later) }
+  for (const [operation, input] of [
+    ['begin', {}],
+    ['begin', { work: 'shop' }],
+    ['open', { work: 'shop', session: 'shop-2' }],
+  ] as const) {
+    const folder = folderOf(given)
+    const { text, exitCode } = await call(folder, operation, input)
+    expect(exitCode).toBe(1)
+    expect(text).toContain('This work was written by orchestra 1.4.0. Update orchestra to go on with it.')
+    expect(changedSince(folder, given)).toEqual([])
   }
 })
 
@@ -1114,25 +1082,6 @@ test('the lines on what was done by hand are quoted at each begin, and nothing a
 })
 
 // Both
-
-test('in a network folder both answer with one sentence and write nothing', async () => {
-  for (const [operation, input] of [
-    ['begin', {}],
-    ['begin', { new: true }],
-    ['open', newShop],
-    ['open', { work: 'shop', session: 'shop-2' }],
-  ] as const) {
-    const folder = folderOf(
-      {},
-      { root: '//server/share/shop', platform: 'windows', env: { USERPROFILE: 'C:/Users/ada' } },
-    )
-    expect(await call(folder, operation, input)).toEqual({
-      text: 'Orchestra cannot work in a network folder. Copy the project to a folder on this computer and start there.',
-      exitCode: 1,
-    })
-    expect(folder.steps).toEqual([])
-  }
-})
 
 test("where git refuses to read the folder begin shows git's words, and open makes no work that builds", async () => {
   const words = 'fatal: detected dubious ownership\nadd an exception'

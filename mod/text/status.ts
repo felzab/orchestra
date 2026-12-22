@@ -71,7 +71,6 @@ export const statusTexts = {
     const asked = question === null ? '' : `, to the question ${quoted(question)}`
     return `- ${quoted(words)} (${day(at)}, in the work ${work}${folder})${asked}`
   },
-  settingsHeading: 'Settings that differ from their default:',
 
   // The agents of the work at hand
   agentsHeading: 'Agents of this work:',

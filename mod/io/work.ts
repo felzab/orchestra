@@ -76,11 +76,6 @@ export const ran = (said: readonly (string | null)[]): Ran => ({
   text: said.filter((text) => text !== null && text !== '').join('\n\n'),
 })
 
-/** Whether the folder lies on a network location, where orchestra does not work. No local path is spelled so. */
-export const isOnNetwork = ({ place }: Scope): boolean => place.workspace.startsWith('//')
-
-export const endOnNetwork: Outcome = { kind: 'failed', text: workTexts.onNetwork }
-
 /** A refusal that nothing passes. */
 export function refuse(reason: string): Outcome & { kind: 'refused' } {
   return { kind: 'refused', refusal: { reason, instead: null, isPassable: false } }

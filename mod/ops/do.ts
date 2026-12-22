@@ -6,14 +6,14 @@ import type { EngineInterface, NextBudget, ToolCallResult } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { readTyped, type TypedPage } from '../core/fields.ts'
 import { allowedBy, findMisfits, typesOf } from '../core/json-schema.ts'
-import { resultFile, workFile, workFolder } from '../core/paths.ts'
+import { workFile, workFolder } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
 import type { LogKind } from '../core/records.ts'
 import type { Answer, Call, Caller, JsonObject, Operation, Outcome, Refusal, Scope } from '../core/types.ts'
 import { makeScope, seekHeldWork } from '../events/session.ts'
 import { countsAsTyped, findUnentered, look, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
-import { readJson, writeText } from '../io/store.ts'
+import { readJson } from '../io/store.ts'
 import { maskWords } from '../io/words.ts'
 import { endUntaken, endUnwritten, step } from '../io/work.ts'
 import { commandStrings } from '../text/commands.ts'
@@ -140,7 +140,8 @@ export async function answerCall(
     const outcome = 'goOn' in handled ? await handled.goOn() : handled
     const answer = await answerOf($, operation, call, outcome, unsaved)
     notes.push(...(await tellRefusedSettings($, call, operation.name, answer)))
-    return withUnsaved(unsaved, await keepShort($, call, operation, withNotes(notes, answer)))
+    const noted = withNotes(notes, answer)
+    return withUnsaved(unsaved, caller === 'person' ? { ...noted, text: endShort(noted.text) } : noted)
   } catch (error) {
     // Where Claude Code has given up on the call, what it waits for rejects for that alone.
     if (signal.aborted) return { text: faultTexts.stopped, exitCode: exitCodes.failed }
@@ -219,9 +220,7 @@ export async function refuse(
 ): Promise<Answer> {
   const reason = await masked($, call, refusal.reason)
   await writeLine($, name, call, 'refused', { reason }, unsaved, work)
-  // A pass ends with its process, so whoever writes a script is told of none.
-  const told = { ...refusal, reason, isPassable: refusal.isPassable && call.origin !== 'sdk' }
-  return refused($, name, told, call.caller)
+  return refused($, name, { ...refusal, reason }, call.caller)
 }
 
 async function answerOf(
@@ -401,22 +400,16 @@ async function isHeld($: EngineInterface, scope: Scope, work: string): Promise<b
 
 const longest = 50_000
 
-/** Claude Code cuts a longer result itself, so the whole of it goes into a file and its beginning is the answer. */
-async function keepShort($: EngineInterface, call: Call, operation: Operation, answer: Answer): Promise<Answer> {
-  const { text, exitCode } = answer
-  if (text.length < longest) return answer
-  const path = resultFile(call.place.roots, operation.name, await $.clock.now())
-  let isKept = false
-  try {
-    isKept = (await writeText($, call, path, text)).kind === 'written'
-  } catch (error) {
-    if (call.signal.aborted) throw error
-    // The operation has done its work, so a full disk is no failure of its own.
-    await tellFault($, call, error, call, operation.name, false)
-  }
-  const head = isKept ? commandStrings.longResult(path) : commandStrings.longResultNotKept
-  const rest = text.slice(0, longest - head.length - 3)
-  return { text: `${head}\n\n${rest}`, exitCode }
+/**
+ * The answer of a typed command, ended behind its last whole line where it is too long. One of a tool stays whole, since
+ * Claude Code itself saves a long one and names the file (docs/platform.md, D82).
+ */
+function endShort(text: string): string {
+  if (text.length <= longest) return text
+  const end = '\nand more'
+  const room = longest - end.length
+  const line = text.lastIndexOf('\n', room)
+  return text.slice(0, line > 0 ? line : room) + end
 }
 
 function listOperations(operations: readonly Operation[]): string {

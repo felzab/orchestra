@@ -183,10 +183,6 @@ test('status names one of each in its order, and leaves every file as it was', a
       '',
       statusTexts.policiesHeading,
       '- "Always use euros" (2026-01-02, in the work old)',
-      '',
-      statusTexts.settingsHeading,
-      '- keepWorkingFilesDays: 30 (person)',
-      '- gate: make test (project)',
     ].join('\n'),
   )
   for (const path of ['policies/b.json', 'cart/plan.json']) {

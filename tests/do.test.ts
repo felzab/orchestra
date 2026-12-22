@@ -213,30 +213,23 @@ test('the coordinator never takes the folder for a value of the person', async (
   expect(engine.files.get(held)).toContain('"other"')
 })
 
-// A result too long to show
+// An answer too long to show
 
-test('a long result goes whole into a file, and the answer holds its path and its beginning', async () => {
-  const text = `first line\n${'x'.repeat(59_988)}\n`
-  const engine = makeCaller()
-  const answer = await call(engine, answering({ kind: 'ran', text }))
-  expect(answer.text.length).toBeLessThan(50_000)
-  expect(answer.text).toContain('first line')
-  const [path = ''] = [...engine.files.keys()].filter((file) => file.includes('/results/'))
-  expect(path).toMatch(/\/orchestra\/results\/planted-20260102T030405Z-[0-9a-f]{8}\.txt$/)
-  expect(answer.text).toContain(path)
-  expect(engine.files.get(path)).toBe(text)
-  // Another call in the same second leaves it as it is.
-  expect((await call(engine, answering({ kind: 'failed', text: 'y'.repeat(60_000) }))).exitCode).toBe(1)
-  expect(engine.files.get(path)).toBe(text)
-})
-
-test('a long result whose file cannot be written is no failure of the operation', async () => {
-  const engine = onFullDisk(makeCaller(), '/results/')
-  const answer = await call(engine, answering({ kind: 'ran', text: `first line\n${'x'.repeat(60_000)}` }))
-  expect(answer.exitCode).toBe(0)
-  expect(answer.text).toStartWith(`${commandStrings.longResultNotKept}\n\nfirst line`)
-  expect(answer.text.length).toBeLessThan(50_000)
-  expect(faultsIn(engine)).toHaveLength(1)
+test('a long answer of a typed command ends behind a whole line with "and more", and one of a tool stays whole', async () => {
+  const line = `${'x'.repeat(99)}\n`
+  const cases = [
+    ['line by line', line.repeat(600), `${line.repeat(499)}and more`],
+    ['one long line', 'x'.repeat(60_000), `${'x'.repeat(49_991)}\nand more`],
+    ['just short enough', 'x'.repeat(50_000), 'x'.repeat(50_000)],
+  ] as const
+  for (const [name, text, shown] of cases) {
+    const engine = makeCaller()
+    const operation = { ...answering({ kind: 'ran', text }), callers: callers }
+    const before = [...engine.files.keys()]
+    expect((await call(engine, operation, [], 'person')).text === shown, name).toBe(true)
+    expect((await call(engine, operation)).text === text, name).toBe(true)
+    expect([...engine.files.keys()]).toEqual(before)
+  }
 })
 
 // A fault
@@ -415,17 +408,6 @@ test('a hold refuses a call, and one that breaks is skipped with a line', async 
   expect(text).toStartWith('The check "broken hold" broke and was skipped.')
   expect(text).toEndWith('done')
   expect(faultsIn(engine)).toHaveLength(1)
-})
-
-test('a script is not told of a pass, which would end with its process', async () => {
-  for (const [origin, isTold] of [
-    ['sdk', false],
-    ['composer', true],
-  ] as const) {
-    const registry: Registry = { operations: [ran], holds: [holding(true)] }
-    const { text } = await answerCall(makeCaller().$, registry, { ...callOf(ran.name, 'person'), origin }, run)
-    expect(text.includes('/orchestra:do override')).toBe(isTold)
-  }
 })
 
 test('one override passes no hold of a call that one of them refuses for good, and is used up by it', async () => {
