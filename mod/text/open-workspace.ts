@@ -21,11 +21,13 @@ export const openWorkspaceTexts = {
   gitMissing:
     'Git is not installed on this computer. Orchestra needs this program to build anything, since it keeps each ' +
     'version of your files with it. So nothing was opened, and nothing was changed. begin names the command that ' +
-    'installs it; then open the work again.',
+    'installs it. Then close Claude Code, start it again in this folder and type /orchestra:start.',
   tooMany:
-    'More files of this folder are in no Git commit than orchestra can note down. So nothing was opened, and nothing ' +
-    'was changed. Name the folders that need not be kept, such as one of installed packages, in a file named ' +
-    '.gitignore in this folder, and open the work again.',
+    'So many files of this folder are in no Git commit that I cannot note them all down. Tell me which folders need ' +
+    'not be kept, such as one of installed packages, and I will write them into a file named .gitignore, which tells ' +
+    'Git to leave them out.',
+  /** The last sentence keeps the dispatch from setting a full stop behind a command that git names. */
+  notLooked: (why: string): string => `${why}\n\nSo nothing was opened, and nothing was changed.`,
   /** `keptOut` are the files no commit may take, and `halfStaged` those whose staged content is not the one on the disk. */
   firstCommitNeeded: (keptOut: readonly string[], halfStaged: readonly string[]): string =>
     [
@@ -44,10 +46,5 @@ export const openWorkspaceTexts = {
   keptOut: (paths: readonly string[]): string =>
     'Your changes that are in no Git commit yet were not touched. Never put these of them into a Git commit, ' +
     `${reason}:\n${listed(paths)}`,
-  /** Claude Code looks at a folder once, at the start of a session, and tells the model what it found. */
-  gitSince: 'This folder has git since a moment ago; the line that says otherwise is out of date.',
-  newSessionNeeded:
-    'Another Git repository further up ignores this folder, and this conversation still looks at that one. So the work ' +
-    'goes on in a new session of Claude Code in this folder: start one here and type /orchestra:start.',
   callAgain: 'Once that is put right, call open again with the same fields: it goes on from there.',
 }

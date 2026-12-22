@@ -4,7 +4,7 @@ import { findOpenSession } from '../core/holder.ts'
 import { workFile, workFolder } from '../core/paths.ts'
 import { asWork, type Session, type Work } from '../core/records.ts'
 import type { Call, Outcome, Phase, Scope } from '../core/types.ts'
-import { keptOut } from '../io/commit-own.ts'
+import { isPrivateName, keptOut, listStatus } from '../io/commit-own.ts'
 import { git } from '../io/git.ts'
 import { setUpGit } from '../io/git-setup.ts'
 import { historyOf } from '../io/history.ts'
@@ -15,8 +15,10 @@ import { cutBranch } from '../io/session-cut.ts'
 import { changeJson, readJson } from '../io/store.ts'
 import { isAnswered, syncedOf } from '../io/synced.ts'
 import { endUnwritten, nameFile } from '../io/work.ts'
+import { briefGitTexts } from '../text/brief-git.ts'
 import { openWorkspaceTexts } from '../text/open-workspace.ts'
 import { workTexts } from '../text/work.ts'
+import { isGitNew, isTreeForeign } from './brief-git.ts'
 
 /** What the call says of the workspace, beside the work it names. */
 export interface Wanted {
@@ -31,8 +33,8 @@ export interface Judged {
   /** `null` for a session that needs no git, for which nothing is made. */
   readonly found: {
     readonly hasGit: boolean
-    /** What was in no commit, which comes along on the session's branch. None where the session has begun already. */
-    readonly changes: readonly Change[]
+    /** The files with changes in no commit, which come along on the session's branch. None where it has begun already. */
+    readonly carried: readonly string[]
   } | null
 }
 
@@ -67,24 +69,30 @@ export async function judgeWorkspace(
     case 'yes': {
       const record = await readJson($, workFile(workFolder(call.place.roots, work)), asWork)
       const session = record.kind === 'found' ? findOpenSession(record.value) : null
-      const changes = session?.beganAt === undefined ? await listChanges($, call) : []
-      if (changes === null) return no(openWorkspaceTexts.tooMany)
-      return { kind: 'judged', found: { hasGit: true, changes } }
+      if (session?.beganAt !== undefined) return { kind: 'judged', found: { hasGit: true, carried: [] } }
+      const listed = await listChanges($, call)
+      if (listed.kind === 'failed') return no(openWorkspaceTexts.notLooked(listed.text))
+      return { kind: 'judged', found: { hasGit: true, carried: listed.changes.map(({ path }) => path) } }
     }
     case 'no':
       // The set-up goes on in a repository that it made itself.
       if (history.hasRepository && !(await isHomeBranch($, call))) return no(await askForCommit($, call))
-      return { kind: 'judged', found: { hasGit: false, changes: [] } }
+      return { kind: 'judged', found: { hasGit: false, carried: [] } }
   }
 }
 
 const no = (text: string): Outcome => ({ kind: 'failed', text })
 
 async function askForCommit($: EngineInterface, scope: Scope): Promise<string> {
-  const changes = await listChanges($, scope)
-  if (changes === null) return openWorkspaceTexts.tooMany
-  const halfStaged = changes.filter(({ code }) => /^[^ ?][^ ]$/.test(code)).map(({ path }) => path)
-  return openWorkspaceTexts.firstCommitNeeded(await findKeptOut($, scope, changes), halfStaged)
+  const listed = await listChanges($, scope)
+  if (listed.kind === 'failed') return openWorkspaceTexts.notLooked(listed.text)
+  const { denied, secret, shut, fault } = await keptOut($, scope)
+  if (fault !== null) return openWorkspaceTexts.notLooked(fault)
+  const paths = listed.changes.map(({ path }) => path)
+  // One that the person has staged already is in the next commit, so it is named by its name alone.
+  const unfit = new Set([...denied, ...secret, ...shut, ...paths.filter(isPrivateName)])
+  const halfStaged = listed.changes.filter(({ code }) => /^[^ ?][^ ]$/.test(code)).map(({ path }) => path)
+  return openWorkspaceTexts.firstCommitNeeded([...unfit].sort(), halfStaged)
 }
 
 /**
@@ -106,16 +114,18 @@ export async function makeWorkspace($: EngineInterface, call: Call, work: string
   if (cut.kind === 'stops') return stop(setUp.said, cut.text)
 
   // All that is said is reckoned before the record says that the session began, after which no call says it again.
-  const unfit = await findKeptOut(
-    $,
-    call,
-    found.changes.filter(({ code }) => code === '??'),
-  )
+  const said = [...setUp.said, ...cut.said]
+  if (found.carried.length > 0) {
+    const { denied, secret, shut, fault } = await keptOut($, call)
+    if (fault !== null) return stop(said, fault)
+    const unfit = [...denied, ...secret, ...shut].sort()
+    if (unfit.length > 0) said.push(openWorkspaceTexts.keptOut(unfit))
+  }
+  if (await isGitNew($)) said.push(briefGitTexts.gitSince)
+  if (await isTreeForeign($, call.place.workspace)) said.push(briefGitTexts.newSessionNeeded)
   // A second call finds both fields and leaves them, since commits of the session may stand on its branch by then.
   const isBegun = session.beganAt !== undefined
-  const began = isBegun
-    ? {}
-    : { beganAt: await findBegin($, call, session), carried: found.changes.map(({ path }) => path) }
+  const began = isBegun ? {} : { beganAt: await findBegin($, call, session), carried: found.carried }
   const remote = await remoteOf($, call.place.workspace)
   const written = await changeJson($, call, file, asWork, (old) =>
     old === null || (isBegun && old.remote === remote)
@@ -123,16 +133,7 @@ export async function makeWorkspace($: EngineInterface, call: Call, work: string
       : { remote, sessions: old.sessions.map((one) => (one.name === session.name ? { ...one, ...began } : one)) },
   )
   const unwritten = endUnwritten(written)
-  if (unwritten !== null) return stop([...setUp.said, ...cut.said], unwritten.text)
-  return {
-    kind: 'goes',
-    said: [
-      ...setUp.said,
-      ...cut.said,
-      ...(unfit.length === 0 ? [] : [openWorkspaceTexts.keptOut(unfit)]),
-      ...(await sayGitSince($, call)),
-    ],
-  }
+  return unwritten === null ? { kind: 'goes', said } : stop(said, unwritten.text)
 }
 
 /** How it stops, behind what was said until then. A call whose folder went to another conversation is not made again. */
@@ -141,25 +142,16 @@ function stop(said: readonly string[], text: string): Phase {
   return { kind: 'stops', text: [...said, text, ...next].join('\n\n') }
 }
 
-/** What the conversation that set git up has to know of it, at each call, since an earlier one may have stopped. */
-async function sayGitSince($: EngineInterface, { place: { workspace } }: Scope): Promise<readonly string[]> {
-  if ((await $.state.get({ plugin: 'orchestra', key: 'gitSetUp' })).value !== true) return []
-  // The folder has a git of its own by now, so the one further up is asked from the folder above, whose separator stands
-  // at a root's end alone.
-  const above = workspace.replace(/(?<=\/)[^/]+$/, '').replace(/(?<=[^/:])\/$/, '')
-  const ignored = await git($, above, ['check-ignore', '-q', workspace])
-  const isIgnored = ignored !== 'missing' && ignored.exitCode === 0
-  return [openWorkspaceTexts.gitSince, ...(isIgnored ? [openWorkspaceTexts.newSessionNeeded] : [])]
-}
-
 /**
  * The commit a session begins at, once its branch is checked out. Where an earlier call was cut short behind the branch,
  * commits may stand on it already, and it began where the branch left its base.
  */
 async function findBegin($: EngineInterface, { place }: Scope, { branch, base }: Session): Promise<string> {
   const { workspace } = place
-  // The base's name stands in the record without the remote's, and the branch was cut from the one that holds the other.
-  const refs = branch === null || base === null ? [] : [`refs/heads/${base}`, `refs/remotes/origin/${base}`]
+  const all = branch === null || base === null ? '' : await ask($, workspace, ['for-each-ref', '--format=%(refname)'])
+  // The record holds the base's name without the remote's, so which of these the branch was cut from is not known. It is
+  // the one whose commits reach furthest into the branch.
+  const refs = all.split('\n').filter((ref) => ref.replace(/^refs\/(?:heads|remotes\/[^/]+)\//, '') === base)
   let began: string | null = null
   for (const ref of refs) {
     const left = await git($, workspace, ['merge-base', 'HEAD', ref])
@@ -176,46 +168,23 @@ async function isIn($: EngineInterface, folder: string, commit: string, later: s
   return answer !== 'missing' && answer.exitCode === 0
 }
 
-interface Change {
-  /** The two letters of `git status`, the first for what is staged. */
-  readonly code: string
-  /** From the repository's root, as it stands on the disk. */
-  readonly path: string
-}
-
 /**
  * The longest list that is kept, in bytes. A path takes up to three times as much in the record as git prints for it, and
  * Claude Code writes no file above 4 MiB and hands on no more than that of what a program prints (docs/platform.md, D21).
  */
 const mostListed = 1024 * 1024
 
-/**
- * What is in no commit yet, each file of a new folder and both paths of a renamed file among it, or `null` where the list
- * is too long to keep.
- */
-async function listChanges($: EngineInterface, { place }: Scope): Promise<readonly Change[] | null> {
-  const printed = await ask($, place.workspace, ['status', '--porcelain', '-z', '-uall', '--no-renames'])
-  if (new TextEncoder().encode(printed).length > mostListed) return null
-  return printed
-    .split('\0')
-    .filter((entry) => entry !== '')
-    .map((entry) => ({ code: entry.slice(0, 2), path: entry.slice(3) }))
-}
-
-/** Those of the changes that no commit may take: what the first commit of a folder leaves out, by its lines too. */
-async function findKeptOut($: EngineInterface, scope: Scope, changes: readonly Change[]): Promise<readonly string[]> {
-  if (changes.length === 0) return []
-  const { denied, secret } = await keptOut($, scope)
-  const lines = changes
-    .map(({ path }) => path)
-    .filter((path) => /(?:^|\/)(?:\.env[^/]*|[^/]*\.pem)(?:\/|$)/i.test(path))
-  return [...new Set([...denied, ...secret, ...lines])].sort()
+/** What is in no commit yet, both paths of a renamed file among it, or why there is no list that can be kept. */
+async function listChanges($: EngineInterface, { place }: Scope): ReturnType<typeof listStatus> {
+  const listed = await listStatus($, place.workspace)
+  if (listed.kind === 'failed') return listed
+  const { length } = new TextEncoder().encode(listed.changes.map(({ path }) => path).join('\0'))
+  return length > mostListed ? { kind: 'failed', text: openWorkspaceTexts.tooMany } : listed
 }
 
 /** What git prints. A refusal is a fault here, since git has read the folder a moment before. */
 async function ask($: EngineInterface, folder: string, question: readonly string[]): Promise<string> {
-  // The most a call may take, since git reads every file of a large folder anew.
-  const answer = await git($, folder, question, { timeoutMs: 600_000 })
+  const answer = await git($, folder, question)
   if (answer === 'missing' || answer.exitCode !== 0) {
     throw new Error(`git ${question.join(' ')}: ${answer === 'missing' ? answer : answer.stderr}`)
   }
