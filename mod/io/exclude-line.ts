@@ -5,6 +5,7 @@ import { workFile, workFolder, writtenFolder } from '../core/paths.ts'
 import { asWork, asWrittenThing, type WrittenThing } from '../core/records.ts'
 import { entryId, timeAt } from '../core/time.ts'
 import type { Scope, Written } from '../core/types.ts'
+import { notUtf8 } from '../text/exclude-line.ts'
 import { git } from './git.ts'
 import { readHeld } from './holder.ts'
 import { changeText, readEntries, readJson, readText, writeJson } from './store.ts'
@@ -34,6 +35,10 @@ async function addLines($: EngineInterface, scope: Scope, lines: readonly string
   if (old.kind === 'unreadable') return old
   const missing = missingIn(old.kind === 'found' ? old.value : '', lines)
   if (missing.length === 0) return null
+  // What is no UTF-8 is read as this sign, and would be written so.
+  if (old.kind === 'found' && old.value.includes('\uFFFD')) {
+    return { kind: 'unreadable', file: { path, line: null, cause: 'broken', reason: notUtf8 } }
+  }
   // A line that was noted and then not written, as by a kill, is written now and has its entry already.
   const { items } = await readEntries($, writtenFolder(scope.place.roots), asWrittenThing)
   const isNoted = (line: string): boolean =>
