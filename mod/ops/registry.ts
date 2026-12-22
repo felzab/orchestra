@@ -34,7 +34,7 @@ import { discard } from './discard.ts'
 import { doctor } from './doctor.ts'
 import { end } from './end.ts'
 import { gate } from './gate.ts'
-import { land } from './land.ts'
+import { land, landHold } from './land.ts'
 import { carriedCheck } from './landing-carried.ts'
 import { deniedCheck } from './landing-denied.ts'
 import { open } from './open.ts'
@@ -98,9 +98,12 @@ function checklistRules($: EngineInterface): readonly ChecklistRule[] {
   return [appliesRule($)]
 }
 
-/** What is asked before an agent starts or is started again by a message. */
+/**
+ * What is asked before an agent starts or is started again by a message. The stop is first: one that breaks hides those
+ * behind it.
+ */
 function dispatchHolds($: EngineInterface): readonly DispatchHold[] {
-  return [stopHold($)]
+  return [stopHold($), landHold($)]
 }
 
 /** The reasons for which a landing is refused before it merges. */

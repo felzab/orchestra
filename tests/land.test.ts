@@ -1,14 +1,32 @@
 // The operation `land`: the order of its phases, and what it decides itself. The phases that other modules build are
 // stand-ins here, which merge by the made-up git.
-import type { EngineInterface } from 'claude-code'
+import type { AgentSpawnInput, AgentSpawnResult, EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Helper, PlannedItem } from '../mod/core/records.ts'
 import type { Answer, LandingCheck, LandingFacts, Phase, Refusal } from '../mod/core/types.ts'
+import { answerSpawn } from '../mod/events/dispatch.ts'
+import { makeScope } from '../mod/events/session.ts'
+import { nameChanges, noteListing } from '../mod/io/outside-changes.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { land, type LandingSteps } from '../mod/ops/land.ts'
-import { makeRegistry } from '../mod/ops/registry.ts'
-import { agentFiles, callOf, cutAt, data, held, logged, makeCaller, me, run, withGit, worked } from './caller.ts'
+import { land, landHold, type LandingSteps } from '../mod/ops/land.ts'
+import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
+import { landTexts } from '../mod/text/land.ts'
+import { messageTexts } from '../mod/text/messages.ts'
+import {
+  agentFiles,
+  callOf,
+  cutAt,
+  data,
+  held,
+  logged,
+  makeCaller,
+  me,
+  run,
+  shownIn,
+  withGit,
+  worked,
+} from './caller.ts'
 import { makeGit } from './git.ts'
 
 const tree = '/shop/.claude/worktrees/agent-a7'
@@ -451,6 +469,84 @@ test('a landing that cannot be recorded is named with the file, and without its 
   }
 })
 
+/** A message that would start the ended S1-BUILD again, through the registry's own holds, and whether it went out. */
+async function send({ $ }: Pick<Shop, '$'>, prompt: string) {
+  const e = {
+    tool_use_id: 'u2',
+    prompt,
+    description: 'build of S1',
+    subagentType: 'orchestra:writer',
+    provider: { plugin: 'orchestra@inline', tier: 'user' },
+    parentModel: 'claude-opus-5-5',
+    background: true,
+    fork: false,
+    resume: { agentId: 'a7' },
+  } as AgentSpawnInput
+  let isOut = false
+  const goOn = (): Promise<AgentSpawnResult> => {
+    isOut = true
+    return Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a7' })
+  }
+  const { deny = null } = await answerSpawn($, e, { ...run, goOn }, makeRegistry($).dispatchHolds, startSteps($))
+  return { deny, isOut }
+}
+
+test('while a landing runs a message starts its agent not, and once it has ended, however it did, it goes out', async () => {
+  const ends: readonly {
+    readonly runSteps?: () => ReturnType<LandingSteps['runSteps']>
+    readonly checks?: readonly LandingCheck[]
+    readonly exitCode: number
+  }[] = [
+    { exitCode: 0 },
+    { runSteps: () => Promise.resolve(stopped('The planted end.')), exitCode: 1 },
+    { runSteps: () => Promise.reject(new Error('planted')), exitCode: 1 },
+    // Passed by `override`, behind which the landing goes on.
+    { checks: [planted('One.', true)], exitCode: 0 },
+  ]
+  for (const { runSteps, checks = [], exitCode } of ends) {
+    const made = shop()
+    made.commit(tree, { 'src/till.ts': 'till\n' })
+    if (checks.length > 0) made.state.set('passOnce', 'The person agreed.')
+    // As the coordinator's own message stands in the agent's file.
+    const heading = messageTexts.heading('2026-01-02T03:04:05+00:00', 2, 'S1-BUILD', false)
+    made.files.set(`${data}/shop/messages/S1-BUILD.md`, `${heading}\n\n\`\`\`\nBlue.\n\`\`\`\n`)
+    const during: unknown[] = []
+    const answer = await landAs(
+      made,
+      {
+        runSteps: async (landing) => {
+          during.push(await send(made, 'Blue.'))
+          return runSteps === undefined ? made.steps.runSteps(landing) : runSteps()
+        },
+      },
+      checks,
+    )
+    expect(during).toEqual([{ deny: landTexts.held('S1-BUILD'), isOut: false }])
+    expect(shownIn(made)).toContain(landTexts.heldForPerson('S1-BUILD'))
+    expect(answer.exitCode).toBe(exitCode)
+    expect(answer.text).toContain('- Send S1-BUILD again the message of 2026-01-02T03:04:05+00:00')
+    const lines = (made.files.get(`${data}/shop/ledger/0001.jsonl`) ?? '').trim().split('\n')
+    expect(lines.map((line) => JSON.parse(line) as object)).toMatchObject([
+      { id: 'L-1', event: 'open', trigger: 'landed:S1-BUILD' },
+      { id: 'L-1', event: 'close' },
+    ])
+    expect(await send(made, 'Blue.')).toEqual({ deny: null, isOut: true })
+  }
+})
+
+test('a landing holds its agent back before it asks whether the agent runs', async () => {
+  const made = shop()
+  made.commit(tree, { 'src/till.ts': 'till\n' })
+  const scope = await makeScope(made.$, run)
+  const asked: ReturnType<ReturnType<typeof landHold>['ask']>[] = []
+  const list = () => {
+    asked.push(landHold(made.$).ask(scope, 'S1-BUILD'))
+    return Promise.resolve([])
+  }
+  await landAs({ ...made, $: { ...made.$, agent: { list } } as unknown as EngineInterface })
+  expect(await asked[0]).toMatchObject({ sentence: landTexts.held('S1-BUILD') })
+})
+
 test("where git's answer is longer than what comes back, nothing lands", async () => {
   const made = shop()
   made.commit(tree, { 'src/till.ts': 'till\n' })
@@ -565,7 +661,20 @@ test('through the real modules the work lands, what the set-up left stays out, a
   made.files.set(setUp, JSON.stringify({ files }))
   const tip = made.commit('/shop', { 'b.txt': 'landed\n' })
   const tool = { ...made.$.tool, check: () => Promise.reject(new Error('planted')) }
-  const $ = { ...made.$, tool } as unknown as EngineInterface
+  const scope = await makeScope(made.$, run)
+  const named: (string | null)[] = []
+  const merging: EngineInterface['process']['run'] = async (argv, init) => {
+    if (argv.includes('merge') && init?.cwd === '/shop') {
+      // As the last merge stands until git commits it, while another agent ends.
+      made.files.set('/shop/src/till.ts', 'till\n')
+      named.push(await nameChanges(made.$, scope, 'a8'))
+      made.files.delete('/shop/src/till.ts')
+    }
+    return made.$.process.run(argv, init)
+  }
+  const $ = { ...made.$, tool, process: { ...made.$.process, run: merging } } as unknown as EngineInterface
+  for (const [path, text] of Object.entries(agentFiles('a8', 'S2-BUILD'))) made.files.set(path, text)
+  await noteListing($, scope, 'a8')
   const { landingChecks } = makeRegistry($)
   const answer = await answerCall(
     $,
@@ -576,6 +685,8 @@ test('through the real modules the work lands, what the set-up left stays out, a
   const commit = made.git.commitOf('shop-1') ?? ''
   expect([answer.exitCode, answer.text]).toEqual([0, expect.stringContaining(commit)])
   expect(answer.text).toContain('The check "denied paths" broke and was skipped.')
+  // What the landing itself changed is no change made outside orchestra.
+  expect(named).toEqual([null])
   expect(made.landedLines()).toMatchObject([{ commit, paths: ['src/till.ts'], steps: [] }])
   const [first, second = ''] = made.does('/shop', 'log', '-1', '--format=%P').split(' ')
   // The session's branch was merged in the tree first.
