@@ -215,8 +215,8 @@ function pathsIn(order: string): readonly string[] {
  * The block a successor's order adds after its header. Where the successor gets a tree, the merge of each branch the
  * earlier agent and its forerunners left comes first, the newest first: the earlier agent's own branch, which holds what
  * it merged of its forerunners already, with any conflict there resolved, and then each forerunner's, for what it did
- * not merge, so that no work of theirs is lost. Each question
- * stands on one line in quotes, as data, so that no line of it can open a heading or a header line.
+ * not merge, so that no work of theirs is lost. Each question stands on one line in quotes, as data, so that no line of
+ * it can open a heading or a header line.
  */
 function successorBlock(earlier: Earlier, hasTree: boolean): string {
   const { name, order, reports, messages, reported, open, takenUp, tree, forerunners } = earlier

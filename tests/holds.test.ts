@@ -204,7 +204,8 @@ test("the person's stop holds an ordered dispatch after override and under unche
       folder.state.set('uncheckedSession', 'shop-1')
     }
     const { result, made } = await dispatch(folder.$, makeRegistry(folder.$).dispatchHolds)
-    const held = 'Nothing new starts until the person goes on, so S1-BUILD waits in the ledger; orchestra names it then.'
+    const held =
+      'Nothing new starts until the person goes on, so S1-BUILD waits in the ledger; orchestra names it then.'
     expect([pass, made, result]).toEqual([pass, [], { deny: held }])
     expect(linesOf(folder.files)).toEqual([expect.objectContaining({ kind: 'dispatch', agent: 'S1-BUILD' })])
   }

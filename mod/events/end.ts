@@ -2,7 +2,8 @@
 //
 // At the end of an agent of orchestra's the coordinator receives the program's own account and never the agent's closing
 // text: what its stored report says, or how it ended. An agent that ends without a report is sent back once to file it,
-// and one that ends with an error is recorded as failed with no word of the error. While the person's stop stands, the
+// but under a plain stop; where it is not sent back, its last text is filed as it stands. One that ends with an error is
+// recorded as failed with no word of the error. While the person's stop stands, the
 // text says how many agents still work, and after `/orchestra:switch` the last end tells the person, by the coordinator's
 // reply and by a notification, that they can change the account now.
 import type { AgentReportInput, AgentReportResult, EngineInterface } from 'claude-code'

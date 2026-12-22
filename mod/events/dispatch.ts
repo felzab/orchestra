@@ -797,10 +797,10 @@ function resumeOf(
  * message held back for it was named to the coordinator when its hold was lifted, and its file keeps the text, so its
  * entries close. The log's line on a send-back is written here, once its start went through.
  *
- * A message starts an agent only after it has ended, since one to an agent that runs is delivered into its turn, so each
- * such start opens a round, as `roundOf` in mod/io/messages.ts heads the message: but the program's own send-back, which
- * is part of the round it ended, and the start of an agent that waits, as `resumeOf` tells them. The send-back is told apart by its
- * words together with the record's mark that it was sent, which `sendBack` in mod/events/end.ts writes before it sends:
+ * A message to an agent that runs is delivered into its turn, so a start by a message opens a round, as `roundOf` in
+ * mod/io/messages.ts heads the message: but the program's own send-back, which is part of the round it ended, and the
+ * start of an agent that waits for its own work, as `resumeOf` tells them. The send-back is told apart by its words
+ * together with the record's mark that it was sent, which `sendBack` in mod/events/end.ts writes before it sends:
  * the mark alone may stand from an end that never settled, as one a hook beneath took, and the words alone may be the
  * coordinator's. A new round starts without the last one's send-back and without the mark that a call of `report` broke
  * in it.
