@@ -2,6 +2,7 @@
 // security boundary: it knows five forms that change a file, and a path only where the command writes it out.
 import type { EngineInterface } from 'claude-code'
 import { liesIn } from '../core/places.ts'
+import { startedBy } from '../core/shell-program.ts'
 import { readShell, type ShellCommand } from '../core/shell.ts'
 import type { ShellCall } from '../core/tool-calls.ts'
 import type { Scope } from '../core/types.ts'
@@ -89,21 +90,10 @@ interface ProgramCall {
 /** The options that name a script, without which the first operand is one. */
 const scripts = { sed: ['-e', '-f', '--expression', '--file'], perl: ['-e', '-E'] } as const
 
-/** What starts the program named behind it: those Claude Code looks through too (permissions, "Wrappers"). */
-const wrappers = ['timeout', 'nice', 'nohup', 'stdbuf', 'command', 'builtin']
-/** Each of their options whose value is the next word. No two of them share one. */
-const wrapperValue = /^-(?:[ksnioe]|-(?:kill-after|signal|adjustment|input|output|error))$/
-
-/** The program of a part as the last part of its path, with its options and its operands, or `null` for any other. */
-function programOf({ words: [name = '', ...args] }: Pick<Part, 'words'>): ProgramCall | null {
-  const last = name.replace(/^.*[\\/]/, '').replace(/\.exe$/i, '')
-  if (wrappers.includes(last)) {
-    let at = 0
-    while (args[at]?.startsWith('-') === true) at += wrapperValue.test(args[at] ?? '') ? 2 : 1
-    // `timeout` names its duration before the program.
-    return programOf({ words: args.slice(last === 'timeout' ? at + 1 : at) })
-  }
-  const program = (Object.keys(forms) as (keyof typeof forms)[]).find((one) => one === last)
+/** The program of a part with its options and its operands, or `null` for one the fence does not know. */
+function programOf({ words }: Part): ProgramCall | null {
+  const { program: name, args } = startedBy(words)
+  const program = (Object.keys(forms) as (keyof typeof forms)[]).find((one) => one === name)
   return program === undefined ? null : { program, ...readOptions(args, forms[program]) }
 }
 
