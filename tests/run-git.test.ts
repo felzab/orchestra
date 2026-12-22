@@ -25,6 +25,21 @@ test('git runs in the folder given with its own words, and its exit code is an a
 
 test('one that cannot be started is missing, and one that ran out of its time says so', async () => {
   expect(await git(makeCaller().$, '/shop', ['status'])).toBe('missing')
+  // A Mac's own stand-in for git starts. What a commit hook says of `xcrun` is an answer.
+  for (const [stderr, isMissing] of [
+    ['xcode-select: note: No developer tools were found, requesting install.\n', true],
+    ['xcrun: error: invalid active developer path (/Library/Developer/CommandLineTools)\n', true],
+    ['xcrun: error: unable to find utility "swiftformat", not a developer tool or in PATH\n', false],
+  ] as const) {
+    const answer = { exitCode: 1, stdout: '', stderr }
+    expect(
+      await git(
+        running(() => Promise.resolve(answer)),
+        '/shop',
+        ['status'],
+      ),
+    ).toEqual(isMissing ? 'missing' : answer)
+  }
   const late = running(() => Promise.reject(new Error('did not finish within 5ms')))
   await expect(git(late, '/shop', ['status'])).rejects.toThrow('did not finish within 5ms')
 })

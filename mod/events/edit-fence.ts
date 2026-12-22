@@ -45,6 +45,8 @@ async function copyOf($: EngineInterface, scope: Scope, path: string): Promise<s
   const { workspace } = scope.place
   if (liesIn(path, workspace)) return null
   const history = await historyOf($, workspace)
+  // Nobody knows then whether it is a linked worktree.
+  if (history.git === 'unreadable') throw new StepFailed(editFenceSteps.listWorktrees, new Error(history.refusal))
   if (history.git !== 'yes' || history.mainCheckout === null) return null
   const main = await spellPath($, history.mainCheckout)
   if (!liesIn(path, main) || ['.claude/worktrees', '.git'].some((own) => liesIn(path, `${main}/${own}`))) return null
