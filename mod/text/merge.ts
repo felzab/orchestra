@@ -9,8 +9,16 @@ export const mergeTexts = {
   // What stopped it
   conflict: (paths: readonly string[]): string =>
     `Git cannot join what both branches changed in these files:\n${listed(paths)}`,
-  /** For a hook of the project, a file of the person's in the way and every other reason git gives. */
-  refused: (words: string): string => `Git stopped with these words:\n${workTexts.quote(words)}`,
+  /**
+   * For a hook of the project, a file of the person's in the way and every other reason git gives. Of a hook that refused
+   * without a word git says no more than how to commit the merge, which orchestra takes back.
+   */
+  refused: (words: string): string =>
+    `Git stopped with these words:\n${workTexts.quote(words)}` +
+    (words.includes('Not committing merge')
+      ? '\n\nA check that Git runs by itself (a hook) refused this merge. Do not run git commit. Once the check lets it ' +
+        'through, make the same call again.'
+      : ''),
   /** In front of git's words from the agent's copy, which name a bare path that the person's folder can hold too. */
   inCopy: (tree: string): string =>
     `This happened in the agent's copy of the project, ${tree}, not in the person's folder.`,

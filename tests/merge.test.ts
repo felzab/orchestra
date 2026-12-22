@@ -210,6 +210,7 @@ test("where a held file stops the checkout half way, the landing's files go back
 test('whatever else ends a merge, all is as before it and the result says why', async () => {
   const cases: readonly { readonly says: string; readonly begin: (made: Project) => void }[] = [
     { says: 'the hook says no', begin: ({ git }) => git.hooks.set('pre-merge-commit', 'the hook says no\n') },
+    { says: 'Once the check lets it through', begin: ({ git }) => git.hooks.set('commit-msg', '') },
     { says: 'gpg failed', begin: ({ git }) => git.run('/shop', ['config', 'commit.gpgsign', 'true']) },
     {
       // Git refuses its own way back over such a file, so the hook's change is kept elsewhere first.

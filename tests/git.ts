@@ -548,7 +548,9 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     if (refusal !== null) {
       // A revert leaves all of it staged, and nothing by which it could be taken back.
       if (kind !== 'revert') at.open = open
-      return ended(isMerge && refusal.isHook ? 1 : 128, '', refusal.text)
+      const isStopped = isMerge && refusal.isHook
+      const last = "Not committing merge; use 'git commit' to complete the merge.\n"
+      return ended(isStopped ? 1 : 128, '', `${refusal.text}${isStopped ? last : ''}`)
     }
     setHead(
       at,
