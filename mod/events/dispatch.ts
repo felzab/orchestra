@@ -9,27 +9,18 @@ import type {
   TurnStepInput,
 } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
-import { findOpenSession } from '../core/holder.ts'
 import { getsTree, typeOf, type Job } from '../core/jobs.ts'
 import { modelOf, strongestAllows } from '../core/model.ts'
-import {
-  briefFile,
-  messagesFile,
-  scratchFolder,
-  sessionCacheFolder,
-  startedFile,
-  workFile,
-  workFolder,
-} from '../core/paths.ts'
+import { briefFile, messagesFile, scratchFolder, sessionCacheFolder, startedFile, workFolder } from '../core/paths.ts'
 import { type OrderFacts, readFacts } from '../core/order.ts'
 import { promptFiles, promptOf } from '../core/prompt.ts'
-import { asHelper, asWork, type Helper, type Session, type Started } from '../core/records.ts'
+import { asHelper, type Helper, type Started } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { DispatchHold, GoingOn, JsonValue, Refusal, Scope, StartSteps, Written } from '../core/types.ts'
 import { findStarted, hasStarted, isName, isOwnType, recordFile } from '../io/agents.ts'
 import { readSettings, type Settings } from '../io/config.ts'
 import { historyOf } from '../io/history.ts'
-import { look } from '../io/holder.ts'
+import { findLiveSession, type Live, look } from '../io/holder.ts'
 import { isUndelivered, messagesOf } from '../io/messages.ts'
 import { logLine } from '../io/log.ts'
 import { spellPath } from '../io/workspace.ts'
@@ -420,14 +411,6 @@ async function enter($: EngineInterface, scope: Scope, entry: NewEntry, work?: s
 const reasonOf = (written: Exclude<Written, { readonly kind: 'written' }> | null): string =>
   endUnwritten(written ?? { kind: 'stopped' })?.text ?? ''
 
-interface Live {
-  /** The name of the work. */
-  readonly work: string
-  /** Its folder. */
-  readonly folder: string
-  readonly session: Session
-}
-
 /**
  * Whether this conversation held the folder and another one is named there now, as the step back judges it. A file that
  * is gone names nobody, so nobody took the folder.
@@ -435,23 +418,6 @@ interface Live {
 async function isTakenFrom($: EngineInterface, scope: Scope): Promise<boolean> {
   const standing = await look($, scope)
   return standing.kind === 'replaced' && standing.by !== null
-}
-
-/**
- * The session of the work this conversation holds, where it has no end. Where the folder's file or the work's record
- * cannot be read, nothing tells whether a session is live: that is a fault, which the person is told of once, and the
- * call then goes on as `onDefinition` gives it.
- */
-export async function findLiveSession($: EngineInterface, scope: Scope): Promise<Live | null> {
-  const standing = await look($, scope)
-  if (standing.kind === 'unknown') throw new StepFailed(dispatchSteps.work, new Error(standing.file.cause))
-  if (standing.kind !== 'holds') return null
-  const folder = workFolder(scope.place.roots, standing.held.work)
-  const read = await readJson($, workFile(folder), asWork)
-  if (read.kind === 'unreadable') throw new StepFailed(dispatchSteps.work, new Error(read.file.cause))
-  if (read.kind !== 'found' || read.value.end !== null) return null
-  const session = findOpenSession(read.value)
-  return session === null ? null : { work: standing.held.work, folder, session }
 }
 
 /** What the dispatch reads of an order: what it says of its agent, and its text. */

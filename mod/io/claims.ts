@@ -91,7 +91,12 @@ async function claim($: EngineInterface, scope: Scope, change: Change): Promise<
 }
 
 /** The agents whose work this one took up in turn, by the `succeeds` of each record, the nearest first. */
-async function forerunnersOf($: EngineInterface, scope: Scope, work: string, name: string): Promise<readonly string[]> {
+export async function forerunnersOf(
+  $: EngineInterface,
+  scope: Scope,
+  work: string,
+  name: string,
+): Promise<readonly string[]> {
   const line = [name]
   for (const one of line) {
     const record = await readJson($, recordFile(workFolder(scope.place.roots, work), one), asHelper)

@@ -134,24 +134,20 @@ export interface Registry {
 }
 
 interface Lists {
-  readonly briefParts: readonly BriefPart[]
   readonly briefRefusals: readonly BriefRefusal[]
   readonly checklistRules: readonly ChecklistRule[]
   readonly dispatchHolds: readonly DispatchHold[]
   readonly landingChecks: readonly LandingCheck[]
-  readonly undoParts: readonly UndoPart[]
 }
 
 export function makeRegistry($: EngineInterface): Registry & Lists {
   return {
     operations: operations($),
     holds: holds(),
-    briefParts: briefParts($),
     briefRefusals: briefRefusals($),
     checklistRules: checklistRules($),
     dispatchHolds: dispatchHolds($),
     landingChecks: landingChecks($),
-    undoParts: undoParts($),
   }
 }
 

@@ -184,7 +184,7 @@ export function pathRefusal($: EngineInterface): BriefRefusal {
  * A path as the order names it: an absolute one spelled, so that a drive's case, a separator or a link does not decide
  * where it lies, and a relative one, or one that cannot be spelled, as given.
  */
-function spelled($: EngineInterface, path: string): Promise<string> {
+export function spelled($: EngineInterface, path: string): Promise<string> {
   return isAbsolute(path) ? spellPath($, path).catch(() => path) : Promise.resolve(path)
 }
 

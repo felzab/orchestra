@@ -21,7 +21,7 @@ import { endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { listBranches } from '../io/workspace.ts'
 import { endReason, endSteps, endTexts } from '../text/end.ts'
 import { noteByHand } from '../text/work.ts'
-import { giveUp } from './discard.ts'
+import { giveUp, treeIn } from './discard.ts'
 import { tellFault } from './sections.ts'
 
 export function end($: EngineInterface): Operation {
@@ -158,10 +158,8 @@ async function clearTrees(
 ): Promise<readonly string[]> {
   const { items: lines, unreadable } = await readLines($, logFolder(open.folder), asLogLine)
   const recorded = records.flatMap((agent): Left[] => {
-    const { agentId = null, tree: path = null, branch = null } = agent
-    return agentId === null || path === null || branch === null
-      ? []
-      : [{ agent, tree: { agentId, path, branch, commit: null } }]
+    const tree = treeIn(agent)
+    return tree === null ? [] : [{ agent, tree }]
   })
   // An agent of another type runs on beside the end, and its tree with it.
   const listed = (await $.agent.list()).filter(({ status }) => !hasEnded(status))
