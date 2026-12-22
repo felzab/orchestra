@@ -6,7 +6,7 @@ import type { Scope } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { answerFileCall } from '../mod/events/edits.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
-import { agentFiles, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { agentFiles, data, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const started = agentFiles('a1', 'S1-BUILD')
 
@@ -18,6 +18,8 @@ interface Setting {
   readonly isReplaced?: boolean
   /** Whether the work's session has its end. */
   readonly hasEnded?: boolean
+  /** Whether the work's record is damaged. */
+  readonly isDamaged?: boolean
   /** A page the person typed before the call. */
   readonly typed?: string
 }
@@ -28,10 +30,11 @@ interface Setting {
  */
 async function make(
   fields: Record<string, unknown>,
-  { isOffered = true, heldWork = 'shop', isReplaced = false, hasEnded = false, typed }: Setting = {},
+  { isOffered = true, heldWork = 'shop', isReplaced = false, hasEnded = false, isDamaged = false, typed }: Setting = {},
 ) {
   const work = worked(me, { end: hasEnded ? recorded.createdAt : null })
   const engine = makeCaller({ files: { ...work.files, ...started } })
+  if (isDamaged) engine.files.set(`${data}/shop/work.json`, '{"format":')
   engine.state.set('offered', isOffered)
   engine.state.set('heldWork', heldWork)
   engine.state.set('isReplaced', isReplaced)
@@ -84,6 +87,8 @@ test("in a conversation that holds a session each shell command and each of the 
   expect(await call({ tool: 'PowerShell', command: 'git status' })).toBe(true)
   expect(await call(edit)).toBe(true)
   expect(await call({ ...bash, agentId: 'a3' })).toBe(true)
+  // Where the work's record cannot be read, the state's word stands, and no fault is thrown.
+  expect(await call(bash, { isDamaged: true })).toBe(true)
 })
 
 test("the coordinator's read, and a file another plugin's agent changes, goes on unjudged", async () => {
@@ -118,8 +123,9 @@ test('once its session has ended a chat is judged no more, also after a page typ
   }
 })
 
-test('a chat that is offered the tools and holds no work reads no file at a call', async () => {
+test("a chat that is offered the tools and holds no work, and a listed agent of orchestra's, reads no file at a call", async () => {
   for (const fields of [bash, edit]) expect((await make(fields, { heldWork: null })).filesRead).toBe(0)
+  expect((await make({ ...bash, agentId: 'a2' })).filesRead).toBe(0)
 })
 
 test("a call of another plugin's agent reads no file of orchestra's on whose agent it is", async () => {

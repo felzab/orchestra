@@ -20,7 +20,10 @@ import { agentFiles, data, makeCaller, me, recorded, worked } from './caller.ts'
 const shop = `${data}/shop`
 const item: PlannedItem = { id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: [], premises: [] }
 
-/** A folder with git, the order of S1-BUILD that takes up S0-BUILD's work, and a command that sets up a tree. */
+/**
+ * A folder with git, the order of S1-BUILD that takes up S0-BUILD's work, and a command that sets up a tree, in the
+ * conversation that holds the work.
+ */
 async function folderOf(files: Readonly<Record<string, string>> = {}, listed: readonly unknown[] = []) {
   const engine = makeCaller({
     files: {
@@ -50,6 +53,7 @@ async function folderOf(files: Readonly<Record<string, string>> = {}, listed: re
     },
     [],
   )
+  engine.state.set('heldWork', 'shop')
   engine.files.set(briefFile(shop, 'S1-BUILD'), order.replace('Round: 1\n', 'Round: 1\nSucceeds: S0-BUILD\n'))
   const copy = { vcs: 'git', root: '/shop', mainRoot: '/shop', revision: '0a1b2c3', branch: 'shop-1' }
   const $ = {
@@ -119,7 +123,7 @@ function dispatch(
   $: EngineInterface,
   steps: StartSteps,
   name: string,
-  { type = 'orchestra:writer', isolation = 'worktree' }: { type?: string; isolation?: string } = {},
+  { type = 'orchestra:writer', isolation = 'worktree' }: { type?: string; isolation?: 'worktree' | null } = {},
 ): Promise<ToolCallResult> {
   const e = {
     tool: 'Agent',
@@ -128,7 +132,7 @@ function dispatch(
     name,
     description: 'build of S1',
     prompt: 'Your order.',
-    isolation,
+    ...(isolation === null ? {} : { isolation }),
   } as unknown as ToolCallInput
   const goOn = async (): Promise<ToolCallResult> => {
     await spawn($, steps, { name, type })
@@ -176,17 +180,29 @@ test('an agent let out without an order asks for the yes to the set-up at its ca
   expect(context).toEqual(['The tree was not set up.'])
 })
 
-test("an agent that is not orchestra's asks for the yes and the note where a live session makes it a tree, and for nothing elsewhere", async () => {
+test("an agent that is not orchestra's asks for the yes where its call wants a tree in a live session, for the note there in any case, and for nothing elsewhere", async () => {
   const type = 'general-purpose'
   const folder = await folderOf()
   const isolated = stepsOf()
   const { context } = await dispatch(folder.$, isolated.steps, 'looker', { type })
   expect([isolated.asked, context]).toEqual([['mayRun pnpm install', 'setUpNote a7'], ['The tree was not set up.']])
+  // Its definition may give it a tree although the call names none.
+  const defined = stepsOf()
+  const said = await dispatch(folder.$, defined.steps, 'looker', { type, isolation: null })
+  expect([defined.asked, said.context]).toEqual([['setUpNote a7'], ['The tree was not set up.']])
   const plain = stepsOf()
-  expect(await dispatch(folder.$, plain.steps, 'looker', { type, isolation: 'none' })).toEqual({ result: 'started' })
   const ended = await folderOf(worked(me, { end: recorded.createdAt }).files)
   expect(await dispatch(ended.$, plain.steps, 'looker', { type })).toEqual({ result: 'started' })
-  expect(plain.asked).toEqual([])
+  // A chat without a work reads no file for it.
+  folder.state.delete('heldWork')
+  const reads: string[] = []
+  const read = (path: string) => {
+    reads.push(path)
+    return folder.$.fs.read(path)
+  }
+  const $ = { ...folder.$, fs: { ...folder.$.fs, read } } as unknown as EngineInterface
+  expect(await dispatch($, plain.steps, 'looker', { type })).toEqual({ result: 'started' })
+  expect([plain.asked, reads]).toEqual([[], []])
 })
 
 test('where the note cannot be read, the start of another agent throws that one fault', async () => {

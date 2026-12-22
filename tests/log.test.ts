@@ -4,7 +4,7 @@ import { keyOf } from '../mod/core/paths.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { takeFolder } from '../mod/io/holder.ts'
-import { logLine } from '../mod/io/log.ts'
+import { lineInto, logLine } from '../mod/io/log.ts'
 import { answerFrom } from './caller.ts'
 import { type Engine, makeEngine } from './engine.ts'
 
@@ -102,6 +102,16 @@ test('nothing is written by a conversation that is not named, nor for a work wit
   await none(folderOf('me', null))
   await none(folderOf('me', work([session('shop-1', null)]).replace('"/shop"', '"/elsewhere"')))
   await none(makeEngine({ now }))
+})
+
+test('a line about a work that has ended goes into the log of its own folder', async () => {
+  const engine = folderOf('me', work([session('shop-1', null)]))
+  const into = { folder: `${root}/till`, session: 'till-2', conversation: 'me' }
+  const fields = { landing: '0a1b2c3', revert: '4d5e6f7' }
+  expect(await lineInto(engine.$, scope, into, 'undone', fields)).toEqual({ kind: 'written' })
+  expect(linesIn(engine, `${root}/till/log/0001.jsonl`)).toEqual([
+    { at: timeAt(now), kind: 'undone', session: 'till-2', conversation: 'me', ...fields },
+  ])
 })
 
 test('a line that could not be logged since a file does not open is told to the caller', async () => {

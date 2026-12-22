@@ -231,7 +231,10 @@ export interface StartSteps {
     scope: Scope,
     agent: { readonly work: string; readonly name: string; readonly succeeds: string },
   ) => Promise<void>
-  /** A sentence for the reply to the dispatch, or `null`. */
+  /**
+   * A sentence for the reply to the dispatch, or `null`. It is asked of each agent a live session starts, whether or not it
+   * got a tree.
+   */
   readonly setUpNote: (scope: Scope, agentId: string) => Promise<string | null>
   readonly noteListing: (scope: Scope, agentId: string) => Promise<void>
 }
@@ -392,8 +395,8 @@ export interface LandingFacts {
   /** Each path the agent's own commits change, from the repository's root. */
   readonly paths: readonly string[]
   /**
-   * Each path the project's steps changed, from the repository's root: none before they ran, and what `runSteps` gave
-   * where the checks are asked once more before the last merge.
+   * Each path that a commit of the project's steps on this branch changed, from the repository's root, as `runSteps` gives
+   * them. The first asking has those of an earlier call of `land` alone, and the one before the last merge has all.
    */
   readonly stepPaths: readonly string[]
 }
@@ -425,7 +428,7 @@ interface Undone {
 
 /**
  * What an undo takes back beside the files, once the files are taken back. `logLine` finds the work this conversation
- * holds alone, so the line of a work that has ended goes by `appendLine` to the log in the folder given.
+ * holds alone, so the line of a work that has ended goes by `lineInto` to the log in the folder given.
  */
 export interface UndoPart {
   readonly name: string

@@ -1,21 +1,25 @@
 // Holds the made-up git of the tests to the real one: the same steps in a scratch repository and in tests/git.ts end with
 // the same exit code and leave the same status, and what a program reads of an answer is the same. Git's wording is
-// compared nowhere, since it changes with the release.
+// compared nowhere, since it changes with the release. A call at which the made-up one throws has no step here: its case is
+// in tests/git.test.ts.
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { makeGit } from '../tests/git.ts'
 
 /**
- * One step in the folder `at` below the repository's own: a file that is written there, or a call of git with `stdin`,
- * whose output is compared where it is made for a program to read.
+ * One step in the folder `at` below the repository's own: a file that is written there, a file or folder that is deleted
+ * without git, the time from which on commits are made, or a call of git with `stdin`, whose output is compared where it is
+ * made for a program to read.
  */
 type Step = { readonly at: string } & (
   | { readonly file: string; readonly text: string }
+  | { readonly deleted: string }
+  | { readonly time: number }
   | { readonly args: readonly string[]; readonly isRead?: true; readonly stdin?: string }
 )
 
@@ -29,6 +33,8 @@ const feed = (at: string, paths: readonly string[], ...args: readonly string[]):
   stdin: paths.map((path) => `${path}\0`).join(''),
 })
 const write = (at: string, file: string, text: string): Step => ({ at, file, text })
+const lose = (deleted: string): Step => ({ at: shop, deleted })
+const wait = (time: number): Step => ({ at: shop, time })
 
 const till = (line: string): string => `one\n${line}\nthree\n`
 
@@ -77,7 +83,7 @@ const steps: readonly Step[] = [
   read(shop, 'ls-files', '--others', '--exclude-standard'),
   read(shop, 'ls-files', '--others', '--exclude-standard', '-z'),
   read(shop, 'diff', '--numstat', 'HEAD'),
-  read(shop, 'diff', '--numstat', '-z', 'HEAD~2', 'HEAD'),
+  read(shop, 'diff', '--numstat', '--no-renames', '-z', 'HEAD~2', 'HEAD'),
   read(shop, 'diff', '--name-only', 'HEAD~1', 'HEAD'),
   call(shop, 'diff', '--numstat', 'nowhere'),
   read(shop, 'log', '-1', '--format=%s%x00%B%x00'),
@@ -129,8 +135,63 @@ const steps: readonly Step[] = [
   call(shop, 'worktree', 'lock', 'tree'),
   call(shop, 'worktree', 'remove', 'tree'),
   call(shop, 'worktree', 'remove', '--force', 'tree'),
+  // One whose folder is gone, locked and not.
+  lose('tree'),
+  read(shop, 'worktree', 'list', '--porcelain'),
+  call(shop, 'worktree', 'add', '--force', 'tree', 'agent'),
   call(shop, 'worktree', 'unlock', 'tree'),
+  read(shop, 'worktree', 'list', '--porcelain'),
+  call(shop, 'worktree', 'add', 'tree', 'agent'),
+  call(shop, 'worktree', 'add', '--force', 'tree', 'agent'),
+  call(shop, 'worktree', 'add', '--force', 'tree', 'agent'),
+  call(shop, 'worktree', 'add', 'second', 'agent'),
+  call(shop, 'worktree', 'add', '--force', 'second', 'agent'),
+  call(shop, 'worktree', 'remove', 'second'),
+  lose('tree'),
   call(shop, 'worktree', 'remove', 'tree'),
+  call(shop, 'worktree', 'add', 'tree', 'agent'),
+  // Git's own folder, from the main checkout, from a folder in it and from a worktree.
+  read(shop, 'rev-parse', '--git-path', 'info/exclude', '--git-common-dir', '--show-toplevel'),
+  read(shop, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude', '--git-common-dir'),
+  read(shop, 'rev-parse', '--git-path', 'info/exclude', '--path-format=absolute', '--git-common-dir'),
+  write(shop, 'src/till.ts', 'one\n'),
+  read('src', 'rev-parse', '--git-path', 'info/exclude', '--git-common-dir', '--show-toplevel'),
+  read(tree, 'rev-parse', '--git-path', 'info/exclude', '--git-common-dir', '--show-toplevel'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'agent^{commit}'),
+  read(shop, 'rev-parse', '--abbrev-ref', 'HEAD', 'agent'),
+  call(shop, 'worktree', 'remove', 'tree'),
+  call(shop, 'init', '-b', 'other'),
+  read(shop, 'branch', '--show-current'),
+  // A file under another name, and names that git writes in quotes without `-z`.
+  call(shop, 'add', '-A'),
+  call(shop, 'commit', '-m', 'all'),
+  lose('mine.txt'),
+  write(shop, 'other.txt', 'a\0b\n'),
+  call(shop, 'add', '-A'),
+  read(shop, 'status', '--porcelain', '--no-renames'),
+  read(shop, 'diff', '--name-only', '--no-renames', 'HEAD'),
+  call(shop, 'commit', '-m', 'renamed'),
+  read(shop, 'diff', '--numstat', '--no-renames', '-z', 'HEAD~1', 'HEAD'),
+  write(shop, 'a b.txt', 'a\n'),
+  read(shop, 'ls-files', '--others', '--exclude-standard'),
+  write(shop, 'ä.txt', 'a\n'),
+  write(shop, "it's #1.txt", 'a\n'),
+  read(shop, 'ls-files', '--others', '--exclude-standard', '-z'),
+  read(shop, 'status', '--porcelain', '-z', '-uall'),
+  call(shop, 'add', '-A'),
+  // What is ignored: no tracked file, and a folder by its own rule only where it is one.
+  write(shop, '.git/info/exclude', '*.txt\nmade/\n'),
+  read(shop, 'check-ignore', 'new.txt'),
+  read(shop, 'check-ignore', '-q', 'new.txt'),
+  call(shop, 'check-ignore', '-q', 'till.txt'),
+  call(shop, 'check-ignore', '-q', 'made'),
+  call(shop, 'check-ignore', '-q', 'made/'),
+  // The time of a commit.
+  wait(Date.UTC(2026, 5, 7, 22, 30)),
+  call(shop, 'commit', '-m', 'later'),
+  read(shop, 'log', '-2', '--format=%cI %ct'),
+  read(shop, 'for-each-ref', '--format=%(refname)', 'refs/heads/main'),
+  read(shop, 'for-each-ref', '--format=%(refname)', 'refs/heads/mai'),
 ]
 
 /** The output with each commit's id as its number among those this git has named, since the two never give the same id. */
@@ -140,6 +201,10 @@ function numbered(output: string, named: string[]): string {
     return `<commit ${String(named.indexOf(id))}>`
   })
 }
+
+/** The output of the real git with the repository's folder as the made-up one names it, and no reason in git's own words. */
+const placed = (output: string): string =>
+  output.replace(/(?:[A-Za-z]:)?\/[^\n\0]*orchestra-git-[^/]+\/shop/g, '/shop').replace(/^prunable .*$/gm, 'prunable')
 
 test('the made-up git of the tests answers as the real one does', () => {
   const folder = mkdtempSync(join(tmpdir(), 'orchestra-git-'))
@@ -173,6 +238,12 @@ test('the made-up git of the tests answers as the real one does', () => {
     const files = new Map<string, string>()
     const madeUp = makeGit(files)
     const folderOf = (at: string): string => (at === '' ? '/shop' : `/shop/${at}`)
+    const stand = (time: number): void => {
+      madeUp.clock.now = time
+      // An hour ahead of UTC, as the made-up git writes each time.
+      env.GIT_COMMITTER_DATE = `@${String(time / 1000)} +0100`
+    }
+    stand(madeUp.clock.now)
     madeUp.run('/shop', ['init', '-b', 'main'])
     const named = { madeUp: [] as string[], real: [] as string[] }
 
@@ -183,14 +254,26 @@ test('the made-up git of the tests answers as the real one does', () => {
         const ours = madeUp.run(folderOf(at), step.args, step.stdin)
         const theirs = real(at, step.args, step.stdin)
         assert.equal(ours.exitCode, theirs.exitCode, `${said}: the exit code`)
-        const outputs = [numbered(ours.stdout, named.madeUp), numbered(theirs.stdout, named.real)]
+        const outputs = [
+          numbered(ours.stdout.replace(/^prunable .*$/gm, 'prunable'), named.madeUp),
+          numbered(placed(theirs.stdout), named.real),
+        ]
         if (step.isRead) assert.equal(outputs[0], outputs[1], `${said}: the output`)
+      } else if ('time' in step) {
+        stand(step.time)
+      } else if ('deleted' in step) {
+        const lost = `/shop/${step.deleted}`
+        for (const file of [...files.keys()]) if (file === lost || file.startsWith(`${lost}/`)) files.delete(file)
+        rmSync(join(root, step.deleted), { recursive: true })
       } else {
         files.set(`${folderOf(at)}/${step.file}`, step.text)
-        writeFileSync(join(root, at, step.file), step.text)
+        const file = join(root, at, step.file)
+        mkdirSync(dirname(file), { recursive: true })
+        writeFileSync(file, step.text)
       }
       for (const place of madeUp.checkouts().map(({ path }) => path.slice('/shop/'.length))) {
-        const status = ['status', '--porcelain']
+        if (!existsSync(join(root, place))) continue
+        const status = ['status', '--porcelain', '--no-renames', '-z']
         assert.equal(madeUp.run(folderOf(place), status).stdout, real(place, status).stdout, `${said}: the status`)
       }
     }
