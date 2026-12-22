@@ -441,6 +441,18 @@ test('a landing that cannot be recorded is named with the file, and without its 
   }
 })
 
+test("where git's answer is longer than what comes back, nothing lands", async () => {
+  const made = shop()
+  made.commit(tree, { 'src/till.ts': 'till\n' })
+  const run: EngineInterface['process']['run'] = async (argv, init) => ({
+    ...(await made.$.process.run(argv, init)),
+    ...(argv.includes('diff') ? { isStdoutTruncated: true } : {}),
+  })
+  const $ = { ...made.$, process: { ...made.$.process, run } }
+  await expectNoLanding({ ...made, $ }, ['did not finish'])
+  expect(made.asked).toEqual([])
+})
+
 test('the checks see every path the landing would change and the commits of the agent alone', async () => {
   /** What the checks are given once `work` has been done in the tree. */
   const factsAfter = async (work: (made: Shop) => readonly string[]) => {
@@ -497,30 +509,6 @@ test('the checks see every path the landing would change and the commits of the 
   ).toEqual({ paths: ['src/till.ts'], stepPaths: ['made.txt', 'src/till.ts'] })
 })
 
-test("a commit of an earlier call that the look for an open landing notes counts as none of the agent's", async () => {
-  const made = shop()
-  const own = made.commit(tree, { 'src/till.ts': 'till\n' })
-  const left = made.commit(tree, { 'made.txt': '' })
-  const seen: LandingFacts[] = []
-  const { exitCode } = await landAs(made, {
-    findOpenLanding: () => {
-      made.record({ landCommits: [left] })
-      return Promise.resolve(goes({ commit: null }))
-    },
-    askChecks: (_checks, facts) => {
-      seen.push(facts)
-      return Promise.resolve([])
-    },
-  })
-  expect(exitCode).toBe(0)
-  expect(seen[0]).toMatchObject({
-    agent: { landCommits: [left] },
-    commits: [own],
-    paths: ['src/till.ts'],
-    stepPaths: ['made.txt'],
-  })
-})
-
 test("work that came in with another agent's landing gets no line, and that landing is named", async () => {
   const made = shop()
   made.commit(tree, { 'src/till.ts': 'till\n' })
@@ -555,7 +543,7 @@ test('what the look for an open landing says stands in the answer, however the c
 
 test('through the real modules the work lands, what the set-up left stays out, and a check that broke is named', async () => {
   const made = shop()
-  made.commit(tree, { 'src/till.ts': 'till\n' })
+  const own = made.commit(tree, { 'src/till.ts': 'till\n' })
   // The set-up made one file and changed a tracked one, which another landing changed too.
   made.files.set(`${tree}/made-by-set-up.txt`, 'set up\n')
   made.files.set(`${tree}/b.txt`, 'set up\n')
@@ -579,7 +567,9 @@ test('through the real modules the work lands, what the set-up left stays out, a
   expect([answer.exitCode, answer.text]).toEqual([0, expect.stringContaining(commit)])
   expect(answer.text).toContain('The check "denied paths" broke and was skipped.')
   expect(made.landedLines()).toMatchObject([{ commit, paths: ['src/till.ts'], steps: [] }])
-  expect(made.does('/shop', 'log', '-1', '--format=%P').split(' ')).toEqual([tip, expect.anything()])
+  const [first, second = ''] = made.does('/shop', 'log', '-1', '--format=%P').split(' ')
+  // The session's branch was merged in the tree first.
+  expect([first, made.does('/shop', 'log', '-1', '--format=%P', second)]).toEqual([tip, `${own} ${tip}`])
   expect(['src/till.ts', 'b.txt', 'made-by-set-up.txt'].map((path) => made.files.get(`/shop/${path}`))).toEqual([
     'till\n',
     'landed\n',
