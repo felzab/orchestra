@@ -502,7 +502,8 @@ const comparing: readonly Step[] = [
   read(shop, 'log', '-1', '--format=%T', 'main'),
   // What it holds already.
   read(shop, 'merge-tree', '--write-tree', 'main', 'main~1'),
-  read(shop, 'merge-tree', '--write-tree', '--merge-base=main~1', 'main', 'side'),
+  // From another commit than the last one both hold.
+  read(shop, 'merge-tree', '--write-tree', '--merge-base=main', 'main', 'side'),
   call(shop, 'merge-tree', '--write-tree', 'main', 'nowhere'),
   write(shop, 'kept.txt', 'carried\n'),
   refuse('pre-merge-commit', 'no'),
