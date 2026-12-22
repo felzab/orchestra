@@ -1263,7 +1263,8 @@ that it is raised for the second time:
 | ended by itself | stands | that tree, another tree, or `{ deny }` | in the recorded tree |
 | ended by itself | stands | passes on; `next(e)` gives "Claude Code makes no working copy on a resume" | in the recorded tree |
 | killed while the agent worked | stands | that tree, or passes on | in the recorded tree |
-| ended by itself | deleted | the tree, made anew at the recorded path | there |
+| ended by itself | deleted, and the mod had made it | the tree, made anew at the recorded path | there |
+| ended by itself | deleted, and Claude Code had made it (seen on 2.1.354) | is not asked | nowhere: the same words as in the next row |
 | ended by itself | deleted | passes on | nowhere: "This agent cannot be resumed: its worktree no longer exists" |
 
 In each case that tried it, a `Write` into the session's folder was refused as before.

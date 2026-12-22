@@ -86,7 +86,7 @@ export const outsideTexts = {
                 ]),
             ...lockedBy(folder, tree, lock),
             // Windows ends a path at 260 signs otherwise, and the removal stops half way.
-            `To delete the copy: \`git -c core.longpaths=true -C "${folder}" worktree remove "${tree}"\`.`,
+            `To delete the copy: \`git -c core.longpaths=true -C "${folder}" worktree remove "${tree}"\`. Git refuses while files in it are in no Git commit; look through those first.`,
           ]),
     ].join(' '),
   /** It is not looked into, since Git answers nothing there before the repair. */

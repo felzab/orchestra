@@ -80,7 +80,8 @@ async function makeUndo(
   // After a hook or a signing that refused, all of it stands staged, and git 2.56 ends with 1 there too. Any other failure
   // leaves nothing staged either, but has another code.
   const isEmpty = answer !== 'missing' && answer.exitCode === 1 && status.length === 0
-  return isEmpty ? stops(revertTexts.notHeld, why) : stops(why, revertTexts.unchanged)
+  // Git's own words there tell of the worktree, which the person never sees.
+  return isEmpty ? stops(revertTexts.notHeld) : stops(why, revertTexts.unchanged)
 }
 
 /** For the worktree, whose folder lies deeper than the project's: Windows ends a path at 260 signs otherwise. */
