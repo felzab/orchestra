@@ -130,7 +130,7 @@ export const removeTexts = {
       ? null
       : [
           stays.some((one) => one.stays.includes('`'))
-            ? 'This stays. Type a command that is given here into a terminal, without the marks around it:'
+            ? 'This stays. Type a command that is given here into a terminal, which the desktop app opens under "Terminal", without the marks around it:'
             : 'This stays:',
           ...stays.map(({ thing, stays: why }) => `- ${thing}: ${why}`),
         ].join('\n'),

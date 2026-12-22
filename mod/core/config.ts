@@ -51,7 +51,8 @@ const entries = {
     minimum: 0,
     maximum: 3650,
     default: 7,
-    description: "How many days a finished session's working files are kept.",
+    description:
+      "How many days a finished session's working files are kept, and the Git branches with work that was discarded in it.",
     'x-owner': 'person',
   },
   faultReports: {

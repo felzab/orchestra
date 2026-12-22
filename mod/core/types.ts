@@ -5,6 +5,7 @@
 // rest parameter or in a call through `import * as`, and never goes to a constant that holds a function or to a function
 // taken out of a list. So no type here holds it: it is the first parameter of each function that needs it, and a list
 // whose entries need it is built by a function that takes it, each entry closing over it.
+import type { History } from './folder.ts'
 import type { Helper, PlannedItem, Session, Work } from './records.ts'
 
 export type JsonValue = string | number | boolean | null | readonly JsonValue[] | JsonObject
@@ -300,11 +301,17 @@ export interface RefusalFacts extends OrderFacts {
   readonly scope: Scope
   /** Whether the session is the work's plan session, the one named `<work>-plan`. */
   readonly isPlanSession: boolean
-  /**
-   * Each order that takes up the work of the agent `after` names already, by its agent's name and its path, the oldest
-   * first, as the call read them; none where the call names no agent.
-   */
-  readonly takenUp: readonly { readonly name: string; readonly path: string }[]
+  /** Whether the project's folder has git. It is asked at the first need, and once for the whole call. */
+  readonly history: () => Promise<History>
+  /** The orders in the work's folder, as `readOrders` gives them. They are read at the first need, and once for the call. */
+  readonly orders: () => Promise<
+    Gathered<{
+      readonly name: string
+      readonly path: string
+      readonly text: string
+      readonly succeeds: string | null
+    }>
+  >
 }
 
 /**

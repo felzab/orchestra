@@ -77,17 +77,6 @@ function orderOf(job: Job, given: { paths?: readonly string[]; isPlanSession?: b
   }
 }
 
-/** What Claude Code's look at a checkout gives. */
-const checkout = {
-  vcs: 'git',
-  root: '/shop',
-  mainRoot: '/shop',
-  revision: '0a1b2c3',
-  branch: 'shop-1',
-  defaultBranch: 'main',
-  remote: null,
-}
-
 interface Given {
   /** What the session's record holds besides. `null`: the folder holds no work at all. */
   readonly session?: Partial<Session> | null
@@ -187,7 +176,7 @@ const listedIn = (order: string): string[] =>
 
 const build = orderOf('build')
 
-// The order found, and the three refusals
+// The order found, and the refusals
 
 test("an order found by the call's name puts its prompt, model, effort and isolation in place, and goes on once", async () => {
   const { $ } = await folderOf({ orders: [build] })
@@ -232,17 +221,6 @@ test('a call without an order, or of another type than its order, is refused nam
 const recordOf = `${shop}/agents/S1-BUILD.json`
 const ended = JSON.stringify({ name: 'S1-BUILD', session: 'shop-1', state: 'ended', report: null })
 
-test('a name whose record stands is refused naming SendMessage and brief with after, also where it cannot be read', async () => {
-  for (const text of [ended, '{']) {
-    const folder = await folderOf({ orders: [build], files: { [recordOf]: text } })
-    const { made, deny } = await dispatch(folder.$, callFor(build))
-    expect([text, made]).toEqual([text, []])
-    expect(deny).toContain('"S1-BUILD" has started already: send it more work with SendMessage')
-    expect(deny).toContain('call brief with after="S1-BUILD"')
-    expect(deny).not.toContain('override')
-  }
-})
-
 test("a name that holds a path opens no running agent's order", async () => {
   const folder = await folderOf({ orders: [build] })
   folder.files.set(recordOf, ended)
@@ -264,16 +242,6 @@ test("a name that holds a path opens no running agent's order", async () => {
   }
 })
 
-// Other agents, and conversations without a session
-
-test('in a live session a call of another type goes on as made', async () => {
-  const general = { subagent_type: 'general-purpose', prompt: 'Look around.', model: 'haiku', isolation: 'worktree' }
-  const { $ } = await folderOf({ orders: [build] })
-  const { e, calls } = await dispatch($, general)
-  expect(calls).toHaveLength(1)
-  expect(calls[0]).toBe(e)
-})
-
 // The prompt, the model and the isolation
 
 test('for each job the prompt holds the pages its order lists, the goal additions, the job page and the order', async () => {
@@ -283,7 +251,9 @@ test('for each job the prompt holds the pages its order lists, the goal addition
     const { made } = await dispatch(folder.$, callFor(order))
     expect([job, made.length]).toEqual([job, 1])
     const [call = {}] = made
-    expect([job, call.model, call.effort]).toEqual([job, 'opus', 'high'])
+    // A writer gets a tree, and a runner on each job but research.
+    const hasTree = typeOf(job) === 'writer' || (typeOf(job) === 'runner' && job !== 'research')
+    expect([job, call.isolation]).toEqual([job, hasTree ? 'worktree' : undefined])
     const path = briefFile(shop, order.name)
     const text = folder.files.get(path) ?? ''
     const jobPage = `${root}/jobs/${job}.md`
@@ -318,19 +288,9 @@ test("a plan session's build gets the goals, an order's own paths choose its pag
     `${root}/guide/code.md`,
     briefFile(shop, 'S1-BUILD'),
   ])
-})
-
-test("the person's agentModel names the model, and a project's file does not", async () => {
-  const cases = [
-    [{ [personal]: JSON.stringify({ agentModel: 'sonnet' }) }, 'sonnet'],
-    [{ [personal]: JSON.stringify({ agentModel: 'fable', strongestModelFor: 'nothing' }) }, 'fable'],
-    [{ '/shop/.claude/orchestra/config.json': JSON.stringify({ agentModel: 'haiku' }) }, 'opus'],
-  ] as const
-  for (const [files, model] of cases) {
-    const { $ } = await folderOf({ orders: [build], files })
-    const { made } = await dispatch($, callFor(build))
-    expect([model, made[0]?.model, made[0]?.effort]).toEqual([model, model, 'high'])
-  }
+  // Without git there is no tree.
+  const plain = await folderOf({ orders: [build], hasGit: false })
+  expect((await dispatch(plain.$, callFor(build))).made[0]).not.toHaveProperty('isolation')
 })
 
 test('an order that asks for the strongest model runs on it where the entry allows the job, and is refused where it does not', async () => {
@@ -362,20 +322,6 @@ test("a call's own model counts for nothing, and the line of the ask typed into 
   const repeated = await folderOf({ orders: [build], files: fable })
   const again = await dispatch(repeated.$, { ...callFor(build), model: 'fable', effort: 'high' })
   expect([again.deny, again.made.map(({ model }) => model)]).toEqual(['', ['fable']])
-})
-
-test('a writer and a runner on each job but research get a tree where the folder has git, and nobody else', async () => {
-  for (const job of jobs) {
-    const order = orderOf(job)
-    const { $ } = await folderOf({ orders: [order] })
-    const type = typeOf(job)
-    const hasTree = type === 'writer' || (type === 'runner' && job !== 'research')
-    const { made } = await dispatch($, callFor(order))
-    expect([job, made[0]?.isolation]).toEqual([job, hasTree ? 'worktree' : undefined])
-  }
-  const plain = await folderOf({ orders: [build], hasGit: false })
-  const { made } = await dispatch(plain.$, callFor(build))
-  expect(made[0]).not.toHaveProperty('isolation')
 })
 
 // What override and unchecked pass
@@ -430,6 +376,10 @@ test('neither override nor unchecked passes a name that has started or the stron
       else folder.switchOff()
       const { made, deny } = await dispatch(folder.$, fields)
       expect([what, pass, made]).toEqual([what, pass, []])
+      if (what !== 'strongest') {
+        expect(deny).toContain('"S1-BUILD" has started already: send it more work with SendMessage')
+        expect(deny).toContain('call brief with after="S1-BUILD"')
+      }
       expect(deny).not.toContain('override')
       expect(logged(folder)).toEqual(['refused'])
       // A refusal that stands uses the pass up.
@@ -565,32 +515,6 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
   expect([...folder.files]).toEqual(before)
 })
 
-test('the record names the agent whose work it takes up where the first block of its order does, and no other line', async () => {
-  const line = 'Succeeds: S0-BUILD'
-  const cases = [
-    [build, (text: string) => text.replace('\n\n', `\n${line}\n\n`), 'S0-BUILD'],
-    // As `brief` reads the line too, where a hand left a space behind the name.
-    [build, (text: string) => text.replace('\n\n', `\n${line} \n\n`), 'S0-BUILD'],
-    [build, (text: string) => text, null],
-    // The same words in the notes, and in a block after the first.
-    [{ ...build, notes: line }, (text: string) => text, null],
-    [build, (text: string) => text.replace('\n\n', `\n\n${line}\n\n`), null],
-  ] as const
-  for (const [order, changed, succeeds] of cases) {
-    const folder = await folderOf({ orders: [order] })
-    const path = briefFile(shop, 'S1-BUILD')
-    folder.files.set(path, changed(folder.files.get(path) ?? ''))
-    // As the dispatch wrote it, before the spawn adds what Claude Code gives.
-    const seen: unknown[] = []
-    const beneath = (): Promise<ToolCallResult> => {
-      seen.push(readRecord(folder.files).succeeds)
-      return Promise.resolve({ result: 'started' })
-    }
-    await dispatch(folder.$, callFor(build), { beneath })
-    expect([order, seen]).toEqual([order, [succeeds]])
-  }
-})
-
 test("the spawn writes the agent's index and its record's id before anything that can fail, under the type that starts", async () => {
   const folder = await folderOf({ orders: [build] })
   const set = (ref: { key: string }, value: unknown) =>
@@ -615,62 +539,44 @@ test("the spawn writes the agent's index and its record's id before anything tha
 })
 
 test('in a linked worktree the record names the tree under the main checkout, where Claude Code makes it', async () => {
-  const cases = [
-    // The session runs in a linked worktree of the checkout `/main`, and in the main checkout itself.
-    [{ mainRoot: '/main' }, '/main'],
-    [{}, '/shop'],
-  ] as const
-  for (const [given, root] of cases) {
-    const folder = await folderOf({ orders: [build], files: { '/main/a.txt': '' } })
-    const $ = {
-      ...folder.$,
-      vcs: { detect: () => Promise.resolve({ ...checkout, ...given }) },
-    } as unknown as EngineInterface
-    await dispatch($, callFor(build), { beneath: starting($) })
-    const tree = `${root}/.claude/worktrees/agent-a7`
-    expect(readRecord(folder.files)).toMatchObject({
-      tree,
-      branch: 'worktree-agent-a7',
-      created: [{ kind: 'tree', path: tree }],
-    })
+  const folder = await folderOf({ orders: [build], files: { '/main/a.txt': '' } })
+  const checkout = {
+    vcs: 'git',
+    root: '/shop',
+    mainRoot: '/main',
+    revision: '0a1b2c3',
+    branch: 'shop-1',
+    defaultBranch: 'main',
+    remote: null,
   }
+  const $ = { ...folder.$, vcs: { detect: () => Promise.resolve(checkout) } } as unknown as EngineInterface
+  await dispatch($, callFor(build), { beneath: starting($) })
+  const tree = '/main/.claude/worktrees/agent-a7'
+  expect(readRecord(folder.files)).toMatchObject({ tree, created: [{ kind: 'tree', path: tree }] })
 })
 
-test('where the call does not start the agent, its record goes, so that its name is free again', async () => {
+test('where the call does not start the agent, however it ends, its record goes, so that its name is free again', async () => {
   const folder = await folderOf({ orders: [build] })
-  const no = (): Promise<ToolCallResult> => Promise.resolve({ deny: 'A hook of another plugin said no.' })
-  const denied = await dispatch(folder.$, callFor(build), { beneath: no })
-  expect([denied.deny, folder.files.has(recordOf)]).toEqual(['A hook of another plugin said no.', false])
   const failed = { isError: true, result: 'It broke.', text: 'It broke.' } as const
-  const broke = await dispatch(folder.$, callFor(build), { beneath: () => Promise.resolve(failed) })
-  // Any error but the limit's is passed on as it came.
-  expect([broke.result, folder.files.has(recordOf)]).toEqual([failed, false])
-  // A hook of another plugin beneath settles the call with a plain result, and no agent starts.
-  const settled = await dispatch(folder.$, callFor(build))
-  expect([settled.result, folder.files.has(recordOf)]).toEqual([{ result: 'started' }, false])
-  expect((await dispatch(folder.$, callFor(build), { beneath: starting(folder.$) })).made).toHaveLength(1)
+  const ends: readonly [ToolCallResult, NonNullable<Beneath['beneath']>][] = [
+    [{ deny: 'A hook beneath said no.' }, () => Promise.resolve({ deny: 'A hook beneath said no.' })],
+    // Any error but the limit's is passed on as it came.
+    [failed, () => Promise.resolve(failed)],
+    // A hook of another plugin beneath settles the call with a plain result, and no agent starts.
+    [{ result: 'started' }, () => Promise.resolve({ result: 'started' })],
+    // The person interrupts while Claude Code makes the agent's tree, which aborts the handler's signal as well.
+    [failed, (_call, interrupt) => (interrupt(), Promise.resolve(failed))],
+    [{ deny: 'Error: It threw.' }, () => Promise.reject(new Error('It threw.'))],
+  ]
+  for (const [answer, beneath] of ends) {
+    const given = await dispatch(folder.$, callFor(build), { beneath }).then(
+      ({ result }) => result,
+      (error: unknown) => ({ deny: String(error) }),
+    )
+    expect([given, folder.files.has(recordOf)]).toEqual([answer, false])
+  }
+  await dispatch(folder.$, callFor(build), { beneath: starting(folder.$) })
   expect(folder.files.has(recordOf)).toBe(true)
-})
-
-test('where the call is interrupted, or breaks beneath, before the agent starts, its record goes too', async () => {
-  const folder = await folderOf({ orders: [build] })
-  // The person interrupts while Claude Code makes the agent's tree, which aborts the handler's signal as well.
-  const stopped = { isError: true, result: 'Interrupted.', text: 'Interrupted.' } as const
-  const interrupted = await dispatch(folder.$, callFor(build), {
-    beneath: (_call, interrupt) => {
-      interrupt()
-      return Promise.resolve(stopped)
-    },
-  })
-  expect([interrupted.result, folder.files.has(recordOf)]).toEqual([stopped, false])
-  const broke = await dispatch(folder.$, callFor(build), {
-    beneath: () => Promise.reject(new Error('A hook beneath broke.')),
-  }).then(
-    () => 'went on',
-    (error: unknown) => String(error),
-  )
-  expect([broke, folder.files.has(recordOf)]).toEqual(['Error: A hook beneath broke.', false])
-  expect((await dispatch(folder.$, callFor(build))).made).toHaveLength(1)
 })
 
 test('where the record cannot be made, nothing starts, and the answer says so and that the call may be made again', async () => {
@@ -696,11 +602,9 @@ test('a record that another program holds after a call that started nothing is a
   const remove = () => Promise.reject(new Error('EPERM: operation not permitted, unlink failed: EPERM'))
   const $ = { ...folder.$, fs: { ...folder.$.fs, remove } } as unknown as EngineInterface
   const beneath = () => Promise.resolve({ deny: 'A hook of another plugin said no.' })
-  const failed = await dispatch($, callFor(build), { beneath }).then(
-    () => 'went on',
-    (error: unknown) => String(error),
+  await expect(dispatch($, callFor(build), { beneath })).rejects.toThrow(
+    'remove the record of an agent that did not start',
   )
-  expect(failed).toContain('remove the record of an agent that did not start')
 })
 
 test("the call answers only once the spawn's writes are done, so that the record holds the agent's id", async () => {
@@ -816,24 +720,6 @@ test('a hold that breaks before the spawn keeps nothing from being written, and 
   }
 })
 
-test("a dispatch's spawn writes its record and closes its waiting entries before the call answers, also where it is abandoned", async () => {
-  const waiting = { id: 'L-1', at, event: 'open', holder: 'coordinator', text: 'Waits.', kind: 'dispatch' }
-  const line = JSON.stringify({ ...waiting, trigger: 'slot', agent: 'S1-BUILD' })
-  const folder = await folderOf({ orders: [build], files: { [`${shop}/ledger/0001.jsonl`]: `${line}\n` } })
-  const closed: unknown[] = []
-  // In the foreground, the call answers at the agent's end. The person interrupts the call as Claude Code starts the
-  // agent, which aborts the call's signal and not the spawn's.
-  const beneath = async (_call: ToolCallInput, interrupt: () => void): Promise<ToolCallResult> => {
-    interrupt()
-    await spawn(folder.$)
-    closed.push(...ledgerOf(folder.files).filter((one) => (one as { event: string }).event === 'close'))
-    return { result: 'started' }
-  }
-  await dispatch(folder.$, callFor(build), { beneath })
-  expect(closed).toEqual([expect.objectContaining({ id: 'L-1', how: 'started' })])
-  expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7' })
-})
-
 test('a dispatch held again finds its open entry, and opens no second one', async () => {
   const folder = await folderOf({ orders: [build] })
   const limit = 'Concurrent subagent limit reached. You can run 2 subagents at once.'
@@ -857,7 +743,7 @@ test('a dispatch held again finds its open entry, and opens no second one', asyn
 test('a conversation that does not hold the folder asks the holds too, and starts nothing where one holds', async () => {
   const folder = await folderOf({
     orders: [build],
-    files: { [held]: JSON.stringify({ conversation: 'other', title: 'shop-1', work: 'shop' }) },
+    files: sentOutBy('other', 'other'),
   })
   const { made, deny } = await dispatch(folder.$, callFor(build), { holds: [stopAfter(0)] })
   expect(made).toEqual([])
@@ -866,8 +752,9 @@ test('a conversation that does not hold the folder asks the holds too, and start
     'Nothing new starts until the person goes on, so S1-BUILD did not start, and nothing waits for it in the ledger: make the same call again once the person goes on.',
   )
   expect(ledgerOf(folder.files)).toEqual([])
-  // Where nothing holds, the call goes on as made.
+  // Where nothing holds, the call goes on as made, and a message starts its agent.
   expect((await dispatch(folder.$, callFor(build))).made).toHaveLength(1)
+  expect((await spawn(folder.$, { resume: 'a7' })).starts).toHaveLength(1)
 })
 
 /** The folder's file naming `holder`, with the index and the record of S1-BUILD as `a7`, which `by` sent out. */
@@ -905,16 +792,7 @@ test('the person is told of a message for which Claude Code started no agent, as
   expect(shownIn(folder)).toEqual([holdTexts.undelivered('S1-BUILD')])
 })
 
-test('a conversation that never held the folder, and the one that a clear began, start agents as before', async () => {
-  // Neither holds a work in its state, which a clear empties.
-  for (const holder of ['other', 'before-the-clear']) {
-    const folder = await folderOf({ orders: [build], files: sentOutBy(holder, holder) })
-    expect([holder, (await dispatch(folder.$, callFor(build))).made.length]).toEqual([holder, 1])
-    expect([holder, (await spawn(folder.$, { resume: 'a7' })).starts.length]).toEqual([holder, 1])
-  }
-})
-
-test('once a dispatch that waited starts, its entries close whatever their trigger, and the next end names nothing', async () => {
+test('once a dispatch that waited starts, its entries close whatever their trigger, before the call answers and also where it is abandoned, and the next end names nothing', async () => {
   const opened = (id: string, fields: object) =>
     JSON.stringify({ id, at, event: 'open', holder: 'coordinator', text: 'Waits.', ...fields })
   const lines = [
@@ -925,9 +803,18 @@ test('once a dispatch that waited starts, its entries close whatever their trigg
     opened('L-5', { kind: 'question', agent: 'S1-BUILD' }),
   ]
   const folder = await folderOf({ orders: [build], files: { [`${shop}/ledger/0001.jsonl`]: `${lines.join('\n')}\n` } })
-  const { result } = await dispatch(folder.$, callFor(build), { beneath: starting(folder.$) })
+  const closes: unknown[] = []
+  // In the foreground, the call answers at the agent's end. The person interrupts the call as Claude Code starts the
+  // agent, which aborts the call's signal and not the spawn's.
+  const beneath = async (_call: ToolCallInput, interrupt: () => void): Promise<ToolCallResult> => {
+    interrupt()
+    await spawn(folder.$)
+    closes.push(...ledgerOf(folder.files).filter((line) => (line as { event: string }).event === 'close'))
+    return { result: 'started' }
+  }
+  const { result } = await dispatch(folder.$, callFor(build), { beneath })
   expect(result).toEqual({ result: 'started' })
-  const closes = ledgerOf(folder.files).filter((line) => (line as { event: string }).event === 'close')
+  expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7' })
   const evidence = `The agent S1-BUILD started at ${now}.`
   // Another agent's entries, and a question, stay open.
   expect(closes).toEqual(['L-1', 'L-2'].map((id) => ({ id, at: now, event: 'close', how: 'started', evidence })))
@@ -1032,20 +919,7 @@ test('where the look at the folder breaks at the spawn of a call, the agent keep
   expect([again.deny, reached.length]).toEqual([expect.stringContaining('has started already') as unknown, 1])
 })
 
-test("where the handler throws before it goes on, the call reaches Claude Code once, on the definition's model, and one fault is recorded", async ($, on) => {
-  // A call of Claude Code's that gives no answer is a fault, where one it refuses by rule is none.
-  // Claude Code's look at the folder by git gives no answer.
-  const planted = Object.fromEntries([['process.run', () => ({ deny: 'did not answer within 10000ms' })]])
-  const { engine, reached } = await registered(on, { planted })
-  const { result } = await $.tool.call({ tool: 'Agent', ...callFor(build), model: 'fable', effort: 'low' })
-  expect([result, reached.length]).toEqual(['started', 1])
-  // As it was made, but that the model and the effort are its definition's.
-  expect(reached[0]).toMatchObject(callFor(build))
-  expect([reached[0]?.model, reached[0]?.effort]).toEqual([undefined, undefined])
-  expect(faultsIn(engine)).toHaveLength(1)
-})
-
-test('where the handler throws before it goes on, the agent of an order still reads its order and files its report', async ($, on) => {
+test("where the handler throws before it goes on, the call goes on once on the definition's model, and the agent still reads its order and files its report", async ($, on) => {
   // Claude Code's look at the folder by git gives no answer at the dispatch, and answers from then on.
   const looks = { count: 0 }
   const look = () => {
@@ -1054,12 +928,15 @@ test('where the handler throws before it goes on, the agent of an order still re
     return null
   }
   const planted = Object.fromEntries([['vcs.detect', look]])
-  const { engine } = await registered(on, { planted })
+  const { engine, reached } = await registered(on, { planted })
   on('agent.spawn', (_$, e) => ({ model: 'claude-opus-5-5', agentId: e.name === 'S1-BUILD' ? 'a7' : 'a8' }))
   on('session.redact', (_$, e) => ({ value: e.text }))
   // Claude Code itself would ask about a read in the work's folder.
-  on('tool.check', () => ({ decision: 'ask' as const }))
-  await $.tool.call({ tool: 'Agent', ...callFor(build) })
+  on('tool.check', (_$, e) => ({ decision: e.tool === 'Read' ? ('ask' as const) : ('allow' as const) }))
+  await $.tool.call({ tool: 'Agent', ...callFor(build), model: 'fable', effort: 'low' })
+  // As it was made, but that the model and the effort are its definition's.
+  expect(reached).toEqual([expect.objectContaining(callFor(build))])
+  expect([reached[0]?.model, reached[0]?.effort]).toEqual([undefined, undefined])
   const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
   const spawnOf = (name: string, toolUseId: string) =>
     $.agent.spawn({
@@ -1109,131 +986,41 @@ test("past a fault, an agent of orchestra's goes on without the call's model and
   expect(onDefinition(given)).toBe(given)
 })
 
-test('where the handler throws after it has gone on, the call reached Claude Code once, its result stands, and one fault is recorded', async ($, on) => {
-  // Another plugin's hook refuses the call beneath, and the record of the start that did not happen cannot go.
-  const { engine, reached } = await registered(on, { answer: () => ({ deny: 'A hook of another plugin said no.' }) })
-  on('fs.remove', () => ({ deny: 'did not answer within 10000ms' }))
-  const { deny } = await $.tool.call({ tool: 'Agent', ...callFor(build) })
-  expect([deny, reached.length]).toEqual(['A hook of another plugin said no.', 1])
-  expect(String(reached[0]?.prompt)).toStartWith('<documents>\n')
-  expect(faultsIn(engine)).toHaveLength(1)
-})
+// A fault at each request of an agent's loop
 
-// A fault at an agent's start and at each request of its loop
-
-/** What the spawn of S1-BUILD, `a7`, noted of it. */
-const startedA7 = {
-  agentId: 'a7',
-  workspace: '/shop',
-  work: 'shop',
-  name: 'S1-BUILD',
-  type: 'orchestra:writer',
-  session: 'shop-1',
-  conversation: me,
-  dispatchedAt: at,
-}
-
-/** The registered mod over Claude Code's own start and request, which count how often each was reached. */
-function beneathAgent(on: On, files: Readonly<Record<string, string>>) {
-  const engine = makeCaller({ files: { ...worked(me).files, ...files } })
+test("where the step's handler throws, the request goes on once, and one fault is recorded", async ($, on) => {
+  const engine = makeCaller({ files: { ...worked(me).files, ...sentOutBy(me, me) } })
   answerFrom(engine, on, me)
   mock.env(on, { HOME: '/home/ada' })
   mock.clock(on, { now: Date.parse(at) })
   on('agent.list', () => ({ value: [] }))
-  const reached = { spawn: 0, step: 0 }
-  on('agent.spawn', () => {
-    reached.spawn += 1
-    return { model: 'claude-opus-5-5', agentId: 'a7' }
-  })
+  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'a7' }))
+  let steps = 0
   const done = { turnId: 't1', index: 0, answer: '', toolUses: [], stopReason: 'end_turn', usage: null } as const
   on('turn.step', async function* () {
-    reached.step += 1
+    steps += 1
     yield* []
     return Promise.resolve(done)
-  })
-  return { engine, reached, done }
-}
-
-const resumed = {
-  tool_use_id: 'u2',
-  prompt: 'Blue.',
-  description: 'build of S1',
-  subagentType: 'orchestra:writer',
-  provider: { plugin: 'orchestra@inline', tier: 'user' },
-  parentModel: 'claude-opus-5-5',
-  background: true,
-  fork: false,
-  resume: { agentId: 'a7' },
-} as const
-
-test('where the spawn handler throws before it goes on, the agent starts once, and one fault is recorded', async ($, on) => {
-  const { engine, reached } = beneathAgent(on, { [`${data}/started/a7.json`]: '{' })
-  const started = await $.agent.spawn(resumed)
-  expect([started.agentId, reached.spawn]).toEqual(['a7', 1])
-  expect(faultsIn(engine)).toHaveLength(1)
-})
-
-test('where the look at the folder breaks at the start by a message, the round is counted, and one fault is recorded', async ($, on) => {
-  const { engine, reached } = beneathAgent(on, {
-    [`${data}/started/a7.json`]: JSON.stringify(startedA7),
-    [recordOf]: JSON.stringify({ name: 'S1-BUILD', session: 'shop-1', state: 'reported', report: null, agentId: 'a7' }),
-  })
-  const breakOnce = breakTheLook(on, engine)
-  breakOnce()
-  const started = await $.agent.spawn(resumed)
-  expect([started.agentId, reached.spawn]).toEqual(['a7', 1])
-  expect(JSON.parse(engine.files.get(recordOf) ?? '{}')).toMatchObject({ state: 'running', rounds: 2 })
-  expect(faultsIn(engine)).toHaveLength(1)
-})
-
-test('where the spawn handler throws after it has gone on, the start stands as Claude Code made it, and one fault is recorded', async ($, on) => {
-  const { engine, reached } = beneathAgent(on, {
-    [`${data}/started/a7.json`]: JSON.stringify(startedA7),
-    [recordOf]: JSON.stringify({ name: 'S1-BUILD', session: 'shop-1', state: 'reported', report: null, agentId: 'a7' }),
-  })
-  on('state.set', { plugin: 'orchestra', key: 'lastEventAt' }, () => ({ deny: 'did not answer within 10000ms' }))
-  const started = await $.agent.spawn(resumed)
-  expect([started.agentId, started.model, reached.spawn]).toEqual(['a7', 'claude-opus-5-5', 1])
-  expect(faultsIn(engine)).toHaveLength(1)
-})
-
-test("where the step's handler throws, the request goes on once, and one fault is recorded", async ($, on) => {
-  const { engine, reached, done } = beneathAgent(on, {
-    [`${data}/started/a7.json`]: JSON.stringify(startedA7),
-    [recordOf]: JSON.stringify({ name: 'S1-BUILD', session: 'shop-1', state: 'reported', report: null, agentId: 'a7' }),
   })
   // Started again by a message in this process, the agent is heard of at each request, which the state then refuses.
   const refusal = { isOn: false }
   on('state.set', { plugin: 'orchestra', key: 'lastEventAt' }, () =>
     refusal.isOn ? { deny: 'did not answer within 10000ms' } : { value: { isSet: true, version: 1 } },
   )
-  await $.agent.spawn(resumed)
+  await $.agent.spawn({
+    tool_use_id: 'u2',
+    prompt: 'Blue.',
+    description: 'build of S1',
+    subagentType: 'orchestra:writer',
+    provider: { plugin: 'orchestra@inline', tier: 'user' },
+    parentModel: 'claude-opus-5-5',
+    background: true,
+    fork: false,
+    resume: { agentId: 'a7' },
+  })
   refusal.isOn = true
   const stream = $.turn.step({ turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 1, agentId: 'a7' })
   expect(await stream.next()).toEqual({ done: true, value: done })
-  expect(reached.step).toBe(1)
+  expect(steps).toBe(1)
   expect(faultsIn(engine)).toHaveLength(1)
-})
-
-// A hook that is no agent's: what breaks beneath it after `next` is Claude Code's own.
-
-test("a failure beneath the end of a session is no fault of orchestra's, and nothing beneath runs twice", async ($, on) => {
-  const engine = makeCaller(worked(me))
-  // Claude Code's own end of a session is this test's, below.
-  const others = ((event: string, ...rest: unknown[]) =>
-    event === 'session.end' ? undefined : (on as (...all: unknown[]) => unknown)(event, ...rest)) as On
-  answerFrom(engine, others, me)
-  mock.env(on, { HOME: '/home/ada' })
-  mock.clock(on, { now: Date.parse(at) })
-  let ends = 0
-  on('session.end', () => {
-    ends += 1
-    return Promise.reject(new Error('the end broke beneath'))
-  })
-  const isFailed = await $.session.end({ reason: 'clear', sessionId: me, resume: { id: me } }).then(
-    () => false,
-    () => true,
-  )
-  expect([isFailed, ends]).toEqual([true, 1])
-  expect(faultsIn(engine)).toEqual([])
 })

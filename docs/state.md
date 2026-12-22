@@ -423,7 +423,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `sessions[].changedLinesAtOpen` | a whole number, 0 or more, or `null` | How many changed lines stood in the project when it began, `null` where nobody counted |
 | `sessions[].stoppedAt` | a time or `null` | When you stopped the session's agents or let them finish. While it is set no agent starts; `null` once you went on |
 | `sessions[].isSwitching` | true, false or `null` | Whether you let the agents finish before a change of account, so that you are told when the last one has ended. A missing field means `null` |
-| `sessions[].isBranchOurs` | true, false or `null` | Whether orchestra made the branch. It never deletes another one. This one it deletes by itself once the session has ended and the branch is merged. Work that GitHub merged as one new commit it knows as merged only where GitHub's program `gh` is installed and signed in, so without `gh` delete such a branch yourself |
+| `sessions[].isBranchOurs` | true, false or `null` | Whether orchestra made the branch. It never deletes another one. This one it deletes by itself once it is merged, whenever you call `/orchestra:do begin` or `/orchestra:do end`: on the server as soon as its pull request is merged, also while the session is still open, and on this computer once the session has ended too. Work that GitHub merged as one new commit it knows as merged only where GitHub's program `gh` is installed and signed in, so without `gh` delete such a branch yourself |
 | `sessions[].beganAt` | text or `null` | The commit the session began at |
 | `sessions[].carried` | a list of texts or `null` | The files with changes of yours that were in no commit and came along on the session's branch |
 | `sessions[].sweptAt` | a time or `null` | When the session's working files were deleted |
@@ -581,7 +581,8 @@ Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged` and `ownEdit`
   submodule moved to another commit and no file in it is changed beside that, its folder is named. A file that
   Git ignores is not watched.
 - `swept`: working files of ended sessions, or branches of discarded work, were deleted. `sessions` names the
-  sessions and `branches` the branches.
+  sessions and `branches` the branches. A `begin` that found several works and took none deletes them too and
+  writes no line; `sweptAt` in `work.json` holds the date.
 - `ownEdit`: Claude set out to change a file of the project itself, and not through an agent. `path` is the file's
   whole path.
 

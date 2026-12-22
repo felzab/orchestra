@@ -91,7 +91,12 @@ async function claim($: EngineInterface, scope: Scope, change: Change): Promise<
 }
 
 /** The agents whose work this one took up in turn, by the `succeeds` of each record, the nearest first. */
-async function forerunnersOf($: EngineInterface, scope: Scope, work: string, name: string): Promise<readonly string[]> {
+export async function forerunnersOf(
+  $: EngineInterface,
+  scope: Scope,
+  work: string,
+  name: string,
+): Promise<readonly string[]> {
   const line = [name]
   for (const one of line) {
     const record = await readJson($, recordFile(workFolder(scope.place.roots, work), one), asHelper)
@@ -127,11 +132,18 @@ async function release(
   }
 }
 
-/** Whether an agent of the work is about to start, runs, or left work that is neither landed nor discarded. */
-export async function isUnlanded($: EngineInterface, scope: Scope, work: string, agent: Helper): Promise<boolean> {
+/**
+ * Whether an agent of the work is about to start, runs, or left work that is neither landed nor discarded. `left` gives
+ * what `unlandedWork` finds, and is asked only where the first two do not settle it.
+ */
+export async function isUnlanded(
+  $: EngineInterface,
+  agent: Helper,
+  left: () => ReturnType<typeof unlandedWork>,
+): Promise<boolean> {
   // Its record stands before Claude Code gives it an id, and the set-up of its tree lies between.
   if ((agent.agentId ?? null) === null && isUnderWay(agent)) return true
-  return (await runs($, agent)) || hasUnlanded($, scope, work, agent.name)
+  return (await runs($, agent)) || (await left()).some((one) => one.agent === agent.name)
 }
 
 async function hasUnlanded($: EngineInterface, scope: Scope, work: string, name: string): Promise<boolean> {

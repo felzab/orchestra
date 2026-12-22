@@ -12,10 +12,11 @@ import {
 } from '../core/holder.ts'
 import { type FaultPlace, StepFailed } from '../core/fault.ts'
 import { agentsFolder, heldFile, logFolder, workFile, workFolder } from '../core/paths.ts'
-import { asHeld, asHelper, asLogLine, asWork, type Held, type Work } from '../core/records.ts'
+import { asHeld, asHelper, asLogLine, asWork, type Held, type Session, type Work } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Found, Refusal, Scope, Unreadable, Written } from '../core/types.ts'
 import { setOffered } from '../events/offer.ts'
+import { dispatchSteps } from '../text/dispatch.ts'
 import { holderStrings } from '../text/holder.ts'
 import { takeoverStrings } from '../text/takeover.ts'
 import { isUnderWay, recordFile, runs } from './agents.ts'
@@ -306,4 +307,29 @@ export async function look($: EngineInterface, scope: Scope): Promise<Standing> 
   if (heldWork === null) return { kind: 'stranger' }
   if (held.kind === 'unreadable') return { kind: 'unknown', file: held.file }
   return { kind: 'replaced', by: held.kind === 'found' ? held.value : null }
+}
+
+/** The live session of the work a conversation holds. */
+export interface Live {
+  /** The name of the work. */
+  readonly work: string
+  /** Its folder. */
+  readonly folder: string
+  readonly session: Session
+}
+
+/**
+ * The session of the work this conversation holds, where it has no end. Where the folder's file or the work's record
+ * cannot be read, nothing tells whether a session is live: that is a fault.
+ */
+export async function findLiveSession($: EngineInterface, scope: Scope): Promise<Live | null> {
+  const standing = await look($, scope)
+  if (standing.kind === 'unknown') throw new StepFailed(dispatchSteps.work, new Error(standing.file.cause))
+  if (standing.kind !== 'holds') return null
+  const folder = workFolder(scope.place.roots, standing.held.work)
+  const read = await readJson($, workFile(folder), asWork)
+  if (read.kind === 'unreadable') throw new StepFailed(dispatchSteps.work, new Error(read.file.cause))
+  if (read.kind !== 'found' || read.value.end !== null) return null
+  const session = findOpenSession(read.value)
+  return session === null ? null : { work: standing.held.work, folder, session }
 }

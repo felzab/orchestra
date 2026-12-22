@@ -4,7 +4,7 @@ const unchanged = 'Nothing was given up.'
 
 export const discardTexts = {
   // Why nothing is given up
-  noSession: `No session of a work is open in this conversation. ${unchanged} Open one with the operation "open", or go on with one by "begin".`,
+  noSession: `No session of a work is open in this conversation. ${unchanged} Call "begin": it goes on with a session that is open, or says how the operation "open" begins one.`,
   noAgent: `No agent of this name has started in this work. ${unchanged} Give the name as the agent's order has it.`,
   /** `told` is the sentence on the file. */
   unread: (told: string): string => `${told} So the agent counts as running. ${unchanged}`,

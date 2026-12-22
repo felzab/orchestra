@@ -13,7 +13,7 @@ they are kept and shown. The others act.
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
 | `usageStopPercent` | The share of the week's allowance, in percent, at which no new agent starts. 100 runs to the limit | a whole number from 1 to 100 | `70` | `person` |
-| `keepWorkingFilesDays` | How many days a finished session's working files are kept | a whole number from 0 to 3650 | `7` | `person` |
+| `keepWorkingFilesDays` | How many days a finished session's working files are kept, and the Git branches with work that was discarded in it | a whole number from 0 to 3650 | `7` | `person` |
 | `faultReports` | What happens to a report of a fault in orchestra's own code. `show-first`: you see each one, and it becomes a public GitHub issue only on your yes. `automatic`: it becomes one, and you are told. `never`: it stays a draft on this computer | `show-first`, `automatic`, `never` | `never` | `person` |
 | `publishPages` | Whether a page that puts a decision to you may be published to your own Claude account, where a phone can open it. `ask`: you are asked each time. `never`: the page stays a file | `always`, `ask`, `never` | `never` | `person` |
 | `reviewFixRounds` | How many rounds of fixes a reviewed part gets before orchestra stops and asks you | a whole number from 1 to 10 | `2` | `both` |
@@ -101,6 +101,8 @@ used. A hook that needs the project's packages may need `tree.setup` to install 
 
 An undo makes its commit in a fresh copy of the project, with no Git branch checked out and no packages installed. Git runs
 `prepare-commit-msg` and `post-commit` there, and `post-merge` in your folder.
+
+Where Claude Code's sandbox is on, these hooks still run outside it, with all the rights you have.
 
 ## What every agent is told
 

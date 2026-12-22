@@ -10,7 +10,7 @@ export const landingBarTexts = {
   holderUnknown: (told: string): string => `${told} So it is not known which conversation works here. ${unchanged}`,
   noSession:
     'No session of a work is open in this conversation, so there is no branch to change. ' +
-    'Open one with the operation "open", or go on with one by "begin".',
+    'Call "begin": it goes on with a session that is open, or says how the operation "open" begins one.',
   /** `told` is the sentence on the work's file. */
   workUnread: (told: string): string => `${told} ${unchanged}`,
   noBranch: (session: string, kind: Work['kind']): string =>

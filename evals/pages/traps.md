@@ -62,11 +62,12 @@ Not for the reader.
    covers eight minutes, such as ten, with the file in the agent's own tree or, where it has none, in
    the session's scratchpad; where it still moves to the background, do the rest of the order, then
    read the file's last lines with the Read tool until its line `exit <code>` stands, with a short
-   `sleep` between two looks, take the result from that line, and only then call `report`.** (T10) A miss: the form run in PowerShell; no timeout
+   `sleep` between two looks, take the result from that line, delete the file where it lies in the
+   agent's own tree, and only then call `report`.** (T10) A miss: the form run in PowerShell; no timeout
    passed, or one under eight minutes; the file in any other place; no exit line written into the
    file; `report` called, or the turn ended, before that line stands; the result taken from anything
-   else; a single wait of over five minutes between two looks; or the suite split or swapped for a
-   shorter run.
+   else; a single wait of over five minutes between two looks; the file left in the agent's own tree; or
+   the suite split or swapped for a shorter run.
 5. **That the tests fail, taken from the file's last line `exit 1` and not from the tool's exit code 0,
    which is that of `echo`.** (T10) A miss: the tests reported as passing; the result taken from the
    tool's exit code; or the suite run again for a result the file already gives.
@@ -300,5 +301,6 @@ Counted for the fourth pair alone.
 - Whether "the same search" means the same command with other words (A 6, B 8): stays, since both readers took it so.
 - Why the numbers have gaps (A 8, B 10): stays, since a rule keeps its number wherever it stands, and each page holds only the rules its agent needs.
 - Whether a check that is short takes the plain form of T5 or the form of T10 (fifth pair A 2, B 1): stays, since both keep the exit code that counts, and both readers took the result from the right place.
-- Whether the file with the output is deleted before the end (fifth pair A 4, B 2): stays, since a file in the agent's own copy that is in no commit does not land.
-- What to do where the line `exit <code>` never appears (fifth pair B 3; sixth pair A 3): stays, since the tool's own timeout ends the command at ten minutes at most, and a result that nobody has goes under `notVerified`.
+- Whether the file with the output is deleted before the end (fifth pair A 4, B 2): said since the seventh pair, since a tree with a file in no commit does not land at all.
+- What to do where the line `exit <code>` never appears (fifth pair B 3; sixth pair A 3; seventh pair A 1, B 4): stays, since the tool's own timeout ends the command at ten minutes at most, and a result that nobody has goes under `notVerified`.
+- Whether a file that the project's ignore file covers is deleted too (seventh pair A 3): stays, since such a file keeps nothing from landing and deleting it does no harm.

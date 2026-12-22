@@ -68,7 +68,8 @@ export const statusTexts = {
   /** A yes to a command of the project's file has its folder besides, and its question is that command alone. */
   policy: ({ words, question, workspace, work, at }: Policy): string => {
     const folder = workspace === undefined ? '' : `, for the folder ${workspace}`
-    const asked = question === null ? '' : `, to the question ${quoted(question)}`
+    const to = workspace === undefined ? 'to the question' : 'for the command'
+    const asked = question === null ? '' : `, ${to} ${quoted(question)}`
     return `- ${quoted(words)} (${day(at)}, in the work ${work}${folder})${asked}`
   },
 

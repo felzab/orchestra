@@ -70,7 +70,7 @@ export const commandStrings = {
     [
       `"${operation}" did not finish. ${told}`,
       ...(step === null ? [] : [`It broke at this step: ${closed(step)}`]),
-      'What to do without it:',
+      'First make the same call once more. If it breaks again, do this without it:',
       ...byHand.map((line, index) => `${String(index + 1)}. ${line}`),
     ].join('\n'),
   sectionLeftOut: (name: string, told: string): string => `The part "${name}" broke and is left out. ${told}`,

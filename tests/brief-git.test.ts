@@ -5,7 +5,8 @@ import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { briefGitTexts } from '../mod/text/brief-git.ts'
-import { callOf, data, inProject, makeCaller, me, run, withGit, worked } from './caller.ts'
+import { landingBarTexts } from '../mod/text/landing-bars.ts'
+import { callOf, cutAt, data, inProject, makeCaller, me, run, withGit, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
 import { makeGit } from './git.ts'
 
@@ -13,10 +14,10 @@ const design = `${data}/shop/design/till.md`
 const specs = `${data}/shop/specs/shop-2.md`
 
 /** The folder of a work whose plan holds S1 with these paths. */
-function folderOf(paths: readonly string[] = []): Engine {
+function folderOf(paths: readonly string[] = [], session: Parameters<typeof worked>[1] = {}): Engine {
   const item = { id: 'S1', title: 'The till', paths, requirements: [], premises: [] }
   const plan = JSON.stringify({ format: 1, sessions: [], requirements: [], items: [item] })
-  return makeCaller({ files: { ...worked(me).files, [`${data}/shop/plan.json`]: plan } })
+  return makeCaller({ files: { ...worked(me, session).files, [`${data}/shop/plan.json`]: plan } })
 }
 const withoutGit = (engine: Engine): Engine => withGit(engine, makeGit(engine.files))
 /** On a computer that has no git, as the made-up caller stands. */
@@ -86,5 +87,25 @@ test("in the conversation that set git up each order says so, and one whose tree
     expect([isNew, isIgnored, job, answer.exitCode]).toEqual([isNew, isIgnored, job, exitCode])
     expect(text.includes(briefGitTexts.newSessionNeeded)).toBe(exitCode === 1)
     expect(orders.map((order) => order.includes(briefGitTexts.gitSince))).toEqual(exitCode === 1 ? [] : [isNew])
+  }
+})
+
+test("beside another branch than the session's, or none, no order goes out for an agent that gets a copy, past override too", async () => {
+  const refused = (branch: string | null): string => landingBarTexts.otherBranch(branch, 'shop-1')
+  for (const [branch, job, steps, sentence] of [
+    ['shop-1', 'build', [['switch', '-c', 'shop-1']], null],
+    ['shop-1', 'build', [], refused('main')],
+    ['shop-1', 'proof', [['switch', '--detach', 'HEAD']], refused(null)],
+    // Neither has a copy that could start at the wrong commit, or a branch to compare with.
+    ['shop-1', 'research', [], null],
+    [null, 'build', [], null],
+  ] as const) {
+    const engine = inProject(folderOf(['src/till.ts'], cutAt('0a1b2c3', { branch })))
+    for (const args of steps) expect([args, engine.made.run('/shop', args).exitCode]).toEqual([args, 0])
+    engine.state.set('passOnce', 'the person agreed')
+    const { text, exitCode, orders } = await callBrief(engine, { job })
+    const expected = [branch, job, steps, ...(sentence === null ? [0, 1] : [1, 0])]
+    expect([branch, job, steps, exitCode, orders.length]).toEqual(expected)
+    if (sentence !== null) expect(text).toContain(sentence)
   }
 })
