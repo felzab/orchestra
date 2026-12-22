@@ -98,7 +98,7 @@ export async function giveUp(
   const removed = await step(discardSteps.remove, () => removeTree($, scope, tree, 'discarded', stand))
   if (removed.kind === 'kept') return failed(ran([discardTexts.treeStays(name, removed.why), ...said]).text)
   // In a folder that stays nobody may have looked, so only here it is known.
-  return ran([discardTexts.givenUp(name), isNothing ? discardTexts.noneKept : null, ...said])
+  return ran([isNothing ? discardTexts.noneKept(name) : discardTexts.givenUp(name), ...said])
 }
 
 /** The tree the agent's record names, or `null` where it never had one. */

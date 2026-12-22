@@ -160,7 +160,7 @@ test('what an agent left is kept on its branch, which the log names with its las
       false,
       expected.length > 0,
     ])
-    expect(text).toContain(expected.length > 0 ? branch : discardTexts.noneKept)
+    expect(text).toContain(expected.length > 0 ? branch : discardTexts.noneKept(name))
   }
 })
 
@@ -400,5 +400,5 @@ test('git changes nothing in a folder that is no tree of the agent, which is nam
   empty.files.delete(`${tree}/.git`)
   const { text } = await empty.call()
   expect(text).toContain(discardTexts.treeStays(name, ''))
-  expect(text).not.toContain(discardTexts.noneKept)
+  expect(text).not.toContain(discardTexts.noneKept(name))
 })

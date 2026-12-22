@@ -174,6 +174,30 @@ test('what orchestra wrote and removed itself is not named, until a script chang
   expect(await one.end('a1')).toBe(told('S1-BUILD', plan))
 })
 
+test("a file that orchestra writes at the moment of the look is not taken for somebody else's", async () => {
+  for (const write of ['a file', 'the log'] as const) {
+    const one = await shopOf()
+    await one.start('a1')
+    await one.$.clock.sleep(1000)
+    // The new file stands in its place, and the program has not heard of it yet.
+    let heard = (): void => undefined
+    const { rename } = one.$.fs
+    one.$.fs.rename = async (from, to) => {
+      await rename(from, to)
+      await new Promise<void>((resolve) => (heard = resolve))
+    }
+    const written =
+      write === 'a file' ? writeText(one.$, one.scope, plan, 'a new plan') : logLine(one.$, one.scope, 'briefed', {})
+    for (let turn = 0; turn < 500; turn += 1) await Promise.resolve()
+    one.$.fs.rename = rename
+    const ended = one.end('a1')
+    for (let turn = 0; turn < 5000; turn += 1) await Promise.resolve()
+    heard()
+    await written
+    expect([write, await ended]).toEqual([write, null])
+  }
+})
+
 test("a file that the log holds as the coordinator's own edit is left out where it was edited after the agent's start", async () => {
   const one = await shopOf()
   await one.start('a1')

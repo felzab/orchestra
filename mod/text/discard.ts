@@ -26,7 +26,9 @@ export const discardTexts = {
   kept: (branches: readonly { readonly branch: string; readonly tip: string }[]): string =>
     'What it left is kept in Git and is deleted some days after this session has ended, seven unless the setting `keepWorkingFilesDays` says otherwise:\n' +
     branches.map(({ branch, tip }) => `- the branch "${branch}", which ends at the commit ${tip}`).join('\n'),
-  noneKept: "It had left nothing that is not on the session's Git branch too.",
+  /** In place of both, also behind a landing, whose work stays. */
+  noneKept: (name: string): string =>
+    `The copy of the project that ${name} worked in is removed. It held nothing that is not on the session's Git branch too.`,
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

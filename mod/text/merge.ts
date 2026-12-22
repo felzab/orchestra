@@ -16,8 +16,10 @@ export const mergeTexts = {
   refused: (words: string): string =>
     `Git stopped with these words:\n${workTexts.quote(words)}` +
     (words.includes('Not committing merge')
-      ? '\n\nA check that Git runs by itself (a hook) refused this merge. Do not run git commit. Once the check lets it ' +
-        'through, make the same call again.'
+      ? '\n\nA check that Git runs by itself (a hook) refused this merge. Do not run git commit. If it objects to the ' +
+        "message: that is the one of orchestra's own merge, which begins with \"Merge branch\", and no agent can change it. " +
+        "Ask the person to let such messages pass, and commit that change of the check on the session's branch. Once the " +
+        'check lets it through, make the same call again.'
       : ''),
   /** In front of git's words from the agent's copy, which name a bare path that the person's folder can hold too. */
   inCopy: (tree: string): string =>
