@@ -5,7 +5,7 @@ import { asHelper, asLogLine, asWrittenThing, isOfKind, type Work, type WrittenT
 import { timeAt } from '../core/time.ts'
 import type { Scope } from '../core/types.ts'
 import { notUtf8 } from '../text/exclude-line.ts'
-import { lineReasons, outsideTexts } from '../text/remove-outside.ts'
+import { type Borne, lineReasons, outsideTexts } from '../text/remove-outside.ts'
 import { treeReasons } from '../text/remove-tree.ts'
 import { settingsPath } from './config.ts'
 import { git } from './git.ts'
@@ -103,11 +103,17 @@ async function gather($: EngineInterface, scope: Scope, work: string | null): Pr
   )
   const open = written.items.filter(({ value }) => value.takenBack === null)
   // The project decides and not the work the entry names, which may have been removed while another one kept the line.
+  // The settings of a repository orchestra set up are named with it.
+  const isOwnGit = (config: string): boolean =>
+    open.some(({ value: { kind, target } }) => kind === 'git' && configOf(target) === config)
   const isMeant = ({ kind, target, value }: WrittenThing): boolean =>
-    (kind === 'git' || kind === 'projectConfig' || (kind === 'excludeLine' && value === treesLine)) &&
+    (kind === 'git' ||
+      kind === 'projectConfig' ||
+      (kind === 'gitConfig' && !isOwnGit(target)) ||
+      (kind === 'excludeLine' && value === treesLine)) &&
     (work === null ||
       configs.includes(target) ||
-      going.some(({ repository }) => target === repository || target === excludeOf(repository)))
+      going.some(({ repository }) => [repository, configOf(repository), excludeOf(repository)].includes(target)))
   return {
     going,
     others: await Promise.all(others.map(({ workspace }) => repositoryOf($, workspace))),
@@ -119,6 +125,9 @@ async function gather($: EngineInterface, scope: Scope, work: string | null): Pr
 }
 
 const excludeOf = (repository: string): string => `${repository}/info/exclude`
+const configOf = (repository: string): string => `${repository}/config`
+/** The checkout of a repository, or the repository itself where it lies elsewhere. Git runs in both. */
+const checkoutOf = (repository: string): string => repository.replace(/\/\.git$/, '')
 
 /** Git's own folder, which all worktrees of a repository share. Where git does not say, it is where it mostly lies. */
 async function repositoryOf($: EngineInterface, workspace: string): Promise<string> {
@@ -133,10 +142,26 @@ async function judgeMade($: EngineInterface, thing: WrittenThing, found: Gathere
   if (kind === 'excludeLine') return judgeLine($, target, found)
   if (!(await $.fs.exists(target))) return []
   if (kind === 'projectConfig') return [{ thing: target, stays: outsideTexts.projectConfig }]
-  const inside = found.all.flatMap(({ target: path, value }) =>
-    path.startsWith(`${target}/`) && typeof value === 'string' && value !== treesLine ? [value] : [],
+  const repository = kind === 'git' ? target : target.slice(0, -configOf('').length)
+  const borne = await findBorne($, repository, found.all)
+  if (kind === 'git') return [{ thing: target, stays: outsideTexts.repository(checkoutOf(repository), borne) }]
+  return borne.length === 0 ? [] : [{ thing: target, stays: outsideTexts.settings(checkoutOf(repository), borne) }]
+}
+
+/** The name and the address that orchestra wrote and each new commit still bears, not those the person has set since. */
+async function findBorne($: EngineInterface, repository: string, all: Gathered['all']): Promise<readonly Borne[]> {
+  const wrote = all.flatMap(({ target, value }) =>
+    target === configOf(repository) && typeof value === 'string' ? [value] : [],
   )
-  return [{ thing: target, stays: outsideTexts.repository(inside) }]
+  const borne: Borne[] = []
+  for (const key of ['user.name', 'user.email'] as const) {
+    const value = wrote.find((one) => one.startsWith(`${key}=`))?.slice(key.length + 1)
+    if (value === undefined) continue
+    const answer = await git($, repository, ['config', '--show-scope', '--get', key])
+    const now = answer === 'missing' ? null : answer.stdout.replace(/\r?\n$/, '')
+    if (now === null || now === `local\t${value}`) borne.push({ key, value })
+  }
+  return borne
 }
 
 async function judgeLine($: EngineInterface, path: string, found: Gathered): Promise<readonly Outside[]> {

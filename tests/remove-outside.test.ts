@@ -171,6 +171,8 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       links.set(`${treeOf('a1')}/near`, `${treeOf('a1')}/deep`)
       // A link that git tracks goes with the tree, as a link.
       made.run(treeOf('a1'), ['add', '--', 'kept'])
+      git('config', 'user.name', 'Orchestra')
+      git('config', 'user.email', 'ada@shop.example')
       git('switch', '-c', 'worktree-agent-a2')
       git('switch', '-c', 'worktree-agent-x')
       git('switch', '-c', 'mine')
@@ -205,6 +207,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       ...workOf('gone', { workspace: '/moved', sessions: session(cutAt('0a1b2c3')) }),
       ...written('git', { kind: 'git', target: '/shop/.git', value: null }),
       ...written('name', { kind: 'gitConfig', target: '/shop/.git/config', value: 'user.name=Orchestra' }),
+      ...written('mail', { kind: 'gitConfig', target: '/shop/.git/config', value: 'user.email=orchestra@localhost' }),
       ...written('env', { value: '.env*' }),
       ...written('line', {}),
       ...written('config', { kind: 'projectConfig', target: config, value: {}, work: null }),
@@ -223,7 +226,13 @@ test('what is the person\u2019s to delete is named, each with its command, and n
   const unlock = (id: string): string => `git -C "/shop" worktree unlock "${treeOf(id)}"`
   const copyAbove = 'Delete the copy of the project named above first. '
   const expected: readonly (readonly [string, readonly string[]])[] = [
-    ['/shop/.git', ['every Git commit', 'user.name=Orchestra', '.env*']],
+    [
+      '/shop/.git',
+      [
+        'deletes all those commits. Its Git commits bear the name Orchestra, and new ones',
+        'in Git: git -C "/shop" config user.name "<your name>"',
+      ],
+    ],
     [config, ['own file']],
     [lineThing, ['another work uses this repository']],
     [treeOf('a1'), [`The links: ${treeOf('a1')}/lost, ${treeOf('a1')}/deep/packages. `, tree('a1')]],
@@ -259,6 +268,36 @@ test('what is the person\u2019s to delete is named, each with its command, and n
   expect(said(treeOf('b1'))).not.toContain('git -c')
   // Of a project that is gone nothing is left to be named.
   expect((await list($, 'gone')).map(({ thing }) => thing)).toEqual(expected.slice(-2).map(([thing]) => thing))
+})
+
+test('the name orchestra wrote into a repository of the person\u2019s is said while new commits bear it', async () => {
+  const target = '/shop/.git/config'
+  const files = {
+    ...workOf('shop'),
+    [target]: '',
+    ...written('ends', { kind: 'gitConfig', target, value: 'core.autocrlf=false' }),
+    ...written('mail', { kind: 'gitConfig', target, value: 'user.email=orchestra@localhost' }),
+    ...written('name', { kind: 'gitConfig', target, value: 'user.name=Orchestra' }),
+    ...written('other', { kind: 'gitConfig', target: '/yard/.git/config', value: 'user.name=Orchestra' }),
+  }
+  const both = 'the name Orchestra and the mail address orchestra@localhost'
+  const cases = [
+    ['Orchestra', 'orchestra@localhost', both],
+    ['Ada', 'orchestra@localhost', 'the mail address orchestra@localhost'],
+    ['Ada', 'ada@shop.example', null],
+  ] as const
+  for (const [name, mail, said] of cases) {
+    const { $ } = project({
+      files,
+      made: (git) => {
+        git('config', 'user.name', name)
+        git('config', 'user.email', mail)
+      },
+    })
+    const [first, ...others] = (await list($, 'shop')).slice(0, -1)
+    expect([first?.thing, others]).toEqual([said === null ? undefined : target, []])
+    if (said !== null) expect(first?.stays).toContain(`Orchestra wrote ${said} into this project's Git settings`)
+  }
 })
 
 test('of a work whose linked worktree is gone, all is named that its agents left in the main checkout', async () => {

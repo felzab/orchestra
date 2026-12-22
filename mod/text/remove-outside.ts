@@ -16,6 +16,18 @@ export const lineReasons = {
   notChangeable: (reason: string): string => `It stays, since the file cannot be changed: ${reason}.`,
 }
 
+/** What each new commit bears by a setting that orchestra wrote. */
+export interface Borne {
+  readonly key: 'user.name' | 'user.email'
+  readonly value: string
+}
+const listBorne = (borne: readonly Borne[]): string =>
+  borne.map(({ key, value }) => `${key === 'user.name' ? 'the name' : 'the mail address'} ${value}`).join(' and ')
+const setOwn = (folder: string, borne: readonly Borne[]): string =>
+  borne
+    .map(({ key }) => inFolder(folder, `config ${key} "<your ${key === 'user.name' ? 'name' : 'mail address'}>"`))
+    .join(' and then ')
+
 /** Claude Code names the agent in the lock it sets. */
 const lockedBy = (reason: string): string =>
   reason.startsWith('claude agent')
@@ -28,11 +40,15 @@ export const outsideTexts = {
   lineHeld: (line: string, path: string): string =>
     `The line ${line} stays in ${path}, since another program holds that file or this account may not change it. You can delete the line yourself.`,
 
-  /** `inside` is what orchestra wrote into it: the settings, with the name each commit bears, and the excluded lines. */
-  repository: (inside: readonly string[]): string =>
-    'Orchestra set up Git here. It stays, since it holds every Git commit of this project' +
-    (inside.length === 0 ? '. ' : `, and with it what orchestra wrote into it: ${inside.join(', ')}. `) +
-    'Whoever deletes this folder deletes all those commits.',
+  repository: (folder: string, borne: readonly Borne[]): string =>
+    'Orchestra set up Git here. It stays, since it holds every Git commit of this project. ' +
+    'Whoever deletes this folder deletes all those commits.' +
+    (borne.length === 0
+      ? ''
+      : ` Its Git commits bear ${listBorne(borne)}, and new ones will too until you set your own in Git: ${setOwn(folder, borne)}`),
+  /** The repository is the person's own. */
+  settings: (folder: string, borne: readonly Borne[]): string =>
+    `Orchestra wrote ${listBorne(borne)} into this project's Git settings, and each new Git commit bears that until you set your own: ${setOwn(folder, borne)}`,
   projectConfig: "It is the project's own file, so it stays. Delete it if the project is to work without its settings.",
 
   /** `lock` is the reason of its lock, `null` where it has none. With `unlisted` nobody knows which links it holds. */
