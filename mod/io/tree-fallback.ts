@@ -7,8 +7,8 @@ import type { AgentTree, JsonValue, Scope } from '../core/types.ts'
 import { treeFallbackTexts } from '../text/tree-fallback.ts'
 import { findStarted, recordFile } from './agents.ts'
 import { git } from './git.ts'
-import { historyOf } from './history.ts'
 import { look } from './holder.ts'
+import { mainCheckoutOf } from './own-places.ts'
 import { changeJson, readJson } from './store.ts'
 import { branchOf, commitOf, noteTree } from './tree-record.ts'
 import { setUpNote, setUpTree } from './tree-setup.ts'
@@ -184,7 +184,7 @@ interface Planned {
 /** The tree of a new agent under the main checkout, at the last commit of the session's branch. */
 async function planTree($: EngineInterface, scope: Scope, agentId: string): Promise<Planned> {
   const { workspace, roots } = scope.place
-  const root = await findMain($, scope)
+  const root = await mainCheckoutOf($, workspace)
   const standing = await look($, scope)
   const work =
     standing.kind === 'holds' ? await readJson($, workFile(workFolder(roots, standing.held.work)), asWork) : null
@@ -194,13 +194,6 @@ async function planTree($: EngineInterface, scope: Scope, agentId: string): Prom
   const commit = await commitOf($, workspace, start)
   const path = `${root}/.claude/worktrees/agent-${agentId}`
   return { tree: { agentId, path, branch: branchOf(agentId), commit, isOurs: true }, start: commit ?? start }
-}
-
-/** The main checkout, also where the session's is a linked worktree. */
-async function findMain($: EngineInterface, { place }: Scope): Promise<string> {
-  const history = await historyOf($, place.workspace)
-  const main = history.git === 'yes' ? history.mainCheckout : null
-  return main === null ? place.workspace : spellPath($, main)
 }
 
 function addPlanned($: EngineInterface, scope: Scope, { tree, start }: Planned): Promise<AgentTree | NoTree> {
@@ -244,7 +237,7 @@ async function ask(
 async function copyIncluded($: EngineInterface, scope: Scope, tree: AgentTree): Promise<string | null> {
   const list = '.worktreeinclude'
   try {
-    const main = await findMain($, scope)
+    const main = await mainCheckoutOf($, scope.place.workspace)
     if (!(await $.fs.exists(`${main}/${list}`))) return null
     const named = await ask($, main, ['ls-files', '--others', '--ignored', `--exclude-from=${list}`, '-z'])
     if ('refusal' in named) return treeFallbackTexts.noneCopied(named.refusal)

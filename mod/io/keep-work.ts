@@ -7,7 +7,7 @@ import { discardTexts } from '../text/discard.ts'
 import { keepWorkTexts } from '../text/keep-work.ts'
 import { recordFile } from './agents.ts'
 import { git, type GitResult } from './git.ts'
-import { isInSession } from './remove-tree.ts'
+import { type BranchStand, standOf } from './remove-tree.ts'
 import { changeJson, readJson } from './store.ts'
 import { branchOf } from './tree-record.ts'
 import { changedBeyondSetUp } from './tree-setup.ts'
@@ -19,6 +19,8 @@ import { endUnwritten } from './work.ts'
  */
 export interface Kept {
   readonly branches: readonly { readonly branch: string; readonly tip: string }[]
+  /** The tree's own branch, which `removeTree` need not ask for again. */
+  readonly stand: BranchStand
 }
 
 /** The agent whose tree it is, and the folder of its work. */
@@ -40,18 +42,23 @@ export async function keepWork($: EngineInterface, scope: Scope, tree: AgentTree
     const why = await commitRest($, scope, tree, owner, apart)
     if (why !== null) return { kind: 'stops', text: why }
   }
-  const { workspace } = scope.place
-  const [first, second] = [await tipOf($, workspace, tree.branch), await tipOf($, workspace, apart)]
+  const kept = await findKept($, scope, tree)
   // As after its landing, or after an earlier call that ended.
-  if (first === null && second === null && !(await $.fs.exists(tree.path))) {
+  if (kept.stand.tip === null && kept.branches.length === 0 && !(await $.fs.exists(tree.path))) {
     return { kind: 'stops', text: discardTexts.nothing(owner.name) }
   }
+  return { kind: 'goes', said: [], ...kept }
+}
+
+/** What stays of the agent's work as its branches stand now. */
+async function findKept($: EngineInterface, scope: Scope, tree: AgentTree): Promise<Kept> {
+  const apart = `${branchOf(tree.agentId)}-detached`
+  const stand = await standOf($, scope, tree)
+  const second = await tipOf($, scope.place.workspace, apart)
   const branches: { branch: string; tip: string }[] = []
-  if (first !== null && !(await isInSession($, scope, tree.agentId, first))) {
-    branches.push({ branch: tree.branch, tip: first })
-  }
+  if (stand.tip !== null && !stand.isLanded) branches.push({ branch: tree.branch, tip: stand.tip })
   if (second !== null) branches.push({ branch: apart, tip: second })
-  return { kind: 'goes', said: [], branches }
+  return { branches, stand }
 }
 
 /** The last commit of a branch, or `null` where there is no such branch. */

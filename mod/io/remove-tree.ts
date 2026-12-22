@@ -8,9 +8,9 @@ import { treeReasons, treeTexts } from '../text/remove-tree.ts'
 import { treeSetupTexts } from '../text/tree-setup.ts'
 import { findStarted, hasEnded, recordFile, runs } from './agents.ts'
 import { git, type GitResult } from './git.ts'
-import { historyOf } from './history.ts'
 import { look } from './holder.ts'
 import { checkedOut } from './merged-branch.ts'
+import { mainCheckoutOf } from './own-places.ts'
 import { reach, readJson } from './store.ts'
 import { branchOf } from './tree-record.ts'
 import { changedBeyondSetUp, leftBySetUp, readChanges } from './tree-setup.ts'
@@ -41,19 +41,33 @@ const pathsAtOnce = 50
 /** Why the tree stays, in a sentence of the program's own. Any other error holds the words of git or of Claude Code. */
 class Stays extends Error {}
 
+/** Where the branch of an agent's tree stands. */
+export interface BranchStand {
+  /** Its last commit, or `null` where there is no such branch. */
+  readonly tip: string | null
+  /** Whether a session's branch holds that commit. */
+  readonly isLanded: boolean
+}
+
 /**
  * Removes the tree of an agent that does not run, and nothing that some branch does not hold. Its branch goes with it
  * where the session's branch holds its last commit. Otherwise the branch of discarded work stays, and for any other
  * reason the tree does. A tree or a branch that is gone already is no fault, so that a call cut short is finished by the
- * next. It throws nothing: each error is a tree that stays.
+ * next. It throws nothing: each error is a tree that stays. `stand` is given by a caller that has just asked git for it.
  */
-export async function removeTree($: EngineInterface, scope: Scope, tree: AgentTree, reason: Reason): Promise<Removed> {
+export async function removeTree(
+  $: EngineInterface,
+  scope: Scope,
+  tree: AgentTree,
+  reason: Reason,
+  stand: BranchStand | null = null,
+): Promise<Removed> {
   let isBegun = false
   const noteBegin = (): void => {
     isBegun = true
   }
   try {
-    const left = await takeAway($, scope, { tree, reason, noteBegin })
+    const left = await takeAway($, scope, { tree, reason, stand, noteBegin })
     return left.length === 0 ? { kind: 'removed' } : { kind: 'kept', why: left.join('\n'), isBegun }
   } catch (error) {
     const words = error instanceof Error ? error.message : String(error)
@@ -65,6 +79,7 @@ export async function removeTree($: EngineInterface, scope: Scope, tree: AgentTr
 interface Task {
   readonly tree: AgentTree
   readonly reason: Reason
+  readonly stand: BranchStand | null
   /** Called right before the first thing goes. */
   readonly noteBegin: () => void
 }
@@ -73,14 +88,13 @@ interface Task {
 async function takeAway(
   $: EngineInterface,
   scope: Scope,
-  { tree, reason, noteBegin }: Task,
+  { tree, reason, stand, noteBegin }: Task,
 ): Promise<readonly string[]> {
   // The removal runs from here and never from the tree: on Windows a program that stands in a folder keeps it there.
   const { workspace } = scope.place
   // First, since it says so where there is no git or no repository here, of which `listTrees` gives an empty list.
-  const tip = await tipOf($, workspace, tree.branch)
+  const { tip, isLanded } = stand ?? (await standOf($, scope, tree))
   const { path, main, entry } = await findTree($, workspace, tree)
-  const isLanded = tip !== null && (await isInSession($, scope, tree.agentId, tip))
   if (entry !== undefined) await judgeEntry($, workspace, entry, { tree, reason })
   const isThere = await $.fs.exists(path)
   if (tip !== null && !isLanded && reason !== 'discarded') {
@@ -119,10 +133,8 @@ async function findTree(
   { agentId, path, branch }: AgentTree,
 ): Promise<{ readonly path: string; readonly main: string; readonly entry: Listed | undefined }> {
   const listed = await listTrees($, workspace)
-  // As the dispatch takes it. Git's list names a folder within `.git` for a project that is itself a submodule.
-  const history = await historyOf($, workspace)
-  const mainCheckout = history.git === 'yes' ? history.mainCheckout : null
-  const main = mainCheckout === null ? workspace : await spellPath($, mainCheckout)
+  // Git's list names a folder within `.git` for a project that is itself a submodule.
+  const main = await mainCheckoutOf($, workspace)
   const name = `agent-${agentId}`
   const own = { path: `${main}/.claude/worktrees/${name}`, branch: branchOf(agentId) }
   if ((await spellPath($, path)) !== own.path || branch !== own.branch) {
@@ -132,6 +144,12 @@ async function findTree(
     if ((await spellPath($, entry.path)) === own.path) return { path: own.path, main, entry }
   }
   return { path: own.path, main, entry: undefined }
+}
+
+/** Asks git where the branch of an agent's tree stands. */
+export async function standOf($: EngineInterface, scope: Scope, { agentId, branch }: AgentTree): Promise<BranchStand> {
+  const tip = await tipOf($, scope.place.workspace, branch)
+  return { tip, isLanded: tip !== null && (await isInSession($, scope, agentId, tip)) }
 }
 
 /** The last commit of a branch, or `null` where there is no such branch. */
@@ -147,7 +165,7 @@ async function tipOf($: EngineInterface, folder: string, branch: string): Promis
  * work this conversation holds. Where neither session records a branch, as in a session of research, what is checked out in
  * the session's checkout counts.
  */
-export async function isInSession($: EngineInterface, scope: Scope, agentId: string, commit: string): Promise<boolean> {
+async function isInSession($: EngineInterface, scope: Scope, agentId: string, commit: string): Promise<boolean> {
   const { workspace, roots } = scope.place
   const started = await findStarted($, agentId)
   const own = started.kind === 'found' ? started.value : null
@@ -160,9 +178,10 @@ export async function isInSession($: EngineInterface, scope: Scope, agentId: str
   const recorded = sessions.map((session) => session?.branch ?? null).filter((branch) => branch !== null)
   const branches = recorded.length > 0 ? recorded : [await checkedOut($, workspace)]
   for (const branch of new Set(branches)) {
-    const tip = branch === null ? null : await tipOf($, workspace, branch)
-    if (tip === null) continue
-    if (refusalIn(await runGit($, workspace, ['merge-base', '--is-ancestor', commit, tip])) === null) return true
+    if (branch === null) continue
+    // Of a branch that is gone it says no too.
+    const answer = await runGit($, workspace, ['merge-base', '--is-ancestor', commit, `refs/heads/${branch}`])
+    if (refusalIn(answer) === null) return true
   }
   return false
 }

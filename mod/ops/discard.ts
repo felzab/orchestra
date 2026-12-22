@@ -83,7 +83,7 @@ export async function giveUp(
 
   const kept = await step(discardSteps.keep, () => keepWork($, scope, tree, { name, folder }))
   if (kept.kind === 'stops') return failed(kept.text)
-  const { branches } = kept
+  const { branches, stand } = kept
 
   const { text: why, isMasked, fault } = await maskWords($, scope, reason)
   await step(discardSteps.record, () => noteTip($, scope, { work, name }))
@@ -93,7 +93,7 @@ export async function giveUp(
 
   const isNothing = branches.length === 0
   const said = [isNothing ? null : discardTexts.kept(branches), isMasked ? secretStrings.notKept : null, fault]
-  const removed = await step(discardSteps.remove, () => removeTree($, scope, tree, 'discarded'))
+  const removed = await step(discardSteps.remove, () => removeTree($, scope, tree, 'discarded', stand))
   if (removed.kind === 'kept') return failed(ran([discardTexts.treeStays(name, removed.why), ...said]).text)
   // In a folder that stays nobody may have looked, so only here it is known.
   return ran([discardTexts.givenUp(name), isNothing ? discardTexts.noneKept : null, ...said])
