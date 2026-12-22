@@ -14,25 +14,29 @@ const placeholders = { 'user.name': 'Orchestra', 'user.email': 'orchestra@localh
 const excluded = ['.claude/worktrees/', '.env*', '*.pem']
 
 /**
- * Sets git up with one first commit of the folder as it is, or goes on where an earlier set-up was cut short. Once that
- * commit stands it sets `gitSetUp` in `$.state`, by which the orders and the trees of this conversation know of it.
+ * Sets git up with one first commit of the folder as it is, or goes on where an earlier set-up was cut short before that
+ * commit: a folder that has one is not given here. Once it stands it sets `gitSetUp` in `$.state`, by which the orders and
+ * the trees of this conversation know of it.
  *
- * Each step is made where the folder does not show its result, whatever `written/` says: an entry there is made before its
- * step, so a kill between the two leaves an entry of nothing.
+ * Each step is made whatever `written/` says: an entry there is made before its step, so a kill between the two leaves an
+ * entry of nothing.
  */
 export async function setUpGit($: EngineInterface, scope: Scope): Promise<Phase> {
   const { workspace } = scope.place
   // The settings stand before the first commit, so that it takes each file as it is.
   let fault = await makeRepository($, scope)
   for (const [key, value] of Object.entries(settings)) {
-    fault ??= (await localValue($, workspace, key)) === value ? null : await setValue($, scope, key, value)
+    fault ??= await setValue($, scope, key, value)
   }
   for (const [key, value] of Object.entries(placeholders)) {
-    fault ??= (await valuesOf($, workspace, key)).at(-1)?.value ? null : await setValue($, scope, key, value)
+    fault ??= (await isKnown($, workspace, key)) ? null : await setValue($, scope, key, value)
   }
   fault ??= endUnwritten(await excludeLines($, scope, excluded))?.text ?? null
-  fault ??= await commitOnce($, scope)
   if (fault !== null) return { kind: 'stops', text: fault }
+  const made = await commitOwn($, scope, gitSetUpTexts.firstCommit)
+  if (made.kind !== 'committed') {
+    return { kind: 'stops', text: made.kind === 'held' ? gitSetUpTexts.held(made.path) : made.text }
+  }
   await $.state.set({ plugin: 'orchestra', key: 'gitSetUp' }, true)
 
   // What git still reports was left out by its path, and what it ignores by a line.
@@ -58,28 +62,10 @@ async function makeRepository($: EngineInterface, scope: Scope): Promise<string 
   return made.kind === 'failed' ? made.text : null
 }
 
-/** The first commit, or nothing where one stands. Gives why there is none, or `null`. */
-async function commitOnce($: EngineInterface, scope: Scope): Promise<string | null> {
-  const head = await askGit($, scope.place.workspace, ['rev-parse', '--verify', '--quiet', 'HEAD'])
-  if (head.kind === 'done') return null
-  const made = await commitOwn($, scope, gitSetUpTexts.firstCommit)
-  if (made.kind === 'committed') return null
-  return made.kind === 'held' ? gitSetUpTexts.held(made.path) : made.text
-}
-
-/** Every value git knows for the key, the one in force last, each with where it was set. */
-async function valuesOf($: EngineInterface, folder: string, key: string) {
-  const asked = await askGit($, folder, ['config', '--show-scope', '--get-all', key])
-  const lines = asked.kind === 'done' ? asked.printed.split('\n').filter((line) => line !== '') : []
-  return lines.map((line) => {
-    const [scope = '', ...value] = line.split('\t')
-    return { scope, value: value.join('\t').trim() }
-  })
-}
-
-/** The value set for this repository alone, or `undefined`. */
-async function localValue($: EngineInterface, folder: string, key: string): Promise<string | undefined> {
-  return (await valuesOf($, folder, key)).findLast(({ scope }) => scope === 'local')?.value
+/** Whether git knows a value for the key, set for this repository or for all of the person's. */
+async function isKnown($: EngineInterface, folder: string, key: string): Promise<boolean> {
+  const asked = await askGit($, folder, ['config', '--get', key])
+  return asked.kind === 'done' && asked.printed.trim() !== ''
 }
 
 /** Sets the key for this repository alone. Gives why it stopped, or `null`. */
