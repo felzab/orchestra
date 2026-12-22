@@ -31,7 +31,7 @@ interface Setting {
   readonly answer?: (path: string) => Promise<ToolCheckResult>
 }
 
-/** The person's `Read` and `Edit` rules on three places of the project, whichever folder the session runs in. */
+/** The person's `Read` rules on three places of the project, whichever folder the session runs in. */
 const deniedOriginals = (path: string): Promise<ToolCheckResult> =>
   Promise.resolve(
     /^\/(?:shop|trees\/till)\/(?:\.env|till\.ipynb|secrets\/.+)$/.test(path)
@@ -81,18 +81,18 @@ async function make(
 test("each tool's call on a copy of a file the person denied is refused with the original's path, and nothing passes it", async () => {
   const cases: readonly (readonly [string, string, string, Setting?])[] = [
     ['Read', `${tree('a1')}/.env`, 'Read /shop/.env'],
-    ['Edit', `${tree('a1')}/.env`, 'Write /shop/.env'],
-    ['Write', `${tree('a1')}/.env`, 'Write /shop/.env'],
-    ['NotebookEdit', `${tree('a1')}/till.ipynb`, 'Write /shop/till.ipynb'],
+    ['Edit', `${tree('a1')}/.env`, 'Read /shop/.env'],
+    ['Write', `${tree('a1')}/.env`, 'Read /shop/.env'],
+    ['NotebookEdit', `${tree('a1')}/till.ipynb`, 'Read /shop/till.ipynb'],
     ['Grep', `${tree('a1')}/.env`, 'Read /shop/.env'],
     // From the agent's own folder, by `..`, by a link, and a file that is new.
     ['Grep', '.env', 'Read /shop/.env'],
     ['Read', `${tree('a1')}/src/../.env`, 'Read /shop/.env'],
     ['Read', `${tree('a1')}/link`, 'Read /shop/.env'],
-    ['Write', `${tree('a1')}/secrets/new.txt`, 'Write /shop/secrets/new.txt'],
+    ['Write', `${tree('a1')}/secrets/new.txt`, 'Read /shop/secrets/new.txt'],
     // Without a record, after another conversation took the work, and in the tree of another agent.
-    ['Edit', `${tree('a2')}/.env`, 'Write /shop/.env', { agentId: 'a2' }],
-    ['Edit', `${tree('a1')}/.env`, 'Write /shop/.env', { holder: 'other' }],
+    ['Edit', `${tree('a2')}/.env`, 'Read /shop/.env', { agentId: 'a2' }],
+    ['Edit', `${tree('a1')}/.env`, 'Read /shop/.env', { holder: 'other' }],
     ['Read', `${tree('a1')}/.env`, 'Read /shop/.env', { agentId: 'a3' }],
     // A session in a linked worktree has its own files, and the trees still lie under the main checkout.
     ['Read', `${tree('a1')}/.env`, 'Read /trees/till/.env', { root: '/trees/till' }],
@@ -111,7 +111,7 @@ test("each tool's call on a copy of a file the person denied is refused with the
 
 test('a file no rule names goes through, and what is no copy, or names no file, is left to Claude Code', async () => {
   const cases: readonly (readonly [string, string | null, readonly string[], Setting?])[] = [
-    ['Edit', `${tree('a1')}/src/a.txt`, ['Write /shop/src/a.txt']],
+    ['Edit', `${tree('a1')}/src/a.txt`, ['Read /shop/src/a.txt', 'Write /shop/src/a.txt']],
     ['Grep', `${tree('a1')}/src`, ['Read /shop/src']],
     ['Grep', tree('a1'), []],
     ['Grep', null, []],
