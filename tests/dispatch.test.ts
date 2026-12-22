@@ -15,7 +15,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import { jobs, typeOf, type Job } from '../mod/core/jobs.ts'
 import { renderOrder, type Order } from '../mod/core/order.ts'
 import { briefFile } from '../mod/core/paths.ts'
-import type { Helper, PlannedItem, Session } from '../mod/core/records.ts'
+import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { StepFailed } from '../mod/core/fault.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
@@ -23,7 +23,7 @@ import { answerAgentCall, answerSpawn, noteStep, onDefinition } from '../mod/eve
 import { answerReport } from '../mod/events/end.ts'
 import { dispatchSteps } from '../mod/text/dispatch.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
-import { findStarted, runs } from '../mod/io/agents.ts'
+import { findStarted } from '../mod/io/agents.ts'
 import { answerFrom, data, faultsIn, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
 
 const root = '/plugin'
@@ -289,7 +289,10 @@ test("a started name in another case, or one that holds a path, opens no running
   // With no record standing, the order of S1-BUILD, which the file system opens for `s1-build`, is no order of that name.
   folder.files.delete(recordOf)
   const folded = await dispatch($, { ...callFor(build), name: 's1-build' })
-  expect([folded.made, folded.deny]).toEqual([[], expect.stringContaining('No order for the agent "s1-build" can be read')])
+  expect([folded.made, folded.deny]).toEqual([
+    [],
+    expect.stringContaining('No order for the agent "s1-build" can be read'),
+  ])
 })
 
 // Other agents, and conversations without a session

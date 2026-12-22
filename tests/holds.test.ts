@@ -252,7 +252,10 @@ test('a held message that holds a fenced block is named by its time, and its ent
   const folder = await folderOf({ ...ended, [messages]: file })
   await resume(folder.$, [stopping()], { prompt: text })
   expect(linesOf(folder.files)).toEqual([
-    expect.objectContaining({ kind: 'message', text: `Send S1-BUILD again the message of ${at} that ${messages} marks as not delivered.` }),
+    expect.objectContaining({
+      kind: 'message',
+      text: `Send S1-BUILD again the message of ${at} that ${messages} marks as not delivered.`,
+    }),
   ])
   await resume(folder.$, [], { prompt: text })
   expect(linesOf(folder.files)).toEqual([
