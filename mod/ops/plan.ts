@@ -149,14 +149,11 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
   if (work.kind === 'missing') return refuse(workTexts.noWork(name))
   if (work.value.end !== null) return refuse(workTexts.workEnded(name))
 
-  // Before the requirements are compared, so that one given again with the same secret is the one that stands, and before
-  // the paths are judged, so that those judged are those stored.
+  // Before the requirements are compared, so that one given again with the same secret is the one that stands.
   const { value, fields, fault } = await step(planSteps.maskTexts, () =>
     maskValue($, call, call.input.items ?? [], 'items'),
   )
   const items = value as unknown as readonly GivenItem[]
-  const misplaced = await step(planSteps.placePaths, () => findMisplaced($, folder, pathsOf(items)))
-  if (misplaced !== null) return refuse(misplaced)
   const told = [fields.length === 0 ? null : `${secretStrings.notKept} ${planTexts.maskedIn(fields)}`, fault]
 
   // Asked anew at each try of the write, from the plan as it stands then.
@@ -175,7 +172,7 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
   return ran([added.length === 0 ? planTexts.noItem : planTexts.added(added), ...told])
 }
 
-// The paths
+// The paths of an item, which `brief` judges as it writes the order
 
 /** A path that opens with a drive and a separator, or with a separator, as Git Bash's `/c/...` does. */
 export const isAbsolute = (path: string): boolean => /^(?:[A-Za-z]:)?[\\/]/.test(path)
@@ -207,8 +204,8 @@ function leavesFolder(path: string): boolean {
 
 /**
  * The sentence on the first path that lies where no path an agent is to change may: outside the project's folder, or,
- * given absolute, outside the work's own design/ and specs/. Each path comes with its field, as a misfit names it.
- * `folder` is the work's. `brief` asks the same of its own field `paths`.
+ * given absolute, outside the work's own design/ and specs/. Each path comes with its field, as the sentence names it.
+ * `folder` is the work's.
  */
 export async function findMisplaced(
   $: EngineInterface,
@@ -216,7 +213,7 @@ export async function findMisplaced(
   given: readonly (readonly [field: string, path: string])[],
 ): Promise<string | null> {
   // Spelled as the given paths are, so that a drive's case, a separator or a link does not decide. Only once an absolute
-  // path asks for them, so that a call of relative paths alone does not hang on either folder.
+  // path asks for them, so that an order of relative paths alone does not hang on either folder.
   let folders = null as Promise<readonly [string, string]> | null
   for (const [field, path] of given) {
     if (!isAbsolute(path)) {
@@ -233,12 +230,6 @@ export async function findMisplaced(
   }
   return null
 }
-
-/** Each path of the items, with its field. */
-const pathsOf = (items: readonly GivenItem[]): readonly (readonly [string, string])[] =>
-  items.flatMap(({ paths }, index) =>
-    paths.map((path, place) => [`items[${String(index)}].paths[${String(place)}]`, path] as const),
-  )
 
 // The plan
 

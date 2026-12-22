@@ -34,7 +34,6 @@ export const planTexts = {
 
 /** The names of the steps, as the answer gives them where one breaks. */
 export const planSteps = {
-  placePaths: "look where the items' paths lie",
   maskTexts: 'take secrets out of the items',
   writePlan: 'write the plan',
 }

@@ -71,8 +71,6 @@ test('an item that is wrong is refused with its field named, and the right one b
     ],
     [item({ requirements: [{ id: 'REQ-9' }] }), 'requirements[0].id', 1],
     [item({ tag: 'till' }), 'tag', 2],
-    [item({ paths: ['docs/a.md', '/elsewhere/design/a.md'] }), 'paths[1]', 1],
-    [item({ paths: [`${shop}/design/../../other/specs/a.md`] }), 'paths[0]', 1],
   ]
   for (const [wrong, field, exitCode] of wrongs) {
     const folder = folderOf({ [planPath]: JSON.stringify(sessionsOnly) })
@@ -105,43 +103,6 @@ test('a path, a premise or a requirement that holds a line break is refused with
     expect(answer.text).toContain(`"items[0].${field}" takes `)
     expect(folder.files.has(planPath)).toBe(false)
   }
-})
-
-test('a path that climbs out, or whose start a shell or Windows reads outside the project, is refused, and any other is taken', async () => {
-  const outside = ['src/../../x', '$HOME/x', '%USERPROFILE%\\x', '~/x', '`pwd`/x', 'D:notes.md']
-  // Windows trims a part of dots and spaces alone.
-  for (const path of [...outside, 'a/../.. ', 'a/. ./b']) {
-    const folder = folderOf()
-    const { text, exitCode } = await callPlan(folder, { items: [item({ paths: [path] })] })
-    expect([path, exitCode]).toEqual([path, 1])
-    expect(text).toContain(planTexts.outsideProject('items[0].paths[0]', path))
-    expect(folder.files.has(planPath)).toBe(false)
-  }
-  const folder = folderOf()
-  const paths = [
-    'src/../docs/a.md',
-    './b.md',
-    `${shop}/design/c.md`,
-    `${shop}/specs/shop-2.md`,
-    '...a',
-    'a b',
-    'src/.env',
-  ]
-  // As Remix and SvelteKit name their files.
-  paths.push('app/routes/concerts.$city.tsx', 'src/routes/[[lang]]/+page.svelte')
-  expect((await callPlan(folder, { items: [item({ paths })] })).exitCode).toBe(0)
-  expect(readPlan(folder).items?.[0]?.paths).toEqual(paths)
-})
-
-test('a path that climbs out once a secret-shaped segment is taken out of it is refused, and the plan stays', async () => {
-  // Judged as given, its depth never falls below the folder; the secret's shape spans "1//" and the segment behind.
-  const token = `1//${'A'.repeat(34)}`
-  const folder = folderOf({ [planPath]: JSON.stringify(sessionsOnly) })
-  const { text, exitCode } = await callPlan(folder, { items: [item({ paths: [`a/${token}/../../../x`] })] })
-  expect(exitCode).toBe(1)
-  expect(text).toContain('"items[0].paths[0]"')
-  expect(text).not.toContain(token)
-  expect(folder.files.get(planPath)).toBe(JSON.stringify(sessionsOnly))
 })
 
 test('an item with its three lists empty is added under S1, and the next one under S2', async () => {
@@ -291,18 +252,6 @@ test('where Claude Code cannot look for secrets, the answer says so once and the
   expect(exitCode).toBe(0)
   expect(text.split('Orchestra had a fault of its own')).toHaveLength(2)
   expect(folder.files.get(planPath)).not.toContain(secret)
-})
-
-// The paths, once more
-
-test('a call whose paths are all relative does not look at the folders design/ and specs/', async () => {
-  const engine = folderOf()
-  const nowhere = `${shop}/design`
-  const stat = (path: string) =>
-    path === nowhere ? Promise.resolve({ kind: 'dir', isLink: true, realPath: undefined }) : engine.$.fs.stat(path)
-  const $ = { ...engine.$, fs: { ...engine.$.fs, stat } } as unknown as EngineInterface
-  expect((await callPlan({ $ }, { items: [item()] })).exitCode).toBe(0)
-  expect((await callPlan({ $ }, { items: [item({ paths: [`${nowhere}/a.md`] })] })).exitCode).toBe(1)
 })
 
 // Typed, and broken

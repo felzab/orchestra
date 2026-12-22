@@ -185,6 +185,31 @@ test('paths on a research, and one outside the project or the work, are refused 
   }
 })
 
+test('an order that changes files is refused where a path of its item lies outside, or a shell or Windows reads it there', async () => {
+  const planWith = (paths: readonly string[]) =>
+    folderOf({ files: { [`${shop}/plan.json`]: planOf([{ ...till, paths }]) } })
+  const elsewhere = ['/elsewhere/design/a.md', `${shop}/design/../../other/specs/a.md`]
+  const outside = ['src/../../x', '$HOME/x', '%USERPROFILE%\\x', '~/x', '`pwd`/x', 'D:notes.md']
+  // Windows trims a part of dots and spaces alone.
+  for (const path of [...elsewhere, ...outside, 'a/../.. ', 'a/. ./b']) {
+    const folder = planWith(['docs/a.md', path])
+    const { text, exitCode } = await callBrief(folder, { item: 'S1', job: 'build' })
+    expect([path, exitCode]).toEqual([path, 1])
+    expect(text).toContain(`"S1.paths[1]" names ${JSON.stringify(path)}`)
+    expect(briefed(folder)).toEqual([])
+    // A research changes no file, so where its item's paths lie is nothing to it.
+    expect((await callBrief(folder, { item: 'S1', job: 'research' })).exitCode).toBe(0)
+  }
+  // The later ones as Remix and SvelteKit name their files.
+  const inside = ['src/../docs/a.md', './b.md', '...a', 'a b', 'src/.env', 'app/routes/concerts.$city.tsx']
+  const taken = [...inside, 'src/routes/[[lang]]/+page.svelte', `${shop}/design/c.md`]
+  const folder = planWith(taken)
+  const paths = [`${shop}/specs/shop-2.md`]
+  expect((await callBrief(folder, { item: 'S1', job: 'build', paths })).exitCode).toBe(0)
+  const listed = [...taken, ...paths].map((path) => `- \`${path}\``).join('\n')
+  expect(folder.files.get(briefFile(shop, 'S1-BUILD'))).toContain(`## Paths\n\n${listed}\n\n`)
+})
+
 test('a refused path is briefed once after override, and in an unchecked session, and the refusal says so', async () => {
   const outside = { item: 'S1', job: 'build', paths: ['../outside.md'] }
   const refused = await callBrief(folderOf(), outside)
@@ -259,6 +284,8 @@ test('where the paths cannot be judged, the call stays refused, and only overrid
   expect(faultsIn(engine)).toHaveLength(1)
   engine.state.set('passOnce', 'the person agreed')
   expect((await callBrief(broken, elsewhere)).exitCode).toBe(0)
+  // An order whose paths are all relative does not look there.
+  expect((await callBrief(broken, { item: 'S1', job: 'build' })).exitCode).toBe(0)
 })
 
 test('a plan that gains the item while the call runs is judged and written from one read, so the path stays refused', async () => {

@@ -290,8 +290,8 @@ export interface BriefRefusal {
 /** What an entry of `BriefRefusal` is asked with. */
 export interface RefusalFacts extends OrderFacts {
   /**
-   * The call's fields, with `notes` and `paths` as the order holds them: each with its secrets taken out, and each path
-   * placed relative to the project's folder where it lies inside it.
+   * The call's fields, with `notes` and `paths` as the order holds them: each with its secrets taken out, and each
+   * absolute path spelled.
    */
   readonly input: JsonObject
   /** The work's folder. */

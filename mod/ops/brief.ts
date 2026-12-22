@@ -156,20 +156,26 @@ async function judge(
 }
 
 /**
- * The one reason for which an order is refused on account of a path: a path in `paths` that the agent's type may not
- * write. A reviewer and a `research` runner change no file, and any other agent changes only what an item's path may
- * name. No sentence of the notes is judged. `override` passes it.
+ * The one reason for which an order is refused on account of a path: one of the item's or of `paths` that the agent's type
+ * may not write. A reviewer and a `research` runner change no file, so a path in `paths` is refused there, and any other
+ * agent changes only files of the project and of the work's own design/ and specs/. No sentence of the notes is judged.
+ * `override` passes it.
  */
 export function pathRefusal($: EngineInterface): BriefRefusal {
   return {
     name: 'paths',
     isPassable: true,
-    ask: async ({ job, input, folder }) => {
-      const given = pathsOf(input).map((path, index) => [`paths[${String(index)}]`, path] as const)
-      const [first] = given
-      if (first === undefined) return null
+    ask: async ({ item, job, input, folder }) => {
+      const own = pathsOf(input)
       const found = findJob(job)
-      if (found.kind !== 'job' || !getsTree(found.job)) return briefCallTexts.noPaths(first[0], first[1], job)
+      if (found.kind !== 'job' || !getsTree(found.job)) {
+        const [first] = own
+        return first === undefined ? null : briefCallTexts.noPaths('paths[0]', first, job)
+      }
+      const given = [
+        ...item.paths.map((path, index) => [`${item.id}.paths[${String(index)}]`, path] as const),
+        ...own.map((path, index) => [`paths[${String(index)}]`, path] as const),
+      ]
       return findMisplaced($, folder, given)
     },
   }
