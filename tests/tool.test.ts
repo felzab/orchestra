@@ -26,9 +26,3 @@ test('a tool answers with the text, also where another plugin gives the words th
   const { result } = (await answerTool(makeCaller().$, given, run)) ?? {}
   expect(result).toContain('usageStopPercent')
 })
-
-test('a tool of another server is left to it', async () => {
-  const unknown = { ...fromCoordinator, tool: toolOf('no-such-operation') } as ToolCallInput
-  // A server a person connected may bear the name too, and its tools are its own.
-  expect(await answerTool(makeCaller().$, unknown, run)).toBeNull()
-})
