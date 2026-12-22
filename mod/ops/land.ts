@@ -1,8 +1,8 @@
 // Brings an agent's work from its tree onto the session's branch, as one commit that `undo` takes back.
 import type { EngineInterface } from 'claude-code'
 import type { Landing } from '../core/landing.ts'
-import { logFolder, planFile } from '../core/paths.ts'
-import { asHelper, asLogLine, asPlan, isOfKind, type Helper, type PlannedItem } from '../core/records.ts'
+import { logFolder, planFile, workFile } from '../core/paths.ts'
+import { asHelper, asLogLine, asPlan, asWork, isOfKind, type Helper, type PlannedItem } from '../core/records.ts'
 import type {
   AgentTree,
   Call,
@@ -20,7 +20,7 @@ import type {
 import { clearLanded } from '../io/after-landing.ts'
 import { isName, ownTypeOf, recordFile, runs } from '../io/agents.ts'
 import { endClaims } from '../io/claims.ts'
-import { ask, commitAt } from '../io/git.ts'
+import { ask, commitAt, git, isIn } from '../io/git.ts'
 import { type BranchTip, findOpenLanding } from '../io/land-again.ts'
 import { runSteps } from '../io/land-steps.ts'
 import { barOf, branchAt, type Unbarred } from '../io/landing-bars.ts'
@@ -73,7 +73,7 @@ export function land(
     changes: 'the work',
     handler: (call) => runLand($, call, checks, steps),
     byHand: [
-      "Read the writer's tree and branch in its file in agents/, and the session's branch in work.json. Land only where the writer has ended, its tree holds no change of its own that is not committed, and the session's checkout stands on the session's branch.",
+      "Read the writer's tree and branch in its file in agents/, and the session's branch in work.json. Land only where the writer has ended, its tree holds no change of its own that is not committed, and the session's checkout stands on the session's branch. Where git log --oneline <the session's branch>..<the writer's branch> names commits of another session, land nothing and ask the person whether that session's work belongs in here.",
       "In the writer's tree run git merge --no-ff --no-edit <the session's branch>. At a conflict run git merge --abort, land nothing and have the writer settle it.",
       "Of land.steps in .claude/orchestra/config.json, run there each command one of whose patterns matches a path that git -c core.quotePath=false diff --name-only <the session's branch>...HEAD prints, and commit there what it changed. A command needs the person's yes, which policies/ holds where they gave it for this folder. Where Git prints no path, or a command ends with another exit code than 0, land nothing.",
       "Look through the changed paths. Where the person's rules deny one of them to Edit, land nothing and name the path.",
@@ -217,9 +217,10 @@ async function findAgent($: EngineInterface, folder: string, name: string): Prom
 async function prepare(
   $: EngineInterface,
   scope: Scope,
-  { work, folder, branch: sessionBranch }: Unbarred,
+  bar: Unbarred,
   { agent, agentId, path, branch }: Writer,
 ): Promise<Phase<Prepared>> {
+  const { work, folder, branch: sessionBranch } = bar
   const plan = await readJson($, planFile(folder), asPlan)
   // Nothing lands whose item could not be told of it afterwards.
   if (plan.kind === 'unreadable') return stops(landTexts.unread(nameFile(plan.file)))
@@ -229,8 +230,13 @@ async function prepare(
   const sessionTip = await commitAt($, workspace, `refs/heads/${sessionBranch}`)
   if (sessionTip === null) throw new Error('no session branch')
   const tip = await commitAt($, workspace, `refs/heads/${branch}`)
-  const { ownCommits, paths, stepPaths, shared } =
+  const { ownCommits, hasMerged, paths, stepPaths, shared } =
     tip === null ? nothing : await readBranch($, workspace, { sessionTip, tip, landCommits: agent.landCommits ?? [] })
+  // Any other branch holds nothing but the open session's commits and the agent's.
+  if (tip !== null && (agent.session !== bar.session || hasMerged)) {
+    const earlier = await findUnder($, workspace, bar, { sessionTip, tip })
+    if (earlier !== null) return stops(landTexts.onEarlier(agent.name, branch, earlier, sessionBranch))
+  }
   const landing: Landing = {
     scope,
     work,
@@ -247,7 +253,34 @@ async function prepare(
   return { kind: 'goes', said: [], landing, tip, shared, stepPaths }
 }
 
-const nothing = { ownCommits: [], paths: [], stepPaths: [], shared: null }
+const nothing = { ownCommits: [], hasMerged: false, paths: [], stepPaths: [], shared: null }
+
+/**
+ * The branch of another session of the work, the latest first, whose commits the agent's branch holds and would bring in
+ * with it, or `null`. One whose content the open session's branch has already, as behind a squashed merge, brings nothing.
+ */
+async function findUnder(
+  $: EngineInterface,
+  workspace: string,
+  { folder, branch: sessionBranch }: Unbarred,
+  { sessionTip, tip }: { readonly sessionTip: string; readonly tip: string },
+): Promise<string | null> {
+  const work = await readJson($, workFile(folder), asWork)
+  const branches = work.kind === 'found' ? work.value.sessions.map(({ branch }) => branch).reverse() : []
+  for (const branch of branches) {
+    if (branch === null || branch === sessionBranch) continue
+    // Orchestra deletes one only once it is merged.
+    const end = await commitAt($, workspace, `refs/heads/${branch}`)
+    if (end === null) continue
+    const held = (await ask($, workspace, ['merge-base', end, tip])).trim()
+    if (await isIn($, workspace, held, sessionTip)) continue
+    // A git older than 2.38 cannot say it, and then the branch counts as one that brings something.
+    const merged = await git($, workspace, ['merge-tree', '--write-tree', sessionTip, held])
+    const tree = await ask($, workspace, ['log', '-1', '--format=%T', sessionTip])
+    if (merged === 'missing' || merged.exitCode !== 0 || merged.stdout.trim() !== tree.trim()) return branch
+  }
+  return null
+}
 
 /** The commit the agent's tree began at, by the record's last entry of a tree, or `null` where it holds none. */
 function beganAt({ created = [] }: Helper): string | null {
@@ -259,7 +292,7 @@ function beganAt({ created = [] }: Helper): string | null {
 }
 
 /**
- * The agent's own commits, and each path its branch would bring, by what differs in the end: a change that was taken back
+ * The agent's own commits, whether one of them is a merge, and each path its branch would bring, by what differs in the end: a change that was taken back
  * is none. A path that the steps of an earlier call changed alone stands in `stepPaths` and not in `paths`.
  */
 async function readBranch(
@@ -285,6 +318,7 @@ async function readBranch(
   const ownPaths = stepPaths.length === 0 ? all : await changedIn(own)
   return {
     ownCommits: own.map(([id = '']) => id),
+    hasMerged: own.some(({ length }) => length > 2),
     paths: all.filter((path) => !stepPaths.includes(path) || ownPaths.includes(path)),
     stepPaths,
     shared,

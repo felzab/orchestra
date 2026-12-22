@@ -1,4 +1,6 @@
 /** What `land` answers. Each text that ends a call says what is left as it was, and what to do. */
+import { mergeApart } from './land-again.ts'
+
 const listed = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
 
 const isLeft = "Nothing was changed on the session's branch."
@@ -30,6 +32,14 @@ export const landTexts = {
     `${name} has committed nothing beyond where its tree began, and nothing is uncommitted there. There is nothing to land.`,
   isInAlready: (name: string, branch: string): string =>
     `Everything ${name} committed is on the Git branch "${branch}" already, so there is nothing to land.`,
+  /** `earlier` is the branch of another session, on whose commits the agent's branch stands. */
+  onEarlier: (name: string, branch: string, earlier: string, sessionBranch: string): string =>
+    `${name} worked on top of the Git branch "${earlier}" of an earlier session, and "${sessionBranch}" does not hold the ` +
+    `work of that session. Landing ${name} would bring all of it in too, so nothing landed. Ask the person whether that ` +
+    `work belongs in "${sessionBranch}".\n\nIf it does, ${mergeApart(sessionBranch, earlier)} Then make the same call ` +
+    `again.\n\nIf it does not, order another agent for this with "brief", without "after", and write into its notes that ` +
+    `it takes over what ${name} committed, and nothing else, by git cherry-pick --no-merges ${earlier}..${branch}. Give ` +
+    `up ${name} with "discard" once that work has landed.`,
   uncommitted: (name: string, tree: string, paths: readonly string[]): string =>
     `${name} left changes in its copy of the project, ${tree}, that are not committed in Git, so nothing landed:\n` +
     `${listed(paths)}\nHave them committed or taken away there, and make the same call.`,

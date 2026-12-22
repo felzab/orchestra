@@ -496,6 +496,9 @@ const comparing: readonly Step[] = [
   { at: shop, args: ['hash-object', '--stdin-paths'], stdin: 'till.txt\nnowhere.txt\n' },
   read(shop, 'write-tree'),
   read(shop, 'merge-tree', '--write-tree', 'main', 'side'),
+  read(shop, 'log', '-1', '--format=%T', 'main'),
+  // What it holds already.
+  read(shop, 'merge-tree', '--write-tree', 'main', 'main~1'),
   call(shop, 'merge-tree', '--write-tree', 'main', 'nowhere'),
   write(shop, 'kept.txt', 'carried\n'),
   refuse('pre-merge-commit', 'no'),

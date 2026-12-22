@@ -1270,10 +1270,21 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const found = rangeOf(range, at, args)
       if (found === null) return fatal(`bad revision '${range}'`)
       const say = (id: string): string => {
-        const { parents, message, at: made } = commits.get(id) ?? { parents: [], message: '', at: 0 }
+        const {
+          parents,
+          tree,
+          message,
+          at: made,
+        } = commits.get(id) ?? {
+          parents: [],
+          tree: new Map<string, string>(),
+          message: '',
+          at: 0,
+        }
         const known = {
           H: id,
           P: parents.join(' '),
+          T: treeId(tree),
           s: message.split('\n')[0] ?? '',
           B: `${message}\n`,
           // An hour ahead of UTC, since git writes UTC itself as "Z" or as "+00:00" by its release.
