@@ -1,9 +1,11 @@
 // The set-up of a fresh tree by the project's own command, and what it left there.
 import type { EngineInterface } from 'claude-code'
+import { StepFailed } from '../core/fault.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { sessionCacheFolder, setUpFolder, workFile, workFolder } from '../core/paths.ts'
 import { asLeftBySetUp, asWork, type LeftBySetUp } from '../core/records.ts'
 import type { AgentTree, Approval, Scope } from '../core/types.ts'
+import { dispatchSteps } from '../text/dispatch.ts'
 import { treeSetupTexts, type Ending } from '../text/tree-setup.ts'
 import { findStarted } from './agents.ts'
 import { readSettings } from './config.ts'
@@ -13,8 +15,8 @@ import { runProject } from './project-command.ts'
 import { reach, readJson, writeJson, writeText } from './store.ts'
 import { step } from './work.ts'
 
-const setUpLimit = 10 * 60 * 1000
-const linesKept = 40
+/** For the command, and for Git's look at the tree of a very large project. In milliseconds. */
+const longest = 10 * 60 * 1000
 
 /** What the set-up of a tree came to. */
 type SetUp =
@@ -30,15 +32,16 @@ type Ran = Awaited<ReturnType<typeof runProject>>
 const notes = new Map<string, string>()
 
 /**
- * Runs the command in the tree, before the agent's first turn. It throws where what the command left could not be written
- * down: the agent may start all the same, and each change in its tree then counts as its own.
+ * Runs the command in the tree, before the agent's first turn. It throws where nothing can tell which session is live, and
+ * where what the command left could not be written down: the agent may start all the same, and each change in its tree then
+ * counts as its own.
  */
 export async function setUpTree($: EngineInterface, scope: Scope, tree: AgentTree): Promise<SetUp> {
   const command = (await readSettings($, scope)).inForce['tree.setup'].value
   if (typeof command !== 'string') return { kind: 'none' }
   const folder = await folderOf($, scope, tree.agentId)
   if (folder === null) return { kind: 'none' }
-  const ran = await runProject($, scope, command, { folder: tree.path, timeoutMs: setUpLimit, mayAsk: false })
+  const ran = await runProject($, scope, command, { folder: tree.path, timeoutMs: longest, mayAsk: false })
   await keepSetUp($, scope, { tree, folder, command }, ran)
   return ran.kind === 'notRun'
     ? { kind: 'notRun', command, why: ran.why }
@@ -53,13 +56,14 @@ export async function keepSetUp(
   ran: Ran,
 ): Promise<void> {
   const ending: Ending = ran.kind === 'notRun' ? ran.why : ran.exitCode
-  const printed = ran.kind === 'notRun' ? '' : ran.tail.trimEnd()
-  const lines = printed === '' ? [] : printed.split(/\r?\n/).slice(-linesKept)
+  const printed = ran.kind === 'notRun' ? '' : ran.tail.replaceAll('\r\n', '\n')
   const path = `${folder}/set-up.txt`
   if (ending !== 0) notes.set(tree.agentId, treeSetupTexts.note(command, ending, path))
   await step(treeSetupTexts.keep, async () => {
-    const writes = [await writeText($, scope, path, treeSetupTexts.file(command, ending, lines))]
-    if (ran.kind === 'ran') writes.push(await writeJson($, scope, listFile(folder), await listLeft($, tree)))
+    const writes = [await writeText($, scope, path, treeSetupTexts.file(command, ending, printed))]
+    // One that did not run left nothing, and the list of a tree that stood here before speaks of another copy.
+    const left = ran.kind === 'notRun' ? { files: [] } : await listLeft($, tree)
+    writes.push(await writeJson($, scope, listFile(folder), left))
     const failed = writes.find(({ kind }) => kind !== 'written' && kind !== 'stopped')
     if (failed !== undefined) throw new Error(failed.kind)
   })
@@ -70,7 +74,7 @@ export async function keepSetUp(
  * file is missing or cannot be read it is nothing, so that every change counts as the agent's.
  */
 export async function leftBySetUp($: EngineInterface, scope: Scope, agentId: string): Promise<LeftBySetUp> {
-  const folder = await folderOf($, scope, agentId)
+  const folder = await folderOf($, scope, agentId).catch(() => null)
   if (folder === null) return { files: [] }
   const found = await readJson($, listFile(folder), asLeftBySetUp)
   return found.kind === 'found' ? found.value : { files: [] }
@@ -112,9 +116,9 @@ export function setUpNote(_$: EngineInterface, _scope: Scope, agentId: string): 
 const listFile = (folder: string): string => `${folder}/set-up.json`
 
 /**
- * The folder of both files, in that of the session the agent belongs to, or `null` where none is known. While the tree of
+ * The folder of both files, in that of the session the agent belongs to, or `null` where none is live. While the tree of
  * a new agent is made no entry names its session yet, and one that is not orchestra's never gets an entry: both belong to
- * the session that is live.
+ * the session that is live. It throws where a file that names that session cannot be read.
  */
 async function folderOf($: EngineInterface, scope: Scope, agentId: string): Promise<string | null> {
   const { roots } = scope.place
@@ -123,9 +127,11 @@ async function folderOf($: EngineInterface, scope: Scope, agentId: string): Prom
     return setUpFolder(sessionCacheFolder(roots, started.value.work, started.value.session), agentId)
   }
   const standing = await look($, scope)
+  if (standing.kind === 'unknown') throw new StepFailed(dispatchSteps.work, new Error(standing.file.cause))
   if (standing.kind !== 'holds') return null
   const { work } = standing.held
   const read = await readJson($, workFile(workFolder(roots, work)), asWork)
+  if (read.kind === 'unreadable') throw new StepFailed(dispatchSteps.work, new Error(read.file.cause))
   const session = read.kind === 'found' ? findOpenSession(read.value) : null
   return session === null ? null : setUpFolder(sessionCacheFolder(roots, work, session.name), agentId)
 }
@@ -139,7 +145,9 @@ interface Changed {
 async function readChanges($: EngineInterface, tree: string): Promise<readonly Changed[]> {
   // Without a `.git` of its own git would answer for the checkout around the tree.
   if (!(await $.fs.exists(`${tree}/.git`))) throw new Error(treeSetupTexts.noCheckout(tree))
-  const answer = await git($, tree, ['status', '--porcelain', '-z', '-uall', '--no-renames'])
+  // On Windows Git passes over a folder whose path is too long, with a warning and exit code 0, unless it is set so.
+  const status = ['-c', 'core.longpaths=true', 'status', '--porcelain', '-z', '-uall', '--no-renames']
+  const answer = await git($, tree, status, { timeoutMs: longest })
   if (answer === 'missing') throw new Error(treeSetupTexts.gitMissing)
   if (answer.exitCode !== 0) throw new Error(answer.stderr.trim())
   const entries = answer.stdout.split('\0')

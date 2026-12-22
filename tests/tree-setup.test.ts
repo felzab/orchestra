@@ -3,21 +3,23 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { LeftBySetUp } from '../mod/core/records.ts'
 import { makeScope } from '../mod/events/session.ts'
+import { mayRun } from '../mod/io/command-approval.ts'
 import { changedBeyondSetUp, keepSetUp, leftBySetUp, setUpNote, setUpTree } from '../mod/io/tree-setup.ts'
-import { agentFiles, faultsIn, makeCaller, me, run, withGit, worked } from './caller.ts'
+import { agentFiles, data, faultsIn, held, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
 
 const command = 'pnpm install'
 const main = '/Läden & mehr'
 const tree = { agentId: 'a7', path: `${main}/.claude/worktrees/agent-a7`, branch: 'worktree-agent-a7', commit: null }
+const project = { '/shop/.claude/orchestra/config.json': JSON.stringify({ 'tree.setup': command }) }
 const folderIn = (session: string): string => `/home/ada/.cache/orchestra/shop/${session}/scratch/agent-a7`
 const folder = folderIn('shop-1')
 const nothing: LeftBySetUp = { files: [] }
 const ended = (exitCode: number | null, tail = '') => ({ kind: 'ran', exitCode, seconds: 1, tail }) as const
 
 /** A live session, and a fresh tree of the agent `a7` in a project whose path holds a space and an umlaut. */
-async function treeOf(given: Readonly<Record<string, string>> = {}) {
-  const caller = makeCaller({ ...worked(me), files: { ...worked(me).files, ...given } })
+async function treeOf(given: Readonly<Record<string, string>> = {}, answers: readonly string[] = []) {
+  const caller = makeCaller({ files: { ...worked(me).files, ...given }, answers })
   const git = makeGit(caller.files)
   for (const name of ['kept.ts', 'lost.ts', 'staged.ts']) caller.files.set(`${main}/${name}`, 'old\n')
   caller.files.set(`${main}/.gitignore`, 'node_modules/\ndist/\n')
@@ -51,7 +53,6 @@ test('a project without a command sets up nothing and leaves no file', async () 
 })
 
 test('a command the person has not said yes to does not run, asks nobody, and is named in the folder of the session the agent belongs to', async () => {
-  const project = { '/shop/.claude/orchestra/config.json': JSON.stringify({ 'tree.setup': command }) }
   const earlier = agentFiles('a7', 'S1-BUILD')
   const index = Object.entries(earlier).find(([path]) => path.includes('/started/')) ?? ['', '']
   for (const [session, files] of [
@@ -60,25 +61,70 @@ test('a command the person has not said yes to does not run, asks nobody, and is
     ['shop-0', { ...project, [index[0]]: index[1].replace('"session":"shop-1"', '"session":"shop-0"') }],
   ] as const) {
     const one = await treeOf(files)
+    // The list of a tree that stood there before says nothing of the one made anew.
+    const before = { files: [{ path: 'made.ts', isNew: true, size: 1, mtimeMs: 2 }] }
+    one.files.set(`${folderIn(session)}/set-up.json`, JSON.stringify(before))
+    expect(await one.left()).toEqual(before)
     expect(await setUpTree(one.$, one.scope, tree)).toEqual({ kind: 'notRun', command, why: 'unasked' })
     expect(one.files.get(`${folderIn(session)}/set-up.txt`)).toContain(
       `${command}\nWhat became of it: it did not run, since the person has not said yes to it.`,
     )
-    expect(one.asked).toEqual([])
-    const list = { files: [{ path: 'made.ts', isNew: true, size: 1, mtimeMs: 2 }] }
-    one.files.set(`${folderIn(session)}/set-up.json`, JSON.stringify(list))
-    expect(await one.left()).toEqual(list)
+    expect([one.asked, await one.left()]).toEqual([[], nothing])
   }
 })
 
-test('the agent reads the command, how it ended and its last 40 lines, however it ended', async () => {
-  const many = Array.from({ length: 41 }, (_line, index) => `line ${String(index + 1)}\r\n`).join('')
-  const kept = Array.from({ length: 40 }, (_line, index) => `line ${String(index + 2)}\n`).join('')
+test('an allowed command runs in the tree, and is stopped once its ten minutes are over', async () => {
+  const one = await treeOf(project, ['Run it'])
+  expect(await mayRun(one.$, one.scope, command)).toBe('allowed')
+  const started: unknown[] = []
+  let hasEnded = false
+  let begin: () => void = () => undefined
+  const hasBegun = new Promise<void>((resolve) => {
+    begin = resolve
+  })
+  const spawn = (request: unknown) => {
+    started.push(request)
+    begin()
+    let end: () => void = () => undefined
+    const over = new Promise((resolve) => {
+      end = () => {
+        hasEnded = true
+        resolve({ done: true, value: undefined })
+      }
+    })
+    const stop = () => {
+      end()
+      return over
+    }
+    return { next: () => over, return: stop }
+  }
+  const settings = { read: () => Promise.resolve(undefined) }
+  const $ = { ...one.$, process: { ...one.$.process, spawn }, settings } as unknown as EngineInterface
+  const running = setUpTree($, one.scope, tree)
+  await hasBegun
+  await $.clock.sleep(10 * 60_000 - 1)
+  expect(hasEnded).toBe(false)
+  await $.clock.sleep(1)
+  expect(await running).toEqual({ kind: 'ran', command, exitCode: null })
+  expect(started).toEqual([{ argv: ['sh', '-c', command], cwd: tree.path }])
+})
+
+test('where nothing can tell which session is live, no set-up is passed over in silence', async () => {
+  for (const path of [held, `${data}/shop/work.json`]) {
+    const one = await treeOf(project)
+    one.state.set('heldWork', 'shop')
+    one.files.set(path, '{')
+    await expect(setUpTree(one.$, one.scope, tree)).rejects.toThrow('read the work this conversation holds')
+    expect(await one.left()).toEqual(nothing)
+  }
+})
+
+test('the agent reads the command, how it ended and the last lines it printed, however it ended', async () => {
   const head = `The command that sets up this copy of the project: ${command}\nWhat became of it: `
   for (const [ran, text] of [
-    [ended(0, many), `it ended with exit code 0.\n\nIts last lines:\n${kept}`],
+    [ended(0, 'one\r\ntwo'), 'it ended with exit code 0.\n\nIts last lines:\none\ntwo\n'],
     [ended(1), 'it ended with exit code 1.\n'],
-    [ended(null, 'half\n'), 'it was stopped after ten minutes, before it was done.\n\nIts last lines:\nhalf\n'],
+    [ended(null, 'half'), 'it was stopped after ten minutes, before it was done.\n\nIts last lines:\nhalf\n'],
   ] as const) {
     const one = await treeOf()
     await one.write('made.ts', 'made\n')
@@ -161,14 +207,20 @@ test("without a list, or with one that is damaged, every change counts as the ag
 })
 
 test('a tree that git cannot read is never one without a change, and its set-up keeps no list', async () => {
-  const answering = (one: Awaited<ReturnType<typeof treeOf>>, answer: () => Promise<unknown>) =>
-    ({ ...one.$, process: { run: answer } }) as unknown as EngineInterface
+  const calls: unknown[][] = []
+  const answering = (one: Awaited<ReturnType<typeof treeOf>>, answer: () => Promise<unknown>) => {
+    const run = (...given: unknown[]) => {
+      calls.push(given)
+      return answer()
+    }
+    return { ...one.$, process: { run } } as unknown as EngineInterface
+  }
   const said = (exitCode: number, stdout: string, stderr = '') => Promise.resolve({ exitCode, stdout, stderr })
   for (const [answer, words] of [
     [() => said(128, '', 'fatal: bad index\n'), 'fatal: bad index'],
-    [() => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')), 'git could not be started'],
+    [() => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')), 'Git could not be started'],
     // Cut off at the most Claude Code keeps of an output.
-    [() => said(0, '?? one.ts\0?? tw'), 'git named more changed files than can be read'],
+    [() => said(0, '?? one.ts\0?? tw'), 'Git names more changed files there than orchestra can read'],
   ] as const) {
     const one = await treeOf()
     const $ = answering(one, answer)
@@ -177,6 +229,9 @@ test('a tree that git cannot read is never one without a change, and its set-up 
     await expect(kept).rejects.toThrow("keep what the set-up of an agent's tree printed and left")
     expect([one.files.has(`${folder}/set-up.txt`), await one.left()]).toEqual([true, nothing])
   }
+  // Without the setting Git on Windows passes over a folder whose path is too long, and ends with 0 all the same.
+  expect(calls[0]?.[0]).toContain('core.longpaths=true')
+  expect(calls[0]?.[1]).toMatchObject({ timeoutMs: 10 * 60_000 })
   // Nor does one keep a list whose file another program holds, which is a fault too.
   const shut = await treeOf()
   shut.holdFile(`${folder}/set-up.json`, 'EPERM', Infinity)
@@ -184,7 +239,7 @@ test('a tree that git cannot read is never one without a change, and its set-up 
   // Without its own `.git` the checkout around it would answer, which may well hold no change.
   const one = await treeOf()
   await one.$.fs.remove(`${tree.path}/.git`)
-  await expect(one.beyond()).rejects.toThrow(`${tree.path} is no checkout of its own any more`)
+  await expect(one.beyond()).rejects.toThrow(`${tree.path} is no longer a copy of the project that Git knows`)
 })
 
 test('the reply names the command and how it ended, once, and says nothing of a set-up that went well', async () => {
