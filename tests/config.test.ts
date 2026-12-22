@@ -27,6 +27,8 @@ const ruling = (number: number, given: Pick<Ruling, 'reach' | 'sets'>): Ruling =
   answer: 'Nine rounds, please.',
   source: 'chat',
   withdraws: null,
+  note: null,
+  replaces: null,
   ...given,
 })
 

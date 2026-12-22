@@ -52,7 +52,7 @@ export interface Unplanned {
 export const workTexts = {
   // A work in a line
   work: ({ work, kind, session, way, isOpen, at, isHere, title }: LastSession): string =>
-    `"${work}" (${kind}): session "${session}", in the ${way} way, ${isOpen ? 'has not ended' : 'has ended'}; ` +
+    `"${work}" (${kind}): session "${session}", checked at the level ${way}, ${isOpen ? 'has not ended' : 'has ended'}; ` +
     `last worked on ${at.slice(0, 10)} at ${at.slice(11, 16)} in ${isHere ? 'this conversation' : inConversation(title)}.`,
   workWithoutSession: (work: string, kind: Work['kind']): string => `"${work}" (${kind}): no session was opened yet.`,
 
@@ -73,7 +73,7 @@ export const workTexts = {
       ? 'None waits here; /orchestra:start begins one.'
       : `These wait: ${quoted(waiting)}. Go on with one by /orchestra:do begin work=<its name>.`),
   goesOnInSession: (work: string, session: string, way: Session['way']): string =>
-    `This conversation goes on with the work "${work}", in its session "${session}", in the ${way} way.`,
+    `This conversation goes on with the work "${work}", in its session "${session}", checked at the level ${way}.`,
   /** `next` is the name of the planned session that comes next, and `null` where the plan cannot be read. */
   goesOnBetween: (work: string, next: string | Unplanned | null): string => {
     const said = `This conversation goes on with the work "${work}". No session of it is open.`
@@ -194,7 +194,7 @@ export const workSteps = {
   findNames: 'look for the names that are taken',
   readVersion: "read orchestra's own version",
   maskRequest: 'take secrets out of the request',
-  maskReason: 'take secrets out of the reason for the way of working',
+  maskReason: 'take secrets out of the reason for the level of checking',
   takeFolder: 'name this conversation for the folder',
   readByHand: 'read what was done by hand',
   sweep: 'delete what ended sessions left',

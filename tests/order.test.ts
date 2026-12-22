@@ -22,9 +22,8 @@ const session: Session = {
   conversations: [],
   start: '2026-12-20T10:00:00Z',
   end: null,
-  way: 'full',
+  way: 'thorough',
   wayReason: null,
-  changedLinesAtOpen: null,
   stoppedAt: null,
 }
 

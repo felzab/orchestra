@@ -1,7 +1,7 @@
 // The ledger of a work: what is still open in it. Its lines are written here alone, and only here is an id given.
 import type { EngineInterface } from 'claude-code'
 import { ledgerFolder, workFile, workFolder } from '../core/paths.ts'
-import { asLedgerLine, asWork, nextEntryId, openEntries, type LedgerEntry } from '../core/records.ts'
+import { asLedgerLine, asWork, nextEntryIds, openEntries, type LedgerEntry } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Gathered, JsonObject, Scope, Unreadable, Written } from '../core/types.ts'
 import { look } from './holder.ts'
@@ -54,7 +54,7 @@ async function writeOpen($: EngineInterface, scope: Scope, entry: NewEntry, work
   const { items, unreadable } = await readLines($, folder, asLedgerLine)
   const [shut] = unreadable
   if (shut !== undefined) return { kind: 'unreadable', file: shut }
-  const id = nextEntryId(items)
+  const [id = ''] = nextEntryIds(items, 1)
   // The writer's own fields come last, here and in a change, so that what a caller passes on, such as an entry as
   // `readOpen` gave it, sets no id, time or event.
   const written = await addLine($, scope, folder, { ...entry, id, at: await now($), event: 'open' })

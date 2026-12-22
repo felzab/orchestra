@@ -48,8 +48,12 @@ export function open($: EngineInterface): Operation {
           description:
             'The request in the words of the person, one text for each sentence; a block they pasted stays one text. A new work needs it.',
         },
-        way: { enum: ['small', 'full'], default: 'full', description: 'How the session works. Without it, full.' },
-        wayReason: { type: 'string', description: 'Why it works that way.' },
+        way: {
+          enum: ['quick', 'normal', 'thorough'],
+          default: 'thorough',
+          description: 'The level the work of the session is checked at. Without it, thorough.',
+        },
+        wayReason: { type: 'string', description: 'Why it is checked at that level.' },
         session: { type: 'string', minLength: 1, description: 'The planned session to begin.' },
         place: {
           enum: ['stay'],
@@ -108,7 +112,7 @@ async function runOpen($: EngineInterface, call: Call): Promise<Outcome> {
     readonly way?: Session['way']
     readonly wayReason?: string
   } & ({ readonly session: string } | { readonly kind: Work['kind']; readonly request: readonly string[] })
-  const how: Way = { way: given.way ?? 'full', wayReason: given.wayReason ?? null }
+  const how: Way = { way: given.way ?? 'thorough', wayReason: given.wayReason ?? null }
   // The name becomes a path, so its form is looked at first.
   const reason = refuseName(given.work)
   if (reason !== null) return refuse(reason)
@@ -155,7 +159,6 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     kind,
     workspace: call.place.workspace,
     remote: null,
-    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
     pluginVersion,
     createdAt: at,
     confirmed: at,
@@ -441,7 +444,6 @@ function sessionOf(call: Call, name: string, number: number, at: string, { way, 
     end: null,
     way,
     wayReason,
-    changedLinesAtOpen: null,
     stoppedAt: null,
   }
 }

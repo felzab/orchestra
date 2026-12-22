@@ -183,9 +183,8 @@ const sessionOf = (name: string, change: Partial<Session> = {}): Session => ({
   conversations: [{ id: me, title: null, since: at }],
   start: at,
   end: null,
-  way: 'full',
+  way: 'thorough',
   wayReason: null,
-  changedLinesAtOpen: null,
   stoppedAt: null,
   ...change,
 })
