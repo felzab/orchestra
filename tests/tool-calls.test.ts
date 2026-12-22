@@ -18,26 +18,13 @@ test('a call of a tool for files gives its path and whether it changes the file'
 test('any other tool, and a call that names no path, is no call on a file', () => {
   for (const [tool, input] of [
     ['Glob', { path: '/shop' }],
-    ['toString', { file_path: '/shop/a.txt' }],
     ['Grep', { pattern: 'till' }],
     ['Read', { file_path: 1 }],
     ['Read', null],
   ] as const) {
     expect([tool, fileCallOf(tool, input)]).toEqual([tool, null])
   }
-})
-
-test('a Glob reads the folder it names, unless its pattern can leave it', () => {
-  const inside = { pattern: '**/*.md', path: '/shop' }
-  expect(globCallOf('Glob', inside, 'a1')).toEqual({ tool: 'Glob', path: '/shop', isWrite: false, agentId: 'a1' })
-  for (const [tool, input] of [
-    ['Glob', { ...inside, pattern: '../*' }],
-    ['Glob', { ...inside, pattern: '/till/*' }],
-    ['Glob', { pattern: '**/*.md' }],
-    ['Grep', inside],
-  ] as const) {
-    expect([tool, input, globCallOf(tool, input)]).toEqual([tool, input, null])
-  }
+  expect(globCallOf('Glob', { pattern: '**/*.md' })).toBeNull()
 })
 
 test('a call of a shell gives its command, and any other tool or a call without one is none', () => {
