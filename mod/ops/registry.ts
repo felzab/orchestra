@@ -136,9 +136,9 @@ function landingChecks($: EngineInterface): readonly LandingCheck[] {
   return [deniedCheck($), carriedCheck($)]
 }
 
-/** What an undo takes back beside the files. */
+/** What an undo takes back beside the files. The line `itemPart` writes ends a repeated undo, so it comes last. */
 function undoParts($: EngineInterface): readonly UndoPart[] {
-  return [itemPart($), fixedPart($)]
+  return [fixedPart($), itemPart($)]
 }
 
 /** What the start of an agent asks of the modules around it. */
