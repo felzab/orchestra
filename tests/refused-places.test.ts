@@ -46,12 +46,12 @@ test('the home folder, a root and the three folders in it or elsewhere are refus
   }
   const cases: readonly (readonly [Computer, string, string | null])[] = [
     [mac, '/Users/ada', 'your home folder'],
-    [mac, '/', 'the root of a drive'],
-    [mac, '/Volumes/Stick', 'the root of a drive'],
+    [mac, '/', 'a whole drive'],
+    [mac, '/Volumes/Stick', 'a whole drive'],
     [mac, '/Volumes/Stick/a', null],
     [mac, '/Users/ada/Desktop', 'your Desktop folder'],
     [mac, '/Users/ada/Documents/a', null],
-    [{ ...windows, moved }, 'D:/', 'the root of a drive'],
+    [{ ...windows, moved }, 'D:/', 'a whole drive'],
     [{ ...windows, moved }, 'C:/Users/Jürgen', 'your home folder'],
     [{ ...windows, moved }, 'C:/Users/Jürgen/Documents', 'your Documents folder'],
     [{ ...windows, moved }, 'D:/Bücher und Akten', 'your Documents folder'],

@@ -46,7 +46,7 @@ export interface Synced {
 
 type FolderNote =
   | ({ readonly kind: 'synced' } & Synced & WayOut)
-  /** Such as the home folder. */
+  /** `name` holds the words that follow "This folder is", such as "your home folder". */
   | { readonly kind: 'refusedPlace'; readonly name: string }
   | { readonly kind: 'innerRepository'; readonly path: string }
   | { readonly kind: 'ignoredByOuter'; readonly outer: string }
