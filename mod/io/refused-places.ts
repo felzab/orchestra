@@ -17,7 +17,8 @@ const movable = [
 export async function refusedPlaceOf($: EngineInterface, path: string): Promise<string | null> {
   const home = await homeOf($)
   if (path === home) return refusedPlaceTexts.home
-  if (/^(?:[A-Z]:)?\/$/.test(path)) return refusedPlaceTexts.root
+  // A Mac shows every drive but its first below `/Volumes`.
+  if (/^(?:(?:[A-Z]:)?\/|\/Volumes\/[^/]+)$/.test(path)) return refusedPlaceTexts.root
   const { platform } = await $.session.info()
   const inHome = await findIn($, path, (name) => `${home}/${name}`)
   if (inHome !== null || platform === 'macos') return inHome
