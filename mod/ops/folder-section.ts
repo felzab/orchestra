@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Section } from '../core/types.ts'
 import { lookAtFolder } from '../io/folder-look.ts'
 import { findGitAbove } from '../io/history.ts'
+import { sayInstall } from '../io/own-changes.ts'
 import { saysOutside } from '../io/workspace.ts'
 import { folderTexts } from '../text/folder.ts'
 import { workTexts } from '../text/work.ts'
@@ -29,9 +30,4 @@ export function folderSection($: EngineInterface): Section {
       return [...lines, ...told]
     },
   }
-}
-
-async function sayInstall($: EngineInterface): Promise<string> {
-  const { platform } = await $.session.info()
-  return folderTexts.install[platform === 'windows' || platform === 'macos' ? platform : 'linux']
 }

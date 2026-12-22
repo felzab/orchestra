@@ -66,10 +66,10 @@ function stepsOf(broken: keyof StartSteps | null = null) {
   }
   const steps: StartSteps = {
     mayRun: (_scope, command) => note('mayRun', command, 'refused'),
-    treeOf: (_scope, { agentId, root, folder }) =>
+    treeOf: ({ agentId, root, folder }) =>
       note('treeOf', `${agentId} ${root} ${folder}`, { agentId, path: '/trees/one', branch: 'till', commit: 'beef' }),
     takeClaims: (_scope, { work, name, succeeds }) => note('takeClaims', `${work} ${name} ${succeeds}`, undefined),
-    setUpNote: (_scope, agentId) => note('setUpNote', agentId, 'The tree was not set up.'),
+    setUpNote: (agentId) => note('setUpNote', agentId, 'The tree was not set up.'),
     noteListing: (_scope, agentId) => note('noteListing', agentId, undefined),
   }
   return { steps, asked }

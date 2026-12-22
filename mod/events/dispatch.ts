@@ -584,7 +584,7 @@ async function start(
       () => null,
       (error: unknown) => ({ error }),
     )
-    const setUp = written.then(() => (onStarted === undefined ? null : steps.setUpNote(scope, agentId)))
+    const setUp = written.then(() => (onStarted === undefined ? null : steps.setUpNote(agentId)))
     onStarted?.(
       setUp.then(
         (sentence) => (sentence === null ? [] : [sentence]),
@@ -636,7 +636,7 @@ async function answerUnsent(
     run.know(other)
     const result = await run.goOn(e)
     if (result.agentId === undefined) return result
-    const note = steps.setUpNote(other, result.agentId)
+    const note = steps.setUpNote(result.agentId)
     // The call says what there is to say, and a fault of the look is this spawn's to throw.
     const said = note.then((sentence) => (sentence === null ? [] : [sentence]))
     spawned.set(
@@ -723,7 +723,7 @@ async function noteSpawn(
   const asked =
     treeRoot === null
       ? null
-      : await steps.treeOf(scope, { agentId, root: treeRoot, folder }).then(
+      : await steps.treeOf({ agentId, root: treeRoot, folder }).then(
           (tree) => ({ tree, fault: null }),
           (error: unknown) => ({ tree: null, fault: { error } }),
         )

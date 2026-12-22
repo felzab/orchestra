@@ -25,7 +25,7 @@ type Made = Awaited<ReturnType<typeof makeTree>>
 
 /** What the making of a tree asks of the modules beside it. Built by a function that takes `$`. */
 export interface TreeSteps {
-  readonly setUpTree: (scope: Scope, tree: AgentTree) => Promise<unknown>
+  readonly setUpTree: (scope: Scope, tree: AgentTree) => Promise<void>
   readonly makeTree: (scope: Scope, agentId: string) => Promise<Made>
   readonly remakeTree: (scope: Scope, agent: Helper) => Promise<Made>
 }

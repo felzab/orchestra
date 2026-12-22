@@ -84,7 +84,7 @@ async function remake($: EngineInterface, scope: Scope, agent: Helper): Promise<
   notes.set(agentId, wordNote([note, uncopied]))
   await setUpTree($, scope, made)
   // A message has no result that could name a set-up that went wrong, as that of a dispatch does.
-  notes.set(agentId, wordNote([note, uncopied, await setUpNote($, scope, agentId)]))
+  notes.set(agentId, wordNote([note, uncopied, await setUpNote($, agentId)]))
   return made
 }
 
