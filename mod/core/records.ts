@@ -22,6 +22,10 @@ export interface Policy {
   readonly argument: string | null
   readonly work: string
   readonly at: string
+  /** With a yes to a command of the project's file: the folder it runs for, as `workspace` of `work.json` spells it. */
+  readonly workspace?: string
+  /** With such a yes: the SHA-256 of the command's text, in hex, so that a changed command is shown once more. */
+  readonly digest?: string
 }
 
 export const writtenKinds = [
@@ -144,6 +148,14 @@ export interface Session {
    * the end of the last one tells the person. False or missing where none stands or a plain one came since.
    */
   readonly isSwitching?: boolean
+  /** Whether `open` made the session's branch. Only such a one is ever deleted. */
+  readonly isBranchOurs?: boolean
+  /** The commit the session began at. */
+  readonly beganAt?: string
+  /** The paths of the person's uncommitted changes that came along on the session's branch. */
+  readonly carried?: readonly string[]
+  /** When the sweep took the session's working files. */
+  readonly sweptAt?: string
 }
 
 export interface Conversation {
@@ -181,6 +193,8 @@ export interface PlannedItem {
   readonly requirements: readonly string[]
   readonly premises: readonly Premise[]
   readonly expectedChangedLines?: number
+  /** The commit by which its work landed. Missing until then, and again once that landing was undone. */
+  readonly landed?: string
 }
 
 interface Premise {
@@ -229,12 +243,31 @@ export interface Helper {
   readonly rounds?: number
   readonly dispatchedAt?: string
   readonly lastEventAt?: string | null
-  /** The things made for it, each written down before it is made. */
+  /** The things made for it, each written down before it is made. A tree's entry holds the `commit` it began at. */
   readonly created?: readonly JsonValue[]
   /** The name of the agent whose work it takes up, `null` where it follows none. */
   readonly succeeds?: string | null
   /** Whether the program sent it back to call `report` in this round. */
   readonly isSentBack?: boolean
+  /** When a landing of its work began the project's steps in its tree. It goes once their files are committed or put back. */
+  readonly stepsBegan?: string
+  /** The commits `land` made on its branch, by which they are told from the agent's own. */
+  readonly landCommits?: readonly string[]
+}
+
+/** What the project's set-up left in an agent's tree that git does not ignore, in `set-up.json`. */
+export interface LeftBySetUp {
+  readonly files: readonly LeftFile[]
+}
+
+interface LeftFile {
+  /** Relative to the tree. */
+  readonly path: string
+  /** False for a tracked file that the set-up changed. */
+  readonly isNew: boolean
+  /** Its size in bytes and its time of change in milliseconds, as `$.fs.stat` gives both. */
+  readonly size: number
+  readonly mtimeMs: number
 }
 
 /** One line of the ledger. `id` is `L-<n>` by one counter for the work. */
@@ -266,11 +299,12 @@ export interface LedgerEntry {
   readonly at: string
   /**
    * `finding`, `action`, `step`, `upstream`, `question`, `dispatch` for an `Agent` call held back, `message` for a message
-   * held back, or one this release does not know.
+   * held back, `claim` for a path an agent writes, or one this release does not know.
    */
   readonly kind: string
+  /** With `claim`: the path, from the repository's root. */
   readonly text: string
-  /** `coordinator`, `person`, an agent's name or the outside party's. */
+  /** `coordinator`, `person`, an agent's name or the outside party's. With `claim`: the agent that holds the path. */
   readonly holder: string
   /**
    * What an action waits for: `landed:<NAME>`, `reported:<NAME>`, `slot` for a free place among the agents that run at
@@ -381,7 +415,7 @@ interface Finding {
 
 /**
  * The kinds of the log's lines. Two carry a field of their own: `stopped` carries `finish`, true where the person let the
- * agents finish, and `ended` carries `state`, one of `ended`, `failed` and `stopped`.
+ * agents finish, and `ended` carries `state`, one of `ended`, `failed` and `stopped`. docs/state.md lists every kind.
  */
 export const logKinds = [
   'opened',
@@ -401,6 +435,13 @@ export const logKinds = [
   'messaged',
   'stopped',
   'stopLifted',
+  'treeMade',
+  'landed',
+  'undone',
+  'discarded',
+  'gateRan',
+  'changedOutside',
+  'swept',
 ] as const
 export type LogKind = (typeof logKinds)[number]
 
@@ -454,14 +495,19 @@ const timeOrNull = orNull(time)
 const ordinal: Schema = { type: 'integer', minimum: 1 }
 const listOf = (items: Schema): Schema => ({ type: 'array', items })
 
-const policy = object<Policy>({
-  id: text,
-  words: text,
-  question: textOrNull,
-  argument: textOrNull,
-  work: text,
-  at: time,
-})
+const policy = object<Policy>(
+  {
+    id: text,
+    words: text,
+    question: textOrNull,
+    argument: textOrNull,
+    work: text,
+    at: time,
+    workspace: text,
+    digest: text,
+  },
+  ['workspace', 'digest'],
+)
 
 const writtenThing = object<WrittenThing>({
   kind: { enum: writtenKinds },
@@ -535,8 +581,12 @@ const work = object<Work>({
         changedLinesAtOpen: orNull({ type: 'integer', minimum: 0 }),
         stoppedAt: timeOrNull,
         isSwitching: { type: 'boolean' },
+        isBranchOurs: { type: 'boolean' },
+        beganAt: text,
+        carried: listOf(text),
+        sweptAt: time,
       },
-      ['isSwitching'],
+      ['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt'],
     ),
   ),
 })
@@ -570,8 +620,9 @@ const plan = object<Plan>(
           requirements: listOf(requirementId),
           premises: listOf(object<Premise>({ claim: text, source: text })),
           expectedChangedLines: { type: 'integer', minimum: 0 },
+          landed: text,
         },
-        ['expectedChangedLines'],
+        ['expectedChangedLines', 'landed'],
       ),
     ),
   },
@@ -599,6 +650,8 @@ const helper = object<Helper>(
     created: { type: 'array' },
     succeeds: text,
     isSentBack: { type: 'boolean' },
+    stepsBegan: time,
+    landCommits: listOf(text),
   },
   [
     'agentId',
@@ -616,8 +669,16 @@ const helper = object<Helper>(
     'created',
     'succeeds',
     'isSentBack',
+    'stepsBegan',
+    'landCommits',
   ],
 )
+
+const leftBySetUp = object<LeftBySetUp>({
+  files: listOf(
+    object<LeftFile>({ path: text, isNew: { type: 'boolean' }, size: { type: 'number' }, mtimeMs: { type: 'number' } }),
+  ),
+})
 
 const ledgerEvent: Schema = {
   type: 'object',
@@ -731,6 +792,7 @@ export const fileSchemas: Readonly<Record<string, Schema>> = {
   '<work>/ledger/<k>.jsonl': { anyOf: [ledgerOpen, ledgerChange, ledgerClose] },
   '<work>/agents/<NAME>.json': helper,
   '<work>/reports/<NAME>.<round>.json': { anyOf: [givenReport, unstructuredReport] },
+  '<work>/<session>/scratch/agent-<id>/set-up.json': leftBySetUp,
 }
 
 // The readers
@@ -801,6 +863,7 @@ export const asPlan: Form<Plan> = versioned((value) => {
   return bare === null ? read : broken(recordSentences.bare(bare))
 })
 export const asHelper: Form<Helper> = formOf(helper)
+export const asLeftBySetUp: Form<LeftBySetUp> = formOf(leftBySetUp)
 export const asRuling: Form<Ruling> = formOf(ruling)
 export const asAmendment: Form<Amendment> = formOf(amendment)
 export const asLogLine: Form<LogLine> = formOf(logLine)

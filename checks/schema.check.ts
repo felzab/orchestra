@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { configSchema } from '../mod/core/config.ts'
 import { cacheFiles, dataFiles } from '../mod/core/files.ts'
 import { allowedBy, findMisfit } from '../mod/core/json-schema.ts'
-import { fileSchemas } from '../mod/core/records.ts'
+import { fileSchemas, logKinds } from '../mod/core/records.ts'
 import type { JsonValue, Schema } from '../mod/core/types.ts'
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
@@ -80,6 +80,11 @@ for (const [name, schema] of Object.entries(fileSchemas)) {
     assert.deepEqual(onPage.sort(), fieldsOf(schema).sort())
   })
 }
+
+test('docs/state.md lists each kind of a line of the log, once', () => {
+  const listed = [...under(forms, '### `<work>/log/<k>.jsonl`').matchAll(/^- `([^`]+)`: /gm)].map(([, kind]) => kind)
+  assert.deepEqual(listed, [...logKinds])
+})
 
 test('each example in docs/state.md and docs/configuration.md is one the mod can read', () => {
   const examples = (text: string) =>

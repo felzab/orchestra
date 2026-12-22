@@ -92,8 +92,15 @@ export const resultsFolder = (roots: Roots): string => `${roots.cache}/results`
 export const resultFile = (roots: Roots, operation: string, milliseconds: number): string =>
   `${resultsFolder(roots)}/${operation}-${entryId(milliseconds)}.txt`
 export const doctorFolder = (roots: Roots): string => `${roots.cache}/doctor`
+/** Where a folder is moved before it is deleted. */
+export const trashFolder = (roots: Roots): string => `${roots.cache}/trash`
 /** The folder of one session of a work under the cache root; the folders below stand in it. */
 export const sessionCacheFolder = (roots: Roots, work: string, session: string): string =>
   `${roots.cache}/${work}/${session}`
 /** An agent's scratch folder, where it writes what is neither its tree's nor a file of the work's. */
 export const scratchFolder = (sessionFolder: string, name: string): string => `${sessionFolder}/scratch/${name}`
+/** What the set-up of an agent's tree printed and left, in a folder that bears Claude Code's id of the agent. */
+export const setUpFolder = (sessionFolder: string, agentId: string): string =>
+  scratchFolder(sessionFolder, `agent-${agentId}`)
+/** What the project's own commands printed at `gate` and `land`. */
+export const gateFolder = (sessionFolder: string): string => `${sessionFolder}/gate`
