@@ -453,7 +453,7 @@ async function settle(
       : endUnwritten(await step(landSteps.record, () => noteLanded($, scope, planFile(folder), item.id, commit)))
   await step(landSteps.record, () => steps.endClaims(scope, { work, name, why: 'landed' }))
   // Without its line the landing is found by the branch alone, so the branch stands until a later call has written it.
-  const cleared = unlogged === null ? await step(landSteps.clear, () => steps.clearLanded(landing)) : null
+  const cleared = unlogged === null ? await step(landSteps.clear, () => steps.clearLanded(landing)) : []
 
   const told = ran([
     (stepsRan === null ? landTexts.landedBefore : landTexts.landed)(name, sessionBranch, commit),
@@ -465,11 +465,10 @@ async function settle(
     item === null || undeclared.length === 0 ? null : landTexts.undeclared(item.id, undeclared),
     stepsRan === null || stepsRan.length === 0 ? null : landTexts.steps(stepsRan),
     ...said,
-    ...(cleared?.kind === 'goes' ? cleared.said : [cleared?.text ?? null]),
+    ...cleared,
     ...new Set([unlogged?.text ?? null, unplanned?.text ?? null]),
   ])
-  const isWhole = unlogged === null && unplanned === null && cleared?.kind === 'goes'
-  return isWhole ? told : failed(told.text)
+  return unlogged === null && unplanned === null ? told : failed(told.text)
 }
 
 /** Gives the plan's item the commit, in the plan as it stands at each try. */

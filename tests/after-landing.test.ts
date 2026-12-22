@@ -58,25 +58,23 @@ test('the tree and the branch go, and so do those of each agent whose work came 
   const { files, clear, left } = shop()
   // As a removal leaves it that was cut short.
   for (const id of ['a6', 'a7']) files.delete(`${treeOf(id)}/b.txt`)
-  expect(await clear()).toEqual({ kind: 'goes', said: [] })
+  expect(await clear()).toEqual([])
   expect(left()).toEqual({ trees: [], branches: [] })
-  expect(await clear()).toEqual({ kind: 'goes', said: [] })
+  expect(await clear()).toEqual([])
 })
 
 test('what may not go stays and is named, the others go, and the landing stands', async () => {
   const cases = [
-    { file: `${treeOf('a7')}/late.txt`, says: ['late.txt'], stay: ['a7'] },
-    { file: `${treeOf('a6')}/late.txt`, says: ['late.txt'], stay: ['a6'] },
+    { file: `${treeOf('a7')}/late.txt`, says: ['late.txt', `"discard" for ${names.a7}:`], stay: ['a7'] },
+    { file: `${treeOf('a6')}/late.txt`, says: ['late.txt', `"discard" for ${names.a6}:`], stay: ['a6'] },
     // Nobody knows whose work that one took up.
     { file: recordOf(names.a6), says: [recordOf(names.a6), names.a6], stay: ['a5', 'a6'] },
   ]
   for (const { file, says, stay } of cases) {
     const { files, clear, left } = shop()
     files.set(file, '{')
-    const cleared = await clear()
-    for (const word of says) {
-      expect([file, cleared]).toEqual([file, { kind: 'goes', said: [expect.stringContaining(word)] }])
-    }
+    const cleared = (await clear()).join('\n')
+    for (const word of says) expect([file, cleared]).toEqual([file, expect.stringContaining(word)])
     expect([file, left()]).toEqual([file, { trees: stay, branches: stay }])
   }
 })
@@ -91,6 +89,6 @@ test('work of an agent from an earlier session goes too, though that session has
     const path = `${data}/started/${id}.json`
     files.set(path, (files.get(path) ?? '').replace('"session":"shop-1"', '"session":"shop-0"'))
   }
-  expect(await clear()).toEqual({ kind: 'goes', said: [] })
+  expect(await clear()).toEqual([])
   expect(left()).toEqual({ trees: [], branches: [] })
 })

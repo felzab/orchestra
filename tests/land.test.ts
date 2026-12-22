@@ -113,7 +113,7 @@ function shop() {
     },
     clearLanded: () => {
       asked.push('clear')
-      return Promise.resolve(goes({}))
+      return Promise.resolve([])
     },
   }
   return {
