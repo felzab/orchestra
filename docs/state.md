@@ -625,7 +625,7 @@ field can be missing, and a missing field means `null`.
 
 An agent's report as it gave it, with each key and token taken out. Where it ended without one, the file holds its last text under `unstructured`
 and the fields of a report stay out. Every reader finds a report by the file's name, which is its `name` and its
-`round`: a report that stands under another name is renamed to its own, and nothing inside it is changed.
+`round`.
 
 A field below that is "needed unless `unstructured` stands" takes `null` only beside `unstructured`, and can be left
 out there. In a report without `unstructured` each of them has to be there and none is `null`: a list with nothing in it

@@ -55,7 +55,7 @@ export const reportTexts = {
   fields,
   /** `page` is the path of the page beside the stored report. */
   stored: (round: number, page: string) =>
-    `Your report of round ${String(round)} is filed, and its page stands at ${page}. A further call in this round replaces both.`,
+    `Your report of round ${String(round)} is filed, and its page stands at ${page}.`,
   /** Each fault a clause of `checkReport`. */
   notFiled: (faults: readonly string[]) =>
     `Nothing was filed: ${faults.join('; ')}. Call report again with each of these mended.`,
@@ -113,11 +113,6 @@ export const reportTexts = {
   noReason: (verdict: string) => `"${verdict}.reason" is missing or blank; a verdict other than met gives its reason`,
   noVerdict: (ids: readonly string[]) =>
     `"requirements" gives no verdict for ${ids.length === 1 ? '' : 'each of '}${ids.join(', ')}, which your order names`,
-
-  // Where Health names a stored report
-  /** A report is found by its file's name, so the file is moved, and its agent and round inside stay as they are. */
-  misnamed: (file: string) =>
-    `it holds the report that belongs in ${file}: rename the file so, and change nothing in it`,
 
   // The page of an agent that ended with no report filed
   unstructured: '## Its last text',

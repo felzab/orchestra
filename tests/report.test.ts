@@ -102,15 +102,12 @@ const reportsIn = ({ files }: Pick<Engine, 'files'>): string[] =>
 const storedOf = (input: JsonObject): GivenReport =>
   ({ name: 'S1-BUILD', round: 2, at: timeAt(Date.UTC(2026, 0, 2, 3, 4, 5)), ...input }) as unknown as GivenReport
 
-test("each valid call of a round stores its report and the report's page under the agent's name and round, in place of the last", async () => {
+test("a valid call stores its report and the report's page under the agent's name and round", async () => {
   const folder = folderOf()
-  const again = { ...given, status: 'done-with-concerns', summary: 'The cart keeps its items, but not on a phone.' }
-  for (const input of [given, again]) {
-    expect(await callReport(folder, input)).toEqual({ text: reportTexts.stored(2, page2), exitCode: 0 })
-    expect(reportsIn(folder)).toEqual([data2, page2])
-    expect(JSON.parse(folder.files.get(data2) ?? '')).toEqual(storedOf(input))
-    expect(folder.files.get(page2)).toBe(renderReport(storedOf(input)))
-  }
+  expect(await callReport(folder, given)).toEqual({ text: reportTexts.stored(2, page2), exitCode: 0 })
+  expect(reportsIn(folder)).toEqual([data2, page2])
+  expect(JSON.parse(folder.files.get(data2) ?? '')).toEqual(storedOf(given))
+  expect(folder.files.get(page2)).toBe(renderReport(storedOf(given)))
 })
 
 test('a call from the coordinator, or from an agent the index does not hold, is refused and stores nothing', async () => {

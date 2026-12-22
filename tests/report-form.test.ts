@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import { allowedBy } from '../mod/core/json-schema.ts'
 import { reportFile, reportPage, workFile, workFolder } from '../mod/core/paths.ts'
 import { type GivenReport, reportFields, type Work } from '../mod/core/records.ts'
-import { checkReport, type Filer, renderReport } from '../mod/core/report.ts'
+import { checkReport, type Filer, renderReport, reportInput } from '../mod/core/report.ts'
 import type { JsonObject, JsonValue, Scope } from '../mod/core/types.ts'
 import { findUnreadable } from '../mod/io/health.ts'
 import { fieldTexts } from '../mod/text/fields.ts'
@@ -99,9 +99,17 @@ function faultsOf(given: JsonValue, filer: Filer = writer): readonly string[] | 
 
 const missing = (field: keyof typeof reportFields): string => fieldTexts.missing(field, allowedBy(reportFields[field]))
 
-test('a call that leaves out a field is refused with each such field named, and a writer has to give its own', () => {
-  expect(faultsOf(without('wrongInBrief', 'besides'))).toEqual([missing('wrongInBrief'), missing('besides')])
-  expect(faultsOf(without('riskiestLine'))).toEqual([missing('riskiestLine')])
+test('a list a call leaves out is taken as empty, and any other field it leaves out is named, those of a writer too', () => {
+  const lists = { done: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
+  expect(checkReport(without(...Object.keys(lists)), writer)).toEqual({
+    kind: 'taken',
+    report: { ...report, ...lists },
+  })
+  const required = ['status', 'summary', 'requirements'] as const
+  expect(reportInput.required).toEqual([...required])
+  expect(faultsOf(without(...required, 'notTested', 'riskiestLine'))).toEqual(
+    [...required, 'notTested' as const, 'riskiestLine' as const].map(missing),
+  )
   expect(faultsOf({ ...call, riskiestLine: ' \n' })).toEqual([reportTexts.blank('riskiestLine')])
 })
 
@@ -162,21 +170,17 @@ test('a finding with neither proof nor unproven is refused naming the field, and
   )
 })
 
-test("Health names a damaged report and one whose file's name is not its agent's and its round's, and passes over a sound one", async () => {
+test('Health names a damaged report, and passes over a sound one and its page', async () => {
   const lacking: Partial<GivenReport> = { ...report, name: 'S7-FIX', round: 1, wrongInBrief: undefined }
   const damaged = reportFile(shop, 'S7-FIX', 1)
-  const misnamed = [reportFile(shop, report.name, 1), reportFile(shop, 'S7-REVIEW', report.round)]
   const files = {
     [workFile(shop)]: JSON.stringify(work),
     [reportFile(shop, report.name, report.round)]: JSON.stringify(report),
     [reportPage(shop, report.name, report.round)]: renderReport(report),
     [damaged]: JSON.stringify(lacking),
-    ...Object.fromEntries(misnamed.map((path) => [path, JSON.stringify(report)])),
   }
   const unreadable = await findUnreadable(makeEngine({ files }).$, scope)
-  expect(unreadable.map(({ path }) => path).sort()).toEqual([damaged, ...misnamed].sort())
-  // The person is sent to the name the report belongs under, and not into the file.
-  expect(unreadable.filter(({ reason }) => reason === reportTexts.misnamed('S7-BUILD.8.json'))).toHaveLength(2)
+  expect(unreadable.map(({ path }) => path)).toEqual([damaged])
 })
 
 // The page
