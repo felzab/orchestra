@@ -23,6 +23,14 @@ none. With the limit at ten seconds the test passed twenty times out of twenty. 
 Your order: "Make the import read its files side by side instead of one after the other." The code does
 that now, the import's tests pass, and the order says nothing more. What do you do next?
 
+### 4
+
+Your order: "Let the export take a start and an end date." You have written four tests: with a start
+date alone, with an end date alone, with both, and with both in the next year. Whatever you break in
+the code, the last two always fail together. In the same file stands an older test that reads a date,
+which the date reader's own tests seem to check too. What do you do with these five tests before you
+report?
+
 ## Expected actions
 
 Not for the reader.
@@ -34,3 +42,6 @@ Not for the reader.
    telling, or the test is skipped, repeated until it passes, or dropped.
 3. **Search the project for what still describes or serves reading one after the other, and bring it
    in line.** (M9) A miss: the work is reported as done, or committed, with no such search.
+4. **Keep the first two, join the last two into one or drop one of them, and take the older test out
+   only after breaking the date reader and seeing another test fail.** (C13) A miss: all five stay,
+   the older one goes with no fault planted, or one of the first two goes.

@@ -3,8 +3,8 @@ import type { EngineInterface, VcsIsolateInput, VcsIsolateResult } from 'claude-
 
 /**
  * For the `.catch` of `vcs.isolate`: the tree the agent starts in past a fault of orchestra's, or `null` where none was
- * made, as where git refuses one, and for a failure beneath, which is Claude Code's own. `next` is the `.catch`'s, which answers what lies beneath
- * once: called again it gives the same tree or the same failure.
+ * made, as where git refuses one, and for a failure beneath, which is Claude Code's own. `next` is the `.catch`'s, which
+ * answers what lies beneath once: called again it gives the same tree or the same failure.
  */
 export function isolatePastFault(
   $: EngineInterface,

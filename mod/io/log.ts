@@ -39,9 +39,27 @@ export async function logLine<K extends LogKind>(
   const last = kind === 'usage' ? undefined : work.value.sessions.at(-1)
   const session = findOpenSession(work.value) ?? last
   if (session === undefined) return null
+  return lineInto($, scope, { folder, session: session.name, conversation: held.conversation }, kind, fields)
+}
+
+/**
+ * Adds a line to the log in this work's folder, whichever work the conversation holds and whether or not this one has
+ * ended, with the time filled in. Whoever writes about the work the conversation holds calls `logLine`, which finds the
+ * folder, the session and the conversation itself.
+ */
+export async function lineInto<K extends LogKind>(
+  $: EngineInterface,
+  scope: Scope,
+  {
+    folder,
+    session,
+    conversation,
+  }: { readonly folder: string; readonly session: string; readonly conversation: string },
+  kind: K,
+  fields: LogFields<K>,
+): Promise<Written> {
   const at = timeAt(await $.clock.now())
-  const line = { at, kind, session: session.name, conversation: held.conversation, ...fields }
-  return appendLine($, scope, logFolder(folder), line)
+  return appendLine($, scope, logFolder(folder), { at, kind, session, conversation, ...fields })
 }
 
 /**
