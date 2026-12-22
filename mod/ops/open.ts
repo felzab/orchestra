@@ -15,7 +15,7 @@ import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Phase, Written } from '../core/types.ts'
 import { findUnentered, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
-import { changeJson, changeText, reach, readJson, readLines, writeJson } from '../io/store.ts'
+import { type Change, changeJson, changeText, reach, readJson, readLines, writeJson } from '../io/store.ts'
 import { maskWords, type Masked } from '../io/words.ts'
 import {
   endOnNetwork,
@@ -85,10 +85,11 @@ export function open($: EngineInterface): Operation {
     byHand: [
       `Write no key, password or other secret into work.json or request.md, and put "${secretStrings.removed}" in its place.`,
       'For words to add to a work that stands, put each into its request.md under the next number, and go to the last step.',
+      'For the kinds build and plan, and for a planned session, make nothing in a folder that a service syncs, and set up no Git in the home folder, at the root of a drive or in all of Desktop, Documents or Downloads. Where a sync is not sure, ask the person first: "place" says that none does.',
       `Make the work's folder in the data root, with work.json and request.md as ${statePage} describes them.`,
-      'For a planned session add its record to work.json and set its state in plan.json to running.',
+      'For a planned session add its record to work.json, set kind there to build, and set its state in plan.json to running.',
       "Write this conversation into the folder's file in held/.",
-      'For the kinds research, question, review and plan go to the last step. For build, and for a planned session, build nothing in a folder that a service syncs. Where that is not sure, ask the person first: "place" says that none does.',
+      'For the kinds research, question, review and plan go to the last step.',
       "Where the folder has Git, write the session's branch, its base and isBranchOurs into work.json, and make the branch by git switch --no-overwrite-ignore --no-track -c <branch> <base>. In a linked worktree make none, and write down the one that is checked out.",
       'Where the folder has no Git, run git init there, set core.autocrlf to false and core.longpaths to true, write .claude/worktrees/, .env* and *.pem into .git/info/exclude, and make one first Git commit of the rest without private keys and what the rules of the person deny. Write each step into written/ before you take it. The sessions stay on that one branch, with isBranchOurs at false.',
       "Write the commit the session begins at as beganAt, the person's own uncommitted files as carried and the address of the remote without a password as remote into work.json. Dispatch no writer before that.",
@@ -389,14 +390,14 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
   const way: Way = { way: how.way, wayReason: masked.text }
   const unsaved =
     (await save(workSteps.writeWork, () =>
-      changeJson($, call, workFile(folder), asWork, (old) =>
-        old === null || findOpenSession(old) !== null
-          ? null
-          : {
-              kind: 'build' as const,
-              sessions: [...old.sessions, sessionOf(call, session, old.sessions.length + 1, at, way)],
-            },
-      ),
+      changeJson($, call, workFile(folder), asWork, (old): Change<Work> | null => {
+        if (old === null) return null
+        const open = findOpenSession(old)
+        // One that only read until now, named by its session, builds from here on.
+        if (open !== null) return open.name === session && old.kind !== 'build' ? { kind: 'build' } : null
+        const added = sessionOf(call, session, old.sessions.length + 1, at, way)
+        return { kind: 'build', sessions: [...old.sessions, added] }
+      }),
     )) ??
     (await save(workSteps.writePlan, () =>
       changeJson($, call, planFile(folder), asPlan, (old) => {
