@@ -1,7 +1,7 @@
 // A landing that a crash or a stop cut short.
 import type { EngineInterface } from 'claude-code'
 import type { Landing } from '../core/landing.ts'
-import { logFolder } from '../core/paths.ts'
+import { agentsFolder, logFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, isOfKind } from '../core/records.ts'
 import type { Phase } from '../core/types.ts'
 import { landAgainTexts } from '../text/land-again.ts'
@@ -10,7 +10,7 @@ import { git } from './git.ts'
 import { branchAt } from './landing-bars.ts'
 import { goBack, takeBack } from './merge.ts'
 import { undoOf } from './revert.ts'
-import { changeJson, readLines } from './store.ts'
+import { changeJson, readEntries, readLines } from './store.ts'
 import { changedBeyondSetUp } from './tree-setup.ts'
 import { endUnwritten } from './work.ts'
 
@@ -43,22 +43,19 @@ const stop = (texts: readonly string[]): Phase<never> => ({ kind: 'stops', text:
 
 /**
  * The landing that holds all of the agent's branch, where it stands. Git is asked, since a kill can leave out the log's
- * line; where the branch is gone the log is asked, and then the agent's record. It stops where an earlier landing of the
+ * line; where the branch is gone the log is asked. It stops where an earlier landing of the
  * branch was undone and still stands in the branch, since git takes the commits of that landing for merged and would leave
  * them out.
  */
-async function findLanded($: EngineInterface, landing: Landing, branchTip: string | null): Promise<Found> {
+async function findLanded($: EngineInterface, landing: Landing, tip: string | null): Promise<Found> {
   const { scope, folder, agent, sessionBranch, sessionTip } = landing
   const { workspace } = scope.place
   const lines = await readLines($, logFolder(folder), asLogLine)
-  const logged = lines.items.flatMap((line) =>
-    isOfKind(line, 'landed') && line.agent === agent.name ? [line.commit] : [],
-  )
-  logged.reverse()
-  // The landing of a successor takes the branch of the agent it took up away and logs its own name alone. The agent's last
-  // commit stands in its record since its report.
-  const isTakenUp = branchTip === null && logged.length === 0 && agent.tip != null
-  const tip = isTakenUp ? await commitAt($, workspace, `${agent.tip}^{commit}`) : branchTip
+  const landingsOf = (names: ReadonlySet<string>): readonly string[] =>
+    lines.items.flatMap((line) => (isOfKind(line, 'landed') && names.has(line.agent) ? [line.commit] : [])).reverse()
+  const own = landingsOf(new Set([agent.name]))
+  // The landing of a successor takes the branch away too, once it holds all of it, and logs the successor's name alone.
+  const logged = tip === null && own.length === 0 ? landingsOf(await followersOf($, folder, agent.name)) : own
   // The last commit that both branches hold, which is the tip where nothing was added since.
   const shared = tip === null ? null : (await ask($, workspace, ['merge-base', tip, sessionTip])).trim()
   const brought = shared === null ? null : await mergeOf($, workspace, shared, sessionTip)
@@ -74,6 +71,17 @@ async function findLanded($: EngineInterface, landing: Landing, branchTip: strin
     return stop([landAgainTexts.undone(agent.name, earlier, undo)])
   }
   return { kind: 'goes', said: [], commit: null }
+}
+
+/** The agents that took this one's work up, each from the one before, as their records name them. */
+async function followersOf($: EngineInterface, folder: string, name: string): Promise<ReadonlySet<string>> {
+  const { items } = await readEntries($, agentsFolder(folder), asHelper)
+  const found = new Set([name])
+  // One that is added here is visited too.
+  for (const one of found) {
+    for (const { value } of items) if (value.succeeds === one) found.add(value.name)
+  }
+  return found
 }
 
 /**
