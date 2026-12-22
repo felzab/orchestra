@@ -822,6 +822,19 @@ function linkOf(name: string, succeeds: string, id: string): Record<string, stri
 const mergeOf = (branch: string, first: boolean) =>
   `${first ? 'First' : 'Then'} run \`git merge ${branch}\`. Where it fails, run \`git merge --abort\`, say so in your report and read the files on that branch.`
 
+test('the questions of round 1 are not carried where round 2 ended without a structured report', async () => {
+  const unstructured = JSON.stringify({ name: 'S1-BUILD', round: 2, at, unstructured: 'Half done.', notNamed: [] })
+  const folder = earlierOf('ended', {
+    [earlierFiles.first]: reportOf(1, ['Which till?']),
+    [earlierFiles.second]: unstructured,
+  })
+  expect((await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD' })).exitCode).toBe(0)
+  const order = successorOrder(folder)
+  expect(order).toContain(`\`${earlierFiles.second}\``)
+  expect(order).not.toContain('The questions of its report')
+  expect(order).not.toContain('Which till?')
+})
+
 test("a successor's successor merges each forerunner's branch whose tree stands, the newest first, and meets none twice", async () => {
   // S1-BUILD-3 took up S1-BUILD-2's work, which took up S1-BUILD's; S1-BUILD's own order names S1-BUILD-3 back, which
   // closes a circle. That order takes up S1-BUILD-3's work already by its line, so only override passes the call.
