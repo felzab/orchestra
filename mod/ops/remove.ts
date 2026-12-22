@@ -14,10 +14,12 @@ import {
   settingsFile,
   workFile,
   workFolder,
+  writtenFolder,
 } from '../core/paths.ts'
 import { asHeld, asHelper, asLogLine, asStarted } from '../core/records.ts'
-import type { Call, Form, JsonObject, Operation, Outcome, Scope, Unreadable } from '../core/types.ts'
+import type { Call, Form, JsonObject, Operation, Outcome, Roots, Scope, Unreadable } from '../core/types.ts'
 import { isUnderWay, runs } from '../io/agents.ts'
+import { setUpBefore } from '../io/home-branch.ts'
 import { askWhole } from '../io/long-question.ts'
 import { removeFolder } from '../io/remove-folder.ts'
 import { takeHeld } from '../io/remove-held.ts'
@@ -215,6 +217,10 @@ async function list($: EngineInterface, scope: Scope, work: string | null): Prom
         const [left, kept] = [thing.inside.filter(isLeftover), thing.inside.filter((one) => !isLeftover(one))]
         shared.push(...left)
         own.push(folderOf(path, kept))
+      } else if (path === writtenFolder(roots)) {
+        const { kept, notes } = await keptNotes($, roots)
+        shared.push(...(kept.length === 0 ? [thing] : thing.inside.filter((one) => !kept.includes(one.path))))
+        strange.push(...notes)
       } else {
         shared.push(thing)
       }
@@ -244,6 +250,23 @@ async function list($: EngineInterface, scope: Scope, work: string | null): Prom
     strange,
     outside: await listOutside($, scope, work),
   }
+}
+
+/** The notes on each repository orchestra set up that still stands: without its note a later work there would get a branch. */
+async function keptNotes(
+  $: EngineInterface,
+  roots: Roots,
+): Promise<{ readonly kept: readonly string[]; readonly notes: readonly Staying[] }> {
+  const kept: string[] = []
+  const notes: Staying[] = []
+  for (const { file, repository } of await setUpBefore($, roots)) {
+    // A folder that cannot be looked at now, as on a drive that is not connected, may still hold it.
+    const isThere = await reach($, repository, $.fs.exists(repository))
+    if (isThere.kind === 'missing' || (isThere.kind === 'found' && !isThere.value)) continue
+    kept.push(file)
+    notes.push({ thing: file, stays: removeTexts.setUpHere(repository) })
+  }
+  return { kept, notes }
 }
 
 /** Whether a folder holds nothing, as where a removal could delete all of a work but the folder itself. */

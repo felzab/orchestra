@@ -5,6 +5,7 @@ import { cacheFiles, dataFiles, ownFolders } from '../mod/core/files.ts'
 import type { Helper, Work } from '../mod/core/records.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
+import { isHomeBranch } from '../mod/io/home-branch.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { outsideTexts } from '../mod/text/remove-outside.ts'
@@ -284,6 +285,19 @@ test('what is no work this version can read is named and stays, and no name lead
     expect([work, exitCode, engine.asked, engine.steps]).toEqual([work, 1, [], []])
     expect(text).toContain(said)
   }
+})
+
+test('the note that orchestra set up Git in a folder stays while that repository stands, and no other does', async () => {
+  const noteOf = (repository: string) =>
+    (lineNoted[noted] ?? '').replace('"excludeLine"', '"git"').replace(`"${exclude}"`, `"${repository}"`)
+  const [here, gone] = [`${data}/written/here.json`, `${data}/written/gone.json`]
+  const files = { ...workOf('shop'), ...lineNoted, [here]: noteOf('/shop/.git'), [gone]: noteOf('/gone/.git') }
+  const made = computer({ files, answers: [answers.works] })
+  const { $, asked } = inProject(made)
+  const { text, exitCode } = await remove({ $ })
+  expect([exitCode, [here, gone, noted].map((path) => made.files.has(path))]).toEqual([0, [true, false, false]])
+  for (const said of [asked[0], text]) expect(said).toContain(`${here}: ${removeTexts.setUpHere('/shop/.git')}`)
+  expect(await isHomeBranch($, await makeScope($, run))).toBe(true)
 })
 
 test('settings alone are asked about without a word on works', async () => {

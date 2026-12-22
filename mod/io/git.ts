@@ -1,5 +1,6 @@
 // Runs git. Every call of the program's goes through here, or through `gitWithHooks` where a commit hook has to run.
 import type { EngineInterface, ProcessRunInit } from 'claude-code'
+import { workTexts } from '../text/work.ts'
 
 export interface GitResult {
   readonly exitCode: number
@@ -55,6 +56,12 @@ export async function ask(
   if (answer.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${answer.stderr.trim()}`)
   if (whereCut === 'throws' && answer.isCut) throw new Error('git gave no whole answer')
   return answer.stdout
+}
+
+/** Why nothing may begin in this checkout while git's own lock stands there, or `null`. A linked worktree has it elsewhere. */
+export async function whatHolds($: EngineInterface, folder: string): Promise<string | null> {
+  const lock = `${folder}/.git/index.lock`
+  return (await $.fs.exists(lock)) ? workTexts.gitCutOff(lock) : null
 }
 
 /** The commit a name stands for, or `null` where there is no such name. Any other failure is a fault. */

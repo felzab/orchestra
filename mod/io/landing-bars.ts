@@ -5,7 +5,7 @@ import { workFile, workFolder } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
 import type { Phase, Scope } from '../core/types.ts'
 import { landingBarTexts } from '../text/landing-bars.ts'
-import { git } from './git.ts'
+import { git, whatHolds } from './git.ts'
 import { look } from './holder.ts'
 import { readJson } from './store.ts'
 import { nameFile } from './work.ts'
@@ -36,6 +36,8 @@ export async function barOf($: EngineInterface, scope: Scope): Promise<Phase<Unb
   if (work.kind === 'missing' || session === null) return stops(landingBarTexts.noSession)
   if (session.branch === null) return stops(landingBarTexts.noBranch(session.name, work.value.kind))
 
+  const holds = await whatHolds($, scope.place.workspace)
+  if (holds !== null) return stops(holds)
   const at = await branchAt($, scope.place.workspace)
   if (at.kind === 'stops') return at
   if (at.branch !== session.branch) return stops(landingBarTexts.otherBranch(at.branch, session.branch))

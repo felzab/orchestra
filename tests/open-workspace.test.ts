@@ -122,6 +122,7 @@ test('where nothing can be built open ends with 1, says why and changes nothing'
     [{ ...traced, git: 'has' }, asked('plan'), 'with "place" at "stay"'],
     [{ folder: '/home/ada' }, asked('build'), 'where orchestra never sets up Git'],
     [{ git: 'has', added: 5000 }, asked('build'), 'into a file named .gitignore'],
+    [{ git: 'has', files: { 'a.txt': '', '.git/index.lock': '' } }, asked('build'), 'one was cut off'],
   ]
   for (const [place, input, words] of cases) {
     const shop = placeOf(place)
@@ -375,13 +376,16 @@ test('a session that only read builds once the person has answered, and goes on 
   expect(unasked.text).toContain('"place"')
   expect(new Map(shop.files)).toEqual(before)
 
-  shop.files.set('/shop/.git/index.lock', '')
+  // Git stops behind the look at the folder, as where another program begins at that moment.
+  const run = shop.$.process.run
+  const busy = { exitCode: 128, stdout: '', stderr: "fatal: Unable to create '/shop/.git/index.lock': File exists.\n" }
+  shop.$.process.run = (argv, init) => (argv.includes('switch') ? Promise.resolve(busy as never) : run(argv, init))
   const stopped = await open(shop, { ...asked('build'), place: 'stay' })
   expect(stopped.exitCode).toBe(1)
   expect(stopped.text).toContain('is open')
   expect(stopped.text).toContain('index.lock')
   expect(stopped.text).toContain('call open again with the same fields')
-  shop.files.delete('/shop/.git/index.lock')
+  shop.$.process.run = run
   // The person has answered, so the same call needs no second word of theirs.
   expect((await open(shop, asked('build'))).exitCode).toBe(0)
   expect(workIn(shop)).toMatchObject({ kind: 'build', sessions: [{ name: 'shop-1', branch: 'shop-1', carried: [] }] })

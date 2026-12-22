@@ -9,8 +9,7 @@ const spareMerge =
 /** Git itself also proposes to stash or remove a file that is in its way, which orchestra never does with the person's. */
 const spareFiles =
   'If Git names files of yours here, commit them to Git or move them to another place first. Do not stash or delete ' +
-  `them, even where Git proposes it. If Git names a file of its own that ends in ".lock", a Git command was cut off here: ` +
-  `once no other one runs in this folder, delete that one file and make the same call again. ${spareMerge}`
+  `them, even where Git proposes it. ${spareMerge}`
 
 const stillThere = 'so this folder is still on the branch it was on. Git said:'
 

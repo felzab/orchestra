@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { makeScope } from '../mod/events/session.ts'
 import { barOf } from '../mod/io/landing-bars.ts'
+import { workTexts } from '../mod/text/work.ts'
 import { cutAt, data, held, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 import { makeGit } from './git.ts'
@@ -36,6 +37,12 @@ test("a landing goes on where the session's branch is checked out, and names bot
   // As in the middle of a rebase.
   git.run('/shop', ['switch', '--detach', 'shop-1'])
   expect(await bar($)).toMatch(/no branch checked out.* branch "shop-1"/)
+})
+
+test("where git was cut off while it wrote, nothing begins on files that would count as the person's changes", async () => {
+  const { $, files } = shop()
+  files.set('/shop/.git/index.lock', '')
+  expect(await bar($)).toBe(workTexts.gitCutOff('/shop/.git/index.lock'))
 })
 
 test('where the session has no branch, has ended or was never opened, the way on is "open"', async () => {

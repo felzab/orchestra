@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { writtenFolder } from '../core/paths.ts'
 import { asWrittenThing } from '../core/records.ts'
-import type { Scope } from '../core/types.ts'
+import type { Roots, Scope } from '../core/types.ts'
 import { readEntries } from './store.ts'
 
 /**
@@ -11,9 +11,17 @@ import { readEntries } from './store.ts'
  * so a session gets a branch and nothing is lost.
  */
 export async function isHomeBranch($: EngineInterface, { place }: Scope): Promise<boolean> {
-  const { items } = await readEntries($, writtenFolder(place.roots), asWrittenThing)
-  return items.some(
-    ({ value: { kind, target, takenBack } }) =>
-      kind === 'git' && target === `${place.workspace}/.git` && takenBack === null,
-  )
+  return (await setUpBefore($, place.roots)).some(({ repository }) => repository === `${place.workspace}/.git`)
+}
+
+/** Each repository orchestra set up, as its open entry in `written/` says, with the file of that entry. */
+export async function setUpBefore(
+  $: EngineInterface,
+  roots: Roots,
+): Promise<readonly { readonly file: string; readonly repository: string }[]> {
+  const folder = writtenFolder(roots)
+  const { items } = await readEntries($, folder, asWrittenThing)
+  return items
+    .filter(({ value }) => value.kind === 'git' && value.takenBack === null)
+    .map(({ id, value }) => ({ file: `${folder}/${id}.json`, repository: value.target }))
 }

@@ -154,6 +154,11 @@ export const removeTexts = {
   linked:
     'This is a link, a shortcut to another folder, so nothing is deleted through it. To delete the work, put that folder in the place of the link and type the command again.',
 
+  /** Of the note on a repository that orchestra set up, which stays with it. */
+  setUpHere: (repository: string): string =>
+    `Orchestra set up Git here, in ${repository}, which stays too. By this note it goes on there as before if you use it ` +
+    'again. Delete the note yourself if you will not.',
+
   /** Behind the shared folders, where the record of a work cannot be read. */
   mayBeNeeded:
     'They stay, since a work that cannot be read may need them. Once it is repaired, type the command again.',

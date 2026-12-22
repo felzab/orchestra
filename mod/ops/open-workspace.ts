@@ -5,7 +5,7 @@ import { workFile, workFolder } from '../core/paths.ts'
 import { asWork, type Session, type Work } from '../core/records.ts'
 import type { Call, Outcome, Phase, Scope } from '../core/types.ts'
 import { type Change, isPrivateName, keptOut, listStatus } from '../io/commit-own.ts'
-import { ask, git, isIn } from '../io/git.ts'
+import { ask, git, isIn, whatHolds } from '../io/git.ts'
 import { setUpGit } from '../io/git-setup.ts'
 import { historyOf } from '../io/history.ts'
 import { isHomeBranch } from '../io/home-branch.ts'
@@ -70,6 +70,8 @@ export async function judgeWorkspace(
         : openWorkspaceTexts.insideRefused(place, below(workspace, '.git')),
     )
   }
+  const holds = await whatHolds($, workspace)
+  if (holds !== null) return no(holds)
   const history = await historyOf($, workspace)
   switch (history.git) {
     case 'missing':
