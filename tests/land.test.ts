@@ -3,7 +3,7 @@
 import type { AgentSpawnInput, AgentSpawnResult, EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
-import type { Helper, PlannedItem } from '../mod/core/records.ts'
+import type { Helper, PlannedItem, Work } from '../mod/core/records.ts'
 import type { Answer, LandingCheck, LandingFacts, Phase, Refusal } from '../mod/core/types.ts'
 import { answerSpawn } from '../mod/events/dispatch.ts'
 import { makeScope } from '../mod/events/session.ts'
@@ -113,7 +113,7 @@ function shop() {
     },
     clearLanded: () => {
       asked.push('clear')
-      return Promise.resolve(goes({}))
+      return Promise.resolve([])
     },
   }
   return {
@@ -207,6 +207,19 @@ test('the answer names each path beyond what the item declares, a name that only
   expect(exitCode).toBe(0)
 })
 
+test('a file that the steps alone changed is named as theirs and not once more, and the log holds it', async () => {
+  const made = shop()
+  made.commit(tree, { 'src/till.ts': 'till\n', 'both.txt': 'by the agent\n' })
+  const { text } = await landAs(made, {
+    runSteps: () => {
+      made.commit(tree, { 'both.txt': 'by both\n', 'made.txt': 'by a step\n' })
+      return Promise.resolve(goes({ steps: [], paths: ['both.txt', 'made.txt'], said: ['The planted sentence.'] }))
+    },
+  })
+  expect(text.split('\n').filter((line) => line.startsWith('- '))).toEqual(['- both.txt'])
+  expect(made.landedLines()).toMatchObject([{ paths: ['both.txt', 'made.txt', 'src/till.ts'] }])
+})
+
 test('an agent without an item lands with none in the line, and a plan that cannot be read stops the landing', async () => {
   const made = shop()
   made.record({ item: 'S9' })
@@ -227,6 +240,7 @@ test('a branch without a commit of its own and a tree with something uncommitted
   const cases: readonly (readonly [boolean, readonly string[], readonly string[]])[] = [
     [false, ['Kasse für alle.ts'], ['- Kasse für alle.ts']],
     [true, ['left.ts'], ['- left.ts']],
+    [true, Array.from({ length: 23 }, (_, count) => `left-${String(count)}.ts`), ['- left-19.ts\n- and 3 more\n']],
     [false, [], ['committed nothing beyond']],
   ]
   for (const [hasCommit, uncommitted, words] of cases) {
@@ -301,6 +315,90 @@ test('an agent that runs, is no writer, or whose record cannot be read, is not l
   expect(made.asked).toEqual([])
 })
 
+/**
+ * The agent's tree on top of the branch `shop-0` of an earlier session, which made `earlier.txt`. The agent belongs to that
+ * session unless told otherwise, and `merged` says how the open session's branch came to hold the earlier one, if it does.
+ */
+function onEarlier(merged: 'no' | 'whole' | 'squashed', session = 'shop-0') {
+  const made = shop()
+  const { files, does, commit, record } = made
+  does('/shop', 'switch', '-c', 'shop-0', 'main')
+  commit('/shop', { 'earlier.txt': 'earlier\n' })
+  // An agent of the open session began on its branch and took the earlier work up by a merge.
+  if (session === 'shop-0') does(tree, 'merge', '--ff-only', 'shop-0')
+  else {
+    commit(tree, { 'first.txt': '' })
+    does(tree, 'merge', '--no-ff', '--no-edit', 'shop-0')
+  }
+  record({ session })
+  does('/shop', 'switch', 'shop-1')
+  if (merged === 'whole') does('/shop', 'merge', '--no-ff', '--no-edit', 'shop-0')
+  if (merged === 'squashed') commit('/shop', { 'earlier.txt': 'earlier\n' })
+  const { sessions, ...rest } = JSON.parse(files.get(work) ?? '') as Work
+  const earlier = { ...sessions[0], name: 'shop-0', branch: 'shop-0', end: '2026-01-02T03:04:05+00:00' }
+  files.set(work, JSON.stringify({ ...rest, sessions: [earlier, ...sessions] }))
+  commit(tree, { 'src/till.ts': 'till\n' })
+  return made
+}
+
+test("work on top of an earlier session's lands only where the session's branch has that one, merged whole or squashed", async () => {
+  for (const session of ['shop-0', 'shop-1']) {
+    const made = onEarlier('no', session)
+    await expectNoLanding(made, ['"shop-0"', 'git merge --no-ff --no-edit shop-0', `shop-0..${branch}`])
+    expect(made.asked).toEqual([])
+  }
+  // The agent settled a conflict with its own session's branch, and holds nothing of the other one.
+  const own = shop()
+  own.does('/shop', 'switch', '-c', 'shop-0', 'main')
+  own.commit('/shop', { 'earlier.txt': 'earlier\n' })
+  own.does('/shop', 'switch', 'shop-1')
+  own.commit('/shop', { 'c.txt': 'c\n' })
+  own.commit(tree, { 'src/till.ts': 'till\n' })
+  own.does(tree, 'merge', '--no-ff', '--no-edit', 'shop-1')
+  own.files.set(work, onEarlier('no').files.get(work) ?? '')
+  const cases = [
+    { made: own, isOldGit: true },
+    { made: onEarlier('whole'), isOldGit: true },
+    { made: onEarlier('squashed'), isOldGit: false },
+  ]
+  for (const { made, isOldGit } of cases) {
+    // A git before 2.38 knows no `merge-tree --write-tree`, which the squashed one alone needs.
+    const run: EngineInterface['process']['run'] = async (argv, init) => ({
+      ...(await made.$.process.run(argv, init)),
+      ...(argv.includes('merge-tree') && isOldGit ? { exitCode: 129 } : {}),
+    })
+    const $ = { ...made.$, process: { ...made.$.process, run } }
+    expect((await landAs({ ...made, $ })).exitCode).toBe(0)
+    expect(made.landedLines()).toMatchObject([{ paths: ['src/till.ts'] }])
+  }
+})
+
+test('behind a squashed merge a file counts only where the agent changed it, whatever the person has in the others', async () => {
+  /** Lands beside an unsaved edit of the person's in the earlier session's file, which a rule of theirs denies too. */
+  const landBeside = (made: Shop) => {
+    made.files.set('/shop/earlier.txt', 'unsaved\n')
+    const check = ({ input }: { readonly input: { readonly file_path: string } }) =>
+      Promise.resolve({ decision: input.file_path === '/shop/earlier.txt' ? 'deny' : 'allow' })
+    const $ = { ...made.$, tool: { ...made.$.tool, check } } as unknown as EngineInterface
+    return landAs({ ...made, $ }, {}, makeRegistry($).landingChecks)
+  }
+  const beside = onEarlier('squashed')
+  beside.files.delete(`${tree}/b.txt`)
+  beside.commit(tree, {})
+  expect((await landBeside(beside)).exitCode).toBe(0)
+  expect(beside.landedLines()).toMatchObject([{ paths: ['b.txt', 'src/till.ts'] }])
+  expect(beside.files.get('/shop/earlier.txt')).toBe('unsaved\n')
+
+  // The agent took it out and put it back in other words.
+  const same = onEarlier('squashed')
+  same.files.delete(`${tree}/earlier.txt`)
+  same.commit(tree, {})
+  same.commit(tree, { 'earlier.txt': 'in other words\n' })
+  const { text, exitCode } = await landBeside(same)
+  expect([exitCode, text]).toEqual([1, expect.stringContaining('earlier.txt')])
+  expect(same.asked).toEqual(['open', 'checks: denied paths, carried changes'])
+})
+
 test("in a linked worktree the landing goes to that checkout's branch, and the main checkout stays", async () => {
   const made = shop()
   made.commit(tree, { 'src/till.ts': 'till\n' })
@@ -367,6 +465,13 @@ test("a check refuses before anything is merged, and the one on the person's cha
     },
   })
   expect(made.asked.at(-1)).toBe('checks: carried changes')
+
+  // Without a step a hook of the merge in the tree can have taken minutes all the same.
+  const moved = shop()
+  moved.commit(tree, { 'src/till.ts': 'till\n' })
+  moved.commit('/shop', { 'c.txt': 'c\n' })
+  await landAs(moved, { runSteps: () => Promise.resolve(goes({ steps: [], paths: [] })) })
+  expect(moved.asked).toContain('checks: carried changes')
 })
 
 test('one "override" passes what may be passed for the whole landing, and no other refusal', async () => {

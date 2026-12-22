@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { makeScope } from '../mod/events/session.ts'
-import { isUndone, revert } from '../mod/io/revert.ts'
+import { revert, undoOf } from '../mod/io/revert.ts'
 import { inProject, makeCaller, run, withGit } from './caller.ts'
 import { makeGit } from './git.ts'
 
@@ -225,15 +225,16 @@ test('a landing is undone while its last undo stands, however often it was taken
   call('commit', '-m', 'Till')
   call('switch', 'main')
   const landing = after('merge', '--no-ff', '--no-edit', 'till')
-  const found = [await isUndone($, '/shop', landing)]
+  const isUndone = async (commit: string): Promise<boolean> => (await undoOf($, '/shop', commit)) !== null
+  const found = [await isUndone(landing)]
   const undo = after('revert', '--no-edit', '-m', '1', landing)
-  found.push(await isUndone($, '/shop', landing))
+  found.push(await isUndone(landing))
   for (let time = 0; time < 3; time += 1) {
     after('revert', '--no-edit', 'HEAD')
-    found.push(await isUndone($, '/shop', landing))
+    found.push(await isUndone(landing))
   }
   expect(found).toEqual([false, true, false, true, false])
   // The first undo was given back, taken back again and given back.
-  expect(await isUndone($, '/shop', undo)).toBe(true)
-  await expect(isUndone($, '/shop', 'nowhere')).rejects.toThrow('git log ended with 128')
+  expect(await isUndone(undo)).toBe(true)
+  await expect(isUndone('nowhere')).rejects.toThrow('git log ended with 128')
 })

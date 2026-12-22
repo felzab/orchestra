@@ -9,7 +9,7 @@ import { git } from '../io/git.ts'
 import { look } from '../io/holder.ts'
 import { barOf, branchAt } from '../io/landing-bars.ts'
 import { runBetweenLooks } from '../io/outside-changes.ts'
-import { revert, undoOf } from '../io/revert.ts'
+import { revert, standingUndo, undosBehind } from '../io/revert.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { nameFile, ran, step } from '../io/work.ts'
 import { findAllWorks } from '../io/works.ts'
@@ -76,7 +76,11 @@ async function runUndo($: EngineInterface, call: Call, parts: readonly UndoPart[
       call.caller === 'person' ? undoTexts.tellClaude : undoTexts.askPerson,
     ])
   }
-  if (reverted.kind === 'stops') return failed([...said, not, reverted.text])
+  if (reverted.kind === 'stops') {
+    // Its words are for Claude, and no Claude stands between where the person typed the command.
+    const way = call.caller === 'person' ? [undoTexts.claudeCan(back)] : []
+    return failed([...said, not, reverted.text, ...way])
+  }
   said.push((back ? undoTexts.back : undoTexts.undone)(first, reverted.commit), ...reverted.said)
   const isWhole = await note($, call, parts, found, { landing, revert: reverted.commit }, said)
   return isWhole ? ran(said) : failed(said)
@@ -102,7 +106,6 @@ interface Found extends Ground {
   readonly missing: readonly TakenBack[]
   /** The commits that a standing undo has taken back, each with that undo. */
   readonly undone: ReadonlyMap<string, string>
-  readonly agents: readonly Helper[]
   readonly items: readonly PlannedItem[]
   /** The commit to take back, and the undo that has done so already, or `null`. */
   readonly commit: string
@@ -141,7 +144,6 @@ async function prepare($: EngineInterface, call: Call): Promise<Phase<Found>> {
     undos,
     missing,
     undone,
-    agents: helpers,
     items: plan.kind === 'found' ? (plan.value.items ?? []) : [],
     commit,
     undo: undone.get(commit) ?? null,
@@ -212,11 +214,11 @@ async function askGit($: EngineInterface, folder: string, landings: readonly Lan
   const undone = new Map<string, string>()
   const missing: TakenBack[] = []
   let commits = [...landings.map(({ commit }) => commit), ...logged.map(({ revert: undo }) => undo)]
+  const undos = await undosSince($, folder, commits)
   while (commits.length > 0) {
-    const undos = await Promise.all(commits.map((commit) => undoIfThere($, folder, commit)))
     const fresh: TakenBack[] = []
-    for (const [index, landing] of commits.entries()) {
-      const undo = undos[index] ?? null
+    for (const landing of commits) {
+      const undo = standingUndo(undos, landing)
       if (undo === null) continue
       undone.set(landing, undo)
       if (!logged.some((one) => one.revert === undo)) fresh.push({ landing, revert: undo })
@@ -228,15 +230,20 @@ async function askGit($: EngineInterface, folder: string, landings: readonly Lan
   return { undone, missing }
 }
 
-/** The undo of a commit, or `null`, also for a commit that git has cleared away since. */
-async function undoIfThere($: EngineInterface, folder: string, commit: string): Promise<string | null> {
-  try {
-    return await undoOf($, folder, commit)
-  } catch (error) {
-    const known = await git($, folder, ['rev-parse', '--verify', '--quiet', `${commit}^{commit}`])
-    if (known === 'missing' || known.exitCode === 0) throw error
-    return null
+/**
+ * Each undo of these commits, which stand in their order with the oldest first: every undo lies behind that one. Where git
+ * has cleared it away since, the next counts.
+ */
+async function undosSince($: EngineInterface, folder: string, commits: readonly string[]) {
+  for (const commit of commits) {
+    try {
+      return await undosBehind($, folder, commit)
+    } catch (error) {
+      const known = await git($, folder, ['rev-parse', '--verify', '--quiet', `${commit}^{commit}`])
+      if (known === 'missing' || known.exitCode === 0) throw error
+    }
   }
+  return []
 }
 
 /** The commit a word names: an agent's last landing, or the one landing or undo whose commit begins so. */
@@ -297,7 +304,7 @@ async function note(
   { landing, revert: undo }: TakenBack,
   said: string[],
 ): Promise<boolean> {
-  const { work, folder, landings, undos, agents, items } = found
+  const { work, folder, landings, undos, items } = found
   const landed = leadOf(landings, undos, landing)?.landed
   const undone = {
     // With no session open the person was asked, and a work this conversation held before bars no write.
@@ -307,7 +314,7 @@ async function note(
     session: found.session,
     landing,
     revert: undo,
-    agent: agents.find(({ name }) => name === landed?.agent) ?? null,
+    landed: landed?.commit ?? null,
     item: items.find(({ id }) => id === landed?.item) ?? null,
     isUndoOfUndo: isBack(found, landing),
   }

@@ -1,10 +1,10 @@
 // What an undo takes back beside the files.
 import type { EngineInterface } from 'claude-code'
-import { logFolder, planFile } from '../core/paths.ts'
-import { asLogLine, asPlan, isOfKind, type LogFields, type LogLine, type PlannedItem } from '../core/records.ts'
+import { planFile } from '../core/paths.ts'
+import { asPlan, isOfKind, type LogFields, type LogLine, type PlannedItem } from '../core/records.ts'
 import type { UndoPart } from '../core/types.ts'
 import { lineInto } from '../io/log.ts'
-import { changeJson, readLines } from '../io/store.ts'
+import { changeJson } from '../io/store.ts'
 import { endUnwritten } from '../io/work.ts'
 import { undoPartTexts } from '../text/undo-parts.ts'
 
@@ -56,16 +56,14 @@ async function settleItem($: EngineInterface, undone: Undone): Promise<string | 
  */
 async function changeItem(
   $: EngineInterface,
-  { scope, folder, landing, isUndoOfUndo }: Undone,
+  { scope, folder, landed: commit, isUndoOfUndo }: Undone,
   { id }: PlannedItem,
 ): Promise<{ readonly isWritten: boolean; readonly text: string }> {
-  const { items: lines } = await readLines($, logFolder(folder), asLogLine)
-  const commit = leadOf(landingsIn(lines), undosIn(lines), landing)?.landed.commit
   let landed: string | undefined
   const written = await changeJson($, scope, planFile(folder), asPlan, (old) => {
     const items = old?.items ?? []
     const { landed: was } = items.find((one) => one.id === id) ?? {}
-    landed = isUndoOfUndo ? (was ?? commit) : was === commit ? undefined : was
+    landed = isUndoOfUndo ? (was ?? commit ?? undefined) : was === commit ? undefined : was
     if (landed === was) return null
     return { items: items.map((one) => (one.id === id ? { ...one, landed } : one)) }
   })

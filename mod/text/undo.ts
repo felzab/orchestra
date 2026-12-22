@@ -58,6 +58,9 @@ export const undoTexts = {
     listed(landings.map(({ agent, commit }) => `the work of ${agent}, by ${undoCall(commit)}`)),
   /** For the person who typed the command. */
   tellClaude: 'You can tell Claude which of the changes to keep.',
+  /** The same behind every other reason, whose text tells Claude what to do. */
+  claudeCan: (isBack: boolean): string =>
+    `You can tell Claude to put this right and then to ${isBack ? 'bring the work back' : 'take the work back'}.`,
   /** For Claude, who made the call. */
   askPerson: 'Ask the person which of the changes to keep, and make that change by hand.',
 

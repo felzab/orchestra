@@ -2,8 +2,8 @@
 import type { Approval } from '../core/types.ts'
 import { quoteShort } from './gate.ts'
 
-/** How many paths the answer names, since a step can make thousands of files. */
-const mostNamed = 20
+/** How many paths the answer of `land` names in one list, since a step can make thousands of files. */
+export const mostNamed = 20
 
 const listed = (paths: readonly string[]): string => {
   const left = paths.length - mostNamed

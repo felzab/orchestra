@@ -68,7 +68,7 @@ const landLast = ({ $, git, landing }: Project) =>
 
 /** Both merges run in the agent's tree, each with what it brings committed in the folder `from`. */
 const both = [
-  { merge: ({ $, landing }: Project) => mergeInTree($, landing), from: '/shop' },
+  { merge: ({ $, landing }: Project) => mergeInTree($, landing, null), from: '/shop' },
   { merge: (made: Project) => landLast(made), from: tree },
 ]
 
@@ -88,10 +88,10 @@ test('the merge in the tree is noted once, and the landing is one commit beside 
   const status = () => git.run('/shop', ['status', '--porcelain', '-z']).stdout
   const [was, ofPerson] = [status(), [...names, 'new'].map((name) => files.get(`/shop/${name}.txt`))]
 
-  expect(await mergeInTree($, landing)).toEqual({ kind: 'goes', said: [] })
+  expect(await mergeInTree($, landing, null)).toEqual({ kind: 'goes', said: [] })
   const inTree = git.commitOf(branch) ?? ''
   expect(noted()).toEqual([inTree])
-  expect(await mergeInTree($, landing)).toEqual({ kind: 'goes', said: [] })
+  expect(await mergeInTree($, landing, null)).toEqual({ kind: 'goes', said: [] })
   expect(noted()).toEqual([inTree])
 
   const before = git.commitOf('shop-1') ?? ''
@@ -123,7 +123,7 @@ test('a conflict is taken back where it arose, with each file named as it is cal
   commit(tree, { 'a.txt': 'two\n', 'gone.txt': 'two\n', 'über uns.txt': 'two\n' })
   files.set(`${tree}/own.txt`, 'unsaved\n')
   const before = [stateOf('/shop'), stateOf(tree)]
-  const merged = await mergeInTree($, landing)
+  const merged = await mergeInTree($, landing, null)
   const named = merged.kind === 'stops' ? merged.text.match(/^- .*$/gm) : null
   expect(named).toEqual(['- a.txt', '- gone.txt', '- über uns.txt'])
   expect([stateOf('/shop'), stateOf(tree)]).toEqual(before)
@@ -143,11 +143,18 @@ test("what the set-up changed is put back before the merge, by its literal name,
   git.run(tree, ['add', './-x.txt'])
   const left = [...names, 'lock.txt'].map((path) => ({ path, isNew: false, size: 14, mtimeMs: 0 }))
 
-  expect((await mergeInTree($, { ...landing, leftBySetUp: { files: left } })).kind).toBe('goes')
+  const setUp = { ...landing, leftBySetUp: { files: left } }
+  expect((await mergeInTree($, setUp, null)).kind).toBe('goes')
   expect(names.map((path) => files.get(`${tree}/${path}`))).toEqual(names.map(() => 'landed\n'))
   expect(files.get(`${tree}/lock.txt`)).toBe('by the agent\n')
   // It stands in no list of the set-up's, so nobody may take it back.
   expect(files.get(`${tree}/app/i.tsx`)).toBe('by the set-up\n')
+
+  // With nothing to merge it goes all the same, since the last merge would meet it.
+  files.set(`${tree}/-x.txt`, 'by the set-up\n')
+  const tip = git.commitOf('shop-1') ?? ''
+  expect(await mergeInTree($, { ...setUp, sessionTip: tip }, tip)).toEqual({ kind: 'goes', said: [] })
+  expect(files.get(`${tree}/-x.txt`)).toBe('landed\n')
 })
 
 test('new files left beside one that is held go, one of another content stays, and the same call then merges', async () => {
@@ -157,7 +164,7 @@ test('new files left beside one that is held go, one of another content stays, a
   const before = stateOf(tree)
   git.held.add(`${tree}/a.txt`)
   after.merge = () => files.set(`${tree}/new/two.txt`, 'written by somebody else meanwhile\n')
-  const merged = await mergeInTree($, landing)
+  const merged = await mergeInTree($, landing, null)
   expect(merged).toMatchObject({ kind: 'stops', text: expect.stringContaining("'a.txt'") })
   expect(merged).toMatchObject({ text: expect.stringContaining(`- ${tree}/new/two.txt`) })
   expect(files.get(`${tree}/new/two.txt`)).toBe('written by somebody else meanwhile\n')
@@ -167,7 +174,7 @@ test('new files left beside one that is held go, one of another content stays, a
 
   git.held.clear()
   after.merge = () => undefined
-  expect((await mergeInTree($, landing)).kind).toBe('goes')
+  expect((await mergeInTree($, landing, null)).kind).toBe('goes')
 })
 
 test("where a held file stops the checkout half way, the landing's files go back and nobody else's do", async () => {
@@ -210,6 +217,7 @@ test("where a held file stops the checkout half way, the landing's files go back
 test('whatever else ends a merge, all is as before it and the result says why', async () => {
   const cases: readonly { readonly says: string; readonly begin: (made: Project) => void }[] = [
     { says: 'the hook says no', begin: ({ git }) => git.hooks.set('pre-merge-commit', 'the hook says no\n') },
+    { says: 'Once the check lets it through', begin: ({ git }) => git.hooks.set('commit-msg', '') },
     { says: 'gpg failed', begin: ({ git }) => git.run('/shop', ['config', 'commit.gpgsign', 'true']) },
     {
       // Git refuses its own way back over such a file, so the hook's change is kept elsewhere first.
@@ -332,7 +340,7 @@ test('a new file that the set-up staged stands in the way of neither merge, and 
   files.set(`${tree}/packages.txt`, 'by the set-up\n')
   git.run(tree, ['add', 'packages.txt'])
   const left = [{ path: 'packages.txt', isNew: true, size: 14, mtimeMs: 0 }]
-  expect((await mergeInTree($, { ...landing, leftBySetUp: { files: left } })).kind).toBe('goes')
+  expect((await mergeInTree($, { ...landing, leftBySetUp: { files: left } }, null)).kind).toBe('goes')
   const before = stateOf('/shop')
   // The first is changed by the landing. The second is new, so git should take it away for the merge and only warns.
   for (const name of ['a.txt', 'new.txt']) {
@@ -428,7 +436,7 @@ test('a merge in the tree that cannot be noted is taken back, and the result nam
   commit('/shop', { 'b.txt': 'b\n' })
   holdFile(record, 'EBUSY', 1000)
   const before = stateOf(tree)
-  expect(await mergeInTree($, landing)).toMatchObject({
+  expect(await mergeInTree($, landing, null)).toMatchObject({
     kind: 'stops',
     text: expect.stringContaining(record),
   })

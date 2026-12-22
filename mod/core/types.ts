@@ -416,8 +416,9 @@ interface Undone {
   /** The commit that was taken back, and the one that takes it back. */
   readonly landing: string
   readonly revert: string
-  /** The agent whose work it was, and its item, each `null` where no record holds it. */
-  readonly agent: Helper | null
+  /** The landing's own commit, also where an undo was taken back, or `null` where the log has lost its line. */
+  readonly landed: string | null
+  /** The item whose work it was, or `null` where the plan holds none. */
   readonly item: PlannedItem | null
   /** Whether what was taken back is itself an undo, so that the work stands again. */
   readonly isUndoOfUndo: boolean

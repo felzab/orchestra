@@ -548,7 +548,9 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     if (refusal !== null) {
       // A revert leaves all of it staged, and nothing by which it could be taken back.
       if (kind !== 'revert') at.open = open
-      return ended(isMerge && refusal.isHook ? 1 : 128, '', refusal.text)
+      const isStopped = isMerge && refusal.isHook
+      const last = "Not committing merge; use 'git commit' to complete the merge.\n"
+      return ended(isStopped ? 1 : 128, '', `${refusal.text}${isStopped ? last : ''}`)
     }
     setHead(
       at,
@@ -1264,19 +1266,35 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     },
     log: (at, args) => {
       const form = args.find((arg) => arg.startsWith('--format='))
+      const words = args.find((arg) => arg.startsWith('--grep='))
       const most = args.find((arg) => /^-\d+$/.test(arg))
-      allow('log', args, [form ?? '', most ?? '', '-z', ...choosing], 1)
+      allow('log', args, [form ?? '', words ?? '', most ?? '', '-z', ...choosing], 1)
       const [range = 'HEAD'] = wordsOf(args)
       if (form === undefined) {
         throw new Error('The made-up git logs one name or one range, in the form that "--format=" gives.')
       }
-      const found = rangeOf(range, at, args)
-      if (found === null) return fatal(`bad revision '${range}'`)
+      const all = rangeOf(range, at, args)
+      if (all === null) return fatal(`bad revision '${range}'`)
+      const wanted = words?.slice('--grep='.length) ?? ''
+      if (/[^ \w]/.test(wanted)) throw new Error('The made-up git finds a message by plain words alone.')
+      const isWanted = (line: string): boolean => line.includes(wanted)
+      const found = all.filter((id) => (commits.get(id)?.message ?? '').split('\n').some(isWanted))
       const say = (id: string): string => {
-        const { parents, message, at: made } = commits.get(id) ?? { parents: [], message: '', at: 0 }
+        const {
+          parents,
+          tree,
+          message,
+          at: made,
+        } = commits.get(id) ?? {
+          parents: [],
+          tree: new Map<string, string>(),
+          message: '',
+          at: 0,
+        }
         const known = {
           H: id,
           P: parents.join(' '),
+          T: treeId(tree),
           s: message.split('\n')[0] ?? '',
           B: `${message}\n`,
           // An hour ahead of UTC, since git writes UTC itself as "Z" or as "+00:00" by its release.

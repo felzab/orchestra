@@ -103,35 +103,55 @@ async function headOf($: EngineInterface, folder: string): Promise<string> {
 const wordsOf = (answer: GitResult | 'missing'): string =>
   answer === 'missing' ? mergeTexts.noGit : `${answer.stdout}\n${answer.stderr}`.trim()
 
+/** A commit that takes others back, each by the name its message gives it, which may be a shortened one. */
+interface Undo {
+  readonly commit: string
+  readonly takesBack: readonly string[]
+}
+
 /**
- * The commit that took this one back, a landing or the undo of one, on the branch that ends at `upTo`, or `null`
- * where none did. Git alone is asked, since the log and the plan's item can lack an undo that a kill cut short: it writes
- * the line "This reverts commit" into each undo, also into one whose subject reads "Reapply", as an undo of an undo's does
- * (https://git-scm.com/docs/git-revert). An undo that was itself taken back counts no more, however often that goes on.
+ * Each undo behind this commit, on the branch that ends at `upTo`: that of a later commit is among them too. Git alone is
+ * asked, since the log and the plan's item can lack an undo that a kill cut short: it writes the line "This reverts commit"
+ * into each undo, also into one whose subject reads "Reapply", as an undo of an undo's does
+ * (https://git-scm.com/docs/git-revert).
  */
+export async function undosBehind(
+  $: EngineInterface,
+  folder: string,
+  commit: string,
+  upTo = 'HEAD',
+): Promise<readonly Undo[]> {
+  // The other messages can be more than a call gives back.
+  const only = '--grep=This reverts commit'
+  const answer = await git($, folder, ['log', '-z', only, '--format=%H%n%B', `${commit}..${upTo}`])
+  if (answer === 'missing') throw new Error('git could not be started')
+  if (answer.exitCode !== 0) throw new Error(`git log ended with ${String(answer.exitCode)}: ${answer.stderr.trim()}`)
+  return answer.stdout.split('\0').map((text) => ({
+    commit: text.slice(0, text.indexOf('\n')),
+    // `revert.reference` in the person's configuration makes git shorten the name there.
+    takesBack: [...text.matchAll(/^This reverts commit ([0-9a-f]{4,64})\b/gm)].map(([, name = '']) => name),
+  }))
+}
+
+/**
+ * The one of these undos that took this commit back, a landing or an undo itself, or `null` where none did. One that was
+ * taken back in its turn counts no more, however often that goes on.
+ */
+export function standingUndo(undos: readonly Undo[], commit: string): string | null {
+  const standing = undos.find(
+    (undo) => undo.takesBack.some((name) => isSame(name, commit)) && standingUndo(undos, undo.commit) === null,
+  )
+  return standing?.commit ?? null
+}
+
+/** The commit that took this one back and stands, on the branch that ends at `upTo`, or `null`. */
 export async function undoOf(
   $: EngineInterface,
   folder: string,
   commit: string,
   upTo = 'HEAD',
 ): Promise<string | null> {
-  const answer = await git($, folder, ['log', '-z', '--format=%H%n%B', `${commit}..${upTo}`])
-  if (answer === 'missing') throw new Error('git could not be started')
-  if (answer.exitCode !== 0) throw new Error(`git log ended with ${String(answer.exitCode)}: ${answer.stderr.trim()}`)
-  const undos = answer.stdout.split('\0').map((text) => ({
-    commit: text.slice(0, text.indexOf('\n')),
-    // `revert.reference` in the person's configuration makes git shorten the name there.
-    takesBack: [...text.matchAll(/^This reverts commit ([0-9a-f]{4,64})\b/gm)].map(([, name = '']) => name),
-  }))
-  const standing = (one: string): string | null =>
-    undos.find((undo) => undo.takesBack.some((name) => isSame(name, one)) && standing(undo.commit) === null)?.commit ??
-    null
-  return standing(commit)
-}
-
-/** Whether this commit has been taken back and still is, as `undoOf` finds it. */
-export async function isUndone($: EngineInterface, folder: string, commit: string): Promise<boolean> {
-  return (await undoOf($, folder, commit)) !== null
+  return standingUndo(await undosBehind($, folder, commit, upTo), commit)
 }
 
 /** Whether two names of a commit, of which either may be shortened, are of the same one. */

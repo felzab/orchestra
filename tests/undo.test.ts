@@ -120,6 +120,9 @@ test('the last landing goes and its item opens, the undo of the undo gives both 
   const inTheWay = await undo(revert)
   expect(inTheWay.exitCode).toBe(1)
   expect(inTheWay.text).toContain(`S2-BUILD was not brought back. Its undo, the Git commit ${revert}, still stands.`)
+  // The text is for Claude, so a person who typed the command learns that Claude can do what it says.
+  const typed = await undo(revert, 'person')
+  expect(typed.text).toBe(`${inTheWay.text}\n\nYou can tell Claude to put this right and then to bring the work back.`)
   files.delete('/shop/new.txt')
 
   const back = await undo(revert)
@@ -227,6 +230,15 @@ test('an undo that is in no line is written down by the next call, which reverts
   expect((await made.undo('S1-BUILD')).text).toContain(`The Git commit ${back} had brought the work of S2-BUILD back`)
   expect([made.landedOf('S1'), made.landedOf('S2')]).toEqual([undefined, second])
   expect(made.lines('undone')).toMatchObject([{}, { landing: undone, revert: back }, { landing: first }])
+})
+
+test('where git has cleared the oldest landing away the undo of a later one is found all the same', async () => {
+  const { undo, land, files, git, tip } = shop()
+  land('S1-BUILD', { 'a.txt': 'till\n' })
+  files.set(log, (files.get(log) ?? '').replace(tip(), '0123456789'.repeat(4)))
+  const second = land('S2-BUILD', { 'new.txt': 'new\n' })
+  git('revert', '--no-edit', '-m', '1', second)
+  expect((await undo()).text).toContain(`${second}, with the work of S2-BUILD, is taken back already`)
 })
 
 test('a commit that speaks of another one takes back that one alone', async () => {

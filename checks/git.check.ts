@@ -78,6 +78,8 @@ const steps: readonly Step[] = [
   // A revert of it, which needs the parent it goes back to.
   call(shop, 'revert', '--no-edit', 'HEAD'),
   call(shop, 'revert', '--no-edit', '-m', '1', 'HEAD'),
+  read(shop, 'log', '-z', '--grep=This reverts commit', '--format=%H%n%B', 'main..HEAD'),
+  read(shop, 'log', '--grep=no such words', '--format=%H', 'main..HEAD'),
   // A commit by a list of paths, without what is left out.
   write(shop, 'mine.txt', 'mine\n'),
   write(shop, 'my.key', 'key\n'),
@@ -497,6 +499,9 @@ const comparing: readonly Step[] = [
   { at: shop, args: ['hash-object', '--stdin-paths'], stdin: 'till.txt\nnowhere.txt\n' },
   read(shop, 'write-tree'),
   read(shop, 'merge-tree', '--write-tree', 'main', 'side'),
+  read(shop, 'log', '-1', '--format=%T', 'main'),
+  // What it holds already.
+  read(shop, 'merge-tree', '--write-tree', 'main', 'main~1'),
   call(shop, 'merge-tree', '--write-tree', 'main', 'nowhere'),
   write(shop, 'kept.txt', 'carried\n'),
   refuse('pre-merge-commit', 'no'),
