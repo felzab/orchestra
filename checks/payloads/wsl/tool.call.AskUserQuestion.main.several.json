@@ -1,0 +1,66 @@
+{
+  "event": "tool.call",
+  "system": "wsl",
+  "claudeCode": "2.1.352",
+  "e": {
+    "questions": [
+      {
+        "question": "Which fruits?",
+        "header": "Fruits",
+        "multiSelect": true,
+        "options": [
+          {
+            "label": "Apple",
+            "description": "Take apples."
+          },
+          {
+            "label": "Pear",
+            "description": "Take pears."
+          },
+          {
+            "label": "Plum",
+            "description": "Take plums."
+          }
+        ]
+      }
+    ],
+    "tool": "AskUserQuestion",
+    "tool_use_id": "toolu_example0103"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "questions": [
+        {
+          "question": "Which fruits?",
+          "header": "Fruits",
+          "options": [
+            {
+              "label": "Apple",
+              "description": "Take apples."
+            },
+            {
+              "label": "Pear",
+              "description": "Take pears."
+            },
+            {
+              "label": "Plum",
+              "description": "Take plums."
+            }
+          ],
+          "multiSelect": true
+        }
+      ],
+      "answers": {
+        "Which fruits?": "Apple, Plum"
+      },
+      "annotations": {}
+    },
+    "text": "Your questions have been answered: \"Which fruits?\"=\"Apple, Plum\". You can now continue with these answers in mind.",
+    "isReadOnly": true
+  }
+}

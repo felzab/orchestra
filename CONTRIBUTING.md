@@ -185,8 +185,8 @@ A merge commit's subject is `Merge <name> into <branch>`. Give your own merge th
 ## Evaluations
 
 Run no evaluation today, whatever you change. A change is evaluated by the cases under `evals/` that are
-written for 1.0, and none exists yet. The one case there, `evals/notes-tags/`, drives release 0.5.3,
-says nothing about this tree and is run for no change.
+written for 1.0. The first, in `evals/start-shapes/`, type `/orchestra:start` and cannot pass before its page
+exists. `evals/notes-tags/` drives release 0.5.3, says nothing about this tree and is run for no change.
 
 A change to a page in `guide/` or `jobs/`, or to a definition in `agents/`, needs the two-reader test,
 which is no evaluation. [`.claude/rules/pages.md`](.claude/rules/pages.md) says how it goes, and its
