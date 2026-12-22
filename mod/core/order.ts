@@ -12,7 +12,6 @@ import type { BriefPart, JsonValue } from './types.ts'
 export interface Order {
   readonly name: string
   readonly job: Job
-  readonly round: number
   readonly item: PlannedItem
   readonly session: Session
   /** The session's branch and its commit, or `null` where the folder has no git. */
@@ -48,16 +47,11 @@ export interface Order {
 
 /** The text of the order, each part in its place; a part with nothing to say is left out. */
 export async function renderOrder(order: Order, parts: readonly BriefPart[]): Promise<string> {
-  const { name, job, round, item, session, base, root, notes } = order
+  const { name, job, item, session, base, root, notes } = order
   const facts = { item, job, session }
   const stands = await Promise.all(parts.map(async (part) => part.applies(facts)))
   const added = await Promise.all(parts.filter((_part, index) => stands[index]).map((part) => part.text(facts)))
-  const header = [
-    briefTexts.agent(name),
-    briefTexts.job(job),
-    briefTexts.item(item.id, oneLine(item.title)),
-    briefTexts.round(round),
-  ]
+  const header = [briefTexts.agent(name), briefTexts.job(job), briefTexts.item(item.id, oneLine(item.title))]
   if (order.isStrongest === true) header.push(briefTexts.strongest)
   if (order.earlier !== null) header.push(briefTexts.succeeds(oneLine(order.earlier.name)))
   if (base !== null) header.push(briefTexts.base(base.branch, base.commit))

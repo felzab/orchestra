@@ -61,7 +61,6 @@ function orderOf(job: Job, given: { paths?: readonly string[]; isPlanSession?: b
   return {
     name: `S1-${job.toUpperCase()}`,
     job,
-    round: 1,
     item: { ...item, paths: given.paths ?? item.paths },
     session: recorded.sessions[0] as Session,
     base: null,
@@ -569,13 +568,13 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
 test('the record names the agent whose work it takes up where the first block of its order does, and no other line', async () => {
   const line = 'Succeeds: S0-BUILD'
   const cases = [
-    [build, (text: string) => text.replace('Round: 1\n', `Round: 1\n${line}\n`), 'S0-BUILD'],
+    [build, (text: string) => text.replace('\n\n', `\n${line}\n\n`), 'S0-BUILD'],
     // As `brief` reads the line too, where a hand left a space behind the name.
-    [build, (text: string) => text.replace('Round: 1\n', `Round: 1\n${line} \n`), 'S0-BUILD'],
+    [build, (text: string) => text.replace('\n\n', `\n${line} \n\n`), 'S0-BUILD'],
     [build, (text: string) => text, null],
     // The same words in the notes, and in a block after the first.
     [{ ...build, notes: line }, (text: string) => text, null],
-    [build, (text: string) => text.replace('Round: 1\n', `Round: 1\n\n${line}\n`), null],
+    [build, (text: string) => text.replace('\n\n', `\n\n${line}\n\n`), null],
   ] as const
   for (const [order, changed, succeeds] of cases) {
     const folder = await folderOf({ orders: [order] })

@@ -3,7 +3,6 @@ export const briefTexts = {
   agent: (name: string) => `Agent: ${name}`,
   job: (job: string) => `Job: ${job}`,
   item: (id: string, title: string) => `Item: ${id} · ${title}`,
-  round: (round: number) => `Round: ${String(round)}`,
   /** That the coordinator asked for the strongest model. The order's first block alone holds it, where the dispatch reads it. */
   strongest: 'Model: strongest',
   /** The agent whose work this one takes up. The order's first block alone holds it, where `status` finds it. */

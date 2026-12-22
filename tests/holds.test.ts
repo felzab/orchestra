@@ -36,7 +36,6 @@ async function folderOf(files: Readonly<Record<string, string>> = {}) {
   const order = {
     name: 'S1-BUILD',
     job: 'build',
-    round: 1,
     item,
     session: recorded.sessions[0] as Session,
     base: null,
