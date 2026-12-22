@@ -178,17 +178,9 @@ export const endTexts = {
   stopped: (name: string) => `${name} was stopped before it filed a report. Its tree and its record stay as they are.`,
   /** After `failed` and `stopped`, on the same line, where nothing holds a message to the agent. */
   continues: 'A message to it continues it.',
-  /** An agent that ended without a report and was not sent back, where what follows says why. */
+  /** An agent that ended without a report and was not sent back, where `elsewhere` follows to say why. */
   notSentBack: (name: string) =>
     `${name} has ended without filing its report, and it was not sent back, so it no longer runs.`,
-  /** An agent that ended without a report and that a hold kept from being sent back. `sentence` is the hold's. */
-  heldEnd: (name: string, sentence: string) => `${endTexts.notSentBack(name)} ${sentence}`,
-  /** The same while the person's stop stands, which the line after it says. */
-  endedWhileStopped: (name: string) =>
-    `${endTexts.notSentBack(name)} Its branch and its tree stay as they are, and once the person goes on, a successor takes its work up.`,
-  /** An agent that ended without a report where whether the person's stop stands could not be read. */
-  holdUnknown: (name: string) =>
-    `${name} has ended without filing its report, and it was not sent back, since orchestra could not read whether the person's stop stands, so it no longer runs.`,
   /** The line after an end's text where another conversation took the folder, whose work it now is. */
   elsewhere:
     'Another conversation took this folder, so the work goes on there, and orchestra wrote nothing more of this end here.',
@@ -218,15 +210,6 @@ export const endTexts = {
     ].join('\n'),
   /** What the person is told at the last end after `/orchestra:switch`, by the reply and by a notification. */
   canChangeNow: 'The last agent has ended, so you can change the account now.',
-  /** An agent that ended without a report and that Claude Code did not take the send-back to. `reason` is Claude Code's. */
-  unsent: (name: string, reason: string) =>
-    `${name} has ended without filing its report, and orchestra could not send it back, so it no longer runs: ${reason}`,
-  /**
-   * An agent that ended without a report and that the program did not send back, since its record could not say so and
-   * the agent would otherwise be sent back at each end.
-   */
-  unmarked: (name: string) =>
-    `${name} has ended without filing its report, and it was not sent back, since orchestra could not write down in its record that it was, so it no longer runs.`,
   /** The reason of `{ consumed }`, which a call that waited for the agent answers. */
   sentBack: (name: string) =>
     `${name} is still at work: it was sent back to file its report, which follows as a notice.`,

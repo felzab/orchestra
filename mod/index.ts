@@ -12,7 +12,7 @@ import type { FaultPlace } from './core/fault.ts'
 import { answerCheck } from './events/check.ts'
 import { answerCommand, isAnswered, operationTyped } from './events/command.ts'
 import { answerAgentCall, answerSpawn, noteStep, onDefinition } from './events/dispatch.ts'
-import { answerReport, answerTurnEnd } from './events/end.ts'
+import { answerReport } from './events/end.ts'
 import { answerMessage, ownPlugin } from './events/messages.ts'
 import { answerToolOffer, isOffered, setOffered } from './events/offer.ts'
 import { findHeldWork, makeScope, registerTools } from './events/session.ts'
@@ -204,7 +204,7 @@ export const register: Register = (on) => {
     const refusal = e.resume === undefined ? stopTexts.unheldDispatch : stopTexts.unheldMessage
     const stopped = await refusalWhileStopped($, e.subagentType, next, refusal)
     if (stopped !== null) return { deny: stopped }
-    // A new agent started here has no file in `started/` and no id in its record, so no code before `goOn` may throw.
+    // A start that broke before it went on goes on as made, with no file in `started/` and no id in a record.
     return next(e)
   })
 
@@ -221,26 +221,11 @@ export const register: Register = (on) => {
 
   on('agent.report', async ($, e, next) =>
     guard($, placeAt('agent.report', e, e.agentId), next.signal, (know) =>
-      answerReport(
-        $,
-        e,
-        { signal: next.signal, budget: next.budget, know, goOn: onward(next) },
-        makeRegistry($).dispatchHolds,
-      ),
+      answerReport($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
     ),
   ).catch(async ($, e, next) => {
     if (next.called) return undefined
     await afterFault($, placeAt('agent.report', e, e.agentId), next.error)
-    return next(e)
-  })
-
-  on('turn.complete', async ($, e, next) =>
-    guard($, placeAt('turn.complete', e, e.agentId), next.signal, (know) =>
-      answerTurnEnd($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
-    ),
-  ).catch(async ($, e, next) => {
-    if (next.called) return undefined
-    await afterFault($, placeAt('turn.complete', e, e.agentId), next.error)
     return next(e)
   })
 

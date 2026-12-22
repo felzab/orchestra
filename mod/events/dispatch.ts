@@ -10,7 +10,7 @@ import type {
 } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { findOpenSession } from '../core/holder.ts'
-import { findJob, typeOf, type Job } from '../core/jobs.ts'
+import { getsTree, typeOf, type Job } from '../core/jobs.ts'
 import { modelOf, strongestAllows } from '../core/model.ts'
 import {
   briefFile,
@@ -21,29 +21,26 @@ import {
   workFile,
   workFolder,
 } from '../core/paths.ts'
-import { succeedsIn } from '../core/order.ts'
+import { type OrderFacts, readFacts } from '../core/order.ts'
 import { promptFiles, promptOf } from '../core/prompt.ts'
 import { asHelper, asWork, type Helper, type Session, type Started } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { DispatchHold, GoingOn, JsonValue, Refusal, Scope, Written } from '../core/types.ts'
-import { findStarted, hasEnded, hasStarted, isName, noteStarted, recordFile } from '../io/agents.ts'
+import { findStarted, hasEnded, hasStarted, isName, isOwnType, noteStarted, recordFile, stopOne } from '../io/agents.ts'
 import { readSettings } from '../io/config.ts'
 import { look } from '../io/holder.ts'
+import { isUndelivered, messagesOf } from '../io/messages.ts'
+import { logLine } from '../io/log.ts'
 import { spellPath } from '../io/workspace.ts'
 import { closeEntry, type NewEntry, type Opened, openEntry, readOpen } from '../io/ledger.ts'
 import { changeJson, type Created, createText, readJson, readText, removeFile, writeJson } from '../io/store.ts'
 import { endUnwritten } from '../io/work.ts'
 import { type Asking, passes, refuse, type Run, withUnsaved } from '../ops/do.ts'
 import { markReportFault } from '../ops/report.ts'
-import { briefTexts } from '../text/brief.ts'
-import { messageTexts } from '../text/messages.ts'
 import { endTexts } from '../text/report.ts'
 import { dispatchRefusals, dispatchSteps, holdTexts, limitError, unclaimed } from '../text/dispatch.ts'
 import { takeoverStrings } from '../text/takeover.ts'
 import { makeScope, scopeFor } from './session.ts'
-
-/** Orchestra's three agent types, as the `Agent` call names them. A call of any other type passes as it was made. */
-const ownTypes = new Set(['orchestra:writer', 'orchestra:runner', 'orchestra:reviewer'])
 
 /** The tool's name, which stands for the dispatch in a refusal, a pass and the log's line on either. */
 const tool = 'Agent'
@@ -72,8 +69,8 @@ interface Sending {
   readonly scope: Scope
   /** The work's folder. */
   readonly folder: string
-  /** All of the entry of `started/` but what the spawn gives: the id, and the type a hook may have changed. */
-  readonly started: Omit<Started, 'agentId' | 'type'>
+  /** All of the entry of `started/` but the type, which the spawn gives, since a hook may have changed it. */
+  readonly started: Omit<Started, 'type'>
   /** The main checkout, under which Claude Code makes the agent's tree, or `null` where the agent gets none. */
   readonly treeRoot: string | null
 }
@@ -105,7 +102,7 @@ async function takeSpawned(id: string): Promise<{ readonly note: string | null }
  */
 export function onDefinition<E extends ToolCallInput>(e: E): E {
   const fields = e as unknown as Readonly<Record<string, unknown>>
-  if (typeof fields.subagent_type !== 'string' || !ownTypes.has(fields.subagent_type)) return e
+  if (!isOwnType(fields.subagent_type)) return e
   const left = Object.entries(fields).filter(([field]) => field !== 'model' && field !== 'effort')
   return Object.fromEntries(left) as unknown as E
 }
@@ -124,7 +121,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
 ): Promise<ToolCallResult> {
   const fields = e as unknown as Readonly<Record<string, unknown>>
   const type = typeof fields.subagent_type === 'string' ? fields.subagent_type : ''
-  if (!ownTypes.has(type)) return run.goOn(e)
+  if (!isOwnType(type)) return run.goOn(e)
   const scope = await makeScope($, run)
   run.know(scope)
   // Orchestra's agents belong to orchestra's sessions alone: elsewhere the call is the person's own.
@@ -136,8 +133,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
     // so the answer says that nothing waits.
     const name = typeof fields.name === 'string' && isName(fields.name) ? fields.name : null
     const held = await findHold(holds, scope, name ?? '')
-    if (held === null) return run.goOn(e)
-    return { deny: await holdBack($, scope, dispatchEntry(name, type, held.trigger), { ...held, who: name ?? type }) }
+    return held === null ? run.goOn(e) : { deny: holdTexts.heldUnkept(name ?? type) }
   }
 
   const agentId = e.agentId ?? null
@@ -163,10 +159,8 @@ export async function answerAgentCall<E extends ToolCallInput>(
     const held = await findHold(holds, scope, name ?? '')
     if (held !== null) {
       const who = name ?? type
-      const entry = { kind: 'dispatch', text: holdTexts.unordered(who), holder: 'coordinator', trigger: held.trigger }
-      return { deny: await holdBack($, scope, name === null ? entry : { ...entry, agent: name }, { ...held, who }) }
+      return { deny: await holdBack($, scope, dispatchEntry(name, who, held.trigger, false), { ...held, who }) }
     }
-    // Passed, it goes on as it was made, with no record, on the model and effort its definition names.
     return withContext(await run.goOn(onDefinition(e)), unsaved)
   }
   if (name === null) return unordered(dispatchRefusals.noName)
@@ -177,17 +171,16 @@ export async function answerAgentCall<E extends ToolCallInput>(
 
   const settings = await readSettings($, scope)
   const isPlanSession = live.session.name === `${live.work}-plan`
-  // `brief` gives the call `model: "fable"` where the entry let the job have the strongest model. The person may have
-  // lowered the entry since, so it is asked again here.
-  const isStrongest = fields.model === 'fable'
+  // The order asks for the strongest model where the entry let the job have it, and the call's own `model` counts for
+  // nothing. The person may have lowered the entry since, so it is asked again here.
+  const { isStrongest } = order
   if (isStrongest && !strongestAllows(settings.layers, order.job, isPlanSession)) {
     const { value } = settings.inForce.strongestModelFor
     return deny(standing(dispatchRefusals.strongest(JSON.stringify(value), order.job)))
   }
   const held = await findHold(holds, scope, name)
   if (held !== null) {
-    const entry = { kind: 'dispatch', text: holdTexts.dispatch(name), holder: 'coordinator', agent: name }
-    return { deny: await holdBack($, scope, { ...entry, trigger: held.trigger }, { ...held, who: name }) }
+    return { deny: await holdBack($, scope, dispatchEntry(name, name, held.trigger, true), { ...held, who: name }) }
   }
   const { model, effort } = modelOf(settings.layers, isStrongest)
   const prompt = await promptFor($, scope, { order, isPlanSession, path: briefFile(live.folder, name) })
@@ -228,14 +221,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
   // No agent started for the call, however it was answered: the spawn of one that did comes before the call's answer.
   await release()
   if (result.isError !== true || !(result.text ?? '').startsWith(limitError)) return result
-  const entry = {
-    kind: 'dispatch',
-    text: holdTexts.dispatch(name),
-    holder: 'coordinator',
-    agent: name,
-    trigger: 'slot',
-  }
-  const opened = await enter($, scope, entry)
+  const opened = await enter($, scope, dispatchEntry(name, name, 'slot', true))
   return {
     deny: opened?.kind === 'opened' ? holdTexts.slot(name, opened.id) : holdTexts.unrecorded(name, reasonOf(opened)),
   }
@@ -288,9 +274,7 @@ async function closeWaiting(
 async function treeRootFor($: EngineInterface, scope: Scope, job: Job): Promise<string | null> {
   const { workspace } = scope.place
   const copy = await $.vcs.detect({ path: workspace })
-  const agentType = typeOf(job)
-  const hasTree = copy?.vcs === 'git' && (agentType === 'writer' || (agentType === 'runner' && job !== 'research'))
-  if (!hasTree) return null
+  if (copy?.vcs !== 'git' || !getsTree(job)) return null
   const { root, mainRoot } = copy
   return mainRoot === null || mainRoot === root ? workspace : spellPath($, mainRoot)
 }
@@ -311,7 +295,7 @@ async function claimRecord(
   }: { readonly name: string; readonly type: string; readonly order: OrderRead; readonly treeRoot: string | null },
 ): Promise<{ readonly claimed: Created; readonly sending: Sending; readonly path: string }> {
   const dispatchedAt = timeAt(await $.clock.now())
-  const { roots, workspace, conversation } = scope.place
+  const { roots, conversation } = scope.place
   const session = live.session.name
   const scratch = scratchFolder(sessionCacheFolder(roots, live.work, session), name)
   const record: Helper = {
@@ -335,20 +319,8 @@ async function claimRecord(
   }
   const path = recordFile(live.folder, name)
   const claimed = await createText($, scope, path, `${JSON.stringify(record, null, 2)}\n`)
-  const started = { workspace, work: live.work, name, session, conversation, dispatchedAt }
+  const started = { work: live.work, name, session, conversation }
   return { claimed, sending: { scope, folder: live.folder, started, treeRoot }, path }
-}
-
-/**
- * Each message a messages file holds, in its order, with the time its heading opens with (`messageTexts.heading`). Each
- * stands below its heading between two fences of the same run of backticks, longer than any run in the text
- * (`recordMessage` in mod/io/messages.ts).
- */
-function messagesOf(file: string): readonly { readonly at: string; readonly text: string }[] {
-  return [...file.matchAll(/^## (\S+) · [^\n]*\n\n(`{3,})\n([\s\S]*?)\n\2$/gm)].map(([, at = '', , text = '']) => ({
-    at,
-    text,
-  }))
 }
 
 /** A refusal that neither `override` nor `unchecked` passes. */
@@ -368,7 +340,7 @@ function withContext(result: ToolCallResult, unsaved: readonly string[]): ToolCa
  * is asked though one before it broke, so that a broken entry hides no stop; the first break is thrown only where none
  * holds.
  */
-export async function findHold(
+async function findHold(
   holds: readonly DispatchHold[],
   scope: Scope,
   agent: string,
@@ -388,8 +360,8 @@ export async function findHold(
 
 /**
  * Enters what waits in the ledger and answers what the coordinator reads: the hold's sentence, or, where the entry could
- * not be written, that nothing started and why. What waits never starts unrecorded. `who` names the agent in that
- * answer, and `work` is as `openEntry` takes it.
+ * not be written, that nothing started and why. What waits never starts unrecorded, so it throws nothing: a hook's
+ * `.catch` would let the agent start. `who` names the agent in that answer, and `work` is as `openEntry` takes it.
  */
 async function holdBack(
   $: EngineInterface,
@@ -398,8 +370,12 @@ async function holdBack(
   { sentence, who }: { readonly sentence: string; readonly who: string },
   work?: string,
 ): Promise<string> {
-  const opened = await enter($, scope, entry, work)
-  return opened?.kind === 'opened' ? sentence : holdTexts.unrecorded(who, reasonOf(opened))
+  try {
+    const opened = await enter($, scope, entry, work)
+    return opened?.kind === 'opened' ? sentence : holdTexts.unrecorded(who, reasonOf(opened))
+  } catch (error) {
+    return holdTexts.unrecorded(who, error instanceof Error ? error.message : String(error))
+  }
 }
 
 /**
@@ -461,59 +437,19 @@ async function findLiveSession($: EngineInterface, scope: Scope): Promise<Live |
   return session === null ? null : { work: standing.held.work, folder, session }
 }
 
-/**
- * What the dispatch reads of an order: its job, its item and the agent whose work it takes up, by its header, and the
- * paths it lists.
- */
-interface OrderRead {
-  readonly job: Job
-  readonly item: string | null
-  readonly succeeds: string | null
-  readonly paths: readonly string[]
+/** What the dispatch reads of an order: what it says of its agent, and its text. */
+interface OrderRead extends OrderFacts {
   readonly text: string
 }
 
-/**
- * The order, or `null` where none can be read, where its header names no job, or where its first line names another
- * agent. A file system that ignores case opens `S1-BUILD`'s order for `s1-build`, a name whose record stands nowhere.
- */
+/** The order, or `null` where none can be read or `readFacts` reads none. A name its line `Succeeds:` gives is a name. */
 async function readOrder($: EngineInterface, folder: string, name: string): Promise<OrderRead | null> {
   const found = await readText($, briefFile(folder, name))
   if (found.kind !== 'found') return null
-  const text = found.value
-  const [header = ''] = text.split('\n\n')
-  const [first, ...lines] = header.split('\n')
-  if (first !== briefTexts.agent(name)) return null
-  const prefix = briefTexts.job('')
-  const line = lines.find((one) => one.startsWith(prefix))
-  const job = findJob(line?.slice(prefix.length) ?? '')
-  if (job.kind !== 'job') return null
-  // The item's line opens with what stands before its id, and the id ends where the title's part begins.
-  const [opening = '', between = ''] = briefTexts.item('\0', '').split('\0')
-  const item =
-    lines
-      .find((one) => one.startsWith(opening))
-      ?.slice(opening.length)
-      .split(between)[0] ?? null
-  // Read as `brief` reads it, from the first block alone, so that no line of the notes or of a later part names it.
-  const predecessor = succeedsIn(text)
-  const succeeds = predecessor !== null && isName(predecessor) ? predecessor : null
-  return { job: job.job, item, succeeds, paths: pathsIn(text), text }
-}
-
-/**
- * The paths the order lists under its heading, the item's and the call's own, which `brief` rendered it with. Notes
- * cannot open such a heading, since the renderer indents a line of theirs that opens with `#`.
- */
-function pathsIn(text: string): readonly string[] {
-  const heading = `## ${briefTexts.paths}\n\n`
-  const start = text.indexOf(`\n${heading}`)
-  if (start === -1) return []
-  const body = text.slice(start + heading.length + 1).split('\n\n')[0] ?? ''
-  return body
-    .split('\n')
-    .map((line) => /^- `(.*)`$/.exec(line)?.[1])
-    .filter((path) => path !== undefined)
+  const facts = readFacts(found.value, name)
+  if (facts === null) return null
+  const succeeds = facts.succeeds !== null && isName(facts.succeeds) ? facts.succeeds : null
+  return { ...facts, succeeds, text: found.value }
 }
 
 /** The prompt that stands in place of the coordinator's. A page that cannot be read is left out; its source names it. */
@@ -563,7 +499,7 @@ export async function answerSpawn(
     holds,
     name,
     // A hold that fell since the call asked, as the person's stop: the start is refused, and the call's record goes.
-    holdBack: (held) => holdBack($, scope, dispatchEntry(name, name, held.trigger), { ...held, who: name }),
+    holdBack: (held) => holdBack($, scope, dispatchEntry(name, name, held.trigger, true), { ...held, who: name }),
     write: async (started) => {
       const noted = await noteSpawn($, { ...sending, scope }, e, started).then(
         () => null,
@@ -596,8 +532,9 @@ interface Starting {
 }
 
 /**
- * The steps of every start. The holds are asked, and where one holds, nothing starts. A hold that throws is a fault that
- * keeps nothing from being written down: the agent starts, and the fault is thrown once the rest is done. The agent starts
+ * The steps of every start. The holds are asked, and where one holds, nothing starts. Nothing before `goOn` throws, since
+ * a hook's `.catch` would start the agent with nothing written: a look at the folder or a hold that throws is a fault that
+ * keeps nothing from being written down, and is thrown once the rest is done. The agent starts
  * by `goOn`; with the id Claude Code gives it, `write` writes its index and record; then the holds are asked once more,
  * and an agent held now is stopped, as where the person's stop fell while Claude Code made it. A fault after `goOn` leaves
  * the start as Claude Code made it, and the first is thrown, as one: where nothing says what the last look came to, an
@@ -609,8 +546,12 @@ async function start(
   run: GoingOn<AgentSpawnInput, AgentSpawnResult>,
   { scope, holds, name, holdBack: refused, write, onStarted }: Starting,
 ): Promise<AgentSpawnResult> {
-  if (await isTakenFrom($, scope)) return { deny: takeoverStrings.noAgent }
   let fault: { readonly error: unknown } | null = null
+  const isTaken = await isTakenFrom($, scope).catch((error: unknown) => {
+    fault = { error }
+    return false
+  })
+  if (isTaken) return { deny: takeoverStrings.noAgent }
   const held = await findHold(holds, scope, name).catch((error: unknown) => {
     fault = { error }
     return null
@@ -655,24 +596,24 @@ async function stopIfHeld(
 ): Promise<{ readonly sentence: string; readonly isStopped: boolean } | null> {
   const held = await findHold(holds, scope, name)
   if (held === null) return null
-  const stoppedAtStart = { sentence: holdTexts.stoppedAtStart(name, held.sentence), isStopped: true }
-  const stopped = await $.tool.call({ tool: 'TaskStop', task_id: agentId }).then(
-    (result) => result.deny ?? (result.isError === true ? (result.text ?? '') : null),
-    (error: unknown) => (error instanceof Error ? error.message : String(error)),
-  )
+  const stoppedAtStart = { sentence: holdTexts.stoppedAtStart(name), isStopped: true }
+  const stopped = await stopOne($, agentId)
   if (stopped === null) return stoppedAtStart
   const listed = (await $.agent.list()).find(({ id }) => id === agentId)
   return listed !== undefined && hasEnded(listed.status)
     ? stoppedAtStart
-    : { sentence: holdTexts.unstoppedAtStart(name, held.sentence, stopped), isStopped: false }
+    : { sentence: holdTexts.unstoppedAtStart(name, stopped), isStopped: false }
 }
 
-/** The ledger entry of a dispatch that waits under a hold. `who` names it where it has no name. */
-function dispatchEntry(name: string | null, who: string, trigger: string): NewEntry {
+/**
+ * The ledger entry of a dispatch that waits under a hold, at its call and at its spawn alike, so that the same dispatch
+ * held twice finds its entry. `isOrdered` is whether an order of its name and type stands; `who` names it where it has no
+ * name.
+ */
+function dispatchEntry(name: string | null, who: string, trigger: string, isOrdered: boolean): NewEntry {
   const entry = { kind: 'dispatch', holder: 'coordinator', trigger }
-  return name === null
-    ? { ...entry, text: holdTexts.unordered(who) }
-    : { ...entry, text: holdTexts.dispatch(name), agent: name }
+  const text = isOrdered && name !== null ? holdTexts.dispatch(name) : holdTexts.unordered(who)
+  return name === null ? { ...entry, text } : { ...entry, text, agent: name }
 }
 
 /**
@@ -688,7 +629,7 @@ async function answerUnsent(
   run: GoingOn<AgentSpawnInput, AgentSpawnResult>,
   holds: readonly DispatchHold[],
 ): Promise<AgentSpawnResult> {
-  if (!ownTypes.has(e.subagentType)) return run.goOn(e)
+  if (!isOwnType(e.subagentType)) return run.goOn(e)
   const scope = await makeScope($, run)
   run.know(scope)
   const name = e.name !== undefined && isName(e.name) ? e.name : null
@@ -697,9 +638,31 @@ async function answerUnsent(
     scope,
     holds,
     name: name ?? '',
-    holdBack: (held) => holdBack($, scope, dispatchEntry(name, who, held.trigger), { ...held, who }),
+    holdBack: async (held) => {
+      // Where the order cannot be read, the entry says as the call's would have.
+      const isOrdered =
+        name !== null &&
+        (await orderedIn($, scope, name, e.subagentType).then(
+          (found) => found !== null,
+          () => true,
+        ))
+      return holdBack($, scope, dispatchEntry(name, who, held.trigger, isOrdered), { ...held, who })
+    },
     write: name === null ? null : (started) => recordUnsent($, scope, e, { ...started, name }),
   })
+}
+
+/** The live session and the order of this name, where one stands of this very type, as the call would have found it. */
+async function orderedIn(
+  $: EngineInterface,
+  scope: Scope,
+  name: string,
+  type: string,
+): Promise<{ readonly live: Live; readonly order: OrderRead } | null> {
+  const live = await findLiveSession($, scope)
+  if (live === null) return null
+  const order = await readOrder($, live.folder, name)
+  return order === null || `orchestra:${typeOf(order.job)}` !== type ? null : { live, order }
 }
 
 /** The record and index of an agent that `answerUnsent` started, where its order stands as the call would have found it. */
@@ -709,10 +672,9 @@ async function recordUnsent(
   e: AgentSpawnInput,
   { name, agentId, model }: { readonly name: string; readonly agentId: string; readonly model: string },
 ): Promise<void> {
-  const live = await findLiveSession($, scope)
-  if (live === null) return
-  const order = await readOrder($, live.folder, name)
-  if (order === null || `orchestra:${typeOf(order.job)}` !== e.subagentType) return
+  const found = await orderedIn($, scope, name, e.subagentType)
+  if (found === null) return
+  const { live, order } = found
   const treeRoot = await treeRootFor($, scope, order.job)
   const { claimed, sending } = await claimRecord($, scope, live, { name, type: e.subagentType, order, treeRoot })
   if (claimed.kind === 'taken') return
@@ -732,7 +694,7 @@ async function noteSpawn(
   e: AgentSpawnInput,
   { agentId, model }: { readonly agentId: string; readonly model: string },
 ): Promise<void> {
-  const entry = { agentId, ...started, type: e.subagentType }
+  const entry = { ...started, type: e.subagentType }
   const index = await writeJson($, scope, startedFile(scope.place.roots, agentId), entry)
   const now = timeAt(await $.clock.now())
   // Claude Code names an agent's tree and its branch by its id, the tree under the main checkout (docs/platform.md, D24).
@@ -763,7 +725,8 @@ function failOn(writes: readonly Written[], step: string = dispatchSteps.record)
 
 /**
  * A message that starts an agent again: held back where an entry of `holds` holds it, and otherwise noted. The program's
- * send-back to an agent that waits for its own background work is refused, and it and Claude Code's wake pass every hold.
+ * send-back to an agent that waits for its own background work is refused; the send-back, and any start of an agent that
+ * waits, pass every hold.
  */
 async function answerResume(
   $: EngineInterface,
@@ -774,7 +737,7 @@ async function answerResume(
   const found = await findStarted($, agentId)
   if (found.kind === 'unreadable') throw new StepFailed(dispatchSteps.started, new Error(found.file.cause))
   if (found.kind === 'missing') {
-    return ownTypes.has(e.subagentType) ? resumeUnindexed($, e, run, { agentId, holds }) : run.goOn(e)
+    return isOwnType(e.subagentType) ? resumeUnindexed($, e, run, { agentId, holds }) : run.goOn(e)
   }
   const { work, name, conversation } = found.value
   const scope = scopeFor($, await makeScope($, run), conversation)
@@ -790,7 +753,7 @@ async function answerResume(
   }
   return start($, e, run, {
     scope,
-    // A message waits while a hold holds; the send-back and Claude Code's own wake belong to a round under way.
+    // A message waits while a hold holds; the send-back and the start of an agent that waits belong to a round under way.
     holds: resume === 'message' ? holds : [],
     name,
     holdBack: async (held) => {
@@ -804,43 +767,40 @@ async function answerResume(
       const all = messagesOf(file)
       const last = all.at(-1)
       const isKept = last !== undefined && e.prompt !== '' && last.text === e.prompt
-      const unsent = (at: string): boolean => file.includes(messageTexts.notDelivered(at, '').slice(0, -1))
-      const first = all.find(({ at, text }) => text === e.prompt && unsent(at)) ?? last
+      const first = all.find(({ at, text }) => text === e.prompt && isUndelivered(file, at)) ?? last
       const text =
         isKept && first !== undefined ? holdTexts.message(name, messages, first.at) : holdTexts.unkeptMessage(name)
       const entry = { kind: 'message', text, holder: 'coordinator', trigger: held.trigger, agent: name }
       return holdBack($, scope, entry, { ...held, who: name }, work)
     },
-    write: ({ agentId: id }) => noteResume($, scope, { work, name, agentId: id, prompt: e.prompt, status }),
+    write: ({ agentId: id }) =>
+      noteResume($, scope, { work, name, agentId: id, prompt: e.prompt, status, dispatcher: conversation }),
   })
 }
 
-/** How Claude Code wakes an agent whose background work is done: its prompt opens so. */
-const wakeMark = '<task-notification>'
-
 /**
- * What starts an agent again: the program's own send-back, which its record marks before it sends; Claude Code's own wake
- * of an agent that waits for its background work, which never ended; or a message, which opens a round. `status` is the
- * agent's in Claude Code's list.
+ * What starts an agent again: the program's own send-back, which its record marks before it sends; a start of an agent
+ * that Claude Code lists as waiting for its own background work, by Claude Code's wake or by a message, whose round has
+ * not ended; or a message to an agent that has ended, which opens a round. `status` is the agent's in Claude Code's list.
  */
 function resumeOf(
   record: Helper | null,
   prompt: string,
   status: AgentStatus | undefined,
 ): 'sendBack' | 'wake' | 'message' {
-  if (status === 'waiting' && prompt.startsWith(wakeMark)) return 'wake'
-  return record?.isSentBack === true && prompt === endTexts.callReport ? 'sendBack' : 'message'
+  if (record?.isSentBack === true && prompt === endTexts.callReport) return 'sendBack'
+  return status === 'waiting' ? 'wake' : 'message'
 }
 
 /**
  * Writes what a start by a message gives: that this process started the agent, and in its record that it runs. Each
  * message held back for it was named to the coordinator when its hold was lifted, and its file keeps the text, so its
- * entries close.
+ * entries close. The log's line on a send-back is written here, once its start went through.
  *
- * A message starts an agent only after it has ended, since one to an agent that runs is delivered into its turn, so each
- * such start opens a round, as `roundOf` in mod/io/messages.ts heads the message: but the program's own send-back, which
- * is part of the round it ended, and Claude Code's own wake, as `resumeOf` tells them. The send-back is told apart by its
- * words together with the record's mark that it was sent, which `sendBack` in mod/events/end.ts writes before it sends:
+ * A message to an agent that runs is delivered into its turn, so a start by a message opens a round, as `roundOf` in
+ * mod/io/messages.ts heads the message: but the program's own send-back, which is part of the round it ended, and the
+ * start of an agent that waits for its own work, as `resumeOf` tells them. The send-back is told apart by its words
+ * together with the record's mark that it was sent, which `sendBack` in mod/events/end.ts writes before it sends:
  * the mark alone may stand from an end that never settled, as one a hook beneath took, and the words alone may be the
  * coordinator's. A new round starts without the last one's send-back and without the mark that a call of `report` broke
  * in it.
@@ -854,12 +814,14 @@ async function noteResume(
     agentId,
     prompt,
     status,
+    dispatcher,
   }: {
     readonly work: string
     readonly name: string
     readonly agentId: string
     readonly prompt: string
     readonly status: AgentStatus | undefined
+    readonly dispatcher: string
   },
 ): Promise<void> {
   await noteStarted($, agentId)
@@ -867,16 +829,21 @@ async function noteResume(
   // Its record says it runs from here on, so no first request writes it.
   await hear($, agentId, now, false)
   const path = recordFile(workFolder(scope.place.roots, work), name)
-  const opened = { round: false }
+  const resumed = { as: 'message' as ReturnType<typeof resumeOf>, round: 1 }
   const record = await changeJson($, scope, path, asHelper, (old) => {
     if (old === null) return null
     const running = { state: 'running' as const, lastEventAt: now }
-    opened.round = resumeOf(old, prompt, status) === 'message'
-    return opened.round ? { ...running, rounds: (old.rounds ?? 1) + 1, isSentBack: false } : running
+    resumed.as = resumeOf(old, prompt, status)
+    resumed.round = old.rounds ?? 1
+    return resumed.as === 'message' ? { ...running, rounds: resumed.round + 1, isSentBack: false } : running
   })
-  if (opened.round) await markReportFault($, agentId, false)
+  if (resumed.as === 'message') await markReportFault($, agentId, false)
+  const logged =
+    resumed.as === 'sendBack' && record.kind === 'written'
+      ? await logLine($, scope, 'sentBack', { agent: name, round: resumed.round }, null, dispatcher)
+      : null
   await closeWaiting($, scope, { work, name, message: prompt })
-  failOn([record])
+  failOn([record, ...(logged === null ? [] : [logged])])
 }
 
 /**
@@ -914,15 +881,17 @@ async function resumeUnindexed(
 }
 
 /**
- * When each agent of orchestra's that this process started, anew or by a message, was last heard of, by its id, and
- * whether its first request, which writes that it runs, is still to come. The time stands in `$.state` too, and goes into
- * the record only where the record is written for another reason.
+ * Each agent of orchestra's that this process started, anew or by a message, by its id, and whether its first request,
+ * which writes that it runs, is still to come.
  */
-const heard = new Map<string, { readonly at: string; readonly isFirstDue: boolean }>()
+const heard = new Map<string, boolean>()
 
-/** Notes that the agent of this id was heard of at `at`. */
+/**
+ * Notes that the agent of this id was heard of at `at`, in `$.state`, where `status` and an end read it. The time goes
+ * into the record only where the record is written for another reason.
+ */
 async function hear($: EngineInterface, agentId: string, at: string, isFirstDue: boolean): Promise<void> {
-  heard.set(agentId, { at, isFirstDue })
+  heard.set(agentId, isFirstDue)
   await $.state.set({ plugin: 'orchestra', key: 'lastEventAt', id: agentId }, at)
 }
 
@@ -933,11 +902,11 @@ async function hear($: EngineInterface, agentId: string, at: string, isFirstDue:
  */
 export async function noteStep($: EngineInterface, e: TurnStepInput, run: Run): Promise<void> {
   const { agentId } = e
-  const last = agentId === undefined ? undefined : heard.get(agentId)
-  if (agentId === undefined || last === undefined) return
+  const isFirstDue = agentId === undefined ? undefined : heard.get(agentId)
+  if (agentId === undefined || isFirstDue === undefined) return
   const now = timeAt(await $.clock.now())
-  await hear($, agentId, now, last.isFirstDue)
-  if (!last.isFirstDue) return
+  await hear($, agentId, now, isFirstDue)
+  if (!isFirstDue) return
   const found = await findStarted($, agentId)
   if (found.kind === 'unreadable') throw new StepFailed(dispatchSteps.started, new Error(found.file.cause))
   if (found.kind === 'missing') return
@@ -953,5 +922,5 @@ export async function noteStep($: EngineInterface, e: TurnStepInput, run: Run): 
       return { state: 'running' as const, lastEventAt: now, ...(effort === undefined ? {} : { effort }) }
     }),
   ])
-  heard.set(agentId, { at: now, isFirstDue: false })
+  heard.set(agentId, false)
 }

@@ -15,15 +15,15 @@ import { expect, mock, test } from 'claude-code/testing'
 import { jobs, typeOf, type Job } from '../mod/core/jobs.ts'
 import { renderOrder, type Order } from '../mod/core/order.ts'
 import { briefFile } from '../mod/core/paths.ts'
-import type { Helper, PlannedItem, Session } from '../mod/core/records.ts'
+import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { StepFailed } from '../mod/core/fault.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn, noteStep, onDefinition } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
-import { dispatchSteps, holdTexts } from '../mod/text/dispatch.ts'
+import { dispatchSteps } from '../mod/text/dispatch.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
-import { findStarted, runs } from '../mod/io/agents.ts'
+import { findStarted } from '../mod/io/agents.ts'
 import { answerFrom, data, faultsIn, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
 
 const root = '/plugin'
@@ -286,6 +286,13 @@ test("a started name in another case, or one that holds a path, opens no running
     expect(deny).toContain('call brief')
   }
   expect((await dispatch($, callFor(build))).deny).toContain('has started already')
+  // With no record standing, the order of S1-BUILD, which the file system opens for `s1-build`, is no order of that name.
+  folder.files.delete(recordOf)
+  const folded = await dispatch($, { ...callFor(build), name: 's1-build' })
+  expect([folded.made, folded.deny]).toEqual([
+    [],
+    expect.stringContaining('No order for the agent "s1-build" can be read'),
+  ])
 })
 
 // Other agents, and conversations without a session
@@ -365,22 +372,35 @@ test("the person's agentModel names the model, and a project's file does not", a
   }
 })
 
-test('a call for the strongest model runs on it where the entry allows the job, and is refused where it does not', async () => {
-  const plan = orderOf('build', { isPlanSession: true })
+test('an order that asks for the strongest model runs on it where the entry allows the job, and is refused where it does not', async () => {
+  const plan = { ...orderOf('build', { isPlanSession: true }), isStrongest: true }
   const allows = { [personal]: JSON.stringify({ strongestModelFor: 'plans-and-designs' }) }
   const allowed = await folderOf({ session: { name: 'shop-plan' }, orders: [plan], files: allows })
-  const ran = await dispatch(allowed.$, { ...callFor(plan), model: 'fable' })
+  const ran = await dispatch(allowed.$, callFor(plan))
   expect([ran.made.length, ran.made[0]?.model, ran.made[0]?.effort]).toEqual([1, 'fable', 'high'])
   for (const [session, files, value] of [
     [{}, allows, 'plans-and-designs'],
     [{ name: 'shop-plan' }, {}, 'nothing'],
   ] as const) {
     const folder = await folderOf({ session, orders: [plan], files })
-    const { made, deny } = await dispatch(folder.$, { ...callFor(plan), model: 'fable' })
+    const { made, deny } = await dispatch(folder.$, callFor(plan))
     expect(made).toEqual([])
     expect(deny).toContain(`entry strongestModelFor stands at "${value}"`)
     expect(deny).not.toContain('override')
   }
+})
+
+test("a call's own model counts for nothing, and the line of the ask typed into the notes asks nothing", async () => {
+  const allows = { [personal]: JSON.stringify({ strongestModelFor: 'plans-and-designs' }) }
+  const asking = { ...orderOf('build', { isPlanSession: true }), notes: 'Model: strongest' }
+  const folder = await folderOf({ session: { name: 'shop-plan' }, orders: [asking], files: allows })
+  const { made } = await dispatch(folder.$, { ...callFor(asking), model: 'fable' })
+  expect(made.map(({ model }) => model)).toEqual(['opus'])
+  // Where the person's agentModel is fable, the call that auto mode refused, repeated as it was rewritten, goes out.
+  const fable = { [personal]: JSON.stringify({ agentModel: 'fable' }) }
+  const repeated = await folderOf({ orders: [build], files: fable })
+  const again = await dispatch(repeated.$, { ...callFor(build), model: 'fable', effort: 'high' })
+  expect([again.deny, again.made.map(({ model }) => model)]).toEqual(['', ['fable']])
 })
 
 test('a writer and a runner on each job but research get a tree where the folder has git, and nobody else', async () => {
@@ -457,7 +477,10 @@ test('neither override nor unchecked passes a name that has started or the stron
       folder.files.set(recordOf, '{')
       return Promise.resolve({ ...callFor(build), subagent_type: 'orchestra:runner' })
     },
-    strongest: () => Promise.resolve({ ...callFor(build), model: 'fable' }),
+    strongest: async (folder: Awaited<ReturnType<typeof folderOf>>) => {
+      folder.files.set(briefFile(shop, 'S1-BUILD'), await renderOrder({ ...build, isStrongest: true }, []))
+      return callFor(build)
+    },
   }
   for (const [what, prepare] of Object.entries(refusals)) {
     for (const pass of ['override', 'unchecked'] as const) {
@@ -580,11 +603,8 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
       { kind: 'branch', name: 'worktree-agent-a7' },
     ],
   })
-  const index = { agentId: 'a7', workspace: '/shop', work: 'shop', name: 'S1-BUILD', type: 'orchestra:writer' }
-  expect(await findStarted(folder.$, 'a7')).toEqual({
-    kind: 'found',
-    value: { ...index, session: 'shop-1', conversation: me, dispatchedAt: now },
-  })
+  const index = { work: 'shop', name: 'S1-BUILD', type: 'orchestra:writer', session: 'shop-1', conversation: me }
+  expect(await findStarted(folder.$, 'a7')).toEqual({ kind: 'found', value: index })
   // Its first step says it runs, at the effort the request carries. A later one writes no file, and when the agent was
   // last heard of stands in the state alone, for the next write of the record.
   await step(folder.$, 'a7', 'high')
@@ -671,20 +691,6 @@ test('in a linked worktree the record names the tree under the main checkout, wh
       created: [expect.anything(), { kind: 'tree', path: tree }, { kind: 'branch', name: 'worktree-agent-a7' }],
     })
   }
-})
-
-test('an agent the list gives as waiting runs, and one it gives as completed does not, also where its record reads running', async () => {
-  const folder = await folderOf({ orders: [build] })
-  await dispatch(folder.$, callFor(build), { beneath: starting(folder.$) })
-  await step(folder.$, 'a7', 'high')
-  const record = readRecord(folder.files) as unknown as Helper
-  folder.listed.push({ id: 'a7', name: 'S1-BUILD', status: 'waiting', type: 'orchestra:writer' } as AgentInfo)
-  expect(await runs(folder.$, record)).toBe(true)
-  folder.listed.splice(0, 1, { id: 'a7', name: 'S1-BUILD', status: 'completed', type: 'orchestra:writer' } as AgentInfo)
-  expect([record.state, await runs(folder.$, record)]).toEqual(['running', false])
-  // Where the list names it no more, it runs since this process started it, by its id.
-  folder.listed.splice(0, 1)
-  expect(await runs(folder.$, record)).toBe(true)
 })
 
 test('where the call does not start the agent, its record goes, so that its name is free again', async () => {
@@ -808,6 +814,12 @@ test("a dispatch Claude Code's limit keeps back waits in the ledger under slot, 
 // The person's stop falling while a dispatch is under way
 
 const stopSentence = 'The person has stopped the work: it waits until they go on.'
+/** What the call's result says where the stop fell as S1-BUILD started, and it was stopped, or it was not and why. */
+const stoppedS1 =
+  "S1-BUILD started while the person's stop was being set, so orchestra stopped it at once, and it does no work now: its work goes on in a new order, by brief with after, once the person goes on."
+const unstoppedS1 = (reason: string) =>
+  "S1-BUILD started while the person's stop was being set, and orchestra could not stop it, so it works on: stop it with TaskStop." +
+  (reason === '' ? '' : ` Claude Code answered: ${reason}`)
 
 /** A planted entry that holds nothing for its first `free` asks, as a stop that falls after them, and holds every later. */
 function stopAfter(free: number): DispatchHold {
@@ -850,7 +862,7 @@ test('a stop that falls while Claude Code makes the agent stops it at once, and 
   const holds = [stopAfter(2)]
   const { result } = await dispatch($, callFor(build), { holds, beneath: startingUnder($, holds) })
   expect(stops).toEqual([{ tool: 'TaskStop', task_id: 'a7' }])
-  expect(result).toEqual({ result: 'started', context: [holdTexts.stoppedAtStart('S1-BUILD', stopSentence)] })
+  expect(result).toEqual({ result: 'started', context: [stoppedS1] })
   // It started: its name is used up, and nothing asks for the same call again.
   expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7' })
   expect(ledgerOf(folder.files)).toEqual([])
@@ -948,7 +960,7 @@ test('an agent a message started that the last look cannot stop is a fault, sinc
   )
   expect([thrown?.step, String((thrown?.cause as Error | undefined)?.message)]).toEqual([
     dispatchSteps.stopAtStart,
-    holdTexts.unstoppedAtStart('S1-BUILD', stopSentence, refused.text),
+    unstoppedS1(refused.text),
   ])
   // Where TaskStop stops it, nothing is amiss.
   const stopped = stopping(folder)
@@ -976,16 +988,12 @@ test("a dispatch's spawn writes its record and closes its waiting entries before
 test('the call says the agent was stopped as it started only where TaskStop stopped it or Claude Code lists it as ended', async () => {
   const refused = { isError: true, result: 'No task a7 is running.', text: 'No task a7 is running.' } as const
   const cases = [
-    [() => Promise.resolve(refused), [], holdTexts.unstoppedAtStart('S1-BUILD', stopSentence, refused.text)],
-    [() => Promise.resolve({ deny: 'Not now.' }), [], holdTexts.unstoppedAtStart('S1-BUILD', stopSentence, 'Not now.')],
-    [
-      () => Promise.reject(new Error('It broke.')),
-      [],
-      holdTexts.unstoppedAtStart('S1-BUILD', stopSentence, 'It broke.'),
-    ],
+    [() => Promise.resolve(refused), [], unstoppedS1(refused.text)],
+    [() => Promise.resolve({ deny: 'Not now.' }), [], unstoppedS1('Not now.')],
+    [() => Promise.reject(new Error('It broke.')), [], unstoppedS1('It broke.')],
     // The stop got there first, or the agent ended its turn as it was stopped.
-    [() => Promise.resolve(refused), ['killed'], holdTexts.stoppedAtStart('S1-BUILD', stopSentence)],
-    [() => Promise.resolve(refused), ['idle'], holdTexts.stoppedAtStart('S1-BUILD', stopSentence)],
+    [() => Promise.resolve(refused), ['killed'], stoppedS1],
+    [() => Promise.resolve(refused), ['idle'], stoppedS1],
   ] as const
   for (const [answer, statuses, note] of cases) {
     const folder = await folderOf({ orders: [build] })
@@ -1034,7 +1042,11 @@ test('a conversation that does not hold the folder asks the holds too, and start
   })
   const { made, deny } = await dispatch(folder.$, callFor(build), { holds: [stopAfter(0)] })
   expect(made).toEqual([])
-  expect(deny).toStartWith('S1-BUILD did not start, and orchestra could not write down that it waits: ')
+  // No ledger is this conversation's, so the answer says that nothing waits, and no entry is opened.
+  expect(deny).toBe(
+    "Nothing new starts until the person goes on, so S1-BUILD did not start. This conversation holds no session of orchestra's, so nothing waits for it in a ledger: make the same call again once the person goes on.",
+  )
+  expect(ledgerOf(folder.files)).toEqual([])
   // Where nothing holds, the call goes on as made.
   expect((await dispatch(folder.$, callFor(build))).made).toHaveLength(1)
 })
@@ -1117,7 +1129,7 @@ test('once a dispatch that waited starts, its entries close whatever their trigg
   }
   const run = { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined }
   const goOn = (input: AgentReportInput) => Promise.resolve({ text: input.text })
-  await answerReport($, e as unknown as AgentReportInput, { ...run, goOn }, [])
+  await answerReport($, e as unknown as AgentReportInput, { ...run, goOn })
   expect(submitted).toEqual([])
   expect(readRecord(folder.files)).toMatchObject({ state: 'stopped' })
 })
@@ -1130,7 +1142,10 @@ async function registered(
   {
     answer = () => ({ result: 'started' }),
     planted = {},
-  }: { answer?: () => ToolCallResult; planted?: Readonly<Record<string, () => unknown>> } = {},
+  }: {
+    answer?: (e: ToolCallInput) => ToolCallResult | Promise<ToolCallResult>
+    planted?: Readonly<Record<string, () => unknown>>
+  } = {},
 ) {
   const engine = makeCaller(worked(me))
   engine.files.set(briefFile(shop, 'S1-BUILD'), await renderOrder(build, []))
@@ -1146,10 +1161,61 @@ async function registered(
   const reached: Record<string, unknown>[] = []
   on('tool.call', { tool: 'Agent' }, (_$, e) => {
     reached.push({ ...e })
-    return answer()
+    return answer(e)
   })
   return { engine, reached }
 }
+
+/**
+ * Makes the folder's file unreadable and Claude Code's state refuse its next read, once `breakOnce` is called: the look
+ * at whether another conversation took the folder then throws, as where the file is half written and the state does not
+ * answer in time. The file is whole again as the state refuses.
+ */
+function breakTheLook(on: On, { files }: { readonly files: Map<string, string> }) {
+  const once = { isOn: false, file: '' }
+  on('state.get', { plugin: 'orchestra', key: 'heldWork' }, (_$, e, next) => {
+    if (!once.isOn) return next(e)
+    once.isOn = false
+    files.set(held, once.file)
+    return { deny: 'did not answer within 10000ms' }
+  })
+  return () => {
+    once.isOn = true
+    once.file = files.get(held) ?? ''
+    files.set(held, '{')
+  }
+}
+
+test('where the look at the folder breaks at the spawn of a call, the agent keeps its record, its name is used, and one fault is recorded', async ($, on) => {
+  const breaking: { breakOnce?: () => void } = {}
+  const { engine, reached } = await registered(on, {
+    answer: async (e) => {
+      breaking.breakOnce?.()
+      const started = await $.agent.spawn({
+        tool_use_id: e.tool_use_id,
+        prompt: String((e as { readonly prompt?: unknown }).prompt),
+        description: 'build of S1',
+        subagentType: 'orchestra:writer',
+        name: 'S1-BUILD',
+        provider: { plugin: 'orchestra@inline', tier: 'user' },
+        parentModel: 'claude-opus-5-5',
+        background: true,
+        fork: false,
+      })
+      return { result: `started ${String(started.agentId)}` }
+    },
+  })
+  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'a7' }))
+  breaking.breakOnce = breakTheLook(on, engine)
+  const { result } = await $.tool.call({ tool: 'Agent', ...callFor(build) })
+  expect(result).toBe('started a7')
+  expect(JSON.parse(engine.files.get(recordOf) ?? '{}')).toMatchObject({ name: 'S1-BUILD', agentId: 'a7' })
+  expect(engine.files.has(`${data}/started/a7.json`)).toBe(true)
+  expect(faultsIn(engine)).toHaveLength(1)
+  // A second call of the name starts nothing.
+  const again = await $.tool.call({ tool: 'Agent', ...callFor(build) })
+  expect([again.deny, reached.length]).toEqual([expect.stringContaining('has started already') as unknown, 1])
+})
 
 test("where the handler throws before it goes on, the call reaches Claude Code once, on the definition's model, and one fault is recorded", async ($, on) => {
   // A call of Claude Code's that gives no answer is a fault, where one it refuses by rule is none.
@@ -1289,6 +1355,19 @@ test('where the spawn handler throws before it goes on, the agent starts once, a
   const { engine, reached } = beneathAgent(on, { [`${data}/started/a7.json`]: '{' })
   const started = await $.agent.spawn(resumed)
   expect([started.agentId, reached.spawn]).toEqual(['a7', 1])
+  expect(faultsIn(engine)).toHaveLength(1)
+})
+
+test('where the look at the folder breaks at the start by a message, the round is counted, and one fault is recorded', async ($, on) => {
+  const { engine, reached } = beneathAgent(on, {
+    [`${data}/started/a7.json`]: JSON.stringify(startedA7),
+    [recordOf]: JSON.stringify({ name: 'S1-BUILD', session: 'shop-1', state: 'reported', report: null, agentId: 'a7' }),
+  })
+  const breakOnce = breakTheLook(on, engine)
+  breakOnce()
+  const started = await $.agent.spawn(resumed)
+  expect([started.agentId, reached.spawn]).toEqual(['a7', 1])
+  expect(JSON.parse(engine.files.get(recordOf) ?? '{}')).toMatchObject({ state: 'running', rounds: 2 })
   expect(faultsIn(engine)).toHaveLength(1)
 })
 

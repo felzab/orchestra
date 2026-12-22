@@ -118,6 +118,15 @@ test('a further valid call in the same round replaces both files', async () => {
   expect(folder.files.get(page2)).toBe(renderReport(storedOf(again)))
 })
 
+test('an agent with no item names no requirement, and its report is stored', async () => {
+  const engine = folderOf()
+  const helper = JSON.parse(engine.files.get(record) ?? '{}') as Record<string, unknown>
+  engine.files.set(record, JSON.stringify({ ...helper, item: null }))
+  const answer = await callReport(engine, { ...given, requirements: [] })
+  expect(answer.exitCode).toBe(0)
+  expect(engine.files.has(data2)).toBe(true)
+})
+
 test('a call from the coordinator, or from an agent the index does not hold, is refused and stores nothing', async () => {
   const folder = folderOf()
   const fromCoordinator = await callReport(folder, given, callOf('report', 'coordinator'))

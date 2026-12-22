@@ -1,9 +1,9 @@
 // What a conversation does when another one has taken its folder.
 import type { EngineInterface } from 'claude-code'
 import { workFile, workFolder } from '../core/paths.ts'
-import { asHelper, asWork } from '../core/records.ts'
+import { asWork } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
-import { recordFile, stopRunning } from '../io/agents.ts'
+import { stopRunning } from '../io/agents.ts'
 import { countsAsTyped, look } from '../io/holder.ts'
 import { readJson } from '../io/store.ts'
 import { takeoverStrings } from '../text/takeover.ts'
@@ -67,20 +67,25 @@ async function tell($: EngineInterface, sentence: string): Promise<void> {
  * who did not, and each file that kept it from knowing. Claude Code lists the agents of this process alone, those sent
  * out before a `/clear` among them, and `stop` stops those of the work that run. Their trees stay. It writes nothing
  * into the work, whose folder is another's now: the end of each comes through `agent.report`, whose writes the look
- * bars. So it sets `startedAgents` of each stopped one to false in this conversation's memory, for `runs`, where the
- * list no longer names it.
+ * bars. So it sets the flag `startedAgents` in `$.state` to false for each stopped one, for `runs`, where the list no
+ * longer names it.
  */
 async function stopOwn($: EngineInterface, scope: Scope, work: string): Promise<readonly string[]> {
   const folder = workFolder(scope.place.roots, work)
-  const { ended, unstopped, unreadable } = await stopRunning($, scope, work, folder)
-  for (const name of ended) {
-    const record = await readJson($, recordFile(folder, name), asHelper)
-    const agentId = record.kind === 'found' ? (record.value.agentId ?? null) : null
-    if (agentId !== null) await $.state.set({ plugin: 'orchestra', key: 'startedAgents', id: agentId }, false)
+  const { ended, unstopped, unreadable } = await stopRunning($, work, folder)
+  for (const { agentId } of ended) {
+    await $.state.set({ plugin: 'orchestra', key: 'startedAgents', id: agentId }, false)
   }
   const names = unstopped.map(({ name }) => name)
   return [
-    ...(ended.length === 0 ? [] : [takeoverStrings.stopped(work, ended)]),
+    ...(ended.length === 0
+      ? []
+      : [
+          takeoverStrings.stopped(
+            work,
+            ended.map(({ name }) => name),
+          ),
+        ]),
     ...(names.length === 0 ? [] : [takeoverStrings.unstopped(work, names)]),
     ...unreadable.map(({ path }) => takeoverStrings.unread(path)),
   ]

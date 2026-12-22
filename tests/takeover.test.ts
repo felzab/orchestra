@@ -360,7 +360,7 @@ const endOf = ($: EngineInterface, agentId: string) => {
     text: 'stopped',
   }
   const goOn = (input: AgentReportInput): Promise<AgentReportResult> => Promise.resolve({ text: input.text })
-  return answerReport($, e, { ...run, goOn }, [])
+  return answerReport($, e, { ...run, goOn })
 }
 
 test('the look that finds the folder taken stops its agents and writes nothing, also where the other ended', async () => {

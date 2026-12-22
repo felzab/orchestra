@@ -173,7 +173,7 @@ export async function findRunning(
 
 /** What stopping the agents of a work came to: who ended, who did not and why, and what could not be read. */
 export interface Stopped {
-  readonly ended: readonly string[]
+  readonly ended: readonly Running[]
   /** `reason` is Claude Code's own words, and may be empty. */
   readonly unstopped: readonly { readonly name: string; readonly reason: string }[]
   readonly unreadable: readonly Unreadable[]
@@ -183,28 +183,27 @@ export interface Stopped {
  * Stops each agent of orchestra's of this work that runs, as `findRunning` finds them, with Claude Code's `TaskStop`. Its
  * tree stays as it is. `folder` is the work's.
  */
-export async function stopRunning($: EngineInterface, scope: Scope, work: string, folder: string): Promise<Stopped> {
+export async function stopRunning($: EngineInterface, work: string, folder: string): Promise<Stopped> {
   const { agents, unreadable } = await findRunning($, work, folder)
-  const ended: string[] = []
+  const ended: Running[] = []
   const unstopped: { name: string; reason: string }[] = []
-  for (const { agentId, name } of agents) {
-    const reason = await stopOne($, scope, agentId)
-    if (reason === null) ended.push(name)
-    else unstopped.push({ name, reason })
+  for (const agent of agents) {
+    const reason = await stopOne($, agent.agentId)
+    if (reason === null) ended.push(agent)
+    else unstopped.push({ name: agent.name, reason })
   }
   return { ended, unstopped, unreadable }
 }
 
 /**
- * Stops one agent, and gives why it did not stop, or `null`. A call that rejects is that agent's alone, so the others are
- * still stopped; one Claude Code gave up on ends the stop.
+ * Stops one agent with Claude Code's `TaskStop`, and gives why it did not stop, in Claude Code's own words, which may be
+ * empty, or `null`. A call that rejects is that agent's alone, so the others are still stopped.
  */
-async function stopOne($: EngineInterface, scope: Scope, agentId: string): Promise<string | null> {
+export async function stopOne($: EngineInterface, agentId: string): Promise<string | null> {
   try {
     const result = await $.tool.call({ tool: 'TaskStop', task_id: agentId })
     return result.deny ?? (result.isError === true ? (result.text ?? '') : null)
   } catch (error) {
-    if (scope.signal.aborted) throw error
     return error instanceof Error ? error.message : String(error)
   }
 }

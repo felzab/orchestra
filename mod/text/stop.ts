@@ -10,7 +10,7 @@ const listed = (names: readonly string[]): string =>
 const agents = (count: number): string => (count === 1 ? '1 agent' : `${String(count)} agents`)
 
 /** That the stop stands, and that a fault kept the action from waiting where the coordinator would find it. */
-const faultWhileStopped = "The person has stopped orchestra's agents, and orchestra had a fault of its own"
+const faultWhileStopped = 'Nothing new starts until the person goes on, and orchestra had a fault of its own'
 
 export const stopTexts = {
   /** The words of the registry's entry of `stop`, which the reply and the page of commands take from there. */
@@ -106,6 +106,8 @@ export const stopTexts = {
    */
   held: (agent: string): string =>
     `Nothing new starts until the person goes on, so ${agent} waits in the ledger; orchestra names it then.`,
+  /** The evidence with which going on closes an entry that no start of its agent closes, once it has named it. */
+  namedAtGoOn: 'Named to the coordinator as the person went on.',
   /** The refusal of an `Agent` call where the dispatch broke while the stop stands. */
   unheldDispatch: `${faultWhileStopped}, so this agent did not start and no ledger entry keeps the call: make it again once the person goes on.`,
   /** The refusal of a message that would start an ended agent, where its start broke while the stop stands. */

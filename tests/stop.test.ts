@@ -24,6 +24,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry, stopWords } from '../mod/ops/registry.ts'
 import { stop } from '../mod/ops/stop.ts'
 import { endTexts } from '../mod/text/report.ts'
+import { messageTexts } from '../mod/text/messages.ts'
 import { stopTexts } from '../mod/text/stop.ts'
 import { answerFrom, callOf, data, faultsIn, held, logged, makeCaller, me, run, shownIn, worked } from './caller.ts'
 
@@ -148,11 +149,13 @@ test("an agent of orchestra's type that no index names is stopped too, and one a
     { id: 'c3', status: 'running', type: 'orchestra:writer' },
     { id: 'd4', status: 'running', type: 'general-purpose' },
     { id: 'e5', status: 'completed', type: 'orchestra:runner' },
+    { id: 'f6', status: 'running', type: 'orchestra:writer' },
   ]
-  const folder = folderOf({ [`${data}/started/c3.json`]: otherWork }, listed)
+  // This work has an agent of the same name, which runs as `f6`.
+  const folder = folderOf({ ...agentOf('f6', 'S9-BUILD'), [`${data}/started/c3.json`]: otherWork }, listed)
   const { text } = await stopWith(folder)
-  expect(folder.stops).toEqual(['b9'])
-  expect(text).toStartWith('Stopped 1 agent: b9.')
+  expect(folder.stops).toEqual(['b9', 'f6'])
+  expect(text).toStartWith('Stopped 2 agents: b9 and S9-BUILD.')
 })
 
 test('where an agent ran and none was stopped, or a file could not be read, the reply does not say that none ran', async () => {
@@ -421,7 +424,6 @@ test('a switch typed while a plain stop stands is a switch, and going on ends it
     folder.$,
     { ...ended, provider: { plugin: 'orchestra@inline', tier: 'user' } },
     going((e: AgentReportInput): Promise<AgentReportResult> => Promise.resolve({ text: e.text })),
-    [],
   )
   expect(told.text).toBe(`${endTexts.failed('S3-BUILD')}\n${endTexts.lastEnded(stopTexts.steps)}`)
   await stopWith(folder, { goOn: true })
@@ -625,6 +627,70 @@ test('while the stop stands a dispatch and a message to an ended agent wait in t
   expect((await startBoth(reloaded.$)).made).toHaveLength(2)
 })
 
+/** The ids of the entries the ledger holds open. */
+const openIn = (files: ReadonlyMap<string, string>): unknown[] => {
+  const lines = linesOf(files, ledger)
+  const closed = new Set(lines.filter(({ event }) => event === 'close').map(({ id }) => id))
+  return lines.filter(({ event, id }) => event === 'open' && !closed.has(id)).map(({ id }) => id)
+}
+
+test('once the person goes on and each start is made, nothing waits: a dispatch with an order and one without, a message by name and one by id', async () => {
+  const folder = await ordered()
+  // The message to S2-BUILD stands in its file, as SendMessage records it; the one to `a9`, which no index names, nowhere.
+  folder.files.set(
+    `${shop}/messages/S2-BUILD.md`,
+    `${messageTexts.heading(timeAt(now), 2, 'S2-BUILD', false)}\n\n\`\`\`\nBlue.\n\`\`\`\n`,
+  )
+  await stopWith(folder)
+  const holds = makeRegistry(folder.$).dispatchHolds
+  const starts: string[] = []
+  const spawnOf = (e: ToolCallInput) =>
+    answerSpawn(
+      folder.$,
+      { ...resumed, tool_use_id: e.tool_use_id, name: 'S1-BUILD', resume: undefined },
+      going((): Promise<AgentSpawnResult> => {
+        starts.push('S1-BUILD')
+        return Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a1b' })
+      }),
+      holds,
+    )
+  const call = (name: string, id: string) =>
+    answerAgentCall(
+      folder.$,
+      { tool: 'Agent', tool_use_id: id, subagent_type: 'orchestra:writer', name, description: 'build', prompt: 'Go.' },
+      going(async (e: ToolCallInput): Promise<ToolCallResult> => {
+        if (name === 'S1-BUILD') await spawnOf(e)
+        else starts.push(name)
+        return { result: 'started' }
+      }),
+      holds,
+    )
+  const message = (agentId: string) =>
+    answerSpawn(
+      folder.$,
+      { ...resumed, resume: { agentId } },
+      going((): Promise<AgentSpawnResult> => {
+        starts.push(agentId)
+        return Promise.resolve({ model: 'claude-opus-5-5', agentId })
+      }),
+      holds,
+    )
+  const startAll = async () => {
+    await call('S1-BUILD', 'u1')
+    folder.state.set('passOnce', 'the person agreed')
+    await call('S9-BUILD', 'u3')
+    await message('a1')
+    await message('a9')
+  }
+  await startAll()
+  expect(starts).toEqual([])
+  expect(openIn(folder.files)).toHaveLength(4)
+  await stopWith(folder, { goOn: true })
+  await startAll()
+  expect(starts).toEqual(['S1-BUILD', 'S9-BUILD', 'a1', 'a9'])
+  expect(openIn(folder.files)).toEqual([])
+})
+
 // Going on by a typed start, which begin uses up where it takes the folder
 
 /** The work `shop` with its stop set and a dispatch that waited for it, held by `holder`. */
@@ -753,7 +819,10 @@ const settingsBreak = { 'vcs.detect': null }
 test('while the stop stands, a dispatch whose handler breaks before it goes on is refused, with one fault', async ($, on) => {
   const { engine, reached } = await registered(on, { stoppedAt: timeAt(now), planted: settingsBreak })
   const { deny } = await $.tool.call({ tool: 'Agent', ...callOfS1 })
-  expect([deny, reached.agent]).toEqual([stopTexts.unheldDispatch, 0])
+  // Read during a switch too, so it says nothing of who stopped what.
+  const sentence =
+    'Nothing new starts until the person goes on, and orchestra had a fault of its own, so this agent did not start and no ledger entry keeps the call: make it again once the person goes on.'
+  expect([deny, reached.agent]).toEqual([sentence, 0])
   expect(faultsIn(engine)).toHaveLength(1)
 })
 
@@ -804,7 +873,9 @@ const brokenIndex = { [`${data}/started/a7.json`]: '{' }
 test('while the stop stands, a message whose start breaks before it goes on starts no agent, with one fault', async ($, on) => {
   const { engine, reached } = await registered(on, { stoppedAt: timeAt(now), files: brokenIndex })
   const { deny } = (await $.agent.spawn(resumed)) as { deny?: string }
-  expect([deny, reached.spawn]).toEqual([stopTexts.unheldMessage, 0])
+  const sentence =
+    "Nothing new starts until the person goes on, and orchestra had a fault of its own, so this message started no agent and no ledger entry keeps it: once the person goes on, send it again from the agent's file in messages/."
+  expect([deny, reached.spawn]).toEqual([sentence, 0])
   expect(faultsIn(engine)).toHaveLength(1)
 })
 

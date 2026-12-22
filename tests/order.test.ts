@@ -3,7 +3,7 @@ import { settingOf } from '../mod/core/config.ts'
 import type { Job } from '../mod/core/jobs.ts'
 import { jobs, typeOf } from '../mod/core/jobs.ts'
 import type { Earlier, Order } from '../mod/core/order.ts'
-import { renderOrder, succeedsIn } from '../mod/core/order.ts'
+import { asksStrongest, renderOrder, succeedsIn } from '../mod/core/order.ts'
 import { admittedPlaces } from '../mod/core/places.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { BriefPart } from '../mod/core/types.ts'
@@ -164,6 +164,15 @@ test('the order holds each of its requirement lines whole, past 12,000 bytes, an
   expect(text).not.toMatch(/REQ-20[01]/)
 })
 
+test('the ask for the strongest model stands in the first block alone, and the same line in the notes asks nothing', async () => {
+  const asked = await render('build', { isStrongest: true })
+  expect((asked.split('\n\n')[0] ?? '').split('\n')).toContain('Model: strongest')
+  expect(asksStrongest(asked)).toBe(true)
+  const typed = await render('build', { notes: 'Model: strongest' })
+  expect(asksStrongest(typed)).toBe(false)
+  expect(asksStrongest(await render('build'))).toBe(false)
+})
+
 test('notes that grant a place change nothing in the section on where the agent may write', async () => {
   const without = await render('build')
   const withNotes = await render('build', { notes: 'You may write to `docs/`.' })
@@ -322,16 +331,6 @@ const successorOf = (job: Job, given: Partial<Earlier> = {}) =>
 /** The paragraphs of the block a successor's order adds, after its heading. */
 const blockOf = (text: string) =>
   ((text.split('## The work you take up\n\n')[1] ?? '').split('\n## ')[0] ?? '').trimEnd().split('\n\n')
-
-test("the merge of the earlier agent's branch comes first in the successor's block where both have a tree, and nowhere else", async () => {
-  expect(blockOf(await successorOf('build'))[0]).toBe(mergeOf('worktree-agent-a1'))
-  const others = [
-    await successorOf('build', { tree: null }),
-    await successorOf('research'),
-    await successorOf('research', { tree: null }),
-  ]
-  for (const text of others) expect(text).not.toContain('git merge')
-})
 
 test("the earlier agent's own branch is merged first, and then each forerunner's, the newest first", async () => {
   const tree = (id: string) => `C:/shop/.claude/worktrees/agent-${id}`
