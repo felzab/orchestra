@@ -153,7 +153,8 @@ async function pathsOf(
 ): Promise<readonly string[]> {
   if (commits.length === 0) return []
   const paths = new Set<string>()
-  for (const line of entriesOf(await ask($, tree.path, ['log', '-z', '--format=%H %P', `${sessionTip}..HEAD`]))) {
+  const listing = ['log', '-z', '--no-show-signature', '--format=%H %P', `${sessionTip}..HEAD`]
+  for (const line of entriesOf(await ask($, tree.path, listing))) {
     const [commit = '', parent = '', second] = line.split(' ')
     if (second !== undefined || !commits.includes(commit)) continue
     const changed = await ask($, tree.path, ['diff', '--name-only', '-z', '--no-renames', parent, commit])
