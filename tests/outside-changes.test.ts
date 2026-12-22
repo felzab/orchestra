@@ -4,7 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import { asWork } from '../mod/core/records.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { logLine } from '../mod/io/log.ts'
-import { nameChanges, noteListing } from '../mod/io/outside-changes.ts'
+import { nameChanges, noteListing, runBetweenLooks } from '../mod/io/outside-changes.ts'
 import { readEntries, removeFile, writeText } from '../mod/io/store.ts'
 import { changedSection } from '../mod/ops/changed-section.ts'
 import { agentFiles, callOf, data, faultsIn, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
@@ -215,7 +215,7 @@ test('an agent that ended without a comparison is still named where an older lis
   expect(await one.end('a1')).toBe(told('S1-BUILD, a3', '/shop/a.txt'))
 })
 
-test("a commit of the person's changes is no change of a file", async () => {
+test("neither a commit of the person's changes nor a step of orchestra's own in the checkout is a change of a file", async () => {
   const one = await shopOf()
   await one.$.fs.remove('/shop/gone.txt')
   one.links.set('/shop/link', '/shop/a.txt')
@@ -231,6 +231,23 @@ test("a commit of the person's changes is no change of a file", async () => {
   await one.script('/shop/a.txt', '')
   one.links.delete('/shop/new link')
   expect(await one.end('a1')).toBe(told('S1-BUILD', '/shop/a.txt', '/shop/new link'))
+
+  await one.start('a1')
+  const ended = await runBetweenLooks(one.$, one.scope, async () => {
+    // As a merge stands until git commits it. An agent starts and another ends within it.
+    await one.script('/shop/landed.txt')
+    one.git.run('/shop', ['add', '-A'])
+    await one.start('a2')
+    const text = await one.end('a1')
+    one.git.run('/shop', ['commit', '-m', 'landed'])
+    return text
+  })
+  expect([ended, await one.end('a2')]).toEqual([null, null])
+  // Once the step is over, however it ended, a look sees the checkout again.
+  await one.start('a1')
+  await expect(runBetweenLooks(one.$, one.scope, () => Promise.reject(new Error('planted')))).rejects.toThrow('planted')
+  await one.script('/shop/a.txt')
+  expect(await one.end('a1')).toBe(told('S1-BUILD', '/shop/a.txt'))
 })
 
 test('of many files the coordinator is told twenty, and the log holds each', async () => {

@@ -37,6 +37,26 @@ const ran = new Map<string, string>()
 /** The queue of the looks, so that of two ends at once the second knows what the first has named. */
 const looks = 'looks at what changed outside'
 
+/** How the checkout stood before the step of orchestra's own that changes it now, or `null` where none does. */
+let beforeStep: ReadonlyMap<string, Stand | null> | null = null
+
+/**
+ * Runs a step of orchestra's own that changes the session's checkout, as the merge of a landing or the revert of an undo.
+ * Until git commits it reports what it staged, which nobody can tell from another's change. So a look that falls into the
+ * step takes the checkout as it stood right before. No look waits for the step, so an agent may start or end within it.
+ */
+export async function runBetweenLooks<T>($: EngineInterface, scope: Scope, step: () => Promise<T>): Promise<T> {
+  await inTurn(looks, async () => {
+    // Where git does not say it, the step runs all the same.
+    beforeStep = await listCheckout($, scope.place.workspace).catch(() => null)
+  })
+  try {
+    return await step()
+  } finally {
+    beforeStep = null
+  }
+}
+
 /** Takes the listing that the end of this agent is compared with: at each start of it, one by a message among them. */
 export function noteListing($: EngineInterface, scope: Scope, agentId: string): Promise<void> {
   return inTurn(looks, async () => {
@@ -155,7 +175,7 @@ async function listFiles(
   hasGit: boolean,
 ): Promise<Map<string, Stand | null>> {
   const record = await listFolder($, folder)
-  return new Map([...record, ...(hasGit ? await listCheckout($, scope.place.workspace) : [])])
+  return new Map([...record, ...(hasGit ? (beforeStep ?? (await listCheckout($, scope.place.workspace))) : [])])
 }
 
 /** Each file that git reports as uncommitted, with `null` for one that is deleted. */
