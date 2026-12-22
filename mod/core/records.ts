@@ -28,16 +28,7 @@ export interface Policy {
   readonly digest?: string
 }
 
-export const writtenKinds = [
-  'excludeLine',
-  'git',
-  'gitConfig',
-  'projectConfig',
-  'page',
-  'issue',
-  'pullRequest',
-  'comment',
-] as const
+export const writtenKinds = ['excludeLine', 'git', 'gitConfig', 'page', 'issue', 'pullRequest', 'comment'] as const
 
 /** One thing orchestra made or changed outside its two roots. */
 export interface WrittenThing {
