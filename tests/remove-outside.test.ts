@@ -333,11 +333,12 @@ test('what is the person\u2019s to delete is named, each with its command, and n
   expect((await list($, 'notes')).map(({ thing }) => thing)).toEqual(always)
 })
 
-test('the name orchestra wrote into a repository of the person\u2019s is said while new commits bear it', async () => {
+test('the name orchestra wrote into the repository it set up is said while new commits bear it', async () => {
   const target = '/shop/.git/config'
   const files = {
     ...workOf('shop'),
     [target]: '',
+    ...written('git', { kind: 'git', target: '/shop/.git', value: null }),
     ...written('ends', { kind: 'gitConfig', target, value: 'core.autocrlf=false' }),
     ...written('mail', { kind: 'gitConfig', target, value: 'user.email=orchestra@localhost' }),
     ...written('name', { kind: 'gitConfig', target, value: 'user.name=Orchestra' }),
@@ -357,8 +358,9 @@ test('the name orchestra wrote into a repository of the person\u2019s is said wh
       },
     })
     const [first, ...others] = (await list($, 'shop')).slice(0, -1)
-    expect([first?.thing, others]).toEqual([said === null ? undefined : target, []])
-    if (said !== null) expect(first?.stays).toContain(`Orchestra wrote ${said} into this project's Git settings`)
+    expect([first?.thing, others]).toEqual(['/shop/.git', []])
+    if (said === null) expect(first?.stays).not.toContain('Its Git commits bear')
+    else expect(first?.stays).toContain(`Its Git commits bear ${said}, and new ones`)
   }
 })
 
