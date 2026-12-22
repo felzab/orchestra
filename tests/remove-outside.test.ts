@@ -56,7 +56,9 @@ function project({ files = {}, made, hasNoGit }: Project) {
 }
 
 const list = async ($: EngineInterface, work: string | null) => listOutside($, await makeScope($, run), work)
-const take = async ($: EngineInterface, work: string | null) => takeOutside($, await makeScope($, run), work)
+/** `things` is what the question said would go. */
+const take = async ($: EngineInterface, work: string | null, things = [lineThing]) =>
+  takeOutside($, await makeScope($, run), work, things)
 
 /** As somebody does in a file manager, so that git goes on naming the worktree. */
 const deleteFolder = (files: Engine['files'], path: string): void => {
@@ -129,6 +131,9 @@ test('the excluded line goes where nothing needs it any more, and otherwise it s
     // Listing changes nothing.
     expect([name, [...files]]).toEqual([name, [...before]])
 
+    // Nor does an answer to a question that said the line stays.
+    expect([name, await take($, work, []), [...files]]).toEqual([name, [], [...before]])
+
     const said = await take($, work)
     if (reason === null) {
       expect([name, said.length, files.get(file)]).toEqual([name, 1, text?.replace(/\.claude\/worktrees\/\n?/, '')])
@@ -139,7 +144,9 @@ test('the excluded line goes where nothing needs it any more, and otherwise it s
       files.set(file, `${line}\n`)
       expect([name, await take($, work), files.get(file)]).toEqual([name, [], `${line}\n`])
     } else {
-      expect([name, said, [...files]]).toEqual([name, [], [...before]])
+      // What came up while the question stood open is told in the reply.
+      const told = stays === undefined ? [] : [`${lineThing}: ${String(stays)}`]
+      expect([name, said, [...files]]).toEqual([name, told, [...before]])
     }
   }
 })

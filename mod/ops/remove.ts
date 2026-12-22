@@ -103,10 +103,11 @@ async function runRemove($: EngineInterface, call: Call): Promise<Outcome> {
   const { bar, unsure } = await lookForAgents()
   if (bar !== null) return { kind: 'failed', text: bar }
   const stays = [...strange, ...staying(outside)]
+  const lines = outside.filter((one) => one.stays === null).map(({ thing }) => thing)
   const goes = [
     ...works.flatMap(({ folder, beside }) => [folder, ...beside]),
     ...shared,
-    ...outside.filter((one) => one.stays === null).map(({ thing }) => ({ path: thing, size: null })),
+    ...lines.map((path) => ({ path, size: null })),
   ]
   if (goes.length + own.length === 0) return ran([removeTexts.nothingKept, removeTexts.staying(stays)])
   const listed = {
@@ -127,23 +128,17 @@ async function runRemove($: EngineInterface, call: Call): Promise<Outcome> {
     return { kind: 'failed', text: removeTexts.newWork }
   }
 
-  const said: string[] = []
   for (const name of names) {
     const why = await step(removeSteps.free, () => takeHeld($, call, name))
     if (why !== null) return { kind: 'failed', text: `${removeTexts.noneYet} ${why}` }
   }
-  // Both read the records of the works, so they come before those go.
-  said.push(...(await step(removeSteps.outside, () => takeOutside($, call, work))))
-  const left = staying(await step(removeSteps.outside, () => listOutside($, call, work)))
+  // It reads the records of the works, so it comes before those go.
+  const said = await step(removeSteps.outside, () => takeOutside($, call, work, lines))
   const isWithOwn = words === removeTexts.answers.worksAndSettings
   const stayed = await step(removeSteps.take, () => take($, call, listing, isWithOwn))
   const settings = own.length === 0 ? null : isWithOwn ? 'deleted' : 'left'
   const deleted = work === null ? removeTexts.deletedAll(settings) : removeTexts.deletedWork(work)
-  const answer = ran([
-    stayed.length === 0 ? deleted : removeTexts.stuck(stayed),
-    ...said,
-    removeTexts.staying([...strange, ...left]),
-  ])
+  const answer = ran([stayed.length === 0 ? deleted : removeTexts.stuck(stayed), ...said, removeTexts.staying(stays)])
   return stayed.length === 0 ? answer : { ...answer, kind: 'failed' }
 }
 

@@ -26,8 +26,7 @@ const treesLine = '.claude/worktrees/'
 
 /**
  * Each thing outside that orchestra made for this work, or for every work where `work` is `null`, and a sentence on what
- * was published. The works' own records say what there is, so it is asked while they stand. Asked again behind
- * `takeOutside`, it gives what stays by then.
+ * was published. The works' own records say what there is, so it is asked while they stand.
  */
 export async function listOutside($: EngineInterface, scope: Scope, work: string | null): Promise<readonly Outside[]> {
   const found = await gather($, scope, work)
@@ -47,13 +46,23 @@ export async function listOutside($: EngineInterface, scope: Scope, work: string
   ]
 }
 
-/** Takes away what `listOutside` names as going, and gives a sentence for each. */
-export async function takeOutside($: EngineInterface, scope: Scope, work: string | null): Promise<readonly string[]> {
+/** Takes away each of `things`, which `listOutside` named as going, and gives a sentence for each. */
+export async function takeOutside(
+  $: EngineInterface,
+  scope: Scope,
+  work: string | null,
+  things: readonly string[],
+): Promise<readonly string[]> {
+  if (things.length === 0) return []
   const found = await gather($, scope, work)
   const said: string[] = []
   for (const { id, value } of found.made) {
-    const judged = await judgeMade($, value, found)
-    if (!judged.some(({ stays }) => stays === null)) continue
+    const [judged] = await judgeMade($, value, found)
+    if (judged === undefined || !things.includes(judged.thing)) continue
+    if (judged.stays !== null) {
+      said.push(`${judged.thing}: ${judged.stays}`)
+      continue
+    }
     const { target } = value
     const written = await changeText($, scope, target, (text) => withoutLine(text ?? ''))
     if (written.kind !== 'written') {
