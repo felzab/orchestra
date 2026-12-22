@@ -35,7 +35,8 @@ const lockedBy = (reason: string): string =>
     : `Somebody locked it${reason === '' ? ' and gave no reason' : `, for this reason: ${reason}`}. Once nobody needs it any more, unlock it first:`
 
 export const outsideTexts = {
-  line: (line: string, path: string): string => `the line ${line} in ${path}`,
+  line: (line: string, path: string): string =>
+    `one line that orchestra wrote into Git's list of files to ignore: ${line} in ${path}`,
   lineTaken: (line: string, path: string): string => `The line ${line} was taken out of ${path}.`,
   lineHeld: (line: string, path: string): string =>
     `The line ${line} stays in ${path}, since another program holds that file or this account may not change it. You can delete the line yourself.`,

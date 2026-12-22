@@ -10,7 +10,7 @@ import { makeGit, type MadeUpGit } from './git.ts'
 
 const line = '.claude/worktrees/'
 const file = '/shop/.git/info/exclude'
-const lineThing = `the line ${line} in ${file}`
+const lineThing = `one line that orchestra wrote into Git's list of files to ignore: ${line} in ${file}`
 const treeOf = (id: string): string => `/shop/.claude/worktrees/agent-${id}`
 
 type Files = Readonly<Record<string, string>>
