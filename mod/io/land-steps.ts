@@ -56,7 +56,8 @@ export async function runSteps($: EngineInterface, landing: Landing): Promise<Ph
     const told = passedOver.filter(({ key }) => key === 'land.steps' || key === null).map(({ text }) => text)
     return { kind: 'stops', text: landStepsTexts.unsure(told) }
   }
-  const start = (await ask($, tree.path, ['rev-parse', 'HEAD'])).trim()
+  /** The tree's last commit before the first step. */
+  let start = ''
   const earlier = await pathsOf($, landing, agent.landCommits ?? [])
   const touched = new Set([...landing.paths, ...earlier])
   const steps: { command: string; exitCode: number }[] = []
@@ -64,6 +65,7 @@ export async function runSteps($: EngineInterface, landing: Landing): Promise<Ph
     if (!isMatched(paths, [...touched])) continue
     const now = await $.clock.now()
     if (steps.length === 0) {
+      start = (await ask($, tree.path, ['rev-parse', 'HEAD'])).trim()
       const unwritten = await note($, landing, () => ({ stepsBegan: timeAt(now) }))
       if (unwritten !== null) return { kind: 'stops', text: unwritten }
     }

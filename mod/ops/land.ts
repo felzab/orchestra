@@ -44,7 +44,7 @@ function landingSteps($: EngineInterface) {
     changedBeyondSetUp: (scope: Scope, tree: AgentTree) => changedBeyondSetUp($, scope, tree),
     askChecks: (checks: readonly LandingCheck[], facts: LandingFacts, notes: string[]) =>
       askChecks($, checks, facts, notes),
-    mergeInTree: (landing: Landing) => mergeInTree($, landing),
+    mergeInTree: (landing: Landing, shared: string | null) => mergeInTree($, landing, shared),
     runSteps: (landing: Landing) => runSteps($, landing),
     mergeLast: (landing: Landing) => runBetweenLooks($, landing.scope, () => mergeLast($, landing)),
     endClaims: (scope: Scope, agent: Parameters<typeof endClaims>[2]) => endClaims($, scope, agent),
@@ -358,18 +358,21 @@ async function bring(
   steps: LandingSteps,
   facts: LandingFacts,
 ): Promise<Outcome> {
-  const { landing } = prepared
+  const { landing, shared } = prepared
   const { sessionBranch, sessionTip } = landing
-  const merged = await step(landSteps.mergeInTree, () => steps.mergeInTree(landing))
+  const merged = await step(landSteps.mergeInTree, () => steps.mergeInTree(landing, shared))
   if (merged.kind === 'stops') return failed(merged.text)
   const stepped = await step(landSteps.runSteps, () => steps.runSteps(landing))
   if (stepped.kind === 'stops') return failed(stepped.text)
-  // A step can have changed a file in which the person has a change of their own. The other checks have their answer.
-  const refusals = await step(landSteps.askChecks, () =>
-    steps.askChecks([carriedCheck($)], { ...facts, stepPaths: stepped.paths }, call.notes),
-  )
-  const firm = findFirm(refusals)
-  if (firm !== null) return firm
+  // A step can have changed a file in which the person has a change of their own, and beside a hook of the merge or a step
+  // the person can have changed one. The other checks have their answer.
+  if (shared !== sessionTip || stepped.steps.length > 0 || stepped.paths.length > 0) {
+    const refusals = await step(landSteps.askChecks, () =>
+      steps.askChecks([carriedCheck($)], { ...facts, stepPaths: stepped.paths }, call.notes),
+    )
+    const firm = findFirm(refusals)
+    if (firm !== null) return firm
+  }
 
   // Directly before the merge, since the steps can take minutes.
   const bar = await step(landSteps.askBars, () => barOf($, call))

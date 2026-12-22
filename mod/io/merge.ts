@@ -36,12 +36,14 @@ interface Stopped {
 
 /**
  * Merges the session's branch into the agent's, in the agent's tree. The commit it makes there is added to `landCommits`
- * of the agent's record before it answers, so that it counts at no later call as the agent's own.
+ * of the agent's record before it answers, so that it counts at no later call as the agent's own. `shared` is the last
+ * commit both branches hold: where that is the session's own last one there is nothing to merge.
  */
-export async function mergeInTree($: EngineInterface, landing: Landing): Promise<Phase> {
+export async function mergeInTree($: EngineInterface, landing: Landing, shared: string | null): Promise<Phase> {
   const { scope, folder, agent } = landing
   const refusal = await putBackSetUp($, landing)
   if (refusal !== null) return stop(landing, { reasons: [mergeTexts.refused(refusal)] })
+  if (shared === landing.sessionTip) return { kind: 'goes', said: [] }
   const merged = await merge($, landing)
   if (merged.kind === 'stopped') return stop(landing, merged)
   const { commit, said } = merged
@@ -159,7 +161,7 @@ export async function bringIn(
   const own = status.map(({ path }) => path)
   const ended = await runAsMerge($, folder, ['--ff-only', '--no-overwrite-ignore', commit])
   if (await isIn($, folder, commit, 'HEAD', 'no')) {
-    return { kind: 'goes', said: (await madeOf($, folder, tip, changes)).said }
+    return { kind: 'goes', said: await nameLying($, folder, changes) }
   }
 
   const { halfWay, unlike } = await putBackChanged($, folder, changes, own)
@@ -270,10 +272,7 @@ async function merge($: EngineInterface, landing: Landing): Promise<Merged> {
   }
 }
 
-/**
- * What a merge that went through comes to. Where another program holds a file that the merge deletes, git warns, leaves it
- * lying and ends with 0, so each of those is named.
- */
+/** What a merge that went through comes to. */
 async function madeOf(
   $: EngineInterface,
   folder: string,
@@ -281,16 +280,20 @@ async function madeOf(
   changes: readonly Changed[],
 ): Promise<Exclude<Merged, Stopped>> {
   const commit = (await printed($, folder, ['rev-parse', 'HEAD'])).trim()
+  return { kind: 'merged', commit: commit === tip ? null : commit, said: await nameLying($, folder, changes) }
+}
+
+/**
+ * Names each file that a merge which went through deletes and another program holds: git warns, leaves it lying and ends
+ * with 0.
+ */
+async function nameLying($: EngineInterface, folder: string, changes: readonly Changed[]): Promise<readonly string[]> {
   const deleted = changes.filter(({ letter }) => letter === 'D').map(({ path }) => path)
   const there = await standing($, folder, deleted)
   // Where only the case of a name changed, Windows finds the old one too, and git alone knows better.
   const untracked = there.length === 0 ? [] : pathsWith(/^\?\?/, await statusOf($, folder))
   const lying = there.filter((path) => untracked.includes(path))
-  return {
-    kind: 'merged',
-    commit: commit === tip ? null : commit,
-    said: lying.length === 0 ? [] : [mergeTexts.stillThere(lying)],
-  }
+  return lying.length === 0 ? [] : [mergeTexts.stillThere(lying)]
 }
 
 /** How git's merge ended: with an answer, by its ten minutes, or by a fault, which counts once all is put back. */

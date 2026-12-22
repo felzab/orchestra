@@ -465,6 +465,13 @@ test("a check refuses before anything is merged, and the one on the person's cha
     },
   })
   expect(made.asked.at(-1)).toBe('checks: carried changes')
+
+  // Without a step a hook of the merge in the tree can have taken minutes all the same.
+  const moved = shop()
+  moved.commit(tree, { 'src/till.ts': 'till\n' })
+  moved.commit('/shop', { 'c.txt': 'c\n' })
+  await landAs(moved, { runSteps: () => Promise.resolve(goes({ steps: [], paths: [] })) })
+  expect(moved.asked).toContain('checks: carried changes')
 })
 
 test('one "override" passes what may be passed for the whole landing, and no other refusal', async () => {
