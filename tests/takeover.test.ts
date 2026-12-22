@@ -25,6 +25,7 @@ const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const data = '/home/ada/.local/share/orchestra'
 const heldPath = `${data}/held/${await keyOf('/shop')}.json`
 const start = timeAt(now - 3_600_000)
+const typed = { text: 'go on', wait: false, origin: { kind: 'composer' } } as const
 
 const shop: Work = {
   format: 1,
@@ -122,7 +123,7 @@ async function started({
   const scope = await makeScope($, run)
   let turns = 0
   const turn = async () => {
-    await takePrompt($, run)
+    await takePrompt($, typed, run)
     await beginTurn($, { text: 'go on', turnId: `turn-${String((turns += 1))}` }, run)
   }
   const takeOver = (title: string | null, work = 'shop', conversation = 'new') =>
@@ -175,7 +176,7 @@ test('a replaced conversation says once where orchestra works now, whichever wor
 test('the note stands before the turn, whose first request does not wait for its start', async () => {
   const old = await holding()
   old.takeOver('Booking 2')
-  await takePrompt(old.$, run)
+  await takePrompt(old.$, typed, run)
   expect([old.shown, old.toModel.length]).toEqual([[goesOn("'Booking 2'")], 1])
   await beginTurn(old.$, { text: 'go on', turnId: 'its-turn' }, run)
   expect([old.shown.length, old.toModel.length]).toEqual([1, 1])
