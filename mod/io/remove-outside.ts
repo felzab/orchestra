@@ -248,7 +248,7 @@ async function listLeft($: EngineInterface, going: Going): Promise<readonly Outs
   const barOf = (branch: string): string => {
     const on = checkouts.find((one) => one.branch === branch)
     if (on === undefined) return ''
-    if (!on.isThere) return outsideTexts.copyGone(folder, on.path, on.lock !== null)
+    if (!on.isThere) return outsideTexts.copyGone(folder, on.path, on.lock)
     return trees.includes(on) ? outsideTexts.copyAbove : outsideTexts.folderOn(on.path)
   }
   const branches = refs.map((ref) => ref.replace('refs/heads/', '')).filter((branch) => going.branches.has(branch))

@@ -2,7 +2,6 @@
 
 /** A command the person copies, marked so that its end shows between two sentences. The folder may hold a space. */
 const inFolder = (folder: string, command: string): string => `\`git -C "${folder}" ${command}\``
-const unlock = (folder: string, tree: string): string => inFolder(folder, `worktree unlock "${tree}"`)
 
 /** Why the excluded line stays, each behind the line and its file. */
 export const lineReasons = {
@@ -28,11 +27,14 @@ const setOwn = (folder: string, borne: readonly Borne[]): string =>
     .map(({ key }) => inFolder(folder, `config ${key} "<your ${key === 'user.name' ? 'name' : 'mail address'}>"`))
     .join(' and then ')
 
-/** Claude Code names the agent in the lock it sets. */
-const lockedBy = (reason: string): string =>
-  reason.startsWith('claude agent')
+/** The sentences on a lock, or none where there is none. Claude Code names the agent in the lock it sets. */
+function lockedBy(folder: string, tree: string, reason: string | null): readonly string[] {
+  if (reason === null) return []
+  const why = reason.startsWith('claude agent')
     ? 'Git holds it locked for an agent that was cut off. To unlock it first:'
     : `Somebody locked it${reason === '' ? ' and gave no reason' : `, for this reason: ${reason}`}. Once nobody needs it any more, unlock it first:`
+  return [`${why} ${inFolder(folder, `worktree unlock "${tree}"`)}.`]
+}
 
 export const outsideTexts = {
   line: (line: string, path: string): string =>
@@ -82,7 +84,7 @@ export const outsideTexts = {
               : [
                   `This copy holds links, which are shortcuts to folders outside it. Delete each shortcut itself first and do not open it: on Windows the command below would otherwise empty the folder it leads to. The links: ${links.join(', ')}.`,
                 ]),
-            ...(lock === null ? [] : [`${lockedBy(lock)} ${unlock(folder, tree)}.`]),
+            ...lockedBy(folder, tree, lock),
             // Windows ends a path at 260 signs otherwise, and the removal stops half way.
             `To delete the copy: \`git -c core.longpaths=true -C "${folder}" worktree remove "${tree}"\`.`,
           ]),
@@ -92,9 +94,13 @@ export const outsideTexts = {
   branch: (folder: string, branch: string, bar: string): string =>
     `It stays, with the work in its Git commits. ${bar}Deleting the branch deletes for good whatever of that work is on no other branch: ${inFolder(folder, `branch -D ${branch}`)}.`,
   copyAbove: 'Delete the copy of the project named above first. ',
-  copyGone: (folder: string, tree: string, isLocked: boolean): string =>
-    'Its folder is gone already. Tell Git so first: ' +
-    `${isLocked ? `${unlock(folder, tree)} and then ` : ''}${inFolder(folder, 'worktree prune')}. `,
+  /** By `worktree prune` git would forget each other worktree too whose folder is out of reach. */
+  copyGone: (folder: string, tree: string, lock: string | null): string =>
+    [
+      `Git lists it as open in the folder ${tree}, which is not there. If that folder lies on a drive that is not connected, leave it and the branch as they are.`,
+      ...lockedBy(folder, tree, lock),
+      `If the folder is gone for good, tell Git so first: ${inFolder(folder, `worktree remove "${tree}"`)}. `,
+    ].join(' '),
   folderOn: (path: string): string =>
     `Your project's folder ${path} is on this branch now. Switch it to another branch first; do not delete the folder. `,
   notAsked:

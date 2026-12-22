@@ -164,6 +164,8 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       }
       // On no branch: one with a commit of its own, and one whose commit a branch holds.
       for (const id of ['a6', 'a7']) git('worktree', 'add', '--detach', treeOf(id))
+      // The person's own, on the branch of an agent whose tree is gone.
+      git('worktree', 'add', '-b', 'worktree-agent-b2', '/stick/mine')
       files.set(`${treeOf('a6')}/new.js`, '')
       for (const args of [
         ['add', '--', 'new.js'],
@@ -174,8 +176,8 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       // As an agent leaves it that was killed, and as somebody does it by hand.
       for (const id of ['a3', 'a9']) git('worktree', 'lock', treeOf(id), '--reason', `claude agent ${id}`)
       git('worktree', 'lock', treeOf('a6'))
-      git('worktree', 'lock', treeOf('a7'), '--reason', 'on a stick')
-      for (const id of ['a8', 'a9']) deleteFolder(files, treeOf(id))
+      for (const path of [treeOf('a7'), '/stick/mine']) git('worktree', 'lock', path, '--reason', 'on a stick')
+      for (const path of [treeOf('a8'), treeOf('a9'), '/stick/mine']) deleteFolder(files, path)
       // Out of the tree, out of it in a deeper folder, to nobody knows where, and to a folder of the tree's own.
       links.set(`${treeOf('a1')}/lost`, null)
       links.set(`${treeOf('a1')}/kept`, '/shop/packages')
@@ -210,6 +212,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       ...agentFiles('a8', 'S8-BUILD'),
       ...agentFiles('a9', 'S9-BUILD'),
       ...agentFiles('b1', 'S10-BUILD'),
+      ...agentFiles('b2', 'S11-BUILD'),
       [`${data}/shop/log/0001.jsonl`]: [
         { ...inLog, kind: 'discarded', ...discarded },
         { ...inLog, kind: 'treeMade', ...noted },
@@ -243,6 +246,9 @@ test('what is the person\u2019s to delete is named, each with its command, and n
   const branch = (name: string): string =>
     `deletes for good whatever of that work is on no other branch: \`git -C "/shop" branch -D ${name}\``
   const unlock = (id: string): string => `\`git -C "/shop" worktree unlock "${treeOf(id)}"\``
+  // This one alone: `git worktree prune` would forget the person's own on the stick too.
+  const gone = (path: string): string =>
+    `gone for good, tell Git so first: \`git -C "/shop" worktree remove "${path}"\`. `
   const copyAbove = 'Delete the copy of the project named above first. '
   const expected: readonly (readonly [string, readonly string[]])[] = [
     [
@@ -266,12 +272,10 @@ test('what is the person\u2019s to delete is named, each with its command, and n
     ['the Git branch worktree-agent-a1', [copyAbove, branch('worktree-agent-a1')]],
     ['the Git branch worktree-agent-a2', [`Git commits. Deleting the branch ${branch('worktree-agent-a2')}`]],
     ['the Git branch worktree-agent-a3', [copyAbove, branch('worktree-agent-a3')]],
-    ['the Git branch worktree-agent-a8', ['first: `git -C "/shop" worktree prune`. ', branch('worktree-agent-a8')]],
-    [
-      'the Git branch worktree-agent-a9',
-      [`first: ${unlock('a9')} and then \`git -C "/shop" worktree prune\`. `, branch('worktree-agent-a9')],
-    ],
+    ['the Git branch worktree-agent-a8', [gone(treeOf('a8')), branch('worktree-agent-a8')]],
+    ['the Git branch worktree-agent-a9', [unlock('a9'), gone(treeOf('a9')), branch('worktree-agent-a9')]],
     ['the Git branch worktree-agent-b1', [copyAbove, branch('worktree-agent-b1')]],
+    ['the Git branch worktree-agent-b2', ['for this reason: on a stick. ', gone('/stick/mine')]],
     [`what orchestra noted in ${data}/shop/log/0001.jsonl`, ['cannot be read whole']],
     [`what orchestra noted in ${data}/written/torn.json`, ['cannot be read whole']],
     [
