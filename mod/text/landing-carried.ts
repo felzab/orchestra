@@ -12,6 +12,9 @@ export const landingCarriedTexts = {
     const ofChanged =
       `The person has changes in ${named(changed)} that are not saved in Git yet, and this work changes the same ` +
       `${isOneChanged ? 'file' : 'files'}. The person's ${isOneChanged ? 'file was left as it is' : 'files were left as they are'}.` +
+      // Git calls a file changed that it may not even read.
+      ` If the person changed nothing in ${isOneChanged ? 'it' : 'one of them'}, another program holds that file open, ` +
+      'and closing it there is enough.' +
       (halfStaged.length === 0
         ? ''
         : ` Git also holds an earlier version of ${named(halfStaged)} that was marked for the next commit (staged). Commit ` +
