@@ -17,7 +17,8 @@ export async function workToLose($: EngineInterface): Promise<string | null> {
 }
 
 /**
- * Run before each prompt and each turn of the main conversation, by mod/events/turn.ts, which leaves the sentence unused.
+ * Run before each prompt and each turn of the main conversation, by mod/events/turn.ts, and before each change of a file by
+ * a writer, by mod/io/claims.ts, which both leave the sentence unused.
  * Where another conversation has taken the folder, it stops this conversation's own agents, tells the person and the
  * model, and gives the sentence, which says which agents it stopped. The tools stay, and a call that changes the work is
  * declined. Every later call gives `null`, until this conversation takes the folder back or is opened again. It writes no

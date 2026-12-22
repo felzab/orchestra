@@ -345,8 +345,6 @@ async function claimRecord(
     rounds: 1,
     dispatchedAt,
     lastEventAt: null,
-    // Named before the folder is made, so that a stop between the two leaves none that no record names.
-    created: [{ kind: 'scratch', path: scratch }],
     succeeds: order.succeeds,
     isSentBack: false,
   }
@@ -733,18 +731,13 @@ async function noteSpawn(
   const tree = own?.path ?? null
   const branch = own?.branch ?? null
   const made: JsonValue[] =
-    own === null
-      ? []
-      : [
-          { kind: 'tree', path: own.path, ...(own.commit === null ? {} : { commit: own.commit }) },
-          { kind: 'branch', name: own.branch },
-        ]
+    own === null ? [] : [{ kind: 'tree', path: own.path, ...(own.commit === null ? {} : { commit: own.commit }) }]
   const { work, name } = started
   const followed = { succeeds: null as string | null }
   const record = await changeJson($, scope, recordFile(folder, name), asHelper, (old) => {
     if (old === null) return null
     followed.succeeds = old.succeeds ?? null
-    return { agentId, model, tree, branch, lastEventAt: now, created: [...(old.created ?? []), ...made] }
+    return { agentId, model, tree, branch, lastEventAt: now, created: made }
   })
   await hear($, agentId, now, true)
   failOn([index, record])
@@ -793,33 +786,46 @@ async function answerResume(
     failOn([await changeJson($, scope, path, asHelper, (old) => (old === null ? null : { isSentBack: false }))])
     return { deny: endTexts.waitsForItsWork(name) }
   }
-  return start($, e, run, {
-    scope,
-    // A message waits while a hold holds; the send-back and the start of an agent that waits belong to a round under way.
-    holds: resume === 'message' ? holds : [],
-    steps,
-    isUnderWay: resume !== 'message',
-    name,
-    holdBack: async (held) => {
-      // A landing ends by itself within minutes, so its message waits in no ledger and the sender sends it again.
-      if (held.trigger !== 'go-on') return held.sentence
-      // One that `SendMessage` recorded is the file's last, written just before it went on, and its entry names it by
-      // time. Where the same text was held before and stands as not delivered, the entry names that first one, so that
-      // the message held again finds its entry.
-      const messages = messagesFile(workFolder(scope.place.roots, work), name)
-      const kept = await readText($, messages)
-      const file = kept.kind === 'found' ? kept.value : ''
-      const all = messagesOf(file)
-      const last = all.at(-1)
-      // One sent by a ref, or by the program itself, stands in no messages file, so an entry could point at none.
-      if (last === undefined || e.prompt === '' || last.text !== e.prompt) return holdTexts.heldUnkept(name)
-      const { at } = all.find((one) => one.text === e.prompt && isUndelivered(file, one.at)) ?? last
-      const text = holdTexts.message(name, messages, at)
-      const entry = { kind: 'message', text, holder: 'coordinator', trigger: held.trigger, agent: name }
-      return holdBack($, scope, entry, { ...held, who: name }, work)
+  const goOn = async (input: AgentSpawnInput): Promise<AgentSpawnResult> => {
+    try {
+      return await run.goOn(input)
+    } catch (error) {
+      if (resume === 'message') $.ui.log(holdTexts.undelivered(name))
+      throw error
+    }
+  }
+  return start(
+    $,
+    e,
+    { ...run, goOn },
+    {
+      scope,
+      // A message waits while a hold holds; the send-back and the start of an agent that waits belong to a round under way.
+      holds: resume === 'message' ? holds : [],
+      steps,
+      isUnderWay: resume !== 'message',
+      name,
+      holdBack: async (held) => {
+        // A landing ends by itself within minutes, so its message waits in no ledger and the sender sends it again.
+        if (held.trigger !== 'go-on') return held.sentence
+        // One that `SendMessage` recorded is the file's last, written just before it went on, and its entry names it by
+        // time. Where the same text was held before and stands as not delivered, the entry names that first one, so that
+        // the message held again finds its entry.
+        const messages = messagesFile(workFolder(scope.place.roots, work), name)
+        const kept = await readText($, messages)
+        const file = kept.kind === 'found' ? kept.value : ''
+        const all = messagesOf(file)
+        const last = all.at(-1)
+        // One sent by a ref, or by the program itself, stands in no messages file, so an entry could point at none.
+        if (last === undefined || e.prompt === '' || last.text !== e.prompt) return holdTexts.heldUnkept(name)
+        const { at } = all.find((one) => one.text === e.prompt && isUndelivered(file, one.at)) ?? last
+        const text = holdTexts.message(name, messages, at)
+        const entry = { kind: 'message', text, holder: 'coordinator', trigger: held.trigger, agent: name }
+        return holdBack($, scope, entry, { ...held, who: name }, work)
+      },
+      write: ({ agentId: id }) => noteResume($, scope, { work, name, agentId: id, prompt: e.prompt, status }),
     },
-    write: ({ agentId: id }) => noteResume($, scope, { work, name, agentId: id, prompt: e.prompt, status }),
-  })
+  )
 }
 
 /**
