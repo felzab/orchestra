@@ -552,6 +552,49 @@ const comparing: readonly Step[] = [
   read(shop, 'merge-base', 'both', 'main'),
 ]
 
+/** A landing: its commit is made in the worktree on no branch, and the checkout follows to it beside what is changed there. */
+const following: readonly Step[] = [
+  ...forked,
+  call(shop, 'worktree', 'add', 'tree', 'side'),
+  call(tree, 'switch', '--detach', 'main'),
+  call(tree, 'merge', '--no-ff', '--no-edit', '-m', "Merge branch 'side' into main", 'side'),
+  read(tree, 'log', '-1', '--format=%P %s'),
+  call(tree, 'switch', '-c', 'made'),
+  call(tree, 'checkout', '--force', 'side', '--'),
+  // What stands in the way: a changed file, a staged one, a new one and an ignored one.
+  write(shop, 'till.txt', till('mine')),
+  call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
+  call(shop, 'add', 'till.txt'),
+  call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
+  call(shop, 'checkout', 'HEAD', '--', 'till.txt'),
+  write(shop, 'new.txt', 'mine\n'),
+  call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
+  write(shop, '.git/info/exclude', 'new.txt\n'),
+  call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
+  lose('new.txt'),
+  write(shop, '.git/index.lock', ''),
+  call(shop, 'merge', '--ff-only', 'made'),
+  lose('.git/index.lock'),
+  // Beside a file that is staged and changed again it goes, and beside another commit it does not.
+  write(shop, 'kept.txt', 'staged\n'),
+  call(shop, 'add', 'kept.txt'),
+  write(shop, 'kept.txt', 'changed\n'),
+  call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
+  read(shop, 'log', '-1', '--format=%P %s'),
+  call(shop, 'merge', '--ff-only', 'made'),
+  call(tree, 'commit', '--allow-empty', '-m', 'apart'),
+  call(shop, 'merge', '--ff-only', 'side'),
+  // By force a branch comes back over an open merge, a changed file and a new one in the way.
+  call(tree, 'switch', '--detach', 'made~1'),
+  refuse('commit-msg', 'no'),
+  call(tree, 'merge', '--no-ff', '--no-edit', 'side'),
+  write(tree, 'till.txt', till('a hook')),
+  write(tree, 'beside.txt', 'beside\n'),
+  call(tree, 'checkout', '--force', 'side', '--'),
+  read(tree, 'branch', '--show-current'),
+  read(tree, 'rev-parse', '--verify', '--quiet', 'MERGE_HEAD'),
+]
+
 const place = '.claude/worktrees/agent'
 
 /** A worktree that is locked, lost its `.git`, was deleted, or lacks a file. */
@@ -811,7 +854,7 @@ function compare(steps: readonly Step[]): void {
   }
 }
 
-const parts = { steps, overwriting, opening, locking, naming, comparing, losing, reading }
+const parts = { steps, overwriting, opening, locking, naming, comparing, following, losing, reading }
 for (const [name, part] of Object.entries(parts)) {
   test(`the made-up git of the tests answers as the real one does: ${name}`, () => {
     compare(part)
