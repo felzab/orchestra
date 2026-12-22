@@ -1,0 +1,136 @@
+// The file of a page: where it stands, what is in it, and that a long one is whole. The template here is a small one: that
+// the real one shows the data is seen by scripts/page-test.ts in a browser.
+import type { EngineInterface } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import type { JsonObject } from '../mod/core/types.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { show } from '../mod/ops/show.ts'
+import { callOf, makeCaller, me, run, worked } from './caller.ts'
+
+const cache = '/home/ada/.cache/orchestra/shop/shop-1/pages'
+const scratchpad = '/tmp/claude/scratchpad'
+const png = '\x89PNG\r\n\x1a\n'
+const [head, foot] = ['<title></title><script type="application/json" id="data">', '</script>'] as const
+
+interface Setting {
+  readonly scratchpadDir?: string
+  readonly platform?: 'windows' | 'linux'
+  /** Whether the program that joins the parts of a page ends with an error. */
+  readonly isJoinBroken?: boolean
+  readonly files?: Readonly<Record<string, string>>
+}
+
+/** A session on a computer whose `$.fs`, as Claude Code's own, takes no more than 4 MiB in one call. */
+function computer({ scratchpadDir, platform = 'linux', isJoinBroken = false, files = {} }: Setting = {}) {
+  const engine = makeCaller({
+    ...worked(me),
+    platform,
+    env: { HOME: '/home/ada', USERPROFILE: '/home/ada' },
+    files: { ...worked(me).files, '/plugin/pages/decide.html': head + foot, '/shop/a.png': `${png}a`, ...files },
+  })
+  const limit = 4 * 1024 * 1024
+  const fs = {
+    ...engine.$.fs,
+    read: async (path: string, options?: { readonly offset: number; readonly length: number }) => {
+      const text = await engine.$.fs.read(path)
+      return options === undefined ? text : { base64: btoa(text.slice(options.offset, options.offset + options.length)) }
+    },
+    write: (path: string, text: string) =>
+      new TextEncoder().encode(text).length > limit
+        ? Promise.reject(new Error(`$.fs.write(${path}) failed: over 4 MiB`))
+        : engine.$.fs.write(path, text),
+  }
+  const process = {
+    run: (argv: readonly string[], { cwd = '' }: { readonly cwd?: string } = {}) => {
+      if (argv[0] === 'git') return Promise.reject(new Error('$.process.run(git) failed to start: ENOENT'))
+      const isWindows = platform === 'windows'
+      expect(argv.slice(0, isWindows ? 5 : 2)).toEqual(isWindows ? ['cmd.exe', '/d', '/c', 'copy', '/b'] : ['sh', '-c'])
+      const [whole = '', parts] = isWindows ? [argv[6], argv[5]?.split('+') ?? []] : [argv[4], argv.slice(5)]
+      engine.files.set(`${cwd}/${whole}`, parts.map((part) => engine.files.get(`${cwd}/${part}`) ?? '').join(''))
+      return Promise.resolve({ exitCode: isJoinBroken ? 1 : 0, stdout: 'The disk is full.', stderr: '' })
+    },
+  }
+  const info = async () => ({ ...(await engine.$.session.info()), ...(scratchpadDir === undefined ? {} : { scratchpadDir }) })
+  const session = { ...engine.$.session, info }
+  const $ = { ...engine.$, plugin: { root: '/plugin' }, fs, process, session } as unknown as EngineInterface
+  const ask = (...items: readonly JsonObject[]) =>
+    answerCall($, { operations: [show($)], holds: [] }, callOf('show', 'coordinator', { title: 'The header', items }), run)
+  const pages = () => [...engine.files.keys()].filter((path) => /\/pages\/(?!decide)/.test(path))
+  return { ...engine, ask, pages }
+}
+
+test('a page holds each text as it was given, each picture once and no path', async () => {
+  const words = [`<img src=x onerror="alert(1)"> </script><!-- $& $1 $\` ü "'`, 'Before </script>'] as const
+  const [question, caption] = words
+  const shown = { file: '/shop/a.png', text: 'The header.', caption }
+  const folder = computer()
+  const { text } = await folder.ask(
+    { kind: 'approve', question, exhibits: [shown, { text: question }] },
+    { kind: 'approve', question: 'And here?', exhibits: [shown] },
+    { kind: 'choose', question: 'Which?', options: [{ name: question, line: 'New.', exhibits: [shown] }, { name: 'B', line: 'Old.' }] },
+  )
+  const [path = ''] = folder.pages()
+  expect(text).toContain(path)
+  const page = folder.files.get(path) ?? ''
+  expect([page.startsWith(head), page.endsWith(foot)]).toEqual([true, true])
+  const json = page.slice(head.length, -foot.length)
+  expect([json.includes('<'), json.includes('/shop/')]).toEqual([false, false])
+  expect(json.split(btoa(`${png}a`))).toHaveLength(2)
+
+  const data = JSON.parse(json) as { readonly page: string; readonly pictures: JsonObject } & JsonObject
+  const [digest = ''] = Object.keys(data.pictures)
+  expect(digest).toMatch(/^[0-9a-f]{64}$/)
+  const seen = { ...shown, file: digest }
+  expect(path).toBe(`${cache}/${data.page}-1.html`)
+  expect(data).toMatchObject({
+    title: 'The header',
+    language: 'en',
+    round: 1,
+    words: { send: 'Send', none: 'None of these' },
+    pictures: { [digest]: `data:image/png;base64,${btoa(`${png}a`)}` },
+    items: [
+      { number: 1, question, exhibits: [seen, { text: question }] },
+      { number: 2, exhibits: [seen] },
+      { number: 3, options: [{ name: question, exhibits: [seen] }, { name: 'B' }] },
+    ],
+  })
+})
+
+test('a page of more than 4 MiB stands whole or not at all, and leaves no part', async () => {
+  const large = `${png}${'0123456789'.repeat(400_000)}`
+  // Three bytes each, and 4 MiB is no multiple of three: of the two cuts through this text at least one lies within a sign.
+  const draft = '€'.repeat(3_000_000)
+  const item: JsonObject = {
+    kind: 'approve',
+    question: 'Does it fit?',
+    exhibits: [{ file: '/shop/large.png', text: 'The header.' }, { text: draft }],
+  }
+  for (const [platform, isJoinBroken] of [
+    ['linux', false],
+    ['windows', false],
+    ['linux', true],
+  ] as const) {
+    const folder = computer({ platform, isJoinBroken, files: { '/shop/large.png': large } })
+    const { exitCode, text } = await folder.ask(item)
+    expect([platform, exitCode, folder.pages().length]).toEqual([platform, isJoinBroken ? 1 : 0, isJoinBroken ? 0 : 1])
+    if (isJoinBroken) {
+      expect(text).toMatch(/Ask the person the questions in the dialog[^]*byhand\.md/)
+      continue
+    }
+    const page = folder.files.get(folder.pages()[0] ?? '') ?? ''
+    expect([page.includes(btoa(large)), page.includes(draft), page.endsWith(foot)]).toEqual([true, true, true])
+  }
+})
+
+test("a page stands in the session's scratchpad where Claude Code names one", async () => {
+  const item: JsonObject = { kind: 'approve', question: 'Does it fit?', exhibits: [{ text: 'Hi' }] }
+  for (const [scratchpadDir, folder] of [
+    [scratchpad, `${scratchpad}/pages`],
+    // This names no folder.
+    ['', cache],
+  ] as const) {
+    const session = computer({ scratchpadDir })
+    await session.ask(item)
+    expect(session.pages().map((path) => path.slice(0, path.lastIndexOf('/')))).toEqual([folder])
+  }
+})
