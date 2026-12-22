@@ -599,9 +599,9 @@ const reading: readonly Step[] = [
   read(shop, 'rev-parse', '--verify', '--quiet', '1234567890'.repeat(4)),
   read(shop, 'rev-parse', '--verify', '--quiet', `${'1234567890'.repeat(4)}^{commit}`),
   call(shop, 'revert', '--no-edit', '1234567890'.repeat(4)),
-  // The newest commit first, whichever parent leads to it.
+  // The newest commit first: the one of the second parent here.
   call(shop, 'switch', 'main'),
-  wait(Date.UTC(2026, 5, 7, 22, 40)),
+  wait(Date.UTC(2026, 5, 7, 22, 20)),
   call(shop, 'commit', '--allow-empty', '-m', 'main'),
   wait(Date.UTC(2026, 5, 7, 22, 50)),
   call(shop, 'merge', '--no-ff', '--no-edit', 'feature/side'),
@@ -789,9 +789,12 @@ test('a submodule in a worktree is listed, shown as changed and in the way as th
         ['', 'status', '--porcelain', '-z'],
         ['/lib', 'status', '--porcelain'],
         ['', ...list],
-        ['', 'worktree', 'remove', '.'],
+        ['/..', 'worktree', 'remove', 'tree'],
       ] as const) {
-        const [ours, theirs] = [run(`/shop/tree${at}`, ...args), real(join(inTree, at), ...args)]
+        const [ours, theirs] = [
+          run(join('/shop/tree', at).replaceAll('\\', '/'), ...args),
+          real(join(inTree, at), ...args),
+        ]
         const plain = (text: string): string =>
           text.replace(/[0-9a-f]{40}/, '<commit>').replace(/ \(.*\)$/m, ' (<name>)')
         assert.deepEqual(
