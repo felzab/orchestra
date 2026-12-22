@@ -49,14 +49,17 @@ async function project(
       root: () => Promise.resolve(root),
       append: (row: unknown) => Promise.resolve(void appended.push(row)),
     },
-    process: {
-      run: async (argv: readonly string[], init: object) => {
-        const [from = '', to = ''] = argv.slice(-2)
-        if (argv[0] !== 'sh') return asked(argv.slice(argv[1] === '-c' ? 3 : 1), init) ?? $.process.run([...argv], init)
+    fs: {
+      ...$.fs,
+      copy: (from: string, to: string) => {
         const text = engine.files.get(from)
-        if (text !== undefined) engine.files.set(to, text)
-        return { exitCode: text === undefined ? 1 : 0, stdout: '', stderr: '' }
+        if (text === undefined) return Promise.reject(new Error(`${from} is gone`))
+        return Promise.resolve(void engine.files.set(to, text))
       },
+    },
+    process: {
+      run: (argv: readonly string[], init: object) =>
+        asked(argv.slice(argv[1] === '-c' ? 3 : 1), init) ?? $.process.run([...argv], init),
     },
   } as unknown as EngineInterface
   const scope = await makeScope(answering, run)
@@ -152,15 +155,12 @@ async function lostTree(given: Case = {}, asked?: Asked) {
   return { ...one, lose }
 }
 
-test("a tree that is gone is made anew on the agent's branch, also under a lock that a killed process left", async () => {
-  for (const isLocked of [false, true]) {
-    const one = await lostTree()
-    const record = one.recordNow()
-    if (isLocked) one.git.run('/shop', ['worktree', 'lock', path])
-    one.lose()
-    expect(await remakeTree(one.$, one.scope, record)).toMatchObject({ path, branch })
-    expect([one.files.get(`${path}/a.txt`), one.recordNow(), one.files.has(setUp)]).toEqual(['mine', record, true])
-  }
+test("a tree that is gone is made anew on the agent's branch", async () => {
+  const one = await lostTree()
+  const record = one.recordNow()
+  one.lose()
+  expect(await remakeTree(one.$, one.scope, record)).toMatchObject({ path, branch })
+  expect([one.files.get(`${path}/a.txt`), one.recordNow(), one.files.has(setUp)]).toEqual(['mine', record, true])
 })
 
 test('a branch that another folder has checked out by now is left there, and the refusal names that folder', async () => {
@@ -253,7 +253,7 @@ test('an agent whose record cannot be written is told of its new tree all the sa
   expect([broke, JSON.stringify(await one.told('a7')).includes(treeFallbackTexts.anew(branch))]).toEqual([true, true])
 })
 
-test('the ignored files .worktreeinclude names come from the main checkout, and one that cannot is named', async () => {
+test('the ignored files .worktreeinclude names come from the main checkout, and a failed copy is told', async () => {
   const listed = ['.env', 'a.txt', 'gone.txt', 'seen.txt', '.claude/worktrees/agent-a1/']
   for (const isGone of [false, true]) {
     let hadSetUp = null as boolean | null
@@ -279,7 +279,7 @@ test('the ignored files .worktreeinclude names come from the main checkout, and 
     await (isGone ? remakeTree(one.$, one.scope, one.recordNow()) : makeTree(one.$, one.scope, 'a7'))
     const held = ['.env', 'a.txt', 'seen.txt'].map((name) => one.files.get(`${path}/${name}`))
     expect([held, hadSetUp, one.files.has(setUp)]).toEqual([['key', 'two', undefined], false, true])
-    expect(JSON.stringify(await one.told('a7'))).toContain(treeFallbackTexts.notCopied(['gone.txt']))
+    expect(JSON.stringify(await one.told('a7'))).toContain(treeFallbackTexts.notCopied('/shop/gone.txt is gone'))
   }
 })
 
