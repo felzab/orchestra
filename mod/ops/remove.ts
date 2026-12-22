@@ -22,7 +22,7 @@ import { askWhole } from '../io/long-question.ts'
 import { removeFolder } from '../io/remove-folder.ts'
 import { takeHeld } from '../io/remove-held.ts'
 import { listOutside, takeOutside } from '../io/remove-outside.ts'
-import { reach, readEntries, readLines } from '../io/store.ts'
+import { isTemporary, reach, readEntries, readLines } from '../io/store.ts'
 import { nameFile, ran, step } from '../io/work.ts'
 import { findAllWorks, findShut } from '../io/works.ts'
 import { type Agent, type Listed, removeSteps, removeTexts } from '../text/remove.ts'
@@ -251,8 +251,6 @@ async function isEmptied($: EngineInterface, path: string, { kind, isLink }: Ent
   return (await entriesOf($, path, unread)).length + unread.length === 0
 }
 
-/** What a write that was cut short left beside its file. */
-const isTemporary = (name: string): boolean => /\.tmp-[0-9a-f]{8}$/.test(name)
 const isLeftover = ({ path }: Thing): boolean => isTemporary(path)
 
 type Entry = Awaited<ReturnType<EngineInterface['fs']['list']>>[number]
