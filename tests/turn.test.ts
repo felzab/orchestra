@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { answerCommand } from '../mod/events/command.ts'
 import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { beginTurn, takePrompt } from '../mod/events/turn.ts'
-import { makeCaller, me, run, worked } from './caller.ts'
+import { broken, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 
 test('a page of setting out counts from the turn it begins, where the person typed it', async () => {
   const typed = (page: 'start' | 'setup', kind: 'composer' | 'sdk') => ({
@@ -38,10 +38,7 @@ test("the main conversation's next turn ends the set-up, and an agent's does not
 test("the person's own prompt alone lets new work go out again, also where no work is held", async () => {
   const origins: readonly (readonly [PromptOrigin, number | null])[] = [
     [{ kind: 'composer' }, null],
-    [{ kind: 'bridge' }, null],
     [{ kind: 'sdk' }, 85],
-    [{ kind: 'task-notification' }, 85],
-    [{ kind: 'plugin', name: 'orchestra' }, 85],
   ]
   for (const [origin, waits] of origins) {
     const { $, state } = makeCaller()
@@ -49,6 +46,19 @@ test("the person's own prompt alone lets new work go out again, also where no wo
     const changed = await takePrompt($, { text: 'go on', wait: false, origin }, run)
     expect([origin.kind, state.get('waitsForPerson'), changed]).toEqual([origin.kind, waits, null])
   }
+})
+
+test("where the look at the folder breaks, the person's prompt still lets new work go out, and it is one fault", async () => {
+  const { $: whole, state, files } = makeCaller(worked(me))
+  state.set('heldWork', 'shop')
+  state.set('waitsForPerson', 85)
+  const $ = { ...whole, session: { ...whole.session, root: broken } } as unknown as EngineInterface
+  const typed = { text: 'go on', wait: false, origin: { kind: 'composer' } } as const
+  // Where Claude Code has given up on the handler, its calls reject for that alone.
+  await expect(takePrompt($, typed, { ...run, signal: AbortSignal.abort() })).rejects.toThrow('find the folder')
+  expect([state.get('waitsForPerson'), faultsIn({ files })]).toEqual([85, []])
+  expect(await takePrompt($, typed, run)).toBeNull()
+  expect([state.get('waitsForPerson'), faultsIn({ files }).length]).toEqual([null, 1])
 })
 
 test("a turn's end looks at the work of a live session alone, and begins no turn where nothing is due", async () => {

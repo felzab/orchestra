@@ -5,7 +5,8 @@ import type { Live } from '../io/holder.ts'
 
 /**
  * Run after every turn of the main conversation. It gives the text on the stop, or `null`, and always `null` where the
- * turn did not end with an answer, since nothing is said then. Not built yet: it gives `null`.
+ * turn did not end with an answer, since nothing is said then. What it notes in `toldDue` counts as told only once the
+ * text went in: `noteTurnEnd` takes the note back otherwise. Not built yet: it gives `null`.
  */
 export function weekLine(
   _$: EngineInterface,

@@ -1,7 +1,9 @@
 // A prompt of the main conversation, and the start of a turn.
 import type { EngineInterface, PromptSubmitInput, TurnStartInput } from 'claude-code'
+import { StepFailed } from '../core/fault.ts'
 import { isFromPerson } from '../core/holder.ts'
 import type { Scope } from '../core/types.ts'
+import { recordFault, showFault } from '../io/fault.ts'
 import { noteTurn } from '../io/holder.ts'
 import { takeNote } from '../io/tree-fallback.ts'
 import type { Run } from '../ops/do.ts'
@@ -44,19 +46,44 @@ export async function beginTurn($: EngineInterface, e: TurnStartInput, run: Run)
  *
  * What the person's own prompt does comes in this order: it lets new work go out again after the week's stop, then its
  * answers from a page are recorded, and being away ends last, so that a question just answered is not counted as waiting.
- * `/orchestra:away` alone does not end being away. It gives what goes on changed, or `null`.
+ * `/orchestra:away` alone does not end being away. Each part is asked by itself, so that a block that stands recorded is
+ * replaced also where being away could not be ended. It gives what goes on changed, or `null`.
  */
 export async function takePrompt($: EngineInterface, e: PromptSubmitInput, run: Run): Promise<PromptChange | null> {
-  const scope = await giveWay($, run)
+  const ask = { event: 'prompt.submit', signal: run.signal }
+  const scope = await askPart($, ask, 'step back', () => giveWay($, run))
   if (!isFromPerson(e.origin.kind)) return null
   await $.state.set({ plugin: 'orchestra', key: 'waitsForPerson' }, null)
-  const text = await takeBlock($, e, run)
+  const text = await askPart($, ask, 'take the answers', () => takeBlock($, e, run))
   // Without a work nobody counts as away. `begin` ends it where the page this prompt brings takes the folder.
-  const line = scope === null || e.command?.name === 'orchestra:away' ? null : await endAway($, scope)
+  const isLeaving = e.command?.name === 'orchestra:away'
+  const line =
+    scope === null || isLeaving ? null : await askPart($, ask, 'end being away', () => endAway($, scope))
   if (text === null && line === null) return null
   return {
     ...(text === null ? {} : { text }),
     ...(line === null ? {} : { context: [...(e.context ?? []), line] }),
+  }
+}
+
+/**
+ * What one part of a handler gives, or `null` where it breaks. That is one fault, said once, and the parts behind it are
+ * asked all the same. `step` names the part in the fault's record.
+ */
+export async function askPart<T>(
+  $: EngineInterface,
+  { event, signal }: { readonly event: string; readonly signal: AbortSignal },
+  step: string,
+  part: () => Promise<T>,
+): Promise<T | null> {
+  try {
+    return await part()
+  } catch (error) {
+    // Claude Code has given up on the handler, and its calls reject for that alone.
+    if (signal.aborted) throw error
+    const place = { event, operation: null, tool: null, agentId: null }
+    showFault($, place, await recordFault($, null, new StepFailed(step, error), place))
+    return null
   }
 }
 
