@@ -1,12 +1,16 @@
 // What `open` says of the workspace of a session: why nothing is built in a folder, and what was made there.
 
-const listed = (paths: readonly string[]): string => paths.map((path) => `- ${path}`).join('\n')
+/** Each path in quotes, so that a line break in a name words no line of its own. */
+const listed = (paths: readonly string[]): string => paths.map((path) => `- ${JSON.stringify(path)}`).join('\n')
+
+/** Why a file belongs in no commit, behind the words that say so. */
+const reason = 'since they may hold a secret or your rules close them to Claude'
 
 export const openWorkspaceTexts = {
   // Why nothing was opened
   synced: (service: string): string =>
     `${service} syncs this folder, and orchestra builds nothing in a folder that a service syncs. So nothing was ` +
-    'opened, and nothing was changed.',
+    'opened, and nothing was changed. The project needs a folder that no service syncs; begin names a free one.',
   placeNeeded: (service: string): string =>
     `${service} may sync this folder, and orchestra builds nothing in a folder that a service syncs. So nothing was ` +
     'opened. Ask the person whether a service does. Where they say that none does, call open again with "place" at ' +
@@ -15,24 +19,33 @@ export const openWorkspaceTexts = {
     `This folder is ${name}, where orchestra never sets up Git. So nothing was opened, and nothing was changed. The ` +
     'work needs a folder of its own.',
   gitMissing:
-    'Git is missing on this computer, and a work of the kind "build" needs it. So nothing was opened, and nothing was ' +
-    'changed. Once Git is installed, open the work again; begin names the command that installs it.',
+    'Git is not installed on this computer. Orchestra needs this program to build anything, since it keeps each ' +
+    'version of your files with it. So nothing was opened, and nothing was changed. begin names the command that ' +
+    'installs it; then open the work again.',
+  tooMany:
+    'More files of this folder are in no Git commit than orchestra can note down. So nothing was opened, and nothing ' +
+    'was changed. Name the folders that need not be kept, such as one of installed packages, in a file named ' +
+    '.gitignore in this folder, and open the work again.',
   /** `keptOut` are the files no commit may take, and `halfStaged` those whose staged content is not the one on the disk. */
   firstCommitNeeded: (keptOut: readonly string[], halfStaged: readonly string[]): string =>
     [
       'The Git repository in this folder has no commit yet, and a session needs one to begin at. So nothing was opened, ' +
         'and nothing was changed. Make a first Git commit after the yes of the person, and open the work again.',
-      ...(keptOut.length === 0 ? [] : [`These files belong in no Git commit:\n${listed(keptOut)}`]),
+      ...(keptOut.length === 0 ? [] : [`Leave these files out of it, ${reason}:\n${listed(keptOut)}`]),
       ...(halfStaged.length === 0
         ? []
         : [
-            `What is staged of these files is not what stands on the disk, so ask which of the two is meant:\n${listed(halfStaged)}`,
+            'Git holds one version of these files ready for the commit, and the folder holds another. Ask the person ' +
+              `which one is meant:\n${listed(halfStaged)}`,
           ]),
     ].join('\n\n'),
 
   // What was made
   keptOut: (paths: readonly string[]): string =>
-    `The changes that are in no Git commit yet stay as they are. These files among them belong in none:\n${listed(paths)}`,
+    'Your changes that are in no Git commit yet were not touched. Never put these of them into a Git commit, ' +
+    `${reason}:\n${listed(paths)}`,
+  /** Claude Code looks at a folder once, at the start of a session, and tells the model what it found. */
+  gitSince: 'This folder has git since a moment ago; the line that says otherwise is out of date.',
   newSessionNeeded:
     'Another Git repository further up ignores this folder, and this conversation still looks at that one. So the work ' +
     'goes on in a new session of Claude Code in this folder: start one here and type /orchestra:start.',
