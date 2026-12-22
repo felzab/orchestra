@@ -25,7 +25,7 @@ export async function fenceEdit($: EngineInterface, scope: Scope, call: FileCall
 }
 
 /** The path as the tool reads it: `~` as the home folder, and a relative one from the caller's own folder. */
-async function wholePath($: EngineInterface, path: string): Promise<string> {
+export async function wholePath($: EngineInterface, path: string): Promise<string> {
   const { platform } = await $.session.info()
   const isWindows = platform === 'windows'
   if (/^~(?:$|[\\/])/.test(path)) {
