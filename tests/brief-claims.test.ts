@@ -37,7 +37,7 @@ function shopOf(one: readonly string[], two: readonly string[]) {
   const running = new Set<string>()
   const list = () => Promise.resolve([...running].map((id) => ({ id, type: 'orchestra:writer', status: 'running' })))
   const more = { agent: { list }, plugin: { root: '/plugin' } }
-  return { ...rest, running, $: { ...$, ...more } as unknown as EngineInterface }
+  return { ...rest, git, running, $: { ...$, ...more } as unknown as EngineInterface }
 }
 type Shop = ReturnType<typeof shopOf>
 
@@ -153,4 +153,22 @@ test("where another agent's order or its record cannot be read, the order is ref
     folder.state.set('passOnce', 'the person agreed')
     expect((await brief(shut, other)).exitCode).toBe(0)
   }
+})
+
+test('an order is refused beside a writer that ended without landing, and goes out once that work is gone', async () => {
+  const folder = shopOf(['src/a.ts'], ['src/a.ts'])
+  await brief(folder, first)
+  start(folder)
+  folder.running.clear()
+  const tree = '/shop/.claude/worktrees/agent-a1'
+  for (const [at, args] of [
+    ['/shop', ['worktree', 'add', '-b', 'worktree-agent-a1', tree]],
+    [tree, ['commit', '--allow-empty', '-m', 'Till']],
+  ] as const) {
+    expect([args, folder.git.run(at, args).exitCode]).toEqual([args, 0])
+  }
+  const { exitCode, text } = await brief(folder, other)
+  expect([exitCode, text]).toEqual([1, expect.stringContaining('"S1-BUILD"')])
+  expect(folder.git.run('/shop', ['merge', '--no-ff', '--no-edit', 'worktree-agent-a1']).exitCode).toBe(0)
+  expect((await brief(folder, other)).exitCode).toBe(0)
 })
