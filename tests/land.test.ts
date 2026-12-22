@@ -247,8 +247,8 @@ test('a name that leads to no agent with a tree lands nothing, and the name in t
   const made = shop()
   made.commit(tree, { 'src/till.ts': 'till\n' })
   made.record({ tree: null, branch: null }, 'S2-REVIEW')
-  // A record one folder further up, which no name may reach.
-  made.files.set(`${data}/shop/x.json`, made.files.get(recordOf('S1-BUILD')) ?? '')
+  // A record one folder further up, which no name may reach. The made-up disk takes a path as it is written.
+  made.files.set(`${data}/shop/agents/../x.json`, made.files.get(recordOf('S1-BUILD')) ?? '')
   for (const [name, words] of [
     ['S7-BUILD', 'No agent of this name'],
     ['../x', 'No agent of this name'],
