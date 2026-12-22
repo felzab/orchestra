@@ -282,15 +282,17 @@ async function judgeAgent($: EngineInterface, scope: Scope, agentId: string): Pr
 }
 
 /**
- * Each link in the tree that git does not track: `git worktree remove` empties what a junction leads to
- * (docs/platform.md, D81), and takes away the links it tracks itself. The listing's `isLink` tells one, and nothing behind
- * it is looked at. It throws where a folder cannot be looked through or git does not say what it tracks.
+ * Each link in the tree that git does not track, on Windows alone: there `git worktree remove` empties what a junction
+ * leads to (docs/platform.md, D81), and a symbolic link it takes away itself on every system, as it does each link it
+ * tracks. The listing's `isLink` tells one, and nothing behind it is looked at. It throws where a folder cannot be looked
+ * through or git does not say what it tracks.
  */
 export async function untrackedLinks(
   $: EngineInterface,
   tree: string,
   hasSubmodules: boolean,
 ): Promise<readonly string[]> {
+  if ((await $.session.info()).platform !== 'windows') return []
   const links: string[] = []
   const folders = ['']
   for (const below of folders) {
