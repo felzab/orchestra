@@ -1196,7 +1196,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     log: (at, args) => {
       const form = args.find((arg) => arg.startsWith('--format='))
       const most = args.find((arg) => /^-\d+$/.test(arg))
-      allow('log', args, [form ?? '', most ?? '', '-z', ...choosing], 1)
+      allow('log', args, [form ?? '', most ?? '', '-z', '--no-show-signature', ...choosing], 1)
       const [range = 'HEAD'] = wordsOf(args)
       if (form === undefined) {
         throw new Error('The made-up git logs one name or one range, in the form that "--format=" gives.')
