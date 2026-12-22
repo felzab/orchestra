@@ -415,6 +415,10 @@ test('an agent that the conversation before a clear sent out is sent nothing, an
     const { result } = await end(taken.$, endOf('completed'))
     expect(result).toEqual({ text: `${endTexts.notSentBack('S1-BUILD')}\n${endTexts.elsewhere}` })
     expect([taken.files.get(stored), taken.files.get(log), faultsIn(taken)]).toEqual([undefined, undefined, []])
+    // One that this conversation sent out after the clear is sent back as in any other.
+    const later = folderOf()
+    expect((await end(later.$, endOf('completed'))).result).toEqual({ consumed: endTexts.sentBack('S1-BUILD') })
+    expect(later.sent).toEqual([{ to: { agentId }, text: endTexts.callReport }])
   } finally {
     noteEnd('before-the-clear', 'other')
   }
