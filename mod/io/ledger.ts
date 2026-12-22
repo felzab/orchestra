@@ -64,15 +64,16 @@ async function writeOpen($: EngineInterface, scope: Scope, entry: NewEntry, work
 /**
  * Gives the fields of an entry that differ from now on. None can be emptied: an entry that waits no more is closed. An id
  * that is not of the form `L-<n>` rejects the promise, which is a fault where a hook calls it, so a caller passes on only
- * an id the ledger gave.
+ * an id the ledger gave. `work` is as `findLedger` takes it.
  */
 export async function changeEntry(
   $: EngineInterface,
   scope: Scope,
   id: string,
   fields: Partial<NewEntry>,
+  work?: string,
 ): Promise<Written | null> {
-  const folder = await findLedger($, scope)
+  const folder = await findLedger($, scope, work)
   if (typeof folder !== 'string') return folder
   return addLine($, scope, folder, { ...fields, id, at: await now($), event: 'change' })
 }

@@ -256,13 +256,12 @@ None of these needs mending. Delete what you like while no conversation works on
 | --- | --- | --- | --- |
 | `results/<operation>-<id>.txt` | The whole text of an answer that was too long to show | Orchestra | At the first `/orchestra:do begin` once it is a day old |
 | `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep its files | Orchestra | What lies in it, at the end of that test |
-| `trash/` | Folders on their way out: each is moved here and then deleted | Nothing yet | At once |
-| `<work>/<session>/scratch/<NAME>/` | The working files of an agent | The agent itself, which orchestra lets write there | When you delete it |
-| `<work>/<session>/scratch/agent-<id>/set-up.txt` | What the project's set-up command printed in an agent's own copy of the project | Nothing yet | When you delete it |
-| `<work>/<session>/scratch/agent-<id>/set-up.json` | [What that command left](#worksessionscratchagent-idset-upjson) in the copy that git does not ignore, so that it is not taken for the agent's work | Nothing yet | When you delete it |
-| `<work>/<session>/captures/` | Pictures of the pages Claude looked at | Nothing yet | When you delete it |
-| `<work>/<session>/pages/` | The pages that put decisions to you, with their pictures | Nothing yet | When you delete it |
-| `<work>/<session>/gate/` | What the project's own check printed | Nothing yet | When you delete it |
+| `<work>/<session>/scratch/<NAME>/` | The working files of an agent | The agent itself, which orchestra lets write there | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin`, or when you delete it |
+| `<work>/<session>/scratch/agent-<id>/set-up.txt` | What the project's set-up command printed in an agent's own copy of the project | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin`, or when you delete it. While the agent's copy of the project stands, it stays |
+| `<work>/<session>/scratch/agent-<id>/set-up.json` | [What that command left](#worksessionscratchagent-idset-upjson) in the copy that git does not ignore, so that it is not taken for the agent's work | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin`, or when you delete it. While the agent's copy of the project stands, it stays |
+| `<work>/<session>/captures/` | Pictures of the pages Claude looked at | Nothing yet | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin`, or when you delete it |
+| `<work>/<session>/pages/` | The pages that put decisions to you, with their pictures | Nothing yet | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin`, or when you delete it |
+| `<work>/<session>/gate/` | What the project's own check printed | Nothing yet | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin`, or when you delete it |
 
 ## What stands in each file
 
@@ -524,7 +523,8 @@ Each precondition has a `command`, a `requirement` or both.
 
 Each kind has more fields of its own. Leave them as they are. Where the list names the fields of a kind,
 orchestra reads them again, and a line of that kind that lacks one counts as damaged. These are the kinds.
-Nothing yet writes `briefed`, `dispatched`, `heldBack` and `messaged`, nor any from `treeMade` on:
+Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged`, `landed`, `undone`, `discarded`, `gateRan`,
+`changedOutside` and `ownEdit`:
 
 - `opened`: a session began.
 - `wentOn`: another conversation went on with it.
@@ -555,7 +555,8 @@ Nothing yet writes `briefed`, `dispatched`, `heldBack` and `messaged`, nor any f
 - `gateRan`: the project's own check ran. `commit` is the commit it ran on, and `commands` each command that ran,
   with its `command`, its `exitCode`, or `null`, its `seconds`, and the path of its output as `output`.
 - `changedOutside`: a file changed outside an agent's places while agents worked.
-- `swept`: the working files of an ended session were deleted.
+- `swept`: working files of ended sessions, or branches of discarded work, were deleted. `sessions` names the
+  sessions and `branches` the branches.
 - `ownEdit`: Claude set out to change a file of the project itself, and not through an agent. `path` is the file's
   whole path.
 
