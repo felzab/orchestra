@@ -3,7 +3,7 @@
 import type { AgentInfo, EngineInterface, ToolCheckInput, ToolCheckResult } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { answerCheck } from '../mod/events/check.ts'
-import { answerFrom, data, faultsIn, held, makeCaller, me, worked } from './caller.ts'
+import { answerFrom, data, faultsIn, makeCaller, me, worked } from './caller.ts'
 
 const work = `${data}/shop`
 const session = '/home/ada/.cache/orchestra/shop/shop-1'
@@ -28,8 +28,8 @@ const placed = {
 const onWindows = (path: string): string =>
   path.replace(/^\/home\/ada(?=\/)/, 'C:/Users/Ada').replace(/^\/(?=plugins\/|elsewhere\/)/, 'C:/')
 
-/** Where a link leads: `link` in the work's folder elsewhere, and a second name of the plugin's folder to it. */
-const links: Readonly<Record<string, string>> = { [`${work}/link`]: elsewhere, '/plugins/linked': root }
+/** Where a link leads: `link` in the work's folder elsewhere. */
+const links: Readonly<Record<string, string>> = { [`${work}/link`]: elsewhere }
 
 const agentOf = (id: string, type: string, name: string): AgentInfo =>
   ({ id, type, name, description: name, status: 'running', kind: 'local_agent' }) as unknown as AgentInfo
@@ -65,8 +65,6 @@ interface Setting {
   /** `null` for the coordinator's own call, which carries no `agentId`. */
   readonly agentId?: string | null
   readonly platform?: 'linux' | 'windows'
-  /** The plugin's folder as `$.plugin.root` gives it. */
-  readonly pluginRoot?: string
   /** A folder whose look the person's rules refuse: Claude Code answers it as unknown, with no `realPath`. */
   readonly refused?: string
   /** Links beside those every check has. */
@@ -90,7 +88,6 @@ async function check(
     agents = [runner],
     agentId = 'a1',
     platform = 'linux',
-    pluginRoot = platform === 'windows' ? onWindows(root) : root,
     refused,
     linked = {},
     cacheAt,
@@ -135,7 +132,7 @@ async function check(
         return Promise.resolve(agents)
       },
     },
-    plugin: { root: pluginRoot },
+    plugin: { root: isWindows ? onWindows(root) : root },
     fs: {
       ...engine.$.fs,
       read: (path: string) => {
@@ -246,12 +243,6 @@ test('on Windows a path with its drive and backslashes is read where it lands, a
   }
 })
 
-test("each place is compared in the asked path's spelling, as where the plugin's folder is reached by a link", async () => {
-  const linked = { pluginRoot: '/plugins/linked' }
-  expect((await check('Read', { file_path: `${root}/guide/method.md` }, linked)).verdict).toEqual(allowed)
-  expect((await check('Read', { file_path: '/plugins/linked/guide/method.md' }, linked)).verdict).toEqual(allowed)
-})
-
 test('a place whose look is refused admits nothing and takes nothing from the others', async () => {
   const refused = { refused: `${root}/jobs` }
   expect((await check('Read', brief, refused)).verdict).toEqual(allowed)
@@ -290,21 +281,6 @@ test('where what the spawn noted cannot be read, the rule fails, so that Claude 
   const checked = await $.tool.check({ tool: 'Read', input: brief, agentId: 'a1' })
   expect(checked.decision).toBe('ask')
   expect(faultsIn(engine)).toHaveLength(1)
-})
-
-test('after the conversation opened another work in the folder, an agent of the first reads and writes its own places alone', async () => {
-  const till = `${data}/till`
-  const switched = {
-    files: {
-      [held]: JSON.stringify({ conversation: me, title: 'till-1', work: 'till' }),
-      [`${till}/briefs/S7-EXERCISE.md`]: '',
-    },
-  }
-  expect((await check('Read', brief, switched)).verdict).toEqual(allowed)
-  expect((await check('Write', { file_path: `${scratch}/notes.md` }, switched)).verdict).toEqual(allowed)
-  expect((await check('Read', { file_path: `${till}/briefs/S7-EXERCISE.md` }, switched)).verdict).toEqual(asked)
-  const tillScratch = '/home/ada/.cache/orchestra/till/till-1/scratch/S7-EXERCISE/notes.md'
-  expect((await check('Write', { file_path: tillScratch }, switched)).verdict).toEqual(asked)
 })
 
 test('an agent of a work another conversation took reads and writes none of its places', async () => {

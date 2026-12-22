@@ -272,6 +272,20 @@ test("the coordinator's message to an agent of another type that bears a record'
   expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])
 })
 
+test("in a new process, the coordinator's message to an agent of an earlier one stands in its file and closes its question", async () => {
+  for (const to of ['CART', 'a1']) {
+    // Claude Code lists no agent of the earlier process until a message has started it.
+    const engine = shop([], { [ledger]: openLine('L-1', 'question', 'CART') })
+    const { passed, run } = beneath()
+    await answerMessage(engine.$, send(to, 'Blue.'), run, engineOrigin)
+    expect([to, passed.length]).toEqual([to, 1])
+    expect(engine.files.get(fileOf('CART'))).toBe(
+      `## ${at} · round 2 · the coordinator to CART\n\n\`\`\`\nBlue.\n\`\`\`\n`,
+    )
+    expect(openIn(engine.files)).toEqual([])
+  }
+})
+
 test('the line on a message not delivered stands below that message, where another was written after it', async () => {
   const engine = shop()
   const first = `## ${at} · round 1 · the coordinator to CART\n\n\`\`\`\nBlue.\n\`\`\`\n`

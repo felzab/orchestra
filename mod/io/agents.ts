@@ -206,12 +206,13 @@ export async function stopRunning($: EngineInterface, work: string, folder: stri
 }
 
 /**
- * Stops one agent with Claude Code's `TaskStop`, and gives why it did not stop, in Claude Code's own words, which may be
- * empty, or `null`. A call that rejects is that agent's alone, so the others are still stopped.
+ * Stops one agent or one command in the background with Claude Code's `TaskStop`, and gives why it did not stop, in
+ * Claude Code's own words, which may be empty, or `null`. A call that rejects is that agent's alone, so the others are
+ * still stopped.
  */
-export async function stopOne($: EngineInterface, agentId: string): Promise<string | null> {
+export async function stopOne($: EngineInterface, taskId: string): Promise<string | null> {
   try {
-    const result = await $.tool.call({ tool: 'TaskStop', task_id: agentId })
+    const result = await $.tool.call({ tool: 'TaskStop', task_id: taskId })
     return result.deny ?? (result.isError === true ? (result.text ?? '') : null)
   } catch (error) {
     return error instanceof Error ? error.message : String(error)
