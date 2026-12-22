@@ -18,8 +18,9 @@ Then take the first of these that fits:
 
 A patch or a workaround carries one comment: the report it waits on, or the fault itself where none is
 filed, and that the first release with the fix ends it. It stays an open entry, and so does a fault the
-person accepts. At each start, read the report's state, or the dependency's releases where there is no
-report, and propose the upgrade once a release holds the fix.
+person accepts. When the person asks, or when the dependency is touched anyway, read the report's state,
+or the dependency's releases where there is no report, and propose the upgrade once a release holds the
+fix.
 
 Where no release fixes it, draft the report for the dependency's own tracker: the example, the versions,
 and the patch where there is one. File it with `issue` only on the person's yes to that one report,

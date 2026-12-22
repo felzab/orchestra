@@ -37,10 +37,16 @@ export interface LastSession {
 
 const sessionNames = (work: string): string => `"${work}-plan", or "${work}-1", "${work}-2" and so on`
 
-/** How a session is planned where the plan holds none to open. */
-const nonePlanned = (work: string, planPath: string): string =>
-  `None is planned. Write the next one into ${planPath}, as ${statePage} describes that file, under a name such as ` +
-  `${sessionNames(work)}, and open it by /orchestra:do open work=${work} session=<its name>.`
+/** What is to be written where the plan holds no session to open. */
+export interface Unplanned {
+  readonly planPath: string
+  /** Whether the file is still to be made. */
+  readonly isNew: boolean
+  /** The whole file where it is new, and otherwise the entry for its list, as JSON on one line. */
+  readonly json: string
+  /** The session's name in it. */
+  readonly session: string
+}
 
 /** What a person or Claude reads where a work is opened or gone on with. */
 export const workTexts = {
@@ -68,13 +74,17 @@ export const workTexts = {
       : `These wait: ${quoted(waiting)}. Go on with one by /orchestra:do begin work=<its name>.`),
   goesOnInSession: (work: string, session: string, way: Session['way']): string =>
     `This conversation goes on with the work "${work}", in its session "${session}", in the ${way} way.`,
-  /** `next` is the planned session that comes next, `null` where none is, and left out where the plan cannot be read. */
-  goesOnBetween: (work: string, planPath: string, next?: string | null): string => {
+  /** `next` is the name of the planned session that comes next, and `null` where the plan cannot be read. */
+  goesOnBetween: (work: string, next: string | Unplanned | null): string => {
     const said = `This conversation goes on with the work "${work}". No session of it is open.`
-    if (next === undefined) return said
-    return next === null
-      ? `${said} ${nonePlanned(work, planPath)}`
-      : `${said} The next one begins by /orchestra:do open work=${work} session=${next}.`
+    if (next === null) return said
+    if (typeof next === 'string')
+      return `${said} The next one begins by /orchestra:do open work=${work} session=${next}.`
+    const { planPath, isNew, json, session } = next
+    const where = isNew
+      ? `make the file ${planPath} with this line`
+      : `add this entry to the end of the list "sessions" in ${planPath}`
+    return `${said} None is planned. To plan one, ${where}:\n${json}\nThen /orchestra:do open work=${work} session=${session} begins it.`
   },
   next: (session: string): string => `  Next planned session: ${JSON.stringify(session)}.`,
   preconditions:
@@ -139,9 +149,9 @@ export const workTexts = {
     `This cannot be a session's name. Those of the work "${work}" are named ${sessionNames(work)}. ` +
     `Give the session such a name in ${planPath} and open it by that.`,
   notPlanned: (planned: readonly string[], work: string, planPath: string): string =>
-    'The plan holds no session of that name. ' +
+    `The plan, ${planPath}, holds no session of that name. ` +
     (planned.length === 0
-      ? nonePlanned(work, planPath)
+      ? `None is planned, and /orchestra:do begin work=${work} gives the entry for the next one.`
       : `Planned: ${planned.join(', ')}. Open one by /orchestra:do open work=${work} session=<its name>.`),
 
   // Where something does not go through

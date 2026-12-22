@@ -115,7 +115,7 @@ test('the command goes as one word to sh, on Windows to the bash of Git for Wind
     )
     const ended = await runProject($, scope, command, toTheEnd)
     expect(ended).toEqual({ kind: 'ran', exitCode: code, seconds: 0, tail: 'one' })
-    expect(started).toEqual([{ argv: [shell, '-c', command], cwd: '/shop' }])
+    expect(started.map(({ argv, cwd }) => [argv[0], argv.at(-1), cwd])).toEqual([[shell, command, '/shop']])
   }
 })
 
@@ -139,11 +139,17 @@ test('a command a signal ended has failed, and one that outlasts its time has no
     seconds: 0,
     tail: '',
   })
-  const { $, scope, firstStart } = await shopThatRuns([{ pieces: [['stdout', 'installing\n']] }])
+  // The shell that was to print the file is ended with the command, so another one does.
+  const { $, scope, started, firstStart } = await shopThatRuns([
+    {},
+    { pieces: [['stdout', 'installing\n']], end: { code: 0, signal: null } },
+  ])
   const running = runProject($, scope, command, { ...toTheEnd, timeoutMs: 600_000 })
   await firstStart
   await $.clock.sleep(600_000)
   expect(await running).toEqual({ kind: 'ran', exitCode: null, seconds: 600, tail: 'installing' })
+  const [file, again] = started.map(({ argv }) => argv[4])
+  expect([file, again]).toEqual([expect.stringContaining('orchestra-'), file])
 })
 
 test('all that a command printed is kept in its file, and what one write does not take in the next', async () => {
