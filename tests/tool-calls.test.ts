@@ -1,6 +1,6 @@
 // How a call of Claude Code's own tools is read, alike before it runs and where its verdict is asked.
 import { expect, test } from 'claude-code/testing'
-import { fileCallOf, shellCallOf } from '../mod/core/tool-calls.ts'
+import { fileCallOf, globCallOf, shellCallOf } from '../mod/core/tool-calls.ts'
 
 test('a call of a tool for files gives its path and whether it changes the file', () => {
   for (const [tool, input, isWrite] of [
@@ -24,6 +24,19 @@ test('any other tool, and a call that names no path, is no call on a file', () =
     ['Read', null],
   ] as const) {
     expect([tool, fileCallOf(tool, input)]).toEqual([tool, null])
+  }
+})
+
+test('a Glob reads the folder it names, unless its pattern can leave it', () => {
+  const inside = { pattern: '**/*.md', path: '/shop' }
+  expect(globCallOf('Glob', inside, 'a1')).toEqual({ tool: 'Glob', path: '/shop', isWrite: false, agentId: 'a1' })
+  for (const [tool, input] of [
+    ['Glob', { ...inside, pattern: '../*' }],
+    ['Glob', { ...inside, pattern: '/till/*' }],
+    ['Glob', { pattern: '**/*.md' }],
+    ['Grep', inside],
+  ] as const) {
+    expect([tool, input, globCallOf(tool, input)]).toEqual([tool, input, null])
   }
 })
 

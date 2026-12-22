@@ -23,9 +23,11 @@ import { noteEnd } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry, startSteps, stopWords } from '../mod/ops/registry.ts'
 import { stop } from '../mod/ops/stop.ts'
+import { faultTexts } from '../mod/text/faults.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { messageTexts } from '../mod/text/messages.ts'
 import { stopTexts } from '../mod/text/stop.ts'
+import { workTexts } from '../mod/text/work.ts'
 import { answerFrom, callOf, data, faultsIn, held, logged, makeCaller, me, run, shownIn, worked } from './caller.ts'
 
 const shop = `${data}/shop`
@@ -741,6 +743,22 @@ for (const [where, holder] of [
     expect(logged(folder)).toContain('stopLifted')
   })
 }
+
+test('a sweep that breaks leaves the rest of the answer of begin standing, and is told as one fault', async () => {
+  const folder = stoppedIn(me)
+  // A listing that is none breaks the sweep. A refused call would be no fault of orchestra's.
+  const list = (path: string) =>
+    path.endsWith('/results') ? Promise.resolve(null as unknown as []) : folder.$.fs.list(path)
+  const $ = { ...folder.$, fs: { ...folder.$.fs, list } } as unknown as EngineInterface
+  const { text, exitCode } = await beginAfterStart({ ...folder, $ })
+  expect(exitCode).toBe(0)
+  expect(text).toContain(workTexts.goesOnInSession('shop', 'shop-1', 'full'))
+  expect(text).toContain(stopTexts.lifted)
+  const [fault = '', ...others] = faultsIn(folder)
+  expect(others).toEqual([])
+  const signature = fault.slice(fault.lastIndexOf('/') + 1, -'.json'.length)
+  expect(text).toContain(faultTexts.recorded('begin', signature))
+})
 
 test('a begin that nobody typed a start for leaves the stop standing, and so does one after a script typed it', async () => {
   const unasked = stoppedIn(me)

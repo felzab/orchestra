@@ -161,6 +161,11 @@ interface Passing {
   readonly beneath: (on: On, note: () => void) => void
   readonly raise: ($: Engine) => Promise<unknown>
   readonly answer: unknown
+  /**
+   * How often orchestra looks at Claude Code's list on whose agent it is: at a tool's call once before it runs and once at
+   * its verdict. A tool that mod/index.ts leaves out of a hook goes red by this count alone.
+   */
+  readonly looks: number
 }
 
 const made = { path: '/trees/one', vcs: 'git', branch: 'worktree-agent-a1' }
@@ -175,6 +180,7 @@ const passing: readonly Passing[] = [
       }),
     raise: ($) => $.vcs.isolate(isolated),
     answer: made,
+    looks: 0,
   },
   {
     event: 'vcs.release',
@@ -186,6 +192,7 @@ const passing: readonly Passing[] = [
     raise: ($) =>
       $.vcs.release({ ...made, name: 'agent-a1', agentId: 'a1', isDiscard: false, reason: 'the subagent ended' }),
     answer: { isReleased: true },
+    looks: 0,
   },
   ...[
     { tool: 'Bash', command: 'git status' },
@@ -205,23 +212,28 @@ const passing: readonly Passing[] = [
     raise: async ($: Engine) =>
       (await $.tool.call({ ...call, agentId: 'a1' } as unknown as Parameters<Engine['tool']['call']>[0])).result,
     answer: 'done',
+    looks: 2,
   })),
 ]
 
-for (const { event, beneath, raise, answer } of passing) {
+for (const { event, beneath, raise, answer, looks } of passing) {
   test(`${event} goes through the mod once as Claude Code answers, and is no fault`, async ($, on) => {
     const engine = makeCaller(worked(me))
     answerFrom(engine, on, me)
     mock.env(on, { HOME: '/home/ada' })
     mock.clock(on, { now })
-    on('agent.list', () => ({ value: [{ id: 'a1', type: 'orchestra:writer' } as AgentInfo] }))
+    let listed = 0
+    on('agent.list', () => {
+      listed += 1
+      return { value: [{ id: 'a1', type: 'orchestra:writer' } as AgentInfo] }
+    })
     on('tool.check', () => ({ decision: 'allow' as const }))
     let times = 0
     beneath(on, () => {
       times += 1
     })
     const answered = await raise($)
-    expect([answered, times, faultsIn(engine)]).toEqual([answer, 1, []])
+    expect([answered, times, listed, faultsIn(engine)]).toEqual([answer, 1, looks, []])
   })
 }
 

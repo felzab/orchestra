@@ -8,13 +8,13 @@ import { claimPath } from '../io/claims.ts'
 import { settleRefusal, withContext } from '../ops/do.ts'
 import { fenceEdit } from './edit-fence.ts'
 import { judgeFile } from './file-rules.ts'
-import { isOffered } from './offer.ts'
 import { makeScope } from './session.ts'
+import { holdsSession } from './shell.ts'
 
 /**
  * The answer to a call that reads or changes a file. Judged are each call of an agent of orchestra's and, where the
- * conversation is offered orchestra's tools, the coordinator's own changes. Any other goes on as it came. The person's
- * rule that asks is no refusal: `tool.check` puts its question.
+ * conversation holds a session, the coordinator's own changes. Any other goes on as it came. The person's rule that asks
+ * is no refusal: `tool.check` puts its question.
  */
 export async function answerFileCall<E extends ToolCallInput>(
   $: EngineInterface,
@@ -24,7 +24,7 @@ export async function answerFileCall<E extends ToolCallInput>(
   const call = fileCallOf(e.tool, e, e.agentId)
   if (call === null) return run.goOn(e)
   const { agentId, isWrite } = call
-  const isJudged = agentId === null ? isWrite && (await isOffered($)) : await isOwnAgent($, agentId)
+  const isJudged = agentId === null ? isWrite && (await holdsSession($)) : await isOwnAgent($, agentId)
   if (!isJudged) return run.goOn(e)
   const scope = await makeScope($, run)
   run.know(scope)
