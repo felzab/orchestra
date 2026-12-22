@@ -22,6 +22,20 @@ import { setOffered } from './offer.ts'
  */
 const patience = 0.7
 
+const spelled = new Map<string, string>()
+
+/**
+ * The conversation's folder in one spelling, which a process works out once for each: that asks git and lists every
+ * folder above, and each handler needs it. An answer git refused is not kept, since the person may set that right.
+ */
+async function spellRoot($: EngineInterface, root: string): Promise<string> {
+  const known = spelled.get(root)
+  if (known !== undefined) return known
+  const { path, gitRefusal } = await findWorkspace($, root)
+  if (gitRefusal === null) spelled.set(root, path)
+  return path
+}
+
 /** Where the conversation stands, for one handler. */
 export async function makeScope(
   $: EngineInterface,
@@ -30,7 +44,7 @@ export async function makeScope(
   const roots = await step("find orchestra's folders", () => findRoots($))
   // `$.session.cwd()` would follow the shell's `cd`, and an agent into its worktree.
   const [path, conversation] = await step('find the folder', async () => [
-    (await findWorkspace($, await $.session.root())).path,
+    await spellRoot($, await $.session.root()),
     await $.session.id(),
   ])
   const place = { conversation, workspace: path, workspaceKey: await keyOf(path), roots }

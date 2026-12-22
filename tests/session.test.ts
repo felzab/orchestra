@@ -1,3 +1,4 @@
+import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/records.ts'
 import { findHeldWork, lastWorkOf, makeScope, refusedTools, registerTools } from '../mod/events/session.ts'
@@ -35,6 +36,36 @@ test('a tool that Claude Code does not take for a mistake of ours is a fault as 
   expect(refusedTools()).toEqual([{ operation: 'open', reason: open }])
   expect(faultsIn(engine)).toHaveLength(1)
   expect(shownIn(engine)[0]).toStartWith('Orchestra had a fault of its own in "open".')
+})
+
+test('git is asked for a folder once in a process, and once more where it refused or did not come back', async () => {
+  const folderOf = (root: string, answers: readonly (() => Promise<unknown>)[]) => {
+    let asked = 0
+    const engine = makeCaller({ files: { [`${root}/a.txt`]: '' } })
+    const $ = {
+      ...engine.$,
+      session: { ...engine.$.session, root: () => Promise.resolve(root) },
+      process: { run: () => (answers[asked++] ?? Promise.reject.bind(Promise, new Error('asked too often')))() },
+    } as unknown as EngineInterface
+    return { find: async () => (await makeScope($, run)).place.workspace, asked: () => asked }
+  }
+  const gives =
+    (exitCode: number, stdout: string, stderr = '') =>
+    () =>
+      Promise.resolve({ exitCode, stdout, stderr })
+
+  const one = folderOf('/one/below', [gives(0, '../.git\n/one\n')])
+  expect([await one.find(), await one.find(), one.asked()]).toEqual(['/one', '/one', 1])
+  // The person's /cd leads to another folder.
+  expect(await folderOf('/two', [gives(0, '.git\n/two\n')]).find()).toBe('/two')
+
+  const refused = gives(128, '', 'fatal: detected dubious ownership in repository')
+  const three = folderOf('/three/below', [refused, gives(0, '../.git\n/three\n')])
+  expect([await three.find(), await three.find()]).toEqual(['/three/below', '/three'])
+
+  const four = folderOf('/four', [() => Promise.reject(new Error('still running')), gives(0, '.git\n/four\n')])
+  await expect(four.find()).rejects.toThrow('find the folder')
+  expect(await four.find()).toBe('/four')
 })
 
 test('the work a conversation went on with last is found at the start, and its tools are offered', async () => {
