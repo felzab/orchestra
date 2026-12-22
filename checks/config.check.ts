@@ -5,12 +5,11 @@
 
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { format, resolveConfig } from 'prettier'
 import { configSchema } from '../mod/core/config.ts'
 
-test("the editor's copy of the schema is the one the mod reads", async (t) => {
+test("the editor's copy of the schema is the one the mod reads", (t) => {
   const path = join(import.meta.dirname, '../schema/config.schema.json')
-  const copy = await format(JSON.stringify(configSchema), { ...(await resolveConfig(path)), filepath: path })
+  const copy = `${JSON.stringify(configSchema, null, 2)}\n`
   // The text is whole as it stands; by itself the runner would write it as one JSON string.
   t.assert.fileSnapshot(copy, path, { serializers: [(text: string) => text] })
 })

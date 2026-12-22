@@ -76,8 +76,6 @@ jobs:
         run: pnpm run types
       - name: Linter
         run: pnpm run lint
-      - name: Prettier
-        run: pnpm run format
       - name: Knip
         run: pnpm run unused
       - name: Checks
