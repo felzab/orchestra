@@ -627,6 +627,19 @@ test('a record that cannot be written is one fault, and the folder is taken all 
   expect(engine.logged.filter(({ to }) => to === 'transcript')).toHaveLength(1)
 })
 
+test('a record that is not JSON is no fault at each later call, and one another program held still is', async () => {
+  const engine = withAgents({ files: { [agentPath('F')]: '{"cut' } })
+  const issues = () => [...engine.files.keys()].filter((path) => path.includes('/issues/'))
+  await takeFolder(engine.$, callIn(engine.$), 'shop')
+  await takeFolder(engine.$, callIn(engine.$), 'shop')
+  expect(issues()).toEqual([])
+  expect(engine.states()).toEqual(['stopped', 'stopped', 'running', 'reported', 'running'])
+  const held = withAgents({ files: { [agentPath('F')]: '{"cut' } })
+  held.holdFile(agentPath('A'), 'EBUSY', 100)
+  await takeFolder(held.$, callIn(held.$), 'shop')
+  expect([...held.files.keys()].filter((path) => path.includes('/issues/'))).toHaveLength(1)
+})
+
 // The look
 
 test('a replaced conversation writes nothing into the work until a typed start takes the folder back', async () => {
