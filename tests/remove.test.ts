@@ -209,6 +209,7 @@ test('what is no work this version can read is named and stays, and no name lead
     [`${data}/notes.txt`]: 'mine',
     [`${cache}/gone/gone-1/pages/a.html`]: 'a page',
     '/mine/work.json': workOf('out')[`${data}/out/work.json`] ?? '',
+    [`${data}/shelf-old/work.json`]: workOf('shelf')[`${data}/shelf/work.json`] ?? '',
   }
   // What a work that cannot be read may still need, since each of these can name it.
   const needed: Files = {
@@ -219,7 +220,7 @@ test('what is no work this version can read is named and stays, and no name lead
   }
   const others = { ...workOf('shop'), [`${data}/issues/a.json`]: '{}', [`${data}/my-settings.json`]: '{}' }
   const files = { ...strange, ...needed, ...others }
-  const links = { [`${data}/out`]: '/mine' }
+  const links = { [`${data}/out`]: '/mine', [`${data}/shelf`]: `${data}/shelf-old` }
   for (const answer of [answers.works, answers.worksAndSettings]) {
     const engine = computer({ files, links, answers: [answer] })
     const { text, exitCode } = await remove(engine)
@@ -233,6 +234,7 @@ test('what is no work this version can read is named and stays, and no name lead
         [`${data}/torn`, 'says how a damaged file is repaired'],
         [`${data}/later`, 'orchestra 9.0.0'],
         [`${data}/out`, 'a link to /mine'],
+        [`${data}/shelf`, 'This is a link'],
         [`${data}/notes.txt`, 'belongs to no work'],
         [`${cache}/gone`, 'belongs to no work'],
       ] as const) {
@@ -245,7 +247,7 @@ test('what is no work this version can read is named and stays, and no name lead
     const stand = { ...strange, ...needed }
     expect(Object.keys(stand).filter((path) => engine.files.get(path) !== stand[path])).toEqual([])
     const gone = [`${data}/shop/work.json`, `${data}/issues/a.json`].filter((path) => !engine.files.has(path))
-    expect([engine.links.size, gone.length]).toEqual([1, 2])
+    expect([engine.links.size, gone.length]).toEqual([2, 2])
   }
 
   for (const [work, said] of [
@@ -256,6 +258,7 @@ test('what is no work this version can read is named and stays, and no name lead
     ['old', 'no work named "old"'],
     ['torn', `${data}/torn/work.json cannot be read`],
     ['out', `${data}/out cannot be read`],
+    ['shelf', `${data}/shelf: This is a link`],
   ] as const) {
     const engine = computer({ files, links, answers: [answers.work] })
     const { text, exitCode } = await remove(engine, { work })
@@ -309,7 +312,8 @@ test('beside an agent at work nothing is asked or deleted, and what helps is sai
     expect([name, engine.steps]).toEqual([name, []])
     // Its record alone does not tell a crash from an agent that works on, so the person is told.
     const isUnsure = name === 'one that a crash left, or that works on'
-    expect([name, engine.asked.join().includes(`may still be at work:\n- ${agent}\n`)]).toEqual([name, isUnsure])
+    const named = engine.asked[0]?.split('may still be at work:\n')[1]?.split('\n')[0]
+    expect([name, named]).toEqual([name, isUnsure ? `- ${agent}` : undefined])
     if (said === null) continue
     expect(text).toContain(said)
     expect([name, text.includes('/orchestra:stop'), text.includes('Repair them first')]).toEqual([

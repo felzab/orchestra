@@ -118,6 +118,9 @@ export const removeTexts = {
     ]),
   notOurs:
     'It belongs to no work that this version of orchestra can read, so it is left. Delete it yourself if you no longer need it.',
+  /** Of a work whose folder is a link within the data root. */
+  linked:
+    'This is a link, a shortcut to another folder, so nothing is deleted through it. To delete the work, put that folder in the place of the link and type the command again.',
 
   /** Behind the shared folders, where the record of a work cannot be read. */
   mayBeNeeded:

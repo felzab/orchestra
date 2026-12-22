@@ -68,7 +68,7 @@ interface Listing {
     /** What it has elsewhere under the two roots. */
     readonly beside: readonly Thing[]
   }[]
-  /** The works whose record cannot be read, which stay, where everything is to go. */
+  /** The works whose record cannot be read, or whose folder is a link, which stay, where everything is to go. */
   readonly unreadWorks: readonly string[]
   /**
    * What belongs to no single work, and goes with all of them. Where one work is to go, its file in `held/`, which
@@ -123,7 +123,7 @@ async function runRemove($: EngineInterface, call: Call): Promise<Outcome> {
   if (since.bar !== null) return { kind: 'failed', text: since.bar }
   // The shared folders and the excluded line may serve a work that is new.
   const now = await step(removeSteps.list, () => findAllWorks($, roots))
-  if (work === null && now.items.some(({ name }) => !names.includes(name))) {
+  if (work === null && now.items.some(({ name }) => ![...names, ...unreadWorks].includes(name))) {
     return { kind: 'failed', text: removeTexts.newWork }
   }
 
@@ -192,12 +192,15 @@ async function list($: EngineInterface, scope: Scope, work: string | null): Prom
       if (work !== null && name !== work) continue
       const path = `${root}/${name}`
       if (root === roots.data && !ownFolders.includes(name) && (await isEmptied($, path, entry))) known.add(name)
+      // It leads to another folder of the data root, which the list says stays: what lies in it would go all the same.
+      const isLinked = root === roots.data && entry.isLink && known.delete(name)
       const isLeft = entry.kind === 'file' && isTemporary(name)
       const isOurs = known.has(name) || ownFolders.includes(name) || path === settingsFile(roots) || isLeft
       if (!isOurs) {
         const shut = root === roots.data ? findShut(scope, name, found.unreadable) : undefined
-        if (shut !== undefined) unreadWorks.push(name)
-        strange.push({ thing: path, stays: shut === undefined ? removeTexts.notOurs : nameFile(shut) })
+        if (shut !== undefined || isLinked) unreadWorks.push(name)
+        const why = isLinked ? removeTexts.linked : removeTexts.notOurs
+        strange.push({ thing: path, stays: shut === undefined ? why : nameFile(shut) })
         continue
       }
       const thing = await lookAt($, path, entry, unread)
@@ -218,6 +221,7 @@ async function list($: EngineInterface, scope: Scope, work: string | null): Prom
   if (work !== null) {
     const shut = findShut(scope, work, found.unreadable)
     if (shut !== undefined) return removeTexts.notRead(nameFile(shut))
+    if (unreadWorks.includes(work)) return removeTexts.notRead(`${workFolder(roots, work)}: ${removeTexts.linked}`)
     if (unread.length === 0 && !folders.has(work)) return removeTexts.noWork(work)
     const started = await entriesNaming($, work, `${roots.data}/started`, asStarted, unread)
     beside.set(work, [...(beside.get(work) ?? []), ...started])
