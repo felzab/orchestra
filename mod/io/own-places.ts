@@ -2,7 +2,6 @@
 // both fences.
 import type { EngineInterface } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
-import type { AgentType } from '../core/jobs.ts'
 import { scratchFolder, sessionCacheFolder, workFolder } from '../core/paths.ts'
 import { admittedPlaces, type AdmittedPlace } from '../core/places.ts'
 import type { Scope } from '../core/types.ts'
@@ -11,9 +10,6 @@ import { findStarted, isOwnType, lookFor, ownTypeOf } from './agents.ts'
 import { spellPath } from './workspace.ts'
 
 export interface OwnPlaces {
-  readonly type: AgentType
-  readonly name: string
-  readonly work: string
   /** Its session's folder under the cache root, spelled as `spellPath` does, or `null` where its look is refused. */
   readonly session: string | null
   /** The other folders it reads, as orchestra puts them together: whoever compares a path spells them. */
@@ -50,5 +46,5 @@ export async function placesOf($: EngineInterface, scope: Scope, agentId: string
       ? []
       : admittedPlaces({ type, tree: null, scratch: scratchFolder(session, name), session: await $.session.info() })
   const pages = ['guide', 'jobs', 'checklists'].map((folder) => `${$.plugin.root}/${folder}`)
-  return { type, name, work, session, reads: [workFolder(roots, work), ...pages], changes }
+  return { session, reads: [workFolder(roots, work), ...pages], changes }
 }

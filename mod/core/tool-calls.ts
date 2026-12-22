@@ -40,6 +40,14 @@ export function fileCallOf(tool: string, input: unknown, agentId?: string): File
   return { tool, path, isWrite: known.isWrite, agentId: agentId ?? null }
 }
 
+/** A `Glob` as a read of the folder it names, or `null` for any other tool and where its pattern can leave that folder. */
+export function globCallOf(tool: string, input: unknown, agentId?: string): FileCall | null {
+  const { path, pattern } = fieldsOf(input)
+  if (tool !== 'Glob' || typeof path !== 'string' || typeof pattern !== 'string') return null
+  if (/^(?:[\\/]|[A-Za-z]:)/.test(pattern) || pattern.includes('..')) return null
+  return { tool, path, isWrite: false, agentId: agentId ?? null }
+}
+
 /** The call as one of a shell, or `null` for any other tool. */
 export function shellCallOf(tool: string, input: unknown, agentId?: string, isReadOnly = false): ShellCall | null {
   const { command } = fieldsOf(input)
