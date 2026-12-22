@@ -1,14 +1,105 @@
 // The commit that takes a landing back, and whether one was taken back.
 import type { EngineInterface } from 'claude-code'
+import { sessionCacheFolder, undoFolder } from '../core/paths.ts'
 import type { Phase, Scope } from '../core/types.ts'
-import { notYetTexts } from '../text/not-yet.ts'
-import { git } from './git.ts'
+import { mergeTexts } from '../text/merge.ts'
+import { revertTexts } from '../text/revert.ts'
+import { git, type GitResult } from './git.ts'
+import { gitWithHooks } from './hooks.ts'
+import type { Unbarred } from './landing-bars.ts'
+import { bringIn, pathsWith, statusOf } from './merge.ts'
+import { removeFolder } from './remove-folder.ts'
 
-/** Reverts the landing of this commit, or leaves every file as it was and says what stood in the way. */
-export function revert($: EngineInterface, scope: Scope, landing: string): Promise<Phase<{ readonly commit: string }>>
-export function revert(): Promise<Phase<{ readonly commit: string }>> {
-  return Promise.resolve({ kind: 'stops', text: notYetTexts.step })
+type Made = Phase<{ readonly commit: string }>
+/** What a revert came to. At a conflict nothing is changed either, and `paths` are the files in which it met a later change. */
+export type Reverted = Made | { readonly kind: 'conflict'; readonly paths: readonly string[] }
+
+/** The most `$.process.run` takes, in milliseconds: a checkout can hold tens of thousands of files. */
+const longest = 600_000
+
+const stops = (...texts: readonly string[]): Phase<never> => ({ kind: 'stops', text: texts.join('\n\n') })
+
+/**
+ * Reverts the landing of this commit, or the undo of one. The commit is made in a worktree of its own, so that no revert, no
+ * hook and no clearing up runs beside the person's changes, and the checkout only follows to it.
+ */
+export async function revert(
+  $: EngineInterface,
+  { place }: Scope,
+  { work, session, branch }: Pick<Unbarred, 'work' | 'session' | 'branch'>,
+  landing: string,
+): Promise<Reverted> {
+  const folder = place.workspace
+  const tree = undoFolder(sessionCacheFolder(place.roots, work, session))
+  const tip = await headOf($, folder)
+  let made: Reverted
+  // One that a kill left.
+  await takeAway($, folder, tree)
+  try {
+    made = await makeUndo($, { folder, tree, tip }, landing)
+  } finally {
+    await takeAway($, folder, tree)
+  }
+  if (made.kind !== 'goes') return made
+  const brought = await bringIn($, { folder, branch, tip, commit: made.commit })
+  return brought.kind === 'stops' ? brought : { ...brought, commit: made.commit }
 }
+
+/** Makes the commit in the new worktree `tree`, on `tip` with no branch checked out. */
+async function makeUndo(
+  $: EngineInterface,
+  { folder, tree, tip }: Readonly<Record<'folder' | 'tree' | 'tip', string>>,
+  landing: string,
+): Promise<Reverted> {
+  const parents = await git($, folder, ['log', '-1', '--format=%P', landing])
+  if (parents === 'missing' || parents.exitCode !== 0) return stops(mergeTexts.refused(wordsOf(parents)))
+  const added = await git($, folder, [...long, 'worktree', 'add', '--detach', tree, tip], { timeoutMs: longest })
+  if (added === 'missing' || added.exitCode !== 0) return stops(mergeTexts.refused(wordsOf(added)))
+
+  const isMerge = parents.stdout.trim().includes(' ')
+  // With the person's `revert.reference` git would shorten the name by which `undoOf` finds the commit.
+  const options = [...long, '-c', 'revert.reference=false']
+  const answer = await gitWithHooks($, tree, [
+    ...options,
+    'revert',
+    '--no-edit',
+    ...(isMerge ? ['-m', '1'] : []),
+    landing,
+  ]).catch((error: unknown) => {
+    if (String(error).includes('did not finish')) return 'late' as const
+    throw error
+  })
+  // One that was cut off behind its commit, as in the hook `post-commit`, is made.
+  const commit = await headOf($, tree)
+  if (commit !== tip) return { kind: 'goes', said: [], commit }
+  const status = await statusOf($, tree)
+  const conflicts = pathsWith(/U|AA|DD/, status)
+  if (conflicts.length > 0) return { kind: 'conflict', paths: conflicts }
+  if (answer === 'late') return stops(mergeTexts.late, revertTexts.unchanged)
+  const why = mergeTexts.refused(wordsOf(answer))
+  // After a hook or a signing that refused, all of it stands staged, whatever code git ends with.
+  return status.length === 0 ? stops(revertTexts.notHeld, why) : stops(why, revertTexts.unchanged)
+}
+
+/** For the worktree, whose folder lies deeper than the project's: Windows ends a path at 260 signs otherwise. */
+const long = ['-c', 'core.longpaths=true']
+
+/** Takes the worktree away, also a half made one. Where that fails git names its folder as the next undo makes its own. */
+async function takeAway($: EngineInterface, folder: string, tree: string): Promise<void> {
+  // The second `--force` is for the lock that git puts on one while it makes it.
+  const args = [...long, 'worktree', 'remove', '--force', '--force', tree]
+  await git($, folder, args, { timeoutMs: longest }).catch(() => undefined)
+  await removeFolder($, tree).catch(() => undefined)
+}
+
+async function headOf($: EngineInterface, folder: string): Promise<string> {
+  const answer = await git($, folder, ['rev-parse', 'HEAD'])
+  if (answer === 'missing' || answer.exitCode !== 0) throw new Error(`git rev-parse: ${wordsOf(answer)}`)
+  return answer.stdout.trim()
+}
+
+const wordsOf = (answer: GitResult | 'missing'): string =>
+  answer === 'missing' ? mergeTexts.noGit : `${answer.stdout}\n${answer.stderr}`.trim()
 
 /**
  * The commit that took this one back, a landing or the undo of one, on the branch that ends at `upTo`, or `null`
