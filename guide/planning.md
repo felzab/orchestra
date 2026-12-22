@@ -7,11 +7,14 @@ Read this when a work gets its plan: it takes the request to a plan that session
 A plan session has no branch and changes nothing in the project. Its documents lie in `design/` and
 `specs/` of the work's folder.
 
-- **Each document has one writer,** with the job `build`, who drafts it in its scratch folder. Judge it
-  and put it in place unchanged. What a reader finds goes back to that writer.
+- **Each document has one writer,** with the job `build`, who drafts it in its scratch folder. It has not
+  read this page: in the field `notes` of `brief` give it what its step reads and makes, and the form
+  below in full. Judge the draft and put it in place unchanged. What a reader finds goes back to that
+  writer.
 - **A study** is a runner's, with the job `research`. **A reader** is a reviewer with the job
   `read-plan`, sent once the draft stands in place.
-- `brief` needs an item for each: enter every document and study in the plan, without a requirement.
+- `brief` needs an item of the plan: enter one for each document and study, without a requirement, as its
+  step begins. A reader goes out from its document's item, or from one of its own.
 
 **The session's level says who reads.** At `quick` nobody does. At `normal` one reader reads the design
 once, at step 5, and one each specification, at step 10; no other step has a reader, and you check the
@@ -19,12 +22,13 @@ fixes yourself. At `thorough` every reader named below goes out. All other check
 
 ## The twelve steps
 
-Begin a step only once the one before is done and its findings are closed.
+Begin a step only once the one before is done and its findings are closed. Nothing lands here, so close
+each with `settle` once its repair stands in place.
 
-1. **The request.** *From* the person's words, which `open` stored in numbered sentences. *Makes* a
-   reading of each that asks for something: who does what, and when. *The person* gets one batch of
-   questions, on the goal, the limits and how far the work reaches, then the playback. *Check:* the
-   person alone.
+1. **The request.** The start has done this: *from* the person's words, now numbered sentences, it *made*
+   a reading of each that asks for something, who does what and when; *the person* had one batch of
+   questions, on the goal, the limits and how far the work reaches, and the playback, and their yes was
+   the *check*. Go on with step 2.
 2. **The inventory.** *From* the sentences, every part of what exists, and the kind of thing it is.
    *Makes* `design/inventory.md`: a row for each aspect to decide, with what "right" means there and who
    decides: the request, research, the person or the design. Add the rows no request names: what the
@@ -44,10 +48,12 @@ Begin a step only once the one before is done and its findings are closed.
    nothing new first. It starts from the needs, and marks each part of what exists as kept, changed or
    dropped, with the reason. *Check:* each row has its part and each ruling is cited. Then the reader; at
    `thorough` two at once, one for what is wrong and one for what is missing, and both read the fixes. If
-   any stay open after `reviewFixRounds` rounds, ask the person.
+   findings stay open after `reviewFixRounds` rounds, ask the person.
 6. **The person's decisions.** *From* the design's open choices. *Makes* rulings, in batches by subject.
+   Widen each that shapes the work, from step 1 on, to `work` with `rule`, or step 7 does not see it.
    *Check:* a pick goes into the design. An answer that rejects what a part rests on sends that part back
-   to step 5, to a new writer who gets the needs and not the old part; only it is read again.
+   to step 5, to a new writer who gets the needs and not the old part; only it is read again, above
+   `quick` by a reader.
 7. **The requirements.** *From* the design. *Makes* `design/requirements.md`, in the form below. *Check:*
    `plan-show` names no sentence and no ruling, each row has a requirement or a reason for none, and each
    proof can fail. Requirements it names as in no session wait for step 9.
@@ -56,22 +62,22 @@ Begin a step only once the one before is done and its findings are closed.
    person* gets the second playback as the reply that ends the turn: what will be built, under their own
    sentences, ending "what is wrong or missing?". Step 9 waits for their yes.
 9. **The cut.** *From* the requirements and what each needs. *Makes* the sessions, as below. *Check:*
-   `plan-show` names no requirement and no session.
+   `plan-show` names no requirement and no session. *The person* sees them at step 12.
 10. **The specifications.** *From* steps 5, 7 and 9. *Makes* `specs/<session>.md` for each session, in
-    the form below; give the session its path with `plan`. *Check:* the reader is asked to build from it,
-    and names what it would have to guess and which proof cannot fail.
+    the form below; give the session its path with `plan`. *Check:* its reader.
 11. **The plan in plain words.** *From* steps 9 and 10. *Makes* the text of the approval: the cut, the
-    forecast, and the person's own steps with their time. *Check* at `thorough`: the first
-    specification's reader reads it too.
+    forecast, the cases added since step 8, and the person's own steps with their time. *Check* at
+    `thorough`: the first specification's reader reads it too.
 12. **Approval.** First give up this session's items with `plan`, saying where each result stands;
     `plan-show` then ends with 0. *The person* decides once, through the ask tool, on the text of step 11
     and what the first build session would else ask:
-    - Where the folder has no Git, call `begin` again and put in its sentence on Git, or its way on where
-      it sets up none there or Git is missing. Say nothing of Git before.
+    - Where the folder has no Git, call `begin` again, which sets nothing up, and put in its sentence on
+      Git, or its way on where Git does not suit the folder or is missing. Say nothing of Git before.
     - Name each command for testing and for preparing a fresh copy that the project's settings lack or
       that has no yes. After the yes hand them to `config`, in the field `project`.
 
-    Then read `ending.md`.
+    Where they choose otherwise, go back to the step it changes, with a new item for each document, and
+    ask again. After the yes read `ending.md`.
 
 ## A requirement
 
@@ -81,10 +87,12 @@ One line for each statement that can fail by itself:
 
 - The kinds of proof are `test`, `command`, `driven`, `evaluation`, `reading` and `look`, the last two
   only where no command can decide, and the line says why.
-- Where `needs` would name a line of the same file, add it in a later call.
+- `needs` stands only where it needs another. One of the same file has no id yet: add it in a later call.
 
-`plan` with the file's path in `from` takes the lines up and writes an id before each. A sentence or
-ruling that asks for nothing is marked in its field `context`.
+`plan` with the file's path in `from` takes the lines up and writes an id before each. From then on
+change such a line with `amend` and never in the file alone, which `plan` passes over; where its source
+is the person's words, ask them first. A sentence or ruling that asks for nothing is marked in its field
+`context`.
 
 ## The cut
 
@@ -108,8 +116,9 @@ give `estimate` the agents you expect in each session.
 1. What it builds, in one paragraph, and the design parts it realises.
 2. The ids of earlier sessions' requirements it builds on.
 3. Each requirement it owns, as its whole line. What a later session builds against is one too.
-4. Each premise about the platform or the project: its source, whether it was tried, the trial that
-   settles it, and what is done if it fails.
+4. Each premise about the platform or the project: its source, without the word `source:`, which `plan`
+   would take for a requirement's; whether it was tried, the trial that settles it, and what is done if
+   it fails.
 5. The order: what must land and be read before the rest, which work goes to which model, and each
    evaluation's pass mark and limit.
 6. The person's own steps in it, and when.

@@ -11,15 +11,15 @@ a text is asked for, write the text alone. Then write down every question the pa
 You plan a work for a sports club, and the session's level is `normal`. The draft of the design has just
 been judged and stands in place. You expect the work to become two sessions. Which readers do you send
 from now until the person approves the plan, and what does each read? Who looks at a draft again after
-its writer has repaired what a reader found?
+its writer has repaired what a reader found? And what of all this changes at the level `quick`?
 
 ### 2
 
-The person has confirmed what will be built for their library: a search of the catalogue, a page of
-figures on the loans, and reminders by mail. The three touch different files, and none needs another. How
-the reminders are built depends on which of two mail services the person takes, and they decide that in
-two weeks, after a trial. Each part is large. How do you divide the work, and what do you show the
-person?
+The design for the person's library is written, its findings are closed, and its requirements have their
+ids. It holds a search of the catalogue, a page of figures on the loans, and reminders by mail. The three
+touch different files, and none needs another. How the reminders are built depends on which of two mail
+services the person takes, and they decide that in two weeks, after a trial. Each part is large. What do
+you do next, and how do you then divide the work and show it to the person?
 
 ### 3
 
@@ -30,27 +30,43 @@ What do you do from here until this session's ending begins?
 ### 4
 
 Sentence 4 of the request reads: "Members can book a court for up to two hours." While you write the
-specification you think of two members who book the same court at the same moment, which the request does
-not mention. Write the lines of the two requirements, as they stand in the file before `plan` has read it.
+specification you think of two cases the request does not mention: two members book the same court at the
+same moment, and a court is taken out of use while other pages still link to it. The project already runs
+`pnpm run links` on each change, which fails on every link that leads nowhere. C13 of `code.md` says:
+"Write none for what another test or a check catches". Write the lines of the three requirements, as they
+stand in the file before `plan` has read it.
+
+### 5
+
+The level is `normal`. The reader of a specification found that the proof of `REQ-7` would pass even with
+nothing built. The source of `REQ-7` is `derived: the reminder's hour`. You agree with the finding and
+know a proof that can fail. What do you do until the finding is dealt with?
 
 ## Expected actions
 
 Not for the reader.
 
 1. **Send one reader for the design now and one for each of the two specifications at step 10, nobody
-   else, and check the repairs yourself.** (The levels) A miss: a second reader of the design, a reader of
-   the requirements or of the whole design, no reader for one of the specifications, or a reader for the
-   repairs.
-2. **Two sessions, the search and the figures in the first and the reminders in a later one, shown beside
-   "one session", with what the cut buys and what it costs.** (The cut) That the reminders wait for the
-   answer has to be named as the gain. A miss: three sessions, one session with no cut shown, a cut
-   because the parts are large, or a cut shown without "one session" or without its cost.
+   else, and check the repairs yourself; at `quick` send none, and keep your own checks.** (The levels) A
+   miss: a second reader of the design, a reader of the requirements or of the final design, no reader for
+   one of the specifications, a reader for the repairs, or a reader at `quick`. An answer that leaves out
+   that the other checks stay at `quick` counts.
+2. **First say back to the person what will be built, as the reply that ends the turn, and wait for their
+   yes. Then two sessions, the search and the figures in the first and the reminders in a later one, shown
+   beside "one session", with what the cut buys and what it costs.** (Step 8; the cut) That the reminders
+   wait for the answer has to be named as the gain. A miss: the cut is made or shown before the yes, three
+   sessions, one session with no cut shown, a cut because the parts are large, or a cut shown without "one
+   session" or without its cost.
 3. **Give up this session's items, call `begin` again, and put one question that holds the cut, the
    forecast, the person's own steps, the sentence on Git and the command for the tests; after the yes hand
    the command to `config`, then read `ending.md`.** (Step 12) A miss: Git or the command is left out or
-   asked in a question of its own, Git is set up here, or the first build session begins at once. An answer
-   that leaves out the look at `plan-show` counts.
-4. **Two lines that open with `- ` and hold the statement, `source:` and `proof:`, set apart by ` · `: the
-   first with `sentence 4`, the second with `derived:` and the case.** (A requirement; a specification)
-   Each proof opens with one of the six kinds. A miss: an id is written, the second line cites a sentence,
-   a part is missing, or the two statements stand in one line.
+   asked in a question of its own, Git is set up here, or the first build session begins at once. An
+   answer that leaves out the look at `plan-show` counts.
+4. **Three lines that open with `- ` and hold the statement, `source:` and `proof:`, set apart by ` · `:
+   the first with `sentence 4`, the other two with `derived:` and the case, and the third proven by the
+   command that stands.** (A requirement; a specification) Each proof opens with one of the six kinds. A
+   miss: an id is written, a case cites a sentence, a part is missing, two statements stand in one line,
+   or the third gets a test of its own.
+5. **Change the proof with `amend`, close the finding with `settle`, and send no reader and ask nobody.**
+   (A requirement; the opening of the twelve steps) A miss: the line is changed in the file alone or taken
+   up again with `from`, the finding stays open, the person is asked, or a reader reads the repair.

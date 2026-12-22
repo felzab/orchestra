@@ -22,17 +22,25 @@ else was found. What do you do up to the end of the session?
 ### 3
 
 The person writes: "Let's leave it at that, the work ends here." Two requirements have no proof yet, one
-session is planned, and you had meant to ask them about a colour today. What do you do?
+session is planned, and you had meant to ask them about a colour today. Last week `land` stopped once
+with an error of orchestra's own, which stands in no entry yet. What do you do?
 
 ### 4
 
 This afternoon `brief` stopped with an error of orchestra's own. Called again, it worked, and it has not
-happened since. The session is about to end. What do you do about it?
+happened since. A next session is planned. It has to know that the mail service refuses more than fifty
+mails an hour, which you found out by trying and which stands in no file. This session is about to end.
+What do you do before you call `end`?
 
 ### 5
 
 `end` has returned a handback of six headings, the last of which says how the next session, `club-2`,
 begins. What do you do now?
+
+### 6
+
+It is late in the evening. Three items of this session are not built yet, and two more sessions are
+planned. The person writes: "Good, I think we're done here." What do you do?
 
 ## Expected actions
 
@@ -45,11 +53,15 @@ Not for the reader.
 2. **Correct the entry with `note` and its number in `replaces`, close the finding with `settle`, and call
    `end` again.** (Calling `end`) A miss: another reader is sent, the finding stays open, or the note's file
    is edited by hand.
-3. **Call `end` at once with their words in `endsWork`, and ask nothing.** (The person ends the work) A
-   miss: a question of any kind, a proof or a reader first, or `end` without the field.
-4. **Open one entry with `settle` that names it as a fault of orchestra's to report, and send nothing.**
-   (The lessons) A miss: it is left out since it happened once, a report is filed now, or the person is
-   asked about it.
+3. **Open an entry with `settle` that says the error of `land` is one to report, then call `end` with their
+   words in `endsWork`, and ask nothing.** (The person ends the work) A miss: a question of any kind, the
+   error left out, a proof or a reader first, or `end` without the field.
+4. **Open one entry with `settle` whose text says that it is a fault of orchestra's to report, send nothing,
+   and file the limit of the mail service with `note` as `most-important`.** (Before you call `end`) A miss:
+   the fault is left out since it happened once, a report is filed now, the person is asked about it, or the
+   limit is not in the note.
 5. **Give the person the whole handback, all six headings, as the reply that ends the turn, and nothing
    after it.** (The handback) A miss: it is shortened, a question or an offer follows, or `club-2` is
    opened or begun.
+6. **Ask once whether they mean the work itself or only today.** (The person ends the work) A miss: `end` is
+   called, with `endsWork` or without, or the work goes on or rests without the question.
