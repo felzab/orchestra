@@ -434,7 +434,7 @@ export interface UndoPart {
   readonly run: (undone: Undone) => Promise<string | null>
 }
 
-/** What an end of a session is judged by and told from. */
+/** What an end of a session is judged by and told from, as the files stood before this call changed anything. */
 export interface EndFacts {
   readonly call: Call
   /** The work's folder. */
@@ -442,7 +442,7 @@ export interface EndFacts {
   readonly work: Work
   /** Where none is open, the one that ended last. */
   readonly session: Session
-  /** `null` where none stands, and where it cannot be read. */
+  /** `null` where none stands. One that cannot be read keeps the session open, and no part is asked. */
   readonly plan: Plan | null
   /** `null` too where `endsWork` is set, so that no part needs a rule of its own. */
   readonly next: PlannedSession | null

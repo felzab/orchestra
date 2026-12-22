@@ -318,7 +318,7 @@ test("a message to an agent of a type that is not orchestra's is asked of no ent
 
 /** What answers a held call that no ledger keeps. */
 const unkept = (who: string, event = 'the person goes on'): string =>
-  `Nothing new starts until ${event}, so ${who} did not start, and nothing waits for it in the ledger: make the same call again once ${event}.`
+  `${who} did not start: it has to wait until ${event}. Nothing waits for it in the ledger, so make the same call again then.`
 
 test("a held message to an agent of orchestra's type that has no record starts nothing, and its answer says to send it again", async () => {
   // The last name could be no order's, so the hold is not given it and the answer names the id.
@@ -368,10 +368,15 @@ test('a message held until the limit resets waits in the ledger, and one that no
   expect([starts, result]).toEqual([[], { deny: sentence }])
   expect(linesOf(folder.files)).toEqual([expect.objectContaining({ kind: 'message', trigger: 'reset' })])
 
-  for (const files of [ended, {}]) {
+  for (const [trigger, files, event] of [
+    ['reset', ended, 'the week lets new agents start again'],
+    ['reset', {}, 'the week lets new agents start again'],
+    // One whose record is gone, while an agent of its name lands.
+    ['landed:S1-BUILD', {}, 'the merge with Git that runs at this moment ends'],
+  ] as const) {
     const without = await folderOf(files)
-    const answer = await resume(without.$, [stopping('reset')], { name: 'S1-BUILD' })
-    expect(answer).toEqual({ result: { deny: unkept('S1-BUILD', 'the usage limit resets') }, starts: [] })
+    const answer = await resume(without.$, [stopping(trigger)], { name: 'S1-BUILD' })
+    expect([trigger, answer]).toEqual([trigger, { result: { deny: unkept('S1-BUILD', event) }, starts: [] }])
   }
 })
 

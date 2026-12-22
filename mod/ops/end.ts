@@ -88,11 +88,13 @@ async function runEnd(
   const files = new Set([...agents.unreadable, ...running.unreadable].map(nameFile))
   const bars = [...files].map((told) => endTexts.notKnown(session, told))
   if (names.size > 0) bars.unshift(endTexts.running(session, [...names]))
+
   const [state, plan, lines] = await Promise.all([
     readState($, call, record.value),
     readJson($, planFile(folder), asPlan),
     readLines($, logFolder(folder), asLogLine),
   ])
+  if (plan.kind === 'unreadable') bars.push(nameFile(plan.file))
   const facts: EndFacts = {
     call,
     folder,
@@ -104,7 +106,10 @@ async function runEnd(
     endsWork: null,
     isAgain: false,
   }
+  // None is asked once anything keeps the session open, since a later one may write, as the note is written for a reader
+  // who goes out once. One that breaks ends the call and so keeps the session open too, on purpose.
   for (const part of parts) {
+    if (bars.length > 0) break
     const why = part.kind === 'bar' ? await step(part.name, () => part.ask(facts)) : null
     if (why !== null) bars.push(why)
   }

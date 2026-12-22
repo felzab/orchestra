@@ -4,7 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
-import { callOf, data, inProject, makeCaller, recorded, run } from './caller.ts'
+import { callOf, data, faultsIn, inProject, makeCaller, me, recorded, run } from './caller.ts'
 
 const left = {
   id: 'L-1',
@@ -18,16 +18,16 @@ const left = {
 }
 
 /** A conversation in `folder`, which is made a linked worktree of `main` where it is another one. */
-async function conversationIn(folder: string, main: string) {
+async function conversationIn(folder: string, main: string, more: Readonly<Record<string, string>> = {}) {
   const list = `${data}/waiting/${await keyOf(main)}`
-  const files = { [`${main}/a.txt`]: '', [`${list}/old-L-1.json`]: JSON.stringify(left), [`${list}/cut.json`]: '{"cut' }
-  const { $, made } = inProject(makeCaller({ files }), main)
+  const files = { [`${main}/a.txt`]: '', [`${list}/old-L-1.json`]: JSON.stringify(left), [`${list}/cut.json`]: '{"cut', ...more }
+  const { $, made, files: standing } = inProject(makeCaller({ files }), main)
   if (folder !== main) made.run(main, ['worktree', 'add', '-b', 'till', folder])
   const session = { ...$.session, root: () => Promise.resolve(folder) }
   const own = { ...$, session, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
   const call = (operation: string, $ = own) =>
     answerCall($, makeRegistry($), callOf(operation, 'coordinator'), { ...run })
-  return { $: own, call, damaged: `${list}/cut.json` }
+  return { $: own, call, damaged: `${list}/cut.json`, files: standing }
 }
 
 test('a linked worktree and its main checkout have one list, for the status and for what cannot be read', async () => {
@@ -39,11 +39,23 @@ test('a linked worktree and its main checkout have one list, for the status and 
   }
 })
 
-test('where git refuses the folder, begin answers all the same', async () => {
+test('where git refuses the folder, status shows all else that waits, and begin answers all the same', async () => {
+  const entry = { event: 'open', id: 'L-1', at: left.at, kind: 'question', text: 'Which colour?', holder: 'person', trigger: null }
   // A folder no other case has, since a process keeps the main checkout of each.
-  const { $, call } = await conversationIn('/shut', '/shut')
-  const refusal = { exitCode: 128, stdout: '', stderr: 'fatal: detected dubious ownership' }
+  const { $, call, files } = await conversationIn('/shut', '/shut', {
+    [`${data}/held/${await keyOf('/shut')}.json`]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
+    [`${data}/shop/work.json`]: JSON.stringify({ ...recorded, workspace: '/shut' }),
+    [`${data}/shop/ledger/0001.jsonl`]: `${JSON.stringify(entry)}\n`,
+  })
+  const refusal = { exitCode: 128, stdout: '', stderr: 'fatal: detected dubious ownership\nadd an exception\n' }
   const refused = { ...$, process: { run: () => Promise.resolve(refusal) } } as unknown as EngineInterface
+  const status = await call('status', refused)
+  expect(status.text).toContain('"Which colour?"')
+  expect(status.text).toContain(
+    '- Not known: what ended works left for this project (fatal: detected dubious ownership add an exception)',
+  )
+  expect(faultsIn({ files })).toEqual([])
+
   const { text, exitCode } = await call('begin', refused)
   expect(exitCode).toBe(0)
   expect(text).toContain('> fatal: detected dubious ownership')

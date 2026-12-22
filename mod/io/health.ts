@@ -156,7 +156,7 @@ export async function findUnreadable(
 
 /**
  * What ended works left for this project. Where git cannot say which project it is, none is read, and nobody has to hear
- * of it here: `begin` shows git's words, and the section of `status` that prints the list breaks.
+ * of it here: `begin` shows git's words, and so does `status` in the place of the list.
  */
 async function readWaitingList($: EngineInterface, { place }: Scope): Promise<Gathered<unknown>> {
   const folder = await waitingPlace($, place).catch(() => null)

@@ -1,4 +1,5 @@
 import type { EngineInterface } from 'claude-code'
+import { StepFailed } from '../core/fault.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { heldFile, ledgerFolder, policiesFolder, workFile, workFolder } from '../core/paths.ts'
 import { asLedgerLine, asPolicy, asWaitingEntry, asWork, openEntries, type Work } from '../core/records.ts'
@@ -10,6 +11,7 @@ import { readEntries, readJson, readLines } from '../io/store.ts'
 import { waitingPlace } from '../io/waiting.ts'
 import { describeWork, readState } from '../io/work.ts'
 import { findBothWorks, findShut } from '../io/works.ts'
+import { healthTexts } from '../text/health.ts'
 import { statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
 import { agentKinds, agentsSection } from './agents-section.ts'
@@ -109,7 +111,7 @@ async function describeWaiting(
   const [states, ledger, left] = await Promise.all([
     Promise.all(waiting.filter((work) => work !== atHand).map((work) => readState($, scope, work))),
     atHand === undefined ? null : readLines($, ledgerFolder(workFolder(roots, atHand.name)), asLedgerLine),
-    waitingPlace($, scope.place).then((folder) => readEntries($, folder, asWaitingEntry)),
+    listLeft($, scope),
   ])
   const lines = [
     ...states.map((state) => `- ${describeWork(state, scope)}`),
@@ -117,9 +119,23 @@ async function describeWaiting(
     ...openEntries(ledger?.items ?? [])
       .filter(({ kind }) => !agentKinds.includes(kind) && kind !== 'claim')
       .map(statusTexts.entry),
-    ...left.items.map(({ value }) => statusTexts.leftEntry(value)),
+    ...left,
   ]
   return lines.length === 0 ? [] : [statusTexts.waitsHeading, ...lines]
+}
+
+/** What ended works left for this project, or why that is not known. The rest of its section needs no git. */
+async function listLeft($: EngineInterface, { place }: Scope): Promise<readonly string[]> {
+  let folder: string
+  try {
+    folder = await waitingPlace($, place)
+  } catch (error) {
+    const cause = error instanceof StepFailed ? error.cause : error
+    const words = cause instanceof Error ? cause.message : String(cause)
+    return [statusTexts.notFound(healthTexts.partLeft, words.trim().replace(/\s+/g, ' '))]
+  }
+  const { items } = await readEntries($, folder, asWaitingEntry)
+  return items.map(({ value }) => statusTexts.leftEntry(value))
 }
 
 async function describePolicies($: EngineInterface, { place }: Scope): Promise<readonly string[]> {
