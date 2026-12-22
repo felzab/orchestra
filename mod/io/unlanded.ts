@@ -113,8 +113,7 @@ export async function unlandedWork($: EngineInterface, scope: Scope, work: strin
     }
     const isUncommitted = tree !== null && (await isChanged({ ...tree, branch: agent.branch ?? '', commit: null }))
     if (commit === null && !isUncommitted) return null
-    const time = ['log', '-1', '--no-show-signature', '--format=%cI']
-    const [made] = commit === null ? [] : await askGit($, workspace, [...time, commit])
+    const [made] = commit === null ? [] : await askGit($, workspace, ['log', '-1', '--format=%cI', commit])
     return {
       agent: agent.name,
       isRunning: isElsewhere ? isUnderWay(agent) : await runs($, agent),
