@@ -181,7 +181,7 @@ interface Stand {
  * the link leads to. One that git says is deleted has 0 and 0 too. Any other that the listing does not tell is left out,
  * and so is a folder, as git names a repository within the tree: its own time says nothing of a change inside.
  */
-async function readStands(
+export async function readStands(
   $: EngineInterface,
   tree: string,
   changes: readonly Changed[],

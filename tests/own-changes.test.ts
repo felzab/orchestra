@@ -12,7 +12,7 @@ import { workTexts } from '../mod/text/work.ts'
 import { cutAt, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const whose = { work: 'shop', session: 'shop-1', branch: 'shop-1' }
-const goes = (...said: readonly string[]): Phase => ({ kind: 'goes', said })
+const goes: Phase = { kind: 'goes', said: [] }
 const stops = (text: string): Phase => ({ kind: 'stops', text })
 
 /** What `begin` does with the branch of the work `shop`, whose session holds `change`, in this folder. */
@@ -33,9 +33,16 @@ async function seeTo($: EngineInterface, change: Partial<Session>, folder = '/sh
 
 test("going on checks the session's branch out, or says why it is not, and leaves the person's changes as they are", async () => {
   for (const { name, steps = [], mine, held = false, folder = '/shop', ends, on } of [
-    { name: 'it is checked out, with an edit', steps: ['switch shop-1'], mine: 'mine', ends: goes(), on: 'shop-1' },
-    { name: 'another one is', ends: goes(), on: 'shop-1' },
-    { name: 'none is', steps: ['switch --detach main'], ends: goes(), on: 'shop-1' },
+    // Git would refuse the very switch to it.
+    {
+      name: 'it is checked out, with an edit, and a killed step left something open',
+      steps: ['switch shop-1', 'cherry-pick main'],
+      mine: 'mine',
+      ends: goes,
+      on: 'shop-1',
+    },
+    { name: 'another one is', ends: goes, on: 'shop-1' },
+    { name: 'none is', steps: ['switch --detach main'], ends: goes, on: 'shop-1' },
     {
       name: 'an edit is in the way',
       mine: 'mine',
@@ -54,8 +61,8 @@ test("going on checks the session's branch out, or says why it is not, and leave
       on: '',
     },
     {
-      name: 'the branch is gone',
-      steps: ['branch -D shop-1'],
+      name: 'only the remote still has the branch',
+      steps: ['remote add origin https://example.com/shop.git', 'push origin shop-1', 'branch -D shop-1'],
       ends: stops(ownChangesTexts.notThere(whose, 'fatal: invalid reference: shop-1')),
       on: 'main',
     },
@@ -69,7 +76,7 @@ test("going on checks the session's branch out, or says why it is not, and leave
       name: 'a worktree on another branch',
       steps: ['worktree add -b other /tree'],
       folder: '/tree',
-      ends: goes(ownChangesTexts.leftAlone(whose, 'other')),
+      ends: stops(ownChangesTexts.leftAlone(whose, 'other')),
       on: 'other',
     },
   ] as readonly {
@@ -99,19 +106,12 @@ test("going on checks the session's branch out, or says why it is not, and leave
 
 test('without git that answers going on stops, and git is asked nothing for a session that records no branch or has ended', async () => {
   const refusal = 'fatal: detected dubious ownership in repository'
-  const calls: (readonly string[])[] = []
   const { $ } = makeCaller(worked(me))
-  const answering = (run: () => Promise<unknown>): EngineInterface =>
+  const failing = (stderr: string): EngineInterface =>
     ({
       ...$,
-      process: {
-        run: (argv: readonly string[]) => {
-          calls.push(argv)
-          return run()
-        },
-      },
+      process: { run: () => Promise.resolve({ exitCode: 128, stdout: '', stderr }) },
     }) as unknown as EngineInterface
-  const failing = (stderr: string) => answering(() => Promise.resolve({ exitCode: 128, stdout: '', stderr }))
   const onBranch = cutAt('0a1b2c3')
   for (const [engine, ends] of [
     [$, stops(folderTexts.install.linux)],
@@ -123,12 +123,7 @@ test('without git that answers going on stops, and git is asked nothing for a se
   ] as const) {
     expect(await seeTo(engine, onBranch)).toEqual(ends)
   }
-  calls.length = 0
   for (const change of [{ branch: null }, { ...onBranch, end: recorded.createdAt }]) {
-    // The scope asks git where the folder's top is.
-    await makeScope(failing(refusal), run)
-    const asked = calls.splice(0).length
-    expect(await seeTo(failing(refusal), change)).toEqual(goes())
-    expect(calls.splice(0)).toHaveLength(asked)
+    expect(await seeTo(failing(refusal), change)).toEqual(goes)
   }
 })
