@@ -76,9 +76,10 @@ async function makeUndo(
   const conflicts = pathsWith(/U|AA|DD/, status)
   if (conflicts.length > 0) return { kind: 'conflict', paths: conflicts }
   if (answer === 'late') return stops(mergeTexts.late, revertTexts.unchanged)
-  // From git 2.56 on it ends with 1 at a hook that refuses too, and leaves the revert staged then.
-  const isEmpty = answer !== 'missing' && answer.exitCode === 1 && status.length === 0
   const why = mergeTexts.refused(wordsOf(answer))
+  // After a hook or a signing that refused, all of it stands staged, and git 2.56 ends with 1 there too. Any other failure
+  // leaves nothing staged either, but has another code.
+  const isEmpty = answer !== 'missing' && answer.exitCode === 1 && status.length === 0
   return isEmpty ? stops(revertTexts.notHeld, why) : stops(why, revertTexts.unchanged)
 }
 
