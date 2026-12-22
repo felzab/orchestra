@@ -7,9 +7,13 @@ export const landAgainTexts = {
     'branch now would bring only what was committed since. Nothing was changed. To have that work again, type ' +
     `/orchestra:do undo landing=${undo} and make the same call again. To leave it out, have ${name} merge the session's ` +
     'Git branch into its own first, then make the same call.',
-  notHeld: (name: string, landing: string): string =>
+  /** The merge is made apart, since one that fails in the person's folder can throw their changes away. */
+  notHeld: (name: string, landing: string, sessionBranch: string): string =>
     `The work of ${name} landed as ${landing}, but the session's Git branch does not hold that commit, and the branch of ` +
-    `${name} is gone. Nothing was changed. git merge --no-ff ${landing} would bring it back.`,
+    `${name} is gone. Nothing was changed. To bring that work back, make the merge in a folder of its own: run git ` +
+    `worktree add --detach <new folder> ${sessionBranch}, and in that folder git merge --no-ff --no-edit ${landing}, then ` +
+    "git rev-parse HEAD, which prints the new commit. In the session's folder run git merge --ff-only " +
+    '--no-overwrite-ignore <that commit>, and then git worktree remove <new folder>.',
   stepLeft: (tree: string, paths: readonly string[]): string =>
     `One of the project's steps left these files uncommitted in ${tree} when an earlier landing was cut off or a Git hook ` +
     `refused their commit:\n${listed(paths)}\nNothing was landed. Clear them there: run git reset, then git status, which ` +

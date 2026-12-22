@@ -47,7 +47,7 @@ const stop = (texts: readonly string[]): Phase<never> => ({ kind: 'stops', text:
  * stands in the branch, since git takes the commits of that landing for merged and would leave them out.
  */
 async function findLanded($: EngineInterface, landing: Landing, tip: string | null): Promise<Found> {
-  const { scope, folder, agent, sessionTip } = landing
+  const { scope, folder, agent, sessionBranch, sessionTip } = landing
   const { workspace } = scope.place
   const lines = await readLines($, logFolder(folder), asLogLine)
   const logged = lines.items.flatMap((line) =>
@@ -59,7 +59,7 @@ async function findLanded($: EngineInterface, landing: Landing, tip: string | nu
   const brought = shared === null ? null : await mergeOf($, workspace, shared, sessionTip)
   const last = tip === null ? (logged[0] ?? null) : shared === tip ? brought : null
   if (tip === null && last !== null && !(await isIn($, workspace, last, sessionTip))) {
-    return stop([landAgainTexts.notHeld(agent.name, last)])
+    return stop([landAgainTexts.notHeld(agent.name, last, sessionBranch)])
   }
   if (last !== null && (await undoOf($, workspace, last)) === null) return { kind: 'goes', said: [], commit: last }
 
