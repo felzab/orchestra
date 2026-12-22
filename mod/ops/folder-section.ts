@@ -1,7 +1,7 @@
 // What `begin` says of the project's folder.
 import type { EngineInterface } from 'claude-code'
 import { largeFrom, tooLargeFrom } from '../core/folder.ts'
-import type { Scope, Section } from '../core/types.ts'
+import type { Section } from '../core/types.ts'
 import { lookAtFolder } from '../io/folder-look.ts'
 import { findGitAbove } from '../io/history.ts'
 import { isHomeBranch } from '../io/home-branch.ts'
@@ -11,22 +11,36 @@ import { folderTexts } from '../text/folder.ts'
 import { workTexts } from '../text/work.ts'
 import { tellFault } from './sections.ts'
 
-type Look = Awaited<ReturnType<typeof lookAtFolder>>
-
 export function folderSection($: EngineInterface): Section {
   return {
     name: 'folder',
     lines: async (call) => {
       const faults: unknown[] = []
-      const look = await lookAtFolder($, call, (error) => faults.push(error))
-      const { git, notes, size, cutAt, refusal } = look
-      const figure = size === null ? null : folderTexts.size(size, cutAt !== null)
-      const lines = [folderTexts.found, folderTexts.git(git), ...(await saySetUp($, call, look, figure))]
+      const { git, hasRepository, notes, size, cutAt, refusal } = await lookAtFolder($, call, (error) =>
+        faults.push(error),
+      )
+      const isRefused = notes.some(({ kind }) => kind === 'refusedPlace')
+      const isBarred = isRefused || notes.some((note) => note.kind === 'synced' && note.isCertain)
+      // As `open` decides it too.
+      const needsCommit = hasRepository && !(await isHomeBranch($, call))
+      // A copy would be as large, so the question on a synced folder is left out beside it.
+      const isTooLarge = !needsCommit && size !== null && size >= tooLargeFrom
+      const isCut = cutAt !== null
+      const figure = size === null ? null : folderTexts.size(size, isCut)
+
+      const lines = [folderTexts.found, folderTexts.git(git)]
+      if (isTooLarge) lines.push(folderTexts.tooLarge(folderTexts.size(size, isCut)))
+      else if (git === 'no' && !isBarred) {
+        lines.push(needsCommit ? folderTexts.firstCommit : hasRepository ? folderTexts.begun : folderTexts.setUp(figure))
+        if (!needsCommit && size !== null && size >= largeFrom) lines.push(folderTexts.large(size, isCut))
+      }
       // The copy of a synced folder takes the projects further down along, which the figure leaves out.
       const whole = notes.some(({ kind }) => kind === 'innerRepository') ? null : figure
-      lines.push(...notes.map((note) => folderTexts.note(note, whole)))
+      const said = isTooLarge ? notes.filter(({ kind }) => kind !== 'synced') : notes
+      lines.push(...said.map((note) => folderTexts.note(note, whole, isRefused)))
       if (cutAt !== null) lines.push(folderTexts.cut(cutAt))
-      if (git === 'missing') lines.push(await sayInstall($))
+      // Where nothing is built the next `begin`, in the folder that is meant, offers it.
+      if (git === 'missing' && !isBarred) lines.push(await sayInstall($))
       if (refusal !== null) lines.push(workTexts.gitRefusal(refusal))
       const damaged = refusal !== null && saysOutside(refusal) ? await findGitAbove($, call.place.workspace) : null
       if (damaged !== null) lines.push(folderTexts.damaged(damaged))
@@ -39,19 +53,4 @@ export function folderSection($: EngineInterface): Section {
       return [...lines, ...told]
     },
   }
-}
-
-/** How a folder without git gets it, as `open` decides it too. Nothing where nothing is built in this folder anyway. */
-async function saySetUp(
-  $: EngineInterface,
-  scope: Scope,
-  { git, hasRepository, notes, size, cutAt }: Look,
-  figure: string | null,
-): Promise<readonly string[]> {
-  const isBarred = notes.some((note) => note.kind === 'refusedPlace' || (note.kind === 'synced' && note.isCertain))
-  if (git !== 'no' || isBarred) return []
-  if (hasRepository && !(await isHomeBranch($, scope))) return [folderTexts.firstCommit]
-  const setUp = hasRepository ? folderTexts.begun : folderTexts.setUp(figure)
-  if (size === null || figure === null || size < largeFrom) return [setUp]
-  return size < tooLargeFrom ? [setUp, folderTexts.large(size, cutAt !== null)] : [folderTexts.tooLarge(figure)]
 }

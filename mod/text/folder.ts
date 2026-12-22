@@ -1,5 +1,6 @@
 // What `begin` says of the project's folder. The coordinator reads it. What stands behind a `>` goes to the person.
 import { type FolderLook, largeFrom } from '../core/folder.ts'
+import { openWorkspaceTexts } from './open-workspace.ts'
 
 type Note = FolderLook['notes'][number]
 
@@ -18,8 +19,9 @@ const listed = (paths: readonly string[]): string => paths.map((path) => JSON.st
 
 const install = (how: string): string =>
   `Building here needs Git, which this computer lacks. ${how}\n` +
-  'Then end the reply with: "Close the app, open it again in this folder and type `/orchestra:start` with your ' +
-  'request." After a no, or where Git may not be installed, end it with the address https://git-scm.com/downloads.'
+  'Then end the reply with: "When the installation has finished, close the app, open it again in this folder and type ' +
+  '`/orchestra:start` with your request." After a no, where the command failed, or where Git may not be installed, end ' +
+  'it with the address https://git-scm.com/downloads.'
 const installBy = (command: string): string =>
   install(
     'Ask first: "Orchestra needs Git, a free program. May I install it?" Install nothing without a yes, and after ' +
@@ -28,16 +30,22 @@ const installBy = (command: string): string =>
 
 const damage = 'and that can damage what Git keeps there.'
 
-function synced({ service, isCertain, copyTo }: Extract<Note, { readonly kind: 'synced' }>, size: string | null): string {
+/** Where the folder is refused too, work that builds has ended already, and a plan alone is asked about. */
+function synced(
+  { service, isCertain, copyTo }: Extract<Note, { readonly kind: 'synced' }>,
+  size: string | null,
+  isRefused: boolean,
+): string {
   if (copyTo === null) return `- ${service} syncs this whole drive, or may. A plan needs a folder that no service syncs.`
   const figure = size === null ? '' : `${size}; `
   const copy =
     `Your folder stays as it is, and the copy holds everything in it (${figure}files that are only online are ` +
     `downloaded for it). ${service} does not back up the copy or bring it to your other devices; when the work is ` +
     'done, I can copy the result back.'
+  const ask = isRefused ? 'For a plan alone, ask this before the playback' : 'Ask this before the playback'
   if (isCertain) {
     return [
-      `- ${service} syncs this folder. Ask this before the playback, and open no work here, whatever the answer:`,
+      `- ${service} syncs this folder. ${ask}, and open no work here, whatever the answer:`,
       `> ${service} syncs this folder, and orchestra does not work in synced folders. Shall I copy it to \`${copyTo}\`? ` +
         'Several agents make and delete many files while they work. The service would upload and delete them all, ' +
         damage,
@@ -51,7 +59,7 @@ function synced({ service, isCertain, copyTo }: Extract<Note, { readonly kind: '
       ? ' On a Mac you find the switch in System Settings, under your name, iCloud, Drive: "Desktop & Documents Folders".'
       : ''
   return [
-    `- ${service} may sync this folder. Ask this before the playback:`,
+    `- ${service} may sync this folder. ${ask}:`,
     `> Your folder may be in ${service}. Is it? Orchestra does not work in synced folders: the service would upload and ` +
       `delete the many files its agents make, ${damage}${whereToLook}`,
     `> - Yes, or I am not sure: copy it to \`${copyTo}\` (recommended). ${copy}`,
@@ -60,11 +68,15 @@ function synced({ service, isCertain, copyTo }: Extract<Note, { readonly kind: '
   ].join('\n')
 }
 
-function note(found: Note, size: string | null): string {
+function note(found: Note, size: string | null, isRefused: boolean): string {
   switch (found.kind) {
     case 'synced':
-      return synced(found, size)
+      return synced(found, size, isRefused)
     case 'refusedPlace':
+      if (found.repository !== null) {
+        const why = openWorkspaceTexts.insideRefused(found.name, found.repository)
+        return `- A start for work that builds ends here. ${why}`
+      }
       return [
         '- A start for work that builds ends here with this, and asks nothing else:',
         `> I do not set up Git for ${found.name}. Open the folder you mean, or a new one. For tidying up here, Claude ` +
@@ -97,17 +109,17 @@ function note(found: Note, size: string | null): string {
 export const folderTexts = {
   found:
     'The look at this folder found what follows. What it has you say and do is for work that builds something. For ' +
-    'work that only reads, a question, a review and a plan leave it out, but for the question on a synced folder, ' +
-    'which comes before a plan too.',
+    'work that only reads, a question, a review or a plan, leave all of it out. There is one exception: before a plan ' +
+    'in a synced folder, ask the question on that folder.',
   git: (git: FolderLook['git']): string =>
     ({
       yes: '- This folder has Git.',
-      no: '- This folder has no Git yet.',
+      no: '- This folder has no Git commit yet.',
       missing: '- Git is missing on this computer.',
       unreadable: '- Git cannot read this folder, so nothing can be built in it as it is.',
     })[git],
 
-  // How a folder gets Git, behind the sentence that it has none
+  // How a folder gets Git, behind the sentence that it has no commit
   /** `size` is the figure of the walk, or `null` where it broke. */
   setUp: (size: string | null): string =>
     [
@@ -141,7 +153,7 @@ export const folderTexts = {
     ].join('\n'),
 
   size: (bytes: number, isCut: boolean): string => `${amount(isCut)} ${figureOf(bytes, isCut)}`,
-  /** `size` is the figure for the question on a synced folder, or `null` where nothing was walked through. */
+  /** `size` is the figure for the question on a synced folder, or `null` where none is known. */
   note,
   /** Whether the limit by size or the one by time ended the walk. */
   cut: (bytes: number): string =>

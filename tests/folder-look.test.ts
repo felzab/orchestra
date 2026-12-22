@@ -7,6 +7,7 @@ import { makeScope } from '../mod/events/session.ts'
 import { lookAtFolder } from '../mod/io/folder-look.ts'
 import { folderSection } from '../mod/ops/folder-section.ts'
 import { folderTexts } from '../mod/text/folder.ts'
+import { openWorkspaceTexts } from '../mod/text/open-workspace.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { faultsIn, inProject, makeCaller, recorded, run, shownIn, withGit } from './caller.ts'
 import type { Given } from './engine.ts'
@@ -112,7 +113,7 @@ test('in a folder that the repository around it ignores the look names that one 
 
 test('in a place where Git is never set up the look names it and walks through nothing', async () => {
   const { $, listed } = outsideGit({ files: { '/home/ada/shop/.git/HEAD': '' } })
-  const notes = [{ kind: 'refusedPlace', name: 'your home folder' }]
+  const notes = [{ kind: 'refusedPlace', name: 'your home folder', repository: null }]
   expect(await lookIn($, '/home/ada')).toEqual({ ...plain, git: 'no', notes })
   expect(listed).not.toContain('/home/ada/shop')
 })
@@ -215,6 +216,46 @@ test('begin says how long and how much space Git takes from 1.1 GB on, and from 
     expect([size, said]).toEqual([size, expect.stringContaining(figure)])
     expect([size, said.includes('Setting Git up here takes')]).toEqual([size, isLarge])
     expect([size, said.includes('With your yes I set one up')]).toEqual([size, isOffered])
+  }
+})
+
+test('where a folder has two peculiarities at once begin gives no two orders that exclude each other', async () => {
+  const synced = '/home/ada/Library/CloudStorage/Dropbox/shop'
+  const documents = '/home/ada/Documents'
+  const files = { '/home/ada/shop/a.txt': '', [`${synced}/a.txt`]: '', [`${documents}/a.txt`]: '' }
+  const given = { platform: 'macos', env: { HOME: '/home/ada' }, files } as const
+  const without = makeCaller(given).$
+  /** A folder of 9 GB, in which a file of this name stands too. */
+  const large = (folder: string, name: string) => {
+    const big = { name: 'big.zip', kind: 'file', size: 9_000_000_000 }
+    const list = (path: string) => Promise.resolve(path === folder ? [big, { name, kind: 'file', size: 0 }] : [])
+    return outsideGit(given, list).$
+  }
+  const install = folderTexts.install.macos
+  const copy = '(recommended)'
+  for (const [name, $, folder, says, never] of [
+    ['home folder, git missing', without, '/home/ada', '> I do not set up Git for your home folder.', install],
+    ['synced, git missing', without, synced, 'Shall I copy it to', install],
+    ['synced and too large', large(synced, 'a.txt'), synced, 'This folder holds about 9 GB, which is too much', copy],
+    ['maybe synced and too large', large('/shop', '.stfolder'), '/shop', 'about 9 GB, which is too much', copy],
+    [
+      'refused and maybe synced',
+      outsideGit(given).$,
+      documents,
+      'iCloud may sync this folder. For a plan alone, ask this before the playback:',
+      'folder. Ask this before the playback',
+    ],
+    [
+      'in a repository of the home folder',
+      inProject(makeCaller(given), '/home/ada').$,
+      '/home/ada/shop',
+      openWorkspaceTexts.insideRefused('your home folder', '/home/ada/.git'),
+      'Open the folder you mean',
+    ],
+  ] as const) {
+    const session = { ...$.session, root: () => Promise.resolve(folder) }
+    const said = (await linesIn({ ...$, session })).join('\n')
+    expect([name, said.includes(says), said.includes(never)]).toEqual([name, true, false])
   }
 })
 

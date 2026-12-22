@@ -8,7 +8,7 @@ import { historyOf } from './history.ts'
 import { refusedPlaceOf } from './refused-places.ts'
 import { reach } from './store.ts'
 import { homeOf, isAnswered, syncedOf } from './synced.ts'
-import { below } from './workspace.ts'
+import { below, spellPath } from './workspace.ts'
 
 type Notes = FolderLook['notes']
 
@@ -75,7 +75,10 @@ async function noteSynced($: EngineInterface, scope: Scope): Promise<Notes> {
 
 async function noteRefused($: EngineInterface, folder: string): Promise<Notes> {
   const name = await refusedPlaceOf($, folder)
-  return name === null ? [] : [{ kind: 'refusedPlace', name }]
+  if (name === null) return []
+  // The top of a repository counts as the folder, and the person may have opened one further down.
+  const isOpened = (await spellPath($, await $.session.root())) === folder
+  return [{ kind: 'refusedPlace', name, repository: isOpened ? null : below(folder, '.git') }]
 }
 
 async function noteUncommitted($: EngineInterface, folder: string): Promise<Notes> {

@@ -53,7 +53,12 @@ export interface Synced {
 type FolderNote =
   | ({ readonly kind: 'synced' } & Synced & WayOut)
   /** `name` holds the words behind "This folder is" and "I do not set up Git for", such as "your home folder". */
-  | { readonly kind: 'refusedPlace'; readonly name: string }
+  | {
+      readonly kind: 'refusedPlace'
+      readonly name: string
+      /** The repository whose top this place is, where the person opened a folder further down in it, or `null`. */
+      readonly repository: string | null
+    }
   | { readonly kind: 'innerRepository'; readonly paths: readonly string[] }
   | { readonly kind: 'ignoredByOuter'; readonly outer: string }
   | { readonly kind: 'uncommitted'; readonly paths: readonly string[] }
