@@ -63,7 +63,7 @@ export const statusTexts = {
   leftEntry: ({ kind, text, holder, work }: WaitingEntry): string =>
     `- ${quoted(text)} (${kind}, with: ${holder}, left by the work ${work})`,
   policiesHeading: 'What you have said yes to, for later sessions too:',
-  /** A yes to a command of the project's file has its folder besides, and its question holds that command alone. */
+  /** A yes to a command of the project's file has its folder besides, and its question is that command alone. */
   policy: ({ words, question, workspace, work, at }: Policy): string => {
     const folder = workspace === undefined ? '' : `, for the folder ${workspace}`
     const asked = question === null ? '' : `, to the question ${quoted(question)}`
