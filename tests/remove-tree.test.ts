@@ -427,6 +427,18 @@ test('files that are only missing keep an unused tree, which counts as begun, si
   expect(removed.kind === 'kept' ? removed.why : '').toContain('a.txt')
 })
 
+test('an agent that a message starts while its tree is walked through keeps the tree', async () => {
+  const one = await projectOf()
+  one.links.set(`${inTree}/ignored/link`, 'C:/mine')
+  one.beside.ask = (line) => {
+    if (line.includes('ls-files')) one.agents.push({ id: 'a7', status: 'running' })
+    return undefined
+  }
+  const removed = await one.remove('discarded')
+  expect(removed.kind === 'kept' ? removed.why : '').toContain('Its agent runs')
+  expect(one.stands()).toMatchObject({ isListed: true, hasBranch: true })
+})
+
 test('each link git does not track goes as a link before git is called, and one that stays keeps git away', async () => {
   const leaveLinks = async () => {
     const one = await projectOf()

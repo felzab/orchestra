@@ -113,6 +113,8 @@ async function takeAway(
   if (isWhole) {
     await removeLinks($, path, hasSubmodules)
     await clearSetUp($, scope, { ...tree, path })
+    // A message may have started it since: the walk over a tree with its packages takes long, and git's removal follows.
+    await judgeAgent($, scope, tree.agentId)
   }
   const words = entry === undefined ? null : await removeListed($, workspace, { entry, path, hasSubmodules })
   const left = (await $.fs.exists(path)) ? [treeTexts.folderLeft(path, words)] : []
