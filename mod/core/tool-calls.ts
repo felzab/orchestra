@@ -16,6 +16,8 @@ export interface ShellCall {
   readonly command: string
   /** Whether Claude Code reports the command as one that only reads. It says so at `tool.check` and for `Bash` alone. */
   readonly isReadOnly: boolean
+  /** Whether the call asks to run outside the person's sandbox. */
+  readonly leavesSandbox: boolean
   /** `null` for the coordinator's own call. */
   readonly agentId: string | null
 }
@@ -50,7 +52,7 @@ export function globCallOf(tool: string, input: unknown, agentId?: string): File
 
 /** The call as one of a shell, or `null` for any other tool. */
 export function shellCallOf(tool: string, input: unknown, agentId?: string, isReadOnly = false): ShellCall | null {
-  const { command } = fieldsOf(input)
+  const { command, dangerouslyDisableSandbox } = fieldsOf(input)
   if ((tool !== 'Bash' && tool !== 'PowerShell') || typeof command !== 'string') return null
-  return { tool, command, isReadOnly, agentId: agentId ?? null }
+  return { tool, command, isReadOnly, leavesSandbox: dangerouslyDisableSandbox === true, agentId: agentId ?? null }
 }

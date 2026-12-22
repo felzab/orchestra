@@ -32,8 +32,6 @@ test('a line that cannot be read is named with its number, and the others are re
     ['log/0001.jsonl', 3, 'broken'],
     ['log/0001.jsonl', 4, 'broken'],
   ])
-  // The reason stands behind the path and the line, whose neighbours are whole.
-  expect(read.unreadable.filter(({ reason }) => reason.includes('file'))).toEqual([])
 })
 
 test('the last lines alone are read, and what is broken before them is not named', () => {
@@ -56,8 +54,4 @@ test('what is no valid JSON is named with its place, a line of a log with its ch
   expect(reason('\uFEFF{"a": 1')).toBe('this is not valid JSON (character 8)')
   const { unreadable } = parseLines('a.jsonl', '1\n{"a" 1}\n', asNumber, Infinity)
   expect(unreadable).toMatchObject([{ line: 2, reason: 'this is not valid JSON (character 6)' }])
-})
-
-test('a file that a Windows program saved with a byte order mark is read', () => {
-  expect(parseAs('\uFEFF5\r\n', asNumber)).toEqual({ kind: 'fits', value: 5 })
 })

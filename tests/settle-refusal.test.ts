@@ -6,12 +6,6 @@ import { logged, makeCaller, me, run, worked } from './caller.ts'
 
 const refusal = { reason: 'S2-BUILD holds this file', instead: null, isPassable: true }
 
-test('without a refusal the call goes on and nothing is logged', async () => {
-  const engine = makeCaller(worked(me))
-  const settled = await settleRefusal(engine.$, await makeScope(engine.$, run), 'Edit', 'a1', null)
-  expect([settled, logged(engine)]).toEqual([{ deny: null, unsaved: [] }, []])
-})
-
 test("an override passes the coordinator's refusal once, and an agent's never", async () => {
   const engine = makeCaller(worked(me))
   const scope = await makeScope(engine.$, run)

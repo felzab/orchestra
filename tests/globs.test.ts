@@ -22,12 +22,12 @@ const cases: readonly (readonly [string, readonly string[], readonly string[]])[
   ['src//a.ts', ['src/a.ts', 'src//a.ts'], ['src/b.ts', 'src/x/a.ts']],
 ]
 
-for (const [glob, matched, unmatched] of cases) {
-  test(`the glob ${glob} matches each path it names, and no other`, () => {
-    expect(matched.filter((path) => !isMatched([glob], [path]))).toEqual([])
-    expect(unmatched.filter((path) => isMatched([glob], [path]))).toEqual([])
-  })
-}
+test('a glob matches each path it names, and no other', () => {
+  for (const [glob, matched, unmatched] of cases) {
+    const found = [...matched, ...unmatched].filter((path) => isMatched([glob], [path]))
+    expect({ glob, found }).toEqual({ glob, found: matched })
+  }
+})
 
 test('a path that a glob behind ! matches as well counts as not matched, and another path of the list still can', () => {
   const globs = ['**', '!**/*.md']

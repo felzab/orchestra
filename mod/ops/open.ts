@@ -64,11 +64,6 @@ export function open($: EngineInterface): Operation {
           enum: ['stay'],
           description: "The person's word that no service syncs this folder, where `begin` has a doubt.",
         },
-        changes: {
-          enum: ['commit', 'carry'],
-          description:
-            "The person's word on their uncommitted changes, where `begin` notes them: a commit of their own, or that they come along.",
-        },
         base: {
           type: 'string',
           minLength: 1,
