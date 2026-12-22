@@ -36,7 +36,7 @@ export async function findOpenLanding($: EngineInterface, landing: Landing, stan
   // Without a `.git` of its own git would answer in the tree's folder for the checkout around it.
   if (!(await $.fs.exists(`${tree.path}/.git`))) return { kind: 'goes', said: [], commit: null }
   // A kill in the middle of a landing's own switch or merge leaves files there that are no work of the agent.
-  const holds = await whatHolds($, tree.path)
+  const holds = await whatHolds($, tree.path, 'agent')
   if (holds !== null) return stop([holds])
 
   const onBranch = tip === null ? nothing : await bringBack($, landing, tip)

@@ -162,7 +162,7 @@ async function leaveOutOwn(
     .sort()
   const isNamed = await Promise.all(
     changed.map((path) =>
-      betweenWrites(path, async () => {
+      betweenWrites(folder, path, async () => {
         // Asked anew, since orchestra may have written the file after the look.
         const stand = await standOf($, path)
         // A file that was only committed is in the state of git no more, and stands on the disk as it did.
@@ -181,9 +181,14 @@ async function leaveOutOwn(
   return others.filter((path) => !edited.has(path))
 }
 
-/** Runs while orchestra itself writes neither the file nor, as with a log of several files, one of its folder. */
-const betweenWrites = <T>(path: string, run: () => Promise<T>): Promise<T> =>
-  inTurn(path.slice(0, path.lastIndexOf('/')), () => inTurn(path, run))
+/**
+ * Runs while orchestra does not write the file itself. A line of the log is written in the turn of its folder, since the
+ * log may have several files, so a file of the work's folder waits for that turn too.
+ */
+const betweenWrites = <T>(work: string, path: string, run: () => Promise<T>): Promise<T> =>
+  path.startsWith(`${work}/`)
+    ? inTurn(path.slice(0, path.lastIndexOf('/')), () => inTurn(path, run))
+    : inTurn(path, run)
 
 const isSame = (one: Stand | null | undefined, other: Stand | null | undefined): boolean =>
   one?.size === other?.size && one?.mtimeMs === other?.mtimeMs

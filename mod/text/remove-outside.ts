@@ -95,7 +95,7 @@ export const outsideTexts = {
   branchName: (branch: string): string => `the Git branch ${branch}`,
   /** `bar` is the sentence on what stands on it, or empty. */
   branch: (folder: string, branch: string, bar: string): string =>
-    `It stays, with the work in its Git commits. ${bar}To keep that work, switch to your main branch and run ${inFolder(folder, `merge ${branch}`)} first. Deleting the branch deletes for good whatever of that work is on no other branch: ${inFolder(folder, `branch -D ${branch}`)}.`,
+    `It stays, with the work in its Git commits. ${bar}If that work is not in your main branch yet, switch to the main branch and run ${inFolder(folder, `merge ${branch}`)} first. Deleting the branch deletes for good whatever of that work is on no other branch: ${inFolder(folder, `branch -D ${branch}`)}.`,
   copyAbove: 'Delete the copy of the project named above first. ',
   /** By `worktree prune` git would forget each other worktree too whose folder is out of reach. */
   copyGone: (folder: string, tree: string, lock: string | null): string =>

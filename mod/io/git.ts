@@ -59,13 +59,17 @@ export async function ask(
 }
 
 /** Why nothing may begin in this checkout while git's own lock stands there, or `null`, also where git does not answer. */
-export async function whatHolds($: EngineInterface, folder: string): Promise<string | null> {
+export async function whatHolds(
+  $: EngineInterface,
+  folder: string,
+  whose: 'person' | 'agent',
+): Promise<string | null> {
   const answer = await git($, folder, ['rev-parse', '--git-path', 'index.lock'])
   if (answer === 'missing' || answer.exitCode !== 0) return null
   const named = answer.stdout.trim()
   // A linked worktree has its lock in the main checkout, and git names that one whole.
   const lock = /^(?:\/|[A-Za-z]:)/.test(named) ? named : `${folder}/${named}`
-  return (await $.fs.exists(lock)) ? workTexts.gitCutOff(lock) : null
+  return (await $.fs.exists(lock)) ? workTexts.gitCutOff(folder, lock, whose) : null
 }
 
 /** The commit a name stands for, or `null` where there is no such name. Any other failure is a fault. */

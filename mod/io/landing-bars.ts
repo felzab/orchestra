@@ -36,7 +36,7 @@ export async function barOf($: EngineInterface, scope: Scope): Promise<Phase<Unb
   if (work.kind === 'missing' || session === null) return stops(landingBarTexts.noSession)
   if (session.branch === null) return stops(landingBarTexts.noBranch(session.name, work.value.kind))
 
-  const holds = await whatHolds($, scope.place.workspace)
+  const holds = await whatHolds($, scope.place.workspace, 'person')
   if (holds !== null) return stops(holds)
   const at = await branchAt($, scope.place.workspace)
   if (at.kind === 'stops') return at

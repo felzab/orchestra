@@ -172,7 +172,7 @@ async function findGround($: EngineInterface, call: Call): Promise<Phase<Ground>
     const [shut] = all.unreadable
     return stops(shut === undefined ? undoTexts.noWork : undoTexts.unread(nameFile(shut)))
   }
-  const holds = await whatHolds($, workspace)
+  const holds = await whatHolds($, workspace, 'person')
   if (holds !== null) return stops(holds)
   const at = await branchAt($, workspace)
   if (at.kind === 'stops') return at

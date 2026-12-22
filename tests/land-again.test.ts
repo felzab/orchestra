@@ -470,6 +470,6 @@ test("a lock of git's stops the landing before anything is brought back, and sta
   made.git.run(tree, ['merge', '--no-ff', '--no-edit', 'shop-1'])
   const lock = '/shop/.git/worktrees/agent-a7/index.lock'
   made.files.set(lock, '')
-  expect(await made.find()).toEqual({ kind: 'stops', text: workTexts.gitCutOff(lock) })
+  expect(await made.find()).toEqual({ kind: 'stops', text: workTexts.gitCutOff(tree, lock, 'agent') })
   expect(made.files.has(lock)).toBe(true)
 })

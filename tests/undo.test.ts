@@ -387,7 +387,7 @@ test('with no session open and no branch checked out nobody is asked and nothing
 test("beside git's own lock nobody is asked, as while a session is open", async () => {
   const { undo, files, asked } = between([yes], false)
   files.set('/shop/.git/index.lock', '')
-  expect(await undo()).toEqual({ exitCode: 1, text: workTexts.gitCutOff('/shop/.git/index.lock') })
+  expect(await undo()).toEqual({ exitCode: 1, text: workTexts.gitCutOff('/shop', '/shop/.git/index.lock', 'person') })
   expect(asked).toEqual([])
 })
 
