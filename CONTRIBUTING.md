@@ -22,9 +22,11 @@ You need four programs. Python is not among them.
 - **[Node](https://nodejs.org/en/download) 26.** The exact release CI uses stands in `.node-version`.
 - **pnpm 10.5 or later:** `npm install -g pnpm`. It fetches the exact release `package.json` names by
   itself. An older one stops with the misleading words "packages field missing or empty".
-- **[Claude Code](https://code.claude.com/docs/en/setup) 2.1.347 or later.** `claude --version` prints
-  yours. The desktop app puts no `claude` on the path of Windows. The scripts of this repository find the
-  app's own in a shell that the app started; for any other shell install it there, or in WSL.
+- **[Claude Code](https://code.claude.com/docs/en/setup), its latest release.** The plugin supports that
+  one alone, and CI tests no other. The `engines` of its manifest names the release below which Claude
+  Code refuses to load it. `claude --version` prints yours. The desktop app puts no `claude` on the path
+  of Windows. The scripts of this repository find the app's own in a shell that the app started; for any
+  other shell install it there, or in WSL.
 
 To work in WSL, install all of them there. The `npm` and `pnpm` it finds without that are those of
 Windows, and they stop at a clone in WSL with a message about a folder of Windows.
@@ -102,9 +104,10 @@ two, as in `node scripts/claude.ts plugin test .`.
 checks in `checks/`. While you work, the table in [`.claude/CLAUDE.md`](.claude/CLAUDE.md) says which of
 them your change needs. For a change in `docs/` alone `pnpm run checks` is enough: CI runs the others.
 
-On each pull request CI runs the same checks on Windows, macOS and Linux, each with Claude Code 2.1.347
-and with its latest release, and reads the workflows for security faults. Its job `gate` is green only
-where all of that passed.
+On each pull request CI runs the same checks on Windows and Linux with the latest release of Claude
+Code, and reads the workflows for security faults. Its job `gate` is green only where all of that
+passed. On macOS they run after the merge into `next` and on each pull request into `main`, since GitHub
+often has no Mac free.
 
 ## What the repository does not take
 
