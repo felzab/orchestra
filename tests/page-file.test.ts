@@ -5,7 +5,7 @@ import { expect, test } from 'claude-code/testing'
 import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { show } from '../mod/ops/show.ts'
-import { callOf, makeCaller, me, run, worked } from './caller.ts'
+import { callOf, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 
 const cache = '/home/ada/.cache/orchestra/shop/shop-1/pages'
 const scratchpad = '/tmp/claude/scratchpad'
@@ -15,13 +15,13 @@ const [head, foot] = ['<title></title><script type="application/json" id="data">
 interface Setting {
   readonly scratchpadDir?: string
   readonly platform?: 'windows' | 'linux'
-  /** Whether the program that joins the parts of a page ends with an error. */
-  readonly isJoinBroken?: boolean
+  /** What goes wrong with a page in parts: the program that joins them ends with an error, or another holds the joined file. */
+  readonly fault?: 'join' | 'held' | undefined
   readonly files?: Readonly<Record<string, string>>
 }
 
 /** A session on a computer whose `$.fs`, as Claude Code's own, takes no more than 4 MiB in one call. */
-function computer({ scratchpadDir, platform = 'linux', isJoinBroken = false, files = {} }: Setting = {}) {
+function computer({ scratchpadDir, platform = 'linux', fault, files = {} }: Setting = {}) {
   const engine = makeCaller({
     ...worked(me),
     platform,
@@ -39,6 +39,10 @@ function computer({ scratchpadDir, platform = 'linux', isJoinBroken = false, fil
       new TextEncoder().encode(text).length > limit
         ? Promise.reject(new Error(`$.fs.write(${path}) failed: over 4 MiB`))
         : engine.$.fs.write(path, text),
+    rename: (from: string, to: string) =>
+      fault === 'held' && /-1\.html$/.test(to)
+        ? Promise.reject(new Error(`EPERM: operation not permitted, rename '${from}' failed: EPERM`))
+        : engine.$.fs.rename(from, to),
   }
   const process = {
     run: (argv: readonly string[], { cwd = '' }: { readonly cwd?: string } = {}) => {
@@ -47,7 +51,7 @@ function computer({ scratchpadDir, platform = 'linux', isJoinBroken = false, fil
       expect(argv.slice(0, isWindows ? 5 : 2)).toEqual(isWindows ? ['cmd.exe', '/d', '/c', 'copy', '/b'] : ['sh', '-c'])
       const [whole = '', parts] = isWindows ? [argv[6], argv[5]?.split('+') ?? []] : [argv[4], argv.slice(5)]
       engine.files.set(`${cwd}/${whole}`, parts.map((part) => engine.files.get(`${cwd}/${part}`) ?? '').join(''))
-      return Promise.resolve({ exitCode: isJoinBroken ? 1 : 0, stdout: 'The disk is full.', stderr: '' })
+      return Promise.resolve({ exitCode: fault === 'join' ? 1 : 0, stdout: 'The disk is full.', stderr: '' })
     },
   }
   const info = async () => ({ ...(await engine.$.session.info()), ...(scratchpadDir === undefined ? {} : { scratchpadDir }) })
@@ -105,18 +109,21 @@ test('a page of more than 4 MiB stands whole or not at all, and leaves no part',
     question: 'Does it fit?',
     exhibits: [{ file: '/shop/large.png', text: 'The header.' }, { text: draft }],
   }
-  for (const [platform, isJoinBroken] of [
-    ['linux', false],
-    ['windows', false],
-    ['linux', true],
+  for (const [platform, fault, told] of [
+    ['linux', undefined, /-1\.html/],
+    ['windows', undefined, /-1\.html/],
+    // The recipe, up to its last line.
+    ['linux', 'join', /Ask the person the questions in the dialog[^]*byhand\.md/],
+    ['windows', 'held', /could not change \S+-1\.html: another program holds it/],
   ] as const) {
-    const folder = computer({ platform, isJoinBroken, files: { '/shop/large.png': large } })
+    const folder = computer({ platform, fault, files: { '/shop/large.png': large } })
     const { exitCode, text } = await folder.ask(item)
-    expect([platform, exitCode, folder.pages().length]).toEqual([platform, isJoinBroken ? 1 : 0, isJoinBroken ? 0 : 1])
-    if (isJoinBroken) {
-      expect(text).toMatch(/Ask the person the questions in the dialog[^]*byhand\.md/)
-      continue
-    }
+    const isWhole = fault === undefined
+    expect(text).toMatch(told)
+    expect([platform, exitCode, folder.pages().length]).toEqual([platform, isWhole ? 0 : 1, isWhole ? 1 : 0])
+    // A file that another program holds is no fault of orchestra's.
+    expect(faultsIn(folder)).toHaveLength(fault === 'join' ? 1 : 0)
+    if (!isWhole) continue
     const page = folder.files.get(folder.pages()[0] ?? '') ?? ''
     expect([page.includes(btoa(large)), page.includes(draft), page.endsWith(foot)]).toEqual([true, true, true])
   }

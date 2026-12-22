@@ -76,7 +76,7 @@ export const pageSchema: InputSchema = {
     },
     words: {
       type: 'object',
-      properties: Object.fromEntries(Object.entries(fixedWords).map(([key, word]) => [key, { ...text, default: word }])),
+      properties: Object.fromEntries(Object.keys(fixedWords).map((key) => [key, text])),
       additionalProperties: false,
       description: `The page's own fixed words in another language, each under its key; {n} stands for a number. In English: ${JSON.stringify(fixedWords)}.`,
     },
@@ -168,9 +168,11 @@ export function findPageMisfit(input: JsonObject): string | null {
     const isWhole = page !== undefined && link !== undefined && Object.keys(content).length === 0
     return isWhole ? null : pageInputTexts.pageAndLink
   }
-  if (content.title === undefined || content.items === undefined) return pageInputTexts.titleAndItems
-  const { items } = content as unknown as { readonly items: readonly PageItem[] }
-  const misfits = items.flatMap(misfitsOf)
+  const { title, items } = content as unknown as { readonly title?: string; readonly items?: readonly PageItem[] }
+  const misfits = [
+    ...(title === undefined || items === undefined ? [pageInputTexts.titleAndItems] : []),
+    ...(items ?? []).flatMap(misfitsOf),
+  ]
   return misfits.length === 0 ? null : misfits.join('; ')
 }
 

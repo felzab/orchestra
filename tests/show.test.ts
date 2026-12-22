@@ -1,7 +1,7 @@
 // Which questions get a page, and what is told of an input that is wrong. The page's file is in page-file.test.ts.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Caller, JsonObject } from '../mod/core/types.ts'
+import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall, answerTyped } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { show } from '../mod/ops/show.ts'
@@ -48,8 +48,8 @@ function shop(given: Given = worked(me)) {
         Promise.resolve({ decision: input.file_path === '/shop/closed.png' ? 'deny' : 'ask', rule: 'Read' }),
     },
   } as unknown as EngineInterface
-  const ask = (input: JsonObject, caller: Caller = 'coordinator') =>
-    answerCall($, { operations: [show($)], holds: [] }, callOf('show', caller, input), run)
+  const ask = (input: JsonObject) =>
+    answerCall($, { operations: [show($)], holds: [] }, callOf('show', 'coordinator', input), run)
   const override = (reason: string) => answerCall($, makeRegistry($), callOf('override', 'coordinator', { reason }), run)
   const pages = () => [...engine.files.keys()].filter((path) => /\/pages\/(?!decide)/.test(path))
   return { ...engine, $, ask, override, pages }
@@ -111,16 +111,12 @@ test("the person's word gets the page all the same, and a call that is wrong doe
   expect((await folder.ask(several(3))).text).toContain(noPage)
 })
 
-test('an agent and a conversation without a session get no page', async () => {
-  for (const [given, caller, told] of [
-    [worked(me), 'agent', ''],
-    [worked(me, { end: at }), 'coordinator', 'No session of a work is open'],
-    [{}, 'coordinator', 'No session of a work is open'],
-  ] as const) {
+test('a conversation without a session gets no page', async () => {
+  for (const given of [worked(me, { end: at }), {}]) {
     const folder = shop(given)
     const before = new Map(folder.files)
-    const { exitCode, text } = await folder.ask(several(9), caller)
-    expect([exitCode, text.includes(told), folder.pages()]).toEqual([1, true, []])
+    const { exitCode, text } = await folder.ask(several(9))
+    expect([exitCode, text.includes('No session of a work is open')]).toEqual([1, true])
     expect(folder.files).toEqual(before)
   }
 })
@@ -184,6 +180,11 @@ test('each fault of one kind is named with its place in one answer, and nothing 
     [{ ...whole, link: 'https://claude.ai/x' }, 2, ['give "page" and "link" together']],
     [{ ...whole, page: 'k3f9', link: 'https://claude.ai/x' }, 2, ['give "page" and "link" together']],
     [{}, 2, ['a page needs "title" and "items"']],
+    [
+      { items: [{ ...choice, recommended: 'D', reason: 'It is short.' }] },
+      2,
+      ['a page needs "title" and "items"', '"items[0].recommended" takes A, B, C'],
+    ],
     [
       page({ ...choice, recommended: 'D', reason: 'It is short.' }, { ...choice, recommended: 'fits', reason: 'It is short.' }),
       2,

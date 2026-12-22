@@ -101,8 +101,12 @@ export async function writePage(
       whole,
       parts.map((part) => part.name),
     )
-    await $.fs.rename(`${folder}/${whole}`, `${folder}/${name}`)
-    return { kind: 'written' }
+    const path = `${folder}/${name}`
+    // Nothing stands under the new name, so what refuses it is a program that holds the joined file, such as a virus scanner.
+    return await $.fs.rename(`${folder}/${whole}`, path).then(
+      () => ({ kind: 'written' }) as const,
+      () => ({ kind: 'held', path }) as const,
+    )
   } finally {
     // One that was never made, or bears its right name by now, is gone already.
     for (const left of [whole, ...parts.map((part) => part.name)]) {
