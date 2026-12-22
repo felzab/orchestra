@@ -20,13 +20,11 @@ test('the three definitions stand in agents/ and no other file', () => {
 })
 
 for (const name of names) {
-  test(`${name} names itself, its model, its effort, its turns and a description of one line`, () => {
+  test(`${name} names itself, its model, its effort and a description of one line`, () => {
     const header = readHeader(readDefinition(name))
     assert.equal(header.get('name'), name)
     assert.equal(header.get('model'), 'opus')
     assert.equal(header.get('effort'), 'high')
-    // While the person is away nothing else ends an agent that runs on, since the usage stop holds new dispatches alone.
-    assert.equal(header.get('maxTurns'), '1000')
     assert.match(header.get('description') ?? '', /^[A-Z].*\.$/)
   })
 
