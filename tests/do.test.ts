@@ -55,22 +55,6 @@ test('a handler learns who called and what was given', async () => {
   ])
 })
 
-test('while its coordinator sets out, a conversation counts no call of its agents as typed', async () => {
-  const seen: unknown[] = []
-  const operation = planted(({ caller, isTyped }) => {
-    seen.push([caller, isTyped])
-    return Promise.resolve({ kind: 'ran', text: '' })
-  })
-  const engine = makeCaller()
-  engine.state.set('typedStart', { page: 'start', turnId: 'the-first' })
-  await call(engine, operation, [], 'coordinator')
-  await call(engine, operation, [], 'agent')
-  expect(seen).toEqual([
-    ['coordinator', true],
-    ['agent', false],
-  ])
-})
-
 test('a conversation stays in its folder where a shell or an agent stands in another', async () => {
   const places: string[] = []
   const operation = planted(({ place }) => {
@@ -187,30 +171,18 @@ test('the waits for a held file fit into the time Claude Code gives the call', a
   }
 })
 
-test('what nobody typed is declined beside a session without an end, for the work and for a value of the person', async () => {
+test('what nobody typed is declined beside a session without an end', async () => {
   const script = { ...callOf('planted', 'person'), origin: 'sdk' }
   const own = callOf('planted', 'coordinator')
-  for (const [changes, incoming] of [
-    ['the work', script],
-    ['the work', own],
-    ["the person's values", own],
-  ] as const) {
+  for (const incoming of [script, own]) {
     const engine = makeCaller(worked('other'))
     const before = [...engine.files]
-    const registry: Registry = { operations: [changing(changes)], holds: [] }
+    const registry: Registry = { operations: [changing('the work')], holds: [] }
     const answer = await answerCall(engine.$, registry, incoming, run)
     expect(answer.exitCode).toBe(1)
     expect(answer.text).toContain("was last worked on in 'shop-1'")
     expect([...engine.files]).toEqual(before)
   }
-})
-
-test('the coordinator never takes the folder for a value of the person', async () => {
-  const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
-  const answer = await call(engine, changing("the person's values"))
-  // Nor is it said that the other conversation steps back, since it keeps the folder.
-  expect(answer).toEqual({ text: 'done', exitCode: 0 })
-  expect(engine.files.get(held)).toContain('"other"')
 })
 
 // An answer too long to show
@@ -368,23 +340,6 @@ test('a held log ends a call with 1 and its name, said once, wherever the dispat
     expect(text).toContain(said)
     expect(text.split(storeTexts.held(log))).toHaveLength(2)
   }
-})
-
-test('a held record of the work ends a call with 1 and its name, since it lacks this conversation', async () => {
-  const path = `${data}/shop/work.json`
-  const engine = makeCaller(worked('other'))
-  engine.holdFile(path, 'EPERM', 1000)
-  engine.state.set('folderYes', {
-    workspaceKey: held.slice(`${data}/held/`.length, -'.json'.length),
-    conversation: 'other',
-  })
-  const { text, exitCode } = await call(engine, changing('the work'), [], 'person')
-  expect(exitCode).toBe(1)
-  expect(text).toContain('done')
-  expect(text.split(storeTexts.held(path))).toHaveLength(2)
-
-  engine.holdFile(path, 'EPERM', 0)
-  expect((await call(engine, changing('the work'), [], 'person')).exitCode).toBe(0)
 })
 
 /** What stands in the state once `unchecked` was typed. */

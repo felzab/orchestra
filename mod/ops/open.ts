@@ -13,7 +13,7 @@ import { asLogLine, asPlan, asWork, type PlannedSession, type Session, type Work
 import { addToRequest } from '../core/request.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Phase, Written } from '../core/types.ts'
-import { findUnentered, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
+import { readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { type Change, changeJson, changeText, reach, readJson, readLines, writeJson } from '../io/store.ts'
 import { maskWords, type Masked } from '../io/words.ts'
@@ -388,9 +388,7 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
       now.isOpen
         ? logOpened($, call, folder, { name: session, way: how.way })
         : logLine($, call, 'opened', { way: how.way }),
-    )) ??
-    // The folder may be taken though the record was held, and an open session is not written above.
-    endUnwritten(await findUnentered($, call, name))
+    ))
   // The reason stands nowhere where the session was open before.
   const ofReason = [masked.isMasked && !now.isOpen ? secretStrings.notKept : null, masked.fault]
   if (unsaved !== null) return { ...unsaved, text: ran([unsaved.text, ...ofReason]).text }

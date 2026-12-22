@@ -6,7 +6,7 @@ import { asHelper, asPlan, asWork, readByHand, type Work } from '../core/records
 import type { Call, Gathered, JsonObject, Operation, Outcome, Scope, Section, Unreadable } from '../core/types.ts'
 import { recordFile, runs } from '../io/agents.ts'
 import { findUnreadable } from '../io/health.ts'
-import { findUnentered, isHolder, look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
+import { isHolder, look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { seeToBranch } from '../io/own-changes.ts'
 import { readJson, readText, sweepLeftovers } from '../io/store.ts'
@@ -205,7 +205,7 @@ async function goOn(
   const open = findOpenSession(work.value)
   const view: View = { states: [state], goesOn: true, byHand, unreadable: [...files, ...byHand.unreadable] }
   const isPlanRead = !state.unreadable.some(({ path }) => path === planFile(folder))
-  const unsaved = [logged, await findUnentered($, call, name)].map(endUnwritten).filter((one) => one !== null)
+  const unlogged = endUnwritten(logged)
   const said = ran([
     open === null
       ? workTexts.goesOnBetween(name, planFile(folder), isPlanRead ? (state.next?.name ?? null) : undefined)
@@ -216,9 +216,9 @@ async function goOn(
     lifted?.text ?? null,
     ...branch.said,
     ...(await sweepUp($, call)),
-    ...new Set(unsaved.map(({ text }) => text)),
+    unlogged?.text ?? null,
   ])
-  return unsaved.length === 0 && lifted?.kind !== 'failed' ? said : { ...said, kind: 'failed' }
+  return unlogged === null && lifted?.kind !== 'failed' ? said : { ...said, kind: 'failed' }
 }
 
 /** The record of the work that stands in the folder where it is among the files that cannot be read, or `null`. */

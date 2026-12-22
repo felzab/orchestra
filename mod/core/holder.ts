@@ -46,11 +46,9 @@ export interface Facts {
   readonly running: readonly string[]
   /** Whether the person's stop stands in that session, so that nobody is at work there but a helper still running. */
   readonly isStopped: boolean
-  /** Whether another program holds one of the files that say how long ago the work went on. */
-  readonly isShut: boolean
 }
 
-export type Verdict = 'goesOn' | 'asks' | 'declined' | 'unknown'
+export type Verdict = 'goesOn' | 'asks' | 'declined'
 
 const minute = 60_000
 const quietAfter = 5 * minute
@@ -61,7 +59,6 @@ export function judge(facts: Facts): Verdict {
   if (!facts.isTyped) return facts.isOpen || facts.hasHeld ? 'declined' : 'goesOn'
   const isSettled = facts.named === facts.clearedFrom || facts.named === facts.yesFor || facts.sentOn !== null
   if (!facts.isOpen || isSettled) return 'goesOn'
-  if (facts.isShut) return 'unknown'
   if (facts.lastLineAt === null) return 'goesOn'
   if (facts.isStopped && facts.running.length === 0) return 'goesOn'
   const limit = facts.running.length > 0 ? quietAfterWithHelpers : quietAfter

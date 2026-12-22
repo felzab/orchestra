@@ -11,7 +11,7 @@ import { asWork } from '../core/records.ts'
 import type { LogKind } from '../core/records.ts'
 import type { Answer, Call, Caller, JsonObject, Operation, Outcome, Refusal, Scope } from '../core/types.ts'
 import { makeScope, seekHeldWork } from '../events/session.ts'
-import { countsAsTyped, findUnentered, look, settleFolder, takeFolder } from '../io/holder.ts'
+import { countsAsTyped, look, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { readJson } from '../io/store.ts'
 import { maskWords } from '../io/words.ts'
@@ -100,8 +100,7 @@ export async function answerCall(
     scope = await makeScope($, run)
     know(scope)
     await seekHeldWork($, scope)
-    // What a page lets the coordinator do in the person's name, it lets no agent do.
-    const isTyped = caller !== 'agent' && (await countsAsTyped($, origin, operation.name))
+    const isTyped = await countsAsTyped($, origin, operation.name)
     const call: Call = { ...scope, input, caller, agentId, origin, isTyped, notes }
     const ended = await settle($, operation, call, unsaved)
     if (ended !== null) return finish(ended)
@@ -253,15 +252,10 @@ function forWhom({ name, callers }: Operation, caller: Caller): Refusal {
 
 /** Takes the folder where the call needs it, and gives the answer that ends the call here, or `null`. */
 async function settle($: EngineInterface, operation: Operation, call: Call, unsaved: string[]): Promise<Answer | null> {
-  const changes = changesOf(operation, call.input)
-  const isOfWork = changes === 'the work'
-  // `open` knows which work it is about and settles the folder itself. A value of the person's is no part of the work and
-  // never takes the folder: the person may change it beside any conversation, and the coordinator only where no other one
-  // works. A script may change none, which `config` says.
-  const isOwnValue = changes === "the person's values" && call.caller !== 'person' && !call.isTyped
-  if (isOfWork ? operation.name === 'open' : !isOwnValue) return null
+  // `open` knows which work it is about and settles the folder itself. A value of the person's is no part of the work.
+  if (changesOf(operation, call.input) !== 'the work' || operation.name === 'open') return null
 
-  const settled = await step('take the folder', () => settleFolder($, call, { kind: isOfWork ? 'here' : 'value' }))
+  const settled = await step('take the folder', () => settleFolder($, call, { kind: 'here' }))
   // It names the title of another conversation, where somebody may have put a secret.
   if (settled.kind === 'declined') {
     const reason = await masked($, call, settled.refusal.reason)
@@ -279,8 +273,6 @@ async function settle($: EngineInterface, operation: Operation, call: Call, unsa
     // The file that names this conversation is written first, so it may do so though the rest did not go through.
     if (!wasHolder && (await isHolder())) await writeLine($, operation.name, call, 'wentOn', {}, unsaved)
   }
-  const unentered = endUnwritten(await findUnentered($, call, work))
-  if (unentered !== null) unsaved.push(unentered.text)
   return null
 }
 

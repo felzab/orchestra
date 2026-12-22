@@ -105,7 +105,7 @@ export function endUnsettled(settled: Exclude<Settled, { kind: 'free' }>): Outco
 
 const refusalOf = ({ refusal }: Settled & { kind: 'declined' }) => ({ ...refusal, isPassable: false }) as const
 
-/** How a call ends that could not take the folder, or `null` where it did. Nothing was changed then, now or later. */
+/** How a call ends that could not take the folder, or `null` where it did. */
 export function endUntaken(taken: Written): Failed | null {
   return taken.kind === 'held' ? { kind: 'failed', text: workTexts.notTaken(taken.path) } : endUnwritten(taken)
 }
