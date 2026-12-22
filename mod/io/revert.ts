@@ -72,10 +72,12 @@ async function makeUndo(
   // One that was cut off behind its commit, as in the hook `post-commit`, is made.
   const commit = await headOf($, tree)
   if (commit !== tip) return { kind: 'goes', said: [], commit }
-  const conflicts = pathsWith(/U|AA|DD/, await statusOf($, tree))
+  const status = await statusOf($, tree)
+  const conflicts = pathsWith(/U|AA|DD/, status)
   if (conflicts.length > 0) return { kind: 'conflict', paths: conflicts }
   if (answer === 'late') return stops(mergeTexts.late, revertTexts.unchanged)
-  const isEmpty = answer !== 'missing' && answer.exitCode === 1
+  // From git 2.56 on it ends with 1 at a hook that refuses too, and leaves the revert staged then.
+  const isEmpty = answer !== 'missing' && answer.exitCode === 1 && status.length === 0
   const why = mergeTexts.refused(wordsOf(answer))
   return isEmpty ? stops(revertTexts.notHeld, why) : stops(why, revertTexts.unchanged)
 }

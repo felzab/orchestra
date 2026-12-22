@@ -51,13 +51,16 @@ async function shop() {
     checkouts: made.checkouts().length,
     left: [...files.keys()].filter((path) => path.startsWith(place)),
   })
-  /** What happens once git has ended a revert, before the program hears of it. What it throws ends the call. */
-  const after: { revert: () => void } = { revert: () => undefined }
+  /**
+   * What happens once git has ended a revert, before the program hears of it. What it throws ends the call, and a code it
+   * gives stands in for git's.
+   */
+  const after: { revert: () => number | undefined } = { revert: () => undefined }
   const process = {
     run: async (argv: readonly string[], init: object) => {
       const answer = await engine.$.process.run(argv, init)
-      if (argv.includes('revert')) after.revert()
-      return answer
+      const exitCode = argv.includes('revert') ? after.revert() : undefined
+      return exitCode === undefined ? answer : { ...answer, exitCode }
     },
   }
   const $ = { ...engine.$, process } as unknown as EngineInterface
@@ -114,6 +117,14 @@ test('whatever stops an undo, the person finds every file as it was, and the ans
         branch: 'other',
       },
       { says: ['> no ticket', 'as it was before'], begin: refuse },
+      {
+        // As git 2.56 ends there, which is its code for an undo with nothing to take back as well.
+        says: ['> no ticket', 'as it was before'],
+        begin: (made) => {
+          refuse(made)
+          made.after.revert = () => 1
+        },
+      },
       {
         says: ['> error: gpg failed', 'as it was before'],
         begin: ({ git }) => git('config', 'commit.gpgsign', 'true'),
