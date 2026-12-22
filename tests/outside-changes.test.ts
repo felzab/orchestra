@@ -269,6 +269,22 @@ test("neither a commit of the person's changes nor a step of orchestra's own in 
     return text
   })
   expect([ended, await one.end('a2')]).toEqual([null, null])
+  // The step changes what the person committed after the agent began, and somebody else what they committed besides.
+  await one.script('/shop/mine.txt', 'mine')
+  await one.script('/shop/a.txt', 'mine too')
+  await one.start('a1')
+  one.git.run('/shop', ['add', '-A'])
+  one.git.run('/shop', ['commit', '-m', "the person's"])
+  await one.script('/shop/a.txt', "somebody's")
+  one.git.run('/shop', ['add', '-A'])
+  one.git.run('/shop', ['commit', '-m', "somebody's"])
+  await runBetweenLooks(one.$, one.scope, async () => {
+    await one.script('/shop/mine.txt', 'landed')
+    one.git.run('/shop', ['add', '-A'])
+    one.git.run('/shop', ['commit', '-m', 'landed'])
+  })
+  expect(await one.end('a1')).toBe(told('S1-BUILD', '/shop/a.txt'))
+
   // Once the step is over, however it ended, a look sees the checkout again.
   await one.start('a1')
   await expect(runBetweenLooks(one.$, one.scope, () => Promise.reject(new Error('planted')))).rejects.toThrow('planted')
