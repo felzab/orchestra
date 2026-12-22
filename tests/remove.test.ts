@@ -392,20 +392,24 @@ test('what began while the question stood open is never deleted, and a work or a
   expect([...engine.files.keys()].filter((path) => path !== '/shop/a.txt')).toEqual([issue])
 })
 
-test('a removal that a held file cut short keeps the record of the work, and the same call finishes it', async () => {
+test('a removal that a held file cut short keeps the records of the work, and the same call finishes it', async () => {
+  const ofAgents = { ...agentOf('shop', 'reported'), ...lineAt('shop', 90) }
   const files = {
     ...workOf('shop'),
+    ...ofAgents,
     ...workOf('till'),
     [`${data}/shop/plan.md`]: 'plan',
     [`${data}/issues/a.json`]: '{}',
     [held]: holding('shop'),
   }
+  // What names the work and what its agents left.
+  const records = [`${data}/shop/work.json`, ...Object.keys(ofAgents)]
   // The path that cannot be removed, and the files that stand afterwards.
   const cases: readonly (readonly [string, readonly string[]])[] = [
-    [`${data}/shop/plan.md`, [`${data}/shop/plan.md`, `${data}/shop/work.json`]],
+    [`${data}/shop/plan.md`, [`${data}/shop/plan.md`, ...records]],
     [
       `${cache}/shop/shop-1/scratch/S1-BUILD/notes.txt`,
-      [`${cache}/shop/shop-1/scratch/S1-BUILD/notes.txt`, `${data}/shop/work.json`],
+      [`${cache}/shop/shop-1/scratch/S1-BUILD/notes.txt`, ...records],
     ],
     // Without this one the folder would name a work that is half gone.
     [held, Object.keys(files)],

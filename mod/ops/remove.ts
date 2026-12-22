@@ -1,8 +1,9 @@
 // Deletes what orchestra keeps on this computer, after the person's yes to the list of it. Nobody else may call it.
 //
 // Only what the list named goes: the question may stand open for long, and another conversation may begin a work meanwhile.
-// Of a work the file in `held/` goes first and `work.json` last, so that the same call finishes a removal that was cut
-// short. No write here asks `whatBars`, since the person may delete a work whichever conversation holds its folder.
+// Of a work the file in `held/` goes first and its records last, so that the same call finishes a removal that was cut
+// short, and still names what the agents left. No write here asks `whatBars`, since the person may delete a work whichever
+// conversation holds its folder.
 import type { EngineInterface } from 'claude-code'
 import { ownFolders } from '../core/files.ts'
 import {
@@ -340,13 +341,21 @@ async function take(
   return stayed
 }
 
-/** While anything of the work stays, its record does too, since a folder without one is taken for no work. */
+/**
+ * While anything else of the work stays, its records do too: a folder without `work.json` is taken for no work, and the
+ * agents' records and the log alone name the trees and branches that stay in the project.
+ */
 async function takeWork($: EngineInterface, folder: string, beside: readonly Thing[]): Promise<readonly Unreadable[]> {
   const stayed: Unreadable[] = []
   const inside = await entriesOf($, folder, stayed)
-  const paths = inside.map(({ name }) => `${folder}/${name}`).filter((path) => path !== workFile(folder))
-  for (const path of [...beside.map((thing) => thing.path), ...paths]) stayed.push(...(await removeFolder($, path)))
-  if (stayed.length > 0) return stayed
+  const records = [agentsFolder(folder), logFolder(folder)]
+  const paths = inside
+    .map(({ name }) => `${folder}/${name}`)
+    .filter((path) => path !== workFile(folder) && !records.includes(path))
+  for (const some of [[...beside.map((thing) => thing.path), ...paths], records]) {
+    for (const path of some) stayed.push(...(await removeFolder($, path)))
+    if (stayed.length > 0) return stayed
+  }
   return takeThing($, folderOf(folder, [{ path: workFile(folder), size: 0, inside: [] }]))
 }
 
