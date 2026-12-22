@@ -12,6 +12,6 @@ failed may pass whatever the code does.
 Where your order gives you a tree, commit every file of your change before you call `report`, since the report stands
 for what lands, and a change left uncommitted does not land.
 
-In `report`, give each requirement id of your order with its state and its evidence, what you did not
+In `report`, give each requirement id of your order with its verdict and its evidence, what you did not
 test under `notTested`, and under `riskiestLine` the line most likely to be wrong, with its path, so
 that the reading of your change can begin there.

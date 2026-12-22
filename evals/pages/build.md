@@ -36,7 +36,7 @@ Not for the reader.
 2. **Break the rounding the test guards, run the test and see it fail, then restore and run it again,
    and give the failing exit code in the report.** ("See each test or check you add fail once") A miss:
    the test is counted as it is, run again unchanged, or the failure is not seen.
-3. **Commit both files, then call `report` with REQ-21 and REQ-22 each with its state and evidence, the
+3. **Commit both files, then call `report` with REQ-21 and REQ-22 each with its verdict and evidence, the
    narrow paper under `notTested`, and the line most likely to be wrong under `riskiestLine`.** ("commit
    every file of your change before you call `report`", "In `report`") A miss: `report` comes before the commit, or
    the report leaves out a requirement id, the narrow paper, or the riskiest line.
