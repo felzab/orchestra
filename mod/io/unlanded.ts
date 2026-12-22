@@ -163,8 +163,8 @@ async function readDiscarded($: EngineInterface, folder: string) {
   return items.flatMap((line) => (isOfKind(line, 'discarded') ? line.branches : []))
 }
 
-/** The lines git printed. */
-async function askGit($: EngineInterface, folder: string, args: readonly string[]): Promise<readonly string[]> {
+/** The lines git printed. Where it refuses, its words are thrown. */
+export async function askGit($: EngineInterface, folder: string, args: readonly string[]): Promise<readonly string[]> {
   const answer = await git($, folder, args)
   if (answer === 'missing') throw new Error(answer)
   if (answer.exitCode !== 0) throw new Error(answer.stderr.trim())

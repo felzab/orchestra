@@ -12,6 +12,7 @@ import { logLine } from './log.ts'
 import { settleBranch } from './merged-branch.ts'
 import { removeFolder } from './remove-folder.ts'
 import { changeJson, reach, readLines } from './store.ts'
+import { commitOf } from './tree-record.ts'
 import { listTrees } from './unlanded.ts'
 import { findAllWorks } from './works.ts'
 import { listBranches } from './workspace.ts'
@@ -191,8 +192,7 @@ async function readDiscards(
 
 /** Deletes a branch that still ends where it did when its work was discarded. Git refuses one that a checkout stands on. */
 async function deleteBranch($: EngineInterface, folder: string, branch: string, tip: string): Promise<boolean> {
-  const now = await git($, folder, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
-  if (now === 'missing' || now.stdout.trim() !== tip) return false
+  if ((await commitOf($, folder, `refs/heads/${branch}`)) !== tip) return false
   const deleted = await git($, folder, ['branch', '-D', branch])
   return deleted !== 'missing' && deleted.exitCode === 0
 }

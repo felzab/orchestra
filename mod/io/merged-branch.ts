@@ -5,7 +5,7 @@ import { asWork } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
 import { branchReasons, branchTexts } from '../text/merged-branch.ts'
 import { sessionCutTexts } from '../text/session-cut.ts'
-import { git, type GitResult } from './git.ts'
+import { git, type GitResult, isIn } from './git.ts'
 import { remoteName } from './remote.ts'
 import { switchTo } from './session-cut.ts'
 import { readJson } from './store.ts'
@@ -149,8 +149,7 @@ async function isInBase(
   remote: string | null,
 ): Promise<boolean> {
   for (const ref of [`refs/heads/${base}`, ...(remote === null ? [] : [`refs/remotes/${remote}/${base}`])]) {
-    const answer = await git($, folder, ['merge-base', '--is-ancestor', tip, ref])
-    if (answer !== 'missing' && answer.exitCode === 0) return true
+    if (await isIn($, folder, tip, ref, 'no')) return true
   }
   return false
 }

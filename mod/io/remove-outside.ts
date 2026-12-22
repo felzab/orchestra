@@ -11,7 +11,7 @@ import { changeExclude } from './exclude-line.ts'
 import { git } from './git.ts'
 import { untrackedLinks } from './remove-tree.ts'
 import { changeJson, type Entry, reach, readEntries, readLines, readText } from './store.ts'
-import { listTrees } from './unlanded.ts'
+import { askGit, listTrees } from './unlanded.ts'
 import { findAllWorks } from './works.ts'
 import { spellPath } from './workspace.ts'
 
@@ -264,7 +264,7 @@ async function listLeft($: EngineInterface, going: Going): Promise<readonly Outs
   }
 
   const checkouts = await listCheckouts($, folder)
-  const refs = await askGit($, folder, ['for-each-ref', '--format=%(refname)', 'refs/heads'])
+  const refs = await askGit($, folder, ['for-each-ref', '--format=%(refname)', 'refs/heads']).catch(() => null)
   if (checkouts === null || refs === null) return [{ thing: folder, stays: outsideTexts.notAsked }]
   const nameOf = ({ path }: Checkout): string => path.split(`/${treesLine}`).at(-1) ?? ''
   const ours = checkouts.filter((one) => going.trees.has(nameOf(one)))
@@ -307,7 +307,9 @@ async function judgeTree($: EngineInterface, folder: string, { path, head, branc
   // Git removes a tree on no branch without a word, also where its commit is on none.
   const holding =
     branch === null
-      ? await askGit($, folder, ['for-each-ref', '--format=%(refname)', '--contains', head, 'refs/heads'])
+      ? await askGit($, folder, ['for-each-ref', '--format=%(refname)', '--contains', head, 'refs/heads']).catch(
+          () => null,
+        )
       : [branch]
   const isOnNone = holding === null || holding.length === 0
   return { thing: path, stays: outsideTexts.tree(folder, path, { isOnNone, links, lock }) }
@@ -349,11 +351,4 @@ async function findLinks($: EngineInterface, tree: string): Promise<readonly str
 async function landing($: EngineInterface, path: string): Promise<string | null> {
   const found = await reach($, path, $.fs.stat(path, { resolve: true }))
   return found.kind === 'found' ? (found.value.realPath?.replaceAll('\\', '/') ?? null) : null
-}
-
-/** The lines git printed, or `null` where there is no git or it refused. */
-async function askGit($: EngineInterface, folder: string, args: readonly string[]): Promise<readonly string[] | null> {
-  const answer = await git($, folder, args)
-  if (answer === 'missing' || answer.exitCode !== 0) return null
-  return answer.stdout.split('\n').filter((line) => line !== '')
 }

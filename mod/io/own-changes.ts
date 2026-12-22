@@ -8,9 +8,9 @@ import { folderTexts } from '../text/folder.ts'
 import { ownChangesTexts } from '../text/own-changes.ts'
 import { sessionCutTexts } from '../text/session-cut.ts'
 import { workTexts } from '../text/work.ts'
-import { git } from './git.ts'
 import { historyOf } from './history.ts'
 import { isReachable, switchTo } from './session-cut.ts'
+import { commitOf } from './tree-record.ts'
 
 const goes: Phase = { kind: 'goes', said: [] }
 const stops = (text: string): Phase => ({ kind: 'stops', text })
@@ -47,8 +47,7 @@ export async function seeToBranch($: EngineInterface, call: Call, work: Work): P
   const switched = await switchTo($, folder, ['--no-guess', branch])
   if (switched.kind === 'done') return goes
   if (switched.kind === 'partly') return stops(sessionCutTexts.filesHeld(switched.words))
-  const tip = await git($, folder, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
-  const isThere = tip !== 'missing' && tip.exitCode === 0
+  const isThere = (await commitOf($, folder, `refs/heads/${branch}`)) !== null
   return stops(
     isThere ? sessionCutTexts.notSwitched(branch, switched.words) : ownChangesTexts.notThere(whose, switched.words),
   )
