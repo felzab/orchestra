@@ -178,23 +178,13 @@ export const endTexts = {
   stopped: (name: string) => `${name} was stopped before it filed a report. Its tree and its record stay as they are.`,
   /** After `failed` and `stopped`, on the same line, where nothing holds a message to the agent. */
   continues: 'A message to it continues it.',
-  /** An agent that ended without a report and was not sent back, where `elsewhere` follows to say why. */
+  /** An agent that ended without a report and was not sent back, since another conversation took the folder. */
   notSentBack: (name: string) =>
     `${name} has ended without filing its report, and it was not sent back, so it no longer runs.`,
-  /** The line after an end's text where another conversation took the folder, whose work it now is. */
-  elsewhere:
-    'Another conversation took this folder, so the work goes on there, and orchestra wrote nothing more of this end here.',
 
-  // What an end adds while the person's stop stands
-  /** The agents of orchestra's of the work that still work besides the one that ended. */
-  stillWork: (names: readonly string[]) =>
-    names.length === 0
-      ? "The person's stop stands, and no other agent of orchestra's is at work."
-      : `The person's stop stands, and ${names.length === 1 ? '1 other agent' : `${String(names.length)} other agents`} of orchestra's still ${names.length === 1 ? 'works' : 'work'}: ${names.join(', ')}.`,
-  /** After the file that could not be read, in place of `stillWork`. */
-  notCounted: "The person's stop stands, and orchestra could not tell how many of its agents are still at work.",
-  /** After `notCounted` where the stop is `/orchestra:switch`, whose person waits to be told. */
-  notCountedSwitching:
+  // What an end adds after `/orchestra:switch`
+  /** Where nobody can tell whether it is the last end, after the file that could not be read. */
+  notCounted:
     "The person waits to change the account: tell them that orchestra cannot tell whether one of its agents still works, and that Claude Code's list of background tasks shows it.",
   /**
    * The last end after `/orchestra:switch`, whoever stopped the agent: what the coordinator does, and what it tells the
