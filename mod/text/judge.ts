@@ -19,7 +19,7 @@ export const judgeTexts = {
   summary: 'Judges the report of an agent and enters in the ledger what it leaves open',
   // The fields
   agent: 'The agent whose last report is judged, by its name.',
-  verdict: 'accepted, or sent-back where the agent has to work on it again.',
+  verdict: 'Give sent-back where the agent has to work on it again.',
   reason: 'Why, in one sentence. A report that is sent back needs it.',
   /** A clause, as the dispatch takes it. */
   needsReason: '"reason" is missing, and a report that is sent back needs one',
