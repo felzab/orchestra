@@ -15,6 +15,8 @@ const byOpen = (whose: Whose): string =>
   'lack the commits of the old one.'
 
 export const ownChangesTexts = {
+  unfinished: (work: string, session: string): string =>
+    `Setting up the session "${session}" did not finish. /orchestra:do open work=${work} session=${session} finishes it.`,
   notThere: (whose: Whose, words: string): string =>
     `This session's Git branch "${whose.branch}" does not exist, so this folder is still on the branch it was on. ` +
     `Git said:\n${workTexts.quote(words)}\n\nIf the branch was renamed, or only the remote still has it, bring it back ` +

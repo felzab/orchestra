@@ -650,7 +650,8 @@ const stopped = (minutes: number, sessions = [session('shop-1', 'old')]): Record
   const line = { at: minutesAgo(minutes), kind: 'opened', session: 'shop-1', conversation: 'old' }
   return {
     [heldPath]: heldBy('old'),
-    [`${shop}/work.json`]: JSON.stringify(work(sessions)),
+    // Its set-up came to the end.
+    [`${shop}/work.json`]: JSON.stringify(work(sessions.map((one) => ({ beganAt: '0a1b2c3', ...one })))),
     [`${shop}/log/0001.jsonl`]: `${JSON.stringify(line)}\n`,
   }
 }

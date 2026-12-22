@@ -157,6 +157,8 @@ export const recorded: Work = {
       wayReason: null,
       changedLinesAtOpen: null,
       stoppedAt: null,
+      beganAt: '0a1b2c3',
+      carried: [],
     },
   ],
 }
