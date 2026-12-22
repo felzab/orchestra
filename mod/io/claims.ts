@@ -100,7 +100,7 @@ async function isKept($: EngineInterface, scope: Scope, work: string, holder: st
 }
 
 /** Whether an agent of the work is about to start, runs, or left work that is neither landed nor discarded. */
-async function isUnlanded($: EngineInterface, scope: Scope, work: string, agent: Helper): Promise<boolean> {
+export async function isUnlanded($: EngineInterface, scope: Scope, work: string, agent: Helper): Promise<boolean> {
   // Its record stands before Claude Code gives it an id, and the set-up of its tree lies between.
   if ((agent.agentId ?? null) === null && isUnderWay(agent)) return true
   return (await runs($, agent)) || hasUnlanded($, scope, work, agent.name)
