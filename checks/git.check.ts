@@ -208,11 +208,13 @@ const steps: readonly Step[] = [
   call(shop, 'check-ignore', '-q', 'made'),
   call(shop, 'worktree', 'add', '-b', 'made', 'made/tree'),
   read(shop, 'status', '--porcelain', '-z', '-uall', '--no-renames', '--ignored=matching'),
+  read(shop, 'status', '--porcelain', '-z', '-unormal', '--no-renames', '--ignored=matching'),
   call(shop, 'worktree', 'remove', 'made/tree'),
   write(shop, '.git/info/exclude', ''),
   call(shop, 'add', 'made/b.js'),
   write(shop, '.git/info/exclude', '*.txt\nmade/\n'),
   read(shop, 'status', '--porcelain', '-z', '-uall', '--no-renames', '--ignored=matching'),
+  read(shop, 'status', '--porcelain', '-z', '-unormal', '--no-renames', '--ignored=matching'),
   // The time of a commit.
   wait(Date.UTC(2026, 5, 7, 22, 30)),
   call(shop, 'commit', '-m', 'later'),
@@ -439,7 +441,7 @@ const writing = ['diff', '--binary', '--no-ext-diff', '--no-textconv'] as const
 
 /** How paths are read. */
 const naming: readonly Step[] = [
-  ...['app/[id].txt', 'app/i.txt', 'app/deep/a.txt', 'b.txt', 'c.txt', '-d.txt'].map((file) =>
+  ...['app/[id].txt', 'app/i.txt', 'app/deep/a.txt', 'b.txt', 'c.txt', '-d.txt', 'same.txt'].map((file) =>
     write(shop, file, 'old\n'),
   ),
   call(shop, 'add', '-A'),
@@ -448,7 +450,7 @@ const naming: readonly Step[] = [
   lose('c.txt'),
   write(shop, 'new.txt', 'new\n'),
   // What differs from the index, written into a file, over an earlier one too.
-  ...[['app/[id].txt', 'b.txt', 'c.txt', 'new.txt'], ['app'], ['nowhere.txt']].map((paths) =>
+  ...[['app/[id].txt', 'b.txt', 'c.txt', 'new.txt', 'same.txt'], ['app'], ['nowhere.txt']].map((paths) =>
     call(shop, '--literal-pathspecs', ...writing, '--output=/shop/.git/kept.patch', '--', ...paths),
   ),
   call(shop, '--literal-pathspecs', ...writing, '--output=/shop/.git/nowhere/kept.patch', '--', 'b.txt'),
