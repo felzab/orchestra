@@ -21,8 +21,35 @@ export async function fenceEdit($: EngineInterface, scope: Scope, call: FileCall
   if (places === null) return null
   const changes = await places.changes()
   if (changes.some((place) => liesIn(path, place.path))) return null
-  return { reason: editFenceTexts.outside(path, changes), instead: null, isPassable: false }
+  const copy = await copyFor($, scope, path, changes)
+  const reason = copy === null ? editFenceTexts.outside(path, changes) : editFenceTexts.original(path, copy)
+  return { reason, instead: null, isPassable: false }
 }
+
+/**
+ * The agent's own copy of a file or folder of the session's checkout, or `null` where it has none. One that a link in the
+ * copy leads out again, as a shared `node_modules` does, is none.
+ */
+export async function copyFor(
+  $: EngineInterface,
+  scope: Scope,
+  path: string,
+  changes: readonly { readonly kind: string; readonly path: string }[],
+): Promise<string | null> {
+  const { workspace } = scope.place
+  const tree = changes.find(({ kind }) => kind === 'tree')
+  if (tree === undefined || !isFileOf(workspace, path)) return null
+  const copy = `${tree.path}${path.slice(workspace.length)}`
+  const landed = await spellPath($, copy).catch(() => null)
+  return landed !== null && liesIn(landed, tree.path) ? copy : null
+}
+
+/**
+ * Whether the path is one of this checkout's own. Whatever lies below `.claude/worktrees/` is a tree of its own, and what
+ * lies below `.git` is the repository's, which every worktree shares.
+ */
+const isFileOf = (checkout: string, path: string): boolean =>
+  liesIn(path, checkout) && !['.claude/worktrees', '.git'].some((own) => liesIn(path, `${checkout}/${own}`))
 
 /** The path as the tool reads it: `~` as the home folder, and a relative one from the caller's own folder. */
 export async function wholePath($: EngineInterface, path: string): Promise<string> {
@@ -38,8 +65,7 @@ export async function wholePath($: EngineInterface, path: string): Promise<strin
 
 /**
  * Where the session runs in a linked worktree and the path is a file of the main checkout, that file's copy in the
- * worktree, and else `null`. Whatever lies below `.claude/worktrees/` is a tree of its own, and what lies below `.git` is
- * the repository's, which every worktree shares. Where git does not answer it throws.
+ * worktree, and else `null`. Where git does not answer it throws.
  */
 async function copyOf($: EngineInterface, scope: Scope, path: string): Promise<string | null> {
   const { workspace } = scope.place
@@ -49,7 +75,7 @@ async function copyOf($: EngineInterface, scope: Scope, path: string): Promise<s
   if (history.git === 'unreadable') throw new StepFailed(editFenceSteps.listWorktrees, new Error(history.refusal))
   if (history.git !== 'yes' || history.mainCheckout === null) return null
   const main = await spellPath($, history.mainCheckout)
-  if (!liesIn(path, main) || ['.claude/worktrees', '.git'].some((own) => liesIn(path, `${main}/${own}`))) return null
+  if (!isFileOf(main, path)) return null
   // A bare repository has worktrees too, and no checkout beside them. A worktree may stand elsewhere below the main one.
   const listed = await git($, workspace, ['worktree', 'list', '--porcelain'])
   if (listed === 'missing' || listed.exitCode !== 0) {
