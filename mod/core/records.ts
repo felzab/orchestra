@@ -231,11 +231,10 @@ export interface Helper {
   readonly effort?: string | number
   readonly tree?: string | null
   readonly branch?: string | null
-  readonly tip?: string | null
   readonly rounds?: number
   readonly dispatchedAt?: string
   readonly lastEventAt?: string | null
-  /** The things made for it, each written down before it is made. A tree's entry holds the `commit` it began at. */
+  /** Its tree, with the `commit` it began at where that is known. */
   readonly created?: readonly JsonValue[]
   /** The name of the agent whose work it takes up, `null` where it follows none. */
   readonly succeeds?: string | null
@@ -714,7 +713,6 @@ const helper = object<Helper>(
     effort: { type: ['string', 'number'] },
     tree: text,
     branch: text,
-    tip: text,
     rounds: { type: 'integer', minimum: 0 },
     dispatchedAt: time,
     lastEventAt: time,
@@ -733,7 +731,6 @@ const helper = object<Helper>(
     'effort',
     'tree',
     'branch',
-    'tip',
     'rounds',
     'dispatchedAt',
     'lastEventAt',

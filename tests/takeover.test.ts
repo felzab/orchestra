@@ -11,6 +11,7 @@ import { stepBack } from '../mod/events/holder.ts'
 import { isOffered, setOffered } from '../mod/events/offer.ts'
 import { findHeldWork, makeScope } from '../mod/events/session.ts'
 import { beginTurn, takePrompt } from '../mod/events/turn.ts'
+import { claimPath } from '../mod/io/claims.ts'
 import { recordFault } from '../mod/io/fault.ts'
 import { countsAsTyped, noteStart, settleFolder, takeFolder } from '../mod/io/holder.ts'
 import { logLine } from '../mod/io/log.ts'
@@ -273,6 +274,19 @@ test('the look that finds the folder taken stops its agents and writes nothing, 
     await old.turn()
     expect([label, old.stops.length]).toEqual([label, 2])
   }
+})
+
+test("an agent's next change of a file finds the folder taken too: it is refused, and the agents stop", async () => {
+  const old = await holding({ files: agentFiles(), listed: bothRun() })
+  const change = () => claimPath(old.$, old.scope, { tool: 'Edit', agentId: 'a1', path: '/shop/a.txt', isWrite: true })
+  // Where the file is gone nobody has gone on with the work.
+  old.files.delete(heldPath)
+  expect([await change(), old.stops]).toEqual([null, []])
+  old.takeOver('Booking 2')
+  const refused = { reason: takeoverStrings.noEdit, instead: null, isPassable: false }
+  expect([await change(), old.stops, old.shown.length]).toEqual([refused, ['a1', 'a2'], 1])
+  // One that did not stop is refused again, and nothing is said twice.
+  expect([await change(), old.shown.length]).toEqual([refused, 1])
 })
 
 test('the person and the model read once which agents of which work orchestra stopped, and that their work is kept', async () => {

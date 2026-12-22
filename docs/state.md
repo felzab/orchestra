@@ -603,11 +603,10 @@ field can be missing, and a missing field means `null`.
 | `effort` | text, a number or `null` | How much effort the model gives: a word such as `high`, or a number |
 | `tree` | text or `null` | The folder of its own copy of the project |
 | `branch` | text or `null` | The branch it works on |
-| `tip` | text or `null` | The last commit on that branch |
 | `rounds` | a whole number, 0 or more, or `null` | The number of its rounds: 1 from its dispatch, and one more at each message that starts it again after it has ended. Orchestra's own message to an agent that ended without a report opens none |
 | `dispatchedAt` | a time or `null` | When it was sent out |
 | `lastEventAt` | a time or `null` | When something was last heard of it, as of the last time orchestra wrote the record for another reason. Its requests after the first change no file |
-| `created` | a list or `null` | What was made for it, each written down before it is made or as soon as its name is known: `{ "kind": "scratch", "path": ... }` for its scratch folder, `{ "kind": "tree", "path": ..., "commit": ... }` for its copy, with the commit it began at, and `{ "kind": "branch", "name": ... }` for its branch |
+| `created` | a list or `null` | What was made for it: `{ "kind": "tree", "path": ..., "commit": ... }` for its copy, with the commit it began at |
 | `succeeds` | text or `null` | The agent whose work it takes up |
 | `isSentBack` | true, false or `null` | Whether orchestra sent it back in this round because it ended without a report |
 | `stepsBegan` | a time or `null` | When the project's own steps began in its copy for a landing. `null` once what they changed is in a commit or put back |

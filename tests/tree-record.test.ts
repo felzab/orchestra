@@ -2,7 +2,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { Helper } from '../mod/core/records.ts'
 import { makeScope } from '../mod/events/session.ts'
-import { noteTip, noteTree, treeOf } from '../mod/io/tree-record.ts'
+import { noteTree, treeOf } from '../mod/io/tree-record.ts'
 import { agentFiles, data, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
 
@@ -45,29 +45,4 @@ test('the log names a tree with who made it and the commit it began at, and the 
     commit: null,
     isOurs: true,
   })
-})
-
-test("the record's tip is the last commit of the agent's branch, wherever its tree stands", async () => {
-  const { $, git, scope, files, recordNow } = await project()
-  for (const text of ['1', '2']) {
-    files.set(`${path}/a.txt`, text)
-    git.run(path, ['commit', '-am', text])
-  }
-  const tip = git.commitOf(branch)
-  git.run(path, ['switch', '--detach', 'main'])
-  await noteTip($, scope, { work: 'shop', name: 'S1-BUILD' })
-  expect([recordNow().tip, tip === git.commitOf('main')]).toEqual([tip, false])
-})
-
-test('without a branch to ask, or without git, a tip noted before stays', async () => {
-  for (const [change, hasGit] of [
-    [{ branch: null, tree: null, tip: 'beef' }, true],
-    [{ branch: 'gone', tip: 'beef' }, true],
-    [{ tip: 'beef' }, false],
-  ] as const) {
-    const one = await project(change)
-    const $ = hasGit ? one.$ : { ...one.$, process: makeCaller().$.process }
-    await noteTip($, one.scope, { work: 'shop', name: 'S1-BUILD' })
-    expect(one.recordNow().tip).toBe('beef')
-  }
 })

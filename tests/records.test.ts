@@ -180,7 +180,6 @@ const helper: Required<Helper> = {
   effort: 'high',
   tree: '/shop/.claude/worktrees/agent-a1',
   branch: 'worktree-agent-a1',
-  tip: '0123abc',
   rounds: 1,
   state: 'running',
   dispatchedAt: at,

@@ -44,19 +44,19 @@ async function project(
   const appended: unknown[] = []
   const answering = {
     ...$,
-    fs: {
-      ...$.fs,
-      copy: async (from: string, to: string) => {
-        engine.files.set(to, await $.fs.read(from))
-      },
-    },
     session: {
       ...$.session,
       root: () => Promise.resolve(root),
       append: (row: unknown) => Promise.resolve(void appended.push(row)),
     },
     process: {
-      run: (argv: readonly string[], init: object) => asked(argv.slice(1), init) ?? $.process.run([...argv], init),
+      run: async (argv: readonly string[], init: object) => {
+        const [from = '', to = ''] = argv.slice(-2)
+        if (argv[0] !== 'sh') return asked(argv.slice(1), init) ?? $.process.run([...argv], init)
+        const text = engine.files.get(from)
+        if (text !== undefined) engine.files.set(to, text)
+        return { exitCode: text === undefined ? 1 : 0, stdout: '', stderr: '' }
+      },
     },
   } as unknown as EngineInterface
   const scope = await makeScope(answering, run)

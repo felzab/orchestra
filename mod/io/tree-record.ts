@@ -1,12 +1,11 @@
 // Which tree belongs to which agent: the one whose id its folder and its branch bear.
 import type { EngineInterface } from 'claude-code'
-import { logFolder, workFolder } from '../core/paths.ts'
-import { asHelper, asLogLine, isOfKind } from '../core/records.ts'
+import { logFolder } from '../core/paths.ts'
+import { asLogLine, isOfKind } from '../core/records.ts'
 import type { AgentTree, AskedTree, Scope, Written } from '../core/types.ts'
-import { recordFile } from './agents.ts'
 import { git } from './git.ts'
 import { logLine } from './log.ts'
-import { changeJson, readJson, readLines } from './store.ts'
+import { readLines } from './store.ts'
 
 /** The branch of the tree of the agent of this id, as Claude Code names it and orchestra after it. */
 export const branchOf = (agentId: string): string => `worktree-agent-${agentId}`
@@ -42,25 +41,6 @@ export async function treeOf($: EngineInterface, _scope: Scope, asked: AskedTree
   const noted = await findNoted($, folder, agentId)
   const path = `${root}/.claude/worktrees/agent-${agentId}`
   return noted ?? { agentId, path, branch: branchOf(agentId), commit: null }
-}
-
-/**
- * Writes the last commit of the agent's branch into its record: at its report, its landing and its discard. It is asked of
- * the branch, since the tree may stand on another one by then. Without a branch the record stays as it is.
- */
-export async function noteTip(
-  $: EngineInterface,
-  scope: Scope,
-  { work, name }: { work: string; name: string },
-): Promise<void> {
-  const file = recordFile(workFolder(scope.place.roots, work), name)
-  const record = await readJson($, file, asHelper)
-  if (record.kind === 'unreadable') throw new Error(record.file.cause)
-  const branch = record.kind === 'found' ? (record.value.branch ?? null) : null
-  if (branch === null) return
-  const tip = await commitOf($, scope.place.workspace, `refs/heads/${branch}`)
-  if (tip === null) return
-  failOn(await changeJson($, scope, file, asHelper, (old) => (old === null ? null : { tip })))
 }
 
 /** The commit a name stands for in this folder, or `null` where it stands for none, or there is no git or no folder. */

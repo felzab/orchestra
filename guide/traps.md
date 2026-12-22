@@ -13,8 +13,8 @@ back only the lines you need, since each later step pays again for what you have
 pass the file.
 
 **T6 · Git Bash on Windows.** An argument that opens with `/` is rewritten as a path; put
-`MSYS_NO_PATHCONV=1` before the command. A program's text output can end its lines with a carriage
-return: take it off before you compare one.
+`MSYS_NO_PATHCONV=1` before the command, and write every real path in it as `C:/...`. A program's text
+output can end its lines with a carriage return: take it off before you compare one.
 
 **T10 · A long command.** A shell command can move to the background at its timeout, two minutes
 unless you pass one of at most ten minutes, and in some agents sooner. One that an agent in the

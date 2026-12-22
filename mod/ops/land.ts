@@ -28,7 +28,6 @@ import { logLine } from '../io/log.ts'
 import { mergeInTree, mergeLast } from '../io/merge.ts'
 import { runBetweenLooks } from '../io/outside-changes.ts'
 import { changeJson, reach, readJson, readLines } from '../io/store.ts'
-import { noteTip } from '../io/tree-record.ts'
 import { changedBeyondSetUp, leftBySetUp } from '../io/tree-setup.ts'
 import { endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { landSteps, landTexts } from '../text/land.ts'
@@ -46,7 +45,6 @@ function landingSteps($: EngineInterface) {
     mergeInTree: (landing: Landing) => mergeInTree($, landing),
     runSteps: (landing: Landing) => runSteps($, landing),
     mergeLast: (landing: Landing) => runBetweenLooks($, landing.scope, () => mergeLast($, landing)),
-    noteTip: (scope: Scope, agent: Parameters<typeof noteTip>[2]) => noteTip($, scope, agent),
     endClaims: (scope: Scope, agent: Parameters<typeof endClaims>[2]) => endClaims($, scope, agent),
     clearLanded: (landing: Landing) => clearLanded($, landing),
   }
@@ -394,7 +392,6 @@ async function finish(
     item === null || isOver
       ? null
       : endUnwritten(await step(landSteps.record, () => noteLanded($, scope, planFile(folder), item.id, commit)))
-  if (tip !== null) await step(landSteps.record, () => steps.noteTip(scope, { work, name }))
   await step(landSteps.record, () => steps.endClaims(scope, { work, name, why: 'landed' }))
   // Without its line the landing is found by the branch alone, so the branch stands until a later call has written it.
   const cleared = unlogged === null ? await step(landSteps.clear, () => steps.clearLanded(landing)) : null

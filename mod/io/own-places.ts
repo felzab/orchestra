@@ -79,17 +79,18 @@ export async function placesOf($: EngineInterface, scope: Scope, agentId: string
 const mainCheckouts = new Map<string, string>()
 
 /**
- * The main checkout of a folder with git, which a process works out once for each: that starts git several times, and each
- * change of a file by an agent needs it. A folder without git yet is not kept, since it may get git within the session.
+ * The main checkout of a folder with git, spelled, and the folder itself where it has none. A process works it out once for
+ * each: that starts git several times, and each change of a file by an agent needs it. A folder without git yet is not
+ * kept, since it may get git within the session.
  */
-async function mainCheckoutOf($: EngineInterface, workspace: string): Promise<string> {
+export async function mainCheckoutOf($: EngineInterface, workspace: string): Promise<string> {
   const known = mainCheckouts.get(workspace)
   if (known !== undefined) return known
   const history = await historyOf($, workspace)
   // Nobody knows then where the main checkout is, and the agent would be refused in its own tree.
   if (history.git === 'unreadable') throw new StepFailed(editFenceSteps.listWorktrees, new Error(history.refusal))
   if (history.git !== 'yes') return workspace
-  const root = history.mainCheckout ?? workspace
+  const root = history.mainCheckout === null ? workspace : await spellPath($, history.mainCheckout)
   mainCheckouts.set(workspace, root)
   return root
 }
