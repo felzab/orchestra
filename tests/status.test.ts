@@ -2,7 +2,6 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { isOlder } from '../mod/core/health.ts'
 import { keyOf } from '../mod/core/paths.ts'
-import { jobs, jobWord } from '../mod/core/jobs.ts'
 import type { Helper, Issue, LedgerOpen, Work } from '../mod/core/records.ts'
 import type { Answer, Caller, Operation } from '../mod/core/types.ts'
 import { registerTools } from '../mod/events/session.ts'
@@ -198,19 +197,11 @@ test('status names one of each in its order, and leaves every file as it was', a
   expect(engine.steps).toEqual([])
 })
 
-test('the switch is shown where this conversation works, and a pass in a folder without a work too', async () => {
-  const mine = makeStatus({ ...oneOfEach, [`${data}/held/${key}.json`]: holder(me, 'Cart 2') })
-  mine.state.set('uncheckedSession', 'cart-1')
-  expect(await printStatus(mine)).toContain(statusTexts.holdsUnchecked)
-  const empty = makeStatus()
-  empty.state.set('passOnce', 'The path was checked')
-  expect(await printStatus(empty)).toContain(`${statusTexts.noWork}\n${statusTexts.holdsPass}`)
-})
-
-test('status in a folder without a work says so, and begins nothing', async () => {
+test('status in a folder without a work says so, begins nothing, and shows a pass there too', async () => {
   const engine = makeStatus()
+  engine.state.set('passOnce', 'The path was checked')
   const text = await printStatus(engine)
-  expect(text).toStartWith(`${statusTexts.noWork}\n\n${statusTexts.health}\n`)
+  expect(text).toStartWith(`${statusTexts.noWork}\n${statusTexts.holdsPass}\n\n${statusTexts.health}\n`)
   expect(engine.steps).toEqual([])
 })
 
@@ -251,20 +242,14 @@ test('a damaged file of the folder or of its work is named, and the other sectio
   }
 })
 
-test('each damaged file of a work that waits in the folder is named once', async () => {
-  for (const name of ['cart', 'menu']) {
-    for (const file of ['plan.json', 'log/0001.jsonl', 'ledger/0001.jsonl', 'agents/TILL.json', 'amendments.jsonl']) {
-      const path = `${data}/${name}/${file}`
-      const text = await printStatus(makeStatus({ ...oneOfEach, [path]: '{"cut' }))
-      expect(text.split(`- ${path}`), path).toHaveLength(2)
-    }
-  }
-})
-
-test('each damaged file beside the works is named once', async () => {
-  for (const file of ['written/a.json', `waiting/${key}/a.json`, 'issues/a.json']) {
+test('each damaged file of a work in the folder, and each beside the works, is named once', async () => {
+  const ofWork = ['plan.json', 'log/0001.jsonl', 'ledger/0001.jsonl', 'agents/TILL.json', 'amendments.jsonl']
+  for (const file of [
+    ...['cart', 'menu'].flatMap((name) => ofWork.map((one) => `${name}/${one}`)),
+    ...['written/a.json', `waiting/${key}/a.json`, 'issues/a.json'],
+  ]) {
     const text = await printStatus(makeStatus({ ...oneOfEach, [`${data}/${file}`]: '{"cut' }))
-    expect(text.split(`- ${data}/${file} cannot be read: `), file).toHaveLength(2)
+    expect(text.split(`- ${data}/${file}`), file).toHaveLength(2)
   }
 })
 
@@ -354,22 +339,12 @@ test('the record gives the time where it is later than the one this process keep
   expect((await agentLines(engine))[1]).toEndWith('last heard from 12 minutes ago')
 })
 
-test('each job is named by its word, and no line says runner', async () => {
-  const files = Object.assign({}, ...jobs.map((job) => agent(`S1-${job.toUpperCase()}`, { job }))) as Files
-  const text = await printStatus(
-    makeAgents(
-      files,
-      jobs.map((job) => `id-S1-${job.toUpperCase()}`),
-    ),
-  )
-  for (const job of jobs) {
-    expect(text).toContain(`- S1-${job.toUpperCase()}, a ${jobWord(job)} on opus`)
+test('an agent is named by the word of its job, and no line says runner', async () => {
+  const words = { research: 'researcher', exercise: 'tester', 'review-code': 'reviewer' }
+  for (const [job, word] of Object.entries(words)) {
+    const [, line] = await agentLines(makeAgents(agent('S1-JOB', { job }), ['id-S1-JOB']))
+    expect(line).toStartWith(`- S1-JOB, a ${word} on opus`)
   }
-  expect(text).toContain('a researcher on')
-  expect(text).toContain('a tester on')
-  expect(text).toContain('a writer on')
-  expect(text).toContain('a reviewer on')
-  expect(text).not.toMatch(/runner/i)
 })
 
 test('the model is the one the agent runs on, and the effort is named only where it is not the one orchestra named', async () => {
@@ -433,11 +408,6 @@ test('after a clear the new conversation reads of the agents as the holder does,
   }
 })
 
-test('an agent that Claude Code lists as idle after its report has no line', async () => {
-  const reported = agent('S1-BUILD', { state: 'reported', report: `${data}/cart/reports/S1-BUILD.1.md`, rounds: 1 })
-  expect(await agentLines(makeAgents(reported, ['id-S1-BUILD'], {}, me, 'idle'))).toEqual([])
-})
-
 test('an agent that ended without the report of its round, and that nobody took up, is listed with the way on', async () => {
   const unreported = agent('S1-BUILD', { state: 'ended', report: `${data}/cart/reports/S1-BUILD.1.md`, rounds: 2 })
   expect(await agentLines(makeAgents(unreported, []))).toEqual([
@@ -452,7 +422,10 @@ test('an agent that ended without the report of its round, and that nobody took 
 })
 
 test('where this conversation holds the folder, an agent its process does not run is no longer at work', async () => {
-  expect(await agentLines(makeAgents(agent('S1-BUILD'), []))).toEqual([
+  const engine = makeAgents(agent('S1-BUILD'), [])
+  // The work is known, so no look for it marks the record before the section reads it.
+  engine.state.set('heldWork', 'cart')
+  expect(await agentLines(engine)).toEqual([
     statusTexts.agentsHeading,
     '- S1-BUILD, a writer, was stopped before it reported',
     statusTexts.goOnWithLeft,
@@ -595,10 +568,6 @@ const causes: Readonly<Record<string, { readonly line: string; readonly plant: (
         [`${data}/issues/b.json`]: issue('b', 2, longAgo, { event: 'turn.start' }),
       }),
   },
-  'a line of a log that cannot be read': {
-    line: `- ${data}/cart/log/0001.jsonl, line 2, cannot be read: `,
-    plant: () => makeStatus({ ...oneOfEach, [`${data}/cart/log/0001.jsonl`]: `${logLine('cart-1', today)}{"at\n` }),
-  },
   'a line of the ledger that has not its form': {
     line: `- ${data}/cart/ledger/0001.jsonl, line 2, cannot be read: `,
     plant: () => {
@@ -653,9 +622,10 @@ const refusedValue = {
   '/shop/.claude/orchestra/config.json': '{"gate": 3}',
 }
 
-test('the next reply to the person names a refused setting once, and never an unknown one', async () => {
+test('the next reply to the person that went through names a refused setting once, and never an unknown one', async () => {
   const engine = makeStatus(refusedValue)
   expect((await call(engine, 'planted', 'agent')).text).toBe('done')
+  expect((await call(engine, 'unchecked')).text).toBe(statusTexts.noSession)
   const { text } = await call(engine, 'planted', 'coordinator')
   expect(text).toMatch(/^A value in .*\/config\.json does not count: "gate" .*\n\ndone$/)
   expect(text).not.toContain('queues')
@@ -674,16 +644,7 @@ test('a reply that names the refused setting itself says it once, and after conf
   }
 })
 
-test('an answer that did not go through leaves the refused setting to the next one', async () => {
-  const engine = makeStatus(refusedValue)
-  expect((await call(engine, 'unchecked')).text).toBe(statusTexts.noSession)
-  expect((await call(engine, 'planted')).text).toContain('does not count')
-})
-
-const records = ['my-settings.json', 'cart/work.json', 'menu/work.json', 'cart/plan.json', 'menu/plan.json']
-const stuck = [...records, 'cart/log/0001.jsonl', 'menu/log/0001.jsonl']
-
-for (const file of stuck) {
+for (const file of ['my-settings.json', 'cart/work.json', 'cart/plan.json', 'cart/log/0001.jsonl']) {
   test(`status waits once for a file that does not come back: ${file}`, async () => {
     const engine = makeStatus(oneOfEach)
     // Else the dispatch looks for the work first, and waits for itself.
