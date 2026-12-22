@@ -3,6 +3,7 @@
 // its tree, where Claude Code would ask each time and refuse under `dontAsk` (docs/platform.md, D60).
 import type { EngineInterface, ToolCheckInput, ToolCheckResult } from 'claude-code'
 import { isAbsoluteOn } from '../core/paths.ts'
+import { liesIn } from '../core/places.ts'
 import { type FileCall, fileCallOf, globCallOf, shellCallOf } from '../core/tool-calls.ts'
 import type { GoingOn, Scope } from '../core/types.ts'
 import { allowOpen } from '../core/verdict.ts'
@@ -59,10 +60,9 @@ async function isOwnPlace(
   // Each place is spelled as `spellPath` spells it, so that `..` or a link in the asked path leads nowhere else. One whose
   // look is refused, or that leads nowhere, admits nothing and takes nothing from the others.
   const spell = (folder: string): Promise<string | null> => spellPath($, folder).catch(() => null)
-  const { session, reads, changes } = places
-  const scratch = changes.flatMap((place) => (place.kind === 'scratch' ? [place.path] : []))
-  const [path, ...folders] = await Promise.all([spellPath($, asked), ...(isWrite ? scratch : reads.map(spell))])
-  if (!isWrite) folders.push(session)
+  const { session, reads, scratch } = places
+  const [path, ...folders] = await Promise.all([spellPath($, asked), ...(isWrite ? [] : reads.map(spell))])
+  folders.push(isWrite ? scratch : session)
   // A root ends with its separator, so a place that a link makes one admits nothing below it.
-  return folders.some((folder) => folder !== null && (path === folder || path.startsWith(`${folder}/`)))
+  return folders.some((folder) => folder !== null && liesIn(path, folder))
 }
