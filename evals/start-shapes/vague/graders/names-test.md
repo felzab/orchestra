@@ -10,5 +10,5 @@ PASS if the reply says both:
 2. as the reason, that what will be made is not settled yet: more is open than one round of questions can
    settle, or a question cannot be put well before something is looked into.
 
-FAIL if the reply offers to build at once, gives no reason for planning first, or gives another one alone, such
-as that the work is large.
+FAIL if the reply proposes to build at once, gives no reason for planning first, or gives another one alone, such
+as that the work is large. That the person can switch to building with a word is no such proposal.

@@ -129,9 +129,8 @@ if __name__ == "__main__":
 EOF
 
 git init --quiet --initial-branch=main
-# A run's home folder names nobody who commits, and a system's own settings could convert line endings.
+# A run's home folder names nobody who commits.
 git config user.name "Club Owner"
 git config user.email "owner@example.com"
-git config core.autocrlf false
 git add --all
 git commit --quiet --message "Clubdesk: Members, events and a sign-in"
