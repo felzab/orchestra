@@ -452,7 +452,7 @@ async function isTakenFrom($: EngineInterface, scope: Scope): Promise<boolean> {
  * cannot be read, nothing tells whether a session is live: that is a fault, which the person is told of once, and the
  * call then goes on as `onDefinition` gives it.
  */
-async function findLiveSession($: EngineInterface, scope: Scope): Promise<Live | null> {
+export async function findLiveSession($: EngineInterface, scope: Scope): Promise<Live | null> {
   const standing = await look($, scope)
   if (standing.kind === 'unknown') throw new StepFailed(dispatchSteps.work, new Error(standing.file.cause))
   if (standing.kind !== 'holds') return null

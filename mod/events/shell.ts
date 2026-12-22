@@ -3,7 +3,8 @@ import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code
 import { shellCallOf } from '../core/tool-calls.ts'
 import type { GoingOn } from '../core/types.ts'
 import { isOwnAgent } from '../io/agents.ts'
-import { settleRefusal, withContext } from '../ops/do.ts'
+import { type Run, settleRefusal, withContext } from '../ops/do.ts'
+import { findLiveSession } from './dispatch.ts'
 import { workToLose } from './holder.ts'
 import { isOffered } from './offer.ts'
 import { limitSearch, endSearch } from './search-limit.ts'
@@ -12,11 +13,12 @@ import { guardShell } from './shell-guards.ts'
 
 /**
  * Whether the coordinator's own calls are judged: this conversation is offered orchestra's tools and holds a work that no
- * other conversation took. The offer alone does not say so, since a plain chat that typed `setup` or `issue` has it too.
- * It asks the state alone, so a plain chat costs no file.
+ * other conversation took, whose session has no end. The offer alone does not say so, since a chat that typed `setup` or
+ * `issue` has it too, also once its session has ended. The state is asked first, so a chat without a work costs no file.
  */
-export async function holdsSession($: EngineInterface): Promise<boolean> {
-  return (await isOffered($)) && (await workToLose($)) !== null
+export async function holdsSession($: EngineInterface, run: Pick<Run, 'signal' | 'budget'>): Promise<boolean> {
+  if (!(await isOffered($)) || (await workToLose($)) === null) return false
+  return (await findLiveSession($, await makeScope($, run))) !== null
 }
 
 /**
@@ -30,7 +32,8 @@ export async function answerShellCall<E extends ToolCallInput>(
 ): Promise<ToolCallResult> {
   const call = shellCallOf(e.tool, e, e.agentId)
   if (call === null) return run.goOn(e)
-  if (!(await holdsSession($)) && (call.agentId === null || !(await isOwnAgent($, call.agentId)))) return run.goOn(e)
+  if (!(await holdsSession($, run)) && (call.agentId === null || !(await isOwnAgent($, call.agentId))))
+    return run.goOn(e)
   const scope = await makeScope($, run)
   run.know(scope)
 

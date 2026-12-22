@@ -24,7 +24,7 @@ export async function answerFileCall<E extends ToolCallInput>(
   const call = fileCallOf(e.tool, e, e.agentId)
   if (call === null) return run.goOn(e)
   const { agentId, isWrite } = call
-  const isJudged = agentId === null ? isWrite && (await holdsSession($)) : await isOwnAgent($, agentId)
+  const isJudged = agentId === null ? isWrite && (await holdsSession($, run)) : await isOwnAgent($, agentId)
   if (!isJudged) return run.goOn(e)
   const scope = await makeScope($, run)
   run.know(scope)

@@ -6,7 +6,7 @@ import type { Scope } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { answerFileCall } from '../mod/events/edits.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
-import { agentFiles, makeCaller, me, run, worked } from './caller.ts'
+import { agentFiles, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const started = agentFiles('a1', 'S1-BUILD')
 
@@ -16,19 +16,22 @@ interface Setting {
   readonly heldWork?: string | null
   /** Whether another conversation took the folder since. */
   readonly isReplaced?: boolean
+  /** Whether the work's session has its end. */
+  readonly hasEnded?: boolean
   /** A page the person typed before the call. */
   readonly typed?: string
 }
 
 /**
- * Makes the call through its handler, and says whether orchestra judged it, which takes the scope, and how many files in
- * `started/` it read.
+ * Makes the call through its handler, and says whether orchestra judged it, which takes the scope, and how many files it
+ * read, those in `started/` counted besides.
  */
 async function make(
   fields: Record<string, unknown>,
-  { isOffered = true, heldWork = 'shop', isReplaced = false, typed }: Setting = {},
+  { isOffered = true, heldWork = 'shop', isReplaced = false, hasEnded = false, typed }: Setting = {},
 ) {
-  const engine = makeCaller({ files: { ...worked(me).files, ...started } })
+  const work = worked(me, { end: hasEnded ? recorded.createdAt : null })
+  const engine = makeCaller({ files: { ...work.files, ...started } })
   engine.state.set('offered', isOffered)
   engine.state.set('heldWork', heldWork)
   engine.state.set('isReplaced', isReplaced)
@@ -38,7 +41,9 @@ async function make(
       { id: 'a3', type: 'general-purpose' },
     ])
   let startedRead = 0
+  let filesRead = 0
   const read = (path: string) => {
+    filesRead += 1
     if (path.includes('/started/')) startedRead += 1
     return engine.$.fs.read(path)
   }
@@ -47,6 +52,7 @@ async function make(
     const page = { command: typed, args: '', presentation: { isFullscreen: false, columns: 80 } }
     await answerCommand($, { ...page, origin: { kind: 'composer' } }, run)
   }
+  filesRead = 0
   const e = { tool_use_id: 'u1', ...fields } as unknown as ToolCallInput
   const made: ToolCallInput[] = []
   const known: Scope[] = []
@@ -62,7 +68,7 @@ async function make(
     },
   })
   expect([made.length, made[0] === e, result === beneath]).toEqual([1, true, true])
-  return { isJudged: known.length > 0, startedRead }
+  return { isJudged: known.length > 0, startedRead, filesRead }
 }
 
 /** Whether orchestra judged the call. */
@@ -102,6 +108,18 @@ test('after a page typed in a chat without a work, and once another conversation
       expect([setting, fields, await call(fields, setting)]).toEqual([setting, fields, false])
     }
   }
+})
+
+test('once its session has ended a chat is judged no more, also after a page typed there', async () => {
+  for (const typed of [undefined, 'orchestra:issue']) {
+    const setting = { hasEnded: true, ...(typed === undefined ? {} : { typed }) }
+    for (const fields of [bash, edit])
+      expect([typed, fields, await call(fields, setting)]).toEqual([typed, fields, false])
+  }
+})
+
+test('a chat that is offered the tools and holds no work reads no file at a call', async () => {
+  for (const fields of [bash, edit]) expect((await make(fields, { heldWork: null })).filesRead).toBe(0)
 })
 
 test("a call of another plugin's agent reads no file of orchestra's on whose agent it is", async () => {
