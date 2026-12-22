@@ -8,7 +8,10 @@ import { recordFile, runs } from '../io/agents.ts'
 import { findUnreadable } from '../io/health.ts'
 import { findUnentered, isHolder, look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
+import { seeToBranch } from '../io/own-changes.ts'
+import { noteCapabilities } from '../io/remote.ts'
 import { readJson, readText, sweepLeftovers } from '../io/store.ts'
+import { sweep } from '../io/sweep.ts'
 import {
   describeWork,
   endOnNetwork,
@@ -29,6 +32,7 @@ import { findShut, findWorks } from '../io/works.ts'
 import { findWorkspace } from '../io/workspace.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workSteps, workTexts } from '../text/work.ts'
+import { folderSection } from './folder-section.ts'
 import { printSections } from './sections.ts'
 import { liftStop } from './stop.ts'
 
@@ -41,6 +45,11 @@ export function begin($: EngineInterface): Operation {
       properties: {
         work: { type: 'string', description: 'The work to go on with, where several wait.' },
         new: { type: 'boolean', description: 'True for a new work.' },
+        changes: {
+          enum: ['commit', 'carry'],
+          description:
+            "The person's word on their uncommitted changes, where another branch has to be checked out: a commit of their own, or that they come along.",
+        },
       },
       additionalProperties: false,
     },
@@ -78,6 +87,7 @@ function parts($: EngineInterface, view: View): readonly Section[] {
     { name: 'helpers', lines: (scope) => listHelpers($, scope, view) },
     { name: 'by hand', lines: () => Promise.resolve(listByHand(view)) },
     { name: 'git', lines: (scope) => listGitRefusal($, scope.place.workspace) },
+    folderSection($),
     { name: 'unreadable files', lines: () => Promise.resolve(listUnreadable(view)) },
   ]
 }
@@ -109,9 +119,9 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   if (isNew) {
     const settled = await settleFolder($, call, { kind: 'new' })
     if (settled.kind !== 'free') return endUnsettled(settled)
-    await step(workSteps.sweep, () => sweepLeftovers($, call))
+    const swept = await sweepUp($, call)
     // The note says that the other conversation steps back, which it does at `open`.
-    return ran([(await show([])).text, workTexts.newWork])
+    return ran([(await show([])).text, workTexts.newWork, ...swept])
   }
 
   if (name !== undefined) {
@@ -134,9 +144,23 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   if (first !== undefined && waiting.length === 1 && newer === null && standingShut === null) {
     return goOn($, call, first.name, found)
   }
-  await step(workSteps.sweep, () => sweepLeftovers($, call))
-  if (standingShut !== null) return { ...(await show([statusTexts.workNotKnown(standingShut)])), kind: 'failed' }
-  return show([first === undefined ? workTexts.noneWaits : workTexts.severalWait])
+  const swept = await sweepUp($, call)
+  const shown = await show([
+    standingShut !== null
+      ? statusTexts.workNotKnown(standingShut)
+      : first === undefined
+        ? workTexts.noneWaits
+        : workTexts.severalWait,
+  ])
+  return { ...ran([shown.text, ...swept]), kind: standingShut === null ? 'ran' : 'failed' }
+}
+
+/** Deletes the long results that are a day old and what ended sessions left, and gives the sentences on the latter. */
+function sweepUp($: EngineInterface, call: Call): Promise<readonly string[]> {
+  return step(workSteps.sweep, async () => {
+    await sweepLeftovers($, call)
+    return sweep($, call)
+  })
 }
 
 /** `others` are the works to name beside this one, where nobody chose it by its name. */
@@ -162,6 +186,9 @@ async function goOn(
   if (work.kind === 'missing') return refuse(workTexts.noWork(name))
   if (work.kind === 'unreadable') return endUnreadable(work.file)
   if (work.value.end !== null) return refuse(workTexts.workEnded(name))
+  // Before anything is dispatched or written in the project.
+  const branch = await step(workSteps.seeToBranch, () => seeToBranch($, call, work.value))
+  if (branch.kind === 'stops') return { kind: 'failed', text: branch.text }
 
   const [state, files] = await Promise.all([readState($, call, work.value), findUnreadable($, call, found)])
   const byHand = await step(workSteps.readByHand, () => findByHand($, call, byHandFile(folder)))
@@ -170,14 +197,14 @@ async function goOn(
     isHolder && state.lastLine?.conversation === call.place.conversation
       ? null
       : await step(workSteps.writeLog, () => logLine($, call, 'wentOn', { operation: 'begin' }))
-  await step(workSteps.sweep, () => sweepLeftovers($, call))
+  const noted = await step(workSteps.writeWork, () => noteCapabilities($, call, name))
   // A typed start is the person's word to go on after a stop, and the folder taken here uses it up.
   const lifted = call.isTyped ? await liftStop($, call, folder) : null
 
   const open = findOpenSession(work.value)
   const view: View = { states: [state], goesOn: true, byHand, unreadable: [...files, ...byHand.unreadable] }
   const isPlanRead = !state.unreadable.some(({ path }) => path === planFile(folder))
-  const unsaved = [logged, await findUnentered($, call, name)].map(endUnwritten).filter((one) => one !== null)
+  const unsaved = [logged, noted, await findUnentered($, call, name)].map(endUnwritten).filter((one) => one !== null)
   const said = ran([
     open === null
       ? workTexts.goesOnBetween(name, planFile(folder), isPlanRead ? (state.next?.name ?? null) : undefined)
@@ -186,6 +213,8 @@ async function goOn(
     others.length === 0 ? null : workTexts.waitToo(name, others),
     byHand.fault,
     lifted?.text ?? null,
+    ...branch.said,
+    ...(await sweepUp($, call)),
     ...new Set(unsaved.map(({ text }) => text)),
   ])
   return unsaved.length === 0 && lifted?.kind !== 'failed' ? said : { ...said, kind: 'failed' }

@@ -385,6 +385,17 @@ test('the model is the one the agent runs on, and the effort is named only where
   expect(lines.join('\n')).not.toContain('high')
 })
 
+test('a path that a writer holds is nothing that waits, so a claim leaves what is printed as it was', async () => {
+  const path = `${data}/cart/ledger/0001.jsonl`
+  const printedWith = (kind: string) => {
+    const held = { ...entry('src/till.ts'), id: 'L-9', kind, holder: 'S1-BUILD' }
+    return printStatus(makeStatus({ ...oneOfEach, [path]: (oneOfEach[path] ?? '') + JSON.stringify(held) + '\n' }))
+  }
+  const printed = await printStatus(makeStatus(oneOfEach))
+  expect(await printedWith('claim')).toBe(printed)
+  expect(await printedWith('action')).toContain('src/till.ts')
+})
+
 test('a value with a line break, and a trigger this release does not know, stand in quotes on one line', async () => {
   const path = `${data}/cart/ledger/0001.jsonl`
   const held = { ...entry('Held'), id: 'L-2', kind: 'dispatch', agent: 'S4-BUILD', trigger: 'later' }

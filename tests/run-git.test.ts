@@ -1,0 +1,27 @@
+// How orchestra runs git: in its own words, in the folder given, and what a git that cannot be started comes to.
+import type { EngineInterface } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import { git } from '../mod/io/git.ts'
+import { makeCaller } from './caller.ts'
+
+const running = (run: (...given: unknown[]) => Promise<unknown>): EngineInterface =>
+  ({ ...makeCaller().$, process: { run } }) as unknown as EngineInterface
+
+test('git runs in the folder given with its own words, and its exit code is an answer', async () => {
+  const calls: unknown[] = []
+  const answer = { exitCode: 1, stdout: 'out', stderr: 'err' }
+  const $ = running((...given) => {
+    calls.push(given)
+    return Promise.resolve({ ...answer, signal: null })
+  })
+  expect(await git($, '/shop', ['status'], { timeoutMs: 5, env: { GIT_DIR: '/shop/.git' } })).toEqual(answer)
+  expect(calls).toEqual([
+    [['git', 'status'], { cwd: '/shop', timeoutMs: 5, env: { LC_ALL: 'C', GIT_DIR: '/shop/.git' } }],
+  ])
+})
+
+test('one that cannot be started is missing, and one that ran out of its time says so', async () => {
+  expect(await git(makeCaller().$, '/shop', ['status'])).toBe('missing')
+  const late = running(() => Promise.reject(new Error('did not finish within 5ms')))
+  await expect(git(late, '/shop', ['status'])).rejects.toThrow('did not finish within 5ms')
+})

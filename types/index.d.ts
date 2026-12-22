@@ -58,6 +58,16 @@ declare module 'claude-code' {
        * end is then filed as it stands and the agent is not sent back. A report stored later and each end clear it.
        */
       reportFaulted: StateFamily<boolean>
+      /**
+       * Whether git was set up in this conversation's folder in this conversation. Claude Code then refuses to make an
+       * agent's tree there, and its own line on the folder still says that there is no git.
+       */
+      gitSetUp: boolean
+      /**
+       * Whether the person said no to a command of the project's file, under the SHA-256 of its text in hex. It holds for
+       * this session, and a changed command is asked about anew.
+       */
+      refusedCommands: StateFamily<boolean>
     }
   }
 }

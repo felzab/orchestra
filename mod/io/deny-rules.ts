@@ -1,0 +1,14 @@
+// The person's rules on their files, as Claude Code itself answers them.
+import type { EngineInterface } from 'claude-code'
+import type { Scope } from '../core/types.ts'
+
+/** What a rule of the person's says of reading or changing the file at this path of the session's checkout. */
+export function ruleFor(
+  $: EngineInterface,
+  scope: Scope,
+  use: 'read' | 'change',
+  original: string,
+): Promise<'deny' | 'ask' | null>
+export function ruleFor(): Promise<'deny' | 'ask' | null> {
+  return Promise.resolve(null)
+}

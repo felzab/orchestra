@@ -267,6 +267,17 @@ test('a part registered for one job stands in each order of that job with its ow
   }
 })
 
+test('a part whose condition takes a look at a file stands where the look says so', async () => {
+  for (const isThere of [true, false]) {
+    const part: BriefPart = {
+      name: 'planted',
+      applies: () => Promise.resolve(isThere),
+      text: () => Promise.resolve('PART-MARK'),
+    }
+    expect((await render('proof', {}, [part])).includes('PART-MARK')).toBe(isThere)
+  }
+})
+
 test('without git a read-plan order differs in the line Base alone', async () => {
   const withGit = await render('read-plan')
   const withoutGit = await render('read-plan', { base: null, places: placesFor('read-plan', false) })

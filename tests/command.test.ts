@@ -40,6 +40,17 @@ test('/orchestra:status is the operation status, whose fields it takes', async (
   expect((await $.command.run(typed('orchestra:status', 'no-such-field=1'))).exitCode).toBe(2)
 })
 
+for (const [page, field] of [
+  ['undo', 'landing'],
+  ['remove', 'work'],
+] as const) {
+  test(`/orchestra:${page} is the operation ${page}, whose fields it takes`, async ($) => {
+    const byPerson = (args: string) => ({ ...typed(`orchestra:${page}`, args), origin: { kind: 'composer' } as const })
+    const { text, exitCode } = await $.command.run(byPerson('?'))
+    expect([exitCode, text?.includes(`- ${field}: `)]).toEqual([0, true])
+  })
+}
+
 test('a tool and an agent of another plugin are left as they are', async ($, on) => {
   on('tool.offer', () => ({ isOffered: true }))
   on('agent.offer', () => ({ isOffered: true }))

@@ -1,5 +1,6 @@
 // The folder a conversation runs in, in one spelling.
 import type { EngineInterface } from 'claude-code'
+import { git } from './git.ts'
 import { reach } from './store.ts'
 
 export interface Workspace {
@@ -67,19 +68,14 @@ interface GitAnswer {
 }
 
 async function askGit($: EngineInterface, folder: string, question: readonly string[]): Promise<GitAnswer> {
-  try {
-    // In its own words, since they are read below.
-    const env = { LC_ALL: 'C' }
-    const { exitCode, stdout, stderr } = await $.process.run(['git', ...question], { cwd: folder, env })
-    // Outside git it says `not a git repository (or any ...`. Without the bracket it speaks of a worktree whose main
-    // checkout is gone, and that is no folder outside git.
-    const isRefused = exitCode !== 0 && !stderr.includes('repository (or any')
-    return { printed: stdout, refusal: isRefused ? stderr.trim() : null }
-  } catch (error) {
-    // One that ran out of its time says nothing of the folder, and "outside git" would hide its works.
-    if (!String(error).includes('failed to start')) throw error
-    return { printed: '', refusal: null }
-  }
+  // One that ran out of its time says nothing of the folder, and "outside git" would hide its works: it rejects.
+  const answer = await git($, folder, question)
+  if (answer === 'missing') return { printed: '', refusal: null }
+  const { exitCode, stdout, stderr } = answer
+  // Outside git it says `not a git repository (or any ...`. Without the bracket it speaks of a worktree whose main
+  // checkout is gone, and that is no folder outside git.
+  const isRefused = exitCode !== 0 && !stderr.includes('repository (or any')
+  return { printed: stdout, refusal: isRefused ? stderr.trim() : null }
 }
 
 /**

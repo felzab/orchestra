@@ -56,6 +56,7 @@ import type {
 import { type Filed, isName, nextName, readOrders, recordFile, runs } from '../io/agents.ts'
 import { checklistsOf } from '../io/checklists.ts'
 import { readSettings } from '../io/config.ts'
+import { historyOf } from '../io/history.ts'
 import { look } from '../io/holder.ts'
 import { closeEntry, readOpen } from '../io/ledger.ts'
 import { createText, reach, readJson } from '../io/store.ts'
@@ -601,25 +602,24 @@ async function gather(
   folder: string,
 ): Promise<Gathered> {
   const page = `${$.plugin.root}/jobs/${job}.md`
-  // Claude Code's own look at the folder, the one by which it makes an agent's tree.
-  const [copy, settings, info, hasPage] = await Promise.all([
-    $.vcs.detect({ path: call.place.workspace }),
+  const [history, settings, info, hasPage] = await Promise.all([
+    historyOf($, call.place.workspace),
     readSettings($, call),
     $.session.info(),
     reach($, page, $.fs.exists(page)),
   ])
-  const hasGit = copy?.vcs === 'git'
+  const copy = history.git === 'yes' ? history : null
   // The session's branch as its record names it, and else the one that is checked out; the tree starts at the commit.
   const named = session.branch ?? copy?.branch ?? null
-  const commit = copy?.revision ?? null
+  const commit = copy?.commit ?? null
   // So that a drive's case, a separator or a link does not decide whether a path lies in the work's design/ or specs/.
   const spell = (path: string): Promise<string> => spellPath($, path).catch(() => path)
   const own = await Promise.all(item.paths.map((path) => (isAbsolute(path) ? spell(path) : Promise.resolve(path))))
   return {
     item: { ...item, paths: [...new Set([...own, ...more])] },
     workFolder: await spell(folder),
-    hasGit,
-    base: hasGit && named !== null && commit !== null ? { branch: named, commit } : null,
+    hasGit: copy !== null,
+    base: copy !== null && named !== null && commit !== null ? { branch: named, commit } : null,
     hasJobPage: hasPage.kind === 'found' && hasPage.value,
     treeSetup: settings.inForce['tree.setup'],
     info,

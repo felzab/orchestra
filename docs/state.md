@@ -259,6 +259,7 @@ None of these needs mending. Delete what you like while no conversation works on
 | `trash/` | Folders on their way out: each is moved here and then deleted | Nothing yet | At once |
 | `<work>/<session>/scratch/<NAME>/` | The working files of an agent | The agent itself, which orchestra lets write there | When you delete it |
 | `<work>/<session>/scratch/agent-<id>/set-up.txt` | What the project's set-up command printed in an agent's own copy of the project | Nothing yet | When you delete it |
+| `<work>/<session>/scratch/agent-<id>/set-up.json` | [What that command left](#worksessionscratchagent-idset-upjson) in the copy that git does not ignore, so that it is not taken for the agent's work | Nothing yet | When you delete it |
 | `<work>/<session>/captures/` | Pictures of the pages Claude looked at | Nothing yet | When you delete it |
 | `<work>/<session>/pages/` | The pages that put decisions to you, with their pictures | Nothing yet | When you delete it |
 | `<work>/<session>/gate/` | What the project's own check printed | Nothing yet | When you delete it |
@@ -278,6 +279,8 @@ A field inside another is written with a dot, as `end.how`, and one of each entr
 | `argument` | text or `null` | Why you said so |
 | `work` | text | The work in which you said it |
 | `at` | a time | When |
+| `workspace` | text or `null` | With a yes to one of the project's own commands: the path of the project's folder, as `work.json` spells it |
+| `digest` | text or `null` | With such a yes: the SHA-256 of the command's text, so that a changed command is shown to you once more |
 
 ### `written/<id>.json`
 
@@ -396,6 +399,10 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `sessions[].changedLinesAtOpen` | a whole number, 0 or more, or `null` | How many changed lines stood in the project when it began, `null` where nobody counted |
 | `sessions[].stoppedAt` | a time or `null` | When you stopped the session's agents or let them finish. While it is set no agent starts; `null` once you went on |
 | `sessions[].isSwitching` | true, false or `null` | Whether you let the agents finish before a change of account, so that you are told when the last one has ended. A missing field means `null` |
+| `sessions[].isBranchOurs` | true, false or `null` | Whether orchestra made the branch. It never deletes another one |
+| `sessions[].beganAt` | text or `null` | The commit the session began at |
+| `sessions[].carried` | a list of texts or `null` | The files with changes of yours that were in no commit and came along on the session's branch |
+| `sessions[].sweptAt` | a time or `null` | When the session's working files were deleted |
 
 A work in its first session:
 
@@ -472,6 +479,7 @@ Each precondition has a `command`, a `requirement` or both.
 | `items[].premises[].claim` | text | The claim |
 | `items[].premises[].source` | text | Where it can be checked |
 | `items[].expectedChangedLines` | a whole number, 0 or more, or `null` | How many lines it is expected to change |
+| `items[].landed` | text or `null` | The commit that brought its work into the session's branch, `null` until then and once that was undone |
 
 ### `<work>/rulings.jsonl`
 
@@ -514,7 +522,34 @@ Each precondition has a `command`, a `requirement` or both.
 | `session` | text | The name of the session |
 | `conversation` | text | The id of the conversation |
 
-Each kind has more fields of its own. Leave them as they are.
+Each kind has more fields of its own. Leave them as they are. These are the kinds. Nothing yet writes
+`briefed`, `dispatched`, `heldBack` and `messaged`, nor any from `treeMade` on:
+
+- `opened`: a session began.
+- `wentOn`: another conversation went on with it.
+- `configured`: a setting was changed.
+- `overridden`: a refusal was passed once, with the reason.
+- `unchecked`: you switched the refusals off or on again.
+- `refused`: a call was refused.
+- `fault`: something in orchestra itself broke.
+- `usage`: how much of the week's allowance is used.
+- `briefed`: an agent's order was written.
+- `dispatched`: an agent was sent out.
+- `heldBack`: an agent's start or a message had to wait.
+- `reported`: an agent filed its report.
+- `sentBack`: an agent was sent back to file its report.
+- `ended`: an agent ended without a report, failed or was stopped.
+- `messaged`: a message went to an agent or came from one.
+- `stopped`: you stopped the agents, or let them finish.
+- `stopLifted`: you went on after a stop.
+- `treeMade`: an agent got its own copy of the project.
+- `landed`: an agent's work came into the session's branch, with the commit, the item of the plan, the changed files and
+  each step that ran with its exit code.
+- `undone`: a landing was taken back, with the commit taken back and the new one.
+- `discarded`: an agent's work was put aside, with the last commit on its branch and the reason.
+- `gateRan`: the project's own check ran, with the commit it ran on and each command's exit code and seconds.
+- `changedOutside`: a file changed outside an agent's places while agents worked.
+- `swept`: the working files of an ended session were deleted.
 
 ### `<work>/ledger/<k>.jsonl`
 
@@ -530,9 +565,9 @@ the highest number.
 | `id` | text of the form L-7 | The entry's id. One entry has it on all its lines, and no other entry ever gets it |
 | `at` | a time | When the line was written |
 | `event` | one of `open`, `change`, `close` | What the line does |
-| `kind` | text or `null` | On `open` it is needed: what sort of entry it is, such as `finding`, `action`, `step`, `upstream`, `question`, or `dispatch` and `message` for an agent's start or a message held back |
-| `text` | text or `null` | On `open` it is needed: what is to be done |
-| `holder` | text or `null` | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or an agent's name |
+| `kind` | text or `null` | On `open` it is needed: what sort of entry it is, such as `finding`, `action`, `step`, `upstream`, `question`, `dispatch` and `message` for an agent's start or a message held back, or `claim` for a file an agent writes |
+| `text` | text or `null` | On `open` it is needed: what is to be done. With `claim`: the path of the file, from the top of the repository |
+| `holder` | text or `null` | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or an agent's name. With `claim`: the agent that holds the file |
 | `trigger` | text or `null` | What the entry waits for. This version writes `slot`, for room among the agents that run at once, and `go-on`, for you to lift a stop. A later one writes others, such as `landed:<NAME>` for the work of an agent |
 | `agent` | text or `null` | With `dispatch` and `message`: the agent whose start or message is held back. With `question`: the agent that asked |
 | `how` | text or `null` | On `close` it is needed: how the entry ended |
@@ -568,9 +603,11 @@ field can be missing, and a missing field means `null`.
 | `rounds` | a whole number, 0 or more, or `null` | The number of its rounds: 1 from its dispatch, and one more at each message that starts it again after it has ended. Orchestra's own message to an agent that ended without a report opens none |
 | `dispatchedAt` | a time or `null` | When it was sent out |
 | `lastEventAt` | a time or `null` | When something was last heard of it, as of the last time orchestra wrote the record for another reason. Its requests after the first change no file |
-| `created` | a list or `null` | What was made for it, each written down before it is made or as soon as its name is known: `{ "kind": "scratch", "path": ... }` for its scratch folder, `{ "kind": "tree", "path": ... }` for its copy and `{ "kind": "branch", "name": ... }` for its branch |
+| `created` | a list or `null` | What was made for it, each written down before it is made or as soon as its name is known: `{ "kind": "scratch", "path": ... }` for its scratch folder, `{ "kind": "tree", "path": ..., "commit": ... }` for its copy, with the commit it began at, and `{ "kind": "branch", "name": ... }` for its branch |
 | `succeeds` | text or `null` | The agent whose work it takes up |
 | `isSentBack` | true, false or `null` | Whether orchestra sent it back in this round because it ended without a report |
+| `stepsBegan` | a time or `null` | When the project's own steps began in its copy for a landing. `null` once what they changed is in a commit or put back |
+| `landCommits` | a list of texts or `null` | The commits orchestra itself made on its branch while landing it |
 
 ### `<work>/reports/<NAME>.<round>.json`
 
@@ -619,3 +656,15 @@ is written `[]`.
 | `riskiestLine` | text or `null` | The line it trusts least, a writer's alone |
 | `unstructured` | text or `null` | Its last text, where it ended without a report |
 | `notNamed` | a list of texts or `null` | Needed with `unstructured`: the requirements of its order, which it named none of |
+
+### `<work>/<session>/scratch/agent-<id>/set-up.json`
+
+This one lies under the cache root.
+
+| Field | Takes | What it holds |
+| --- | --- | --- |
+| `files` | a list | The files the project's set-up command left in the agent's copy that git does not ignore |
+| `files[].path` | text | The path in the copy |
+| `files[].isNew` | true or false | Whether the command made the file. `false` for a file of the project's that it changed |
+| `files[].size` | a number | Its size in bytes |
+| `files[].mtimeMs` | a number | When it was last changed, in milliseconds since 1970 |

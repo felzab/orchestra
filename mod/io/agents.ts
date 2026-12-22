@@ -140,6 +140,15 @@ export function ownTypeOf(type: unknown): AgentType | null {
 /** Whether Claude Code's name of an agent's type is one of orchestra's three. */
 export const isOwnType = (type: unknown): boolean => ownTypeOf(type) !== null
 
+/**
+ * Whether the agent of this id is orchestra's: an entry of `started/` names it, or Claude Code lists it with one of
+ * orchestra's types, as one a pass let out without an order.
+ */
+export async function isOwnAgent($: EngineInterface, agentId: string): Promise<boolean> {
+  if ((await findStarted($, agentId)).kind !== 'missing') return true
+  return (await $.agent.list()).some(({ id, type }) => id === agentId && isOwnType(type))
+}
+
 /** An agent of orchestra's that runs: Claude Code's id of it, and its name, or its id where no index names it. */
 interface Running {
   readonly agentId: string

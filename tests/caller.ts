@@ -1,11 +1,14 @@
 // A made-up call of an operation, for the tests of the dispatch and of what stands around it.
 import type { EngineInterface, On } from 'claude-code'
 import { keyOf } from '../mod/core/paths.ts'
-import type { Work } from '../mod/core/records.ts'
+import type { Landing } from '../mod/core/landing.ts'
+import type { Helper, Work } from '../mod/core/records.ts'
 import type { Answer, Caller, Hold, JsonObject, Operation, Outcome } from '../mod/core/types.ts'
+import { makeScope } from '../mod/events/session.ts'
 import { answerCall, type Incoming, type Run } from '../mod/ops/do.ts'
 import { toolOf } from '../mod/ops/sections.ts'
 import { type Engine, type Given, makeEngine } from './engine.ts'
+import type { MadeUpGit } from './git.ts'
 
 export const callers: readonly Caller[] = ['coordinator', 'agent', 'person']
 export const me = 'this-conversation'
@@ -36,6 +39,34 @@ export function makeCaller(given: Given = {}, refuses: Readonly<Record<string, s
     },
   } as unknown as EngineInterface
   return { ...engine, $, tools }
+}
+
+/** The same engine in a folder with git, which a test makes by `makeGit(engine.files)` and calls itself beforehand. */
+export function withGit<E extends Pick<Engine, '$'>>(engine: E, git: MadeUpGit): E {
+  const process = {
+    run: ([program = '', ...args]: readonly string[], init: { readonly cwd?: string } = {}) => {
+      if (program !== 'git') return Promise.reject(new Error(`$.process.run(${program}) failed to start: ENOENT`))
+      // A setting for this call alone, as `-c core.hooksPath=<folder>`, changes nothing here.
+      const own = args.findIndex((arg, index) => arg !== '-c' && args[index - 1] !== '-c')
+      return Promise.resolve().then(() => git.run(init.cwd ?? '/shop', args.slice(own)))
+    },
+  }
+  const detect = ({ path }: { readonly path: string }) => {
+    const root = git.run(path, ['rev-parse', '--show-toplevel'])
+    if (root.exitCode !== 0) return Promise.resolve(null)
+    const head = git.run(path, ['rev-parse', '--verify', '--quiet', 'HEAD']).stdout.trim()
+    const branch = git.run(path, ['branch', '--show-current']).stdout.trim()
+    return Promise.resolve({
+      vcs: 'git',
+      root: root.stdout.trim(),
+      mainRoot: git.checkouts()[0]?.path ?? null,
+      revision: head === '' ? null : head,
+      branch: branch === '' ? null : branch,
+      defaultBranch: null,
+      remote: null,
+    })
+  }
+  return { ...engine, $: { ...engine.$, process, vcs: { detect } } as unknown as EngineInterface }
 }
 
 export const run: Run = {
@@ -123,6 +154,82 @@ export const worked = (conversation: string, change: Partial<Work['sessions'][0]
     }),
   },
 })
+
+/** What a session's record holds besides once `open` has cut its branch at this commit. */
+export const cutAt = (commit: string, change: Partial<Work['sessions'][0]> = {}): Partial<Work['sessions'][0]> => ({
+  branch: 'shop-1',
+  base: 'main',
+  isBranchOurs: true,
+  beganAt: commit,
+  carried: [],
+  ...change,
+})
+
+/** The record and the index of an agent of the work `shop` that has a tree, as its spawn wrote them. */
+export function agentFiles(
+  agentId: string,
+  name: string,
+  change: Partial<Helper> = {},
+): Readonly<Record<string, string>> {
+  const tree = `/shop/.claude/worktrees/agent-${agentId}`
+  const branch = `worktree-agent-${agentId}`
+  const record: Helper = {
+    name,
+    session: 'shop-1',
+    state: 'running',
+    report: null,
+    agentId,
+    type: 'orchestra:writer',
+    job: 'build',
+    item: 'S1',
+    tree,
+    branch,
+    rounds: 1,
+    dispatchedAt: recorded.createdAt,
+    created: [
+      { kind: 'tree', path: tree, commit: '0a1b2c3' },
+      { kind: 'branch', name: branch },
+    ],
+    ...change,
+  }
+  const index = {
+    agentId,
+    workspace: '/shop',
+    work: 'shop',
+    name,
+    type: 'orchestra:writer',
+    session: 'shop-1',
+    conversation: me,
+    dispatchedAt: recorded.createdAt,
+  }
+  return {
+    [`${data}/started/${agentId}.json`]: JSON.stringify(index),
+    [`${data}/shop/agents/${name}.json`]: JSON.stringify(record),
+  }
+}
+
+/** The landing of S1-BUILD's work, one commit on one path, as `land` hands it to its phases. */
+export async function landingOf($: EngineInterface, change: Partial<Landing> = {}): Promise<Landing> {
+  return {
+    scope: await makeScope($, run),
+    work: 'shop',
+    folder: `${data}/shop`,
+    agent: { name: 'S1-BUILD', session: 'shop-1', state: 'reported', report: null },
+    item: { id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: [], premises: [] },
+    tree: {
+      agentId: 'a7',
+      path: '/shop/.claude/worktrees/agent-a7',
+      branch: 'worktree-agent-a7',
+      commit: '0a1b2c3',
+    },
+    sessionBranch: 'shop-1',
+    sessionTip: '0a1b2c3',
+    paths: ['src/till.ts'],
+    ownCommits: ['4d5e6f7'],
+    leftBySetUp: { files: [] },
+    ...change,
+  }
+}
 
 /** What the person is shown beside the answers. */
 export const shownIn = ({ logged }: Pick<Engine, 'logged'>) =>

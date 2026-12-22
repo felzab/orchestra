@@ -5,6 +5,8 @@ import type { EngineInterface } from 'claude-code'
 
 export interface Given {
   readonly files?: Readonly<Record<string, string>>
+  /** Each symbolic link by its path, with where it leads, or `null` where it leads nowhere. */
+  readonly links?: Readonly<Record<string, string | null>>
   readonly now?: number
   readonly cwd?: string
   /** The folder the session was started in, which stays where a shell's `cd` moves `cwd`. */
@@ -30,6 +32,8 @@ export interface Engine {
   readonly $: EngineInterface
   /** Each file by its path with forward slashes. */
   readonly files: Map<string, string>
+  /** Each symbolic link by its path, as `Given.links` names it. */
+  readonly links: Map<string, string | null>
   /** When a file was last changed, in milliseconds. One that was given stands at 0 until a test says otherwise. */
   readonly changedAt: Map<string, number>
   /** Each value of the state by its key, and a member of a family by `<key>#<id>`. */
@@ -46,6 +50,9 @@ export interface Engine {
 
 export function makeEngine(given: Given = {}): Engine {
   const files = new Map(Object.entries(given.files ?? {}))
+  const links = new Map(Object.entries(given.links ?? {}))
+  /** The folders whose last entry was removed, which stand until they are removed too. */
+  const emptied = new Set<string>()
   const changedAt = new Map<string, number>()
   const state = new Map<string, unknown>()
   const asked: string[] = []
@@ -58,25 +65,67 @@ export function makeEngine(given: Given = {}): Engine {
 
   // The words of the system, and then the code where Claude Code's own text has it, at the end.
   const refusal = (code: string, words: string): string => `${code}: ${words} failed: ${code}`
+  const missing = (path: string): Error => new Error(refusal('ENOENT', `no such file or directory, '${path}'`))
+  /** Where the path lands, every link in it followed, or `null` where one leads nowhere. */
+  const follow = (path: string): string | null => {
+    const link = [...links.keys()].find((one) => path === one || path.startsWith(`${one}/`))
+    if (link === undefined) return path
+    const lead = links.get(link) ?? null
+    return lead === null ? null : follow(lead + path.slice(link.length))
+  }
+  const landed = (path: string): string => {
+    const real = follow(path)
+    if (real === null) throw missing(path)
+    return real
+  }
   const put = (path: string, text: string): void => {
-    files.set(path, text)
-    changedAt.set(path, now)
+    files.set(landed(path), text)
+    changedAt.set(landed(path), now)
   }
   const take = (path: string): string => {
-    const text = files.get(path)
-    if (text === undefined) throw new Error(refusal('ENOENT', `no such file or directory, '${path}'`))
+    const text = files.get(landed(path))
+    if (text === undefined) throw missing(path)
     return text
   }
-  const isFolder = (path: string): boolean => [...files.keys()].some((file) => file.startsWith(`${path}/`))
+  const everything = (): readonly string[] => [...files.keys(), ...links.keys(), ...emptied]
+  const isFolder = (path: string): boolean =>
+    emptied.has(path) || everything().some((entry) => entry.startsWith(`${path}/`))
   const stat = (path: string) => {
-    if (isFolder(path)) return { kind: 'dir', size: 0, mtimeMs: 0, isLink: false, realPath: path }
-    return { kind: 'file', size: take(path).length, mtimeMs: changedAt.get(path) ?? 0, isLink: false, realPath: path }
+    const isLink = links.has(path)
+    const real = follow(path)
+    if (real === null) {
+      if (isLink) return { kind: 'other', size: 0, mtimeMs: 0, isLink }
+      throw missing(path)
+    }
+    if (isFolder(real)) return { kind: 'dir', size: 0, mtimeMs: 0, isLink, realPath: real }
+    return { kind: 'file', size: take(real).length, mtimeMs: changedAt.get(real) ?? 0, isLink, realPath: real }
   }
-  const list = (folder: string) => {
-    if (!isFolder(folder)) throw new Error(refusal('ENOENT', `no such file or directory, '${folder}'`))
-    const below = [...files.keys()].filter((file) => file.startsWith(`${folder}/`))
-    const names = new Set(below.map((file) => file.slice(folder.length + 1).split('/')[0] ?? ''))
-    return [...names].map((name) => ({ name, ...stat(`${folder}/${name}`) }))
+  const list = (path: string) => {
+    const folder = landed(path)
+    if (!isFolder(folder)) throw missing(path)
+    const below = everything().filter((entry) => entry.startsWith(`${folder}/`))
+    const names = new Set(below.map((entry) => entry.slice(folder.length + 1).split('/')[0] ?? ''))
+    // A link is listed as what it is, and not as what it leads to.
+    return [...names].map((name) =>
+      links.has(`${folder}/${name}`)
+        ? { name, kind: 'other', size: 0, mtimeMs: 0, isLink: true }
+        : { name, ...stat(`${folder}/${name}`) },
+    )
+  }
+  /** Removes one name, as Claude Code does: a file, a link itself, or a folder that holds nothing. */
+  const remove = (path: string): void => {
+    const above = path.slice(0, path.lastIndexOf('/'))
+    const at = links.has(path) ? path : `${landed(above)}${path.slice(above.length)}`
+    if (!links.has(path) && !files.has(at)) {
+      if (!isFolder(at)) throw missing(path)
+      if (!emptied.has(at) || list(at).length > 0) {
+        throw new Error(refusal('ENOTEMPTY', `directory not empty, rmdir '${path}'`))
+      }
+    }
+    steps.push(`remove ${path}`)
+    if (!links.delete(path) && !files.delete(at)) emptied.delete(at)
+    const folder = at.slice(0, at.lastIndexOf('/'))
+    if (folder !== '' && !isFolder(folder)) emptied.add(folder)
   }
   const rename = (from: string, to: string): void => {
     const hold = held.get(to)
@@ -86,7 +135,7 @@ export function makeEngine(given: Given = {}): Engine {
     }
     const text = take(from)
     steps.push(`rename ${from} ${to}`)
-    files.delete(from)
+    files.delete(landed(from))
     put(to, text)
   }
 
@@ -106,11 +155,13 @@ export function makeEngine(given: Given = {}): Engine {
         }),
       remove: (path: string) =>
         answer(() => {
-          take(path)
-          steps.push(`remove ${path}`)
-          files.delete(path)
+          remove(path)
         }),
-      exists: (path: string) => answer(() => files.has(path) || isFolder(path)),
+      exists: (path: string) =>
+        answer(() => {
+          const real = follow(path)
+          return real !== null && (files.has(real) || isFolder(real))
+        }),
       stat: (path: string) => answer(() => stat(path)),
       list: (folder: string) => answer(() => list(folder)),
     },
@@ -171,6 +222,7 @@ export function makeEngine(given: Given = {}): Engine {
   return {
     $: engine as unknown as EngineInterface,
     files,
+    links,
     changedAt,
     state,
     asked,

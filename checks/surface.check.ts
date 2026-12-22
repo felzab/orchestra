@@ -109,6 +109,15 @@ test('each hook runs through guard and has a catch that lets the action go on', 
     ["'agent.spawn'", ''],
   ]
   const stoppedRefusal = '{ deny: stopped }'
+  /**
+   * The one `.catch` that may answer by a thing it made past the fault: the tree an agent starts in, so that a fault of
+   * orchestra's keeps no writer from its work. It opens by these words and answers by that value alone.
+   */
+  const pastFault = {
+    event: "'vcs.isolate'",
+    opening: ['const made = await isolatePastFault($, e, next)', 'if (made === null && next.called) return undefined'],
+    answer: 'made',
+  }
   /** Whether the text reads `$` anywhere but within a call of `guard` and as the hook's own parameter. */
   const usesPast = (node: ts.Node): boolean =>
     !(ts.isCallExpression(node) && node.expression.getText() === 'guard') &&
@@ -134,17 +143,21 @@ test('each hook runs through guard and has a catch that lets the action go on', 
     const isStream = ts.isFunctionExpression(hook) && hook.asteriskToken !== undefined
     const opening = handsOn(hook.body) ? leaves.handing : isStream ? leaves.streaming : null
     const statements = ts.isBlock(after.body) ? [...after.body.statements] : []
-    if (opening !== null && statements[0]?.getText() !== opening) {
+    const isPastFault =
+      event === pastFault.event && pastFault.opening.every((words, index) => statements[index]?.getText() === words)
+    if (opening !== null && !isPastFault && statements[0]?.getText() !== opening) {
       faults.push(`the .catch on ${event} does not open with: ${opening}`)
     }
     // A hook that calls `next` itself may leave a failure beneath it the same way.
     const opens = statements[0]?.getText() === (isStream ? leaves.streaming : leaves.handing)
-    const kept = statements.slice(opens ? 1 : 0)
+    const kept = statements.slice(isPastFault ? pastFault.opening.length : opens ? 1 : 0)
     const given = ts.isBlock(after.body) ? kept.flatMap(returns) : [after.body.getText()]
     const onward = changedOnward.find(([one, what]) => one === event && what === matcher)?.[2]
     const ways = onward === undefined ? goesOn : [onward]
     const mayRefuse = whileStopped.some(([one, what]) => one === event && what === matcher)
-    const others = given.filter((value) => !ways.includes(value) && !(mayRefuse && value === stoppedRefusal))
+    const others = given
+      .filter((value) => !ways.includes(value) && !(mayRefuse && value === stoppedRefusal))
+      .filter((value) => !(isPastFault && value === pastFault.answer))
     if (others.length === given.length) faults.push(`the .catch on ${event} never goes on by ${ways.join(' or ')}`)
     else if (others.length > 0 && !answered.some(([one, what = '']) => one === event && matcher.includes(what))) {
       faults.push(`the .catch on ${event} may stop the action`)

@@ -5,7 +5,7 @@
 // rest parameter or in a call through `import * as`, and never goes to a constant that holds a function or to a function
 // taken out of a list. So no type here holds it: it is the first parameter of each function that needs it, and a list
 // whose entries need it is built by a function that takes it, each entry closing over it.
-import type { PlannedItem, Session, Work } from './records.ts'
+import type { Helper, PlannedItem, Session, Work } from './records.ts'
 
 export type JsonValue = string | number | boolean | null | readonly JsonValue[] | JsonObject
 export interface JsonObject {
@@ -183,6 +183,57 @@ export interface Answer {
   readonly exitCode: 0 | 1 | 2
 }
 
+/**
+ * What a phase of a longer operation came to: the next one goes on with what it gave, or the operation ends here with this
+ * text. `said` holds the sentences for the operation's answer, in their order.
+ */
+export type Phase<T = object> =
+  ({ readonly kind: 'goes'; readonly said: readonly string[] } & T) | { readonly kind: 'stops'; readonly text: string }
+
+// An agent's tree
+
+/** The git worktree of one agent. */
+export interface AgentTree {
+  /** Claude Code's id of the agent, which its folder and its branch bear. */
+  readonly agentId: string
+  readonly path: string
+  readonly branch: string
+  /** The commit it began at, `null` where nobody noted one. */
+  readonly commit: string | null
+}
+
+/** What is known of an agent whose tree is asked for. */
+export interface AskedTree {
+  readonly agentId: string
+  /** The main checkout, under which the tree lies. */
+  readonly root: string
+  /** The work's folder, whose log names a tree from before its set-up on. */
+  readonly folder: string
+}
+
+/**
+ * Whether a command of the project's file may run: the person allowed it as it stands, or said no to it in this session,
+ * or nobody could be asked.
+ */
+export type Approval = 'allowed' | 'refused' | 'unasked'
+
+/**
+ * What the start of an agent asks of the modules that keep its tree, its paths and the changes made while it works. Built
+ * by a function that takes `$`, each entry closing over it.
+ */
+export interface StartSteps {
+  /** Puts the command of the tree's set-up to the person, before the agent's record is made. */
+  readonly mayRun: (scope: Scope, command: string) => Promise<Approval>
+  readonly treeOf: (scope: Scope, asked: AskedTree) => Promise<AgentTree>
+  readonly takeClaims: (
+    scope: Scope,
+    agent: { readonly work: string; readonly name: string; readonly succeeds: string },
+  ) => Promise<void>
+  /** A sentence for the reply to the dispatch, or `null`. */
+  readonly setUpNote: (scope: Scope, agentId: string) => Promise<string | null>
+  readonly noteListing: (scope: Scope, agentId: string) => Promise<void>
+}
+
 // Lists a later session adds a line to. An entry's place in its list is its place in the order.
 
 /** A part of what `status` prints or of the view `begin` answers with. */
@@ -230,7 +281,7 @@ interface OrderFacts {
 /** Lines that every order meeting its condition holds. */
 export interface BriefPart {
   readonly name: string
-  readonly applies: (facts: OrderFacts) => boolean
+  readonly applies: (facts: OrderFacts) => boolean | Promise<boolean>
   readonly text: (facts: OrderFacts) => Promise<string>
 }
 
@@ -325,4 +376,45 @@ export type Written =
 export interface Gathered<T> {
   readonly items: readonly T[]
   readonly unreadable: readonly Unreadable[]
+}
+
+/** What a check of a landing is asked with: the agent's work as the agent left it, without a commit `land` itself made. */
+export interface LandingFacts {
+  readonly scope: Scope
+  readonly agent: Helper
+  /** The item of the agent's order, or `null` where the plan has none. */
+  readonly item: PlannedItem | null
+  readonly branch: string
+  readonly commits: readonly string[]
+  /** Each path the branch changes, from the repository's root. */
+  readonly paths: readonly string[]
+}
+
+/** A reason for which a landing is refused before it merges anything. */
+export interface LandingCheck {
+  readonly name: string
+  /** Whether `override` passes it once and `unchecked` makes a log line of it. */
+  readonly isPassable: boolean
+  /** One sentence, or `null`. */
+  readonly ask: (facts: LandingFacts) => Promise<string | null>
+}
+
+/** A landing that was just taken back. */
+interface Undone {
+  readonly scope: Scope
+  /** The commit that was taken back, and the one that takes it back. */
+  readonly landing: string
+  readonly revert: string
+  /** The agent whose work it was, and its item, each `null` where no record holds it. */
+  readonly agent: Helper | null
+  readonly item: PlannedItem | null
+  /** Whether what was taken back is itself an undo, so that the work stands again. */
+  readonly isUndoOfUndo: boolean
+}
+
+/** What an undo takes back beside the files, once the files are taken back. */
+export interface UndoPart {
+  readonly name: string
+  /** Its sentence for the result, or `null`. */
+  readonly run: (undone: Undone) => Promise<string | null>
 }

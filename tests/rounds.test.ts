@@ -17,7 +17,7 @@ import { answerSpawn } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { answerMessage } from '../mod/events/messages.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { makeRegistry, stopWords } from '../mod/ops/registry.ts'
+import { makeRegistry, startSteps, stopWords } from '../mod/ops/registry.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { callOf, data, makeCaller, me, run, worked } from './caller.ts'
 
@@ -104,7 +104,7 @@ function folderOf(change: object = {}, session: Parameters<typeof worked>[1] = {
       resume: { agentId },
     } as AgentSpawnInput
     const goOn = (): Promise<AgentSpawnResult> => Promise.resolve({ model: 'claude-opus-5-5', agentId })
-    const result = await answerSpawn($, e, going(goOn), holds ?? makeRegistry($).dispatchHolds)
+    const result = await answerSpawn($, e, going(goOn), holds ?? makeRegistry($).dispatchHolds, startSteps($))
     spawned.push(result)
     if (result.agentId !== undefined) agent.status = 'running'
   }

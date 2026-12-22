@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import type { FaultReport } from '../mod/core/fault.ts'
-import { dataFiles } from '../mod/core/files.ts'
+import { cacheFiles, dataFiles } from '../mod/core/files.ts'
 import { amendmentsFile, ledgerFolder, policiesFolder, workFile, workFolder, writtenFolder } from '../mod/core/paths.ts'
 import {
   asAmendment,
@@ -10,6 +10,7 @@ import {
   asIssue,
   asIssueDraft,
   asLedgerLine,
+  asLeftBySetUp,
   asLogLine,
   asPlan,
   asPolicy,
@@ -34,6 +35,7 @@ import type {
   LedgerClose,
   LedgerLine,
   LedgerOpen,
+  LeftBySetUp,
   LogLine,
   Plan,
   Policy,
@@ -59,6 +61,8 @@ const policy: Required<Policy> = {
   argument: 'It cannot be taken back.',
   work: 'shop',
   at,
+  workspace: '/shop',
+  digest: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
 }
 const written: Required<WrittenThing> = {
   kind: 'projectConfig',
@@ -131,6 +135,10 @@ const work: Work = {
       changedLinesAtOpen: 0,
       stoppedAt: at,
       isSwitching: true,
+      isBranchOurs: true,
+      beganAt: '0123abc',
+      carried: ['src/price.ts'],
+      sweptAt: at,
     },
   ],
 }
@@ -159,6 +167,7 @@ const plan: Required<Plan> = {
       requirements: ['REQ-4'],
       premises: [{ claim: 'Prices are in cents.', source: 'src/price.ts' }],
       expectedChangedLines: 40,
+      landed: '0123abc',
     },
   ],
 }
@@ -182,6 +191,11 @@ const helper: Required<Helper> = {
   created: ['/shop/.claude/worktrees/agent-a1'],
   succeeds: 'S4-BUILD',
   isSentBack: false,
+  stepsBegan: at,
+  landCommits: ['0123abc'],
+}
+const left: Required<LeftBySetUp> = {
+  files: [{ path: 'generated.ts', isNew: true, size: 12, mtimeMs: 1767323045000.5 }],
 }
 const given: Required<GivenReport> = {
   name: 'CART',
@@ -276,7 +290,7 @@ const cases: readonly Case[] = [
     form: asPolicy,
     value: policy,
     nullable: ['question', 'argument'],
-    optional: [],
+    optional: ['workspace', 'digest'],
   },
   {
     file: 'written/<id>.json',
@@ -314,14 +328,14 @@ const cases: readonly Case[] = [
       'sessions.0.changedLinesAtOpen',
       'sessions.0.stoppedAt',
     ],
-    optional: ['sessions.0.isSwitching'],
+    optional: ['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt'].map((name) => `sessions.0.${name}`),
   },
   {
     file: '<work>/plan.json',
     form: asPlan,
     value: plan,
     nullable: ['sessions.0.specification'],
-    optional: ['requirements', 'items', 'items.0.expectedChangedLines'],
+    optional: ['requirements', 'items', 'items.0.expectedChangedLines', 'items.0.landed'],
   },
   {
     file: '<work>/reports/<NAME>.<round>.json',
@@ -337,6 +351,13 @@ const cases: readonly Case[] = [
     value: helper,
     nullable: ['report'],
     optional: Object.keys(helper).filter((name) => !['name', 'session', 'state', 'report'].includes(name)),
+  },
+  {
+    file: '<work>/<session>/scratch/agent-<id>/set-up.json',
+    form: asLeftBySetUp,
+    value: left,
+    nullable: [],
+    optional: [],
   },
   { file: ledger, form: asLedgerLine, value: opened, nullable: [], optional: ['trigger', 'agent'] },
   {
@@ -444,7 +465,7 @@ for (const { file, form, value, nullable, optional } of cases) {
 
 test('each file of JSON has a schema, but for those another file or a later session describes', () => {
   const elsewhere = ['my-settings.json', '<work>/asked/<page>.json']
-  const json = dataFiles.filter((file) => /\.jsonl?$/.test(file) && !elsewhere.includes(file))
+  const json = [...dataFiles, ...cacheFiles].filter((file) => /\.jsonl?$/.test(file) && !elsewhere.includes(file))
   expect(sorted(Object.keys(fileSchemas))).toEqual(sorted(json))
   expect(sorted([...new Set(cases.map((one) => one.file))])).toEqual(sorted(json))
 })

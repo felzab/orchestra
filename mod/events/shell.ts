@@ -1,0 +1,33 @@
+// A shell command before it runs and once it has: the guards, then the limit on a search, then the command itself.
+import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
+import { shellCallOf } from '../core/tool-calls.ts'
+import type { GoingOn } from '../core/types.ts'
+import { isOwnAgent } from '../io/agents.ts'
+import { settleRefusal, withContext } from '../ops/do.ts'
+import { isOffered } from './offer.ts'
+import { limitSearch, endSearch } from './search-limit.ts'
+import { makeScope } from './session.ts'
+import { guardShell } from './shell-guards.ts'
+
+/**
+ * The answer to a call of a shell. In a plain chat it goes on as it came. An agent of orchestra's is judged after a clear
+ * too, which empties the flag while the agent works on.
+ */
+export async function answerShellCall<E extends ToolCallInput>(
+  $: EngineInterface,
+  e: E,
+  run: GoingOn<E, ToolCallResult>,
+): Promise<ToolCallResult> {
+  const call = shellCallOf(e.tool, e, e.agentId)
+  if (call === null) return run.goOn(e)
+  if (!(await isOffered($)) && (call.agentId === null || !(await isOwnAgent($, call.agentId)))) return run.goOn(e)
+  const scope = await makeScope($, run)
+  run.know(scope)
+
+  const refusal = await guardShell($, scope, call)
+  const { deny, unsaved } = await settleRefusal($, scope, e.tool, call.agentId, refusal)
+  if (deny !== null) return { deny }
+  const limited = await limitSearch($, scope, e)
+  const result = await run.goOn(limited ?? e)
+  return withContext(limited === null ? result : await endSearch($, scope, limited, result), unsaved)
+}
