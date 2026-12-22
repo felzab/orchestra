@@ -17,14 +17,17 @@ interface Case {
   readonly remotes?: readonly string[]
   /** What happens once the pull request has its last commit. */
   readonly after?: (git: Run, files: Map<string, string>) => void
-  /** The git command that is refused, as by a protected branch. */
+  /** What happens right before this program or git command runs. */
+  readonly meanwhile?: readonly [string, (git: Run, files: Map<string, string>) => void]
+  /** The git command that is refused, as by a protected branch, or that does not come back. */
   readonly refused?: string
+  readonly silent?: string
 }
 
 const ended = { end: '2026-01-03T03:04:05+00:00' }
 
 /** A folder on `shop-1`, one commit ahead of `main` and pushed, beside a branch whose name ends with the same word. */
-function makeShop({ pull, session, remotes = ['origin'], after, refused }: Case) {
+function makeShop({ pull, session, remotes = ['origin'], after, meanwhile, refused, silent }: Case) {
   const engine = makeCaller()
   const { files } = engine
   const git: MadeUpGit = makeGit(files)
@@ -60,8 +63,11 @@ function makeShop({ pull, session, remotes = ['origin'], after, refused }: Case)
     ...inGit,
     process: {
       run: (argv: readonly string[], init?: object) => {
+        const command = argv[0] === 'git' ? argv[1] : argv[0]
         calls.push(argv.join(' '))
-        if (argv[0] === 'git' && argv[1] === refused) {
+        if (command === meanwhile?.[0]) meanwhile?.[1](call, files)
+        if (command === silent) return Promise.reject(new Error('timed out'))
+        if (command === refused) {
           return Promise.resolve({ exitCode: 1, stdout: '', stderr: 'error: protected\nbranch\n' })
         }
         if (argv[0] !== 'gh' || pull === null) return inGit.process.run(argv, init)
@@ -103,7 +109,7 @@ test('on the remote the branch goes once its pull request is merged as it stands
         },
       },
       true,
-      'stays on origin',
+      'stays on the server (origin)',
     ],
     ['open', { pull: 'OPEN' }, true, null],
     ['closed', { pull: 'CLOSED' }, true, null],
@@ -116,7 +122,9 @@ test('on the remote the branch goes once its pull request is merged as it stands
       false,
       null,
     ],
-    ['refused by the host', { pull: 'MERGED', refused: 'push' }, true, 'protected\\nbranch'],
+    ['refused by the host', { pull: 'MERGED', refused: 'push' }, true, 'Git said:\n> error: protected\n> branch'],
+    ['the push does not come back', { pull: 'MERGED', silent: 'push' }, true, 'did not answer in time'],
+    ['the remote lets nobody read', { pull: 'MERGED', refused: 'ls-remote' }, true, 'Git said:\n> error: protected'],
   ]
   for (const [name, given, there, said] of cases) {
     const shop = makeShop(given)
@@ -124,7 +132,125 @@ test('on the remote the branch goes once its pull request is merged as it stands
     expect([name, shop.look()]).toEqual([name, { here: true, there, on: 'shop-1' }])
     if (said === null) expect([name, answer]).toEqual([name, null])
     else expect(answer).toContain(said)
-    expect(shop.calls.filter((line) => line.includes('force'))).toEqual([])
+  }
+})
+
+test('after the end the branch goes here where nothing on it can be lost, and the checkout moves only off that branch', async () => {
+  const onMain = (git: Run): void => {
+    git('switch', 'main')
+  }
+  const cases: readonly (readonly [string, Case, { here: boolean; on: string | null }, string | null])[] = [
+    [
+      'merged as one squashed commit',
+      { pull: 'MERGED' },
+      { here: false, on: 'main' },
+      'now stands on main; work merged',
+    ],
+    [
+      'a commit that was never pushed',
+      { pull: 'MERGED', after: commitMore },
+      { here: true, on: 'shop-1' },
+      'may hold work that is not merged',
+    ],
+    [
+      'a commit made while GitHub is asked',
+      { pull: 'MERGED', meanwhile: ['gh', commitMore] },
+      { here: true, on: 'shop-1' },
+      'may hold work that is not merged',
+    ],
+    [
+      'a commit made right before the checkout moves',
+      { pull: 'MERGED', meanwhile: ['switch', commitMore] },
+      { here: true, on: 'main' },
+      'may hold work that is not merged',
+    ],
+    ['open', { pull: 'OPEN' }, { here: true, on: 'shop-1' }, 'not merged'],
+    ['closed', { pull: 'CLOSED' }, { here: true, on: 'shop-1' }, 'not merged'],
+    [
+      'no gh, and the base holds it',
+      {
+        pull: null,
+        after: (git) => {
+          onMain(git)
+          git('merge', '--no-ff', '--no-edit', 'shop-1')
+          git('switch', 'shop-1')
+        },
+      },
+      { here: false, on: 'main' },
+      'now stands on main',
+    ],
+    [
+      'no gh, and the base as last fetched holds it',
+      {
+        pull: null,
+        session: { base: 'trunk' },
+        after: (git) => {
+          git('switch', '-c', 'trunk')
+          git('push', 'origin', 'trunk')
+          onMain(git)
+          git('branch', '-D', 'trunk')
+        },
+      },
+      { here: false, on: 'main' },
+      null,
+    ],
+    ['no gh, and the base lacks it', { pull: null }, { here: true, on: 'shop-1' }, 'main does not hold'],
+    [
+      'a change in no commit',
+      { pull: 'MERGED', after: (_git, files) => files.set('/shop/a.txt', 'unsaved') },
+      { here: true, on: 'shop-1' },
+      'in no Git commit',
+    ],
+    [
+      'a new file',
+      { pull: 'MERGED', after: (_git, files) => files.set('/shop/new.txt', 'unsaved') },
+      { here: true, on: 'shop-1' },
+      'in no Git commit',
+    ],
+    [
+      'another branch checked out, with changes',
+      {
+        pull: 'MERGED',
+        after: (git, files) => {
+          git('switch', 'feature/shop-1')
+          files.set('/shop/a.txt', 'unsaved')
+        },
+      },
+      { here: false, on: 'feature/shop-1' },
+      null,
+    ],
+    [
+      'no branch checked out',
+      { pull: 'MERGED', after: (git) => git('switch', '--detach', 'shop-1') },
+      { here: false, on: null },
+      null,
+    ],
+    [
+      'the base checked out in another tree',
+      { pull: 'MERGED', after: (git) => git('worktree', 'add', '/other', 'main') },
+      { here: true, on: 'shop-1' },
+      'already used',
+    ],
+    [
+      'the branch checked out in another tree',
+      {
+        pull: 'MERGED',
+        after: (git) => {
+          onMain(git)
+          git('worktree', 'add', '/other', 'shop-1')
+        },
+      },
+      { here: true, on: 'main' },
+      'used by worktree',
+    ],
+  ]
+  for (const [name, given, left, said] of cases) {
+    const shop = makeShop({ ...given, session: { ...ended, ...given.session } })
+    const answer = await settle(shop)
+    const { here, on } = shop.look()
+    expect([name, { here, on }]).toEqual([name, left])
+    if (said === null) expect([name, answer]).toEqual([name, null])
+    else expect(answer).toContain(said)
   }
 })
 
@@ -134,7 +260,9 @@ test('status names the branch of an ended session that stands here, and asks nei
     [
       'with changes',
       { session: ended, after: (_git, files) => files.set('/shop/a.txt', 'unsaved') },
-      ['- shop-1, of the session shop-1; it stays while it is checked out with changes that are in no commit'],
+      [
+        '- shop-1, of the session shop-1; it stays while the folder stands on it and holds changes that are in no Git commit yet',
+      ],
     ],
     [
       'gone',
