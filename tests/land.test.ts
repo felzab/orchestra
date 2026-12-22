@@ -463,6 +463,21 @@ test('a landing that cannot be recorded is named with the file, and without its 
   }
 })
 
+test('a fault behind the last merge names the landing and the same call, and no merge to make by hand', async () => {
+  const breaks = () => Promise.reject(new Error('planted'))
+  for (const change of [{ endClaims: breaks }, { clearLanded: breaks }]) {
+    const made = shop()
+    made.commit(tree, { 'src/till.ts': 'till\n' })
+    const { text, exitCode } = await landAs(made, change)
+    const commit = made.git.commitOf('shop-1') ?? ''
+    expect([exitCode, text]).toEqual([1, expect.stringContaining(commit)])
+    expect(text).toContain('Make the same call again')
+    expect(text).not.toContain('git merge')
+    const again = await landAs(made, { findOpenLanding: () => Promise.resolve(goes({ commit })) })
+    expect([again.exitCode, made.git.commitOf('shop-1'), made.landedLines().length]).toEqual([0, commit, 1])
+  }
+})
+
 /** A message that would start the ended S1-BUILD again, through the registry's own holds, and whether it went out. */
 async function send({ $ }: Pick<Shop, '$'>) {
   const e = {

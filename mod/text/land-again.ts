@@ -14,6 +14,11 @@ export const landAgainTexts = {
     `worktree add --detach <new folder> ${sessionBranch}, and in that folder git merge --no-ff --no-edit ${landing}, then ` +
     "git rev-parse HEAD, which prints the new commit. In the session's folder run git merge --ff-only " +
     '--no-overwrite-ignore <that commit>, and then git worktree remove <new folder>.',
+  /** Behind the merge. `told` is the sentence on the fault. */
+  cutOff: (name: string, landing: string, sessionBranch: string, told: string): string =>
+    `The work of ${name} is merged into the Git branch "${sessionBranch}" as the commit ${landing}, and that stands. ` +
+    `${told} What comes behind the merge, such as the line in the log or the removal of the agent's copy, may be missing. ` +
+    'Merge nothing by hand. Make the same call again: it finds this landing and does the rest.',
   stepLeft: (tree: string, paths: readonly string[]): string =>
     `One of the project's steps left these files uncommitted in ${tree} when an earlier landing was cut off or a Git hook ` +
     `refused their commit:\n${listed(paths)}\nNothing was landed. Clear them there: run git reset, then git status, which ` +
