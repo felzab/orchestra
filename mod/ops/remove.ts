@@ -51,7 +51,7 @@ export function remove($: EngineInterface): Operation {
     changes: 'outside the work',
     handler: (call) => runRemove($, call),
     byHand: [
-      `Claude never does this by hand. Name to the person, who deletes them, the files and folders that ${statePage}#a-work-is-to-go-altogether lists.`,
+      `Delete the files and folders yourself that ${statePage}#a-work-is-to-go-altogether lists. Claude never does this by hand.`,
     ],
   }
 }

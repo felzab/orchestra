@@ -5,7 +5,7 @@ const nobody = 'Nobody can change this folder here:'
 
 export const briefGitTexts = {
   /** Claude Code looks at a folder once, at the start of a session, and tells every agent what it found. */
-  gitSince: 'This folder has git since a moment ago; the line that says otherwise is out of date.',
+  gitSince: 'This folder has Git since a moment ago; where Claude Code says that it has none, that is out of date.',
 
   // Why no order is written
   noGit:

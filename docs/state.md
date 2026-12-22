@@ -581,7 +581,8 @@ Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged` and `ownEdit`
   submodule moved to another commit and no file in it is changed beside that, its folder is named. A file that
   Git ignores is not watched.
 - `swept`: working files of ended sessions, or branches of discarded work, were deleted. `sessions` names the
-  sessions and `branches` the branches.
+  sessions and `branches` the branches. A `begin` that found several works and took none deletes them too and
+  writes no line; `sweptAt` in `work.json` holds the date.
 - `ownEdit`: Claude set out to change a file of the project itself, and not through an agent. `path` is the file's
   whole path.
 
