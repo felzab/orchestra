@@ -71,12 +71,15 @@ install that your check needs belongs in `gate` as well.
 
 [The schema](../schema/config.schema.json) describes both files for an editor.
 
-## The project's Git hooks in a landing
+## The project's Git hooks in a landing and an undo
 
 A landing makes its merge in the agent's copy of the project, with no Git branch checked out there, and your folder
 then follows. So a hook that asks for the branch's name gets none, and `post-merge` runs in the copy and again in your
 folder. Where `core.hooksPath` names a folder that the copy lacks, as husky's `.husky/_`, the one in your folder is
 used. A hook that needs the project's packages may need `tree.setup` to install them in the copy.
+
+An undo makes its commit in a fresh copy of the project, with no Git branch checked out and no packages installed. Git runs
+`prepare-commit-msg` and `post-commit` there, and `post-merge` in your folder.
 
 ## What every agent is told
 
