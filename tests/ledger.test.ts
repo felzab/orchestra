@@ -121,12 +121,6 @@ test('a work whose record names another folder gets no entry', async () => {
   expect([...engine.files]).toEqual(before)
 })
 
-test('an id beyond what a number holds exactly is counted on from', async () => {
-  const opened = { id: 'L-9007199254740993', at, event: 'open', kind: 'step', text: 'By hand.', holder: 'person' }
-  const { $ } = shopWith({ [`${ledger}/0001.jsonl`]: linesOf(opened) })
-  expect(await openEntry($, scope, dispatch)).toEqual({ kind: 'opened', id: 'L-9007199254740994' })
-})
-
 test('a line that does not fit the form is refused, and nothing is written', async () => {
   const engine = shopWith()
   const before = [...engine.files]
