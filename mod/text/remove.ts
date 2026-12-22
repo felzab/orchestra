@@ -49,6 +49,8 @@ const answers = {
   work: 'Delete what orchestra keeps',
   works: 'Delete the works',
   worksAndSettings: 'Delete the works and my settings',
+  /** Where nothing but these is there. */
+  settings: 'Delete my settings',
   nothing: 'Delete nothing',
 }
 
@@ -83,36 +85,50 @@ const mayWork = (agents: readonly Agent[], shown = agents.length): string | null
 
 const goesIf = (own: readonly Going[] | null): string =>
   own === null ? 'This is deleted if you say so:' : `This is deleted by each answer but "${answers.nothing}":`
-const ownIf = `This is what you set. It is deleted only by "${answers.worksAndSettings}":`
+const ownIf = (goes: readonly Going[]): string =>
+  `This is what you set. It is deleted only by "${goes.length === 0 ? answers.settings : answers.worksAndSettings}":`
+
+/** On the folders and files beside the works, whose names say nothing to anybody. */
+function onNotes(goes: readonly Going[], works: readonly string[]): string | null {
+  const isNote = ({ path, size }: Going): boolean => size !== null && !works.some((name) => path.endsWith(`/${name}`))
+  return goes.some(isNote) ? "Whatever there is not named after a work holds orchestra's own notes." : null
+}
 
 export const removeTexts = {
   answers,
 
   // The question
   /** The whole list. */
-  list: ({ goes, own, stays, unsure, roots }: Listed): string =>
+  list: ({ works, goes, own, stays, unsure, roots }: Listed): string =>
     paragraphs([
       going(goesIf(own), goes, roots),
-      going(ownIf, own ?? [], roots),
+      onNotes(goes, works),
+      going(ownIf(goes), own ?? [], roots),
       removeTexts.staying(stays),
       mayWork(unsure),
     ]),
   /** What stands in the question where the whole list is too long for it: so many of what goes, and of what stays the number. */
-  shortList: ({ goes, own, stays, unsure, roots }: Listed, shown: number): string =>
+  shortList: ({ works, goes, own, stays, unsure, roots }: Listed, shown: number): string =>
     paragraphs([
       [
         going(goesIf(own), goes.slice(0, shown), roots) ?? goesIf(own),
         ...(shown === goes.length ? [] : [`- and ${String(goes.length - shown)} more, listed above`]),
         `Together: ${sizeOf(goes.reduce((sum, { size }) => sum + (size ?? 0), 0))}.`,
       ].join('\n'),
-      going(ownIf, own ?? [], roots),
+      onNotes(goes.slice(0, shown), works),
+      going(ownIf(goes), own ?? [], roots),
       `${stays.length === 1 ? '1 thing stays' : `${String(stays.length)} things stay`}. The whole list stands in the conversation above. What stays is named once more in the reply, with the command that deletes it where there is one.`,
       mayWork(unsure, unsureShown),
     ]),
   staying: (stays: readonly Staying[]): string | null =>
     stays.length === 0
       ? null
-      : ['This stays:', ...stays.map(({ thing, stays: why }) => `- ${thing}: ${why}`)].join('\n'),
+      : [
+          stays.some((one) => one.stays.includes('`'))
+            ? 'This stays. Type a command that is given here into a terminal, without the marks around it:'
+            : 'This stays:',
+          ...stays.map(({ thing, stays: why }) => `- ${thing}: ${why}`),
+        ].join('\n'),
   question: (list: string, { works, own }: Listed): string => {
     const [work = ''] = works
     const isAll = own !== null

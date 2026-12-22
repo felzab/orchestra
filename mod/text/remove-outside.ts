@@ -105,8 +105,9 @@ export const outsideTexts = {
       ...lockedBy(folder, tree, lock),
       `If the folder is gone for good, tell Git so first: ${inFolder(folder, `worktree remove "${tree}"`)}. `,
     ].join(' '),
-  folderOn: (path: string): string =>
-    `Your project's folder ${path} is on this branch now. Switch it to another branch first; do not delete the folder. `,
+  /** `base` is the branch it was made from, or `null` where nobody knows it or it is gone. */
+  folderOn: (path: string, base: string | null): string =>
+    `Your project's folder ${path} is on this branch now. Do not delete the folder, but switch it to another branch first${base === null ? '' : `: ${inFolder(path, `switch ${base}`)}`}. `,
   projectGone: (branches: readonly string[]): string =>
     `This folder is not there. If you moved or renamed the project, tell orchestra its new place before you delete anything here: ${statePage}#the-projects-folder-was-moved-or-renamed says how. This command then names each copy of the project and each Git branch that stays. Otherwise orchestra knows these Git branches alone, which stay in the project wherever it is: ${branches.join(', ')}.`,
   notAsked:
@@ -115,6 +116,6 @@ export const outsideTexts = {
   notedIn: (path: string): string => `what orchestra noted in ${path}`,
   unreadable: (reason: string): string =>
     `This file cannot be read whole: ${reason}. So a Git branch, a copy of the project or anything else that only it names is not in this list.`,
-  online: 'published pages, and issues, comments and pull requests on GitHub',
+  online: 'published pages, and on GitHub issues, comments, pull requests and the Git branches that were uploaded',
   onlineStays: 'They stay in your own accounts at Claude and on GitHub, and orchestra keeps no list of them.',
 }

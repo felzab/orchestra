@@ -289,7 +289,14 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       [`\`git -C "/shop" worktree repair "${treeOf('c2')}"\`. `, 'the copy and its Git branch worktree-agent-c2.'],
     ],
     [treeOf('b1'), [`The folder ${treeOf('b1')}/shut in it could not be looked through`, 'No command']],
-    ['the Git branch shop-1', ["Your project's folder /shop is on this branch now. Switch it", branch('shop-1')]],
+    [
+      'the Git branch shop-1',
+      [
+        "Your project's folder /shop is on this branch now. ",
+        'to another branch first: `git -C "/shop" switch main`. ',
+        branch('shop-1'),
+      ],
+    ],
     ['the Git branch worktree-agent-a1', [copyAbove, branch('worktree-agent-a1')]],
     ['the Git branch worktree-agent-a2', [`Git commits. Deleting the branch ${branch('worktree-agent-a2')}`]],
     ['the Git branch worktree-agent-a3', [copyAbove, branch('worktree-agent-a3')]],
@@ -300,7 +307,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
     [`what orchestra noted in ${data}/shop/log/0001.jsonl`, ['cannot be read whole']],
     [`what orchestra noted in ${data}/written/torn.json`, ['cannot be read whole']],
     [
-      'published pages, and issues, comments and pull requests on GitHub',
+      'published pages, and on GitHub issues, comments, pull requests and the Git branches that were uploaded',
       ['your own accounts at Claude and on GitHub', 'keeps no list'],
     ],
   ]

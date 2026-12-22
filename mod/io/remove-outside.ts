@@ -89,7 +89,8 @@ interface Going {
   readonly repository: string
   /** The name of the folder of each agent's tree. */
   readonly trees: ReadonlySet<string>
-  readonly branches: ReadonlySet<string>
+  /** Each with the branch it was made from, where a session's record names that. */
+  readonly branches: ReadonlyMap<string, string | null>
   readonly unreadable: readonly Unread[]
 }
 
@@ -234,7 +235,10 @@ async function readGoing($: EngineInterface, scope: Scope, work: Work): Promise<
     folder,
     repository: await repositoryOf($, folder ?? work.workspace),
     trees: new Set([...agents, ...made].flatMap(({ agentId }) => (agentId ? [`agent-${agentId}`] : []))),
-    branches: new Set([...agents, ...made, ...discarded, ...sessions].flatMap(({ branch }) => branch ?? [])),
+    branches: new Map([
+      ...[...agents, ...made, ...discarded].flatMap(({ branch }) => (branch ? [[branch, null] as const] : [])),
+      ...sessions.flatMap(({ branch, base }) => (branch ? [[branch, base] as const] : [])),
+    ]),
     unreadable: log.unreadable,
   }
 }
@@ -248,7 +252,7 @@ function byProject(going: readonly Going[]): readonly Going[] {
     projects.set(place, {
       ...one,
       trees: new Set([...trees, ...one.trees]),
-      branches: new Set([...branches, ...one.branches]),
+      branches: new Map([...branches, ...one.branches]),
     })
   }
   return [...projects.values()]
@@ -261,7 +265,7 @@ async function listLeft($: EngineInterface, going: Going): Promise<readonly Outs
   if (folder === null) {
     // Gone, moved, or on a drive that is not connected. An agent has a tree's name also where there never was a git.
     if (going.branches.size === 0) return []
-    return [{ thing: work.workspace, stays: outsideTexts.projectGone([...going.branches]) }]
+    return [{ thing: work.workspace, stays: outsideTexts.projectGone([...going.branches.keys()]) }]
   }
 
   const checkouts = await listCheckouts($, folder)
@@ -284,7 +288,9 @@ async function listLeft($: EngineInterface, going: Going): Promise<readonly Outs
     const on = checkouts.find((one) => one.branch === branch)
     if (on === undefined) return ''
     if (!on.isThere) return outsideTexts.copyGone(folder, on.path, on.lock)
-    return trees.includes(on) ? outsideTexts.copyAbove : outsideTexts.folderOn(on.path)
+    if (trees.includes(on)) return outsideTexts.copyAbove
+    const base = going.branches.get(branch) ?? null
+    return outsideTexts.folderOn(on.path, refs.includes(`refs/heads/${base ?? ''}`) ? base : null)
   }
   const branches = refs
     .map((ref) => ref.replace('refs/heads/', ''))

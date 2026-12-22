@@ -270,6 +270,15 @@ test('what is no work this version can read is named and stays, and no name lead
   }
 })
 
+test('settings alone are asked about without a word on works', async () => {
+  const engine = computer({ files: { [`${data}/my-settings.json`]: '{}' }, answers: [answers.settings] })
+  const { text, exitCode } = await remove(engine)
+  expect([exitCode, engine.files.has(`${data}/my-settings.json`)]).toEqual([0, false])
+  expect(text).toContain(removeTexts.deletedAll('deleted'))
+  expect(engine.asked[0]).toContain(`only by "${answers.settings}"`)
+  expect(engine.asked[0]).not.toContain('work')
+})
+
 test('where a folder cannot be listed nothing is asked or deleted, and where there is nothing that is said', async () => {
   for (const path of [data, `${cache}/shop/shop-1`]) {
     const engine = computer({ files: workOf('shop'), answers: [answers.works] })

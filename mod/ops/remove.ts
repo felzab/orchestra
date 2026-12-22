@@ -135,7 +135,7 @@ async function runRemove($: EngineInterface, call: Call): Promise<Outcome> {
   }
   // It reads the records of the works, so it comes before those go.
   const said = await step(removeSteps.outside, () => takeOutside($, call, work, lines))
-  const isWithOwn = words === removeTexts.answers.worksAndSettings
+  const isWithOwn = [removeTexts.answers.worksAndSettings, removeTexts.answers.settings].includes(words)
   const stayed = await step(removeSteps.take, () => take($, call, listing, isWithOwn))
   const settings = own.length === 0 ? null : isWithOwn ? 'deleted' : 'left'
   const deleted = work === null ? removeTexts.deletedAll(settings) : removeTexts.deletedWork(work)
@@ -146,7 +146,8 @@ async function runRemove($: EngineInterface, call: Call): Promise<Outcome> {
 /** Puts the question, and gives the answer that deletes, or how the call ends without one. */
 async function ask($: EngineInterface, listed: Listed): Promise<string | Outcome> {
   const { answers } = removeTexts
-  const offered = listed.own === null ? [answers.work] : [answers.works, answers.worksAndSettings]
+  const ofAll = listed.goes.length === 0 ? [answers.settings] : [answers.works, answers.worksAndSettings]
+  const offered = listed.own === null ? [answers.work] : ofAll
   const list = removeTexts.list(listed)
   const asked = await askWhole(
     $,
