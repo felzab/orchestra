@@ -8,16 +8,17 @@ import { data, makeCaller, me, recorded, run, worked } from './caller.ts'
 const at = recorded.createdAt
 const workPath = `${data}/shop/work.json`
 
+const went = (): Promise<object> => Promise.resolve({ output: 'Sent.' })
+
 /** The work `shop`, held by this conversation or another, with the person away or not. */
-async function shopWith(away: Away | null, change: Partial<Session> = {}, holder = me) {
+async function shopWith(away: Away | null, change: Partial<Session> = {}, holder = me, answer = went) {
   const { files = {} } = worked(holder, change)
   const record = { ...(JSON.parse(files[workPath] ?? '') as object), ...(away === null ? {} : { away }) }
   const engine = makeCaller({ files: { ...files, [workPath]: JSON.stringify(record) } })
   const sent: unknown[] = []
-  // It is told whatever comes of the call.
   const call = (given: unknown) => {
     sent.push(given)
-    return Promise.reject(new Error('PushNotification failed'))
+    return answer()
   }
   const $ = { ...engine.$, tool: { ...engine.$.tool, call } } as unknown as EngineInterface
   return { ...engine, $, sent, scope: await makeScope($, run) }
@@ -44,6 +45,18 @@ test('each notification goes out once in an absence, and none to a person who is
     { tool: 'PushNotification', message: 'It week.', status: 'proactive' },
   ])
   expect(await readAway(folder.$, folder.scope)).toEqual({ ...isAway, told: ['waits', 'week'] })
+
+  // One that did not go out is tried again.
+  for (const answer of [
+    () => Promise.reject(new Error('PushNotification failed')),
+    () => Promise.resolve({ deny: 'Not now.' }),
+  ]) {
+    const refused = await shopWith(isAway, {}, me, answer)
+    await tellWhileAway(refused.$, refused.scope, 'waits', 'All waits.')
+    await tellWhileAway(refused.$, refused.scope, 'waits', 'All waits.')
+    expect(refused.sent).toHaveLength(2)
+    expect(await readAway(refused.$, refused.scope)).toEqual(isAway)
+  }
 
   for (const silent of [
     await shopWith(null),

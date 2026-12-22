@@ -28,7 +28,8 @@ export async function readAway($: EngineInterface, scope: Scope): Promise<Away |
 
 /**
  * Notifies the person while they are away, each of the three kinds once in an absence, and never while their stop stands,
- * also where the session it stands in has just ended. What comes of the notification changes nothing.
+ * also where the session it stands in has just ended. One that Claude Code refused does not count as sent, so that a
+ * later moment can try once more.
  */
 export async function tellWhileAway(
   $: EngineInterface,
@@ -40,7 +41,10 @@ export async function tellWhileAway(
   const { away, sessions = [] } = found?.work ?? {}
   if (found === null || away === undefined || away.told?.includes(what) === true) return
   if ((sessions.at(-1)?.stoppedAt ?? null) !== null) return
-  await $.tool.call({ tool: 'PushNotification', message: sentence, status: 'proactive' }).catch(() => null)
+  const sent = await $.tool
+    .call({ tool: 'PushNotification', message: sentence, status: 'proactive' })
+    .catch(() => null)
+  if (sent === null || sent.deny !== undefined) return
   await changeJson($, scope, found.path, asWork, (old) =>
     old?.away === undefined ? null : { away: { ...old.away, told: [...(old.away.told ?? []), what] } },
   )

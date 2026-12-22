@@ -79,10 +79,10 @@ async function runReport($: EngineInterface, call: Call): Promise<Outcome> {
   if (record.kind === 'unreadable') return endUnreadable(record.file)
   if (record.kind === 'missing') return refuse(reportTexts.noRecord(name, work))
   const { rounds: round = 1 } = record.value
-  // The order the agent was given and not the plan, which may have moved a requirement since. One that is gone or cannot
-  // be read names none, so that no agent is kept from filing its report.
+  // The order the agent was given and not the plan, which may have moved a requirement since. Where it is gone or cannot
+  // be read, the verdicts are taken as given, so that no agent is kept from filing its report.
   const order = await step(reportSteps.readOrder, () => readText($, briefFile(folder, name)))
-  const { requirements: ids = [] } = (order.kind === 'found' ? readFacts(order.value, name) : null) ?? {}
+  const ids = order.kind === 'found' ? (readFacts(order.value, name)?.requirements ?? null) : null
 
   // The report is a file the coordinator reads and its page is shown, so a secret in it is not kept, as in a plan.
   const masked = await step(reportSteps.maskTexts, () => maskValue($, call, call.input, ''))
