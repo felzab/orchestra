@@ -172,8 +172,8 @@ test('each name orchestra keeps is on the list, and each answer deletes what it 
     const isListed = (path: string): boolean => listed.some((one) => path === one || path.startsWith(`${one}/`))
     const own = Object.keys(files).filter((path) => path.startsWith(data) || path.startsWith(cache))
     expect(own.filter(isListed)).toEqual(own.filter((path) => isAll || isOfShop(path)))
-    // The link counts as nothing: each of the six files in the work's cache folder holds two bytes.
-    if (!isAll) expect(asked[0]).toContain(`In ${cache}:\n- shop (12 B)`)
+    // The link counts as nothing: each of the seven files in the work's cache folder holds two bytes.
+    if (!isAll) expect(asked[0]).toContain(`In ${cache}:\n- shop (14 B)`)
     expect(asked[0]?.includes('my-settings.json')).toBe(isAll)
 
     const isLeft = (path: string): boolean => made.files.get(path) === before.get(path)
