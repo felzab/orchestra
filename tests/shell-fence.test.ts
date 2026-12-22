@@ -1,5 +1,5 @@
 // The fence over the shell commands of orchestra's agents: what publishes is refused in both shells, and in Bash what would
-// change a file outside the agent's places by a path the command writes out. Everything else goes on.
+// change a file outside the agent's places by a path or a folder the command writes out. Everything else goes on.
 import type { AgentInfo, EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
@@ -12,7 +12,7 @@ const shared = '/home/ada/.cache/orchestra/shop/shop-1/scratch'
 const scratch = `${shared}/S1-BUILD`
 const pad = '/tmp/claude/scratchpad'
 
-/** `a1` has a record, and `a2` was let out without an order. */
+/** `a1` has a record, and `a2` and `a3` were let out without an order, `a3` without a tree. */
 const files: Readonly<Record<string, string>> = {
   ...worked(me).files,
   ...agentFiles('a1', 'S1-BUILD'),
@@ -29,21 +29,26 @@ const links = { [`${scratch}/link`]: '/other' }
 interface Setting {
   readonly tool?: 'Bash' | 'PowerShell'
   readonly agentId?: string
+  /** The folder the agent's shell starts each command in, where it is not its tree. */
+  readonly cwd?: string
   readonly isReadOnly?: true
   readonly isWindows?: boolean
 }
 
 /** The path a refusal names, `publishes` for one of publishing, or `null` where the command goes on. */
-async function judge(command: string, { tool = 'Bash', agentId = 'a1', isReadOnly, isWindows = false }: Setting = {}) {
+async function judge(command: string, setting: Setting = {}) {
+  const { tool = 'Bash', agentId = 'a1', cwd = `/shop/.claude/worktrees/agent-${agentId}`, isReadOnly } = setting
+  const { isWindows = false } = setting
   // On Windows every folder stands on the drive C:.
   const drive = isWindows ? 'C:' : ''
   const given = Object.entries({ ...files, [`${data}/held/${await keyOf(`${drive}/shop`)}.json`]: files[held] ?? '' })
   const { $ } = makeCaller({
     files: Object.fromEntries(given.map(([path, text]) => [`${drive}${path}`, text])),
     links: isWindows ? {} : links,
+    cwd: isWindows ? `C:${cwd}`.replaceAll('/', '\\') : cwd,
     env: isWindows ? { USERPROFILE: String.raw`C:\home\ada` } : { HOME: '/home/ada' },
   })
-  const agents = ['a1', 'a2'].map((id) => ({ id, type: 'orchestra:writer' }) as AgentInfo)
+  const agents = ['a1', 'a2', 'a3'].map((id) => ({ id, type: 'orchestra:writer' }) as AgentInfo)
   const info = { transcriptPath: '', platform: isWindows ? 'windows' : 'linux', scratchpadDir: `${drive}${pad}` }
   const root = { kind: 'dir', size: 0, mtimeMs: 0, isLink: false, realPath: `${drive}/` }
   // A drive's letter answers to either case, as on Windows.
@@ -164,7 +169,7 @@ test('what Claude Code reports as read-only passes and is not read', async () =>
   ])
 })
 
-test('behind one cd to a folder written in full, a path that is not lies in that folder', async () => {
+test('a path that is not written in full lies in the folder its part of the command runs in', async () => {
   const loop = `for f in a.md b.md; do perl -i -pe 's/a/b/' "$f"; done`
   const named = "perl -i -pe 's/a/b/' a.md"
   await compare([
@@ -179,10 +184,16 @@ test('behind one cd to a folder written in full, a path that is not lies in that
     ['cd /other && F=a.md; F="$F.bak"; rm "$F"', '/other/a.md'],
     ['cd ~ && rm a', '/home/ada/a'],
     ['cd / && rm a', '/a'],
+    ['cd /other && cd sub && rm a', '/other/sub/a'],
+    ['cd ../.. && rm a', '/shop/.claude/a'],
+    ['cd src && echo x > ../../../a', '/shop/.claude/a'],
+    ['OUT=/other/a; echo x > "$OUT"', '/other/a'],
     ...passing([
       `cd ${tree} && ${loop}`,
       `cd ${scratch} && ${named}`,
       '(cd /other; ls); rm a',
+      'rm src/a.ts',
+      'cd src && echo x > ../a',
       `cd ${shared} && echo x > ../scratch/S1-BUILD/f`,
       `cd /other && rm ${tree}/a`,
       `cd /other && D=${scratch}; ls > "$D/list"`,
@@ -192,16 +203,23 @@ test('behind one cd to a folder written in full, a path that is not lies in that
   ])
 })
 
-test('what is not written in full passes: a relative cd, several, a folder or a name set elsewhere, another form', async () => {
+test("an agent without a tree changes nothing in the person's folder, where its shell stands", async () => {
+  const setting = { agentId: 'a3', cwd: '/shop' }
+  await compare([
+    ['echo x >> brief.md', '/shop/brief.md', setting],
+    ["sed -i 's/a/b/' brief.md", '/shop/brief.md', setting],
+    ['rm *.txt', '/shop', setting],
+    ['cd src && pandoc a.docx -t plain > notes.md', '/shop/src/notes.md', setting],
+    ['echo x > a', '/shop/src/a', { ...setting, cwd: '/shop/src' }],
+    ...passing([`cd ${pad} && echo x > a`, `cp brief.md ${pad}/`, 'ls > /dev/null', 'cat < brief.md'], setting),
+  ])
+})
+
+test('what the command does not tell passes: a folder or a name set elsewhere or worked out, another form', async () => {
   await compare(
     passing([
-      'cd ../.. && rm a',
-      'cd src && echo x > ../../../a',
-      'cd /other && cd sub && rm a',
-      'cd "$D" && rm a',
-      'cd $(mktemp -d) && rm a',
-      'rm src/a.ts',
-      'OUT=/other/a; echo x > "$OUT"',
+      'cd "$D" && rm ../a',
+      'cd $(mktemp -d) && rm ../a',
       'cd /other && git diff > "$SCRATCH/d.txt"',
       'cd /other && T=$(mktemp); sort a > "$T"',
       'cd /other && for f in $(ls); do rm "$f"; done',
