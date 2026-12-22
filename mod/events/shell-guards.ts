@@ -1,10 +1,145 @@
-// The four guards against a shell command that does harm.
+// The four guards against a shell command that does harm. Of one that cannot be read to its end the parts before the fault
+// are judged, since the shell runs those.
 import type { EngineInterface } from 'claude-code'
+import { readShell, type ShellCommand } from '../core/shell.ts'
 import type { ShellCall } from '../core/tool-calls.ts'
 import type { Refusal, Scope } from '../core/types.ts'
+import { placesOf } from '../io/own-places.ts'
+import { spellPath } from '../io/workspace.ts'
+import { guardTexts } from '../text/shell-guards.ts'
 
-/** Why the command is refused before it runs, or `null`. */
-export function guardShell($: EngineInterface, scope: Scope, call: ShellCall): Promise<Refusal | null>
-export function guardShell(): Promise<Refusal | null> {
-  return Promise.resolve(null)
+type Part = ShellCommand['parts'][number]
+
+/** Why the command is refused before it runs, or `null`. Where several guards refuse it, the reason names each. */
+export async function guardShell($: EngineInterface, scope: Scope, call: ShellCall): Promise<Refusal | null> {
+  const isBash = call.tool === 'Bash'
+  const cwd = await $.session.cwd()
+  const command = readShell(call.command, call.tool, cwd)
+  const isWindows = (await $.session.info()).platform === 'windows'
+  const reasons = new Set<string>()
+  if (command.hasQuotedBacktick) reasons.add(guardTexts.backtick)
+  for (const part of command.parts) {
+    const [first = '', ...args] = part.words
+    const program = first
+      .replace(/^.*[\\/]/, '')
+      .replace(/\.exe$/i, '')
+      .toLowerCase()
+    if (isBash && isWindows && waitsForKeyboard(program, args, part)) reasons.add(guardTexts.python)
+    if (isBash ? printsAll(program, args) : listsAll(program, args)) reasons.add(guardTexts.environment)
+    const loss = program === 'git' ? lossOf(args) : null
+    if (loss === null) continue
+    // A push loses what others have too, and the coordinator has no place of its own.
+    const agentId = loss.kind === 'push' ? null : call.agentId
+    if (agentId !== null && (await isInOwnPlace($, scope, { agentId, cwd, command, part, loss }))) continue
+    reasons.add(guardTexts[loss.kind])
+  }
+  return reasons.size === 0 ? null : { reason: [...reasons].join('. '), instead: null, isPassable: true }
+}
+
+/** Python without a program, which on Windows never ends. The last redirect of its input counts, as in the shell. */
+function waitsForKeyboard(program: string, args: readonly string[], part: Part): boolean {
+  if (!/^(?:python3?|py)$/.test(program) || args.some((arg) => arg !== '-')) return false
+  const input = part.redirects.filter(({ operator }) => operator.startsWith('<')).at(-1)
+  return input === undefined ? !part.isAfterPipe : input.operator === '<<' && input.target === ''
+}
+
+/** Whether a program of Bash prints the whole environment. */
+function printsAll(program: string, args: readonly string[]): boolean {
+  switch (program) {
+    case 'printenv':
+      return args.every((arg) => arg.startsWith('-'))
+    case 'set':
+      return args.length === 0
+    case 'export':
+    case 'declare':
+    case 'typeset':
+      return args.every((arg) => /^-[px]+$/.test(arg))
+    case 'env':
+      return isBareEnv(args)
+    default:
+      return false
+  }
+}
+
+/** Whether `env` has nothing but options and assignments. With `-i` it prints none but those, and `-S` holds a command. */
+function isBareEnv(args: readonly string[]): boolean {
+  // The word behind `-u` and `-C` is the option's own.
+  const own = args.filter((_arg, at) => !/^(?:-[0v]*[uC]|--unset|--chdir)$/.test(args[at - 1] ?? ''))
+  return own.every((arg) =>
+    arg.startsWith('-') ? !/^-$|^-[0v]*[iS]|^--(?:ignore-e|split)/.test(arg) : arg.includes('='),
+  )
+}
+
+/** Whether a program of PowerShell lists the drive `env:` whole. */
+const listsAll = (program: string, args: readonly string[]): boolean =>
+  /^(?:get-childitem|gci|ls|dir)$/.test(program) && args.some((arg) => /^env:[\\/]?\*?$/i.test(arg))
+
+interface Loss {
+  readonly kind: 'reset' | 'clean' | 'push'
+  /** The folders behind `-C`, each seen from the one before it. */
+  readonly folders: readonly string[]
+  /** Whether an option names the checkout, wherever the command runs. */
+  readonly namesCheckout: boolean
+}
+
+/** What a call of git throws away, by its arguments, or `null`. */
+function lossOf(args: readonly string[]): Loss | null {
+  const folders: string[] = []
+  let namesCheckout = false
+  let at = 0
+  for (; args[at]?.startsWith('-') === true; at += 1) {
+    const option = args[at] ?? ''
+    if (/^--(?:git-dir|work-tree)/.test(option)) namesCheckout = true
+    if (option === '-C') folders.push(args[at + 1] ?? '')
+    if (/^(?:-[Cc]|--(?:git-dir|work-tree|namespace|config-env))$/.test(option)) at += 1
+  }
+  const kind = args[at]
+  const own = args.slice(at + 1)
+  const isLoss =
+    (kind === 'reset' && own.includes('--hard')) ||
+    (kind === 'clean' && !isDryRun(own)) ||
+    (kind === 'push' && own.some((arg) => /^(?:\+|-[^-o]*f|--force(?:-with-lease(?:=.*)?)?$)/.test(arg)))
+  return isLoss ? { kind, folders, namesCheckout } : null
+}
+
+/** Whether `git clean` only lists. What stands behind an `e` is the pattern of `-e`, in the same word or in the next. */
+const isDryRun = (args: readonly string[]): boolean =>
+  args.some((arg, at) => /^(?:-[^-e]*n|--dry-run$)/.test(arg) && !/^(?:-[^-e]*e|--exclude)$/.test(args[at - 1] ?? ''))
+
+interface Asked {
+  readonly agentId: string
+  readonly cwd: string
+  readonly command: ShellCommand
+  readonly part: Part
+  readonly loss: Loss
+}
+
+/**
+ * Whether the checkout an agent's git acts on lies in one of the agent's places, or in a folder the command works out,
+ * which nobody can tell. The checkout is asked for and not the folder: a tree that lost its `.git` is a folder of the
+ * main checkout. The agent's tree is told by the shell's folder, which names one of an agent without a record too.
+ */
+async function isInOwnPlace($: EngineInterface, scope: Scope, asked: Asked): Promise<boolean> {
+  const { agentId, cwd, command, part, loss } = asked
+  if (loss.namesCheckout) return false
+  if (['GIT_DIR', 'GIT_WORK_TREE'].some((name) => Object.hasOwn(command.variables, name))) return false
+  const written = loss.folders.reduce((from, to) => {
+    if (/[$`]/.test(to)) return null
+    if (/^(?:[\\/~]|[A-Za-z]:)/.test(to)) return to
+    return from === null ? null : `${from}/${to}`
+  }, part.folder)
+  if (written === null) return true
+  // Every place is given to the agent in full, and `~` is no folder to Claude Code's own look.
+  if (written.startsWith('~')) return false
+  const folder = await spellPath($, written)
+  const checkout = await $.vcs.detect({ path: folder })
+  const acted = checkout === null ? folder : await spellPath($, checkout.root)
+  const isIn = (place: string): boolean => acted === place || acted.startsWith(`${place}/`)
+
+  const name = `/.claude/worktrees/agent-${agentId}`
+  const here = await spellPath($, cwd)
+  const end = `${here}/`.indexOf(`${name}/`)
+  if (end >= 0 && isIn(here.slice(0, end + name.length))) return true
+  const places = (await placesOf($, scope, agentId))?.changes ?? []
+  return places.some(({ path }) => path !== null && isIn(path))
 }
