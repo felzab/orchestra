@@ -37,7 +37,7 @@ export function readTyped(
   if (text.slice(operation.length).trim() === '?') return { kind: 'fields', operation }
   const scan = new Scan(text, operation.length, page)
   scan.take(space)
-  const read = text[scan.at] === '{' ? readWhole(scan) : readFields(scan, schema)
+  const read = readFields(scan, schema)
   return 'input' in read
     ? { kind: 'call', operation, input: read.input }
     : { kind: 'malformed', operation, reason: read.reason }
@@ -121,13 +121,6 @@ class Scan {
       .map(({ start, end }) => ({ start: Math.max(start - at, 0), end: end - at }))
     return [{ character: at + 1 - words.length, command }, takeOut(this.text.slice(at), spans, fieldTexts.secret)]
   }
-}
-
-function readWhole(scan: Scan): Input {
-  const start = scan.at
-  if (!scan.skipJson()) return { reason: fieldTexts.badJson(null, ...scan.place()) }
-  if (!scan.isAtEnd()) return { reason: fieldTexts.afterJson(...scan.place(afterSpace(scan))) }
-  return { input: JSON.parse(scan.text.slice(start)) as JsonObject }
 }
 
 function afterSpace(scan: Scan): number {

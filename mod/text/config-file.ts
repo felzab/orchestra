@@ -35,9 +35,6 @@ export const configFileTexts = {
   outranked: (inForce: Setting): string => `, but ${sourced(inForce)} comes first and stays in force`,
   /** For a file that cannot be read: a project's value has taken the folder before anybody looks at it. */
   noSettingChanged: 'No setting was changed.',
-  unrecorded: (folder: string): string =>
-    'No setting of the project was changed. Orchestra writes each such change down first, and could not write it in ' +
-    `${folder}: another program holds the file, or this account may not change it. Run the command again.`,
   unread: (path: string, reason: string): string => `${path} cannot be read: ${reason}. It was not changed.`,
 
   // What does not count

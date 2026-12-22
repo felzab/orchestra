@@ -22,7 +22,15 @@ type Reason = 'landed' | 'discarded' | 'unused'
 type Removed =
   | { readonly kind: 'removed' }
   /** Something stays, the tree as it was, its folder or its branch, and this text says what and why. */
-  | { readonly kind: 'kept'; readonly why: string }
+  | {
+      readonly kind: 'kept'
+      readonly why: string
+      /**
+       * Whether the removal had begun, so that the tree may no longer be whole. It begins only once the looks have found
+       * nothing in the tree that would be lost. False where one of them kept everything as it was.
+       */
+      readonly isBegun: boolean
+    }
 
 /** The most `$.process.run` takes, in milliseconds: a tree with its packages holds tens of thousands of files. */
 const gitLimit = 600_000
@@ -39,18 +47,33 @@ class Stays extends Error {}
  * next. It throws nothing: each error is a tree that stays.
  */
 export async function removeTree($: EngineInterface, scope: Scope, tree: AgentTree, reason: Reason): Promise<Removed> {
+  let isBegun = false
+  const noteBegin = (): void => {
+    isBegun = true
+  }
   try {
-    const left = await takeAway($, scope, tree, reason)
-    return left.length === 0 ? { kind: 'removed' } : { kind: 'kept', why: left.join('\n') }
+    const left = await takeAway($, scope, { tree, reason, noteBegin })
+    return left.length === 0 ? { kind: 'removed' } : { kind: 'kept', why: left.join('\n'), isBegun }
   } catch (error) {
     const words = error instanceof Error ? error.message : String(error)
     const why = error instanceof Stays ? words : treeReasons.failed(words)
-    return { kind: 'kept', why: treeTexts.stays(tree.path, why) }
+    return { kind: 'kept', why: treeTexts.stays(tree.path, why), isBegun }
   }
 }
 
+interface Task {
+  readonly tree: AgentTree
+  readonly reason: Reason
+  /** Called right before the first thing goes. */
+  readonly noteBegin: () => void
+}
+
 /** Looks first and takes away then. It gives a text for each thing that stays although the tree is off git's list. */
-async function takeAway($: EngineInterface, scope: Scope, tree: AgentTree, reason: Reason): Promise<readonly string[]> {
+async function takeAway(
+  $: EngineInterface,
+  scope: Scope,
+  { tree, reason, noteBegin }: Task,
+): Promise<readonly string[]> {
   // The removal runs from here and never from the tree: on Windows a program that stands in a folder keeps it there.
   const { workspace } = scope.place
   const { path, main, entry } = await findTree($, workspace, tree)
@@ -69,6 +92,7 @@ async function takeAway($: EngineInterface, scope: Scope, tree: AgentTree, reaso
   // Directly before the first thing goes, since a message may have started the agent again while git was asked.
   await judgeAgent($, scope, tree.agentId)
   scope.signal.throwIfAborted()
+  noteBegin()
   if (isWhole) {
     await removeLinks($, path, hasSubmodules)
     await clearSetUp($, scope, { ...tree, path }, reason)
