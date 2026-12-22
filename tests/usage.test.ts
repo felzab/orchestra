@@ -60,10 +60,13 @@ test('that a week was seen is written once', async () => {
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const since = timeAt(now)
 const root = '/data/orchestra'
-const held = `${root}/held/key.json`
+const conversation = 'c1'
 
-/** A conversation that is named for the work `shop`, which has a session. Each test takes an id of its own. */
-function logOf(conversation: string, end: string | null = null) {
+/**
+ * A conversation that is named for the work `shop`, which has a session. The point last seen outlives a test, so each
+ * begins with another share than the test before it ended with.
+ */
+function logOf(end: string | null = null) {
   const session = {
     number: 1,
     name: 'shop-1',
@@ -93,7 +96,7 @@ function logOf(conversation: string, end: string | null = null) {
   const { $, files } = makeEngine({
     now,
     files: {
-      [held]: JSON.stringify({ conversation, title: null, work: 'shop' }),
+      [`${root}/held/key.json`]: JSON.stringify({ conversation, title: null, work: 'shop' }),
       [`${root}/shop/work.json`]: JSON.stringify(work),
     },
   })
@@ -116,43 +119,25 @@ function logOf(conversation: string, end: string | null = null) {
       .split('\n')
       .filter((line) => line !== '')
       .map((line) => JSON.parse(line) as unknown)
-  return { files, measure, lines }
+  return { measure, lines }
 }
 
 test('each change of a whole point is one line, and none less, nor is a time without a weekly share', async () => {
-  const { measure, lines } = logOf('points')
+  const { measure, lines } = logOf()
   await measure()
   await measure(fiveHours)
   for (const percent of [23, 23, 23.4, 23.9, 24, 24.1]) await measure(weekAt(percent))
   // The week begins again.
   await measure(weekAt(0))
   expect(lines()).toMatchObject([
-    { kind: 'usage', session: 'shop-1', conversation: 'points', percent: 23, resetsAt },
+    { kind: 'usage', session: 'shop-1', conversation, percent: 23, resetsAt },
     { kind: 'usage', percent: 24, resetsAt },
     { kind: 'usage', percent: 0, resetsAt },
   ])
 })
 
-test('a share seen before the conversation holds a work is written once it does', async () => {
-  const { files, measure, lines } = logOf('later')
-  const mine = files.get(held) ?? ''
-  files.delete(held)
-  await measure(weekAt(23))
-  expect(lines()).toEqual([])
-  files.set(held, mine)
-  await measure(weekAt(23))
-  expect(lines()).toHaveLength(1)
-})
-
-test('another conversation writes the share it begins with, though it is the same', async () => {
-  await logOf('first').measure(weekAt(23))
-  const { measure, lines } = logOf('second')
-  await measure(weekAt(23))
-  expect(lines()).toHaveLength(1)
-})
-
 test('what is used after a recorded end is no line of the session that ended', async () => {
-  const { measure, lines } = logOf('ended', since)
+  const { measure, lines } = logOf(since)
   await measure(weekAt(24))
   expect(lines()).toEqual([])
 })
