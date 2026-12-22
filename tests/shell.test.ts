@@ -29,7 +29,7 @@ test('one command is one part, with nothing beside it', () => {
     joints: [],
     variables: { LC_ALL: ['C'] },
     hasQuotedBacktick: false,
-    faults: [],
+    isWhole: true,
   })
 })
 
@@ -193,7 +193,7 @@ test('a command runs in the folder the changes before it lead to, and in null wh
       ['if a; then cd x; fi; b', ['/shop', '/shop', null]],
       ['for f in 1 2; do a; cd ..; done; b', [null, null, null]],
       ['f() { cd x; }; f; b', [null, null, null]],
-      // What was read before a fault runs where it would without one.
+      // What stands before the place where the reading stops runs where it would in a whole command.
       ['cd src && (cd x; a) && b && c "d', ['/shop', '/shop/src', '/shop/src/x', '/shop/src']],
     ],
   )
@@ -274,31 +274,27 @@ test('each variable that is set stands with the values written out', () => {
   expect(bash('A=1; b').parts[0]?.variables).toEqual({})
 })
 
-test('what cannot be read is a fault, and every command before it is kept', () => {
-  const unclosed = (opener: string) => [`No end was found for ${opener} in the command.`]
-  const unexpected = (found: string) => [`The command has "${found}" where the shell takes none.`]
-  const unfinished = ['The command ends where more has to follow.']
+test('a command that cannot be read to its end is not whole, and every command before that is kept', () => {
   holds(
-    (command) => [wordsOf(bash(command)), bash(command).faults],
+    (command) => [wordsOf(bash(command)), bash(command).isWhole],
     [
-      ['a; b "c', [['a'], unclosed('"')]],
-      ["a\nb 'c", [['a'], unclosed("'")]],
-      ['a; b $(c', [['a', 'c'], unclosed('$(')]],
-      ["a <<E\n$(b)\nE\nc 'd", [['b', 'a'], unclosed("'")]],
-      ['a; b)', [['a', 'b'], unexpected(')')]],
-      ['a; done', [['a'], unexpected('done')]],
-      ['a b (c)', [[], unexpected('(')]],
-      ['a; if b; then c', [['a', 'b', 'c'], unfinished]],
-      ['a | b &&', [['a', 'b'], unfinished]],
-      ['# a', [[], []]],
+      ['a; b "c', [['a'], false]],
+      ["a\nb 'c", [['a'], false]],
+      ['a; b $(c', [['a', 'c'], false]],
+      ["a <<E\n$(b)\nE\nc 'd", [['b', 'a'], false]],
+      ['a; b)', [['a', 'b'], false]],
+      ['a; done', [['a'], false]],
+      ['a b (c)', [[], false]],
+      ['a; if b; then c', [['a', 'b', 'c'], false]],
+      ['a | b &&', [['a', 'b'], false]],
+      ['# a', [[], true]],
     ],
   )
 })
 
-test('a command made to exhaust the reader is a fault or is read to its end', () => {
+test('a command made to exhaust the reader is given up or read to its end', () => {
   const many = 50_000
-  const tooDeep = ['The command is nested too deeply to be read.']
-  for (const opener of ['$(', '{ ', '"${a:-']) expect(bash(opener.repeat(many)).faults).toEqual(tooDeep)
+  for (const opener of ['$(', '{ ', '"${a:-']) expect(bash(opener.repeat(many)).isWhole).toBe(false)
   expect(lastFolder(bash(`${'cd a; '.repeat(2000)}b`))).toBe(null)
   // Each value is twice as long as the one before it.
   const doubled = Array.from({ length: 99 }, (_, n) => `b${String(n + 1)}=$b${String(n)}$b${String(n)}; `)
@@ -319,16 +315,16 @@ test('a command of PowerShell is found by its words wherever it stands', () => {
 
 test('what stands in a string, a here-string or a comment of PowerShell is no command', () => {
   holds(
-    (command) => [wordsOf(powerShell(command)), powerShell(command).faults],
+    (command) => [wordsOf(powerShell(command)), powerShell(command).isWhole],
     [
-      ['git commit -m "git push later"', [['git·commit·-m·git push later'], []]],
-      [`git commit -m 'it''s; git push' "a \`"; b ""c"""`, [[`git·commit·-m·it's; git push·a "; b "c"`], []]],
-      [`git commit -m @'\nit's; git push\n(\n'@ -a`, [[`git·commit·-m·it's; git push\n(·-a`], []]],
-      ['git commit `\n  -a # ; git push\n<# git push\n #> b', [['git·commit·-a', 'b'], []]],
-      ['a; b "c', [['a'], ['No end was found for " in the command.']]],
-      ["a; b @'\nc", [['a'], [`No end was found for @' in the command.`]]],
-      ['a; b (c', [['a', 'b', 'c'], ['The command ends where more has to follow.']]],
-      ['a } b', [['a'], ['The command has "}" where the shell takes none.']]],
+      ['git commit -m "git push later"', [['git·commit·-m·git push later'], true]],
+      [`git commit -m 'it''s; git push' "a \`"; b ""c"""`, [[`git·commit·-m·it's; git push·a "; b "c"`], true]],
+      [`git commit -m @'\nit's; git push\n(\n'@ -a`, [[`git·commit·-m·it's; git push\n(·-a`], true]],
+      ['git commit `\n  -a # ; git push\n<# git push\n #> b', [['git·commit·-a', 'b'], true]],
+      ['a; b "c', [['a'], false]],
+      ["a; b @'\nc", [['a'], false]],
+      ['a; b (c', [['a', 'b', 'c'], false]],
+      ['a } b', [['a'], false]],
     ],
   )
 })

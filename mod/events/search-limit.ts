@@ -55,14 +55,14 @@ export async function endSearch($: EngineInterface, result: ToolCallResult): Pro
 /** Whether the command searches and nothing in it does other work. One that cannot be read to its end may do some. */
 function onlySearches(command: string): boolean {
   // The folder it starts in changes nothing here.
-  const { parts, faults } = readShell(command, 'Bash', '/')
+  const { parts, isWhole } = readShell(command, 'Bash', '/')
   // A redirect of a loop or a group is a part without a program.
   const programs = parts.filter(({ words }) => words.length > 0)
   const isBeside = (part: Part): boolean => {
     const program = programName(part.words[0] ?? '')
     return (harmless.includes(program) && !writesFile(part)) || (part.isAfterPipe && readers.includes(program))
   }
-  return faults.length === 0 && programs.some(isSearch) && programs.every((part) => isSearch(part) || isBeside(part))
+  return isWhole && programs.some(isSearch) && programs.every((part) => isSearch(part) || isBeside(part))
 }
 
 /** Whether a redirect of its own changes a file. One as `2>&1` leads into another stream. */

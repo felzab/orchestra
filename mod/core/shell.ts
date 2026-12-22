@@ -2,7 +2,6 @@
 // right and first into nodes: which folder a command runs in depends on what stands behind it too, as in
 // `cd shop || exit 1`. PowerShell is only split into its commands, with the variables set to a text in quotes, since three
 // guards alone ask for its words.
-import { shellTexts } from '../text/shell.ts'
 
 /** One simple command of the whole, such as each side of a pipe. */
 interface ShellPart {
@@ -62,8 +61,8 @@ export interface ShellCommand {
    * where the shell runs what follows it. One behind a backslash is text and does not count.
    */
   readonly hasQuotedBacktick: boolean
-  /** Why the rest could not be taken apart. The parts are those read before it. */
-  readonly faults: readonly string[]
+  /** Whether it could be read to its end. Otherwise the parts are those before the place where the reading stopped. */
+  readonly isWhole: boolean
 }
 
 /** The command as its shell would take it apart, `folder` being where it starts. */
@@ -72,18 +71,18 @@ export function readShell(command: string, tool: 'Bash' | 'PowerShell', folder: 
   const start = placeOf(folder, null, isWindows)
   if (tool === 'PowerShell') return readPowerShell(command, start, isWindows)
   const notes: Notes = { read: [], joints: [], hasQuotedBacktick: false, moves: 0, depth: 0 }
-  const faults: string[] = []
+  let isWhole = true
   try {
     new BashReader(command, notes).list([])
   } catch (error) {
     if (!(error instanceof Unreadable)) throw error
-    faults.push(error.message)
+    isWhole = false
   }
   const walk = new Walk(isWindows)
   walk.run({ kind: 'list', nodes: notes.read }, start, false)
   const { parts, variables } = walk
   const { joints, hasQuotedBacktick } = notes
-  return { parts, joints, variables: Object.fromEntries(variables), hasQuotedBacktick, faults }
+  return { parts, joints, variables: Object.fromEntries(variables), hasQuotedBacktick, isWhole }
 }
 
 /** What stops the reading. It never leaves this file. */
@@ -97,7 +96,10 @@ const longest = 1024
 
 /** What a reader, and each one it starts for a text within, writes down beside the nodes. */
 interface Notes {
-  /** What was read to its end and is part of nothing larger that was. At a fault these are the commands before it. */
+  /**
+   * What was read to its end and is part of nothing larger that was. Where the reading stopped these are the commands
+   * before that.
+   */
   readonly read: Node[]
   readonly joints: string[]
   hasQuotedBacktick: boolean
@@ -249,23 +251,22 @@ class BashReader {
   }
 
   private refuse(): never {
-    const found = this.char
-    throw new Unreadable(found === undefined ? shellTexts.unfinished : shellTexts.unexpected(JSON.stringify(found)))
+    throw new Unreadable()
   }
 
   private nested<T>(work: () => T): T {
     this.notes.depth += 1
-    if (this.notes.depth > deepest) throw new Unreadable(shellTexts.tooDeep)
+    if (this.notes.depth > deepest) throw new Unreadable()
     const made = work()
     this.notes.depth -= 1
     return made
   }
 
   /** The commands from here to `end`, and the place moves behind it. */
-  private within(opener: string, end: string): Node {
+  private within(end: string): Node {
     return this.nested(() => {
       const node = this.list([end])
-      if (this.char === undefined) throw new Unreadable(shellTexts.unclosed(opener))
+      if (this.char === undefined) throw new Unreadable()
       this.at += end.length
       return node
     })
@@ -395,7 +396,7 @@ class BashReader {
     if (this.has('((')) return this.redirected(this.sum('(('))
     if (this.char === '(') {
       this.open('(')
-      return this.redirected(this.apart(() => this.within('(', ')')))
+      return this.redirected(this.apart(() => this.within(')')))
     }
     const keyword = this.take(
       /(?:\{|\}|\[\[|if|then|elif|else|fi|for|while|until|do|done|case|esac|function|select|coproc)(?=[\s;&|()<>]|$)/y,
@@ -413,7 +414,7 @@ class BashReader {
   private compound(keyword: string): Node {
     switch (keyword) {
       case '{':
-        return this.within('{', '}')
+        return this.within('}')
       case '[[':
         return this.condition()
       case 'if':
@@ -429,14 +430,14 @@ class BashReader {
       case 'case':
         return this.cases()
       default:
-        throw new Unreadable(shellTexts.unexpected(JSON.stringify(keyword)))
+        throw new Unreadable()
     }
   }
 
   /** The commands up to the first of the keywords, which is passed over. */
   private upTo(...ends: string[]): Node {
     const node = this.list(ends)
-    if (this.endAt(ends) === undefined) throw new Unreadable(shellTexts.unfinished)
+    if (this.endAt(ends) === undefined) throw new Unreadable()
     this.ended = this.endAt(ends) ?? ''
     this.at += this.ended.length
     return node
@@ -510,7 +511,7 @@ class BashReader {
     const inner: Node[] = []
     for (;;) {
       this.take(/(?:[ \t\n]|\\\n)*/y)
-      if (this.char === undefined) throw new Unreadable(shellTexts.unclosed('[['))
+      if (this.char === undefined) throw new Unreadable()
       if (this.takeWord(']]')) return settingNode([], inner)
       if (this.take(/[()|&]|[<>](?!\()/y) === null) this.wordHere(inner)
     }
@@ -524,7 +525,7 @@ class BashReader {
       let depth = 0
       for (;;) {
         const { char } = this
-        if (char === undefined) throw new Unreadable(shellTexts.unclosed(opener))
+        if (char === undefined) throw new Unreadable()
         if (char === ')' && depth === 0) {
           this.expect('))')
           return
@@ -661,7 +662,7 @@ class BashReader {
         this.at += 2
       } else if (char === "'") {
         const end = this.text.indexOf("'", this.at + 1)
-        if (end < 0) throw new Unreadable(shellTexts.unclosed(char))
+        if (end < 0) throw new Unreadable()
         word.text += this.text.slice(this.at + 1, end)
         word.isQuoted = true
         this.at = end + 1
@@ -688,7 +689,7 @@ class BashReader {
     const elements: Word[] = []
     this.at += 1
     for (this.lineBreaks(); this.char !== ')'; this.lineBreaks()) {
-      if (this.char === undefined) throw new Unreadable(shellTexts.unclosed('('))
+      if (this.char === undefined) throw new Unreadable()
       elements.push(this.nested(() => this.wordHere(word.inner)))
     }
     this.at += 1
@@ -702,7 +703,7 @@ class BashReader {
     for (;;) {
       word.text += this.take(/[^"\\$`]+/y)?.[0] ?? ''
       const { char, next } = this
-      if (char === undefined) throw new Unreadable(shellTexts.unclosed('"'))
+      if (char === undefined) throw new Unreadable()
       if (char === '"') break
       if (char === '\\') {
         if (next !== '\n') word.text += next !== undefined && '$`"\\'.includes(next) ? next : `\\${next ?? ''}`
@@ -715,7 +716,7 @@ class BashReader {
   /** A `$'...'` with the common escapes put in. Any other stays as it is written. */
   private ansiQuoted(word: Word): void {
     const [, text] = this.take(/\$'([^'\\]*(?:\\[\s\S][^'\\]*)*)'/y) ?? []
-    if (text === undefined) throw new Unreadable(shellTexts.unclosed("$'"))
+    if (text === undefined) throw new Unreadable()
     word.isQuoted = true
     word.text += text.replace(/\\([ntr'"\\])|\\[\s\S]/g, (written, common?: string) =>
       common === undefined ? written : ({ n: '\n', t: '\t', r: '\r' }[common] ?? common),
@@ -768,14 +769,14 @@ class BashReader {
     const word = newWord(inner)
     for (;;) {
       const { char } = this
-      if (char === undefined) throw new Unreadable(shellTexts.unclosed('${'))
+      if (char === undefined) throw new Unreadable()
       if (char === '}') break
       if (char === '\\') this.at += 2
       else if (char === '"') this.doubleQuoted(word)
       else if (char === "'") {
         // Bash pairs these within a double-quoted string too, though it leaves them in the value there.
         const end = this.text.indexOf("'", this.at + 1)
-        if (end < 0) throw new Unreadable(shellTexts.unclosed(char))
+        if (end < 0) throw new Unreadable()
         this.at = end + 1
       } else if (!this.isExpanded(word, isInQuotes)) this.at += 1
     }
@@ -787,7 +788,7 @@ class BashReader {
     const { waiting } = this
     this.waiting = []
     this.open(opener)
-    word.inner.push(this.apart(() => this.within(opener, ')')))
+    word.inner.push(this.apart(() => this.within(')')))
     this.waiting = waiting
     word.isComputed = true
     word.text += this.text.slice(from, this.at)
@@ -801,7 +802,7 @@ class BashReader {
     for (;;) {
       command += this.take(/[^`\\]+/y)?.[0] ?? ''
       const { char, next } = this
-      if (char === undefined) throw new Unreadable(shellTexts.unclosed('`'))
+      if (char === undefined) throw new Unreadable()
       if (char === '`') break
       const isEscaped = next !== undefined && (isInQuotes ? '$`\\"' : '$`\\').includes(next)
       command += isEscaped ? next : `\\${next ?? ''}`
@@ -862,37 +863,37 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
     if (words.length > 0) commands.push({ words, isInner: depth > 0 })
     words = []
   }
-  /** Reads one thing and answers why it cannot be read, or `null`. */
-  const step = (): string | null => {
+  /** Reads one thing and answers whether it could. */
+  const step = (): boolean => {
     const isStart = pieces.length === 0
     // A stream sent into another, such as `2>&1`, holds a `&` that ends nothing.
     if (take(/[^\S\n]+|`\r?\n|<#[\s\S]*?#>/y) !== null || (isStart && take(/#.*|[\d*]?>&\d/y) !== null)) {
       endWord()
-      return null
+      return true
     }
     // What a variable is set to can be a command.
     const setting = isStart && words.length === 0 ? take(/\$(?:(\w+)|[\w:]+)\s*=\s*/y) : null
     if (setting !== null) {
       const from = at
       const value = takeString()
-      const isWhole = take(/[^\S\n]*(?=[;\n})#]|$)/y) !== null
+      const isAlone = take(/[^\S\n]*(?=[;\n})#]|$)/y) !== null
       at = from
       const name = setting[1]?.toLowerCase()
-      if (name !== undefined) settings.set(name, [...(settings.get(name) ?? []), isWhole ? value : null])
-      return null
+      if (name !== undefined) settings.set(name, [...(settings.get(name) ?? []), isAlone ? value : null])
+      return true
     }
     const opener = isStart ? take(/@(['"])[^\S\n]*\n/y) : null
     if (opener !== null) {
       const end = text.indexOf(`\n${opener[1] ?? ''}@`, at - 1)
-      if (end < 0) return shellTexts.unclosed(opener[0].trim())
+      if (end < 0) return false
       pieces.push(text.slice(at, end))
       at = end + 3
-      return null
+      return true
     }
     const quoted = takeString()
     if (quoted !== null) {
       pieces.push(quoted)
-      return null
+      return true
     }
     const variable = take(/\$\{[^{}]*\}/y)
     const bracket = variable === null ? take(/[$@]?[({]|[)}\n;|&]/y)?.[0] : undefined
@@ -900,18 +901,18 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
       endCommand()
       if (/[({]/.test(bracket)) depth += 1
       if (/[)}]/.test(bracket)) depth -= 1
-      return depth < 0 ? shellTexts.unexpected(JSON.stringify(bracket)) : null
+      return depth >= 0
     }
     const plain = variable ?? take(/`([\s\S])|[$@#`]|<(?!#)|[^\s'"`$@#(){};|&<]+/y)
-    if (plain === null) return shellTexts.unclosed(text.startsWith('<#', at) ? '<#' : (text[at] ?? ''))
+    if (plain === null) return false
     pieces.push(plain[1] ?? plain[0])
-    return null
+    return true
   }
-  let fault: string | null = null
-  while (at < text.length && fault === null) fault = step()
-  if (fault === null) {
+  let isWhole = true
+  while (at < text.length && isWhole) isWhole = step()
+  if (isWhole) {
     endCommand()
-    if (depth > 0) fault = shellTexts.unfinished
+    isWhole = depth === 0
   }
   /** The one value of a variable, or `null`. */
   const knownOf = (name = ''): string | null => {
@@ -937,7 +938,7 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
   const variables = Object.fromEntries(
     [...settings].map(([name, values]) => [name, values.filter((value) => value !== null)]),
   )
-  return { parts, joints: [], variables, hasQuotedBacktick: false, faults: fault === null ? [] : [fault] }
+  return { parts, joints: [], variables, hasQuotedBacktick: false, isWhole }
 }
 
 /** A folder, `null` for one the command does not tell, and `undefined` where nothing runs any more. */
