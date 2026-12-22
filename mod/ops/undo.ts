@@ -9,7 +9,7 @@ import { git } from '../io/git.ts'
 import { look } from '../io/holder.ts'
 import { barOf, branchAt } from '../io/landing-bars.ts'
 import { runBetweenLooks } from '../io/outside-changes.ts'
-import { revert, undoOf } from '../io/revert.ts'
+import { revert, standingUndo, undosBehind } from '../io/revert.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { nameFile, ran, step } from '../io/work.ts'
 import { findAllWorks } from '../io/works.ts'
@@ -212,11 +212,11 @@ async function askGit($: EngineInterface, folder: string, landings: readonly Lan
   const undone = new Map<string, string>()
   const missing: TakenBack[] = []
   let commits = [...landings.map(({ commit }) => commit), ...logged.map(({ revert: undo }) => undo)]
+  const undos = await undosSince($, folder, commits)
   while (commits.length > 0) {
-    const undos = await Promise.all(commits.map((commit) => undoIfThere($, folder, commit)))
     const fresh: TakenBack[] = []
-    for (const [index, landing] of commits.entries()) {
-      const undo = undos[index] ?? null
+    for (const landing of commits) {
+      const undo = standingUndo(undos, landing)
       if (undo === null) continue
       undone.set(landing, undo)
       if (!logged.some((one) => one.revert === undo)) fresh.push({ landing, revert: undo })
@@ -228,15 +228,20 @@ async function askGit($: EngineInterface, folder: string, landings: readonly Lan
   return { undone, missing }
 }
 
-/** The undo of a commit, or `null`, also for a commit that git has cleared away since. */
-async function undoIfThere($: EngineInterface, folder: string, commit: string): Promise<string | null> {
-  try {
-    return await undoOf($, folder, commit)
-  } catch (error) {
-    const known = await git($, folder, ['rev-parse', '--verify', '--quiet', `${commit}^{commit}`])
-    if (known === 'missing' || known.exitCode === 0) throw error
-    return null
+/**
+ * Each undo of these commits, which stand in their order with the oldest first: every undo lies behind that one. Where git
+ * has cleared it away since, the next counts.
+ */
+async function undosSince($: EngineInterface, folder: string, commits: readonly string[]) {
+  for (const commit of commits) {
+    try {
+      return await undosBehind($, folder, commit)
+    } catch (error) {
+      const known = await git($, folder, ['rev-parse', '--verify', '--quiet', `${commit}^{commit}`])
+      if (known === 'missing' || known.exitCode === 0) throw error
+    }
   }
+  return []
 }
 
 /** The commit a word names: an agent's last landing, or the one landing or undo whose commit begins so. */

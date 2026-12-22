@@ -229,6 +229,15 @@ test('an undo that is in no line is written down by the next call, which reverts
   expect(made.lines('undone')).toMatchObject([{}, { landing: undone, revert: back }, { landing: first }])
 })
 
+test('where git has cleared the oldest landing away the undo of a later one is found all the same', async () => {
+  const { undo, land, files, git, tip } = shop()
+  land('S1-BUILD', { 'a.txt': 'till\n' })
+  files.set(log, (files.get(log) ?? '').replace(tip(), '0123456789'.repeat(4)))
+  const second = land('S2-BUILD', { 'new.txt': 'new\n' })
+  git('revert', '--no-edit', '-m', '1', second)
+  expect((await undo()).text).toContain(`${second}, with the work of S2-BUILD, is taken back already`)
+})
+
 test('a commit that speaks of another one takes back that one alone', async () => {
   const { undo, land, commit, lines } = shop()
   const first = land('S1-BUILD', { 'a.txt': 'till\n' })

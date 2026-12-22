@@ -78,6 +78,8 @@ const steps: readonly Step[] = [
   // A revert of it, which needs the parent it goes back to.
   call(shop, 'revert', '--no-edit', 'HEAD'),
   call(shop, 'revert', '--no-edit', '-m', '1', 'HEAD'),
+  read(shop, 'log', '-z', '--grep=This reverts commit', '--format=%H%n%B', 'main..HEAD'),
+  read(shop, 'log', '--grep=no such words', '--format=%H', 'main..HEAD'),
   // A commit by a list of paths, without what is left out.
   write(shop, 'mine.txt', 'mine\n'),
   write(shop, 'my.key', 'key\n'),
