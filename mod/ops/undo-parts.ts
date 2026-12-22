@@ -1,12 +1,11 @@
 // What an undo takes back beside the files.
 import type { EngineInterface } from 'claude-code'
-import { findOpenSession } from '../core/holder.ts'
-import { logFolder, planFile, workFile } from '../core/paths.ts'
-import { asLogLine, asPlan, asWork, isOfKind, type LogFields, type LogLine, type PlannedItem } from '../core/records.ts'
+import { logFolder, planFile } from '../core/paths.ts'
+import { asLogLine, asPlan, isOfKind, type LogFields, type LogLine, type PlannedItem } from '../core/records.ts'
 import type { UndoPart } from '../core/types.ts'
 import { lineInto } from '../io/log.ts'
-import { changeJson, readJson, readLines } from '../io/store.ts'
-import { endUnwritten, nameFile } from '../io/work.ts'
+import { changeJson, readLines } from '../io/store.ts'
+import { endUnwritten } from '../io/work.ts'
 import { undoPartTexts } from '../text/undo-parts.ts'
 
 type Undone = Parameters<UndoPart['run']>[0]
@@ -43,15 +42,10 @@ export function itemPart($: EngineInterface): UndoPart {
 
 /** The line comes last, since the next `undo` makes both anew where it is missing. */
 async function settleItem($: EngineInterface, undone: Undone): Promise<string | null> {
-  const { scope, folder, landing, revert, item } = undone
-  const work = await readJson($, workFile(folder), asWork)
-  if (work.kind === 'unreadable') return nameFile(work.file)
-  const session = work.kind === 'found' ? (findOpenSession(work.value) ?? work.value.sessions.at(-1)) : undefined
-  if (session === undefined) return undoPartTexts.noSession
-
+  const { scope, folder, session, landing, revert, item } = undone
   const told = item === null ? null : await changeItem($, undone, item)
   if (told !== null && !told.isWritten) return told.text
-  const about = { folder, session: session.name, conversation: scope.place.conversation }
+  const about = { folder, session, conversation: scope.place.conversation }
   const unlogged = endUnwritten(await lineInto($, scope, about, 'undone', { landing, revert }))
   return unlogged === null ? [told?.text, undoPartTexts.logged].filter(Boolean).join(' ') : unlogged.text
 }

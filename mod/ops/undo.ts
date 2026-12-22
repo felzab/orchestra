@@ -295,6 +295,7 @@ async function note(
     scope: call,
     work,
     folder,
+    session: found.session,
     landing,
     revert: undo,
     agent: agents.find(({ name }) => name === landed?.agent) ?? null,
