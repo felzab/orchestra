@@ -4,7 +4,7 @@ import { StepFailed } from '../core/fault.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { sessionCacheFolder, setUpFolder, workFile, workFolder } from '../core/paths.ts'
 import { asLeftBySetUp, asWork, type LeftBySetUp } from '../core/records.ts'
-import type { AgentTree, Approval, Scope } from '../core/types.ts'
+import type { AgentTree, Approval, Scope, Written } from '../core/types.ts'
 import { dispatchSteps } from '../text/dispatch.ts'
 import { treeSetupTexts, type Ending } from '../text/tree-setup.ts'
 import { findStarted } from './agents.ts'
@@ -101,6 +101,21 @@ export async function changedBeyondSetUp(
     return now !== undefined && then?.size === now.size && then.mtimeMs === now.mtimeMs
   }
   return changes.map(({ path }) => path).filter((path) => !isLeft(path))
+}
+
+/**
+ * Writes down how the files the set-up left stand now, and lists no other. `land` calls it behind the project's steps, before
+ * which it found nothing changed beyond the set-up: so a change of such a file is a step's, and is not taken for the agent's
+ * at the next look. `null` where there was nothing to write.
+ */
+export async function keepStands($: EngineInterface, scope: Scope, tree: AgentTree): Promise<Written | null> {
+  const { files } = await leftBySetUp($, scope, tree.agentId)
+  const folder = files.length === 0 ? null : await folderOf($, scope, tree.agentId)
+  if (folder === null) return null
+  const stands = await readStands($, tree.path, await readChanges($, tree.path))
+  return writeJson($, scope, listFile(folder), {
+    files: files.map((file) => ({ ...file, ...stands.get(file.path) })),
+  })
 }
 
 /**
