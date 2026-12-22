@@ -104,7 +104,7 @@ release.
 | D27 | Recorded: what the third dispatch returns where `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` is 2 | Windows | `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=2 claude -p` with three `Agent` calls, the first two still running | Exit 0. The third returns at once with `isError: true` and "Concurrent subagent limit reached. You can run 2 subagents at once. Do not retry. If the user wants more concurrent subagents, ask them to increase CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS." It raises no `agent.spawn`, so a mod sees it only in what `next(e)` returns at `tool.call`. A mod's own `$.agent.spawn` resolves to `{ deny }` with the same text. Once an agent has ended, the same call starts | 2.1.352 | holds; `$.agent.limits()` gives the limit beforehand: 2 here, and 20 with the variable unset. Since 2.1.349 the documentation gives 64 where it is unset, or 32 with 4 GB of memory or less, and a value under `env` in the person's settings stands over the shell's |
 | D28 | Recorded: the wall time orchestra 0.5.3 adds to each tool call, as [the baseline](#the-baseline) gives it | Windows, and WSL in its own file system; headless, with the stand-in in the model's place | `python checks/baseline/speed.py <claude program> <plugin folder> <new folder> --pairs 5`, and the same with `--open`: 50 fixed tool calls a run, the plugin on and off alternately, five pairs after one that fills the caches | Exit 0 each time. Added to a call, as the median of the pairs (lowest to highest): with none of 0.5.3's own sessions open 54.8 ms (51.1 to 59.6) on Windows and 13.8 ms (13.2 to 25.4) in WSL; with one open 97.4 ms (96.7 to 105.1) and 38.2 ms (35.6 to 39.9). The cost lies on Edit and Write; Read and Bash gain next to nothing | 2.1.352 | holds |
 | D29 | Recorded: a real payload of every event orchestra uses, and what `$.session.send` and `$.session.version` answer | Windows and WSL | `claude -p` with the probe loaded, in live sessions with a real model and with the stand-in, and one terminal session on each side, and one person's look in the desktop app ([D38](#d38)); then a script that replaces each path, id and date | 158 files, 83 from Windows and 75 from WSL, under [`checks/payloads/`](../checks/payloads). Recorded: `$.session.version()` gives `{ version, base, builtAt }`; `$.session.send` to a name nobody holds gives `isDelivered: false` with a reason, and to an agent that has just ended `isDelivered: true`, which starts it again. [Each event's file](#d29) | 2.1.352 on Windows, 2.1.346 in WSL | holds for the events that have a file. `prompt.context`, `settings.read`, `mcp.connect`, `classic.UserPromptSubmit` and `state.set` have none; the session that builds the handler of one records it |
-| D30 | Each model alias resolves to a model on Amazon Bedrock, on Google Cloud's Agent Platform (Vertex) and on Microsoft Foundry | nowhere | none | Documentation only: every alias names a model on all three, and on Amazon Bedrock `sonnet` names the older Sonnet 4.5 ([Model aliases](https://code.claude.com/docs/en/model-config)). Each alias and the three passages below | none; the pages were read on 2026-12-18 | not drivable: no login with any of the three providers was available |
+| D30 | Each model alias resolves to a model on Amazon Bedrock, on Google Cloud's Agent Platform (Vertex) and on Microsoft Foundry | nowhere | none | Documentation only: every alias names a model on all three. From 2.1.354 on `opus` names Opus 5.6 and `sonnet` Sonnet 5.6 there, but for some regions of Amazon Bedrock and its Mantle endpoint ([Model aliases](https://code.claude.com/docs/en/model-config)). [Each alias, and where the sources differ](#d30) | none; the pages were read on 2026-12-23 | not drivable: no login with any of the three providers was available |
 | D31 | A plain folder can have a private history: a git directory outside the folder, a first commit, a worktree given to an agent, a merge checked out into the folder, and an undo, with no `.git` left in the folder. Recorded: the time the first commit takes | Windows and WSL, on the folder of D22 | `git --git-dir=<history> --work-tree=<folder>` for each step, run by the mod; an agent edits, creates, deletes and overwrites files in its worktree | Every step exits 0 on both. The agent's worktree was answered by the mod at `vcs.isolate`. After the undo the folder's files have the same hash as before the merge, and no `.git` is in it. Recorded, the first commit: 23.8 to 25.6 seconds on Windows, 11.1 to 14.7 in WSL. [The detail](#d31) | 2.1.352 on Windows, 2.1.346 in WSL | holds, with the worktree given by `vcs.isolate`; given by `cwd` alone, the agent could neither read nor change a file there. 1.0 builds nothing on it: where git is missing, orchestra sets it up in the folder itself |
 | D32 | A handler can open the program's own dialog with `$.ui.ask`, run `gh` through `$.process` to list issues, create one and add a reaction, and send a notification to the phone. A stand-in for `gh` records the calls, so no real issue is made | Windows, headless and in a terminal | `$.ui.ask` from the probe's command and from a `tool.call` handler; `gh` through `$.process`, with a stand-in for `gh` first on the path; `$.ui.notify`, and `$.tool.call` of `PushNotification` | The dialog's answer "Blue" was recorded from both places, and a terminal draws the dialog. The stand-in recorded the three calls, quotation marks and a line break intact, each with exit 0. `$.ui.notify` reaches a terminal only. `PushNotification`, called by the mod, answered `pushSent: false`, since Remote Control was off or the person was at the keyboard. [The detail](#d32) | 2.1.352 | holds for the dialog and `gh`. Moved to S5's sitting: a notification on the phone, which needs Remote Control and a person's phone; until it is seen, the coordinator's next turn tells the person |
 | D33 | A real headless session, one turn with one tool call, runs on hosted Windows, macOS and Linux runners signed in by the CI token alone. `drives.yml` starts from a push to `drive/**`, and a pull request's run cannot read the token | Hosted runners: Windows Server 2025, macOS 26 on Arm, Ubuntu 26.04 | A push to `drive/session`, whose jobs run the two commands of D1, the second with the CI token. For the pull request, a throwaway branch whose `drives.yml` also starts from `pull_request` | On each system the mod loads (42), and the session exits 0 with the one tool call in the probe's file. [The run](https://github.com/felzab/orchestra/actions/runs/50266937479/attempts/3) was started by the push. In [the pull request's run](https://github.com/felzab/orchestra/actions/runs/50274932923) each job that names the token's environment was refused with no step run. [The detail](#d33) | 2.1.352 on the three, and 2.1.347 on Ubuntu | holds |
@@ -779,29 +779,41 @@ otherwise. Each name ends in `.json`.
 
 What each alias names, by the table under
 [Model aliases](https://code.claude.com/docs/en/model-config) and the section
-[`default` model setting](https://code.claude.com/docs/en/model-config), as read on 2026-12-18:
+[`default` model setting](https://code.claude.com/docs/en/model-config), as read on 2026-12-23. The Anthropic API, which
+a Claude subscription uses too, stands beside the three:
 
-| Alias | Amazon Bedrock | Google Cloud's Agent Platform (Vertex) | Microsoft Foundry |
-| --- | --- | --- | --- |
-| `opus` | Opus 5.5 | Opus 5.5 | Opus 5.5 |
-| `sonnet` | Sonnet 4.5, or Sonnet 5 on the Mantle endpoint alone | Sonnet 5.5 | Sonnet 5.5 |
-| `haiku` | Haiku 4.5 | Haiku 4.5 | Haiku 4.5 |
-| `fable` | Fable 5.2 | Fable 5.2 | Fable 5.2 |
-| `best` | as `opus` | as `opus` | as `opus` |
-| `default` | Opus 5.5 | Opus 5.5 | Sonnet 5.5 |
+| Alias | Anthropic API | Amazon Bedrock | Google Cloud's Agent Platform (Vertex) | Microsoft Foundry |
+| --- | --- | --- | --- | --- |
+| `opus` | Opus 5.6 | Opus 5.6 | Opus 5.6 | Opus 5.6 |
+| `sonnet` | Sonnet 5.6 | Sonnet 5.6 | Sonnet 5.6 | Sonnet 5.6 |
+| `haiku` | Haiku 5.5 | Haiku 4.5 | Haiku 4.5 | Haiku 4.5 |
+| `fable` | Fable 5.2 | Fable 5.2 | Fable 5.2 | Fable 5.2 |
+| `best` | as `opus` | as `opus` | as `opus` | as `opus` |
+| `default` | Opus 5.6; on an Enterprise plan Opus 5.5 | Opus 5.6, or an earlier Opus on the Mantle endpoint and in some regions | Opus 5.6 | Sonnet 5.6 |
 
-Each provider's own page says:
+**Where the page and [the changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md) of 2.1.354
+differ:**
 
-- Amazon Bedrock, [Pin model versions](https://code.claude.com/docs/en/amazon-bedrock): "the `sonnet`
-  alias resolves to Sonnet 4.5, or to Sonnet 5".
-- Google Cloud's Agent Platform,
-  [Pin model versions](https://code.claude.com/docs/en/google-vertex-ai): "the `sonnet` alias resolves
-  to Sonnet 5.5".
-- Microsoft Foundry, [Pin model versions](https://code.claude.com/docs/en/microsoft-foundry): "the
-  `opus` alias on Microsoft Foundry resolves to Opus 5.5".
+- **The Mantle endpoint of Amazon Bedrock.** The page's table gives Opus 5.6 and Sonnet 5.6 for "Amazon Bedrock,
+  including Mantle", and says beneath it that an alias can give an earlier version there. The changelog says: "Opus 5.6
+  and Sonnet 5.6 aren't available yet on Amazon Bedrock's Mantle endpoint".
+- **The regions of Amazon Bedrock that stay on older models.** The changelog names "the EU, Japan and Australia". The
+  provider's page says: "With an EU or Asia Pacific prefix: Opus 5.5 and Sonnet 4.5 each stay the default until your
+  account lists the 5.6 version under a regional prefix"
+  ([When a default model would run outside your region](https://code.claude.com/docs/en/amazon-bedrock)).
 
-These values move with the release: before 2.1.332, `sonnet` was Sonnet 4.5 on the Agent Platform and
-on Foundry too. That an alias resolves does not mean that the account may use the model.
+On the rest the two agree. The changelog says: "Added Claude Opus 5.6 (`claude-opus-5-6`), now the default Opus model on
+most plans and providers".
+
+**What a change of model does here:**
+
+- These values move with the release. As read on 2026-12-18, before 2.1.354, `opus` was Opus 5.5 on all three providers,
+  and `sonnet` was Sonnet 5.5, but on Amazon Bedrock Sonnet 4.5.
+- A row of this page that names Opus 5.5 was measured on that model. The alias `opus` now names another, for which
+  nothing here was measured again.
+- What a person saved for the older model does not come along: "a level or auto-compact window you saved for Opus 5.5 or
+  Sonnet 5.5 doesn't carry over", by the same changelog.
+- That an alias resolves does not mean that the account may use the model.
 
 ### D31
 
