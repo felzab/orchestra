@@ -27,7 +27,11 @@ export function gate($: EngineInterface): Operation {
     callers: ['coordinator'],
     changes: 'the work',
     handler: (call) => runGate($, call),
-    byHand: ["Run the command of the entry gate in the session's checkout, and read its exit code.", noteByHand],
+    byHand: [
+      "Read the entry gate in .claude/orchestra/config.json. Run its command in the session's checkout once the person has said yes to it, and read its exit code. Of a list, run each command one of whose patterns matches a file that landed since that command last ended with 0; in doubt run them all.",
+      'Name each command, its exit code and the commit that git rev-parse HEAD prints in the line below.',
+      noteByHand,
+    ],
   }
 }
 
