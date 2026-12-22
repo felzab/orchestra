@@ -48,7 +48,8 @@ export const policiesFolder = (roots: Roots): string => `${roots.data}/policies`
 export const writtenFolder = (roots: Roots): string => `${roots.data}/written`
 export const issuesFolder = (roots: Roots): string => `${roots.data}/issues`
 export const issueFile = (roots: Roots, signature: string): string => `${issuesFolder(roots)}/${signature}.json`
-export const waitingFolder = (place: Place): string => `${place.roots.data}/waiting/${place.workspaceKey}`
+/** `key` is the main checkout's: `waitingPlace` in mod/io/waiting.ts works it out. */
+export const waitingFolder = (roots: Roots, key: string): string => `${roots.data}/waiting/${key}`
 export const heldFolder = (roots: Roots): string => `${roots.data}/held`
 export const heldFile = (place: Place): string => `${heldFolder(place.roots)}/${place.workspaceKey}.json`
 /** Which work one of orchestra's agents belongs to, by Claude Code's id of it. */
@@ -84,6 +85,10 @@ export const reportFile = (folder: string, name: string, round: number): string 
 export const reportPage = (folder: string, name: string, round: number): string =>
   `${reportsFolder(folder)}/${name}.${String(round)}.md`
 export const messagesFile = (folder: string, name: string): string => `${folder}/messages/${name}.md`
+/** What a session leaves for the next one. */
+export const noteFile = (folder: string, session: string): string => `${folder}/notes/${session}.md`
+/** What a page put to the person, in each of its rounds. */
+export const askedFile = (folder: string, page: string): string => `${folder}/asked/${page}.json`
 
 // Under the cache root
 
@@ -98,6 +103,10 @@ export const setUpFolder = (sessionFolder: string, agentId: string): string =>
   scratchFolder(sessionFolder, `agent-${agentId}`)
 /** What the project's own commands printed at `gate` and `land`. */
 export const gateFolder = (sessionFolder: string): string => `${sessionFolder}/gate`
+/** Pictures of what is built. */
+export const capturesFolder = (sessionFolder: string): string => `${sessionFolder}/captures`
+/** The pages the person decides on. */
+export const pagesFolder = (sessionFolder: string): string => `${sessionFolder}/pages`
 /**
  * The checkout in which `undo` takes this commit back, there only while it runs. Two undos at the same moment have one each,
  * since either would take the other's commit for its own.
