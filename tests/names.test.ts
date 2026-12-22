@@ -2,8 +2,6 @@ import { expect, test } from 'claude-code/testing'
 import { isSessionName, refuseName, refuseTaken } from '../mod/core/names.ts'
 import { nameTexts } from '../mod/text/names.ts'
 
-const branches = ['main', 'shop-3', 'Till-2', 'site-3-fix', 'my-site-1']
-
 test('a name is one to three words of small letters and digits, and none orchestra uses itself', () => {
   for (const name of ['shop2', 'price-list', 'price-list-2026']) expect(refuseName(name), name).toBe(null)
   const malformed = [
@@ -25,14 +23,8 @@ test('a name is one to three words of small letters and digits, and none orchest
 
 test('the name of another work is refused, and that of a folder that is no work, in any case', () => {
   const work = { name: 'booking-page', value: 'work' } as const
-  expect(refuseTaken('booking-page', [work], branches)).toBe(nameTexts.work('booking-page'))
-  expect(refuseTaken('old-shop', [{ name: 'Old-Shop', value: 'other' }], branches)).toBe(nameTexts.other('Old-Shop'))
-})
-
-test('a branch that a session would be named after is refused and named, in any case, and one that looks alike is not', () => {
-  expect(refuseTaken('shop', [], branches)).toBe(nameTexts.branch('shop-3'))
-  expect(refuseTaken('till', [], branches)).toBe(nameTexts.branch('Till-2'))
-  expect(refuseTaken('site', [], branches)).toBe(null)
+  expect(refuseTaken('booking-page', [work])).toBe(nameTexts.work('booking-page'))
+  expect(refuseTaken('old-shop', [{ name: 'Old-Shop', value: 'other' }])).toBe(nameTexts.other('Old-Shop'))
 })
 
 test("a session is named after its work, with a number from 1 on or as the work's plan", () => {

@@ -128,7 +128,7 @@ test('a name is taken by a work, and by another folder of it with a file anywher
     expect(await findNames($, roots, name)).toEqual({ items: folder === null ? [] : [folder], unreadable: [] })
   }
   const { items } = await findNames($, roots, 'old-shop')
-  expect(refuseTaken('old-shop', items, [])).toBe(nameTexts.other('old-shop'))
+  expect(refuseTaken('old-shop', items)).toBe(nameTexts.other('old-shop'))
   expect([...files]).toEqual(before)
 })
 

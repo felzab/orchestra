@@ -76,11 +76,6 @@ export const ran = (said: readonly (string | null)[]): Ran => ({
   text: said.filter((text) => text !== null && text !== '').join('\n\n'),
 })
 
-/** Whether the folder lies on a network location, where orchestra does not work. No local path is spelled so. */
-export const isOnNetwork = ({ place }: Scope): boolean => place.workspace.startsWith('//')
-
-export const endOnNetwork: Outcome = { kind: 'failed', text: workTexts.onNetwork }
-
 /** A refusal that nothing passes. */
 export function refuse(reason: string): Outcome & { kind: 'refused' } {
   return { kind: 'refused', refusal: { reason, instead: null, isPassable: false } }
@@ -110,7 +105,7 @@ export function endUnsettled(settled: Exclude<Settled, { kind: 'free' }>): Outco
 
 const refusalOf = ({ refusal }: Settled & { kind: 'declined' }) => ({ ...refusal, isPassable: false }) as const
 
-/** How a call ends that could not take the folder, or `null` where it did. Nothing was changed then, now or later. */
+/** How a call ends that could not take the folder, or `null` where it did. */
 export function endUntaken(taken: Written): Failed | null {
   return taken.kind === 'held' ? { kind: 'failed', text: workTexts.notTaken(taken.path) } : endUnwritten(taken)
 }

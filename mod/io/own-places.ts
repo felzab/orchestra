@@ -24,7 +24,7 @@ export interface OwnPlaces {
 }
 
 /** A place an agent may change, spelled. */
-export interface OwnPlace {
+interface OwnPlace {
   readonly kind: AdmittedPlace['kind']
   readonly path: string
 }

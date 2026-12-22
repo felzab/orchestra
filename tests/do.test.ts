@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { StepFailed } from '../mod/core/fault.ts'
 import { readTyped } from '../mod/core/fields.ts'
-import type { Issue, Work } from '../mod/core/records.ts'
+import type { Issue } from '../mod/core/records.ts'
 import type { Hold, JsonObject, Operation, Refusal, Touch } from '../mod/core/types.ts'
 import { answerCall, answerTyped } from '../mod/ops/do.ts'
 import { findOperation, makeRegistry, type Registry } from '../mod/ops/registry.ts'
@@ -18,7 +18,6 @@ import {
   callers,
   callOf,
   data,
-  done,
   faultsIn,
   held,
   logged,
@@ -53,22 +52,6 @@ test('a handler learns who called and what was given', async () => {
     ['coordinator', null, null, false],
     ['agent', 'a0000000000000001', null, false],
     ['person', null, 'composer', true],
-  ])
-})
-
-test('while its coordinator sets out, a conversation counts no call of its agents as typed', async () => {
-  const seen: unknown[] = []
-  const operation = planted(({ caller, isTyped }) => {
-    seen.push([caller, isTyped])
-    return Promise.resolve({ kind: 'ran', text: '' })
-  })
-  const engine = makeCaller()
-  engine.state.set('typedStart', { page: 'start', turnId: 'the-first' })
-  await call(engine, operation, [], 'coordinator')
-  await call(engine, operation, [], 'agent')
-  expect(seen).toEqual([
-    ['coordinator', true],
-    ['agent', false],
   ])
 })
 
@@ -188,17 +171,13 @@ test('the waits for a held file fit into the time Claude Code gives the call', a
   }
 })
 
-test('what nobody typed is declined beside a session without an end, for the work and for a value of the person', async () => {
+test('what nobody typed is declined beside a session without an end', async () => {
   const script = { ...callOf('planted', 'person'), origin: 'sdk' }
   const own = callOf('planted', 'coordinator')
-  for (const [changes, incoming] of [
-    ['the work', script],
-    ['the work', own],
-    ["the person's values", own],
-  ] as const) {
+  for (const incoming of [script, own]) {
     const engine = makeCaller(worked('other'))
     const before = [...engine.files]
-    const registry: Registry = { operations: [changing(changes)], holds: [] }
+    const registry: Registry = { operations: [changing('the work')], holds: [] }
     const answer = await answerCall(engine.$, registry, incoming, run)
     expect(answer.exitCode).toBe(1)
     expect(answer.text).toContain("was last worked on in 'shop-1'")
@@ -206,38 +185,23 @@ test('what nobody typed is declined beside a session without an end, for the wor
   }
 })
 
-test('the coordinator never takes the folder for a value of the person', async () => {
-  const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
-  const answer = await call(engine, changing("the person's values"))
-  // Nor is it said that the other conversation steps back, since it keeps the folder.
-  expect(answer).toEqual({ text: 'done', exitCode: 0 })
-  expect(engine.files.get(held)).toContain('"other"')
-})
+// An answer too long to show
 
-// A result too long to show
-
-test('a long result goes whole into a file, and the answer holds its path and its beginning', async () => {
-  const text = `first line\n${'x'.repeat(59_988)}\n`
-  const engine = makeCaller()
-  const answer = await call(engine, answering({ kind: 'ran', text }))
-  expect(answer.text.length).toBeLessThan(50_000)
-  expect(answer.text).toContain('first line')
-  const [path = ''] = [...engine.files.keys()].filter((file) => file.includes('/results/'))
-  expect(path).toMatch(/\/orchestra\/results\/planted-20260102T030405Z-[0-9a-f]{8}\.txt$/)
-  expect(answer.text).toContain(path)
-  expect(engine.files.get(path)).toBe(text)
-  // Another call in the same second leaves it as it is.
-  expect((await call(engine, answering({ kind: 'failed', text: 'y'.repeat(60_000) }))).exitCode).toBe(1)
-  expect(engine.files.get(path)).toBe(text)
-})
-
-test('a long result whose file cannot be written is no failure of the operation', async () => {
-  const engine = onFullDisk(makeCaller(), '/results/')
-  const answer = await call(engine, answering({ kind: 'ran', text: `first line\n${'x'.repeat(60_000)}` }))
-  expect(answer.exitCode).toBe(0)
-  expect(answer.text).toStartWith(`${commandStrings.longResultNotKept}\n\nfirst line`)
-  expect(answer.text.length).toBeLessThan(50_000)
-  expect(faultsIn(engine)).toHaveLength(1)
+test('a long answer of a typed command ends behind a whole line with "and more", and one of a tool stays whole', async () => {
+  const line = `${'x'.repeat(99)}\n`
+  const cases = [
+    ['line by line', line.repeat(600), `${line.repeat(499)}and more`],
+    ['one long line', 'x'.repeat(60_000), `${'x'.repeat(49_991)}\nand more`],
+    ['just short enough', 'x'.repeat(50_000), 'x'.repeat(50_000)],
+  ] as const
+  for (const [name, text, shown] of cases) {
+    const engine = makeCaller()
+    const operation = { ...answering({ kind: 'ran', text }), callers: callers }
+    const before = [...engine.files.keys()]
+    expect((await call(engine, operation, [], 'person')).text === shown, name).toBe(true)
+    expect((await call(engine, operation)).text === text, name).toBe(true)
+    expect([...engine.files.keys()]).toEqual(before)
+  }
 })
 
 // A fault
@@ -303,14 +267,6 @@ test('a call that Claude Code has given up on is no fault, wherever it broke', a
     expect(answer, where).toEqual({ text: faultTexts.stopped, exitCode: 1 })
     expect([faultsIn(engine), shownIn(engine)], where).toEqual([[], []])
   }
-})
-
-test('a call that was stopped before it took the folder does not run, and says that it was stopped', async () => {
-  const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
-  const registry = { operations: [changing('the work')], holds: [] }
-  const given = { ...run, signal: AbortSignal.abort() }
-  const answer = await answerCall(engine.$, registry, callOf('planted', 'person'), given)
-  expect(answer).toEqual({ text: workTexts.stopped, exitCode: 1 })
 })
 
 test('each way a call can stay refused prints no recipe, is no fault and uses up the pass', async () => {
@@ -386,43 +342,6 @@ test('a held log ends a call with 1 and its name, said once, wherever the dispat
   }
 })
 
-test('a held record of the work ends a call with 1 and its name, since it lacks this conversation', async () => {
-  const path = `${data}/shop/work.json`
-  const engine = makeCaller(worked('other'))
-  engine.holdFile(path, 'EPERM', 1000)
-  engine.state.set('folderYes', {
-    workspaceKey: held.slice(`${data}/held/`.length, -'.json'.length),
-    conversation: 'other',
-  })
-  const { text, exitCode } = await call(engine, changing('the work'), [], 'person')
-  expect(exitCode).toBe(1)
-  expect(text).toContain('done')
-  expect(text.split(storeTexts.held(path))).toHaveLength(2)
-
-  engine.holdFile(path, 'EPERM', 0)
-  expect((await call(engine, changing('the work'), [], 'person')).exitCode).toBe(0)
-})
-
-test('whoever takes the folder is told so, though the call then breaks', async () => {
-  const beside = worked('other', { end: '2026-01-02T03:04:05+00:00' })
-  const breaks = makeCaller(beside)
-  const broke = await call(breaks, planted(broken, 'the work'), [], 'person')
-  expect(broke.exitCode).toBe(1)
-  expect(broke.text).toStartWith("'shop' was last worked on in 'shop-1'")
-  expect(broke.text).toEndWith('2. Then do the second.')
-
-  // The folder's file is written first, and then the record of the work.
-  const full = onFullDisk(makeCaller(beside), '/shop/work.json')
-  const path = `${data}/shop/work.json`
-  const sentOn = { reason: 'git', at: recorded.createdAt }
-  full.files.set(path, JSON.stringify({ ...(JSON.parse(full.files.get(path) ?? '') as Work), sentOn }))
-  const untaken = await call(full, changing('the work'), [], 'person')
-  expect(full.files.get(held)).toContain(me)
-  expect(untaken.exitCode).toBe(1)
-  expect(untaken.text).toStartWith("'shop' was last worked on in 'shop-1'")
-  expect(logged(full)).toContain('wentOn')
-})
-
 /** What stands in the state once `unchecked` was typed. */
 const switchedOff: [string, unknown][] = [
   ['heldWork', 'shop'],
@@ -446,18 +365,7 @@ test('a hold refuses a call, and one that breaks is skipped with a line', async 
   expect(faultsIn(engine)).toHaveLength(1)
 })
 
-test('a script is not told of a pass, which would end with its process', async () => {
-  for (const [origin, isTold] of [
-    ['sdk', false],
-    ['composer', true],
-  ] as const) {
-    const registry: Registry = { operations: [ran], holds: [holding(true)] }
-    const { text } = await answerCall(makeCaller().$, registry, { ...callOf(ran.name, 'person'), origin }, run)
-    expect(text.includes('/orchestra:do override')).toBe(isTold)
-  }
-})
-
-test('one override passes every hold of a call, and is used up by one that stays refused', async () => {
+test('one override passes no hold of a call that one of them refuses for good, and is used up by it', async () => {
   const engine = makeCaller(worked(me))
   engine.state.set('passOnce', 'the person agreed')
   const other: Hold = {
@@ -468,10 +376,6 @@ test('one override passes every hold of a call, and is used up by one that stays
   expect(text).toContain('The folder is shut.')
   expect(engine.state.get('passOnce')).toBeNull()
   expect(logged(engine)).toEqual(['refused'])
-  engine.state.set('passOnce', 'the person agreed')
-  expect(await call(engine, ran, [holding(true), holding(true)])).toEqual(done)
-  expect(engine.state.get('passOnce')).toBeNull()
-  expect(logged(engine)).toEqual(['refused', 'overridden', 'overridden'])
 })
 
 test('an unchecked session passes and logs each refusal of a call at once, also of an agent', async () => {

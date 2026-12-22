@@ -15,19 +15,12 @@ export function refuseName(name: string): string | null {
 }
 
 /**
- * Why a new work cannot have this name beside the folders of that name and the project's branches, or `null` where it can.
- * Upper and lower case count as one here, since on Windows and on a Mac a folder `Shop`, and a branch `Shop-3`, stand in
- * the way of `shop`.
+ * Why a new work cannot have this name beside the folders of that name, or `null` where it can. Upper and lower case count
+ * as one here, since on Windows and on a Mac a folder `Shop` stands in the way of `shop`.
  */
-export function refuseTaken(
-  name: string,
-  [folder]: readonly NamedFolder[],
-  branches: readonly string[],
-): string | null {
-  if (folder !== undefined) return folder.value === 'work' ? nameTexts.work(name) : nameTexts.other(folder.name)
-  const session = new RegExp(`^${name}-\\d+$`, 'i')
-  const branch = branches.find((one) => session.test(one))
-  return branch === undefined ? null : nameTexts.branch(branch)
+export function refuseTaken(name: string, [folder]: readonly NamedFolder[]): string | null {
+  if (folder === undefined) return null
+  return folder.value === 'work' ? nameTexts.work(name) : nameTexts.other(folder.name)
 }
 
 /** Whether a session of this work may have the name. `work` has the form of a name. */

@@ -21,7 +21,11 @@ const stops = (text: string): Phase => ({ kind: 'stops', text })
  */
 export async function seeToBranch($: EngineInterface, call: Call, work: Work): Promise<Phase> {
   const session = findOpenSession(work)
-  if (session === null || session.branch === null) return goes
+  if (session === null) return goes
+  // The last step of `open` writes it, so without it the branch or Git itself may be missing.
+  if (work.kind === 'build' && session.beganAt === undefined)
+    return stops(ownChangesTexts.unfinished(work.name, session.name))
+  if (session.branch === null) return goes
   const { branch } = session
   const whose = { work: work.name, session: session.name, branch }
   const folder = call.place.workspace
@@ -37,7 +41,7 @@ export async function seeToBranch($: EngineInterface, call: Call, work: Work): P
   if (history.branch === branch) return goes
   if (history.mainCheckout !== null) return stops(ownChangesTexts.leftAlone(whose, history.branch))
   if (history.branch === null && !(await isReachable($, folder, history.commit))) {
-    return stops(sessionCutTexts.onNoBranch)
+    return stops(ownChangesTexts.onNoBranch)
   }
 
   call.signal.throwIfAborted()

@@ -6,19 +6,17 @@ import { asHelper, asPlan, asWork, readByHand, type Work } from '../core/records
 import type { Call, Gathered, JsonObject, Operation, Outcome, Scope, Section, Unreadable } from '../core/types.ts'
 import { recordFile, runs } from '../io/agents.ts'
 import { findUnreadable } from '../io/health.ts'
-import { findUnentered, isHolder, look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
+import { isHolder, look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { seeToBranch } from '../io/own-changes.ts'
 import { readJson, readText, sweepLeftovers } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
 import {
   describeWork,
-  endOnNetwork,
   endUnreadable,
   endUnsettled,
   endUntaken,
   endUnwritten,
-  isOnNetwork,
   nameFile,
   ran,
   readState,
@@ -89,7 +87,6 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
     readonly work?: string
     readonly new?: boolean
   }
-  if (isOnNetwork(call)) return endOnNetwork
 
   const found = await step(workSteps.findWorks, () => findWorks($, call))
   const { items: waiting, unreadable } = found
@@ -174,7 +171,7 @@ async function goOn(
   const folder = workFolder(call.place.roots, name)
   // Looked at first, so that nobody is asked about a folder that is not taken then.
   const plan = await readJson($, planFile(folder), asPlan)
-  if (plan.kind === 'unreadable' && ['newer', 'slow'].includes(plan.file.cause)) return endUnreadable(plan.file)
+  if (plan.kind === 'unreadable' && plan.file.cause === 'slow') return endUnreadable(plan.file)
   const settled = await settleFolder($, call, { kind: 'named', work: name })
   if (settled.kind !== 'free') return endUnsettled(settled)
 
@@ -208,7 +205,7 @@ async function goOn(
   const open = findOpenSession(work.value)
   const view: View = { states: [state], goesOn: true, byHand, unreadable: [...files, ...byHand.unreadable] }
   const isPlanRead = !state.unreadable.some(({ path }) => path === planFile(folder))
-  const unsaved = [logged, await findUnentered($, call, name)].map(endUnwritten).filter((one) => one !== null)
+  const unlogged = endUnwritten(logged)
   const said = ran([
     open === null
       ? workTexts.goesOnBetween(name, planFile(folder), isPlanRead ? (state.next?.name ?? null) : undefined)
@@ -219,9 +216,9 @@ async function goOn(
     lifted?.text ?? null,
     ...branch.said,
     ...(await sweepUp($, call)),
-    ...new Set(unsaved.map(({ text }) => text)),
+    unlogged?.text ?? null,
   ])
-  return unsaved.length === 0 && lifted?.kind !== 'failed' ? said : { ...said, kind: 'failed' }
+  return unlogged === null && lifted?.kind !== 'failed' ? said : { ...said, kind: 'failed' }
 }
 
 /** The record of the work that stands in the folder where it is among the files that cannot be read, or `null`. */

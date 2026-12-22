@@ -1,11 +1,9 @@
 import type { EngineInterface } from 'claude-code'
-import { expect, mock, test } from 'claude-code/testing'
-import { keyOf } from '../mod/core/paths.ts'
+import { expect, test } from 'claude-code/testing'
 import { timeAt } from '../mod/core/time.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { takeFolder } from '../mod/io/holder.ts'
 import { lineInto, logLine } from '../mod/io/log.ts'
-import { answerFrom } from './caller.ts'
 import { type Engine, makeEngine } from './engine.ts'
 
 const root = '/data/orchestra'
@@ -134,39 +132,4 @@ test('a conversation that takes the folder back writes behind a segment the othe
   await logLine($, scope, 'wentOn', {})
   expect(linesIn(engine)).toMatchObject([{ kind: 'opened' }])
   expect(linesIn(engine, next)).toMatchObject([{ conversation: 'other' }, { kind: 'wentOn', conversation: 'me' }])
-})
-
-// No timer
-
-test('hours in which nothing happens leave the log of a live session as it is', async ($, on) => {
-  const data = '/home/ada/.local/share/orchestra'
-  const line = { at: start, kind: 'opened', session: 'shop-1', conversation: 'me' }
-  const engine = makeEngine({
-    files: {
-      '/shop/a.txt': '',
-      [`${data}/held/${await keyOf('/shop')}.json`]: JSON.stringify({ conversation: 'me', title: null, work: 'shop' }),
-      [`${data}/shop/work.json`]: work([session('shop-1', null)]),
-      [`${data}/shop/log/0001.jsonl`]: `${JSON.stringify(line)}\n`,
-    },
-  })
-  answerFrom(engine, on, 'me')
-  mock.env(on, { HOME: '/home/ada' })
-  const clock = mock.clock(on, { now })
-
-  await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
-  // The tools are offered from the start where the mod has found the live session, so it would log here.
-  const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
-  expect((await $.tool.offer({ tool: 'mcp__orchestra__status', provider, for: 'list' })).isOffered).toBe(true)
-
-  await $.command.run({
-    command: 'orchestra:start',
-    args: '',
-    origin: { kind: 'composer' },
-    presentation: { isFullscreen: false, columns: 80 },
-  })
-  await $.turn.start({ text: '', turnId: 'one' })
-
-  const before = [...engine.files]
-  await clock.advance(3 * 3_600_000)
-  expect([...engine.files]).toEqual(before)
 })

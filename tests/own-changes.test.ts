@@ -16,8 +16,13 @@ const goes: Phase = { kind: 'goes', said: [] }
 const stops = (text: string): Phase => ({ kind: 'stops', text })
 
 /** What `begin` does with the branch of the work `shop`, whose session holds `change`, in this folder. */
-async function seeTo($: EngineInterface, change: Partial<Session>, folder = '/shop'): Promise<Phase> {
-  const work: Work = { ...recorded, sessions: recorded.sessions.map((one) => ({ ...one, ...change })) }
+async function seeTo(
+  $: EngineInterface,
+  change: Partial<Session>,
+  folder = '/shop',
+  kind: Work['kind'] = 'build',
+): Promise<Phase> {
+  const work: Work = { ...recorded, kind, sessions: recorded.sessions.map((one) => ({ ...one, ...change })) }
   const at = { ...$, session: { ...$.session, root: () => Promise.resolve(folder) } }
   const call: Call = {
     ...(await makeScope(at, run)),
@@ -57,7 +62,7 @@ test("going on checks the session's branch out, or says why it is not, and leave
     {
       name: 'commits stand on no branch',
       steps: ['switch --detach main', 'commit --allow-empty -m mine'],
-      ends: stops(sessionCutTexts.onNoBranch),
+      ends: stops(ownChangesTexts.onNoBranch),
       on: '',
     },
     {
@@ -126,4 +131,13 @@ test('without git that answers going on stops, and git is asked nothing for a se
   for (const change of [{ branch: null }, { ...onBranch, end: recorded.createdAt }]) {
     expect(await seeTo(failing(refusal), change)).toEqual(goes)
   }
+})
+
+test('a session that builds and whose set-up never finished stops with the call that finishes it, and one that only reads goes on', async () => {
+  const { $ } = makeCaller(worked(me))
+  // The last step of `open` writes the commit, so a kill before it leaves none.
+  for (const branch of [null, 'shop-1']) {
+    expect(await seeTo($, { branch, beganAt: undefined })).toEqual(stops(ownChangesTexts.unfinished('shop', 'shop-1')))
+  }
+  expect(await seeTo($, { beganAt: undefined }, '/shop', 'research')).toEqual(goes)
 })

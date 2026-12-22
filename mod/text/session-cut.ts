@@ -21,5 +21,5 @@ export const sessionCutTexts = {
     'file back by git checkout -- <its path>.',
   onNoBranch:
     'The last Git commits in this folder are on no Git branch, so nothing would lead back to them after a switch. ' +
-    'Keep them first by git switch -c <a new name>, then make this call again.',
+    'Keep them first by git switch -c <a new name>.',
 }

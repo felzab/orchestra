@@ -183,10 +183,6 @@ test('status names one of each in its order, and leaves every file as it was', a
       '',
       statusTexts.policiesHeading,
       '- "Always use euros" (2026-01-02, in the work old)',
-      '',
-      statusTexts.settingsHeading,
-      '- keepWorkingFilesDays: 30 (person)',
-      '- gate: make test (project)',
     ].join('\n'),
   )
   for (const path of ['policies/b.json', 'cart/plan.json']) {
@@ -233,23 +229,15 @@ test('a finished work and one of another folder do not stand in the folder', asy
   expect(moved).not.toContain('delete the folder')
 })
 
-test('a damaged file of the folder or of its work is named, and the other sections stand', async () => {
-  for (const path of [`${data}/held/${key}.json`, `${data}/cart/work.json`]) {
-    const text = await printStatus(makeStatus({ ...oneOfEach, [path]: '{"con' }))
-    expect(text).toStartWith(statusTexts.workNotKnown(path))
-    expect(text).toContain(statusTexts.policiesHeading)
-    expect(text).toContain(`- ${path} cannot be read: `)
-  }
-})
-
-test('each damaged file of a work in the folder, and each beside the works, is named once', async () => {
+test('each damaged file of a work in the folder, and each beside the works, is named once, and the other sections stand', async () => {
   const ofWork = ['plan.json', 'log/0001.jsonl', 'ledger/0001.jsonl', 'agents/TILL.json', 'amendments.jsonl']
   for (const file of [
     ...['cart', 'menu'].flatMap((name) => ofWork.map((one) => `${name}/${one}`)),
-    ...['written/a.json', `waiting/${key}/a.json`, 'issues/a.json'],
+    ...['cart/work.json', `held/${key}.json`, 'written/a.json', `waiting/${key}/a.json`, 'issues/a.json'],
   ]) {
     const text = await printStatus(makeStatus({ ...oneOfEach, [`${data}/${file}`]: '{"cut' }))
     expect(text.split(`- ${data}/${file}`), file).toHaveLength(2)
+    expect(text).toContain(statusTexts.policiesHeading)
   }
 })
 
