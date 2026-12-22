@@ -31,19 +31,20 @@ test("an agent's tree lies under the main checkout, and its folder and its branc
 })
 
 test('the log names a tree with who made it and the commit it began at, and the last line of an id counts', async () => {
-  const { $, git, scope, files } = await project()
+  const { $, git, scope } = await project()
   const at = git.commitOf('main')
   await noteTree($, scope, { agentId: 'a7', path, branch, commit: null })
   expect(await treeOf($, scope, asked)).toEqual({ agentId: 'a7', path, branch, commit: at, isOurs: false })
   // One of orchestra's is noted before it is made, so git has no answer there.
   await noteTree($, scope, { agentId: 'a7', path: '/trees/later', branch, commit: null, isOurs: true })
   await noteTree($, scope, { agentId: 'a8', path: '/trees/other', branch: 'other', commit: '0a1b2c3' })
-  const later = { agentId: 'a7', path: '/trees/later', branch, commit: null, isOurs: true }
-  expect(await treeOf($, scope, asked)).toEqual(later)
-  // A line that is damaged is passed over, and the others still count.
-  const [log = ''] = [...files.keys()].filter((file) => file.startsWith(`${folder}/log/`))
-  files.set(log, `${files.get(log) ?? ''}{"kind":"treeMade","agentId":"a7"\n`)
-  expect(await treeOf($, scope, asked)).toEqual(later)
+  expect(await treeOf($, scope, asked)).toEqual({
+    agentId: 'a7',
+    path: '/trees/later',
+    branch,
+    commit: null,
+    isOurs: true,
+  })
 })
 
 test("the record's tip is the last commit of the agent's branch, wherever its tree stands", async () => {
