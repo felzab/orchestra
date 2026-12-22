@@ -54,7 +54,13 @@ function shop(hasWork = true) {
   does('/shop', 'worktree', 'add', '-b', branch, tree)
   if (hasWork) commit(tree, { 'till.txt': 'one\n' })
 
-  const engine = withGit(made, git)
+  /** A git older than 2.38 does not know `merge-tree --write-tree`. */
+  const age = { isOld: false }
+  const run = (folder: string, args: readonly string[], stdin?: string) =>
+    age.isOld && args[0] === 'merge-tree'
+      ? { exitCode: 129, stdout: '', stderr: 'usage: git merge-tree\n' }
+      : git.run(folder, args, stdin)
+  const engine = withGit(made, { ...git, run })
   const find = async (agent: Partial<Helper> = {}, change: Partial<Landing> = {}) => {
     for (const [path, text] of Object.entries(agentFiles('a7', 'S1-BUILD', { state: 'reported', ...agent }))) {
       files.set(path, text)
@@ -75,7 +81,7 @@ function shop(hasWork = true) {
       .filter((folder) => [...files.keys()].some((path) => path.startsWith(`${folder}/`)))
       .map((folder) => git.run(folder, ['status', '--porcelain', '-z']).stdout),
   })
-  return { ...engine, git, does, commit, merge, undo, log, began, find, state }
+  return { ...engine, git, age, does, commit, merge, undo, log, began, find, state }
 }
 type Shop = ReturnType<typeof shop>
 
@@ -105,7 +111,8 @@ test('a landing that stands is found by git, and by the log where the branch is 
     ],
     [
       'its tree and branch gone',
-      ({ does, log }, landing) => {
+      ({ does, log, began }, landing) => {
+        log('S1-BUILD', began)
         log('S1-BUILD', landing)
         log('S2-BUILD', 'another')
         does('/shop', 'worktree', 'remove', tree)
@@ -132,6 +139,16 @@ test("work that a successor's landing brought in has that landing", async () => 
   commit(next, { 'more.txt': 'more\n' })
   const landing = merge('successor')
   expect(await find()).toEqual({ kind: 'goes', said: [], commit: landing })
+})
+
+test("a landing that the session's branch does not hold is not taken for one that stands", async () => {
+  const { does, began, merge, log, find } = shop()
+  const landing = merge()
+  log('S1-BUILD', landing)
+  does('/shop', 'worktree', 'remove', tree)
+  does('/shop', 'branch', '-D', branch)
+  does('/shop', 'switch', '-c', 'shop-2', began)
+  expect(await find({}, { sessionTip: began })).toEqual({ kind: 'stops', text: expect.stringContaining(landing) })
 })
 
 test('a branch that no landing holds whole is not taken for a landed one', async () => {
@@ -201,13 +218,23 @@ test('a landing that was undone stops the next one and names the undo, whatever 
   }
 })
 
-test('an undo that was taken back, or that the branch holds itself, stops nothing', async () => {
+test('an undo counts by where the branch and the session stand, however often it was taken back', async () => {
   const back = shop()
   const landing = back.merge()
   back.undo(back.undo(landing, '-m', '1'))
   expect(await back.find()).toEqual({ kind: 'goes', said: [], commit: landing })
   back.commit(tree, { 'more.txt': 'more\n' })
   expect(await back.find()).toEqual(none)
+
+  // The branch took in the undo together with its own undo, so that only the third is news to it.
+  const thrice = shop()
+  const undo = thrice.undo(thrice.merge(), '-m', '1')
+  const second = thrice.undo(undo)
+  thrice.does(tree, 'merge', '--no-ff', '--no-edit', 'shop-1')
+  thrice.commit(tree, { 'more.txt': 'more\n' })
+  thrice.log('S1-BUILD', thrice.does('/shop', 'rev-parse', `${undo}^`))
+  thrice.undo(second)
+  expect(await thrice.find()).toEqual({ kind: 'stops', text: expect.stringContaining(`undo landing=${undo} `) })
 
   // Its tree and branch went with the landing, and it was continued behind the undo.
   const anew = shop()
@@ -249,6 +276,13 @@ test('a merge that a kill left behind is taken back, and the same landing then g
         stage(made, '/shop', branch, 'till.txt')
       },
     ],
+    [
+      'staged there with an old git',
+      (made) => {
+        made.age.isOld = true
+        stage(made, '/shop', branch, 'till.txt')
+      },
+    ],
   ]
   for (const [name, begin] of cases) {
     const made = shop()
@@ -281,17 +315,73 @@ test("a merge of another commit stays, the person's in the checkout and the agen
   }
 })
 
-test("a cut-off merge with a staged change of the person's beside it stays and is named", async () => {
-  const made = shop()
-  stage(made, '/shop', branch, 'till.txt')
-  made.files.set('/shop/own.txt', 'mine\n')
-  made.does('/shop', 'add', 'own.txt')
-  const was = made.state()
-  expect(await made.find()).toEqual({ kind: 'stops', text: expect.stringContaining('- own.txt\n- till.txt') })
-  expect(made.state()).toEqual(was)
-  // A change staged elsewhere is no sign of a merge.
-  made.does('/shop', 'restore', '--source=HEAD', '--staged', '--worktree', '--', 'till.txt')
-  expect(await made.find()).toEqual(none)
+test('a cut-off merge with something of a person beside it stays, and each file is named with its way out', async () => {
+  const besides = 'These do not belong to the landing.'
+  const changed = 'These belong to it and hold another change.'
+  const cases: readonly (readonly [string, string, (made: Shop) => void])[] = [
+    [
+      besides,
+      '- own.txt',
+      ({ files, does }) => {
+        files.set('/shop/own.txt', 'mine\n')
+        does('/shop', 'add', 'own.txt')
+      },
+    ],
+    [
+      changed,
+      '- till.txt',
+      ({ files, does }) => {
+        files.set('/shop/till.txt', 'mine\n')
+        does('/shop', 'add', 'till.txt')
+      },
+    ],
+    [
+      changed,
+      '- till.txt',
+      ({ files }) => {
+        files.set('/shop/till.txt', 'mine\n')
+      },
+    ],
+  ]
+  for (const isOpen of [true, false]) {
+    for (const [says, name, begin] of cases) {
+      const made = shop()
+      if (isOpen) {
+        made.git.hooks.set('commit-msg', 'no\n')
+        made.git.run('/shop', ['merge', '--no-ff', '--no-edit', branch])
+      } else stage(made, '/shop', branch, 'till.txt')
+      begin(made)
+      const was = made.state()
+      const found = await made.find()
+      const text = found.kind === 'stops' ? found.text : ''
+      expect([says, text.includes(says), text.match(/^- .*$/gm)]).toEqual([says, true, [name]])
+      expect(made.state()).toEqual(was)
+    }
+  }
+})
+
+test("what the agent left of a merge of the session's branch stays, and so does a person's staged change", async () => {
+  const settled = shop()
+  settled.commit('/shop', { 'till.txt': 'two\n' })
+  expect(settled.git.run(tree, ['merge', '--no-ff', '--no-edit', 'shop-1']).exitCode).toBe(1)
+  settled.files.set(`${tree}/till.txt`, 'one and two\n')
+  settled.does(tree, 'add', 'till.txt')
+
+  const repaired = shop()
+  repaired.commit('/shop', { 'b.txt': 'b\n' })
+  repaired.git.hooks.set('commit-msg', 'no\n')
+  expect(repaired.git.run(tree, ['merge', '--no-ff', '--no-edit', 'shop-1']).exitCode).toBe(1)
+  repaired.files.set(`${tree}/b.txt`, 'b, as the hook wants it\n')
+
+  const staged = shop()
+  staged.files.set('/shop/own.txt', 'mine\n')
+  staged.does('/shop', 'add', 'own.txt')
+
+  for (const made of [settled, repaired, staged]) {
+    const was = made.state()
+    expect(await made.find()).toEqual(none)
+    expect(made.state()).toEqual(was)
+  }
 })
 
 test('a landing whose merge git still calls open ends that merge and touches no file', async () => {
