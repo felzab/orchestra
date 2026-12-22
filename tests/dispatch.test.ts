@@ -25,7 +25,7 @@ import { startSteps } from '../mod/ops/registry.ts'
 import { dispatchSteps } from '../mod/text/dispatch.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
 import { findStarted } from '../mod/io/agents.ts'
-import { answerFrom, data, faultsIn, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
+import { answerFrom, data, faultsIn, held, inProject, logged, makeCaller, me, recorded, worked } from './caller.ts'
 
 const root = '/plugin'
 const shop = `${data}/shop`
@@ -93,7 +93,8 @@ interface Given {
  */
 async function folderOf({ session = {}, orders = [], hasGit = true, files = {} }: Given = {}) {
   const work = session === null ? {} : worked(me, session).files
-  const engine = makeCaller({ files: { ...work, ...guide, ...jobPages, [goalAdditions]: '# Our goals\n', ...files } })
+  const bare = makeCaller({ files: { ...work, ...guide, ...jobPages, [goalAdditions]: '# Our goals\n', ...files } })
+  const engine = hasGit ? inProject(bare) : bare
   for (const order of orders) engine.files.set(briefFile(shop, order.name), await renderOrder(order, []))
   const values = new Map<string, unknown>()
   const place = ({ key, id }: { key: string; id?: string }): string => `${key}#${id ?? ''}`
@@ -110,7 +111,6 @@ async function folderOf({ session = {}, orders = [], hasGit = true, files = {} }
     state,
     plugin: { root },
     agent: { list: () => Promise.resolve([...listed]) },
-    vcs: { detect: () => Promise.resolve(hasGit ? checkout : null) },
   } as unknown as EngineInterface
   /** What `override` leaves, and what `unchecked` leaves. */
   const passOnce = () => values.set('passOnce#', 'the person agreed')

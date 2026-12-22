@@ -13,7 +13,7 @@ import { briefCallTexts, briefSteps, briefTexts } from '../mod/text/brief.ts'
 import { planTexts } from '../mod/text/plan.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { callOf, data, faultsIn, held, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { callOf, data, faultsIn, held, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
 
 const root = '/plugin'
@@ -44,23 +44,17 @@ const session: Session = {
   conversations: [{ id: me, title: null, since: recorded.createdAt }],
 } as Session
 
-/** What Claude Code's look at a checkout gives. Its branch is not the session's, which the line `Base:` names. */
-const checkout = {
-  vcs: 'git',
-  root: '/shop',
-  mainRoot: null,
-  revision: '0a1b2c3',
-  branch: 'elsewhere',
-  defaultBranch: 'main',
-  remote: null,
-}
-
-/** A folder in which this conversation works on `shop`, whose plan holds S1 and S2, with git unless it is said. */
+/**
+ * A folder in which this conversation works on `shop`, whose plan holds S1 and S2, with git unless it is said. Its branch
+ * is not the session's, which the line `Base:` names.
+ */
 function folderOf({ hasGit = true, files = {} }: { hasGit?: boolean; files?: Readonly<Record<string, string>> } = {}) {
   const mine = worked(me, { conversations: session.conversations, branch: 'shop-1' })
   const plans = { [`${shop}/plan.json`]: planOf([till, design]), [`${root}/jobs/build.md`]: '# build\n' }
-  const engine = makeCaller({ files: { ...mine.files, ...plans, ...files } })
-  return withEngine(engine, { vcs: { detect: () => Promise.resolve(hasGit ? checkout : null) } })
+  // The agents' trees are no part of the project.
+  const ignored = { '/shop/.gitignore': '.claude/worktrees/\n' }
+  const engine = makeCaller({ files: { ...mine.files, ...plans, ...ignored, ...files } })
+  return withEngine(hasGit ? inProject(engine) : engine)
 }
 
 /** The engine with Claude Code's look for secrets, which finds none, the plugin's folder and what is given besides. */
@@ -115,13 +109,14 @@ test('the order stands at its path as the renderer gives it, and the call names 
   const answer = await callBrief(folder, { item: 'S1', job: 'build', notes: 'Mind the till.' })
   expect(answer.exitCode).toBe(0)
   const path = briefFile(shop, 'S1-BUILD')
+  const commit = (await folder.$.vcs.detect({ path: '/shop' }))?.revision ?? ''
   const order: Order = {
     name: 'S1-BUILD',
     job: 'build',
     round: 1,
     item: till,
     session,
-    base: { branch: 'shop-1', commit: '0a1b2c3' },
+    base: { branch: 'shop-1', commit },
     root,
     isPlanSession: false,
     hasJobPage: true,
@@ -150,12 +145,13 @@ test('the order stands at its path as the renderer gives it, and the call names 
 })
 
 test('the call holds the isolation for an agent that changes files, and none for a research or without git', async () => {
-  for (const [job, hasGit, isolation] of [
-    ['proof', true, 'worktree'],
-    ['research', true, undefined],
-    ['build', false, undefined],
+  for (const [item, job, hasGit, isolation] of [
+    ['S1', 'proof', true, 'worktree'],
+    ['S1', 'research', true, undefined],
+    // On the work's own documents alone, since without git nobody is sent out to change the folder.
+    ['S2', 'build', false, undefined],
   ] as const) {
-    const answer = await callBrief(folderOf({ hasGit }), { item: 'S1', job })
+    const answer = await callBrief(folderOf({ hasGit }), { item, job })
     expect([job, agentCallIn(answer.text).isolation]).toEqual([job, isolation])
   }
 })
@@ -200,7 +196,7 @@ test("a path in the work's own design/ stays absolute in the order where the wor
       [`${innerShop}/design/a.md`]: '# The design\n',
     },
   })
-  const folder = withEngine(engine, { vcs: { detect: () => Promise.resolve(checkout) } })
+  const folder = withEngine(inProject(engine))
   const answer = await callBrief(folder, { item: 'S1', job: 'build', paths: [`${innerShop}/design/a.md`] })
   expect(answer.exitCode).toBe(0)
   expect(engine.files.get(briefFile(innerShop, 'S1-BUILD'))).toContain(`\n- \`${innerShop}/design/a.md\`\n`)

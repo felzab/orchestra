@@ -1,13 +1,6 @@
 // Which function each way of starting an agent asks for its tree, its paths and the listing taken as it starts, and in which
 // order. A row goes red where a start leaves one out, asks one too many or asks them in another order.
-import type {
-  AgentSpawnInput,
-  AgentSpawnResult,
-  EngineInterface,
-  ToolCallInput,
-  ToolCallResult,
-  VcsWorkingCopy,
-} from 'claude-code'
+import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { renderOrder } from '../mod/core/order.ts'
 import { briefFile } from '../mod/core/paths.ts'
@@ -15,7 +8,7 @@ import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { DispatchHold, StartSteps } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { endTexts } from '../mod/text/report.ts'
-import { agentFiles, data, makeCaller, me, recorded, worked } from './caller.ts'
+import { agentFiles, data, inProject, makeCaller, me, recorded, worked } from './caller.ts'
 
 const shop = `${data}/shop`
 const item: PlannedItem = { id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: [], premises: [] }
@@ -25,13 +18,15 @@ const item: PlannedItem = { id: 'S1', title: 'The till', paths: ['src/till.ts'],
  * conversation that holds the work.
  */
 async function folderOf(files: Readonly<Record<string, string>> = {}, listed: readonly unknown[] = []) {
-  const engine = makeCaller({
-    files: {
-      ...worked(me).files,
-      '/shop/.claude/orchestra/config.json': JSON.stringify({ 'tree.setup': 'pnpm install' }),
-      ...files,
-    },
-  })
+  const engine = inProject(
+    makeCaller({
+      files: {
+        ...worked(me).files,
+        '/shop/.claude/orchestra/config.json': JSON.stringify({ 'tree.setup': 'pnpm install' }),
+        ...files,
+      },
+    }),
+  )
   const order = await renderOrder(
     {
       name: 'S1-BUILD',
@@ -55,12 +50,10 @@ async function folderOf(files: Readonly<Record<string, string>> = {}, listed: re
   )
   engine.state.set('heldWork', 'shop')
   engine.files.set(briefFile(shop, 'S1-BUILD'), order.replace('Round: 1\n', 'Round: 1\nSucceeds: S0-BUILD\n'))
-  const copy = { vcs: 'git', root: '/shop', mainRoot: '/shop', revision: '0a1b2c3', branch: 'shop-1' }
   const $ = {
     ...engine.$,
     plugin: { root: '/plugin' },
     agent: { list: () => Promise.resolve(listed) },
-    vcs: { detect: () => Promise.resolve(copy as VcsWorkingCopy) },
   } as unknown as EngineInterface
   return { ...engine, $ }
 }
