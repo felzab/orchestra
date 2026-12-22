@@ -103,7 +103,7 @@ async function takeAway(
     throw new Stays(treeReasons.notLanded(tree.branch))
   }
   const isWhole = entry !== undefined && isThere
-  if (isWhole) await judgeChanges($, scope, { ...tree, path }, { reason, noteBegin })
+  const isUnchanged = isWhole && (await judgeChanges($, scope, { ...tree, path }, { reason, noteBegin }))
   const hasSubmodules = isWhole && (await judgeSubmodules($, path, main))
 
   // Directly before the first thing goes, since a message may have started the agent again while git was asked.
@@ -111,8 +111,8 @@ async function takeAway(
   scope.signal.throwIfAborted()
   noteBegin()
   if (isWhole) {
-    await removeLinks($, path, hasSubmodules)
-    await clearSetUp($, scope, { ...tree, path })
+    const links = await removeLinks($, path, hasSubmodules)
+    await clearSetUp($, scope, { ...tree, path }, isUnchanged && links === 0)
     // A message may have started it since: the walk over a tree with its packages takes long, and git's removal follows.
     await judgeAgent($, scope, tree.agentId)
   }
@@ -213,20 +213,21 @@ async function judgeEntry(
 /**
  * Refuses a tree with a change in no commit. What the set-up left is none. Nor is a file that is only missing once the
  * work has landed or was given up: a commit holds each deletion of the agent's by then, so a removal cut short took it. An
- * unused tree may lack it by the agent's own doing, so that one stays.
+ * unused tree may lack it by the agent's own doing, so that one stays. It answers whether git named nothing beyond what
+ * the set-up left.
  */
 async function judgeChanges(
   $: EngineInterface,
   scope: Scope,
   tree: AgentTree,
   { reason, noteBegin }: Pick<Task, 'reason' | 'noteBegin'>,
-): Promise<void> {
+): Promise<boolean> {
   const changed = await changedBeyondSetUp($, scope, tree)
-  if (changed.length === 0) return
+  if (changed.length === 0) return true
   const missing = new Set((await readChanges($, tree.path)).filter(isOnlyMissing).map(pathOf))
   const beyond = changed.filter((path) => !missing.has(path))
   if (beyond.length === 0) {
-    if (reason !== 'unused') return
+    if (reason !== 'unused') return false
     noteBegin()
   }
   throw new Stays(treeReasons.changed(reason === 'unused' ? changed : beyond))
@@ -315,18 +316,25 @@ export async function untrackedLinks(
   return untracked
 }
 
-/** Takes each of them away as a link. An error ends the removal, since git must never meet a link that stayed. */
-async function removeLinks($: EngineInterface, tree: string, hasSubmodules: boolean): Promise<void> {
-  for (const link of await untrackedLinks($, tree, hasSubmodules)) await $.fs.remove(link)
+/**
+ * Takes each of them away as a link, and gives how many there were. An error ends the removal, since git must never meet a
+ * link that stayed.
+ */
+async function removeLinks($: EngineInterface, tree: string, hasSubmodules: boolean): Promise<number> {
+  const links = await untrackedLinks($, tree, hasSubmodules)
+  for (const link of links) await $.fs.remove(link)
+  return links.length
 }
 
 /**
  * Takes away the new files of the set-up, the staged ones among them, and puts back the tracked ones and those that are
  * only missing, so that git removes the tree unforced. It goes by what git still reports once the links are gone: on
- * Windows git names each file behind a junction, so the set-up's list can hold files of the main checkout.
+ * Windows git names each file behind a junction, so the set-up's list can hold files of the main checkout. `isUnchanged` is
+ * whether git has just named nothing beyond the set-up's and no link went since, which spares a look at a large tree.
  */
-async function clearSetUp($: EngineInterface, scope: Scope, tree: AgentTree): Promise<void> {
+async function clearSetUp($: EngineInterface, scope: Scope, tree: AgentTree, isUnchanged: boolean): Promise<void> {
   const left = new Set((await leftBySetUp($, scope, tree.agentId)).files.map(({ path }) => path))
+  if (isUnchanged && left.size === 0) return
   const status = await readChanges($, tree.path)
   for (const { code, path } of status) if (code === '??' && left.has(path)) await $.fs.remove(`${tree.path}/${path}`)
   const back = status.filter((line) => (line.code !== '??' && left.has(line.path)) || isOnlyMissing(line))
