@@ -9,6 +9,7 @@ import { answerSpawn } from '../mod/events/dispatch.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { nameChanges, noteListing } from '../mod/io/outside-changes.ts'
 import { answerCall } from '../mod/ops/do.ts'
+import { findOpenLanding } from '../mod/io/land-again.ts'
 import { land, landHold, type LandingSteps } from '../mod/ops/land.ts'
 import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
 import { landTexts } from '../mod/text/land.ts'
@@ -473,7 +474,9 @@ test('a fault behind the last merge names the landing and the same call, and no 
     expect([exitCode, text]).toEqual([1, expect.stringContaining(commit)])
     expect(text).toContain('Make the same call again')
     expect(text).not.toContain('git merge')
-    const again = await landAs(made, { findOpenLanding: () => Promise.resolve(goes({ commit })) })
+    // The look itself, by what this module hands it of the branch.
+    const look: LandingSteps['findOpenLanding'] = (landing, stand) => findOpenLanding(made.$, landing, stand)
+    const again = await landAs(made, { findOpenLanding: look })
     expect([again.exitCode, made.git.commitOf('shop-1'), made.landedLines().length]).toEqual([0, commit, 1])
   }
 })
