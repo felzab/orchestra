@@ -7,8 +7,8 @@ import { shellTexts } from '../text/shell.ts'
 interface ShellPart {
   /**
    * The program and its arguments, their quotes taken off. What the shell would put in stands as it is written: a
-   * variable such as `$f`, a `$(...)`, a pattern such as `*.md` or `{a,b}`. Empty where a redirect stands without a
-   * program, which one of a loop or a group does too.
+   * variable such as `$f`, a `$(...)`, a pattern such as `*.md` or `{a,b}`, a rare escape such as `$'\x41'`. Empty where
+   * a redirect stands without a program, which one of a loop or a group does too.
    */
   readonly words: readonly string[]
   /**
@@ -20,8 +20,8 @@ interface ShellPart {
   /**
    * The folder it runs in, or `null` where the command does not tell. It is written in full, with `/` between its parts
    * and every `..` resolved; it opens with `~` in the home folder, and on Windows with the drive for `/c/shop` too. A
-   * `cd` is taken to succeed. In PowerShell a change of folder is followed only where it is the one of the command,
-   * stands in no bracket and names a folder written in full.
+   * `cd` is taken to succeed. In PowerShell the command does not tell it behind a change of folder that stands in a
+   * bracket or names none, nor behind one whose target holds a `$` or a pattern or, on Windows, opens with `/`.
    */
   readonly folder: string | null
   /** In Bash, the variables set for it alone, as in `LC_ALL=C sort`. */
@@ -68,17 +68,16 @@ export function readShell(command: string, tool: 'Bash' | 'PowerShell', folder: 
   const isWindows = /^[A-Za-z]:[\\/]/.test(folder)
   const start = placeOf(folder, null, isWindows)
   if (tool === 'PowerShell') return readPowerShell(command, start, isWindows)
-  const notes: Notes = { joints: [], hasQuotedBacktick: false, moves: 0, depth: 0 }
-  const nodes: Node[] = []
+  const notes: Notes = { read: [], joints: [], hasQuotedBacktick: false, moves: 0, depth: 0 }
   const faults: string[] = []
   try {
-    new BashReader(command, notes).list([], nodes)
+    new BashReader(command, notes).list([])
   } catch (error) {
     if (!(error instanceof Unreadable)) throw error
     faults.push(error.message)
   }
   const walk = new Walk(isWindows)
-  walk.run({ kind: 'list', nodes }, start, false)
+  walk.run({ kind: 'list', nodes: notes.read }, start, false)
   const { parts, variables } = walk
   const { joints, hasQuotedBacktick } = notes
   return { parts, joints, variables: Object.fromEntries(variables), hasQuotedBacktick, faults }
@@ -95,6 +94,8 @@ const longest = 1024
 
 /** What a reader, and each one it starts for a text within, writes down beside the nodes. */
 interface Notes {
+  /** What was read to its end and is part of nothing larger that was. At a fault these are the commands before it. */
+  readonly read: Node[]
   readonly joints: string[]
   hasQuotedBacktick: boolean
   /** How many changes of folder were read that reach what follows them. */
@@ -267,6 +268,15 @@ class BashReader {
     })
   }
 
+  /** Reads a node, which then stands in the notes in place of those read within it. */
+  private kept(work: () => Node): Node {
+    const { read } = this.notes
+    const from = read.length
+    const node = work()
+    read.splice(from, read.length, node)
+    return node
+  }
+
   /** Reads what runs in a shell of its own, so that its `cd` does not reach what follows. */
   private apart(work: () => Node): Node {
     const { moves } = this.notes
@@ -282,8 +292,9 @@ class BashReader {
     return { kind, body, hasMoves: this.notes.moves > moves }
   }
 
-  /** The commands up to one of the ends, or to the end of the text where there is none, put into `nodes`. */
-  list(ends: readonly string[], nodes: Node[] = []): Node {
+  /** The commands up to one of the ends, or to the end of the text where there is none. */
+  list(ends: readonly string[]): Node {
+    const nodes: Node[] = []
     let isJoined = true
     for (;;) {
       const isNewLine = this.lineBreaks()
@@ -291,23 +302,17 @@ class BashReader {
       if (isNewLine && nodes.length > 0 && !isJoined) this.notes.joints.push('\n')
       else if (!isJoined) this.refuse()
       const { moves } = this.notes
-      const node = this.chain()
-      this.blank()
-      isJoined = false
-      if (this.char === '&') {
-        this.at += 1
-        this.notes.joints.push('&')
-        this.notes.moves = moves
-        nodes.push({ kind: 'apart', node })
-        isJoined = true
-        continue
-      }
-      nodes.push(node)
-      if (this.char === ';' && this.next !== ';') {
-        this.at += 1
-        this.notes.joints.push(';')
-        isJoined = true
-      }
+      nodes.push(
+        this.kept(() => {
+          const node = this.chain()
+          this.blank()
+          return this.char === '&' ? { kind: 'apart', node } : node
+        }),
+      )
+      const joint = this.take(/&|;(?!;)/y)?.[0]
+      isJoined = joint !== undefined
+      if (joint !== undefined) this.notes.joints.push(joint)
+      if (joint === '&') this.notes.moves = moves
     }
   }
 
@@ -365,14 +370,14 @@ class BashReader {
       this.notes.joints.push(word)
     }
     const { moves } = this.notes
-    const nodes = [this.command()]
+    const nodes = [this.kept(() => this.command())]
     for (;;) {
       this.blank()
       const operator = this.take(/\|(?!\|)/y)?.[0]
       if (operator === undefined) break
       this.notes.joints.push(operator)
       this.lineBreaks()
-      nodes.push(this.command())
+      nodes.push(this.kept(() => this.command()))
     }
     let [node] = nodes
     if (node === undefined || nodes.length > 1) {
@@ -577,9 +582,13 @@ class BashReader {
       }
       redirect.target = lines.join('')
       if (isQuoted) continue
+      const { read } = this.notes
+      const from = read.length
       this.nested(() => {
         new BashReader(redirect.target, this.notes).expandAll(inner)
       })
+      // They stand in `inner`, which the command with the heredoc holds.
+      read.length = from
     }
   }
 
@@ -700,16 +709,14 @@ class BashReader {
     this.at += 1
   }
 
-  /** A `$'...'` with the escapes that are written in a message. */
+  /** A `$'...'` with the common escapes put in. Any other stays as it is written. */
   private ansiQuoted(word: Word): void {
-    this.at += 2
+    const [, text] = this.take(/\$'([^'\\]*(?:\\[\s\S][^'\\]*)*)'/y) ?? []
+    if (text === undefined) throw new Unreadable(shellTexts.unclosed("$'"))
     word.isQuoted = true
-    while (!this.takeIf("'")) {
-      word.text += this.take(/[^'\\]+/y)?.[0] ?? ''
-      const escaped = this.take(/\\([nt'"\\])/y)?.[1]
-      if (escaped !== undefined) word.text += { n: '\n', t: '\t' }[escaped] ?? escaped
-      else if (this.char !== "'") this.refuse()
-    }
+    word.text += text.replace(/\\([ntr'"\\])|\\[\s\S]/g, (written, common?: string) =>
+      common === undefined ? written : ({ n: '\n', t: '\t', r: '\r' }[common] ?? common),
+    )
   }
 
   /** Reads a `$` or a backtick with what belongs to it, or answers that none stands here. */
@@ -886,16 +893,15 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
     endCommand()
     if (depth > 0) fault = shellTexts.unfinished
   }
-  const isMove = (words: readonly string[]): boolean => powerShellMove.test(words[0] ?? '')
-  const isOne = commands.filter((command) => isMove(command.words)).length === 1
   let folder = start
   const parts = commands.map(({ words, isInner }): ShellPart => {
     const part = { words, redirects: [], folder, variables: {}, isAfterPipe: false }
-    if (isMove(words)) {
+    if (powerShellMove.test(words[0] ?? '')) {
       const [target = '', ...more] = words.slice(1).filter((word) => !/^-(?:Path|LiteralPath)$/i.test(word))
       // `/shop` lies on the drive PowerShell stands on, and a `$`, a pattern and a second word are not worked out.
-      const isPlain = isOne && !isInner && more.length === 0 && !/[$*?[]/.test(target)
-      folder = isPlain && !(isWindows && /^[\\/]/.test(target)) ? placeOf(target, null, isWindows) : null
+      // `cd -` and an option alone, as in `Pop-Location -PassThru`, name no folder.
+      const isPlain = !isInner && more.length === 0 && !/^(?:$|[-+])|[$*?[]/.test(target)
+      folder = isPlain && !(isWindows && /^[\\/]/.test(target)) ? placeOf(target, folder, isWindows) : null
     }
     return part
   })
@@ -1034,9 +1040,9 @@ class Walk {
   private targetOf(name: string, args: readonly Word[], from: Folder): Folder {
     if (from === undefined || !bashMoves.includes(name)) return from
     const [operand] = args
-    if (name === 'cd' && operand === undefined) return '~'
-    if (name !== 'cd' || operand === undefined || args.length > 1 || operand.text === '-' || operand.isPattern)
-      return null
+    if (operand === undefined) return name === 'cd' ? '~' : null
+    // A `-`, and a `+1` of `pushd`, name a folder the shell remembers.
+    if (name === 'popd' || args.length > 1 || /^[-+]\d*$/.test(operand.text) || operand.isPattern) return null
     const value = this.valueOf(operand)
     if (value === null) return null
     return placeOf(this.isWindows ? value.replace(/^\/([A-Za-z])(?=\/|$)/, '$1:') : value, from, this.isWindows)
