@@ -262,6 +262,7 @@ None of these needs mending. Delete what you like while no conversation works on
 | `<work>/<session>/captures/` | Pictures of the pages Claude looked at | Nothing yet | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin`, or when you delete it |
 | `<work>/<session>/pages/` | The pages that put decisions to you, with their pictures | Nothing yet | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin`, or when you delete it |
 | `<work>/<session>/gate/` | What the project's own check printed | Nothing yet | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin`, or when you delete it |
+| `<work>/<session>/undo/` | The copy of the project in which `undo` makes its Git commit | Orchestra | At the end of the same `/orchestra:do undo`. One that a crash left goes at the next one in that session, or with the session's other working files |
 
 ## What stands in each file
 
