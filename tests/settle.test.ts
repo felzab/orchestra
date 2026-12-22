@@ -154,7 +154,10 @@ test('each kind is opened with its holder, listed by status and closed, and what
 
   const words = ['moot', 'moot', 'ruled', 'fixed', 'not a defect', 'moot', 'ruled', ...triggers.map(() => 'moot')]
   const close = words.map((how, index) => ({ id: `L-${String(index + 1)}`, how, evidence: 'Seen.' }))
+  one.steps.length = 0
   expect((await one.settle({ close })).exitCode).toBe(0)
+  // In one write, so that a kill leaves all of them open or none.
+  expect(one.steps.filter((done) => done.startsWith('rename') && done.endsWith(ledger))).toHaveLength(1)
   expect(await one.open()).toEqual([])
   expect(one.closes()).toEqual(close.map(({ id, how, evidence }) => [id, how, evidence]))
 })

@@ -93,7 +93,7 @@ test('what a work leaves is one file each, and any conversation of the project c
     open('L-7', 'action', 'coordinator', { trigger: 'reset' }),
     open('L-8', 'dispatch', 'coordinator', { trigger: 'slot', agent: 'CART' }),
   ]
-  const { $, call, list, listed, files } = await conversationIn('/trees/left', '/kept', {
+  const { $, call, list, listed, files, holdFile } = await conversationIn('/trees/left', '/kept', {
     ...(await shopIn('/trees/left', entries)),
     // Another conversation is at work on another work in the main checkout.
     [`${data}/held/${await keyOf('/kept')}.json`]: JSON.stringify({ conversation: 'other', title: null, work: 'cart' }),
@@ -115,6 +115,10 @@ test('what a work leaves is one file each, and any conversation of the project c
   const unknown = await close('shop-L-1', 'shop-L-9')
   expect([unknown.exitCode, unknown.text]).toEqual([1, expect.stringContaining(settleTexts.notLeft('shop-L-9'))])
   expect([listed().sort(), files.get(ledger)]).toEqual([all, before])
+  holdFile(ledger, 'EPERM', 1000)
+  expect((await close('shop-L-1')).exitCode).toBe(1)
+  expect(listed().sort()).toEqual(all)
+  holdFile(ledger, 'EPERM', 0)
 
   // The record of the work `old` is gone, so its file alone goes.
   expect((await close('shop-L-1', 'old-L-1')).exitCode).toBe(0)
