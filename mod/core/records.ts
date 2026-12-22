@@ -247,7 +247,10 @@ interface LeftFile {
   readonly path: string
   /** False for a tracked file that the set-up changed. */
   readonly isNew: boolean
-  /** Its size in bytes and its time of change in milliseconds, as `$.fs.stat` gives both. */
+  /**
+   * Its size in bytes and its time of change in milliseconds, as `$.fs.list` gives both: 0 for a link and for a file the
+   * set-up deleted.
+   */
   readonly size: number
   readonly mtimeMs: number
 }
