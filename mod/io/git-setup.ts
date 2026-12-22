@@ -1,15 +1,9 @@
 // The set-up of git in a folder that has none.
 import type { EngineInterface } from 'claude-code'
-import { findOpenSession } from '../core/holder.ts'
-import { workFile, workFolder, writtenFolder } from '../core/paths.ts'
-import { asWork, asWrittenThing, type WrittenThing } from '../core/records.ts'
-import { entryId, timeAt } from '../core/time.ts'
 import type { Phase, Scope } from '../core/types.ts'
 import { gitSetUpTexts } from '../text/git-setup.ts'
-import { askGit, commitOwn } from './commit-own.ts'
-import { excludeLines } from './exclude-line.ts'
-import { readHeld } from './holder.ts'
-import { readEntries, readJson, writeJson } from './store.ts'
+import { askGit, commitOwn, isPrivateName, listStatus } from './commit-own.ts'
+import { excludeLines, noteWritten } from './exclude-line.ts'
 import { endUnwritten } from './work.ts'
 import { spellPath } from './workspace.ts'
 
@@ -18,14 +12,6 @@ const settings = { 'core.autocrlf': 'false', 'core.longpaths': 'true' }
 /** What every commit bears where git knows no name or no address, without which it makes none. */
 const placeholders = { 'user.name': 'Orchestra', 'user.email': 'orchestra@localhost' }
 const excluded = ['.claude/worktrees/', '.env*', '*.pem']
-/** A file that the last two of these lines keep out. On Windows and macOS git takes them in any case. */
-const isExcluded = (path: string): boolean => /(?:^|\/)(?:\.env[^/]*|[^/]*\.pem)\/?$/i.test(path)
-
-/** What the set-up leaves to say later. */
-interface SetUpGit {
-  /** Whether it filled in the name or the address that every commit bears. */
-  readonly hasFilledName: boolean
-}
 
 /**
  * Sets git up with one first commit of the folder as it is, or goes on where an earlier set-up was cut short. Once that
@@ -34,7 +20,7 @@ interface SetUpGit {
  * Each step is made where the folder does not show its result, whatever `written/` says: an entry there is made before its
  * step, so a kill between the two leaves an entry of nothing.
  */
-export async function setUpGit($: EngineInterface, scope: Scope): Promise<Phase<SetUpGit>> {
+export async function setUpGit($: EngineInterface, scope: Scope): Promise<Phase> {
   const { workspace } = scope.place
   // The settings stand before the first commit, so that it takes each file as it is.
   let fault = await makeRepository($, scope)
@@ -50,19 +36,14 @@ export async function setUpGit($: EngineInterface, scope: Scope): Promise<Phase<
   await $.state.set({ plugin: 'orchestra', key: 'gitSetUp' }, true)
 
   // What git still reports was left out by its path, and what it ignores by a line.
-  const left = await askGit($, workspace, ['status', '--porcelain', '-z', '-uall', '--ignored=matching'])
+  const left = await listStatus($, workspace, '--ignored=matching')
   if (left.kind === 'failed') return { kind: 'stops', text: left.text }
-  const paths = left.printed.split('\0').flatMap((entry) => {
-    const path = entry.slice(3)
-    return entry.startsWith('??') || (entry.startsWith('!!') && isExcluded(path)) ? [path] : []
-  })
-  const filled = await Promise.all(
-    Object.entries(placeholders).map(async ([key, value]) => (await localValue($, workspace, key)) === value),
-  )
+  const paths = left.changes
+    .filter(({ code, path }) => code === '??' || (code === '!!' && isPrivateName(path)))
+    .map(({ path }) => path)
   return {
     kind: 'goes',
     said: [gitSetUpTexts.done, ...(paths.length === 0 ? [] : [gitSetUpTexts.leftOut(paths.sort())])],
-    hasFilledName: filled.includes(true),
   }
 }
 
@@ -110,31 +91,13 @@ async function setValue($: EngineInterface, scope: Scope, key: string, value: st
   return made.kind === 'failed' ? made.text : null
 }
 
-/** Writes down what is about to be made, once, with the work it is made for. Gives why it stopped, or `null`. */
+/** Writes down what is about to be made. Gives why it stopped, or `null`. */
 async function note(
   $: EngineInterface,
   scope: Scope,
-  kind: WrittenThing['kind'],
+  kind: 'git' | 'gitConfig',
   target: string,
   value: string | null,
 ): Promise<string | null> {
-  const { roots } = scope.place
-  const { items } = await readEntries($, writtenFolder(roots), asWrittenThing)
-  const isNoted = items.some(
-    ({ value: one }) => one.kind === kind && one.target === target && one.value === value && one.takenBack === null,
-  )
-  if (isNoted) return null
-  const held = await readHeld($, scope)
-  const work = held.kind === 'found' ? await readJson($, workFile(workFolder(roots, held.value.work)), asWork) : held
-  const now = await $.clock.now()
-  const thing: WrittenThing = {
-    kind,
-    target,
-    value,
-    work: held.kind === 'found' ? held.value.work : null,
-    session: work.kind === 'found' ? (findOpenSession(work.value)?.name ?? null) : null,
-    at: timeAt(now),
-    takenBack: null,
-  }
-  return endUnwritten(await writeJson($, scope, `${writtenFolder(roots)}/${entryId(now)}.json`, thing))?.text ?? null
+  return endUnwritten(await noteWritten($, scope, kind, target, value))?.text ?? null
 }

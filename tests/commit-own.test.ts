@@ -8,16 +8,16 @@ import { makeCaller, me, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
 
 type Planted = Pick<EngineInterface['process'], 'run'>
+type Files = Readonly<Record<string, string>>
 type Rule = 'deny' | 'ask' | 'fails'
 
 /** A repository without a commit in which each file of the folder is staged, and what the person's rules say of a file. */
-function repository(files: Readonly<Record<string, string>>, rules: Readonly<Record<string, Rule>> = {}) {
+function repository(files: Files, rules: Readonly<Record<string, Rule>> = {}) {
   const given = Object.fromEntries(Object.entries(files).map(([path, text]) => [`/shop/${path}`, text]))
   const engine = makeCaller({ files: { ...worked(me).files, ...given } })
   const git = makeGit(engine.files)
   git.run('/shop', ['init', '-b', 'main'])
   git.run('/shop', ['add', '-A'])
-  engine.files.set('/shop/.git/info/exclude', '.env*\n*.pem\n')
   const { $ } = withGit(engine, git)
   const check = ({ tool, input }: { readonly tool: string; readonly input: { readonly file_path: string } }) => {
     const rule = tool === 'Read' ? rules[input.file_path.replace('/shop/', '')] : 'deny'
@@ -30,8 +30,8 @@ function repository(files: Readonly<Record<string, string>>, rules: Readonly<Rec
 
 const key = '-----BEGIN PRIVATE KEY-----\nabc\n'
 
-test('the first commit takes every file but those a rule, a key or a line keeps out, staged before or not', async () => {
-  const cases: [string, string, Rule | null, 'in' | 'denied' | 'secret' | 'by a line'][] = [
+test('the first commit takes every file but those a rule, a key or its name keeps out, staged before or not', async () => {
+  const cases: [string, string, Rule | null, 'in' | 'denied' | 'secret'][] = [
     ['a[1].txt', '1\n', 'deny', 'denied'],
     ['a1.txt', '2\n', null, 'in'],
     ['notes/über uns.txt', '3\n', null, 'in'],
@@ -41,8 +41,13 @@ test('the first commit takes every file but those a rule, a key or a line keeps 
     ['notes/C.KEY', key, null, 'secret'],
     ['talk.key', 'PK\u0003\u0004', null, 'in'],
     ['begin.txt', key, null, 'in'],
-    ['.env', 'KEY=1\n', null, 'by a line'],
-    ['server.pem', key, null, 'by a line'],
+    // Taken out of a `.pfx` file.
+    ['b.key', `Bag Attributes\n    localKeyID: 01\n${key}`, null, 'secret'],
+    // Git ignores none of these here, as where the folder's own `.gitignore` takes them back in.
+    ['.env', 'KEY=1\n', null, 'secret'],
+    ['notes/.env.d/shop', 'KEY=1\n', null, 'secret'],
+    ['server.pem', key, null, 'secret'],
+    ['a.env', '6\n', null, 'in'],
   ]
   const { $, git, held } = repository(
     Object.fromEntries([['a.txt', ''], ...cases.map(([path, text]) => [path, text])]) as Record<string, string>,
@@ -50,35 +55,42 @@ test('the first commit takes every file but those a rule, a key or a line keeps 
   )
   const those = (where: string) => cases.flatMap(([path, , , one]) => (one === where ? [path] : [])).sort()
   const scope = await makeScope($, run)
-  const out = { denied: those('denied'), secret: those('secret') }
-  // Asked without a commit it names the same files.
-  const asked = await keptOut($, scope)
-  expect({ denied: [...asked.denied].sort(), secret: [...asked.secret].sort() }).toEqual(out)
-  const made = await commitOwn($, scope, 'The folder as it was')
-  expect(made).toEqual({ kind: 'committed', commit: git.commitOf('HEAD') })
+  expect(await commitOwn($, scope, 'The folder as it was')).toEqual({ kind: 'committed' })
+  expect(git.commitOf('HEAD')).not.toBeNull()
   expect(held()).toEqual([...those('in'), 'a.txt'].sort())
+  // The files that stayed out are the ones it names.
+  const { denied, secret } = await keptOut($, scope)
+  expect([[...denied].sort(), [...secret].sort()]).toEqual([those('denied'), those('secret')])
 })
 
 test('what cannot be looked at or taken in stops the commit, and is named', async () => {
-  const refused = (stderr: string) => ({ exitCode: 128, stdout: '', stderr })
-  const heldByOther = `error: open("notes/b.txt"): Permission denied\nerror: unable to index file 'notes/b.txt'\nfatal: adding files failed`
-  const many = { exitCode: 0, stdout: `?? ${'a'.repeat(4 * 1024 * 1024 - 3)}`, stderr: '' }
-  const { tooMany } = commitOwnTexts
-  const broken = commitOwnTexts.refused('fatal: bad index')
-  const cases: [
-    Partial<Record<string, object>>,
-    Pick<Awaited<ReturnType<typeof keptOut>>, 'shut' | 'fault'>,
-    object,
-  ][] = [
-    // Another program holds the file: a key whose first line nobody can read, and any other that git takes in.
-    [{ read: {} }, { shut: ['a.key'], fault: null }, { kind: 'held', path: 'a.key' }],
-    [{ add: refused(heldByOther) }, { shut: [], fault: null }, { kind: 'held', path: 'notes/b.txt' }],
+  const nameless = 'm\uFFFD.key'
+  const broken = { exitCode: 128, stdout: '', stderr: 'fatal: bad index' }
+  const { tooMany, refused } = commitOwnTexts
+  const nothing = { denied: [], secret: [], shut: [], fault: null }
+  const cases: [Files, Partial<Record<string, object>>, Awaited<ReturnType<typeof keptOut>>, object][] = [
+    // Another program holds the file: a key nobody can look into, and any other that git takes in.
+    [{ 'a.key': 'PK' }, { read: {} }, { ...nothing, shut: ['a.key'] }, { kind: 'held', path: 'a.key' }],
+    [{ 'held.txt': '' }, {}, nothing, { kind: 'held', path: 'held.txt' }],
+    // A name that is no UTF-8, which git would not know again.
+    [{ [nameless]: key }, {}, { ...nothing, shut: [nameless] }, { kind: 'held', path: nameless }],
     // More than Claude Code hands on, and a look that git refuses.
-    [{ status: many }, { shut: [], fault: tooMany }, { kind: 'failed', text: tooMany }],
-    [{ status: refused('fatal: bad index') }, { shut: [], fault: broken }, { kind: 'failed', text: broken }],
+    [
+      {},
+      { status: { exitCode: 0, stdout: '?? a', stderr: '', isStdoutTruncated: true } },
+      { ...nothing, fault: tooMany },
+      { kind: 'failed', text: tooMany },
+    ],
+    [
+      {},
+      { status: broken },
+      { ...nothing, fault: refused(broken.stderr) },
+      { kind: 'failed', text: refused(broken.stderr) },
+    ],
   ]
-  for (const [answers, looked, ended] of cases) {
-    const { $, git } = repository({ 'a.key': 'PK' })
+  for (const [files, answers, looked, ended] of cases) {
+    const { $, git } = repository(files)
+    git.unreadable.add('/shop/held.txt')
     const planted = {
       ...$,
       fs: {
@@ -96,7 +108,7 @@ test('what cannot be looked at or taken in stops the commit, and is named', asyn
       } as Planted,
     } as unknown as EngineInterface
     const scope = await makeScope(planted, run)
-    expect(await keptOut(planted, scope)).toEqual({ denied: [], secret: [], ...looked })
+    expect(await keptOut(planted, scope)).toEqual(looked)
     expect(await commitOwn(planted, scope, 'The folder as it was')).toEqual(ended)
     expect(git.commitOf('HEAD')).toBeNull()
   }

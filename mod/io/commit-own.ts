@@ -9,12 +9,15 @@ import { reach } from './store.ts'
 
 /** The most Claude Code gives a call, since a commit of a large folder takes minutes. In milliseconds. */
 const stepLimit = 600_000
-/** Claude Code hands on the first 4 MiB of what a program prints, less a letter that the cut goes through. */
-const mostPrinted = 4 * 1024 * 1024 - 3
+/**
+ * A file with such a name holds passwords or a key as a rule, whatever the folder's `.gitignore` says of it. On Windows and
+ * macOS git takes a name in any case.
+ */
+export const isPrivateName = (path: string): boolean => /(?:^|\/)(?:\.env[^/]*|[^/]*\.pem)(?:\/|$)/i.test(path)
 
 /** What git printed, or why it did not do it: in its own `words`, and in `text` as a person reads it. */
 type Asked =
-  | { readonly kind: 'done'; readonly printed: string }
+  | { readonly kind: 'done'; readonly printed: string; readonly isCut: boolean }
   | { readonly kind: 'failed'; readonly words: string; readonly text: string }
 
 /** Runs git without the repository's hooks, with the ten minutes a step of the set-up has. */
@@ -28,7 +31,9 @@ export async function askGit(
   try {
     const answer = await git($, folder, args, { timeoutMs: stepLimit, ...(stdin === undefined ? {} : { stdin }) })
     if (answer === 'missing') return { kind: 'failed', words: '', text: commitOwnTexts.notStarted }
-    if (answer.exitCode === 0) return { kind: 'done', printed: answer.stdout }
+    if (answer.exitCode === 0) {
+      return { kind: 'done', printed: answer.stdout, isCut: answer.isCut === true }
+    }
     const words = answer.stderr.trim() || answer.stdout.trim()
     return { kind: 'failed', words, text: commitOwnTexts.refused(words) }
   } catch (error) {
@@ -37,13 +42,32 @@ export async function askGit(
   }
 }
 
+interface Change {
+  /** The two letters of git's status, as `??` for a file git does not track and `!!` for one it ignores. */
+  readonly code: string
+  readonly path: string
+}
+
+/** What `git status` lists, each file of a new folder by itself, or why there is no whole list. */
+export async function listStatus(
+  $: EngineInterface,
+  folder: string,
+  ...options: readonly string[]
+): Promise<{ readonly kind: 'done'; readonly changes: readonly Change[] } | { kind: 'failed'; readonly text: string }> {
+  const listed = await askGit($, folder, ['status', '--porcelain', '-z', '-uall', '--no-renames', ...options])
+  if (listed.kind === 'failed') return listed
+  if (listed.isCut) return { kind: 'failed', text: commitOwnTexts.tooMany }
+  const entries = listed.printed.split('\0').filter((entry) => entry !== '')
+  return { kind: 'done', changes: entries.map((entry) => ({ code: entry.slice(0, 2), path: entry.slice(3) })) }
+}
+
 /** The paths no commit of orchestra's may take, each from the repository's root. */
 interface KeptOut {
   /** Those a rule of the person's denies to `Read`, and those for which `ruleFor` rejects: nobody knows that they may. */
   readonly denied: readonly string[]
-  /** Each `.key` file whose first line opens with `-----BEGIN`. */
+  /** Each `.key` file that holds a private key, and each untracked file whose name says that it is private. */
   readonly secret: readonly string[]
-  /** Each `.key` file that cannot be opened now, so that nobody knows whether it holds a key. */
+  /** Those that have to stay out and cannot be named to git, and each `.key` file that cannot be opened now. */
   readonly shut: readonly string[]
   /** Why nobody could look, for a person to read, or `null`. The three lists are empty then and say nothing. */
   readonly fault: string | null
@@ -55,36 +79,38 @@ interface KeptOut {
  * same files.
  */
 export async function keptOut($: EngineInterface, scope: Scope): Promise<KeptOut> {
-  const { workspace } = scope.place
-  const listed = await askGit($, workspace, ['status', '--porcelain', '-z', '-uall', '--no-renames'])
-  const isCut = listed.kind === 'done' && new TextEncoder().encode(listed.printed).length >= mostPrinted
-  if (listed.kind === 'failed' || isCut) {
-    const fault = listed.kind === 'failed' ? listed.text : commitOwnTexts.tooMany
-    return { denied: [], secret: [], shut: [], fault }
-  }
-  const paths = listed.printed.split('\0').flatMap((entry) => (entry === '' ? [] : [entry.slice(3)]))
-  const judged = await Promise.all(paths.map(async (path) => ({ path, as: await judge($, scope, path) })))
+  const listed = await listStatus($, scope.place.workspace)
+  if (listed.kind === 'failed') return { denied: [], secret: [], shut: [], fault: listed.text }
+  const judged = await Promise.all(
+    listed.changes.map(async (change) => ({ path: change.path, as: await judge($, scope, change) })),
+  )
   const those = (as: Judged): readonly string[] => judged.filter((one) => one.as === as).map(({ path }) => path)
   return { denied: those('denied'), secret: those('secret'), shut: those('shut'), fault: null }
 }
 
 type Judged = 'free' | 'denied' | 'secret' | 'shut'
 
-async function judge($: EngineInterface, scope: Scope, path: string): Promise<Judged> {
+async function judge($: EngineInterface, scope: Scope, { code, path }: Change): Promise<Judged> {
   const whole = `${scope.place.workspace}/${path}`
-  const rule = await ruleFor($, scope, 'read', whole).catch(() => 'deny')
-  if (rule === 'deny') return 'denied'
-  if (!/\.key$/i.test(path)) return 'free'
-  // A presentation of Keynote ends in `.key` too and can be large, so its beginning alone is read.
-  const start = await reach($, whole, $.fs.read(whole, { length: 32 }))
+  const isDenied = (await ruleFor($, scope, 'read', whole).catch(() => 'deny')) === 'deny'
+  const isPrivate = code === '??' && isPrivateName(path)
+  const isKey = /\.key$/i.test(path)
+  // What is no UTF-8 in a name arrives as this sign, and git would leave out no file of the name with it.
+  if ((isDenied || isPrivate || isKey) && path.includes('\uFFFD')) return 'shut'
+  if (isDenied) return 'denied'
+  if (isPrivate) return 'secret'
+  if (!isKey) return 'free'
+  // A presentation of Keynote ends in `.key` too and can be large, so its beginning alone is read. A key taken out of a
+  // `.pfx` file has some lines before its first.
+  const start = await reach($, whole, $.fs.read(whole, { length: 4096 }))
   if (start.kind === 'unreadable') return 'shut'
-  return start.kind === 'found' && start.value.startsWith('-----BEGIN') ? 'secret' : 'free'
+  return start.kind === 'found' && /^-----BEGIN/m.test(start.value) ? 'secret' : 'free'
 }
 
 /** What a commit came to. */
 type Committed =
-  | { readonly kind: 'committed'; readonly commit: string }
-  /** Another program holds this file or the account may not read it, and nothing was committed. */
+  | { readonly kind: 'committed' }
+  /** Git or orchestra could not read this file, and nothing was committed. */
   | { readonly kind: 'held'; readonly path: string }
   /** It was not made, and `text` says why, in git's own words where it refused. */
   | { readonly kind: 'failed'; readonly text: string }
@@ -108,7 +134,5 @@ export async function commitOwn($: EngineInterface, scope: Scope, message: strin
     return path === null ? added : { kind: 'held', path }
   }
   const made = await askGit($, workspace, ['commit', '--allow-empty', '-m', message])
-  if (made.kind === 'failed') return made
-  const tip = await askGit($, workspace, ['rev-parse', 'HEAD'])
-  return tip.kind === 'failed' ? tip : { kind: 'committed', commit: tip.printed.trim() }
+  return made.kind === 'failed' ? made : { kind: 'committed' }
 }

@@ -103,7 +103,6 @@ test('each step is noted before it is made, the settings before the commit, and 
     expect(await setUp(folder)).toEqual({
       kind: 'goes',
       said: [gitSetUpTexts.done, ...(left.length === 0 ? [] : [gitSetUpTexts.leftOut(left)])],
-      hasFilledName: true,
     })
     expect(folder.steps).toEqual(steps)
     expect([...folder.limits]).toEqual([600_000])
@@ -124,7 +123,7 @@ test('the name and the address that git lacks are written, and no other', async 
     // The made-up git keeps no setting of the person's before there is a repository, so an earlier set-up began one.
     folder.git.run('/shop', ['init', '-b', 'main'])
     for (const [key, value] of Object.entries(known)) folder.git.run('/shop', ['config', '--global', key, value])
-    expect(await setUp(folder)).toMatchObject({ kind: 'goes', hasFilledName: written.length > 0 })
+    expect(await setUp(folder)).toMatchObject({ kind: 'goes' })
     expect(folder.steps.filter((step) => step.startsWith('config user.'))).toEqual(written)
   }
 })
