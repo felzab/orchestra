@@ -20,7 +20,7 @@ const refused: Answer = { exitCode: 1, stdout: '', stderr: 'the till has no test
  * `refused`. An answer in `given` stands in for git's to that command. `commits` holds each commit it was asked for.
  */
 function shopWithHooks(values: string, given: Readonly<Record<string, Answer | 'missing'>> = {}) {
-  const engine = makeCaller()
+  const engine = makeCaller({ files: { '/shop/sub/till.ts': '' } })
   const made = makeGit(engine.files)
   made.run('/shop', ['init', '-b', 'main'])
   const commits: unknown[] = []
