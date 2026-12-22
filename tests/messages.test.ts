@@ -183,20 +183,16 @@ test("an agent's question to main stands in its file and opens an entry, which t
   expect(shut.files.get(ledger)).toContain(messageTexts.answered(at))
 })
 
-test("the coordinator's message to an agent that runs belongs to the round it runs in", async () => {
-  const engine = shop()
-  await answerMessage(engine.$, send('CART', 'Go on.'), beneath().run, engineOrigin)
-  expect(engine.files.get(fileOf('CART'))).toContain(`## ${at} · round 1 · the coordinator to CART\n`)
-})
-
 test("an agent's message to anyone but main is refused with the line's words, and no file is read", async () => {
   // Where no file of the work can be read, the agent is still known as orchestra's by its type.
   const unreadable: Readonly<Record<string, string>> = {
     [`${data}/shop/work.json`]: '{',
     [`${folder}/agents/CART.json`]: '{',
   }
+  // Nor where what its spawn noted cannot be read, so that the list alone can tell.
+  const unindexed = { ...unreadable, [startedOf('a1')]: '{' }
   for (const type of ['orchestra:writer', 'orchestra:runner', 'orchestra:reviewer']) {
-    for (const files of [{}, unreadable]) {
+    for (const files of [{}, unreadable, unindexed]) {
       const engine = shop([listed('a1', 'running', type), listed('a2')], files)
       const before = [...engine.files]
       for (const to of ['SHELF', 'a2', 'helper', 'Main']) {
@@ -209,6 +205,16 @@ test("an agent's message to anyone but main is refused with the line's words, an
     }
   }
   expect(messageTexts.oneChannel).toContain('message the coordinator, by `SendMessage` to `main`')
+})
+
+test("the coordinator's message by id to an agent Claude Code no longer lists stands in its file and closes its question", async () => {
+  // As after a restart, where the agent's task was dropped.
+  const engine = shop([], { [ledger]: openLine('L-1', 'question', 'CART') })
+  const { passed, run } = beneath()
+  await answerMessage(engine.$, send('a1', 'Go on.'), run, engineOrigin)
+  expect(passed).toHaveLength(1)
+  expect(engine.files.get(fileOf('CART'))).toContain('· the coordinator to CART\n')
+  expect(openIn(engine.files)).toEqual([])
 })
 
 test("an agent of orchestra's that Claude Code's list does not name is known by its record", async () => {
@@ -271,7 +277,7 @@ test('a message that no agent of the work sends or receives goes on as it came, 
   }
   expect(other.steps).toEqual([])
   // An agent Claude Code lists as another type reads no file of the work, so one that cannot be read changes nothing.
-  const unread = shop([listed('a8', 'running', 'Explore')], { [`${data}/shop/work.json`]: '{' })
+  const unread = shop([listed('a8', 'running', 'Explore')], { [startedOf('a8')]: '{' })
   const below = beneath()
   const asking = send('main', 'Elsewhere.', 'a8')
   expect(await guarded(unread, asking, below)).toBe(false)

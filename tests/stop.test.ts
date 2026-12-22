@@ -149,11 +149,13 @@ test("an agent of orchestra's type that no index names is stopped too, and one a
     { id: 'c3', status: 'running', type: 'orchestra:writer' },
     { id: 'd4', status: 'running', type: 'general-purpose' },
     { id: 'e5', status: 'completed', type: 'orchestra:runner' },
+    { id: 'f6', status: 'running', type: 'orchestra:writer' },
   ]
-  const folder = folderOf({ [`${data}/started/c3.json`]: otherWork }, listed)
+  // This work has an agent of the same name, which runs as `f6`.
+  const folder = folderOf({ ...agentOf('f6', 'S9-BUILD'), [`${data}/started/c3.json`]: otherWork }, listed)
   const { text } = await stopWith(folder)
-  expect(folder.stops).toEqual(['b9'])
-  expect(text).toStartWith('Stopped 1 agent: b9.')
+  expect(folder.stops).toEqual(['b9', 'f6'])
+  expect(text).toStartWith('Stopped 2 agents: b9 and S9-BUILD.')
 })
 
 test('where an agent ran and none was stopped, or a file could not be read, the reply does not say that none ran', async () => {

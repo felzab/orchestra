@@ -2,7 +2,7 @@
 // mod/index.ts leaves one of their handlers out. That of an agent's hooks goes red where one of them does not pass its
 // event on as it came, starts an agent twice, or records a fault; it stays green with the hooks left out, since nothing
 // then stands between. That of a failure beneath goes red where the mod records it or runs what failed a second time.
-import type { AgentInfo, EngineInterface } from 'claude-code'
+import type { AgentInfo, EngineInterface, On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { answerFrom, data, faultsIn, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
 
@@ -95,6 +95,60 @@ test("what breaks beneath an agent's hooks is Claude Code's own: it is run once 
 
   expect([isCallFailed, isStreamFailed, runs]).toEqual([true, true, { agent: 1, step: 1 }])
   expect(chunks).toEqual([{ kind: 'text', index: 0, text: 'half' }])
+  expect(faultsIn(engine)).toEqual([])
+})
+
+test("what breaks beneath each other hook that goes on is Claude Code's own too: it is run once and is no fault", async ($, on) => {
+  const engine = makeCaller()
+  // Claude Code's own start of a session is this test's, below.
+  const others = ((event: string, ...rest: unknown[]) =>
+    event === 'session.start' ? undefined : (on as (...all: unknown[]) => unknown)(event, ...rest)) as On
+  answerFrom(engine, others, me)
+  mock.env(on, { HOME: '/home/ada' })
+  mock.clock(on, { now })
+  on('agent.list', () => ({ value: [] }))
+  on('tool.register', () => ({ deny: 'it is only listed' }))
+  const runs: Record<string, number> = {}
+  const broken = (event: string) => () => {
+    runs[event] = (runs[event] ?? 0) + 1
+    return Promise.reject(new Error(`${event} broke beneath`))
+  }
+  on('session.start', broken('session.start'))
+  on('tool.call', { tool: 'SendMessage' }, broken('SendMessage'))
+  on('agent.spawn', broken('agent.spawn'))
+  on('agent.report', broken('agent.report'))
+  // Claude Code checks the call of SendMessage too, which goes through.
+  on('tool.check', (_$, e) => (e.tool === 'Read' ? broken('tool.check')() : { decision: 'allow' as const }))
+  const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
+  const isFailed = (call: Promise<unknown>) =>
+    call.then(
+      () => false,
+      () => true,
+    )
+
+  const failed = [
+    await isFailed($.session.start({ cwd: '/shop', surface: null, isInteractive: true })),
+    await isFailed($.tool.call({ tool: 'SendMessage', to: 'main', message: 'Done?' })),
+    await isFailed(
+      $.agent.spawn({
+        tool_use_id: 'u1',
+        prompt: 'Read the order.',
+        description: 'Build',
+        subagentType: 'orchestra:writer',
+        provider,
+        parentModel: 'claude-opus-5-5',
+        background: true,
+        fork: false,
+      }),
+    ),
+    await isFailed(
+      $.agent.report({ agentId: 'a1', subagentType: 'orchestra:writer', provider, status: 'completed', text: 'done' }),
+    ),
+    await isFailed($.tool.check({ tool: 'Read', input: { file_path: '/shop/a.txt' }, agentId: 'a1' })),
+  ]
+  expect(failed).toEqual([true, true, true, true, true])
+  const once = { 'session.start': 1, SendMessage: 1, 'agent.spawn': 1, 'agent.report': 1, 'tool.check': 1 }
+  expect(runs).toEqual(once)
   expect(faultsIn(engine)).toEqual([])
 })
 

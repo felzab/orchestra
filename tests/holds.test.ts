@@ -4,6 +4,7 @@ import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, ToolCallInput,
 import { expect, test } from 'claude-code/testing'
 import { renderOrder } from '../mod/core/order.ts'
 import { briefFile } from '../mod/core/paths.ts'
+import { fenceOf } from '../mod/core/report.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
@@ -238,6 +239,25 @@ test('a call without an order held twice at its call and once at its spawn has o
       agent: 'S9-BUILD',
       text: 'Dispatch S9-BUILD: make the same Agent call again, and its refusal needs passing once more.',
     }),
+  ])
+})
+
+test('a held message that holds a fenced block is named by its time, and its entry closes as it starts the agent', async () => {
+  const messages = `${shop}/messages/S1-BUILD.md`
+  const at = '2026-01-02T03:04:05+00:00'
+  const text = 'Use this:\n```\nx\n```'
+  // As `recordMessage` writes it: a fence longer than any run of backticks in the text.
+  const fence = fenceOf(text)
+  const file = `${messageTexts.heading(at, 2, 'S1-BUILD', false)}\n\n${fence}\n${text}\n${fence}\n`
+  const folder = await folderOf({ ...ended, [messages]: file })
+  await resume(folder.$, [stopping()], { prompt: text })
+  expect(linesOf(folder.files)).toEqual([
+    expect.objectContaining({ kind: 'message', text: `Send S1-BUILD again the message of ${at} that ${messages} marks as not delivered.` }),
+  ])
+  await resume(folder.$, [], { prompt: text })
+  expect(linesOf(folder.files)).toEqual([
+    expect.objectContaining({ event: 'open' }),
+    expect.objectContaining({ id: 'L-1', event: 'close' }),
   ])
 })
 

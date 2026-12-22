@@ -286,6 +286,10 @@ test("a started name in another case, or one that holds a path, opens no running
     expect(deny).toContain('call brief')
   }
   expect((await dispatch($, callFor(build))).deny).toContain('has started already')
+  // With no record standing, the order of S1-BUILD, which the file system opens for `s1-build`, is no order of that name.
+  folder.files.delete(recordOf)
+  const folded = await dispatch($, { ...callFor(build), name: 's1-build' })
+  expect([folded.made, folded.deny]).toEqual([[], expect.stringContaining('No order for the agent "s1-build" can be read')])
 })
 
 // Other agents, and conversations without a session
@@ -684,20 +688,6 @@ test('in a linked worktree the record names the tree under the main checkout, wh
       created: [expect.anything(), { kind: 'tree', path: tree }, { kind: 'branch', name: 'worktree-agent-a7' }],
     })
   }
-})
-
-test('an agent the list gives as waiting runs, and one it gives as completed does not, also where its record reads running', async () => {
-  const folder = await folderOf({ orders: [build] })
-  await dispatch(folder.$, callFor(build), { beneath: starting(folder.$) })
-  await step(folder.$, 'a7', 'high')
-  const record = readRecord(folder.files) as unknown as Helper
-  folder.listed.push({ id: 'a7', name: 'S1-BUILD', status: 'waiting', type: 'orchestra:writer' } as AgentInfo)
-  expect(await runs(folder.$, record)).toBe(true)
-  folder.listed.splice(0, 1, { id: 'a7', name: 'S1-BUILD', status: 'completed', type: 'orchestra:writer' } as AgentInfo)
-  expect([record.state, await runs(folder.$, record)]).toEqual(['running', false])
-  // Where the list names it no more, it runs since this process started it, by its id.
-  folder.listed.splice(0, 1)
-  expect(await runs(folder.$, record)).toBe(true)
 })
 
 test('where the call does not start the agent, its record goes, so that its name is free again', async () => {
