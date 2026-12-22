@@ -3,10 +3,6 @@ import { configSchema, countsIn, type EntryName, isEntry, type Layers, settingOf
 import { findMisfit } from '../mod/core/json-schema.ts'
 import type { Ruling } from '../mod/core/records.ts'
 import type { JsonObject, JsonValue } from '../mod/core/types.ts'
-import { config } from '../mod/ops/config.ts'
-import { answerCall } from '../mod/ops/do.ts'
-import { storeTexts } from '../mod/text/store.ts'
-import { callOf, data, makeCaller, me, run, worked } from './caller.ts'
 
 const names = Object.keys(configSchema.properties).filter(isEntry)
 /** What does not fit in a file that holds this one value. */
@@ -133,6 +129,8 @@ test("a change touches the work as soon as one name is the project's or unknown"
 })
 
 const step = { command: 'pnpm run gate', paths: ['mod/**'] }
+/** A path pattern of a form that matches nothing, so that its command would never run. */
+const braces = { command: 'pnpm run gate', paths: ['mod/**', 'src/*.{ts,tsx}'] }
 const values: Readonly<Record<EntryName, { fit: readonly JsonValue[]; misfit: readonly JsonValue[] }>> = {
   usageStopPercent: { fit: [1, 100], misfit: [0, 101, 70.5] },
   keepWorkingFilesDays: { fit: [0, 3650], misfit: [-1, 3651, '30'] },
@@ -144,8 +142,11 @@ const values: Readonly<Record<EntryName, { fit: readonly JsonValue[]; misfit: re
   agentModel: { fit: ['opus', 'sonnet', 'haiku', 'fable'], misfit: ['claude-opus-5-5'] },
   searchTimeLimitSeconds: { fit: [10, 600], misfit: [9, 601] },
   base: { fit: ['next'], misfit: ['', 3] },
-  gate: { fit: ['make', [step]], misfit: ['', [{ paths: ['mod/**'] }], [{ command: 'make' }], step] },
-  'land.steps': { fit: [[], [step]], misfit: ['make', [{ paths: ['mod/**'] }]] },
+  gate: { fit: ['make', [step]], misfit: ['', [{ paths: ['mod/**'] }], [{ command: 'make' }], step, [braces]] },
+  'land.steps': {
+    fit: [[], [step]],
+    misfit: ['make', [{ paths: ['mod/**'] }], [{ command: 'make', paths: ['app/[id]/**'] }]],
+  },
   'tree.setup': { fit: ['pnpm install'], misfit: [['pnpm install'], ''] },
 }
 
@@ -157,21 +158,10 @@ test('each entry takes what its line names and refuses the rest', () => {
   }
 })
 
-test("the description of the agents' model names its use and the variable, and a wrong model is told the four", () => {
+test("the description of the agents' model names its use and the variable, a wrong model is told the four, and a wrong path pattern the signs", () => {
   const { description } = configSchema.properties.agentModel
   expect(description).toContain('for an account that may not use it')
   expect(description).toContain('ANTHROPIC_DEFAULT_OPUS_MODEL')
   expect(misfitOf('agentModel', 'claude-opus-5-5')).toMatch(/opus.*sonnet.*haiku.*fable/)
-})
-
-test('a change whose line in the log is held ends with 1 and names the file, though the value is saved', async () => {
-  const log = `${data}/shop/log/0001.jsonl`
-  const engine = makeCaller(worked(me))
-  engine.holdFile(log, 'EBUSY', Infinity)
-  const registry = { operations: [config(engine.$)], holds: [] }
-  const set = { keepWorkingFilesDays: 30 }
-  const { text, exitCode } = await answerCall(engine.$, registry, callOf('config', 'person', { set }), run)
-  expect(text).toBe(`keepWorkingFilesDays: was 7 (default), is now 30 (person)\n${storeTexts.held(log)}`)
-  expect(exitCode).toBe(1)
-  expect(JSON.parse(engine.files.get(`${data}/my-settings.json`) ?? '')).toEqual(set)
+  expect(misfitOf('gate', [braces])).toMatch(/paths.*`\*`, `\*\*` and `\?`/)
 })

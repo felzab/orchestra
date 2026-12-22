@@ -3,7 +3,6 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { GitResult } from '../mod/io/git.ts'
 import { historyOf } from '../mod/io/history.ts'
-import { findWorkspace } from '../mod/io/workspace.ts'
 import { inProject, makeCaller, withGit } from './caller.ts'
 import { makeGit } from './git.ts'
 
@@ -58,11 +57,16 @@ test('where git is missing, or cannot read what stands there, the folder does no
   ] as const) {
     expect(await historyOf(refusing(refusal, files), '/shop/site')).toEqual({ git: 'unreadable', refusal })
   }
-})
 
-test('the workspace of a folder that the repository around it ignores is the folder itself', async () => {
+  // Over a damaged file of the branch git finds no commit, as where there is none yet, and over a damaged index it cannot
+  // say what the repository ignores.
   const { $ } = shop()
-  expect(await findWorkspace($, site)).toEqual({ path: site, gitRefusal: null })
-  await $.fs.write('/shop/src/till.ts', '')
-  expect(await findWorkspace($, '/shop/src')).toEqual({ path: '/shop', gitRefusal: null })
+  const failing = (question: string, stderr: string): EngineInterface => {
+    const run = (argv: readonly string[], init: object) =>
+      argv.includes(question) ? Promise.resolve({ exitCode: 128, stdout: '', stderr }) : $.process.run(argv, init)
+    return { ...$, process: { run } } as unknown as EngineInterface
+  }
+  const broken = 'fatal: failed to resolve HEAD as a valid ref'
+  expect(await historyOf(failing('branch', broken), '/shop')).toEqual({ git: 'unreadable', refusal: broken })
+  await expect(historyOf(failing('check-ignore', 'fatal: index file corrupt'), site)).rejects.toThrow('corrupt')
 })

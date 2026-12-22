@@ -919,7 +919,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     },
     switch: (at, args) => {
       const isNew = args.includes('-c')
-      allow('switch', args, ['-c', '--detach', '--no-track', '--no-overwrite-ignore'], isNew ? 2 : 1)
+      allow('switch', args, ['-c', '--detach', '--no-track', '--no-guess', '--no-overwrite-ignore'], isNew ? 2 : 1)
       const words = wordsOf(args)
       const [name = '', base = 'HEAD'] = words
       if (at.open !== null) {
@@ -927,7 +927,8 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         return fatal(`cannot switch branch while ${doing}`)
       }
       if (isNew && branches.has(name)) return fatal(`a branch named '${name}' already exists`)
-      if (!isNew && !branches.has(name) && [...remotes.values()].some(({ tracked }) => tracked.has(name))) {
+      const isGuessed = !isNew && !args.includes('--no-guess') && !branches.has(name)
+      if (isGuessed && [...remotes.values()].some(({ tracked }) => tracked.has(name))) {
         throw new Error('The made-up git makes no branch by the name of a remote one: name it by "-c".')
       }
       if (!isNew && !args.includes('--detach') && !branches.has(name)) return fatal(`invalid reference: ${name}`)
@@ -1201,7 +1202,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     log: (at, args) => {
       const form = args.find((arg) => arg.startsWith('--format='))
       const most = args.find((arg) => /^-\d+$/.test(arg))
-      allow('log', args, [form ?? '', most ?? '', '-z', '--no-show-signature', ...choosing], 1)
+      allow('log', args, [form ?? '', most ?? '', '-z', ...choosing], 1)
       const [range = 'HEAD'] = wordsOf(args)
       if (form === undefined) {
         throw new Error('The made-up git logs one name or one range, in the form that "--format=" gives.')

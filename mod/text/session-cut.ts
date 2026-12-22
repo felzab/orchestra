@@ -20,6 +20,6 @@ export const sessionCutTexts = {
     `${workTexts.quote(words)}\n\nThey still hold the version of the branch before. Close that program, then bring each ` +
     'file back by git checkout -- <its path>.',
   onNoBranch:
-    'The last Git commits in this folder are on no branch, so nothing would lead back to them after a switch. Give ' +
-    'them a branch of their own first.',
+    'The last Git commits in this folder are on no Git branch, so nothing would lead back to them after a switch. ' +
+    'Keep them first by git switch -c <a new name>, then make this call again.',
 }
