@@ -152,7 +152,9 @@ async function commitAt($: EngineInterface, folder: string, name: string): Promi
 }
 
 /** The commit whose merge stands open in the folder, or `null`. */
-const openMergeIn = ($: EngineInterface, folder: string): Promise<string | null> => commitAt($, folder, 'MERGE_HEAD')
+function openMergeIn($: EngineInterface, folder: string): Promise<string | null> {
+  return commitAt($, folder, 'MERGE_HEAD')
+}
 
 /** Whether `commit` is `other` or lies before it. */
 async function isIn($: EngineInterface, folder: string, commit: string, other: string): Promise<boolean> {
