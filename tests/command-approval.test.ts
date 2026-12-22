@@ -105,15 +105,16 @@ test('one dialog shows every command of the file that has no yes, whichever of t
 
 test('a yes is stored for each command as it stands, and a later conversation is not asked again', async () => {
   const token = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
-  const lines = 'echo "Grüße"\nls'
+  // The signs a dialog may hide or obey are shown as their escapes, and the digest is that of the command itself.
+  const lines = 'echo "Grüße"\nls\t\u001b[8m\u202e'
   const settings = { 'tree.setup': install, gate: lines, 'land.steps': [{ command: `push ${token}`, paths: ['a'] }] }
   const folder = folderOf(settings, saying('Run them'))
   expect(await folder.ask(install)).toEqual('allowed')
-  expect(commandsIn(folder.shown[0] as Shown)).toEqual(`- ${install}\n- ${lines}\n- push ${token}`)
+  expect(commandsIn(folder.shown[0] as Shown)).toEqual(`- ${install}\n- echo "Grüße"\nls\t\\u{1b}[8m\\u{202e}\n- push ${token}`)
   const entry = { words: 'Run them', argument: null, work: 'shop', workspace: '/shop' }
   expect(folder.stored()).toMatchObject([
     { ...entry, digest },
-    { ...entry, digest: 'ac2b3d00a063355fe8acf2323c81d9f9e12c0fbbf55c2cadef2e047e8f8a1cae' },
+    { ...entry, digest: 'd1fd7c3cc5f4b3da891e15b6ce53a3e87cecbe3ace0933d3a2718fc8534042e8' },
     entry,
   ])
   expect(JSON.stringify(folder.stored())).not.toContain(token)
