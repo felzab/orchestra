@@ -44,11 +44,14 @@ export function makeCaller(given: Given = {}, refuses: Readonly<Record<string, s
 /** The same engine in a folder with git, which a test makes by `makeGit(engine.files)` and calls itself beforehand. */
 export function withGit<E extends Pick<Engine, '$'>>(engine: E, git: MadeUpGit): E {
   const process = {
-    run: ([program = '', ...args]: readonly string[], init: { readonly cwd?: string } = {}) => {
+    run: (
+      [program = '', ...args]: readonly string[],
+      init: { readonly cwd?: string; readonly stdin?: string } = {},
+    ) => {
       if (program !== 'git') return Promise.reject(new Error(`$.process.run(${program}) failed to start: ENOENT`))
       // A setting for this call alone, as `-c core.hooksPath=<folder>`, changes nothing here.
       const own = args.findIndex((arg, index) => arg !== '-c' && args[index - 1] !== '-c')
-      return Promise.resolve().then(() => git.run(init.cwd ?? '/shop', args.slice(own)))
+      return Promise.resolve().then(() => git.run(init.cwd ?? '/shop', args.slice(own), init.stdin))
     },
   }
   const detect = ({ path }: { readonly path: string }) => {

@@ -2,9 +2,9 @@
 // made-up disk, so that a test writes a file and git sees it. A command it does not know throws, so that no test stands on
 // a guess. checks/git.check.ts compares it with the real one.
 //
-// It is simpler than git in two ways. A file's change on one side of a merge is one stretch of lines, from the first that
-// differs to the last. And the lines that `info/exclude` and `.gitignore` hold are a name, a path from the top or a folder,
-// with `*` alone as a sign.
+// It is simpler than git in three ways. A file's change on one side of a merge is one stretch of lines, from the first that
+// differs to the last. The lines that `info/exclude` and `.gitignore` hold are a name, a path from the top or a folder, with
+// `*` alone as a sign. And a remote is no repository of its own: it holds what was pushed to it from here.
 
 interface GitAnswer {
   readonly exitCode: number
@@ -39,11 +39,24 @@ interface Checkout {
     /** Each path it wrote on the disk. */
     readonly written: readonly string[]
   } | null
+  /** Why `worktree lock` locked it, an empty text where no reason was given, or `null` where it is not locked. */
+  lock: string | null
+}
+
+interface Remote {
+  readonly url: string
+  /** Its own branches, and what is known of them here, as `refs/remotes/<name>/` holds it. */
+  readonly branches: Map<string, string>
+  readonly tracked: Map<string, string>
+  /** The branch `refs/remotes/<name>/HEAD` points to, or `null` where that was never set. */
+  head: string | null
 }
 
 export interface MadeUpGit {
-  /** What git prints and ends with for these arguments, run in this folder. */
-  readonly run: (folder: string, args: readonly string[]) => GitAnswer
+  /** What git prints and ends with for these arguments, run in this folder with this text on its standard input. */
+  readonly run: (folder: string, args: readonly string[], stdin?: string) => GitAnswer
+  /** The files, by their whole paths, that git may not read, as where another program holds them: a test adds one. */
+  readonly unreadable: Set<string>
   /** The commit a name stands for, or `null`. */
   readonly commitOf: (name: string) => string | null
   /** Each checkout, the main one first, with the branch it stands on. */
@@ -111,6 +124,23 @@ function mergeTrees(base: Tree, ours: Tree, theirs: Tree) {
   return { files, unmerged }
 }
 
+/** The lines the change from one text to the other adds and deletes, as `--numstat` counts them. */
+function countLines(was: string, now: string): readonly [string, string] {
+  if (`${was}${now}`.includes('\0')) return ['-', '-']
+  const [old, young] = [linesOf(was), linesOf(now)]
+  // The most lines both hold in one order, row by row.
+  let kept = new Array<number>(young.length + 1).fill(0)
+  for (const line of old) {
+    const row = [0]
+    for (const [index, other] of young.entries()) {
+      row.push(line === other ? (kept[index] ?? 0) + 1 : Math.max(kept[index + 1] ?? 0, row[index] ?? 0))
+    }
+    kept = row
+  }
+  const both = kept.at(-1) ?? 0
+  return [String(young.length - both), String(old.length - both)]
+}
+
 const same = (one: Tree, other: Tree): boolean =>
   one.size === other.size && [...one].every(([path, text]) => other.get(path) === text)
 
@@ -136,7 +166,9 @@ function takesIn(line: string, path: string): boolean {
 export function makeGit(files: Map<string, string>): MadeUpGit {
   const commits = new Map<string, Commit>()
   const branches = new Map<string, string>()
-  const config = new Map<string, string>()
+  const config = { global: new Map<string, string>(), local: new Map<string, string>() }
+  const remotes = new Map<string, Remote>()
+  const unreadable = new Set<string>()
   const checkouts: Checkout[] = []
 
   const treeOf = (commit: string | null): Tree => commits.get(commit ?? '')?.tree ?? new Map<string, string>()
@@ -147,10 +179,24 @@ export function makeGit(files: Map<string, string>): MadeUpGit {
     else branches.set(at.branch, commit)
   }
 
+  /** The remote and the branch that `<remote>/<branch>` names, `<remote>/HEAD` being the branch it points to. */
+  const trackedAt = (name: string): readonly [Remote, string] | null => {
+    const [, first = '', branch = ''] = /^(?:refs\/remotes\/)?([^/]+)\/(.+)$/.exec(name) ?? []
+    const remote = remotes.get(first)
+    const named = branch === 'HEAD' ? remote?.head : branch
+    return remote === undefined || named === null || named === undefined ? null : [remote, named]
+  }
+
   /** The commit a name, an id, `HEAD` or one of them with `^`, `^2` or `~2` behind it stands for. */
   const resolve = (name: string, at: Checkout | null): string | null => {
     const [, start = '', way = ''] = /^(.*?)((?:[~^]\d*)*)$/.exec(name) ?? []
-    let commit = start === 'HEAD' ? (at === null ? null : headOf(at)) : (branches.get(start) ?? null)
+    const [remote, there = ''] = trackedAt(start) ?? []
+    let commit =
+      start === 'HEAD'
+        ? at === null
+          ? null
+          : headOf(at)
+        : (branches.get(start.replace(/^refs\/heads\//, '')) ?? remote?.tracked.get(there) ?? null)
     if (commit === null && start.length >= 7) commit = [...commits.keys()].find((id) => id.startsWith(start)) ?? null
     for (const [, sign, count = ''] of way.matchAll(/([~^])(\d*)/g)) {
       const number = count === '' ? 1 : Number(count)
@@ -170,6 +216,15 @@ export function makeGit(files: Map<string, string>): MadeUpGit {
       waiting.push(...(commits.get(next)?.parents ?? []))
     }
     return [...past]
+  }
+
+  /** The commits of `<a>..<b>`, or of a name with all before it, the newest first; `null` where one stands for none. */
+  const rangeOf = (range: string, at: Checkout): readonly string[] | null => {
+    const [from = '', to] = range.split('..')
+    const [first, last] = [resolve(from, at), resolve(to ?? from, at)]
+    if (first === null || last === null) return null
+    const known = to === undefined ? [] : pastOf(first)
+    return pastOf(last).filter((commit) => !known.includes(commit))
   }
 
   const commitTree = (parents: readonly string[], tree: Tree, message: string): string => {
@@ -333,10 +388,12 @@ export function makeGit(files: Map<string, string>): MadeUpGit {
     const strange = args.find((arg) => arg.startsWith('-') && arg !== '--' && !options.includes(arg))
     if (strange !== undefined) throw new Error(`The made-up git does not know "git ${command} ${strange}".`)
   }
+  /** The remote of this name, which no other word than a remote's name reaches here. */
+  const unknownRemote = (name: string): GitAnswer => fatal(`'${name}' does not appear to be a git repository`)
   const isUsed = (branch: string): boolean => checkouts.some((one) => one.branch === branch)
 
   /** Each by its name, a hyphen and the letter behind it written as a capital. */
-  const commands: Readonly<Record<string, (at: Checkout, args: readonly string[]) => GitAnswer>> = {
+  const commands: Readonly<Record<string, (at: Checkout, args: readonly string[], stdin: string) => GitAnswer>> = {
     revParse: (at, args) => {
       allow('rev-parse', args, [
         '--verify',
@@ -356,23 +413,107 @@ export function makeGit(files: Map<string, string>): MadeUpGit {
         else if (!arg.startsWith('-')) {
           const commit = resolve(arg, at)
           if (commit === null) return args.includes('--quiet') ? ended(1) : fatal(`ambiguous argument '${arg}'`)
-          lines.push(before === '--abbrev-ref' ? (at.branch ?? 'HEAD') : commit)
+          // `origin/HEAD` is written as the branch it points to.
+          const short =
+            arg === 'HEAD' ? (at.branch ?? 'HEAD') : arg.replace(/(?<=\/)HEAD$/, trackedAt(arg)?.[1] ?? 'HEAD')
+          lines.push(before === '--abbrev-ref' ? short : commit)
         }
       }
       return ok(printed(lines))
     },
-    // Of what stands behind it, the form alone is looked at: `%(refname)` of every branch.
     forEachRef: (_at, args) => {
-      if (args[0] !== '--format=%(refname)') throw new Error('The made-up git lists the names of its branches alone.')
-      return ok(printed([...branches.keys()].sort().map((name) => `refs/heads/${name}`)))
+      const [form, ...places] = args
+      if (form !== '--format=%(refname)') throw new Error('The made-up git lists the names of its branches alone.')
+      const there = [...remotes].flatMap(([name, { tracked, head }]) =>
+        [...tracked.keys(), ...(head === null ? [] : ['HEAD'])].map((branch) => `refs/remotes/${name}/${branch}`),
+      )
+      const all = [...[...branches.keys()].map((name) => `refs/heads/${name}`), ...there].sort()
+      return ok(
+        printed(all.filter((ref) => places.length === 0 || places.some((place) => ref.startsWith(`${place}/`)))),
+      )
+    },
+    symbolicRef: (at, args) => {
+      allow('symbolic-ref', args, ['--quiet', '-q', '--short'])
+      const [name = ''] = wordsOf(args)
+      const remote = /^refs\/remotes\/([^/]+)\/HEAD$/.exec(name)?.[1]
+      if (name !== 'HEAD' && remote === undefined) throw new Error('The made-up git follows the ref HEAD alone.')
+      const branch = remote === undefined ? at.branch : (remotes.get(remote)?.head ?? null)
+      if (branch === null) {
+        return args.includes('--quiet') || args.includes('-q') ? ended(1) : fatal(`ref ${name} is not a symbolic ref`)
+      }
+      const [above, short] = remote === undefined ? ['refs/heads/', branch] : ['refs/remotes/', `${remote}/${branch}`]
+      return ok(`${args.includes('--short') ? '' : above}${short}\n`)
     },
     config: (_at, args) => {
-      allow('config', args, ['--get'])
+      allow('config', args, ['--get', '--get-all', '--show-scope', '--global'])
       const [key = '', value] = wordsOf(args)
-      if (value !== undefined) config.set(key, value)
-      const kept = config.get(key)
-      if (value !== undefined) return ok()
-      return kept === undefined ? ended(1) : ok(`${kept}\n`)
+      const isGlobal = args.includes('--global')
+      if (value !== undefined) {
+        config[isGlobal ? 'global' : 'local'].set(key, value)
+        return ok()
+      }
+      const kept = (isGlobal ? (['global'] as const) : (['global', 'local'] as const)).flatMap((scope) => {
+        const one = config[scope].get(key)
+        return one === undefined ? [] : [args.includes('--show-scope') ? `${scope}\t${one}` : one]
+      })
+      return kept.length === 0 ? ended(1) : ok(printed(args.includes('--get-all') ? kept : kept.slice(-1)))
+    },
+    remote: (_at, [action, ...words]) => {
+      const [name = '', given = ''] = words
+      const remote = remotes.get(name)
+      if (action === undefined) return ok(printed([...remotes.keys()].sort()))
+      if (action === 'add') {
+        if (remote !== undefined) return ended(3, '', `error: remote ${name} already exists.\n`)
+        remotes.set(name, { url: given, branches: new Map(), tracked: new Map(), head: null })
+        return ok()
+      }
+      if (action === 'get-url') {
+        return remote === undefined ? ended(2, '', `error: No such remote '${name}'\n`) : ok(`${remote.url}\n`)
+      }
+      if (action !== 'set-head') throw new Error(`The made-up git does not know "git remote ${action}".`)
+      if (remote?.tracked.has(given) !== true) return ended(1, '', `error: Not a valid ref: ${name}/${given}\n`)
+      remote.head = given
+      return ok()
+    },
+    lsRemote: (_at, args) => {
+      allow('ls-remote', args, ['--heads'])
+      if (!args.includes('--heads')) throw new Error('The made-up git lists the branches of a remote, by "--heads".')
+      const [name = '', ...wanted] = wordsOf(args)
+      const remote = remotes.get(name)
+      if (remote === undefined) return unknownRemote(name)
+      const refs = [...remote.branches].map(([branch, commit]) => ({ commit, ref: `refs/heads/${branch}` }))
+      const isWanted = (ref: string): boolean =>
+        wanted.length === 0 || wanted.some((one) => `/${ref}`.endsWith(`/${one}`))
+      return ok(
+        printed(
+          refs
+            .filter(({ ref }) => isWanted(ref))
+            .map(({ commit, ref }) => `${commit}\t${ref}`)
+            .sort(),
+        ),
+      )
+    },
+    push: (_at, args) => {
+      allow('push', args, ['-u', '--delete'])
+      const [name = '', branch = '', ...more] = wordsOf(args)
+      if (branch === '' || more.length > 0 || /[:+]/.test(branch)) {
+        throw new Error('The made-up git pushes or deletes one branch by its name.')
+      }
+      const remote = remotes.get(name)
+      if (remote === undefined) return unknownRemote(name)
+      const there = remote.branches.get(branch)
+      if (args.includes('--delete')) {
+        if (there === undefined) return ended(1, '', `error: unable to delete '${branch}': remote ref does not exist\n`)
+        remote.branches.delete(branch)
+        remote.tracked.delete(branch)
+        return ok()
+      }
+      const tip = branches.get(branch)
+      if (tip === undefined) return ended(1, '', `error: src refspec ${branch} does not match any\n`)
+      if (there !== undefined && !pastOf(tip).includes(there)) return ended(1, '', `! [rejected] ${branch}\n`)
+      remote.branches.set(branch, tip)
+      remote.tracked.set(branch, tip)
+      return ok()
     },
     checkIgnore: (at, args) => {
       allow('check-ignore', args, ['-q'])
@@ -408,6 +549,9 @@ export function makeGit(files: Map<string, string>): MadeUpGit {
       if (at.open !== null)
         return fatal(`cannot switch branch while ${at.open.kind === 'merge' ? 'merging' : 'reverting'}`)
       if (isNew && branches.has(name)) return fatal(`a branch named '${name}' already exists`)
+      if (!isNew && !branches.has(name) && [...remotes.values()].some(({ tracked }) => tracked.has(name))) {
+        throw new Error('The made-up git makes no branch by the name of a remote one: name it by "-c".')
+      }
       if (!isNew && !args.includes('--detach') && !branches.has(name)) return fatal(`invalid reference: ${name}`)
       if (!isNew && isUsed(name) && at.branch !== name && !args.includes('--detach')) {
         return fatal(`'${name}' is already used by worktree`)
@@ -423,21 +567,52 @@ export function makeGit(files: Map<string, string>): MadeUpGit {
       if (isNew) branches.set(name, to)
       return ok()
     },
-    add: (at, args) => {
-      allow('add', args, ['-A'])
-      const words = wordsOf(args)
+    add: (at, args, stdin) => {
+      allow('add', args, ['-A', '--ignore-errors', '--pathspec-from-file=-', '--pathspec-file-nul'])
+      const end = args.includes('--pathspec-file-nul') ? '\0' : '\n'
+      const given = args.includes('--pathspec-from-file=-')
+        ? stdin.split(end).filter((word) => word !== '')
+        : wordsOf(args)
+      const out = ':(exclude,top,literal)'
+      const left = given.filter((word) => word.startsWith(out)).map((word) => word.slice(out.length))
+      const words = given.filter((word) => !word.startsWith(out)).map((word) => (word === ':/' ? '.' : word))
+      const strange = words.find((word) => word.startsWith(':'))
+      if (strange !== undefined || (left.length > 0 && words.length === 0)) {
+        throw new Error(`The made-up git takes the paths "${given.join(' ')}" in no such form.`)
+      }
       const { own } = diskOf(at)
       const isBelow = (path: string, word: string): boolean =>
         word === '.' || path === word || path.startsWith(`${word.replace(/\/$/, '')}/`)
       for (const word of words) {
-        if (![...own.keys(), ...at.index.keys()].some((path) => isBelow(path, word))) {
+        if (word !== '.' && ![...own.keys(), ...at.index.keys()].some((path) => isBelow(path, word))) {
           return fatal(`pathspec '${word}' did not match any files`)
         }
         if (own.has(word) && !at.index.has(word) && isIgnored(at, word)) return ended(1, '', `${word} is ignored\n`)
       }
       if (words.length === 0 && !args.includes('-A')) return ok()
-      stage(at, (path) => words.length === 0 || words.some((word) => isBelow(path, word)))
+      const isTaken = (path: string): boolean =>
+        (words.length === 0 || words.some((word) => isBelow(path, word))) && !left.some((word) => isBelow(path, word))
+      const isShut = (path: string): boolean =>
+        unreadable.has(`${at.path}/${path}`) && own.get(path) !== at.index.get(path) && !isIgnored(at, path)
+      const shut = [...own.keys()].filter((path) => isTaken(path) && isShut(path))
+      if (shut.length > 0 && !args.includes('--ignore-errors')) return fatal('adding files failed')
+      stage(at, (path) => isTaken(path) && !shut.includes(path))
+      return shut.length > 0 ? ended(1, '', `error: unable to index file '${shut[0] ?? ''}'\n`) : ok()
+    },
+    readTree: (at, args) => {
+      if (args.join(' ') !== '--empty') throw new Error('The made-up git empties the index alone, by "--empty".')
+      at.index = new Map()
       return ok()
+    },
+    lsFiles: (at, args) => {
+      allow('ls-files', args, ['--others', '--exclude-standard', '-z'])
+      if (wordsOf(args).length > 0 || args.includes('--others') !== args.includes('--exclude-standard')) {
+        throw new Error('The made-up git lists what is tracked, or "--others" with "--exclude-standard".')
+      }
+      const paths = args.includes('--others')
+        ? statusOf(at, true).flatMap(([code, path]) => (code === '??' ? [path] : []))
+        : [...at.index.keys()].sort()
+      return ok(args.includes('-z') ? paths.map((path) => `${path}\0`).join('') : printed(paths))
     },
     commit: (at, args) => {
       allow('commit', args, ['-m', '-am', '-C', '--no-edit', '--allow-empty'])
@@ -524,24 +699,60 @@ export function makeGit(files: Map<string, string>): MadeUpGit {
     },
     revList: (at, args) => {
       allow('rev-list', args, [])
-      const [from, to] = args.length === 1 ? (args[0] ?? '').split('..') : []
-      if (from === undefined || to === undefined)
+      const [range = '', ...more] = args
+      if (!range.includes('..') || more.length > 0) {
         throw new Error('The made-up git lists the commits of "<a>..<b>" alone.')
-      const [first, last] = [resolve(from, at), resolve(to, at)]
-      if (first === null || last === null) return fatal(`bad revision '${args[0] ?? ''}'`)
-      const known = pastOf(first)
-      return ok(printed(pastOf(last).filter((commit) => !known.includes(commit))))
+      }
+      const commits = rangeOf(range, at)
+      return commits === null ? fatal(`bad revision '${range}'`) : ok(printed(commits))
+    },
+    log: (at, args) => {
+      const form = args.find((arg) => arg.startsWith('--format='))
+      const most = args.find((arg) => /^-\d+$/.test(arg))
+      allow('log', args, [form ?? '', most ?? '', '-z'])
+      const [range = 'HEAD', ...more] = wordsOf(args)
+      if (form === undefined || more.length > 0) {
+        throw new Error('The made-up git logs one name or one range, in the form that "--format=" gives.')
+      }
+      const found = rangeOf(range, at)
+      if (found === null) return fatal(`bad revision '${range}'`)
+      const say = (id: string): string => {
+        const { parents, message } = commits.get(id) ?? { parents: [], message: '' }
+        const known = {
+          H: id,
+          P: parents.join(' '),
+          s: message.split('\n')[0] ?? '',
+          B: `${message}\n`,
+          x00: '\0',
+          n: '\n',
+        }
+        return form.slice('--format='.length).replace(/%(x00|.)/g, (sign, name: string) => {
+          if (!Object.hasOwn(known, name)) throw new Error(`The made-up git does not know "${sign}" of a log.`)
+          return known[name as keyof typeof known]
+        })
+      }
+      const end = args.includes('-z') ? '\0' : '\n'
+      const shown = most === undefined ? found : found.slice(0, Number(most.slice(1)))
+      return ok(shown.map((id) => `${say(id)}${end}`).join(''))
     },
     diff: (at, args) => {
-      allow('diff', args, ['--name-only'])
-      const [one = '', other = ''] = wordsOf(args)
-      const [first, second] = [resolve(one, at), resolve(other, at)]
-      if (!args.includes('--name-only') || first === null || second === null) {
-        throw new Error('The made-up git gives the names that differ between two commits, by "--name-only".')
+      allow('diff', args, ['--name-only', '--numstat', '-z'])
+      const names = wordsOf(args)
+      const isCounted = args.includes('--numstat')
+      if (isCounted === args.includes('--name-only') || names.length < 1 || names.length > 2) {
+        throw new Error('The made-up git compares with one commit or two, by "--name-only" or "--numstat".')
       }
-      const [was, now] = [treeOf(first), treeOf(second)]
-      const paths = [...new Set([...was.keys(), ...now.keys()])].filter((path) => was.get(path) !== now.get(path))
-      return ok(printed(paths.sort()))
+      const lost = names.find((name) => resolve(name, at) === null)
+      if (lost !== undefined) return fatal(`ambiguous argument '${lost}'`)
+      const [was, second] = names.map((name) => treeOf(resolve(name, at)))
+      // With one commit the other side is the disk, in what the index holds.
+      const { own } = diskOf(at)
+      const now = second ?? new Map([...own].filter(([path]) => at.index.has(path)))
+      const lines = [...new Set([...(was ?? []), ...now].map(([path]) => path))]
+        .filter((path) => was?.get(path) !== now.get(path))
+        .sort()
+        .map((path) => [...(isCounted ? countLines(was?.get(path) ?? '', now.get(path) ?? '') : []), path].join('\t'))
+      return ok(args.includes('-z') ? lines.map((line) => `${line}\0`).join('') : printed(lines))
     },
     worktree: (at, [action = '', ...args]) => {
       const placed = (path: string): string => (/^(?:\/|[A-Za-z]:\/)/.test(path) ? path : `${at.path}/${path}`)
@@ -551,16 +762,25 @@ export function makeGit(files: Map<string, string>): MadeUpGit {
             `worktree ${one.path}`,
             `HEAD ${headOf(one) ?? '0'.repeat(40)}`,
             one.branch === null ? 'detached' : `branch refs/heads/${one.branch}`,
+            ...(one.lock === null ? [] : [`locked ${one.lock}`.trimEnd()]),
             '',
           ])
         return ok(checkouts.map(block).join(''))
       }
-      if (action === 'remove') {
-        allow('worktree remove', args, ['--force'])
-        const [name = ''] = wordsOf(args)
+      if (action === 'remove' || action === 'lock' || action === 'unlock') {
+        allow(`worktree ${action}`, args, { remove: ['--force'], lock: ['--reason'], unlock: [] }[action])
+        const [name = ''] = wordsOf(args, ['--reason'])
         const one = checkouts.find(({ path }) => path === placed(name))
         if (one === undefined) return fatal(`'${name}' is not a working tree`)
         if (one === checkouts[0]) return fatal(`'${name}' is a main working tree`)
+        if (action !== 'remove') {
+          if ((one.lock === null) !== (action === 'lock')) return fatal(`'${name}' cannot be ${action}ed`)
+          one.lock = action === 'lock' ? (valueOf(args, '--reason') ?? '') : null
+          return ok()
+        }
+        if (one.lock !== null && args.filter((arg) => arg === '--force').length < 2) {
+          return fatal('cannot remove a locked working tree')
+        }
         if (!args.includes('--force') && statusOf(one, false).length > 0) {
           return fatal(`'${name}' contains modified or untracked files, use --force to delete it`)
         }
@@ -599,6 +819,7 @@ export function makeGit(files: Map<string, string>): MadeUpGit {
         detached: isDetached ? commit : null,
         index: new Map(),
         open: null,
+        lock: null,
       }
       checkouts.push(made)
       files.set(`${path}/.git`, `gitdir: ${checkouts[0]?.path ?? ''}/.git/worktrees/${path.split('/').at(-1) ?? ''}\n`)
@@ -608,12 +829,12 @@ export function makeGit(files: Map<string, string>): MadeUpGit {
   }
 
   return {
-    run: (folder, [command = '', ...args]) => {
+    run: (folder, [command = '', ...args], stdin = '') => {
       if (command === 'init') {
         allow('init', args, ['-b'])
         if (checkouts.length > 0) return ok()
         const branch = valueOf(args, '-b') ?? 'main'
-        checkouts.push({ path: folder, branch, detached: null, index: new Map(), open: null })
+        checkouts.push({ path: folder, branch, detached: null, index: new Map(), open: null, lock: null })
         files.set(`${folder}/.git/HEAD`, `ref: refs/heads/${branch}\n`)
         return ok()
       }
@@ -623,8 +844,9 @@ export function makeGit(files: Map<string, string>): MadeUpGit {
       if (at === undefined) return fatal('not a git repository (or any of the parent directories): .git')
       const known = commands[command.replace(/-([a-z])/g, (_sign, letter: string) => letter.toUpperCase())]
       if (known === undefined) throw new Error(`The made-up git does not know "git ${command}".`)
-      return known(at, args)
+      return known(at, args, stdin)
     },
+    unreadable,
     commitOf: (name) => resolve(name, checkouts[0] ?? null),
     checkouts: () => checkouts.map(({ path, branch }) => ({ path, branch })),
   }
