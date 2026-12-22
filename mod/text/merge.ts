@@ -11,6 +11,9 @@ export const mergeTexts = {
     `Git cannot join what both branches changed in these files:\n${listed(paths)}`,
   /** For a hook of the project, a file of the person's in the way and every other reason git gives. */
   refused: (words: string): string => `Git stopped with these words:\n${workTexts.quote(words)}`,
+  /** In front of git's words from the agent's copy, which name a bare path that the person's folder can hold too. */
+  inCopy: (tree: string): string =>
+    `This happened in the agent's copy of the project, ${tree}, not in the person's folder.`,
   late:
     'Git needed longer than ten minutes, so it was stopped. The project probably has a check that Git runs by itself ' +
     '(a hook), and it did not finish.',

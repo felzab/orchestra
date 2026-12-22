@@ -36,7 +36,8 @@ async function findCarried(
   const folder = scope.place.workspace
   const changed = new Set<string>()
   const unsaved = new Set<string>()
-  for (const { code, path } of await listOwn($, folder)) {
+  const entries = await listOwn($, folder)
+  for (const { code, path } of entries) {
     const names = code === '??' || code === '!!' ? unsaved : changed
     const isFolder = path.endsWith('/')
     // Two names that differ in case alone are one file on Windows and on macOS.
@@ -50,7 +51,14 @@ async function findCarried(
       }
     }
   }
-  return changed.size + unsaved.size === 0 ? null : landingCarriedTexts.carried([...changed], [...unsaved])
+  if (changed.size + unsaved.size === 0) return null
+  // What is staged there is not what stands on the disk.
+  const halfStaged = entries.filter(({ code, path }) => /^[MTA][MTD]/.test(code) && changed.has(path))
+  return landingCarriedTexts.carried(
+    [...changed],
+    [...unsaved],
+    halfStaged.map(({ path }) => path),
+  )
 }
 
 /**

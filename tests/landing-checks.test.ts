@@ -116,10 +116,12 @@ test("a file with a change of the person's is named, and so is one that git does
     steps: readonly string[],
     changed: string[],
     unsaved: string[],
+    halfStaged?: string[],
   ])[] = [
     [['edited.txt'], [], ['edited.txt'], []],
     [['gone.txt', ...free], [], ['gone.txt'], []],
-    [['staged.txt', 'both.txt'], [], ['both.txt', 'staged.txt'], []],
+    // To commit this one by its path would lose what is staged of it.
+    [['staged.txt', 'both.txt'], [], ['both.txt', 'staged.txt'], [], ['both.txt']],
     // Both names of a file that was moved.
     [['old.txt', 'new name.txt'], [], ['new name.txt', 'old.txt'], []],
     // In a new folder and in an ignored one, which git names alone: the second of each is in the way of a folder.
@@ -134,9 +136,9 @@ test("a file with a change of the person's is named, and so is one that git does
     [['thing/deep.txt', 'made'], [], [], ['made/', 'thing']],
     [['edited.txt', 'secret.txt'], [], ['edited.txt'], ['secret.txt']],
   ]
-  for (const [paths, steps, changed, unsaved] of cases) {
+  for (const [paths, steps, changed, unsaved, halfStaged = []] of cases) {
     const said = await carriedCheck($).ask(await factsOf($, paths, steps))
-    expect([paths, said]).toEqual([paths, landingCarriedTexts.carried(changed, unsaved)])
+    expect([paths, said]).toEqual([paths, landingCarriedTexts.carried(changed, unsaved, halfStaged)])
   }
   expect(await carriedCheck($).ask(await factsOf($, free, free))).toBe(null)
 })
@@ -150,7 +152,7 @@ test('a link to a folder that stands where the landing has one is named, and not
   const run = () => Promise.resolve({ exitCode: 0, stdout: '!! mine/\0', stderr: '' })
   const $ = { ...engine.$, process: { run } } as unknown as EngineInterface
   expect(await carriedCheck($).ask(await factsOf($, ['mine/inner.txt']))).toBe(
-    landingCarriedTexts.carried([], ['mine']),
+    landingCarriedTexts.carried([], ['mine'], []),
   )
 })
 

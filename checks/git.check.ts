@@ -1,7 +1,7 @@
 // Holds the made-up git of the tests to the real one: the same steps in a scratch repository and in tests/git.ts end with
-// the same exit code and leave the same status and files, and what a program reads of an answer is the same. Git's wording is
-// compared nowhere, since it changes with the release. A call at which the made-up one throws has no step here: its case is
-// in tests/git.test.ts.
+// the same exit code, but where git changed it between releases, and leave the same status and files, and what a program
+// reads of an answer is the same. Git's wording is compared nowhere, since it changes with the release. A call at which the
+// made-up one throws has no step here: its case is in tests/git.test.ts.
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -253,6 +253,9 @@ const overwriting: readonly Step[] = [
   write(shop, '.git/info/exclude', 'new.txt\n'),
   call(shop, 'switch', '--no-overwrite-ignore', 'side'),
   call(shop, 'switch', '--no-overwrite-ignore', '-c', 'other', 'side'),
+  call(shop, 'switch', '--no-overwrite-ignore', '--overwrite-ignore', 'side'),
+  call(shop, 'switch', 'main'),
+  write(shop, 'new.txt', 'mine\n'),
   call(shop, 'switch', 'side'),
   call(shop, 'switch', 'main'),
   write(shop, 'new.txt', 'mine\n'),
@@ -552,6 +555,49 @@ const comparing: readonly Step[] = [
   read(shop, 'merge-base', 'both', 'main'),
 ]
 
+/** A landing: its commit is made in the worktree on no branch, and the checkout follows to it beside what is changed there. */
+const following: readonly Step[] = [
+  ...forked,
+  call(shop, 'worktree', 'add', 'tree', 'side'),
+  call(tree, 'switch', '--detach', 'main'),
+  call(tree, 'merge', '--no-ff', '--no-edit', '-m', "Merge branch 'side' into main", 'side'),
+  read(tree, 'log', '-1', '--format=%P %s'),
+  call(tree, 'switch', '-c', 'made'),
+  call(tree, 'checkout', '--force', 'side', '--'),
+  // What stands in the way: a changed file, a staged one, a new one and an ignored one.
+  write(shop, 'till.txt', till('mine')),
+  call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
+  call(shop, 'add', 'till.txt'),
+  call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
+  call(shop, 'checkout', 'HEAD', '--', 'till.txt'),
+  write(shop, 'new.txt', 'mine\n'),
+  call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
+  write(shop, '.git/info/exclude', 'new.txt\n'),
+  call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
+  lose('new.txt'),
+  write(shop, '.git/index.lock', ''),
+  call(shop, 'merge', '--ff-only', 'made'),
+  lose('.git/index.lock'),
+  // Beside a file that is staged and changed again it goes, and beside another commit it does not.
+  write(shop, 'kept.txt', 'staged\n'),
+  call(shop, 'add', 'kept.txt'),
+  write(shop, 'kept.txt', 'changed\n'),
+  call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
+  read(shop, 'log', '-1', '--format=%P %s'),
+  call(shop, 'merge', '--ff-only', 'made'),
+  call(tree, 'commit', '--allow-empty', '-m', 'apart'),
+  call(shop, 'merge', '--ff-only', 'side'),
+  // By force a branch comes back over an open merge, a changed file and a new one in the way.
+  call(tree, 'switch', '--detach', 'made~1'),
+  refuse('commit-msg', 'no'),
+  call(tree, 'merge', '--no-ff', '--no-edit', 'side'),
+  write(tree, 'till.txt', till('a hook')),
+  write(tree, 'beside.txt', 'beside\n'),
+  call(tree, 'checkout', '--force', 'side', '--'),
+  read(tree, 'branch', '--show-current'),
+  read(tree, 'rev-parse', '--verify', '--quiet', 'MERGE_HEAD'),
+]
+
 const place = '.claude/worktrees/agent'
 
 /** A worktree that is locked, lost its `.git`, was deleted, or lacks a file. */
@@ -720,6 +766,13 @@ const settings = [
   ['core.autocrlf', 'false'],
 ] as const
 
+/**
+ * An exit code as it is compared. A `revert` or a `cherry-pick` whose commit is refused, by a hook or since no key signs it,
+ * ended with 128 up to git 2.53 and ends with 1 in 2.56, and git's manual names no code for either command.
+ */
+const comparedCode = ([command = '']: readonly string[], exitCode: number | null): number | null =>
+  /^(?:revert|cherry-pick)$/.test(command) && exitCode === 128 ? 1 : exitCode
+
 /** Makes the steps in a scratch repository and in the made-up git, and compares the two after each. */
 function compare(steps: readonly Step[]): void {
   const folder = mkdtempSync(join(tmpdir(), 'orchestra-git-'))
@@ -758,7 +811,8 @@ function compare(steps: readonly Step[]): void {
           step.args.map((arg) => arg.replace('--output=/shop', `--output=${root}`)),
           step.stdin,
         )
-        assert.equal(ours.exitCode, theirs.exitCode, `${said}: the exit code, where git said ${theirs.stderr}`)
+        const codes = [ours, theirs].map(({ exitCode }) => comparedCode(step.args, exitCode))
+        assert.equal(codes[0], codes[1], `${said}: the exit code, where git said ${theirs.stderr}`)
         for (const text of madeUp.hooks.values()) {
           assert.equal(ours.stderr.includes(text), theirs.stderr.includes(text), `${said}: the words of the hook`)
         }
@@ -811,7 +865,7 @@ function compare(steps: readonly Step[]): void {
   }
 }
 
-const parts = { steps, overwriting, opening, locking, naming, comparing, losing, reading }
+const parts = { steps, overwriting, opening, locking, naming, comparing, following, losing, reading }
 for (const [name, part] of Object.entries(parts)) {
   test(`the made-up git of the tests answers as the real one does: ${name}`, () => {
     compare(part)

@@ -55,6 +55,11 @@ function shop(hasWork = true) {
   if (hasWork) commit(tree, { 'till.txt': 'one\n' })
 
   const engine = withGit(made, git)
+  /** Where the agent's branch stands, as `land` hands it on. */
+  const stand = (sessionTip: string) => {
+    const tip = git.commitOf(branch)
+    return { tip, shared: tip === null ? null : does('/shop', 'merge-base', tip, sessionTip) }
+  }
   const find = async (agent: Partial<Helper> = {}, change: Partial<Landing> = {}) => {
     for (const [path, text] of Object.entries(agentFiles('a7', 'S1-BUILD', { state: 'reported', ...agent }))) {
       files.set(path, text)
@@ -65,7 +70,7 @@ function shop(hasWork = true) {
       paths: ['till.txt'],
       ...change,
     })
-    return findOpenLanding(engine.$, landing)
+    return findOpenLanding(engine.$, landing, stand(landing.sessionTip))
   }
   /** Every file but the program's own, the tips, and the branch and git's status of each checkout that stands. */
   const state = () => ({
@@ -80,7 +85,7 @@ function shop(hasWork = true) {
         ].map((args) => does(folder, ...args)),
       ),
   })
-  return { ...engine, git, does, commit, merge, undo, log, began, find, state }
+  return { ...engine, git, does, commit, merge, undo, log, began, stand, find, state }
 }
 type Shop = ReturnType<typeof shop>
 
@@ -130,13 +135,24 @@ test('a landing that stands is found by git, and by the log where the branch is 
 })
 
 test("work that a successor's landing brought in has that landing", async () => {
-  const { does, commit, merge, find } = shop()
+  const { does, commit, merge, find, log, files } = shop()
   const next = '/shop/.claude/worktrees/agent-a8'
   commit('/shop', { 'b.txt': 'b\n' })
   does('/shop', 'worktree', 'add', '-b', 'successor', next)
   does(next, 'merge', '--no-ff', '--no-edit', branch)
   commit(next, { 'more.txt': 'more\n' })
   const landing = merge('successor')
+  expect(await find()).toEqual({ kind: 'goes', said: [], commit: landing })
+
+  // That landing took the tree and the branch away too, and its line bears the successor's name.
+  log('S1-BUILD-3', landing)
+  does('/shop', 'worktree', 'remove', tree)
+  does('/shop', 'branch', '-D', branch)
+  expect(await find()).toEqual(none)
+  const chain = { 'S1-BUILD-2': 'S1-BUILD', 'S1-BUILD-3': 'S1-BUILD-2' }
+  for (const [name, succeeds] of Object.entries(chain)) {
+    for (const [path, text] of Object.entries(agentFiles('a8', name, { succeeds }))) files.set(path, text)
+  }
   expect(await find()).toEqual({ kind: 'goes', said: [], commit: landing })
 })
 
@@ -356,6 +372,25 @@ test("what is no landing's stays: a merge in the checkout, another one in the tr
   }
 })
 
+test("what an agent wrote on the session's commit after a kill comes along, or stays where its branch holds the file", async () => {
+  const beside = shop()
+  const { status } = beside.state()
+  beside.does(tree, 'switch', '--detach', 'shop-1')
+  beside.files.set(`${tree}/more.txt`, 'more\n')
+  expect(await beside.find()).toEqual(none)
+  expect(beside.state().status).toEqual([status[0], [status[1]?.[0], '?? more.txt\0']])
+
+  for (const isStaged of [false, true]) {
+    const { does, files, find, state } = shop()
+    does(tree, 'switch', '--detach', 'shop-1')
+    files.set(`${tree}/till.txt`, 'written anew\n')
+    if (isStaged) does(tree, 'add', 'till.txt')
+    const was = state()
+    expect(await find()).toEqual({ kind: 'stops', text: expect.stringContaining('till.txt') })
+    expect(state()).toEqual(was)
+  }
+})
+
 test("what the agent left of a merge of the session's branch stays", async () => {
   const settled = shop()
   settled.commit('/shop', { 'till.txt': 'two\n' })
@@ -420,7 +455,7 @@ test('in a folder that lost its .git nothing is asked of git', async () => {
   const $ = { ...made.$, process: { run } } as unknown as EngineInterface
   const agent = { name: 'S1-BUILD', session: 'shop-1', state: 'reported', report: null, stepsBegan: began } as const
   const landing = await landingOf($, { agent, sessionTip: made.git.commitOf('shop-1') ?? '' })
-  expect(await findOpenLanding($, landing)).toEqual(none)
+  expect(await findOpenLanding($, landing, made.stand(landing.sessionTip))).toEqual(none)
   expect([...new Set(folders)]).toEqual(['/shop'])
 })
 
