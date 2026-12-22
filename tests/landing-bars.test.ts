@@ -1,11 +1,69 @@
 // What bars a landing.
+import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { makeScope } from '../mod/events/session.ts'
 import { barOf } from '../mod/io/landing-bars.ts'
-import { notYetTexts } from '../mod/text/not-yet.ts'
-import { makeCaller, me, run, worked } from './caller.ts'
+import { cutAt, held, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
+import type { Given } from './engine.ts'
+import { makeGit } from './git.ts'
 
-test('every landing is barred yet, and the answer says so', async () => {
-  const { $ } = makeCaller(worked(me))
-  expect(await barOf($, await makeScope($, run))).toEqual({ kind: 'stops', text: notYetTexts.step })
+/** The folder `/shop` with git, on the session's branch `shop-1`, one commit behind it on `main`. */
+function shop(given: Given = worked(me, cutAt('0a1b2c3'))) {
+  const engine = makeCaller(given)
+  const git = makeGit(engine.files)
+  for (const args of [
+    ['init', '-b', 'main'],
+    ['add', '-A'],
+    ['commit', '-m', 'first'],
+    ['switch', '-c', 'shop-1'],
+  ]) {
+    git.run('/shop', args)
+  }
+  return { ...withGit(engine, git), git }
+}
+
+/** The text a landing is barred with, or `null` where nothing bars it. */
+async function bar($: EngineInterface): Promise<string | null> {
+  const phase = await barOf($, await makeScope($, run))
+  return phase.kind === 'stops' ? phase.text : null
+}
+
+test("a landing goes on where the session's branch is checked out, and names both where another or none is", async () => {
+  const { $, git } = shop()
+  expect(await bar($)).toBe(null)
+  git.run('/shop', ['switch', 'main'])
+  expect(await bar($)).toMatch(/"main" is checked out.* works on "shop-1"/)
+  // As in the middle of a rebase.
+  git.run('/shop', ['switch', '--detach', 'shop-1'])
+  expect(await bar($)).toMatch(/No branch is checked out.* works on "shop-1"/)
+})
+
+test('where the session has no branch, has ended or was never opened, the way on is "open"', async () => {
+  const ended = { ...cutAt('0a1b2c3'), end: recorded.createdAt }
+  for (const given of [worked(me), worked(me, ended), {}]) {
+    expect(await bar(shop(given).$)).toMatch(/operation "open"/)
+  }
+})
+
+test('a git that is missing or refuses the folder bars a landing with its own words', async () => {
+  const { $ } = shop()
+  const scope = await makeScope($, run)
+  const answering = (answer: () => Promise<unknown>) =>
+    ({ ...$, process: { run: answer } }) as unknown as EngineInterface
+  const missing = answering(() => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')))
+  const refusing = answering(() =>
+    Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: detected dubious ownership\n' }),
+  )
+  expect(await barOf(missing, scope)).toMatchObject({ kind: 'stops', text: expect.stringMatching(/^Git could not/) })
+  expect(await barOf(refusing, scope)).toMatchObject({
+    kind: 'stops',
+    text: expect.stringContaining('> fatal: detected dubious ownership'),
+  })
+})
+
+test('a file that does not say who holds the folder bars a landing and is named', async () => {
+  const { $, files, state } = shop()
+  state.set('heldWork', 'shop')
+  files.set(held, '{')
+  expect(await bar($)).toContain(held)
 })
