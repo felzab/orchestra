@@ -265,7 +265,8 @@ const kindFields = {
     commit: '4d5e6f7',
     commands: [{ command: 'pnpm test', exitCode: 0, seconds: 7, output: '/cache/shop/shop-1/gate/1.txt' }],
   },
-} satisfies { readonly [K in 'treeMade' | 'landed' | 'undone' | 'discarded' | 'gateRan']: LogFields<K> }
+  ownEdit: { path: '/shop/src/cart.ts' },
+} satisfies { readonly [K in 'treeMade' | 'landed' | 'undone' | 'discarded' | 'gateRan' | 'ownEdit']: LogFields<K> }
 /** The fields of these lines that a file may leave empty. */
 const emptyInKind = ['commit of treeMade', 'item of landed', 'commands.0.exitCode of gateRan']
 const ruling: Required<Ruling> = {
@@ -552,7 +553,7 @@ test('a line of a kind that is read again is told from the others, and one that 
   const lines = [logged, ...Object.entries(kindFields).map(([kind, fields]) => ({ ...logged, kind, ...fields }))]
   const read = lines.map((line) => asLogLine(plain(line))).flatMap((one) => (one.kind === 'fits' ? [one.value] : []))
   const commits: readonly string[] = read.filter((line) => isOfKind(line, 'landed')).map(({ commit }) => commit)
-  expect([read.length, commits]).toEqual([6, ['4d5e6f7']])
+  expect([read.length, commits]).toEqual([7, ['4d5e6f7']])
   expect(reasonOf(asLogLine({ ...plain(logged), kind: 'landed' }))).toContain('"agent" is missing')
 })
 

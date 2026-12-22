@@ -9,7 +9,6 @@ import { findUnreadable } from '../io/health.ts'
 import { findUnentered, isHolder, look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { seeToBranch } from '../io/own-changes.ts'
-import { noteCapabilities } from '../io/remote.ts'
 import { readJson, readText, sweepLeftovers } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
 import {
@@ -45,11 +44,6 @@ export function begin($: EngineInterface): Operation {
       properties: {
         work: { type: 'string', description: 'The work to go on with, where several wait.' },
         new: { type: 'boolean', description: 'True for a new work.' },
-        changes: {
-          enum: ['commit', 'carry'],
-          description:
-            "The person's word on their uncommitted changes, where another branch has to be checked out: a commit of their own, or that they come along.",
-        },
       },
       additionalProperties: false,
     },
@@ -202,7 +196,6 @@ async function goOn(
     isHolder && state.lastLine?.conversation === call.place.conversation
       ? null
       : await step(workSteps.writeLog, () => logLine($, call, 'wentOn', { operation: 'begin' }))
-  const noted = await step(workSteps.writeWork, () => noteCapabilities($, call, name))
   // A typed start is the person's word to go on after a stop, and the folder taken here uses it up. So the stop is lifted
   // before the branch can end this call, since the next `begin` no longer counts as typed.
   const lifted = call.isTyped ? await liftStop($, call, folder) : null
@@ -217,7 +210,7 @@ async function goOn(
   const open = findOpenSession(work.value)
   const view: View = { states: [state], goesOn: true, byHand, unreadable: [...files, ...byHand.unreadable] }
   const isPlanRead = !state.unreadable.some(({ path }) => path === planFile(folder))
-  const unsaved = [logged, noted, await findUnentered($, call, name)].map(endUnwritten).filter((one) => one !== null)
+  const unsaved = [logged, await findUnentered($, call, name)].map(endUnwritten).filter((one) => one !== null)
   const said = ran([
     open === null
       ? workTexts.goesOnBetween(name, planFile(folder), isPlanRead ? (state.next?.name ?? null) : undefined)
