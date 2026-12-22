@@ -132,7 +132,7 @@ async function tipOf($: EngineInterface, folder: string, branch: string): Promis
  * `land` brings work of an earlier one too. An agent that no record names, as one that is not orchestra's, counts to the
  * work this conversation holds.
  */
-async function isInSession($: EngineInterface, scope: Scope, agentId: string, commit: string): Promise<boolean> {
+export async function isInSession($: EngineInterface, scope: Scope, agentId: string, commit: string): Promise<boolean> {
   const { workspace, roots } = scope.place
   const started = await findStarted($, agentId)
   const own = started.kind === 'found' ? started.value : null
