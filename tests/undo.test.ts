@@ -1,14 +1,392 @@
-// The operation `undo`.
+// The operation `undo`: which landing it takes, what it writes down, and where it asks. How a revert that fails is put back
+// stands in tests/revert.test.ts.
+import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import type { PlannedItem, Session } from '../mod/core/records.ts'
+import type { Answer, Caller, JsonObject, UndoPart } from '../mod/core/types.ts'
+import { answerCommand } from '../mod/events/command.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
-import { callOf, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { itemPart } from '../mod/ops/undo-parts.ts'
+import { undo } from '../mod/ops/undo.ts'
+import { agentFiles, callOf, cutAt, data, faultsIn, held, inProject, makeCaller, me, run, worked } from './caller.ts'
 
-test('undo says that this version does not do it yet, ends with 1 and changes nothing', async () => {
-  const engine = makeCaller(worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] }))
-  const before = [...engine.files]
-  const { text, exitCode } = await answerCall(engine.$, makeRegistry(engine.$), callOf('undo', 'coordinator', {}), run)
-  expect(text).toBe('This version of orchestra cannot do "undo" yet.')
+const plan = `${data}/shop/plan.json`
+const log = `${data}/shop/log/0001.jsonl`
+
+type Files = Readonly<Record<string, string | null>>
+
+/** The folder /shop on the session's branch, in which work of agents lands. `change` is of the session's record. */
+function shop(change: Partial<Session> = {}, answers: readonly string[] = []) {
+  const given = worked(me, cutAt('0a1b2c3', change))
+  const files = { ...given.files, '/shop/a.txt': '1\n2\n3\n', '/shop/b.txt': 'b\n' }
+  const engine = inProject(makeCaller({ ...given, files, answers }))
+  const { made } = engine
+  const git = (...args: string[]): string => {
+    const { exitCode, stdout } = made.run('/shop', args)
+    expect([args, exitCode]).toEqual([args, 0])
+    return stdout.trim()
+  }
+  git('switch', '-c', 'shop-1')
+  const tip = (): string => git('rev-parse', 'HEAD')
+  const commit = (changes: Files, message = 'Work'): string => {
+    for (const [path, text] of Object.entries(changes)) {
+      if (text === null) engine.files.delete(`/shop/${path}`)
+      else engine.files.set(`/shop/${path}`, text)
+    }
+    git('add', '-A')
+    git('commit', '-m', message)
+    return tip()
+  }
+  const items = (): readonly PlannedItem[] =>
+    (JSON.parse(engine.files.get(plan) ?? '{"items":[]}') as { items: PlannedItem[] }).items
+  const lines = (kind: string): readonly JsonObject[] =>
+    (engine.files.get(log) ?? '')
+      .split('\n')
+      .filter((line) => line.includes(`"kind":"${kind}"`))
+      .map((line) => JSON.parse(line) as JsonObject)
+  let count = 0
+  /** Lands the work of an agent as `land` does. Without a line it is one that a kill cut off behind its merge. */
+  const land = (agent: string, changes: Files, { item = null as string | null, hasLine = true } = {}): string => {
+    count += 1
+    const branch = `worktree-agent-a${String(count)}`
+    for (const [path, text] of Object.entries(agentFiles(`a${String(count)}`, agent, { state: 'reported' })))
+      engine.files.set(path, text)
+    git('switch', '-c', branch)
+    commit(changes)
+    git('switch', 'shop-1')
+    git('merge', '--no-ff', '--no-edit', branch)
+    const landing = tip()
+    if (!hasLine) return landing
+    const about = { at: '2026-01-02T03:04:05+00:00', session: 'shop-1', conversation: me }
+    const line = { ...about, kind: 'landed', agent, commit: landing, item, paths: Object.keys(changes), steps: [] }
+    engine.files.set(log, `${engine.files.get(log) ?? ''}${JSON.stringify(line)}\n`)
+    if (item !== null) {
+      const others = items().filter(({ id }) => id !== item)
+      const own = { id: item, title: 'The till', paths: [], requirements: [], premises: [], landed: landing }
+      engine.files.set(plan, JSON.stringify({ format: 1, sessions: [], items: [...others, own] }))
+    }
+    return landing
+  }
+  const call = ($: EngineInterface, landing?: string, caller: Caller = 'coordinator'): Promise<Answer> =>
+    answerCall($, makeRegistry($), callOf('undo', caller, landing === undefined ? {} : { landing }), run)
+  /** All that an undo may change, so that one which changes nothing leaves it equal. */
+  const state = () => ({
+    tip: tip(),
+    files: [...engine.files].filter(([path]) => path.startsWith('/shop/')).sort(),
+    log: engine.files.get(log),
+    plan: engine.files.get(plan),
+  })
+  return {
+    ...engine,
+    git,
+    tip,
+    commit,
+    land,
+    lines,
+    state,
+    undo: (landing?: string, caller?: Caller) => call(engine.$, landing, caller),
+    landedOf: (id: string) => items().find((one) => one.id === id)?.landed,
+    texts: () => ['a.txt', 'b.txt', 'new.txt'].map((path) => engine.files.get(`/shop/${path}`)),
+  }
+}
+
+test('the last landing goes and its item opens, the undo of the undo gives both back, and so on', async () => {
+  const { undo, land, landedOf, lines, tip, state, texts, files } = shop()
+  const first = land('S1-BUILD', { 'a.txt': 'till\n' }, { item: 'S1' })
+  const second = land('S2-BUILD', { 'new.txt': 'new\n' }, { item: 'S2' })
+  files.set('/shop/b.txt', 'unsaved\n')
+
+  const undone = await undo()
+  const revert = tip()
+  expect(undone.exitCode).toBe(0)
+  for (const words of [second, revert, 'S2-BUILD', 'S2 is open again', 'The log of the work holds']) {
+    expect(undone.text).toContain(words)
+  }
+  expect(texts()).toEqual(['till\n', 'unsaved\n', undefined])
+  expect([landedOf('S1'), landedOf('S2')]).toEqual([first, undefined])
+  expect(lines('undone')).toMatchObject([{ landing: second, revert, session: 'shop-1', conversation: me }])
+
+  // It does not go on to the landing before.
+  const before = state()
+  const again = await undo()
+  expect(again).toEqual({ exitCode: 0, text: expect.stringMatching(/^The last landing.* is taken back already/) })
+  expect(again.text).toContain(`undo landing=${revert}`)
+  expect(state()).toEqual(before)
+
+  const back = await undo(revert)
+  const reapplied = tip()
+  expect(back).toEqual({ exitCode: 0, text: expect.stringContaining(`landed as ${second}, is back`) })
+  expect([texts()[2], landedOf('S2')]).toEqual(['new\n', second])
+  expect(lines('undone')).toMatchObject([{}, { landing: revert, revert: reapplied }])
+
+  // The commit that brought it back can go too, and so can the landing, which stands again.
+  expect((await undo(reapplied)).text).toContain('S2 is open again')
+  expect([texts()[2], landedOf('S2')]).toEqual([undefined, undefined])
+  expect((await undo(tip())).exitCode).toBe(0)
+  expect((await undo()).text).toContain('S2 is open again')
+  expect(texts()[2]).toBe(undefined)
+})
+
+test('a landing is named by its commit, its first digits or its agent, whose last one counts', async () => {
+  const cases: readonly (readonly [(landings: readonly string[]) => string, number])[] = [
+    [([first = '']) => first, 0],
+    [([first = '']) => first.slice(0, 7), 0],
+    [() => 'S1-BUILD', 1],
+    [() => 'S2-BUILD', 2],
+  ]
+  for (const [word, index] of cases) {
+    const { undo, land, lines } = shop()
+    const landings = [
+      land('S1-BUILD', { 'a.txt': 'till\n' }, { item: 'S1' }),
+      land('S1-BUILD', { 'b.txt': 'till\n' }),
+      land('S2-BUILD', { 'new.txt': 'new\n' }),
+    ]
+    expect((await undo(word(landings))).exitCode).toBe(0)
+    expect(lines('undone')).toMatchObject([{ landing: landings[index] }])
+  }
+})
+
+test('what names no landing, and a landing that was cut off, end with 1 and change nothing', async () => {
+  const landed = shop()
+  landed.land('S1-BUILD', { 'a.txt': 'till\n' })
+  const own = landed.commit({ 'b.txt': 'mine\n' })
+  const empty = shop()
+  const cutOff = shop()
+  cutOff.land('S1-BUILD', { 'a.txt': 'till\n' })
+  cutOff.land('S2-BUILD', { 'b.txt': 'till\n' }, { hasLine: false })
+  const cases: readonly (readonly [typeof landed, string | undefined, string])[] = [
+    [landed, own, 'holds no landing by that agent'],
+    [landed, '--abort', 'holds no landing by that agent'],
+    [empty, undefined, 'Nothing has landed in the work "shop"'],
+    [cutOff, undefined, '/orchestra:do land agent=S2-BUILD finishes it'],
+  ]
+  for (const [made, landing, says] of cases) {
+    const before = made.state()
+    expect(await made.undo(landing)).toEqual({ exitCode: 1, text: expect.stringContaining(says) })
+    expect(made.state()).toEqual(before)
+  }
+})
+
+test('an item that holds another landing keeps it when an earlier one goes or comes back', async () => {
+  const { undo, land, landedOf, tip } = shop()
+  const first = land('S1-BUILD', { 'a.txt': 'till\n' }, { item: 'S1' })
+  const fix = land('S1-FIX', { 'b.txt': 'till\n' }, { item: 'S1' })
+  await undo(first)
+  expect(landedOf('S1')).toBe(fix)
+  await undo(tip())
+  expect(landedOf('S1')).toBe(fix)
+})
+
+test('an undo that is in no line is written down by the next call, which reverts nothing twice', async () => {
+  // By a kill, by the person's own hand with a shortened name, and with the item written and the line not.
+  const cases: readonly ((made: ReturnType<typeof shop>, landing: string) => void)[] = [
+    ({ git }, landing) => git('revert', '--no-edit', '-m', '1', landing),
+    ({ commit }, landing) => {
+      commit({ 'new.txt': null }, `Take it out\n\nThis reverts commit ${landing.slice(0, 9)} (Till)`)
+    },
+    ({ git, files }, landing) => {
+      git('revert', '--no-edit', '-m', '1', landing)
+      files.set(plan, (files.get(plan) ?? '').replace(`,"landed":"${landing}"`, ''))
+    },
+  ]
+  for (const make of cases) {
+    const made = shop()
+    const first = made.land('S1-BUILD', { 'a.txt': 'till\n' }, { item: 'S1' })
+    const second = made.land('S2-BUILD', { 'new.txt': 'new\n' }, { item: 'S2' })
+    make(made, second)
+    const revert = made.tip()
+    const { exitCode, text } = await made.undo()
+    expect([exitCode, made.tip()]).toEqual([0, revert])
+    expect(text).toContain(`The Git commit ${revert} had taken back ${second}`)
+    expect([made.landedOf('S1'), made.landedOf('S2')]).toEqual([first, undefined])
+    expect(made.lines('undone')).toMatchObject([{ landing: second, revert }])
+  }
+
+  // The undo of an undo is missing, and the next call names another landing.
+  const made = shop()
+  const first = made.land('S1-BUILD', { 'a.txt': 'till\n' }, { item: 'S1' })
+  const second = made.land('S2-BUILD', { 'new.txt': 'new\n' }, { item: 'S2' })
+  await made.undo()
+  const undone = made.tip()
+  made.git('revert', '--no-edit', undone)
+  const back = made.tip()
+  expect((await made.undo('S1-BUILD')).text).toContain(`The Git commit ${back} had taken back ${undone}`)
+  expect([made.landedOf('S1'), made.landedOf('S2')]).toEqual([undefined, second])
+  expect(made.lines('undone')).toMatchObject([{}, { landing: undone, revert: back }, { landing: first }])
+})
+
+test('a commit that speaks of another one takes back that one alone', async () => {
+  const { undo, land, commit, lines } = shop()
+  const first = land('S1-BUILD', { 'a.txt': 'till\n' })
+  const second = land('S2-BUILD', { 'new.txt': 'new\n' })
+  commit({ 'a.txt': '1\n2\n3\n' }, `Not ${second}\n\nThis reverts commit ${first}.`)
+  expect((await undo()).text).toContain(`landed as ${second}, was taken back`)
+  expect(lines('undone')).toMatchObject([{ landing: first }, { landing: second }])
+})
+
+test('an undo that cannot be written down stands, and the next call writes it', async () => {
+  const { undo, land, holdFile, landedOf, lines, tip, texts } = shop()
+  const landing = land('S1-BUILD', { 'new.txt': 'new\n' }, { item: 'S1' })
+  holdFile(plan, 'EPERM', 1000)
+  const { exitCode, text } = await undo()
+  const revert = tip()
+  expect([exitCode, texts()[2]]).toEqual([1, undefined])
+  expect(text).toContain(plan)
+  expect(text).toContain(`The Git commit ${revert} stands`)
+  expect([landedOf('S1'), lines('undone').length]).toEqual([landing, 0])
+
+  holdFile(plan, 'EPERM', 0)
+  expect((await undo()).exitCode).toBe(0)
+  expect([landedOf('S1'), lines('undone').length, tip()]).toEqual([undefined, 1, revert])
+})
+
+test('a part that breaks is one fault, the others run and the undo stands', async () => {
+  const made = shop()
+  const { $, land, landedOf, lines, texts } = made
+  land('S1-BUILD', { 'new.txt': 'new\n' }, { item: 'S1' })
+  const broken: UndoPart = { name: 'planted', run: () => Promise.reject(new Error('planted')) }
+  const registry = { operations: [undo($, [broken, itemPart($)])], holds: [] }
+  const { exitCode, text } = await answerCall($, registry, callOf('undo', 'coordinator'), run)
+  expect([exitCode, texts()[2], landedOf('S1')]).toEqual([1, undefined, undefined])
+  expect(text).toContain('The part "planted" of the undo did not finish.')
+  expect([lines('undone').length, faultsIn(made).length]).toEqual([1, 1])
+})
+
+test('at a later change both landings are named, and the later one can go first', async () => {
+  const { undo, land, state, files, asked } = shop()
+  const first = land('S1-BUILD', { 'a.txt': '1\ntill\n3\n' })
+  const second = land('S2-BUILD', { 'a.txt': '1\ntill\nmore\n' })
+  land('S3-BUILD', { 'b.txt': 'till\n' })
+  files.set('/shop/own.txt', 'unsaved\n')
+  const before = state()
+  const { exitCode, text } = await undo(first)
   expect(exitCode).toBe(1)
-  expect([...engine.files]).toEqual(before)
+  for (const words of [
+    '- a.txt\n',
+    `${first}, with the work of S1-BUILD`,
+    `S2-BUILD, by /orchestra:do undo landing=`,
+  ]) {
+    expect(text).toContain(words)
+  }
+  expect(text).not.toContain('S3-BUILD')
+  expect(text).toEndWith('make that change by hand.')
+  const typed = await undo(first, 'person')
+  expect(typed).toEqual({ exitCode: 1, text: expect.stringMatching(/You can tell Claude which .* to keep\.$/) })
+  expect([state(), asked]).toEqual([before, []])
+
+  expect((await undo(second)).exitCode).toBe(0)
+  expect((await undo(first)).exitCode).toBe(0)
+})
+
+test('with only a later commit of the person in the way no landing is named beside it', async () => {
+  const { undo, land, commit } = shop()
+  land('S1-BUILD', { 'a.txt': '1\ntill\n3\n' })
+  commit({ 'a.txt': '1\ntill\nmine\n' })
+  const { exitCode, text } = await undo()
+  expect([exitCode, text.includes('Later landings')]).toEqual([1, false])
+})
+
+test('with another branch than the open session has checked out nothing is taken back', async () => {
+  const { undo, land, git, state } = shop()
+  land('S1-BUILD', { 'a.txt': 'till\n' })
+  git('switch', 'main')
+  const before = state()
+  expect(await undo()).toEqual({ exitCode: 1, text: expect.stringMatching(/"main".*"shop-1"/) })
+  expect(state()).toEqual(before)
+})
+
+const ended = { end: '2026-01-03T03:04:05+00:00' }
+const yes = 'Take it back'
+
+/** The folder after the last session's end, with an older work beside it, and the base checked out. */
+function between(answers: readonly string[], isWorkOver: boolean) {
+  const made = shop(ended, answers)
+  const { files, land, git } = made
+  const record = files.get(`${data}/shop/work.json`) ?? ''
+  files.set(
+    `${data}/older/work.json`,
+    record
+      .replaceAll('shop-1', 'older-1')
+      .replace('"name":"shop"', '"name":"older"')
+      .replace(ended.end, '2026-01-02T04:04:05+00:00'),
+  )
+  if (isWorkOver) {
+    files.set(`${data}/shop/work.json`, record.replace('"end":null', `"end":{"at":"${ended.end}","how":"done"}`))
+    files.delete(held)
+  }
+  const landing = land('S1-BUILD', { 'a.txt': 'till\n' }, { item: 'S1' })
+  git('switch', 'main')
+  git('merge', '--no-ff', '--no-edit', 'shop-1')
+  return { ...made, landing }
+}
+
+test('where no session is open the person is asked, and a yes takes back the landing of the last one', async () => {
+  for (const isWorkOver of [false, true]) {
+    const { undo, asked, landing, lines, landedOf, tip, texts } = between([yes], isWorkOver)
+    const { exitCode, text } = await undo()
+    expect([exitCode, texts()[0]]).toEqual([0, '1\n2\n3\n'])
+    expect(text).toContain(tip())
+    expect(asked).toEqual([expect.stringMatching(`S1-BUILD in "shop".*"main".*${landing}`)])
+    // The older work's log gets nothing, and the line bears the session that ended.
+    expect([landedOf('S1'), lines('undone')]).toMatchObject([undefined, [{ landing, session: 'shop-1' }]])
+    // It is taken back already, so there is nothing to ask.
+    expect((await undo()).exitCode).toBe(0)
+    expect(asked.length).toBe(1)
+  }
+})
+
+test('any other answer than the yes, or none, changes nothing', async () => {
+  for (const answers of [['Change nothing'], ['yes, take it back'], []]) {
+    const { undo, state } = between(answers, false)
+    const before = state()
+    expect(await undo()).toEqual({
+      exitCode: 1,
+      text: expect.stringMatching(/nothing was changed|Nothing was changed/),
+    })
+    expect(state()).toEqual(before)
+  }
+})
+
+test('what changed while the dialog stood open is seen after the yes', async () => {
+  // The person reverts it by hand, or opens a session.
+  const cases: readonly (readonly [(made: ReturnType<typeof between>) => void, 0 | 1, string])[] = [
+    [({ git, landing }) => git('revert', '--no-edit', '-m', '1', landing), 0, 'is taken back already'],
+    [
+      ({ files }) => {
+        const path = `${data}/shop/work.json`
+        files.set(path, (files.get(path) ?? '').replace(`"end":"${ended.end}"`, '"end":null'))
+      },
+      1,
+      'works on "shop-1"',
+    ],
+  ]
+  for (const [change, exitCode, says] of cases) {
+    const made = between([], false)
+    let tip = ''
+    const ask = () => {
+      change(made)
+      tip = made.tip()
+      return Promise.resolve(yes)
+    }
+    const $ = { ...made.$, ui: { ...made.$.ui, ask } } as unknown as EngineInterface
+    const answer = await answerCall($, makeRegistry($), callOf('undo', 'person'), run)
+    expect(answer).toEqual({ exitCode, text: expect.stringContaining(says) })
+    expect(made.tip()).toBe(tip)
+  }
+})
+
+test('/orchestra:do undo as the person types it takes the last landing back', async () => {
+  const { $, land, texts } = shop()
+  land('S1-BUILD', { 'a.txt': 'till\n' })
+  const presentation = { isFullscreen: false, columns: 80 }
+  const typed = { command: 'orchestra:do', args: 'undo', origin: { kind: 'composer' as const }, presentation }
+  expect((await answerCommand($, typed, run))?.exitCode).toBe(0)
+  expect(texts()[0]).toBe('1\n2\n3\n')
+})
+
+test('a folder in which no work has a session that ended says so', async () => {
+  const { $ } = makeCaller()
+  const answer = await answerCall($, makeRegistry($), callOf('undo', 'coordinator'), run)
+  expect(answer).toEqual({ exitCode: 1, text: expect.stringContaining('nothing to take back') })
 })
