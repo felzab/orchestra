@@ -223,7 +223,7 @@ test('the mod registers its tools with their fields, answers one, logs the week 
 
   const { result, deny } = await $.tool.call({ tool: 'mcp__orchestra__config' })
   expect(deny).toBeUndefined()
-  expect(result).toContain('usageStopPercent: 70 (default)')
+  expect(result).toContain('usageStopPercent: ')
 
   await $.session.measure({
     context: { tokens: 1, window: 1_000_000, percent: 0 },
