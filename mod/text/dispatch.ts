@@ -32,7 +32,7 @@ export const dispatchRefusals = {
     `The agent "${name}" has started already: send it more work with SendMessage, or call brief with after="${name}" for a successor that takes its work up.`,
   /** `value` as JSON, in quotes where it is a text. */
   strongest: (value: string, job: string): string =>
-    `The person's entry strongestModelFor stands at ${value}, which does not let an agent on the job "${job}" run on the strongest model: make the call without "model".`,
+    `The person's entry strongestModelFor stands at ${value}, which does not let an agent on the job "${job}" run on the strongest model: call brief again without "strongest", and make the Agent call it gives as it stands.`,
 }
 
 /** What the coordinator reads where a dispatch, or a message that would start an agent again, waits. */
