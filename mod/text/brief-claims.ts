@@ -2,6 +2,7 @@
 export const briefClaimTexts = {
   /** `own` is the path of the order that is refused, and `other` that of the writer `name`, as each order gives it. */
   taken: (own: string, name: string, other: string): string =>
-    `The order names \`${own}\`, and "${name}", whose work has not landed yet, is ordered to change \`${other}\`: ` +
-    'brief this item once that work has landed or is discarded.',
+    `This order would change \`${own}\`, and the agent "${name}" already has an order to change \`${other}\` that is ` +
+    'not finished: its work is not merged in Git yet, or it was never started. Write this order once that work is ' +
+    'merged or discarded, or pass this refusal where that agent is not going to start.',
 }

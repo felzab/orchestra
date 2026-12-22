@@ -25,8 +25,9 @@ let claiming: Promise<unknown> = Promise.resolve()
 
 /**
  * Claims the path a writer is about to change, or gives the refusal where another writer holds it. A path outside its
- * tree is nobody's, and an agent that is no writer, or that no order started, claims none and meets none. What keeps the
- * claim from being written is thrown, and the change then goes on.
+ * tree is nobody's, and an agent that is no writer, or that no order started, claims none and meets none. So does a writer
+ * whose record holds no tree: the folder has no git, or the tree could not be found out at the start, which was a fault
+ * then. Any other thing that keeps the claim from being written is thrown, and the change then goes on.
  */
 export async function claimPath($: EngineInterface, scope: Scope, call: FileCall): Promise<Refusal | null> {
   if (call.agentId === null) return null
@@ -54,49 +55,67 @@ async function placeIn($: EngineInterface, tree: string, path: string): Promise<
   return spelled.startsWith(`${top}/`) ? spelled.slice(top.length + 1) : null
 }
 
-async function claim($: EngineInterface, scope: Scope, { work, writer, path }: Change): Promise<Refusal | null> {
+async function claim($: EngineInterface, scope: Scope, change: Change): Promise<Refusal | null> {
+  const { work, writer, path } = change
   const { items } = await readOpen($, scope, work)
   const claims = items.filter(({ kind, text }) => kind === 'claim' && text === path)
   if (claims.some(({ holder }) => holder === writer.name)) return null
-  for (const { id, holder } of claims) {
-    // The taking over at its start was cut short.
-    if (await succeeds($, scope, work, writer, holder)) {
-      failOn(await changeEntry($, scope, id, { holder: writer.name }, work), claimSteps.takeClaims)
-      return null
-    }
-    if (await isKept($, scope, work, holder)) {
-      return { reason: claimTexts.held(path, holder), instead: null, isPassable: true }
-    }
-    failOn(await closeEntry($, scope, id, 'left', claimTexts.left(holder), work), claimSteps.endClaims)
+  const [held] = claims
+  if (held === undefined) {
+    failOn(await openEntry($, scope, { kind: 'claim', text: path, holder: writer.name }, work), claimSteps.claim)
+    return null
   }
-  failOn(await openEntry($, scope, { kind: 'claim', text: path, holder: writer.name }, work), claimSteps.claim)
-  return null
+  const { holder } = held
+  const record = await readJson($, recordFile(workFolder(scope.place.roots, work), holder), asHelper)
+  const isRunning = record.kind === 'unreadable' || (record.kind === 'found' && (await runs($, record.value)))
+  // The taking over at its start was cut short.
+  if (!isRunning && (await forerunnersOf($, scope, work, writer.name)).includes(holder)) {
+    failOn(await changeEntry($, scope, held.id, { holder: writer.name }, work), claimSteps.takeClaims)
+    return null
+  }
+  // Where git cannot say what the holder left, the path stays held: one freed too early gets two writers.
+  if (isRunning || (await hasUnlanded($, scope, work, holder).catch(() => true))) {
+    return { reason: claimTexts.held(path, holder), instead: null, isPassable: true }
+  }
+  await release($, scope, work, [held], 'left')
+  return claim($, scope, change)
 }
 
-/** Whether the agent `earlier` stands in the line of those whose work this one took up. */
-async function succeeds(
+/** The agents whose work this one took up in turn, by the `succeeds` of each record, the nearest first. */
+async function forerunnersOf($: EngineInterface, scope: Scope, work: string, name: string): Promise<readonly string[]> {
+  const line = [name]
+  for (const one of line) {
+    const record = await readJson($, recordFile(workFolder(scope.place.roots, work), one), asHelper)
+    const before = record.kind === 'found' ? (record.value.succeeds ?? null) : null
+    if (before !== null && !line.includes(before)) line.push(before)
+  }
+  return line.slice(1)
+}
+
+/**
+ * Closes claims of a holder that is done with them. Where the work of an agent it followed still waits to land, they go
+ * back to the nearest such agent instead, since that one's changes would otherwise lose their paths.
+ */
+async function release(
   $: EngineInterface,
   scope: Scope,
   work: string,
-  writer: Helper,
-  earlier: string,
-): Promise<boolean> {
-  const met = new Set([writer.name])
-  let before = writer.succeeds ?? null
-  while (before !== null && !met.has(before)) {
-    if (before === earlier) return true
-    met.add(before)
-    const record = await readJson($, recordFile(workFolder(scope.place.roots, work), before), asHelper)
-    before = record.kind === 'found' ? (record.value.succeeds ?? null) : null
+  claims: readonly LedgerEntry[],
+  how: 'landed' | 'discarded' | 'ended' | 'left',
+): Promise<void> {
+  const [first] = claims
+  if (first === undefined) return
+  const { holder } = first
+  const line = await forerunnersOf($, scope, work, holder)
+  const waiting = line.length === 0 ? [] : (await unlandedWork($, scope, work)).map(({ agent }) => agent)
+  const owner = line.find((one) => waiting.includes(one))
+  for (const { id } of claims) {
+    const written =
+      owner === undefined
+        ? await closeEntry($, scope, id, how, claimTexts[how](holder), work)
+        : await changeEntry($, scope, id, { holder: owner }, work)
+    failOn(written, claimSteps.endClaims)
   }
-  return false
-}
-
-/** Whether a claim of this agent still counts, as it does where that cannot be found out: a path freed too early gets two writers. */
-async function isKept($: EngineInterface, scope: Scope, work: string, holder: string): Promise<boolean> {
-  const record = await readJson($, recordFile(workFolder(scope.place.roots, work), holder), asHelper)
-  if (record.kind !== 'found') return record.kind === 'unreadable'
-  return isUnlanded($, scope, work, record.value).catch(() => true)
 }
 
 /** Whether an agent of the work is about to start, runs, or left work that is neither landed nor discarded. */
@@ -121,7 +140,7 @@ async function claimsOf($: EngineInterface, scope: Scope, work: string, name: st
 
 /**
  * Ends the claims of an agent whose work has landed or was discarded, and at its own end those of one whose tree and
- * branch hold nothing. The work of any other agent keeps its paths.
+ * branch hold nothing. The work of any other agent keeps its paths, that of one it followed among them.
  */
 export async function endClaims(
   $: EngineInterface,
@@ -130,17 +149,17 @@ export async function endClaims(
 ): Promise<void> {
   const claims = await claimsOf($, scope, work, name)
   if (claims.length > 0 && why === 'ended' && (await hasUnlanded($, scope, work, name))) return
-  for (const { id } of claims) {
-    failOn(await closeEntry($, scope, id, why, claimTexts[why](name), work), claimSteps.endClaims)
-  }
+  await release($, scope, work, claims, why)
 }
 
-/** Hands the claims of the agent `succeeds` names to the one that takes up its work. */
+/** Hands the claims of the agent `succeeds` names to the writer that takes up its work. No other agent holds a path. */
 export async function takeClaims(
   $: EngineInterface,
   scope: Scope,
   agent: { readonly work: string; readonly name: string; readonly succeeds: string },
 ): Promise<void> {
+  const record = await readJson($, recordFile(workFolder(scope.place.roots, agent.work), agent.name), asHelper)
+  if (record.kind !== 'found' || ownTypeOf(record.value.type) !== 'writer') return
   for (const { id } of await claimsOf($, scope, agent.work, agent.succeeds)) {
     failOn(await changeEntry($, scope, id, { holder: agent.name }, agent.work), claimSteps.takeClaims)
   }

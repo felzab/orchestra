@@ -100,12 +100,13 @@ test('a writer claims a path once, however it is spelled and by whichever tool, 
 })
 
 test("a second writer's change of a held path is refused with the holder's name, and the ledger stays as it was", async () => {
-  for (const [what, path, a1] of [
-    ['a holder that runs', 'src/a.ts', {}],
-    ['a picture', 'art/logo.png', {}],
-    ['a successor that holds what the second writer once held', 'src/a.ts', { record: { succeeds: 'S2-BUILD' } }],
+  for (const [what, path, a1, a2] of [
+    ['a holder that runs', 'src/a.ts', {}, {}],
+    ['a picture', 'art/logo.png', {}, {}],
+    ['a successor that holds what the second writer once held', 'src/a.ts', { record: { succeeds: 'S2-BUILD' } }, {}],
+    ['an earlier agent that was started again', 'src/a.ts', {}, { record: { succeeds: 'S1-BUILD' } }],
   ] as const) {
-    const shop = shopOf({ a1 })
+    const shop = shopOf({ a1, a2 })
     expect(await write(shop, 'a1', `${treeOf('a1')}/${path}`)).toBe('goes on')
     const answer = await write(shop, 'a2', `${treeOf('a2')}/${path}`)
     expect([what, answer]).toEqual([what, refusalOf(path, 'S1-BUILD')])
@@ -200,6 +201,7 @@ test("the claims of an agent stand in its own work's ledger, also once the conve
   }
   const line = `${JSON.stringify(theirs)}\n`
   const shop = shopOf({
+    a1: { runs: false },
     a2: { record: { succeeds: 'S1-BUILD' } },
     given: {
       files: { [`${data}/bakery/work.json`]: JSON.stringify(other), [`${data}/bakery/ledger/0001.jsonl`]: line },
@@ -245,7 +247,15 @@ test("a successor takes over every claim of the agent it follows, those that one
   await write(shop, 'a1', first)
   await write(shop, 'a1', `${treeOf('a1')}/src/b.ts`)
   const scope = await makeScope(shop.$, run)
-  const take = (name: string, succeeds: string) => takeClaims(shop.$, scope, { work: 'shop', name, succeeds })
+  const take = (name: string, succeeds: string, type = 'orchestra:writer') => {
+    for (const [path, text] of Object.entries(agentFiles('a9', name, { succeeds, type }))) {
+      if (!shop.files.has(path)) shop.files.set(path, text)
+    }
+    return takeClaims(shop.$, scope, { work: 'shop', name, succeeds })
+  }
+  // One that is no writer holds no path, so the writer keeps its own.
+  await take('S1-PROOF', 'S1-BUILD', 'orchestra:runner')
+  expect(await claimsIn(shop)).toEqual(['src/a.ts S1-BUILD', 'src/b.ts S1-BUILD'])
   await take('S2-BUILD', 'S1-BUILD')
   await write(shop, 'a2', `${treeOf('a2')}/src/c.ts`)
   const all = (holder: string): string[] => ['a', 'b', 'c'].map((name) => `src/${name}.ts ${holder}`)

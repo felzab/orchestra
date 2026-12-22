@@ -74,8 +74,8 @@ test("an order is refused whose path is another writer's, or a folder above or b
     start(folder)
     const { exitCode, text } = await brief(folder, { ...other, ...(more === undefined ? {} : { paths: [more] }) })
     expect([own, exitCode, hasOrder(folder, 'S2-BUILD')]).toEqual([own, 1, false])
-    expect(text).toContain(`"S1-BUILD", whose work has not landed yet, is ordered to change \`${theirs}\``)
-    expect(text).toContain(`The order names \`${more ?? own}\``)
+    expect(text).toContain(`the agent "S1-BUILD" already has an order to change \`${theirs}\` that is not finished`)
+    expect(text).toContain(`This order would change \`${more ?? own}\``)
   }
 })
 
