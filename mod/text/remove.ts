@@ -12,6 +12,8 @@ interface Going {
 interface Staying {
   readonly thing: string
   readonly stays: string
+  /** Whether that sentence names something to do before the yes. */
+  readonly isUrgent?: boolean
 }
 
 /** An agent by its name and that of its work. */
@@ -118,6 +120,9 @@ export const removeTexts = {
       onNotes(goes.slice(0, shown), works),
       going(ownIf(goes), own ?? [], roots),
       `${stays.length === 1 ? '1 thing stays' : `${String(stays.length)} things stay`}. The whole list stands in the conversation above. What stays is named once more in the reply, with the command that deletes it where there is one.`,
+      stays.some(({ isUrgent }) => isUrgent)
+        ? 'Before you delete anything, read what stays in the list above: the folder of a project is no longer where it was, and something has to be done first.'
+        : null,
       mayWork(unsure, unsureShown),
     ]),
   staying: (stays: readonly Staying[]): string | null =>

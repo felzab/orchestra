@@ -8,7 +8,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { outsideTexts } from '../mod/text/remove-outside.ts'
 import { removeTexts } from '../mod/text/remove.ts'
-import { callOf, data, held, inProject, makeCaller, recorded, run, shownIn } from './caller.ts'
+import { callOf, cutAt, data, held, inProject, makeCaller, recorded, run, shownIn } from './caller.ts'
 
 type Files = Readonly<Record<string, string>>
 
@@ -371,7 +371,13 @@ test('the question holds the whole list of twenty works, and of a hundred as muc
   expect([twenty.shown, pathsIn(twenty.question).length]).toEqual([[], 41])
 
   // Of a hundred agents that nobody saw end five stand in the question, so that it can be asked at all.
-  const { shown, question } = await listed(100, (name) => agentOf(name, 'running'))
+  // The branch of a project that is no longer there, which nobody can name after the yes.
+  const lost = workOf('work-0', { sessions: recorded.sessions.map((one) => ({ ...one, ...cutAt('0a1b2c3') })) })
+  const isLost = (name: string): boolean => name === 'work-0'
+  const left = (name: string): Files => ({ ...agentOf(name, 'running'), ...(isLost(name) ? lost : {}) })
+  const { shown, question } = await listed(100, left)
+  const first = 'Before you delete anything, read what stays'
+  expect([question.includes(first), twenty.question.includes(first)]).toEqual([true, false])
   expect([shown.filter(isAgent).length, question.split('\n').filter(isAgent).length]).toEqual([100, 5])
   const all = pathsIn(shown.join('\n'))
   const some = pathsIn(question)
@@ -380,7 +386,7 @@ test('the question holds the whole list of twenty works, and of a hundred as muc
   expect([all.length, isFull, some.at(-1)]).toEqual([201, true, `${data}/my-settings.json`])
   expect(all).toEqual(expect.arrayContaining([...some]))
   expect(question).toContain(`and ${String(all.length - some.length)} more, listed above`)
-  expect(question).toContain('1 thing stays.')
+  expect(question).toContain('2 things stay.')
 })
 
 test('what began while the question stood open is never deleted, and a work or an agent among it stops all', async () => {

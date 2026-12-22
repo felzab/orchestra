@@ -87,10 +87,11 @@ type Outside = Awaited<ReturnType<typeof listOutside>>
 interface Staying {
   readonly thing: string
   readonly stays: string
+  readonly isUrgent?: boolean
 }
 
 const staying = (outside: Outside): readonly Staying[] =>
-  outside.flatMap(({ thing, stays }) => (stays === null ? [] : [{ thing, stays }]))
+  outside.flatMap(({ stays, ...one }) => (stays === null ? [] : [{ ...one, stays }]))
 
 async function runRemove($: EngineInterface, call: Call): Promise<Outcome> {
   const { roots } = call.place

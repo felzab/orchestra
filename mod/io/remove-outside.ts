@@ -19,6 +19,8 @@ interface Outside {
   readonly thing: string
   /** Why it stays and how it is deleted, or `null` where `takeOutside` takes it away. */
   readonly stays: string | null
+  /** Whether the person has something to do about it before the yes, after which nobody can name it. */
+  readonly isUrgent?: boolean
 }
 
 /** The one line that goes. The others keep secrets out of a repository orchestra set up, and stay with it. */
@@ -265,7 +267,7 @@ async function listLeft($: EngineInterface, going: Going): Promise<readonly Outs
   if (folder === null) {
     // Gone, moved, or on a drive that is not connected. An agent has a tree's name also where there never was a git.
     if (going.branches.size === 0) return []
-    return [{ thing: work.workspace, stays: outsideTexts.projectGone([...going.branches.keys()]) }]
+    return [{ thing: work.workspace, stays: outsideTexts.projectGone([...going.branches.keys()]), isUrgent: true }]
   }
 
   const checkouts = await listCheckouts($, folder)
@@ -281,7 +283,7 @@ async function listLeft($: EngineInterface, going: Going): Promise<readonly Outs
   for (const one of ours.filter(({ isThere }) => !isThere)) {
     const place = `${main}/${treesLine}${nameOf(one)}`
     if (!(await $.fs.exists(`${place}/.git`))) continue
-    moved.push({ thing: place, stays: outsideTexts.copyMoved(main, place, one.branch) })
+    moved.push({ thing: place, stays: outsideTexts.copyMoved(main, place, one.branch), isUrgent: true })
     ofMoved.add(one.branch)
   }
   const barOf = (branch: string): string => {
