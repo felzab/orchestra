@@ -10,7 +10,7 @@ type Files = Readonly<Record<string, string | null>>
 
 /** Where an undo makes its commit. */
 const place = '/home/ada/.cache/orchestra/shop/shop-1/undo'
-const late = 'git did not finish within 600000ms'
+const late = 'orchestra: $.process.run(git) aborted: still running after 600000ms'
 
 /** The folder /shop with git and these files, in which the person has work of each kind that is in no commit. */
 async function shop() {

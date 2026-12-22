@@ -5,7 +5,7 @@ import type { Phase, Scope } from '../core/types.ts'
 import { mergeTexts } from '../text/merge.ts'
 import { revertTexts } from '../text/revert.ts'
 import { git, type GitResult } from './git.ts'
-import { gitWithHooks } from './hooks.ts'
+import { gitWithHooks, isLate } from './hooks.ts'
 import type { Unbarred } from './landing-bars.ts'
 import { bringIn, pathsWith, statusOf } from './merge.ts'
 import { removeFolder } from './remove-folder.ts'
@@ -66,7 +66,7 @@ async function makeUndo(
     ...(isMerge ? ['-m', '1'] : []),
     landing,
   ]).catch((error: unknown) => {
-    if (String(error).includes('did not finish')) return 'late' as const
+    if (isLate(error)) return 'late' as const
     throw error
   })
   // One that was cut off behind its commit, as in the hook `post-commit`, is made.
