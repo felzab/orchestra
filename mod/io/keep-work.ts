@@ -1,17 +1,15 @@
 // What an agent left uncommitted, kept on a branch before its tree goes.
 import type { EngineInterface } from 'claude-code'
-import { workFile } from '../core/paths.ts'
-import { asHelper, asWork } from '../core/records.ts'
+import { logFolder, workFile } from '../core/paths.ts'
+import { asLogLine, asWork, isOfKind, type LogLine } from '../core/records.ts'
 import type { AgentTree, Phase, Scope } from '../core/types.ts'
 import { discardTexts } from '../text/discard.ts'
 import { keepWorkTexts } from '../text/keep-work.ts'
-import { recordFile } from './agents.ts'
 import { git, type GitResult } from './git.ts'
-import { isInSession } from './remove-tree.ts'
-import { changeJson, readJson } from './store.ts'
+import { type BranchStand, isOnlyMissing, standOf } from './remove-tree.ts'
+import { readJson, readLines } from './store.ts'
 import { branchOf } from './tree-record.ts'
-import { changedBeyondSetUp } from './tree-setup.ts'
-import { endUnwritten } from './work.ts'
+import { changedBeyondSetUp, readChanges } from './tree-setup.ts'
 
 /**
  * Each branch that stays, with its last commit, as the log's line `discarded` holds them. The tree's own stays where the
@@ -19,6 +17,8 @@ import { endUnwritten } from './work.ts'
  */
 export interface Kept {
   readonly branches: readonly { readonly branch: string; readonly tip: string }[]
+  /** The tree's own branch, which `removeTree` need not ask for again. */
+  readonly stand: BranchStand
 }
 
 /** The agent whose tree it is, and the folder of its work. */
@@ -40,18 +40,44 @@ export async function keepWork($: EngineInterface, scope: Scope, tree: AgentTree
     const why = await commitRest($, scope, tree, owner, apart)
     if (why !== null) return { kind: 'stops', text: why }
   }
-  const { workspace } = scope.place
-  const [first, second] = [await tipOf($, workspace, tree.branch), await tipOf($, workspace, apart)]
+  const kept = await findKept($, scope, tree)
   // As after its landing, or after an earlier call that ended.
-  if (first === null && second === null && !(await $.fs.exists(tree.path))) {
+  if (kept.stand.tip === null && kept.branches.length === 0 && !(await $.fs.exists(tree.path))) {
     return { kind: 'stops', text: discardTexts.nothing(owner.name) }
   }
+  return { kind: 'goes', said: [], ...kept }
+}
+
+/** What stays of the agent's work as its branches stand now. */
+async function findKept($: EngineInterface, scope: Scope, tree: AgentTree): Promise<Kept> {
+  const apart = `${branchOf(tree.agentId)}-detached`
+  const stand = await standOf($, scope, tree)
+  const second = await tipOf($, scope.place.workspace, apart)
   const branches: { branch: string; tip: string }[] = []
-  if (first !== null && !(await isInSession($, scope, tree.agentId, first))) {
-    branches.push({ branch: tree.branch, tip: first })
-  }
+  if (stand.tip !== null && !stand.isLanded) branches.push({ branch: tree.branch, tip: stand.tip })
   if (second !== null) branches.push({ branch: apart, tip: second })
-  return { kind: 'goes', said: [], branches }
+  return { branches, stand }
+}
+
+/**
+ * What stays of the agent's work where it was given up and nothing came to it since, or `null`: the branches are those of
+ * the last line `discarded` on it, each at the commit named there. Without such a line git is not asked.
+ */
+export async function findGivenUp(
+  $: EngineInterface,
+  scope: Scope,
+  tree: AgentTree,
+  { name, lines }: { readonly name: string; readonly lines: readonly LogLine[] },
+): Promise<Kept | null> {
+  const noted = lines
+    .flatMap((line) => (isOfKind(line, 'discarded') && line.agent === name ? [line.branches] : []))
+    .at(-1)
+  if (noted === undefined) return null
+  const kept = await findKept($, scope, tree)
+  const isSame =
+    kept.branches.length === noted.length &&
+    kept.branches.every(({ branch, tip }) => noted.some((one) => one.branch === branch && one.tip === tip))
+  return isSame ? kept : null
 }
 
 /** The last commit of a branch, or `null` where there is no such branch. */
@@ -73,7 +99,7 @@ async function commitRest(
   const { path } = tree
   // The agent may have staged what the set-up left, or a deletion, whose path `add` finds nowhere any more.
   await linesOf($, path, ['reset'])
-  const changed = await changedBeyondSetUp($, scope, tree)
+  const changed = await findChanged($, scope, tree, { name, folder })
   // Git names a repository of its own as one folder and would commit nothing of its files.
   const inside = changed.find((one) => one.endsWith('/'))
   if (inside !== undefined) return keepWorkTexts.holdsRepository(name, path, inside.slice(0, -1))
@@ -81,12 +107,6 @@ async function commitRest(
   // On `apart` a call that was cut short had begun.
   const isElsewhere = at !== tree.branch && at !== apart
   if (isElsewhere && (changed.length > 0 || !(await isHeld($, path, folder)))) {
-    const unwritten = endUnwritten(
-      await changeJson($, scope, recordFile(folder, name), asHelper, (old) =>
-        old === null ? null : { created: [...(old.created ?? []), { kind: 'branch', name: apart }] },
-      ),
-    )
-    if (unwritten !== null) return unwritten.text
     const cut = await runGit($, path, ['switch', '-c', apart])
     if (hasFailed(cut)) return keepWorkTexts.notKept(name, path, wordsOf(cut))
   }
@@ -98,6 +118,24 @@ async function commitRest(
   // Without the project's hooks: they guard its history, and this commit never lands.
   const answer = hasFailed(added) ? added : await runGit($, path, ['commit', '-m', keepWorkTexts.message(name)])
   return hasFailed(answer) ? keepWorkTexts.notKept(name, path, wordsOf(answer)) : null
+}
+
+/**
+ * What the agent changed and did not commit. Where its work was given up before, a file that is only missing went with a
+ * removal that was cut short, and a commit of it would delete a file of the project in the agent's name.
+ */
+async function findChanged(
+  $: EngineInterface,
+  scope: Scope,
+  tree: AgentTree,
+  { name, folder }: Owner,
+): Promise<readonly string[]> {
+  const changed = await changedBeyondSetUp($, scope, tree)
+  if (changed.length === 0) return changed
+  const { items: lines } = await readLines($, logFolder(folder), asLogLine)
+  if ((await findGivenUp($, scope, tree, { name, lines })) === null) return changed
+  const missing = (await readChanges($, tree.path)).filter(isOnlyMissing).map(({ path }) => path)
+  return changed.filter((path) => !missing.includes(path))
 }
 
 /**

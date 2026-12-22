@@ -11,7 +11,6 @@ import { keepWork, type Kept } from '../io/keep-work.ts'
 import { logLine } from '../io/log.ts'
 import { removeTree } from '../io/remove-tree.ts'
 import { readJson } from '../io/store.ts'
-import { noteTip } from '../io/tree-record.ts'
 import { endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { discardSteps, discardTexts } from '../text/discard.ts'
@@ -35,8 +34,12 @@ export function discard($: EngineInterface): Operation {
     changes: 'the work',
     handler: (call) => runDiscard($, call),
     byHand: [
-      "Commit in the agent's tree what is not committed, with the message Unfinished work of <the agent's name>.",
-      'Remove the tree with git worktree remove <the tree>, without --force, and leave the branch.',
+      "Read the agent's tree and branch in its file in agents/. Go on only where the agent does not run.",
+      'Where git branch --show-current in the tree does not print that branch, run git switch -c <that branch>-detached there.',
+      'On Windows delete with rm, and without a slash behind its name, each link that find <the tree> -type l prints and git ls-files in the tree does not. Git would commit what lies behind it, and empty that folder as it removes the tree.',
+      "Commit in the tree what is not committed, by git add -A and git commit --no-verify, with the message Unfinished work of <the agent's name>.",
+      'Remove the tree from the main folder with git worktree remove <the tree>, without --force, and leave the branch. Where Git calls it locked, run git worktree unlock <the tree> first.',
+      'Name the branch, its last commit and the reason in the line below.',
       noteByHand,
     ],
   }
@@ -83,17 +86,16 @@ export async function giveUp(
 
   const kept = await step(discardSteps.keep, () => keepWork($, scope, tree, { name, folder }))
   if (kept.kind === 'stops') return failed(kept.text)
-  const { branches } = kept
+  const { branches, stand } = kept
 
   const { text: why, isMasked, fault } = await maskWords($, scope, reason)
-  await step(discardSteps.record, () => noteTip($, scope, { work, name }))
   const unlogged = await step(discardSteps.record, () => note($, scope, work, { agent: name, branches, reason: why }))
   if (unlogged !== null) return failed(discardTexts.unlogged(name, unlogged))
   await step(discardSteps.record, () => endClaims($, scope, { work, name, why: 'discarded' }))
 
   const isNothing = branches.length === 0
   const said = [isNothing ? null : discardTexts.kept(branches), isMasked ? secretStrings.notKept : null, fault]
-  const removed = await step(discardSteps.remove, () => removeTree($, scope, tree, 'discarded'))
+  const removed = await step(discardSteps.remove, () => removeTree($, scope, tree, 'discarded', stand))
   if (removed.kind === 'kept') return failed(ran([discardTexts.treeStays(name, removed.why), ...said]).text)
   // In a folder that stays nobody may have looked, so only here it is known.
   return ran([discardTexts.givenUp(name), isNothing ? discardTexts.noneKept : null, ...said])

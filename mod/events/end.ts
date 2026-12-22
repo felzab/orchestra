@@ -20,7 +20,6 @@ import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { nameChanges } from '../io/outside-changes.ts'
 import { changeJson, readJson, writeJson, writeText } from '../io/store.ts'
-import { noteTip } from '../io/tree-record.ts'
 import { nameFile } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { stopWords } from '../ops/registry.ts'
@@ -131,7 +130,6 @@ async function closeEnd($: EngineInterface, ending: Ending, change: Change, said
   const { text, isContinued = false } = said
   if (await settle($, ending, change)) return { text }
   const { scope, work, name, agentId } = ending
-  await orFault($, ending, endSteps.noteTip, () => noteTip($, scope, { work, name }))
   await orFault($, ending, endSteps.endClaims, () => endClaims($, scope, { work, name, why: 'ended' }))
   const changes = await orFault($, ending, endSteps.nameChanges, () => nameChanges($, scope, agentId))
   const { stands, lines, isLast } = await whileStopped($, ending)

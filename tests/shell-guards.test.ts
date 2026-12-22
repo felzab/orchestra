@@ -26,6 +26,7 @@ const signs = {
   backtick: "literal text in single quotes or through a file, and a command's output as $(...)",
   environment: 'read the one you need by its name',
   reset: 'every change to the files that is in no Git commit yet',
+  restore: 'the changes to the files here that are in no Git commit yet',
   clean: 'the files Git does not track',
   push: 'what stands on the remote',
 }
@@ -112,8 +113,47 @@ test("the coordinator's git throws no work away in any checkout, in either shell
     })
   }
   await holds([], ['git clean -n', 'git clean -nd', 'git clean -fdn', 'git clean -fd --dry-run'])
-  await holds([], ['git reset', 'git reset --soft HEAD~1', 'git stash show -p', 'git checkout -f', 'git restore .'])
+  await holds([], ['git reset', 'git reset --soft HEAD~1', 'git stash show -p'])
   await holds([], ['echo "git reset --hard"', 'git commit -m "git clean"'])
+})
+
+test('what puts every file back is refused as a reset is, and what puts back one file, or the index, or changes the branch runs', async () => {
+  const checkout = [
+    'git checkout .',
+    'git checkout -- .',
+    'git checkout -- *',
+    'git checkout HEAD~1 -- :/',
+    'git checkout -f',
+    'git checkout -qf a',
+  ]
+  const others = [
+    'git checkout --force main',
+    'git switch -f main',
+    'git switch --force a',
+    'git switch --discard-changes a',
+  ]
+  const restore = [
+    'git restore .',
+    'git restore :/',
+    'git restore ./',
+    'git restore -SW .',
+    'git restore --staged --worktree .',
+  ]
+  const all = [...checkout, ...others, ...restore, 'git restore -s HEAD~1 .', 'git -C /shop restore .']
+  for (const tool of ['Bash', 'PowerShell'] as const) await holds(['restore'], all, { tool })
+  await holds(['restore'], ['git restore .', 'git checkout -f'], { agentId: 'a1' })
+  await holds([], all.slice(0, -1), { agentId: 'a1', cwd: tree })
+
+  const named = ['git restore a.ts', 'git restore ./src/a.ts', 'git checkout -- a.ts', 'git checkout HEAD~1 src/a.ts']
+  const staged = ['git restore --staged .', 'git restore -S .', 'git restore --staged a.ts']
+  const branches = [
+    'git checkout main',
+    'git checkout -b fix',
+    'git checkout -bfix',
+    'git switch main',
+    'git switch -cfix',
+  ]
+  await holds([], [...named, ...staged, ...branches, 'git diff .', 'git add .'])
 })
 
 test("a forced push is refused everywhere, an agent's own tree among it, and every other push runs", async () => {

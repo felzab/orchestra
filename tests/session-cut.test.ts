@@ -135,7 +135,11 @@ test('a session begins at the branch that was given, else at the one that is set
     const shop = shopOn(first, steps)
     if (set !== undefined) shop.files.set('/shop/.claude/orchestra/config.json', JSON.stringify({ base: set }))
     const tip = shop.git.commitOf(at)
-    expect(await shop.cut(given)).toEqual(goes)
+    const standing = shop.call('branch --show-current')
+    // What stands on another branch leaves the folder with the switch, so the answer names both.
+    const isLeft = standing !== '' && standing !== base
+    const said = isLeft ? [sessionCutTexts.leftBehind(standing, 'shop-1', base)] : []
+    expect([base, await shop.cut(given)]).toEqual([base, { kind: 'goes', said }])
     expect([shop.session(), shop.call('branch --show-current')]).toEqual([ours('shop-1', base), 'shop-1'])
     expect(shop.git.commitOf('shop-1')).toBe(tip)
     // A plain `git push` of the person's would aim at the base.
@@ -169,6 +173,29 @@ test('where git makes no branch the call stops with its words, and neither check
     expect(await shop.cut(base)).toEqual({ kind: 'stops', text })
     expect(shop.session()).toEqual(emptied)
     expect([shop.call('branch --show-current'), shop.files.get('/shop/a.txt')]).toEqual(['side', 'mine'])
+  }
+})
+
+test('beside git, which proposes to forget a merge or names a branch that stands, the answer warns of the loss', async () => {
+  const merging = shopOn('main', ['switch -c side'])
+  for (const [text, next] of [
+    ['side', 'switch main'],
+    ['main', 'branch --show-current'],
+  ] as const) {
+    merging.files.set('/shop/a.txt', text)
+    merging.call(`commit -am ${text}`)
+    merging.call(next)
+  }
+  merging.git.run('/shop', ['merge', '--no-ff', 'side'])
+  for (const [shop, reason, advice] of [
+    [merging, 'while merging', /never end it by --quit/],
+    [shopOn('main', ['shop-1', 'switch main']), "'shop-1' already exists", /delete that one only after the yes/],
+    // As in the middle of a rebase, where git refuses the branch this proposes and names `--quit` too.
+    [shopOn('main', ['switch --detach HEAD', more]), 'are on no Git branch', /never end it by --quit/],
+  ] as const) {
+    const { text } = (await shop.cut()) as { readonly text: string }
+    expect(text).toContain(reason)
+    expect(text).toMatch(advice)
   }
 })
 
@@ -217,7 +244,10 @@ test('a file another program holds is named with the way back, and the branch st
   shop.files.set('/shop/a.txt', 'side')
   shop.call('commit -am side')
   shop.git.held.add('/shop/a.txt')
-  const text = sessionCutTexts.filesHeld("error: unable to unlink old 'a.txt': Invalid argument")
+  const text = [
+    sessionCutTexts.leftBehind('side', 'shop-1', 'main'),
+    sessionCutTexts.filesHeld("error: unable to unlink old 'a.txt': Invalid argument"),
+  ].join('\n\n')
   expect(await shop.cut()).toEqual({ kind: 'stops', text })
   expect([shop.session(), shop.call('branch --show-current')]).toEqual([ours('shop-1', 'main'), 'shop-1'])
 })
@@ -248,5 +278,20 @@ test('a linked worktree and a folder orchestra set up keep their branch, and no 
     expect(shop.switches()).toEqual(switches.map((words) => `switch --no-overwrite-ignore ${words}`))
     expect([shop.call('branch --show-current'), shop.call('status --porcelain')]).toEqual(['main', status])
     expect(shop.calls.filter(({ cwd }) => cwd !== folder)).toEqual([])
+  }
+})
+
+test('a folder that keeps its branch begins no session until that branch holds the base that was given', async () => {
+  for (const [steps, folder, branch] of [
+    [['worktree add -b mine /tree', 'other'], '/tree', 'mine'],
+    [['other', 'switch main'], '/shop', 'main'],
+  ] as const) {
+    const shop = shopOn('main', steps)
+    if (folder === '/shop') shop.files.set(`${data}/written/one.json`, JSON.stringify(setUp))
+    expect(await shop.cut('other', folder)).toEqual({ kind: 'stops', text: sessionCutTexts.notIn('other', branch) })
+    expect(shop.session()).toEqual(emptied)
+    shop.call('merge --ff-only other', folder)
+    expect(await shop.cut('other', folder)).toEqual(goes)
+    expect(shop.session()).toEqual({ branch, base: null, isBranchOurs: false })
   }
 })

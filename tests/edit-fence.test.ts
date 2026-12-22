@@ -82,17 +82,13 @@ test("an agent's change in its own tree, its scratch folder or the session's scr
 
 test("an agent's change anywhere else is refused with the path it leads to, and nothing passes it", async () => {
   const paths: readonly (readonly [string, string, Setting?])[] = [
-    ['/shop/a.txt', '/shop/a.txt'],
     [`${data}/shop/request.md`, `${data}/shop/request.md`],
     [`${tree('a10')}/a.txt`, `${tree('a10')}/a.txt`],
     [`${scratch}/S1-BUILD-2/notes.md`, `${scratch}/S1-BUILD-2/notes.md`],
     ['/tmp/other/a.txt', '/tmp/other/a.txt'],
     [`${scratchpadDir}/a.txt`, `${scratchpadDir}/a.txt`, { hasScratchpad: false }],
-    // By `..`, by a link, from the agent's own folder and from the home folder.
-    [`${tree('a1')}/../../../a.txt`, '/shop/a.txt'],
+    // By a link in its tree, which leads out again by the tree's own path, and from the home folder.
     [`${tree('a1')}/node_modules/one/index.js`, '/shop/node_modules/one/index.js'],
-    [`${scratch}/S1-BUILD/link/new.txt`, '/shop/new.txt'],
-    ['../../../a.txt', '/shop/a.txt'],
     ['~/new.txt', '/home/ada/new.txt'],
     // One without a record has the tree that bears its id, and no other.
     [`${tree('a1')}/src/a.txt`, `${tree('a1')}/src/a.txt`, { agentId: 'a2' }],
@@ -104,6 +100,25 @@ test("an agent's change anywhere else is refused with the path it leads to, and 
       expect([tool, path, lines]).toEqual([tool, path, ['refused']])
       expect(deny).toContain(`Orchestra refused "${tool}". ${landed} is in none of the places`)
       expect(deny).toContain('message the coordinator')
+      expect(deny).not.toContain('override')
+    }
+  }
+})
+
+test("an agent's change of the project's own file is refused with the path of its copy", async () => {
+  const paths: readonly (readonly [string, string])[] = [
+    ['/shop/a.txt', 'a.txt'],
+    // By `..`, by a link and from the agent's own folder.
+    [`${tree('a1')}/../../../a.txt`, 'a.txt'],
+    [`${scratch}/S1-BUILD/link/new.txt`, 'new.txt'],
+    ['../../../src/a.txt', 'src/a.txt'],
+  ]
+  for (const tool of tools) {
+    for (const [path, name] of paths) {
+      const { deny, lines } = await change(tool, path)
+      expect([tool, path, lines]).toEqual([tool, path, ['refused']])
+      expect(deny).toContain(`/shop/${name} belongs to the project's own folder`)
+      expect(deny).toContain(`change ${tree('a1')}/${name} instead`)
       expect(deny).not.toContain('override')
     }
   }
@@ -124,15 +139,20 @@ test('an agent whose work another conversation took changes files in its own tre
 const answers = {
   bare: {
     exitCode: 0,
-    stdout: 'worktree /bare/.bare\nbare\n\nworktree /trees/till\nHEAD 0a1b2c3\nbranch refs/heads/main\n',
+    stdout: 'worktree /bare/.bare\nbare\n\nworktree /shop/trees/third\nHEAD 0a1b2c3\nbranch refs/heads/main\n',
     stderr: '',
   },
-  refuses: { exitCode: 128, stdout: '', stderr: "fatal: detected dubious ownership in repository at '/trees/till'\n" },
+  refuses: {
+    exitCode: 128,
+    stdout: '',
+    stderr: "fatal: detected dubious ownership in repository at '/trees/refused'\n",
+  },
 }
 
 /**
  * The refusal of the coordinator's change where its session runs in `root`, and its shell stands in the main checkout.
- * A worktree beside it leads nowhere. With `answer` git gives that one, beside the main folder `/bare`.
+ * A worktree beside it leads nowhere. With `answer` git gives that one, beside the main folder `/bare`, in a root
+ * no other case has, since a process keeps the main checkout of each.
  */
 async function edit(root: string, path: string, tool = 'Edit', answer?: keyof typeof answers) {
   const engine = makeCaller({ links: { '/linked': '/shop' }, files: { '/notes/a.md': '', '/bare/a.txt': '' } })
@@ -187,13 +207,13 @@ test("the coordinator's change goes through in its worktree, in another tree, ou
     ['/trees/till', '/notes/a.md'],
     ['/shop', '/shop/a.txt'],
     ['/notes', '/shop/a.txt'],
-    ['/trees/till', '/bare/a.txt', 'bare'],
+    ['/shop/trees/third', '/bare/a.txt', 'bare'],
   ] as const) {
     expect([root, path, await edit(root, path, 'Edit', answer)]).toEqual([root, path, null])
   }
 })
 
 test('where git refuses the folder the fence throws, so that a fault is recorded', async () => {
-  const failed = await edit('/trees/till', '/bare/a.txt', 'Edit', 'refuses').catch((error: unknown) => error)
+  const failed = await edit('/trees/refused', '/bare/a.txt', 'Edit', 'refuses').catch((error: unknown) => error)
   expect(String(failed)).toContain("list the project's worktrees")
 })

@@ -404,6 +404,8 @@ interface Undone {
   /** The name of the work whose landing it was, which may have ended, and its folder. */
   readonly work: string
   readonly folder: string
+  /** The session of that work that is open, or the one that ended last. */
+  readonly session: string
   /** The commit that was taken back, and the one that takes it back. */
   readonly landing: string
   readonly revert: string

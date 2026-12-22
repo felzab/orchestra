@@ -10,7 +10,7 @@ import { editFenceSteps } from '../text/edit-fence.ts'
 import { findStarted, isOwnType, lookFor, ownTypeOf } from './agents.ts'
 import { historyOf } from './history.ts'
 import { treeOf } from './tree-record.ts'
-import { spellPath } from './workspace.ts'
+import { spellOrNull, spellPath } from './workspace.ts'
 
 export interface OwnPlaces {
   /** Its session's folder under the cache root, spelled as `spellPath` does, or `null` where it has none to read. */
@@ -49,12 +49,11 @@ export async function placesOf($: EngineInterface, scope: Scope, agentId: string
   const isTaken = standing?.kind === 'replaced' || standing?.kind === 'unknown'
   const kept = isTaken ? null : entry
   // One whose look is refused, or that a link leads nowhere, admits nothing and takes nothing from the others.
-  const spell = (folder: string): Promise<string | null> => spellPath($, folder).catch(() => null)
   // The scratch folder is put together below the session folder's spelling, and not spelled through links of its own, so
   // that a link at `scratch/` or at the scratch folder leads no write elsewhere: Claude Code's own allow, too, applies only
   // where both the asked path and the file it resolves to match (permissions, "Symlinks"). A name that holds `..` admits
   // nothing, since no spelled path holds one.
-  const session = kept === null ? null : await spell(sessionCacheFolder(roots, kept.work, kept.session))
+  const session = kept === null ? null : await spellOrNull($, sessionCacheFolder(roots, kept.work, kept.session))
   const scratch = kept === null || session === null ? null : scratchFolder(session, kept.name)
   const changes = async (): Promise<readonly OwnPlace[]> => {
     const places = admittedPlaces({
@@ -66,7 +65,7 @@ export async function placesOf($: EngineInterface, scope: Scope, agentId: string
     })
     const found: OwnPlace[] = []
     for (const { kind, path: given } of places) {
-      const path = kind === 'scratch' || given === null ? given : await spell(given)
+      const path = kind === 'scratch' || given === null ? given : await spellOrNull($, given)
       if (path !== null) found.push({ kind, path })
     }
     return found
@@ -79,17 +78,18 @@ export async function placesOf($: EngineInterface, scope: Scope, agentId: string
 const mainCheckouts = new Map<string, string>()
 
 /**
- * The main checkout of a folder with git, which a process works out once for each: that starts git several times, and each
- * change of a file by an agent needs it. A folder without git yet is not kept, since it may get git within the session.
+ * The main checkout of a folder with git, spelled, and the folder itself where it has none. A process works it out once for
+ * each: that starts git several times, and each change of a file by an agent needs it. A folder without git yet is not
+ * kept, since it may get git within the session.
  */
-async function mainCheckoutOf($: EngineInterface, workspace: string): Promise<string> {
+export async function mainCheckoutOf($: EngineInterface, workspace: string): Promise<string> {
   const known = mainCheckouts.get(workspace)
   if (known !== undefined) return known
   const history = await historyOf($, workspace)
   // Nobody knows then where the main checkout is, and the agent would be refused in its own tree.
   if (history.git === 'unreadable') throw new StepFailed(editFenceSteps.listWorktrees, new Error(history.refusal))
   if (history.git !== 'yes') return workspace
-  const root = history.mainCheckout ?? workspace
+  const root = history.mainCheckout === null ? workspace : await spellPath($, history.mainCheckout)
   mainCheckouts.set(workspace, root)
   return root
 }

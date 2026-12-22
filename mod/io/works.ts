@@ -7,7 +7,7 @@ import type { Work } from '../core/records.ts'
 import { asWork } from '../core/records.ts'
 import type { Found, Gathered, Roots, Scope, Unreadable } from '../core/types.ts'
 import { nameTexts } from '../text/names.ts'
-import { reach, readJson } from './store.ts'
+import { isTemporary, reach, readJson } from './store.ts'
 import { spellPath } from './workspace.ts'
 
 /**
@@ -154,8 +154,7 @@ async function findFile($: EngineInterface, folder: string): Promise<Found<'othe
   const listed = await reach($, folder, $.fs.list(folder))
   if (listed.kind !== 'found') return listed
   for (const { name, kind } of listed.value) {
-    const isCutShort = /\.tmp-[0-9a-f]{8}$/.test(name)
-    if (kind !== 'dir' && !isCutShort) return { kind: 'found', value: 'other' }
+    if (kind !== 'dir' && !isTemporary(name)) return { kind: 'found', value: 'other' }
     const below = kind === 'dir' ? await findFile($, `${folder}/${name}`) : null
     if (below !== null && below.kind !== 'missing') return below
   }

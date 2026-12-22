@@ -19,10 +19,10 @@ import { type Change, changeJson, changeText, reach, readJson, readLines, writeJ
 import { maskWords, type Masked } from '../io/words.ts'
 import { endUnreadable, endUnsettled, endUntaken, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { findAstray, findNames } from '../io/works.ts'
-import { listBranches } from '../io/workspace.ts'
 import { nameTexts } from '../text/names.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { noteByHand, statePage, workSteps, workTexts } from '../text/work.ts'
+import { heldByHand, mineByHand } from './begin.ts'
 import { type Judged, judgeWorkspace, makeWorkspace, type Wanted } from './open-workspace.ts'
 
 export function open($: EngineInterface): Operation {
@@ -78,11 +78,11 @@ export function open($: EngineInterface): Operation {
       'For the kinds build and plan, and for a planned session, make nothing in a folder that a service syncs, and set up no Git in the home folder, at the root of a drive or in all of Desktop, Documents or Downloads. Where a sync is not sure, ask the person first: "place" says that none does.',
       `Make the work's folder in the data root, with work.json and request.md as ${statePage} describes them.`,
       'For a planned session add its record to work.json, set kind there to build, and set its state in plan.json to running.',
-      "Write this conversation into the folder's file in held/.",
+      `Write this conversation into ${heldByHand}: ${mineByHand}.`,
       'For the kinds research, question, review and plan go to the last step.',
-      "Where the folder has Git, write the session's branch, its base and isBranchOurs into work.json, and make the branch by git switch --no-overwrite-ignore --no-track -c <branch> <base>. In a linked worktree make none, and write down the one that is checked out.",
-      'Where the folder has no Git, run git init there, set core.autocrlf to false and core.longpaths to true, write .claude/worktrees/, .env* and *.pem into .git/info/exclude, and make one first Git commit of the rest without private keys and what the rules of the person deny. Write each step into written/ before you take it. The sessions stay on that one branch, with isBranchOurs at false.',
-      "Write the commit the session begins at as beganAt, the person's own uncommitted files as carried and the address of the remote without a password as remote into work.json. Dispatch no writer before that.",
+      "Where the folder has Git, write the session's branch, its base and isBranchOurs at true into work.json, and make the branch by git switch --no-overwrite-ignore --no-track -c <branch> <base>. The branch is named as the session. The base is the entry base in .claude/orchestra/config.json, or else the default branch of the remote, which git symbolic-ref --short refs/remotes/origin/HEAD prints; without either leave it out. In work.json the base stands without origin/ in front. In a linked worktree make none, and write down the one that is checked out, with isBranchOurs at false.",
+      'Where the folder has no Git, run git init -b main there, and set core.autocrlf to false and core.longpaths to true. Where git config user.name or git config user.email prints nothing, set Orchestra and orchestra@localhost for this repository alone, since Git makes no commit without them. Write .claude/worktrees/, .env* and *.pem into .git/info/exclude, and make one first Git commit of the rest without private keys and what the rules of the person deny. Write each step into written/ before you take it. The sessions stay on that one branch, with isBranchOurs at false.',
+      'Write into the session in work.json what git rev-parse HEAD prints as beganAt and the paths git status --porcelain -uall prints as carried, and into remote what git remote get-url origin prints, without a password. Dispatch no writer before that.',
       noteByHand,
     ],
   }
@@ -279,18 +279,11 @@ function addLostWords(kept: string | null, sentences: readonly string[], today: 
 }
 
 /** How the call ends where a work of this name cannot be made, or `null`. */
-async function findBar(
-  $: EngineInterface,
-  call: Call,
-  { name, kind }: NewWork,
-  known: Work | null,
-): Promise<Outcome | null> {
+async function findBar($: EngineInterface, call: Call, { name }: NewWork, known: Work | null): Promise<Outcome | null> {
   if (known?.end === null && (await isOfHere($, call, known, name))) return refuse(workTexts.madeAlready(name))
   if (known?.end === null && known.workspace !== call.place.workspace) {
     return refuse(nameTexts.workOf(name, known.workspace))
   }
-  const { gitRefusal } = await listBranches($, call.place.workspace)
-  if (gitRefusal !== null && kind === 'build') return refuse(workTexts.gitNeeded(gitRefusal))
   const { items, unreadable } = await findNames($, call.place.roots, name)
   const [shut] = unreadable
   if (shut !== undefined) return endUnreadable(shut)

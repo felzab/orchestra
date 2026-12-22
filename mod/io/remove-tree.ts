@@ -8,9 +8,9 @@ import { treeReasons, treeTexts } from '../text/remove-tree.ts'
 import { treeSetupTexts } from '../text/tree-setup.ts'
 import { findStarted, hasEnded, recordFile, runs } from './agents.ts'
 import { git, type GitResult } from './git.ts'
-import { historyOf } from './history.ts'
 import { look } from './holder.ts'
 import { checkedOut } from './merged-branch.ts'
+import { mainCheckoutOf } from './own-places.ts'
 import { reach, readJson } from './store.ts'
 import { branchOf } from './tree-record.ts'
 import { changedBeyondSetUp, leftBySetUp, readChanges } from './tree-setup.ts'
@@ -28,7 +28,8 @@ type Removed =
       readonly why: string
       /**
        * Whether the removal had begun, so that the tree may no longer be whole. It begins only once the looks have found
-       * nothing in the tree that would be lost. False where one of them kept everything as it was.
+       * nothing in the tree that would be lost. False where one of them kept everything as it was. A tree of the reason
+       * `unused` in which files are only missing counts as begun, since an earlier call that was cut short leaves it so.
        */
       readonly isBegun: boolean
     }
@@ -41,19 +42,33 @@ const pathsAtOnce = 50
 /** Why the tree stays, in a sentence of the program's own. Any other error holds the words of git or of Claude Code. */
 class Stays extends Error {}
 
+/** Where the branch of an agent's tree stands. */
+export interface BranchStand {
+  /** Its last commit, or `null` where there is no such branch. */
+  readonly tip: string | null
+  /** Whether a session's branch holds that commit. */
+  readonly isLanded: boolean
+}
+
 /**
  * Removes the tree of an agent that does not run, and nothing that some branch does not hold. Its branch goes with it
  * where the session's branch holds its last commit. Otherwise the branch of discarded work stays, and for any other
  * reason the tree does. A tree or a branch that is gone already is no fault, so that a call cut short is finished by the
- * next. It throws nothing: each error is a tree that stays.
+ * next. It throws nothing: each error is a tree that stays. `stand` is given by a caller that has just asked git for it.
  */
-export async function removeTree($: EngineInterface, scope: Scope, tree: AgentTree, reason: Reason): Promise<Removed> {
+export async function removeTree(
+  $: EngineInterface,
+  scope: Scope,
+  tree: AgentTree,
+  reason: Reason,
+  stand: BranchStand | null = null,
+): Promise<Removed> {
   let isBegun = false
   const noteBegin = (): void => {
     isBegun = true
   }
   try {
-    const left = await takeAway($, scope, { tree, reason, noteBegin })
+    const left = await takeAway($, scope, { tree, reason, stand, noteBegin })
     return left.length === 0 ? { kind: 'removed' } : { kind: 'kept', why: left.join('\n'), isBegun }
   } catch (error) {
     const words = error instanceof Error ? error.message : String(error)
@@ -65,6 +80,7 @@ export async function removeTree($: EngineInterface, scope: Scope, tree: AgentTr
 interface Task {
   readonly tree: AgentTree
   readonly reason: Reason
+  readonly stand: BranchStand | null
   /** Called right before the first thing goes. */
   readonly noteBegin: () => void
 }
@@ -73,14 +89,13 @@ interface Task {
 async function takeAway(
   $: EngineInterface,
   scope: Scope,
-  { tree, reason, noteBegin }: Task,
+  { tree, reason, stand, noteBegin }: Task,
 ): Promise<readonly string[]> {
   // The removal runs from here and never from the tree: on Windows a program that stands in a folder keeps it there.
   const { workspace } = scope.place
   // First, since it says so where there is no git or no repository here, of which `listTrees` gives an empty list.
-  const tip = await tipOf($, workspace, tree.branch)
+  const { tip, isLanded } = stand ?? (await standOf($, scope, tree))
   const { path, main, entry } = await findTree($, workspace, tree)
-  const isLanded = tip !== null && (await isInSession($, scope, tree.agentId, tip))
   if (entry !== undefined) await judgeEntry($, workspace, entry, { tree, reason })
   const isThere = await $.fs.exists(path)
   if (tip !== null && !isLanded && reason !== 'discarded') {
@@ -88,7 +103,7 @@ async function takeAway(
     throw new Stays(treeReasons.notLanded(tree.branch))
   }
   const isWhole = entry !== undefined && isThere
-  if (isWhole) await judgeChanges($, scope, { ...tree, path }, reason)
+  const isUnchanged = isWhole && (await judgeChanges($, scope, { ...tree, path }, { reason, noteBegin }))
   const hasSubmodules = isWhole && (await judgeSubmodules($, path, main))
 
   // Directly before the first thing goes, since a message may have started the agent again while git was asked.
@@ -96,8 +111,10 @@ async function takeAway(
   scope.signal.throwIfAborted()
   noteBegin()
   if (isWhole) {
-    await removeLinks($, path, hasSubmodules)
-    await clearSetUp($, scope, { ...tree, path }, reason)
+    const links = await removeLinks($, path, hasSubmodules)
+    await clearSetUp($, scope, { ...tree, path }, isUnchanged && links === 0)
+    // A message may have started it since: the walk over a tree with its packages takes long, and git's removal follows.
+    await judgeAgent($, scope, tree.agentId)
   }
   const words = entry === undefined ? null : await removeListed($, workspace, { entry, path, hasSubmodules })
   const left = (await $.fs.exists(path)) ? [treeTexts.folderLeft(path, words)] : []
@@ -119,10 +136,8 @@ async function findTree(
   { agentId, path, branch }: AgentTree,
 ): Promise<{ readonly path: string; readonly main: string; readonly entry: Listed | undefined }> {
   const listed = await listTrees($, workspace)
-  // As the dispatch takes it. Git's list names a folder within `.git` for a project that is itself a submodule.
-  const history = await historyOf($, workspace)
-  const mainCheckout = history.git === 'yes' ? history.mainCheckout : null
-  const main = mainCheckout === null ? workspace : await spellPath($, mainCheckout)
+  // Git's list names a folder within `.git` for a project that is itself a submodule.
+  const main = await mainCheckoutOf($, workspace)
   const name = `agent-${agentId}`
   const own = { path: `${main}/.claude/worktrees/${name}`, branch: branchOf(agentId) }
   if ((await spellPath($, path)) !== own.path || branch !== own.branch) {
@@ -132,6 +147,12 @@ async function findTree(
     if ((await spellPath($, entry.path)) === own.path) return { path: own.path, main, entry }
   }
   return { path: own.path, main, entry: undefined }
+}
+
+/** Asks git where the branch of an agent's tree stands. */
+export async function standOf($: EngineInterface, scope: Scope, { agentId, branch }: AgentTree): Promise<BranchStand> {
+  const tip = await tipOf($, scope.place.workspace, branch)
+  return { tip, isLanded: tip !== null && (await isInSession($, scope, agentId, tip)) }
 }
 
 /** The last commit of a branch, or `null` where there is no such branch. */
@@ -147,7 +168,7 @@ async function tipOf($: EngineInterface, folder: string, branch: string): Promis
  * work this conversation holds. Where neither session records a branch, as in a session of research, what is checked out in
  * the session's checkout counts.
  */
-export async function isInSession($: EngineInterface, scope: Scope, agentId: string, commit: string): Promise<boolean> {
+async function isInSession($: EngineInterface, scope: Scope, agentId: string, commit: string): Promise<boolean> {
   const { workspace, roots } = scope.place
   const started = await findStarted($, agentId)
   const own = started.kind === 'found' ? started.value : null
@@ -160,9 +181,10 @@ export async function isInSession($: EngineInterface, scope: Scope, agentId: str
   const recorded = sessions.map((session) => session?.branch ?? null).filter((branch) => branch !== null)
   const branches = recorded.length > 0 ? recorded : [await checkedOut($, workspace)]
   for (const branch of new Set(branches)) {
-    const tip = branch === null ? null : await tipOf($, workspace, branch)
-    if (tip === null) continue
-    if (refusalIn(await runGit($, workspace, ['merge-base', '--is-ancestor', commit, tip])) === null) return true
+    if (branch === null) continue
+    // Of a branch that is gone it says no too.
+    const answer = await runGit($, workspace, ['merge-base', '--is-ancestor', commit, `refs/heads/${branch}`])
+    if (refusalIn(answer) === null) return true
   }
   return false
 }
@@ -188,15 +210,27 @@ async function judgeEntry(
   }
 }
 
-/** Refuses a tree with a change in no commit. What the set-up left is none, nor what a removal cut short took after a landing. */
-async function judgeChanges($: EngineInterface, scope: Scope, tree: AgentTree, reason: Reason): Promise<void> {
+/**
+ * Refuses a tree with a change in no commit. What the set-up left is none. Nor is a file that is only missing once the
+ * work has landed or was given up: a commit holds each deletion of the agent's by then, so a removal cut short took it. An
+ * unused tree may lack it by the agent's own doing, so that one stays. It answers whether git named nothing beyond what
+ * the set-up left.
+ */
+async function judgeChanges(
+  $: EngineInterface,
+  scope: Scope,
+  tree: AgentTree,
+  { reason, noteBegin }: Pick<Task, 'reason' | 'noteBegin'>,
+): Promise<boolean> {
   const changed = await changedBeyondSetUp($, scope, tree)
-  if (changed.length === 0) return
-  const missing = new Set(
-    reason === 'landed' ? (await readChanges($, tree.path)).filter(isOnlyMissing).map(pathOf) : [],
-  )
+  if (changed.length === 0) return true
+  const missing = new Set((await readChanges($, tree.path)).filter(isOnlyMissing).map(pathOf))
   const beyond = changed.filter((path) => !missing.has(path))
-  if (beyond.length > 0) throw new Stays(treeReasons.changed(beyond))
+  if (beyond.length === 0) {
+    if (reason !== 'unused') return false
+    noteBegin()
+  }
+  throw new Stays(treeReasons.changed(reason === 'unused' ? changed : beyond))
 }
 
 /**
@@ -282,23 +316,28 @@ export async function untrackedLinks(
   return untracked
 }
 
-/** Takes each of them away as a link. An error ends the removal, since git must never meet a link that stayed. */
-async function removeLinks($: EngineInterface, tree: string, hasSubmodules: boolean): Promise<void> {
-  for (const link of await untrackedLinks($, tree, hasSubmodules)) await $.fs.remove(link)
+/**
+ * Takes each of them away as a link, and gives how many there were. An error ends the removal, since git must never meet a
+ * link that stayed.
+ */
+async function removeLinks($: EngineInterface, tree: string, hasSubmodules: boolean): Promise<number> {
+  const links = await untrackedLinks($, tree, hasSubmodules)
+  for (const link of links) await $.fs.remove(link)
+  return links.length
 }
 
 /**
- * Takes away the new files of the set-up, the staged ones among them, and puts the tracked ones back, so that git removes the tree unforced. It goes by
- * what git still reports once the links are gone: on Windows git names each file behind a junction, so the set-up's list
- * can hold files of the main checkout.
+ * Takes away the new files of the set-up, the staged ones among them, and puts back the tracked ones and those that are
+ * only missing, so that git removes the tree unforced. It goes by what git still reports once the links are gone: on
+ * Windows git names each file behind a junction, so the set-up's list can hold files of the main checkout. `isUnchanged` is
+ * whether git has just named nothing beyond the set-up's and no link went since, which spares a look at a large tree.
  */
-async function clearSetUp($: EngineInterface, scope: Scope, tree: AgentTree, reason: Reason): Promise<void> {
+async function clearSetUp($: EngineInterface, scope: Scope, tree: AgentTree, isUnchanged: boolean): Promise<void> {
   const left = new Set((await leftBySetUp($, scope, tree.agentId)).files.map(({ path }) => path))
+  if (isUnchanged && left.size === 0) return
   const status = await readChanges($, tree.path)
   for (const { code, path } of status) if (code === '??' && left.has(path)) await $.fs.remove(`${tree.path}/${path}`)
-  const back = status.filter(
-    (line) => (line.code !== '??' && left.has(line.path)) || (reason === 'landed' && isOnlyMissing(line)),
-  )
+  const back = status.filter((line) => (line.code !== '??' && left.has(line.path)) || isOnlyMissing(line))
   if (back.length === 0) return
   const named = ['--pathspec-from-file=-', '--pathspec-file-nul']
   const stdin = back.map(({ path }) => `${path}\0`).join('')
@@ -335,7 +374,8 @@ async function removeListed(
 type Changed = Awaited<ReturnType<typeof readChanges>>[number]
 
 const pathOf = ({ path }: Changed): string => path
-const isOnlyMissing = ({ code }: Changed): boolean => code === ' D'
+/** Whether a tracked file is gone from the disk alone, as a removal that was cut short leaves it. */
+export const isOnlyMissing = ({ code }: Changed): boolean => code === ' D'
 
 /**
  * Git for all this module changes. On Windows, unless it is set so, a removal stops half way at a path of more than 260

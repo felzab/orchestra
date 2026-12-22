@@ -7,10 +7,11 @@ import { asHelper, type Helper } from '../core/records.ts'
 import { entryId, timeAt } from '../core/time.ts'
 import type { Phase } from '../core/types.ts'
 import { landStepsTexts } from '../text/land-steps.ts'
+import { mergeTexts } from '../text/merge.ts'
 import { recordFile } from './agents.ts'
 import { readSettings } from './config.ts'
 import { git, type GitResult } from './git.ts'
-import { gitWithHooks } from './hooks.ts'
+import { gitWithHooks, isLate } from './hooks.ts'
 import { runProject } from './project-command.ts'
 import { type Change, changeJson, removeFile } from './store.ts'
 import { keepStands, readChanges } from './tree-setup.ts'
@@ -172,12 +173,21 @@ async function commitChanges($: EngineInterface, landing: Landing): Promise<stri
   await ask($, tree.path, ['reset'])
   const changes = await changesIn($, landing)
   if (changes.length === 0) return null
+  const before = await ask($, tree.path, ['rev-parse', 'HEAD'])
   const stdin = changes.map(({ path }) => `${path}\0`).join('')
   const added = await git($, tree.path, ['--literal-pathspecs', 'add', '-A', ...byInput], { stdin })
   const answer =
     added === 'missing' || added.exitCode !== 0
       ? added
-      : await gitWithHooks($, tree.path, ['commit', '-C', ownCommits[0] ?? 'HEAD'])
+      : await gitWithHooks($, tree.path, ['commit', '-C', ownCommits[0] ?? 'HEAD']).catch((error: unknown) => {
+          if (isLate(error)) return 'late' as const
+          throw error
+        })
+  if (answer === 'late') {
+    // One that was cut off behind its commit, as in the hook `post-commit`, is made.
+    const isMade = (await ask($, tree.path, ['rev-parse', 'HEAD'])) !== before
+    return isMade ? null : landStepsTexts.notCommitted(tree.path, mergeTexts.late)
+  }
   if (answer !== 'missing' && answer.exitCode === 0) return null
   return landStepsTexts.notCommitted(tree.path, wordsOf(answer))
 }

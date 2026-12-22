@@ -3,7 +3,6 @@ export const briefTexts = {
   agent: (name: string) => `Agent: ${name}`,
   job: (job: string) => `Job: ${job}`,
   item: (id: string, title: string) => `Item: ${id} · ${title}`,
-  round: (round: number) => `Round: ${String(round)}`,
   /** That the coordinator asked for the strongest model. The order's first block alone holds it, where the dispatch reads it. */
   strongest: 'Model: strongest',
   /** The agent whose work this one takes up. The order's first block alone holds it, where `status` finds it. */
@@ -40,7 +39,7 @@ export const briefTexts = {
   scratchpad: (path: string) => `The session's scratchpad: \`${path}\``,
   drafts:
     'Write your draft of each of your paths into your scratch folder: the coordinator puts the judged draft in its place.',
-  setUp: 'Read `set-up.txt` in the scratch folder named like the folder you work in.',
+  setUp: 'Read `set-up.txt` in the folder beside your scratch folder that is named like the folder you work in.',
 
   requirements: 'Requirements',
   requirement: (id: string, statement: string, source: string, proof: string) =>

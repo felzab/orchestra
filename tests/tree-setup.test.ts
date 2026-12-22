@@ -1,5 +1,5 @@
 // What the set-up of a tree left there, and what changed in the tree beyond it.
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, ProcessSpawnRequest } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { LeftBySetUp } from '../mod/core/records.ts'
 import { makeScope } from '../mod/events/session.ts'
@@ -76,15 +76,17 @@ test('a command the person has not said yes to does not run, asks nobody, and is
 test('an allowed command runs in the tree, and is stopped once its ten minutes are over', async () => {
   const one = await treeOf(project, ['Run it'])
   expect(await mayRun(one.$, one.scope, command)).toBe('allowed')
-  const started: unknown[] = []
+  const started: ProcessSpawnRequest[] = []
   let hasEnded = false
   let begin: () => void = () => undefined
   const hasBegun = new Promise<void>((resolve) => {
     begin = resolve
   })
-  const spawn = (request: unknown) => {
+  const spawn = (request: ProcessSpawnRequest) => {
     started.push(request)
     begin()
+    // The one that prints what the stopped command had printed.
+    if (hasEnded) return { next: () => Promise.resolve({ done: true, value: { code: 0, signal: null } }) }
     let end: () => void = () => undefined
     const over = new Promise((resolve) => {
       end = () => {
@@ -106,7 +108,8 @@ test('an allowed command runs in the tree, and is stopped once its ten minutes a
   expect(hasEnded).toBe(false)
   await $.clock.sleep(1)
   expect(await running).toEqual({ kind: 'ran', command, exitCode: null })
-  expect(started).toEqual([{ argv: ['sh', '-c', command], cwd: tree.path }])
+  expect(started[0]?.argv.at(-1)).toBe(command)
+  expect(started.map(({ cwd }) => cwd)).toEqual([tree.path, tree.path])
 })
 
 test('where nothing can tell which session is live, no set-up is passed over in silence', async () => {
@@ -242,7 +245,7 @@ test('a tree that git cannot read is never one without a change, and its set-up 
   await expect(one.beyond()).rejects.toThrow(`${tree.path} is no longer a copy of the project that Git knows`)
 })
 
-test('the reply names the command and how it ended, once, and says nothing of a set-up that went well', async () => {
+test('the reply names the agent, the command and how it ended, once, and says nothing of a set-up that went well', async () => {
   const one = await treeOf()
   const note = (agentId = 'a7') => setUpNote(one.$, one.scope, agentId)
   // An agent without a tree is asked about too.
@@ -263,6 +266,10 @@ test('the reply names the command and how it ended, once, and says nothing of a 
     )
     expect(await note()).toBe(null)
   }
+  // Its spawn names it once the tree stands.
+  await one.keep(ended(1))
+  for (const [path, text] of Object.entries(agentFiles('a7', 'S1-BUILD'))) one.files.set(path, text)
+  expect(await note()).toStartWith("The agent S1-BUILD's copy of the project was not set up")
   await one.keep(ended(0))
   expect(await note()).toBe(null)
 })

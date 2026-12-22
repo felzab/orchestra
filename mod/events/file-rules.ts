@@ -3,7 +3,8 @@ import type { EngineInterface } from 'claude-code'
 import { liesIn } from '../core/places.ts'
 import type { FileCall } from '../core/tool-calls.ts'
 import type { Scope } from '../core/types.ts'
-import { ruleFor } from '../io/deny-rules.ts'
+import { mayHoldRules, ruleFor } from '../io/deny-rules.ts'
+import { mainCheckoutOf } from '../io/own-places.ts'
 import { spellPath } from '../io/workspace.ts'
 import { fileRuleTexts } from '../text/file-rules.ts'
 import { wholePath } from './edit-fence.ts'
@@ -19,15 +20,20 @@ export async function judgeFile(
   scope: Scope,
   call: FileCall,
 ): Promise<{ readonly decision: 'deny' | 'ask'; readonly reason: string } | null> {
+  // Asked before any path is looked up, since most people have no such rule and this runs twice at each call on a file.
+  if (!(await mayHoldRules($))) return null
   const asked = await wholePath($, call.path)
   // The asked path with the links in the tree left in it, and those above the tree followed.
   const [, tree = '', below = ''] = /^(.*[\\/]agent-[^\\/]+)[\\/](.+)$/.exec(asked) ?? []
   const named = tree === '' ? [] : [`${await spellPath($, tree)}/${below.replaceAll('\\', '/')}`]
+  // Git is asked for the trees only where a path can lie in one, so that a folder it refuses shuts no other read.
+  const paths = [...new Set([await spellPath($, asked), ...named])].filter((path) => path.includes('/agent-'))
+  if (paths.length === 0) return null
   const originalOf = await findOriginals($, scope)
   let question: { readonly decision: 'ask'; readonly reason: string } | null = null
-  for (const path of new Set([await spellPath($, asked), ...named])) {
+  for (const path of paths) {
     const original = originalOf(path)
-    const decision = original === null ? null : await askOf($, scope, call, original)
+    const decision = original === null ? null : await askOf($, call, original)
     if (original === null || decision === null) continue
     if (decision === 'deny') return { decision, reason: fileRuleTexts.denied(path, original) }
     question ??= { decision, reason: fileRuleTexts.asks(path, original) }
@@ -39,15 +45,10 @@ export async function judgeFile(
  * What the rules say of this call on the original. A `Read` deny rule bars `Edit` and `Write` too, and `NotebookEdit` not:
  * those two tools say so themselves, and the check of a `Write` does not (the same page, "Read and Edit").
  */
-async function askOf(
-  $: EngineInterface,
-  scope: Scope,
-  call: FileCall,
-  original: string,
-): Promise<'deny' | 'ask' | null> {
-  if (!call.isWrite) return ruleFor($, scope, 'read', original)
-  const isBarred = call.tool !== 'NotebookEdit' && (await ruleFor($, scope, 'read', original)) === 'deny'
-  return isBarred ? 'deny' : ruleFor($, scope, 'change', original)
+async function askOf($: EngineInterface, call: FileCall, original: string): Promise<'deny' | 'ask' | null> {
+  if (!call.isWrite) return ruleFor($, 'read', original)
+  const isBarred = call.tool !== 'NotebookEdit' && (await ruleFor($, 'read', original)) === 'deny'
+  return isBarred ? 'deny' : ruleFor($, 'change', original)
 }
 
 /**
@@ -57,9 +58,7 @@ async function askOf(
  */
 async function findOriginals($: EngineInterface, scope: Scope): Promise<(path: string) => string | null> {
   const { workspace } = scope.place
-  // Asked of Claude Code alone: `historyOf` starts git several times, and this runs twice at each call on a file.
-  const main = (await $.vcs.detect({ path: workspace }))?.mainRoot ?? workspace
-  const trees = await spellPath($, `${main}/.claude/worktrees`)
+  const trees = await spellPath($, `${await mainCheckoutOf($, workspace)}/.claude/worktrees`)
   return (path) => {
     const below = liesIn(path, trees) ? /^\/agent-[^/]+(\/.+)$/.exec(path.slice(trees.length))?.[1] : undefined
     return below === undefined ? null : `${workspace}${below}`

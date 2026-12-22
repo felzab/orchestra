@@ -20,9 +20,22 @@ import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn, noteStep, onDefinition } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { startSteps } from '../mod/ops/registry.ts'
+import { holdTexts } from '../mod/text/dispatch.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
 import { findStarted } from '../mod/io/agents.ts'
-import { answerFrom, data, faultsIn, held, inProject, logged, makeCaller, me, recorded, worked } from './caller.ts'
+import {
+  answerFrom,
+  data,
+  faultsIn,
+  held,
+  inProject,
+  logged,
+  makeCaller,
+  me,
+  recorded,
+  shownIn,
+  worked,
+} from './caller.ts'
 
 const root = '/plugin'
 const shop = `${data}/shop`
@@ -48,7 +61,6 @@ function orderOf(job: Job, given: { paths?: readonly string[]; isPlanSession?: b
   return {
     name: `S1-${job.toUpperCase()}`,
     job,
-    round: 1,
     item: { ...item, paths: given.paths ?? item.paths },
     session: recorded.sessions[0] as Session,
     base: null,
@@ -440,7 +452,15 @@ async function spawn(
     agentId = 'a7',
     type = 'orchestra:writer',
     name,
-  }: { resume?: string; holds?: readonly DispatchHold[]; agentId?: string; type?: string; name?: string } = {},
+    fails = false,
+  }: {
+    resume?: string
+    holds?: readonly DispatchHold[]
+    agentId?: string
+    type?: string
+    name?: string
+    fails?: boolean
+  } = {},
 ) {
   const e = {
     tool_use_id: 'u1',
@@ -457,7 +477,7 @@ async function spawn(
   const starts: AgentSpawnInput[] = []
   const goOn = (input: AgentSpawnInput): Promise<AgentSpawnResult> => {
     starts.push(input)
-    return Promise.resolve({ model: 'claude-opus-5-5', agentId })
+    return fails ? Promise.reject(new Error('did not start')) : Promise.resolve({ model: 'claude-opus-5-5', agentId })
   }
   const run = { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined, goOn }
   return { result: await answerSpawn($, e, run, holds, startSteps($)), starts }
@@ -514,7 +534,6 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
       rounds: 1,
       dispatchedAt: now,
       lastEventAt: null,
-      created: [{ kind: 'scratch', path: scratch }],
       succeeds: null,
       isSentBack: false,
     },
@@ -527,11 +546,7 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
     tree,
     branch: 'worktree-agent-a7',
     lastEventAt: now,
-    created: [
-      { kind: 'scratch', path: scratch },
-      { kind: 'tree', path: tree },
-      { kind: 'branch', name: 'worktree-agent-a7' },
-    ],
+    created: [{ kind: 'tree', path: tree }],
   })
   const index = { work: 'shop', name: 'S1-BUILD', type: 'orchestra:writer', session: 'shop-1', conversation: me }
   expect(await findStarted(folder.$, 'a7')).toEqual({ kind: 'found', value: index })
@@ -553,13 +568,13 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
 test('the record names the agent whose work it takes up where the first block of its order does, and no other line', async () => {
   const line = 'Succeeds: S0-BUILD'
   const cases = [
-    [build, (text: string) => text.replace('Round: 1\n', `Round: 1\n${line}\n`), 'S0-BUILD'],
+    [build, (text: string) => text.replace('\n\n', `\n${line}\n\n`), 'S0-BUILD'],
     // As `brief` reads the line too, where a hand left a space behind the name.
-    [build, (text: string) => text.replace('Round: 1\n', `Round: 1\n${line} \n`), 'S0-BUILD'],
+    [build, (text: string) => text.replace('\n\n', `\n${line} \n\n`), 'S0-BUILD'],
     [build, (text: string) => text, null],
     // The same words in the notes, and in a block after the first.
     [{ ...build, notes: line }, (text: string) => text, null],
-    [build, (text: string) => text.replace('Round: 1\n', `Round: 1\n\n${line}\n`), null],
+    [build, (text: string) => text.replace('\n\n', `\n\n${line}\n\n`), null],
   ] as const
   for (const [order, changed, succeeds] of cases) {
     const folder = await folderOf({ orders: [order] })
@@ -616,7 +631,7 @@ test('in a linked worktree the record names the tree under the main checkout, wh
     expect(readRecord(folder.files)).toMatchObject({
       tree,
       branch: 'worktree-agent-a7',
-      created: [expect.anything(), { kind: 'tree', path: tree }, { kind: 'branch', name: 'worktree-agent-a7' }],
+      created: [{ kind: 'tree', path: tree }],
     })
   }
 })
@@ -882,6 +897,12 @@ test('a conversation that lost the folder starts no agent, by a call or by a mes
   folder.files.delete(`${data}/started/a7.json`)
   const unindexed = await spawn(folder.$, { resume: 'a7' })
   expect([unindexed.starts, unindexed.result]).toEqual([[], { deny: takeoverStrings.noAgent }])
+})
+
+test('the person is told of a message for which Claude Code started no agent, as once its copy is gone', async () => {
+  const folder = await folderOf({ files: sentOutBy(me, me) })
+  await expect(spawn(folder.$, { resume: 'a7', fails: true })).rejects.toThrow('did not start')
+  expect(shownIn(folder)).toEqual([holdTexts.undelivered('S1-BUILD')])
 })
 
 test('a conversation that never held the folder, and the one that a clear began, start agents as before', async () => {

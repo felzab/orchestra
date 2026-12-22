@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { byHandFile, planFile, workFile, workFolder } from '../core/paths.ts'
-import { asHelper, asPlan, asWork, readByHand, type Work } from '../core/records.ts'
+import { asHelper, asPlan, asWork, type PlannedSession, readByHand, type Work } from '../core/records.ts'
 import type { Call, Gathered, JsonObject, Operation, Outcome, Scope, Section, Unreadable } from '../core/types.ts'
 import { recordFile, runs } from '../io/agents.ts'
 import { findUnreadable } from '../io/health.ts'
@@ -27,10 +27,17 @@ import {
 import { maskWords, type Masked } from '../io/words.ts'
 import { findShut, findWorks } from '../io/works.ts'
 import { statusTexts } from '../text/status.ts'
-import { noteByHand, workSteps, workTexts } from '../text/work.ts'
+import { noteByHand, type Unplanned, workSteps, workTexts } from '../text/work.ts'
 import { folderSection } from './folder-section.ts'
 import { printSections, tellFault } from './sections.ts'
 import { liftStop } from './stop.ts'
+
+/** Which file in `held/` is the folder's, for the recipes. */
+export const heldByHand =
+  "the folder's file in held/, named by the first 16 digits that printf %s '<workspace of work.json>' | sha256sum prints, on a Mac shasum -a 256, and .json"
+/** What a conversation writes into it. */
+export const mineByHand =
+  'its id as conversation, which the Bash tool holds in CLAUDE_CODE_SESSION_ID, null as title, and the name of the work as work'
 
 export function begin($: EngineInterface): Operation {
   return {
@@ -50,8 +57,9 @@ export function begin($: EngineInterface): Operation {
     handler: (call) => runBegin($, call),
     byHand: [
       'Find the work whose work.json in the data root names this folder and has no end.',
-      "Read the folder's file in held/. It may name another conversation whose session has no end. If its log was written in the last five minutes, or in the last hour while an agent is running, say which one it is and ask before going on, unless the session's stoppedAt is set and no agent is recorded as running.",
-      'Write this conversation into that file.',
+      `Read ${heldByHand}. It may name another conversation whose session has no end. If its log was written in the last five minutes, or in the last hour while an agent is running, say which one it is and ask before going on, unless the session's stoppedAt is set and no agent is recorded as running.`,
+      `Write this conversation into that file: ${mineByHand}.`,
+      'Where the open session in work.json has a branch and this folder is no linked worktree, check that branch out with git switch --no-overwrite-ignore --no-guess <branch>. Where Git refuses, change nothing and tell the person what it said.',
       'Where the person typed /orchestra:start and the open session of work.json has a stoppedAt, set it to null, and name each open entry of the ledger whose trigger is go-on or slot.',
       "Read work.json, plan.json and the last note in the work's folder.",
       'Run the precondition commands of the next session and say what was found.',
@@ -201,11 +209,10 @@ async function goOn(
 
   const open = findOpenSession(work.value)
   const view: View = { states: [state], goesOn: true, byHand, unreadable: [...files, ...byHand.unreadable] }
-  const isPlanRead = !state.unreadable.some(({ path }) => path === planFile(folder))
   const unlogged = endUnwritten(logged)
   const said = ran([
     open === null
-      ? workTexts.goesOnBetween(name, planFile(folder), isPlanRead ? (state.next?.name ?? null) : undefined)
+      ? workTexts.goesOnBetween(name, await findNext($, planFile(folder), state))
       : workTexts.goesOnInSession(name, open.name, open.way),
     await printSections($, call, 'begin', parts($, view)),
     others.length === 0 ? null : workTexts.waitToo(name, others),
@@ -216,6 +223,26 @@ async function goOn(
     unlogged?.text ?? null,
   ])
   return unlogged === null && lifted?.kind !== 'failed' ? said : { ...said, kind: 'failed' }
+}
+
+/**
+ * The planned session that comes next by its name, what is to be written for one where none is planned, or `null` where
+ * the plan cannot be read.
+ */
+async function findNext(
+  $: EngineInterface,
+  planPath: string,
+  { work, next }: WorkState,
+): Promise<string | Unplanned | null> {
+  if (next !== null) return next.name
+  const plan = await readJson($, planPath, asPlan)
+  if (plan.kind === 'unreadable') return null
+  const known = [...work.sessions, ...(plan.kind === 'found' ? plan.value.sessions : [])]
+  const number = Math.max(0, ...known.map(({ name }) => Number(name.slice(`${work.name}-`.length)) || 0)) + 1
+  const session = `${work.name}-${String(number)}`
+  const entry: PlannedSession = { number, name: session, state: 'planned', specification: null, preconditions: [] }
+  const isNew = plan.kind === 'missing'
+  return { planPath, isNew, json: JSON.stringify(isNew ? { format: 1, sessions: [entry] } : entry), session }
 }
 
 /** The record of the work that stands in the folder where it is among the files that cannot be read, or `null`. */

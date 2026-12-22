@@ -24,14 +24,9 @@ const measured: SessionMeasureInput = {
   changed: ['rateLimits'],
 }
 
-test('/orchestra:undo and /orchestra:remove are the operations of these names, whose fields they take', async ($) => {
-  for (const [page, field] of [
-    ['undo', 'landing'],
-    ['remove', 'work'],
-  ] as const) {
-    const { text, exitCode } = await $.command.run(typed(`orchestra:${page}`, '?'))
-    expect([exitCode, text?.includes(`- ${field}: `)]).toEqual([0, true])
-  }
+test('/orchestra:remove is the operation of this name, whose field it takes', async ($) => {
+  const { text, exitCode } = await $.command.run(typed('orchestra:remove', '?'))
+  expect([exitCode, text?.includes('- work: ')]).toEqual([0, true])
 })
 
 test('a tool and an agent of another plugin are left as they are', async ($, on) => {

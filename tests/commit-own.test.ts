@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { makeScope } from '../mod/events/session.ts'
-import { commitOwn, keptOut } from '../mod/io/commit-own.ts'
+import { commitOwn, keptOut, listStatus } from '../mod/io/commit-own.ts'
 import { commitOwnTexts } from '../mod/text/commit-own.ts'
 import { makeCaller, me, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
@@ -55,11 +55,12 @@ test('the first commit takes every file but those a rule, a key or its name keep
   )
   const those = (where: string) => cases.flatMap(([path, , , one]) => (one === where ? [path] : [])).sort()
   const scope = await makeScope($, run)
-  expect(await commitOwn($, scope, 'The folder as it was')).toEqual({ kind: 'committed' })
+  expect(await commitOwn($, scope, 'The folder as it was')).toEqual({ kind: 'committed', inner: [] })
   expect(git.commitOf('HEAD')).not.toBeNull()
   expect(held()).toEqual([...those('in'), 'a.txt'].sort())
   // The files that stayed out are the ones it names.
-  const { denied, secret } = await keptOut($, scope)
+  const left = await listStatus($, '/shop')
+  const { denied, secret } = await keptOut($, scope, left.kind === 'done' ? left.changes : [])
   expect([[...denied].sort(), [...secret].sort()]).toEqual([those('denied'), those('secret')])
 })
 
@@ -67,8 +68,8 @@ test('what cannot be looked at or taken in stops the commit, and is named', asyn
   const nameless = 'm\uFFFD.key'
   const broken = { exitCode: 128, stdout: '', stderr: 'fatal: bad index' }
   const { tooMany, refused } = commitOwnTexts
-  const nothing = { denied: [], secret: [], shut: [], fault: null }
-  const cases: [Files, Partial<Record<string, object>>, Awaited<ReturnType<typeof keptOut>>, object][] = [
+  const nothing = { denied: [], secret: [], shut: [] }
+  const cases: [Files, Partial<Record<string, object>>, Awaited<ReturnType<typeof keptOut>> | null, object][] = [
     // Another program holds the file: a key nobody can look into, and any other that git takes in.
     [{ 'a.key': 'PK' }, { read: {} }, { ...nothing, shut: ['a.key'] }, { kind: 'held', path: 'a.key' }],
     [{ 'held.txt': '' }, {}, nothing, { kind: 'held', path: 'held.txt' }],
@@ -78,15 +79,10 @@ test('what cannot be looked at or taken in stops the commit, and is named', asyn
     [
       {},
       { status: { exitCode: 0, stdout: '?? a', stderr: '', isStdoutTruncated: true } },
-      { ...nothing, fault: tooMany },
+      null,
       { kind: 'failed', text: tooMany },
     ],
-    [
-      {},
-      { status: broken },
-      { ...nothing, fault: refused(broken.stderr) },
-      { kind: 'failed', text: refused(broken.stderr) },
-    ],
+    [{}, { status: broken }, null, { kind: 'failed', text: refused(broken.stderr) }],
   ]
   for (const [files, answers, looked, ended] of cases) {
     const { $, git } = repository(files)
@@ -108,8 +104,9 @@ test('what cannot be looked at or taken in stops the commit, and is named', asyn
       } as Planted,
     } as unknown as EngineInterface
     const scope = await makeScope(planted, run)
-    expect(await keptOut(planted, scope)).toEqual(looked)
-    expect(await commitOwn(planted, scope, 'The folder as it was')).toEqual(ended)
+    const listed = await listStatus(planted, '/shop')
+    expect(listed.kind === 'done' ? await keptOut(planted, scope, listed.changes) : null).toEqual(looked)
+    expect(await commitOwn(planted, scope, 'The folder as it was')).toMatchObject(ended)
     expect(git.commitOf('HEAD')).toBeNull()
   }
 })

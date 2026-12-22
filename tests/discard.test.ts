@@ -57,8 +57,14 @@ function shop(session: Partial<Work['sessions'][0]> = {}, change: Partial<Helper
   const { $ } = withGit(made, git)
   /** What happens right after the commit of the program's own. */
   const after = { commit: () => undefined as unknown }
+  /** The files git deletes before it is killed within its removal of the tree. Without one the removal ends. */
+  const killed: string[] = []
   const process = {
     run: async (argv: readonly string[], init: ProcessRunInit) => {
+      if (argv.includes('remove') && killed.length > 0) {
+        for (const path of killed.splice(0)) files.delete(`${tree}/${path}`)
+        throw new Error('$.process.run(git) was aborted')
+      }
       const answer = await $.process.run([...argv], init)
       if (argv.includes('commit')) after.commit()
       return answer
@@ -78,6 +84,7 @@ function shop(session: Partial<Work['sessions'][0]> = {}, change: Partial<Helper
     commit,
     listed,
     after,
+    killed,
     discarded,
     call: (agent = name): Promise<Answer> =>
       answerCall(engine, makeRegistry(engine), callOf('discard', 'coordinator', { agent, reason }), run),
@@ -149,7 +156,7 @@ test('what an agent left is kept on its branch, which the log names with its las
   }
 })
 
-test("the agent's claims end with its work, and its record holds the last commit", async () => {
+test("the agent's claims end with its work", async () => {
   const made = shop()
   made.commit('a.ts')
   const claim = { id: 'L-1', at: recorded.createdAt, event: 'open', kind: 'claim', text: 'a.ts', holder: name }
@@ -159,7 +166,6 @@ test("the agent's claims end with its work, and its record holds the last commit
     id: 'L-1',
     event: 'close',
   })
-  expect(JSON.parse(made.files.get(record) ?? '')).toMatchObject({ tip: made.git.commitOf(branch) })
 })
 
 test('what the set-up left stands in no commit, though the agent staged it, but for a file the agent changed since', async () => {
@@ -234,18 +240,6 @@ test('commits that no record would know get a branch of their own, and the first
     const standing = [branch, apart].filter((one) => made.git.commitOf(one) !== null)
     expect([state, standing, made.treeStands()]).toEqual([state, made.kept().map(([one]) => one), false])
   }
-})
-
-test('a branch is written down before it is cut, and none is cut where that cannot be done', async () => {
-  const made = shop()
-  made.does(tree, 'switch', '--detach', 'HEAD')
-  made.write('a.ts')
-  made.holdFile(record, 'EBUSY', Infinity)
-  const { text, exitCode } = await made.call()
-  expect([exitCode, text.includes(record), made.git.commitOf(apart), made.discarded()]).toEqual([1, true, null, []])
-  made.holdFile(record, 'EBUSY', 0)
-  await made.call()
-  expect((JSON.parse(made.files.get(record) ?? '') as Helper).created?.at(-1)).toEqual({ kind: 'branch', name: apart })
 })
 
 test('where the files cannot all go into a commit nothing is given up, and the answer says why', async () => {
@@ -335,6 +329,38 @@ test('without its line in the log the tree stays, though the work is committed',
     expect(text).toContain(`${name}'s copy of the project was not removed`)
     expect([exitCode, made.treeStands()]).toEqual([1, true])
     expect(made.does('/shop', 'log', '-1', '--format=%s', branch)).toBe(unfinished)
+  }
+})
+
+test('after a removal that was cut short the same call ends it, and no commit deletes what git had taken by then', async () => {
+  const cases: readonly (readonly [string, (made: Shop) => unknown, readonly unknown[], readonly unknown[]])[] = [
+    [
+      'a file',
+      ({ write }) => {
+        write('own.ts')
+      },
+      [[branch, unfinished, ['own.ts']]],
+      [],
+    ],
+    ['nothing', () => undefined, [], []],
+    [
+      'a file, and one more came since',
+      ({ write }) => {
+        write('own.ts')
+      },
+      [[branch, unfinished, ['own.ts']]],
+      ['late.ts'],
+    ],
+  ]
+  for (const [state, prepare, first, late] of cases) {
+    const made = shop()
+    prepare(made)
+    made.killed.push('b.txt')
+    expect([state, (await made.call()).exitCode, made.kept()]).toEqual([state, 1, first])
+    expect([made.treeStands(), made.files.has(`${tree}/b.txt`)]).toEqual([true, false])
+    for (const path of late) made.write(String(path))
+    expect([state, (await made.call()).exitCode, made.treeStands()]).toEqual([state, 0, false])
+    expect([state, made.kept()]).toEqual([state, late.length === 0 ? first : [[branch, unfinished, late]]])
   }
 })
 

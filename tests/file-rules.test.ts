@@ -63,6 +63,11 @@ async function make(
     agent: { list: () => Promise.resolve(Object.entries(types).map(([id, type]) => ({ id, type }) as AgentInfo)) },
     plugin: { root: '/plugins/orchestra' },
     session: { ...engine.$.session, root: () => Promise.resolve(root) },
+    // Git's answer to each question on the folder is a text, and that nothing ignores it.
+    process: {
+      run: (argv: readonly string[]) =>
+        Promise.resolve({ exitCode: argv.includes('check-ignore') ? 1 : 0, stdout: `${root}\n`, stderr: '' }),
+    },
     vcs: { detect: () => Promise.resolve({ vcs: 'git', root, mainRoot: '/shop', branch: null, revision: null }) },
     tool: {
       ...engine.$.tool,

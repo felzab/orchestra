@@ -2,6 +2,14 @@
 import type { Approval } from '../core/types.ts'
 import { workTexts } from './work.ts'
 
+/** What a program printed, quoted. A line ends after 300 characters, since minified code can stand in one of a million. */
+export const quoteShort = (text: string): string =>
+  workTexts
+    .quote(text)
+    .split('\n')
+    .map((line) => line.replace(/^(> .{300}).+$/su, '$1 [cut here]'))
+    .join('\n')
+
 export const gateTexts = {
   notSet:
     'This project has no check of its own set, so none was run. The setting `gate` in the file .claude/orchestra/config.json names one.',
@@ -16,7 +24,7 @@ export const gateTexts = {
   result: (command: string, exitCode: number | null, seconds: number, output: string): string =>
     `- \`${command}\` ${exitCode === 0 ? 'passed' : 'failed'} with exit code ${String(exitCode)}` +
     ` after ${String(seconds)} seconds. What it printed: ${output}`,
-  lastLines: (tail: string): string => `Its last lines:\n${workTexts.quote(tail)}`,
+  lastLines: (tail: string): string => `Its last lines:\n${quoteShort(tail)}`,
   notRun: (command: string, why: Exclude<Approval, 'allowed'>): string =>
     `- \`${command}\` was not allowed to run: ` +
     (why === 'refused'

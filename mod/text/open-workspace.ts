@@ -18,6 +18,12 @@ export const openWorkspaceTexts = {
   refusedPlace: (name: string): string =>
     `This folder is ${name}, where orchestra never sets up Git. So nothing was opened, and nothing was changed. The ` +
     'work needs a folder of its own.',
+  /** `path` is where the repository stands whose top is this refused place, above the folder that was opened. */
+  insideRefused: (name: string, path: string): string =>
+    `The folder you opened belongs to a Git repository that covers ${name}, at ${path}. Orchestra would work on all of ` +
+    'that, so nothing was opened, and nothing was changed. If the folder is a project of its own, it needs a Git ' +
+    'repository of its own: run git init in it after the yes of the person. Then start a new session of Claude Code ' +
+    'in that folder and type /orchestra:start.',
   gitMissing:
     'Git is not installed on this computer. Orchestra needs this program to build anything, since it keeps each ' +
     'version of your files with it. So nothing was opened, and nothing was changed. begin names the command that ' +
@@ -46,5 +52,9 @@ export const openWorkspaceTexts = {
   keptOut: (paths: readonly string[]): string =>
     'Your changes that are in no Git commit yet were not touched. Never put these of them into a Git commit, ' +
     `${reason}:\n${listed(paths)}`,
+  /** Git takes such a folder into the commit as a link to the last commit in it, and nothing else of it. */
+  innerProjects: (paths: readonly string[]): string =>
+    'These folders are Git projects of their own. The first commit here holds none of their files, and neither will an ' +
+    `agent's copy of this folder. To change one of them, start Claude Code in it:\n${listed(paths)}`,
   callAgain: 'Once that is put right, call open again with the same fields: it goes on from there.',
 }

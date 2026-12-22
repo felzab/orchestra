@@ -5,7 +5,9 @@ import { workFolder } from '../core/paths.ts'
 import { asHelper, type Helper, type LedgerEntry } from '../core/records.ts'
 import type { FileCall } from '../core/tool-calls.ts'
 import type { Refusal, Scope } from '../core/types.ts'
+import { stepBack } from '../events/holder.ts'
 import { claimSteps, claimTexts } from '../text/claims.ts'
+import { takeoverStrings } from '../text/takeover.ts'
 import { findStarted, isUnderWay, lookFor, ownTypeOf, recordFile, runs } from './agents.ts'
 import { changeEntry, closeEntry, openEntry, readOpen } from './ledger.ts'
 import { readJson } from './store.ts'
@@ -24,10 +26,11 @@ interface Change {
 let claiming: Promise<unknown> = Promise.resolve()
 
 /**
- * Claims the path a writer is about to change, or gives the refusal where another writer holds it. A path outside its
- * tree is nobody's, and an agent that is no writer, or that no order started, claims none and meets none. So does a writer
- * whose record holds no tree: the folder has no git, or the tree could not be found out at the start, which was a fault
- * then. Any other thing that keeps the claim from being written is thrown, and the change then goes on.
+ * Claims the path a writer is about to change, or gives the refusal where another writer holds it, and where another
+ * conversation has taken the folder, since that one may land or remove the tree at any time. A path outside its tree is
+ * nobody's, and an agent that is no writer, or that no order started, claims none and meets none. So does a writer whose
+ * record holds no tree: the folder has no git, or the tree could not be found out at the start, which was a fault then. Any
+ * other thing that keeps the claim from being written is thrown, and the change then goes on.
  */
 export async function claimPath($: EngineInterface, scope: Scope, call: FileCall): Promise<Refusal | null> {
   if (call.agentId === null) return null
@@ -35,8 +38,14 @@ export async function claimPath($: EngineInterface, scope: Scope, call: FileCall
   if (started.kind === 'unreadable') throw new StepFailed(claimSteps.findWriter, new Error(started.file.cause))
   if (started.kind === 'missing' || ownTypeOf(started.value.type) !== 'writer') return null
   const { work, name, conversation } = started.value
-  // The work is then another conversation's, which nothing is written into.
-  if ((await lookFor($, scope, conversation)).kind === 'replaced') return null
+  const standing = await lookFor($, scope, conversation)
+  if (standing.kind === 'replaced') {
+    // The file went with its work, and nobody has gone on.
+    if (standing.by === null) return null
+    // The main conversation has no turn while it waits for its agents, so the agents look for it.
+    await stepBack($, scope)
+    return { reason: takeoverStrings.noEdit, instead: null, isPassable: false }
+  }
   const record = await readJson($, recordFile(workFolder(scope.place.roots, work), name), asHelper)
   if (record.kind === 'unreadable') throw new StepFailed(claimSteps.findWriter, new Error(record.file.cause))
   const tree = record.kind === 'found' ? (record.value.tree ?? null) : null
