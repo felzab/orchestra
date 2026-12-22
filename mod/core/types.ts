@@ -231,7 +231,10 @@ export interface StartSteps {
     scope: Scope,
     agent: { readonly work: string; readonly name: string; readonly succeeds: string },
   ) => Promise<void>
-  /** A sentence for the reply to the dispatch, or `null`. */
+  /**
+   * A sentence for the reply to the dispatch, or `null`. It is asked of each agent a live session starts, whether or not it
+   * got a tree.
+   */
   readonly setUpNote: (scope: Scope, agentId: string) => Promise<string | null>
   readonly noteListing: (scope: Scope, agentId: string) => Promise<void>
 }

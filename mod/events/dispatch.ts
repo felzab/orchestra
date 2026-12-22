@@ -41,6 +41,7 @@ import { markReportFault } from '../ops/report.ts'
 import { endTexts } from '../text/report.ts'
 import { dispatchRefusals, dispatchSteps, holdTexts, limitError, unclaimed } from '../text/dispatch.ts'
 import { takeoverStrings } from '../text/takeover.ts'
+import { workToLose } from './holder.ts'
 import { makeScope, scopeFor } from './session.ts'
 
 /** The tool's name, which stands for the dispatch in a refusal, a pass and the log's line on either. */
@@ -116,7 +117,9 @@ export function onDefinition<E extends ToolCallInput>(e: E): E {
  * order by its `name`, and goes on by `goOn` with the prompt, model, effort and isolation the order calls for. Where an
  * entry of `holds` holds it, or Claude Code's limit on agents at once, it waits in the ledger instead. Each path that lets
  * the call through calls `goOn` once, and a refusal never. Where the agent gets a tree, `steps` puts the command of its
- * set-up to the person first, for an agent of any other type too, since every tree made in a live session is set up.
+ * set-up to the person first, for an agent of any other type too, since every tree made in a live session is set up. Such an
+ * agent may get its tree by its own definition, which the call does not show, so each says what its start left to say. In
+ * a chat without a work it goes on after a look at the state alone.
  */
 export async function answerAgentCall<E extends ToolCallInput>(
   $: EngineInterface,
@@ -127,7 +130,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
 ): Promise<ToolCallResult> {
   const fields = e as unknown as Readonly<Record<string, unknown>>
   const type = typeof fields.subagent_type === 'string' ? fields.subagent_type : ''
-  if (!isOwnType(type) && fields.isolation !== 'worktree') return run.goOn(e)
+  if (!isOwnType(type) && (await workToLose($)) === null) return run.goOn(e)
   const scope = await makeScope($, run)
   run.know(scope)
   const live = await findLiveSession($, scope)
@@ -236,8 +239,8 @@ export async function answerAgentCall<E extends ToolCallInput>(
 }
 
 /**
- * Sends on a call with no order behind it. Where its agent gets a tree, the command of the set-up is put to the person
- * first. The result says besides what the start left to say, as an ordered dispatch's does, and before it `unsaved`.
+ * Sends on a call with no order behind it. Where it asks for a tree, the command of the set-up is put to the person first.
+ * The result says besides what the start left to say, as an ordered dispatch's does, and before it `unsaved`.
  */
 async function goOnUnordered<E extends ToolCallInput>(
   $: EngineInterface,
