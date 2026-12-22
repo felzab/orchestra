@@ -133,13 +133,18 @@ export async function bringIn(
   const at = await branchAt($, folder)
   if (at.kind === 'stops') return at
   if (at.branch !== branch) return { kind: 'stops', text: landingBarTexts.otherBranch(at.branch, branch) }
+  // Git would refuse too, with the hint to merge or rebase in the person's folder.
+  if ((await printed($, folder, ['rev-parse', 'HEAD'])).trim() !== tip) {
+    return { kind: 'stops', text: mergeTexts.moved(branch) }
+  }
 
   // Git would go through beside this one alone, and delete the message it was to be committed with.
   if ((await openIn($, folder, 'REVERT_HEAD')) !== '') return { kind: 'stops', text: mergeTexts.openRevert }
 
   const changes = await changesOf($, folder, tip, commit)
   const lacking = await lackingIn($, folder, changes)
-  const own = (await statusOf($, folder)).map(({ path }) => path)
+  const status = await statusOf($, folder)
+  const own = status.map(({ path }) => path)
   const ended = await runAsMerge($, folder, ['--ff-only', '--no-overwrite-ignore', commit])
   if (await isIn($, folder, commit)) {
     return { kind: 'goes', said: (await madeOf($, folder, tip, changes)).said }
@@ -150,13 +155,16 @@ export async function bringIn(
   if (ended.kind === 'broke') throw ended.fault
   const words = ended.kind === 'answered' ? (failureOf(ended.answer) ?? '') : null
   const held = words === null ? null : heldFileIn(words)
+  const isOfPerson = /would (?:be overwritten|lose untracked)/.test(words ?? '')
+  const halfStaged = pathsWith(halfStagedCode, status).filter((path) => changes.some((one) => one.path === path))
   const reasons = [
     words === null ? mergeTexts.late : mergeTexts.refused(words),
-    ...(held === null ? [] : [mergeTexts.held(held)]),
-    ...(/would (?:be overwritten|lose untracked)/.test(words ?? '') ? [mergeTexts.ofPerson] : []),
+    ...(held === null ? [] : [mergeTexts.held(`${folder}/${held}`)]),
+    ...(isOfPerson ? [mergeTexts.ofPerson] : []),
+    ...(isOfPerson && halfStaged.length > 0 ? [mergeTexts.halfStaged(halfStaged)] : []),
     ...(halfWay.length === 0 ? [] : [mergeTexts.halfWay(halfWay)]),
     ...(unlike.length === 0 ? [] : [mergeTexts.changedByOther(unlike)]),
-    ...(lying.length === 0 ? [] : [mergeTexts.lying(lying)]),
+    ...(lying.length === 0 ? [] : [mergeTexts.lying(lying.map((path) => `${folder}/${path}`))]),
   ]
   return { kind: 'stops', text: reasons.join('\n\n') }
 }
@@ -241,9 +249,9 @@ async function merge($: EngineInterface, landing: Landing, folder: string, branc
     isConflict: conflicts.length > 0,
     reasons: [
       conflicts.length > 0 ? mergeTexts.conflict(conflicts) : why,
-      ...(held === null ? [] : [mergeTexts.held(held)]),
+      ...(held === null ? [] : [mergeTexts.held(`${folder}/${held}`)]),
       ...said,
-      ...(lying.length === 0 ? [] : [mergeTexts.lying(lying)]),
+      ...(lying.length === 0 ? [] : [mergeTexts.lying(lying.map((path) => `${folder}/${path}`))]),
     ],
   }
 }

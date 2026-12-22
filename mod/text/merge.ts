@@ -26,10 +26,18 @@ export const mergeTexts = {
   /** Behind git's words where it refused over what the person has in the checkout. */
   ofPerson:
     "The files Git names here hold work of the person's that is in no Git commit yet, and they were left as they are. " +
-    'Commit a change in one of them by its path, and move or rename a file that Git does not know. Delete none and stash none. Where git status shows no ' +
-    'change in such a file, another program holds it open, or Git was told to pass over the change: run git ' +
-    'update-index --no-assume-unchanged <path>, then git update-index --no-skip-worktree <path>, and git status shows ' +
-    `it. ${again}`,
+    "If Git knows the file, commit the person's change in it. If Git does not know it, move or rename it. Do not delete " +
+    `it and do not stash it. ${again}\n\n` +
+    'If git status shows no change in the file: another program holds it open, or Git was told to pass over the change. ' +
+    'Run git update-index --no-assume-unchanged <path>, then git update-index --no-skip-worktree <path>, and git ' +
+    'status shows it.',
+  /** Beside `ofPerson`: files that were staged and then changed again. */
+  halfStaged: (paths: readonly string[]): string =>
+    'Of these files Git also holds an earlier version, which was marked for the next commit (staged). Commit that one ' +
+    `first, without naming a file. A commit that names the file would lose it:\n${listed(paths)}`,
+  moved: (branch: string): string =>
+    `The Git branch "${branch}" got another commit meanwhile, so nothing was changed. Make the same call again; it ` +
+    'starts from the new commit.',
   /** Git itself refuses beside an open merge and an open cherry-pick. */
   openRevert:
     'A Git revert was begun in this folder and is not finished, so nothing was changed. Finish it with git revert ' +
@@ -54,8 +62,8 @@ export const mergeTexts = {
   /** It stands beside a merge that was taken back, in this call or in a later one. */
   changedMeanwhile: (patch: string, paths: readonly string[]): string =>
     'While the merge ran, these files were changed, probably by a check that Git runs at each commit (a hook). That ' +
-    `change was taken out of them, so that the merge could be undone. It is kept in ${patch}, and git apply brings it ` +
-    `back:\n${listed(paths)}`,
+    "change was taken out of them, so that the agent's copy could go back to its Git branch. It is kept in " +
+    `${patch}, and git apply brings it back:\n${listed(paths)}`,
   lying: (paths: readonly string[]): string =>
     'These files stand where Git puts new ones. Look at each, and move or delete it before the next try:\n' +
     listed(paths),
