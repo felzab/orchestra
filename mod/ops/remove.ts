@@ -17,6 +17,7 @@ import {
 import { asHeld, asHelper, asLogLine, asStarted } from '../core/records.ts'
 import type { Call, Form, JsonObject, Operation, Outcome, Scope, Unreadable } from '../core/types.ts'
 import { isUnderWay, runs } from '../io/agents.ts'
+import { askWhole } from '../io/long-question.ts'
 import { removeFolder } from '../io/remove-folder.ts'
 import { takeHeld } from '../io/remove-held.ts'
 import { listOutside, takeOutside } from '../io/remove-outside.ts'
@@ -27,8 +28,6 @@ import { removeSteps, removeTexts, type Listed } from '../text/remove.ts'
 
 /** How long a record that reads `running` counts after the last line of its work's log, in milliseconds. */
 const freshFor = 60 * 60_000
-/** The longest question Claude Code takes, in characters: it refuses one of 2,001 before the dialog opens (2.1.354). */
-const longest = 2000
 
 export function remove($: EngineInterface): Operation {
   return {
@@ -148,31 +147,20 @@ async function ask($: EngineInterface, listed: Listed, work: string | null): Pro
   const { answers } = removeTexts
   const offered = listed.own === null ? [answers.work] : [answers.works, answers.worksAndSettings]
   const list = removeTexts.list(listed)
-  let words: string
-  try {
-    words = await $.ui.ask(questionOf($, listed, work), [...offered, answers.nothing])
-  } catch (error) {
-    // A dialog that the person closes arrives as a rejection, as one that Claude Code did not open: with a question that
-    // is too long for it, in don't-ask mode, or where nobody can answer.
-    const reason = String(error).replace(/^.*?\$\.[\w.]+: /s, '')
-    const said = reason.includes("The user doesn't want") ? removeTexts.noAnswer : removeTexts.notAsked(reason)
-    return { kind: 'failed', text: `${said}\n\n${list}` }
-  }
-  if (words === answers.nothing) return ran([removeTexts.nothing])
-  return offered.includes(words) ? words : { kind: 'failed', text: `${removeTexts.noAnswer}\n\n${list}` }
-}
-
-/** The question with the whole list, or with as much of what goes as fits once the list stands in the conversation. */
-function questionOf($: EngineInterface, listed: Listed, work: string | null): string {
-  const list = removeTexts.list(listed)
-  const whole = removeTexts.question(list, work)
-  if (whole.length <= longest) return whole
-  // A terminal draws a line break within one call as an unknown sign, and of a line 2,000 characters.
-  for (const line of list.split('\n').flatMap((one) => one.match(/.{1,2000}/g) ?? [])) $.ui.log(line)
-  const short = (shown: number): string => removeTexts.question(removeTexts.shortList(listed, shown), work)
-  let shown = listed.goes.length
-  while (shown > 0 && short(shown).length > longest) shown -= 1
-  return short(shown)
+  const asked = await askWhole(
+    $,
+    {
+      whole: removeTexts.question(list, work),
+      list,
+      count: listed.goes.length,
+      short: (shown) => removeTexts.question(removeTexts.shortList(listed, shown), work),
+    },
+    [...offered, answers.nothing],
+  )
+  if (asked.kind === 'answered' && offered.includes(asked.words)) return asked.words
+  if (asked.kind === 'answered' && asked.words === answers.nothing) return ran([removeTexts.nothing])
+  const why = asked.kind === 'notOpened' ? removeTexts.notAsked(asked.reason) : removeTexts.noAnswer
+  return { kind: 'failed', text: `${why}\n\n${list}` }
 }
 
 // The list
