@@ -29,8 +29,8 @@ export const takeoverStrings = {
 
   /** The refusal of an agent's start, by a call or by a message, in a conversation that lost the folder. */
   noAgent:
-    'Another conversation has taken this folder, so orchestra starts no agent of its own here. ' +
-    'Type /orchestra:start to go on here.',
+    'Another conversation has taken this folder, so orchestra starts no agent of its own here until the person types ' +
+    '/orchestra:start here.',
 
   /** The step that sets the records of agents that died with an earlier process to `stopped`. */
   markGone: 'mark as stopped the agents that no longer run',
