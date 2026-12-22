@@ -10,7 +10,7 @@ const listed = (names: readonly string[]): string =>
 const agents = (count: number): string => (count === 1 ? '1 agent' : `${String(count)} agents`)
 
 /** That the stop stands, and that a fault kept the action from waiting where the coordinator would find it. */
-const faultWhileStopped = "The person has stopped orchestra's agents, and orchestra had a fault of its own"
+const faultWhileStopped = 'Nothing new starts until the person goes on, and orchestra had a fault of its own'
 
 export const stopTexts = {
   /** The words of the registry's entry of `stop`, which the reply and the page of commands take from there. */

@@ -753,7 +753,10 @@ const settingsBreak = { 'vcs.detect': null }
 test('while the stop stands, a dispatch whose handler breaks before it goes on is refused, with one fault', async ($, on) => {
   const { engine, reached } = await registered(on, { stoppedAt: timeAt(now), planted: settingsBreak })
   const { deny } = await $.tool.call({ tool: 'Agent', ...callOfS1 })
-  expect([deny, reached.agent]).toEqual([stopTexts.unheldDispatch, 0])
+  // Read during a switch too, so it says nothing of who stopped what.
+  const sentence =
+    'Nothing new starts until the person goes on, and orchestra had a fault of its own, so this agent did not start and no ledger entry keeps the call: make it again once the person goes on.'
+  expect([deny, reached.agent]).toEqual([sentence, 0])
   expect(faultsIn(engine)).toHaveLength(1)
 })
 
@@ -804,7 +807,9 @@ const brokenIndex = { [`${data}/started/a7.json`]: '{' }
 test('while the stop stands, a message whose start breaks before it goes on starts no agent, with one fault', async ($, on) => {
   const { engine, reached } = await registered(on, { stoppedAt: timeAt(now), files: brokenIndex })
   const { deny } = (await $.agent.spawn(resumed)) as { deny?: string }
-  expect([deny, reached.spawn]).toEqual([stopTexts.unheldMessage, 0])
+  const sentence =
+    "Nothing new starts until the person goes on, and orchestra had a fault of its own, so this message started no agent and no ledger entry keeps it: once the person goes on, send it again from the agent's file in messages/."
+  expect([deny, reached.spawn]).toEqual([sentence, 0])
   expect(faultsIn(engine)).toHaveLength(1)
 })
 
