@@ -371,8 +371,8 @@ const opening: readonly Step[] = [
   write(shop, 'more.txt', 'more\n'),
   call(shop, 'add', 'more.txt'),
   call(shop, 'commit', '-m', 'no'),
+  call(shop, 'commit', '--no-verify', '-m', 'more'),
   refuse('commit-msg', null),
-  call(shop, 'commit', '-m', 'more'),
   ...['pre-merge-commit', 'prepare-commit-msg', 'commit-msg'].flatMap((hook) => [
     refuse(hook, 'the tests fail'),
     call(shop, 'merge', '--no-ff', '--no-edit', 'main'),
@@ -389,6 +389,7 @@ const opening: readonly Step[] = [
   call(shop, 'revert', '--no-edit', 'HEAD'),
   refuse('commit-msg', null),
   refuse('prepare-commit-msg', 'no'),
+  call(shop, 'commit', '--no-verify', '--allow-empty', '-m', 'no'),
   call(shop, 'revert', '--no-edit', '-m', '1', 'HEAD~2'),
   read(shop, 'rev-parse', '--verify', '--quiet', 'REVERT_HEAD'),
   call(shop, 'revert', '--abort'),

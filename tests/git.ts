@@ -1050,7 +1050,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     },
     commit: (at, args) => {
       const messages = ['-m', '-am', '-C']
-      allow('commit', args, [...messages, '--no-edit', '--allow-empty'], 0, messages)
+      allow('commit', args, [...messages, '--no-edit', '--allow-empty', '--no-verify'], 0, messages)
       if (messages.filter((option) => args.includes(option)).length > 1) {
         throw new Error('The made-up git takes the message of a commit from one place.')
       }
@@ -1070,7 +1070,10 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         return fatal(`could not lookup commit '${valueOf(args, '-C') ?? ''}'`)
       const message = valueOf(args, '-m') ?? valueOf(args, '-am') ?? kept ?? at.open?.message
       if (message === undefined) return fatal('no message', 1)
-      const refusal = refusalOf(['pre-commit', 'prepare-commit-msg', 'commit-msg'])
+      const isUnchecked = args.includes('--no-verify')
+      const refusal = refusalOf(
+        isUnchecked ? ['prepare-commit-msg'] : ['pre-commit', 'prepare-commit-msg', 'commit-msg'],
+      )
       if (refusal !== null) {
         // What "-a" staged is staged no more.
         at.index = before
