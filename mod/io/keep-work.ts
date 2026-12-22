@@ -107,8 +107,10 @@ async function commitRest(
   // By standard input, since a command line of Windows ends at about 32,000 letters.
   const byInput = ['--pathspec-from-file=-', '--pathspec-file-nul']
   const added = await runGit($, path, ['--literal-pathspecs', 'add', '-A', ...byInput], { stdin })
-  // Without the project's hooks: they guard its history, and this commit never lands.
-  const answer = hasFailed(added) ? added : await runGit($, path, ['commit', '-m', keepWorkTexts.message(name)])
+  // Without the project's hooks: they guard its history, and this commit never lands. The option is for those set in git's
+  // configuration, which run though Claude Code switches the folder of hooks off (git-commit, "--no-verify").
+  const commit = ['commit', '--no-verify', '-m', keepWorkTexts.message(name)]
+  const answer = hasFailed(added) ? added : await runGit($, path, commit)
   return hasFailed(answer) ? keepWorkTexts.notKept(name, path, wordsOf(answer)) : null
 }
 

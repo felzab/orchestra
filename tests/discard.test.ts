@@ -121,6 +121,14 @@ test('what an agent left is kept on its branch, which the log names with its las
       },
       [[branch, unfinished, ['b.txt']]],
     ],
+    [
+      'a file that a hook of the project refuses',
+      ({ git, write }) => {
+        write('a.ts')
+        git.hooks.set('pre-commit', 'not clean')
+      },
+      [[branch, unfinished, ['a.ts']]],
+    ],
     ['commits alone', ({ commit }) => commit('a.ts'), [[branch, own, ['a.ts']]]],
     ['nothing', () => undefined, []],
     [
