@@ -24,17 +24,13 @@ export type History =
 /** What `begin` says of a folder and `open` judges by. */
 export interface FolderLook {
   readonly git: History['git']
-  /** The number of its files and their bytes, where they were counted. */
-  readonly files: number | null
-  readonly bytes: number | null
   readonly notes: readonly FolderNote[]
 }
 
-/** How the whole folder is copied to a place that no service syncs, both `null` where that place is synced too. */
+/** Where the whole folder is copied to. The program gives no command for it and copies nothing itself. */
 export interface WayOut {
+  /** A free name in the person's folder `Projects`, `null` until `wayOut` finds one. */
   readonly copyTo: string | null
-  /** The command for `sh`, which on Windows is Git Bash's, and there the one for PowerShell besides. */
-  readonly copyCommand: { readonly sh: string; readonly powershell: string | null } | null
 }
 
 /** Which service syncs a folder, and whether the system itself says so or there is only a trace. */
@@ -43,21 +39,8 @@ export interface Synced {
   readonly service: string
 }
 
-export type FolderNote =
-  /** What setting up git takes. The first may be done, the second not. The figures are a lower bound with `isAtLeast`. */
-  | {
-      readonly kind: 'large' | 'tooLarge'
-      readonly seconds: number
-      /** What git needs, and the same again for each agent's tree. */
-      readonly bytes: number
-      readonly isAtLeast: boolean
-    }
-  | ({
-      readonly kind: 'synced'
-      /** The path of the record of a work of this folder that has not ended, or `null`. */
-      readonly unfinishedWork: string | null
-    } & Synced &
-      WayOut)
+type FolderNote =
+  | ({ readonly kind: 'synced' } & Synced & WayOut)
   /** Such as the home folder. */
   | { readonly kind: 'refusedPlace'; readonly name: string }
   | { readonly kind: 'innerRepository'; readonly path: string }
