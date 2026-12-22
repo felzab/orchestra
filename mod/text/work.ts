@@ -84,7 +84,12 @@ export const workTexts = {
       ...(requirement === undefined ? [] : [`requirement ${JSON.stringify(requirement)}`]),
     ].join(' · '),
   helpers: (work: string, names: readonly string[]): string =>
-    `These agents of "${work}" have not reported: ${names.map((name) => JSON.stringify(name)).join(', ')}. Give out again what is still needed of their tasks.`,
+    `These agents of "${work}" have not reported: ${names.map((name) => JSON.stringify(name)).join(', ')}. ` +
+    "Take up each one's work that is still needed by brief with after=<its name>, which carries its branch and its questions.",
+  /** For the model: agents of a work that another conversation works on, whose list this process does not have. */
+  helpersElsewhere: (work: string, names: readonly string[]): string =>
+    `These agents of "${work}" have not reported: ${names.map((name) => JSON.stringify(name)).join(', ')}. ` +
+    `Another conversation works on "${work}", so whether they still run cannot be seen from here.`,
   /** For the model: agents that still run in this process, as after a `/clear`, whose end comes by itself. */
   helpersAtWork: (work: string, names: readonly string[]): string =>
     `These agents of "${work}" are still at work: ${names.map((name) => JSON.stringify(name)).join(', ')}. Do not give out their tasks again: each one's end reaches you by itself.`,
