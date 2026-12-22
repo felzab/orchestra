@@ -14,13 +14,14 @@ import { briefFile } from '../mod/core/paths.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { DispatchHold, StartSteps } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
+import { endTexts } from '../mod/text/report.ts'
 import { agentFiles, data, makeCaller, me, recorded, worked } from './caller.ts'
 
 const shop = `${data}/shop`
 const item: PlannedItem = { id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: [], premises: [] }
 
 /** A folder with git, the order of S1-BUILD that takes up S0-BUILD's work, and a command that sets up a tree. */
-async function folderOf(files: Readonly<Record<string, string>> = {}) {
+async function folderOf(files: Readonly<Record<string, string>> = {}, listed: readonly unknown[] = []) {
   const engine = makeCaller({
     files: {
       ...worked(me).files,
@@ -54,7 +55,7 @@ async function folderOf(files: Readonly<Record<string, string>> = {}) {
   const $ = {
     ...engine.$,
     plugin: { root: '/plugin' },
-    agent: { list: () => Promise.resolve([]) },
+    agent: { list: () => Promise.resolve(listed) },
     vcs: { detect: () => Promise.resolve(copy as VcsWorkingCopy) },
   } as unknown as EngineInterface
   return { ...engine, $ }
@@ -89,11 +90,16 @@ const going = <E, R>(goOn: (e: E) => Promise<R>) => ({
 function spawn(
   $: EngineInterface,
   steps: StartSteps,
-  { name, resume, holds = [] }: { name?: string; resume?: string; holds?: readonly DispatchHold[] },
+  {
+    name,
+    resume,
+    holds = [],
+    prompt = 'Go on.',
+  }: { name?: string; resume?: string; holds?: readonly DispatchHold[]; prompt?: string },
 ): Promise<AgentSpawnResult> {
   const e = {
     tool_use_id: 'u1',
-    prompt: 'Go on.',
+    prompt,
     description: 'build of S1',
     subagentType: 'orchestra:writer',
     provider: { plugin: 'orchestra@inline', tier: 'user' },
@@ -168,6 +174,20 @@ test('a message that starts an agent again asks for the listing alone', async ()
   const { steps, asked } = stepsOf()
   await spawn(folder.$, steps, { resume: 'a7' })
   expect(asked).toEqual(['noteListing a7'])
+})
+
+test('an agent that is sent back, or wakes from its own work, keeps the listing its round began with', async () => {
+  for (const [files, listed, prompt] of [
+    [agentFiles('a7', 'S1-BUILD', { state: 'reported', isSentBack: true }), [], endTexts.callReport],
+    [agentFiles('a7', 'S1-BUILD'), [{ id: 'a7', type: 'orchestra:writer', status: 'waiting' }], 'Go on.'],
+    // One that no index names, as a pass let it out.
+    [{}, [{ id: 'a7', type: 'orchestra:writer', status: 'waiting' }], 'Go on.'],
+  ] as const) {
+    const folder = await folderOf(files, listed)
+    const { steps, asked } = stepsOf()
+    const { agentId } = await spawn(folder.$, steps, { resume: 'a7', prompt })
+    expect([prompt, agentId, asked]).toEqual([prompt, 'a7', []])
+  }
 })
 
 test('a start that the person has stopped asks none of them, whichever way it goes', async () => {

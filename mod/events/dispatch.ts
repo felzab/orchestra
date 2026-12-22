@@ -500,6 +500,7 @@ export async function answerSpawn(
     scope,
     holds,
     steps,
+    isUnderWay: false,
     name,
     // A hold that fell since the call asked, as the person's stop: the start is refused, and the call's record goes.
     holdBack: (held) => holdBack($, scope, dispatchEntry(name, name, held.trigger, true), { ...held, who: name }),
@@ -521,6 +522,8 @@ interface Starting {
   readonly scope: Scope
   readonly holds: readonly DispatchHold[]
   readonly steps: StartSteps
+  /** Whether a round is under way, as of an agent sent back for its report or one that waits for its own work. */
+  readonly isUnderWay: boolean
   /** The name each hold is asked of, or `''` where the agent could bear no order's. */
   readonly name: string
   /** Enters the start that a hold holds in the ledger, and gives the sentence the start is refused with. */
@@ -540,16 +543,15 @@ interface Starting {
  * a hook's `.catch` would start the agent with nothing written: a look at the folder or a hold that throws is a fault that
  * keeps nothing from being written down, and is thrown once the rest is done. The agent starts
  * by `goOn`; with the id Claude Code gives it, `write` writes its index and record; then the holds are asked once more,
- * and an agent held now is stopped, as where the person's stop fell while Claude Code made it. Last the listing is taken that
- * the agent's end is compared with. A fault after `goOn` leaves
- * the start as Claude Code made it, and the first is thrown, as one: where nothing says what the last look came to, an
+ * and an agent held now is stopped, as where the person's stop fell while Claude Code made it. Last, where a round
+ * begins, the listing is taken that its end is compared with. A fault after `goOn` leaves the start as Claude Code made it, and the first is thrown, as one: where nothing says what the last look came to, an
  * agent it could not stop is one too.
  */
 async function start(
   $: EngineInterface,
   e: AgentSpawnInput,
   run: GoingOn<AgentSpawnInput, AgentSpawnResult>,
-  { scope, holds, steps, name, holdBack: refused, write, onStarted }: Starting,
+  { scope, holds, steps, isUnderWay, name, holdBack: refused, write, onStarted }: Starting,
 ): Promise<AgentSpawnResult> {
   let fault: { readonly error: unknown } | null = null
   const isTaken = await isTakenFrom($, scope).catch((error: unknown) => {
@@ -584,7 +586,7 @@ async function start(
     }
     const look = await looked.catch(keep)
     await setUp.catch(keep)
-    await steps.noteListing(scope, agentId).catch(keep)
+    if (!isUnderWay) await steps.noteListing(scope, agentId).catch(keep)
     if (onStarted === undefined && look?.isStopped === false) {
       fault ??= { error: new StepFailed(dispatchSteps.stopAtStart, new Error(look.sentence)) }
     }
@@ -651,6 +653,7 @@ async function answerUnsent(
     scope,
     holds,
     steps,
+    isUnderWay: false,
     name: name ?? '',
     holdBack: async (held) => {
       // Where the order cannot be read, the entry says as the call's would have.
@@ -791,6 +794,7 @@ async function answerResume(
     // A message waits while a hold holds; the send-back and the start of an agent that waits belong to a round under way.
     holds: resume === 'message' ? holds : [],
     steps,
+    isUnderWay: resume !== 'message',
     name,
     holdBack: async (held) => {
       // A message sent by a ref, or by the program itself, stands in no messages file, so its entry points at none. One
@@ -905,10 +909,12 @@ async function resumeUnindexed(
   run.know(scope)
   const name = e.name !== undefined && isName(e.name) ? e.name : null
   const who = name ?? agentId
+  const isUnderWay = (await statusOf($, agentId)) === 'waiting'
   return start($, e, run, {
     scope,
-    holds: (await statusOf($, agentId)) === 'waiting' ? [] : holds,
+    holds: isUnderWay ? [] : holds,
     steps,
+    isUnderWay,
     name: name ?? '',
     holdBack: (held) => {
       const entry = {
