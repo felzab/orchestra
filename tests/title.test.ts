@@ -147,7 +147,7 @@ test("the folder's file bears the title in force without its secrets, and anothe
   const place = { ...(await makeScope($, run)).place, conversation: 'another' }
   const call = { ...(await makeScope($, run)), place, isTyped: true } as unknown as Call
   expect(await settleFolder($, call, { kind: 'here' })).toMatchObject({
-    note: expect.stringContaining("'shop' was last worked on in 'shop-1'") as unknown,
+    note: expect.stringContaining("'shop' was last worked on in the conversation 'shop-1'") as unknown,
   })
 
   const key = `ghp_${'a1'.repeat(18)}`
