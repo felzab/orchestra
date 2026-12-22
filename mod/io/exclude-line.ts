@@ -39,16 +39,8 @@ async function addLines($: EngineInterface, scope: Scope, lines: readonly string
   if (old.kind === 'found' && old.value.includes('\uFFFD')) {
     return { kind: 'unreadable', file: { path, line: null, cause: 'broken', reason: notUtf8 } }
   }
-  // A line that was noted and then not written, as by a kill, is written now and has its entry already.
-  const { items } = await readEntries($, writtenFolder(scope.place.roots), asWrittenThing)
-  const isNoted = (line: string): boolean =>
-    items.some(
-      ({ value: { kind, target, value, takenBack } }) =>
-        kind === 'excludeLine' && target === path && value === line && takenBack === null,
-    )
   for (const line of missing) {
-    if (isNoted(line)) continue
-    const noted = await noteLine($, scope, path, line)
+    const noted = await noteWritten($, scope, 'excludeLine', path, line)
     if (noted.kind !== 'written') return noted
   }
   return changeText($, scope, path, (text) => {
@@ -63,14 +55,28 @@ const missingIn = (text: string, lines: readonly string[]): readonly string[] =>
   return lines.filter((line) => !there.includes(line))
 }
 
-/** Notes one line in `written/`, with the work and the session it was done in. */
-async function noteLine($: EngineInterface, scope: Scope, target: string, value: string): Promise<Written> {
+/**
+ * Notes in `written/` what is about to be made outside orchestra's folders, with the work and the session it is made in.
+ * What was noted and then not made, as by a kill, has its entry already and gets no second one.
+ */
+export async function noteWritten(
+  $: EngineInterface,
+  scope: Scope,
+  kind: WrittenThing['kind'],
+  target: string,
+  value: string | null,
+): Promise<Written> {
   const { roots } = scope.place
+  const { items } = await readEntries($, writtenFolder(roots), asWrittenThing)
+  const isNoted = items.some(
+    ({ value: one }) => one.kind === kind && one.target === target && one.value === value && one.takenBack === null,
+  )
+  if (isNoted) return { kind: 'written' }
   const held = await readHeld($, scope)
   const work = held.kind === 'found' ? await readJson($, workFile(workFolder(roots, held.value.work)), asWork) : held
   const now = await $.clock.now()
   const thing: WrittenThing = {
-    kind: 'excludeLine',
+    kind,
     target,
     value,
     work: held.kind === 'found' ? held.value.work : null,
