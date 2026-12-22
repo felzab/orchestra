@@ -165,7 +165,7 @@ export function succeedsIn(order: string): string | null {
 }
 
 /** Whether an order's first block asks for the strongest model, by its line `Model: strongest`. */
-export const asksStrongest = (order: string): boolean => headerOf(order).includes(briefTexts.strongest)
+const asksStrongest = (order: string): boolean => headerOf(order).includes(briefTexts.strongest)
 
 /** What an order says of its agent, as its first block and its list of paths give it. */
 export interface OrderFacts {

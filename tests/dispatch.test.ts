@@ -806,6 +806,7 @@ test("a dispatch Claude Code's limit keeps back waits in the ledger under slot, 
     trigger: 'slot',
     agent: 'S1-BUILD',
     holder: 'coordinator',
+    text: 'Dispatch S1-BUILD: make the Agent call that brief gave for it again.',
   }
   expect(ledgerOf(folder.files)).toEqual([expect.objectContaining(entry)])
   expect(folder.files.has(recordOf)).toBe(false)
@@ -847,7 +848,13 @@ test('a stop that falls between the call and its spawn refuses the start, holds 
   expect(folder.files.has(recordOf)).toBe(false)
   expect(folder.files.has(`${data}/started/a7.json`)).toBe(false)
   expect(ledgerOf(folder.files)).toEqual([
-    expect.objectContaining({ id: 'L-1', kind: 'dispatch', trigger: 'go-on', agent: 'S1-BUILD' }),
+    expect.objectContaining({
+      id: 'L-1',
+      kind: 'dispatch',
+      trigger: 'go-on',
+      agent: 'S1-BUILD',
+      text: 'Dispatch S1-BUILD: make the Agent call that brief gave for it again.',
+    }),
   ])
 })
 
