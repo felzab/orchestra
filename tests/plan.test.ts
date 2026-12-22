@@ -70,7 +70,6 @@ test('an item that is wrong is refused with its field named, and the right one b
       2,
     ],
     [item({ requirements: [{ id: 'REQ-9' }] }), 'requirements[0].id', 1],
-    [item({ expectedChangedLines: -1 }), 'expectedChangedLines', 2],
     [item({ tag: 'till' }), 'tag', 2],
     [item({ paths: ['docs/a.md', '/elsewhere/design/a.md'] }), 'paths[1]', 1],
     [item({ paths: [`${shop}/design/../../other/specs/a.md`] }), 'paths[0]', 1],
@@ -153,10 +152,7 @@ test('an item with its three lists empty is added under S1, and the next one und
     exitCode: 0,
   })
   expect(readPlan(folder)).toEqual({ format: 1, sessions: [], requirements: [], items: [{ id: 'S1', ...bare }] })
-  expect((await callPlan(folder, { items: [{ ...bare, expectedChangedLines: 0 }] })).text).toBe(
-    planTexts.added([{ id: 'S2', title: 'Look around' }]),
-  )
-  expect(readPlan(folder).items?.[1]).toEqual({ id: 'S2', ...bare, expectedChangedLines: 0 })
+  expect((await callPlan(folder, { items: [bare] })).text).toBe(planTexts.added([{ id: 'S2', title: 'Look around' }]))
 })
 
 test('a second item that names a requirement of the first by its id alone is added and leaves it as it was', async () => {

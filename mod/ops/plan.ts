@@ -35,7 +35,6 @@ interface GivenItem {
   readonly paths: readonly string[]
   readonly requirements: readonly GivenRequirement[]
   readonly premises: PlannedItem['premises']
-  readonly expectedChangedLines?: number
 }
 
 /** The words of a requirement beside its id, which a call gives all or none of. */
@@ -96,11 +95,6 @@ export function plan($: EngineInterface, parts: readonly PlanPart[]): Operation 
           additionalProperties: false,
         },
         description: 'What it takes as given, each claim with the place where it can be checked.',
-      },
-      expectedChangedLines: {
-        type: 'integer',
-        minimum: 0,
-        description: 'How many lines it is expected to change. It may be left out.',
       },
     },
     required: ['title', 'paths', 'requirements', 'premises'],
@@ -367,7 +361,6 @@ function addItems(old: Plan | null, { items, withItems, lists }: Stored): Made {
     paths: item.paths,
     requirements: [...new Set(item.requirements.map(({ id }) => id))],
     premises: item.premises,
-    ...(item.expectedChangedLines === undefined ? {} : { expectedChangedLines: item.expectedChangedLines }),
   }))
   // A part's own list keeps what stands in it. The form of the plan does not know it, so it is read as it stands.
   const kept = (old ?? {}) as unknown as JsonObject
