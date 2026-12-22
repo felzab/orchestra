@@ -1,8 +1,15 @@
 // What `land` says of the project's own steps.
 import type { Approval } from '../core/types.ts'
-import { workTexts } from './work.ts'
+import { quoteShort } from './gate.ts'
 
-const listed = (paths: readonly string[]): string => paths.map((path) => `\`${path}\``).join(', ')
+/** How many paths the answer names, since a step can make thousands of files. */
+const mostNamed = 20
+
+const listed = (paths: readonly string[]): string => {
+  const left = paths.length - mostNamed
+  const named = paths.slice(0, mostNamed).map((path) => `\`${path}\``)
+  return `${named.join(', ')}${left > 0 ? ` and ${String(left)} more` : ''}`
+}
 
 const notMerged = "Nothing was merged into the session's branch."
 
@@ -17,7 +24,7 @@ export const landStepsTexts = {
     `The step \`${command}\` of the project's \`land.steps\` ended with exit code ${String(exitCode)}. ` +
     `${notMerged} Once the step is repaired, the same call runs the steps again.`,
   lastLines: (tail: string, output: string): string =>
-    tail === '' ? 'It printed nothing.' : `Its last lines, of all it printed in ${output}:\n${workTexts.quote(tail)}`,
+    tail === '' ? 'It printed nothing.' : `Its last lines, of all it printed in ${output}:\n${quoteShort(tail)}`,
   notSetUp:
     "The steps run in the agent's fresh copy of the project, and `tree.setup`, which prepares such a copy, is not set. Where the step needs installed packages, set it.",
   notRun: (command: string, why: Exclude<Approval, 'allowed'>, branch: string): string =>
@@ -32,11 +39,11 @@ export const landStepsTexts = {
     `One of the steps made a commit of its own in Git. It stays on the agent's branch ${branch}: ${commits.join(', ')}.`,
   /** `reason` is git's own, or that of the file that could not be removed. */
   notPutBack: (tree: string, reason: string): string =>
-    `What the steps changed in ${tree} could not all be put back:\n${workTexts.quote(reason)}`,
+    `What the steps changed in ${tree} could not all be put back:\n${quoteShort(reason)}`,
 
   /** `words` is what git and the project's hook printed. */
   notCommitted: (tree: string, words: string): string =>
     `Git or a hook of the project's did not take the commit of what the steps changed. ${notMerged} ` +
     `The changed files stay uncommitted in ${tree}. Call land again: it names each of them and says how they are cleared, and after that the landing can go on. ` +
-    `This was said:\n${workTexts.quote(words)}`,
+    `This was said:\n${quoteShort(words)}`,
 }
