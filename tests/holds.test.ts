@@ -361,3 +361,14 @@ test('a held message that no messages file holds, as one sent by a ref, opens no
     expect([starts, result, linesOf(folder.files)]).toEqual([[], { deny: unkept('S1-BUILD') }, []])
   }
 })
+
+test('a message held by anything but the stop opens no entry, though its file keeps it, and is answered in the words of its hold', async () => {
+  const messages = { [`${shop}/messages/S1-BUILD.md`]: kept('2026-01-02T03:04:05+00:00', 'Blue.') }
+  const folder = await folderOf({ ...ended, ...messages })
+  const landing: DispatchHold = {
+    name: 'planted',
+    ask: () => Promise.resolve({ trigger: 'landed:S1-BUILD', sentence }),
+  }
+  const { result, starts } = await resume(folder.$, [landing])
+  expect([starts, result, linesOf(folder.files)]).toEqual([[], { deny: sentence }, []])
+})

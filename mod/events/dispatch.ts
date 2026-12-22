@@ -792,6 +792,8 @@ async function answerResume(
     isUnderWay: resume !== 'message',
     name,
     holdBack: async (held) => {
+      // A landing ends by itself within minutes, so its message waits in no ledger and the sender sends it again.
+      if (held.trigger !== 'go-on') return held.sentence
       // One that `SendMessage` recorded is the file's last, written just before it went on, and its entry names it by
       // time. Where the same text was held before and stands as not delivered, the entry names that first one, so that
       // the message held again finds its entry.
@@ -801,9 +803,7 @@ async function answerResume(
       const all = messagesOf(file)
       const last = all.at(-1)
       // One sent by a ref, or by the program itself, stands in no messages file, so an entry could point at none.
-      if (last === undefined || e.prompt === '' || last.text !== e.prompt) {
-        return held.trigger === 'go-on' ? holdTexts.heldUnkept(name) : held.sentence
-      }
+      if (last === undefined || e.prompt === '' || last.text !== e.prompt) return holdTexts.heldUnkept(name)
       const { at } = all.find((one) => one.text === e.prompt && isUndelivered(file, one.at)) ?? last
       const text = holdTexts.message(name, messages, at)
       const entry = { kind: 'message', text, holder: 'coordinator', trigger: held.trigger, agent: name }
