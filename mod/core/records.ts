@@ -443,6 +443,7 @@ export const logKinds = [
   'gateRan',
   'changedOutside',
   'swept',
+  'ownEdit',
 ] as const
 export type LogKind = (typeof logKinds)[number]
 
@@ -502,6 +503,11 @@ interface GateRan {
   }[]
 }
 
+interface OwnEdit {
+  /** The file the coordinator is about to change itself, by its whole path. */
+  readonly path: string
+}
+
 /** The fields of the lines that one module writes and another reads again, so that both name them alike. */
 interface KindFields {
   readonly treeMade: TreeMade
@@ -509,6 +515,7 @@ interface KindFields {
   readonly undone: TakenBack
   readonly discarded: Discarded
   readonly gateRan: GateRan
+  readonly ownEdit: OwnEdit
 }
 
 /** What a line of this kind is given beside the fields every line has. */
@@ -811,6 +818,7 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
       }),
     ),
   }),
+  ownEdit: object<OwnEdit>({ path: text }),
 }
 
 const ruling = object<Ruling>({

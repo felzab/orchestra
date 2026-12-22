@@ -1,10 +1,12 @@
 // A call of a tool for files before it runs: the fence, then the person's own rules, then the claim on the path, then the
 // call itself.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
+import type { FaultPlace } from '../core/fault.ts'
 import { fileCallOf } from '../core/tool-calls.ts'
-import type { GoingOn, Refusal } from '../core/types.ts'
+import type { GoingOn, Refusal, Scope } from '../core/types.ts'
 import { isOwnAgent } from '../io/agents.ts'
 import { claimPath } from '../io/claims.ts'
+import { recordFault, showFault } from '../io/fault.ts'
 import { settleRefusal, withContext } from '../ops/do.ts'
 import { fenceEdit } from './edit-fence.ts'
 import { judgeFile } from './file-rules.ts'
@@ -36,13 +38,37 @@ export async function answerFileCall<E extends ToolCallInput>(
     missed.push(...unsaved)
     return deny
   }
-  const fenced = isWrite ? await settle(await fenceEdit($, scope, call)) : null
-  if (fenced !== null) return { deny: fenced }
-  const rule = agentId === null ? null : await judgeFile($, scope, call)
-  const ruled = rule?.decision === 'deny' ? { reason: rule.reason, instead: null, isPassable: false } : null
-  const barred = await settle(ruled)
-  if (barred !== null) return { deny: barred }
-  const claimed = isWrite && agentId !== null ? await settle(await claimPath($, scope, call)) : null
-  if (claimed !== null) return { deny: claimed }
-  return withContext(await run.goOn(e), missed)
+  const place = { event: 'tool.call', operation: null, tool: e.tool, agentId, payload: e }
+  const deny = await askEach($, scope, place, [
+    async () => (isWrite ? settle(await fenceEdit($, scope, call)) : null),
+    async () => {
+      const rule = agentId === null ? null : await judgeFile($, scope, call)
+      return settle(rule?.decision === 'deny' ? { reason: rule.reason, instead: null, isPassable: false } : null)
+    },
+    async () => (isWrite && agentId !== null ? settle(await claimPath($, scope, call)) : null),
+  ])
+  return deny === null ? withContext(await run.goOn(e), missed) : { deny }
+}
+
+/**
+ * The first refusal's text these questions give, asked one after the other, or `null` for none. One that breaks is recorded
+ * as a fault and counts as no refusal, and the next is asked, so that a broken fence costs no claim on the path.
+ */
+export async function askEach(
+  $: EngineInterface,
+  scope: Scope,
+  place: FaultPlace,
+  questions: readonly (() => Promise<string | null>)[],
+): Promise<string | null> {
+  for (const ask of questions) {
+    try {
+      const deny = await ask()
+      if (deny !== null) return deny
+    } catch (error) {
+      // Claude Code has given up on the handler, and its calls reject for that alone.
+      if (scope.signal.aborted) throw error
+      showFault($, place, await recordFault($, scope, error, place))
+    }
+  }
+  return null
 }
