@@ -21,8 +21,7 @@ export const landTexts = {
   treeGone: (name: string, tree: string, branch: string): string =>
     `The folder ${tree}, where ${name} had its own copy of the project, is gone or is no Git checkout any more. What ` +
     `${name} committed is safe on the Git branch "${branch}"; what it had not committed may be lost. Nothing landed. ` +
-    `A message to ${name} makes the copy anew; then make the same call. Where the message fails, call "brief" with ` +
-    `after="${name}" and name the branch in its notes.`,
+    `Call "brief" with after="${name}" and name the branch in its notes: the agent it orders goes on from there.`,
   otherBranch: (name: string, tree: string, at: string | null, recorded: string): string =>
     `${name}'s copy of the project in ${tree} has ${at === null ? 'no Git branch' : `the Git branch "${at}"`} checked ` +
     `out, but its work is expected on "${recorded}". Nothing landed. Bring its commits onto "${recorded}", check that ` +
