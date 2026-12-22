@@ -13,21 +13,11 @@ import { asLogLine, asPlan, asWork, type PlannedSession, type Session, type Work
 import { addToRequest } from '../core/request.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Phase, Written } from '../core/types.ts'
-import { findUnentered, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
+import { readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { type Change, changeJson, changeText, reach, readJson, readLines, writeJson } from '../io/store.ts'
 import { maskWords, type Masked } from '../io/words.ts'
-import {
-  endOnNetwork,
-  endUnreadable,
-  endUnsettled,
-  endUntaken,
-  endUnwritten,
-  isOnNetwork,
-  ran,
-  refuse,
-  step,
-} from '../io/work.ts'
+import { endUnreadable, endUnsettled, endUntaken, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { findAstray, findNames } from '../io/works.ts'
 import { listBranches } from '../io/workspace.ts'
 import { nameTexts } from '../text/names.ts'
@@ -118,7 +108,6 @@ async function runOpen($: EngineInterface, call: Call): Promise<Outcome> {
     readonly wayReason?: string
   } & ({ readonly session: string } | { readonly kind: Work['kind']; readonly request: readonly string[] })
   const how: Way = { way: given.way ?? 'full', wayReason: given.wayReason ?? null }
-  if (isOnNetwork(call)) return endOnNetwork
   // The name becomes a path, so its form is looked at first.
   const reason = refuseName(given.work)
   if (reason !== null) return refuse(reason)
@@ -138,14 +127,10 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   if (record.kind === 'unreadable') return endUnreadable(record.file)
   const isAgain = record.kind === 'found' && (await isOpenHere($, call, record.value, name))
   const known = record.kind === 'found' ? record.value : null
-  const look = (): Promise<Outcome | null> => step(workSteps.findNames, () => findBar($, call, given, known))
-  // Nobody is asked about a folder that is not taken then. A script hears first who has the folder.
-  const early = call.isTyped && !isAgain ? await look() : null
-  if (early !== null) return early
   const settled = await settleFolder($, call, isAgain ? { kind: 'named', work: name } : { kind: 'new' })
   if (settled.kind !== 'free') return endUnsettled(settled)
   if (isAgain) return goOn($, call, { work: name, kind }, await mask(), settled.note)
-  const bar = call.isTyped ? null : await look()
+  const bar = await step(workSteps.findNames, () => findBar($, call, given, known))
   if (bar !== null) return bar
   const judged = await judge($, call, { work: name, kind })
   if (judged.kind !== 'judged') return judged
@@ -305,14 +290,14 @@ async function findBar(
   if (known?.end === null && known.workspace !== call.place.workspace) {
     return refuse(nameTexts.workOf(name, known.workspace))
   }
-  const { branches, gitRefusal } = await listBranches($, call.place.workspace)
+  const { gitRefusal } = await listBranches($, call.place.workspace)
   if (gitRefusal !== null && kind === 'build') return refuse(workTexts.gitNeeded(gitRefusal))
   const { items, unreadable } = await findNames($, call.place.roots, name)
   const [shut] = unreadable
   if (shut !== undefined) return endUnreadable(shut)
   const isCutShort = await holdsRequestAlone($, call, name)
   const folders = isCutShort ? items.filter((folder) => folder.name !== name) : items
-  const reason = refuseTaken(name, folders, branches)
+  const reason = refuseTaken(name, folders)
   return reason === null ? null : refuse(reason)
 }
 
@@ -362,19 +347,12 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
   if (!isSessionName(name, session)) {
     return refuse(workTexts.sessionForm(name, planFile(workFolder(call.place.roots, name))))
   }
-  const look = async (): Promise<Outcome | null> => {
-    const found = await findSession($, call, name, session)
-    if ('kind' in found) return found
-    const astray = await findAstray($, call.place.roots, name)
-    return astray === null ? null : endUnreadable(astray)
-  }
-  // As for a new work: the person is asked behind the look. The question can stand for minutes, so it is looked again.
-  const early = call.isTyped ? await look() : null
-  if (early !== null) return early
   const settled = await settleFolder($, call, { kind: 'named', work: name })
   if (settled.kind !== 'free') return endUnsettled(settled)
-  const bar = await look()
-  if (bar !== null) return bar
+  const found = await findSession($, call, name, session)
+  if ('kind' in found) return found
+  const astray = await findAstray($, call.place.roots, name)
+  if (astray !== null) return endUnreadable(astray)
   const judged = await judge($, call, { work: name, kind: null })
   if (judged.kind !== 'judged') return judged
   const masked = await step(workSteps.maskReason, () => maskReason($, call, how.wayReason))
@@ -410,9 +388,7 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
       now.isOpen
         ? logOpened($, call, folder, { name: session, way: how.way })
         : logLine($, call, 'opened', { way: how.way }),
-    )) ??
-    // The folder may be taken though the record was held, and an open session is not written above.
-    endUnwritten(await findUnentered($, call, name))
+    ))
   // The reason stands nowhere where the session was open before.
   const ofReason = [masked.isMasked && !now.isOpen ? secretStrings.notKept : null, masked.fault]
   if (unsaved !== null) return { ...unsaved, text: ran([unsaved.text, ...ofReason]).text }

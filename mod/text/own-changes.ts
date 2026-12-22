@@ -1,4 +1,5 @@
 // What `begin` says where the session's branch is not the one checked out.
+import { sessionCutTexts } from './session-cut.ts'
 import { workTexts } from './work.ts'
 
 /** The session whose branch it is. */
@@ -14,6 +15,8 @@ const byOpen = (whose: Whose): string =>
   'lack the commits of the old one.'
 
 export const ownChangesTexts = {
+  unfinished: (work: string, session: string): string =>
+    `Setting up the session "${session}" did not finish. /orchestra:do open work=${work} session=${session} finishes it.`,
   notThere: (whose: Whose, words: string): string =>
     `This session's Git branch "${whose.branch}" does not exist, so this folder is still on the branch it was on. ` +
     `Git said:\n${workTexts.quote(words)}\n\nIf the branch was renamed, or only the remote still has it, bring it back ` +
@@ -21,6 +24,7 @@ export const ownChangesTexts = {
   noCommits: (whose: Whose): string =>
     `No Git commit is checked out in this folder, so this session's branch "${whose.branch}" was not checked out ` +
     `either. ${byOpen(whose)}`,
+  onNoBranch: `${sessionCutTexts.onNoBranch} Then make this call again.`,
   /** `standing` is the branch checked out, or `null` for none. */
   leftAlone: (whose: Whose, standing: string | null): string =>
     'This folder is a second checkout of the project (a Git worktree). It stands on ' +

@@ -211,6 +211,8 @@ export function makeEngine(given: Given = {}): Engine {
       ask: (question: string) =>
         answer(() => {
           asked.push(question)
+          // Claude Code refuses a longer one before it opens the dialog.
+          if (question.length > 2000) throw new Error('InputValidationError: about 2,000 characters at most')
           const given = answers.shift()
           if (given === undefined) throw new Error('nobody can answer')
           return given

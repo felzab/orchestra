@@ -18,12 +18,9 @@ import type { Call, Found, Refusal, Scope, Unreadable, Written } from '../core/t
 import { setOffered } from '../events/offer.ts'
 import { holderStrings } from '../text/holder.ts'
 import { takeoverStrings } from '../text/takeover.ts'
-import { workTexts } from '../text/work.ts'
 import { isUnderWay, recordFile, runs } from './agents.ts'
 import { recordFault, showFault } from './fault.ts'
 import { changeJson, readEntries, readJson, readLines, writeJson } from './store.ts'
-import { nameFile } from './work.ts'
-import { findAstray } from './works.ts'
 
 export function readHeld($: EngineInterface, scope: Scope): Promise<Found<Held>> {
   return readJson($, heldFile(scope.place), asHeld)
@@ -35,8 +32,6 @@ export function readHeld($: EngineInterface, scope: Scope): Promise<Found<Held>>
 export async function noteStart($: EngineInterface, page: 'start' | 'setup'): Promise<void> {
   const { value: old = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
   await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, typePage(old, page))
-  // A yes that was never used would go on counting, however long the other conversation has been at work again.
-  if (page === 'start') await $.state.set({ plugin: 'orchestra', key: 'folderYes' }, null)
 }
 
 /** Run at the start of each turn of the main conversation: a typed page gets its turn, and a `setup` then ends with it. */
@@ -53,19 +48,15 @@ export async function countsAsTyped($: EngineInterface, origin: Call['origin'], 
 
 // Taking the folder
 
-/**
- * What a call is about to work on: a new work, one it names, or whichever stands in this folder. `value`: none, since it
- * changes a value of the person's, for which nothing is taken.
- */
-export type Goal =
-  { readonly kind: 'new' } | { readonly kind: 'named'; readonly work: string } | { readonly kind: 'here' | 'value' }
+/** What a call is about to work on: a new work, one it names, or whichever stands in this folder. */
+export type Goal = { readonly kind: 'new' | 'here' } | { readonly kind: 'named'; readonly work: string }
 
 /** Whether a call may go on in its folder. */
 export type Settled =
   /**
    * `work` is the one to take the folder for with `takeFolder`, and `null` for a new one, which `open` names itself, and
-   * for a value and where no work stands here, so that nothing is taken. `note` is the sentence on the work last worked
-   * on there, or `null` where there is nothing to say.
+   * where no work stands here, so that nothing is taken. `note` is the sentence on the work last worked on there, or
+   * `null` where there is nothing to say.
    */
   | { readonly kind: 'free'; readonly work: string | null; readonly note: string | null }
   /** The person was asked and said no. Nothing is changed, `answer` says where the work goes on, and the call ends with 1. */
@@ -74,8 +65,7 @@ export type Settled =
 
 /**
  * Settles the folder, with one question to the person where the other conversation is still at work. The registry calls
- * it with `here` for each call that changes `the work`, and with `value` for a value of the person's that the coordinator
- * changes by itself; `begin` and `open` call it themselves.
+ * it with `here` for each call that changes `the work`; `begin` and `open` call it themselves.
  */
 export async function settleFolder($: EngineInterface, call: Call, goal: Goal): Promise<Settled> {
   const held = await readHeld($, call)
@@ -86,17 +76,6 @@ export async function settleFolder($: EngineInterface, call: Call, goal: Goal): 
     // A damaged file names nobody, which leaves open which work stands here and whether somebody is at work on it.
     const isOpenQuestion = !call.isTyped || (heldWork === null && goal.kind === 'here')
     return isOpenQuestion ? decline(holderStrings.damaged(held.file)) : free(goal, heldWork)
-  }
-  if (goal.kind === 'here') {
-    // The folder's file stays where somebody copied or moved the folder by hand, and the record then names the new one.
-    const record = await readJson($, workFile(workFolder(call.place.roots, held.value.work)), asWork)
-    // A record read through a link out of the data folder is no work's, as `status` and `begin` judge it.
-    const astray = record.kind === 'found' ? await findAstray($, call.place.roots, held.value.work) : null
-    if (astray !== null) return decline(nameFile(astray))
-    // One that has ended goes on nowhere.
-    const goesOn = record.kind === 'found' && record.value.end === null
-    const workspace = goesOn ? record.value.workspace : call.place.workspace
-    if (workspace !== call.place.workspace) return decline(workTexts.elsewhere(held.value.work, workspace))
   }
   if (held.value.conversation === call.place.conversation) return free(goal, held.value.work)
   return settleBeside($, call, goal, held.value, heldWork !== null)
@@ -119,7 +98,7 @@ async function settleBeside(
   // What a damaged record says of an end is not known, so its session counts as open.
   const work: Work | null = record.kind === 'found' ? record.value : null
   const isFinished = work !== null && work.end !== null
-  if (isFinished && (goal.kind === 'here' || goal.kind === 'value')) return free(goal, null)
+  if (isFinished && goal.kind === 'here') return free(goal, null)
 
   const open = work === null ? null : findOpenSession(work)
   const isOpen = work === null || open !== null
@@ -128,7 +107,6 @@ async function settleBeside(
   const agents = await readEntries($, agentsFolder(folder), asHelper)
   const helpers = agents.items.map((entry) => entry.value).filter((helper) => helper.session === session?.name)
   const running = helpers.filter((helper) => helper.state === 'running').map((helper) => helper.name)
-  const shut = [...lines.unreadable, ...agents.unreadable].find((file) => file.cause !== 'broken')
   const lastLine = lines.items.at(-1)
   const lastLineAt = lastLine === undefined ? null : Date.parse(lastLine.at)
   const { value: yes = null } = await $.state.get({ plugin: 'orchestra', key: 'folderYes' })
@@ -146,14 +124,10 @@ async function settleBeside(
     lastLineAt,
     running,
     isStopped: (open?.stoppedAt ?? null) !== null,
-    isShut: shut !== undefined,
   })
   if (verdict === 'declined') {
-    const reason = isOpen ? holderStrings.declined(held.title) : holderStrings.gaveUp(held.work, held.title)
-    // A script whose conversation held the folder has gone on with it already, so it hears only who holds it now.
-    return decline(call.origin === 'sdk' && !hasHeld ? `${reason} ${holderStrings.oneConversation}` : reason)
+    return decline(isOpen ? holderStrings.declined(held.title) : holderStrings.gaveUp(held.work, held.title))
   }
-  if (verdict === 'unknown' && shut !== undefined) return decline(holderStrings.shut(shut))
   if (verdict === 'asks' && lastLineAt !== null) {
     const question = holderStrings.question(held.work, held.title, minutesBetween(lastLineAt, now), running)
     return askPerson($, call, goal, held, question)
@@ -165,7 +139,6 @@ async function settleBeside(
     title: held.title,
     at: lastLine?.at ?? null,
     helpers: helpers.filter(hasNotReported).map((helper) => helper.name),
-    staysUnfinished: isForOther(goal, held),
   })
   return { ...free(goal, held.work), note }
 }
@@ -183,13 +156,9 @@ async function askPerson($: EngineInterface, call: Call, goal: Goal, held: Held,
     // The dialog may have stood open for long. A conversation that came meanwhile gets a question of its own.
     return settleFolder($, call, goal)
   }
-  await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, null)
-  const isUnanswered = words.trim() === ''
-  // Where no dialog could open, the person has not read yet who is at work.
-  const answer = [isUnanswered ? question : holderStrings.goesOnThere(held.work, held.title)]
+  const answer = [holderStrings.goesOnThere(held.work, held.title)]
   if (isForOther(goal, held)) answer.push(holderStrings.ownFolder)
-  if (isUnanswered) answer.push(holderStrings.noAnswer)
-  else if (words !== holderStrings.leaveIt) answer.push(holderStrings.yourWords(words))
+  if (words.trim() !== '' && words !== holderStrings.leaveIt) answer.push(holderStrings.yourWords(words))
   return { kind: 'no', answer: answer.join(' ') }
 }
 
@@ -198,7 +167,7 @@ const isForOther = (goal: Goal, held: Held): boolean =>
 
 /** `standing` is the work that stands in the folder, or `null` for none. */
 function free(goal: Goal, standing: string | null): Settled & { kind: 'free' } {
-  const work = { new: null, here: standing, value: null, named: goal.kind === 'named' ? goal.work : null }[goal.kind]
+  const work = { new: null, here: standing, named: goal.kind === 'named' ? goal.work : null }[goal.kind]
   return { kind: 'free', work, note: null }
 }
 
@@ -215,9 +184,9 @@ const decline = (reason: string): Settled => ({
  * afterwards. `note`, the sentence of `settleFolder`, stands in front of the call's answer from the moment the file names
  * this conversation, whatever comes of the rest.
  *
- * The folder's file alone decides the answer, unless a later orchestra wrote the work. `held` means that nothing was
- * changed. `written` means that the folder is taken, though the entry in `work.json` may be missing, which
- * `findUnentered` tells.
+ * `held` names the file that another program holds: the folder's, and then nothing was changed, or the work's record. By
+ * then the folder's file names this conversation, so the next call enters it into the record. `written` means that the
+ * folder is taken, though a damaged record lacks the entry.
  */
 export async function takeFolder(
   $: EngineInterface,
@@ -248,7 +217,7 @@ export async function takeFolder(
   // Nothing is changed in a work that a later orchestra wrote, also where this conversation was named for it already.
   const isNewer = entered.kind === 'unreadable' && entered.file.cause === 'newer'
   // It is stopped where another conversation has been named by now, or Claude Code has given up on the handler.
-  if (entered.kind === 'stopped' || isNewer) return entered
+  if (entered.kind === 'stopped' || entered.kind === 'held' || isNewer) return entered
   await markGone($, scope, work, wasNamed)
   return { kind: 'written' }
 }
@@ -301,15 +270,6 @@ async function findMissed($: EngineInterface, scope: Scope, work: string, wasNam
 
 /** Whether a file could not be read for a while alone: another program held it, or it did not come back in time. */
 const isPassing = ({ cause }: Unreadable): boolean => cause === 'held' || cause === 'slow'
-
-/** The record of the work as held where `takeFolder` could not enter this conversation there, which it does not say. */
-export async function findUnentered($: EngineInterface, { place }: Scope, work: string): Promise<Written | null> {
-  const path = workFile(workFolder(place.roots, work))
-  const record = await readJson($, path, asWork)
-  const open = record.kind === 'found' ? findOpenSession(record.value) : null
-  const isEntered = open?.conversations.some(({ id }) => id === place.conversation) ?? true
-  return isEntered ? null : { kind: 'held', path }
-}
 
 /** The conversation this one was cleared from. It stands here since `$.state` is empty after a clear. */
 let clearedFrom: string | null = null

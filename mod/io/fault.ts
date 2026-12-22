@@ -59,7 +59,7 @@ export async function recordFault(
   }
   try {
     const known = scope ?? (await recallScope($))
-    const own = scopeOf(known, known?.place.roots ?? (await findRoots($)), place.event)
+    const own = scopeOf(known, known?.place.roots ?? (await findRoots($)))
     const asked = { agentType: await readAgentType($, place.agentId), permissionMode: await readMode($) }
     const report = await describeFault(error, place, asked, await readVersions($), await readKinds($, own))
     const isSaved = (await orNull(() => saveIssue($, own, report))) === true
@@ -140,15 +140,12 @@ function unsaved(place: FaultPlace): Told {
   return { text: faultTexts.unsaved(place.operation, place.isAnswered), isFirst }
 }
 
-/**
- * The scope a fault is written with: a `.catch` has 15 seconds in all, and the end of a session has 1.5, so nothing waits
- * there. `whatBars` is asked for the log's line alone.
- */
-function scopeOf(scope: Scope | null, roots: Roots, event: string): Scope {
+/** The scope a fault is written with: a `.catch` has 15 seconds in all. `whatBars` is asked for the log's line alone. */
+function scopeOf(scope: Scope | null, roots: Roots): Scope {
   return {
     place: scope?.place ?? { conversation: '', workspace: '', workspaceKey: '', roots },
     signal: new AbortController().signal,
-    patience: { msLeft: event === 'session.end' ? 0 : Math.min(scope?.patience.msLeft ?? 5000, 5000) },
+    patience: { msLeft: Math.min(scope?.patience.msLeft ?? 5000, 5000) },
     whatBars: scope?.whatBars ?? (() => Promise.resolve(null)),
   }
 }

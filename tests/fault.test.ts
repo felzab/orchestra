@@ -423,22 +423,6 @@ test('a fault whose file is damaged is logged, and the file stays as it is', asy
   expect([faults().length, files.get(path)]).toEqual([2, '{"signature":'])
 })
 
-test('at the end of a session a fault waits for no held file, and is logged all the same', async () => {
-  const { $, faults, files, holdFile, issues } = makeHeldEngine('this-conversation')
-  for (const [name, count] of [
-    ['session.end', 1],
-    ['turn.start', 2],
-  ] as const) {
-    const place = { ...event, event: name }
-    await recordFault($, makeScope(), thrownAt('here'), place)
-    const [path = ''] = issues().at(-1) ?? []
-    holdFile(path, 'EBUSY', 1)
-    await recordFault($, makeScope(), thrownAt('here'), place)
-    expect(JSON.parse(files.get(path) ?? '')).toMatchObject({ count })
-  }
-  expect(faults()).toHaveLength(4)
-})
-
 test('a handler out of time is logged by the scope it had, where that is still this conversation', async () => {
   const logged = async (scope: Scope, conversation: string): Promise<number> => {
     const { $, faults, issues } = makeHeldEngine('this-conversation')

@@ -472,12 +472,11 @@ Each precondition has a `command`, a `requirement` or both.
 | `items` | a list or `null` | The pieces of work an agent is sent out for |
 | `items[].id` | text of the form S7 | Its id. Never give one a second time |
 | `items[].title` | text | Its title |
-| `items[].paths` | a list of texts | The files it changes: each relative to the project's folder, or absolute inside the work's `design/` or `specs/` |
+| `items[].paths` | a list of texts | The files it changes. `brief` refuses an order that changes one outside the project's folder and the work's `design/` and `specs/` |
 | `items[].requirements` | a list of texts | The ids of its requirements |
 | `items[].premises` | a list | What it takes as given |
 | `items[].premises[].claim` | text | The claim |
 | `items[].premises[].source` | text | Where it can be checked |
-| `items[].expectedChangedLines` | a whole number, 0 or more, or `null` | How many lines it is expected to change |
 | `items[].landed` | text or `null` | The commit that brought its work into the session's branch, `null` until then and once that was undone |
 
 ### `<work>/rulings.jsonl`
@@ -555,8 +554,9 @@ Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged`, `landed`, `u
 - `gateRan`: the project's own check ran. `commit` is the commit it ran on, and `commands` each command that ran,
   with its `command`, its `exitCode`, or `null`, its `seconds`, and the path of its output as `output`.
 - `changedOutside`: files of the project's folder or of the work's own changed while agents worked, and not by
-  orchestra. `paths` is each file's whole path, and `agents` the names of the agents that worked then. A file
-  that Git ignores, or that lies in a submodule, is not watched.
+  orchestra. `paths` is each file's whole path, and `agents` the names of the agents that worked then. Where a
+  submodule moved to another commit and no file in it is changed beside that, its folder is named. A file that
+  Git ignores is not watched.
 - `swept`: working files of ended sessions, or branches of discarded work, were deleted. `sessions` names the
   sessions and `branches` the branches.
 - `ownEdit`: Claude set out to change a file of the project itself, and not through an agent. `path` is the file's
@@ -624,7 +624,7 @@ field can be missing, and a missing field means `null`.
 
 An agent's report as it gave it, with each key and token taken out. Where it ended without one, the file holds its last text under `unstructured`
 and the fields of a report stay out. Every reader finds a report by the file's name, which is its `name` and its
-`round`: a report that stands under another name is renamed to its own, and nothing inside it is changed.
+`round`.
 
 A field below that is "needed unless `unstructured` stands" takes `null` only beside `unstructured`, and can be left
 out there. In a report without `unstructured` each of them has to be there and none is `null`: a list with nothing in it
@@ -644,18 +644,14 @@ is written `[]`.
 | `requirements[].id` | text of the form REQ-7 | The requirement |
 | `requirements[].verdict` | one of `met`, `met-in-part`, `not-met`, `built-differently` | How far it is met |
 | `requirements[].evidence` | text | What shows it |
-| `requirements[].reason` | text or `null` | Why it is not met as written |
 | `findings` | a list or `null` | Needed unless `unstructured` stands: what it found wrong |
 | `findings[].title` | text | The finding in a line |
 | `findings[].class` | one of `important`, `minor`, `optional` | How much it matters |
-| `findings[].silent` | true or false | Whether nothing fails or shows where it bites |
-| `findings[].origin` | one of `this-change`, `earlier` | Whether this work brought it in |
 | `findings[].place` | an object | Where it stands |
 | `findings[].place.path` | text | The file |
 | `findings[].place.symbol` | text | The name or the heading in it |
 | `findings[].harm` | text | What goes wrong |
 | `findings[].likelihood` | text | How likely that is |
-| `findings[].checklist` | text or `null` | The item of a checklist that found it |
 | `findings[].repair` | text | The smallest repair |
 | `findings[].proof` | text or `null` | A command or a quoted passage that shows it |
 | `findings[].unproven` | true, false or `null` | Whether it stands without a proof |
@@ -666,7 +662,6 @@ is written `[]`.
 | `notTested` | a list of texts or `null` | What no test of its covers, a writer's alone |
 | `riskiestLine` | text or `null` | The line it trusts least, a writer's alone |
 | `unstructured` | text or `null` | Its last text, where it ended without a report |
-| `notNamed` | a list of texts or `null` | Needed with `unstructured`: the requirements of its order, which it named none of |
 
 ### `<work>/<session>/scratch/agent-<id>/set-up.json`
 

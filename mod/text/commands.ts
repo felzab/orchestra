@@ -69,8 +69,4 @@ export const commandStrings = {
     ].join('\n'),
   sectionLeftOut: (name: string, told: string): string => `The part "${name}" broke and is left out. ${told}`,
   checkSkipped: (name: string, told: string): string => `The check "${name}" broke and was skipped. ${told}`,
-
-  // A result too long to answer with
-  longResult: (path: string): string => `The result is too long to show. All of it is in ${path}, and it begins so:`,
-  longResultNotKept: 'The result is too long to show, and the file for the rest could not be written. It begins so:',
 }

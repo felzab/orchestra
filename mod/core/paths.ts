@@ -1,7 +1,7 @@
 // Where orchestra's files stand: the one place that puts a path together. The list of their names is files.ts.
 import type { Place, Roots } from './types.ts'
 import { ownFolders } from './files.ts'
-import { entryId, toHex } from './time.ts'
+import { toHex } from './time.ts'
 
 /** What decides the two roots, each `null` where it is not set. */
 export interface Surroundings {
@@ -88,9 +88,6 @@ export const messagesFile = (folder: string, name: string): string => `${folder}
 // Under the cache root
 
 export const resultsFolder = (roots: Roots): string => `${roots.cache}/results`
-/** The whole text of a result too long to answer with. Two calls in one second get a name each. */
-export const resultFile = (roots: Roots, operation: string, milliseconds: number): string =>
-  `${resultsFolder(roots)}/${operation}-${entryId(milliseconds)}.txt`
 export const doctorFolder = (roots: Roots): string => `${roots.cache}/doctor`
 /** The folder of one session of a work under the cache root; the folders below stand in it. */
 export const sessionCacheFolder = (roots: Roots, work: string, session: string): string =>

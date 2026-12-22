@@ -39,14 +39,6 @@ declare module 'claude-code' {
       /** The sentences this conversation was told of what the files of settings hold now and orchestra cannot take. */
       toldSettings: string[]
       /**
-       * Whether an agent of orchestra's was started in this process, anew or by a message, one member for each, under
-       * Claude Code's id of it, so that two starts at once each write their own. Empty after a new process, `--resume`
-       * and `/clear`, as `$.state` is, so an agent that `$.agent.list()` no longer names counts as running only where this
-       * conversation started it in this process. A conversation that lost the folder sets the member of each agent it
-       * stopped to `false`, since it writes no record into the work then.
-       */
-      startedAgents: StateFamily<boolean>
-      /**
        * When each agent of orchestra's was last heard of, under Claude Code's id of it (REQ-2057): written into its record
        * only where the record is written for another reason.
        */

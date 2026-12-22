@@ -15,8 +15,8 @@ import { appendLine, readJson } from './store.ts'
  * no session yet: a log alone would make a folder of the work's name that `open` then refuses. Between two sessions the
  * line bears the name of the last, but for `usage`, which is written of a session without an end alone. `about` names the
  * work the line is about, where a call judged one: where the conversation now holds another, it writes nothing and
- * answers `stopped`. `dispatcher` names the conversation that sent out the agent whose end the line tells: after a clear
- * the line is written where the folder's file still names that conversation, as the agent's record is.
+ * answers `stopped`. `dispatcher` names the conversation that sent out the agent at whose end the line is written: after a
+ * clear it is written where the folder's file still names that conversation, as the agent's record is.
  */
 export async function logLine<K extends LogKind>(
   $: EngineInterface,

@@ -187,12 +187,11 @@ export interface PlannedItem {
   /** `S<n>`, by one counter for the work. */
   readonly id: string
   readonly title: string
-  /** Each relative to the workspace, or absolute under the work's own `design/` or `specs/`. */
+  /** `brief` refuses an order that changes one outside the workspace and the work's own `design/` and `specs/`. */
   readonly paths: readonly string[]
   /** The ids of its requirements. */
   readonly requirements: readonly string[]
   readonly premises: readonly Premise[]
-  readonly expectedChangedLines?: number
   /** The commit by which its work landed. Missing until then, and again once that landing was undone. */
   readonly landed?: string
 }
@@ -358,7 +357,7 @@ interface Filed {
   readonly at: string
 }
 
-/** The fields of a `report` call, as the agent gave them. A list with nothing in it is given empty. */
+/** The fields of a `report` call, as the agent gave them. A list it left out stands as an empty one. */
 interface ReportFields {
   readonly status: 'done' | 'done-with-concerns' | 'needs-answer'
   /** At most 1,500 bytes. */
@@ -383,29 +382,20 @@ export interface GivenReport extends Filed, ReportFields {}
 /** The text of an agent that ended a second time without the call, filed as it stands. */
 export interface UnstructuredReport extends Filed {
   readonly unstructured: string
-  /** Every requirement id of its order, since it named none. */
-  readonly notNamed: readonly string[]
 }
 
 interface Verdict {
   readonly id: string
   readonly verdict: 'met' | 'met-in-part' | 'not-met' | 'built-differently'
   readonly evidence: string
-  /** `null` where it was met. */
-  readonly reason: string | null
 }
 
 interface Finding {
   readonly title: string
   readonly class: 'important' | 'minor' | 'optional'
-  /** Whether nothing fails or shows where it bites. */
-  readonly silent: boolean
-  readonly origin: 'this-change' | 'earlier'
   readonly place: { readonly path: string; readonly symbol: string }
   readonly harm: string
   readonly likelihood: string
-  /** The checklist item that found it, where one did. */
-  readonly checklist: string | null
   /** The smallest repair. */
   readonly repair: string
   /** A command or a quoted passage, and `null` where it is marked `unproven`. */
@@ -711,10 +701,9 @@ const plan = object<Plan>(
           paths: listOf(text),
           requirements: listOf(requirementId),
           premises: listOf(object<Premise>({ claim: text, source: text })),
-          expectedChangedLines: { type: 'integer', minimum: 0 },
           landed: text,
         },
-        ['expectedChangedLines', 'landed'],
+        ['landed'],
       ),
     ),
   },
@@ -870,7 +859,6 @@ export const reportFields = {
       id: requirementId,
       verdict: { enum: ['met', 'met-in-part', 'not-met', 'built-differently'] },
       evidence: text,
-      reason: textOrNull,
     }),
   ),
   findings: listOf(
@@ -878,12 +866,9 @@ export const reportFields = {
       {
         title: text,
         class: { enum: ['important', 'minor', 'optional'] },
-        silent: { type: 'boolean' },
-        origin: { enum: ['this-change', 'earlier'] },
         place: object<Finding['place']>({ path: text, symbol: text }),
         harm: text,
         likelihood: text,
-        checklist: textOrNull,
         repair: text,
         proof: textOrNull,
         unproven: { type: 'boolean' },
@@ -900,7 +885,7 @@ export const reportFields = {
 } satisfies Readonly<Record<keyof ReportFields, Schema>>
 
 const givenReport = object<GivenReport>({ ...filed, ...reportFields }, ['notTested', 'riskiestLine'])
-const unstructuredReport = object<UnstructuredReport>({ ...filed, unstructured: text, notNamed: listOf(requirementId) })
+const unstructuredReport = object<UnstructuredReport>({ ...filed, unstructured: text })
 
 /** The schema of each file, or of each line of it, by its name in `files.ts`, so that a check can hold a page to them. */
 export const fileSchemas: Readonly<Record<string, Schema>> = {

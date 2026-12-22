@@ -148,8 +148,6 @@ export const workTexts = {
       : `Planned: ${planned.join(', ')}. Open one by /orchestra:do open work=${work} session=<its name>.`),
 
   // Where something does not go through
-  onNetwork:
-    'Orchestra cannot work in a network folder. Copy the project to a folder on this computer and start there.',
   unreadable: (path: string, line: number | null, reason: string): string =>
     `${path}${line === null ? '' : `, line ${String(line)},`} cannot be read: ${reason}.`,
   /** What to do about it, behind that sentence. Of the other two causes the reason says it. */
@@ -158,8 +156,8 @@ export const workTexts = {
     return cause === 'held' ? ' Try again once it can be opened.' : ''
   },
   notTaken: (path: string): string =>
-    `Orchestra could not change ${path}: another program holds it, or this account may not change it. So this ` +
-    'conversation could not take the folder, and nothing was changed. Try again in a moment.',
+    `Orchestra could not change ${path}: another program holds it, or this account may not change it. So the ` +
+    'call ended there. Try again in a moment.',
   stopped:
     'Orchestra stopped before it was done, since another conversation took this folder or Claude Code ended the call. ' +
     '/orchestra:status shows where the work stands.',

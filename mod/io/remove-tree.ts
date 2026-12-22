@@ -268,11 +268,15 @@ async function judgeAgent($: EngineInterface, scope: Scope, agentId: string): Pr
 }
 
 /**
- * Takes away each link that git does not track, as a link: `git worktree remove` empties what a junction leads to
- * (docs/platform.md, D81). The listing's `isLink` tells one, and nothing behind it is looked at. Git takes away the links
- * it tracks itself. An error ends the removal, since git must never meet a link that stayed.
+ * Each link in the tree that git does not track: `git worktree remove` empties what a junction leads to
+ * (docs/platform.md, D81), and takes away the links it tracks itself. The listing's `isLink` tells one, and nothing behind
+ * it is looked at. It throws where a folder cannot be looked through or git does not say what it tracks.
  */
-async function removeLinks($: EngineInterface, tree: string, hasSubmodules: boolean): Promise<void> {
+export async function untrackedLinks(
+  $: EngineInterface,
+  tree: string,
+  hasSubmodules: boolean,
+): Promise<readonly string[]> {
   const links: string[] = []
   const folders = ['']
   for (const below of folders) {
@@ -288,12 +292,19 @@ async function removeLinks($: EngineInterface, tree: string, hasSubmodules: bool
     }
   }
   const deeper = hasSubmodules ? ['--recurse-submodules'] : []
+  const untracked: string[] = []
   for (let at = 0; at < links.length; at += pathsAtOnce) {
     const some = links.slice(at, at + pathsAtOnce)
     const answer = await ask($, tree, ['--literal-pathspecs', 'ls-files', '-z', ...deeper, '--', ...some])
     const tracked = answer.split('\0')
-    for (const link of some.filter((one) => !tracked.includes(one))) await $.fs.remove(`${tree}/${link}`)
+    untracked.push(...some.filter((one) => !tracked.includes(one)).map((link) => `${tree}/${link}`))
   }
+  return untracked
+}
+
+/** Takes each of them away as a link. An error ends the removal, since git must never meet a link that stayed. */
+async function removeLinks($: EngineInterface, tree: string, hasSubmodules: boolean): Promise<void> {
+  for (const link of await untrackedLinks($, tree, hasSubmodules)) await $.fs.remove(link)
 }
 
 /**

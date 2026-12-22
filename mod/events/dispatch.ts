@@ -26,7 +26,7 @@ import { promptFiles, promptOf } from '../core/prompt.ts'
 import { asHelper, asWork, type Helper, type Session, type Started } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { DispatchHold, GoingOn, JsonValue, Refusal, Scope, StartSteps, Written } from '../core/types.ts'
-import { findStarted, hasStarted, isName, isOwnType, noteStarted, recordFile } from '../io/agents.ts'
+import { findStarted, hasStarted, isName, isOwnType, recordFile } from '../io/agents.ts'
 import { readSettings, type Settings } from '../io/config.ts'
 import { historyOf } from '../io/history.ts'
 import { look } from '../io/holder.ts'
@@ -737,7 +737,6 @@ async function noteSpawn(
     followed.succeeds = old.succeeds ?? null
     return { agentId, model, tree, branch, lastEventAt: now, created: [...(old.created ?? []), ...made] }
   })
-  await noteStarted($, agentId)
   await hear($, agentId, now, true)
   failOn([index, record])
   if (asked?.fault) throw asked.fault.error
@@ -802,7 +801,9 @@ async function answerResume(
       const all = messagesOf(file)
       const last = all.at(-1)
       // One sent by a ref, or by the program itself, stands in no messages file, so an entry could point at none.
-      if (last === undefined || e.prompt === '' || last.text !== e.prompt) return holdTexts.heldUnkept(name)
+      if (last === undefined || e.prompt === '' || last.text !== e.prompt) {
+        return held.trigger === 'go-on' ? holdTexts.heldUnkept(name) : held.sentence
+      }
       const { at } = all.find((one) => one.text === e.prompt && isUndelivered(file, one.at)) ?? last
       const text = holdTexts.message(name, messages, at)
       const entry = { kind: 'message', text, holder: 'coordinator', trigger: held.trigger, agent: name }
@@ -856,7 +857,6 @@ async function noteResume(
     readonly status: AgentStatus | undefined
   },
 ): Promise<void> {
-  await noteStarted($, agentId)
   const now = timeAt(await $.clock.now())
   // Its record says it runs from here on, so no first request writes it.
   await hear($, agentId, now, false)

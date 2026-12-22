@@ -326,7 +326,7 @@ test('the mod registers its tools with their fields, answers one, logs the week 
 
   engine.files.set(held, JSON.stringify({ conversation: 'other', title: 'Shop 2', work: 'shop' }))
   await $.turn.start({ text: '', turnId: 'one' })
-  expect(said.join()).toContain('This work goes on in')
+  expect(said.join()).toContain('Orchestra works in')
 })
 
 test('beside the conversation that was cleared right before, a typed begin asks nothing', async ($, on) => {

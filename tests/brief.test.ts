@@ -632,7 +632,7 @@ function linkOf(name: string, succeeds: string, id: string): Record<string, stri
 }
 
 test('the questions of round 1 are not carried where round 2 ended without a structured report', async () => {
-  const unstructured = JSON.stringify({ name: 'S1-BUILD', round: 2, at, unstructured: 'Half done.', notNamed: [] })
+  const unstructured = JSON.stringify({ name: 'S1-BUILD', round: 2, at, unstructured: 'Half done.' })
   const folder = earlierOf('ended', {
     [earlierFiles.first]: reportOf(1, ['Which till?']),
     [earlierFiles.second]: unstructured,
