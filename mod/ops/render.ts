@@ -1,11 +1,13 @@
 // Renders a page to pictures at given widths, so that whoever builds or judges it sees it as a person would.
 import type { EngineInterface } from 'claude-code'
-import { scratchFolder, sessionCacheFolder } from '../core/paths.ts'
+import { isFromPerson } from '../core/holder.ts'
+import { capturesFolder, scratchFolder, sessionCacheFolder } from '../core/paths.ts'
 import type { Call, JsonObject, Operation, Outcome } from '../core/types.ts'
+import { judgeFile } from '../events/file-rules.ts'
 import { findStarted, ownTypeOf } from '../io/agents.ts'
 import { ruleFor } from '../io/deny-rules.ts'
 import { findLiveSession } from '../io/holder.ts'
-import { addressOf, findBrowser, isAddress, nameOf, type Picture, takePicture } from '../io/render.ts'
+import { addressOf, type Browser, findBrowser, isAddress, nameOf, type Picture, takePicture } from '../io/render.ts'
 import { reach } from '../io/store.ts'
 import { endUnreadable, refuse, step } from '../io/work.ts'
 import { spellOrNull } from '../io/workspace.ts'
@@ -43,10 +45,10 @@ export function render($: EngineInterface): Operation {
     handler: (call) => runRender($, call),
     byHand: [
       "Take the first of these browsers that is there. On Windows: Edge, then the newest msedge.exe under Microsoft\\EdgeCore\\<version> in the program folders, then Chrome. On macOS and Linux: Chrome, then Chromium, then Edge. Where there is none, say that the page was not rendered. Never open the desktop app's own browser pane for this.",
-      'Run it once for each width, with a time limit of 20 seconds, and end every process it started where it takes longer: <browser> --headless --user-data-dir=<a new folder> --no-first-run --no-default-browser-check --disable-extensions --hide-scrollbars "--screen-info={<width × scale>x<height × scale> devicePixelRatio=<scale>}" --start-fullscreen --force-device-scale-factor=<scale> --screenshot=<file> <address>. Add --disable-features=msImplicitSignin on Windows, and --password-store=basic --use-mock-keychain elsewhere. Take no --window-size: it cuts a narrow page off.',
-      'Write each picture under a name that is still free, into your scratch folder, or as the coordinator into captures/ in the folder of the session under the cache root. Render no file that a permission rule keeps Claude from reading.',
+      'Run it once for each width, with a time limit of 20 seconds, and end every process it started where it takes longer: <browser> --headless --user-data-dir=<a new folder> --no-first-run --no-default-browser-check --disable-extensions --hide-scrollbars "--screen-info={<width × scale>x<height × scale> devicePixelRatio=<scale>}" --start-fullscreen --force-device-scale-factor=<scale> --virtual-time-budget=5000 --screenshot=<file> <address>. Add --disable-features=msImplicitSignin on Windows, and --password-store=basic --use-mock-keychain elsewhere. Take no --window-size: it cuts a narrow page off.',
+      'Write each picture under a name that is still free, into your scratch folder, or as the coordinator into captures/ in the folder of the session under the cache root. Render no file and no address that a permission rule keeps Claude from.',
       'Delete the new folder after each run, also after one that failed. Look at the width and height of each picture, delete one of another size than you asked for, and name the paths of the others.',
-      noteByHand,
+      `As an agent, name what you did in your report and leave out the rest of this step. As the coordinator: ${noteByHand}`,
     ],
   }
 }
@@ -67,7 +69,7 @@ async function runRender($: EngineInterface, call: Call): Promise<Outcome> {
   const { view, widths, height = 900, scale = 1 } = givenOf(call.input)
   const folder = await step(renderSteps.findFolder, () => findFolder($, call))
   if (typeof folder !== 'string') return folder
-  const address = isAddress(view) ? view : await step(renderSteps.findView, () => findFile($, view))
+  const address = await step(renderSteps.findView, () => (isAddress(view) ? findPage($, view) : findFile($, call, view)))
   if (typeof address !== 'string') return address
   const found = await step(renderSteps.findBrowser, () => findBrowser($))
   if (found.kind === 'missing') return { kind: 'failed', text: renderTexts.noBrowser(found.names) }
@@ -81,8 +83,8 @@ async function runRender($: EngineInterface, call: Call): Promise<Outcome> {
     kind: pictures.every(({ kind }) => kind === 'taken') ? 'ran' : 'failed',
     text: [
       renderTexts.browser(browser.name),
-      ...pictures.map((picture) => tell(picture, browser.name)),
-      ...pictures.flatMap(({ stayed }) => stayed.map(({ path, reason }) => renderTexts.stayed(path, reason))),
+      ...pictures.map((picture) => tell(picture, browser)),
+      ...pictures.flatMap(({ profile, stayed }) => (stayed === null ? [] : [renderTexts.stayed(profile, stayed)])),
     ].join('\n'),
   }
 }
@@ -93,7 +95,7 @@ async function findFolder($: EngineInterface, call: Call): Promise<string | Outc
   if (call.agentId === null) {
     const live = await findLiveSession($, call)
     if (live === null) return { kind: 'failed', text: renderTexts.noSession }
-    return `${sessionCacheFolder(roots, live.work, live.session.name)}/captures`
+    return capturesFolder(sessionCacheFolder(roots, live.work, live.session.name))
   }
   const started = await findStarted($, call.agentId)
   if (started.kind === 'unreadable') return endUnreadable(started.file)
@@ -104,10 +106,23 @@ async function findFolder($: EngineInterface, call: Call): Promise<string | Outc
   return scratchFolder(sessionCacheFolder(roots, work, session), name)
 }
 
+/**
+ * The address itself, or the outcome that ends the call where the person's rules bar Claude from it. One of this computer
+ * is not asked about, so that a rule against the web leaves the project's own pages.
+ */
+async function findPage($: EngineInterface, view: string): Promise<string | Outcome> {
+  if (['localhost', '127.0.0.1', '[::1]'].includes(new URL(view).hostname)) return view
+  const { decision } = await $.tool.check({ tool: 'WebFetch', input: { url: view, prompt: '' } })
+  return decision === 'deny' ? refuse(renderTexts.barred(view)) : view
+}
+
 /** The address of a local file, or the outcome that ends the call. The browser would open what Claude may not read. */
-async function findFile($: EngineInterface, view: string): Promise<string | Outcome> {
+async function findFile($: EngineInterface, call: Call, view: string): Promise<string | Outcome> {
   const path = await spellOrNull($, view)
-  if (path !== null && (await ruleFor($, 'read', path)) === 'deny') return refuse(renderTexts.denied(view))
+  const rules = await rulesOn($, call, path === null ? [view] : [...new Set([view, path])])
+  if (rules.includes('deny')) return refuse(renderTexts.denied(view))
+  // No tool of a mod's draws Claude Code's question, and nobody has to be asked about what they typed.
+  if (rules.includes('ask') && !isFromPerson(call.origin)) return refuse(renderTexts.asks(view))
   const stat = path === null ? null : await reach($, path, $.fs.stat(path))
   if (stat?.kind === 'unreadable') return endUnreadable(stat.file)
   return path !== null && stat?.kind === 'found' && stat.value.kind === 'file'
@@ -115,14 +130,35 @@ async function findFile($: EngineInterface, view: string): Promise<string | Outc
     : { kind: 'failed', text: renderTexts.noFile(view) }
 }
 
-function tell(picture: Picture, browser: string): string {
+/**
+ * What the person's rules say of a file, by the path that was asked for and by the one it leads to, as Claude Code's own do
+ * (https://code.claude.com/docs/en/permissions, "How rules match a symlinked path"), and where it is a copy in an agent's
+ * tree, of the original.
+ */
+async function rulesOn(
+  $: EngineInterface,
+  call: Call,
+  paths: readonly string[],
+): Promise<readonly ('deny' | 'ask' | null)[]> {
+  const found: ('deny' | 'ask' | null)[] = []
+  for (const path of paths) {
+    const copy = await judgeFile($, call, { tool: 'Read', path, isWrite: false, agentId: call.agentId })
+    found.push(await ruleFor($, 'read', path), copy?.decision ?? null)
+  }
+  return found
+}
+
+function tell(picture: Picture, { name, system }: Browser): string {
   switch (picture.kind) {
     case 'taken':
       return renderTexts.taken(picture.path, picture.size)
     case 'late':
+      return renderTexts.late(picture.width, name)
     case 'none':
-      return renderTexts[picture.kind](picture.width, browser)
+      return renderTexts.none(picture.width, name, name === 'Chromium' && system === 'linux')
     case 'misshapen':
-      return renderTexts.misshapen(picture.width, browser, picture.size)
+      return renderTexts.misshapen(picture.width, name, picture.size)
+    case 'broke':
+      return renderTexts.broke(picture.width, name, picture.reason)
   }
 }

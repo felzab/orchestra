@@ -10,27 +10,40 @@ const pixels = ({ width, height }: Size): string => `${String(width)} by ${Strin
 export const renderTexts = {
   viewForm:
     '"view" takes the absolute path of a local file, or an address that begins with http:// or https:// and needs no sign-in',
-  notForAgent: 'Only the coordinator, a writer or a runner can have a page rendered.',
+  notForAgent: 'Only the coordinator, a writer or a runner can have a picture of a page taken.',
   noSession:
-    'No session of a work is open in this conversation, so there is no folder for a picture and none was taken. ' +
-    '/orchestra:start begins a work or goes on with one.',
-  noFile: (path: string): string => `There is no file ${path}, so nothing was rendered.`,
+    'This conversation has no work open, so there is no folder for a picture and none was taken. ' +
+    'Type /orchestra:start to begin a work or go on with one.',
+  noFile: (path: string): string => `There is no file ${path}, so no picture was taken of the page.`,
   denied: (path: string): string =>
-    `A permission rule of the person's keeps Claude from reading ${path}, so it was not rendered.`,
+    `A permission rule of the person's keeps Claude from reading ${path}, so no picture was taken of the page.`,
+  asks: (path: string): string =>
+    `A rule of the person's says that Claude asks before it reads ${path}, and \`render\` cannot ask, so no picture ` +
+    'was taken. Read the file first, or have the person type the command.',
+  barred: (address: string): string =>
+    `The person's permission rules keep Claude from opening ${address}, so no picture was taken of the page.`,
   noBrowser: (names: readonly string[]): string =>
-    `No browser was found on this computer, so the page was not rendered. Looked for: ${names.join(', ')}.`,
+    'No browser was found on this computer, so no picture was taken of the page. Looked for: ' +
+    `${names.join(', ')}. Install one of them, and make the same call again.`,
 
   browser: (name: string): string => `The browser used was ${name}.`,
   taken: (path: string, size: Size): string => `- ${path}: ${pixels(size)}`,
   late: (width: number, browser: string): string =>
-    `- Width ${String(width)} was not rendered: ${browser} had not finished after 20 seconds and was ended.`,
-  none: (width: number, browser: string): string =>
-    `- Width ${String(width)} was not rendered: ${browser} ended and left no picture.`,
+    `- No picture at width ${String(width)}: ${browser} had not finished after 20 seconds and was ended. That happens ` +
+    'with a page whose script never ends, or that keeps a request to its server open.',
+  none: (width: number, browser: string, mayBeSnap: boolean): string =>
+    `- No picture at width ${String(width)}: ${browser} ended and left none.` +
+    (mayBeSnap
+      ? ' A Chromium installed as a snap cannot write into this folder. Install Google Chrome, and make the same call again.'
+      : ''),
   misshapen: (width: number, browser: string, size: Size): string =>
-    `- Width ${String(width)} was not rendered: ${browser} gave a picture of ${pixels(size)}, which was deleted. ` +
-    'A version before 142 does that.',
-  stayed: (path: string, reason: string): string =>
-    `${path} is left of the browser's own folder and could not be deleted: ${reason}. Delete that folder.`,
+    `- No picture at width ${String(width)}: ${browser} gave one of ${pixels(size)}, which was deleted. It may be too ` +
+    'old for this, since it takes version 142 or later. Update it, and make the same call again.',
+  broke: (width: number, browser: string, reason: string): string =>
+    `- No picture at width ${String(width)}: the run of ${browser} broke: ${reason}`,
+  stayed: (profile: string, reason: string): string =>
+    `The browser's temporary folder ${profile} could not be deleted whole: ${reason}. You can delete this folder; it ` +
+    'holds nothing of yours.',
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

@@ -68,7 +68,7 @@ function computer(given: Given = {}, ways: Readonly<Record<number, Way>> = {}) {
   const ask = (input: JsonObject, caller: Caller = 'coordinator') =>
     answerCall($, { operations: [render($)], holds: [] }, callOf('render', caller, input), run)
   const pictures = () => [...engine.files.keys()].filter((path) => path.startsWith(`${cache}/`)).sort()
-  return { ...engine, $, started, closed, ask, pictures }
+  return { ...engine, $, read, started, closed, ask, pictures }
 }
 
 /** The files of an agent of this type, whose id a call of an agent bears. */
@@ -104,16 +104,19 @@ test('a picture bears the name of its view, and an earlier one stays as it is', 
     ['/shop/home.html', 'file:///shop/home.html', 'home-390-2.png'],
     ['/shop/a b/Über #1 50%.html', 'file:///shop/a%20b/%C3%9Cber%20%231%2050%25.html', 'Über-1-50-390.png'],
     ['http://localhost:3000/', 'http://localhost:3000/', 'localhost-390.png'],
+    ['http://localhost:3000/über-uns', 'http://localhost:3000/über-uns', 'über-uns-390.png'],
+    ['http://localhost:3000/50%', 'http://localhost:3000/50%', '50-390.png'],
+    [`http://localhost:3000/${'a'.repeat(300)}`, `http://localhost:3000/${'a'.repeat(300)}`, `${'a'.repeat(80)}-390.png`],
     ['http://localhost:3000/orders?id=7#top', 'http://localhost:3000/orders?id=7#top', 'orders-390.png'],
   ] as const) {
     const { text } = await shop.ask({ view, widths: [390] })
     expect(text).toContain(`${cache}/captures/${name}: `)
     expect(shop.started.at(-1)?.at(-1)).toBe(address)
   }
-  expect(shop.pictures().length).toBe(5)
+  expect(shop.pictures().length).toBe(8)
 })
 
-test('no browser starts for a view or a size that is not taken, a file that is missing, or one a rule denies', async () => {
+test('no browser starts for a view or a size that is not taken, nor for a file that is missing', async () => {
   const view = '/shop/home.html'
   for (const [input, exitCode] of [
     [{ view: 'home.html', widths: [390] }, 2],
@@ -125,17 +128,38 @@ test('no browser starts for a view or a size that is not taken, a file that is m
     [{ view, widths: [390], scale: 3 }, 2],
     [{ view: '/shop/gone.html', widths: [390] }, 1],
     [{ view: '/shop', widths: [390] }, 1],
-    [{ view: '/shop/closed.html', widths: [390] }, 1],
   ] as const) {
-    const shop = computer({ files: { '/shop/closed.html': '' } })
-    shop.state.set('rules', { rules: [{ behavior: 'deny', rule: 'Read(./closed.html)' }], directories: [] })
-    const isDenied = (call: { readonly input: { readonly file_path?: string } }) =>
-      call.input.file_path === '/shop/closed.html'
-    Object.assign(shop.$.tool, {
-      check: (call: Parameters<typeof isDenied>[0]) =>
-        Promise.resolve(isDenied(call) ? { decision: 'deny', rule: 'Read(./closed.html)' } : { decision: 'allow' }),
-    })
+    const shop = computer()
     expect([input, (await shop.ask(input)).exitCode, shop.started]).toEqual([input, exitCode, []])
+    expect(faultsIn(shop)).toEqual([])
+  }
+})
+
+test("a rule of the person's bars a file by each of its paths and an address elsewhere, and nobody is asked", async () => {
+  const tree = `/shop/.claude/worktrees/agent-${agentId}`
+  const files = { ...agentOf('orchestra:writer'), '/shop/closed.html': '', [`${tree}/closed.html`]: '' }
+  const links = { '/shop/link.html': '/shop/closed.html' }
+  for (const [decision, ruled, view, caller, isDrawn] of [
+    ['deny', '/shop/closed.html', '/shop/closed.html', 'coordinator', false],
+    ['deny', '/shop/closed.html', '/shop/link.html', 'coordinator', false],
+    ['deny', '/shop/link.html', '/shop/link.html', 'coordinator', false],
+    ['deny', '/shop/closed.html', `${tree}/closed.html`, 'agent', false],
+    ['deny', '/shop/closed.html', '/shop/home.html', 'coordinator', true],
+    ['ask', '/shop/closed.html', '/shop/closed.html', 'coordinator', false],
+    ['ask', '/shop/closed.html', '/shop/closed.html', 'person', true],
+    ['deny', 'https://shop.example/', 'https://shop.example/', 'coordinator', false],
+    ['ask', 'https://shop.example/', 'https://shop.example/', 'coordinator', true],
+    ['deny', 'http://localhost:3000/', 'http://localhost:3000/', 'coordinator', true],
+  ] as const) {
+    const shop = computer({ files, links })
+    shop.state.set('rules', { rules: [{ behavior: decision, rule: 'Read(./closed.html)' }], directories: [] })
+    Object.assign(shop.$.tool, {
+      check: ({ input }: { readonly input: { readonly file_path?: string; readonly url?: string } }) =>
+        Promise.resolve((input.file_path ?? input.url) === ruled ? { decision, rule: 'a rule' } : { decision: 'allow' }),
+    })
+    const { exitCode } = await shop.ask({ view, widths: [390] }, caller)
+    const row = [decision, ruled, view, caller]
+    expect([...row, exitCode, shop.started.length]).toEqual([...row, ...(isDrawn ? [0, 1] : [1, 0])])
     expect(faultsIn(shop)).toEqual([])
   }
 })
@@ -145,32 +169,59 @@ test('a width without a true picture is named, the others stand, and only what w
   const shop = computer({ files: earlier }, { 400: 'hangs', 500: 'leaves nothing', 600: 'knows no virtual screen' })
   const { exitCode, text } = await shop.ask({ view: '/shop/home.html', widths: [390, 400, 500, 600] })
   expect(exitCode).toBe(1)
-  expect(text.split('\n').map((line) => /home-\d+-2\.png|Width \d+ was not rendered: Chrome/.exec(line)?.[0])).toEqual([
+  expect(text.split('\n').map((line) => /home-\d+-2\.png|No picture at width \d+: Chrome (?:had not|ended|gave)/.exec(line)?.[0])).toEqual([
     undefined,
     'home-390-2.png',
-    'Width 400 was not rendered: Chrome',
-    'Width 500 was not rendered: Chrome',
-    'Width 600 was not rendered: Chrome',
+    'No picture at width 400: Chrome had not',
+    'No picture at width 500: Chrome ended',
+    'No picture at width 600: Chrome gave',
   ])
   expect(shop.closed).toEqual([shop.started.findIndex((argv) => argv.join(' ').includes('{400x'))])
   expect(shop.pictures()).toEqual([...Object.keys(earlier), `${cache}/captures/home-390-2.png`].sort())
   expect(shop.files.get(`${cache}/captures/home-390.png`)).toBe('earlier')
 })
 
-test("the browser's own folder goes though it is held for a moment, and also where no browser starts", async () => {
-  const held = computer()
-  const { remove } = held.$.fs
-  let tries = 0
-  Object.assign(held.$.fs, {
-    remove: (path: string) => {
-      if (!path.endsWith('/Preferences') || (tries += 1) > 2) return remove(path)
-      return Promise.reject(new Error(`$.fs.remove(${path}) failed: EBUSY`))
-    },
-  })
-  expect((await held.ask({ view: '/shop/home.html', widths: [390] })).exitCode).toBe(0)
-  expect([tries, held.pictures()]).toEqual([3, [`${cache}/captures/home-390.png`]])
+/** Lets the first so many of these calls fail with this error. */
+function failing<A extends readonly unknown[], R>(times: number, error: string, call: (...given: A) => Promise<R>) {
+  let left = times
+  return (...given: A): Promise<R> => ((left -= 1) >= 0 ? Promise.reject(new Error(error)) : call(...given))
+}
 
-  const barred = computer({}, { 390: 'does not start' })
-  expect((await barred.ask({ view: '/shop/home.html', widths: [390] })).exitCode).toBe(1)
-  expect(barred.pictures()).toEqual([])
+/** The two calls as they are now, for a test that then puts others in their place. */
+function plainFiles({ fs: { rename, remove } }: EngineInterface) {
+  return { rename: (from: string, to: string) => rename(from, to), remove: (path: string) => remove(path) }
+}
+
+test('a file that is held for a moment is tried again, and a width that breaks costs no other one', async () => {
+  const shop = computer({}, { 500: 'does not start' })
+  const { rename, remove } = plainFiles(shop.$)
+  const { read } = shop
+  const busy = '$.fs failed: EBUSY'
+  const held = { read: failing(2, busy, read), rename: failing(2, busy, rename), remove: failing(2, busy, remove) }
+  Object.assign(shop.$.fs, {
+    read: (path: string, options?: { readonly length?: number }) =>
+      (path.endsWith('/picture.png') ? held.read : read)(path, options),
+    rename: (from: string, to: string) => (from.endsWith('/picture.png') ? held.rename : rename)(from, to),
+    remove: (path: string) => (path.endsWith('/Preferences') ? held.remove : remove)(path),
+  })
+  const { exitCode, text } = await shop.ask({ view: '/shop/home.html', widths: [500, 390] })
+  expect([exitCode, shop.pictures()]).toEqual([1, [`${cache}/captures/home-390.png`]])
+  expect(text).toContain('No picture at width 500: the run of Chrome broke: $.process.open failed to start')
+  expect(text).toContain('home-390.png: 390 by 900 pixels')
+})
+
+test("where the person breaks the call off, the browser's own folder goes a moment later", async () => {
+  const shop = computer()
+  const { remove } = plainFiles(shop.$)
+  const { sleep } = shop.$.clock
+  // A file is held as the call ends, and Claude Code refuses the wait to a call it has given up on.
+  const held = failing(1, '$.fs failed: EBUSY', remove)
+  Object.assign(shop.$.fs, { remove: (path: string) => (path.endsWith('/Preferences') ? held : remove)(path) })
+  Object.assign(shop.$.clock, { sleep: () => Promise.reject(new Error('aborted')) })
+  await shop.ask({ view: '/shop/home.html', widths: [390] })
+  expect(shop.pictures().length).toBe(2)
+  Object.assign(shop.$.clock, { sleep })
+  await sleep(30_000)
+  for (let turn = 0; turn < 200; turn += 1) await Promise.resolve()
+  expect(shop.pictures()).toEqual([`${cache}/captures/home-390.png`])
 })
