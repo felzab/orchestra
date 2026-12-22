@@ -6,5 +6,5 @@ import { makeCaller, me, run, worked } from './caller.ts'
 
 test('the look says whether the folder has git, and has no note yet', async () => {
   const { $ } = makeCaller(worked(me))
-  expect(await lookAtFolder($, await makeScope($, run))).toEqual({ git: 'no', files: null, bytes: null, notes: [] })
+  expect(await lookAtFolder($, await makeScope($, run))).toEqual({ git: 'no', notes: [] })
 })
