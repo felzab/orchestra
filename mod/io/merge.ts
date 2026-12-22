@@ -93,12 +93,17 @@ async function makeLanding($: EngineInterface, landing: Landing): Promise<Phase<
 /**
  * Brings the agent's tree back onto its own branch from wherever the last merge left it, also by a kill: on no branch, with
  * the merge open, staged or made. What was changed meanwhile in a file, as by a hook, comes along, or is kept as a patch
- * where git would not take it along.
+ * where git would not take it along. Without `mayForce` the tree stays as it stands where git refuses the switch.
  */
-export async function goBack($: EngineInterface, landing: PatchPlace & Pick<Landing, 'tree'>): Promise<TakenBack> {
+export async function goBack(
+  $: EngineInterface,
+  landing: PatchPlace & Pick<Landing, 'tree'>,
+  mayForce = true,
+): Promise<TakenBack> {
   const { path, branch } = landing.tree
   const switched = await switchTo($, path, ['--no-guess', branch])
   if (switched.kind !== 'refused') return { isBack: true, said: [] }
+  if (!mayForce) return { isBack: false, said: [mergeTexts.offBranch(path, branch, switched.words)] }
   const differing = await printed($, path, ['diff', '--name-only', '--no-renames', '-z', branch])
   const unlike = differing.split('\0')
   const changed = pathsWith(/^.[MTD]/, await statusOf($, path)).filter((one) => unlike.includes(one))

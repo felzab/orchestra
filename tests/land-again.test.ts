@@ -356,6 +356,25 @@ test("what is no landing's stays: a merge in the checkout, another one in the tr
   }
 })
 
+test("what an agent wrote on the session's commit after a kill comes along, or stays where its branch holds the file", async () => {
+  const beside = shop()
+  const { status } = beside.state()
+  beside.does(tree, 'switch', '--detach', 'shop-1')
+  beside.files.set(`${tree}/more.txt`, 'more\n')
+  expect(await beside.find()).toEqual(none)
+  expect(beside.state().status).toEqual([status[0], [status[1]?.[0], '?? more.txt\0']])
+
+  for (const isStaged of [false, true]) {
+    const { does, files, find, state } = shop()
+    does(tree, 'switch', '--detach', 'shop-1')
+    files.set(`${tree}/till.txt`, 'written anew\n')
+    if (isStaged) does(tree, 'add', 'till.txt')
+    const was = state()
+    expect(await find()).toEqual({ kind: 'stops', text: expect.stringContaining('till.txt') })
+    expect(state()).toEqual(was)
+  }
+})
+
 test("what the agent left of a merge of the session's branch stays", async () => {
   const settled = shop()
   settled.commit('/shop', { 'till.txt': 'two\n' })
