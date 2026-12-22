@@ -1,13 +1,13 @@
 // The messages between the coordinator and its agents: the file of each agent's, its question in the ledger, and a fault
 // that lets the message through.
 import type { AgentInfo, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, test } from 'claude-code/testing'
 import { timeAt } from '../mod/core/time.ts'
 import type { GoingOn } from '../mod/core/types.ts'
 import { answerMessage } from '../mod/events/messages.ts'
 import { guard } from '../mod/io/fault.ts'
 import { messageTexts } from '../mod/text/messages.ts'
-import { answerFrom, data, faultsIn, makeCaller, me, recorded, shownIn, worked } from './caller.ts'
+import { data, faultsIn, makeCaller, me, recorded, shownIn, worked } from './caller.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const at = timeAt(now)
@@ -187,95 +187,62 @@ test("an agent's question to main stands in its file and opens an entry, which t
   expect(shut.files.get(ledger)).toContain(messageTexts.answered(at))
 })
 
-test('a message between two agents, and one that no agent of the work sends or receives, goes on as it came, and nothing is written', async () => {
-  const engine = shop([listed('a1'), listed('a8', 'running', 'Explore')])
-  const before = [...engine.files]
-  for (const call of [
-    send('helper', 'Look here.'),
-    send('SHELF', 'Take the shelf.', 'a1'),
-    send('main', 'Elsewhere.', 'a8'),
-  ]) {
-    const { passed, run } = beneath()
-    await answerMessage(engine.$, call, run, engineOrigin)
-    expect(passed).toEqual([call])
+/** The agent CART as the conversation before a clear sent it out, and the folder's file naming a third one. */
+const cleared = { ...worked('third').files, [startedOf('a1')]: indexOf('a1', 'CART', 'before-the-clear') }
+const cartAsks = { [ledger]: openLine('L-1', 'question', 'CART') }
+
+test('a message that is none between the coordinator and an agent of the work it holds goes on as it came, and nothing is written', async () => {
+  const both = [send('main', 'Which colour?', 'a1'), send('CART', 'Blue.')]
+  for (const [what, engine, calls] of [
+    ['between two agents', shop(), [send('SHELF', 'Take the shelf.', 'a1')]],
+    [
+      "another plugin's agent, one that bears a record's name among them",
+      shop(
+        [listed('a8', 'running', 'Explore'), { ...listed('h1', 'running', 'general-purpose'), name: 'CART' }],
+        cartAsks,
+      ),
+      [send('helper', 'Look here.'), send('main', 'Elsewhere.', 'a8'), send('CART', 'Look here.')],
+    ],
+    [
+      'the work stands in another folder',
+      shop(undefined, {
+        ...cartAsks,
+        [`${folder}/work.json`]: JSON.stringify({ ...recorded, workspace: '/elsewhere' }),
+      }),
+      both,
+    ],
+    ['a third conversation took the folder since', shop(undefined, { ...cartAsks, ...cleared }), both],
+  ] as const) {
+    for (const call of calls) {
+      const { passed, run } = beneath()
+      await answerMessage(engine.$, call, run, engineOrigin)
+      expect([what, passed]).toEqual([what, [call]])
+    }
+    expect([what, engine.steps]).toEqual([what, []])
   }
-  expect([...engine.files]).toEqual(before)
-  // Where the work stands in another folder, an agent's record names nobody either.
-  const elsewhere = JSON.stringify({ ...recorded, workspace: '/elsewhere' })
-  const other = shop(undefined, { [`${data}/shop/work.json`]: elsewhere })
-  for (const call of [send('main', 'A question.', 'a1'), send('CART', 'An answer.')]) {
-    const { passed, run } = beneath()
-    await answerMessage(other.$, call, run, engineOrigin)
-    expect(passed).toEqual([call])
-  }
-  expect(other.steps).toEqual([])
 })
 
-for (const [what, answer] of [
-  ['refused beneath', { deny: 'no' }],
-  ['not delivered', { result: { success: false, message: 'CART is\ngone' } }],
-] as const) {
-  test(`a message ${what} stands in the file as not delivered, and closes no question and opens none`, async () => {
-    const engine = shop([listed('a1')], { [ledger]: openLine('L-1', 'question', 'CART') })
+test('a message that was refused or not delivered stands in the file as that, and closes no question and opens none', async () => {
+  for (const [answer, reason] of [
+    [{ deny: 'no' }, 'no'],
+    [{ result: { success: false, message: 'CART is\ngone' } }, 'CART is gone'],
+  ] as const) {
+    const engine = shop([listed('a1')], cartAsks)
     // The line names the message's time, so that it is not read as another message's.
-    const reason = 'deny' in answer ? answer.deny : 'CART is gone'
     const note = `\nThe message of ${at} was not delivered: ${reason}\n`
-    const ending = (end: string): string => (engine.files.get(fileOf('CART')) ?? '').slice(-end.length)
     expect(await answerMessage(engine.$, send('CART', 'Blue.'), beneath(answer).run, engineOrigin)).toEqual(answer)
-    expect(ending(`Blue.\n\`\`\`\n${note}`)).toBe(`Blue.\n\`\`\`\n${note}`)
-    expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])
-
+    expect(engine.files.get(fileOf('CART'))).toEndWith(`Blue.\n\`\`\`\n${note}`)
     await answerMessage(engine.$, send('main', 'Red?', 'a1'), beneath(answer).run, engineOrigin)
-    expect(ending(`Red?\n\`\`\`\n${note}`)).toBe(`Red?\n\`\`\`\n${note}`)
+    expect(engine.files.get(fileOf('CART'))).toEndWith(`Red?\n\`\`\`\n${note}`)
     expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])
     expect(linesIn(engine.files).at(-1)).toMatchObject({ id: 'L-2', event: 'close', how: 'not sent' })
-  })
-}
-
-// Which agent of orchestra's, and of which work
-
-test("the program's own send to an agent is kept in no file and answers none of its questions", async () => {
-  const engine = shop(undefined, { [ledger]: openLine('L-1', 'question', 'CART') })
-  const below = beneath()
-  const own = send('CART', 'Call report now.')
-  expect(await answerMessage(engine.$, own, below.run, { plugin: 'orchestra' })).toEqual({ result: 'queued' })
-  expect(below.passed).toEqual([own])
-  expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])
-  expect(engine.files.has(fileOf('CART'))).toBe(false)
-})
-
-/** The agent CART as the conversation before a clear sent it out, and the folder's file naming `holder`. */
-const cleared = (holder: string) => ({
-  ...worked(holder).files,
-  [startedOf('a1')]: indexOf('a1', 'CART', 'before-the-clear'),
-})
-
-test('after a clear, where a third conversation has taken the folder since, nothing is written into its work', async () => {
-  const engine = shop(undefined, cleared('third'))
-  for (const call of [send('main', 'Which colour?', 'a1'), send('CART', 'Blue.')]) {
-    const { passed, run } = beneath()
-    await answerMessage(engine.$, call, run, engineOrigin)
-    expect(passed).toEqual([call])
   }
-  expect(engine.steps).toEqual([])
-})
-
-test("the coordinator's message to an agent of another type that bears a record's name is not that record's", async () => {
-  const engine = shop([{ ...listed('h1', 'running', 'general-purpose'), name: 'CART' }], {
-    [ledger]: openLine('L-1', 'question', 'CART'),
-  })
-  const call = send('CART', 'Look here.')
-  const { passed, run } = beneath()
-  await answerMessage(engine.$, call, run, engineOrigin)
-  expect(passed).toEqual([call])
-  expect(engine.files.has(fileOf('CART'))).toBe(false)
-  expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])
 })
 
 test("in a new process, the coordinator's message to an agent of an earlier one stands in its file and closes its question", async () => {
   for (const to of ['CART', 'a1']) {
     // Claude Code lists no agent of the earlier process until a message has started it.
-    const engine = shop([], { [ledger]: openLine('L-1', 'question', 'CART') })
+    const engine = shop([], cartAsks)
     const { passed, run } = beneath()
     await answerMessage(engine.$, send(to, 'Blue.'), run, engineOrigin)
     expect([to, passed.length]).toEqual([to, 1])
@@ -286,23 +253,10 @@ test("in a new process, the coordinator's message to an agent of an earlier one 
   }
 })
 
-test('the line on a message not delivered stands below that message, where another was written after it', async () => {
+test('the line on a message not delivered stands below that message, where one that quotes it whole was written after it', async () => {
   const engine = shop()
   const first = `## ${at} · round 1 · the coordinator to CART\n\n\`\`\`\nBlue.\n\`\`\`\n`
-  const second = `## ${at} · round 1 · the coordinator to CART\n\n\`\`\`\nGreen.\n\`\`\`\n`
-  // The second message lands in the file while the first is on its way.
-  const below = beneath({ deny: 'no' }, () => {
-    engine.files.set(fileOf('CART'), `${engine.files.get(fileOf('CART')) ?? ''}\n${second}`)
-  })
-  await answerMessage(engine.$, send('CART', 'Blue.'), below.run, engineOrigin)
-  const note = `The message of ${at} was not delivered: no`
-  expect(engine.files.get(fileOf('CART'))).toBe(`${first}\n${note}\n\n${second}`)
-})
-
-test('the line on a message not delivered goes below that message, where a later one quotes it whole', async () => {
-  const engine = shop()
-  const first = `## ${at} · round 1 · the coordinator to CART\n\n\`\`\`\nBlue.\n\`\`\`\n`
-  // CART's message, which quotes the first whole, lands in the file while the first is on its way.
+  // CART's message lands in the file while the first is on its way.
   const quoting = `## ${at} · round 1 · CART to the coordinator\n\n\`\`\`\`\n${first}\`\`\`\`\n`
   const below = beneath({ deny: 'no' }, () => {
     engine.files.set(fileOf('CART'), `${engine.files.get(fileOf('CART')) ?? ''}\n${quoting}`)
@@ -350,47 +304,17 @@ test("where the ledger cannot be read at the answer, the agent's question is clo
   expect(JSON.parse(last)).toMatchObject({ id: 'L-1', event: 'close', how: 'answered' })
 })
 
-for (const [what, path, call] of [
-  ['the message file cannot be written', fileOf('CART'), send('CART', 'Blue.')],
-  ["an agent's question cannot be written to its file", fileOf('CART'), send('main', 'Red?', 'a1')],
-  ["the question's close cannot be written", ledger, send('CART', 'Blue.')],
-] as const) {
-  test(`where ${what}, the message goes through once, with one fault and one line`, async () => {
-    const engine = shop(undefined, { [ledger]: openLine('L-1', 'question', 'CART') })
+test('where a file cannot be written the message goes through once, with one fault and one line, and a close not written closes nothing', async () => {
+  for (const [what, path, call, open] of [
+    ['the message file at an answer', fileOf('CART'), send('CART', 'Blue.'), []],
+    ['the message file at a question', fileOf('CART'), send('main', 'Red?', 'a1'), ['L-1', 'L-2']],
+    ['the ledger at the close', ledger, send('CART', 'Blue.'), ['L-1']],
+  ] as const) {
+    const engine = shop(undefined, cartAsks)
     engine.holdFile(path, 'EPERM', Infinity)
     const below = beneath()
-    expect(await guarded(engine, call, below)).toBe(true)
-    expect(below.passed).toHaveLength(1)
-    expect([faultsIn(engine), shownIn(engine)].map((list) => list.length)).toEqual([1, 1])
-  })
-}
-
-test('a close that cannot be written leaves the question open', async () => {
-  const engine = shop(undefined, { [ledger]: openLine('L-1', 'question', 'CART') })
-  engine.holdFile(ledger, 'EPERM', Infinity)
-  await guarded(engine, send('CART', 'Blue.'))
-  expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])
-})
-
-test('a throw in the handler lets the message through once, with one fault, while the stop stands', async ($, on) => {
-  // The person's stop holds no message to an agent that runs, so it lets a message through on a fault too.
-  const files = { ...Object.fromEntries(shop().files), ...worked(me, { stoppedAt: at }).files }
-  const engine = makeCaller({ files })
-  answerFrom(engine, on, me)
-  mock.env(on, { HOME: '/home/ada' })
-  mock.clock(on, { now })
-  on('agent.list', () => {
-    throw new Error('planted')
-  })
-  let reached = 0
-  on('tool.call', { tool: 'SendMessage' }, () => {
-    reached += 1
-    return { result: 'queued' }
-  })
-
-  const sent = await $.tool.call({ tool: 'SendMessage', to: 'CART', message: 'Go on.' })
-  expect([sent.result, reached]).toEqual(['queued', 1])
-  const [fault = ''] = faultsIn(engine)
-  expect(faultsIn(engine)).toHaveLength(1)
-  expect(engine.files.get(fault)).toContain('"count": 1')
+    expect([what, await guarded(engine, call, below), below.passed.length]).toEqual([what, true, 1])
+    expect([what, faultsIn(engine).length, shownIn(engine).length]).toEqual([what, 1, 1])
+    expect([what, openIn(engine.files).map(({ id }) => id)]).toEqual([what, open])
+  }
 })

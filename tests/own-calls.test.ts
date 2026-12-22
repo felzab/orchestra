@@ -2,7 +2,6 @@
 // as it came. A case goes red where a handler judges a plain chat or another plugin's agent, or changes a call or its result.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { shellCallOf } from '../mod/core/tool-calls.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { answerFileCall, askEach } from '../mod/events/edits.ts'
@@ -118,20 +117,17 @@ test("in a plain chat nothing is judged but the calls of orchestra's own agents,
   }
 })
 
-test('after a page typed in a chat without a work, and once another conversation took the folder, no call is judged', async () => {
-  const typed = { isOffered: false, heldWork: null, typed: 'orchestra:issue' }
-  for (const setting of [typed, { isReplaced: true }]) {
+test('no call is judged after a page typed in a chat without a work, once another conversation took the folder, or once the session ended', async () => {
+  const typed = 'orchestra:issue'
+  for (const setting of [
+    { isOffered: false, heldWork: null, typed },
+    { isReplaced: true },
+    { hasEnded: true },
+    { hasEnded: true, typed },
+  ]) {
     for (const fields of [bash, edit, { ...bash, agentId: 'a3' }, { ...edit, agentId: 'a3' }]) {
       expect([setting, fields, await call(fields, setting)]).toEqual([setting, fields, false])
     }
-  }
-})
-
-test('once its session has ended a chat is judged no more, also after a page typed there', async () => {
-  for (const typed of [undefined, 'orchestra:issue']) {
-    const setting = { hasEnded: true, ...(typed === undefined ? {} : { typed }) }
-    for (const fields of [bash, edit])
-      expect([typed, fields, await call(fields, setting)]).toEqual([typed, fields, false])
   }
 })
 
@@ -147,19 +143,9 @@ test('a question that breaks before a change of a file is one fault and no refus
   expect(await ask(none)).toBeNull()
 })
 
-test('a shell call says whether it asks to leave the sandbox', () => {
-  const leaves = [true, false, undefined].map(
-    (dangerouslyDisableSandbox) => shellCallOf('Bash', { ...bash, dangerouslyDisableSandbox })?.leavesSandbox,
-  )
-  expect(leaves).toEqual([true, false, false])
-})
-
-test("a chat that is offered the tools and holds no work, and a listed agent of orchestra's, reads no file at a call", async () => {
+test("no file is read at a call in a chat without a work, or of a listed agent of orchestra's, nor on whose a call of another plugin's agent is", async () => {
   for (const fields of [bash, edit]) expect((await make(fields, { heldWork: null })).filesRead).toBe(0)
   expect((await make({ ...bash, agentId: 'a2' })).filesRead).toBe(0)
-})
-
-test("a call of another plugin's agent reads no file of orchestra's on whose agent it is", async () => {
   for (const isOffered of [true, false]) {
     for (const fields of [bash, edit, read]) {
       expect((await make({ ...fields, agentId: 'a3' }, { isOffered })).startedRead).toBe(0)

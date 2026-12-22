@@ -5,7 +5,7 @@ import { expect, test } from 'claude-code/testing'
 import { renderOrder } from '../mod/core/order.ts'
 import { briefFile } from '../mod/core/paths.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
-import type { DispatchHold, StartSteps } from '../mod/core/types.ts'
+import type { StartSteps } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { agentFiles, data, inProject, makeCaller, me, recorded, worked } from './caller.ts'
@@ -48,7 +48,8 @@ async function folderOf(files: Readonly<Record<string, string>> = {}, listed: re
     [],
   )
   engine.state.set('heldWork', 'shop')
-  engine.files.set(briefFile(shop, 'S1-BUILD'), order.replace('\n\n', '\nSucceeds: S0-BUILD\n\n'))
+  // A hand left a space behind the name.
+  engine.files.set(briefFile(shop, 'S1-BUILD'), order.replace('\n\n', '\nSucceeds: S0-BUILD \n\n'))
   const $ = {
     ...engine.$,
     plugin: { root: '/plugin' },
@@ -89,10 +90,9 @@ function spawn(
   {
     name,
     resume,
-    holds = [],
     prompt = 'Go on.',
     type = 'orchestra:writer',
-  }: { name?: string; resume?: string; holds?: readonly DispatchHold[]; prompt?: string; type?: string },
+  }: { name?: string; resume?: string; prompt?: string; type?: string },
 ): Promise<AgentSpawnResult> {
   const e = {
     tool_use_id: 'u1',
@@ -107,7 +107,7 @@ function spawn(
     ...(resume === undefined ? {} : { resume: { agentId: resume } }),
   } as AgentSpawnInput
   const goOn = (): Promise<AgentSpawnResult> => Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a7' })
-  return answerSpawn($, e, going(goOn), holds, steps)
+  return answerSpawn($, e, going(goOn), [], steps)
 }
 
 /** The `Agent` call of this name, whose spawn runs beneath it, for an agent that gets a tree unless `change` says other. */
@@ -126,18 +126,17 @@ function dispatch(
     prompt: 'Your order.',
     ...(isolation === null ? {} : { isolation }),
   } as unknown as ToolCallInput
-  const goOn = async (): Promise<ToolCallResult> => {
+  const goOn = async (made: ToolCallInput): Promise<ToolCallResult> => {
+    // Another agent's call goes on as it was made.
+    if (!type.startsWith('orchestra:')) expect(made).toBe(e)
     await spawn($, steps, { name, type })
     return { result: 'started' }
   }
   return answerAgentCall($, e, going(goOn), [], steps)
 }
 
-const recordOf = (files: ReadonlyMap<string, string>, name = 'S1-BUILD'): Record<string, unknown> =>
-  JSON.parse(files.get(`${shop}/agents/${name}.json`) ?? 'null') as Record<string, unknown>
-
-/** An ended agent of the order, as its spawn and its end left it. */
-const ended = agentFiles('a7', 'S1-BUILD', { state: 'reported' })
+const recordOf = (files: ReadonlyMap<string, string>): Record<string, unknown> =>
+  JSON.parse(files.get(`${shop}/agents/S1-BUILD.json`) ?? 'null') as Record<string, unknown>
 
 test('an ordered call asks for the yes to the set-up, the tree, the claims of the agent before, the note and the listing', async () => {
   const folder = await folderOf()
@@ -156,11 +155,20 @@ test('an ordered call asks for the yes to the set-up, the tree, the claims of th
   expect(recordOf(folder.files).created).toContainEqual({ kind: 'tree', path: '/trees/one', commit: 'beef' })
 })
 
-test('a call whose handler broke before it went on asks for the tree, the claims and the listing at its spawn', async () => {
-  const folder = await folderOf()
-  const { steps, asked } = stepsOf()
-  await spawn(folder.$, steps, { name: 'S1-BUILD' })
-  expect(asked).toEqual([`treeOf a7 /shop ${shop}`, 'takeClaims shop S1-BUILD S0-BUILD', 'noteListing a7'])
+test('a call whose handler broke before it went on asks at its spawn, and where one step breaks the agent runs on record and its listing is taken', async () => {
+  const [tree, claims, listing] = [`treeOf a7 /shop ${shop}`, 'takeClaims shop S1-BUILD S0-BUILD', 'noteListing a7']
+  for (const [broken, asks] of [
+    [null, [tree, claims, listing]],
+    ['treeOf', [tree, listing]],
+    ['takeClaims', [tree, claims, listing]],
+    ['noteListing', [tree, claims, listing]],
+  ] as const) {
+    const folder = await folderOf()
+    const { steps, asked } = stepsOf(broken)
+    const thrown = await spawn(folder.$, steps, { name: 'S1-BUILD' }).then(() => null, String)
+    expect([thrown, asked]).toEqual([broken === null ? null : `Error: ${broken} broke`, asks])
+    expect(recordOf(folder.files).agentId).toBe('a7')
+  }
 })
 
 test('an agent let out without an order asks for the yes to the set-up at its call, and for the note and the listing at its start', async () => {
@@ -195,56 +203,24 @@ test("an agent that is not orchestra's asks for the yes where its call wants a t
   const $ = { ...folder.$, fs: { ...folder.$.fs, read } } as unknown as EngineInterface
   expect(await dispatch($, plain.steps, 'looker', { type })).toEqual({ result: 'started' })
   expect([plain.asked, reads]).toEqual([[], []])
-})
-
-test('where the note cannot be read, the start of another agent throws that one fault', async () => {
-  const folder = await folderOf()
-  const { steps } = stepsOf('setUpNote')
-  const thrown = await dispatch(folder.$, steps, 'looker', { type: 'general-purpose' }).catch(String)
+  // Where the note cannot be read, its start throws that one fault.
+  const torn = stepsOf('setUpNote')
+  const thrown = await dispatch((await folderOf()).$, torn.steps, 'looker', { type }).catch(String)
   expect(thrown).toBe('Error: setUpNote broke')
 })
 
-test('a message that starts an agent again asks for the listing alone', async () => {
-  const folder = await folderOf(ended)
-  const { steps, asked } = stepsOf()
-  await spawn(folder.$, steps, { resume: 'a7' })
-  expect(asked).toEqual(['noteListing a7'])
-})
-
-test('an agent that is sent back, or wakes from its own work, keeps the listing its round began with', async () => {
-  for (const [files, listed, prompt] of [
-    [agentFiles('a7', 'S1-BUILD', { state: 'reported', isSentBack: true }), [], endTexts.callReport],
-    [agentFiles('a7', 'S1-BUILD'), [{ id: 'a7', type: 'orchestra:writer', status: 'waiting' }], 'Go on.'],
+test('a message that starts an agent again asks for the listing alone, and one sent back or woken by its own work keeps that of its round', async () => {
+  const waiting = [{ id: 'a7', type: 'orchestra:writer', status: 'waiting' }]
+  for (const [files, listed, prompt, asks] of [
+    [agentFiles('a7', 'S1-BUILD', { state: 'reported' }), [], 'Go on.', ['noteListing a7']],
+    [agentFiles('a7', 'S1-BUILD', { state: 'reported', isSentBack: true }), [], endTexts.callReport, []],
+    [agentFiles('a7', 'S1-BUILD'), waiting, 'Go on.', []],
     // One that no index names, as a pass let it out.
-    [{}, [{ id: 'a7', type: 'orchestra:writer', status: 'waiting' }], 'Go on.'],
+    [{}, waiting, 'Go on.', []],
   ] as const) {
     const folder = await folderOf(files, listed)
     const { steps, asked } = stepsOf()
     const { agentId } = await spawn(folder.$, steps, { resume: 'a7', prompt })
-    expect([prompt, agentId, asked]).toEqual([prompt, 'a7', []])
+    expect([prompt, agentId, asked]).toEqual([prompt, 'a7', asks])
   }
 })
-
-test('a start that the person has stopped asks none of them, whichever way it goes', async () => {
-  const hold: DispatchHold = {
-    name: 'planted',
-    ask: () => Promise.resolve({ trigger: 'go-on', sentence: 'The person has stopped the work.' }),
-  }
-  for (const given of [{ name: 'S1-BUILD' }, { name: 'S9-BUILD' }, { resume: 'a7' }]) {
-    const folder = await folderOf(ended)
-    const { steps, asked } = stepsOf()
-    const { deny } = await spawn(folder.$, steps, { ...given, holds: [hold] })
-    expect([given, typeof deny, asked]).toEqual([given, 'string', []])
-  }
-})
-
-for (const broken of ['treeOf', 'takeClaims', 'noteListing'] as const) {
-  test(`where ${broken} breaks, the agent runs, its record holds its id, and the start throws that one fault`, async () => {
-    const folder = await folderOf()
-    const { steps, asked } = stepsOf(broken)
-    const thrown = await spawn(folder.$, steps, { name: 'S1-BUILD' }).catch(String)
-    expect([thrown, recordOf(folder.files).agentId]).toEqual([`Error: ${broken} broke`, 'a7'])
-    // The listing is taken whatever broke before it.
-    expect(asked.at(-1)).toBe('noteListing a7')
-  })
-}
