@@ -23,6 +23,7 @@ const session: Session = {
   way: 'full',
   wayReason: null,
   changedLinesAtOpen: null,
+  stoppedAt: null,
 }
 const shop: Work = {
   format: 1,
@@ -99,6 +100,7 @@ const atWork: Facts = {
   sentOn: null,
   lastLineAt: minutesAgo(1),
   running: [],
+  isStopped: false,
   isShut: false,
 }
 
@@ -246,7 +248,7 @@ test('the sentence names each helper that had not reported', async () => {
   const files = { [`${root}/shop/agents/C.json`]: text(reported), [`${root}/shop/agents/D.json`]: text(again) }
   const { $, asked } = beside({ lastLineAt: minutesAgo(120), running: ['A', 'B'], files })
   const settled = await settleFolder($, callIn($), { kind: 'here' })
-  expect(settled.kind === 'free' && settled.note).toMatch(/ These helpers had not reported: A, B, D\.$/)
+  expect(settled.kind === 'free' && settled.note).toMatch(/ These agents had not reported: A, B, D\.$/)
   expect(asked).toEqual([])
 })
 
@@ -258,7 +260,7 @@ test('beside a work going on the person is asked once, with the helpers whose wo
     [{ title: null, lastLineAt: minutesAgo(3) }, question('another conversation', '3 minutes')],
     [
       { lastLineAt: minutesAgo(6), running: ['A', 'B'] },
-      `${question("'Booking 2'", '6 minutes')} 2 of its helpers are still at work: A, B. What they have not saved in git stays in their own copies and is not part of the work.`,
+      `${question("'Booking 2'", '6 minutes')} 2 of its agents are still at work: A, B. What they have not saved in git stays in their own copies and is not part of the work.`,
     ],
   ]
   for (const [given, expected] of cases) {
@@ -266,6 +268,35 @@ test('beside a work going on the person is asked once, with the helpers whose wo
     expect(await settleFolder($, callIn($), goOn)).toMatchObject({ kind: 'free', work: 'shop' })
     expect(asked).toEqual([expected])
   }
+})
+
+test("while the person's stop stands, a fresh log asks nothing, and a helper recorded as running still asks", async () => {
+  const stopped = { sessions: [{ ...session, stoppedAt: timeAt(minutesAgo(2)) }] }
+  const quiet = beside({ work: stopped })
+  expect(await settleFolder(quiet.$, callIn(quiet.$), goOn)).toMatchObject({ kind: 'free', work: 'shop' })
+  expect(quiet.asked).toEqual([])
+  const atWork = beside({ work: stopped, running: ['A'], answers: [holderStrings.goOnHere] })
+  expect(await settleFolder(atWork.$, callIn(atWork.$), goOn)).toMatchObject({ kind: 'free', work: 'shop' })
+  expect(atWork.asked).toEqual([holderStrings.question('shop', 'Booking 2', 1, ['A'])])
+})
+
+test("a call on the work here writes nothing where the work's folder is a link out of the data folder", async () => {
+  const engine = beside({ files: { [heldPath]: text({ conversation: 'me', title: null, work: 'shop' }) } })
+  const linked = (path: string, options?: { resolve: true }) =>
+    path === `${root}/shop`
+      ? Promise.resolve({ kind: 'dir', size: 0, mtimeMs: 0, isLink: options === undefined, realPath: '/old/shop' })
+      : engine.$.fs.stat(path)
+  const $ = { ...engine.$, fs: { ...engine.$.fs, stat: linked } } as unknown as EngineInterface
+  const settled = await settleFolder($, callIn($), { kind: 'here' })
+  expect(settled.kind === 'declined' && settled.refusal.reason).toContain(
+    "it is a link to /old/shop, outside orchestra's",
+  )
+  // A folder of the data folder's own is the work's.
+  expect((await settleFolder(engine.$, callIn(engine.$), { kind: 'here' })).kind).toBe('free')
+  // And one that is gone is no link.
+  engine.files.delete(workPath)
+  engine.files.delete(logPath)
+  expect((await settleFolder(engine.$, callIn(engine.$), { kind: 'here' })).kind).toBe('free')
 })
 
 test('a helper of an earlier session is not at work', async () => {
@@ -277,7 +308,7 @@ test('a helper of an earlier session is not at work', async () => {
   }
   const { $, asked } = beside({ work, lastLineAt: minutesAgo(6), running: ['A'] })
   const settled = await settleFolder($, callIn($), goOn)
-  expect(settled.kind === 'free' && settled.note).not.toMatch(/helpers/)
+  expect(settled.kind === 'free' && settled.note).not.toMatch(/agents/)
   expect(asked).toEqual([])
 })
 
@@ -529,6 +560,102 @@ test('a new work has the folder before it has a file of its own', async () => {
   expect(await takeFolder(engine.$, callIn(engine.$), 'till')).toEqual({ kind: 'written' })
   expect(read(engine, heldPath)).toEqual({ conversation: 'me', title: null, work: 'till' })
   expect([...engine.files.keys()].filter((path) => path.startsWith(`${root}/till/`))).toEqual([])
+})
+
+// The agents that died with an earlier process
+
+const agentPath = (name: string): string => `${root}/shop/agents/${name}.json`
+
+/**
+ * Beside the work as `beside` makes it, five records of `shop-1`: A, B and C read running or dispatched, D has reported,
+ * and E was sent out in an earlier session. Claude Code lists C's agent alone, as at work, as after a `/clear`.
+ */
+function withAgents(given: Beside = {}) {
+  const helper = (name: string, state: string, session = 'shop-1') =>
+    [agentPath(name), text({ name, session, state, report: null, agentId: `id-${name}` })] as const
+  const files = Object.fromEntries([
+    helper('A', 'running'),
+    helper('B', 'dispatched'),
+    helper('C', 'running'),
+    helper('D', 'reported'),
+    helper('E', 'running', 'shop-0'),
+  ])
+  const engine = beside({ ...given, files: { ...files, ...given.files } })
+  const listed = [{ id: 'id-C', status: 'running' }]
+  const $ = { ...engine.$, agent: { list: () => Promise.resolve(listed) } } as unknown as EngineInterface
+  const states = () =>
+    ['A', 'B', 'C', 'D', 'E'].map((name) => (read(engine, agentPath(name)) as { state: string } | null)?.state)
+  return { ...engine, $, states }
+}
+
+test('a conversation that takes the folder sets to stopped each agent of the session that does not run', async () => {
+  const engine = withAgents({ answers: [holderStrings.goOnHere] })
+  const { $, asked } = engine
+  expect(await settleFolder($, callIn($), goOn)).toMatchObject({ kind: 'free', work: 'shop' })
+  // The question comes before the marking, so it still names those recorded as running.
+  expect(asked).toEqual([holderStrings.question('shop', 'Booking 2', 1, ['A', 'C'])])
+  expect(engine.states()).toEqual(['running', 'dispatched', 'running', 'reported', 'running'])
+  expect(await takeFolder($, callIn($), 'shop')).toEqual({ kind: 'written' })
+  expect(engine.states()).toEqual(['stopped', 'stopped', 'running', 'reported', 'running'])
+})
+
+test('a call of the conversation named already leaves alone a record whose dispatch has no id yet', async () => {
+  // The record of a dispatch of its own, between its claim and its spawn.
+  const inFlight = { [agentPath('F')]: text({ name: 'F', session: 'shop-1', state: 'dispatched', report: null }) }
+  const engine = withAgents({ files: inFlight })
+  expect(await takeFolder(engine.$, callIn(engine.$, as('old')), 'shop')).toEqual({ kind: 'written' })
+  expect(read(engine, agentPath('F'))).toMatchObject({ state: 'dispatched' })
+})
+
+test('a record another program held as the folder was taken is marked by the next call that changes the work', async () => {
+  const engine = withAgents()
+  engine.holdFile(agentPath('A'), 'EBUSY', 100)
+  await takeFolder(engine.$, callIn(engine.$), 'shop')
+  expect(engine.states()).toEqual(['running', 'stopped', 'running', 'reported', 'running'])
+  engine.holdFile(agentPath('A'), 'EBUSY', 0)
+  await takeFolder(engine.$, callIn(engine.$), 'shop')
+  expect(engine.states()).toEqual(['stopped', 'stopped', 'running', 'reported', 'running'])
+})
+
+test('a record that cannot be written is one fault, and the folder is taken all the same', async () => {
+  const engine = withAgents()
+  engine.holdFile(agentPath('A'), 'EBUSY', 100)
+  engine.holdFile(agentPath('B'), 'EBUSY', 100)
+  expect(await takeFolder(engine.$, callIn(engine.$), 'shop')).toEqual({ kind: 'written' })
+  expect(read(engine, heldPath)).toEqual({ conversation: 'me', title: null, work: 'shop' })
+  expect(engine.states()).toEqual(['running', 'dispatched', 'running', 'reported', 'running'])
+  expect(engine.logged.filter(({ to }) => to === 'transcript')).toHaveLength(1)
+})
+
+test('a record whose agent ended between the read of the folder and the mark stays ended', async () => {
+  const engine = withAgents()
+  const ended = text({ name: 'A', session: 'shop-1', state: 'ended', report: null, agentId: 'id-A' })
+  let isRead = false
+  const read = async (path: string): Promise<string> => {
+    const found = await engine.$.fs.read(path)
+    // The end handler writes its state as soon as the folder's records were read.
+    if (path === agentPath('A') && !isRead) {
+      isRead = true
+      engine.files.set(path, ended)
+    }
+    return found
+  }
+  const $ = { ...engine.$, fs: { ...engine.$.fs, read } } as unknown as EngineInterface
+  expect(await takeFolder($, callIn($), 'shop')).toEqual({ kind: 'written' })
+  expect(engine.states()).toEqual(['ended', 'stopped', 'running', 'reported', 'running'])
+})
+
+test('a record that is not JSON is no fault at each later call, and one another program held still is', async () => {
+  const engine = withAgents({ files: { [agentPath('F')]: '{"cut' } })
+  const issues = () => [...engine.files.keys()].filter((path) => path.includes('/issues/'))
+  await takeFolder(engine.$, callIn(engine.$), 'shop')
+  await takeFolder(engine.$, callIn(engine.$), 'shop')
+  expect(issues()).toEqual([])
+  expect(engine.states()).toEqual(['stopped', 'stopped', 'running', 'reported', 'running'])
+  const held = withAgents({ files: { [agentPath('F')]: '{"cut' } })
+  held.holdFile(agentPath('A'), 'EBUSY', 100)
+  await takeFolder(held.$, callIn(held.$), 'shop')
+  expect([...held.files.keys()].filter((path) => path.includes('/issues/'))).toHaveLength(1)
 })
 
 // The look

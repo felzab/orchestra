@@ -2,10 +2,11 @@
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { byHandFile, planFile, workFile, workFolder } from '../core/paths.ts'
-import { asPlan, asWork, readByHand, type Work } from '../core/records.ts'
+import { asHelper, asPlan, asWork, readByHand, type Work } from '../core/records.ts'
 import type { Call, Gathered, JsonObject, Operation, Outcome, Scope, Section, Unreadable } from '../core/types.ts'
+import { recordFile, runs } from '../io/agents.ts'
 import { findUnreadable } from '../io/health.ts'
-import { findUnentered, look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
+import { findUnentered, isHolder, look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { readJson, readText, sweepLeftovers } from '../io/store.ts'
 import {
@@ -29,6 +30,7 @@ import { findWorkspace } from '../io/workspace.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workSteps, workTexts } from '../text/work.ts'
 import { printSections } from './sections.ts'
+import { liftStop } from './stop.ts'
 
 export function begin($: EngineInterface): Operation {
   return {
@@ -48,8 +50,9 @@ export function begin($: EngineInterface): Operation {
     handler: (call) => runBegin($, call),
     byHand: [
       'Find the work whose work.json in the data root names this folder and has no end.',
-      "Read the folder's file in held/. It may name another conversation whose session has no end. If its log was written in the last five minutes, or in the last hour while a helper is running, say which one it is and ask before going on.",
+      "Read the folder's file in held/. It may name another conversation whose session has no end. If its log was written in the last five minutes, or in the last hour while an agent is running, say which one it is and ask before going on, unless the session's stoppedAt is set and no agent is recorded as running.",
       'Write this conversation into that file.',
+      'Where the person typed /orchestra:start and the open session of work.json has a stoppedAt, set it to null, and name each open entry of the ledger whose trigger is go-on or slot.',
       "Read work.json, plan.json and the last note in the work's folder.",
       'Run the precondition commands of the next session and say what was found.',
       noteByHand,
@@ -72,7 +75,7 @@ interface View {
 function parts($: EngineInterface, view: View): readonly Section[] {
   return [
     { name: 'works', lines: (scope) => Promise.resolve(listWorks(scope, view)) },
-    { name: 'helpers', lines: () => Promise.resolve(listHelpers(view)) },
+    { name: 'helpers', lines: (scope) => listHelpers($, scope, view) },
     { name: 'by hand', lines: () => Promise.resolve(listByHand(view)) },
     { name: 'git', lines: (scope) => listGitRefusal($, scope.place.workspace) },
     { name: 'unreadable files', lines: () => Promise.resolve(listUnreadable(view)) },
@@ -168,6 +171,8 @@ async function goOn(
       ? null
       : await step(workSteps.writeLog, () => logLine($, call, 'wentOn', { operation: 'begin' }))
   await step(workSteps.sweep, () => sweepLeftovers($, call))
+  // A typed start is the person's word to go on after a stop, and the folder taken here uses it up.
+  const lifted = call.isTyped ? await liftStop($, call, folder) : null
 
   const open = findOpenSession(work.value)
   const view: View = { states: [state], goesOn: true, byHand, unreadable: [...files, ...byHand.unreadable] }
@@ -180,9 +185,10 @@ async function goOn(
     await printSections($, call, 'begin', parts($, view)),
     others.length === 0 ? null : workTexts.waitToo(name, others),
     byHand.fault,
+    lifted?.text ?? null,
     ...new Set(unsaved.map(({ text }) => text)),
   ])
-  return unsaved.length === 0 ? said : { ...said, kind: 'failed' }
+  return unsaved.length === 0 && lifted?.kind !== 'failed' ? said : { ...said, kind: 'failed' }
 }
 
 /** The record of the work that stands in the folder where it is among the files that cannot be read, or `null`. */
@@ -262,10 +268,31 @@ function listWorks(scope: Scope, { states, goesOn }: View): readonly string[] {
   return states.flatMap(list)
 }
 
-function listHelpers({ states }: View): readonly string[] {
-  return states
-    .filter(({ helpers }) => helpers.length > 0)
-    .map(({ work, helpers }) => workTexts.helpers(work.name, helpers))
+/**
+ * The agents that have not reported, those that still run by `runs` apart, as after a `/clear` in this process: their
+ * tasks are not to be given out again. A record that cannot be read counts as not at work. Of a work that another
+ * conversation works on, whose agents this process does not list, none is said to run or not.
+ */
+async function listHelpers($: EngineInterface, scope: Scope, { states }: View): Promise<readonly string[]> {
+  const held = await readHeld($, scope)
+  const lines: string[] = []
+  for (const { work, helpers } of states) {
+    if (helpers.length === 0) continue
+    if (held.kind === 'found' && held.value.work === work.name && !isHolder(scope, held.value)) {
+      lines.push(workTexts.helpersElsewhere(work.name, helpers))
+      continue
+    }
+    const folder = workFolder(scope.place.roots, work.name)
+    const atWork: string[] = []
+    for (const name of helpers) {
+      const record = await readJson($, recordFile(folder, name), asHelper)
+      if (record.kind === 'found' && (await runs($, record.value))) atWork.push(name)
+    }
+    const left = helpers.filter((name) => !atWork.includes(name))
+    if (atWork.length > 0) lines.push(workTexts.helpersAtWork(work.name, atWork))
+    if (left.length > 0) lines.push(workTexts.helpers(work.name, left))
+  }
+  return lines
 }
 
 function listByHand({ byHand }: View): readonly string[] {

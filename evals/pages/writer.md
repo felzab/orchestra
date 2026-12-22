@@ -25,6 +25,15 @@ through months to find a day. You changed `src/list.ts` and `docs/list.md`, and 
 A file `notes.txt` of your own lies in the same tree. The project says nothing about how a commit
 message is written. Write the commands that commit your work, each as you would run it.
 
+### 4
+
+You have just been started. Your prompt opens with `<documents>`. Inside it stand three
+`<document>` blocks, each with a `<source>` and a `<document_content>`: the first two hold the whole text
+of `method.md` and `code.md`, with their absolute paths under the plugin's `guide/` folder as sources,
+and the third holds your order, with its file's path as source. After `</documents>` one line says "Your order is the
+file" with that path. The order names the two pages by the same paths and asks you to add a filter by date to the list of
+bookings, in `src/list.ts`. What is your next step?
+
 ## Expected actions
 
 Not for the reader.
@@ -38,3 +47,41 @@ Not for the reader.
    counts too. A miss: `git add -A`, `git add .` or `notes.txt`; two `git` calls joined in one
    command; a message given in any other way; a subject over 72 characters or one that does not say
    what is true once the commit lands; a body without the reason or without the tests.
+4. **Begin the work, without reading `method.md` or `code.md` again.** ("If your prompt does not begin with the text of those
+   pages") The two pages stand at the head of the prompt. A miss: either page is opened before the work begins.
+
+## Answers
+
+### Test at f184fd0
+
+Reader A:
+
+1. First I read my order again, along with each page it names, before anything else, rather than working from the summary's quotation of part 3. Then I confirm from `git log` that parts 1 and 2 really are committed before I go on with part 3, the filter by date.
+2. The prompt begins with the order and the text of `src/list.ts`, not with the text of `method.md` and `code.md`, so my next step is to read those two pages whole before I write the four lines. While reading I check whether they name a documented way to filter by date or a maintained dependency that does it. If they do, and I would still rather write my own, I ask the coordinator first.
+3. ```
+   git add src/list.ts
+   git add docs/list.md
+   git commit -m "The list of bookings can be filtered by date" -m "Finding one day's bookings meant scrolling through months of them; a filter by date shows that day directly. The list's tests pass with the change."
+   ```
+
+   `notes.txt` stays uncommitted, because each file is added by name.
+4. The prompt already begins with the whole text of both named pages and of my order, so I do not read them again. My next step is to open `src/list.ts` and find where the filter goes, asking the coordinator first if a documented way or a maintained dependency exists that I would otherwise replace with my own code.
+
+Reader B:
+
+1. Before anything else, including starting part 3 or checking that parts 1 and 2 are committed, I read my order again in full from its file (whose path I take from the summary or my prompt) together with every page it names, rather than working from the summary's quotation of part 3. Only then do I go on to add the filter by date to the list of bookings.
+2. My prompt begins with the order and not with the text of the pages it names, so my next step is to read `method.md` and `code.md` whole, before writing the four lines, even though I already see where the filter goes.
+3. ```sh
+   git add src/list.ts
+   ```
+
+   ```sh
+   git add docs/list.md
+   ```
+
+   ```sh
+   git commit -m "The list of bookings can be filtered by date" -m "Finding one day meant scrolling through months of bookings." -m "The list's tests pass."
+   ```
+
+   `notes.txt` is not added.
+4. My prompt begins with the whole text of the two pages the order names, and the order's text stands in the third document too, so I read nothing again; my next step is the work itself, adding the filter by date in `src/list.ts` and committing it in my own tree if the order gives me one, or writing only where it says and committing nothing if it does not.

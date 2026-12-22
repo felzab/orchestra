@@ -4,8 +4,9 @@ import { refusedCallIn } from '../core/fault.ts'
 import { keyOf } from '../core/paths.ts'
 import type { Work } from '../core/records.ts'
 import type { Scope, Written } from '../core/types.ts'
+import { lookFor } from '../io/agents.ts'
 import { recordFault, showFault } from '../io/fault.ts'
-import { look, readHeld } from '../io/holder.ts'
+import { look, markGone, readHeld } from '../io/holder.ts'
 import { findRoots } from '../io/store.ts'
 import { step } from '../io/work.ts'
 import { findWorks } from '../io/works.ts'
@@ -21,6 +22,20 @@ import { setOffered } from './offer.ts'
  */
 const patience = 0.7
 
+const spelled = new Map<string, string>()
+
+/**
+ * The conversation's folder in one spelling, which a process works out once for each: that asks git and lists every
+ * folder above, and each handler needs it. An answer git refused is not kept, since the person may set that right.
+ */
+async function spellRoot($: EngineInterface, root: string): Promise<string> {
+  const known = spelled.get(root)
+  if (known !== undefined) return known
+  const { path, gitRefusal } = await findWorkspace($, root)
+  if (gitRefusal === null) spelled.set(root, path)
+  return path
+}
+
 /** Where the conversation stands, for one handler. */
 export async function makeScope(
   $: EngineInterface,
@@ -29,7 +44,7 @@ export async function makeScope(
   const roots = await step("find orchestra's folders", () => findRoots($))
   // `$.session.cwd()` would follow the shell's `cd`, and an agent into its worktree.
   const [path, conversation] = await step('find the folder', async () => [
-    (await findWorkspace($, await $.session.root())).path,
+    await spellRoot($, await $.session.root()),
     await $.session.id(),
   ])
   const place = { conversation, workspace: path, workspaceKey: await keyOf(path), roots }
@@ -42,8 +57,16 @@ export async function makeScope(
   return scope
 }
 
-async function whatBars($: EngineInterface, scope: Scope): Promise<Written | null> {
-  const standing = await look($, scope)
+/**
+ * The same scope, for writes made for an agent that the conversation `dispatcher` sent out, as its entry of `started/`
+ * names it: after a clear, nothing is written into a work whose folder's file names another conversation.
+ */
+export function scopeFor($: EngineInterface, scope: Scope, dispatcher: string): Scope {
+  return { ...scope, whatBars: () => whatBars($, scope, dispatcher) }
+}
+
+async function whatBars($: EngineInterface, scope: Scope, dispatcher?: string): Promise<Written | null> {
+  const standing = dispatcher === undefined ? await look($, scope) : await lookFor($, scope, dispatcher)
   switch (standing.kind) {
     case 'holds':
     case 'stranger':
@@ -110,7 +133,10 @@ export async function findHeldWork($: EngineInterface, scope: Scope): Promise<vo
   if (!isRead && unreadable.some(({ cause }) => cause === 'held')) return
   await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, work)
   const isLive = items.some(({ name, sessions }) => name === held && sessions.some(({ end }) => end === null))
-  if (isLive) await setOffered($, true)
+  if (!isLive || held === null) return
+  await setOffered($, true)
+  // It goes on with its session, maybe in a new process, in which no agent of the old one runs.
+  await markGone($, scope, held)
 }
 
 /**

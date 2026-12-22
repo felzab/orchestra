@@ -11,6 +11,10 @@ export interface Surroundings {
   readonly cacheHome: string | null
 }
 
+/** Whether a path is absolute on this system, as `$.session.info()` names it: on Windows one with its drive. */
+export const isAbsoluteOn = (system: string | undefined, path: string): boolean =>
+  (system === 'windows' ? /^[A-Za-z]:[\\/]/ : /^\//).test(path)
+
 /**
  * The two roots by the XDG Base Directory Specification, where a variable that is empty counts as not set and one that
  * holds no absolute path is passed over. On Windows that is a path with its drive: Claude Code reaches no network location.
@@ -18,9 +22,8 @@ export interface Surroundings {
 export function rootsOf({ system, home, dataHome, cacheHome }: Surroundings): Roots {
   const passedOver: string[] = []
   const spell = (path: string): string => (system === 'windows' ? path.replaceAll('\\', '/') : path).replace(/\/+$/, '')
-  const isAbsolute = (path: string): boolean => (system === 'windows' ? /^[A-Za-z]:[\\/]/ : /^\//).test(path)
   const folder = (variable: string, value: string | null, otherwise: string): string => {
-    if (value !== null && isAbsolute(value)) return `${spell(value)}/orchestra`
+    if (value !== null && isAbsoluteOn(system, value)) return `${spell(value)}/orchestra`
     if (value !== null && value !== '') passedOver.push(variable)
     return `${spell(home)}/${otherwise}/orchestra`
   }
@@ -48,6 +51,8 @@ export const issueFile = (roots: Roots, signature: string): string => `${issuesF
 export const waitingFolder = (place: Place): string => `${place.roots.data}/waiting/${place.workspaceKey}`
 export const heldFolder = (roots: Roots): string => `${roots.data}/held`
 export const heldFile = (place: Place): string => `${heldFolder(place.roots)}/${place.workspaceKey}.json`
+/** Which work one of orchestra's agents belongs to, by Claude Code's id of it. */
+export const startedFile = (roots: Roots, agentId: string): string => `${roots.data}/started/${agentId}.json`
 
 /** The folder of one work; the files below stand in it. */
 export const workFolder = (roots: Roots, work: string): string => `${roots.data}/${work}`
@@ -68,6 +73,17 @@ export const amendmentsFile = (folder: string): string => `${folder}/amendments.
 export const logFolder = (folder: string): string => `${folder}/log`
 export const ledgerFolder = (folder: string): string => `${folder}/ledger`
 export const agentsFolder = (folder: string): string => `${folder}/agents`
+/** An agent's order. Its name is taken once the file stands, whether or not the agent was dispatched. */
+export const briefsFolder = (folder: string): string => `${folder}/briefs`
+export const briefFile = (folder: string, name: string): string => `${briefsFolder(folder)}/${name}.md`
+export const reportsFolder = (folder: string): string => `${folder}/reports`
+/** What an agent reported in one round, as it gave it. */
+export const reportFile = (folder: string, name: string, round: number): string =>
+  `${reportsFolder(folder)}/${name}.${String(round)}.json`
+/** The page people read of the same report. */
+export const reportPage = (folder: string, name: string, round: number): string =>
+  `${reportsFolder(folder)}/${name}.${String(round)}.md`
+export const messagesFile = (folder: string, name: string): string => `${folder}/messages/${name}.md`
 
 // Under the cache root
 
@@ -76,3 +92,8 @@ export const resultsFolder = (roots: Roots): string => `${roots.cache}/results`
 export const resultFile = (roots: Roots, operation: string, milliseconds: number): string =>
   `${resultsFolder(roots)}/${operation}-${entryId(milliseconds)}.txt`
 export const doctorFolder = (roots: Roots): string => `${roots.cache}/doctor`
+/** The folder of one session of a work under the cache root; the folders below stand in it. */
+export const sessionCacheFolder = (roots: Roots, work: string, session: string): string =>
+  `${roots.cache}/${work}/${session}`
+/** An agent's scratch folder, where it writes what is neither its tree's nor a file of the work's. */
+export const scratchFolder = (sessionFolder: string, name: string): string => `${sessionFolder}/scratch/${name}`

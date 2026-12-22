@@ -68,35 +68,72 @@ const place = { conversation: '', workspace: '', workspaceKey: '<workspace>', ro
 const work = '<data>/<work>'
 
 /** What each function of paths.ts gives. The type asks for every one of them, so a new one cannot be left out. */
-const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | 'isInWork'>, string>> = {
-  settingsFile: paths.settingsFile(roots),
-  policiesFolder: paths.policiesFolder(roots),
-  writtenFolder: paths.writtenFolder(roots),
-  issuesFolder: paths.issuesFolder(roots),
-  doctorDataFolder: paths.doctorDataFolder(roots),
-  issueFile: paths.issueFile(roots, '<signature>'),
-  waitingFolder: paths.waitingFolder(place),
-  heldFolder: paths.heldFolder(roots),
-  heldFile: paths.heldFile(place),
-  workFolder: paths.workFolder(roots, '<work>'),
-  workFile: paths.workFile(work),
-  planFile: paths.planFile(work),
-  requestFile: paths.requestFile(work),
-  byHandFile: paths.byHandFile(work),
-  rulingsFile: paths.rulingsFile(work),
-  amendmentsFile: paths.amendmentsFile(work),
-  logFolder: paths.logFolder(work),
-  ledgerFolder: paths.ledgerFolder(work),
-  agentsFolder: paths.agentsFolder(work),
-  resultsFolder: paths.resultsFolder(roots),
-  resultFile: paths.resultFile(roots, '<operation>', 0).replace(/19700101T000000Z-[0-9a-f]{8}/, '<id>'),
-  doctorFolder: paths.doctorFolder(roots),
-}
+const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | 'isInWork' | 'isAbsoluteOn'>, string>> =
+  {
+    settingsFile: paths.settingsFile(roots),
+    policiesFolder: paths.policiesFolder(roots),
+    writtenFolder: paths.writtenFolder(roots),
+    issuesFolder: paths.issuesFolder(roots),
+    doctorDataFolder: paths.doctorDataFolder(roots),
+    issueFile: paths.issueFile(roots, '<signature>'),
+    waitingFolder: paths.waitingFolder(place),
+    heldFolder: paths.heldFolder(roots),
+    heldFile: paths.heldFile(place),
+    startedFile: paths.startedFile(roots, '<agentId>'),
+    workFolder: paths.workFolder(roots, '<work>'),
+    workFile: paths.workFile(work),
+    planFile: paths.planFile(work),
+    requestFile: paths.requestFile(work),
+    byHandFile: paths.byHandFile(work),
+    rulingsFile: paths.rulingsFile(work),
+    amendmentsFile: paths.amendmentsFile(work),
+    logFolder: paths.logFolder(work),
+    ledgerFolder: paths.ledgerFolder(work),
+    agentsFolder: paths.agentsFolder(work),
+    briefsFolder: paths.briefsFolder(work),
+    briefFile: paths.briefFile(work, '<NAME>'),
+    reportsFolder: paths.reportsFolder(work),
+    reportFile: paths.reportFile(work, '<NAME>', 0).replace('.0.', '.<round>.'),
+    reportPage: paths.reportPage(work, '<NAME>', 0).replace('.0.', '.<round>.'),
+    messagesFile: paths.messagesFile(work, '<NAME>'),
+    resultsFolder: paths.resultsFolder(roots),
+    resultFile: paths.resultFile(roots, '<operation>', 0).replace(/19700101T000000Z-[0-9a-f]{8}/, '<id>'),
+    doctorFolder: paths.doctorFolder(roots),
+    sessionCacheFolder: paths.sessionCacheFolder(roots, '<work>', '<session>'),
+    scratchFolder: paths.scratchFolder(paths.sessionCacheFolder(roots, '<work>', '<session>'), '<NAME>'),
+  }
 
 test('every path orchestra puts together stands in the list of its files, or is a folder of one', () => {
   const listed = [...dataFiles.map((file) => `<data>/${file}`), ...cacheFiles.map((file) => `<cache>/${file}`)]
   const isListed = (path: string): boolean => listed.some((file) => file === path || file.startsWith(`${path}/`))
   expect(Object.entries(given).filter(([, path]) => !isListed(path))).toEqual([])
+})
+
+test("an agent's files stand in its work's folder, and its scratch folder in its session's", () => {
+  const shop: Roots = {
+    data: 'C:/Users/ada/.local/share/orchestra',
+    cache: 'C:/Users/ada/.cache/orchestra',
+    passedOver: [],
+  }
+  const folder = paths.workFolder(shop, 'shop')
+  const session = paths.sessionCacheFolder(shop, 'shop', 'shop-2')
+  expect([
+    paths.briefsFolder(folder),
+    paths.briefFile(folder, 'S7-BUILD-2'),
+    paths.reportFile(folder, 'S7-BUILD-2', 3),
+    paths.reportPage(folder, 'S7-BUILD-2', 3),
+    paths.messagesFile(folder, 'S7-BUILD-2'),
+    session,
+    paths.scratchFolder(session, 'S7-BUILD-2'),
+  ]).toEqual([
+    'C:/Users/ada/.local/share/orchestra/shop/briefs',
+    'C:/Users/ada/.local/share/orchestra/shop/briefs/S7-BUILD-2.md',
+    'C:/Users/ada/.local/share/orchestra/shop/reports/S7-BUILD-2.3.json',
+    'C:/Users/ada/.local/share/orchestra/shop/reports/S7-BUILD-2.3.md',
+    'C:/Users/ada/.local/share/orchestra/shop/messages/S7-BUILD-2.md',
+    'C:/Users/ada/.cache/orchestra/shop/shop-2',
+    'C:/Users/ada/.cache/orchestra/shop/shop-2/scratch/S7-BUILD-2',
+  ])
 })
 
 test('only what lies in the folder of a work lies in a work', () => {

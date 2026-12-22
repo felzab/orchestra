@@ -7,7 +7,10 @@ The last column says whose an entry is. `person`: it is yours and holds in every
 computer. `project`: it is the same for everybody who works on the project, and stands in a file
 that is committed with it. `both`: it is yours, and a project may set it too.
 
-Nothing yet acts on these values: this version keeps them and shows them.
+Three of them act in this version. `agentModel` and `strongestModelFor` choose the model an agent runs
+on. Where `tree.setup` is set, every order that gives an agent a tree of its own tells the agent to read
+a file `set-up.txt` in a scratch folder, which this version does not write, so that read fails and the
+command is not run. The others are kept and shown, and nothing acts on them yet.
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
@@ -63,6 +66,15 @@ What `tree.setup` and `land.steps` install stands in the agent's checkout alone,
 install that your check needs belongs in `gate` as well.
 
 [The schema](../schema/config.schema.json) describes both files for an editor.
+
+## What every agent is told
+
+A project tells orchestra's agents what holds in it, such as its goals and its conventions, in the file
+`.claude/orchestra/goals.md`. It is optional. Each agent orchestra sends out in the project starts with the
+whole of it, whatever its size, so keep it to 5,400 bytes at most, about 2,000 tokens.
+
+What you want of every agent in all your projects stands in your own `~/.claude/CLAUDE.md`. Claude Code gives
+that file to each of its agents itself.
 
 ## Calling orchestra from a script
 

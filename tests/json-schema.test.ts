@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { findMisfit } from '../mod/core/json-schema.ts'
+import { findMisfit, findMisfits } from '../mod/core/json-schema.ts'
 import type { JsonValue, Schema } from '../mod/core/types.ts'
 
 const order: Schema = {
@@ -45,6 +45,21 @@ test('what does not fit is named with what it allows, and without its value', ()
     [{ work: 'shop', until: {} }, '"until.day" is missing; it takes a number'],
   ]
   for (const [value, misfit] of misfits) expect(findMisfit(order, value)).toBe(misfit)
+})
+
+test('every misfit is named, a field nobody named first in its object, and the first is the one findMisfit gives', () => {
+  const value = { wrok: 'shop', way: 'planted', lines: ['One.', 2, 3], until: {} }
+  const all = [
+    'there is no field "wrok"; the fields are work, way, lines, share and until',
+    '"work" is missing; it takes a text that is not empty',
+    '"way" takes small or full',
+    '"lines[1]" takes a text that is not empty',
+    '"lines[2]" takes a text that is not empty',
+    '"until.day" is missing; it takes a number',
+  ]
+  expect(findMisfits(order, value)).toEqual(all)
+  expect(findMisfit(order, value)).toBe(all[0])
+  expect(findMisfits(order, { work: 'shop' })).toEqual([])
 })
 
 test('where one field is known, the answer to another one names it', () => {

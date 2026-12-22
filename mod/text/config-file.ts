@@ -1,11 +1,15 @@
 // What a person reads of the settings: their list, a change of one, and what in a file of them does not count.
 import type { Setting, SettingsFile } from '../core/config.ts'
+import { asOneLine, onOneLine } from '../core/order.ts'
 import type { JsonValue } from '../core/types.ts'
 
-/** A value as it is typed. A text of several lines stays on one, since a project could word a line of ours in it. */
+/**
+ * A value as it is typed. A text of several lines stays on one, since a project could word a line of ours in it: it is
+ * shown as JSON on one line.
+ */
 const shown = (value: JsonValue): string => {
   if (value === null) return 'none'
-  return typeof value === 'string' && !/[\r\n]/.test(value) ? value : JSON.stringify(value)
+  return typeof value === 'string' ? asOneLine(value) : onOneLine(value)
 }
 const sourced = ({ value, source }: Setting): string => `${shown(value)} (${source})`
 

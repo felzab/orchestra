@@ -5,6 +5,7 @@
 // rest parameter or in a call through `import * as`, and never goes to a constant that holds a function or to a function
 // taken out of a list. So no type here holds it: it is the first parameter of each function that needs it, and a list
 // whose entries need it is built by a function that takes it, each entry closing over it.
+import type { PlannedItem, Session, Work } from './records.ts'
 
 export type JsonValue = string | number | boolean | null | readonly JsonValue[] | JsonObject
 export interface JsonObject {
@@ -66,10 +67,16 @@ export interface Operation {
    * clause in lower case without a full stop. It is asked right after the schema, before anybody's folder is taken.
    */
   readonly findMisfit?: (input: JsonObject) => string | null
+  /**
+   * Whether the handler itself names every field at fault, those the schema names among them, in one answer. The
+   * dispatch then neither walks the schema nor asks `findMisfit`, so that a call wrong in both ways is told once. So only
+   * an operation that takes no folder may set it, since nobody has looked at the fields when the folder is taken.
+   */
+  readonly namesMisfits?: true
   /** Who may call it. The person may also call everything the coordinator may. `mayCall` says what a script may. */
   readonly callers: readonly Caller[]
   readonly changes: Touch | ((input: JsonObject) => Touch)
-  readonly handler: (call: Call) => Promise<Outcome>
+  readonly handler: (call: Call) => Promise<Outcome | Passable>
   /** The steps that do the work without the program, one entry a step. */
   readonly byHand: readonly string[]
 }
@@ -125,13 +132,39 @@ export interface Roots {
   readonly passedOver: readonly string[]
 }
 
-/** What a handler answers. Wrong fields never reach one: `findMisfit` of the operation names them. */
+/**
+ * What the handler of an event is handed where it goes on by itself: the signal of its event, the time it has, the way to
+ * tell `guard` its scope, and the rest of the chain, which it calls once, with the event as it is or changed.
+ */
+export interface GoingOn<E, R> {
+  readonly signal: AbortSignal
+  readonly budget: { readonly remainingMs: number }
+  readonly know: (scope: Scope) => void
+  readonly goOn: (e: E) => Promise<R>
+}
+
+/** What a handler answers. Wrong fields reach one only where the operation `namesMisfits`. */
 export type Outcome =
   | { readonly kind: 'ran'; readonly text: string }
   /** It did its work and the answer is no, as where a step of `doctor` did not pass. */
   | { readonly kind: 'failed'; readonly text: string }
-  /** The handler has stopped, so nothing can pass it. A refusal that `override` may pass comes from a `Hold`. */
+  /** The handler has stopped, so nothing can pass it. A refusal that `override` may pass is `Passable`. */
   | { readonly kind: 'refused'; readonly refusal: Refusal & { readonly isPassable: false } }
+
+/**
+ * A refusal of the handler's own that `override` or `unchecked` may pass, given once it has read the call's state and
+ * judged it, with nothing written yet. Where the dispatch passes it, `goOn` does the rest of the work from that same read,
+ * so what was judged is what is written.
+ */
+export interface Passable {
+  readonly kind: 'refused'
+  readonly refusal: Refusal & { readonly isPassable: true }
+  /** The other refusals of the same read that may be passed, which a pass passes with it. */
+  readonly others: readonly Refusal[]
+  /** The name of the work whose state was judged, which decides the pass and holds its line. */
+  readonly work: string
+  readonly goOn: () => Promise<Outcome>
+}
 
 /** A refusal by rule. It is no fault. The registry words it for the one who called. */
 export interface Refusal {
@@ -162,11 +195,98 @@ export interface Section {
 /**
  * Asked before an operation's handler runs, once the fields, the caller and the folder are settled. Every hold is asked,
  * and a refusal that nobody can pass counts before the others. What is asked before an agent is dispatched is another
- * list.
+ * list. A hold judges nothing the handler reads again, since that may change before the handler writes: a reason drawn
+ * from the operation's own state comes from its handler, as a `Passable` refusal.
  */
 export interface Hold {
   readonly name: string
   readonly ask: (operation: Operation, call: Call) => Promise<Refusal | null>
+}
+
+/** A part of `plan`: fields of its own in the call, with what it refuses and what it stores in `plan.json`. */
+export interface PlanPart {
+  /** Also the name of its own list in `plan.json`. */
+  readonly name: string
+  /** The fields it adds to each item of the call. */
+  readonly itemFields: Readonly<Record<string, Schema>>
+  /** The fields it adds beside `items`. */
+  readonly fields: Readonly<Record<string, Schema>>
+  /** One sentence with which `plan` refuses the whole call and writes nothing, or `null`. */
+  readonly check: (call: Call) => Promise<string | null>
+  /** What it stores with one item, from that item's fields in the call. */
+  readonly withItem: (item: JsonObject) => JsonObject
+  /** What it adds to its own list, from the fields of the call. */
+  readonly inList: (input: JsonObject) => readonly JsonValue[]
+}
+
+/** What an order is rendered from. */
+interface OrderFacts {
+  readonly item: PlannedItem
+  /** The name of the job's page, such as `build`. */
+  readonly job: string
+  readonly session: Session
+}
+
+/** Lines that every order meeting its condition holds. */
+export interface BriefPart {
+  readonly name: string
+  readonly applies: (facts: OrderFacts) => boolean
+  readonly text: (facts: OrderFacts) => Promise<string>
+}
+
+/**
+ * A reason for which `brief` refuses an order and writes no file. An entry that reads a file or a setting is built by a
+ * function that takes `$`, and closes over it.
+ */
+export interface BriefRefusal {
+  readonly name: string
+  /** Whether `override` passes it once and `unchecked` makes a log line of it. */
+  readonly isPassable: boolean
+  /** One sentence, or `null`. */
+  readonly ask: (facts: RefusalFacts) => Promise<string | null>
+}
+
+/** What an entry of `BriefRefusal` is asked with. */
+export interface RefusalFacts extends OrderFacts {
+  /**
+   * The call's fields, with `notes` and `paths` as the order holds them: each with its secrets taken out, and each path
+   * placed relative to the project's folder where it lies inside it.
+   */
+  readonly input: JsonObject
+  /** The work's folder. */
+  readonly folder: string
+  /** The call's, by which an entry reads a setting or the project's folder. */
+  readonly scope: Scope
+  /** Whether the session is the work's plan session, the one named `<work>-plan`. */
+  readonly isPlanSession: boolean
+  /**
+   * Each order that takes up the work of the agent `after` names already, by its agent's name and its path, the oldest
+   * first, as the call read them; none where the call names no agent.
+   */
+  readonly takenUp: readonly { readonly name: string; readonly path: string }[]
+}
+
+/**
+ * Which checklists an order names: the files of every rule together. A rule gives back each file or folder that is there
+ * and could not be read, which ends the order's call.
+ */
+export interface ChecklistRule {
+  readonly name: string
+  readonly files: (facts: {
+    readonly item: PlannedItem
+    readonly job: string
+    readonly work: Work
+  }) => Promise<Gathered<string>>
+}
+
+/**
+ * Asked before an agent is dispatched and before a message starts an ended one again. The program's own send-back and the
+ * start of an agent that waits for its own work pass it. What is held waits in the ledger under the trigger.
+ */
+export interface DispatchHold {
+  readonly name: string
+  /** The agent's name, as its order has it. */
+  readonly ask: (scope: Scope, agent: string) => Promise<{ readonly trigger: string; readonly sentence: string } | null>
 }
 
 // The store

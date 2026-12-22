@@ -167,7 +167,7 @@ scope is one of these, or two joined by ` + ` for a commit that spans both:
 | Scope | What it covers |
 | --- | --- |
 | `Mod` | the program: `mod/`, `hooks/` and `types/` |
-| `Guide` | `guide/`, the rules orchestra's agents work by |
+| `Guide` | `guide/` and `jobs/`, the rules orchestra's agents work by |
 | `Agents` | `agents/`, the definitions of the agents |
 | `Pages` | `skills/`, the pages of the commands |
 | `Evals` | `evals/` |
@@ -185,9 +185,9 @@ Run no evaluation today, whatever you change. A change is evaluated by the cases
 written for 1.0, and none exists yet. The one case there, `evals/notes-tags/`, drives release 0.5.3,
 says nothing about this tree and is run for no change.
 
-A change to a page in `guide/` or to a definition in `agents/` needs the two-reader test, which is no
-evaluation. [`.claude/rules/pages.md`](.claude/rules/pages.md) says how it goes, and its tasks lie in
-`evals/pages/`. If you cannot run it, say so in the pull request under "Left undone".
+A change to a page in `guide/` or `jobs/`, or to a definition in `agents/`, needs the two-reader test,
+which is no evaluation. [`.claude/rules/pages.md`](.claude/rules/pages.md) says how it goes, and its
+tasks lie in `evals/pages/`. If you cannot run it, say so in the pull request under "Left undone".
 
 ## Releasing
 

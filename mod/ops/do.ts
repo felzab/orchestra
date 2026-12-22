@@ -1,20 +1,20 @@
 // Runs one call of an operation, a typed one and a tool's alike, and gives its answer.
 //
 // The order is: the fields, who calls, the folder, the holds, the handler. Nothing is read or changed for a call whose
-// fields are wrong.
+// fields are wrong, but by an operation that names each field at fault itself.
 import type { EngineInterface, NextBudget } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { readTyped, type TypedPage } from '../core/fields.ts'
-import { allowedBy, findMisfit, typesOf } from '../core/json-schema.ts'
+import { allowedBy, findMisfits, typesOf } from '../core/json-schema.ts'
 import { resultFile, workFile, workFolder } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
 import type { LogKind } from '../core/records.ts'
-import { findSecrets, takeOut } from '../core/secrets.ts'
 import type { Answer, Call, Caller, JsonObject, Operation, Outcome, Refusal, Scope } from '../core/types.ts'
 import { makeScope, seekHeldWork } from '../events/session.ts'
 import { countsAsTyped, findUnentered, look, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { readJson, writeText } from '../io/store.ts'
+import { maskWords } from '../io/words.ts'
 import { endUntaken, endUnwritten, step } from '../io/work.ts'
 import { commandStrings } from '../text/commands.ts'
 import { faultTexts } from '../text/faults.ts'
@@ -61,7 +61,7 @@ export async function answerTyped(
     case 'unknown':
       return unknown
     case 'malformed':
-      return malformed(typed.operation, typed.reason, 'person')
+      return malformed($, typed.operation, typed.reason, 'person')
     case 'call':
       return answerCall(
         $,
@@ -89,9 +89,13 @@ export async function answerCall(
   const unsaved: string[] = []
   const finish = (answer: Answer): Answer => withUnsaved(unsaved, withNotes(notes, answer))
   try {
-    const misfit = findMisfit(operation.input, input) ?? operation.findMisfit?.(input) ?? null
-    if (misfit !== null) return malformed(operation.name, misfit, caller)
-    if (!mayCall(operation, caller, origin)) return await refused($, operation, forWhom(operation, caller), caller)
+    // Each field at fault, so that one further call can be right.
+    if (operation.namesMisfits !== true) {
+      const misfits = findMisfits(operation.input, input)
+      const misfit = misfits.length > 0 ? misfits.join('; ') : (operation.findMisfit?.(input) ?? null)
+      if (misfit !== null) return await malformed($, operation.name, misfit, caller)
+    }
+    if (!mayCall(operation, caller, origin)) return await refused($, operation.name, forWhom(operation, caller), caller)
 
     scope = await makeScope($, run)
     know(scope)
@@ -112,11 +116,29 @@ export async function answerCall(
         notes.push(commandStrings.checkSkipped(name, await tellFault($, scope, error, call, operation.name)))
       }
     }
-    const [refusal] = [...refusals.filter(({ isPassable }) => !isPassable), ...refusals]
-    if (refusal !== undefined && !(refusal.isPassable && (await passes($, operation, call, refusals, unsaved)))) {
-      return finish(await refuse($, operation, call, refusal, unsaved))
+    /**
+     * The answer of a refusal among these that stays, or `null` where none does. `work` is the one a handler judged, which
+     * decides the pass and holds its line; `null` reads the work held now.
+     */
+    const standing = async (found: readonly Refusal[], work: string | null): Promise<Answer | null> => {
+      const [refusal] = [...found.filter(({ isPassable }) => !isPassable), ...found]
+      if (refusal === undefined) return null
+      if (refusal.isPassable && (await passes($, operation.name, call, found, unsaved, work))) return null
+      return finish(await refuse($, operation.name, call, refusal, unsaved, work))
     }
-    const answer = await answerOf($, operation, call, await operation.handler(call), unsaved)
+    const held = await standing(refusals, null)
+    if (held !== null) return held
+    const handled = await operation.handler(call)
+    // A refusal of the handler's own was judged from the read its rest writes from. Where the conversation has gone to
+    // another work since, nothing of that work decides it: the call is made again, and what `override` gave is used up.
+    if ('goOn' in handled && !(await isHeld($, call, handled.work))) {
+      const moved: Refusal = { reason: commandStrings.workMoved(handled.work), instead: null, isPassable: false }
+      return finish(await refused($, operation.name, moved, caller))
+    }
+    const passable = 'goOn' in handled ? await standing([handled.refusal, ...handled.others], handled.work) : null
+    if (passable !== null) return passable
+    const outcome = 'goOn' in handled ? await handled.goOn() : handled
+    const answer = await answerOf($, operation, call, outcome, unsaved)
     notes.push(...(await tellRefusedSettings($, call, operation.name, answer)))
     return withUnsaved(unsaved, await keepShort($, call, operation, withNotes(notes, answer)))
   } catch (error) {
@@ -142,17 +164,27 @@ export function breakOff($: EngineInterface, operation: string | null, told: str
 
 const unknown: Answer = { text: commandStrings.unknownOperation, exitCode: exitCodes.malformed }
 
-/** The reason may hold the name of a field as it was given, and somebody may have put a secret there. */
-const malformed = (operation: string, reason: string, caller: Caller): Answer => ({
-  text: commandStrings.malformed(operation, takeOut(reason, findSecrets(reason), fieldTexts.secret), caller),
-  exitCode: exitCodes.malformed,
-})
+/**
+ * A text that may quote a path, a name or a field as it was given, where somebody may have put a secret, with the secret
+ * taken out, as the person's own words are. The log outlives the session, so neither it nor an answer keeps one. `scope`
+ * is `null` before the call has one.
+ */
+async function masked($: EngineInterface, scope: Asking | null, text: string): Promise<string> {
+  return (await maskWords($, scope, text, fieldTexts.secret)).text
+}
+
+async function malformed($: EngineInterface, operation: string, reason: string, caller: Caller): Promise<Answer> {
+  return {
+    text: commandStrings.malformed(operation, await masked($, null, reason), caller),
+    exitCode: exitCodes.malformed,
+  }
+}
 
 /**
  * The answer to a call that stays refused. It uses up what `override` gave, which is for the next refusal alone: a later
  * one would pass with a reason that was given for this. `override` passes none of an agent's, so those leave it.
  */
-async function refused($: EngineInterface, { name }: Operation, refusal: Refusal, caller: Caller): Promise<Answer> {
+async function refused($: EngineInterface, name: string, refusal: Refusal, caller: Caller): Promise<Answer> {
   if (caller !== 'agent') await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, null)
   return { text: commandStrings.refused(name, refusal, caller), exitCode: exitCodes.refused }
 }
@@ -166,24 +198,30 @@ const withNotes = (notes: readonly string[], { text, exitCode }: Answer): Answer
  * The answer with each file named behind it that a change of the dispatch's own could not be written into. An operation
  * may have named the same one for a line of its own.
  */
-function withUnsaved(unsaved: readonly string[], { text, exitCode }: Answer): Answer {
+export function withUnsaved(unsaved: readonly string[], { text, exitCode }: Answer): Answer {
   if (unsaved.length === 0) return { text, exitCode }
   const unsaid = [...new Set(unsaved)].filter((sentence) => !text.includes(sentence))
   return { text: [text, ...unsaid].join('\n\n'), exitCode: exitCodes.failed }
 }
 
-/** A refusal of the work's own rules is worth a line of its log, where this conversation holds the folder. */
-async function refuse(
+/**
+ * A refusal of the work's own rules is worth a line of its log, where this conversation holds the folder. `name` is the
+ * operation's, or the tool's where a call of one of Claude Code's own is refused, as an `Agent` call is. `work` is the one
+ * a handler judged, as for `passes`.
+ */
+export async function refuse(
   $: EngineInterface,
-  operation: Operation,
-  call: Call,
+  name: string,
+  call: Asking,
   refusal: Refusal,
   unsaved: string[],
+  work: string | null = null,
 ): Promise<Answer> {
-  await writeLine($, operation, call, 'refused', { reason: refusal.reason }, unsaved)
+  const reason = await masked($, call, refusal.reason)
+  await writeLine($, name, call, 'refused', { reason }, unsaved, work)
   // A pass ends with its process, so whoever writes a script is told of none.
-  const told = call.origin === 'sdk' ? { ...refusal, isPassable: false } : refusal
-  return refused($, operation, told, call.caller)
+  const told = { ...refusal, reason, isPassable: refusal.isPassable && call.origin !== 'sdk' }
+  return refused($, name, told, call.caller)
 }
 
 async function answerOf(
@@ -198,7 +236,7 @@ async function answerOf(
     case 'failed':
       return { text: outcome.text, exitCode: exitCodes[outcome.kind] }
     case 'refused':
-      return refuse($, operation, call, outcome.refusal, unsaved)
+      return refuse($, operation.name, call, outcome.refusal, unsaved)
   }
 }
 
@@ -225,7 +263,11 @@ async function settle($: EngineInterface, operation: Operation, call: Call, unsa
   if (isOfWork ? operation.name === 'open' : !isOwnValue) return null
 
   const settled = await step('take the folder', () => settleFolder($, call, { kind: isOfWork ? 'here' : 'value' }))
-  if (settled.kind === 'declined') return refused($, operation, settled.refusal, call.caller)
+  // It names the title of another conversation, where somebody may have put a secret.
+  if (settled.kind === 'declined') {
+    const reason = await masked($, call, settled.refusal.reason)
+    return refused($, operation.name, { ...settled.refusal, reason }, call.caller)
+  }
   if (settled.kind === 'no') return { text: settled.answer, exitCode: exitCodes.failed }
   const { work, note } = settled
   if (work === null) return null
@@ -236,7 +278,7 @@ async function settle($: EngineInterface, operation: Operation, call: Call, unsa
     if (untaken !== null) return { text: untaken.text, exitCode: exitCodes.failed }
   } finally {
     // The file that names this conversation is written first, so it may do so though the rest did not go through.
-    if (!wasHolder && (await isHolder())) await writeLine($, operation, call, 'wentOn', {}, unsaved)
+    if (!wasHolder && (await isHolder())) await writeLine($, operation.name, call, 'wentOn', {}, unsaved)
   }
   const unentered = endUnwritten(await findUnentered($, call, work))
   if (unentered !== null) unsaved.push(unentered.text)
@@ -245,61 +287,83 @@ async function settle($: EngineInterface, operation: Operation, call: Call, unsa
 
 /**
  * Writes a line of the work's log. One that breaks takes nothing from the call, so its fault is shown alone. For one that
- * was not written `unsaved` gets the sentence.
+ * was not written `unsaved` gets the sentence. `work` is as for `logLine`.
  */
 async function writeLine(
   $: EngineInterface,
-  operation: Operation,
-  call: Call,
+  name: string,
+  call: Asking,
   kind: LogKind,
   fields: JsonObject,
   unsaved: string[],
+  work: string | null = null,
 ): Promise<void> {
   try {
-    const unwritten = endUnwritten(await logLine($, call, kind, { operation: operation.name, ...fields }))
+    const unwritten = endUnwritten(await logLine($, call, kind, { operation: name, ...fields }, work))
     if (unwritten !== null) unsaved.push(unwritten.text)
   } catch (error) {
     if (call.signal.aborted) throw error
-    await tellFault($, call, error, call, operation.name, false)
+    await tellFault($, call, error, call, name, false)
   }
 }
 
 // Passing a refusal
 
-/** Whether refusals that may all be passed are: in an unchecked session always, and once together after `override`. */
-async function passes(
+/**
+ * What a refusal, its pass and its line in the log read of a call: its scope, and who made it. The dispatch of an agent
+ * has these too, though it is no call of an operation.
+ */
+export type Asking = Scope & Pick<Call, 'caller' | 'agentId' | 'input' | 'origin'>
+
+/**
+ * Whether refusals that may all be passed are: in an unchecked session always, and once together after `override`.
+ * `name` is the operation's, or the tool's, as for `refuse`. `work` is the one a handler judged, whose session decides
+ * `unchecked` and whose log holds the lines; `null` reads the work held now, as for a refusal that names none.
+ */
+export async function passes(
   $: EngineInterface,
-  operation: Operation,
-  call: Call,
+  name: string,
+  call: Asking,
   refusals: readonly Refusal[],
   unsaved: string[],
+  work: string | null = null,
 ): Promise<boolean> {
-  if (await isSwitchedOff($, call)) {
-    for (const { reason: refusal } of refusals) await writeLine($, operation, call, 'unchecked', { refusal }, unsaved)
+  const line = (kind: LogKind, fields: JsonObject): Promise<void> =>
+    writeLine($, name, call, kind, fields, unsaved, work)
+  if (await isSwitchedOff($, call, work)) {
+    for (const { reason } of refusals) await line('unchecked', { refusal: await masked($, call, reason) })
     return true
   }
   // `override` passes the next refusal of the coordinator's, so an agent's leaves it standing.
   if (call.caller === 'agent') return false
-  const { value: reason = null } = await $.state.get({ plugin: 'orchestra', key: 'passOnce' })
-  if (reason === null) return false
+  const { value: given = null } = await $.state.get({ plugin: 'orchestra', key: 'passOnce' })
+  if (given === null) return false
   await $.state.set({ plugin: 'orchestra', key: 'passOnce' }, null)
-  for (const { reason: refusal } of refusals) {
-    await writeLine($, operation, call, 'overridden', { refusal, reason }, unsaved)
+  const reason = await masked($, call, given)
+  for (const { reason: stated } of refusals) {
+    const refusal = await masked($, call, stated)
+    await line('overridden', { refusal, reason })
     // The model can call `override` unasked, and it need not tell.
-    if (call.caller === 'coordinator') $.ui.log(commandStrings.passedOnce(operation.name, refusal, reason))
+    if (call.caller === 'coordinator') $.ui.log(commandStrings.passedOnce(name, refusal, reason))
   }
   return true
 }
 
 /**
  * Whether `unchecked` counts here: in the folder whose work this conversation holds, and in no other it has gone to since,
- * where neither the log nor `status` would say so.
+ * where neither the log nor `status` would say so. `work`, where given, is the one that counts, and only while held.
  */
-async function isSwitchedOff($: EngineInterface, scope: Scope): Promise<boolean> {
+async function isSwitchedOff($: EngineInterface, scope: Scope, work: string | null): Promise<boolean> {
   const standing = await look($, scope)
-  if (standing.kind !== 'holds') return false
+  if (standing.kind !== 'holds' || (work !== null && standing.held.work !== work)) return false
   const read = await readJson($, workFile(workFolder(scope.place.roots, standing.held.work)), asWork)
   return read.kind === 'found' && isUnchecked($, read.value)
+}
+
+/** Whether this conversation holds the work of this name. */
+async function isHeld($: EngineInterface, scope: Scope, work: string): Promise<boolean> {
+  const standing = await look($, scope)
+  return standing.kind === 'holds' && standing.held.work === work
 }
 
 // What the answer holds

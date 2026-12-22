@@ -1,0 +1,205 @@
+import { expect, test } from 'claude-code/testing'
+import { timeAt } from '../mod/core/time.ts'
+import type { Scope } from '../mod/core/types.ts'
+import { changeEntry, closeEntry, openEntry, readOpen } from '../mod/io/ledger.ts'
+import { type Engine, makeEngine } from './engine.ts'
+
+const root = '/data/orchestra'
+const ledger = `${root}/shop/ledger`
+const now = Date.UTC(2026, 0, 2, 3, 4, 5)
+const at = timeAt(now)
+
+const session = (number: number, end: string | null) => ({
+  number,
+  name: `shop-${String(number)}`,
+  branch: null,
+  base: null,
+  conversations: [],
+  start: at,
+  end,
+  way: 'full',
+  wayReason: null,
+  changedLinesAtOpen: null,
+})
+const work = (sessions: readonly object[]): string =>
+  JSON.stringify({
+    format: 1,
+    name: 'shop',
+    kind: 'build',
+    workspace: '/shop',
+    remote: null,
+    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
+    pluginVersion: '1.0.0',
+    createdAt: at,
+    confirmed: at,
+    sentOn: null,
+    end: null,
+    sessions,
+  })
+
+const scopeOf = (conversation: string): Scope => ({
+  place: {
+    conversation,
+    workspace: '/shop',
+    workspaceKey: 'key',
+    roots: { data: root, cache: '/cache/orchestra', passedOver: [] },
+  },
+  signal: new AbortController().signal,
+  patience: { msLeft: 0 },
+  whatBars: () => Promise.resolve(null),
+})
+const scope = scopeOf('me')
+
+const held = (conversation: string): string => JSON.stringify({ conversation, title: null, work: 'shop' })
+
+/** The work 'shop', held by this conversation in its first session, with the ledger's files given. */
+function shopWith(ledgerFiles: Readonly<Record<string, string>> = {}): Engine {
+  return makeEngine({
+    now,
+    files: {
+      [`${root}/held/key.json`]: held('me'),
+      [`${root}/shop/work.json`]: work([session(1, null)]),
+      ...ledgerFiles,
+    },
+  })
+}
+
+const linesOf = (...lines: readonly object[]): string => lines.map((line) => `${JSON.stringify(line)}\n`).join('')
+
+const linesIn = ({ files }: Engine, path: string): unknown[] =>
+  (files.get(path) ?? '')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => JSON.parse(line) as unknown)
+
+const dispatch = { kind: 'dispatch', text: 'Start CART.', holder: 'coordinator', trigger: 'slot', agent: 'CART' }
+
+test('an entry opened, changed and closed stands in the ledger as the page has it, and is found by its agent', async () => {
+  const engine = shopWith()
+  const { $ } = engine
+  await openEntry($, scope, { kind: 'step', text: 'Renew the certificate.', holder: 'person' })
+  expect(await openEntry($, scope, dispatch)).toEqual({ kind: 'opened', id: 'L-2' })
+
+  const { items } = await readOpen($, scope)
+  const found = items.find((entry) => entry.kind === 'dispatch' && entry.agent === 'CART')
+  expect(found).toEqual({ id: 'L-2', at, ...dispatch })
+
+  expect(await changeEntry($, scope, 'L-2', { trigger: 'go-on' })).toEqual({ kind: 'written' })
+  expect((await readOpen($, scope)).items.at(-1)).toEqual({ id: 'L-2', at, ...dispatch, trigger: 'go-on' })
+
+  expect(await closeEntry($, scope, 'L-2', 'started', 'CART runs.')).toEqual({ kind: 'written' })
+  expect((await readOpen($, scope)).items.map((entry) => entry.id)).toEqual(['L-1'])
+  expect(linesIn(engine, `${ledger}/0001.jsonl`).slice(1)).toEqual([
+    { id: 'L-2', at, event: 'open', ...dispatch },
+    { id: 'L-2', at, event: 'change', trigger: 'go-on' },
+    { id: 'L-2', at, event: 'close', how: 'started', evidence: 'CART runs.' },
+  ])
+})
+
+test('two sessions of one work get different ids, the second from above every line of every segment', async () => {
+  const engine = shopWith()
+  const { $, files } = engine
+  expect(await openEntry($, scope, dispatch)).toEqual({ kind: 'opened', id: 'L-1' })
+
+  // The next session goes on in another conversation. The first segment holds a higher id by hand than the newest one,
+  // which the next line goes into.
+  files.set(`${root}/shop/work.json`, work([session(1, at), session(2, null)]))
+  files.set(`${root}/held/key.json`, held('next'))
+  const closing = { at, event: 'close', how: 'done', evidence: 'By hand.' }
+  files.set(`${ledger}/0001.jsonl`, `${files.get(`${ledger}/0001.jsonl`) ?? ''}${linesOf({ id: 'L-7', ...closing })}`)
+  files.set(`${ledger}/0002.jsonl`, linesOf({ id: 'L-1', ...closing }))
+  expect(await openEntry($, scopeOf('next'), dispatch)).toEqual({ kind: 'opened', id: 'L-8' })
+  expect(await openEntry($, scopeOf('next'), dispatch)).toEqual({ kind: 'opened', id: 'L-9' })
+  expect(linesIn(engine, `${ledger}/0002.jsonl`)).toHaveLength(3)
+})
+
+test('a work whose record names another folder gets no entry', async () => {
+  const record = JSON.stringify({ ...(JSON.parse(work([session(1, null)])) as object), workspace: '/elsewhere' })
+  const engine = shopWith({ [`${root}/shop/work.json`]: record })
+  const before = [...engine.files]
+  expect(await openEntry(engine.$, scope, dispatch)).toBeNull()
+  expect([...engine.files]).toEqual(before)
+})
+
+test('an id beyond what a number holds exactly is counted on from', async () => {
+  const opened = { id: 'L-9007199254740993', at, event: 'open', kind: 'step', text: 'By hand.', holder: 'person' }
+  const { $ } = shopWith({ [`${ledger}/0001.jsonl`]: linesOf(opened) })
+  expect(await openEntry($, scope, dispatch)).toEqual({ kind: 'opened', id: 'L-9007199254740994' })
+})
+
+test('a line that does not fit the form is refused, and nothing is written', async () => {
+  const engine = shopWith()
+  const before = [...engine.files]
+  await expect(closeEntry(engine.$, scope, 'L7', 'done', 'It is done.')).rejects.toThrow('"id"')
+  await expect(changeEntry(engine.$, scope, '', { holder: 'person' })).rejects.toThrow('"id"')
+  expect([...engine.files]).toEqual(before)
+})
+
+test('the writer gives the id, the time and the event of a line, whatever the caller passes on', async () => {
+  const engine = shopWith()
+  const { $ } = engine
+  await openEntry($, scope, dispatch)
+  // An entry as `readOpen` gives it, handed back with a field changed, and once with an `event` beside.
+  const stale = { ...dispatch, id: 'L-1', at: '2020-01-01T00:00:00Z' }
+  const reopened = { ...stale, trigger: 'go-on' }
+  const changed = { ...stale, event: 'open', holder: 'person' }
+  expect(await openEntry($, scope, reopened)).toEqual({ kind: 'opened', id: 'L-2' })
+  expect(await changeEntry($, scope, 'L-2', changed)).toEqual({ kind: 'written' })
+  expect(linesIn(engine, `${ledger}/0001.jsonl`).slice(1)).toEqual([
+    { ...dispatch, id: 'L-2', at, event: 'open', trigger: 'go-on' },
+    { ...dispatch, id: 'L-2', at, event: 'change', holder: 'person' },
+  ])
+  expect((await readOpen($, scope)).items.map((entry) => [entry.id, entry.holder])).toEqual([
+    ['L-1', 'coordinator'],
+    ['L-2', 'person'],
+  ])
+})
+
+test('two entries opened at once get different ids', async () => {
+  const { $ } = shopWith()
+  const both = await Promise.all([openEntry($, scope, dispatch), openEntry($, scope, dispatch)])
+  expect(both).toEqual([
+    { kind: 'opened', id: 'L-1' },
+    { kind: 'opened', id: 'L-2' },
+  ])
+})
+
+test("an id opened twice is the first entry's, and a line that cannot be read keeps the next id from being given", async () => {
+  const first = { id: 'L-1', at, event: 'open', kind: 'step', text: 'The first.', holder: 'person' }
+  const engine = shopWith({
+    [`${ledger}/0001.jsonl`]: linesOf(first, { ...first, text: 'The second.' }),
+  })
+  const { $, files } = engine
+  expect((await readOpen($, scope)).items).toEqual([
+    { id: 'L-1', at, kind: 'step', text: 'The first.', holder: 'person' },
+  ])
+  await closeEntry($, scope, 'L-1', 'done', 'It is done.')
+  files.set(`${ledger}/0001.jsonl`, `${files.get(`${ledger}/0001.jsonl`) ?? ''}${linesOf(first)}`)
+  expect((await readOpen($, scope)).items).toEqual([])
+
+  files.set(`${ledger}/0002.jsonl`, '{"id":\n')
+  const before = [...files]
+  expect(await openEntry($, scope, dispatch)).toMatchObject({ kind: 'unreadable', file: { line: 1 } })
+  expect([...files]).toEqual(before)
+})
+
+test('a conversation that does not hold the work writes nothing into its ledger and finds nothing open', async () => {
+  const engine = shopWith({ [`${root}/held/key.json`]: held('other') })
+  expect(await openEntry(engine.$, scope, dispatch)).toBe(null)
+  expect(await closeEntry(engine.$, scope, 'L-1', 'done', 'It is done.')).toBe(null)
+  expect(await readOpen(engine.$, scope)).toEqual({ items: [], unreadable: [] })
+  expect(engine.steps).toEqual([])
+})
+
+test('with a work named, its own ledger is opened, read and closed, though the conversation holds another now', async () => {
+  const engine = shopWith({
+    [`${root}/held/key.json`]: JSON.stringify({ conversation: 'me', title: null, work: 'till' }),
+    [`${root}/till/work.json`]: work([session(1, null)]),
+  })
+  expect(await openEntry(engine.$, scope, dispatch, 'shop')).toEqual({ kind: 'opened', id: 'L-1' })
+  expect((await readOpen(engine.$, scope, 'shop')).items).toMatchObject([{ id: 'L-1', agent: 'CART' }])
+  expect(await readOpen(engine.$, scope)).toEqual({ items: [], unreadable: [] })
+  expect(await closeEntry(engine.$, scope, 'L-1', 'done', 'It is done.', 'shop')).toEqual({ kind: 'written' })
+  expect((await readOpen(engine.$, scope, 'shop')).items).toEqual([])
+  expect([...engine.files.keys()].filter((path) => path.startsWith(`${root}/till/ledger`))).toEqual([])
+})

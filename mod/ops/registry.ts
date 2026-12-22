@@ -2,31 +2,115 @@
 // to the list.
 import type { EngineInterface } from 'claude-code'
 import { isFromPerson } from '../core/holder.ts'
-import type { Answer, Caller, Hold, JsonObject, Operation, Outcome, Touch } from '../core/types.ts'
+import type {
+  Answer,
+  BriefPart,
+  BriefRefusal,
+  Caller,
+  ChecklistRule,
+  DispatchHold,
+  Hold,
+  JsonObject,
+  Operation,
+  Outcome,
+  PlanPart,
+  Touch,
+} from '../core/types.ts'
+import { appliesRule } from '../io/checklists.ts'
+import { stopTexts } from '../text/stop.ts'
 import { begin } from './begin.ts'
+import { brief, pathRefusal, strongestRefusal, successorRefusal } from './brief.ts'
 import { config } from './config.ts'
 import { doctor } from './doctor.ts'
 import { open } from './open.ts'
 import { override } from './override.ts'
+import { plan } from './plan.ts'
+import { report } from './report.ts'
 import { status } from './status.ts'
+import { stop, stopHold, type StopWords } from './stop.ts'
 import { unchecked } from './unchecked.ts'
 
 function operations($: EngineInterface): readonly Operation[] {
-  return [begin($), open($), status($), doctor($), config($), override($), unchecked($)]
+  return [
+    begin($),
+    open($),
+    status($),
+    doctor($),
+    config($),
+    override($),
+    unchecked($),
+    plan($, planParts()),
+    brief($, briefParts(), briefRefusals($), checklistRules($)),
+    report($),
+    stop($, stopWords()),
+  ]
 }
 
-/** What is asked before an operation runs. The first hold brings `$` as a parameter, as `operations` has it. */
+/**
+ * What `stop` says beside its own reply, standing here once: its reply ends with `atOnce`, the page of commands takes
+ * `atOnce` and `waysOfClaudeCode` from here, and every reply and text of a change of account takes `steps`.
+ */
+export function stopWords(): StopWords {
+  return { atOnce: stopTexts.atOnce, waysOfClaudeCode: stopTexts.waysOfClaudeCode, steps: stopTexts.steps }
+}
+
+/** What is asked before an operation runs. */
 function holds(): readonly Hold[] {
   return []
 }
 
+// The lists below are empty until a session adds its line, but for the reasons `brief` refuses an order and the rules that
+// name its checklists, which hold entries of their own. Each brings `$` as a parameter with its first entry.
+
+/** What `plan` takes and stores beside its own fields. */
+function planParts(): readonly PlanPart[] {
+  return []
+}
+
+/** What every order meeting a part's condition holds besides. */
+function briefParts(): readonly BriefPart[] {
+  return []
+}
+
+/** The reasons for which `brief` refuses an order. */
+function briefRefusals($: EngineInterface): readonly BriefRefusal[] {
+  return [pathRefusal($), strongestRefusal($), successorRefusal]
+}
+
+/** The rules that name an order's checklists. The first one reads the header `applies` of each checklist. */
+function checklistRules($: EngineInterface): readonly ChecklistRule[] {
+  return [appliesRule($)]
+}
+
+/** What is asked before an agent starts or is started again by a message. */
+function dispatchHolds($: EngineInterface): readonly DispatchHold[] {
+  return [stopHold($)]
+}
+
+/** What a call of an operation reads. */
 export interface Registry {
   readonly operations: readonly Operation[]
   readonly holds: readonly Hold[]
 }
 
-export function makeRegistry($: EngineInterface): Registry {
-  return { operations: operations($), holds: holds() }
+interface Lists {
+  readonly planParts: readonly PlanPart[]
+  readonly briefParts: readonly BriefPart[]
+  readonly briefRefusals: readonly BriefRefusal[]
+  readonly checklistRules: readonly ChecklistRule[]
+  readonly dispatchHolds: readonly DispatchHold[]
+}
+
+export function makeRegistry($: EngineInterface): Registry & Lists {
+  return {
+    operations: operations($),
+    holds: holds(),
+    planParts: planParts(),
+    briefParts: briefParts(),
+    briefRefusals: briefRefusals($),
+    checklistRules: checklistRules($),
+    dispatchHolds: dispatchHolds($),
+  }
 }
 
 /** What `claude -p '/orchestra:do <operation>'` ends with. An unknown operation counts as a malformed call. */

@@ -1,17 +1,19 @@
 import type { EngineInterface } from 'claude-code'
 import { configSchema } from '../core/config.ts'
+import { findOpenSession } from '../core/holder.ts'
 import { heldFile, ledgerFolder, policiesFolder, waitingFolder, workFile, workFolder } from '../core/paths.ts'
 import { asLedgerLine, asPolicy, asWaitingEntry, asWork, openEntries, type Work } from '../core/records.ts'
 import type { Answer, Call, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
 import { entryNames, readRefused, readSettings, type Settings } from '../io/config.ts'
 import { health } from '../io/health.ts'
-import { readHeld } from '../io/holder.ts'
+import { isHolder, readHeld } from '../io/holder.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { describeWork, readState } from '../io/work.ts'
 import { findShut, findWorks } from '../io/works.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
+import { agentKinds, agentsSection } from './agents-section.ts'
 import { printSections, tellFault } from './sections.ts'
 import { isUnchecked } from './unchecked.ts'
 
@@ -39,6 +41,7 @@ function sections($: EngineInterface, call: Call): readonly Section[] {
   return [
     { name: 'work', lines: async (scope) => [...(await describeHere($, scope, works)), ...(await describePass($))] },
     { name: 'waiting', lines: (scope) => describeWaiting($, scope, works) },
+    agentsSection($, works, settings),
     { name: 'stored yeses', lines: (scope) => describePolicies($, scope) },
     { name: 'settings', lines: () => describeSettings(settings) },
     health($, works, settings),
@@ -59,7 +62,7 @@ async function describeHere(
   const held = await readHeld($, scope)
   if (held.kind === 'missing') return [statusTexts.noWork]
   if (held.kind === 'unreadable') return [statusTexts.workNotKnown(heldFile(scope.place))]
-  const { work: name, title, conversation } = held.value
+  const { work: name, title } = held.value
   const path = workFile(workFolder(scope.place.roots, name))
   const shut = findShut(scope, name, (await works).unreadable)
   if (shut !== undefined) return [statusTexts.workNotKnown(shut.path)]
@@ -68,11 +71,12 @@ async function describeHere(
   // A finished work stands in no folder any more.
   if (work.kind === 'missing' || work.value.end !== null) return [statusTexts.noWork]
   if (work.value.workspace !== scope.place.workspace) return [workTexts.elsewhere(name, work.value.workspace)]
-  const isThisOne = conversation === scope.place.conversation
+  const isThisOne = isHolder(scope, held.value)
   return [
     statusTexts.workHeading,
     `- ${describeWork(await readState($, scope, work.value), scope)}`,
     statusTexts.worksHere(title, isThisOne),
+    ...((findOpenSession(work.value)?.stoppedAt ?? null) === null ? [] : [statusTexts.stopStands(isThisOne)]),
     // In a conversation that lost the folder the rules refuse again.
     ...(isThisOne && (await isUnchecked($, work.value)) ? [statusTexts.holdsUnchecked] : []),
   ]
@@ -102,7 +106,10 @@ async function describeWaiting(
   ])
   const lines = [
     ...states.map((state) => `- ${describeWork(state, scope)}`),
-    ...openEntries(ledger?.items ?? []).map(statusTexts.entry),
+    // An agent that waits stands in the section of the agents.
+    ...openEntries(ledger?.items ?? [])
+      .filter(({ kind }) => !agentKinds.includes(kind))
+      .map(statusTexts.entry),
     ...left.items.map(({ value }) => statusTexts.leftEntry(value)),
   ]
   return lines.length === 0 ? [] : [statusTexts.waitsHeading, ...lines]

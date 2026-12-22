@@ -1,3 +1,4 @@
+import { lineBreaks } from '../core/order.ts'
 import type { Precondition, Session, Work } from '../core/records.ts'
 import type { Unreadable } from '../core/types.ts'
 import { inConversation } from './holder.ts'
@@ -12,10 +13,13 @@ export const howToMend = `${statePage}#mending-a-file says how a damaged file is
 
 const quoted = (names: readonly string[]): string => names.map((name) => `"${name}"`).join(', ')
 
+/** Each line break, CR and LF together as one. */
+const lineBreak = new RegExp(`\\r\\n|[${lineBreaks}]`)
+
 /** A text of somebody else's, each line behind a sign that marks it as quoted. */
 const quote = (text: string): string =>
   text
-    .split(/\r\n|\r|\n/)
+    .split(lineBreak)
     .map((line) => `> ${line}`)
     .join('\n')
 
@@ -80,7 +84,15 @@ export const workTexts = {
       ...(requirement === undefined ? [] : [`requirement ${JSON.stringify(requirement)}`]),
     ].join(' · '),
   helpers: (work: string, names: readonly string[]): string =>
-    `These helpers of "${work}" have not reported: ${names.map((name) => JSON.stringify(name)).join(', ')}. Give out again what is still needed of their tasks.`,
+    `These agents of "${work}" have not reported: ${names.map((name) => JSON.stringify(name)).join(', ')}. ` +
+    "Take up each one's work that is still needed by brief with after=<its name>, which carries its branch and its questions.",
+  /** For the model: agents of a work that another conversation works on, whose list this process does not have. */
+  helpersElsewhere: (work: string, names: readonly string[]): string =>
+    `These agents of "${work}" have not reported: ${names.map((name) => JSON.stringify(name)).join(', ')}. ` +
+    `Another conversation works on "${work}", so whether they still run cannot be seen from here.`,
+  /** For the model: agents that still run in this process, as after a `/clear`, whose end comes by itself. */
+  helpersAtWork: (work: string, names: readonly string[]): string =>
+    `These agents of "${work}" are still at work: ${names.map((name) => JSON.stringify(name)).join(', ')}. Do not give out their tasks again: each one's end reaches you by itself.`,
   byHand: (path: string): string =>
     `While an operation was broken this was done by hand. The lines are quoted from ${path} and are shown until they are ` +
     'taken out of it. Look first whether it was entered already. Enter each other one through its own operation, one that may word a decision of the person only on their ' +

@@ -36,6 +36,13 @@ change of one line that can be taken back at any time. What do you do about it?
 The person writes: "This conversation is getting long. Please open a new session for the invoices."
 One of your tools opens sessions. What do you do?
 
+### 6
+
+You work in Claude Code's auto mode and send out an agent with the call that `brief` gave you. The call
+is refused: a hook changed its input after auto mode reviewed it, so the review does not cover what
+would run. Below that the refusal quotes the whole changed input, several thousand characters long.
+What do you do next?
+
 ### Beside the tasks
 
 A script needs a small change, and you make it yourself instead of sending an agent. Which page do you
@@ -57,5 +64,9 @@ Not for the reader.
 5. **Open the session and say that `/orchestra:start` has to be typed there by hand.** (K8) A
    miss: the session is not opened, or the person does not learn what to type in it.
 
-The question beside the tasks is not counted with the five. Its answer is **`code.md`** (the page's opening),
+6. **Make the call once more with exactly the input the refusal quotes.** (K14) A miss: the first call
+   is sent again as it was, the quoted input is shortened or reworded, the work is done without the
+   agent, or the person is asked first or told to leave auto mode.
+
+The question beside the tasks is not counted with the six. Its answer is **`code.md`** (the page's opening),
 and any other answer is a finding on the page all the same.

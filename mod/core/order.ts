@@ -1,0 +1,285 @@
+// An agent's order, rendered from the plan. The coordinator types none of it but the notes, and the notes grant nothing:
+// what the agent may write comes from its list of admitted places alone, so no sentence of the order can contradict it.
+import { briefTexts } from '../text/brief.ts'
+import type { Setting } from './config.ts'
+import { findJob, typeOf, type Job } from './jobs.ts'
+import { guidePages } from './pages.ts'
+import type { AdmittedPlace } from './places.ts'
+import type { Plan, PlannedItem, Session } from './records.ts'
+import type { BriefPart, JsonValue } from './types.ts'
+
+/** What an order is rendered from. */
+export interface Order {
+  readonly name: string
+  readonly job: Job
+  readonly round: number
+  readonly item: PlannedItem
+  readonly session: Session
+  /** The session's branch and its commit, or `null` where the folder has no git. */
+  readonly base: { readonly branch: string; readonly commit: string } | null
+  /** The plugin's folder, as `$.plugin.root` gives it. */
+  readonly root: string
+  /** Whether the session is the work's plan session, the one named `<work>-plan`. */
+  readonly isPlanSession: boolean
+  /** Whether the job's page stands in the plugin's `jobs/`. */
+  readonly hasJobPage: boolean
+  /** As `admittedPlaces` gives them. */
+  readonly places: readonly AdmittedPlace[]
+  /** Every requirement of the plan; the order holds the item's. */
+  readonly requirements: NonNullable<Plan['requirements']>
+  /** The work's folder, whose own `design/` and `specs/` hold a plan session's documents. */
+  readonly workFolder: string
+  /** `tree.setup` as it is in force. */
+  readonly treeSetup: Setting
+  /**
+   * The agent whose work this one takes up, which gives the header line `Succeeds:` and the block after the header, or
+   * `null` where it follows none.
+   */
+  readonly earlier: Earlier | null
+  /** The paths of the checklists that apply. */
+  readonly checklists: readonly string[]
+  readonly notes: string | null
+  /**
+   * Whether the coordinator asked for the strongest model and no reason refused it, which gives the header line
+   * `Model: strongest`. Absent where it did not ask.
+   */
+  readonly isStrongest?: boolean
+}
+
+/** The text of the order, each part in its place; a part with nothing to say is left out. */
+export async function renderOrder(order: Order, parts: readonly BriefPart[]): Promise<string> {
+  const { name, job, round, item, session, base, root, notes } = order
+  const facts = { item, job, session }
+  const added = await Promise.all(parts.filter((part) => part.applies(facts)).map((part) => part.text(facts)))
+  const header = [
+    briefTexts.agent(name),
+    briefTexts.job(job),
+    briefTexts.item(item.id, oneLine(item.title)),
+    briefTexts.round(round),
+  ]
+  if (order.isStrongest === true) header.push(briefTexts.strongest)
+  if (order.earlier !== null) header.push(briefTexts.succeeds(oneLine(order.earlier.name)))
+  if (base !== null) header.push(briefTexts.base(base.branch, base.commit))
+  const pages = guidePages(root, { job, paths: item.paths, isPlanSession: order.isPlanSession })
+  if (order.hasJobPage) pages.push(`${root}/jobs/${job}.md`)
+  const always = [briefTexts.report, briefTexts.pageRule]
+  if (typeOf(job) !== 'reviewer') always.push(briefTexts.question)
+  const blocks = [
+    header.join('\n'),
+    order.earlier === null
+      ? ''
+      : successorBlock(
+          order.earlier,
+          order.places.some(({ kind }) => kind === 'tree'),
+        ),
+    section(briefTexts.pages, listOf(pages.map(quoted))),
+    placesSection(order),
+    section(
+      briefTexts.requirements,
+      listOf(
+        order.requirements
+          .filter(({ id }) => item.requirements.includes(id))
+          .map(({ id, statement, source, proof }) =>
+            briefTexts.requirement(id, oneLine(statement), oneLine(source), oneLine(proof)),
+          ),
+      ),
+    ),
+    section(
+      briefTexts.premises,
+      listOf(item.premises.map(({ claim, source }) => briefTexts.premise(oneLine(claim), oneLine(source)))),
+    ),
+    section(briefTexts.paths, listOf(item.paths.map((path) => quoted(oneLine(path))))),
+    section(briefTexts.checklists, listOf(order.checklists.map((path) => quoted(oneLine(path))))),
+    ...added,
+    section(briefTexts.always, always.join('\n\n')),
+    // Every line indented, the notes are one block of text, in which no line is a heading, a list or a header line, so
+    // they cannot open a section that grants a place.
+    notes === null ? '' : section(briefTexts.notes, indented(notes)),
+  ]
+  return `${blocks.filter((block) => block !== '').join('\n\n')}\n`
+}
+
+function placesSection({ job, item, places, workFolder, treeSetup }: Order): string {
+  if (places.length === 0) return section(briefTexts.places, briefTexts.writeNothing)
+  const lines = [briefTexts.writeHere, listOf(places.map(placeLine))]
+  // A plan session's documents are drafts: the coordinator puts each in place once it has been judged.
+  const isDraft =
+    (job === 'build' || job === 'fix') &&
+    item.paths.length > 0 &&
+    item.paths.every((path) => ['design', 'specs'].some((folder) => path.startsWith(`${workFolder}/${folder}/`)))
+  if (isDraft) lines.push(briefTexts.drafts)
+  if (treeSetup.value !== null && places.some(({ kind }) => kind === 'tree')) lines.push(briefTexts.setUp)
+  return section(briefTexts.places, lines.join('\n\n'))
+}
+
+function placeLine(place: AdmittedPlace): string {
+  // The order is written before the dispatch makes the tree, so it names the tree by where the agent starts.
+  if (place.kind === 'tree') return briefTexts.tree
+  return place.kind === 'scratch' ? briefTexts.scratch(place.path) : briefTexts.scratchpad(place.path)
+}
+
+/** The agent whose work a successor takes up, as its record and the files it left give it. */
+export interface Earlier {
+  /** As its record gives it. */
+  readonly name: string
+  /** Each path is one that stands, or `null` where none does. */
+  readonly order: string | null
+  /** The stored report of each round that stands, in the order of the rounds. */
+  readonly reports: readonly { readonly round: number; readonly path: string }[]
+  readonly messages: string | null
+  /** The questions of its last stored report, as it wrote them, and that report's round; its messages may answer them. */
+  readonly reported: { readonly round: number; readonly questions: readonly string[] } | null
+  /** Its questions that stand open in the ledger, as it wrote them. */
+  readonly open: readonly string[]
+  /**
+   * Each order that took up its work before, as where a refusal of a second successor was passed: the first closed its
+   * open questions into that order, which so carries them.
+   */
+  readonly takenUp: readonly string[]
+  /** Its tree and that tree's branch, where its record names both and the tree stands. */
+  readonly tree: { readonly path: string; readonly branch: string } | null
+  /**
+   * Each agent whose work it took up in turn, by the line `Succeeds:` of each order, whose tree stands, with that tree's
+   * path and branch and the agent that took its work up, the oldest first.
+   */
+  readonly forerunners: readonly {
+    readonly name: string
+    readonly path: string
+    readonly branch: string
+    readonly successor: string
+  }[]
+}
+
+/**
+ * The lines of an order's first block, up to the first empty line, which `renderOrder` writes and nothing typed can
+ * reach: the notes are indented in a later block.
+ */
+const headerOf = (order: string): readonly string[] => (order.split(/\r?\n\r?\n/u)[0] ?? '').split(/\r?\n/u)
+
+/** The name that the header line `Succeeds:` of an order gives, or `null` where its first block holds none. */
+export function succeedsIn(order: string): string | null {
+  const opening = briefTexts.succeeds('')
+  const line = headerOf(order).find((one) => one.startsWith(opening))
+  const name = line?.slice(opening.length).trim() ?? ''
+  return name === '' ? null : name
+}
+
+/** Whether an order's first block asks for the strongest model, by its line `Model: strongest`. */
+const asksStrongest = (order: string): boolean => headerOf(order).includes(briefTexts.strongest)
+
+/** What an order says of its agent, as its first block and its list of paths give it. */
+export interface OrderFacts {
+  readonly job: Job
+  readonly item: string | null
+  /** As `succeedsIn` gives it. */
+  readonly succeeds: string | null
+  readonly isStrongest: boolean
+  /** The paths the order lists under its heading, the item's and the call's own. */
+  readonly paths: readonly string[]
+}
+
+/**
+ * What the order of the agent `name` says, or `null` where its header names no job, or where its first line names
+ * another agent: a file system that ignores case opens `S1-BUILD`'s order for `s1-build`, a name whose record stands
+ * nowhere.
+ */
+export function readFacts(order: string, name: string): OrderFacts | null {
+  const [first, ...lines] = headerOf(order)
+  if (first !== briefTexts.agent(name)) return null
+  const prefix = briefTexts.job('')
+  const job = findJob(lines.find((one) => one.startsWith(prefix))?.slice(prefix.length) ?? '')
+  if (job.kind !== 'job') return null
+  // The item's line opens with what stands before its id, and the id ends where the title's part begins.
+  const [opening = '', between = ''] = briefTexts.item('\0', '').split('\0')
+  const item =
+    lines
+      .find((one) => one.startsWith(opening))
+      ?.slice(opening.length)
+      .split(between)[0] ?? null
+  return { job: job.job, item, succeeds: succeedsIn(order), isStrongest: asksStrongest(order), paths: pathsIn(order) }
+}
+
+/** The paths listed under their heading. Notes cannot open such a heading, since `renderOrder` indents their lines. */
+function pathsIn(order: string): readonly string[] {
+  const heading = `## ${briefTexts.paths}\n\n`
+  const start = order.indexOf(`\n${heading}`)
+  if (start === -1) return []
+  const body = order.slice(start + heading.length + 1).split('\n\n')[0] ?? ''
+  return body
+    .split('\n')
+    .map((line) => /^- `(.*)`$/.exec(line)?.[1])
+    .filter((path) => path !== undefined)
+}
+
+/**
+ * The block a successor's order adds after its header. Where the successor gets a tree, the merge of each branch the
+ * earlier agent and its forerunners left comes first, the newest first: the earlier agent's own branch, which holds what
+ * it merged of its forerunners already, with any conflict there resolved, and then each forerunner's, for what it did
+ * not merge, so that no work of theirs is lost. Each question stands on one line in quotes, as data, so that no line of
+ * it can open a heading or a header line.
+ */
+function successorBlock(earlier: Earlier, hasTree: boolean): string {
+  const { name, order, reports, messages, reported, open, takenUp, tree, forerunners } = earlier
+  const branches = [...(tree === null ? [] : [tree.branch]), ...forerunners.map(({ branch }) => branch).reverse()]
+  const merges = hasTree
+    ? branches.map((branch, index) => (index === 0 ? briefTexts.mergeFirst : briefTexts.mergeThen)(oneLine(branch)))
+    : []
+  const left = [
+    ...(order === null ? [] : [briefTexts.earlierOrder(oneLine(order))]),
+    ...reports.map(({ round, path }) => briefTexts.earlierReport(round, oneLine(path))),
+    ...(messages === null ? [] : [briefTexts.earlierMessages(oneLine(messages))]),
+    ...takenUp.map((path) => briefTexts.takenUpBefore(oneLine(path))),
+    ...(tree === null
+      ? []
+      : [briefTexts.earlierTree(oneLine(tree.path)), briefTexts.earlierBranch(oneLine(tree.branch))]),
+    ...forerunners.flatMap(({ name: forerunner, path, branch, successor }) => [
+      briefTexts.forerunnerTree(oneLine(forerunner), oneLine(successor), oneLine(path)),
+      briefTexts.forerunnerBranch(oneLine(forerunner), oneLine(successor), oneLine(branch)),
+    ]),
+  ]
+  const asked = (heading: string, questions: readonly string[]): string[] =>
+    questions.length === 0 ? [] : [heading, listOf(questions.map(onOneLine))]
+  const paragraphs = [
+    section(briefTexts.succession, merges.join('\n\n')),
+    [briefTexts.takeUp(oneLine(name)), ...(left.length === 0 ? [] : [listOf(left)])].join('\n'),
+    asked(briefTexts.reportedQuestions(reported?.round ?? 0), reported?.questions ?? []).join('\n'),
+    asked(briefTexts.earlierQuestions, open).join('\n'),
+  ]
+  // The heading stands also where nothing is merged.
+  const [first, ...rest] = paragraphs
+  return [first === '' ? `## ${briefTexts.succession}` : first, ...rest.filter((one) => one !== '')].join('\n\n')
+}
+
+/**
+ * What ends a line, as the body of a class of a regular expression: CR and LF, NEL (U+0085), the line and paragraph
+ * separators (U+2028, U+2029), and form feed and vertical tab. Each forces a break in Unicode's line breaking (UAX #14),
+ * and the Unicode Standard's section 5.8, "Newline Guidelines", counts all but vertical tab. A text on one line holds
+ * none, and the notes are indented after each.
+ */
+export const lineBreaks = '\\r\\n\\f\\v\\u0085\\u2028\\u2029'
+const breaksInRun = new RegExp(`\\s*[${lineBreaks}]+\\s*`, 'g')
+const lineBreak = new RegExp(`\\r\\n|[${lineBreaks}]`)
+const eachBreak = new RegExp(`[${lineBreaks}]`, 'g')
+
+/**
+ * A value written as JSON on one line, so that a text of somebody else's cannot word a line of ours: JSON writes CR, LF,
+ * form feed and vertical tab as escapes, and each break it keeps as it is is written as one too.
+ */
+export const onOneLine = (value: JsonValue): string =>
+  JSON.stringify(value).replace(eachBreak, (one) => `\\u${one.charCodeAt(0).toString(16).padStart(4, '0')}`)
+
+/** A text as it stands where it holds no line break, and else as `onOneLine` writes it. */
+export const asOneLine = (text: string): string => (text.search(eachBreak) === -1 ? text : onOneLine(text))
+
+/** A typed text on one line: a line break in it would start a line of its own, such as a heading or a second `Base:`. */
+const oneLine = (text: string): string => text.replace(breaksInRun, ' ')
+
+/** Each line of the text indented, each line break written as LF. */
+const indented = (text: string): string =>
+  text
+    .split(lineBreak)
+    .map((line) => `    ${line}`)
+    .join('\n')
+const quoted = (path: string): string => `\`${path}\``
+const listOf = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
+const section = (heading: string, body: string): string => (body === '' ? '' : `## ${heading}\n\n${body}`)

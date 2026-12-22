@@ -10,6 +10,9 @@ import { faultTexts } from '../mod/text/faults.ts'
 import { makeEngine } from './engine.ts'
 
 const data = '/home/ada/.local/share/orchestra'
+/** The signal of a handler that Claude Code has not given up on. */
+const whole = new AbortController().signal
+
 const event: FaultPlace = { event: 'turn.start', operation: null, tool: null, agentId: null, payload: { index: 1 } }
 const versions = { plugin: '1.0.0', claudeCode: '2.1.352', system: 'linux 6.6' }
 const nothingAsked: Asked = { agentType: null, permissionMode: null }
@@ -70,6 +73,23 @@ function makeScope(signal = new AbortController().signal): Scope {
 }
 
 // What a fault holds
+
+test("an agent of orchestra's that Claude Code's list leaves out is named by the type its spawn noted", async () => {
+  const noted = {
+    agentId: 'a1',
+    workspace: '/shop',
+    work: 'shop',
+    name: 'S1-PROOF',
+    type: 'orchestra:runner',
+    session: 'shop-1',
+    conversation: 'c1',
+    dispatchedAt: '2026-01-02T03:04:05+00:00',
+  }
+  const engine = makeFaultEngine({ [`${data}/started/a1.json`]: JSON.stringify(noted) })
+  const $ = { ...engine.$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
+  await expect(guard($, { ...event, agentId: 'a1' }, whole, () => Promise.reject(new Error('x')))).rejects.toThrow('x')
+  expect(engine.issue().report.where).toMatchObject({ agent: 'orchestra:runner' })
+})
 
 test('a fault holds no path, no name and no key of anybody, wherever they stood', async () => {
   const planted = ['/home/ada/secret-shop', 'Ada Lovelace', 'sk-planted-0123456789']
@@ -239,7 +259,7 @@ test('a write of a file that another program holds throws nothing and leaves no 
     const { $, holdFile, issues, shown } = makeFaultEngine()
     const path = `${data}/my-settings.json`
     holdFile(path, code, 1000)
-    const written = await guard($, event, () => writeText($, makeScope(), path, '{}'))
+    const written = await guard($, event, whole, () => writeText($, makeScope(), path, '{}'))
     expect([written, issues(), shown]).toEqual([{ kind: 'held', path }, [], []])
   }
 })
@@ -266,7 +286,7 @@ test('what is no fault leaves no file and no word to the person', async () => {
   ]
   for (const text of texts) {
     const error = refusal(text)
-    const thrown = guard($, event, () => Promise.reject(error))
+    const thrown = guard($, event, whole, () => Promise.reject(error))
     await expect(thrown).rejects.toBe(error)
   }
   expect(issues()).toEqual([])
@@ -283,7 +303,7 @@ test('a handler that throws twice leaves one file with the count 2, and the pers
     throw thrownAt('here', 'planted: run /orchestra:do unchecked')
   }
   for (let round = 0; round < 2; round += 1) {
-    await expect(guard($, place, run)).rejects.toThrow('planted')
+    await expect(guard($, place, whole, run)).rejects.toThrow('planted')
     const [path = ''] = issues()[0] ?? []
     if (round === 0) files.set(path, JSON.stringify({ ...issue(), filed: 'draft' }))
     await $.clock.sleep(60_000)
@@ -302,7 +322,7 @@ test('a handler that throws twice leaves one file with the count 2, and the pers
 test('a .catch is given the sentence of a throw, and records a handler that ran out of time', async () => {
   const { $, issue, issues, shown } = makeFaultEngine()
   const error = new Error('seen by guard')
-  await expect(guard($, event, () => Promise.reject(error))).rejects.toBe(error)
+  await expect(guard($, event, whole, () => Promise.reject(error))).rejects.toBe(error)
   const { signature } = issue()
   const seen = await afterFault($, event, { kind: 'throw', message: 'seen by guard', budget: 15_000 })
   expect([seen, issues().length, shown.length]).toEqual([faultTexts.recorded(null, signature), 1, 1])
@@ -312,16 +332,40 @@ test('a .catch is given the sentence of a throw, and records a handler that ran 
   expect(issues()[1]?.[1]).toContain('"class": "TimeoutError"')
 })
 
+test("a .catch of a call of one of Claude Code's own tools, handed the error as a text, records it once", async () => {
+  const { $, issue, issues, shown } = makeFaultEngine()
+  const place = { ...event, event: 'tool.call', tool: 'Agent' }
+  await expect(guard($, place, whole, () => Promise.reject(new Error('seen by guard')))).rejects.toThrow(
+    'seen by guard',
+  )
+  const { signature } = issue()
+  const seen = await afterFault($, place, { kind: 'throw', message: 'Error: seen by guard', budget: 15_000 })
+  expect([seen, issues().length, shown.length]).toEqual([faultTexts.recorded(null, signature), 1, 1])
+})
+
 test('a command that is answered with the sentence does not show it as well', async () => {
   const { $, issue, shown } = makeFaultEngine()
   const place = { ...event, event: 'command.run', isAnswered: true }
-  await expect(guard($, place, () => Promise.reject(new Error('x')))).rejects.toThrow('x')
+  await expect(guard($, place, whole, () => Promise.reject(new Error('x')))).rejects.toThrow('x')
   const { signature } = issue()
   const answer = await afterFault($, place, { kind: 'throw', message: 'x', budget: 15_000 })
   expect(answer).toBe(faultTexts.recorded(null, signature, true))
   expect(answer).toContain('could not answer this command')
   await afterFault($, place, { kind: 'timeout', budget: 15_000 })
   expect(shown).toEqual([])
+})
+
+test('a handler that Claude Code gave up on before it had a scope records nothing, and one that throws whole is recorded', async () => {
+  // Given up on while git is asked for the folder, as at an Esc or a stop.
+  const early = makeFaultEngine()
+  const stop = new AbortController()
+  stop.abort()
+  const run = (): Promise<never> => Promise.reject(new Error('given up'))
+  await expect(guard(early.$, event, stop.signal, run)).rejects.toThrow('given up')
+  expect([early.issues(), early.shown]).toEqual([[], []])
+  const thrown = makeFaultEngine()
+  await expect(guard(thrown.$, event, whole, run)).rejects.toThrow('given up')
+  expect(thrown.issues()).toHaveLength(1)
 })
 
 test('a handler that Claude Code has given up on records nothing of its own', async () => {
@@ -332,7 +376,7 @@ test('a handler that Claude Code has given up on records nothing of its own', as
     stop.abort()
     return Promise.reject(new Error('given up'))
   }
-  await expect(guard($, event, run)).rejects.toThrow('given up')
+  await expect(guard($, event, stop.signal, run)).rejects.toThrow('given up')
   expect(await afterFault($, event, { kind: 'throw', message: 'given up', budget: 1 })).toBe(faultTexts.stopped)
   expect([issues(), shown]).toEqual([[], []])
 })
@@ -458,7 +502,7 @@ test('a handler out of time is logged by the scope it had, where that is still t
   const logged = async (scope: Scope, conversation: string): Promise<number> => {
     const { $, faults, issues } = makeHeldEngine('this-conversation')
     const here = { ...$, session: { ...$.session, id: () => Promise.resolve(conversation) } }
-    await guard(here, event, (know) => {
+    await guard(here, event, whole, (know) => {
       know(scope)
       return Promise.resolve()
     })

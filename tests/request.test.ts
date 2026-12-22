@@ -24,9 +24,9 @@ test('a file whose last line break was taken away by hand keeps its last sentenc
   expect(addToRequest('1. One.', ['Two.'], '2026-02-03')).toBe('1. One.\n\n## 2026-02-03\n\n2. Two.\n')
 })
 
-test('a separator of lines, as some programs paste it, is a line break too', () => {
-  const first = addToRequest(null, ['a\u20287. b\u2029c'], '2026-01-02')
-  expect(first).toBe('1. a 7. b c\n')
+test('a separator of lines or a next line, as some programs paste them, is a line break too', () => {
+  const first = addToRequest(null, ['a\u20287. b\u2029c\u00858. d'], '2026-01-02')
+  expect(first).toBe('1. a 7. b c 8. d\n')
   expect(addToRequest(first, ['d'], '2026-02-03')).toBe(`${first}\n## 2026-02-03\n\n2. d\n`)
 })
 

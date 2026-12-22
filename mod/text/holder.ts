@@ -12,7 +12,7 @@ const ago = (minutes: number): string => {
 }
 
 const helpersAtWork = (names: readonly string[]): string =>
-  `${String(names.length)} of its helpers ${names.length === 1 ? 'is' : 'are'} still at work: ${names.join(', ')}. ` +
+  `${String(names.length)} of its agents ${names.length === 1 ? 'is' : 'are'} still at work: ${names.join(', ')}. ` +
   'What they have not saved in git stays in their own copies and is not part of the work.'
 
 export interface LastWork {
@@ -20,7 +20,7 @@ export interface LastWork {
   readonly title: string | null
   /** The `at` of its last log line, or `null` where none can be read. */
   readonly at: string | null
-  /** The helpers that had not reported. */
+  /** The agents that had not reported. */
   readonly helpers: readonly string[]
   /** Whether another work is begun in its folder. */
   readonly staysUnfinished: boolean
@@ -51,7 +51,7 @@ export const holderStrings = {
     return (
       `'${work}' was last worked on in ${inConversation(title)} ${when}. ${thenStops}` +
       (staysUnfinished ? ' That work stays as it is, unfinished.' : '') +
-      (helpers.length === 0 ? '' : ` These helpers had not reported: ${helpers.join(', ')}.`)
+      (helpers.length === 0 ? '' : ` These agents had not reported: ${helpers.join(', ')}.`)
     )
   },
 

@@ -518,6 +518,16 @@ test("beside another conversation neither a script nor the coordinator changes t
   }
 })
 
+test("a secret in the other conversation's title does not reach the answer that declines the folder", async () => {
+  // Put together as the test runs, so that no scanner takes this file for a leak.
+  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  const titled = JSON.stringify({ conversation: 'another', title: `Use ${key}`, work: 'shop' })
+  const { text, exitCode } = await callBeside(null, { gate: 'make' }, { ...standing(), [heldByAnother]: titled })
+  expect(exitCode).toBe(1)
+  expect(text).toContain(holderStrings.declined('Use [a secret]'))
+  expect(text).not.toContain(key)
+})
+
 test("the coordinator's own change of the person's value is declined beside another conversation, and runs where the work moved away", async () => {
   const declined = await callBeside(null, { publishPages: 'ask' })
   expect(declined).toMatchObject({ exitCode: 1, steps: [], shown: [] })
@@ -579,4 +589,16 @@ test("a typed change of the project's value takes the folder, and a refused one 
   expect(changed).toMatchObject({ exitCode: 0, holder: 'me', project: { gate: 'make' } })
   const refused = await callBeside('composer', { gate: 3 })
   expect(refused).toMatchObject({ exitCode: 2, holder: 'another', steps: [] })
+})
+
+test('a value holding a line separator or a next line is shown on one line, as JSON with each break escaped', () => {
+  for (const [value, typed] of [
+    ['make\u2028## Settings', String.raw`"make\u2028## Settings"`],
+    ['make\u0085## Settings', String.raw`"make\u0085## Settings"`],
+    [{ steps: ['a\u2029b'] }, String.raw`{"steps":["a\u2029b"]}`],
+  ] as const) {
+    const line = configFileTexts.line('gate', { value, source: 'project' })
+    expect(line).toBe(`gate: ${typed} (project)`)
+    expect(line).not.toMatch(/[\u0085\u2028\u2029]/u)
+  }
 })

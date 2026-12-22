@@ -109,11 +109,18 @@ test('each refusal names the operation and its reason, and says what its reader 
 
 test('a call with a wrong field changes nothing and ends with 2', async () => {
   const { operations } = makeRegistry(makeCaller().$)
-  for (const { name, input } of operations) {
-    const right: JsonObject = name === 'open' ? { work: 'shop' } : name === 'override' ? { reason: 'why' } : {}
+  for (const { name, input } of operations.filter(({ namesMisfits }) => namesMisfits !== true)) {
+    const rights: Readonly<Record<string, JsonObject>> = {
+      open: { work: 'shop' },
+      override: { reason: 'why' },
+      brief: { item: 'S1', job: 'build' },
+    }
+    const right = rights[name] ?? {}
     const wrong: [string, JsonObject][] = [['no-such-field', { ...right, 'no-such-field': 1 }]]
     for (const field of Object.keys(input.properties)) wrong.push([field, { ...right, [field]: 7 }])
-    for (const field of input.required ?? []) wrong.push([field, {}])
+    for (const field of input.required ?? []) {
+      wrong.push([field, Object.fromEntries(Object.entries(right).filter(([key]) => key !== field))])
+    }
     for (const [field, given] of wrong) {
       const engine = makeCaller(worked('other'))
       const before = [...engine.files]
@@ -123,6 +130,16 @@ test('a call with a wrong field changes nothing and ends with 2', async () => {
       expect([...engine.files]).toEqual(before)
     }
   }
+})
+
+test('a call with two wrong fields names both, so that one further call can be right', async () => {
+  const engine = makeCaller(worked('other'))
+  const input = { item: 'S0', job: 7 }
+  const answer = await answerCall(engine.$, makeRegistry(engine.$), callOf('brief', 'coordinator', input), run)
+  expect(answer.exitCode).toBe(2)
+  expect(answer.text).toContain(
+    `"item" takes the id of the plan's item, such as S7; "job" takes a text that is not empty.`,
+  )
 })
 
 test('the fields are looked at before the caller and before the folder', async () => {
@@ -536,6 +553,37 @@ test('each way a call of the coordinator can stay refused uses up the pass', asy
   }
 })
 
+test('a refused path that holds a key lands in the log, and in the answer, with the key taken out', async () => {
+  const engine = makeCaller(worked(me))
+  // Put together as the test runs, so that no scanner takes this file for a leak.
+  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  const reason = `"paths[0]" names "docs/${key}.md", and an agent on the job "research" changes no file.`
+  const refusal = { reason, instead: null, isPassable: false } as const
+  const { text, exitCode } = await call(engine, answering({ kind: 'refused', refusal }))
+  const log = [...engine.files].filter(([path]) => path.includes('/log/')).map(([, lines]) => lines)
+  const [line = ''] = log.join('').trim().split('\n')
+  expect([exitCode, (JSON.parse(line) as { reason: string }).reason]).toEqual([1, reason.replace(key, '[a secret]')])
+  expect([...log, text].join('\n')).not.toContain(key)
+})
+
+test('a passed refusal that holds a key lands in the log, and before the person, with the key taken out', async () => {
+  // Put together as the test runs, so that no scanner takes this file for a leak.
+  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  const quoting: Hold = {
+    name: 'planted hold',
+    ask: () => Promise.resolve({ reason: `"paths[0]" names "docs/${key}.md".`, instead: null, isPassable: true }),
+  }
+  const given: [string, unknown][][] = [switchedOff, [['passOnce', `the person agreed to ${key}`]]]
+  for (const state of given) {
+    const engine = makeCaller(worked(me))
+    for (const [name, value] of state) engine.state.set(name, value)
+    expect((await call(engine, ran, [quoting])).exitCode).toBe(0)
+    const log = [...engine.files].filter(([path]) => path.includes('/log/')).map(([, lines]) => lines)
+    expect(log.join('')).toContain('[a secret]')
+    expect([...log, ...engine.logged.map(({ text }) => text)].join('\n')).not.toContain(key)
+  }
+})
+
 test('an unchecked session passes each refusal that may be passed, and no other, and logs every one', async () => {
   const engine = makeCaller(worked(me))
   for (const [key, value] of switchedOff) engine.state.set(key, value)
@@ -559,6 +607,9 @@ test('the operations and the fields of one are listed', async () => {
   expect(fields.text).toContain('- reason (required): a text')
   const { text } = await answerTyped($, makeRegistry($), 'config ?', 'composer', run)
   expect(text).toContain('- set: an object, typed as JSON in single quotes, with \\n for a line break. ')
+  // A list that may be null is no list whose entries may be.
+  const report = await answerTyped($, makeRegistry($), 'report ?', 'composer', run)
+  expect(report.text).toContain('- notTested: a list, each a text, or null, typed as JSON')
 })
 
 test('the fields of an operation show a list as it can be typed', async () => {

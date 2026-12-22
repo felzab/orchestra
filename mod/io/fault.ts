@@ -2,7 +2,8 @@
 //
 // Each handler runs through `guard`, which alone sees the error's stack, and each registration in mod/index.ts carries a
 // `.catch` that calls `afterFault` and lets the action go on by `next(e)`. There alone a second `next(e)` runs nothing
-// twice, and a handler that ran out of its time comes there without having thrown.
+// twice, and a handler that ran out of its time comes there without having thrown. Where what lies beneath failed, the
+// failure is Claude Code's own: it is recorded nowhere, and nothing beneath runs again.
 import type { EngineInterface, HookFailure } from 'claude-code'
 import { describeFault, refusedCallIn } from '../core/fault.ts'
 import type { FaultPlace, FaultReport } from '../core/fault.ts'
@@ -11,9 +12,20 @@ import { asIssue, asLogLine, logKinds } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Roots, Scope } from '../core/types.ts'
 import { faultTexts } from '../text/faults.ts'
+import { findStarted } from './agents.ts'
 import { readHeld } from './holder.ts'
 import { logLine } from './log.ts'
 import { changeJson, findRoots, readLines } from './store.ts'
+
+/**
+ * A failure of what lies beneath a hook, Claude Code's own and never orchestra's: what `next` rejected with, as `cause`.
+ * `guard` throws it on unrecorded, and the `.catch`, finding `next` called, leaves Claude Code's outcome as it came.
+ */
+export class FailedBeneath extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause })
+  }
+}
 
 export interface Told {
   /** The sentence on the fault. The answer of an operation holds it each time. */
@@ -64,11 +76,13 @@ export async function recordFault(
 
 /**
  * Runs a handler, which hands its scope to `know` as soon as it has one. Where the handler throws, the fault is recorded,
- * the person is shown its sentence the first time, and the error is thrown on to the registration's `.catch`.
+ * the person is shown its sentence the first time, and the error is thrown on to the registration's `.catch`. `signal`
+ * is the handler's own (`next.signal`), which tells that Claude Code has given up on it, also before it has a scope.
  */
 export async function guard<T>(
   $: EngineInterface,
   place: FaultPlace,
+  signal: AbortSignal,
   run: (know: (scope: Scope) => void) => Promise<T>,
 ): Promise<T> {
   const known: { scope: Scope | null } = { scope: null }
@@ -78,12 +92,17 @@ export async function guard<T>(
       lastScope = scope
     })
   } catch (error) {
+    if (error instanceof FailedBeneath) throw error
     // Where Claude Code has given up on the handler, its calls reject for that alone.
-    const isStopped = known.scope?.signal.aborted === true
+    const isStopped = signal.aborted
     const told = isStopped
       ? { text: faultTexts.stopped, isFirst: false }
       : await recordFault($, known.scope, error, place)
-    toldOf.set(keyOfThrow(place, error instanceof Error ? error.message : String(error)), told.text)
+    // A `.catch` of `tool.call` on one of Claude Code's own tools, as `Agent`, is handed `String(error)`, such as
+    // `Error: planted`, where every other is handed the message.
+    for (const message of [error instanceof Error ? error.message : String(error), String(error)]) {
+      toldOf.set(keyOfThrow(place, message), told.text)
+    }
     showFault($, place, told)
     throw error
   }
@@ -180,9 +199,15 @@ function readMode($: EngineInterface): Promise<string | null> {
   return orNull(async () => (await $.state.get({ plugin: 'engine', key: 'mode' })).value ?? null)
 }
 
+/** The type of the agent of this id: as Claude Code lists it, and where it lists none, as its spawn noted it. */
 function readAgentType($: EngineInterface, agentId: string | null): Promise<string | null> {
   if (agentId === null) return Promise.resolve(null)
-  return orNull(async () => (await $.agent.list()).find(({ id }) => id === agentId)?.type ?? null)
+  return orNull(async () => {
+    const listed = (await $.agent.list()).find(({ id }) => id === agentId)?.type
+    if (listed !== undefined) return listed
+    const started = await findStarted($, agentId)
+    return started.kind === 'found' ? started.value.type : null
+  })
 }
 
 /** Each is `unknown` where it cannot be read. */

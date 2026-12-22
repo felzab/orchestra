@@ -27,6 +27,7 @@ const session = (number: number, end: string | null): Work['sessions'][0] => ({
   way: 'full',
   wayReason: null,
   changedLinesAtOpen: null,
+  stoppedAt: null,
 })
 
 /** A folder in which this conversation works on `shop`, whose sessions end as given. */
@@ -81,12 +82,12 @@ function call(
     isPassable = true,
     caller = 'person',
     origin = caller === 'person' ? 'composer' : null,
-  }: { input?: JsonObject; isPassable?: boolean; caller?: Caller; origin?: string | null } = {},
+    because = 'The week is used up.',
+  }: { input?: JsonObject; isPassable?: boolean; caller?: Caller; origin?: string | null; because?: string } = {},
 ): Promise<Answer> {
   const rule: Hold = {
     name: 'planted rule',
-    ask: ({ name }) =>
-      Promise.resolve(name === 'planted' ? { reason: 'The week is used up.', instead: null, isPassable } : null),
+    ask: ({ name }) => Promise.resolve(name === 'planted' ? { reason: because, instead: null, isPassable } : null),
   }
   return answerCall(
     $,
@@ -141,6 +142,46 @@ test('a secret in the reason reaches no log, and the person is told', async () =
   expect(text).toEndWith(secretStrings.notKept)
   await call(engine, 'planted')
   expect(logged(engine)).toEqual([{ kind: 'overridden', ...refusal, reason: `Use ${secretStrings.removed}.` }])
+})
+
+test('a secret Claude Code alone knows stands in no log line, answer or shown line, and the shapes decide without it', async () => {
+  // Put together as the test runs, so that no scanner takes this file for a leak.
+  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  const unknown = `plum.${'orchard'.repeat(4)}`
+  const because = `The week is used up by ${key} and ${unknown}.`
+  const knows = (text: string): Promise<string> => Promise.resolve(text.replaceAll(unknown, '[REDACTED]'))
+  const breaks = (): Promise<string> => Promise.reject(new Error('it broke'))
+  for (const [redact, hidden] of [
+    [knows, [key, unknown]],
+    [breaks, [key]],
+  ] as const) {
+    const made = await makeWork(null)
+    const engine = { ...made, $: { ...made.$, session: { ...made.$.session, redact } } } as Engine
+    const answers = [
+      // A field's name, refused as a misfit.
+      await call(engine, 'planted', { input: { [because]: 'x' }, caller: 'coordinator' }),
+      // A refusal that stands.
+      await call(engine, 'planted', { because, caller: 'coordinator' }),
+    ]
+    await call(engine, 'override', { input: { reason }, caller: 'coordinator' })
+    answers.push(await call(engine, 'planted', { because, caller: 'coordinator' }))
+    await call(engine, 'unchecked')
+    answers.push(await call(engine, 'planted', { because }))
+    // Where Claude Code's look breaks, each time it does is a line of its own.
+    const kinds = logged(engine).map((line) => (line as { kind: string }).kind)
+    expect(kinds.filter((kind) => kind !== 'fault')).toEqual(['refused', 'overridden', 'unchecked', 'unchecked'])
+    const all = [
+      engine.files.get(`${data}/shop/log/0001.jsonl`) ?? '',
+      ...answers.map(({ text }) => text),
+      ...engine.logged.map(({ text }) => text),
+    ].join('\n')
+    for (const value of hidden) expect(all).not.toContain(value)
+    expect(all).toContain('The week is used up by [a secret]')
+    // Each refusal still answers as a refusal, and a look that breaks at every call is told to the person once.
+    expect(answers.map(({ exitCode }) => exitCode)).toEqual([2, 1, 0, 0])
+    const told = engine.logged.filter(({ text, to }) => to === 'transcript' && !text.startsWith('Claude called'))
+    expect(told).toHaveLength(redact === breaks ? 1 : 0)
+  }
 })
 
 test('unchecked counts in no folder but the one whose work this conversation holds', async () => {

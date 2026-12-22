@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { workFile, workFolder } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
+import { stopRunning } from '../io/agents.ts'
 import { countsAsTyped, look } from '../io/holder.ts'
 import { readJson } from '../io/store.ts'
 import { takeoverStrings } from '../text/takeover.ts'
@@ -19,13 +20,15 @@ export async function workToLose($: EngineInterface): Promise<string | null> {
 }
 
 /**
- * Run before each prompt and each turn of the main conversation, and before each edit the coordinator itself makes.
- * Where another conversation has taken the folder, it tells the person and the model, withdraws the tools and
- * gives the sentence, with which the edit under way is refused. Every later call gives `null`, until this conversation
- * takes the folder back or is opened again. It writes no file. `isAnswerLost`: the person had just answered a question.
+ * Run before each prompt and each turn of the main conversation, by mod/events/turn.ts, which passes no `isAnswerLost`
+ * and leaves the sentence unused. Where another conversation has taken the folder, it stops this conversation's own
+ * agents, tells the person and the model, withdraws the tools and gives the sentence. What it did to the agents is said
+ * in that sentence, and where the work has ended, in a line of its own. Every later call gives `null`, until this
+ * conversation takes the folder back or is opened again. It writes no file.
  *
- * The edit under way is every edit of the message the model has already sent, so whoever asks before an edit refuses
- * them all, up to the model's next request, though this gives the sentence for the first alone.
+ * The hook before each edit the coordinator makes is still to come: it is to refuse the edit under way with the sentence,
+ * and to pass `isAnswerLost` where the person had just answered a question, so that the sentence says the answer was
+ * not recorded.
  */
 export async function stepBack($: EngineInterface, scope: Scope, isAnswerLost = false): Promise<string | null> {
   const heldWork = await workToLose($)
@@ -36,19 +39,56 @@ export async function stepBack($: EngineInterface, scope: Scope, isAnswerLost = 
   if (standing.kind !== 'replaced' || standing.by === null) return null
   const { title, work } = standing.by
 
-  // The place to stop this conversation's own helpers, whose trees stay. None can be started yet.
+  const done = await stopOwn($, scope, heldWork)
   const isSilent = await isOver($, scope, heldWork)
   await setOffered($, false)
   await $.state.set({ plugin: 'orchestra', key: 'isReplaced' }, true)
-  if (isSilent) return null
+  // Nothing is said of a work that has ended, but what was done to its agents is, with its cause.
+  if (isSilent) {
+    if (done.length > 0) await tell($, [takeoverStrings.taken, ...done].join(' '))
+    return null
+  }
 
   const said = work === heldWork ? takeoverStrings.sameWork(title) : takeoverStrings.otherWork(title)
-  const sentence = isAnswerLost ? `${said} ${takeoverStrings.answerLost}` : said
+  const sentence = [said, ...(isAnswerLost ? [takeoverStrings.answerLost] : []), ...done].join(' ')
+  await tell($, sentence)
+  return sentence
+}
+
+/** Shows the sentence to the person, and gives it to the model, which sees nothing of what the person is shown. */
+async function tell($: EngineInterface, sentence: string): Promise<void> {
   $.ui.log(sentence)
-  // The line above never reaches the model, and this one never the person.
   const text = takeoverStrings.forModel(sentence)
   await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } })
-  return sentence
+}
+
+/**
+ * Stops this conversation's own agents of the work, as `stop` does, and gives the sentences on what it did: who stopped,
+ * who did not, and each file that kept it from knowing. Claude Code lists the agents of this process alone, those sent
+ * out before a `/clear` among them, and `stop` stops those of the work that run. Their trees stay. It writes nothing
+ * into the work, whose folder is another's now: the end of each comes through `agent.report`, whose writes the look
+ * bars. So it sets the flag `startedAgents` in `$.state` to false for each stopped one, for `runs`, where the list no
+ * longer names it.
+ */
+async function stopOwn($: EngineInterface, scope: Scope, work: string): Promise<readonly string[]> {
+  const folder = workFolder(scope.place.roots, work)
+  const { ended, unstopped, unreadable } = await stopRunning($, work, folder)
+  for (const { agentId } of ended) {
+    await $.state.set({ plugin: 'orchestra', key: 'startedAgents', id: agentId }, false)
+  }
+  const names = unstopped.map(({ name }) => name)
+  return [
+    ...(ended.length === 0
+      ? []
+      : [
+          takeoverStrings.stopped(
+            work,
+            ended.map(({ name }) => name),
+          ),
+        ]),
+    ...(names.length === 0 ? [] : [takeoverStrings.unstopped(work, names)]),
+    ...unreadable.map(({ path }) => takeoverStrings.unread(path)),
+  ]
 }
 
 /** Whether a work has its end, or is gone. One that cannot be read now may still go on. */

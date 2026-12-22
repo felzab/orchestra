@@ -14,3 +14,12 @@ pass the file.
 **T6 · Git Bash on Windows.** An argument that opens with `/` is rewritten as a path; put
 `MSYS_NO_PATHCONV=1` before the command. A program's text output can end its lines with a carriage
 return: take it off before you compare one.
+
+**T10 · A long command.** A shell command can move to the background at its timeout, two minutes
+unless you pass one of at most ten minutes, and in some agents sooner. One that an agent in the
+foreground started stops when that agent's run ends. Pass a timeout that covers the command, and have
+it write its own end into a file in your own tree, or in the session's scratchpad where you have none,
+run with the Bash tool: `<command> > <file> 2>&1; echo "exit $?" >> <file>`. Take the result from the
+file's last line `exit <code>`, since the tool's exit code is that of `echo`. Where the command still
+moves, do the rest of your order, then read the file's end with the Read tool until that line stands,
+and only then call `report`.
