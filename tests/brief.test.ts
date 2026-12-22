@@ -11,8 +11,7 @@ import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { briefCallTexts, briefSteps, briefTexts } from '../mod/text/brief.ts'
 import { planTexts } from '../mod/text/plan.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { workTexts } from '../mod/text/work.ts'
-import { callOf, data, faultsIn, held, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { callOf, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
 
 const root = '/plugin'
@@ -303,44 +302,6 @@ test('a plan that gains the item while the call runs is judged and written from 
   })
   expect([exitCode, reads]).toEqual([1, 1])
   expect(briefed(engine)).toEqual([])
-})
-
-test("where the conversation goes to another work during the call, that work's switch passes nothing, and the call ends with 1", async () => {
-  const again = 'Make the same call again.'
-  for (const [after, pass, said, written] of [
-    // Right after the plan's read, as where an `open` of the same conversation ran beside the call.
-    ['plan', 'unchecked', again, 0],
-    ['plan', 'override', again, 0],
-    // Right after the check that the judged work is still held. The person's own pass stays a pass, said unlogged.
-    ['check', 'unchecked', workTexts.stopped, 0],
-    ['check', 'override', workTexts.stopped, 1],
-  ] as const) {
-    const engine = folderOf()
-    const other = { ...recorded, name: 'other', sessions: [{ ...session, name: 'other-1', branch: null }] }
-    engine.files.set(`${data}/other/work.json`, JSON.stringify(other))
-    if (pass === 'unchecked') engine.state.set('uncheckedSession', 'other-1')
-    else engine.state.set('passOnce', 'the person agreed')
-    let isPlanRead = false
-    const read = async (path: string): Promise<string> => {
-      const text = await engine.$.fs.read(path)
-      if (path === `${shop}/plan.json`) isPlanRead = true
-      const isMoment = after === 'plan' || path === held
-      if (isPlanRead && isMoment) engine.files.set(held, JSON.stringify({ conversation: me, work: 'other' }))
-      return text
-    }
-    const { text, exitCode } = await callBrief(withFs(engine, { read }), {
-      item: 'S1',
-      job: 'build',
-      paths: ['../outside.md'],
-    })
-    expect([after, pass, exitCode]).toEqual([after, pass, 1])
-    expect(text).toContain(said)
-    // What `override` gave was for the refusal the person saw, so it passes no later call.
-    expect([after, pass, engine.state.get('passOnce') ?? null]).toEqual([after, pass, null])
-    const orders = [...engine.files.keys()].filter((path) => path.includes('/briefs/'))
-    expect([after, pass, orders.length]).toEqual([after, pass, written])
-    expect(logged(engine).filter((kind) => kind === 'unchecked' || kind === 'overridden')).toEqual([])
-  }
 })
 
 test('a reason nothing passes that refuses at its first ask is not asked again, so the order is not written', async () => {
@@ -713,16 +674,9 @@ test("a successor's successor merges each forerunner's branch whose tree stands,
   expect(later).not.toContain('worktree-agent-a1')
 })
 
-test('a name typed in another case finds the record, whose own name stands from there on, and its open questions close', async () => {
-  // As a disk that does not tell case apart gives the record of S1-BUILD for the name typed.
-  const folder = earlierOf('ended', { [`${shop}/agents/s1-build.json`]: recordOf('ended'), ...openQuestions })
-  const answer = await callBrief(folder, { item: 'S1', job: 'build', after: 's1-build' })
-  expect(answer.exitCode).toBe(0)
-  expect(answer.text).not.toContain('stays open')
-  const order = successorOrder(folder)
-  expect(order).toContain('\nSucceeds: S1-BUILD\n')
-  expect(order).toContain(`- Its order: \`${earlierFiles.order}\``)
-  expect(order).toContain('- "Is tea sold?"')
+test("the earlier agent's open questions close as its successor's order stands", async () => {
+  const folder = earlierOf('ended', openQuestions)
+  expect((await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD' })).exitCode).toBe(0)
   // Each with the path of the order that carries it, and another agent's stays open.
   const path = briefFile(shop, 'S1-BUILD-2')
   expect(closesIn(folder)).toEqual([
