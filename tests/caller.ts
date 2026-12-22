@@ -8,7 +8,7 @@ import { makeScope } from '../mod/events/session.ts'
 import { answerCall, type Incoming, type Run } from '../mod/ops/do.ts'
 import { toolOf } from '../mod/ops/sections.ts'
 import { type Engine, type Given, makeEngine } from './engine.ts'
-import type { MadeUpGit } from './git.ts'
+import { makeGit, type MadeUpGit } from './git.ts'
 
 export const callers: readonly Caller[] = ['coordinator', 'agent', 'person']
 export const me = 'this-conversation'
@@ -30,6 +30,8 @@ export function makeCaller(given: Given = {}, refuses: Readonly<Record<string, s
     vcs: { detect: () => Promise.resolve(null) },
     process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
     tool: {
+      // No rule of the person's on any file.
+      check: () => Promise.resolve({ decision: 'allow' }),
       register: (spec: { name: string }) => {
         const reason = refuses[spec.name]
         if (reason !== undefined) return Promise.reject(new Error(reason))
@@ -70,6 +72,19 @@ export function withGit<E extends Pick<Engine, '$'>>(engine: E, git: MadeUpGit):
     })
   }
   return { ...engine, $: { ...engine.$, process, vcs: { detect } } as unknown as EngineInterface }
+}
+
+/** The same engine in a project: its folder has git, with one commit of what stands in it on `main`. */
+export function inProject<E extends Pick<Engine, '$' | 'files'>>(engine: E, folder = '/shop'): E & { made: MadeUpGit } {
+  const made = makeGit(engine.files)
+  for (const args of [
+    ['init', '-b', 'main'],
+    ['add', '-A'],
+    ['commit', '-m', 'first'],
+  ]) {
+    made.run(folder, args)
+  }
+  return { ...withGit(engine, made), made }
 }
 
 export const run: Run = {
