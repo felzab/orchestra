@@ -5,7 +5,6 @@ import type { JsonObject } from '../mod/core/types.ts'
 import { keyOf } from '../mod/core/paths.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { mayRun } from '../mod/io/command-approval.ts'
-import { approvalTexts } from '../mod/text/command-approval.ts'
 import { data, held, makeCaller, me, run, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 
@@ -116,7 +115,7 @@ test('a yes is stored for each command as it stands, and a later conversation is
   )
   const entry = { words: 'Run them', argument: null, work: 'shop', workspace: '/shop' }
   expect(folder.stored()).toMatchObject([
-    { ...entry, digest, question: approvalTexts.question([install]) },
+    { ...entry, digest, question: install },
     { ...entry, digest: 'd1fd7c3cc5f4b3da891e15b6ce53a3e87cecbe3ace0933d3a2718fc8534042e8' },
     entry,
   ])
