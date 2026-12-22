@@ -42,9 +42,9 @@ export async function stepBack($: EngineInterface, scope: Scope, isAnswerLost = 
   const isSilent = await isOver($, scope, heldWork)
   await setOffered($, false)
   await $.state.set({ plugin: 'orchestra', key: 'isReplaced' }, true)
-  // Nothing is said of a work that has ended, but what was done to its helpers is.
+  // Nothing is said of a work that has ended, but what was done to its agents is, with its cause.
   if (isSilent) {
-    if (done.length > 0) await tell($, done.join(' '))
+    if (done.length > 0) await tell($, [takeoverStrings.taken, ...done].join(' '))
     return null
   }
 

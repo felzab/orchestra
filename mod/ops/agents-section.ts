@@ -4,14 +4,14 @@ import type { EngineInterface } from 'claude-code'
 import { findOpenSession, minutesBetween } from '../core/holder.ts'
 import { findJob, jobWord } from '../core/jobs.ts'
 import { modelOf } from '../core/model.ts'
-import { agentsFolder, briefsFolder, ledgerFolder, reportPage, workFolder } from '../core/paths.ts'
+import { succeedsIn } from '../core/order.ts'
+import { agentsFolder, briefFile, briefsFolder, ledgerFolder, reportPage, workFolder } from '../core/paths.ts'
 import { asHelper, asLedgerLine, type Helper, type LedgerEntry, openEntries, type Work } from '../core/records.ts'
 import type { Gathered, Scope, Section } from '../core/types.ts'
 import { runs } from '../io/agents.ts'
 import type { Settings } from '../io/config.ts'
 import { readHeld } from '../io/holder.ts'
 import { readEntries, readLines, readText, reach } from '../io/store.ts'
-import { briefTexts } from '../text/brief.ts'
 import { statusTexts } from '../text/status.ts'
 
 /** The kinds of ledger entry this section names, as agents that wait; the section `waiting` names every other. */
@@ -139,21 +139,19 @@ async function lastHeard($: EngineInterface, record: Helper): Promise<number | n
 /**
  * Each agent that an order takes up, with the name of the order's agent: the first block of a successor's order holds the
  * line that names the agent it follows. An order counts whether it was dispatched or not, and one that cannot be read
- * names none.
+ * names none. Of two that take up one agent's work, the newest is named, as the numbers of the names count.
  */
 async function findSuccessors($: EngineInterface, folder: string): Promise<ReadonlyMap<string, string>> {
   const listed = await reach($, briefsFolder(folder), $.fs.list(briefsFolder(folder)))
   const names = (listed.kind === 'found' ? listed.value : [])
     .map(({ name }) => name)
     .filter((name) => name.endsWith('.md'))
-    .sort()
-  const prefix = briefTexts.succeeds('')
+    .map((file) => file.slice(0, -'.md'.length))
+    .sort((one, other) => one.localeCompare(other, 'en', { numeric: true }))
   const follows = async (name: string): Promise<readonly [string, string][]> => {
-    const found = await readText($, `${briefsFolder(folder)}/${name}`)
-    if (found.kind !== 'found') return []
-    const [header = ''] = found.value.split('\n\n')
-    const line = header.split('\n').find((one) => one.startsWith(prefix))
-    return line === undefined ? [] : [[line.slice(prefix.length), name.slice(0, -'.md'.length)]]
+    const found = await readText($, briefFile(folder, name))
+    const earlier = found.kind === 'found' ? succeedsIn(found.value) : null
+    return earlier === null ? [] : [[earlier, name]]
   }
   return new Map((await Promise.all(names.map(follows))).flat())
 }

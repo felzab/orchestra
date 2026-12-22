@@ -877,7 +877,7 @@ async function resumeUnindexed(
 /**
  * When each agent of orchestra's that this process started, anew or by a message, was last heard of, by its id, and
  * whether its first request, which writes that it runs, is still to come. The time stands in `$.state` too, and goes into
- * the record only where the record is written for another reason (REQ-2057).
+ * the record only where the record is written for another reason.
  */
 const heard = new Map<string, { readonly at: string; readonly isFirstDue: boolean }>()
 
