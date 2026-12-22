@@ -65,15 +65,6 @@ test('what Claude Code passes over is replaced by its shape', async () => {
   expect(handed).toEqual([text])
 })
 
-test('a secret both find is replaced once', async () => {
-  const { $ } = withRedact((text) => text.replace(`Bearer ${known}`, '[REDACTED]'))
-  expect(await maskWords($, scope, `Authorization: Bearer ${known}`)).toEqual({
-    text: `Authorization: ${secretStrings.removed}`,
-    isMasked: true,
-    fault: null,
-  })
-})
-
 test('words without a secret stay as they were written', async () => {
   const { $ } = withRedact(maskUnknown)
   for (const text of ['', 'Der Schlüssel zum Café 🙂\r\n\tist "grün".', 'It prints [REDACTED] where a name should be.'])

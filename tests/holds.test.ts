@@ -265,36 +265,12 @@ test('a held message that holds a fenced block is named by its time, and its ent
   ])
 })
 
-test('a held message to an ended agent starts no round, and stands in the ledger naming the agent and its messages file', async () => {
-  const messages = `${shop}/messages/S1-BUILD.md`
-  // As the coordinator's `SendMessage` records it before the message goes on.
-  const folder = await folderOf({ ...ended, [messages]: kept('2026-01-02T03:04:05+00:00', 'Blue.') })
-  const hold = stopping()
-  const { result, starts } = await resume(folder.$, [hold])
-  expect([starts, result, hold.asked]).toEqual([[], { deny: sentence }, ['S1-BUILD']])
-  expect(linesOf(folder.files)).toEqual([
-    expect.objectContaining({ id: 'L-1', kind: 'message', trigger: 'go-on', agent: 'S1-BUILD', holder: 'coordinator' }),
-  ])
-  expect(JSON.stringify(linesOf(folder.files))).toContain(messages)
-  // With the entry out, the agent starts again, its record says it runs, and the held message's entry closes, while a
-  // question of the agent's stays open.
-  const question = { id: 'L-2', at: '2026-01-02T03:04:05+00:00', event: 'open', kind: 'question', text: 'Why?' }
-  folder.files.set(
-    ledger,
-    `${folder.files.get(ledger) ?? ''}${JSON.stringify({ ...question, holder: 'coordinator', agent: 'S1-BUILD' })}\n`,
-  )
-  const free = await resume(folder.$, [])
-  expect(free.starts).toHaveLength(1)
-  expect(folder.files.get(`${shop}/agents/S1-BUILD.json`)).toContain('"state": "running"')
-  const closes = linesOf(folder.files).filter((line) => (line as { event: string }).event === 'close')
-  expect(closes).toEqual([expect.objectContaining({ id: 'L-1', how: 'started' })])
-})
-
 test('of two held messages, the one that starts the agent closes its own entry, and the other stays open', async () => {
   const messages = `${shop}/messages/S1-BUILD.md`
   const red = kept('2026-01-02T03:04:05+00:00', 'Red.')
   const folder = await folderOf({ ...ended, [messages]: red })
-  await resume(folder.$, [stopping()], { prompt: 'Red.' })
+  const { result, starts } = await resume(folder.$, [stopping()], { prompt: 'Red.' })
+  expect([starts, result]).toEqual([[], { deny: sentence }])
   folder.files.set(messages, `${red}\n${kept('2026-01-02T03:06:05+00:00', 'Blue.')}`)
   await resume(folder.$, [stopping()], { prompt: 'Blue.' })
   // The same message held again stands in its entry already.
@@ -304,7 +280,12 @@ test('of two held messages, the one that starts the agent closes its own entry, 
     `Send S1-BUILD again the message of 2026-01-02T03:04:05+00:00 that ${messages} marks as not delivered.`,
     `Send S1-BUILD again the message of 2026-01-02T03:06:05+00:00 that ${messages} marks as not delivered.`,
   ])
+  // A question of the agent's stays open too.
+  const question = { id: 'L-3', at: '2026-01-02T03:04:05+00:00', event: 'open', kind: 'question', text: 'Why?' }
+  const asked = JSON.stringify({ ...question, holder: 'coordinator', agent: 'S1-BUILD' })
+  folder.files.set(ledger, `${folder.files.get(ledger) ?? ''}${asked}\n`)
   expect((await resume(folder.$, [], { prompt: 'Blue.' })).starts).toHaveLength(1)
+  expect(folder.files.get(`${shop}/agents/S1-BUILD.json`)).toContain('"state": "running"')
   const closes = linesOf(folder.files).filter((line) => (line as { event: string }).event === 'close')
   expect(closes).toEqual([expect.objectContaining({ id: 'L-2', how: 'started' })])
 })
@@ -361,24 +342,28 @@ test("a message to an agent of a type that is not orchestra's is asked of no ent
 })
 
 test("a held message to an agent of orchestra's type that has no record starts nothing, and its entry says to send it again", async () => {
-  for (const [changed, who] of [
-    [{ name: 'S9-BUILD' }, 'S9-BUILD'],
-    [{}, 'a1'],
+  // The last name could be no order's, so neither the hold nor the entry is given it.
+  for (const [changed, who, asked] of [
+    [{ name: 'S9-BUILD' }, 'S9-BUILD', 'S9-BUILD'],
+    [{}, 'a1', ''],
+    [{ name: '../x' }, 'a1', ''],
   ] as const) {
     const folder = await folderOf()
     const hold = stopping()
     const { result, starts } = await resume(folder.$, [hold], changed)
-    expect([who, starts, result, hold.asked]).toEqual([who, [], { deny: sentence }, ['name' in changed ? who : '']])
-    expect(linesOf(folder.files)).toEqual([
+    expect([who, starts, result, hold.asked]).toEqual([who, [], { deny: sentence }, [asked]])
+    const lines = linesOf(folder.files)
+    expect(lines).toEqual([
       expect.objectContaining({
         id: 'L-1',
         kind: 'message',
         trigger: 'go-on',
         holder: 'coordinator',
         text: `Send ${who} again the message that was held back: orchestra kept no copy of it.`,
-        ...('name' in changed ? { agent: who } : {}),
+        ...(asked === '' ? {} : { agent: asked }),
       }),
     ])
+    if (asked === '') expect(lines[0]).not.toHaveProperty('agent')
   }
 })
 
@@ -414,16 +399,4 @@ test('a held message that no messages file holds, as one sent by a ref, gets an 
       }),
     ])
   }
-})
-
-test("a name that could be no order's reaches neither the hold nor the entry of a held message", async () => {
-  const folder = await folderOf()
-  const hold = stopping()
-  const { result, starts } = await resume(folder.$, [hold], { name: '../x' })
-  expect([starts, result, hold.asked]).toEqual([[], { deny: sentence }, ['']])
-  const [line] = linesOf(folder.files)
-  expect(line).toEqual(
-    expect.objectContaining({ text: 'Send a1 again the message that was held back: orchestra kept no copy of it.' }),
-  )
-  expect(line).not.toHaveProperty('agent')
 })

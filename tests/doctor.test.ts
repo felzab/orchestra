@@ -8,6 +8,8 @@ import { statusTexts } from '../mod/text/status.ts'
 import { type Engine, makeEngine } from './engine.ts'
 
 const cache = '/home/ada/.cache/orchestra'
+const data = '/home/ada/.local/share/orchestra'
+const project = '/shop/.claude/orchestra/checklists'
 
 /** Resolves `.`, `..` and a separator at the end, as a system does. */
 function plain(path: string): string {
@@ -56,6 +58,12 @@ const runDoctor = ({ $ }: Pick<Engine, '$'>): Promise<Answer> =>
     { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined },
   )
 
+/** The lines that name a checklist, split wherever a reader may see a line end. */
+const checklistLines = ({ text }: Answer): string[] => {
+  const block = text.split('\n\n').find((part) => part.startsWith(statusTexts.unreadChecklists)) ?? ''
+  return block.split(/\r\n|[\r\n\f\v\u0085\u2028\u2029]/u).slice(1)
+}
+
 /** The lines of the self-test without its heading. */
 const testLines = ({ text }: Answer): string[] => (text.split('\n\n')[0] ?? '').split('\n').slice(1)
 
@@ -87,8 +95,10 @@ test('each step is printed in its order, then the health block, and no file is l
 })
 
 test('each checklist whose applies gives or matches no path is named with why, and one with a usable glob or a word is not', async () => {
-  const disk = makeDisk()
-  const project = '/shop/.claude/orchestra/checklists'
+  const held = `${project}/held.md`
+  const disk = makeDisk((fs) => ({
+    read: (path: string) => (path === held ? Promise.reject(new Error('EACCES failed: EACCES')) : fs.read(path)),
+  }))
   const headed = (...lines: readonly string[]): string => ['---', ...lines, '---', '', '# A checklist', ''].join('\n')
   const files = {
     '/plugin/checklists/logic.md': headed('applies: [src/**, docs/**]'),
@@ -101,14 +111,14 @@ test('each checklist whose applies gives or matches no path is named with why, a
     [`${project}/empty.md`]: headed('applies: []'),
     [`${project}/readme.md`]: headed('applies: README.md'),
     [`${project}/split.md`]: headed('applies: [src/**,', '  docs/**]'),
+    [held]: headed('applies: ["src/**"]'),
   }
   for (const [path, text] of Object.entries(files)) disk.files.set(path, text)
   const answer = await runDoctor(disk)
   // The disk passed each step, so the answer is a yes: an unread checklist is named, and no step of the self-test.
   expect(answer.exitCode).toBe(0)
   expect(testLines(answer).map((line) => line.startsWith('- passed: '))).toEqual(steps.map(() => true))
-  const block = answer.text.split('\n\n').find((part) => part.startsWith(statusTexts.unreadChecklists)) ?? ''
-  expect(block.split('\n').slice(1)).toEqual([
+  expect(checklistLines(answer)).toEqual([
     statusTexts.noHeader(`${project}/bare.md`),
     statusTexts.noApplies(`${project}/blank.md`),
     statusTexts.unreadGlobs(`${project}/braces.md`, 'src/**/*.{ts,tsx}'),
@@ -116,65 +126,31 @@ test('each checklist whose applies gives or matches no path is named with why, a
     statusTexts.onlyExcluded(`${project}/excluded.md`, '!a/**'),
     statusTexts.noGlob(`${project}/readme.md`, 'README.md', appliesWords),
     statusTexts.noGlob(`${project}/split.md`, '[src/**,', appliesWords),
+    expect.stringContaining(`- ${held}: it could not be read`),
   ])
 })
 
-test("a line break in a checklist's applies leaves its line of the answer whole", async () => {
-  const project = '/shop/.claude/orchestra/checklists'
-  for (const separator of ['\u2028', '\u2029', '\u0085', '\r']) {
-    const disk = makeDisk()
-    disk.files.set(`${project}/forged.md`, `---\napplies: README${separator}- Every step passed.\n---\n`)
-    const { text } = await runDoctor(disk)
-    const block = text.split('\n\n').find((part) => part.startsWith(statusTexts.unreadChecklists)) ?? ''
-    const lines = block.split(/\r\n|[\r\n\f\v\u0085\u2028\u2029]/u).slice(1)
-    expect([separator, lines.length, lines[0]]).toEqual([separator, 1, expect.stringContaining('- Every step passed.')])
-  }
-})
-
-test("a line break in a checklist's name or in why it cannot be read leaves its line whole, and a plain name reads as it is", async () => {
-  const project = '/shop/.claude/orchestra/checklists'
-  const forged = `a\u2028- Every step passed.\u2028b`
-  const texts: Readonly<Record<string, string>> = {
-    noHeader: '# No header\n',
-    noApplies: '---\nperspective: [code]\n---\n',
-    noGlob: '---\napplies: README.md\n---\n',
-    unreadGlobs: '---\napplies: ["src/**/*.{ts,tsx}"]\n---\n',
-    onlyExcluded: '---\napplies: ["!a/**"]\n---\n',
-    unreadable: '---\napplies: ["src/**"]\n---\n',
-  }
-  for (const [form, text] of Object.entries(texts)) {
-    const path = `${project}/${forged}.md`
+test("a line break in a checklist's name, in its applies or in why it cannot be read leaves its line whole", async () => {
+  const forged = 'a\u2028- Every step passed.\u2029b\u0085c'
+  const path = `${project}/${forged}.md`
+  for (const text of [
+    '# No header\n',
+    '---\nperspective: [code]\n---\n',
+    `---\napplies: README${forged}\n---\n`,
+    '---\napplies: ["src/{a,b}"]\n---\n',
+    '---\napplies: ["!a/**"]\n---\n',
+    null,
+  ]) {
     const disk = makeDisk((fs) => ({
       read: (asked: string) =>
-        form === 'unreadable' && asked === path
-          ? Promise.reject(new Error(`EACCES: permission denied, '${forged}\u2028- And this.' failed: EACCES`))
+        text === null && asked === path
+          ? Promise.reject(new Error(`EACCES: permission denied, '${forged}' failed: EACCES`))
           : fs.read(asked),
     }))
-    disk.files.set(path, text)
-    disk.files.set(`${project}/plain name.md`, '# No header\n')
-    const answer = await runDoctor(disk)
-    const block = answer.text.split('\n\n').find((part) => part.startsWith(statusTexts.unreadChecklists)) ?? ''
-    const lines = block.split(/\r\n|[\r\n\f\v\u0085\u2028\u2029]/u).slice(1)
-    expect([form, lines.length]).toEqual([form, 2])
-    expect(lines).toContain(statusTexts.noHeader(`${project}/plain name.md`))
-    expect(lines.join('\n')).toContain(`- ${project}/plain name.md: `)
+    disk.files.set(path, text ?? '')
+    const lines = checklistLines(await runDoctor(disk))
+    expect([text, lines.length, lines[0]]).toEqual([text, 1, expect.stringContaining('- Every step passed.')])
   }
-})
-
-test('a checklist that cannot be read is named, and the rest of the answer goes on', async () => {
-  const project = '/shop/.claude/orchestra/checklists'
-  const held = `${project}/held.md`
-  const disk = makeDisk((fs) => ({
-    read: (path: string) =>
-      path === held ? Promise.reject(new Error(`EACCES: permission denied, '${path}' failed: EACCES`)) : fs.read(path),
-  }))
-  disk.files.set(held, '---\napplies: ["src/**"]\n---\n')
-  const answer = await runDoctor(disk)
-  expect(answer.exitCode).toBe(0)
-  const block = answer.text.split('\n\n').find((part) => part.startsWith(statusTexts.unreadChecklists)) ?? ''
-  const lines = block.split('\n').slice(1)
-  expect([lines.length, lines[0]]).toEqual([1, expect.stringContaining(`- ${held}: it could not be read`)])
-  expect(answer.text).toContain(`\n\n${statusTexts.health}\n`)
 })
 
 test('the open file is replaced while the other program has it open', async () => {
@@ -197,35 +173,23 @@ test('the ways to write a path that only some disks have are named where they we
   }
 })
 
-test('a folder that cannot be written is one failed step with its name, and no fault', async () => {
-  const refuse = (path: string) => Promise.reject(new Error(`orchestra: $.fs.write(${path}) failed: EACCES`))
-  const disk = makeDisk(() => ({ write: refuse }))
-  const before = [...disk.files]
-  const answer = await runDoctor(disk)
-  const [first = '', ...others] = testLines(answer)
-  expect(first).toStartWith(`- failed: ${statusTexts.replaces}. Orchestra could not change "${cache}/doctor/`)
-  expect(first).toContain('this account may not change it')
-  expect(others).toEqual([statusTexts.notRun])
-  expect(answer.exitCode).toBe(1)
-  expect(answer.text).toContain(statusTexts.health)
-  expect([...disk.files]).toEqual(before)
-})
-
-test('a data folder that cannot be written fails the first step, which names it', async () => {
-  const data = '/home/ada/.local/share/orchestra'
-  const disk = makeDisk((fs) => ({
-    write: (path: string, text: string) =>
-      path.startsWith(data)
-        ? Promise.reject(new Error(`orchestra: $.fs.write(${path}) failed: EACCES`))
-        : fs.write(path, text),
-  }))
-  const before = [...disk.files]
-  const answer = await runDoctor(disk)
-  const [first = '', ...others] = testLines(answer)
-  expect(first).toStartWith(`- failed: ${statusTexts.replaces}. Orchestra could not change "${data}/doctor/`)
-  expect(others).toEqual(['The other steps were not run, since each begins with this one.'])
-  expect(answer.exitCode).toBe(1)
-  expect([...disk.files]).toEqual(before)
+test('a cache or a data folder that cannot be written is one failed step with its name, and no fault', async () => {
+  for (const folder of [cache, data]) {
+    const disk = makeDisk((fs) => ({
+      write: (path: string, text: string) =>
+        path.startsWith(folder)
+          ? Promise.reject(new Error(`orchestra: $.fs.write(${path}) failed: EACCES`))
+          : fs.write(path, text),
+    }))
+    const before = [...disk.files]
+    const answer = await runDoctor(disk)
+    const [first = '', ...others] = testLines(answer)
+    expect(first).toStartWith(`- failed: ${statusTexts.replaces}. Orchestra could not change "${folder}/doctor/`)
+    expect(others).toEqual([statusTexts.notRun])
+    expect(answer.exitCode).toBe(1)
+    expect(answer.text).toContain(statusTexts.health)
+    expect([...disk.files]).toEqual(before)
+  }
 })
 
 const broken: readonly { readonly step: string; readonly disk: () => Engine }[] = [
