@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<!-- The page a person decides on. `show` fills the line of data below and changes nothing else. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title></title>
+<style>
+:root {
+  color-scheme: light dark;
+  --ground: #f3f4f6;
+  --card: #ffffff;
+  --chosen: #e9f3fd;
+  --ink: #16191d;
+  --quiet: #545c66;
+  --edge: #7b848f;
+  --track: #d5d9de;
+  --accent: #0b5fae;
+  --gutter: 1rem;
+  --gap: 0.625rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #101215;
+    --card: #1b1e23;
+    --chosen: #14293d;
+    --ink: #eceef1;
+    --quiet: #a7afb9;
+    --edge: #78818c;
+    --track: #3a4048;
+    --accent: #7dbcf5;
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font: 1rem/1.5 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+  -webkit-text-size-adjust: 100%;
+}
+main { max-width: 77rem; margin: auto; padding: 1.5rem var(--gutter) 4rem; white-space: pre-line; }
+h1, h2, h3 { line-height: 1.25; text-wrap: pretty; }
+h1 { font-size: 1.625rem; }
+.item { margin-top: 3.5rem; padding: 0; border: 0; min-width: 0; }
+.heading { margin-top: 4.5rem; font-size: 1.0625rem; color: var(--quiet); }
+.heading + .item { margin-top: 1.25rem; }
+h1 + .heading, h1 + .item { margin-top: 2.5rem; }
+legend { padding: 0; }
+.question { max-width: 44rem; font-size: 1.3125rem; }
+.number { margin-right: 0.25rem; color: var(--quiet); }
+.about { max-width: 44rem; margin-top: 0.5rem; }
+
+/* An answer is one large target: the label covers its whole card. */
+.answers { display: grid; align-content: start; gap: var(--gap); margin-top: 1rem; }
+.answer { position: relative; padding: 0.75rem 0.875rem; border: 1px solid var(--edge); border-radius: 0.75rem; background: var(--card); }
+.answer:has(:checked) { background: var(--chosen); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.answer:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 3px; }
+label { display: flex; flex-wrap: wrap; gap: 0 0.625rem; font-weight: 600; }
+label::after { content: ""; position: absolute; inset: 0; cursor: pointer; }
+input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0.125rem 0 0; accent-color: var(--accent); outline: 0; }
+.letter { color: var(--quiet); }
+.name { flex: 1; min-width: 5.5rem; }
+.mark { margin-left: 1.875rem; font-size: 0.875rem; line-height: 1.5rem; color: var(--accent); }
+.line, .reason { margin-top: 0.25rem; padding-left: 1.875rem; }
+.reason { color: var(--quiet); }
+
+/* Each option takes an equal share where all of them fit at --least, and else the whole width, up to --most. */
+.options {
+  --least: 16rem;
+  --most: 100%;
+  --gaps: (var(--count) - 1) * var(--gap);
+  --width: clamp((100% - var(--gaps)) / var(--count), (var(--count) * var(--least) + var(--gaps) - 100%) * 999, min(100%, var(--most)));
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  margin-top: 1rem;
+}
+.options > .answer { width: var(--width); }
+.options + .answers { margin-top: var(--gap); }
+
+/* With pictures the options stay in one row, which is swiped where they do not fit. The row reaches the page's edge, so
+   that the next option shows there, and the pictures of all options begin at one height. */
+.options:has(img) {
+  --most: 26rem;
+  display: grid;
+  grid: auto auto auto 1fr / auto-flow var(--width);
+  row-gap: 0;
+  margin: calc(1rem - 6px) calc(-1 * var(--gutter)) -6px;
+  padding: 6px var(--gutter);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--gutter);
+}
+.options:has(img) > .answer { display: grid; grid-row: span 4; grid-template-rows: subgrid; width: auto; scroll-snap-align: start; }
+@media (max-width: 35rem) {
+  /* Which of the options this is, drawn like a scrollbar, since a phone shows none. */
+  .options:has(img) > .answer { padding-top: 1.25rem; }
+  .options:has(img) > .answer::before {
+    content: "";
+    position: absolute;
+    inset: 0.5rem 0.875rem auto;
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(var(--quiet), var(--quiet)) calc(100% * var(--at) / (var(--count) - 1)) 0 / calc(100% / var(--count)) 100% no-repeat var(--track);
+  }
+}
+
+.exhibit { margin-top: 1rem; }
+.answer .exhibit { margin-top: 0.75rem; }
+.exhibits + .reason { margin-top: 0.75rem; padding: 0; }
+.exhibit img { display: block; max-width: 100%; border-radius: 0.375rem; outline: 1px solid var(--edge); outline-offset: -1px; }
+figcaption { margin-bottom: 0.25rem; font-size: 0.875rem; color: var(--quiet); }
+.draft { max-width: 44rem; padding: 0.75rem 0.875rem; border-radius: 0.75rem; background: var(--card); white-space: pre-wrap; }
+.answer .draft { padding: 0; background: none; }
+
+@media (min-width: 64rem) {
+  :root { --gutter: 2rem; --gap: 1rem; }
+  main { padding-top: 3rem; }
+  h1 { font-size: 2rem; }
+  .question { font-size: 1.5rem; }
+  /* What is judged stands beside the question and its answers. */
+  .approve:has(.exhibits) { display: grid; grid-template: auto auto 1fr / 22rem 1fr; column-gap: 3rem; }
+  .approve > * { grid-column: 1; }
+  .approve > legend { float: left; }
+  .approve > .exhibits { grid-area: 1 / 2 / span 3; display: flex; flex-wrap: wrap; gap: 1.5rem; }
+  .approve .exhibit { margin: 0; }
+  .answers { grid-template-columns: minmax(0, 22rem); }
+}
+</style>
+</head>
+<body>
+<main></main>
+<script type="application/json" id="data"></script>
+<script>
+'use strict'
+const data = JSON.parse(document.getElementById('data').textContent)
+const { words } = data
+
+/** An element with its text and its children. A text stays a text, whatever stands in it. */
+function make(tag, properties, ...children) {
+  const element = Object.assign(document.createElement(tag), properties)
+  element.append(...children.filter((child) => child !== null))
+  return element
+}
+
+function showExhibit(exhibit) {
+  if (exhibit.file === undefined) {
+    const where = exhibit.where === undefined ? null : make('figcaption', {}, exhibit.where)
+    return make('figure', { className: 'exhibit' }, where, make('p', { className: 'draft' }, exhibit.text))
+  }
+  // The density gives the picture its true size: its pixels divided by `scale`.
+  const srcset = `${data.pictures[exhibit.file]} ${exhibit.scale ?? 1}x`
+  const caption = exhibit.caption === undefined ? null : make('figcaption', {}, exhibit.caption)
+  return make('figure', { className: 'exhibit' }, caption, make('img', { alt: exhibit.text, srcset }))
+}
+
+/** One answer of an item. `option` is what the item says of it, where it is one of its options. */
+function showAnswer(item, value, name, option) {
+  const id = `${item.number}-${value}`
+  const isRecommended = item.recommended === value
+  const input = make('input', { type: 'radio', name: `item-${item.number}`, value, defaultChecked: isRecommended })
+  const letter = option ? make('span', { className: 'letter' }, value) : null
+  const line = option ? make('p', { className: 'line', id: `${id}-line` }, option.line) : null
+  const reason = isRecommended ? make('p', { className: 'reason', id: `${id}-reason` }, item.reason) : null
+  const told = [line, reason].filter((part) => part !== null).map((part) => part.id)
+  if (told.length > 0) input.setAttribute('aria-describedby', told.join(' '))
+  const mark = isRecommended ? make('span', { className: 'mark' }, words.recommended) : null
+  const label = make('label', {}, input, letter, ' ', make('span', { className: 'name' }, name), ' ', mark)
+  return make('div', { className: 'answer' }, label, line, showExhibits(option?.exhibits), reason)
+}
+
+function showExhibits(exhibits = []) {
+  return exhibits.length > 0 ? make('div', { className: 'exhibits' }, ...exhibits.map(showExhibit)) : null
+}
+
+function showItem(item, level) {
+  const number = make('span', { className: 'number', ariaHidden: 'true' }, String(item.number))
+  const legend = make('legend', {}, make(level, { className: 'question' }, number, ' ', item.question))
+  const fieldset = make('fieldset', { className: `item ${item.kind}` }, legend)
+  if (item.kind === 'choose') {
+    const options = item.options.map((option, at) => showAnswer(item, String.fromCharCode(65 + at), option.name, option))
+    const row = make('div', { className: 'options' }, ...options)
+    row.style.setProperty('--count', options.length)
+    options.forEach((option, at) => option.style.setProperty('--at', at))
+    fieldset.append(row, make('div', { className: 'answers' }, showAnswer(item, 'none', words.none)))
+    return fieldset
+  }
+  const about = item.line === undefined ? null : make('p', { className: 'about' }, item.line)
+  const answers = ['fits', 'change'].map((value) => showAnswer(item, value, words[value]))
+  const parts = [about, showExhibits(item.exhibits), make('div', { className: 'answers' }, ...answers)]
+  fieldset.append(...parts.filter((part) => part !== null))
+  return fieldset
+}
+
+document.documentElement.lang = data.language ?? 'en'
+document.title = data.title
+const main = document.querySelector('main')
+main.append(make('h1', {}, data.title))
+let heading
+for (const item of data.items) {
+  if (item.heading !== undefined && item.heading !== heading) main.append(make('h2', { className: 'heading' }, item.heading))
+  heading = item.heading
+  main.append(showItem(item, heading === undefined ? 'h2' : 'h3'))
+}
+</script>
+</body>
+</html>
