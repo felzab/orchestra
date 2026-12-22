@@ -192,6 +192,8 @@ test('a command runs in the folder the changes before it lead to, and in null wh
       ['if a; then cd x; fi; b', ['/shop', '/shop', null]],
       ['for f in 1 2; do a; cd ..; done; b', [null, null, null]],
       ['f() { cd x; }; f; b', [null, null, null]],
+      // What was read before a fault runs where it would without one.
+      ['cd src && (cd x; a) && b && c "d', ['/shop', '/shop/src', '/shop/src/x', '/shop/src']],
     ],
   )
 })
@@ -282,7 +284,7 @@ test('the two commands that changed files of another agent are read with their f
   expect([wordsOf(named)[1], lastFolder(named)]).toEqual(['perl·-i·-pe·s/a/b/·a.md', '/other agent'])
 })
 
-test('what Bash itself would not take is a fault, and what stands before it is kept', () => {
+test('what cannot be read is a fault, and every command before it is kept', () => {
   const unclosed = (opener: string) => [`No end was found for ${opener} in the command.`]
   const unexpected = (found: string) => [`The command has "${found}" where the shell takes none.`]
   const unfinished = ['The command ends where more has to follow.']
@@ -291,12 +293,13 @@ test('what Bash itself would not take is a fault, and what stands before it is k
     [
       ['a; b "c', [['a'], unclosed('"')]],
       ["a\nb 'c", [['a'], unclosed("'")]],
-      ['a; b $(c', [['a'], unclosed('$(')]],
+      ['a; b $(c', [['a', 'c'], unclosed('$(')]],
+      ["a <<E\n$(b)\nE\nc 'd", [['b', 'a'], unclosed("'")]],
       ['a; b)', [['a', 'b'], unexpected(')')]],
       ['a; done', [['a'], unexpected('done')]],
       ['a b (c)', [[], unexpected('(')]],
-      ['a; if b; then c', [['a'], unfinished]],
-      ['a &&', [[], unfinished]],
+      ['a; if b; then c', [['a', 'b', 'c'], unfinished]],
+      ['a | b &&', [['a', 'b'], unfinished]],
       ['# a', [[], []]],
     ],
   )

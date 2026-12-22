@@ -68,17 +68,16 @@ export function readShell(command: string, tool: 'Bash' | 'PowerShell', folder: 
   const isWindows = /^[A-Za-z]:[\\/]/.test(folder)
   const start = placeOf(folder, null, isWindows)
   if (tool === 'PowerShell') return readPowerShell(command, start, isWindows)
-  const notes: Notes = { joints: [], hasQuotedBacktick: false, moves: 0, depth: 0 }
-  const nodes: Node[] = []
+  const notes: Notes = { read: [], joints: [], hasQuotedBacktick: false, moves: 0, depth: 0 }
   const faults: string[] = []
   try {
-    new BashReader(command, notes).list([], nodes)
+    new BashReader(command, notes).list([])
   } catch (error) {
     if (!(error instanceof Unreadable)) throw error
     faults.push(error.message)
   }
   const walk = new Walk(isWindows)
-  walk.run({ kind: 'list', nodes }, start, false)
+  walk.run({ kind: 'list', nodes: notes.read }, start, false)
   const { parts, variables } = walk
   const { joints, hasQuotedBacktick } = notes
   return { parts, joints, variables: Object.fromEntries(variables), hasQuotedBacktick, faults }
@@ -95,6 +94,8 @@ const longest = 1024
 
 /** What a reader, and each one it starts for a text within, writes down beside the nodes. */
 interface Notes {
+  /** What was read to its end and is part of nothing larger that was. At a fault these are the commands before it. */
+  readonly read: Node[]
   readonly joints: string[]
   hasQuotedBacktick: boolean
   /** How many changes of folder were read that reach what follows them. */
@@ -267,6 +268,15 @@ class BashReader {
     })
   }
 
+  /** Reads a node, which then stands in the notes in place of those read within it. */
+  private kept(work: () => Node): Node {
+    const { read } = this.notes
+    const from = read.length
+    const node = work()
+    read.splice(from, read.length, node)
+    return node
+  }
+
   /** Reads what runs in a shell of its own, so that its `cd` does not reach what follows. */
   private apart(work: () => Node): Node {
     const { moves } = this.notes
@@ -282,8 +292,9 @@ class BashReader {
     return { kind, body, hasMoves: this.notes.moves > moves }
   }
 
-  /** The commands up to one of the ends, or to the end of the text where there is none, put into `nodes`. */
-  list(ends: readonly string[], nodes: Node[] = []): Node {
+  /** The commands up to one of the ends, or to the end of the text where there is none. */
+  list(ends: readonly string[]): Node {
+    const nodes: Node[] = []
     let isJoined = true
     for (;;) {
       const isNewLine = this.lineBreaks()
@@ -291,23 +302,17 @@ class BashReader {
       if (isNewLine && nodes.length > 0 && !isJoined) this.notes.joints.push('\n')
       else if (!isJoined) this.refuse()
       const { moves } = this.notes
-      const node = this.chain()
-      this.blank()
-      isJoined = false
-      if (this.char === '&') {
-        this.at += 1
-        this.notes.joints.push('&')
-        this.notes.moves = moves
-        nodes.push({ kind: 'apart', node })
-        isJoined = true
-        continue
-      }
-      nodes.push(node)
-      if (this.char === ';' && this.next !== ';') {
-        this.at += 1
-        this.notes.joints.push(';')
-        isJoined = true
-      }
+      nodes.push(
+        this.kept(() => {
+          const node = this.chain()
+          this.blank()
+          return this.char === '&' ? { kind: 'apart', node } : node
+        }),
+      )
+      const joint = this.take(/&|;(?!;)/y)?.[0]
+      isJoined = joint !== undefined
+      if (joint !== undefined) this.notes.joints.push(joint)
+      if (joint === '&') this.notes.moves = moves
     }
   }
 
@@ -365,14 +370,14 @@ class BashReader {
       this.notes.joints.push(word)
     }
     const { moves } = this.notes
-    const nodes = [this.command()]
+    const nodes = [this.kept(() => this.command())]
     for (;;) {
       this.blank()
       const operator = this.take(/\|(?!\|)/y)?.[0]
       if (operator === undefined) break
       this.notes.joints.push(operator)
       this.lineBreaks()
-      nodes.push(this.command())
+      nodes.push(this.kept(() => this.command()))
     }
     let [node] = nodes
     if (node === undefined || nodes.length > 1) {
@@ -577,9 +582,13 @@ class BashReader {
       }
       redirect.target = lines.join('')
       if (isQuoted) continue
+      const { read } = this.notes
+      const from = read.length
       this.nested(() => {
         new BashReader(redirect.target, this.notes).expandAll(inner)
       })
+      // They stand in `inner`, which the command with the heredoc holds.
+      read.length = from
     }
   }
 
