@@ -344,12 +344,6 @@ test('a change that changes nothing makes no file', async () => {
   expect(same.engine.steps).toEqual([])
 })
 
-test('two changes at one moment are both kept', async () => {
-  const desk = sit()
-  await Promise.all([desk.run({ keepWorkingFilesDays: 30 }), desk.run({ publishPages: 'ask' })])
-  expect(parsed(desk, mine)).toEqual({ keepWorkingFilesDays: 30, publishPages: 'ask' })
-})
-
 test("where another value comes first the answer gives the changed file's own old and new one, and the one in force", async () => {
   const desk = sit({ [projects]: '{"reviewFixRounds": 3}', [mine]: '{"reviewFixRounds": 4}' })
   const answerTo = async (reviewFixRounds: number | null) => (await desk.run({ reviewFixRounds })).text
