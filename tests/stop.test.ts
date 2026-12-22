@@ -635,14 +635,17 @@ const openIn = (files: ReadonlyMap<string, string>): unknown[] => {
 test('once the person goes on and each start is made, nothing waits: a dispatch with an order and one without, a message by name and one by id', async () => {
   const folder = await ordered()
   // The message to S2-BUILD stands in its file, as SendMessage records it; the one to `a9`, which no index names, nowhere.
-  folder.files.set(`${shop}/messages/S2-BUILD.md`, `${messageTexts.heading(timeAt(now), 2, 'S2-BUILD', false)}\n\n\`\`\`\nBlue.\n\`\`\`\n`)
+  folder.files.set(
+    `${shop}/messages/S2-BUILD.md`,
+    `${messageTexts.heading(timeAt(now), 2, 'S2-BUILD', false)}\n\n\`\`\`\nBlue.\n\`\`\`\n`,
+  )
   await stopWith(folder)
   const holds = makeRegistry(folder.$).dispatchHolds
   const starts: string[] = []
   const spawnOf = (e: ToolCallInput) =>
     answerSpawn(
       folder.$,
-      { ...resumed, tool_use_id: e.tool_use_id, name: 'S1-BUILD', resume: undefined } as unknown as AgentSpawnInput,
+      { ...resumed, tool_use_id: e.tool_use_id, name: 'S1-BUILD', resume: undefined },
       going((): Promise<AgentSpawnResult> => {
         starts.push('S1-BUILD')
         return Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a1b' })
@@ -652,7 +655,7 @@ test('once the person goes on and each start is made, nothing waits: a dispatch 
   const call = (name: string, id: string) =>
     answerAgentCall(
       folder.$,
-      { tool: 'Agent', tool_use_id: id, subagent_type: 'orchestra:writer', name, description: 'build', prompt: 'Go.' } as unknown as ToolCallInput,
+      { tool: 'Agent', tool_use_id: id, subagent_type: 'orchestra:writer', name, description: 'build', prompt: 'Go.' },
       going(async (e: ToolCallInput): Promise<ToolCallResult> => {
         if (name === 'S1-BUILD') await spawnOf(e)
         else starts.push(name)
@@ -663,7 +666,7 @@ test('once the person goes on and each start is made, nothing waits: a dispatch 
   const message = (agentId: string) =>
     answerSpawn(
       folder.$,
-      { ...resumed, resume: { agentId } } as AgentSpawnInput,
+      { ...resumed, resume: { agentId } },
       going((): Promise<AgentSpawnResult> => {
         starts.push(agentId)
         return Promise.resolve({ model: 'claude-opus-5-5', agentId })

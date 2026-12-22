@@ -2,8 +2,7 @@
 // what the agent may write comes from its list of admitted places alone, so no sentence of the order can contradict it.
 import { briefTexts } from '../text/brief.ts'
 import type { Setting } from './config.ts'
-import type { Job } from './jobs.ts'
-import { typeOf } from './jobs.ts'
+import { findJob, typeOf, type Job } from './jobs.ts'
 import { guidePages } from './pages.ts'
 import type { AdmittedPlace } from './places.ts'
 import type { Plan, PlannedItem, Session } from './records.ts'
@@ -167,6 +166,50 @@ export function succeedsIn(order: string): string | null {
 
 /** Whether an order's first block asks for the strongest model, by its line `Model: strongest`. */
 export const asksStrongest = (order: string): boolean => headerOf(order).includes(briefTexts.strongest)
+
+/** What an order says of its agent, as its first block and its list of paths give it. */
+export interface OrderFacts {
+  readonly job: Job
+  readonly item: string | null
+  /** As `succeedsIn` gives it. */
+  readonly succeeds: string | null
+  readonly isStrongest: boolean
+  /** The paths the order lists under its heading, the item's and the call's own. */
+  readonly paths: readonly string[]
+}
+
+/**
+ * What the order of the agent `name` says, or `null` where its header names no job, or where its first line names
+ * another agent: a file system that ignores case opens `S1-BUILD`'s order for `s1-build`, a name whose record stands
+ * nowhere.
+ */
+export function readFacts(order: string, name: string): OrderFacts | null {
+  const [first, ...lines] = headerOf(order)
+  if (first !== briefTexts.agent(name)) return null
+  const prefix = briefTexts.job('')
+  const job = findJob(lines.find((one) => one.startsWith(prefix))?.slice(prefix.length) ?? '')
+  if (job.kind !== 'job') return null
+  // The item's line opens with what stands before its id, and the id ends where the title's part begins.
+  const [opening = '', between = ''] = briefTexts.item('\0', '').split('\0')
+  const item =
+    lines
+      .find((one) => one.startsWith(opening))
+      ?.slice(opening.length)
+      .split(between)[0] ?? null
+  return { job: job.job, item, succeeds: succeedsIn(order), isStrongest: asksStrongest(order), paths: pathsIn(order) }
+}
+
+/** The paths listed under their heading. Notes cannot open such a heading, since `renderOrder` indents their lines. */
+function pathsIn(order: string): readonly string[] {
+  const heading = `## ${briefTexts.paths}\n\n`
+  const start = order.indexOf(`\n${heading}`)
+  if (start === -1) return []
+  const body = order.slice(start + heading.length + 1).split('\n\n')[0] ?? ''
+  return body
+    .split('\n')
+    .map((line) => /^- `(.*)`$/.exec(line)?.[1])
+    .filter((path) => path !== undefined)
+}
 
 /**
  * The block a successor's order adds after its header. Where the successor gets a tree, the merge of each branch the

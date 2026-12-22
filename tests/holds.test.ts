@@ -102,7 +102,12 @@ const resumeInput = {
  * of the spawn that differ, such as its type.
  */
 async function resume($: EngineInterface, holds: readonly DispatchHold[], changed: Partial<AgentSpawnInput> = {}) {
-  const e = { ...resumeInput, ...changed, provider: resumeInput.provider, resume: resumeInput.resume } as AgentSpawnInput
+  const e = {
+    ...resumeInput,
+    ...changed,
+    provider: resumeInput.provider,
+    resume: resumeInput.resume,
+  } as AgentSpawnInput
   const starts: AgentSpawnInput[] = []
   const goOn = (input: AgentSpawnInput): Promise<AgentSpawnResult> => {
     starts.push(input)

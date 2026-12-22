@@ -115,7 +115,8 @@ export async function answerReport(
   // passes the stop. Under a plain stop, or where the stop cannot be read, nothing starts, and its last text is filed.
   const recorded = await readJson($, workFile(folder), asWork)
   const session = recorded.kind === 'found' ? findOpenSession(recorded.value) : null
-  const isHeld = recorded.kind === 'unreadable' || (session !== null && session.stoppedAt !== null && session.isSwitching !== true)
+  const isHeld =
+    recorded.kind === 'unreadable' || (session !== null && session.stoppedAt !== null && session.isSwitching !== true)
   return isHeld ? fileLast() : sendBack($, ending, fileLast)
 }
 

@@ -321,14 +321,11 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 
 | Field | Takes | What it holds |
 | --- | --- | --- |
-| `agentId` | text | Claude Code's id of the agent, which is the file's name |
-| `workspace` | text | The path of the project's folder the work is about |
 | `work` | text | The work the agent belongs to |
 | `name` | text | The agent's name, under which its record and its order stand in the work |
 | `type` | text | The type of agent, such as `orchestra:writer` |
 | `session` | text | The name of the session that sent it out |
 | `conversation` | text | The id of the conversation that sent it out. The agent reads and writes in its work while the folder's file names this conversation or the conversation running in the same Claude Code. So after a `/clear`, where the new conversation takes the folder back with `/orchestra:start`, the agents sent out before go on, as designed; where another conversation took the folder, they read and write there no more, and the conversation that lost it stops them at its next look. Two more cases count as the same holder, since orchestra compares conversation ids alone. One: a running Claude Code switches by `/resume` to the conversation that took the folder, and its agents go on reading and writing in the work. Two: the conversation is resumed in a second Claude Code, which keeps its id, and the agents of the first go on while the second holds the work |
-| `dispatchedAt` | a time | When it was sent out |
 
 ### `issues/<signature>.json`
 

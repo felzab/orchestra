@@ -154,6 +154,21 @@ export async function recordMessage(
 }
 
 /**
+ * Each message a messages file holds, in its order, with the time its heading opens with, as `recordMessage` writes it:
+ * below its heading, between two fences of the same run of backticks, longer than any run in the text.
+ */
+export function messagesOf(file: string): readonly { readonly at: string; readonly text: string }[] {
+  return [...file.matchAll(/^## (\S+) · [^\n]*\n\n(`{3,})\n([\s\S]*?)\n\2$/gm)].map(([, at = '', , text = '']) => ({
+    at,
+    text,
+  }))
+}
+
+/** Whether the file marks the message of `at` as not delivered, by the line `undeliveredLine` words, whatever its reason. */
+export const isUndelivered = (file: string, at: string): boolean =>
+  file.includes(messageTexts.notDelivered(at, '').slice(0, -1))
+
+/**
  * The line that the message of `at` was not delivered, with the reason on one line, so that no line of it reads as a
  * heading or a fence.
  */

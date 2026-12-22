@@ -67,9 +67,6 @@ export interface Held {
  * says so, and the conversation's own work changes with a switch of works in the folder or a clear.
  */
 export interface Started {
-  readonly agentId: string
-  /** The folder the work is about. */
-  readonly workspace: string
   readonly work: string
   /** Its name, by which its record and its order stand in the work. */
   readonly name: string
@@ -82,7 +79,6 @@ export interface Started {
    * conversation or the one running in this process (`lookFor` in `mod/io/agents.ts`).
    */
   readonly conversation: string
-  readonly dispatchedAt: string
 }
 
 /** One fault of orchestra's own, in `issues/`. */
@@ -484,16 +480,7 @@ const waitingEntry = object<WaitingEntry>({ ...entryFields, work: text, movedAt:
 
 const held = object<Held>({ conversation: text, title: textOrNull, work: text })
 
-const started = object<Started>({
-  agentId: text,
-  workspace: text,
-  work: text,
-  name: text,
-  type: text,
-  session: text,
-  conversation: text,
-  dispatchedAt: time,
-})
+const started = object<Started>({ work: text, name: text, type: text, session: text, conversation: text })
 
 const issue = object<Issue>({
   signature: text,

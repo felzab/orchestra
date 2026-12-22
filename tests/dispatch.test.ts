@@ -21,7 +21,7 @@ import { timeAt } from '../mod/core/time.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn, noteStep, onDefinition } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
-import { dispatchSteps, holdTexts } from '../mod/text/dispatch.ts'
+import { dispatchSteps } from '../mod/text/dispatch.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
 import { findStarted, runs } from '../mod/io/agents.ts'
 import { answerFrom, data, faultsIn, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
@@ -596,11 +596,8 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
       { kind: 'branch', name: 'worktree-agent-a7' },
     ],
   })
-  const index = { agentId: 'a7', workspace: '/shop', work: 'shop', name: 'S1-BUILD', type: 'orchestra:writer' }
-  expect(await findStarted(folder.$, 'a7')).toEqual({
-    kind: 'found',
-    value: { ...index, session: 'shop-1', conversation: me, dispatchedAt: now },
-  })
+  const index = { work: 'shop', name: 'S1-BUILD', type: 'orchestra:writer', session: 'shop-1', conversation: me }
+  expect(await findStarted(folder.$, 'a7')).toEqual({ kind: 'found', value: index })
   // Its first step says it runs, at the effort the request carries. A later one writes no file, and when the agent was
   // last heard of stands in the state alone, for the next write of the record.
   await step(folder.$, 'a7', 'high')
@@ -1000,11 +997,7 @@ test('the call says the agent was stopped as it started only where TaskStop stop
   const cases = [
     [() => Promise.resolve(refused), [], unstoppedS1(refused.text)],
     [() => Promise.resolve({ deny: 'Not now.' }), [], unstoppedS1('Not now.')],
-    [
-      () => Promise.reject(new Error('It broke.')),
-      [],
-      unstoppedS1('It broke.'),
-    ],
+    [() => Promise.reject(new Error('It broke.')), [], unstoppedS1('It broke.')],
     // The stop got there first, or the agent ended its turn as it was stopped.
     [() => Promise.resolve(refused), ['killed'], stoppedS1],
     [() => Promise.resolve(refused), ['idle'], stoppedS1],

@@ -82,14 +82,11 @@ const waiting: Required<WaitingEntry> = {
 }
 const held: Required<Held> = { conversation: 'c1', title: 'Shop', work: 'shop' }
 const started: Required<Started> = {
-  agentId: 'a0123456789abcdef',
-  workspace: 'C:/Users/ada/shop',
   work: 'shop',
   name: 'S1-BUILD',
   type: 'orchestra:writer',
   session: 'shop-1',
   conversation: 'c1',
-  dispatchedAt: at,
 }
 const report: FaultReport = {
   signature: '0123456789ab',

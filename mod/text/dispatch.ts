@@ -91,7 +91,15 @@ export const holdTexts = {
  * a message that the agent's messages file keeps. Any other one that waits, as of a dispatch a pass let out without an
  * order or of a message nobody kept, waits for nothing once the person goes on, which names it and closes it.
  */
-export function isClosedByStart({ kind, agent, text }: { readonly kind: string; readonly agent?: string; readonly text: string }): boolean {
+export function isClosedByStart({
+  kind,
+  agent,
+  text,
+}: {
+  readonly kind: string
+  readonly agent?: string
+  readonly text: string
+}): boolean {
   if (agent === undefined) return false
   if (kind === 'dispatch') return text === holdTexts.dispatch(agent)
   return kind === 'message' && text !== holdTexts.unkeptMessage(agent)

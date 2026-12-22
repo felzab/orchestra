@@ -63,11 +63,7 @@ const going = <E, R>(goOn: (e: E) => Promise<R>) => ({
  * fields given. Claude Code lists the agent with `status`, which its start sets to running. A message Claude Code delivers
  * to an agent that has ended starts it again through the spawn's handler, as the program's own send-back does.
  */
-function folderOf(
-  change: object = {},
-  session: Parameters<typeof worked>[1] = {},
-  holds?: readonly DispatchHold[],
-) {
+function folderOf(change: object = {}, session: Parameters<typeof worked>[1] = {}, holds?: readonly DispatchHold[]) {
   const index = {
     agentId,
     workspace: '/shop',

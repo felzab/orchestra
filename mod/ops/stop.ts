@@ -200,7 +200,9 @@ async function hold(
     const answer = ran([...said, ...faults, `${stopTexts.then}\n${steps}`, stopTexts.goOnAfterAll])
     return !isAllRead || faults.some((one) => one !== null) ? { ...answer, kind: 'failed' } : answer
   }
-  const { ended, unstopped, unreadable } = await step(stopSteps.agents, () => stopRunning($, call, work, folder))
+  const stopped = await step(stopSteps.agents, () => stopRunning($, work, folder))
+  const { unstopped, unreadable } = stopped
+  const ended = stopped.ended.map(({ name }) => name)
   const isWhole = unstopped.length === 0 && unreadable.length === 0
   // That none ran is said only where every file was read and none ran: else what was not stopped, or not read, is said.
   const isNoneSeen = ended.length === 0 && isWhole
