@@ -13,7 +13,7 @@ const path = '/shop/.claude/worktrees/agent-a7'
 const branch = 'worktree-agent-a7'
 const setUp = '/home/ada/.cache/orchestra/shop/shop-1/scratch/agent-a7/set-up.txt'
 
-type Asked = (args: readonly string[]) => Promise<unknown> | null
+type Asked = (args: readonly string[], init: { cwd?: string; stdin?: string }) => Promise<unknown> | null
 
 interface Case {
   readonly session?: Partial<Work['sessions'][0]>
@@ -24,18 +24,14 @@ interface Case {
 
 /**
  * A project whose set-up command, where it has one, nobody has said yes to. `main` is checked out, and `shop-1` has a
- * commit of its own.
- * `asked` sees each call of git first, and may answer it.
+ * commit of its own. `asked` sees each call of git first, and may answer it.
  */
 async function project(
   { session = {}, root = '/shop', agent, hasCommand = true }: Case = {},
   asked: Asked = () => null,
 ) {
-  const command: Readonly<Record<string, string>> = hasCommand
-    ? { '/shop/.claude/orchestra/config.json': '{"tree.setup":"pnpm install"}' }
-    : {}
   const own = agent === undefined ? {} : agentFiles('a7', 'S1-BUILD', agent)
-  const engine = makeCaller({ files: { ...worked(me, session).files, ...command, ...own } })
+  const engine = makeCaller({ files: { ...worked(me, session).files, ...own } })
   const git = makeGit(engine.files)
   git.run('/shop', ['init', '-b', 'main'])
   git.run('/shop', ['add', '--', 'a.txt'])
@@ -43,6 +39,7 @@ async function project(
   git.run('/shop', ['worktree', 'add', '-b', 'shop-1', '/linked'])
   engine.files.set('/linked/a.txt', 'two')
   git.run('/linked', ['commit', '-am', 'two'])
+  if (hasCommand) engine.files.set(`${root}/.claude/orchestra/config.json`, '{"tree.setup":"pnpm install"}')
   const { $ } = withGit(engine, git)
   const appended: unknown[] = []
   const answering = {
@@ -53,10 +50,17 @@ async function project(
       append: (row: unknown) => Promise.resolve(void appended.push(row)),
     },
     process: {
-      run: (argv: readonly string[], init: object) => asked(argv.slice(1)) ?? $.process.run([...argv], init),
+      run: (argv: readonly string[], init: object) => asked(argv.slice(1), init) ?? $.process.run([...argv], init),
     },
   } as unknown as EngineInterface
   const scope = await makeScope(answering, run)
+  if (root !== '/shop') {
+    // The folder's file and the work name the folder the session runs in.
+    for (const [file, text] of [...engine.files]) {
+      if (file.includes('/held/')) engine.files.set(file.replace(/[^/]+$/, `${scope.place.workspaceKey}.json`), text)
+      if (file.endsWith('/work.json')) engine.files.set(file, text.replace('"/shop"', `"${root}"`))
+    }
+  }
   const recordNow = () => JSON.parse(engine.files.get(`${data}/shop/agents/S1-BUILD.json`) ?? '') as Helper
   /** What the agent of this id is told as its next turn begins. */
   const told = async (agentId: string) => {
@@ -78,13 +82,6 @@ test("a tree of orchestra's own lies under the main checkout and starts at the s
     [{ root: '/linked' }, 'shop-1'],
   ] as const) {
     const one = await project(given)
-    if ('root' in given) {
-      // The folder's file and the work name the folder the session runs in.
-      for (const [file, text] of [...one.files]) {
-        if (file.includes('/held/')) one.files.set(file.replace(/[^/]+$/, `${one.scope.place.workspaceKey}.json`), text)
-        if (file.endsWith('/work.json')) one.files.set(file, text.replace('"/shop"', '"/linked"'))
-      }
-    }
     const commit = one.git.commitOf(start)
     expect(await makeTree(one.$, one.scope, 'a7')).toEqual({ agentId: 'a7', path, branch, commit, isOurs: true })
     expect([one.git.run(path, ['rev-parse', 'HEAD']).stdout.trim(), one.files.has(`${path}/.git`)]).toEqual([
@@ -138,8 +135,8 @@ test('where git makes none its words are the answer, and nothing is set up or de
 })
 
 /** The project in which the agent has committed in its tree, whose folder was then deleted. */
-async function lostTree(given: Case = {}) {
-  const one = await project({ agent: {}, ...given })
+async function lostTree(given: Case = {}, asked?: Asked) {
+  const one = await project({ agent: {}, ...given }, asked)
   one.git.run('/shop', ['worktree', 'add', '-b', branch, path])
   one.files.set(`${path}/a.txt`, 'mine')
   one.git.run(path, ['commit', '-am', 'mine'])
@@ -169,6 +166,54 @@ test('a branch that another folder has checked out by now is left there, and the
   expect(one.files.has(`${path}/.git`)).toBe(false)
 })
 
+test('a lost tree that stood on another branch, or on a commit no branch holds, is not made anew over that work', async () => {
+  for (const [away, refusal] of [
+    [['switch', '-c', 'own'], () => treeFallbackTexts.otherBranch('own', branch)],
+    [['switch', '--detach', branch], (commit: string) => treeFallbackTexts.noBranch(commit)],
+  ] as const) {
+    const one = await lostTree()
+    one.git.run(path, away)
+    one.files.set(`${path}/a.txt`, 'later')
+    one.git.run(path, ['commit', '-am', 'later'])
+    const commit = one.git.run(path, ['rev-parse', 'HEAD']).stdout.trim()
+    one.lose()
+    expect(await remakeTree(one.$, one.scope, one.recordNow())).toEqual({ refusal: refusal(commit) })
+    expect(one.git.run('/shop', ['worktree', 'list', '--porcelain']).stdout).toContain(commit)
+  }
+})
+
+test('a lost tree whose path leads through a link is told in the list by where that leads', async () => {
+  const through: Asked = (args) => {
+    if (args[1] !== 'list') return null
+    const { stdout, ...rest } = one.git.run('/shop', args)
+    return Promise.resolve({ ...rest, stdout: stdout.replaceAll('/shop/.claude/', '/real/') })
+  }
+  const one = await lostTree({}, through)
+  one.lose()
+  one.links.set('/shop/.claude', '/real')
+  one.files.set('/real/worktrees/other', '')
+  expect(await remakeTree(one.$, one.scope, one.recordNow())).toMatchObject({ path, branch })
+})
+
+test('where git cannot say whether the branch is there, or is cut off, nothing is written over', async () => {
+  const cut = '$.process.run(git) did not end within 600000 ms'
+  for (const [command, answer, refusal] of [
+    [
+      'for-each-ref',
+      () => Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: dubious\n' }),
+      'fatal: dubious',
+    ],
+    ['for-each-ref', () => Promise.reject(new Error('git failed to start')), treeFallbackTexts.gitMissing],
+    ['add', () => Promise.reject(new Error(cut)), treeFallbackTexts.unfinishedAgain(path, cut)],
+  ] as const) {
+    const one = await lostTree({}, (args) => (args.slice(0, 2).includes(command) ? answer() : null))
+    const record = one.recordNow()
+    one.lose()
+    expect(await remakeTree(one.$, one.scope, record)).toEqual({ refusal })
+    expect([one.recordNow(), logged(one)]).toEqual([record, []])
+  }
+})
+
 test('after a landing the tree is new at the commit the session stands on, and the log and the record name that', async () => {
   const one = await lostTree()
   one.git.run('/shop', ['worktree', 'remove', '--force', path])
@@ -183,6 +228,19 @@ test('after a landing the tree is new at the commit the session stands on, and t
     { kind: 'branch', name: branch },
     { kind: 'tree', path, commit },
   ])
+})
+
+test('an agent whose record cannot be written is told of its new tree all the same', async () => {
+  const one = await lostTree()
+  one.git.run('/shop', ['worktree', 'remove', '--force', path])
+  one.git.run('/shop', ['branch', '-D', branch])
+  await one.told('a7')
+  one.holdFile(`${data}/shop/agents/S1-BUILD.json`, 'EPERM', Infinity)
+  const broke = await remakeTree(one.$, one.scope, one.recordNow()).then(
+    () => false,
+    () => true,
+  )
+  expect([broke, JSON.stringify(await one.told('a7')).includes(treeFallbackTexts.anew(branch))]).toEqual([true, true])
 })
 
 test("the agent's next turn begins once with a note on its new tree and its set-up, and no other agent's does", async () => {

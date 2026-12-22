@@ -10,7 +10,7 @@ import { git } from './git.ts'
 import { historyOf } from './history.ts'
 import { look } from './holder.ts'
 import { changeJson, readJson } from './store.ts'
-import { branchOf, noteTree } from './tree-record.ts'
+import { branchOf, commitOf, noteTree } from './tree-record.ts'
 import { setUpNote, setUpTree } from './tree-setup.ts'
 import { spellPath } from './workspace.ts'
 
@@ -33,7 +33,8 @@ export async function makeTree($: EngineInterface, scope: Scope, agentId: string
   const planned = await planTree($, scope, agentId)
   await noteTree($, scope, planned.tree)
   const made = await addPlanned($, scope, planned)
-  if (!('refusal' in made)) await setUpTree($, scope, made)
+  if ('refusal' in made) return made
+  await setUpTree($, scope, made)
   return made
 }
 
@@ -52,19 +53,27 @@ export async function remakeTree($: EngineInterface, scope: Scope, agent: Helper
   const { agentId = null, tree: path = null } = agent
   if (agentId === null || path === null) throw new Error('no tree is recorded')
   const branch = agent.branch ?? branchOf(agentId)
-  const { workspace } = scope.place
-  const hasBranch = (await commitOf($, workspace, `refs/heads/${branch}`)) !== null
+  const found = await ask($, scope.place.workspace, ['for-each-ref', '--format=%(refname)', `refs/heads/${branch}`])
+  if ('refusal' in found) return found
+  const hasBranch = found.printed.split('\n').includes(`refs/heads/${branch}`)
+  const bar = await whatBars($, scope, path, branch)
+  if (bar !== null) return bar
   const tree: AgentTree = { agentId, path, branch, commit: null, isOurs: true }
-  const made = hasBranch ? await addAgain($, scope, tree) : await addAnew($, scope, agent, tree)
-  if ('refusal' in made) return made
   const note = hasBranch ? treeFallbackTexts.again(branch) : treeFallbackTexts.anew(branch)
+  // Before the tree stands, so that it is told of one made past a fault too.
   notes.set(agentId, note)
+  const made = hasBranch ? await addAgain($, scope, tree) : await addAnew($, scope, agent, tree)
+  if ('refusal' in made) {
+    notes.delete(agentId)
+    return made
+  }
   await setUpTree($, scope, made)
   // A message has no result that could name a set-up that went wrong, as that of a dispatch does.
-  const setUp = await setUpNote($, scope, agentId)
-  if (setUp !== null) notes.set(agentId, `${note}\n\n${setUp}`)
+  notes.set(agentId, wordNote([note, await setUpNote($, scope, agentId)]))
   return made
 }
+
+const wordNote = (said: readonly (string | null)[]): string => said.filter((one) => one !== null).join('\n\n')
 
 /** The note for the agent of this id whose turn begins, or `null`. It is given once. */
 export function takeNote(agentId: string): string | null {
@@ -73,22 +82,55 @@ export function takeNote(agentId: string): string | null {
   return note
 }
 
+/** What stands in Git's list, `branch` being `null` for one that stands on a commit alone. */
+interface Listed {
+  readonly path: string
+  readonly head: string
+  readonly branch: string | null
+}
+
+/**
+ * Why no tree may be made at this path on this branch, though its folder is gone. `--force` is for a folder Git still
+ * lists. It would also give one branch to two checkouts, and lose the last name of a commit the gone one stood on.
+ */
+async function whatBars($: EngineInterface, scope: Scope, path: string, branch: string): Promise<NoTree | null> {
+  const answer = await ask($, scope.place.workspace, ['worktree', 'list', '--porcelain'])
+  if ('refusal' in answer) return answer
+  const listed = answer.printed.split('\n\n').map((block): Listed => {
+    const valueOf = (key: string): string | null => new RegExp(`^${key} (.*)$`, 'm').exec(block)?.[1] ?? null
+    const ref = valueOf('branch')
+    return {
+      path: valueOf('worktree') ?? '',
+      head: valueOf('HEAD') ?? '',
+      branch: ref?.replace('refs/heads/', '') ?? null,
+    }
+  })
+  // Git lists where a path leads, and the record may hold it through a link.
+  const real = await spellPath($, path)
+  const name = path.slice(path.lastIndexOf('/'))
+  let own: Listed | null = null
+  for (const one of listed) if (one.path.endsWith(name) && (await spellPath($, one.path)) === real) own = one
+  const holder = listed.find((one) => one.branch === branch && one !== own)
+  if (holder !== undefined) return { refusal: treeFallbackTexts.elsewhere(branch, holder.path) }
+  if (own === null || own.branch === branch) return null
+  if (own.branch !== null) return { refusal: treeFallbackTexts.otherBranch(own.branch, branch) }
+  const holding = await ask($, scope.place.workspace, [
+    'for-each-ref',
+    '--format=%(refname)',
+    '--contains',
+    own.head,
+    'refs/heads',
+  ])
+  if ('refusal' in holding) return holding
+  return holding.printed === '' ? { refusal: treeFallbackTexts.noBranch(own.head) } : null
+}
+
 /** On its own branch, whose log line and record stand from before. */
 async function addAgain($: EngineInterface, scope: Scope, tree: AgentTree): Promise<AgentTree | NoTree> {
   const { path, branch } = tree
-  const { workspace } = scope.place
-  // `--force` is for a folder git still lists, and would also give one branch to two checkouts.
-  const listed = await git($, workspace, ['worktree', 'list', '--porcelain'])
-  if (listed === 'missing') return { refusal: treeFallbackTexts.gitMissing }
-  if (listed.exitCode !== 0) return { refusal: listed.stderr.trim() }
-  const holder = listed.stdout.split('\n\n').find((one) => one.split('\n').includes(`branch refs/heads/${branch}`))
-  const holding = /^worktree (.*)$/m.exec(holder ?? '')?.[1]
-  if (holding !== undefined && (await spellPath($, holding)) !== path) {
-    return { refusal: treeFallbackTexts.elsewhere(branch, holding) }
-  }
   // The lock Claude Code left where its process was killed while the agent worked. Without one git only says so.
-  await git($, workspace, ['worktree', 'unlock', path])
-  return add($, scope, tree, ['--force', path, branch])
+  await git($, scope.place.workspace, ['worktree', 'unlock', path])
+  return add($, scope, tree, ['--force', path, branch], treeFallbackTexts.unfinishedAgain)
 }
 
 /** On a new branch, at the commit the session's checkout stands on, which the log and the record then name. */
@@ -99,7 +141,9 @@ async function addAnew(
   gone: AgentTree,
 ): Promise<AgentTree | NoTree> {
   const { agentId, path, branch } = gone
-  const commit = await commitOf($, scope.place.workspace, 'HEAD')
+  const head = await ask($, scope.place.workspace, ['rev-parse', '--verify', 'HEAD'])
+  if ('refusal' in head) return head
+  const commit = head.printed.trim()
   const tree = { ...gone, commit }
   await noteTree($, scope, tree)
   const started = await findStarted($, agentId)
@@ -113,7 +157,7 @@ async function addAnew(
       : { created: [...(old.created ?? []).filter((one) => !isTree(one)), { kind: 'tree', path, commit }] },
   )
   if (written.kind !== 'written') throw new Error(written.kind)
-  return add($, scope, tree, ['--force', '-b', branch, path, commit ?? 'HEAD'])
+  return add($, scope, tree, ['--force', '-b', branch, path, commit], treeFallbackTexts.unfinishedAgain)
 }
 
 interface Planned {
@@ -125,9 +169,7 @@ interface Planned {
 /** The tree of a new agent under the main checkout, at the last commit of the session's branch. */
 async function planTree($: EngineInterface, scope: Scope, agentId: string): Promise<Planned> {
   const { workspace, roots } = scope.place
-  const history = await historyOf($, workspace)
-  const main = history.git === 'yes' ? history.mainCheckout : null
-  const root = main === null ? workspace : await spellPath($, main)
+  const root = await findMain($, scope)
   const standing = await look($, scope)
   const work =
     standing.kind === 'holds' ? await readJson($, workFile(workFolder(roots, standing.held.work)), asWork) : null
@@ -139,6 +181,13 @@ async function planTree($: EngineInterface, scope: Scope, agentId: string): Prom
   return { tree: { agentId, path, branch: branchOf(agentId), commit, isOurs: true }, start: commit ?? start }
 }
 
+/** The main checkout, also where the session's is a linked worktree. */
+async function findMain($: EngineInterface, { place }: Scope): Promise<string> {
+  const history = await historyOf($, place.workspace)
+  const main = history.git === 'yes' ? history.mainCheckout : null
+  return main === null ? place.workspace : spellPath($, main)
+}
+
 function addPlanned($: EngineInterface, scope: Scope, { tree, start }: Planned): Promise<AgentTree | NoTree> {
   return add($, scope, tree, ['-b', tree.branch, tree.path, start])
 }
@@ -148,6 +197,7 @@ async function add(
   scope: Scope,
   tree: AgentTree,
   args: readonly string[],
+  unfinished = treeFallbackTexts.unfinished,
 ): Promise<AgentTree | NoTree> {
   try {
     const answer = await git($, scope.place.workspace, ['worktree', 'add', ...args], { timeoutMs: makingLimit })
@@ -155,12 +205,20 @@ async function add(
     return answer.exitCode === 0 ? tree : { refusal: answer.stderr.trim() }
   } catch (error) {
     // It outlasted its time. What it left stands noted, and nothing is deleted here.
-    return { refusal: treeFallbackTexts.unfinished(tree.path, error instanceof Error ? error.message : String(error)) }
+    return { refusal: unfinished(tree.path, wordError(error)) }
   }
 }
 
-/** The commit a name stands for, or `null`. */
-async function commitOf($: EngineInterface, folder: string, name: string): Promise<string | null> {
-  const answer = await git($, folder, ['rev-parse', '--verify', '--quiet', name])
-  return answer === 'missing' || answer.exitCode !== 0 ? null : answer.stdout.trim()
+/** What git printed in this folder, or why it did not answer. A failure is never taken for an empty answer. */
+async function ask(
+  $: EngineInterface,
+  folder: string,
+  args: readonly string[],
+): Promise<{ readonly printed: string } | NoTree> {
+  const answer = await git($, folder, args, { timeoutMs: makingLimit })
+  if (answer === 'missing') return { refusal: treeFallbackTexts.gitMissing }
+  if (answer.exitCode !== 0) return { refusal: answer.stderr.trim() }
+  return answer.isCut === true ? { refusal: treeFallbackTexts.cutOff } : { printed: answer.stdout }
 }
+
+const wordError = (error: unknown): string => (error instanceof Error ? error.message : String(error))
