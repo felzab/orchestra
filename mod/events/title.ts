@@ -29,9 +29,17 @@ interface LastSet {
  */
 let lastSet: LastSet | null = null
 
+/**
+ * The conversation whose title stands since a clear that came before the works were asked for it, as right after a
+ * `--resume`. Of several clears it is the first, since the later conversations took its title over.
+ */
+let clearedUnread: string | null = null
+
 /** Run at `session.end`. A clear alone keeps the title for the conversation that follows. It calls nothing. */
-export function noteTitleEnd(reason: SessionEndReason): void {
-  lastSet = reason === 'clear' && lastSet !== null ? { title: lastSet.title, work: null } : null
+export function noteTitleEnd(conversation: string, reason: SessionEndReason): void {
+  const isClear = reason === 'clear'
+  clearedUnread = isClear && lastSet === null ? (clearedUnread ?? conversation) : null
+  lastSet = isClear && lastSet !== null ? { title: lastSet.title, work: null } : null
 }
 
 /**
@@ -69,7 +77,7 @@ async function chooseTitle(
   const read = await readJson($, workFile(workFolder(roots, name)), asWork)
   // What is wrong with the record, `status` says.
   if (read.kind !== 'found') return null
-  const own = titleIn(read.value, conversation)?.title ?? null
+  const own = titleIn(read.value, conversation)
   const last = lastSet ?? (own === null ? await findLastSet($, scope) : { title: own, work: name })
   lastSet = last
   if (shown !== null && shown !== last.title) {
@@ -81,21 +89,26 @@ async function chooseTitle(
   const open = findOpenSession(read.value)
   const title = open === null ? null : titleFor(open, conversation)
   if (title === null) return null
-  if (own !== title && !(await record($, scope, name, title))) return null
+  if (own !== title) {
+    // One work alone claims the title last set here, so that after a restart no older one counts as that.
+    if (last.work !== null && last.work !== name) await record($, scope, last.work, null)
+    if (!(await record($, scope, name, title))) return null
+  }
   lastSet = { title, work: name }
   return title === shown ? null : title
 }
 
-/** What the works record as last set in this conversation, those that have ended and those of other folders among them. */
+/**
+ * What the works record as last set in this conversation, or before the clear it began with. Those that have ended and
+ * those of other folders are asked too.
+ */
 async function findLastSet($: EngineInterface, { place }: Scope): Promise<LastSet> {
   const { items } = await findAllWorks($, place.roots)
-  let last: (LastSet & { readonly since: number }) | null = null
-  for (const work of items) {
-    const found = titleIn(work, place.conversation)
-    const since = Date.parse(found?.since ?? '')
-    if (found !== null && (last === null || since > last.since)) last = { title: found.title, work: work.name, since }
-  }
-  return last ?? { title: null, work: null }
+  const work = items.find((one) => titleIn(one, place.conversation) !== null)
+  if (work !== undefined) return { title: titleIn(work, place.conversation), work: work.name }
+  const before = clearedUnread
+  const titles = before === null ? [] : items.map((one) => titleIn(one, before))
+  return { title: titles.find((title) => title !== null) ?? null, work: null }
 }
 
 /** Whether the work's record holds this title now as the one last set in this conversation. */

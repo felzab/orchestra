@@ -13,7 +13,7 @@ const fileOf = (work: string): string => `${data}/${work}/work.json`
 /** One window of Claude Code, which hands each prompt the title that stands and keeps the one the answer sets. */
 function openWindow() {
   // Another test may have left the title of its last conversation.
-  noteTitleEnd('other')
+  noteTitleEnd(me, 'other')
   const engine = makeCaller()
   let conversation = 'one'
   let ids = 1
@@ -35,14 +35,11 @@ function openWindow() {
     const work = text === undefined ? { ...recorded, name, sessions: [] } : (JSON.parse(text) as Work)
     const [first] = recorded.sessions
     const number = work.sessions.length + 1
-    // Each a minute after the last, so that the newest entry of a conversation can be told.
-    const since = new Date(Date.UTC(2026, 0, 2, 3, engine.files.size + number)).toISOString()
-    const added = { ...first, number, name: `${name}-${String(number)}`, conversations: [] }
+    const since = recorded.createdAt
+    const conversations = [{ id: conversation, title: null, since }]
+    const added = { ...first, number, name: `${name}-${String(number)}`, conversations }
     const sessions = [...work.sessions.map((one) => ({ ...one, end: since })), added]
-    const joined = sessions.map((one) =>
-      one === added ? { ...one, conversations: [{ id: conversation, title: null, since }] } : one,
-    )
-    engine.files.set(fileOf(name), JSON.stringify({ ...work, sessions: joined }))
+    engine.files.set(fileOf(name), JSON.stringify({ ...work, sessions }))
     await take(name)
   }
   const steps: Readonly<Record<string, (word: string) => unknown>> = {
@@ -53,21 +50,21 @@ function openWindow() {
     },
     type: (word) => (title = word),
     clear: () => {
-      noteTitleEnd('clear')
+      noteTitleEnd(conversation, 'clear')
       next()
     },
     // The same title in a conversation nothing links to the last one.
     new: () => {
-      noteTitleEnd('other')
+      noteTitleEnd(me, 'other')
       next()
     },
     // The same conversation in a new process. The start of the mod finds the work it holds.
     restart: () => {
-      noteTitleEnd('other')
+      noteTitleEnd(me, 'other')
     },
     // Back in the first conversation, whose own title stands there.
     back: () => {
-      noteTitleEnd('resume')
+      noteTitleEnd(me, 'resume')
       conversation = 'one'
       title = 'shop-1'
     },
@@ -96,7 +93,9 @@ test('a conversation bears the name of its session, and a title the person gave 
     ['open shop, prompt, open cart, prompt', 'cart-1'],
     ['open shop, prompt, open cart, prompt, open toy, restart, prompt', 'toy-1'],
     ['open shop, prompt, clear, prompt, clear, open shop, prompt', 'shop-2'],
-    ['open shop, prompt, clear, clear, open shop, prompt', 'shop-2'],
+    ['open shop, prompt, open cart, prompt, join shop, prompt, restart, open toy, prompt', 'toy-1'],
+    // Also where a new process was cleared before any prompt of its conversation
+    ['open shop, prompt, restart, clear, clear, join shop, prompt', 'shop-1 (c)'],
     // The person's stays
     ['open shop, type mine, prompt, prompt', 'mine'],
     ['open shop, prompt, type mine, clear, join shop, prompt', 'mine'],
@@ -107,6 +106,7 @@ test('a conversation bears the name of its session, and a title the person gave 
     ['open shop, prompt, type mine, prompt, type shop-1, open shop, prompt', 'shop-1'],
     ['open shop, prompt, type mine, prompt, restart, type shop-1, open shop, prompt', 'shop-1'],
     ['open shop, prompt, open shop, prompt, type mine, prompt, restart, type shop-1, open shop, prompt', 'shop-1'],
+    ['open shop, prompt, open cart, prompt, type mine, prompt, restart, type shop-1, open toy, prompt', 'shop-1'],
     ['open shop, prompt, clear, type mine, prompt, type shop-1, open shop, prompt', 'shop-1'],
   ]
   for (const [path, title] of cases) expect([path, await openWindow().go(path)]).toEqual([path, title])
@@ -162,7 +162,7 @@ test("the folder's file bears the title in force without its secrets, and anothe
 })
 
 test('the mod gives the title with the answer to a prompt, and forgets it where another conversation is resumed', async ($, on) => {
-  noteTitleEnd('other')
+  noteTitleEnd(me, 'other')
   const since = recorded.createdAt
   const conversations = [{ id: me, title: null, since }]
   const engine = makeCaller(worked(me, { conversations }))

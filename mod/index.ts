@@ -369,7 +369,7 @@ export const register: Register = (on) => {
   on('session.end', async ($, e, next) => {
     await guard($, placeAt('session.end'), next.signal, () => {
       noteEnd(e.sessionId, e.reason)
-      noteTitleEnd(e.reason)
+      noteTitleEnd(e.sessionId, e.reason)
       return setOffered($, false)
     })
     return next(e)

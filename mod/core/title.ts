@@ -12,11 +12,10 @@ export function titleFor({ name, conversations }: Session, conversation: string)
   return `${name} (c${place === 1 ? '' : String(place)})`
 }
 
-/** The title this work records as the one orchestra last set in the conversation, with when that entry was made. */
-export function titleIn(work: Work, conversation: string): { readonly title: string; readonly since: string } | null {
+/** The title this work records as the one orchestra last set in the conversation, or `null`. */
+export function titleIn(work: Work, conversation: string): string | null {
   const entries = work.sessions.flatMap(({ conversations }) => conversations)
-  const last = entries.findLast(({ id, title }) => id === conversation && title !== null)
-  return last?.title == null ? null : { title: last.title, since: last.since }
+  return entries.find(({ id, title }) => id === conversation && title !== null)?.title ?? null
 }
 
 /**
