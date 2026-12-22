@@ -1783,7 +1783,7 @@ and `get_session`, which no page describes, since a title set by `sessionTitle` 
 
 | Surface | Documentation | Release | Drive |
 | --- | --- | --- | --- |
-| A plugin's agent definitions, with `model`, `effort`, `tools` and `maxTurns` | [Frontmatter fields in plugin agents](https://code.claude.com/docs/en/plugins/components) | 2.1.78 for `effort` and `maxTurns` | D14, D34, One tool in an agent's list |
+| A plugin's agent definitions, with `model`, `effort` and `tools` | [Frontmatter fields in plugin agents](https://code.claude.com/docs/en/plugins/components) | 2.1.78 for `effort` | D14, D34, One tool in an agent's list |
 | `isolation: "worktree"` on the `Agent` call | [Isolate subagents with worktrees](https://code.claude.com/docs/en/worktrees) | 2.1.49 | D24, D77, D84 |
 | `model` and `effort` on the `Agent` call | [Choose an effort level](https://code.claude.com/docs/en/sub-agents) | 2.1.72 for `model`, 2.1.292 for `effort` | D8, D20, D34 |
 | Subagents in the background and in the foreground | [Run subagents in foreground or background](https://code.claude.com/docs/en/sub-agents) | 2.0.60 for the background | D45 |
