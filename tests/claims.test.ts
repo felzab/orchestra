@@ -8,7 +8,7 @@ import { answerFileCall } from '../mod/events/edits.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { endClaims, takeClaims } from '../mod/io/claims.ts'
 import { readOpen } from '../mod/io/ledger.ts'
-import { agentFiles, data, held, logged, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
+import { agentFiles, data, faultsIn, held, logged, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 import { makeGit } from './git.ts'
 
@@ -176,13 +176,14 @@ test('while the session is unchecked a change of a held path goes on and is logg
   expect(await claimsIn(shop)).toEqual(['src/a.ts S1-BUILD'])
 })
 
-test('where a line of the ledger cannot be read nothing is claimed, which is a fault, and a held path stays refused', async () => {
+test('where a line of the ledger cannot be read a change goes on unclaimed with one fault, and a held path stays refused', async () => {
   const shop = shopOf()
   await write(shop, 'a1', first)
   const path = `${data}/shop/ledger/0001.jsonl`
   const damaged = `${shop.files.get(path) ?? ''}{"id":\n`
   shop.files.set(path, damaged)
-  await expect(write(shop, 'a2', `${treeOf('a2')}/src/b.ts`)).rejects.toThrow()
+  expect(await write(shop, 'a2', `${treeOf('a2')}/src/b.ts`)).toBe('goes on')
+  expect(faultsIn(shop)).toHaveLength(1)
   expect(await write(shop, 'a2', second)).toEqual(refusalOf('src/a.ts', 'S1-BUILD'))
   expect(shop.files.get(path)).toBe(damaged)
 })
