@@ -36,7 +36,7 @@ export async function findNoted($: EngineInterface, folder: string, agentId: str
  * The tree of the agent of this id, as the log names it. Where the log names none, its folder and its branch follow from
  * the id: Claude Code names both by it, the tree under the main checkout (docs/platform.md, D24).
  */
-export async function treeOf($: EngineInterface, _scope: Scope, asked: AskedTree): Promise<AgentTree> {
+export async function treeOf($: EngineInterface, asked: AskedTree): Promise<AgentTree> {
   const { agentId, root, folder } = asked
   const noted = await findNoted($, folder, agentId)
   const path = `${root}/.claude/worktrees/agent-${agentId}`

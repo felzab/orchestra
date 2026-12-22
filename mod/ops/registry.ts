@@ -120,9 +120,9 @@ function undoParts($: EngineInterface): readonly UndoPart[] {
 export function startSteps($: EngineInterface): StartSteps {
   return {
     mayRun: (scope, command) => mayRun($, scope, command),
-    treeOf: (scope, asked) => treeOf($, scope, asked),
+    treeOf: (asked) => treeOf($, asked),
     takeClaims: (scope, agent) => takeClaims($, scope, agent),
-    setUpNote: (scope, agentId) => setUpNote($, scope, agentId),
+    setUpNote: (agentId) => setUpNote($, agentId),
     noteListing: (scope, agentId) => noteListing($, scope, agentId),
   }
 }

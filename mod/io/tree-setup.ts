@@ -4,7 +4,7 @@ import { StepFailed } from '../core/fault.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { sessionCacheFolder, setUpFolder, workFile, workFolder } from '../core/paths.ts'
 import { asLeftBySetUp, asWork, type LeftBySetUp } from '../core/records.ts'
-import type { AgentTree, Approval, Scope, Written } from '../core/types.ts'
+import type { AgentTree, Scope, Written } from '../core/types.ts'
 import { dispatchSteps } from '../text/dispatch.ts'
 import { treeSetupTexts, type Ending } from '../text/tree-setup.ts'
 import { findStarted } from './agents.ts'
@@ -17,14 +17,6 @@ import { step } from './work.ts'
 
 /** For the command, and for Git's look at the tree of a very large project. In milliseconds. */
 const longest = 10 * 60 * 1000
-
-/** What the set-up of a tree came to. */
-type SetUp =
-  /** The project has no such command, or the conversation holds no live session any more. */
-  | { readonly kind: 'none' }
-  | { readonly kind: 'notRun'; readonly command: string; readonly why: Exclude<Approval, 'allowed'> }
-  /** `exitCode` is `null` where the command outlasted its time. */
-  | { readonly kind: 'ran'; readonly command: string; readonly exitCode: number | null }
 
 type Ran = Awaited<ReturnType<typeof runProject>>
 
@@ -39,16 +31,13 @@ const notes = new Map<string, (agent: string | null) => string>()
  * where what the command left could not be written down: the agent may start all the same, and each change in its tree then
  * counts as its own.
  */
-export async function setUpTree($: EngineInterface, scope: Scope, tree: AgentTree): Promise<SetUp> {
+export async function setUpTree($: EngineInterface, scope: Scope, tree: AgentTree): Promise<void> {
   const command = (await readSettings($, scope)).inForce['tree.setup'].value
-  if (typeof command !== 'string') return { kind: 'none' }
+  if (typeof command !== 'string') return
   const folder = await folderOf($, scope, tree.agentId)
-  if (folder === null) return { kind: 'none' }
+  if (folder === null) return
   const ran = await runProject($, scope, command, { folder: tree.path, timeoutMs: longest, mayAsk: false })
   await keepSetUp($, scope, { tree, folder, command }, ran)
-  return ran.kind === 'notRun'
-    ? { kind: 'notRun', command, why: ran.why }
-    : { kind: 'ran', command, exitCode: ran.exitCode }
 }
 
 /** Keeps what the command came to, in `folder`: what it printed, for the agent, and what it left, for each later look. */
@@ -125,7 +114,7 @@ export async function keepStands($: EngineInterface, scope: Scope, tree: AgentTr
  * The sentence for the reply to a dispatch whose agent's tree was not set up as it should be, or `null`. It is given once,
  * in the process that set the tree up.
  */
-export async function setUpNote($: EngineInterface, _scope: Scope, agentId: string): Promise<string | null> {
+export async function setUpNote($: EngineInterface, agentId: string): Promise<string | null> {
   const note = notes.get(agentId)
   if (note === undefined) return null
   notes.delete(agentId)

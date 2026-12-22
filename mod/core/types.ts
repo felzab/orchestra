@@ -227,7 +227,7 @@ export type Approval = 'allowed' | 'refused' | 'unasked'
 export interface StartSteps {
   /** Puts the command of the tree's set-up to the person, before the agent's record is made. */
   readonly mayRun: (scope: Scope, command: string) => Promise<Approval>
-  readonly treeOf: (scope: Scope, asked: AskedTree) => Promise<AgentTree>
+  readonly treeOf: (asked: AskedTree) => Promise<AgentTree>
   readonly takeClaims: (
     scope: Scope,
     agent: { readonly work: string; readonly name: string; readonly succeeds: string },
@@ -236,7 +236,7 @@ export interface StartSteps {
    * A sentence for the reply to the dispatch, or `null`. It is asked of each agent a live session starts, whether or not it
    * got a tree.
    */
-  readonly setUpNote: (scope: Scope, agentId: string) => Promise<string | null>
+  readonly setUpNote: (agentId: string) => Promise<string | null>
   readonly noteListing: (scope: Scope, agentId: string) => Promise<void>
 }
 

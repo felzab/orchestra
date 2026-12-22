@@ -24,7 +24,6 @@ import { nameFile } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { stopWords } from '../ops/registry.ts'
 import { hasReportFault, markReportFault } from '../ops/report.ts'
-import type { StopWords } from '../ops/stop.ts'
 import { endSteps, endTexts } from '../text/report.ts'
 import { makeScope, scopeFor } from './session.ts'
 
@@ -38,7 +37,6 @@ interface Ending {
   readonly round: number
   readonly agentId: string
   readonly place: FaultPlace
-  readonly words: StopWords
 }
 
 /**
@@ -50,7 +48,6 @@ export async function answerReport(
   $: EngineInterface,
   e: AgentReportInput,
   run: GoingOn<AgentReportInput, AgentReportResult>,
-  words: StopWords = stopWords(),
 ): Promise<AgentReportResult> {
   const found = await findStarted($, e.agentId)
   if (found.kind === 'unreadable') throw new StepFailed(endSteps.findAgent, new Error(found.file.cause))
@@ -73,7 +70,7 @@ export async function answerReport(
   // A hook beneath took the end, and the program has nothing to add to what nobody receives.
   if (beneath.consumed !== undefined) return beneath
   const place: FaultPlace = { event: 'agent.report', operation: null, tool: null, agentId: e.agentId }
-  const ending: Ending = { scope, work, folder, name, round, agentId: e.agentId, place, words }
+  const ending: Ending = { scope, work, folder, name, round, agentId: e.agentId, place }
   const page = reportPage(folder, name, round)
   const close = (change: Change, said: Said): Promise<AgentReportResult> => closeEnd($, ending, change, said)
   /** Files its last text as it stands, as an unstructured report. */
@@ -186,7 +183,7 @@ async function whileStopped($: EngineInterface, ending: Ending): Promise<WhileSt
   if (others === null) return { stands: true, lines: [endTexts.notCounted] }
   if (others.kind === 'unreadable') return { stands: true, lines: [nameFile(others.file), endTexts.notCounted] }
   if (others.isAtWork) return { stands: true, lines: [] }
-  return { stands: true, lines: [endTexts.lastEnded(ending.words.steps)], isLast: true }
+  return { stands: true, lines: [endTexts.lastEnded(stopWords().steps)], isLast: true }
 }
 
 /**

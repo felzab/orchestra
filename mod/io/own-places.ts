@@ -105,6 +105,6 @@ async function findTree(
   folder: string,
 ): Promise<{ readonly path: string } | null> {
   const root = await mainCheckoutOf($, scope.place.workspace)
-  const { path } = await treeOf($, scope, { agentId, root, folder })
+  const { path } = await treeOf($, { agentId, root, folder })
   return (await $.fs.exists(`${path}/.git`)) ? { path } : null
 }

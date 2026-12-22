@@ -6,7 +6,7 @@ import { asHelper, asLogLine, isOfKind } from '../core/records.ts'
 import type { Phase } from '../core/types.ts'
 import { landAgainTexts } from '../text/land-again.ts'
 import { recordFile } from './agents.ts'
-import { git } from './git.ts'
+import { ask, commitAt, git, isIn } from './git.ts'
 import { branchAt } from './landing-bars.ts'
 import { goBack, takeBack } from './merge.ts'
 import { undoOf } from './revert.ts'
@@ -164,33 +164,9 @@ async function settleSteps($: EngineInterface, { scope, folder, agent, tree }: L
 
 // What is asked of git
 
-/** What git prints. That it fails is a fault here, since each question has an answer. */
-async function ask($: EngineInterface, folder: string, args: readonly string[]): Promise<string> {
-  const answer = await git($, folder, args)
-  if (answer === 'missing') throw new Error('git could not be started')
-  if (answer.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${answer.stderr.trim()}`)
-  return answer.stdout
-}
-
-/** The commit a name stands for, or `null` where there is no such name. */
-async function commitAt($: EngineInterface, folder: string, name: string): Promise<string | null> {
-  const answer = await git($, folder, ['rev-parse', '--verify', '--quiet', name])
-  if (answer === 'missing') throw new Error('git could not be started')
-  if (answer.exitCode > 1) throw new Error(`git rev-parse ${name}: ${answer.stderr.trim()}`)
-  return answer.exitCode === 0 ? answer.stdout.trim() : null
-}
-
 /** The commit whose merge stands open in the folder, or `null`. */
 function openMergeIn($: EngineInterface, folder: string): Promise<string | null> {
   return commitAt($, folder, 'MERGE_HEAD')
-}
-
-/** Whether `commit` is `other` or lies before it. */
-async function isIn($: EngineInterface, folder: string, commit: string, other: string): Promise<boolean> {
-  const answer = await git($, folder, ['merge-base', '--is-ancestor', commit, other])
-  if (answer === 'missing') throw new Error('git could not be started')
-  if (answer.exitCode > 1) throw new Error(`git merge-base: ${answer.stderr.trim()}`)
-  return answer.exitCode === 0
 }
 
 /** A line of `git status`: its two letters and its path. */

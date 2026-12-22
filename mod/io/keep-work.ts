@@ -6,7 +6,7 @@ import type { AgentTree, Phase, Scope } from '../core/types.ts'
 import { discardTexts } from '../text/discard.ts'
 import { keepWorkTexts } from '../text/keep-work.ts'
 import { git, type GitResult } from './git.ts'
-import { type BranchStand, isOnlyMissing, standOf } from './remove-tree.ts'
+import { type BranchStand, isOnlyMissing, standOf, tipOf } from './remove-tree.ts'
 import { readJson, readLines } from './store.ts'
 import { branchOf } from './tree-record.ts'
 import { changedBeyondSetUp, readChanges } from './tree-setup.ts'
@@ -78,14 +78,6 @@ export async function findGivenUp(
     kept.branches.length === noted.length &&
     kept.branches.every(({ branch, tip }) => noted.some((one) => one.branch === branch && one.tip === tip))
   return isSame ? kept : null
-}
-
-/** The last commit of a branch, or `null` where there is no such branch. */
-async function tipOf($: EngineInterface, folder: string, branch: string): Promise<string | null> {
-  const answer = await runGit($, folder, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
-  // It ends with 1 where there is none.
-  if (answer === 'missing' || answer.exitCode > 1) throw new Error(wordsOf(answer))
-  return answer.exitCode === 0 ? answer.stdout.trim() : null
 }
 
 /** Commits the rest to the branch it belongs on, and gives why that failed, or `null`. */

@@ -8,7 +8,7 @@ import type { Phase } from '../core/types.ts'
 import { landingBarTexts } from '../text/landing-bars.ts'
 import { mergeTexts } from '../text/merge.ts'
 import { recordFile } from './agents.ts'
-import { git, type GitResult } from './git.ts'
+import { git, type GitResult, isIn } from './git.ts'
 import { heldFileIn } from './held-file.ts'
 import { gitWithHooks, isLate } from './hooks.ts'
 import { branchAt } from './landing-bars.ts'
@@ -158,7 +158,7 @@ export async function bringIn(
   const status = await statusOf($, folder)
   const own = status.map(({ path }) => path)
   const ended = await runAsMerge($, folder, ['--ff-only', '--no-overwrite-ignore', commit])
-  if (await isIn($, folder, commit)) {
+  if (await isIn($, folder, commit, 'HEAD', 'no')) {
     return { kind: 'goes', said: (await madeOf($, folder, tip, changes)).said }
   }
 
@@ -246,7 +246,7 @@ async function merge($: EngineInterface, landing: Landing): Promise<Merged> {
   const isCutOff = ended.kind !== 'answered'
   if (!isCutOff && words === null) return madeOf($, folder, tip, changes)
 
-  if (isCutOff && (await isIn($, folder, theirs))) {
+  if (isCutOff && (await isIn($, folder, theirs, 'HEAD', 'no'))) {
     // Cut off behind its commit, as in the hook `post-merge`. Git still calls the merge open, and an abort would throw
     // away what was staged since, so it is told to forget the merge and leave every file.
     if ((await openIn($, folder, 'MERGE_HEAD')) === theirs) await git($, folder, ['merge', '--quit'])
@@ -397,11 +397,6 @@ async function keepPatch(
 /** The commit whose merge or revert stands open in the folder, or an empty text. */
 async function openIn($: EngineInterface, folder: string, name: 'MERGE_HEAD' | 'REVERT_HEAD'): Promise<string> {
   return (await printed($, folder, ['rev-parse', '--verify', '--quiet', name])).trim()
-}
-
-/** Whether the commit is in what the folder has checked out. */
-async function isIn($: EngineInterface, folder: string, commit: string): Promise<boolean> {
-  return failureOf(await git($, folder, ['merge-base', '--is-ancestor', commit, 'HEAD'])) === null
 }
 
 /** A path that differs between what is checked out and what comes. */

@@ -5,7 +5,7 @@ import { workFile, workFolder } from '../core/paths.ts'
 import { asWork, type Session, type Work } from '../core/records.ts'
 import type { Call, Outcome, Phase, Scope } from '../core/types.ts'
 import { type Change, isPrivateName, keptOut, listStatus } from '../io/commit-own.ts'
-import { git } from '../io/git.ts'
+import { ask, git, isIn } from '../io/git.ts'
 import { setUpGit } from '../io/git-setup.ts'
 import { historyOf } from '../io/history.ts'
 import { isHomeBranch } from '../io/home-branch.ts'
@@ -166,15 +166,10 @@ async function findBegin($: EngineInterface, { place }: Scope, { branch, base }:
     const left = await git($, workspace, ['merge-base', 'HEAD', ref])
     if (left === 'missing' || left.exitCode !== 0) continue
     const commit = left.stdout.trim()
-    const isLater = began === null || (await isIn($, workspace, began, commit))
+    const isLater = began === null || (await isIn($, workspace, began, commit, 'no'))
     if (isLater) began = commit
   }
   return began ?? (await ask($, workspace, ['rev-parse', 'HEAD'])).trim()
-}
-
-async function isIn($: EngineInterface, folder: string, commit: string, later: string): Promise<boolean> {
-  const answer = await git($, folder, ['merge-base', '--is-ancestor', commit, later])
-  return answer !== 'missing' && answer.exitCode === 0
 }
 
 /**
@@ -189,13 +184,4 @@ async function listChanges($: EngineInterface, { place }: Scope): ReturnType<typ
   if (listed.kind === 'failed') return listed
   const { length } = new TextEncoder().encode(listed.changes.map(({ path }) => path).join('\0'))
   return length > mostListed ? { kind: 'failed', text: openWorkspaceTexts.tooMany } : listed
-}
-
-/** What git prints. A refusal is a fault here, since git has read the folder a moment before. */
-async function ask($: EngineInterface, folder: string, question: readonly string[]): Promise<string> {
-  const answer = await git($, folder, question)
-  if (answer === 'missing' || answer.exitCode !== 0) {
-    throw new Error(`git ${question.join(' ')}: ${answer === 'missing' ? answer : answer.stderr}`)
-  }
-  return answer.stdout
 }

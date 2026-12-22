@@ -26,7 +26,7 @@ async function project(change: Partial<Helper> = {}) {
 
 test("an agent's tree lies under the main checkout, and its folder and its branch bear the agent's id", async () => {
   const { $ } = makeCaller(worked(me))
-  const tree = await treeOf($, await makeScope($, run), asked)
+  const tree = await treeOf($, asked)
   expect(tree).toEqual({ agentId: 'a7', path, branch, commit: null })
 })
 
@@ -34,11 +34,11 @@ test('the log names a tree with who made it and the commit it began at, and the 
   const { $, git, scope } = await project()
   const at = git.commitOf('main')
   await noteTree($, scope, { agentId: 'a7', path, branch, commit: null })
-  expect(await treeOf($, scope, asked)).toEqual({ agentId: 'a7', path, branch, commit: at, isOurs: false })
+  expect(await treeOf($, asked)).toEqual({ agentId: 'a7', path, branch, commit: at, isOurs: false })
   // One of orchestra's is noted before it is made, so git has no answer there.
   await noteTree($, scope, { agentId: 'a7', path: '/trees/later', branch, commit: null, isOurs: true })
   await noteTree($, scope, { agentId: 'a8', path: '/trees/other', branch: 'other', commit: '0a1b2c3' })
-  expect(await treeOf($, scope, asked)).toEqual({
+  expect(await treeOf($, asked)).toEqual({
     agentId: 'a7',
     path: '/trees/later',
     branch,

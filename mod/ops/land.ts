@@ -20,7 +20,7 @@ import type {
 import { clearLanded } from '../io/after-landing.ts'
 import { isName, ownTypeOf, recordFile, runs } from '../io/agents.ts'
 import { endClaims } from '../io/claims.ts'
-import { git } from '../io/git.ts'
+import { ask, commitAt } from '../io/git.ts'
 import { type BranchTip, findOpenLanding } from '../io/land-again.ts'
 import { runSteps } from '../io/land-steps.ts'
 import { barOf, branchAt, type Unbarred } from '../io/landing-bars.ts'
@@ -226,9 +226,9 @@ async function prepare(
   const items = plan.kind === 'found' ? (plan.value.items ?? []) : []
 
   const { workspace } = scope.place
-  const sessionTip = await tipOf($, workspace, sessionBranch)
+  const sessionTip = await commitAt($, workspace, `refs/heads/${sessionBranch}`)
   if (sessionTip === null) throw new Error('no session branch')
-  const tip = await tipOf($, workspace, branch)
+  const tip = await commitAt($, workspace, `refs/heads/${branch}`)
   const { ownCommits, paths, stepPaths, shared } =
     tip === null ? nothing : await readBranch($, workspace, { sessionTip, tip, landCommits: agent.landCommits ?? [] })
   const landing: Landing = {
@@ -267,7 +267,7 @@ async function readBranch(
   folder: string,
   { sessionTip, tip, landCommits }: { sessionTip: string; tip: string; landCommits: readonly string[] },
 ) {
-  const listed = await ask($, folder, ['log', '--format=%H %P', `${sessionTip}..${tip}`])
+  const listed = await ask($, folder, ['log', '--format=%H %P', `${sessionTip}..${tip}`], 'throws')
   const commits = listed
     .split('\n')
     .filter((line) => line !== '')
@@ -338,7 +338,7 @@ async function bring(
   // Directly before the merge, since the steps can take minutes.
   const bar = await step(landSteps.askBars, () => barOf($, call))
   if (bar.kind === 'stops') return failed(bar.text)
-  const tip = await step(landSteps.askBars, () => tipOf($, call.place.workspace, sessionBranch))
+  const tip = await step(landSteps.askBars, () => commitAt($, call.place.workspace, `refs/heads/${sessionBranch}`))
   if (tip !== sessionTip) return failed(landTexts.moved(sessionBranch))
   // A start that was on its way as the hold began, or whose handler broke, was not held.
   if (await step(landSteps.askBars, () => runs($, landing.agent))) return failed(landTexts.runs(landing.agent.name))
@@ -457,27 +457,8 @@ function isDeclared({ paths }: PlannedItem, path: string): boolean {
   return paths.map(plain).some((declared) => declared === '' || path === declared || path.startsWith(`${declared}/`))
 }
 
-// What is asked of git, in the session's checkout
-
-/** What git prints. That it fails is a fault here, since each question has an answer. */
-async function ask($: EngineInterface, folder: string, args: readonly string[]): Promise<string> {
-  const answer = await git($, folder, args)
-  if (answer === 'missing') throw new Error('git is missing')
-  if (answer.exitCode !== 0) throw new Error(answer.stderr.trim())
-  if (answer.isCut) throw new Error('git gave no whole answer')
-  return answer.stdout
-}
-
-/** The last commit of a branch, or `null` where there is no such branch. */
-async function tipOf($: EngineInterface, folder: string, branch: string): Promise<string | null> {
-  const listed = await git($, folder, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
-  if (listed === 'missing') throw new Error('git is missing')
-  if (listed.exitCode > 1) throw new Error(listed.stderr.trim())
-  return listed.exitCode === 0 ? listed.stdout.trim() : null
-}
-
 /** Each path that differs between two commits, both of a moved file, by its name as it is. */
 async function changedPaths($: EngineInterface, folder: string, from: string, to: string): Promise<readonly string[]> {
-  const listed = await ask($, folder, ['diff', '--name-only', '--no-renames', '-z', from, to])
+  const listed = await ask($, folder, ['diff', '--name-only', '--no-renames', '-z', from, to], 'throws')
   return listed.split('\0').filter((path) => path !== '')
 }

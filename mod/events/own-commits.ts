@@ -53,9 +53,9 @@ const quotedOrComment = /\$'(?:\\[^]|[^'\\])*'|'[^']*'|"(?:\\[^]|[^"\\])*"|\\[^]
  * make an option of outside quotes: `-m x$IFS--no-verify` and `-m {x,--no-verify}` are both `-m x --no-verify`.
  */
 function gitStepsOf(command: string, folder: string): readonly (readonly string[])[] | null {
-  const { parts, joints, variables, faults } = readShell(command, 'Bash', folder)
+  const { parts, joints, variables, isWhole } = readShell(command, 'Bash', folder)
   const isMore = joints.some((joint) => joint !== '&&') || Object.keys(variables).length > 0
-  if (isMore || faults.length > 0 || parts.length === 0) return null
+  if (isMore || !isWhole || parts.length === 0) return null
   // Braces matter only where they open a word or stand in an option: each word of `src/{a,b}.ts` opens with `src/`.
   if (/\$|(?<!\S)(?:-\S*)?\{/.test(command.replace(quotedOrComment, ''))) return null
   const isGit = parts.every(({ words, redirects }) => words[0] === 'git' && redirects.length === 0)

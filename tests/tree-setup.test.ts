@@ -48,7 +48,7 @@ async function treeOf(given: Readonly<Record<string, string>> = {}, answers: rea
 
 test('a project without a command sets up nothing and leaves no file', async () => {
   const { $, scope, files } = await treeOf()
-  expect(await setUpTree($, scope, tree)).toEqual({ kind: 'none' })
+  await setUpTree($, scope, tree)
   expect([...files.keys()].filter((path) => path.startsWith(folder))).toEqual([])
 })
 
@@ -65,7 +65,7 @@ test('a command the person has not said yes to does not run, asks nobody, and is
     const before = { files: [{ path: 'made.ts', isNew: true, size: 1, mtimeMs: 2 }] }
     one.files.set(`${folderIn(session)}/set-up.json`, JSON.stringify(before))
     expect(await one.left()).toEqual(before)
-    expect(await setUpTree(one.$, one.scope, tree)).toEqual({ kind: 'notRun', command, why: 'unasked' })
+    await setUpTree(one.$, one.scope, tree)
     expect(one.files.get(`${folderIn(session)}/set-up.txt`)).toContain(
       `${command}\nWhat became of it: it did not run, since the person has not said yes to it.`,
     )
@@ -107,7 +107,8 @@ test('an allowed command runs in the tree, and is stopped once its ten minutes a
   await $.clock.sleep(10 * 60_000 - 1)
   expect(hasEnded).toBe(false)
   await $.clock.sleep(1)
-  expect(await running).toEqual({ kind: 'ran', command, exitCode: null })
+  await running
+  expect(one.files.get(`${folder}/set-up.txt`)).toContain('it was stopped after ten minutes')
   expect(started[0]?.argv.at(-1)).toBe(command)
   expect(started.map(({ cwd }) => cwd)).toEqual([tree.path, tree.path])
 })
@@ -247,7 +248,7 @@ test('a tree that git cannot read is never one without a change, and its set-up 
 
 test('the reply names the agent, the command and how it ended, once, and says nothing of a set-up that went well', async () => {
   const one = await treeOf()
-  const note = (agentId = 'a7') => setUpNote(one.$, one.scope, agentId)
+  const note = (agentId = 'a7') => setUpNote(one.$, agentId)
   // An agent without a tree is asked about too.
   expect(await note('a9')).toBe(null)
   for (const [ran, words] of [
