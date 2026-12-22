@@ -24,10 +24,12 @@ export function excludeLines($: EngineInterface, scope: Scope, lines: readonly s
 }
 
 async function addLines($: EngineInterface, scope: Scope, lines: readonly string[]): Promise<Written | null> {
-  const asked = ['rev-parse', '--path-format=absolute', '--git-path', 'info/exclude']
-  const answer = await git($, scope.place.workspace, asked)
+  const { workspace } = scope.place
+  const answer = await git($, workspace, ['rev-parse', '--git-path', 'info/exclude'])
   if (answer === 'missing' || answer.exitCode !== 0) return null
-  const path = await spellPath($, answer.stdout.replace(/\r?\n$/, ''))
+  const named = answer.stdout.replace(/\r?\n$/, '')
+  // In the main checkout git names it from the folder it is asked in.
+  const path = await spellPath($, /^(?:\/|[A-Za-z]:)/.test(named) ? named : `${workspace}/${named}`)
   const old = await readText($, path)
   if (old.kind === 'unreadable') return old
   const missing = missingIn(old.kind === 'found' ? old.value : '', lines)
