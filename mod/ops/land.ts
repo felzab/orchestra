@@ -25,6 +25,7 @@ import { runSteps } from '../io/land-steps.ts'
 import { barOf, branchAt, type Unbarred } from '../io/landing-bars.ts'
 import { logLine } from '../io/log.ts'
 import { mergeInTree, mergeLast } from '../io/merge.ts'
+import { runBetweenLooks } from '../io/outside-changes.ts'
 import { changeJson, reach, readJson, readLines } from '../io/store.ts'
 import { noteTip } from '../io/tree-record.ts'
 import { changedBeyondSetUp, leftBySetUp } from '../io/tree-setup.ts'
@@ -43,7 +44,7 @@ function landingSteps($: EngineInterface) {
       askChecks($, checks, facts, notes),
     mergeInTree: (landing: Landing) => mergeInTree($, landing),
     runSteps: (landing: Landing) => runSteps($, landing),
-    mergeLast: (landing: Landing) => mergeLast($, landing),
+    mergeLast: (landing: Landing) => runBetweenLooks($, landing.scope, () => mergeLast($, landing)),
     noteTip: (scope: Scope, agent: Parameters<typeof noteTip>[2]) => noteTip($, scope, agent),
     endClaims: (scope: Scope, agent: Parameters<typeof endClaims>[2]) => endClaims($, scope, agent),
     clearLanded: (landing: Landing) => clearLanded($, landing),

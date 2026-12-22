@@ -5,6 +5,8 @@ import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Helper, PlannedItem } from '../mod/core/records.ts'
 import type { Answer, LandingCheck, LandingFacts, Phase, Refusal } from '../mod/core/types.ts'
+import { makeScope } from '../mod/events/session.ts'
+import { nameChanges, noteListing } from '../mod/io/outside-changes.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { land, type LandingSteps } from '../mod/ops/land.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
@@ -565,7 +567,20 @@ test('through the real modules the work lands, what the set-up left stays out, a
   made.files.set(setUp, JSON.stringify({ files }))
   const tip = made.commit('/shop', { 'b.txt': 'landed\n' })
   const tool = { ...made.$.tool, check: () => Promise.reject(new Error('planted')) }
-  const $ = { ...made.$, tool } as unknown as EngineInterface
+  const scope = await makeScope(made.$, run)
+  const named: (string | null)[] = []
+  const merging: EngineInterface['process']['run'] = async (argv, init) => {
+    if (argv.includes('merge') && init?.cwd === '/shop') {
+      // As the last merge stands until git commits it, while another agent ends.
+      made.files.set('/shop/src/till.ts', 'till\n')
+      named.push(await nameChanges(made.$, scope, 'a8'))
+      made.files.delete('/shop/src/till.ts')
+    }
+    return made.$.process.run(argv, init)
+  }
+  const $ = { ...made.$, tool, process: { ...made.$.process, run: merging } } as unknown as EngineInterface
+  for (const [path, text] of Object.entries(agentFiles('a8', 'S2-BUILD'))) made.files.set(path, text)
+  await noteListing($, scope, 'a8')
   const { landingChecks } = makeRegistry($)
   const answer = await answerCall(
     $,
@@ -576,6 +591,8 @@ test('through the real modules the work lands, what the set-up left stays out, a
   const commit = made.git.commitOf('shop-1') ?? ''
   expect([answer.exitCode, answer.text]).toEqual([0, expect.stringContaining(commit)])
   expect(answer.text).toContain('The check "denied paths" broke and was skipped.')
+  // What the landing itself changed is no change made outside orchestra.
+  expect(named).toEqual([null])
   expect(made.landedLines()).toMatchObject([{ commit, paths: ['src/till.ts'], steps: [] }])
   const [first, second = ''] = made.does('/shop', 'log', '-1', '--format=%P').split(' ')
   // The session's branch was merged in the tree first.
