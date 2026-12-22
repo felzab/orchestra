@@ -14,6 +14,7 @@ import { addToRequest } from '../core/request.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Phase, Written } from '../core/types.ts'
 import { readHeld, settleFolder, takeFolder } from '../io/holder.ts'
+import { writeKept } from '../io/kept-answers.ts'
 import { logLine } from '../io/log.ts'
 import { type Change, changeJson, changeText, reach, readJson, readLines, writeJson } from '../io/store.ts'
 import { maskWords, type Masked } from '../io/words.ts'
@@ -24,6 +25,7 @@ import { secretStrings } from '../text/secrets.ts'
 import { noteByHand, statePage, workSteps, workTexts } from '../text/work.ts'
 import { heldByHand, mineByHand } from './begin.ts'
 import { type Judged, judgeWorkspace, makeWorkspace, type Wanted } from './open-workspace.ts'
+import { tookWork } from './taken.ts'
 
 export function open($: EngineInterface): Operation {
   return {
@@ -46,10 +48,14 @@ export function open($: EngineInterface): Operation {
           items: { type: 'string', minLength: 1 },
           minItems: 1,
           description:
-            'The request in the words of the person, one text for each sentence; a block they pasted stays one text. A new work needs it.',
+            'The request in the words of the person, one text for each sentence; a block they pasted stays one text. A new work needs it. For a work that is open here, a later instruction of theirs that changes what is made, which gets the next numbers.',
         },
-        way: { enum: ['small', 'full'], default: 'full', description: 'How the session works. Without it, full.' },
-        wayReason: { type: 'string', description: 'Why it works that way.' },
+        way: {
+          enum: ['quick', 'normal', 'thorough'],
+          default: 'thorough',
+          description: 'The level the work of the session is checked at. Without it, thorough.',
+        },
+        wayReason: { type: 'string', description: 'Why it is checked at that level.' },
         session: { type: 'string', minLength: 1, description: 'The planned session to begin.' },
         place: {
           enum: ['stay'],
@@ -108,7 +114,7 @@ async function runOpen($: EngineInterface, call: Call): Promise<Outcome> {
     readonly way?: Session['way']
     readonly wayReason?: string
   } & ({ readonly session: string } | { readonly kind: Work['kind']; readonly request: readonly string[] })
-  const how: Way = { way: given.way ?? 'full', wayReason: given.wayReason ?? null }
+  const how: Way = { way: given.way ?? 'thorough', wayReason: given.wayReason ?? null }
   // The name becomes a path, so its form is looked at first.
   const reason = refuseName(given.work)
   if (reason !== null) return refuse(reason)
@@ -155,7 +161,6 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     kind,
     workspace: call.place.workspace,
     remote: null,
-    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
     pluginVersion,
     createdAt: at,
     confirmed: at,
@@ -172,15 +177,24 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     (await save(workSteps.writeWork, () => writeJson($, call, workFile(folder), made))) ??
     (await save(workSteps.writeLog, () => logLine($, call, 'opened', { way })))
   if (unsaved?.kind === 'refused') return unsaved
+  const ofKept = unsaved === null ? await followOpened($, call) : []
   const workspace = await setUp($, call, name, judged, unsaved)
   // The request may stand by now though a later write did not go through, so what it lacks is said in either case.
   const { text } = ran([
     unsaved === null ? workTexts.opened(session, name, folder) : unsaved.text,
+    ...ofKept,
     ...sayings(workspace),
     request.isMasked || reason.isMasked ? secretStrings.notKept : null,
     request.fault ?? reason.fault,
   ])
   return { kind: unsaved === null && workspace?.kind !== 'stops' ? 'ran' : 'failed', text }
+}
+
+/** What follows once the session stands in the record and in the log. It gives the sentences for the answer. */
+async function followOpened($: EngineInterface, call: Call): Promise<readonly string[]> {
+  const said = await step(workSteps.writeKept, () => writeKept($, call))
+  await step(workSteps.takeWork, () => tookWork($, call))
+  return said
 }
 
 /** How the call ends before its first write where the folder does not take the session, or what was judged of it. */
@@ -258,9 +272,11 @@ async function goOn(
     ))
   const unsaved = unadded ?? (await save(workSteps.writeLog, () => logOpened($, call, folder, session)))
   const isSaved = unadded === null && isAdded
+  const ofKept = unsaved === null ? await followOpened($, call) : []
   const workspace = await setUp($, call, name, judged, unsaved)
   const { text } = ran([
     workTexts.openAlready(session.name, name),
+    ...ofKept,
     ...sayings(workspace),
     isSaved ? workTexts.wordsAdded(path) : null,
     request.isMasked && (isAdded || unadded !== null) ? secretStrings.notKept : null,
@@ -270,13 +286,19 @@ async function goOn(
   return { kind: unsaved === null && workspace?.kind !== 'stops' ? 'ran' : 'failed', text }
 }
 
-/** The text of `request.md` with the sentences it does not hold, or `null` where it holds them all. */
+/**
+ * The text of `request.md` with these sentences behind it, but for as many of the first as it ends with already, or `null`
+ * where that is all of them. So the same call made again adds nothing, and an instruction in the words of an earlier
+ * sentence still gets a number of its own.
+ */
 function addLostWords(kept: string | null, sentences: readonly string[], today: string): string | null {
   const wordsOf = (text: string): readonly string[] =>
     [...text.matchAll(/^\d+\. (.*)$/gm)].map(([, words = '']) => words)
   const standing = wordsOf(kept ?? '')
-  const lost = wordsOf(addToRequest(null, sentences, '')).filter((words) => !standing.includes(words))
-  return lost.length === 0 ? null : addToRequest(kept, lost, today)
+  const given = wordsOf(addToRequest(null, sentences, ''))
+  let count = Math.min(standing.length, given.length)
+  while (!given.slice(0, count).every((words, index) => words === standing.at(index - count))) count -= 1
+  return count === given.length ? null : addToRequest(kept, given.slice(count), today)
 }
 
 /** How the call ends where a work of this name cannot be made, or `null`. */
@@ -385,9 +407,11 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
   // The reason stands nowhere where the session was open before.
   const ofReason = [masked.isMasked && !now.isOpen ? secretStrings.notKept : null, masked.fault]
   if (unsaved !== null) return { ...unsaved, text: ran([unsaved.text, ...ofReason]).text }
+  const ofKept = await followOpened($, call)
   const workspace = await setUp($, call, name, judged, null)
   const { text } = ran([
     now.isOpen ? workTexts.openAlready(session, name) : workTexts.opened(session, name, folder),
+    ...ofKept,
     ...sayings(workspace),
     ...ofReason,
   ])
@@ -441,7 +465,6 @@ function sessionOf(call: Call, name: string, number: number, at: string, { way, 
     end: null,
     way,
     wayReason,
-    changedLinesAtOpen: null,
     stoppedAt: null,
   }
 }

@@ -223,7 +223,7 @@ export const endSteps = {
 export const reportSteps = {
   findAgent: 'read which work the agent belongs to',
   readRecord: "read the agent's record",
-  readPlan: 'read the plan',
+  readOrder: 'read the order of the agent',
   maskTexts: 'take secrets out of the report',
   writeReport: 'write the report',
   writePage: "write the report's page",

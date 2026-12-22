@@ -29,10 +29,14 @@ export function readHeld($: EngineInterface, scope: Scope): Promise<Found<Held>>
 
 // Who typed a call
 
-/** Run when the person types one of the two commands after which the calls of the model count as typed. */
+/**
+ * Run when the person types one of the two commands after which the calls of the model count as typed. A `start` drops
+ * the answers kept for the work of an earlier one.
+ */
 export async function noteStart($: EngineInterface, page: 'start' | 'setup'): Promise<void> {
   const { value: old = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
   await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, typePage(old, page))
+  if (page === 'start') await $.state.set({ plugin: 'orchestra', key: 'keptAnswers' }, [])
 }
 
 /** Run at the start of each turn of the main conversation: a typed page gets its turn, and a `setup` then ends with it. */

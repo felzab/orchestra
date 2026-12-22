@@ -346,12 +346,11 @@ const work = {
   kind: 'build',
   workspace: '/shop',
   remote: null,
-  capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
   pluginVersion: '1.0.0',
   createdAt: at,
   confirmed: at,
   end: null,
-  sessions: [{ ...session, way: 'full', wayReason: null, changedLinesAtOpen: null }],
+  sessions: [{ ...session, way: 'thorough', wayReason: null }],
 }
 
 /** A folder where `conversation` is named for the work 'shop', and the faults logged there. */

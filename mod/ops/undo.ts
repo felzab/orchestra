@@ -72,7 +72,9 @@ async function runUndo($: EngineInterface, call: Call, parts: readonly UndoPart[
       ...said,
       not,
       undoTexts.conflict(reverted.paths),
-      ...(later.length === 0 ? [] : [undoTexts.later(later)]),
+      ...(later.length === 0
+        ? []
+        : [undoTexts.later(later.map(({ agent, commit }) => ({ agent: agent ?? undoTexts.someAgent, commit })))]),
       call.caller === 'person' ? undoTexts.tellClaude : undoTexts.askPerson,
     ])
   }

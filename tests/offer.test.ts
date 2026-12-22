@@ -85,9 +85,8 @@ async function folderOf(conversation: string, sessionEnd: string | null) {
     conversations: [{ id: conversation, title: null, since }],
     start: since,
     end: sessionEnd,
-    way: 'full',
+    way: 'thorough',
     wayReason: null,
-    changedLinesAtOpen: null,
   }
   const work = {
     format: 1,
@@ -95,7 +94,6 @@ async function folderOf(conversation: string, sessionEnd: string | null) {
     kind: 'build',
     workspace: '/shop',
     remote: null,
-    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
     pluginVersion: '1.0.0',
     createdAt: since,
     confirmed: since,
