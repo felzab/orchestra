@@ -150,12 +150,13 @@ test('the order stands at its path as the renderer gives it, and the call names 
 })
 
 test('the call holds the isolation for an agent that changes files, and none for a research or without git', async () => {
-  for (const [job, hasGit, isolation] of [
-    ['proof', true, 'worktree'],
-    ['research', true, undefined],
-    ['build', false, undefined],
+  for (const [item, job, hasGit, isolation] of [
+    ['S1', 'proof', true, 'worktree'],
+    ['S1', 'research', true, undefined],
+    // On the work's own documents alone, since without git nobody is sent out to change the folder.
+    ['S2', 'build', false, undefined],
   ] as const) {
-    const answer = await callBrief(folderOf({ hasGit }), { item: 'S1', job })
+    const answer = await callBrief(folderOf({ hasGit }), { item, job })
     expect([job, agentCallIn(answer.text).isolation]).toEqual([job, isolation])
   }
 })
