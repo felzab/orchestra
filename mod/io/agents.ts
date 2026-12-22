@@ -116,17 +116,13 @@ const ended: readonly AgentStatus[] = ['idle', 'completed', 'failed', 'killed']
 export const hasEnded = (status: AgentStatus): boolean => ended.includes(status)
 
 /**
- * Whether an agent runs. The list of Claude Code's agents decides where it names the agent's id. Where it does not, as
- * after the agent's task was dropped or in a new process, the agent runs only where this conversation started it in this
- * process and its record says it was not seen to end. A `/clear` begins another conversation, so it empties that memory.
+ * Whether an agent runs, by Claude Code's own list, which names each agent at work from its first turn on, after a
+ * compaction and after a `/clear` too. One the list does not name does not run, as an agent of an earlier process.
  */
-export async function runs($: EngineInterface, record: Helper): Promise<boolean> {
-  const { agentId = null } = record
+export async function runs($: EngineInterface, { agentId = null }: Helper): Promise<boolean> {
   if (agentId === null) return false
   const listed = (await $.agent.list()).find(({ id }) => id === agentId)
-  if (listed !== undefined) return !hasEnded(listed.status)
-  const { value: isOurs = false } = await $.state.get({ plugin: 'orchestra', key: 'startedAgents', id: agentId })
-  return isOurs && isUnderWay(record)
+  return listed !== undefined && !hasEnded(listed.status)
 }
 
 /** Whether an agent's record reads `dispatched` or `running`, as one that was not seen to end. */
@@ -217,9 +213,4 @@ export async function stopOne($: EngineInterface, taskId: string): Promise<strin
   } catch (error) {
     return error instanceof Error ? error.message : String(error)
   }
-}
-
-/** Notes that this conversation started the agent of this id in this process, anew or by a message, for `runs`. */
-export async function noteStarted($: EngineInterface, agentId: string): Promise<void> {
-  await $.state.set({ plugin: 'orchestra', key: 'startedAgents', id: agentId }, true)
 }

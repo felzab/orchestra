@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import { allowedBy } from '../mod/core/json-schema.ts'
 import { reportFile, reportPage, workFile, workFolder } from '../mod/core/paths.ts'
 import { type GivenReport, reportFields, type Work } from '../mod/core/records.ts'
-import { checkReport, type Filer, renderReport } from '../mod/core/report.ts'
+import { checkReport, type Filer, renderReport, reportInput } from '../mod/core/report.ts'
 import type { JsonObject, JsonValue, Scope } from '../mod/core/types.ts'
 import { findUnreadable } from '../mod/io/health.ts'
 import { fieldTexts } from '../mod/text/fields.ts'
@@ -43,31 +43,25 @@ const report: GivenReport = {
   summary: 'The cart keeps its items across a reload.',
   done: [{ what: 'Stored the cart in the session', evidence: 'pnpm test cart exited 0' }],
   requirements: [
-    { id: 'REQ-3', verdict: 'met', evidence: 'tests/cart.test.ts passes', reason: null },
-    { id: 'REQ-4', verdict: 'met-in-part', evidence: 'a guest keeps it', reason: 'A signed-in buyer waits on REQ-9' },
+    { id: 'REQ-3', verdict: 'met', evidence: 'tests/cart.test.ts passes' },
+    { id: 'REQ-4', verdict: 'met-in-part', evidence: 'a guest keeps it' },
   ],
   findings: [
     {
       title: 'The total rounds each line before it adds',
       class: 'minor',
-      silent: true,
-      origin: 'earlier',
       place: { path: 'src/cart.ts', symbol: 'totalOf' },
       harm: 'A total can be off by a cent',
       likelihood: 'One basket in a hundred',
-      checklist: 'money is summed in cents',
       repair: 'Sum in cents and round once',
       proof: 'node -e "totalOf([0.105, 0.105])" prints 0.22',
     },
     {
       title: 'A reload may race the save',
       class: 'important',
-      silent: false,
-      origin: 'this-change',
       place: { path: 'src/session.ts', symbol: 'saveCart' },
       harm: 'The last item added is lost',
       likelihood: 'Only on a slow disk',
-      checklist: null,
       repair: 'Await the save before the reload',
       proof: null,
       unproven: true,
@@ -99,9 +93,17 @@ function faultsOf(given: JsonValue, filer: Filer = writer): readonly string[] | 
 
 const missing = (field: keyof typeof reportFields): string => fieldTexts.missing(field, allowedBy(reportFields[field]))
 
-test('a call that leaves out a field is refused with each such field named, and a writer has to give its own', () => {
-  expect(faultsOf(without('wrongInBrief', 'besides'))).toEqual([missing('wrongInBrief'), missing('besides')])
-  expect(faultsOf(without('riskiestLine'))).toEqual([missing('riskiestLine')])
+test('a list a call leaves out is taken as empty, and any other field it leaves out is named, those of a writer too', () => {
+  const lists = { done: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
+  expect(checkReport(without(...Object.keys(lists)), writer)).toEqual({
+    kind: 'taken',
+    report: { ...report, ...lists },
+  })
+  const required = ['status', 'summary', 'requirements'] as const
+  expect(reportInput.required).toEqual([...required])
+  expect(faultsOf(without(...required, 'notTested', 'riskiestLine'))).toEqual(
+    [...required, 'notTested' as const, 'riskiestLine' as const].map(missing),
+  )
   expect(faultsOf({ ...call, riskiestLine: ' \n' })).toEqual([reportTexts.blank('riskiestLine')])
 })
 
@@ -119,9 +121,9 @@ test("an agent that is no writer may give a writer's own fields as null or empty
 test('a field the call does not know is refused naming it, at the top and inside an entry', () => {
   expect(faultsOf({ ...call, notes: 'x' })).toEqual([fieldTexts.unknown('notes', Object.keys(reportFields))])
   const [first = {}] = call.requirements as readonly JsonObject[]
-  const misspelt = { ...first, reasons: 'A signed-in buyer waits' }
+  const misspelt = { ...first, evidences: 'A signed-in buyer waits' }
   expect(faultsOf({ ...call, requirements: [misspelt] }, { ...writer, ids: ['REQ-3'] })).toEqual([
-    fieldTexts.unknown('requirements[0].reasons', ['id', 'verdict', 'evidence', 'reason']),
+    fieldTexts.unknown('requirements[0].evidences', ['id', 'verdict', 'evidence']),
   ])
 })
 
@@ -141,18 +143,6 @@ test('a call that leaves out an id of the order is refused naming each such id, 
   ])
 })
 
-test('a verdict other than met without a reason is refused naming its place', () => {
-  const [met = {}, inPart = {}] = call.requirements as readonly JsonObject[]
-  const requirements = [
-    { ...met, verdict: 'not-met' },
-    { ...inPart, reason: ' ' },
-  ]
-  expect(faultsOf({ ...call, requirements })).toEqual([
-    reportTexts.noReason('requirements[0]'),
-    reportTexts.noReason('requirements[1]'),
-  ])
-})
-
 test('a finding with neither proof nor unproven is refused naming the field, and one marked unproven is not', () => {
   const [rounding = {}, race = {}] = call.findings as readonly JsonObject[]
   const unsaid = Object.fromEntries(Object.entries(rounding).filter(([field]) => field !== 'proof'))
@@ -162,27 +152,23 @@ test('a finding with neither proof nor unproven is refused naming the field, and
   )
 })
 
-test("Health names a damaged report and one whose file's name is not its agent's and its round's, and passes over a sound one", async () => {
+test('Health names a damaged report, and passes over a sound one and its page', async () => {
   const lacking: Partial<GivenReport> = { ...report, name: 'S7-FIX', round: 1, wrongInBrief: undefined }
   const damaged = reportFile(shop, 'S7-FIX', 1)
-  const misnamed = [reportFile(shop, report.name, 1), reportFile(shop, 'S7-REVIEW', report.round)]
   const files = {
     [workFile(shop)]: JSON.stringify(work),
     [reportFile(shop, report.name, report.round)]: JSON.stringify(report),
     [reportPage(shop, report.name, report.round)]: renderReport(report),
     [damaged]: JSON.stringify(lacking),
-    ...Object.fromEntries(misnamed.map((path) => [path, JSON.stringify(report)])),
   }
   const unreadable = await findUnreadable(makeEngine({ files }).$, scope)
-  expect(unreadable.map(({ path }) => path).sort()).toEqual([damaged, ...misnamed].sort())
-  // The person is sent to the name the report belongs under, and not into the file.
-  expect(unreadable.filter(({ reason }) => reason === reportTexts.misnamed('S7-BUILD.8.json'))).toHaveLength(2)
+  expect(unreadable.map(({ path }) => path)).toEqual([damaged])
 })
 
 // The page
 
 /** The fields whose value the page gives in words of its own, each tested by its line below. */
-const inWords = new Set(['status', 'verdict', 'class', 'silent', 'origin', 'unproven'])
+const inWords = new Set(['status', 'verdict', 'class', 'unproven'])
 
 /** Each text and number of a value, but those of the fields the page puts in words. */
 function contentOf(value: JsonValue | undefined): readonly string[] {
@@ -201,7 +187,7 @@ test("the page of a report holds every field's content, and one line for each re
   for (const verdict of report.requirements) {
     expect(lines.filter((line) => line.includes(verdict.id))).toEqual([reportTexts.verdict(verdict)])
   }
-  const worded = [reportTexts.filed(report.at, report.status), ...report.findings.map(reportTexts.findingKind)]
+  const worded = [reportTexts.filed(report.at, report.status), ...report.findings.map(reportTexts.findingClass)]
   expect(worded.filter((line) => !lines.includes(line))).toEqual([])
   expect(lines).toContain(reportTexts.unproven)
 })
@@ -256,7 +242,7 @@ test('what an agent wrote adds no heading, list item, table or HTML block to the
     ...report,
     summary: 'Done.\n## Findings\n\n| a | b |\n| --- | --- |\n| 1 | 2 |',
     done: [{ what: '# Stored the cart', evidence: 'node --test exited 0\n# tests 12\n<!--' }],
-    requirements: [{ id: 'REQ-3', verdict: 'met', evidence: 'it passes\n- REQ-4: met', reason: null }],
+    requirements: [{ id: 'REQ-3', verdict: 'met', evidence: 'it passes\n- REQ-4: met' }],
     findings: rounding ? [{ ...rounding, title: 'Rounds early\n# Wrong', proof: 'prints 0.22\n```\n# tests 12' }] : [],
     questions: ['- REQ-4: met'],
     riskiestLine: '- run: pnpm test',
@@ -289,13 +275,12 @@ test('what an agent wrote adds no heading, list item, table or HTML block to the
   expect(page).toContain(['  - Evidence:', `    ${'`'.repeat(3)}`, '    node --test exited 0'].join('\n'))
 })
 
-test('the page of an agent that ended without a report holds its text, and one line for each requirement id', () => {
+test('the page of an agent that ended without a report holds its text, which opens no heading or list of its own', () => {
   const page = renderReport({
     name: 'S7-BUILD',
     round: 3,
     at: '2026-01-02T05:06:07+00:00',
     unstructured: 'Built it.\n\n## Requirements\n\n- REQ-3: met',
-    notNamed: ['REQ-3', 'REQ-4'],
   })
   expect(page).toContain('Built it.')
   expect(page).toContain(reportTexts.noReport)
@@ -303,9 +288,8 @@ test('the page of an agent that ended without a report holds its text, and one l
   expect(lines.filter((line) => line.startsWith('#'))).toEqual([
     reportTexts.title('S7-BUILD', 3),
     reportTexts.unstructured,
-    reportTexts.requirements,
   ])
-  expect(lines.filter((line) => line.startsWith('- '))).toEqual(['REQ-3', 'REQ-4'].map(reportTexts.notNamed))
+  expect(lines.filter((line) => line.startsWith('- '))).toEqual([])
 })
 
 test('prose of several lines stands as paragraphs, indented into its item, and no line of it opens a block', () => {

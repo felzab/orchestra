@@ -391,14 +391,6 @@ test('while an agent runs, or may run, nothing goes and the session stays open',
   const cases: readonly (readonly [string, (one: Shop) => unknown])[] = [
     [name, ({ listed }) => listed.push({ id: 'a7', status: 'running', type: 'orchestra:writer' })],
     [name, ({ listed }) => listed.push({ id: 'a7', status: 'waiting', type: 'orchestra:writer' })],
-    // Claude Code has dropped it from its list.
-    [
-      name,
-      (one) => {
-        one.record('a7', name, { state: 'running' })
-        one.state.set('startedAgents#a7', true)
-      },
-    ],
     [record, ({ files }) => files.set(record, '{')],
     [
       started,

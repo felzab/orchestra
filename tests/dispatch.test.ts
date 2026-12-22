@@ -577,9 +577,7 @@ test('the record names the agent whose work it takes up where the first block of
 test("the spawn writes the agent's index and its record's id before anything that can fail, under the type that starts", async () => {
   const folder = await folderOf({ orders: [build] })
   const set = (ref: { key: string }, value: unknown) =>
-    ref.key === 'startedAgents'
-      ? Promise.reject(new Error('planted'))
-      : folder.$.state.set(ref as never, value as never)
+    ref.key === 'lastEventAt' ? Promise.reject(new Error('planted')) : folder.$.state.set(ref as never, value as never)
   const $ = { ...folder.$, state: { ...folder.$.state, set } } as unknown as EngineInterface
   // A hook of another plugin above orchestra's changed the type the agent starts as.
   const beneath = async (): Promise<ToolCallResult> => {
@@ -1162,7 +1160,7 @@ test('where the spawn handler throws after it has gone on, the start stands as C
     [`${data}/started/a7.json`]: JSON.stringify(startedA7),
     [recordOf]: JSON.stringify({ name: 'S1-BUILD', session: 'shop-1', state: 'reported', report: null, agentId: 'a7' }),
   })
-  on('state.set', { plugin: 'orchestra', key: 'startedAgents' }, () => ({ deny: 'did not answer within 10000ms' }))
+  on('state.set', { plugin: 'orchestra', key: 'lastEventAt' }, () => ({ deny: 'did not answer within 10000ms' }))
   const started = await $.agent.spawn(resumed)
   expect([started.agentId, started.model, reached.spawn]).toEqual(['a7', 'claude-opus-5-5', 1])
   expect(faultsIn(engine)).toHaveLength(1)
