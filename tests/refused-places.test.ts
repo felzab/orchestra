@@ -60,6 +60,8 @@ test('the home folder, a root and the three folders in it or elsewhere are refus
     [{ ...windows, moved }, 'D:/Bilder', null],
     [{ ...linux, moved: { DOWNLOAD: '/data/Geladen' } }, '/data/Geladen', 'your Downloads folder'],
     [{ ...linux, moved: { DOWNLOAD: '/data/Geladen' } }, '/data', null],
+    // Claude Code reads a path that is not whole from the session's folder.
+    [{ ...linux, moved: { DOCUMENTS: 'papers' }, links: { papers: '/disk/papers' } }, '/disk/papers', null],
     // Without `xdg-user-dir`, and with a home folder and one of the three behind links.
     [linux, '/home/ada/Downloads', 'your Downloads folder'],
     [linux, '/home/ada/shop', null],

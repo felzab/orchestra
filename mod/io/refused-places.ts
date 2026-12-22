@@ -27,10 +27,10 @@ export async function refusedPlaceOf($: EngineInterface, path: string): Promise<
 
 /** Which of the three stands at this path, by where each is said to stand. */
 async function findIn($: EngineInterface, path: string, placeOf: (name: string) => string): Promise<string | null> {
-  const spelled = await Promise.all(
-    // One that is a link to nowhere, or a relative path, is not this folder.
-    movable.map(({ name }) => spellPath($, placeOf(name)).catch(() => null)),
-  )
+  // One that is a link to nowhere, or is not written in full, is not this folder.
+  const spell = async (place: string): Promise<string | null> =>
+    /^(?:[A-Z]:)?\//.test(place) ? spellPath($, place).catch(() => null) : null
+  const spelled = await Promise.all(movable.map(({ name }) => spell(placeOf(name))))
   const found = movable.find((_, index) => spelled[index] === path)
   return found === undefined ? null : refusedPlaceTexts.movable(found.name)
 }
