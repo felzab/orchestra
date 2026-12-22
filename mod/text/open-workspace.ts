@@ -18,6 +18,12 @@ export const openWorkspaceTexts = {
   refusedPlace: (name: string): string =>
     `This folder is ${name}, where orchestra never sets up Git. So nothing was opened, and nothing was changed. The ` +
     'work needs a folder of its own.',
+  /** `path` is where the repository stands whose top is this refused place, above the folder that was opened. */
+  insideRefused: (name: string, path: string): string =>
+    `The folder you opened belongs to a Git repository that covers ${name}, at ${path}. Orchestra would work on all of ` +
+    'that, so nothing was opened, and nothing was changed. If the folder is a project of its own, it needs a Git ' +
+    'repository of its own: run git init in it after the yes of the person. Then start a new session of Claude Code ' +
+    'in that folder and type /orchestra:start.',
   gitMissing:
     'Git is not installed on this computer. Orchestra needs this program to build anything, since it keeps each ' +
     'version of your files with it. So nothing was opened, and nothing was changed. begin names the command that ' +

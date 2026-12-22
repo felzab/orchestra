@@ -131,6 +131,18 @@ test('where nothing can be built open ends with 1, says why and changes nothing'
     expect(text).toContain(words)
     expect([new Map(shop.files), shop.made.checkouts()]).toEqual(before)
   }
+
+  // Its top is the home folder, which is not the folder the person opened.
+  const covered = placeOf({ folder: '/home/ada', git: 'has' })
+  covered.files.set('/home/ada/projects/shop/a.txt', 'one\n')
+  const root = () => Promise.resolve('/home/ada/projects/shop')
+  const { text, exitCode } = await open(
+    { $: { ...covered.$, session: { ...covered.$.session, root } } },
+    asked('build'),
+  )
+  expect(exitCode).toBe(1)
+  expect(text).toContain('a Git repository that covers your home folder, at /home/ada/.git')
+  expect(text).not.toContain('This folder is your home folder')
 })
 
 test('a work that only reads, and a plan outside a synced folder, is opened anywhere and leaves the folder alone', async () => {

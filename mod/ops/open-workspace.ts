@@ -15,6 +15,7 @@ import { cutBranch } from '../io/session-cut.ts'
 import { changeJson, readJson } from '../io/store.ts'
 import { isAnswered, syncedOf } from '../io/synced.ts'
 import { endUnwritten, nameFile } from '../io/work.ts'
+import { below, spellPath } from '../io/workspace.ts'
 import { briefGitTexts } from '../text/brief-git.ts'
 import { openWorkspaceTexts } from '../text/open-workspace.ts'
 import { workTexts } from '../text/work.ts'
@@ -59,7 +60,15 @@ export async function judgeWorkspace(
   if (isPlan) return { kind: 'judged', found: null }
 
   const place = await refusedPlaceOf($, workspace)
-  if (place !== null) return no(openWorkspaceTexts.refusedPlace(place))
+  if (place !== null) {
+    // The top of a repository counts as the folder, and the person may have opened one further down.
+    const isOpened = (await spellPath($, await $.session.root())) === workspace
+    return no(
+      isOpened
+        ? openWorkspaceTexts.refusedPlace(place)
+        : openWorkspaceTexts.insideRefused(place, below(workspace, '.git')),
+    )
+  }
   const history = await historyOf($, workspace)
   switch (history.git) {
     case 'missing':
