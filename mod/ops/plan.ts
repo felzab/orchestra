@@ -7,15 +7,16 @@
 // written, since every order rendered from the plan would carry it.
 //
 // `plan.json` is written first, and behind it the file `from` and the level in `work.json`. A call that is cut off between
-// them is made good by the same call: a line whose requirement stands in the plan gets the id it has there.
+// them is made good by the same call as far as its requirements go: one whose words stand in the plan keeps the id it has
+// there, in the call and in the file.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { lineBreaks } from '../core/order.ts'
 import { planFile, requestFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
-import { changePlan, type NewLine, type Numbers, type PlanCall, type PlanChange, words } from '../core/plan-change.ts'
+import { changePlan, type MetId, type NewLine, type Numbers, type PlanCall, type PlanChange, words } from '../core/plan-change.ts'
 import { asPlan, asRuling, asWork, proofKinds } from '../core/records.ts'
 import { giveId, readRequirementLine } from '../core/requirement-lines.ts'
-import type { Call, Operation, Outcome, Schema, Scope } from '../core/types.ts'
+import type { Call, Operation, Outcome, Schema, Scope, Written } from '../core/types.ts'
 import { findOrdered } from '../io/agents.ts'
 import { look } from '../io/holder.ts'
 import { changeJson, changeText, readJson, readLines, readText } from '../io/store.ts'
@@ -26,6 +27,7 @@ import { planSteps, planTexts } from '../text/plan.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workTexts } from '../text/work.ts'
+import { tellFault } from './sections.ts'
 
 /** The fields of a call, which the dispatch has held to the schema. */
 interface Given extends PlanCall {
@@ -150,7 +152,7 @@ export function plan($: EngineInterface): Operation {
     handler: (call) => runPlan($, call),
     byHand: [
       `Write no key, password or other secret into byhand.md, and put "${secretStrings.removed}" in its place.`,
-      'Keep the plan in your reply: the requirements with statement, source, proof and what each needs, the items with their requirements, paths, premises and edges, the sessions with what each builds, buys and costs, and the sentences and rulings that are only context. Write each as one line into byhand.md.',
+      'Keep the plan in your reply: the requirements with statement, source, proof and what each needs, the items with their requirements, paths, premises and edges, the sessions with what each builds, buys and costs and, for the open one, its level with the reason, and the sentences and rulings that are only context. Write each as one line into byhand.md.',
       'Give a new requirement the id behind the highest one. Compare the ids by a search for REQ-[0-9]+ over the specification and the briefs.',
       noteByHand,
     ],
@@ -195,6 +197,7 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
   const { from, ...given } = placed.given
   const file = from === undefined ? null : await step(planSteps.readFile, () => readNewLines($, call, from))
   if (file !== null && 'kind' in file) return file
+  const { lines = [], met = [] } = file ?? {}
   const fields = [...masked.fields, ...(file?.fields ?? [])]
   const told = [
     fields.length === 0 ? null : `${secretStrings.notKept} ${planTexts.maskedIn(fields)}`,
@@ -207,7 +210,7 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
   let made = { refusal: '' } as ReturnType<typeof changePlan>
   const written = await step(planSteps.writePlan, () =>
     changeJson($, call, planFile(folder), asPlan, (old) => {
-      made = changePlan(old, given, { work: work.value, lines: file?.lines ?? [], sentences, rulings })
+      made = changePlan(old, given, { work: work.value, lines, met, sentences, rulings })
       return 'refusal' in made ? null : made.fields
     }),
   )
@@ -220,18 +223,18 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
   const unsaved: string[] = []
   const said = [...change.said]
   if (from !== undefined && file !== null) {
-    if (file.lines.length === 0) said.push(planTexts.noNewLine(from))
+    if (lines.length === 0) said.push(planTexts.noNewLine(from))
     else {
-      const ids = new Map(file.lines.map(({ raw }, index) => [raw, change.lineIds[index] ?? '']))
-      const fault = endUnwritten(await step(planSteps.writeIds, () => writeIds($, call, from, ids)))
+      const ids = new Map(lines.map(({ raw }, index) => [raw, change.lineIds[index] ?? '']))
+      const fault = await findFault($, call, () => step(planSteps.writeIds, () => writeIds($, call, from, ids)))
       if (fault === null) said.push(planTexts.idsWritten(from))
-      else unsaved.push(fault.text, planTexts.idsNotWritten(from))
+      else unsaved.push(fault, planTexts.idsNotWritten(from))
     }
   }
   const { way } = change
   if (way !== null) {
-    const fault = endUnwritten(
-      await step(planSteps.writeWay, () =>
+    const fault = await findFault($, call, () =>
+      step(planSteps.writeWay, () =>
         changeJson($, call, workFile(folder), asWork, (old) => {
           const open = old === null ? null : findOpenSession(old)
           return old === null ? null : { sessions: old.sessions.map((one) => (one === open ? { ...one, ...way } : one)) }
@@ -239,11 +242,17 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
       ),
     )
     if (fault === null) said.push(planTexts.waySet(way.way))
-    else unsaved.push(fault.text, planTexts.wayNotWritten)
+    else unsaved.push(fault, planTexts.wayNotWritten)
   }
   const { outdated } = change
-  const agents =
-    outdated.length === 0 ? [] : await step(planSteps.findOrders, () => findOrdered($, folder, outdated))
+  let agents: readonly string[] = []
+  const unread = await findFault($, call, async () => {
+    if (outdated.items.length === 0) return null
+    const { requirements, items } = outdated
+    agents = await step(planSteps.findOrders, () => findOrdered($, folder, requirements, items))
+    return null
+  })
+  if (unread !== null) unsaved.push(unread, planTexts.ordersNotRead)
   const { text } = ran([
     ...(said.length === 0 ? [planTexts.nothing] : said),
     agents.length === 0 ? null : planTexts.oldOrders(agents),
@@ -251,6 +260,19 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
     ...told,
   ])
   return { kind: unsaved.length === 0 ? 'ran' : 'failed', text }
+}
+
+/**
+ * Why a step behind the write of the plan did not go through, or `null` where it did. A fault is told and not thrown: the
+ * general answer to one says to make the same call again, which would add each item and session once more.
+ */
+async function findFault($: EngineInterface, call: Call, run: () => Promise<Written | null>): Promise<string | null> {
+  try {
+    return endUnwritten(await run())?.text ?? null
+  } catch (error) {
+    if (call.signal.aborted) throw error
+    return tellFault($, call, error, call, 'plan')
+  }
 }
 
 // What the call is judged by
@@ -283,31 +305,41 @@ interface ReadLine extends NewLine {
   readonly raw: string
 }
 
-/** The lines of a file that are requirements without an id, their secrets taken out, or how the call ends without them. */
-async function readNewLines(
-  $: EngineInterface,
-  call: Call,
-  path: string,
-): Promise<
-  { readonly lines: readonly ReadLine[]; readonly fields: readonly string[]; readonly fault: string | null } | Outcome
-> {
+/** What a file of requirements holds. */
+interface ReadFile {
+  /** The lines that have no id yet, their secrets taken out. */
+  readonly lines: readonly ReadLine[]
+  /** The ids of the others. */
+  readonly met: readonly MetId[]
+  /** The places a secret was taken out of. */
+  readonly fields: readonly string[]
+  readonly fault: string | null
+}
+
+/** Reads the file `from`, or gives how the call ends without it. */
+async function readNewLines($: EngineInterface, call: Call, path: string): Promise<ReadFile | Outcome> {
   const found = await readText($, path)
   if (found.kind === 'unreadable') return endUnreadable(found.file)
   if (found.kind === 'missing') return refuse(planTexts.noFile(path))
   const lines: ReadLine[] = []
+  const met: MetId[] = []
   const fields: string[] = []
   let fault: string | null = null
   for (const [index, raw] of found.value.split(lineEnd).entries()) {
     const read = readRequirementLine(raw)
-    if (read === null || read.id !== null) continue
     const number = index + 1
+    if (read === null) continue
+    if (read.id !== null) {
+      met.push({ id: read.id, line: number })
+      continue
+    }
     const { statement, source, proof } = read
     const masked = await maskValue($, call, { statement, source, proof }, `line ${String(number)}`)
     fields.push(...masked.fields)
     fault ??= masked.fault
     lines.push({ ...read, ...(masked.value as unknown as Pick<ReadLine, 'statement' | 'source' | 'proof'>), number, raw })
   }
-  return { lines, fields, fault }
+  return { lines, met, fields, fault }
 }
 
 const lineEnd = /\r?\n/

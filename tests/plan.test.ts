@@ -200,6 +200,9 @@ test('an id given a second time with another statement is refused, with both sta
   const both = await callPlan(fresh, { items: [item(), item({ requirements: [coffee] })] })
   expect(both.exitCode).toBe(1)
   expect(both.text).toContain('"items[0].requirements[0]" gives REQ-7')
+  // A kind that the plan lacks is a difference too, and none that is passed over.
+  const old = folderOf({ [planPath]: JSON.stringify({ format: 1, sessions: [], requirements: [{ ...stored, kind: null }], items: [] }) })
+  expect((await callPlan(old, { items: [item()] })).text).toContain('"items[0].requirements[0].kind"')
   expect(fresh.files.has(planPath)).toBe(false)
   expect((await callPlan(folder, { items: [item()] })).exitCode).toBe(0)
   expect(readPlan(folder).requirements).toEqual([stored])
@@ -285,6 +288,7 @@ test('where Claude Code cannot look for secrets, the answer says so once and the
 // The requirements, the edges and the sessions
 
 const tea = { statement: 'It sells tea.', source: 'sentence 1', proof: 'a cup is sold', kind: 'test' }
+const coffee = { ...tea, statement: 'It sells coffee.' }
 const row = (number: number, change: JsonObject = {}): JsonObject => ({ id: `REQ-${String(number)}`, ...tea, ...change })
 const box = (number: number, change: JsonObject = {}): JsonObject => ({
   ...{ id: `S${String(number)}`, title: 'A part', paths: [], requirements: [], premises: [] },
@@ -321,9 +325,9 @@ const cut = {
 
 test('a new requirement gets the id behind the highest one and the open session, and in a session that plans none', async () => {
   const folder = folderOf()
-  const first = await callPlan(folder, { requirements: [tea, { ...tea, needs: [] }] })
+  const first = await callPlan(folder, { requirements: [tea, { ...coffee, needs: [] }] })
   expect(first).toEqual({ text: planTexts.requirementsAdded(['REQ-1', 'REQ-2']), exitCode: 0 })
-  expect(readPlan(folder).requirements).toEqual([row(1, { session: 'shop-1' }), row(2, { session: 'shop-1' })])
+  expect(readPlan(folder).requirements).toEqual([row(1, { session: 'shop-1' }), row(2, { ...coffee, session: 'shop-1' })])
 
   const plan = readPlan(folder)
   const [one, two] = plan.requirements ?? []
@@ -333,7 +337,7 @@ test('a new requirement gets the id behind the highest one and the open session,
   expect(readPlan(folder).requirements?.at(-1)).toEqual({ id: 'REQ-8', ...whole, session: 'shop-1' })
   // What it needs is set by its id, once the other has one too.
   expect((await callPlan(folder, { requirements: [{ id: 'REQ-2', needs: ['REQ-7'] }] })).exitCode).toBe(0)
-  expect(readPlan(folder).requirements?.[0]).toEqual(row(2, { session: 'shop-1', needs: ['REQ-7'] }))
+  expect(readPlan(folder).requirements?.[0]).toEqual(row(2, { ...coffee, session: 'shop-1', needs: ['REQ-7'] }))
   expect((await callPlan(folder, { requirements: [{ ...tea, id: 'REQ-2' }] })).exitCode).toBe(2)
 
   const planning = { ...sessionOf(1, null), name: 'shop-plan' }
@@ -378,6 +382,8 @@ test('a call with one thing wrong is refused by name and changes no file', async
     [{ sessions: [{ name: 'shop-9', builds: 'x' }] }, '"shop-9"', 'shop-3, shop-4'],
     [{ sessions: [{ name: 'shop-2', builds: 'x' }] }, '"shop-2", which has begun'],
     [{ sessions: [{ name: 'shop-3', state: 'dropped' }] }, 'shop-3', 'REQ-3'],
+    // The person asked for it in this session, so it is no edit of the plan to put it off.
+    [{ sessions: [{ name: 'shop-3', requirements: ['REQ-1'] }] }, 'REQ-1', '`settle`'],
     [{ sessions: [{ name: 'shop-2', way: 'quick' }] }, '"wayReason"'],
     [{ sessions: [{ name: 'shop-3', way: 'quick', wayReason: 'x' }] }, '`open` takes the level'],
     [{ from: 'src/list.md' }, '"from"', '"src/list.md"'],
@@ -395,6 +401,41 @@ test('a call with one thing wrong is refused by name and changes no file', async
   const lost = folderOf(cut)
   lost.files.delete(`${shop}/request.md`)
   expect((await callPlan(lost, { context: [1] })).text).toContain(`${shop}/request.md is missing`)
+})
+
+test('a call is judged by the plan it leaves, in whatever order its entries stand', async () => {
+  const turned = [
+    { id: 'REQ-3', needs: ['REQ-4'] },
+    { id: 'REQ-4', needs: [] },
+  ]
+  const planning = { ...sessionOf(1, null), name: 'shop-plan' }
+  const files = {
+    [workPath]: JSON.stringify({ ...recorded, kind: 'plan', sessions: [planning] }),
+    [planPath]: JSON.stringify({
+      ...{ format: 1, sessions: [planned('shop-1', 'planned')], items: [] },
+      requirements: [row(3), row(4, { ...coffee, needs: ['REQ-3'] })],
+    }),
+  }
+  const instead: readonly JsonObject[] = [{ builds: 'All of it.' }, { name: 'shop-1', state: 'dropped' }]
+  for (const isTurned of [false, true]) {
+    const inOrder = <T>(list: readonly T[]): readonly T[] => (isTurned ? [...list].reverse() : list)
+    const folder = folderOf(files)
+    expect(await callPlan(folder, { requirements: inOrder(turned) })).toMatchObject({ exitCode: 0 })
+    expect(await callPlan(folder, { sessions: inOrder(instead) })).toMatchObject({ exitCode: 0 })
+  }
+})
+
+test('the answer names what a change of an item leaves without one, and who works on by its old order', async () => {
+  const order = (id: string): string => `Agent: ${id}-BUILD\nJob: build\nItem: ${id} · A part\n\n## Paths\n\n- \`x\`\n`
+  const folder = folderOf({ ...cut, ...agentFiles('a3', 'S3-BUILD'), [`${shop}/briefs/S3-BUILD.md`]: order('S3') })
+  const lost = await callPlan(folder, { items: [{ id: 'S1', requirements: [] }, { id: 'S2', requirements: [{ id: 'REQ-3' }] }] })
+  expect(lost.exitCode).toBe(0)
+  expect(lost.text).toContain('On no item now: REQ-1, REQ-2.')
+  expect(lost.text).not.toContain('S3-BUILD')
+  // An item without a requirement, as a study or a document of a plan session.
+  expect((await callPlan(folder, { items: [{ id: 'S3', paths: ['docs/'] }] })).text).toContain('S3-BUILD')
+  const placed = await callPlan(folder, { items: [{ id: 'S4', requirements: [{ id: 'REQ-1' }] }] })
+  expect(placed.text).not.toContain('On no item now')
 })
 
 test('an item is given up once it holds nothing that is open, and what waited for it can begin', async () => {
@@ -435,12 +476,19 @@ test('a session is added under the next number with what it owns, and struck onc
     preconditions: [{ text: 'It works.', requirement: 'REQ-1' }],
   }
   const shelf = { ...told, requirements: ['REQ-2'], specification: `${shop}/specs/shop-2.md` }
-  expect((await callPlan(folder, { requirements: [tea, tea], sessions: [shelf] })).exitCode).toBe(0)
+  const wished = [tea, coffee, { ...tea, source: 'derived: the till' }]
+  const opened = await callPlan(folder, { requirements: wished, sessions: [shelf] })
+  expect(opened.exitCode).toBe(0)
+  // What the call adds itself has left no session.
+  expect(opened.text).not.toContain('from shop-1')
   const [first, second] = readPlan(folder).sessions
   expect(first).toEqual({ number: 1, name: 'shop-1', state: 'running', specification: null, preconditions: [] })
   const named = { number: 2, name: 'shop-2', state: 'planned', specification: 'specs/shop-2.md' } as const
   expect(second).toEqual({ ...told, ...named })
-  expect(readPlan(folder).requirements?.map(({ session }) => session)).toEqual(['shop-1', 'shop-2'])
+  expect(readPlan(folder).requirements?.map(({ session }) => session)).toEqual(['shop-1', 'shop-2', 'shop-1'])
+  const later = await callPlan(folder, { sessions: [{ name: 'shop-2', requirements: ['REQ-3'] }] })
+  expect(later.exitCode).toBe(0)
+  expect(later.text).toContain('REQ-3 from shop-1 to shop-2')
 
   // One that was carried to it is its own too, and goes with its new session as its holder.
   const plan = readPlan(folder)
@@ -449,7 +497,7 @@ test('a session is added under the next number with what it owns, and struck onc
   folder.files.set(planPath, JSON.stringify({ ...plan, requirements }))
   const strike = { name: 'shop-2', state: 'dropped' }
   expect((await callPlan(folder, { sessions: [strike] })).text).toContain('REQ-2')
-  const third = { builds: 'All of it.', buys: 'Less.', costs: 'An ending.', requirements: ['REQ-2'] }
+  const third = { builds: 'All of it.', buys: 'Less.', costs: 'An ending.', requirements: ['REQ-2', 'REQ-3'] }
   expect((await callPlan(folder, { sessions: [strike, third] })).exitCode).toBe(0)
   expect(readPlan(folder).sessions.map(({ name, state }) => [name, state])).toEqual([
     ['shop-1', 'running'],
@@ -472,6 +520,35 @@ test('the level of the open session stands in its record with the reason', async
   expect(await callPlan(folder, input)).toEqual({ text: planTexts.waySet('quick'), exitCode: 0 })
   const [session] = (JSON.parse(folder.files.get(workPath) ?? '') as Work).sessions
   expect(session).toMatchObject({ name: 'shop-1', way: 'quick', wayReason: 'Words alone.' })
+})
+
+test('where a step behind the plan breaks, the answer says what stands, and the same call adds no requirement twice', async () => {
+  const input = {
+    ...{ requirements: [tea, coffee], from: listPath },
+    sessions: [{ name: 'shop-1', way: 'quick', wayReason: 'Words alone.' }],
+  }
+  for (const broken of [listPath, workPath]) {
+    const engine = folderOf({ [listPath]: '- It is small. · source: sentence 3 · proof: test: it is\n' })
+    const write = (path: string, text: string): Promise<unknown> =>
+      path.startsWith(broken) ? Promise.reject(new Error('the disk is full')) : engine.$.fs.write(path, text)
+    const $ = { ...engine.$, fs: { ...engine.$.fs, write } } as unknown as EngineInterface
+    const { text, exitCode } = await callPlan({ $ }, input)
+    expect([broken, exitCode]).toEqual([broken, 1])
+    expect(text).toContain('REQ-1, REQ-2, REQ-3')
+    expect(text).toContain(broken === listPath ? planTexts.idsNotWritten(listPath) : planTexts.wayNotWritten)
+    expect(text).not.toContain('make the same call once more')
+    expect(faultsIn(engine)).toHaveLength(1)
+
+    const again = await callPlan(engine, input)
+    expect(again.exitCode).toBe(0)
+    expect(again.text).toContain('REQ-1 for "requirements[0]", REQ-2 for "requirements[1]"')
+    expect(readPlan(engine).requirements?.map(({ id }) => id)).toEqual(['REQ-1', 'REQ-2', 'REQ-3'])
+    // The same words with another kind of proof are another requirement.
+    expect((await callPlan(engine, { requirements: [{ ...tea, kind: 'command' }] })).text).toContain('REQ-4')
+  }
+  // What `wayNotWritten` says to call.
+  const [named] = input.sessions
+  expect((await callPlan(folderOf(), { sessions: [named as JsonObject] })).exitCode).toBe(0)
 })
 
 // The requirements of a file
@@ -499,14 +576,19 @@ test('the lines of a file without an id are added, each gets its id, and every o
     const { text, exitCode } = await callPlan(folder, { from: 'design/list.md' })
     expect([exitCode, text]).toEqual([
       0,
-      [planTexts.requirementsAdded(['REQ-1', 'REQ-2', 'REQ-3']), planTexts.idsWritten(listPath)].join('\n\n'),
+      [
+        planTexts.requirementsAdded(['REQ-41', 'REQ-42', 'REQ-43']),
+        planTexts.notHeld([{ id: 'REQ-40', line: 4 }]),
+        planTexts.idsWritten(listPath),
+      ].join('\n\n'),
     ])
-    expect(folder.files.get(listPath)).toBe(typed(listOf('REQ-1', 'REQ-2', 'REQ-3')))
+    expect(folder.files.get(listPath)).toBe(typed(listOf('REQ-41', 'REQ-42', 'REQ-43')))
     expect(readPlan(folder).requirements?.[1]).toEqual({
-      ...{ id: 'REQ-2', statement: 'It says "proof: none" · at 2.', source: 'ruling 1, derived: the till' },
+      ...{ id: 'REQ-42', statement: 'It says "proof: none" · at 2.', source: 'ruling 1, derived: the till' },
       ...{ proof: 'no command can tell', kind: 'look', session: 'shop-1' },
     })
-    expect((await callPlan(folder, { from: listPath })).text).toBe(planTexts.noNewLine(listPath))
+    const again = await callPlan(folder, { from: listPath })
+    expect(again.text).toBe([planTexts.notHeld([{ id: 'REQ-40', line: 4 }]), planTexts.noNewLine(listPath)].join('\n\n'))
 
     // One line that is wrong, and none is taken.
     const wrong = typed(listOf().replace(' · proof: command: `wc -l` · at most 9', ''))
@@ -520,7 +602,7 @@ test('the lines of a file without an id are added, each gets its id, and every o
 
 test('a call with a file that was cut off behind either write is made good by the same call', async () => {
   const leaky = listOf().replace('It is small.', `It is small, ${secret}.`)
-  const whole = listOf('REQ-1', 'REQ-2', 'REQ-3').replace('It is small.', `It is small, ${secret}.`)
+  const whole = listOf('REQ-41', 'REQ-42', 'REQ-43').replace('It is small.', `It is small, ${secret}.`)
   for (const cutOff of [planPath, listPath]) {
     const folder = folderOf({ [listPath]: leaky })
     folder.holdFile(cutOff, 'EPERM', 1000)
@@ -529,8 +611,10 @@ test('a call with a file that was cut off behind either write is made good by th
     expect(text.includes(planTexts.idsNotWritten(listPath))).toBe(cutOff === listPath)
     expect(folder.files.get(listPath)).toBe(leaky)
     folder.holdFile(cutOff, 'EPERM', 0)
-    expect((await callPlan(folder, { from: listPath })).exitCode).toBe(0)
-    expect(readPlan(folder).requirements?.map(({ id }) => id)).toEqual(['REQ-1', 'REQ-2', 'REQ-3'])
+    const again = await callPlan(folder, { from: listPath })
+    expect(again.exitCode).toBe(0)
+    expect(again.text.includes('REQ-41 for line 3, REQ-42 for line 6')).toBe(cutOff === listPath)
+    expect(readPlan(folder).requirements?.map(({ id }) => id)).toEqual(['REQ-41', 'REQ-42', 'REQ-43'])
     expect(folder.files.get(planPath)).not.toContain(secret)
     expect(folder.files.get(listPath)).toBe(whole)
   }

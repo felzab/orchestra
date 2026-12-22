@@ -29,6 +29,8 @@ export const planTexts = {
   },
   /** A part of a line of the file `from`, as a fault names it. */
   inLine: (part: string, line: number): string => `the ${part} in line ${String(line)} of the file`,
+  /** Such a line itself. */
+  line: (line: number): string => `line ${String(line)}`,
   lacks: (field: string): string => `${field} is missing`,
   lacksSource: (field: string): string => `${field} is missing: ${sourceForms}`,
   sourceForm: (field: string, source: string): string => `${field} is ${quoted(source)}: ${sourceForms}`,
@@ -57,8 +59,10 @@ export const planTexts = {
   circle: (field: string, way: readonly string[]): string =>
     `${field} closes a circle in which each waits for the next: ${way.join(', ')}`,
   landedAlready: (field: string, id: string): string => `${field} gives up ${id}, whose work has landed: \`undo\` takes it back`,
+  /** It is given up by this call or was before. */
   itemHolds: (id: string, requirements: readonly string[]): string =>
-    `${id} cannot be given up while it holds ${listed(requirements)}: place each on another item in the same call`,
+    `${id} is given up and cannot hold ${listed(requirements)}: place ${requirements.length === 1 ? 'it' : 'each'} on ` +
+    'another item in the same call',
 
   // A call that is refused, on the sessions
   sessionOver: (field: string, name: string): string =>
@@ -80,6 +84,10 @@ export const planTexts = {
   sessionOwns: (name: string, requirements: readonly string[]): string =>
     `${name} cannot be given up while it owns ${listed(requirements)}: give each to another session in the same call`,
 
+  carriedBySettle: (id: string, session: string): string =>
+    `${id} is what the person asked for and belongs to the open session ${session}, so \`plan\` moves it to no other: ` +
+    '`settle` carries it there, with the number of the ruling by which the person agreed',
+
   // A path that is refused
   outsideProject: (field: string, path: string): string =>
     `"${field}" names ${quoted(path)}, which is no path inside the project's folder: a path is relative to that folder, ` +
@@ -96,27 +104,46 @@ export const planTexts = {
   added: (items: readonly { readonly id: string; readonly title: string }[]): string =>
     `Added to the plan: ${items.map(({ id, title }) => `${id} ${quoted(title)}`).join(', ')}.`,
   requirementsAdded: (ids: readonly string[]): string => `Requirements added, in the order given: ${listed(ids)}.`,
+  /** `place` is the entry of the call in quotes, or what `line` gives. */
+  matched: (found: readonly { readonly id: string; readonly place: string }[]): string =>
+    'Not added, since the plan holds it with the same statement, source and proof: ' +
+    `${listed(found.map(({ id, place }) => `${id} for ${place}`))}.`,
+  notHeld: (met: readonly { readonly id: string; readonly line: number }[]): string =>
+    `Not added, since the line bears an id that the plan does not hold: ${listed(met.map(({ id, line }) => `${id} in line ${String(line)}`))}. ` +
+    'Take the id out of the line and call plan again with "from": it then gets one from the program.',
+  onNoItem: (ids: readonly string[]): string =>
+    `On no item now: ${listed(ids)}. Place each on one, or nobody builds it.`,
+  sessionLeft: (moves: readonly { readonly id: string; readonly from: string; readonly to: string }[]): string =>
+    `Moved to another session: ${listed(moves.map(({ id, from, to }) => `${id} from ${from} to ${to}`))}.`,
   needsSet: (ids: readonly string[]): string => `What it needs was set for ${listed(ids)}.`,
   changed: (names: readonly string[]): string => `Changed in the plan: ${listed(names)}.`,
   struck: (names: readonly string[]): string => `Given up in the plan: ${listed(names)}.`,
   moved: (moves: readonly { readonly id: string; readonly from: string; readonly to: string }[]): string =>
     `Moved, since a requirement sits on one item: ${moves.map(({ id, from, to }) => `${id} from ${from} to ${to}`).join(', ')}.`,
   marked: (marks: readonly (number | string)[]): string =>
-    `Marked as context: ${listed(marks.map((mark) => (typeof mark === 'number' ? `sentence ${String(mark)}` : mark)))}.`,
+    'Taken as background, so nothing is built for it: ' +
+    `${listed(marks.map((mark) => (typeof mark === 'number' ? `sentence ${String(mark)} of your request` : mark)))}.`,
   sessionsAdded: (names: readonly string[]): string => `Sessions added to the plan: ${listed(names)}.`,
-  waySet: (way: Session['way']): string => `The open session is checked at the level ${way} from now on.`,
+  waySet: (way: Session['way']): string => `From now on the work of this session is checked at the level "${way}".`,
   idsWritten: (path: string): string => `Each new line of ${path} bears its id now.`,
-  noNewLine: (path: string): string => `${path} holds no line that is still to be added.`,
+  noNewLine: (path: string): string =>
+    `No line of ${path} was added: a new one opens with "- ", has no id and holds a source and a proof.`,
   /** Behind the sentence on a write that did not go through, once the plan stands. */
   idsNotWritten: (path: string): string =>
     `The plan holds the requirements, and their ids are missing in ${path}. Call plan again with "from" alone: each line ` +
     'then gets the id it has.',
-  wayNotWritten: 'The plan was written, and the level was not changed. Call plan again with "way" and "wayReason" alone.',
+  wayNotWritten:
+    'The plan was written, but the level this session is checked at was not changed. Call plan again with the name of the ' +
+    'open session, "way" and "wayReason", and nothing else.',
+  /** Behind the sentence on a fault, once the plan stands. */
+  ordersNotRead:
+    'The plan was written, and whose order is older than it now could not be found out. Look yourself which agents are at ' +
+    'work on what changed.',
   /** `agents` are at work or not yet landed. */
   oldOrders: (agents: readonly string[]): string =>
     `The orders of these agents are older than the plan now: ${listed(agents)}. Tell each by SendMessage what changed for ` +
     'it, or stop it. Its report answers the ids of its order.',
-  nothing: 'The plan was written, and nothing in it changed.',
+  nothing: 'Nothing in the plan changed.',
   /** Behind the sentence that something looked like a secret: the fields it was taken out of. */
   maskedIn: (fields: readonly string[]): string =>
     `It was taken out of ${fields.map((field) => `"${field}"`).join(', ')}.`,

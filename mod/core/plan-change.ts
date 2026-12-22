@@ -67,9 +67,17 @@ export interface Numbers {
   readonly shut: string | null
 }
 
+/** An id that a line of the file `from` bears already. */
+export interface MetId {
+  readonly id: string
+  /** The line's place in the file, counted from 1. */
+  readonly line: number
+}
+
 export interface PlanFacts {
   readonly work: Work
   readonly lines: readonly NewLine[]
+  readonly met: readonly MetId[]
   readonly sentences: Numbers
   readonly rulings: Numbers
 }
@@ -82,8 +90,8 @@ export interface PlanChange {
   readonly lineIds: readonly string[]
   /** The level the open session is checked at from now on, or `null` where the call changes none. */
   readonly way: Pick<Session, 'way' | 'wayReason'> | null
-  /** The requirements of each standing item the call changed, as it held them, by which the orders that are old are found. */
-  readonly outdated: readonly string[]
+  /** The standing items the call changed, and the requirements each held, by which the orders that are old are found. */
+  readonly outdated: { readonly requirements: readonly string[]; readonly items: readonly string[] }
 }
 
 /** The plan while the call is taken, with everything found wrong. */
@@ -117,6 +125,7 @@ export function changePlan(
   addWhole(draft, call.items ?? [], facts)
   changeItems(draft, call.items ?? [], facts.work)
   changeSessions(draft, call.sessions ?? [], facts.work)
+  tellLosses(draft, old, facts)
 
   const wasLater = new Set(laterNeeds(old?.requirements ?? [], facts.work).map(String))
   for (const [id, needed] of laterNeeds(draft.requirements, facts.work)) {
@@ -131,15 +140,43 @@ export function changePlan(
 
   const context = [...new Set([...(old?.context ?? []), ...marks])]
   const { sessions, requirements, items, way } = draft
+  const changed = (old?.items ?? []).filter(
+    (item) => ordered(item) !== ordered(items.find(({ id }) => id === item.id)),
+  )
   return {
     fields: { format: 1, sessions, requirements, items, ...(context.length === 0 ? {} : { context }) },
     said: marks.length === 0 ? draft.said : [...draft.said, planTexts.marked(marks)],
     lineIds,
     way,
-    outdated: (old?.items ?? [])
-      .filter((item) => ordered(item) !== ordered(items.find(({ id }) => id === item.id)))
-      .flatMap((item) => item.requirements),
+    outdated: { requirements: changed.flatMap((item) => item.requirements), items: changed.map(({ id }) => id) },
   }
+}
+
+/**
+ * Says what the call leaves that nobody asked for by name: a line with an id nobody knows, a requirement on no item any
+ * more, and one that left its session. Out of the open session none goes that the person asked for: `settle` asks for
+ * their word.
+ */
+function tellLosses(draft: Draft, old: Plan | null, { work, met }: PlanFacts): void {
+  const unheld = met.filter(({ id }) => !draft.requirements.some((one) => one.id === id))
+  if (unheld.length > 0) draft.said.push(planTexts.notHeld(unheld))
+
+  const placed = new Set(draft.items.flatMap((item) => item.requirements))
+  const loose = (old?.items ?? []).flatMap((item) => item.requirements).filter((id) => !placed.has(id))
+  const left = loose.filter((id) => isOpen(draft, work, id))
+  if (left.length > 0) draft.said.push(planTexts.onNoItem(left))
+
+  const open = findOpenSession(work)
+  const moved: { id: string; from: string; to: string }[] = []
+  for (const { id, session: from, source } of old?.requirements ?? []) {
+    const to = draft.requirements.find((one) => one.id === id)?.session
+    if (from === undefined || to === undefined || from === to) continue
+    moved.push({ id, from, to })
+    const cited = readSource(source)
+    const isAsked = cited !== null && (cited.sentences.length > 0 || cited.rulings.length > 0)
+    if (from === open?.name && isAsked) draft.faults.push(planTexts.carriedBySettle(id, from))
+  }
+  if (moved.length > 0) draft.said.push(planTexts.sessionLeft(moved))
 }
 
 /** What an agent's order holds of an item, to compare. */
@@ -157,9 +194,17 @@ function addRequirements(draft: Draft, given: readonly AddedRequirement[], facts
   // What the call itself adds has no id its caller could know.
   const standing = new Set(draft.requirements.map(({ id }) => id))
   const added: string[] = []
-  const add = (one: AddedRequirement | NewLine, nameOf: (part: string) => string): string => {
+  const matched: { id: string; place: string }[] = []
+  const take = (one: AddedRequirement | NewLine, place: string, nameOf: (part: string) => string): string => {
     draft.faults.push(...faultsIn(one, nameOf, facts), ...unknownIn(one.needs ?? [], nameOf('needs'), standing))
-    const id = `REQ-${String(highest(draft.requirements) + 1)}`
+    // A call that was cut short behind the plan left its requirements here, and the same call finds them by their words.
+    const same = draft.requirements.find((each) => words.every((word) => (each[word] ?? null) === (one[word] ?? null)))
+    if (same !== undefined) {
+      matched.push({ id: same.id, place })
+      return same.id
+    }
+    // An id that stands in the file alone is taken too.
+    const id = `REQ-${String(highest([...draft.requirements, ...facts.met]) + 1)}`
     const { statement = '', source, proof, kind, needs = [] } = one
     // A requirement with a fault is never written, so what it lacks may stand as empty.
     const whole = { id, statement, source: source ?? '', proof: proof ?? '', ...(kind ? { kind } : {}) }
@@ -167,30 +212,31 @@ function addRequirements(draft: Draft, given: readonly AddedRequirement[], facts
     added.push(id)
     return id
   }
-  const changed: string[] = []
+  const changed: { id: string; field: string }[] = []
   for (const [index, one] of given.entries()) {
-    const nameOf = (part: string): string => `"requirements[${String(index)}].${part}"`
+    const place = `requirements[${String(index)}]`
+    const nameOf = (part: string): string => `"${place}.${part}"`
     const { id, needs = [] } = one
     if (id === undefined) {
-      add(one, nameOf)
+      take(one, `"${place}"`, nameOf)
       continue
     }
     draft.faults.push(...unknownIn([id], nameOf('id'), standing), ...unknownIn(needs, nameOf('needs'), standing))
     draft.requirements = draft.requirements.map((each) => (each.id === id ? { ...each, needs } : each))
-    const circle = findCircle(new Map(draft.requirements.map((each) => [each.id, each.needs ?? []])), id)
-    if (circle !== null) draft.faults.push(planTexts.circle(nameOf('needs'), circle))
-    changed.push(id)
+    changed.push({ id, field: nameOf('needs') })
   }
-  // A call that was cut short before it wrote the file left its requirements here, and they are the line's own.
-  const lineIds = facts.lines.map((line) => {
-    const same = draft.requirements.find(
-      ({ statement, source, proof }) =>
-        statement === line.statement && source === line.source && proof === line.proof,
-    )
-    return same?.id ?? add(line, (part) => planTexts.inLine(part, line.number))
-  })
+  // Behind all of them, since a later entry may open the circle that an earlier one closes.
+  const needs = new Map(draft.requirements.map((each) => [each.id, each.needs ?? []]))
+  for (const { id, field } of changed) {
+    const circle = findCircle(needs, id)
+    if (circle !== null) draft.faults.push(planTexts.circle(field, circle))
+  }
+  const lineIds = facts.lines.map((line) =>
+    take(line, planTexts.line(line.number), (part) => planTexts.inLine(part, line.number)),
+  )
   if (added.length > 0) draft.said.push(planTexts.requirementsAdded(added))
-  if (changed.length > 0) draft.said.push(planTexts.needsSet(changed))
+  if (matched.length > 0) draft.said.push(planTexts.matched(matched))
+  if (changed.length > 0) draft.said.push(planTexts.needsSet(changed.map(({ id }) => id)))
   return lineIds
 }
 
@@ -212,9 +258,8 @@ function addWhole(draft: Draft, items: readonly GivenItem[], facts: PlanFacts): 
       continue
     }
     for (const word of words) {
-      const [was, is] = [before[word], one[word]]
-      // A plan of an earlier orchestra holds no kinds.
-      if (was === undefined || is === undefined || was === is) continue
+      const [was = '', is = ''] = [before[word], one[word]]
+      if (was === is) continue
       draft.faults.push(planTexts.otherwiseGiven(`${field}.${word}`, id, word, givenIn.get(id) ?? null, was, is))
     }
   }
@@ -371,6 +416,8 @@ function changeSessions(draft: Draft, sessions: readonly GivenSession[], work: W
   const added: string[] = []
   const changed: string[] = []
   const struck: string[] = []
+  /** Each new session, with how a field of it is named. */
+  const cuts: { name: string; given: GivenSession; nameOf: (part: string) => string }[] = []
   for (const [index, given] of sessions.entries()) {
     const nameOf = (part: string): string => `"sessions[${String(index)}].${part}"`
     const { name: named, requirements = [], way, wayReason, state, ...fields } = given
@@ -408,9 +455,18 @@ function changeSessions(draft: Draft, sessions: readonly GivenSession[], work: W
         ? { ...one, session: name, ...(one.carried === undefined ? {} : { carried: { ...one.carried, holder: name } }) }
         : one,
     )
-    if (named === undefined) added.push(name)
-    else if (state !== undefined) struck.push(name)
+    if (named === undefined) {
+      added.push(name)
+      cuts.push({ name, given, nameOf })
+    } else if (state !== undefined) struck.push(name)
     else if (!isTheOpen || requirements.length > 0) changed.push(name)
+  }
+  // Behind all of them, since the call may give up what stood before a new one. One session that builds is no cut.
+  const building = [...work.sessions, ...draft.sessions.filter(({ state }) => state !== 'dropped')]
+  const first = Math.min(...building.filter(({ name }) => name !== planSession(work)).map(({ name }) => numberIn(name)))
+  for (const { name, given, nameOf } of cuts) {
+    const lacking = (['buys', 'costs'] as const).filter((part) => given[part] === undefined)
+    if (numberIn(name) > first) draft.faults.push(...lacking.map((part) => planTexts.lacksGain(nameOf(part))))
   }
   for (const name of struck) {
     // One that was carried here is this session's own. One the person or a report outside holds is no session's work.
@@ -442,13 +498,6 @@ function addSession(
   }
   const number = Math.max(0, ...[...work.sessions, ...draft.sessions].map(({ name }) => numberIn(name))) + 1
   if (fields.builds === undefined) draft.faults.push(planTexts.lacksBuilds(nameOf('builds')))
-  // One session that builds is no cut, and has no boundary.
-  const isCut = [...work.sessions, ...draft.sessions.filter(({ state }) => state !== 'dropped')].some(
-    ({ name }) => name !== planSession(work),
-  )
-  for (const part of ['buys', 'costs'] as const) {
-    if (isCut && fields[part] === undefined) draft.faults.push(planTexts.lacksGain(nameOf(part)))
-  }
   const name = `${work.name}-${String(number)}`
   draft.sessions = [...draft.sessions, { number, name, state: 'planned', ...bare, ...fields }]
   return name
