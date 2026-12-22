@@ -38,7 +38,7 @@ export function report($: EngineInterface): Operation {
 }
 
 /** The requirement ids the order of an item names, in the plan's order, as the order lists them. */
-export function idsOf(plan: Plan | null, item: string | null): readonly string[] {
+function idsOf(plan: Plan | null, item: string | null): readonly string[] {
   const planned = plan?.items?.find(({ id }) => id === item)
   return (plan?.requirements ?? []).map(({ id }) => id).filter((id) => planned?.requirements.includes(id) ?? false)
 }
