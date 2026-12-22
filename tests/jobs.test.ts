@@ -23,6 +23,6 @@ test('there are twelve jobs, each given to its type of agent, with the word a pe
   )
 })
 
-test('a name that is no job, a member of every object among them, is answered with the list of the jobs', () => {
-  for (const name of ['Build', 'build ', 'toString']) expect(findJob(name)).toEqual({ kind: 'unknown', jobs })
+test('a name that is no job, a member of every object among them, is known as none', () => {
+  for (const name of ['Build', 'build ', 'toString']) expect(findJob(name)).toEqual({ kind: 'unknown' })
 })

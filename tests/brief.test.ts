@@ -1,6 +1,5 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { jobs } from '../mod/core/jobs.ts'
 import { renderOrder, type Order } from '../mod/core/order.ts'
 import { briefFile, keyOf } from '../mod/core/paths.ts'
 import { admittedPlaces } from '../mod/core/places.ts'
@@ -158,8 +157,8 @@ test('the call holds the isolation for an agent that changes files, and none for
 
 test('a job, an item or a session that is not there is refused, and no order is written', async () => {
   const folder = folderOf()
-  const job = await callBrief(folder, { item: 'S1', job: 'review' })
-  expect([job.exitCode, job.text]).toEqual([1, expect.stringContaining(jobs.join(', '))])
+  // By the form of the call.
+  expect((await callBrief(folder, { item: 'S1', job: 'review' })).exitCode).toBe(2)
   expect((await callBrief(folder, { item: 'S9', job: 'build' })).exitCode).toBe(1)
   const ended = { ...session, end: recorded.createdAt }
   const over = folderOf({ files: worked(me, ended).files })

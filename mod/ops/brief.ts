@@ -87,7 +87,7 @@ export function brief(
       type: 'object',
       properties: {
         item: { type: 'string', pattern: '^S[1-9]\\d*$', description: "The id of the plan's item, such as S7." },
-        job: { ...text, description: `What the agent does, one of: ${jobs.join(', ')}.` },
+        job: { enum: jobs, description: 'What the agent does.' },
         notes: {
           ...text,
           description:
@@ -231,7 +231,7 @@ export const successorRefusal: BriefRefusal = {
 /** The fields of a call. `strongest` is read by the reasons for which an order is refused, `after` as the call is read. */
 interface Given {
   readonly item: string
-  readonly job: string
+  readonly job: Job
   readonly notes?: string
   readonly paths?: readonly string[]
   readonly strongest?: boolean
@@ -286,8 +286,6 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
 
   const { input } = call
   const fields = givenOf(input)
-  const job = findJob(fields.job)
-  if (job.kind === 'unknown') return end(refuse(briefCallTexts.unknownJob(fields.job, job.jobs)))
   const plan = await step(briefSteps.readPlan, () => readJson($, planFile(folder), asPlan))
   if (plan.kind === 'unreadable') return end(endUnreadable(plan.file))
   const id = fields.item
@@ -328,7 +326,7 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
     kind: 'read',
     facts: {
       item,
-      job: job.job,
+      job: fields.job,
       session,
       input: judged,
       folder,
@@ -338,7 +336,7 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
     },
     told,
     held: name,
-    job: job.job,
+    job: fields.job,
     work: work.value,
     requirements: plan.kind === 'found' ? (plan.value.requirements ?? []) : [],
     earlier: after?.value ?? null,

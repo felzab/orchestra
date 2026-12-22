@@ -68,8 +68,6 @@ export const briefCallTexts = {
   noSession: (work: string): string =>
     `No session of the work "${work}" is open, and an order belongs to one. /orchestra:do begin work=${work} says ` +
     'how the next one opens.',
-  unknownJob: (job: string, jobs: readonly string[]): string =>
-    `There is no job ${quoted(job)}. The jobs are ${jobs.join(', ')}.`,
   unknownItem: (item: string): string => `The plan holds no item ${item}. /orchestra:do plan adds one.`,
   /** `name` is the caller's `after`. */
   unknownAfter: (name: string, work: string): string =>
