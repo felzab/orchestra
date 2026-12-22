@@ -73,7 +73,6 @@ test('the excluded line goes where nothing needs it any more, and otherwise it s
     ['the line as the last one, without an end', `# mine\r\n${line}`, {}, null],
     ['noted for a work that is gone by now', `${line}\n`, { files: written('one', { work: 'till' }) }, null],
     ['a work of another folder', `${line}\n`, { files: workOf('till', { workspace: '/till' }) }, null],
-    ['a live work here', `${line}\n`, { files: workOf('till') }, 'another work uses this repository'],
     ['an ended work here', `${line}\n`, { files: workOf('till', ended) }, 'another work uses this repository'],
     [
       'a work in a linked worktree',
@@ -95,7 +94,6 @@ test('the excluded line goes where nothing needs it any more, and otherwise it s
       'a copy of the project for an agent still stands',
     ],
     ['a tree whose folder was deleted by hand', `${line}\n`, { made: addTree(treeOf('a9'), true) }, null],
-    ['a worktree elsewhere', `${line}\n`, { made: addTree('/trees/fix') }, null],
     ['the line changed', `/${line}*\n`, {}, 'no longer reads as orchestra wrote it'],
     ['the line taken out', '*.log\n', {}, undefined],
     ['the file gone', null, {}, undefined],

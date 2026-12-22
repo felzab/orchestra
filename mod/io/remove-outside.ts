@@ -9,6 +9,7 @@ import { lineReasons, outsideTexts } from '../text/remove-outside.ts'
 import { settingsPath } from './config.ts'
 import { git } from './git.ts'
 import { changeJson, changeText, type Entry, reach, readEntries, readLines, readText } from './store.ts'
+import { listTrees } from './unlanded.ts'
 import { findAllWorks } from './works.ts'
 import { spellPath } from './workspace.ts'
 
@@ -135,9 +136,10 @@ async function judgeLine($: EngineInterface, path: string, found: Gathered): Pro
   const repository = path.slice(0, -excludeOf('').length)
   if (found.others.includes(repository)) return judged(lineReasons.otherWork)
   if (found.isUnsure) return judged(lineReasons.unknownWork)
-  const checkouts = await listCheckouts($, repository)
+  const checkouts = await listCheckouts($, repository.replace(/\/\.git$/, ''))
   if (checkouts === null) return judged(lineReasons.notAsked)
-  return judged(checkouts.trees.some((tree) => tree.includes(`/${treesLine}`)) ? lineReasons.treeStands : null)
+  const isTree = ({ path: tree, isThere }: Checkout): boolean => isThere && tree.includes(`/${treesLine}`)
+  return judged(checkouts.some(isTree) ? lineReasons.treeStands : null)
 }
 
 /** The text without the line, every other byte as it was, or `null` where the line does not stand there. */
@@ -171,47 +173,43 @@ async function listLeft($: EngineInterface, scope: Scope, work: Work): Promise<r
   const checkouts = await listCheckouts($, workspace)
   const refs = await askGit($, workspace, ['for-each-ref', '--format=%(refname)', 'refs/heads'])
   if (checkouts === null || refs === null) return [{ thing: workspace, stays: outsideTexts.notAsked }, ...unread]
-  const trees = checkouts.trees.filter((tree) => names.has(tree.split(`/${treesLine}`).at(-1) ?? ''))
+  const trees = checkouts.filter(({ path, isThere }) => isThere && names.has(path.split(`/${treesLine}`).at(-1) ?? ''))
   const branches = refs.map((ref) => ref.replace('refs/heads/', '')).filter((branch) => recorded.has(branch))
   return [
     ...(await Promise.all(
-      trees.map(async (tree) => ({
-        thing: tree,
-        stays: outsideTexts.tree(workspace, tree, {
-          isLocked: checkouts.locked.includes(tree),
-          links: await findLinks($, tree),
-        }),
+      trees.map(async ({ path, lock }) => ({
+        thing: path,
+        stays: outsideTexts.tree(workspace, path, { isLocked: lock !== null, links: await findLinks($, path) }),
       })),
     )),
     ...branches.map((branch) => ({
       thing: outsideTexts.branchName(branch),
-      stays: outsideTexts.branch(workspace, branch, checkouts.branches.includes(branch)),
+      stays: outsideTexts.branch(
+        workspace,
+        branch,
+        checkouts.some((one) => one.branch === branch),
+      ),
     })),
     ...unread,
   ]
 }
 
-/**
- * The checkouts beside the main one that still stand, each one that is locked, as Claude Code leaves that of an agent it was
- * killed with, and each branch that one of all of them stands on.
- */
-async function listCheckouts($: EngineInterface, folder: string) {
-  const lines = await askGit($, folder, ['worktree', 'list', '--porcelain'])
-  if (lines === null) return null
-  const behind = (word: string): readonly string[] =>
-    lines.flatMap((line) => (line.startsWith(word) ? [line.slice(word.length)] : []))
-  // Git names the main one first, and goes on naming one whose folder was deleted by hand.
-  const listed = behind('worktree ').slice(1)
-  const isThere = await Promise.all(listed.map((tree) => $.fs.exists(`${tree}/.git`)))
-  const locked = lines.flatMap((line, index) =>
-    /^locked\b/.test(line)
-      ? (lines
-          .slice(0, index)
-          .findLast((one) => one.startsWith('worktree '))
-          ?.slice(9) ?? [])
-      : [],
+type Checkout = Awaited<ReturnType<typeof listTrees>>[number] & {
+  /** Git goes on naming one whose folder was deleted by hand. */
+  readonly isThere: boolean
+}
+
+/** Each checkout of the repository this folder is the top of, the main one first, or `null` where git cannot be asked. */
+async function listCheckouts($: EngineInterface, folder: string): Promise<readonly Checkout[] | null> {
+  const listed = (await $.fs.exists(`${folder}/.git`)) ? await listTrees($, folder).catch(() => null) : null
+  if (listed === null) return null
+  return Promise.all(
+    listed.map(async (one, index) => {
+      const isThere = await $.fs.exists(`${one.path}/.git`)
+      // In place of a submodule's main checkout git names a folder of its own.
+      return index === 0 && !isThere ? { ...one, path: folder, isThere: true } : { ...one, isThere }
+    }),
   )
-  return { trees: listed.filter((_tree, index) => isThere[index]), locked, branches: behind('branch refs/heads/') }
 }
 
 /**
