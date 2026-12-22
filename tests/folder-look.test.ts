@@ -1,14 +1,16 @@
 // What is found in a project's folder before anything is made there, and what `begin` says of it.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import type { WrittenThing } from '../mod/core/records.ts'
 import type { Caller } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { lookAtFolder } from '../mod/io/folder-look.ts'
 import { folderSection } from '../mod/ops/folder-section.ts'
 import { folderTexts } from '../mod/text/folder.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { faultsIn, inProject, makeCaller, recorded, run, shownIn } from './caller.ts'
+import { faultsIn, inProject, makeCaller, recorded, run, shownIn, withGit } from './caller.ts'
 import type { Given } from './engine.ts'
+import { makeGit } from './git.ts'
 
 const look = async ($: EngineInterface) =>
   lookAtFolder($, await makeScope($, run), (error) => {
@@ -21,6 +23,8 @@ const linesIn = async ($: EngineInterface, caller: Caller = 'coordinator') => {
   const scope = await makeScope($, run)
   return folderSection($).lines({ ...scope, input: {}, caller, agentId: null, origin: null, isTyped: false, notes: [] })
 }
+/** What a look holds of a folder with git, or of one where Git is never set up. */
+const plain = { hasRepository: false, notes: [], size: null, cutAt: null, refusal: null }
 
 const outside = 'fatal: not a git repository (or any of the parent directories): .git'
 
@@ -42,7 +46,7 @@ function outsideGit(given: Given, list?: (path: string) => unknown) {
   return { ...engine, $, listed }
 }
 
-test('with git the look names what is not committed, each file by its name on the disk, and walks through nothing', async () => {
+test('with git begin says in a sentence what is not committed, each file by its name on the disk, and the look walks through nothing', async () => {
   const project = inProject(makeCaller({ files: { '/shop/old.txt': 'the same text\n', '/shop/deep/b.txt': '' } }))
   const listed: string[] = []
   const list = (path: string) => {
@@ -60,7 +64,7 @@ test('with git the look names what is not committed, each file by its name on th
     fs: { ...project.$.fs, list },
     process: { run: start },
   } as unknown as EngineInterface
-  expect(await look($)).toEqual({ git: 'yes', notes: [], cutAt: null, refusal: null })
+  expect(await look($)).toEqual({ ...plain, git: 'yes' })
 
   await $.fs.write('/shop/new.txt', 'the same text\n')
   await $.fs.remove('/shop/old.txt')
@@ -69,6 +73,9 @@ test('with git the look names what is not committed, each file by its name on th
   await $.fs.write('/shop/Für Ada.txt', '')
   const paths = ['a.txt', 'new.txt', 'Für Ada.txt']
   expect((await look($)).notes).toEqual([{ kind: 'uncommitted', paths }])
+  const [, git, said] = await linesIn($)
+  expect(git).toBe(folderTexts.git('yes'))
+  expect(said).toContain('no Git commit yet: "a.txt", "new.txt", "Für Ada.txt". The playback says')
   expect(listed.filter((path) => path.startsWith('/shop/'))).toEqual([])
 })
 
@@ -81,14 +88,14 @@ test('without git the look names each repository further down, past a folder nob
   }
   const { $ } = makeCaller({ files })
   const list = (path: string) => (path === '/shop/shut' ? Promise.reject(new Error('EACCES')) : $.fs.list(path))
-  expect(await look(outsideGit({ files }, list).$)).toEqual({
+  const without = outsideGit({ files }, list).$
+  expect((await linesIn(without)).at(-1)).toContain('projects of their own: "/shop/one/two", "/shop/one/tree". The')
+  expect(await look(without)).toEqual({
+    ...plain,
     git: 'no',
-    notes: [
-      { kind: 'innerRepository', path: '/shop/one/two' },
-      { kind: 'innerRepository', path: '/shop/one/tree' },
-    ],
-    cutAt: null,
-    refusal: null,
+    notes: [{ kind: 'innerRepository', paths: ['/shop/one/two', '/shop/one/tree'] }],
+    // Without what a project of its own holds, since Git leaves it out.
+    size: 0,
   })
 })
 
@@ -96,17 +103,17 @@ test('in a folder that the repository around it ignores the look names that one 
   const site = '/shop/out/site'
   const { $ } = inProject(makeCaller({ files: { '/shop/.gitignore': 'out/\n', [`${site}/a.txt`]: '' } }))
   expect(await lookIn($, site)).toEqual({
+    ...plain,
     git: 'no',
     notes: [{ kind: 'ignoredByOuter', outer: '/shop' }],
-    cutAt: null,
-    refusal: null,
+    size: 0,
   })
 })
 
 test('in a place where Git is never set up the look names it and walks through nothing', async () => {
   const { $, listed } = outsideGit({ files: { '/home/ada/shop/.git/HEAD': '' } })
   const notes = [{ kind: 'refusedPlace', name: 'your home folder' }]
-  expect(await lookIn($, '/home/ada')).toEqual({ git: 'no', notes, cutAt: null, refusal: null })
+  expect(await lookIn($, '/home/ada')).toEqual({ ...plain, git: 'no', notes })
   expect(listed).not.toContain('/home/ada/shop')
 })
 
@@ -127,36 +134,95 @@ test('a folder that may be synced is noted with the way out until the person has
   }
 })
 
-test('the walk stops at 7.5 GB and after 15 seconds, and begin says that not all was looked at', async () => {
-  const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
-  /** Eight folders, one in the other, each with a file of this size, and each listed in this many milliseconds. */
-  const deep = (size: number, wait: number) => {
-    const { $, listed } = outsideGit({}, async (path) => {
-      await $.clock.sleep(path.startsWith('/shop/') ? wait : 0)
-      const name = names[path.split('/').length - 2]
-      const file = { name: 'big.zip', kind: 'file', size }
-      return name === undefined ? [file] : [file, { name, kind: 'dir', size: 0 }]
-    })
-    return { $, count: () => listed.filter((path) => path.startsWith('/shop/')).length }
+test('begin says how a folder without a commit gets Git, and offers none where nothing is built', async () => {
+  const synced = '/home/ada/Library/CloudStorage/Dropbox/shop'
+  const setUp: WrittenThing = {
+    kind: 'git',
+    target: '/shop/.git',
+    value: null,
+    work: 'shop',
+    session: 'shop-1',
+    at: recorded.createdAt,
+    takenBack: null,
   }
-  const small = deep(100, 1)
-  expect(await linesIn(small.$)).toEqual([folderTexts.found, folderTexts.git('no')])
-  expect(small.count()).toBe(8)
+  const entry = { '/data/orchestra/written/one.json': JSON.stringify(setUp) }
+  const text = 'x'.repeat(2_300_000)
+  const inSynced = { [`${synced}/a.txt`]: text }
+  const offer = 'With your yes I set one up, with Git'
+  for (const [name, folder, given, says, isOffered] of [
+    ['no repository', '/shop', {}, 'inside this one (about 3 MB). None of', true],
+    ["the person's own", '/shop', { begun: true }, folderTexts.firstCommit, false],
+    ['one orchestra began', '/shop', { begun: true, files: entry }, folderTexts.begun, false],
+    ['one that may be synced', '/shop', { files: { '/shop/.stfolder/a': '' } }, '> Your folder may be in Syncthing.', true],
+    ['a synced one', synced, { files: inSynced }, 'holds everything in it (about 3 MB; files', false],
+    // The figure leaves out what the project further down holds, and the copy takes it along.
+    [
+      'a synced one with a project in it',
+      synced,
+      { files: { ...inSynced, [`${synced}/b/.git/HEAD`]: '' } },
+      'holds everything in it (files',
+      false,
+    ],
+    ['the home folder', '/home/ada', {}, '> I do not set up Git for your home folder.', false],
+  ] as readonly [string, string, { begun?: true; files?: Record<string, string> }, string, boolean][]) {
+    const env = { HOME: '/home/ada', XDG_DATA_HOME: '/data' }
+    const files = { '/shop/a.txt': text, '/home/ada/a.txt': '', ...given.files }
+    const engine = makeCaller({ platform: 'macos', env, files })
+    const git = makeGit(engine.files)
+    if (given.begun) git.run('/shop', ['init', '-b', 'main'])
+    const { $ } = withGit(engine, git)
+    const session = { ...$.session, root: () => Promise.resolve(folder) }
+    const said = (await linesIn({ ...$, session })).join('\n')
+    expect([name, said]).toEqual([name, expect.stringContaining(says)])
+    expect([name, said.includes(offer)]).toEqual([name, isOffered])
+  }
+})
+
+/** Eight folders, one in the other, each with a file of this size, and each listed in this many milliseconds. */
+function deep(size: number, wait: number) {
+  const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
+  const { $, listed } = outsideGit({}, async (path) => {
+    await $.clock.sleep(path.startsWith('/shop/') ? wait : 0)
+    const name = names[path.split('/').length - 2]
+    const file = { name: 'big.zip', kind: 'file', size }
+    return name === undefined ? [file] : [file, { name, kind: 'dir', size: 0 }]
+  })
+  return { $, count: () => listed.filter((path) => path.startsWith('/shop/')).length }
+}
+
+test('the walk stops at 7.5 GB and after 15 seconds, and begin says that not all was looked at', async () => {
   for (const [folder, count, size] of [
+    [deep(100, 1), 8, null],
     [deep(2_000_000_000, 1), 3, '8 GB'],
     [deep(1_250_000, 6000), 3, '5 MB'],
   ] as const) {
     const lines = await linesIn(folder.$)
-    expect([folder.count(), lines.length]).toEqual([count, 3])
-    expect(lines[2]).toContain(`at least ${size}.`)
+    expect([folder.count(), lines.length]).toEqual([count, size === null ? 3 : 4])
+    if (size !== null) expect(lines[3]).toContain(`which holds at least ${size}.`)
+  }
+})
+
+test('begin says how long and how much space Git takes from 1.1 GB on, and from 7.5 GB on offers a subfolder alone', async () => {
+  // Nine files in all, and one folder in the other, so the walk goes to the end below 7.5 GB.
+  for (const [size, wait, figure, isLarge, isOffered] of [
+    [120_000_000, 1, '(about 1.1 GB)', false, true],
+    [125_000_000, 1, 'takes about 1 minute and about 1.2 GB of space', true, true],
+    [800_000_000, 1, 'takes about 7 minutes and about 7.2 GB of space', true, true],
+    [600_000_000, 6000, 'takes at least 2 minutes and at least 2.4 GB of space', true, true],
+    [900_000_000, 1, 'This folder holds about 8.1 GB, which is too much', false, false],
+  ] as const) {
+    const said = (await linesIn(deep(size, wait).$)).join('\n')
+    expect([size, said]).toEqual([size, expect.stringContaining(figure)])
+    expect([size, said.includes('Setting Git up here takes')]).toEqual([size, isLarge])
+    expect([size, said.includes('With your yes I set one up')]).toEqual([size, isOffered])
   }
 })
 
 test('where git is missing begin names what installs it on this system, and starts nothing itself', async () => {
   for (const [platform, words] of [
-    ['windows', 'yes: winget install --id Git.Git -e --source winget'],
-    ['macos', 'yes: xcode-select --install'],
-    ['wsl', 'package program of their own system.'],
+    ['windows', 'after it run this command:\nwinget install --id Git.Git -e --source winget\nThen end'],
+    ['macos', 'after it run this command:\nxcode-select --install\nThen end'],
+    ['wsl', 'lacks. The person installs it with the package program of their own system.\nThen end'],
   ] as const) {
     const { $ } = makeCaller({ platform, env: { HOME: '/home/ada', USERPROFILE: '/home/ada' } })
     const started = new Set<string>()
@@ -167,7 +233,7 @@ test('where git is missing begin names what installs it on this system, and star
     }
     const lines = await linesIn({ ...$, process: { run: start } } as unknown as EngineInterface)
     expect(lines.slice(0, -1)).toEqual([folderTexts.found, folderTexts.git('missing')])
-    expect(lines.at(-1)).toEndWith(words)
+    expect(lines.at(-1)).toContain(words)
     expect([...started].filter((program) => !['git', 'reg', 'xdg-user-dir'].includes(program))).toEqual([])
   }
 })
