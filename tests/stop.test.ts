@@ -559,6 +559,8 @@ test('while the stop stands a dispatch and a message to an ended agent wait in t
   const { text } = await stopWith(reloaded, { goOn: true })
   expect(text).toContain('- L-1: Dispatch S1-BUILD: make the Agent call that brief gave for it again.')
   expect(text).toContain('- L-2: Send S2-BUILD again the message of')
+  // Each waits on until its start closes it.
+  expect(openIn(reloaded.files)).toEqual(['L-1', 'L-2'])
   expect((await startBoth(reloaded.$)).made).toHaveLength(2)
 })
 
