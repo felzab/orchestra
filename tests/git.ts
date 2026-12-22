@@ -1,0 +1,631 @@
+// A made-up git for the tests of what works with branches, trees and merges. It holds one repository in the files of the
+// made-up disk, so that a test writes a file and git sees it. A command it does not know throws, so that no test stands on
+// a guess. checks/git.check.ts compares it with the real one.
+//
+// It is simpler than git in two ways. A file's change on one side of a merge is one stretch of lines, from the first that
+// differs to the last. And the lines that `info/exclude` and `.gitignore` hold are a name, a path from the top or a folder,
+// with `*` alone as a sign.
+
+interface GitAnswer {
+  readonly exitCode: number
+  readonly stdout: string
+  readonly stderr: string
+}
+
+/** The files of one commit, or of an index, by their paths from the top. */
+type Tree = ReadonlyMap<string, string>
+
+interface Commit {
+  readonly id: string
+  readonly parents: readonly string[]
+  readonly tree: Tree
+  readonly message: string
+}
+
+/** One folder with a checkout: the main one, or a worktree. */
+interface Checkout {
+  readonly path: string
+  /** `null` where it stands on a commit alone. */
+  branch: string | null
+  /** The commit where there is no branch. */
+  detached: string | null
+  index: Map<string, string>
+  /** What a merge or a revert left open: what its commit says and follows, and each path in conflict with its two letters. */
+  open: {
+    readonly kind: 'merge' | 'revert'
+    readonly message: string
+    readonly parent: string | null
+    readonly unmerged: Map<string, string>
+    /** Each path it wrote on the disk. */
+    readonly written: readonly string[]
+  } | null
+}
+
+export interface MadeUpGit {
+  /** What git prints and ends with for these arguments, run in this folder. */
+  readonly run: (folder: string, args: readonly string[]) => GitAnswer
+  /** The commit a name stands for, or `null`. */
+  readonly commitOf: (name: string) => string | null
+  /** Each checkout, the main one first, with the branch it stands on. */
+  readonly checkouts: () => readonly { readonly path: string; readonly branch: string | null }[]
+}
+
+const ended = (exitCode: number, stdout = '', stderr = ''): GitAnswer => ({ exitCode, stdout, stderr })
+const ok = (stdout = ''): GitAnswer => ended(0, stdout)
+const fatal = (text: string, exitCode = 128): GitAnswer => ended(exitCode, '', `fatal: ${text}\n`)
+const printed = (lines: readonly string[]): string => lines.map((line) => `${line}\n`).join('')
+
+const linesOf = (text: string): readonly string[] => (text === '' ? [] : text.split(/(?<=\n)/))
+
+/** The one stretch in which `side` differs from `base`: its first line there, the line behind it, and what stands instead. */
+function stretchOf(base: readonly string[], side: readonly string[]) {
+  let start = 0
+  while (start < base.length && start < side.length && base[start] === side[start]) start += 1
+  let end = 0
+  const most = Math.min(base.length, side.length) - start
+  while (end < most && base[base.length - 1 - end] === side[side.length - 1 - end]) end += 1
+  return { start, end: base.length - end, lines: side.slice(start, side.length - end) }
+}
+
+/** The text with both changes, or `null` where they meet: neighbouring lines meet too. */
+function mergeText(base: string, ours: string, theirs: string): string | null {
+  const lines = linesOf(base)
+  const [first, second] = [stretchOf(lines, linesOf(ours)), stretchOf(lines, linesOf(theirs))].sort(
+    (one, other) => one.start - other.start,
+  )
+  if (first === undefined || second === undefined || first.end >= second.start) return null
+  return [
+    ...lines.slice(0, first.start),
+    ...first.lines,
+    ...lines.slice(first.end, second.start),
+    ...second.lines,
+    ...lines.slice(second.end),
+  ].join('')
+}
+
+/** What a three-way merge gives: the files, and each path in conflict with the two letters of its status. */
+function mergeTrees(base: Tree, ours: Tree, theirs: Tree) {
+  const files = new Map(ours)
+  const unmerged = new Map<string, string>()
+  for (const path of new Set([...base.keys(), ...ours.keys(), ...theirs.keys()])) {
+    const [was, own, other] = [base.get(path), ours.get(path), theirs.get(path)]
+    if (own === other || was === other) continue
+    if (was === own) {
+      if (other === undefined) files.delete(path)
+      else files.set(path, other)
+      continue
+    }
+    const both = was === undefined || own === undefined || other === undefined ? null : mergeText(was, own, other)
+    if (both !== null) {
+      files.set(path, both)
+      continue
+    }
+    unmerged.set(path, own === undefined ? 'DU' : other === undefined ? 'UD' : was === undefined ? 'AA' : 'UU')
+    files.set(
+      path,
+      own === undefined || other === undefined
+        ? (own ?? other ?? '')
+        : `<<<<<<< HEAD\n${own}=======\n${other}>>>>>>> theirs\n`,
+    )
+  }
+  return { files, unmerged }
+}
+
+const same = (one: Tree, other: Tree): boolean =>
+  one.size === other.size && [...one].every(([path, text]) => other.get(path) === text)
+
+/** Whether a line of `info/exclude` takes in the path, which ends with `/` where it is a folder. */
+function takesIn(line: string, path: string): boolean {
+  const isFolder = line.endsWith('/')
+  const body = line.replace(/\/$/, '')
+  const isPlaced = body.includes('/')
+  const sign = new RegExp(
+    `^${body
+      .replace(/^\//, '')
+      .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+      .replaceAll('*', '[^/]*')}$`,
+  )
+  const names = path.split('/')
+  return names.some((name, index) => {
+    if (name === '' || (isFolder && index === names.length - 1)) return false
+    return sign.test(isPlaced ? names.slice(0, index + 1).join('/') : name)
+  })
+}
+
+/** `files` is the made-up disk, each file by its path with forward slashes. */
+export function makeGit(files: Map<string, string>): MadeUpGit {
+  const commits = new Map<string, Commit>()
+  const branches = new Map<string, string>()
+  const config = new Map<string, string>()
+  const checkouts: Checkout[] = []
+
+  const treeOf = (commit: string | null): Tree => commits.get(commit ?? '')?.tree ?? new Map<string, string>()
+  const headOf = ({ branch, detached }: Checkout): string | null =>
+    branch === null ? detached : (branches.get(branch) ?? null)
+  const setHead = (at: Checkout, commit: string): void => {
+    if (at.branch === null) at.detached = commit
+    else branches.set(at.branch, commit)
+  }
+
+  /** The commit a name, an id, `HEAD` or one of them with `^`, `^2` or `~2` behind it stands for. */
+  const resolve = (name: string, at: Checkout | null): string | null => {
+    const [, start = '', way = ''] = /^(.*?)((?:[~^]\d*)*)$/.exec(name) ?? []
+    let commit = start === 'HEAD' ? (at === null ? null : headOf(at)) : (branches.get(start) ?? null)
+    if (commit === null && start.length >= 7) commit = [...commits.keys()].find((id) => id.startsWith(start)) ?? null
+    for (const [, sign, count = ''] of way.matchAll(/([~^])(\d*)/g)) {
+      const number = count === '' ? 1 : Number(count)
+      if (sign === '^') commit = commits.get(commit ?? '')?.parents[number - 1] ?? null
+      else for (let step = 0; step < number; step += 1) commit = commits.get(commit ?? '')?.parents[0] ?? null
+    }
+    return commit
+  }
+
+  /** The commit and all before it, the commit first. */
+  const pastOf = (commit: string | null): readonly string[] => {
+    const past = new Set<string>()
+    const waiting = commit === null ? [] : [commit]
+    for (let next = waiting.shift(); next !== undefined; next = waiting.shift()) {
+      if (past.has(next)) continue
+      past.add(next)
+      waiting.push(...(commits.get(next)?.parents ?? []))
+    }
+    return [...past]
+  }
+
+  const commitTree = (parents: readonly string[], tree: Tree, message: string): string => {
+    const id = (commits.size + 0xa0).toString(16).padEnd(40, 'e')
+    commits.set(id, { id, parents, tree: new Map(tree), message })
+    return id
+  }
+
+  /** The files below a checkout as its git sees them, and each folder below that is a repository of its own. */
+  const diskOf = ({ path }: Checkout) => {
+    const own = new Map<string, string>()
+    const inner = new Set<string>()
+    const below = [...files].flatMap(([file, text]) =>
+      file.startsWith(`${path}/`) ? [[file.slice(path.length + 1), text] as const] : [],
+    )
+    for (const [file] of below) {
+      const [, folder] = /^(.+)\/\.git(?:\/|$)/.exec(file) ?? []
+      if (folder !== undefined) inner.add(folder)
+    }
+    for (const [file, text] of below) {
+      if (/^\.git(?:\/|$)/.test(file) || [...inner].some((folder) => file.startsWith(`${folder}/`))) continue
+      own.set(file, text)
+    }
+    return { own, inner }
+  }
+
+  const isIgnored = (at: Checkout, path: string): boolean =>
+    [`${checkouts[0]?.path ?? ''}/.git/info/exclude`, `${at.path}/.gitignore`]
+      .flatMap((file) => (files.get(file) ?? '').split('\n'))
+      .some((line) => line !== '' && !line.startsWith('#') && takesIn(line, path))
+
+  /** Each line of the status as its two letters and its path, what is tracked first. */
+  const statusOf = (at: Checkout, isEach: boolean): readonly (readonly [string, string])[] => {
+    const head = treeOf(headOf(at))
+    const { own, inner } = diskOf(at)
+    const { index } = at
+    const unmerged = at.open?.unmerged ?? new Map<string, string>()
+    const tracked = [...new Set([...head.keys(), ...index.keys(), ...unmerged.keys()])].sort().flatMap((path) => {
+      const met = unmerged.get(path)
+      if (met !== undefined) return [[met, path] as const]
+      const [was, staged, now] = [head.get(path), index.get(path), own.get(path)]
+      const first = was === staged ? ' ' : was === undefined ? 'A' : staged === undefined ? 'D' : 'M'
+      const second = staged === undefined || staged === now ? ' ' : now === undefined ? 'D' : 'M'
+      return first + second === '  ' ? [] : [[first + second, path] as const]
+    })
+    const names = [...index.keys(), ...unmerged.keys()]
+    const isTracked = (folder: string): boolean => names.some((path) => path.startsWith(`${folder}/`))
+    const rest = [...own.keys()].filter((path) => !names.includes(path))
+    const untracked = [...rest, ...[...inner].map((folder) => `${folder}/`)]
+      .filter((path) => !isIgnored(at, path))
+      .map((path) => {
+        // The topmost folder that holds nothing tracked stands for all of it.
+        const parts = path.split('/')
+        const top = parts.slice(0, -1).findIndex((_part, count) => !isTracked(parts.slice(0, count + 1).join('/')))
+        return isEach || top === -1 ? path : `${parts.slice(0, top + 1).join('/')}/`
+      })
+    return [...tracked, ...[...new Set(untracked)].sort().map((path) => ['??', path] as const)]
+  }
+
+  /** Puts the files of `to` where they differ from `from`, on the disk and in the index. */
+  const lay = (at: Checkout, from: Tree, to: Tree): readonly string[] => {
+    const paths = [...new Set([...from.keys(), ...to.keys()])].filter((path) => from.get(path) !== to.get(path))
+    for (const path of paths) {
+      const text = to.get(path)
+      if (text === undefined) files.delete(`${at.path}/${path}`)
+      else files.set(`${at.path}/${path}`, text)
+      if (text === undefined) at.index.delete(path)
+      else at.index.set(path, text)
+    }
+    return paths
+  }
+
+  /** The paths the change from one tree to the other would write over, in which the checkout holds something of its own. */
+  const inTheWay = (at: Checkout, from: Tree, to: Tree): readonly string[] => {
+    const { own } = diskOf(at)
+    return [...new Set([...from.keys(), ...to.keys()])].filter(
+      (path) =>
+        from.get(path) !== to.get(path) &&
+        (own.get(path) !== from.get(path) || at.index.get(path) !== from.get(path)) &&
+        !(own.get(path) === to.get(path) && at.index.get(path) === to.get(path)),
+    )
+  }
+  const overwritten = (paths: readonly string[], exitCode: number): GitAnswer =>
+    ended(
+      exitCode,
+      '',
+      `error: Your local changes to the following files would be overwritten by merge:\n${printed(paths.map((path) => `\t${path}`))}Aborting\n`,
+    )
+
+  /** Merges what lies between `base` and `theirs` into the checkout, as `merge` and `revert` do. */
+  const bringIn = (
+    at: Checkout,
+    kind: 'merge' | 'revert',
+    [base, theirs]: readonly [Tree, Tree],
+    { message, parent }: { readonly message: string; readonly parent: string | null },
+  ): GitAnswer => {
+    const refused = kind === 'merge' ? 2 : 128
+    const head = treeOf(headOf(at))
+    const staged = [...new Set([...head.keys(), ...at.index.keys()])].filter(
+      (path) => head.get(path) !== at.index.get(path),
+    )
+    if (staged.length > 0) return overwritten(staged, refused)
+    const { files: result, unmerged } = mergeTrees(base, head, theirs)
+    const ways = inTheWay(at, head, result)
+    if (ways.length > 0) return overwritten(ways, refused)
+    if (kind === 'revert' && unmerged.size === 0 && same(head, result)) return ended(1, 'nothing to commit\n')
+    const written = lay(at, head, result)
+    if (unmerged.size > 0) {
+      for (const path of unmerged.keys()) at.index.delete(path)
+      at.open = { kind, message, parent, unmerged, written: [...new Set([...written, ...unmerged.keys()])] }
+      const conflicts = [...unmerged.keys()].map((path) => `CONFLICT (content): Merge conflict in ${path}`)
+      return ended(1, printed([...conflicts, 'Automatic merge failed; fix conflicts and then commit the result.']))
+    }
+    setHead(
+      at,
+      commitTree(
+        [headOf(at), parent].filter((one) => one !== null),
+        at.index,
+        message,
+      ),
+    )
+    return ok()
+  }
+
+  /** Takes back what an open merge or revert wrote, and leaves every other change as it is. */
+  const abort = (at: Checkout, kind: 'merge' | 'revert'): GitAnswer => {
+    if (at.open?.kind !== kind) return fatal(`There is no ${kind} to abort.`)
+    const head = treeOf(headOf(at))
+    for (const path of at.open.written) {
+      const text = head.get(path)
+      if (text === undefined) files.delete(`${at.path}/${path}`)
+      else files.set(`${at.path}/${path}`, text)
+    }
+    at.index = new Map(head)
+    at.open = null
+    return ok()
+  }
+
+  const stage = (at: Checkout, isOwn: (path: string) => boolean): void => {
+    const { own } = diskOf(at)
+    for (const path of new Set([...own.keys(), ...at.index.keys(), ...(at.open?.unmerged.keys() ?? [])])) {
+      if (!isOwn(path)) continue
+      const text = own.get(path)
+      if (text === undefined) at.index.delete(path)
+      else if (at.index.has(path) || at.open?.unmerged.has(path) === true || !isIgnored(at, path)) {
+        at.index.set(path, text)
+      }
+      at.open?.unmerged.delete(path)
+    }
+  }
+
+  /** What follows an option, or `undefined` where it is not given. */
+  const valueOf = (args: readonly string[], option: string): string | undefined => {
+    const place = args.indexOf(option)
+    return place === -1 ? undefined : args[place + 1]
+  }
+  /** The arguments that are no option and no option's value. */
+  const wordsOf = (args: readonly string[], valued: readonly string[] = []): readonly string[] =>
+    args.filter((arg, index) => !arg.startsWith('-') && !valued.includes(args[index - 1] ?? ''))
+  const allow = (command: string, args: readonly string[], options: readonly string[]): void => {
+    const strange = args.find((arg) => arg.startsWith('-') && arg !== '--' && !options.includes(arg))
+    if (strange !== undefined) throw new Error(`The made-up git does not know "git ${command} ${strange}".`)
+  }
+  const isUsed = (branch: string): boolean => checkouts.some((one) => one.branch === branch)
+
+  /** Each by its name, a hyphen and the letter behind it written as a capital. */
+  const commands: Readonly<Record<string, (at: Checkout, args: readonly string[]) => GitAnswer>> = {
+    revParse: (at, args) => {
+      allow('rev-parse', args, [
+        '--verify',
+        '--quiet',
+        '--show-toplevel',
+        '--git-common-dir',
+        '--git-path',
+        '--abbrev-ref',
+      ])
+      const main = checkouts[0]?.path ?? ''
+      const lines: string[] = []
+      for (const [index, arg] of args.entries()) {
+        const before = args[index - 1]
+        if (arg === '--show-toplevel') lines.push(at.path)
+        else if (arg === '--git-common-dir') lines.push(`${main}/.git`)
+        else if (before === '--git-path') lines.push(`${main}/.git/${arg}`)
+        else if (!arg.startsWith('-')) {
+          const commit = resolve(arg, at)
+          if (commit === null) return args.includes('--quiet') ? ended(1) : fatal(`ambiguous argument '${arg}'`)
+          lines.push(before === '--abbrev-ref' ? (at.branch ?? 'HEAD') : commit)
+        }
+      }
+      return ok(printed(lines))
+    },
+    // Of what stands behind it, the form alone is looked at: `%(refname)` of every branch.
+    forEachRef: (_at, args) => {
+      if (args[0] !== '--format=%(refname)') throw new Error('The made-up git lists the names of its branches alone.')
+      return ok(printed([...branches.keys()].sort().map((name) => `refs/heads/${name}`)))
+    },
+    config: (_at, args) => {
+      allow('config', args, ['--get'])
+      const [key = '', value] = wordsOf(args)
+      if (value !== undefined) config.set(key, value)
+      const kept = config.get(key)
+      if (value !== undefined) return ok()
+      return kept === undefined ? ended(1) : ok(`${kept}\n`)
+    },
+    checkIgnore: (at, args) => {
+      allow('check-ignore', args, ['-q'])
+      const [path = ''] = wordsOf(args)
+      const inside = path.startsWith(`${at.path}/`) ? path.slice(at.path.length + 1) : path
+      return ended(isIgnored(at, `${inside.replace(/\/$/, '')}/`) || isIgnored(at, inside) ? 0 : 1)
+    },
+    status: (at, args) => {
+      allow('status', args, ['--porcelain', '-z', '-uall'])
+      const lines = statusOf(at, args.includes('-uall')).map(([code, path]) => `${code} ${path}`)
+      return ok(args.includes('-z') ? lines.map((line) => `${line}\0`).join('') : printed(lines))
+    },
+    branch: (at, args) => {
+      allow('branch', args, ['--show-current', '-d', '-D'])
+      if (args.includes('--show-current')) return ok(at.branch === null ? '' : `${at.branch}\n`)
+      const [name] = wordsOf(args)
+      if (name === undefined || !(args.includes('-d') || args.includes('-D'))) {
+        throw new Error('The made-up git deletes a branch by its name, or shows the one checked out.')
+      }
+      const tip = branches.get(name)
+      if (tip === undefined) return ended(1, '', `error: branch '${name}' not found\n`)
+      if (isUsed(name)) return ended(1, '', `error: cannot delete branch '${name}' used by worktree\n`)
+      if (args.includes('-d') && !pastOf(headOf(at)).includes(tip)) {
+        return ended(1, '', `error: the branch '${name}' is not fully merged\n`)
+      }
+      branches.delete(name)
+      return ok()
+    },
+    switch: (at, args) => {
+      allow('switch', args, ['-c', '--detach'])
+      const isNew = args.includes('-c')
+      const [name = '', base = 'HEAD'] = wordsOf(args)
+      if (at.open !== null)
+        return fatal(`cannot switch branch while ${at.open.kind === 'merge' ? 'merging' : 'reverting'}`)
+      if (isNew && branches.has(name)) return fatal(`a branch named '${name}' already exists`)
+      if (!isNew && !args.includes('--detach') && !branches.has(name)) return fatal(`invalid reference: ${name}`)
+      if (!isNew && isUsed(name) && at.branch !== name && !args.includes('--detach')) {
+        return fatal(`'${name}' is already used by worktree`)
+      }
+      const to = resolve(isNew ? base : name, at)
+      if (to === null) return fatal(`invalid reference: ${isNew ? base : name}`)
+      const from = treeOf(headOf(at))
+      const ways = inTheWay(at, from, treeOf(to))
+      if (ways.length > 0) return overwritten(ways, 1)
+      lay(at, from, treeOf(to))
+      at.branch = args.includes('--detach') ? null : name
+      at.detached = args.includes('--detach') ? to : null
+      if (isNew) branches.set(name, to)
+      return ok()
+    },
+    add: (at, args) => {
+      allow('add', args, ['-A'])
+      const words = wordsOf(args)
+      const { own } = diskOf(at)
+      const isBelow = (path: string, word: string): boolean =>
+        word === '.' || path === word || path.startsWith(`${word.replace(/\/$/, '')}/`)
+      for (const word of words) {
+        if (![...own.keys(), ...at.index.keys()].some((path) => isBelow(path, word))) {
+          return fatal(`pathspec '${word}' did not match any files`)
+        }
+        if (own.has(word) && !at.index.has(word) && isIgnored(at, word)) return ended(1, '', `${word} is ignored\n`)
+      }
+      if (words.length === 0 && !args.includes('-A')) return ok()
+      stage(at, (path) => words.length === 0 || words.some((word) => isBelow(path, word)))
+      return ok()
+    },
+    commit: (at, args) => {
+      allow('commit', args, ['-m', '-am', '-C', '--no-edit', '--allow-empty'])
+      if (at.open !== null && at.open.unmerged.size > 0) return fatal('Exiting because of an unresolved conflict.')
+      if (args.includes('-am')) {
+        const { index } = at
+        stage(at, (path) => index.has(path))
+      }
+      const head = headOf(at)
+      if (at.open === null && !args.includes('--allow-empty') && same(treeOf(head), at.index)) {
+        return ended(1, 'nothing to commit\n')
+      }
+      const kept = commits.get(resolve(valueOf(args, '-C') ?? '', at) ?? '')?.message
+      const message = valueOf(args, '-m') ?? valueOf(args, '-am') ?? kept ?? at.open?.message
+      if (message === undefined) return fatal('no message', 1)
+      setHead(
+        at,
+        commitTree(
+          [head, at.open?.parent ?? null].filter((one) => one !== null),
+          at.index,
+          message,
+        ),
+      )
+      at.open = null
+      return ok()
+    },
+    reset: (at, args) => {
+      if (args.length > 0) throw new Error('The made-up git resets the index alone, as "git reset" does.')
+      at.index = new Map(treeOf(headOf(at)))
+      at.open = null
+      return ok()
+    },
+    checkout: (at, args) => {
+      if (args[0] !== '--') throw new Error('The made-up git checks out paths alone, behind "--".')
+      const lost = args.slice(1).find((path) => !at.index.has(path))
+      if (lost !== undefined) return ended(1, '', `error: pathspec '${lost}' did not match any file(s) known to git\n`)
+      for (const path of args.slice(1)) files.set(`${at.path}/${path}`, at.index.get(path) ?? '')
+      return ok()
+    },
+    merge: (at, args) => {
+      allow('merge', args, ['--no-ff', '--no-edit', '--abort'])
+      if (args.includes('--abort')) return abort(at, 'merge')
+      if (!args.includes('--no-ff')) throw new Error('The made-up git merges with "--no-ff" alone.')
+      const [name = ''] = wordsOf(args)
+      const theirs = resolve(name, at)
+      if (theirs === null) return ended(1, '', `merge: ${name} - not something we can merge\n`)
+      if (at.open !== null) return fatal('You have not concluded your merge.')
+      const past = pastOf(headOf(at))
+      if (past.includes(theirs)) return ok('Already up to date.\n')
+      const base = pastOf(theirs).find((one) => past.includes(one)) ?? null
+      const into = at.branch === null || at.branch === 'main' ? '' : ` into ${at.branch}`
+      const message = `Merge branch '${name}'${into}`
+      return bringIn(at, 'merge', [treeOf(base), treeOf(theirs)], { message, parent: theirs })
+    },
+    revert: (at, args) => {
+      allow('revert', args, ['--no-edit', '-m', '--abort'])
+      if (args.includes('--abort')) return abort(at, 'revert')
+      const [name = ''] = wordsOf(args, ['-m'])
+      const commit = commits.get(resolve(name, at) ?? '')
+      if (commit === undefined) return fatal(`bad revision '${name}'`)
+      const mainline = valueOf(args, '-m')
+      if (commit.parents.length > 1 && mainline === undefined) {
+        return fatal(`commit ${commit.id} is a merge but no -m option was given.`)
+      }
+      const parent = commit.parents[Number(mainline ?? '1') - 1] ?? null
+      const [subject = ''] = commit.message.split('\n')
+      const title = subject.startsWith('Revert "')
+        ? `Reapply ${subject.slice('Revert '.length)}`
+        : `Revert "${subject}"`
+      const of =
+        commit.parents.length > 1 ? `${commit.id}, reversing\nchanges made to ${parent ?? ''}.` : `${commit.id}.`
+      const message = `${title}\n\nThis reverts commit ${of}`
+      return bringIn(at, 'revert', [commit.tree, treeOf(parent)], { message, parent: null })
+    },
+    mergeBase: (at, args) => {
+      allow('merge-base', args, ['--is-ancestor'])
+      const [one = '', other = ''] = wordsOf(args)
+      const [first, second] = [resolve(one, at), resolve(other, at)]
+      if (first === null || second === null) return fatal(`Not a valid object name ${first === null ? one : other}`)
+      if (args.includes('--is-ancestor')) return ended(pastOf(second).includes(first) ? 0 : 1)
+      const past = pastOf(first)
+      const base = pastOf(second).find((commit) => past.includes(commit))
+      return base === undefined ? ended(1) : ok(`${base}\n`)
+    },
+    revList: (at, args) => {
+      allow('rev-list', args, [])
+      const [from, to] = args.length === 1 ? (args[0] ?? '').split('..') : []
+      if (from === undefined || to === undefined)
+        throw new Error('The made-up git lists the commits of "<a>..<b>" alone.')
+      const [first, last] = [resolve(from, at), resolve(to, at)]
+      if (first === null || last === null) return fatal(`bad revision '${args[0] ?? ''}'`)
+      const known = pastOf(first)
+      return ok(printed(pastOf(last).filter((commit) => !known.includes(commit))))
+    },
+    diff: (at, args) => {
+      allow('diff', args, ['--name-only'])
+      const [one = '', other = ''] = wordsOf(args)
+      const [first, second] = [resolve(one, at), resolve(other, at)]
+      if (!args.includes('--name-only') || first === null || second === null) {
+        throw new Error('The made-up git gives the names that differ between two commits, by "--name-only".')
+      }
+      const [was, now] = [treeOf(first), treeOf(second)]
+      const paths = [...new Set([...was.keys(), ...now.keys()])].filter((path) => was.get(path) !== now.get(path))
+      return ok(printed(paths.sort()))
+    },
+    worktree: (at, [action = '', ...args]) => {
+      const placed = (path: string): string => (/^(?:\/|[A-Za-z]:\/)/.test(path) ? path : `${at.path}/${path}`)
+      if (action === 'list') {
+        const block = (one: Checkout): string =>
+          printed([
+            `worktree ${one.path}`,
+            `HEAD ${headOf(one) ?? '0'.repeat(40)}`,
+            one.branch === null ? 'detached' : `branch refs/heads/${one.branch}`,
+            '',
+          ])
+        return ok(checkouts.map(block).join(''))
+      }
+      if (action === 'remove') {
+        allow('worktree remove', args, ['--force'])
+        const [name = ''] = wordsOf(args)
+        const one = checkouts.find(({ path }) => path === placed(name))
+        if (one === undefined) return fatal(`'${name}' is not a working tree`)
+        if (one === checkouts[0]) return fatal(`'${name}' is a main working tree`)
+        if (!args.includes('--force') && statusOf(one, false).length > 0) {
+          return fatal(`'${name}' contains modified or untracked files, use --force to delete it`)
+        }
+        for (const path of [...files.keys()]) if (path.startsWith(`${one.path}/`)) files.delete(path)
+        checkouts.splice(checkouts.indexOf(one), 1)
+        return ok()
+      }
+      if (action !== 'add') throw new Error(`The made-up git does not know "git worktree ${action}".`)
+      allow('worktree add', args, ['-b', '--detach', '--force'])
+      const branch = valueOf(args, '-b')
+      const [name = '', ref = 'HEAD'] = wordsOf(args, ['-b'])
+      const path = placed(name)
+      if (branch !== undefined && branches.has(branch)) return fatal(`a branch named '${branch}' already exists`, 255)
+      const commit = resolve(ref, at)
+      if (commit === null) return fatal(`invalid reference: ${ref}`)
+      const isDetached = args.includes('--detach')
+      if (branch === undefined && !isDetached && !branches.has(ref)) {
+        throw new Error(
+          'The made-up git adds a worktree on a branch that is there, a new one by "-b", or by "--detach".',
+        )
+      }
+      // A worktree whose folder was deleted by hand is still listed, and "--force" twice takes its place.
+      const isGone = (one: Checkout): boolean => ![...files.keys()].some((file) => file.startsWith(`${one.path}/`))
+      const isForced = args.filter((arg) => arg === '--force').length > 1
+      const listed = checkouts.find((one) => one.path === path)
+      if (listed !== undefined && !(isForced && isGone(listed))) return fatal(`'${name}' already exists`)
+      if ([...files.keys()].some((file) => file.startsWith(`${path}/`))) return fatal(`'${name}' already exists`)
+      if (branch === undefined && !isDetached && checkouts.some((one) => one.branch === ref && one !== listed)) {
+        return fatal(`'${ref}' is already used by worktree`)
+      }
+      if (listed !== undefined) checkouts.splice(checkouts.indexOf(listed), 1)
+      if (branch !== undefined) branches.set(branch, commit)
+      const made: Checkout = {
+        path,
+        branch: isDetached ? null : (branch ?? ref),
+        detached: isDetached ? commit : null,
+        index: new Map(),
+        open: null,
+      }
+      checkouts.push(made)
+      files.set(`${path}/.git`, `gitdir: ${checkouts[0]?.path ?? ''}/.git/worktrees/${path.split('/').at(-1) ?? ''}\n`)
+      lay(made, new Map(), treeOf(commit))
+      return ok()
+    },
+  }
+
+  return {
+    run: (folder, [command = '', ...args]) => {
+      if (command === 'init') {
+        allow('init', args, ['-b'])
+        if (checkouts.length > 0) return ok()
+        const branch = valueOf(args, '-b') ?? 'main'
+        checkouts.push({ path: folder, branch, detached: null, index: new Map(), open: null })
+        files.set(`${folder}/.git/HEAD`, `ref: refs/heads/${branch}\n`)
+        return ok()
+      }
+      const at = checkouts
+        .filter(({ path }) => folder === path || folder.startsWith(`${path}/`))
+        .sort((one, other) => other.path.length - one.path.length)[0]
+      if (at === undefined) return fatal('not a git repository (or any of the parent directories): .git')
+      const known = commands[command.replace(/-([a-z])/g, (_sign, letter: string) => letter.toUpperCase())]
+      if (known === undefined) throw new Error(`The made-up git does not know "git ${command}".`)
+      return known(at, args)
+    },
+    commitOf: (name) => resolve(name, checkouts[0] ?? null),
+    checkouts: () => checkouts.map(({ path, branch }) => ({ path, branch })),
+  }
+}

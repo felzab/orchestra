@@ -5,20 +5,9 @@ import { expect, test } from 'claude-code/testing'
 import type { Scope } from '../mod/core/types.ts'
 import { answerFileCall } from '../mod/events/edits.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
-import { data, makeCaller, me, recorded, worked } from './caller.ts'
+import { agentFiles, makeCaller, me, worked } from './caller.ts'
 
-const started = {
-  [`${data}/started/a1.json`]: JSON.stringify({
-    agentId: 'a1',
-    workspace: '/shop',
-    work: 'shop',
-    name: 'S1-BUILD',
-    type: 'orchestra:writer',
-    session: 'shop-1',
-    conversation: me,
-    dispatchedAt: recorded.createdAt,
-  }),
-}
+const started = agentFiles('a1', 'S1-BUILD')
 
 /** Makes the call through its handler, and says whether orchestra judged it, which takes the scope. */
 async function call(fields: Record<string, unknown>, { isOffered = true }: { readonly isOffered?: boolean } = {}) {

@@ -14,7 +14,7 @@ import { briefFile } from '../mod/core/paths.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { DispatchHold, StartSteps } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
-import { data, makeCaller, me, recorded, worked } from './caller.ts'
+import { agentFiles, data, makeCaller, me, recorded, worked } from './caller.ts'
 
 const shop = `${data}/shop`
 const item: PlannedItem = { id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: [], premises: [] }
@@ -129,24 +129,7 @@ const recordOf = (files: ReadonlyMap<string, string>, name = 'S1-BUILD'): Record
   JSON.parse(files.get(`${shop}/agents/${name}.json`) ?? 'null') as Record<string, unknown>
 
 /** An ended agent of the order, as its spawn and its end left it. */
-const ended = {
-  [`${data}/started/a7.json`]: JSON.stringify({
-    agentId: 'a7',
-    workspace: '/shop',
-    work: 'shop',
-    name: 'S1-BUILD',
-    type: 'orchestra:writer',
-    session: 'shop-1',
-    conversation: me,
-    dispatchedAt: recorded.createdAt,
-  }),
-  [`${shop}/agents/S1-BUILD.json`]: JSON.stringify({
-    name: 'S1-BUILD',
-    session: 'shop-1',
-    state: 'reported',
-    report: null,
-  }),
-}
+const ended = agentFiles('a7', 'S1-BUILD', { state: 'reported' })
 
 test('an ordered call asks for the yes to the set-up, the tree, the claims of the agent before, the note and the listing', async () => {
   const folder = await folderOf()
