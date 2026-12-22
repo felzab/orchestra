@@ -176,21 +176,21 @@ test('an undo whose hook did not end after the commit counts as made', async () 
 
 test('what a kill left of an undo goes before the next one, and a fault leaves nothing', async () => {
   type Shop = Awaited<ReturnType<typeof shop>>
-  const cases: readonly ((made: Shop) => void)[] = [
-    ({ git }) => {
-      git('worktree', 'add', '--detach', place, 'HEAD')
-      git('worktree', 'lock', '--reason', 'initializing', place)
+  const cases: readonly ((made: Shop, tree: string) => void)[] = [
+    ({ git }, tree) => {
+      git('worktree', 'add', '--detach', tree, 'HEAD')
+      git('worktree', 'lock', '--reason', 'initializing', tree)
     },
-    ({ files }) => files.set(`${place}/a.txt`, 'half\n'),
-    ({ git, files }) => {
-      git('worktree', 'add', '--detach', place, 'HEAD')
-      for (const path of files.keys()) if (path.startsWith(place)) files.delete(path)
+    ({ files }, tree) => files.set(`${tree}/a.txt`, 'half\n'),
+    ({ git, files }, tree) => {
+      git('worktree', 'add', '--detach', tree, 'HEAD')
+      for (const path of files.keys()) if (path.startsWith(tree)) files.delete(path)
     },
   ]
   for (const leave of cases) {
     const made = await shop()
     const landing = made.land({ 'a.txt': 'till\n' })
-    leave(made)
+    leave(made, `${place}/${landing.slice(0, 12)}`)
     expect((await made.undo(landing)).kind).toBe('goes')
     expect(made.state()).toMatchObject({ checkouts: 1, left: [] })
   }
@@ -202,6 +202,18 @@ test('what a kill left of an undo goes before the next one, and a fault leaves n
   }
   await expect(undo(landing)).rejects.toThrow('given up')
   expect(state()).toEqual(before)
+})
+
+test('of two undos at the same moment each takes back its own landing or says that it did not', async () => {
+  const { land, undo, git, state } = await shop()
+  const landings = [land({ 'a.txt': 'till\n' }), land({ 'new.txt': 'new\n' })]
+  const undone = await Promise.all(landings.map((landing) => undo(landing)))
+  const made = undone.flatMap((one, at) => (one.kind === 'goes' ? [[landings[at], one.commit]] : []))
+  expect(made.length).toBe(1)
+  for (const [landing = '', commit = ''] of made) {
+    expect(git('log', '-1', '--format=%B', commit).stdout).toContain(`This reverts commit ${landing}`)
+  }
+  expect(state()).toMatchObject({ checkouts: 1, left: [] })
 })
 
 test('a landing is undone while its last undo stands, however often it was taken back and given back', async () => {

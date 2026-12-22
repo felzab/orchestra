@@ -291,7 +291,7 @@ Escape or a crash left there you can delete.
 | `<work>/<session>/captures/` | Pictures of the pages Claude looked at | Nothing yet | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
 | `<work>/<session>/pages/` | The pages that put decisions to you, with their pictures | Nothing yet | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
 | `<work>/<session>/gate/` | What the project's own check and the steps of a landing printed, one file for each command that ran. The name of a step's file begins with the agent's name. More than a million characters go on in a second file, which has `.2.txt` behind the first one's name, then in `.3.txt` and so on | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
-| `<work>/<session>/undo/` | The copy of the project in which `undo` makes its Git commit | Orchestra | At the end of the same `/orchestra:do undo`. One that a crash left goes at the next one in that session, or with the session's other working files |
+| `<work>/<session>/undo/<commit>/` | The copy of the project in which `undo` makes its Git commit | Orchestra | At the end of the same `/orchestra:do undo`. One that a crash left goes at the next undo of the same landing, or with the session's other working files |
 
 ## What stands in each file
 

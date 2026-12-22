@@ -30,7 +30,7 @@ export async function revert(
   landing: string,
 ): Promise<Reverted> {
   const folder = place.workspace
-  const tree = undoFolder(sessionCacheFolder(place.roots, work, session))
+  const tree = undoFolder(sessionCacheFolder(place.roots, work, session), landing)
   const tip = await headOf($, folder)
   let made: Reverted
   // One that a kill left.

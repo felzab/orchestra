@@ -98,5 +98,9 @@ export const setUpFolder = (sessionFolder: string, agentId: string): string =>
   scratchFolder(sessionFolder, `agent-${agentId}`)
 /** What the project's own commands printed at `gate` and `land`. */
 export const gateFolder = (sessionFolder: string): string => `${sessionFolder}/gate`
-/** The checkout in which `undo` makes its commit, there only while it runs. */
-export const undoFolder = (sessionFolder: string): string => `${sessionFolder}/undo`
+/**
+ * The checkout in which `undo` takes this commit back, there only while it runs. Two undos at the same moment have one each,
+ * since either would take the other's commit for its own.
+ */
+export const undoFolder = (sessionFolder: string, landing: string): string =>
+  `${sessionFolder}/undo/${landing.slice(0, 12)}`
