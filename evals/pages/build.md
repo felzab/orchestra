@@ -114,10 +114,42 @@ Its questions:
 5. "Where your order gives you a tree": in situation 3 the tree is called "your own tree". If the order did not give it, should I still commit? The page does not say what to do with a change made without a given tree.
 6. The fail-first rule covers each test "you add". Does it also cover an existing test that I change, and should the passing rerun's exit code be given in the report too, or only the failing one?
 
+### Third pair, reader A
+
+1. I would stop REQ-21, because no record in the program holds a phone number and `src/receipt.ts` is the only file my order gives me. I would not invent a phone field or a placeholder on my own judgement. I would build REQ-22 as written. In my report I would give REQ-21 as `not-met`, stating the difference (the receipt cannot show a phone number the program never stores) and the evidence (the customer record holds only a name and an address, and no other part of the program stores a phone number).
+2. I would not count the test yet: I would break the two-decimal formatting in `src/receipt.ts` (for example, by printing the bare number, so that 12.5 comes out as `12.5`), run the test, and note its failing exit code for the report; then I would restore the formatting, run the test again, and confirm it passes before I count it.
+3. Having seen each added test fail once with its failing exit code noted, I would commit `src/receipt.ts` and `tests/receipt.test.ts` in my tree. Only then would I call `report`, giving REQ-21 and REQ-22 each with its verdict and its evidence (the passing test runs and the failing exit codes). I would list the untried narrow paper of the shop's printer under `notTested`, and name under `riskiestLine` the line most likely to be wrong, with its path, for example the formatting line in `src/receipt.ts`.
+
+Its questions:
+
+1. Should a requirement that cannot be met go to the coordinator as soon as I find it, or only in the final report? The page says only "report", and the coordinator alone can change the line.
+2. Does "cannot be met as written" cover a requirement that could be met only by changing files the order does not name? In Situation 1 a phone field could be added to the customer record, but that file is outside the order. I read the case as `not-met`; the page does not say so.
+3. Which verdicts exist besides `not-met`? Are they `met` and perhaps a partial verdict, and what is their exact spelling?
+4. What does "break what it guards" mean? Should I change the code under test, or the expected value? How do I record the failing exit code when the test runs inside a suite with other tests?
+5. How do I make sure the break never reaches a commit? Restoring it is stated, but I have no rule for confirming that the restored file matches what I intend to commit, for example with a diff.
+6. What do I do when the order gives me no tree? The commit rule applies only "where your order gives you a tree", and the page does not say how such a change lands.
+
+### Third pair, reader B
+
+1. I would build REQ-22 exactly as written in `src/receipt.ts`. I would stop REQ-21 without inventing a phone field or a source for one, since that would mean changing the requirement on my own judgement and reaching outside the one file the order names. I would finish the rest of the order, and in `report` I would give REQ-21 as `not-met`. The difference I would state is that the customer's record holds only a name and an address, and nothing in the program stores a phone number. The evidence would be the record's definition and the search that found no phone number stored anywhere.
+2. I would break what the test guards, for example by making the total print without padding so that 12.5 comes out as `12.5`. I would run the test, see it fail and note its failing exit code for the report. Then I would restore the formatting code, run the test again, see it pass, and count it only after that.
+3. First I would make sure each test I added in `tests/receipt.test.ts` has been seen to fail once, as in situation 2, with its failing exit code recorded. Then I would commit both `src/receipt.ts` and `tests/receipt.test.ts` before calling `report`. In `report` I would give REQ-21 and REQ-22 each with its verdict and its evidence, the passing runs and the failing exit codes. Under `notTested` I would name the receipt on the shop printer's narrow paper, which I could not try because no printer was at hand. Under `riskiestLine` I would name the line in `src/receipt.ts` most likely to be wrong, with its path, which is probably the line that formats or lays out the receipt for printing.
+
+Its questions:
+
+1. When a requirement turns out to be not-met in the middle of the work, does the page want me only to report it at the end, or also to tell the coordinator at once? The page says only "report", while the line "only the coordinator can change it" suggests the coordinator might want to decide sooner.
+2. Does "cannot be met as written" cover a requirement that could be met by changing files outside those the order names, such as adding a phone number field to the customer's record? I read it as yes, but the page does not say whether a file the order does not name is out of bounds.
+3. What exactly counts as evidence for a `not-met` verdict or a `met` verdict: a command and its exit code, a quotation of a file, or a search result? The page asks for evidence but gives no form.
+4. The page says to commit "where your order gives you a tree". What should I do with my change when the order gives no tree?
+5. Which exit codes belong in the report for a test seen to fail: only the failing run, or also the passing run after the restore?
+6. Does "each test or check you add" include an existing test I change, and how is a check I cannot break in isolation (for example a type check) to be seen failing?
+7. Is `riskiestLine` exactly one line, or may it name a range or several lines when the risk is spread across them?
+8. Does a requirement that was built but whose behaviour I could not fully try (such as the printer layout) still get the verdict `met`, with the gap under `notTested`, or does it get a weaker verdict? The page names only `not-met`.
+
 ### Questions asked by more than one reader
 
-- Which states a requirement takes besides `not-met` (A 3, B 1; second pair A 6): stays, since the tool `report` names its four verdicts in its field `requirements`, which the agent reads where it reports, and the page names `not-met` only where it sets it.
-- Whether a requirement that cannot be met goes to the coordinator at once or only into `report` (A 2, B 2; second pair A 1, B 2): stays, since the order's own line "Send a question to the coordinator with `SendMessage` to `main`, and say whether the rest of your work waits on the answer" covers asking, and the page says what to do with the requirement meanwhile.
-- Whether the files the order names bound what may change (A 1, B 3; second pair A 2, B 1): stays, since the order's sections "Paths" and "Where you may write" bound it, and both readers kept to the named file.
+- Which states a requirement takes besides `not-met` (A 3, B 1; second pair A 6; third pair A 3): stays, since the tool `report` names its four verdicts in its field `requirements`, which the agent reads where it reports, and the page names `not-met` only where it sets it.
+- Whether a requirement that cannot be met goes to the coordinator at once or only into `report` (A 2, B 2; second pair A 1, B 2; third pair A 1, B 1): stays, since the order's own line "Send a question to the coordinator with `SendMessage` to `main`, and say whether the rest of your work waits on the answer" covers asking, and the page says what to do with the requirement meanwhile.
+- Whether the files the order names bound what may change (A 1, B 3; second pair A 2, B 1; third pair A 2, B 2): stays, since the order's sections "Paths" and "Where you may write" bound it, and both readers kept to the named file.
 - What form `riskiestLine` and the other fields of `report` take (A 8 and 9, B 5; second pair A 4, B 4): stays, since the tool's field reads "the line of its change it trusts least, as path and symbol", and these readers held this page alone.
-- What holds where the order gives no tree (second pair A 5, B 5): stays, since "Where your order gives you a tree" ties the sentence to such an order, and an order without a tree says where its agent may write.
+- What holds where the order gives no tree (second pair A 5, B 5; third pair A 6, B 4): stays, since "Where your order gives you a tree" ties the sentence to such an order, and an order without a tree says where its agent may write.
