@@ -20,10 +20,25 @@ export async function judgeFile(
   const path = await spellPath($, await wholePath($, call.path))
   const original = await originalOf($, scope, path)
   if (original === null) return null
-  const decision = await ruleFor($, scope, call.isWrite ? 'change' : 'read', original)
+  const decision = await askOf($, scope, call, original)
   if (decision === null) return null
   const text = decision === 'deny' ? fileRuleTexts.denied : fileRuleTexts.asks
   return { decision, reason: text(path, original) }
+}
+
+/**
+ * What the rules say of this call on the original. A `Read` deny rule bars `Edit` and `Write` too, and `NotebookEdit` not:
+ * those two tools say so themselves, and the check of a `Write` does not (https://code.claude.com/docs/en/permissions, "Read and Edit").
+ */
+async function askOf(
+  $: EngineInterface,
+  scope: Scope,
+  call: FileCall,
+  original: string,
+): Promise<'deny' | 'ask' | null> {
+  if (!call.isWrite) return ruleFor($, scope, 'read', original)
+  const isBarred = call.tool !== 'NotebookEdit' && (await ruleFor($, scope, 'read', original)) === 'deny'
+  return isBarred ? 'deny' : ruleFor($, scope, 'change', original)
 }
 
 /**

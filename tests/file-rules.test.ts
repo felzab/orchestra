@@ -83,7 +83,7 @@ test("each tool's call on a copy of a file the person denied is refused with the
     ['Read', `${tree('a1')}/.env`, 'Read /shop/.env'],
     ['Edit', `${tree('a1')}/.env`, 'Read /shop/.env'],
     ['Write', `${tree('a1')}/.env`, 'Read /shop/.env'],
-    ['NotebookEdit', `${tree('a1')}/till.ipynb`, 'Read /shop/till.ipynb'],
+    ['NotebookEdit', `${tree('a1')}/till.ipynb`, 'Write /shop/till.ipynb'],
     ['Grep', `${tree('a1')}/.env`, 'Read /shop/.env'],
     // From the agent's own folder, by `..`, by a link, and a file that is new.
     ['Grep', '.env', 'Read /shop/.env'],

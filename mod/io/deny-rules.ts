@@ -22,12 +22,10 @@ export async function ruleFor(
   const { value: known } = await $.state.get({ plugin: 'engine', key: 'rules' })
   const mayHold = known?.rules.some(({ behavior, rule }) => behavior !== 'allow' && isForFiles.test(rule)) ?? true
   if (!mayHold) return null
-  const read = { tool: 'Read', input: { file_path: original } }
-  // A `Read` deny rule keeps a file from `Edit` and `Write` too, which those tools say themselves and the check of a `Write`
-  // does not (https://code.claude.com/docs/en/permissions, "Read and Edit").
-  if (use === 'change' && (await $.tool.check(read)).decision === 'deny') return 'deny'
   const { decision, rule } = await $.tool.check(
-    use === 'read' ? read : { tool: 'Write', input: { file_path: original, content: '' } },
+    use === 'read'
+      ? { tool: 'Read', input: { file_path: original } }
+      : { tool: 'Write', input: { file_path: original, content: '' } },
   )
   if (decision === 'deny') return 'deny'
   // An ask that names no rule is the mode's or Claude Code's own, and it asks that of the agent's call itself.
