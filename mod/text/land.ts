@@ -43,9 +43,9 @@ export const landTexts = {
     `${name} worked on top of the Git branch "${earlier}" of an earlier session, and "${sessionBranch}" does not hold the ` +
     `work of that session. Landing ${name} would bring all of it in too, so nothing landed. Ask the person whether that ` +
     `work belongs in "${sessionBranch}".\n\nIf it does, ${mergeApart(sessionBranch, earlier)} Then make the same call ` +
-    `again.\n\nIf it does not, order another agent for this with "brief", without "after", and write into its notes that ` +
-    `it takes over what ${name} committed, and nothing else, by git cherry-pick --no-merges ${earlier}..${branch}. Give ` +
-    `up ${name} with "discard" once that work has landed.`,
+    `again.\n\nIf it does not, give up ${name} with "discard", which keeps its commits on its Git branch for some days. ` +
+    'Then order another agent for this with "brief", without "after", and write into its notes that it takes over those ' +
+    `commits, and nothing else, by git cherry-pick --no-merges ${earlier}..${branch}.`,
   uncommitted: (name: string, tree: string, paths: readonly string[]): string =>
     `${name} left changes in its copy of the project, ${tree}, that are not committed in Git, so nothing landed:\n` +
     `${listedPaths(paths)}\nHave them committed or taken away there, and make the same call.`,
