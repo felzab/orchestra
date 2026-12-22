@@ -124,7 +124,7 @@ test('a conversation whose work or session has ended, or that never held one, ta
     if (record === null) one.state.clear()
     else one.files.set(`${shop}/work.json`, JSON.stringify({ ...recorded, ...record } satisfies Work))
     if (isTaken) one.takeOver()
-    await takePrompt(one.$, run)
+    await takePrompt(one.$, { text: 'go on', wait: false, origin: { kind: 'composer' } }, run)
     expect([label, await change(one, '/shop/a.txt')]).toEqual([label, []])
     expect([label, one.noted(), shownIn(one), one.toModel]).toEqual([label, [], [], []])
   }

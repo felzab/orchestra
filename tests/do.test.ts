@@ -104,7 +104,7 @@ test('a call with a wrong field changes nothing and ends with 2', async () => {
     }
     const right = rights[name] ?? {}
     const wrong: [string, JsonObject][] = [['no-such-field', { ...right, 'no-such-field': 1 }]]
-    for (const field of Object.keys(input.properties)) wrong.push([field, { ...right, [field]: 7 }])
+    for (const field of Object.keys(input.properties)) wrong.push([field, { ...right, [field]: 0.5 }])
     for (const field of input.required ?? []) {
       wrong.push([field, Object.fromEntries(Object.entries(right).filter(([key]) => key !== field))])
     }

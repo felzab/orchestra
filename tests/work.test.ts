@@ -179,7 +179,7 @@ test('a session is checked at the level thorough unless told otherwise, and one 
 
 test('fields that make neither a new work nor a planned session are malformed and change nothing', async () => {
   const { request, kind } = newShop
-  const inputs: JsonObject[] = [{}, { kind }, { request }, { session: 'shop-1', kind }, { session: 'shop-1', request }]
+  const inputs: JsonObject[] = [{}, { kind }, { session: 'shop-1', kind }, { session: 'shop-1', request }]
   for (const input of inputs) {
     const folder = folderOf()
     const answer = await call(folder, 'open', { work: 'shop', ...input })
@@ -209,6 +209,9 @@ test('a name that is taken is refused and nothing is written', async () => {
       'already a work named "shop"',
     ],
     [folderOf({ [`${shop}/request.md`]: '1. Mine.\n' }), newShop, 'not a work of this version'],
+    // Without a kind it is a later instruction, and no such work is open here.
+    [folderOf(), { work: 'shop', request: newShop.request }, workTexts.notOpenHere('shop')],
+    [folderOf(betweenSessions()), { work: 'shop', request: newShop.request }, workTexts.notOpenHere('shop')],
   ]
   for (const [folder, input, said] of cases) {
     const answer = await call(folder, 'open', input)
@@ -229,16 +232,20 @@ test('a second call adds the words that are new to the request, and says so', as
   const { text, exitCode } = await call(folder, 'open', { ...newShop, request })
   expect(exitCode).toBe(0)
   expect(text).toBe(
-    [workTexts.openAlready('shop-1', 'shop'), workTexts.wordsAdded(path), secretStrings.notKept].join('\n\n'),
+    [workTexts.openAlready('shop-1', 'shop'), workTexts.wordsAdded(path, 3, 5), secretStrings.notKept].join('\n\n'),
   )
   const grown = `${files[path] ?? ''}\n## 2026-01-02\n\n3. It sells coffee too.\n4. Use ${secretStrings.removed} for it.\n5. Make a shop.\n`
   expect(folder.files.get(path)).toBe(grown)
   expect(changedSince(folder, files)).toEqual([path])
   // They stand there now, so a third call adds nothing.
-  expect((await call(folder, 'open', { ...newShop, request })).text).toBe(workTexts.openAlready('shop-1', 'shop'))
+  expect((await call(folder, 'open', { ...newShop, request })).text).toBe(
+    [workTexts.openAlready('shop-1', 'shop'), workTexts.wordsThere].join('\n\n'),
+  )
   expect(folder.files.get(path)).toBe(grown)
-  // One in the words of an earlier sentence alone is a new one.
-  await call(folder, 'open', { ...newShop, request: ['It sells tea, e.g. green.'] })
+  // One in the words of an earlier sentence alone is a new one, and a later instruction names no kind.
+  const later = await call(folder, 'open', { work: 'shop', request: ['It sells tea, e.g. green.'] })
+  expect(later.text).toContain(workTexts.wordsAdded(path, 6, 6))
+  expect(readWork(folder).kind).toBe('research')
   expect(folder.files.get(path)).toBe(`${grown}\n## 2026-01-02\n\n6. It sells tea, e.g. green.\n`)
   for (const text of folder.files.values()) expect(text).not.toContain(token)
 
@@ -252,7 +259,7 @@ test('a second call adds the words that are new to the request, and says so', as
     const again = await call(shut, 'open', { ...newShop, request })
     expect(again.exitCode).toBe(1)
     expect(again.text).toContain(storeTexts.held(held))
-    expect(again.text.includes(workTexts.wordsAdded(path))).toBe(added)
+    expect(again.text.includes(workTexts.wordsAdded(path, 3, 5))).toBe(added)
     expect(again.text).toContain(secretStrings.notKept)
     expect(shut.files.get(path)).toBe(added ? grown : files[path])
   }
