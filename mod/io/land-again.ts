@@ -97,10 +97,10 @@ async function bringBack($: EngineInterface, landing: Landing, tip: string): Pro
   if (at.kind === 'stops' || at.branch !== null) return nothing
   const [head = '', first = '', second] = (await ask($, tree.path, ['log', '-1', '--format=%H %P'])).trim().split(' ')
   if (!(await isIn($, tree.path, second === tip ? first : head, sessionTip))) return nothing
-  // On the session's commit the agent's work is gone from the disk. An agent that went on there may have written it anew,
-  // and force would write over that.
-  const isOurs = second === tip || (await openMergeIn($, tree.path)) === tip || (await isStagedMerge($, tree.path, tip))
-  const { isBack, said } = await goBack($, landing, isOurs)
+  // Git switches back by itself beside a merge that is staged or made, and refuses beside an open one. It refuses too over
+  // a file that an agent wrote anew, which went on here after the kill, and force would write over that.
+  const isOpen = (await openMergeIn($, tree.path)) === tip
+  const { isBack, said } = await goBack($, landing, isOpen)
   return isBack ? { kind: 'goes', said } : stop(said)
 }
 
