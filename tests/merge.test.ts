@@ -10,6 +10,9 @@ const tree = '/shop/.claude/worktrees/agent-a7'
 const branch = 'worktree-agent-a7'
 const record = `${data}/shop/agents/S1-BUILD.json`
 
+/** What Claude Code rejects a call with whose time is over. */
+const late = 'orchestra: $.process.run(git) aborted: still running after 600000ms'
+
 type Files = Readonly<Record<string, string | null>>
 
 /** The session's branch checked out in /shop and the agent's tree beside it, both at one commit of these files. */
@@ -229,7 +232,7 @@ test('whatever else ends a merge, all is as before it and the result says why', 
       begin: ({ git, after }) => {
         git.hooks.set('commit-msg', 'it is ended before it answers\n')
         after.merge = () => {
-          throw new Error('git did not finish within 600000ms')
+          throw new Error(late)
         }
       },
     },
@@ -243,7 +246,7 @@ test('whatever else ends a merge, all is as before it and the result says why', 
           files.set(`${tree}/a.txt`, 'b\n')
           files.set(`${tree}/new.txt`, 'new\n')
           git.run(tree, ['add', 'a.txt', 'new.txt'])
-          throw new Error('git did not finish within 600000ms')
+          throw new Error(late)
         }
       },
     },
@@ -376,7 +379,7 @@ test("a merge the person has open in the checkout is not the landing's and stays
 test('a merge whose commit stands is made, and an old file that another program holds is named', async () => {
   // As where the hook `post-merge` does not end, which git runs behind the commit.
   const cutOff = () => {
-    throw new Error('git did not finish within 600000ms')
+    throw new Error(late)
   }
   for (const { merge, from } of both) {
     const made = await project({ 'a.txt': 'a\n', 'old/a.txt': 'a\n' })

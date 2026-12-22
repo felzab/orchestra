@@ -10,7 +10,7 @@ import { mergeTexts } from '../text/merge.ts'
 import { recordFile } from './agents.ts'
 import { git, type GitResult } from './git.ts'
 import { heldFileIn } from './held-file.ts'
-import { gitWithHooks } from './hooks.ts'
+import { gitWithHooks, isLate } from './hooks.ts'
 import { branchAt } from './landing-bars.ts'
 import { switchTo } from './session-cut.ts'
 import { changeJson, writeText } from './store.ts'
@@ -300,7 +300,7 @@ async function runAsMerge($: EngineInterface, folder: string, args: readonly str
     const answer = await gitWithHooks($, folder, ['-c', 'merge.autoStash=false', 'merge', ...args])
     return { kind: 'answered', answer }
   } catch (fault) {
-    return String(fault).includes('did not finish') ? { kind: 'late' } : { kind: 'broke', fault }
+    return isLate(fault) ? { kind: 'late' } : { kind: 'broke', fault }
   }
 }
 

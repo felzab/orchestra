@@ -32,6 +32,9 @@ export async function gitWithHooks(
   return git($, folder, ['-c', `core.hooksPath=${hooks}`, ...args], { timeoutMs: hookLimit, ...init })
 }
 
+/** Whether Claude Code ended the call since its time was over, by the words `$.process.run` rejects with then. */
+export const isLate = (fault: unknown): boolean => /\baborted: still running after \d+/.test(String(fault))
+
 /**
  * Where the hooks of a commit in `folder` stand, a checkout's top. Git reads a relative `core.hooksPath` from the checkout
  * it runs in (git-config) and passes over a hook that is not there. husky has git ignore its folder, `.husky/_`, so an
