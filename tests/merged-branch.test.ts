@@ -16,7 +16,7 @@ interface Case {
   readonly session?: Partial<Work['sessions'][0]>
   readonly remotes?: readonly string[]
   /** What happens once the pull request has its last commit. */
-  readonly after?: (git: Run, files: Map<string, string>) => void
+  readonly after?: (git: Run, files: Map<string, string>, made: MadeUpGit) => void
   /** What happens right before this program or git command runs. */
   readonly meanwhile?: readonly [string, (git: Run, files: Map<string, string>) => void]
   /** The git command that is refused, as by a protected branch, or that does not come back. */
@@ -54,7 +54,7 @@ function makeShop({ pull, session, remotes = ['origin'], after, meanwhile, refus
     call('push', remote, 'shop-1')
   }
   const head = git.commitOf('shop-1')
-  after?.(call, files)
+  after?.(call, files, git)
   for (const [path, text] of Object.entries(worked(me, cutAt(began, session)).files ?? {})) files.set(path, text)
 
   const calls: string[] = []
@@ -77,10 +77,11 @@ function makeShop({ pull, session, remotes = ['origin'], after, meanwhile, refus
   } as unknown as EngineInterface
   const isThere = (): boolean =>
     remotes.every((remote) => call('ls-remote', '--heads', remote, 'refs/heads/shop-1') !== '')
-  /** Where the branch still stands, and what is checked out. */
+  /** Where the branch still stands, whether it is remembered of the remote, and what is checked out. */
   const look = () => ({
     here: git.commitOf('refs/heads/shop-1') !== null,
     there: isThere(),
+    isRemembered: remotes.every((remote) => git.commitOf(`refs/remotes/${remote}/shop-1`) !== null),
     on: git.checkouts()[0]?.branch,
   })
   return { $, files, calls, look }
@@ -118,7 +119,12 @@ test('on the remote the branch goes once its pull request is merged as it stands
     ['no branch recorded', { pull: 'MERGED', session: { branch: null, ...ended } }, true, null],
     [
       'deleted by the host',
-      { pull: 'MERGED', after: (git) => git('push', 'origin', '--delete', 'shop-1') },
+      {
+        pull: 'MERGED',
+        after: (_git, _files, made) => {
+          made.dropOnRemote('origin', 'shop-1')
+        },
+      },
       false,
       null,
     ],
@@ -129,7 +135,7 @@ test('on the remote the branch goes once its pull request is merged as it stands
   for (const [name, given, there, said] of cases) {
     const shop = makeShop(given)
     const answer = await settle(shop)
-    expect([name, shop.look()]).toEqual([name, { here: true, there, on: 'shop-1' }])
+    expect([name, shop.look()]).toEqual([name, { here: true, there, isRemembered: there, on: 'shop-1' }])
     if (said === null) expect([name, answer]).toEqual([name, null])
     else expect(answer).toContain(said)
   }
@@ -145,6 +151,17 @@ test('after the end the branch goes here where nothing on it can be lost, and th
       { pull: 'MERGED' },
       { here: false, on: 'main' },
       'now stands on main; work merged',
+    ],
+    [
+      'the remote branch gone already',
+      {
+        pull: 'MERGED',
+        after: (_git, _files, made) => {
+          made.dropOnRemote('origin', 'shop-1')
+        },
+      },
+      { here: false, on: 'main' },
+      'now stands on main',
     ],
     [
       'a commit that was never pushed',
@@ -247,8 +264,9 @@ test('after the end the branch goes here where nothing on it can be lost, and th
   for (const [name, given, left, said] of cases) {
     const shop = makeShop({ ...given, session: { ...ended, ...given.session } })
     const answer = await settle(shop)
-    const { here, on } = shop.look()
-    expect([name, { here, on }]).toEqual([name, left])
+    const { here, there, on } = shop.look()
+    // The end changes nothing for the remote.
+    expect([name, { here, there, on }]).toEqual([name, { ...left, there: given.pull !== 'MERGED' }])
     if (said === null) expect([name, answer]).toEqual([name, null])
     else expect(answer).toContain(said)
   }
