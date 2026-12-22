@@ -132,7 +132,7 @@ test('the excluded line goes where nothing needs it any more, and otherwise it s
     expect([name, [...files]]).toEqual([name, [...before]])
 
     // Nor does an answer to a question that said the line stays.
-    expect([name, await take($, work, []), [...files]]).toEqual([name, [], [...before]])
+    expect([name, await take($, work, [file]), [...files]]).toEqual([name, [], [...before]])
 
     const said = await take($, work)
     if (reason === null) {
