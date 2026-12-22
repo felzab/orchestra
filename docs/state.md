@@ -207,7 +207,7 @@ this work, and each file in `started/` whose `work` is this work. Nothing brings
 | `written/<id>.json` | [One thing orchestra made or changed](#writtenidjson) outside its two roots. Keep these files: no other place names those things | Orchestra, before it changes a project's configuration file | When you delete it |
 | `waiting/<workspace>/<work>-<id>.json` | [One open entry](#waitingworkspacework-idjson) of a work that has ended | Nothing yet | When you delete it, because it is done |
 | `held/<workspace>.json` | [The conversation that works in a folder](#heldworkspacejson). It locks nothing and never runs out | Orchestra, when a conversation takes the folder | When you delete it. The end of a session leaves it |
-| `started/<agentId>.json` | [Which work an agent belongs to](#startedagentidjson), by Claude Code's id of it. Where it cannot be read, orchestra does not know the agent as its own: it records none of its messages, and Claude Code asks before it reads the work's files | Orchestra, when the agent starts | When you delete it, or when [the work goes](#a-work-is-to-go-altogether). Delete none of an agent that still runs |
+| `started/<agentId>.json` | [Which work an agent belongs to](#startedagentidjson), by Claude Code's id of it. Where it cannot be read, orchestra does not know the agent as its own: it records none of its messages, its result is not filed, and Claude Code asks before it reads the work's files | Orchestra, when the agent starts | When you delete it, or when [the work goes](#a-work-is-to-go-altogether). Delete none of an agent that still runs |
 | `issues/<signature>.json` | [One fault of orchestra's own](#issuessignaturejson) and how often it was met | Orchestra, at each fault | When you delete it. The report of the fault goes with it, so send it first if you mean to |
 | `issues/<id>.json` | [The draft of a question or a wish](#issuesidjson) to orchestra's makers | Nothing yet | When you delete it |
 | `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep these files | Orchestra | What lies in it, at the end of that test. What a crash left there you can delete |
@@ -234,8 +234,8 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/reports/<NAME>.<round>.json` | [What an agent reported in one round](#workreportsnameroundjson), as data | Orchestra, at the agent's `report` call. Where the agent ended its round without one, orchestra writes it at that end, with the agent's last text filed as it stands |
 | `<work>/reports/<NAME>.<round>.md` | The same report as a page to read | Orchestra, from the data, each time it writes that file. A change made by hand to the data is not shown here |
 | `<work>/asked/<page>.json` | What a page that put decisions to you asked | Nothing yet |
-| `<work>/design/` | The design documents of the work, as Markdown | Nothing yet |
-| `<work>/specs/<session>.md` | What one planned session has to build | Nothing yet |
+| `<work>/design/` | The design documents of the work, as Markdown | Claude, from the drafts its agents write in a session that plans |
+| `<work>/specs/<session>.md` | What one planned session has to build | Claude, as for `design/` |
 | `<work>/notes/<session>.md` | The one short note a session leaves for the next | Nothing yet |
 | `<work>/handbacks/<session>.md` | What a session told you at its end | Nothing yet |
 
