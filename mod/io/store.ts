@@ -3,10 +3,10 @@
 // A read that does not come back is given up after 20 seconds and answers `unreadable` with the cause `slow`. Before each
 // write into a work's folder, which `isInWork` tells by the path, the scope is asked what bars it.
 import type { EngineInterface } from 'claude-code'
-import { isInWork, resultsFolder, rootsOf } from '../core/paths.ts'
+import { isInWork, rootsOf } from '../core/paths.ts'
 import { addLine, nextSegment, parseAs, parseLines, segmentsOf } from '../core/segments.ts'
 import { randomHex } from '../core/time.ts'
-import type { Form, Found, Gathered, JsonObject, Roots, Scope, Unreadable, Written } from '../core/types.ts'
+import type { Form, Found, Gathered, Roots, Scope, Unreadable, Written } from '../core/types.ts'
 import { storeTexts } from '../text/store.ts'
 
 // All in milliseconds.
@@ -14,7 +14,6 @@ const readLimit = 20_000
 /** The longest one write waits for a file another program holds, and the bounds of each single wait. */
 const heldLimit = 12_000
 const waits = { shortest: 50, longest: 500 }
-const resultAge = 24 * 60 * 60 * 1000
 
 /** One entry of a folder of entries, with its file's name without the ending. */
 export interface Entry<T> {
@@ -22,11 +21,19 @@ export interface Entry<T> {
   readonly value: T
 }
 
+/** The person's home folder, as this system's variable writes it. */
+export async function readHome($: EngineInterface): Promise<string> {
+  const { platform } = await $.session.info()
+  // Claude Code loads no mod in which the name of a variable is anything but a literal.
+  const home = platform === 'windows' ? await $.env.get('USERPROFILE') : await $.env.get('HOME')
+  if (home === undefined || home === '') throw new Error('the variable that names the home folder is not set')
+  return home
+}
+
 export async function findRoots($: EngineInterface): Promise<Roots> {
   const { platform } = await $.session.info()
   const system = platform === 'windows' || platform === 'macos' ? platform : 'linux'
-  const home = system === 'windows' ? await $.env.get('USERPROFILE') : await $.env.get('HOME')
-  if (home === undefined || home === '') throw new Error('the variable that names the home folder is not set')
+  const home = await readHome($)
   const dataHome = (await $.env.get('XDG_DATA_HOME')) ?? null
   const cacheHome = (await $.env.get('XDG_CACHE_HOME')) ?? null
   return rootsOf({ system, home, dataHome, cacheHome })
@@ -124,8 +131,11 @@ const stopped: Written = { kind: 'stopped' }
 /** The end of the last try of each path that has one under way. */
 const turns = new Map<string, Promise<unknown>>()
 
-/** Lets the tries of one path follow each other, since each reads the file before it writes it. */
-async function inTurn<T>(path: string, run: () => Promise<T>): Promise<T> {
+/**
+ * Lets the tries of one path follow each other, since each reads the file before it writes it. What is no write of a file
+ * takes a name of its own as `path`.
+ */
+export async function inTurn<T>(path: string, run: () => Promise<T>): Promise<T> {
   const mine = (turns.get(path) ?? Promise.resolve()).then(run)
   const ended = mine.catch(() => undefined)
   turns.set(path, ended)
@@ -136,11 +146,38 @@ async function inTurn<T>(path: string, run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** What a listing tells of a file, by which one change of it is told from another. */
+export interface Stand {
+  readonly size: number
+  readonly mtimeMs: number
+}
+
+/** How each file stood when this process last wrote it, and `null` where this process took it away. */
+const lastLeft = new Map<string, Stand | null>()
+
+/**
+ * Whether the file at this path stands as this process left it, so that nobody else has changed it since. `now` is what
+ * a listing gives of it, or `null` where none stands there. Whoever names what others changed asks this first. Its limit:
+ * what somebody changed in a file that this process then wrote again counts as this process's own.
+ */
+export function isOwnWrite(path: string, now: Stand | null): boolean {
+  const left = lastLeft.get(path)
+  if (left === undefined || left === null || now === null) return left === now
+  return left.size === now.size && left.mtimeMs === now.mtimeMs
+}
+
+/** Whether this is the name or the path of what a write that was cut short leaves beside its file. */
+export const isTemporary = (name: string): boolean => /\.tmp-[0-9a-f]{8}$/.test(name)
+
 async function replace($: EngineInterface, path: string, text: string): Promise<Written> {
   const unfinished = `${path}.tmp-${randomHex()}`
   try {
     await $.fs.write(unfinished, text)
+    // Before the rename, which keeps both values, so that no other program's change is taken for this one.
+    const left = await $.fs.stat(unfinished).catch(() => null)
     await $.fs.rename(unfinished, path)
+    if (left === null) lastLeft.delete(path)
+    else lastLeft.set(path, { size: left.size, mtimeMs: left.mtimeMs })
     return written
   } catch (error) {
     // Where it cannot be removed either, it stays, and every reader passes it over.
@@ -153,6 +190,7 @@ async function replace($: EngineInterface, path: string, text: string): Promise<
 async function remove($: EngineInterface, path: string): Promise<Written> {
   try {
     await $.fs.remove(path)
+    lastLeft.set(path, null)
   } catch (error) {
     if (isRefusal(codeOf(error))) return { kind: 'held', path }
     if (codeOf(error) !== 'ENOENT') throw error
@@ -228,6 +266,16 @@ export async function createText($: EngineInterface, scope: Scope, path: string,
     }),
   )
   return seen.isTaken && made.kind === 'written' ? { kind: 'taken' } : made
+}
+
+/**
+ * Makes an empty folder. `$.fs` has no call for that and makes the folders above a file it writes, so one is written there
+ * and removed again. Where it cannot be made nothing is said: who writes there finds that out, and can make it.
+ */
+export async function makeFolder($: EngineInterface, folder: string): Promise<void> {
+  const path = `${folder}/empty.tmp-${randomHex()}`
+  await waitFor($, $.fs.write(path, ''))
+  await waitFor($, $.fs.remove(path))
 }
 
 /** The same for JSON. It is for a new file: one that may already stand is changed by `changeJson`. */
@@ -311,7 +359,7 @@ async function findSegment($: EngineInterface, folder: string): Promise<string |
 }
 
 /** Adds one line to the open segment of a folder, or to a single `.jsonl` file. A log's lines go through `logLine`. */
-export function appendLine($: EngineInterface, scope: Scope, path: string, line: JsonObject): Promise<Written> {
+export function appendLine($: EngineInterface, scope: Scope, path: string, line: object): Promise<Written> {
   const text = JSON.stringify(line)
   // Looked for at each try, so that a line behind the one that filled a segment goes into the next.
   return save($, scope, path, async () => {
@@ -353,14 +401,4 @@ export async function readLines<T>(
     unreadable = [...read.unreadable, ...unreadable]
   }
   return { items, unreadable }
-}
-
-/** Deletes the long results that are a day old. One that cannot be removed now waits for the next time. */
-export async function sweepLeftovers($: EngineInterface, { place }: Scope): Promise<void> {
-  const folder = resultsFolder(place.roots)
-  const oldFrom = (await $.clock.now()) - resultAge
-  const listed = await reach($, folder, $.fs.list(folder))
-  if (listed.kind !== 'found') return
-  const old = listed.value.filter(({ kind, mtimeMs }) => kind === 'file' && mtimeMs <= oldFrom)
-  await Promise.all(old.map(({ name }) => $.fs.remove(`${folder}/${name}`).catch(() => undefined)))
 }

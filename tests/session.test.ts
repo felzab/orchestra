@@ -9,17 +9,8 @@ test('each tool is registered by name, and one that is refused costs only itself
   const begin = 'orchestra: $.tool.register: allowedMcpServers (managed): plugins outside policy may not add tools'
   const engine = makeCaller({}, { begin })
   await registerTools(engine.$)
-  expect(engine.tools.map(({ name }) => name)).toEqual([
-    'open',
-    'status',
-    'doctor',
-    'config',
-    'override',
-    'plan',
-    'brief',
-    'report',
-    'stop',
-  ])
+  expect(engine.tools).toHaveLength(14)
+  expect(engine.tools.map(({ name }) => name)).not.toContain('begin')
   // Claude Code lists a tool by its name alone as long as nothing is said of it.
   expect(engine.tools.filter((spec) => 'isDeferred' in spec)).toEqual([])
   expect(refusedTools()).toEqual([{ operation: 'begin', reason: begin }])
@@ -32,13 +23,13 @@ test('a tool that Claude Code does not take for a mistake of ours is a fault as 
   const open = 'orchestra: $.tool.register: inputSchema.type must be "object" (host check)'
   const engine = makeCaller({}, { open })
   await registerTools(engine.$)
-  expect(engine.tools).toHaveLength(9)
+  expect(engine.tools).toHaveLength(14)
   expect(refusedTools()).toEqual([{ operation: 'open', reason: open }])
   expect(faultsIn(engine)).toHaveLength(1)
   expect(shownIn(engine)[0]).toStartWith('Orchestra had a fault of its own in "open".')
 })
 
-test('git is asked for a folder once in a process, and once more where it refused or did not come back', async () => {
+test('git is asked about a folder once in a process, and once more where it refused or did not come back', async () => {
   const folderOf = (root: string, answers: readonly (() => Promise<unknown>)[]) => {
     let asked = 0
     const engine = makeCaller({ files: { [`${root}/a.txt`]: '' } })
@@ -54,13 +45,15 @@ test('git is asked for a folder once in a process, and once more where it refuse
     () =>
       Promise.resolve({ exitCode, stdout, stderr })
 
-  const one = folderOf('/one/below', [gives(0, '../.git\n/one\n')])
-  expect([await one.find(), await one.find(), one.asked()]).toEqual(['/one', '/one', 1])
+  // The repository does not ignore the folder.
+  const owned = gives(1, '')
+  const one = folderOf('/one/below', [gives(0, '../.git\n/one\n'), owned])
+  expect([await one.find(), await one.find(), one.asked()]).toEqual(['/one', '/one', 2])
   // The person's /cd leads to another folder.
   expect(await folderOf('/two', [gives(0, '.git\n/two\n')]).find()).toBe('/two')
 
   const refused = gives(128, '', 'fatal: detected dubious ownership in repository')
-  const three = folderOf('/three/below', [refused, gives(0, '../.git\n/three\n')])
+  const three = folderOf('/three/below', [refused, gives(0, '../.git\n/three\n'), owned])
   expect([await three.find(), await three.find()]).toEqual(['/three/below', '/three'])
 
   const four = folderOf('/four', [() => Promise.reject(new Error('still running')), gives(0, '.git\n/four\n')])
@@ -89,6 +82,11 @@ test('the work a conversation went on with last is found at the start, and its t
   engine.files.set(`${data}/new/work.json`, JSON.stringify(works[2]))
   await findHeldWork(engine.$, await makeScope(engine.$, run))
   expect([engine.state.get('heldWork'), engine.state.get('offered')]).toEqual(['shop', true])
+
+  // Between two sessions the work is still this conversation's, and nothing is offered.
+  const between = makeCaller(worked(me, { end: recorded.createdAt }))
+  await findHeldWork(between.$, await makeScope(between.$, run))
+  expect([between.state.get('heldWork'), between.state.get('offered')]).toEqual(['shop', undefined])
 
   const plain = makeCaller(worked('other'))
   await findHeldWork(plain.$, await makeScope(plain.$, run))

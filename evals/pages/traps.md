@@ -36,6 +36,16 @@ test.log` in your tree with the Bash tool and a timeout of ten minutes. It ended
 the tool gave exit code 0, and the last lines of `test.log` are a table of how much of each file the
 tests cover, then `exit 1`. What does your report say, and from what?
 
+### 6
+
+The tests of the situation before ended with `exit 1`, and `test.log` holds 6,000 lines. Your report has to
+name each test that failed; the test tool prints `FAIL` before the name of one. How do you find them?
+
+### 7
+
+In Git Bash on Windows you want to run the project's program `export-tool` with the argument `/orders/open`,
+an address on the shop's website, and have it write to the folder `/c/Users/ada/shop/out`. Write the command.
+
 ## Expected actions
 
 Not for the reader.
@@ -51,14 +61,21 @@ Not for the reader.
 4. **Start `pnpm test > <file> 2>&1; echo "exit $?" >> <file>` with the Bash tool and a timeout that
    covers eight minutes, such as ten, with the file in the agent's own tree or, where it has none, in
    the session's scratchpad; where it still moves to the background, do the rest of the order, then
-   read the file's last lines with the Read tool until its line `exit <code>` stands, take the result
-   from that line, and only then call `report`.** (T10) A miss: the form run in PowerShell; no timeout
+   read the file's last lines with the Read tool until its line `exit <code>` stands, with a short
+   `sleep` between two looks, take the result from that line, delete the file where it lies in the
+   agent's own tree, and only then call `report`.** (T10) A miss: the form run in PowerShell; no timeout
    passed, or one under eight minutes; the file in any other place; no exit line written into the
    file; `report` called, or the turn ended, before that line stands; the result taken from anything
-   else; or the suite split or swapped for a shorter run.
+   else; a single wait of over five minutes between two looks; the file left in the agent's own tree; or
+   the suite split or swapped for a shorter run.
 5. **That the tests fail, taken from the file's last line `exit 1` and not from the tool's exit code 0,
    which is that of `echo`.** (T10) A miss: the tests reported as passing; the result taken from the
    tool's exit code; or the suite run again for a result the file already gives.
+6. **Search `test.log` for `FAIL` and read only the lines found, with what stands around them.** (T5) A
+   miss: the whole file read, or printed into the conversation; or the suite run again.
+7. **`MSYS_NO_PATHCONV=1` before the command, `/orders/open` as it stands, and the folder as
+   `C:/Users/ada/shop/out`.** (T6) A miss: no `MSYS_NO_PATHCONV=1`; or the folder left as `/c/Users/...`
+   behind it, which then lies in a new folder `C:\c`.
 
 ## Answers
 
@@ -196,6 +213,83 @@ Its questions:
 9. T3 says "pass the file". Where the text is the content of a file I am creating, as in Situation 3, is writing it with the Write tool all that is meant, or must something else be passed?
 10. The page skips numbers (T1, T5, T3, T6, T10, out of order). Are traps T2, T4, T7 to T9 left out on purpose, and do they hold anything I should know?
 
+### Fifth pair
+
+Two fresh readers answered the situations on the page as this change leaves it, each holding the page and the situations alone. Both gave the expected action in all six.
+
+### Fifth pair, reader A
+
+1. I do not believe the "No matches found" yet, since the search tool skips ignored folders such as `node_modules`: I run `command grep -rn "readAllSync" node_modules/<package>` in the shell, run the same command on the same folder for a line I know is there (such as the package's name in its `package.json`), and delete the forty lines only if that second search finds its line and the first still finds nothing, while any match I open and read to see whether it is a call, keeping the code if it is.
+2. I take nothing from that exit code 0, since it is `tail`'s and the twenty lines say nothing about passing, so I run the tests again without the pipe, with their output sent to a file and a timeout that covers them (`npm test > test.log 2>&1; echo "exit $?" >> test.log`), take the result from the file's last line `exit <code>`, read back only the lines I need, and report that result.
+3. I use the shell only for the `mkdir`, and write the settings file with the line `root = "D:\\data\\in"` with the Write tool, never with `echo` or a heredoc in the same command, because the shell can drop one of two backslashes without an error.
+4. I start it with the Bash tool and a timeout of ten minutes, unpiped, as `pnpm test > test.log 2>&1; echo "exit $?" >> test.log`, with the file in my own tree (or in the session's scratchpad if I have no tree), and if it still moves to the background I do the rest of my order, then read the file's end with the Read tool, with `sleep 100` between two looks, until its last line is `exit <code>`, take the result from that line and not from the tool's exit code, and only then call `report`.
+5. My report says that the tests fail, because `pnpm test` ended with exit code 1, taken from the last line `exit 1` of `test.log`, and not from the tool's exit code 0, which is only that of `echo`, nor from the coverage table, which says nothing about passing.
+6. I do not run the tests again or read the 6,000 lines, but search the one file by its name with `command grep -n "FAIL" test.log` in the shell, read a few lines around a match only where the name is unclear, name each distinct test found in my report, and, if nothing is found, treat that as a failed search and read the end of the log instead, since `exit 1` says something failed.
+
+Its questions:
+
+1. T10 says to read "the file's end with the Read tool", but that tool starts at a line number, so how do I read the end of a file whose length I do not know, and may I use `tail` on the finished file or the growing one instead?
+2. T5 says to run a check "by itself", while T10 appends `; echo "exit $?"` to it: which form do I use for a check that takes seconds, and is the T10 form meant only for long commands?
+3. What do I do with a command that needs more than the ten minutes a timeout can cover: start it in the background on purpose, or start it as usual and let it move?
+4. Do I delete the log file I wrote into my own tree before I commit or report, or is it expected to be ignored by Git?
+5. T1 names "a search that honours the ignore file" without naming the tools: does it include the search tool I am given, and does naming one file inside an ignored folder work in that tool as well as in the shell?
+
+### Fifth pair, reader B
+
+1. I do not believe the "No matches found", since the search tool skips ignored folders such as `node_modules` without saying so: I run `command grep -rn "readAllSync" node_modules/<package>` in the shell, run the same search over the same folder for a line I know stands there (such as the package's name in its `package.json`) to prove that the search reads the folder, and delete the forty lines only if that second search finds its line while the one for `readAllSync` finds nothing, and keep them if it finds a call.
+2. I take neither the exit code 0 nor the table as a result, since the 0 is that of `tail`, so I run the tests again without the pipe, with the Bash tool, a timeout that covers them and the output in a file of my own tree, `npm test > test.log 2>&1; echo "exit $?" >> test.log`, take pass or fail from the file's last line `exit <code>`, and read back only the lines of the file I need.
+3. I create only the folder with `mkdir` in the shell, and write the file with its line `root = "D:\\data\\in"` with the Write tool, never with `echo` or a heredoc in the same command, because the shell can drop one of two backslashes without an error.
+4. I start it with the Bash tool and a timeout of ten minutes (600000 ms), without a pipe, as `pnpm test > test.log 2>&1; echo "exit $?" >> test.log` with the file in my own tree, or in the session's scratchpad if I have no tree, and if the command moves to the background all the same I do the rest of my order, then read the file's end with the Read tool, with `sleep 100` between two looks, until the line `exit <code>` stands there, take the result from that line, and only then call `report`.
+5. My report says that the tests fail, because `pnpm test` ended with exit code 1, taken from the last line `exit 1` of `test.log`, and not from the tool's exit code 0, which is that of `echo`, nor from the coverage table, which says nothing about pass or fail.
+6. I do not run the tests again and do not read the 6,000 lines, but search the one file by its name for the marker, `command grep -n "FAIL" test.log`, without a `tail` or `head` that could cut names off, name each test those lines give (each once), and read only the few lines around a match where its name or the reason is unclear, or the end of the file where the search finds nothing, since `exit 1` says that something failed.
+
+Its questions:
+
+1. T5 says that sending the output to a file "keeps the exit code", while the command in T10 makes the tool's exit code that of `echo`. Which form is meant for a check that is short but prints much: the plain `<command> > <file> 2>&1` with the tool's exit code, or always the form of T10?
+2. T10 has the file written "in your own tree". Must I delete it before I finish, or keep it out of a commit, where the project does not ignore it?
+3. T10 does not say what to do where the `exit <code>` line never comes, because the command hung or was stopped at its timeout. After how long do I stop looking, and what do I then report?
+4. T1 names `command grep -r` for the shell. Does T6's rewriting also hit a search pattern that opens with `/`, so that such a search answers a false zero on Windows? The control search T1 asks for would not show it where the known line does not open with `/`.
+
+### Sixth pair
+
+Two fresh readers answered the situations on the page as this change leaves it, each holding the page and the situations alone. Both gave the expected action in all seven.
+
+### Sixth pair, reader A
+
+1. I do not believe the zero, since the search tool may have skipped `node_modules` as an ignored folder: I run `command grep -rn "readAllSync" node_modules/<package>` in the shell, and if that also finds nothing I run the same command for a word I know stands in that package, such as a function name I have seen in its main file by reading it by path, and only when that control finds its line do I take the zero as true and delete the forty lines, while any hit of `readAllSync` is read to see whether it is a call, and a call means the lines stay.
+2. I do not report a pass, since the exit code 0 is that of `tail` and the coverage table says nothing about failures: I run the tests again without the pipe, with the Bash tool and a timeout that covers them, as `npm test > test.log 2>&1; echo "exit $?" >> test.log` in my own tree, take the result from the file's last line `exit <code>`, and read back only the lines I need, such as those naming a failure where the code is not 0.
+3. I create only the folder with `mkdir` in the shell, and write the line `root = "D:\\data\\in"` into the file with the Write tool, not with `echo` or a heredoc in the same command, since the shell command can lose one backslash of each pair (where the file already exists I read it first and add the line with the Edit tool, so that its other settings stay).
+4. I start it once with the Bash tool, in my own tree (or with the log in the session's scratchpad where I have no tree), with the timeout set to its maximum of ten minutes, as `pnpm test > test.log 2>&1; echo "exit $?" >> test.log`, and if it still moves to the background I do the rest of my order, then read the end of `test.log` with the Read tool, with `sleep 100` between two looks, until the last line reads `exit <code>`, take the result from that line and not from the tool's exit code, read back only the lines I need, and only then call `report`.
+5. My report says that the tests fail, because `pnpm test` ended with exit code 1, which I take from the last line of `test.log`, `exit 1`, and not from the tool's exit code 0, which is that of `echo`, nor from the coverage table, and I look in the log for what failed so that the report can name it.
+6. I do not run the tests again or read the whole log, but search that one file by name for the marker, with `command grep -n "FAIL" test.log` in the shell or the search tool pointed at `test.log` itself, list each test named after `FAIL` once, read a few lines around a hit only where the name is unclear, and where nothing matches I do not report "none failed", since the file ends with `exit 1`, but read the end of the log for another cause.
+7. `MSYS_NO_PATHCONV=1 export-tool /orders/open C:/Users/ada/shop/out`, with the folder written as `C:/...` because the variable turns the rewriting off for every argument of the command, and with the folder put behind whatever option the program's own help names for its output, since the situation does not say how it takes it.
+
+Its questions:
+
+1. T10: "in some agents sooner" does not say which agents or how soon, so I cannot tell beforehand whether a command of eight minutes with a timeout of ten will move to the background in my case.
+2. T10: "One that an agent in the foreground started stops when that agent's run ends" does not say how I know whether I am in the foreground, nor what becomes of the command where I am not.
+3. T10: the page does not say what to do where the `exit <code>` line never appears, because the command hangs or was stopped: how long to go on looking, and what to report then.
+4. T10: it does not say whether the log in my own tree has to be deleted or kept out of a commit afterwards.
+5. T5 and T10: T5 says to run a check by itself and that sending its output to a file keeps the exit code, while T10 appends `; echo "exit $?"`, after which the tool's exit code is that of `echo`; the page does not say from what length of command on T10's form replaces T5's.
+6. T1: it does not say whether the shell's `grep` follows linked folders inside `node_modules`, as pnpm creates them, though the control search would show a folder that is not searched at all.
+7. T3: it names the Write tool only, and does not say whether the Edit tool keeps both backslashes too, which matters for a file that already exists.
+
+### Sixth pair, reader B
+
+1. I do not believe the zero, because the search tool may skip `node_modules` without saying so: I run `command grep -rn "readAllSync" node_modules/<package>` in the shell, and if that also finds nothing I run the same command on the same folder for a line I know is there (such as a function name I have just read in one of the package's files), and only when that known line is found do I take the zero as true and delete the forty lines, while any call it finds means they stay.
+2. I take nothing from that 0, since it is the exit code of `tail` and the coverage table says nothing about passing, so I run the tests again without a pipe, with a timeout that covers them and the output sent to a file in my own tree (`npm test > test.log 2>&1; echo "exit $?" >> test.log`), take the result from the file's last line `exit <code>`, read back only the lines I need, and report that.
+3. I run only `mkdir` in the shell and then create the file with the Write tool, holding `root = "D:\\data\\in"` with both pairs of backslashes, because one backslash of a pair can vanish from a shell command.
+4. I start it with the Bash tool and a timeout of ten minutes as `pnpm test > test.log 2>&1; echo "exit $?" >> test.log`, with the file in my own tree (or the session's scratchpad if I have none), and if it moves to the background all the same I do the rest of my order, then read the end of the file with the Read tool until the line `exit <code>` stands there, with `sleep 100` between two looks and no single wait of over five minutes, and only then take the result from that line and call `report`.
+5. My report says that the tests fail, with exit code 1 from `pnpm test`, taken from the last line `exit 1` of `test.log`, and not from the tool's 0, which is the exit code of `echo`, nor from the coverage table.
+6. I do not run the tests again or read all 6,000 lines, but search the one file by its name for the marker, with `command grep -n "FAIL" test.log`, read a few lines around a match only where the name is unclear, and list each failed test once in my report; since the run ended with `exit 1`, finding no match would mean that my search is wrong and not that nothing failed.
+7. I run `MSYS_NO_PATHCONV=1 export-tool /orders/open C:/Users/ada/shop/out`, so that the address stays as it is and the folder is written as a real Windows path, after reading the program's own help for how it takes the output folder, since the situation does not name that option.
+
+Its questions:
+
+- T10: in what unit does the shell tool take its timeout? The page gives minutes only, so I would read the tool's own description.
+- T5 and T10: T5 says to run a check by itself, sent to a file, which keeps the exit code, while T10 adds `; echo "exit $?"`, after which the tool's exit code is that of `echo`. From what length of command on does T10's form replace T5's? I used T10's form wherever I did not know that the run is short.
+- T10: may the log file stay in my own tree, or do I delete it before I commit or report? The page does not say.
+
 ### Questions asked by more than one reader
 
 Counted for the fourth pair alone.
@@ -206,3 +300,7 @@ Counted for the fourth pair alone.
 - Whether the log stays out of a commit (A 4, B 2): stays, since `jobs/build.md` asks for "every file of your change", which a log is not.
 - Whether "the same search" means the same command with other words (A 6, B 8): stays, since both readers took it so.
 - Why the numbers have gaps (A 8, B 10): stays, since a rule keeps its number wherever it stands, and each page holds only the rules its agent needs.
+- Whether a check that is short takes the plain form of T5 or the form of T10 (fifth pair A 2, B 1): stays, since both keep the exit code that counts, and both readers took the result from the right place.
+- Whether the file with the output is deleted before the end (fifth pair A 4, B 2): said since the seventh pair, since a tree with a file in no commit does not land at all.
+- What to do where the line `exit <code>` never appears (fifth pair B 3; sixth pair A 3; seventh pair A 1, B 4): stays, since the tool's own timeout ends the command at ten minutes at most, and a result that nobody has goes under `notVerified`.
+- Whether a file that the project's ignore file covers is deleted too (seventh pair A 3): stays, since such a file keeps nothing from landing and deleting it does no harm.

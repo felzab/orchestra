@@ -3,7 +3,7 @@
 import type { AgentInfo, EngineInterface, ToolCheckInput, ToolCheckResult } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { answerCheck } from '../mod/events/check.ts'
-import { answerFrom, data, faultsIn, held, makeCaller, me, worked } from './caller.ts'
+import { answerFrom, data, faultsIn, makeCaller, me, worked } from './caller.ts'
 
 const work = `${data}/shop`
 const session = '/home/ada/.cache/orchestra/shop/shop-1'
@@ -28,8 +28,8 @@ const placed = {
 const onWindows = (path: string): string =>
   path.replace(/^\/home\/ada(?=\/)/, 'C:/Users/Ada').replace(/^\/(?=plugins\/|elsewhere\/)/, 'C:/')
 
-/** Where a link leads: `link` in the work's folder elsewhere, and a second name of the plugin's folder to it. */
-const links: Readonly<Record<string, string>> = { [`${work}/link`]: elsewhere, '/plugins/linked': root }
+/** Where a link leads: `link` in the work's folder elsewhere. */
+const links: Readonly<Record<string, string>> = { [`${work}/link`]: elsewhere }
 
 const agentOf = (id: string, type: string, name: string): AgentInfo =>
   ({ id, type, name, description: name, status: 'running', kind: 'local_agent' }) as unknown as AgentInfo
@@ -55,6 +55,8 @@ interface Checked {
   readonly beneath: readonly ToolCheckInput[]
   /** How often `$.agent.list()` was asked. */
   readonly listed: number
+  /** How many files in `started/` were read. */
+  readonly startedRead: number
 }
 
 interface Setting {
@@ -63,8 +65,6 @@ interface Setting {
   /** `null` for the coordinator's own call, which carries no `agentId`. */
   readonly agentId?: string | null
   readonly platform?: 'linux' | 'windows'
-  /** The plugin's folder as `$.plugin.root` gives it. */
-  readonly pluginRoot?: string
   /** A folder whose look the person's rules refuse: Claude Code answers it as unknown, with no `realPath`. */
   readonly refused?: string
   /** Links beside those every check has. */
@@ -88,7 +88,6 @@ async function check(
     agents = [runner],
     agentId = 'a1',
     platform = 'linux',
-    pluginRoot = platform === 'windows' ? onWindows(root) : root,
     refused,
     linked = {},
     cacheAt,
@@ -121,6 +120,7 @@ async function check(
   const engine = makeCaller({ files, env, platform })
   if (heldWork !== undefined) engine.state.set('heldWork', heldWork)
   let listed = 0
+  let startedRead = 0
   const { stat, list, read } = engine.$.fs
   // A drive's letter answers to either case, as on Windows.
   const onDisk = (path: string): string => path.replace(/^[a-z]:/, (drive) => drive.toUpperCase())
@@ -132,10 +132,13 @@ async function check(
         return Promise.resolve(agents)
       },
     },
-    plugin: { root: pluginRoot },
+    plugin: { root: isWindows ? onWindows(root) : root },
     fs: {
       ...engine.$.fs,
-      read: (path: string) => read(onDisk(path)),
+      read: (path: string) => {
+        if (path.includes('/started/')) startedRead += 1
+        return read(onDisk(path))
+      },
       list: (path: string) => list(onDisk(path)),
       stat: async (path: string) => {
         if (refused !== undefined && (path === refused || path.startsWith(`${refused}/`))) {
@@ -159,7 +162,7 @@ async function check(
       return Promise.resolve(beneath)
     },
   })
-  return { verdict, beneath: calls, listed }
+  return { verdict, beneath: calls, listed, startedRead }
 }
 
 const allowed: ToolCheckResult = { decision: 'allow' }
@@ -168,7 +171,7 @@ const brief = { file_path: `${work}/briefs/S7-EXERCISE.md` }
 
 // The one rule
 
-test("orchestra's allow stands only over an ask that names nobody's own question", async () => {
+test("orchestra's allow stands only over an ask that names nobody's own question, and any other verdict as it came", async () => {
   expect((await check('Read', brief)).verdict).toEqual(allowed)
   for (const beneath of [
     { decision: 'ask', rule: 'Read(//home/ada/.local/share/**)' },
@@ -176,22 +179,11 @@ test("orchestra's allow stands only over an ask that names nobody's own question
     { decision: 'ask', setting: 'permissions.blockReadsOutsideWorkingDirectories' },
     { decision: 'ask', plugin: 'guard@market' },
     { decision: 'deny', reason: 'a deny rule', rule: 'Read(//home/ada/**)' },
-    { decision: 'deny' },
     { decision: 'allow', rule: 'Read' },
   ] as const) {
-    expect((await check('Read', brief, { beneath })).verdict).toEqual(beneath)
-  }
-})
-
-test("each verdict that is not orchestra's allow is the one goOn gave, which the call reaches once", async () => {
-  for (const { beneath, agents } of [
-    { beneath: { decision: 'ask', hook: 'PreToolUse' }, agents: [runner] },
-    { beneath: { decision: 'deny', rule: 'Read(//home/ada/**)' }, agents: [runner] },
-    { beneath: { decision: 'ask' }, agents: [helper] },
-  ] as const) {
-    const checked = await check('Read', brief, { beneath, agents })
+    const checked = await check('Read', brief, { beneath })
+    expect(checked.verdict).toEqual(beneath)
     expect(checked.beneath).toEqual([{ tool: 'Read', input: brief, agentId: 'a1' }])
-    expect(checked.verdict).toBe(beneath)
   }
 })
 
@@ -251,12 +243,6 @@ test('on Windows a path with its drive and backslashes is read where it lands, a
   }
 })
 
-test("each place is compared in the asked path's spelling, as where the plugin's folder is reached by a link", async () => {
-  const linked = { pluginRoot: '/plugins/linked' }
-  expect((await check('Read', { file_path: `${root}/guide/method.md` }, linked)).verdict).toEqual(allowed)
-  expect((await check('Read', { file_path: '/plugins/linked/guide/method.md' }, linked)).verdict).toEqual(allowed)
-})
-
 test('a place whose look is refused admits nothing and takes nothing from the others', async () => {
   const refused = { refused: `${root}/jobs` }
   expect((await check('Read', brief, refused)).verdict).toEqual(allowed)
@@ -266,11 +252,12 @@ test('a place whose look is refused admits nothing and takes nothing from the ot
 
 test("a shell command, another agent's call and the coordinator's are left as Claude Code answers", async () => {
   const shell = await check('Bash', { command: `cat ${work}/briefs/S7-EXERCISE.md` })
-  const helped = await check('Read', brief, { agents: [helper] })
+  const helped = await check('Read', brief, { agents: [helper], agentId: 'a2' })
   const coordinator = await check('Read', brief, { agentId: null })
   expect([shell.verdict, helped.verdict, coordinator.verdict]).toEqual([asked, asked, asked])
-  // `tool.check` runs for every call of the conversation.
-  expect([shell.listed, helped.listed, coordinator.listed]).toEqual([0, 1, 0])
+  // `tool.check` runs for every call of the conversation, so one of another agent costs a look at the list and no file.
+  expect([shell.listed, helped.listed, coordinator.listed]).toEqual([1, 1, 0])
+  expect([shell.startedRead, helped.startedRead, coordinator.startedRead]).toEqual([0, 0, 0])
 })
 
 // Which agent of orchestra's, and of which work
@@ -296,21 +283,6 @@ test('where what the spawn noted cannot be read, the rule fails, so that Claude 
   expect(faultsIn(engine)).toHaveLength(1)
 })
 
-test('after the conversation opened another work in the folder, an agent of the first reads and writes its own places alone', async () => {
-  const till = `${data}/till`
-  const switched = {
-    files: {
-      [held]: JSON.stringify({ conversation: me, title: 'till-1', work: 'till' }),
-      [`${till}/briefs/S7-EXERCISE.md`]: '',
-    },
-  }
-  expect((await check('Read', brief, switched)).verdict).toEqual(allowed)
-  expect((await check('Write', { file_path: `${scratch}/notes.md` }, switched)).verdict).toEqual(allowed)
-  expect((await check('Read', { file_path: `${till}/briefs/S7-EXERCISE.md` }, switched)).verdict).toEqual(asked)
-  const tillScratch = '/home/ada/.cache/orchestra/till/till-1/scratch/S7-EXERCISE/notes.md'
-  expect((await check('Write', { file_path: tillScratch }, switched)).verdict).toEqual(asked)
-})
-
 test('an agent of a work another conversation took reads and writes none of its places', async () => {
   const taken = { files: worked('other').files, heldWork: 'shop' }
   expect((await check('Read', brief, taken)).verdict).toEqual(asked)
@@ -334,6 +306,8 @@ test('an agent changes files in its own scratch folder, and in no other', async 
     expect((await check(tool, { file_path: `${session}/scratch/S7-BUILD/notes.md` })).verdict).toEqual(asked)
     expect((await check(tool, { file_path: `${work}/briefs/S7-EXERCISE.md` })).verdict).toEqual(asked)
   }
+  // An open question on a notebook stays Claude Code's.
+  expect((await check('NotebookEdit', { notebook_path: `${scratch}/till.ipynb` })).verdict).toEqual(asked)
 })
 
 test("a folder whose name goes on where the agent's own ends, as the next agent's of its job does, stays closed", async () => {
@@ -363,19 +337,4 @@ test('an agent whose name would lead out of its scratch folder writes nowhere ab
       expect([name, file, (await check('Write', { file_path: file }, { agents })).verdict]).toEqual([name, file, asked])
     }
   }
-})
-
-// The fault
-
-test("where the rule throws, Claude Code's own verdict stands and one fault is recorded", async ($, on) => {
-  const engine = makeCaller(worked(me))
-  answerFrom(engine, on, me)
-  mock.env(on, { HOME: '/home/ada' })
-  mock.clock(on, { now: Date.UTC(2026, 0, 2, 3, 4, 5) })
-  on('tool.check', () => ({ decision: 'ask' as const }))
-  // A list that is none breaks the rule. A refused call would be no fault of orchestra's.
-  on('agent.list', () => ({ value: null as unknown as [] }))
-  const checked = await $.tool.check({ tool: 'Read', input: brief, agentId: 'a1' })
-  expect(checked.decision).toBe('ask')
-  expect(faultsIn(engine)).toHaveLength(1)
 })

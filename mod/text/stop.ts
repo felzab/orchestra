@@ -15,8 +15,6 @@ const faultWhileStopped = 'Nothing new starts until the person goes on, and orch
 export const stopTexts = {
   /** The words of the registry's entry of `stop`, which the reply and the page of commands take from there. */
   atOnce: 'To stop at once while Claude is working, press the stop button, or Esc in a terminal, first.',
-  waysOfClaudeCode:
-    'Claude Code stops agents itself too: in a terminal, Ctrl+X Ctrl+K, pressed twice, stops all of them; in the desktop app, each entry of the pane Background tasks can be stopped; from the phone, one at a time through Remote Control.',
   /** The two steps of a change of account, which every reply and every text of `/orchestra:switch` takes from there. */
   steps: [
     '1. Change the account: in the desktop app, sign out and in from the app menu; in a terminal, type /login.',
@@ -41,10 +39,6 @@ export const stopTexts = {
   /** Where Claude Code did not stop an agent. `reason` is its own words. */
   unstopped: (name: string, reason: string): string =>
     `${name} is still working: Claude Code did not stop it${reason.trim() === '' ? '' : ` (${reason.trim()})`}. Stop it from Claude Code's list of background tasks.`,
-  /** Before the two steps in the reply of a stop after `/orchestra:switch`, and of a switch where no session is open. */
-  toChange: 'To go on with another account:',
-  /** In place of `toChange` and the steps where an agent may still work after a stop that came after a switch. */
-  switchAfter: 'To change the account after that, type /orchestra:switch.',
 
   // The reply of `/orchestra:switch`, with the form for one agent beside that for several
   /** The agents that run, which end by themselves. */
@@ -52,20 +46,16 @@ export const stopTexts = {
     names.length === 1
       ? `Nothing new starts now. 1 agent still works and will finish and file its report: ${names.join('')}.`
       : `Nothing new starts now. ${agents(names.length)} still work and each will finish and file its report: ${names.join(', ')}.`,
-  /** What follows `finishing`. That the person is told stands only where every file was read (`isTold`). */
-  untilLast: (count: number, isTold: boolean): string =>
+  /** What follows `finishing`. */
+  untilLast: (count: number): string =>
     [
-      !isTold
-        ? null
-        : count === 1
-          ? 'You are told when it has ended; keep this conversation open until then.'
-          : 'You are told when the last one has ended; keep this conversation open until then.',
-      isTold ? 'To see who still works, type /orchestra:status.' : null,
+      count === 1
+        ? 'You are told when it has ended; keep this conversation open until then.'
+        : 'You are told when the last one has ended; keep this conversation open until then.',
+      'To see who still works, type /orchestra:status.',
       'You need not wait if your usage limit comes first: nothing saved is lost.',
       count === 1 ? 'To end it at once, type /orchestra:stop.' : 'To end them at once, type /orchestra:stop.',
-    ]
-      .filter((sentence) => sentence !== null)
-      .join(' '),
+    ].join(' '),
   /** In place of `finishing` and `untilLast` where no agent runs. */
   canChange: "Nothing new starts now, and no agent of orchestra's is running, so you can change the account now.",
   /** Before the two steps. */
@@ -95,7 +85,6 @@ export const stopTexts = {
   finish: 'True to let the agents that run finish by themselves, as before a change of account, and stop none.',
   goOn: 'True where the person said to go on: lifts the stop.',
   notByScript: "A script may not lift the person's stop: the person types /orchestra:start, or tells Claude to go on.",
-  finishWithGoOn: '"finish" begins a stop and "goOn" ends one, so they do not go together',
   /** What ends the answer to words typed after the command that could not be read. */
   typeStopAlone: 'Type /orchestra:stop alone to stop the agents.',
   typeSwitchAlone: 'Type /orchestra:switch alone to let the agents finish before you change the account.',

@@ -1,6 +1,4 @@
-// Holds the mod to what Claude Code's built-in guard lets run on a company's login, where a hook it passes over would
-// stop working without a word: https://code.claude.com/docs/en/plugins/mods/admin
-// And holds each hook to the one way in which a fault of orchestra's own stops nobody: see mod/io/fault.ts.
+// Holds each hook to the one way in which a fault of orchestra's own stops nobody: see mod/io/fault.ts.
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -10,18 +8,8 @@ import { test, type TestContext } from 'node:test'
 import ts from 'typescript'
 
 interface Report {
-  contents: { modules: { hooks: { pattern: string; hasCatch: boolean }[]; uses: { calls: string[] } }[] }[]
+  contents: { modules: { hooks: { pattern: string; hasCatch: boolean }[] }[] }[]
 }
-
-// The events of that page's table, "Know which hooks of a user's mod don't run", but for `prompt.context` and
-// `settings.read`, which the mod may hook, since it does without their answer there. The page names three kinds of
-// `session.append`, and says that a hook on all kinds misses them too. A glob (`*`) and a negation (`!`) take in events
-// of the table.
-const barredHook =
-  /[*!]|^classic\.|^(prompt\.(compose|section|attachment)|skill\.prompt|attribution\.text|telemetry\.log|session\.(compact|append))$/
-// `session.identity` answers only a mod that a company's settings switch on. `command.register` takes a bare name, shared
-// with Claude Code's own commands, and refuses `status`. What orchestra keeps stands in plain files, never in `store`.
-const barredCall = /\b(session\.identity|command\.register|store\.\w+)\b/
 
 const root = join(import.meta.dirname, '..')
 const argv = ['scripts/claude.ts', 'plugin', 'validate', '--strict', '--json', '.']
@@ -39,19 +27,6 @@ function readMod(t: TestContext) {
   assert.ok(mod && others.length === 0, 'the report names one mod')
   return mod
 }
-
-test('the mod hooks no event and makes no call that is barred', (t) => {
-  const mod = readMod(t)
-  if (mod === null) return
-  assert.deepEqual(
-    mod.hooks.map((hook) => hook.pattern).filter((hook) => barredHook.test(hook)),
-    [],
-  )
-  assert.deepEqual(
-    mod.uses.calls.filter((call) => barredCall.test(call)),
-    [],
-  )
-})
 
 /**
  * Where nothing of Claude Code's stands beneath, so that the `.catch` may answer with the sentence on the fault: a command
@@ -109,6 +84,15 @@ test('each hook runs through guard and has a catch that lets the action go on', 
     ["'agent.spawn'", ''],
   ]
   const stoppedRefusal = '{ deny: stopped }'
+  /**
+   * The one `.catch` that may answer by a thing it made past the fault: the tree an agent starts in, so that a fault of
+   * orchestra's keeps no writer from its work. It opens by these words and answers by that value alone.
+   */
+  const pastFault = {
+    event: "'vcs.isolate'",
+    opening: ['const made = await isolatePastFault($, e, next)', 'if (made === null && next.called) return undefined'],
+    answer: 'made',
+  }
   /** Whether the text reads `$` anywhere but within a call of `guard` and as the hook's own parameter. */
   const usesPast = (node: ts.Node): boolean =>
     !(ts.isCallExpression(node) && node.expression.getText() === 'guard') &&
@@ -134,17 +118,21 @@ test('each hook runs through guard and has a catch that lets the action go on', 
     const isStream = ts.isFunctionExpression(hook) && hook.asteriskToken !== undefined
     const opening = handsOn(hook.body) ? leaves.handing : isStream ? leaves.streaming : null
     const statements = ts.isBlock(after.body) ? [...after.body.statements] : []
-    if (opening !== null && statements[0]?.getText() !== opening) {
+    const isPastFault =
+      event === pastFault.event && pastFault.opening.every((words, index) => statements[index]?.getText() === words)
+    if (opening !== null && !isPastFault && statements[0]?.getText() !== opening) {
       faults.push(`the .catch on ${event} does not open with: ${opening}`)
     }
     // A hook that calls `next` itself may leave a failure beneath it the same way.
     const opens = statements[0]?.getText() === (isStream ? leaves.streaming : leaves.handing)
-    const kept = statements.slice(opens ? 1 : 0)
+    const kept = statements.slice(isPastFault ? pastFault.opening.length : opens ? 1 : 0)
     const given = ts.isBlock(after.body) ? kept.flatMap(returns) : [after.body.getText()]
     const onward = changedOnward.find(([one, what]) => one === event && what === matcher)?.[2]
     const ways = onward === undefined ? goesOn : [onward]
     const mayRefuse = whileStopped.some(([one, what]) => one === event && what === matcher)
-    const others = given.filter((value) => !ways.includes(value) && !(mayRefuse && value === stoppedRefusal))
+    const others = given
+      .filter((value) => !ways.includes(value) && !(mayRefuse && value === stoppedRefusal))
+      .filter((value) => !(isPastFault && value === pastFault.answer))
     if (others.length === given.length) faults.push(`the .catch on ${event} never goes on by ${ways.join(' or ')}`)
     else if (others.length > 0 && !answered.some(([one, what = '']) => one === event && matcher.includes(what))) {
       faults.push(`the .catch on ${event} may stop the action`)

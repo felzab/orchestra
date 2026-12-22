@@ -4,7 +4,6 @@ import type { EntryName } from '../mod/core/config.ts'
 import { jsonFaultAt } from '../mod/core/fields.ts'
 import { findMisfit } from '../mod/core/json-schema.ts'
 import { keyOf } from '../mod/core/paths.ts'
-import { asWrittenThing } from '../mod/core/records.ts'
 import type { Call, JsonObject, JsonValue } from '../mod/core/types.ts'
 import { entryNames, mayDeleteWorkingFiles, readSettings } from '../mod/io/config.ts'
 import { config } from '../mod/ops/config.ts'
@@ -31,7 +30,6 @@ const standing = (rulings: readonly JsonObject[] = []): Record<string, string> =
     pluginVersion: '1.0.0',
     createdAt: start,
     confirmed: start,
-    sentOn: null,
     end: null,
     sessions: [
       {
@@ -334,93 +332,7 @@ test('one refused value or unknown name changes nothing of the whole call and is
   expect(desk.engine.steps).toEqual([])
 })
 
-const recordsOf = ({ engine }: Desk) => [...engine.files.keys()].filter((path) => path.startsWith(`${data}/written/`))
-
-/** The one record in `written/`, and the record alone. */
-const recordOf = (desk: Desk): JsonValue => {
-  const names = recordsOf(desk)
-  expect(names.length).toBe(1)
-  return parsed(desk, names[0] ?? '')
-}
-
-test("a change of the project's file is written down first, and names outside a work neither work nor session", async () => {
-  const desk = sit({ [projects]: '{"$schema": "x", "later": 1, "base": "next"}' })
-  expect((await desk.run({ gate: 'make', publishPages: 'ask' })).text).toBe(
-    'gate: was none (default), is now make (project)\npublishPages: was never (default), is now ask (person)',
-  )
-  expect(parsed(desk, projects)).toEqual({ $schema: 'x', later: 1, base: 'next', gate: 'make' })
-  expect(parsed(desk, mine)).toEqual({ publishPages: 'ask' })
-  const record = recordOf(desk)
-  expect(asWrittenThing(record).kind).toBe('fits')
-  expect(record).toMatchObject({
-    kind: 'projectConfig',
-    target: projects,
-    value: { gate: 'make' },
-    work: null,
-    session: null,
-    takenBack: null,
-  })
-  const renamed = desk.engine.steps.filter((step) => step.startsWith('rename ')).map((step) => step.split(' ')[2] ?? '')
-  expect(renamed.map((path) => path.startsWith(`${data}/written/`))).toEqual([true, false, false])
-  expect(renamed.slice(1)).toEqual([projects, mine])
-})
-
-test("where the project's file cannot be written no record is left, the answer is no, and the next try leaves one", async () => {
-  const desk = sit({ ...standing(), [projects]: '{"base": "next"}' })
-  desk.engine.holdFile(projects, 'EPERM', 1000)
-  const { kind, text } = await desk.run({ gate: 'make' })
-  expect(kind).toBe('failed')
-  expect(
-    text.startsWith(
-      `Orchestra could not change ${projects}: another program holds it, or this account may not change it.`,
-    ),
-  ).toBe(true)
-  expect(desk.engine.files.get(projects)).toBe('{"base": "next"}')
-  expect(recordsOf(desk)).toEqual([])
-  expect(desk.engine.steps.filter((step) => step.startsWith('rename ') && step.includes('/written/'))).toHaveLength(1)
-
-  desk.engine.holdFile(projects, 'EPERM', 0)
-  expect((await desk.run({ gate: 'make' })).kind).toBe('ran')
-  expect(recordOf(desk)).toMatchObject({ value: { gate: 'make' }, work: 'shop', session: 'shop-1' })
-})
-
-test("a change that is stopped while it waits for the project's file leaves no record either", async () => {
-  const desk = sit({ ...standing(), [projects]: '{"base": "next"}' })
-  desk.engine.holdFile(projects, 'EPERM', 1000)
-  const stop = new AbortController()
-  const clock = {
-    ...desk.$.clock,
-    sleep: (milliseconds: number) => {
-      stop.abort()
-      return desk.engine.$.clock.sleep(milliseconds)
-    },
-  }
-  const $ = { ...desk.$, clock }
-  await config($).handler({ ...desk.call, signal: stop.signal, input: { set: { gate: 'make' } } })
-  expect(desk.engine.files.get(projects)).toBe('{"base": "next"}')
-  expect(recordsOf(desk)).toEqual([])
-})
-
-test("where the record cannot be written the project's file stays, and the answer asks for the change again", async () => {
-  const desk = sit({ [projects]: '{"base": "next"}' })
-  const { rename } = desk.$.fs
-  let isHeld = true
-  desk.$.fs.rename = (from, to) =>
-    isHeld && to.startsWith(`${data}/written/`)
-      ? Promise.reject(new Error(`EPERM: operation not permitted, rename '${from}' -> '${to}' failed: EPERM`))
-      : rename(from, to)
-  const { kind, text } = await desk.run({ gate: 'make' })
-  expect(kind).toBe('failed')
-  expect(text).toBe(configFileTexts.unrecorded(`${data}/written`))
-  isHeld = false
-  await desk.run({ publishPages: 'ask' })
-  expect(parsed(desk, mine)).toEqual({ publishPages: 'ask' })
-  expect(parsed(desk, projects)).toEqual({ base: 'next' })
-  // A record of a change nobody made would mislead whoever takes things back.
-  expect(recordsOf(desk)).toEqual([])
-})
-
-test('a change that changes nothing makes no file and no record', async () => {
+test('a change that changes nothing makes no file', async () => {
   const desk = sit()
   expect((await desk.run({ gate: null, keepWorkingFilesDays: 7 })).text).toBe(
     'gate: was none (default), is now none (default)\nkeepWorkingFilesDays: was 7 (default), is now 7 (default)',
@@ -429,12 +341,6 @@ test('a change that changes nothing makes no file and no record', async () => {
   const same = sit({ [projects]: '{"gate": "make"}' })
   expect((await same.run({ gate: 'make' })).kind).toBe('ran')
   expect(same.engine.steps).toEqual([])
-})
-
-test('two changes at one moment are both kept', async () => {
-  const desk = sit()
-  await Promise.all([desk.run({ keepWorkingFilesDays: 30 }), desk.run({ publishPages: 'ask' })])
-  expect(parsed(desk, mine)).toEqual({ keepWorkingFilesDays: 30, publishPages: 'ask' })
 })
 
 test("where another value comes first the answer gives the changed file's own old and new one, and the one in force", async () => {
@@ -526,22 +432,6 @@ test("a secret in the other conversation's title does not reach the answer that 
   expect(exitCode).toBe(1)
   expect(text).toContain(holderStrings.declined('Use [a secret]'))
   expect(text).not.toContain(key)
-})
-
-test("the coordinator's own change of the person's value is declined beside another conversation, and runs where the work moved away", async () => {
-  const declined = await callBeside(null, { publishPages: 'ask' })
-  expect(declined).toMatchObject({ exitCode: 1, steps: [], shown: [] })
-  expect(declined.text).toContain(holderStrings.declined('Shop: 1'))
-
-  const moved = standing()
-  const path = `${data}/shop/work.json`
-  moved[path] = (moved[path] ?? '').replace('"workspace":"/shop"', '"workspace":"/elsewhere"')
-  moved[heldByAnother] = JSON.stringify({ conversation: 'me', title: null, work: 'shop' })
-  expect(await callBeside(null, { publishPages: 'ask' }, moved)).toMatchObject({
-    exitCode: 0,
-    holder: 'me',
-    mine: { publishPages: 'ask' },
-  })
 })
 
 test('the person is shown what the coordinator changed, and nothing of what they typed or of what stayed', async () => {

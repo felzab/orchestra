@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 import { allowedBy } from '../mod/core/json-schema.ts'
 import { reportFile, reportPage, workFile, workFolder } from '../mod/core/paths.ts'
-import { type GivenReport, reportFields, type UnstructuredReport, type Work } from '../mod/core/records.ts'
-import { checkReport, type Filer, renderReport } from '../mod/core/report.ts'
+import { type GivenReport, reportFields, type Work } from '../mod/core/records.ts'
+import { checkReport, type Filer, renderReport, reportInput } from '../mod/core/report.ts'
 import type { JsonObject, JsonValue, Scope } from '../mod/core/types.ts'
 import { findUnreadable } from '../mod/io/health.ts'
 import { fieldTexts } from '../mod/text/fields.ts'
@@ -29,7 +29,6 @@ const work: Work = {
   pluginVersion: '1.0.0',
   createdAt: '2026-01-02T03:04:05+00:00',
   confirmed: null,
-  sentOn: null,
   end: null,
   sessions: [],
 }
@@ -43,31 +42,25 @@ const report: GivenReport = {
   summary: 'The cart keeps its items across a reload.',
   done: [{ what: 'Stored the cart in the session', evidence: 'pnpm test cart exited 0' }],
   requirements: [
-    { id: 'REQ-3', verdict: 'met', evidence: 'tests/cart.test.ts passes', reason: null },
-    { id: 'REQ-4', verdict: 'met-in-part', evidence: 'a guest keeps it', reason: 'A signed-in buyer waits on REQ-9' },
+    { id: 'REQ-3', verdict: 'met', evidence: 'tests/cart.test.ts passes' },
+    { id: 'REQ-4', verdict: 'met-in-part', evidence: 'a guest keeps it' },
   ],
   findings: [
     {
       title: 'The total rounds each line before it adds',
       class: 'minor',
-      silent: true,
-      origin: 'earlier',
       place: { path: 'src/cart.ts', symbol: 'totalOf' },
       harm: 'A total can be off by a cent',
       likelihood: 'One basket in a hundred',
-      checklist: 'money is summed in cents',
       repair: 'Sum in cents and round once',
       proof: 'node -e "totalOf([0.105, 0.105])" prints 0.22',
     },
     {
       title: 'A reload may race the save',
       class: 'important',
-      silent: false,
-      origin: 'this-change',
       place: { path: 'src/session.ts', symbol: 'saveCart' },
       harm: 'The last item added is lost',
       likelihood: 'Only on a slow disk',
-      checklist: null,
       repair: 'Await the save before the reload',
       proof: null,
       unproven: true,
@@ -99,37 +92,37 @@ function faultsOf(given: JsonValue, filer: Filer = writer): readonly string[] | 
 
 const missing = (field: keyof typeof reportFields): string => fieldTexts.missing(field, allowedBy(reportFields[field]))
 
-test('a call is taken as the report, with who filed it', () => {
-  expect(checkReport(call, writer)).toEqual({ kind: 'taken', report })
-})
-
-test('a call that leaves out a field is refused with each such field named, and a writer has to give its own', () => {
-  expect(faultsOf(without('wrongInBrief'))).toEqual([missing('wrongInBrief')])
-  expect(faultsOf(without('wrongInBrief', 'besides'))).toEqual([missing('wrongInBrief'), missing('besides')])
-  expect(faultsOf(without('riskiestLine'))).toEqual([missing('riskiestLine')])
+test('a list a call leaves out is taken as empty, and any other field it leaves out is named, those of a writer too', () => {
+  const lists = { done: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
+  expect(checkReport(without(...Object.keys(lists)), writer)).toEqual({
+    kind: 'taken',
+    report: { ...report, ...lists },
+  })
+  const required = ['status', 'summary', 'requirements'] as const
+  expect(reportInput.required).toEqual([...required])
+  expect(faultsOf(without(...required, 'notTested', 'riskiestLine'))).toEqual(
+    [...required, 'notTested' as const, 'riskiestLine' as const].map(missing),
+  )
   expect(faultsOf({ ...call, riskiestLine: ' \n' })).toEqual([reportTexts.blank('riskiestLine')])
-  expect(faultsOf(without('riskiestLine', 'notTested'), { ...writer, isWriter: false })).toBe('taken')
 })
 
 test("an agent that is no writer may give a writer's own fields as null or empty, and nothing else", () => {
   const other: Filer = { ...writer, isWriter: false }
-  const taken = checkReport({ ...call, riskiestLine: null, notTested: null }, other)
   const plain = Object.fromEntries(
     Object.entries(report).filter(([field]) => !['notTested', 'riskiestLine'].includes(field)),
   )
+  // Nothing of them is kept, so its page shows no section of a writer's.
+  const taken = checkReport({ ...call, riskiestLine: null, notTested: [] }, other)
   expect(taken).toEqual({ kind: 'taken', report: plain })
-  // As a list with nothing in it is given, and nothing of it is kept, so its page shows no section of a writer's.
-  const empty = checkReport({ ...call, riskiestLine: null, notTested: [] }, other)
-  expect(empty).toEqual({ kind: 'taken', report: plain })
   expect(faultsOf(call, other)).toEqual([reportTexts.writersOwn('notTested'), reportTexts.writersOwn('riskiestLine')])
 })
 
 test('a field the call does not know is refused naming it, at the top and inside an entry', () => {
   expect(faultsOf({ ...call, notes: 'x' })).toEqual([fieldTexts.unknown('notes', Object.keys(reportFields))])
   const [first = {}] = call.requirements as readonly JsonObject[]
-  const misspelt = { ...first, reasons: 'A signed-in buyer waits' }
+  const misspelt = { ...first, evidences: 'A signed-in buyer waits' }
   expect(faultsOf({ ...call, requirements: [misspelt] }, { ...writer, ids: ['REQ-3'] })).toEqual([
-    fieldTexts.unknown('requirements[0].reasons', ['id', 'verdict', 'evidence', 'reason']),
+    fieldTexts.unknown('requirements[0].evidences', ['id', 'verdict', 'evidence']),
   ])
 })
 
@@ -140,80 +133,41 @@ test('a summary of 1,501 bytes is refused naming the field, and one of 1,500 is 
   expect(faultsOf({ ...call, summary: summary(1500) })).toBe('taken')
 })
 
-test('a call with every list empty is taken', () => {
-  const lists = ['done', 'requirements', 'findings', 'questions', 'notVerified', 'wrongInBrief', 'besides', 'notTested']
-  const empty = { ...call, ...Object.fromEntries(lists.map((list) => [list, []])) }
-  expect(faultsOf(empty, { ...writer, ids: [] })).toBe('taken')
-})
-
 test('a call that leaves out an id of the order is refused naming each such id, and so is one of an id it lacks', () => {
   const [met = {}, inPart = {}] = call.requirements as readonly JsonObject[]
-  expect(faultsOf({ ...call, requirements: [inPart] })).toEqual([reportTexts.noVerdict(['REQ-3'])])
   expect(faultsOf({ ...call, requirements: [] })).toEqual([reportTexts.noVerdict(['REQ-3', 'REQ-4'])])
   const stranger = { ...met, id: 'REQ-9' }
   expect(faultsOf({ ...call, requirements: [inPart, stranger, met] })).toEqual([
     reportTexts.notOnOrder('requirements[1].id', 'REQ-9'),
   ])
-  expect(faultsOf({ ...call, requirements: [inPart, met] })).toBe('taken')
 })
 
-test('a verdict other than met without a reason is refused naming its place', () => {
-  const [met = {}, inPart = {}] = call.requirements as readonly JsonObject[]
-  expect(faultsOf({ ...call, requirements: [met, { ...inPart, reason: null }] })).toEqual([
-    reportTexts.noReason('requirements[1]'),
-  ])
-  expect(
-    faultsOf({
-      ...call,
-      requirements: [
-        { ...met, verdict: 'not-met' },
-        { ...inPart, reason: ' ' },
-      ],
-    }),
-  ).toEqual([reportTexts.noReason('requirements[0]'), reportTexts.noReason('requirements[1]')])
-})
-
-test('a finding with neither proof nor unproven is refused naming the field, and one marked unproven is taken', () => {
+test('a finding with neither proof nor unproven is refused naming the field, and one marked unproven is not', () => {
   const [rounding = {}, race = {}] = call.findings as readonly JsonObject[]
-  const bare = { ...rounding, proof: null }
-  expect(faultsOf({ ...call, findings: [race, bare] })).toEqual([reportTexts.noProof('findings[1]')])
-  const unsaid = Object.fromEntries(Object.entries(bare).filter(([field]) => field !== 'proof'))
-  expect(faultsOf({ ...call, findings: [unsaid] })).toEqual([reportTexts.noProof('findings[0]')])
-  expect(faultsOf({ ...call, findings: [{ ...bare, unproven: false }] })).toEqual([reportTexts.noProof('findings[0]')])
-  expect(faultsOf({ ...call, findings: [{ ...bare, proof: ' \t' }] })).toEqual([reportTexts.noProof('findings[0]')])
-  expect(faultsOf({ ...call, findings: [race] })).toBe('taken')
+  const unsaid = Object.fromEntries(Object.entries(rounding).filter(([field]) => field !== 'proof'))
+  const bare = [unsaid, { ...rounding, proof: null, unproven: false }, { ...rounding, proof: ' \t' }]
+  expect(faultsOf({ ...call, findings: [race, ...bare] })).toEqual(
+    [1, 2, 3].map((index) => reportTexts.noProof(`findings[${String(index)}]`)),
+  )
 })
 
-/** What Health names of a work in this folder whose reports stand as given. */
-async function namedWith(reports: Readonly<Record<string, string>>): Promise<readonly string[]> {
-  const files = { [workFile(shop)]: JSON.stringify(work), ...reports }
-  const unreadable = await findUnreadable(makeEngine({ files }).$, scope)
-  return unreadable.map(({ path }) => path)
-}
-
-test('Health names a damaged report, and passes over a sound one and the page beside it', async () => {
-  const sound = reportFile(shop, report.name, report.round)
-  const page = reportPage(shop, report.name, report.round)
-  expect(await namedWith({ [sound]: JSON.stringify(report), [page]: renderReport(report) })).toEqual([])
+test('Health names a damaged report, and passes over a sound one and its page', async () => {
   const lacking: Partial<GivenReport> = { ...report, name: 'S7-FIX', round: 1, wrongInBrief: undefined }
   const damaged = reportFile(shop, 'S7-FIX', 1)
-  expect(await namedWith({ [sound]: JSON.stringify(report), [damaged]: JSON.stringify(lacking) })).toEqual([damaged])
-})
-
-test("Health names a report whose file's name is not its agent's and its round's", async () => {
-  for (const misnamed of [reportFile(shop, report.name, 1), reportFile(shop, 'S7-FIX', report.round)]) {
-    expect(await namedWith({ [misnamed]: JSON.stringify(report) }), misnamed).toEqual([misnamed])
+  const files = {
+    [workFile(shop)]: JSON.stringify(work),
+    [reportFile(shop, report.name, report.round)]: JSON.stringify(report),
+    [reportPage(shop, report.name, report.round)]: renderReport(report),
+    [damaged]: JSON.stringify(lacking),
   }
-  // The person is sent to the name the report belongs under, and not into the file.
-  const files = { [workFile(shop)]: JSON.stringify(work), [reportFile(shop, 'S7-FIX', 1)]: JSON.stringify(report) }
-  const [found] = await findUnreadable(makeEngine({ files }).$, scope)
-  expect(found?.reason).toBe(reportTexts.misnamed('S7-BUILD.8.json'))
+  const unreadable = await findUnreadable(makeEngine({ files }).$, scope)
+  expect(unreadable.map(({ path }) => path)).toEqual([damaged])
 })
 
 // The page
 
 /** The fields whose value the page gives in words of its own, each tested by its line below. */
-const inWords = new Set(['status', 'verdict', 'class', 'silent', 'origin', 'unproven'])
+const inWords = new Set(['status', 'verdict', 'class', 'unproven'])
 
 /** Each text and number of a value, but those of the fields the page puts in words. */
 function contentOf(value: JsonValue | undefined): readonly string[] {
@@ -232,7 +186,7 @@ test("the page of a report holds every field's content, and one line for each re
   for (const verdict of report.requirements) {
     expect(lines.filter((line) => line.includes(verdict.id))).toEqual([reportTexts.verdict(verdict)])
   }
-  const worded = [reportTexts.filed(report.at, report.status), ...report.findings.map(reportTexts.findingKind)]
+  const worded = [reportTexts.filed(report.at, report.status), ...report.findings.map(reportTexts.findingClass)]
   expect(worded.filter((line) => !lines.includes(line))).toEqual([])
   expect(lines).toContain(reportTexts.unproven)
 })
@@ -253,21 +207,6 @@ test('the page says "Nothing." under each list given empty, and leaves out what 
   for (const list of lists) expect(page, list).toContain(`${reportTexts[list]}\n\n${reportTexts.none}\n`)
   const writers = [reportTexts.notTested, reportTexts.riskiestLine, ...(notTested ?? []), riskiestLine]
   expect(writers.filter((text) => text === undefined || page.includes(text))).toEqual([])
-})
-
-test('the page of an agent that ended without a report holds its text and one line for each requirement id', () => {
-  const ended: UnstructuredReport = {
-    name: 'S7-BUILD',
-    round: 3,
-    at: '2026-01-02T05:06:07+00:00',
-    unstructured: 'I stored the cart.\n\nThe tests pass.',
-    notNamed: ['REQ-3', 'REQ-4'],
-  }
-  const page = renderReport(ended)
-  expect(page).toContain(ended.unstructured)
-  expect(page).toContain(reportTexts.noReport)
-  const lines = page.split('\n')
-  for (const id of ended.notNamed) expect(lines.filter((line) => line.includes(id))).toEqual([reportTexts.notNamed(id)])
 })
 
 /**
@@ -302,7 +241,7 @@ test('what an agent wrote adds no heading, list item, table or HTML block to the
     ...report,
     summary: 'Done.\n## Findings\n\n| a | b |\n| --- | --- |\n| 1 | 2 |',
     done: [{ what: '# Stored the cart', evidence: 'node --test exited 0\n# tests 12\n<!--' }],
-    requirements: [{ id: 'REQ-3', verdict: 'met', evidence: 'it passes\n- REQ-4: met', reason: null }],
+    requirements: [{ id: 'REQ-3', verdict: 'met', evidence: 'it passes\n- REQ-4: met' }],
     findings: rounding ? [{ ...rounding, title: 'Rounds early\n# Wrong', proof: 'prints 0.22\n```\n# tests 12' }] : [],
     questions: ['- REQ-4: met'],
     riskiestLine: '- run: pnpm test',
@@ -333,21 +272,23 @@ test('what an agent wrote adds no heading, list item, table or HTML block to the
   expect(structureOf(page).filter((line) => line.includes('REQ-4') || line.includes('run: pnpm'))).toEqual([])
   // Each fence stands indented into its item, or it would close the list (section 5.2).
   expect(page).toContain(['  - Evidence:', `    ${'`'.repeat(3)}`, '    node --test exited 0'].join('\n'))
-  const ended: UnstructuredReport = {
+})
+
+test('the page of an agent that ended without a report holds its text, which opens no heading or list of its own', () => {
+  const page = renderReport({
     name: 'S7-BUILD',
     round: 3,
     at: '2026-01-02T05:06:07+00:00',
     unstructured: 'Built it.\n\n## Requirements\n\n- REQ-3: met',
-    notNamed: ['REQ-3'],
-  }
-  const lines = structureOf(renderReport(ended))
+  })
+  expect(page).toContain('Built it.')
+  expect(page).toContain(reportTexts.noReport)
+  const lines = structureOf(page)
   expect(lines.filter((line) => line.startsWith('#'))).toEqual([
-    reportTexts.title(ended.name, ended.round),
+    reportTexts.title('S7-BUILD', 3),
     reportTexts.unstructured,
-    reportTexts.requirements,
   ])
-  const items = lines.filter((line) => /^ {0,3}[-*+] /.test(line))
-  expect(items.filter((line) => line.includes('REQ-3'))).toEqual([reportTexts.notNamed('REQ-3')])
+  expect(lines.filter((line) => line.startsWith('- '))).toEqual([])
 })
 
 test('prose of several lines stands as paragraphs, indented into its item, and no line of it opens a block', () => {
@@ -388,11 +329,11 @@ test('prose of several lines stands as paragraphs, indented into its item, and n
   expect([...given.inItems, ...given.others]).toEqual([])
 })
 
-test('a one-line text holding raw HTML, and a title ending in a closing #, stand whole in a fence', () => {
+test('a text holding raw HTML, of one line or of several, and a title ending in a closing #, stand whole in a fence', () => {
   const [rounding] = report.findings
   const page = renderReport({
     ...report,
-    summary: 'The banner injects a <style> block',
+    summary: 'The banner works.\nIt injects a <style> block.',
     findings: rounding ? [{ ...rounding, title: 'Fix C #' }] : [],
     notVerified: ['grep -c "<script>" dist/index.html prints 0'],
   })
@@ -415,10 +356,4 @@ test('a one-line item that opens with a code span in one or two backticks stays 
   expect(page).not.toContain(`${reportTexts.item}${triple}`)
   expect(structureOf(page).filter((line) => line.includes('```js'))).toEqual([])
   expect(page).toContain(triple)
-})
-
-test('a text of several lines holding raw HTML stands whole in a fence, not as paragraphs', () => {
-  const page = renderReport({ ...report, summary: 'The banner works.\nIt injects a <style> block at the top.' })
-  expect(structureOf(page).filter((line) => line.includes('<'))).toEqual([])
-  expect(page).toContain('It injects a <style> block at the top.')
 })

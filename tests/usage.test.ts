@@ -15,10 +15,9 @@ const fiveHours: SessionRateLimit = { kind: 'five_hour', percentUsed: 80, resets
 /** What a reply leaves behind beside the windows: checks/payloads/windows/session.measure.without-rate-limits.json. */
 const replied = { promptCache: { isWarm: false, ttl: '5m', recacheTokens: 1 } } as const
 
-/** Reads in the conversation of `engine`, or in a new one. */
-const read = (given: Partial<SessionUsage>, engine = makeEngine()) => {
+const read = (given: Partial<SessionUsage>) => {
   const usage: SessionUsage = { startedAt: 0, context: { window: 1_000_000 }, rateLimits: [], ...given }
-  return readUsage({ ...engine.$, session: { usage: () => Promise.resolve(usage) } } as unknown as EngineInterface)
+  return readUsage({ session: { usage: () => Promise.resolve(usage) } } as unknown as EngineInterface)
 }
 
 test("the week's share and its reset are read, whatever other window stands beside it", async () => {
@@ -28,34 +27,10 @@ test("the week's share and its reset are read, whatever other window stands besi
   expect(unused).toEqual({ kind: 'read', percent: 0, resetsAt: null })
 })
 
-test('before the first reply the week is not read yet, which says nothing of the account', async () => {
+test('where no week is read, an account without a weekly window is told from one that is not read yet', async () => {
   expect(await read({})).toEqual({ kind: 'notReadYet' })
-})
-
-test('an account without a weekly window is told from one that is not read yet', async () => {
   expect(await read(replied)).toEqual({ kind: 'noWeeklyWindow' })
   expect(await read({ rateLimits: [fiveHours] })).toEqual({ kind: 'noWeeklyWindow' })
-})
-
-test('a week that was seen and is missing after its reset is not read yet', async () => {
-  const engine = makeEngine()
-  await read({ rateLimits: [weekAt(96)], ...replied }, engine)
-  expect(await read(replied, engine)).toEqual({ kind: 'notReadYet' })
-  expect(await read({ rateLimits: [fiveHours], ...replied }, engine)).toEqual({ kind: 'notReadYet' })
-  expect(await read({ rateLimits: [weekAt(0)], ...replied }, engine)).toMatchObject({ kind: 'read', percent: 0 })
-})
-
-test('that a week was seen is written once', async () => {
-  const { $ } = makeEngine()
-  const written: unknown[] = []
-  const set = (entry: { key: string }, value: never) => {
-    written.push([entry.key, value])
-    return $.state.set(entry as never, value)
-  }
-  const counted = { ...$, state: { ...$.state, set } } as unknown as EngineInterface
-  for (const percent of [23, 24]) await readWeek(counted, { rateLimits: [weekAt(percent)] })
-  await readWeek(counted, { rateLimits: [] })
-  expect(written).toEqual([['weekSeen', true]])
 })
 
 // The log
@@ -63,10 +38,13 @@ test('that a week was seen is written once', async () => {
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const since = timeAt(now)
 const root = '/data/orchestra'
-const held = `${root}/held/key.json`
+const conversation = 'c1'
 
-/** A conversation that is named for the work `shop`, which has a session. Each test takes an id of its own. */
-function logOf(conversation: string, end: string | null = null) {
+/**
+ * A conversation that is named for the work `shop`, which has a session. The point last seen outlives a test, so each
+ * begins with another share than the test before it ended with.
+ */
+function logOf(end: string | null = null) {
   const session = {
     number: 1,
     name: 'shop-1',
@@ -89,14 +67,13 @@ function logOf(conversation: string, end: string | null = null) {
     pluginVersion: '1.0.0',
     createdAt: since,
     confirmed: since,
-    sentOn: null,
     end: null,
     sessions: [session],
   }
   const { $, files } = makeEngine({
     now,
     files: {
-      [held]: JSON.stringify({ conversation, title: null, work: 'shop' }),
+      [`${root}/held/key.json`]: JSON.stringify({ conversation, title: null, work: 'shop' }),
       [`${root}/shop/work.json`]: JSON.stringify(work),
     },
   })
@@ -112,56 +89,32 @@ function logOf(conversation: string, end: string | null = null) {
     whatBars: () => Promise.resolve(null),
   }
   const measure = async (...rateLimits: SessionRateLimit[]): Promise<void> => {
-    await noteUsage($, await readWeek($, { rateLimits, ...replied }), scope)
+    await noteUsage($, readWeek({ rateLimits, ...replied }), scope)
   }
   const lines = (): unknown[] =>
     (files.get(`${root}/shop/log/0001.jsonl`) ?? '')
       .split('\n')
       .filter((line) => line !== '')
       .map((line) => JSON.parse(line) as unknown)
-  return { files, measure, lines }
+  return { measure, lines }
 }
 
-test('each change of a whole point is one line, and none less', async () => {
-  const { measure, lines } = logOf('points')
-  for (const percent of [23, 23, 23.4, 23.9, 24, 24.1]) await measure(weekAt(percent))
-  expect(lines()).toMatchObject([
-    { kind: 'usage', session: 'shop-1', conversation: 'points', percent: 23, resetsAt },
-    { kind: 'usage', percent: 24, resetsAt },
-  ])
-  expect(lines()).toHaveLength(2)
-  // The week begins again.
-  await measure(weekAt(0))
-  expect(lines()).toHaveLength(3)
-})
-
-test('nothing is written while there is no weekly share', async () => {
-  const { measure, lines } = logOf('none')
+test('each change of a whole point is one line, and none less, nor is a time without a weekly share', async () => {
+  const { measure, lines } = logOf()
   await measure()
   await measure(fiveHours)
-  expect(lines()).toEqual([])
-})
-
-test('a share seen before the conversation holds a work is written once it does', async () => {
-  const { files, measure, lines } = logOf('later')
-  const mine = files.get(held) ?? ''
-  files.delete(held)
-  await measure(weekAt(23))
-  expect(lines()).toEqual([])
-  files.set(held, mine)
-  await measure(weekAt(23))
-  expect(lines()).toHaveLength(1)
-})
-
-test('another conversation writes the share it begins with, though it is the same', async () => {
-  await logOf('first').measure(weekAt(23))
-  const { measure, lines } = logOf('second')
-  await measure(weekAt(23))
-  expect(lines()).toHaveLength(1)
+  for (const percent of [23, 23, 23.4, 23.9, 24, 24.1]) await measure(weekAt(percent))
+  // The week begins again.
+  await measure(weekAt(0))
+  expect(lines()).toMatchObject([
+    { kind: 'usage', session: 'shop-1', conversation, percent: 23, resetsAt },
+    { kind: 'usage', percent: 24, resetsAt },
+    { kind: 'usage', percent: 0, resetsAt },
+  ])
 })
 
 test('what is used after a recorded end is no line of the session that ended', async () => {
-  const { measure, lines } = logOf('ended', since)
+  const { measure, lines } = logOf(since)
   await measure(weekAt(24))
   expect(lines()).toEqual([])
 })

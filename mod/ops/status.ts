@@ -1,21 +1,22 @@
 import type { EngineInterface } from 'claude-code'
-import { configSchema } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { heldFile, ledgerFolder, policiesFolder, waitingFolder, workFile, workFolder } from '../core/paths.ts'
 import { asLedgerLine, asPolicy, asWaitingEntry, asWork, openEntries, type Work } from '../core/records.ts'
 import type { Answer, Call, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
-import { entryNames, readRefused, readSettings, type Settings } from '../io/config.ts'
+import { readRefused, readSettings } from '../io/config.ts'
 import { health } from '../io/health.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { describeWork, readState } from '../io/work.ts'
-import { findShut, findWorks } from '../io/works.ts'
-import { configFileTexts } from '../text/config-file.ts'
+import { findBothWorks, findShut } from '../io/works.ts'
 import { statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
 import { agentKinds, agentsSection } from './agents-section.ts'
+import { branchSection } from './branch-section.ts'
+import { changedSection } from './changed-section.ts'
 import { printSections, tellFault } from './sections.ts'
 import { isUnchecked } from './unchecked.ts'
+import { unlandedSection } from './unlanded-section.ts'
 
 export function status($: EngineInterface): Operation {
   return {
@@ -36,14 +37,19 @@ export function status($: EngineInterface): Operation {
 /** What `status` prints, in this order. A later session adds its section in a file of its own and its line here. */
 function sections($: EngineInterface, call: Call): readonly Section[] {
   // Each is read once for all the sections, since the one opens the record of every work there is and the other asks git.
-  const works = findWorks($, call)
+  const both = findBothWorks($, call)
+  const works = both.then(({ here }) => here)
+  const allWorks = both.then(({ all }) => all)
   const settings = readSettings($, call)
   return [
     { name: 'work', lines: async (scope) => [...(await describeHere($, scope, works)), ...(await describePass($))] },
     { name: 'waiting', lines: (scope) => describeWaiting($, scope, works) },
     agentsSection($, works, settings),
+    // What an ended work left is named too, and so is the branch of an ended session.
+    unlandedSection($, allWorks, settings),
+    changedSection($, works),
+    branchSection($, allWorks),
     { name: 'stored yeses', lines: (scope) => describePolicies($, scope) },
-    { name: 'settings', lines: () => describeSettings(settings) },
     health($, works, settings),
   ]
 }
@@ -76,7 +82,7 @@ async function describeHere(
     statusTexts.workHeading,
     `- ${describeWork(await readState($, scope, work.value), scope)}`,
     statusTexts.worksHere(title, isThisOne),
-    ...((findOpenSession(work.value)?.stoppedAt ?? null) === null ? [] : [statusTexts.stopStands(isThisOne)]),
+    ...((findOpenSession(work.value)?.stoppedAt ?? null) === null ? [] : [statusTexts.stopStands]),
     // In a conversation that lost the folder the rules refuse again.
     ...(isThisOne && (await isUnchecked($, work.value)) ? [statusTexts.holdsUnchecked] : []),
   ]
@@ -106,9 +112,9 @@ async function describeWaiting(
   ])
   const lines = [
     ...states.map((state) => `- ${describeWork(state, scope)}`),
-    // An agent that waits stands in the section of the agents.
+    // An agent that waits stands in the section of the agents, and a path that a writer holds waits for nobody.
     ...openEntries(ledger?.items ?? [])
-      .filter(({ kind }) => !agentKinds.includes(kind))
+      .filter(({ kind }) => !agentKinds.includes(kind) && kind !== 'claim')
       .map(statusTexts.entry),
     ...left.items.map(({ value }) => statusTexts.leftEntry(value)),
   ]
@@ -118,16 +124,6 @@ async function describeWaiting(
 async function describePolicies($: EngineInterface, { place }: Scope): Promise<readonly string[]> {
   const { items } = await readEntries($, policiesFolder(place.roots), asPolicy)
   return items.length === 0 ? [] : [statusTexts.policiesHeading, ...items.map(({ value }) => statusTexts.policy(value))]
-}
-
-async function describeSettings(settings: Promise<Settings>): Promise<readonly string[]> {
-  const { inForce } = await settings
-  const lines = entryNames.flatMap((name) => {
-    const setting = inForce[name]
-    const isDefault = JSON.stringify(setting.value) === JSON.stringify(configSchema.properties[name].default)
-    return setting.source === 'default' || isDefault ? [] : [`- ${configFileTexts.line(name, setting)}`]
-  })
-  return lines.length === 0 ? [] : [statusTexts.settingsHeading, ...lines]
 }
 
 /**

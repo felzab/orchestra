@@ -11,7 +11,6 @@ import {
   logFolder,
   planFile,
   policiesFolder,
-  reportFile,
   reportsFolder,
   waitingFolder,
   workFolder,
@@ -30,18 +29,17 @@ import {
   asWrittenThing,
   type Issue,
   type IssueDraft,
-  type Report,
   type Work,
 } from '../core/records.ts'
 import type { Form, Gathered, Scope, Section, Unreadable } from '../core/types.ts'
 import { refusedTools } from '../events/session.ts'
 import { faultTexts } from '../text/faults.ts'
-import { reportTexts } from '../text/report.ts'
 import { statusTexts } from '../text/status.ts'
 import { storeTexts } from '../text/store.ts'
 import { readSettings, type Settings } from './config.ts'
 import { readVersions } from './fault.ts'
 import { readHeld } from './holder.ts'
+import { isSandboxed } from './sandbox.ts'
 import { readEntries, readJson, readLines } from './store.ts'
 import { findWorks } from './works.ts'
 
@@ -114,13 +112,11 @@ async function describePassedOver(settings: Promise<Settings>): Promise<readonly
 /** Claude Code's own settings that change how orchestra works. Of the variables only this one's value is shown. */
 async function describeSettings($: EngineInterface): Promise<readonly string[]> {
   const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
-  const sandbox = await $.settings.read({ key: 'sandbox' })
-  const isSandboxed =
-    typeof sandbox === 'object' && sandbox !== null && 'enabled' in sandbox && sandbox.enabled === true
+  const isOn = await isSandboxed($)
   const window = await $.env.get('CLAUDE_CODE_AUTO_COMPACT_WINDOW')
   return [
     ...(mode === undefined ? [] : [statusTexts.mode(mode)]),
-    ...(isSandboxed ? [statusTexts.sandbox] : []),
+    ...(isOn ? [statusTexts.sandbox] : []),
     ...(window === undefined || window === '' ? [] : [statusTexts.window(window)]),
   ]
 }
@@ -179,20 +175,9 @@ function readWorkFiles($: EngineInterface, folder: string): readonly Promise<Gat
     })),
     readEntries($, agentsFolder(folder), asHelper),
     // The page beside each report is no `.json` file, so it stays out.
-    readEntries($, reportsFolder(folder), asReport).then(({ items, unreadable }) => ({
-      items: [],
-      unreadable: [...unreadable, ...items.flatMap(({ id, value }) => findMisnamed(folder, id, value))],
-    })),
+    readEntries($, reportsFolder(folder), asReport),
     readLines($, amendmentsFile(folder), asAmendment),
     readLines($, ledgerFolder(folder), asLedgerLine),
     readLines($, logFolder(folder), asIs),
   ]
-}
-
-/** A report whose file is not named for its agent and its round, by which every reader finds it. */
-function findMisnamed(folder: string, id: string, { name, round }: Report): readonly Unreadable[] {
-  const path = `${reportsFolder(folder)}/${id}.json`
-  const right = reportFile(folder, name, round)
-  const reason = reportTexts.misnamed(right.slice(right.lastIndexOf('/') + 1))
-  return path === right ? [] : [{ path, line: null, cause: 'broken', reason }]
 }

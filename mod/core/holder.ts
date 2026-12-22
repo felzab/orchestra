@@ -1,6 +1,6 @@
 // Who typed a call, and whether it may go on in a folder where another conversation is named. Both from plain facts.
 import type { TypedStart } from '../../types/index.d.ts'
-import type { Conversation, Helper, SentOn, Session, Work } from './records.ts'
+import type { Conversation, Helper, Session, Work } from './records.ts'
 
 // Who typed a call
 
@@ -39,18 +39,15 @@ export interface Facts {
   readonly named: string
   /** Whether the session of the named conversation's work has no recorded end. */
   readonly isOpen: boolean
-  readonly sentOn: SentOn | null
   /** When the last line of that work's log was written, or `null` where none can be read. */
   readonly lastLineAt: number | null
   /** The names of that session's helpers that are recorded as running. */
   readonly running: readonly string[]
   /** Whether the person's stop stands in that session, so that nobody is at work there but a helper still running. */
   readonly isStopped: boolean
-  /** Whether another program holds one of the files that say how long ago the work went on. */
-  readonly isShut: boolean
 }
 
-export type Verdict = 'goesOn' | 'asks' | 'declined' | 'unknown'
+export type Verdict = 'goesOn' | 'asks' | 'declined'
 
 const minute = 60_000
 const quietAfter = 5 * minute
@@ -59,9 +56,8 @@ const quietAfterWithHelpers = 60 * minute
 
 export function judge(facts: Facts): Verdict {
   if (!facts.isTyped) return facts.isOpen || facts.hasHeld ? 'declined' : 'goesOn'
-  const isSettled = facts.named === facts.clearedFrom || facts.named === facts.yesFor || facts.sentOn !== null
+  const isSettled = facts.named === facts.clearedFrom || facts.named === facts.yesFor
   if (!facts.isOpen || isSettled) return 'goesOn'
-  if (facts.isShut) return 'unknown'
   if (facts.lastLineAt === null) return 'goesOn'
   if (facts.isStopped && facts.running.length === 0) return 'goesOn'
   const limit = facts.running.length > 0 ? quietAfterWithHelpers : quietAfter
@@ -80,22 +76,10 @@ export function findOpenSession(work: Work): Session | null {
 export const hasNotReported = (helper: Helper): boolean =>
   helper.report === null || helper.state === 'dispatched' || helper.state === 'running'
 
-/**
- * The fields that change where a conversation goes on with a work, or `null` where they stand so already. One that was
- * named for it already sent the person on itself, so its next call leaves `sentOn` for the conversation they went to.
- */
-export function goOnWith(
-  work: Work,
-  conversation: Conversation,
-  wasNamed: boolean,
-): Pick<Work, 'sentOn' | 'sessions'> | null {
+/** The sessions with this conversation in the open one, or `null` where it stands there already. */
+export function goOnWith(work: Work, conversation: Conversation): Pick<Work, 'sessions'> | null {
   const open = findOpenSession(work)
-  const isMissing = open !== null && !open.conversations.some((known) => known.id === conversation.id)
-  // One that is missing was not the one that sent the person on, though the folder names it by now.
-  const sentOn = wasNamed && !isMissing ? work.sentOn : null
-  if (!isMissing && work.sentOn === sentOn) return null
-  const sessions = work.sessions.map((session) =>
-    isMissing && session === open ? { ...session, conversations: [...session.conversations, conversation] } : session,
-  )
-  return { sentOn, sessions }
+  if (open === null || open.conversations.some(({ id }) => id === conversation.id)) return null
+  const joined = { ...open, conversations: [...open.conversations, conversation] }
+  return { sessions: work.sessions.map((session) => (session === open ? joined : session)) }
 }

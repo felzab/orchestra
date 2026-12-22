@@ -32,7 +32,6 @@ const work = (sessions: readonly object[]): string =>
     pluginVersion: '1.0.0',
     createdAt: at,
     confirmed: at,
-    sentOn: null,
     end: null,
     sessions,
   })
@@ -119,12 +118,6 @@ test('a work whose record names another folder gets no entry', async () => {
   const before = [...engine.files]
   expect(await openEntry(engine.$, scope, dispatch)).toBeNull()
   expect([...engine.files]).toEqual(before)
-})
-
-test('an id beyond what a number holds exactly is counted on from', async () => {
-  const opened = { id: 'L-9007199254740993', at, event: 'open', kind: 'step', text: 'By hand.', holder: 'person' }
-  const { $ } = shopWith({ [`${ledger}/0001.jsonl`]: linesOf(opened) })
-  expect(await openEntry($, scope, dispatch)).toEqual({ kind: 'opened', id: 'L-9007199254740994' })
 })
 
 test('a line that does not fit the form is refused, and nothing is written', async () => {

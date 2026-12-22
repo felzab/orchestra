@@ -1,0 +1,484 @@
+// The operation `remove`: what it lists, what it deletes on each answer, and when it deletes nothing.
+import type { EngineInterface } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import { cacheFiles, dataFiles, ownFolders } from '../mod/core/files.ts'
+import type { Helper, Work } from '../mod/core/records.ts'
+import type { Answer, JsonObject } from '../mod/core/types.ts'
+import { makeScope } from '../mod/events/session.ts'
+import { isHomeBranch } from '../mod/io/home-branch.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
+import { outsideTexts } from '../mod/text/remove-outside.ts'
+import { removeTexts } from '../mod/text/remove.ts'
+import { callOf, cutAt, data, held, inProject, makeCaller, me, recorded, run, shownIn } from './caller.ts'
+
+type Files = Readonly<Record<string, string>>
+
+const { answers } = removeTexts
+const cache = '/home/ada/.cache/orchestra'
+const now = Date.UTC(2026, 0, 2, 3, 4, 5)
+const minutesAgo = (minutes: number): string =>
+  new Date(now - minutes * 60_000).toISOString().replace('.000Z', '+00:00')
+
+const workOf = (name: string, change: Partial<Work> = {}): Files => ({
+  [`${data}/${name}/work.json`]: JSON.stringify({ ...recorded, name, ...change }),
+  [`${data}/${name}/request.md`]: '1. A till.',
+  [`${cache}/${name}/${name}-1/scratch/S1-BUILD/notes.txt`]: 'notes',
+})
+const holding = (work: string): string => JSON.stringify({ conversation: 'other', title: null, work })
+const agentOf = (work: string, state: Helper['state'], agentId = 'a7'): Files => ({
+  [`${data}/${work}/agents/S1-BUILD.json`]: JSON.stringify({
+    name: 'S1-BUILD',
+    session: `${work}-1`,
+    state,
+    report: null,
+    agentId,
+  }),
+})
+const lineAt = (work: string, minutes: number): Files => ({
+  [`${data}/${work}/log/0001.jsonl`]: `${JSON.stringify({ at: minutesAgo(minutes), kind: 'opened', session: `${work}-1`, conversation: 'other' })}\n`,
+})
+
+interface Computer {
+  readonly files?: Files
+  readonly links?: Readonly<Record<string, string>>
+  readonly answers?: readonly string[]
+  /** Claude Code's words where the person closes the dialog, or where it opens none. */
+  readonly closed?: string
+  readonly listed?: readonly { readonly id: string; readonly status: string }[]
+  /** What happens while the question stands open. */
+  readonly meanwhile?: Files
+}
+
+/** A computer with these files. `kept` holds each path that cannot be removed, and `shut` each that cannot be listed. */
+function computer({ files = {}, links = {}, answers: given = [], closed, listed = [], meanwhile = {} }: Computer) {
+  const engine = makeCaller({ files, links, answers: given, now })
+  const kept = new Set<string>()
+  const shut = new Set<string>()
+  const { fs, ui } = engine.$
+  const orHeld = <T>(refusing: ReadonlySet<string>, call: (path: string) => Promise<T>) => {
+    return (path: string): Promise<T> =>
+      refusing.has(path) ? Promise.reject(new Error(`EBUSY: busy, '${path}' failed: EBUSY`)) : call(path)
+  }
+  const $ = {
+    ...engine.$,
+    agent: { list: () => Promise.resolve(listed) },
+    fs: { ...fs, list: orHeld(shut, (path) => fs.list(path)), remove: orHeld(kept, (path) => fs.remove(path)) },
+    ui: {
+      ...ui,
+      ask: (...asked: Parameters<typeof ui.ask>) => {
+        for (const [path, text] of Object.entries(meanwhile)) engine.files.set(path, text)
+        return closed === undefined ? ui.ask(...asked) : Promise.reject(new Error(closed))
+      },
+    },
+  } as unknown as EngineInterface
+  return { ...engine, $, kept, shut }
+}
+
+const remove = ({ $ }: { readonly $: EngineInterface }, input: JsonObject = {}): Promise<Answer> =>
+  answerCall($, makeRegistry($), callOf('remove', 'person', input), run)
+
+/** The path of each thing in a list that has a size: its name beneath the root whose heading stands above it. */
+function pathsIn(list: string): readonly string[] {
+  const paths: string[] = []
+  let root = ''
+  for (const row of list.split('\n')) {
+    root = /^In (\/.+):$/.exec(row)?.[1] ?? root
+    const name = /^- (.+) \([\d.]+ K?B\)$/.exec(row)?.[1]
+    if (name !== undefined) paths.push(`${root}/${name}`)
+  }
+  return paths
+}
+
+/** One file for each name the program knows under its two roots, in the work `shop`. */
+function everything(): Files {
+  const contents: Files = {
+    'my-settings.json': '{}',
+    'held/<workspace>.json': holding('shop'),
+    'started/<agentId>.json': JSON.stringify({
+      work: 'shop',
+      name: 'S1-BUILD',
+      type: 'orchestra:writer',
+      session: 'shop-1',
+      conversation: 'other',
+    }),
+    '<work>/work.json': workOf('shop')[`${data}/shop/work.json`] ?? '',
+    '<work>/agents/<NAME>.json': Object.values(agentOf('shop', 'reported'))[0] ?? '',
+    '<work>/log/<k>.jsonl': Object.values(lineAt('shop', 1))[0] ?? '',
+  }
+  const place = (root: string, name: string): [string, string] => [
+    `${root}/${name}${name.endsWith('/') ? 'a.txt' : ''}`
+      .replace('<file>', 'my-settings.json')
+      .replace('.tmp-<id>', '.tmp-0a1b2c3d')
+      .replace('<work>', 'shop')
+      .replace('<k>', '0001')
+      .replaceAll(/<(\w+)>/g, '$1'),
+    contents[name] ?? '{}',
+  ]
+  return Object.fromEntries([
+    ...dataFiles.map((name) => place(data, name)),
+    ...cacheFiles.map((name) => place(cache, name)),
+    ...ownFolders.map((name) => place(data, `${name}/other.txt`)),
+    place(data, 'policies/<id>.json.tmp-<id>'),
+  ])
+}
+
+/** The line orchestra wrote into git's file for the work `shop`, and its note of it. */
+const line = '.claude/worktrees/'
+const exclude = '/shop/.git/info/exclude'
+const noted = `${data}/written/id.json`
+const lineNoted: Files = {
+  [noted]: JSON.stringify({
+    kind: 'excludeLine',
+    target: exclude,
+    value: line,
+    work: 'shop',
+    session: 'shop-1',
+    at: recorded.createdAt,
+    takenBack: null,
+  }),
+}
+
+test('each name orchestra keeps is on the list, and each answer deletes what it says and nothing else', async () => {
+  const files = {
+    ...everything(),
+    ...workOf('till', { workspace: '/till', end: { at: recorded.createdAt, how: 'done' } }),
+    [`${data}/held/till.json`]: holding('till'),
+    ...lineNoted,
+    '/mine/b.txt': 'mine',
+  }
+  const settings = [`${data}/my-settings.json`, `${data}/policies/id.json`, `${data}/policies/other.txt`]
+  const isOfShop = (path: string): boolean =>
+    path.includes('/orchestra/shop/') || [`${data}/held/workspace.json`, `${data}/started/agentId.json`].includes(path)
+  const cases = [
+    [{}, answers.works, (path: string) => settings.includes(path)],
+    [{}, answers.worksAndSettings, () => false],
+    [{ work: 'shop' }, answers.work, (path: string) => !isOfShop(path) && path !== noted],
+  ] as const
+  for (const [input, answer, stays] of cases) {
+    const made = computer({
+      files,
+      links: { [`${cache}/shop/session/scratch/NAME/out`]: '/mine' },
+      answers: [answer],
+    })
+    // This conversation lost the folder to another one, which bars no word of the person's.
+    made.state.set('heldWork', 'shop')
+    const { $, asked } = inProject(made)
+    made.files.set(exclude, `${line}\n`)
+    const before = new Map(made.files)
+    const { text, exitCode } = await remove({ $ }, input)
+    const isAll = !('work' in input)
+
+    expect([answer, exitCode, asked.length]).toEqual([answer, 0, 1])
+    const listed = pathsIn(asked[0] ?? '')
+    const isListed = (path: string): boolean => listed.some((one) => path === one || path.startsWith(`${one}/`))
+    const own = Object.keys(files).filter((path) => path.startsWith(data) || path.startsWith(cache))
+    expect(own.filter(isListed)).toEqual(own.filter((path) => isAll || isOfShop(path)))
+    // The link counts as nothing: each of the seven files in the work's cache folder holds two bytes.
+    if (!isAll) expect(asked[0]).toContain(`In ${cache}:\n- shop (14 B)`)
+    expect(asked[0]?.includes('my-settings.json')).toBe(isAll)
+    // No other place holds these, and whoever wants to delete one work alone learns how.
+    expect(asked[0]).toContain('first copy what you want to keep')
+    expect(asked[0]?.includes('as in /orchestra:remove work=shop\n')).toBe(isAll)
+
+    const isLeft = (path: string): boolean => made.files.get(path) === before.get(path)
+    expect(own.filter(isLeft)).toEqual(own.filter(stays))
+    expect(made.files.get('/mine/b.txt')).toBe('mine')
+    for (const said of [asked[0], text]) expect(said).toContain(outsideTexts.onlineStays)
+    // What was noted of the line says now that it is gone, but where the note itself went.
+    expect([made.files.get(exclude), text.includes(outsideTexts.lineTaken(line, exclude))]).toEqual(['', true])
+    if (isAll) expect(text).toContain(removeTexts.deletedAll(answer === answers.works ? 'left' : 'deleted'))
+    expect(made.files.has(noted)).toBe(!isAll)
+  }
+})
+
+test('a conversation whose own work is removed may write into an older one, and keeps a work that stays', async () => {
+  for (const [work, holds] of [
+    ['shop', null],
+    ['till', 'shop'],
+  ] as const) {
+    const mine = JSON.stringify({ conversation: me, title: null, work: 'shop' })
+    const files = { ...workOf('shop'), ...workOf('till'), [held]: mine }
+    const engine = computer({ files, answers: [answers.work] })
+    engine.state.set('heldWork', 'shop')
+    expect((await remove(engine, { work })).exitCode).toBe(0)
+    const { whatBars } = await makeScope(engine.$, run)
+    expect([work, engine.state.get('heldWork'), await whatBars()]).toEqual([work, holds, null])
+  }
+})
+
+test('the line that is noted for a work somebody deleted by hand goes with the rest', async () => {
+  const engine = computer({ files: lineNoted, answers: [answers.works] })
+  const { $, asked, files } = inProject(engine)
+  files.set(exclude, `${line}\n`)
+  const { text, exitCode } = await remove({ $ })
+  expect(exitCode).toBe(0)
+  expect(asked[0]).toContain(`- ${outsideTexts.line(line, exclude)}`)
+  // Nothing is said of settings that nobody ever made.
+  expect(text).not.toContain('settings')
+  expect([files.get(exclude), files.has(noted)]).toEqual(['', false])
+})
+
+test('what is no work this version can read is named and stays, and no name leads to anything but a work', async () => {
+  const strange: Files = {
+    [`${data}/old/session.json`]: '{}',
+    [`${data}/old/log.jsonl`]: '{}',
+    [`${data}/copy/work.json`]: workOf('shop')[`${data}/shop/work.json`] ?? '',
+    [`${data}/torn/work.json`]: '{"format": 1, "na',
+    [`${data}/later/work.json`]: '{"format": 99, "pluginVersion": "9.0.0"}',
+    [`${data}/notes.txt`]: 'mine',
+    [`${cache}/gone/gone-1/pages/a.html`]: 'a page',
+    '/mine/work.json': workOf('out')[`${data}/out/work.json`] ?? '',
+    [`${data}/shelf-old/work.json`]: workOf('shelf')[`${data}/shelf/work.json`] ?? '',
+  }
+  // What a work that cannot be read may still need, since each of these can name it.
+  const needed: Files = {
+    [`${data}/held/0a.json`]: holding('torn'),
+    [`${data}/started/a9.json`]: '{}',
+    [`${data}/waiting/0a/torn-L-1.json`]: '{}',
+    [`${data}/written/id.json`]: '{}',
+  }
+  const others = { ...workOf('shop'), [`${data}/issues/a.json`]: '{}', [`${data}/my-settings.json`]: '{}' }
+  const files = { ...strange, ...needed, ...others }
+  const links = { [`${data}/out`]: '/mine', [`${data}/shelf`]: `${data}/shelf-old` }
+  for (const answer of [answers.works, answers.worksAndSettings]) {
+    const engine = computer({ files, links, answers: [answer] })
+    const { text, exitCode } = await remove(engine)
+    expect(exitCode).toBe(0)
+    // What is too long for the question stands in the conversation above it.
+    for (const said of [shownIn(engine).join('\n'), text]) {
+      const rows = said.slice(said.indexOf('This stays:')).split('\n')
+      for (const [path, why] of [
+        [`${data}/old`, 'belongs to no work'],
+        [`${data}/copy`, 'it holds the work "shop"'],
+        [`${data}/torn`, 'says how a damaged file is repaired'],
+        [`${data}/later`, 'orchestra 9.0.0'],
+        [`${data}/out`, 'a link to /mine'],
+        [`${data}/shelf`, 'This is a link'],
+        [`${data}/notes.txt`, 'belongs to no work'],
+        [`${cache}/gone`, 'belongs to no work'],
+      ] as const) {
+        expect(rows.find((row) => row.startsWith(`- ${path}: `))).toContain(why)
+      }
+    }
+    expect(text).toContain(
+      `${data}/held, ${data}/started, ${data}/waiting, ${data}/written: ${removeTexts.mayBeNeeded}`,
+    )
+    const stand = { ...strange, ...needed }
+    expect(Object.keys(stand).filter((path) => engine.files.get(path) !== stand[path])).toEqual([])
+    const gone = [`${data}/shop/work.json`, `${data}/issues/a.json`].filter((path) => !engine.files.has(path))
+    expect([engine.links.size, gone.length]).toEqual([2, 2])
+  }
+
+  for (const [work, said] of [
+    ['policies', 'no work named "policies"'],
+    ['..', 'no work named ".."'],
+    ['../../mine', 'no work named'],
+    ['Shop', 'no work named "Shop"'],
+    ['old', 'no work named "old"'],
+    ['torn', `${data}/torn/work.json cannot be read`],
+    ['out', `${data}/out cannot be read`],
+    ['shelf', `${data}/shelf: This is a link`],
+  ] as const) {
+    const engine = computer({ files, links, answers: [answers.work] })
+    const { text, exitCode } = await remove(engine, { work })
+    expect([work, exitCode, engine.asked, engine.steps]).toEqual([work, 1, [], []])
+    expect(text).toContain(said)
+  }
+})
+
+test('the note that orchestra set up Git in a folder stays while that repository stands, and no other does', async () => {
+  const noteOf = (repository: string) =>
+    (lineNoted[noted] ?? '').replace('"excludeLine"', '"git"').replace(`"${exclude}"`, `"${repository}"`)
+  const [here, gone] = [`${data}/written/here.json`, `${data}/written/gone.json`]
+  const files = { ...workOf('shop'), ...lineNoted, [here]: noteOf('/shop/.git'), [gone]: noteOf('/gone/.git') }
+  const made = computer({ files, answers: [answers.works] })
+  const { $, asked } = inProject(made)
+  const { text, exitCode } = await remove({ $ })
+  expect([exitCode, [here, gone, noted].map((path) => made.files.has(path))]).toEqual([0, [true, false, false]])
+  for (const said of [asked[0], text]) expect(said).toContain(`${here}: ${removeTexts.setUpHere('/shop/.git')}`)
+  expect(await isHomeBranch($, await makeScope($, run))).toBe(true)
+
+  // A work that cannot be read may need each of the others too.
+  const torn = computer({ files: { ...files, [`${data}/torn/work.json`]: '{' }, answers: [answers.works] })
+  await remove(inProject(torn))
+  expect([here, gone, noted].map((path) => torn.files.has(path))).toEqual([true, true, true])
+})
+
+test('settings alone are asked about without a word on works', async () => {
+  const engine = computer({ files: { [`${data}/my-settings.json`]: '{}' }, answers: [answers.settings] })
+  const { text, exitCode } = await remove(engine)
+  expect([exitCode, engine.files.has(`${data}/my-settings.json`)]).toEqual([0, false])
+  expect(text).toContain(removeTexts.deletedAll('deleted'))
+  expect(engine.asked[0]).toContain(`only by "${answers.settings}"`)
+  expect(engine.asked[0]).not.toContain('work')
+})
+
+test('where a folder cannot be listed nothing is asked or deleted, and where there is nothing that is said', async () => {
+  for (const path of [data, `${cache}/shop/shop-1`]) {
+    const engine = computer({ files: workOf('shop'), answers: [answers.works] })
+    engine.shut.add(path)
+    const { text, exitCode } = await remove(engine)
+    expect([exitCode, engine.asked, engine.steps]).toEqual([1, [], []])
+    expect(text).toContain(path)
+  }
+  const empty = computer({ answers: [answers.works] })
+  const { text, exitCode } = await remove(empty)
+  expect([exitCode, empty.asked]).toEqual([0, []])
+  expect(text).toContain(removeTexts.nothingKept)
+})
+
+test('beside an agent at work nothing is asked or deleted, and what helps is said', async () => {
+  const running = agentOf('shop', 'running')
+  const torn = { [`${data}/shop/agents/S1-BUILD.json`]: '{"name": "S1' }
+  const noLog = { [`${data}/shop/log/0001.jsonl`]: '{"at": ' }
+  const agent = 'S1-BUILD, of the work "shop"'
+  const unread = { [`${data}/torn/work.json`]: '{', ...agentOf('torn', 'running'), ...lineAt('torn', 1) }
+  const cases: readonly (readonly [string, Computer, string | null, JsonObject?])[] = [
+    [
+      'one of this conversation',
+      { files: { ...running, ...lineAt('shop', 90) }, listed: [{ id: 'a7', status: 'running' }] },
+      agent,
+    ],
+    ['one of another conversation', { files: { ...running, ...lineAt('shop', 1) } }, agent],
+    ['one that was only sent out', { files: { ...agentOf('shop', 'dispatched'), ...lineAt('shop', 59) } }, agent],
+    ['one that a crash left, or that works on', { files: { ...running, ...lineAt('shop', 60) } }, null],
+    ['one that has reported', { files: { ...agentOf('shop', 'reported'), ...lineAt('shop', 1) } }, null],
+    ['a damaged record', { files: { ...torn, ...lineAt('shop', 90) } }, `${data}/shop/agents/S1-BUILD.json`],
+    ['a damaged log', { files: { ...running, ...noLog } }, `${data}/shop/log/0001.jsonl`],
+    ['one of a work that cannot be read', { files: unread }, 'S1-BUILD, of the work "torn"'],
+    ['one of such a work beside the named one', { files: unread }, null, { work: 'till' }],
+    ['one that a crash left in a work that stays', { files: { ...unread, ...lineAt('torn', 60) } }, null],
+    ['one of another work', { files: { ...running, ...lineAt('shop', 1) } }, null, { work: 'till' }],
+  ]
+  for (const [name, { files, ...given }, said, input = {}] of cases) {
+    const all = { ...workOf('shop'), ...workOf('till'), [held]: holding('shop'), ...files }
+    const engine = computer({ ...given, files: all, answers: [answers.nothing] })
+    const { text, exitCode } = await remove(engine, input)
+    expect([name, exitCode, engine.asked.length]).toEqual([name, said === null ? 0 : 1, said === null ? 1 : 0])
+    expect([name, engine.steps]).toEqual([name, []])
+    // Its record alone does not tell a crash from an agent that works on, so the person is told.
+    const isUnsure = name === 'one that a crash left, or that works on'
+    const named = engine.asked[0]?.split('may still be at work:\n')[1]?.split('\n')[0]
+    expect([name, named]).toEqual([name, isUnsure ? `- ${agent}` : undefined])
+    if (said === null) continue
+    expect(text).toContain(said)
+    expect([name, text.includes('/orchestra:stop'), text.includes('Repair them first')]).toEqual([
+      name,
+      said.startsWith('S1-BUILD'),
+      !said.startsWith('S1-BUILD'),
+    ])
+  }
+})
+
+test('every answer but an offered one that deletes leaves each file as it was', async () => {
+  const files = { ...workOf('shop'), [held]: holding('shop'), [`${data}/my-settings.json`]: '{}' }
+  const closed = "$.ui.ask: no answer (The user doesn't want to proceed with this tool use.)"
+  for (const [given, code, said] of [
+    [{ answers: [answers.nothing] }, 0, removeTexts.nothing],
+    [{ answers: ['yes, delete the works'] }, 1, removeTexts.noAnswer],
+    [{ answers: [''] }, 1, removeTexts.noAnswer],
+    // Of the other question.
+    [{ answers: [answers.work] }, 1, removeTexts.noAnswer],
+    [{ closed }, 1, removeTexts.noAnswer],
+    // Nobody can answer.
+    [{ closed: '$.tool.call: no tool named "AskUserQuestion" in this session' }, 1, 'It said: no tool named'],
+  ] as const) {
+    const engine = computer({ files, ...given })
+    const { text, exitCode } = await remove(engine)
+    expect([given, exitCode, engine.steps, text.includes(said)]).toEqual([given, code, [], true])
+    // Without a dialog the person has not seen the list.
+    expect([given, text.includes('\n- shop (')]).toEqual([given, code === 1])
+  }
+})
+
+test('the question holds the whole list of twenty works, and of a hundred as much as fits below the list', async () => {
+  const listed = async (count: number, left: (work: string) => Files = () => ({})) => {
+    const names = Array.from({ length: count }, (_, index) => `work-${String(index)}`)
+    const works = Object.assign({}, ...names.map((name) => ({ ...workOf(name), ...left(name) }))) as Files
+    const engine = computer({ files: { ...works, [`${data}/my-settings.json`]: '{}' }, answers: [answers.nothing] })
+    expect((await remove(engine)).exitCode).toBe(0)
+    return { shown: shownIn(engine), question: engine.asked[0] ?? '' }
+  }
+  const isAgent = (row: string): boolean => row.startsWith('- S1-BUILD, of the work ')
+  // A work's folder and its cache folder, and the settings.
+  const twenty = await listed(20)
+  expect([twenty.shown, pathsIn(twenty.question).length]).toEqual([[], 41])
+
+  // Of a hundred agents that nobody saw end five stand in the question, so that it can be asked at all.
+  // The branch of a project that is no longer there, which nobody can name after the yes.
+  const lost = workOf('work-0', { sessions: recorded.sessions.map((one) => ({ ...one, ...cutAt('0a1b2c3') })) })
+  const isLost = (name: string): boolean => name === 'work-0'
+  const left = (name: string): Files => ({ ...agentOf(name, 'running'), ...(isLost(name) ? lost : {}) })
+  const { shown, question } = await listed(100, left)
+  const first = 'Before you delete anything, read what stays'
+  expect([question.includes(first), twenty.question.includes(first)]).toEqual([true, false])
+  expect([shown.filter(isAgent).length, question.split('\n').filter(isAgent).length]).toEqual([100, 5])
+  const all = pathsIn(shown.join('\n'))
+  const some = pathsIn(question)
+  // One row more would not fit.
+  const isFull = question.length > 1950
+  expect([all.length, isFull, some.at(-1)]).toEqual([201, true, `${data}/my-settings.json`])
+  expect(all).toEqual(expect.arrayContaining([...some]))
+  expect(question).toContain(`and ${String(all.length - some.length)} more, listed above`)
+  expect(question).toContain('2 things stay.')
+})
+
+test('what began while the question stood open is never deleted, and a work or an agent among it stops all', async () => {
+  const files = { ...workOf('shop'), [held]: holding('shop'), [`${data}/issues/a.json`]: '{}' }
+  const cases = [
+    [{ ...workOf('fresh'), [held]: holding('fresh') }, removeTexts.newWork],
+    [{ ...agentOf('shop', 'dispatched'), ...lineAt('shop', 0) }, 'S1-BUILD, of the work "shop"'],
+  ] as const
+  for (const [meanwhile, said] of cases) {
+    const engine = computer({ files, answers: [answers.works], meanwhile })
+    const { text, exitCode } = await remove(engine)
+    expect([exitCode, engine.steps]).toEqual([1, []])
+    expect(text).toContain(said)
+  }
+
+  const issue = `${data}/issues/b.json`
+  const engine = computer({ files, answers: [answers.works], meanwhile: { [issue]: '{}' } })
+  const { text, exitCode } = await remove(engine)
+  expect(exitCode).toBe(1)
+  expect(text).toContain(`- ${data}/issues: ${removeTexts.notEmpty}`)
+  expect([...engine.files.keys()].filter((path) => path !== '/shop/a.txt')).toEqual([issue])
+})
+
+test('a removal that a held file cut short keeps the records of the work, and the same call finishes it', async () => {
+  const ofAgents = { ...agentOf('shop', 'reported'), ...lineAt('shop', 90) }
+  const files = {
+    ...workOf('shop'),
+    ...ofAgents,
+    ...workOf('till'),
+    [`${data}/shop/plan.md`]: 'plan',
+    [`${data}/issues/a.json`]: '{}',
+    [held]: holding('shop'),
+  }
+  // What names the work and what its agents left.
+  const records = [`${data}/shop/work.json`, ...Object.keys(ofAgents)]
+  // The path that cannot be removed, and the files that stand afterwards.
+  const cases: readonly (readonly [string, readonly string[]])[] = [
+    [`${data}/shop/plan.md`, [`${data}/shop/plan.md`, ...records]],
+    [
+      `${cache}/shop/shop-1/scratch/S1-BUILD/notes.txt`,
+      [`${cache}/shop/shop-1/scratch/S1-BUILD/notes.txt`, ...records],
+    ],
+    // Without this one the folder would name a work that is half gone.
+    [held, Object.keys(files)],
+    [`${data}/shop`, []],
+  ]
+  for (const [path, stands] of cases) {
+    const engine = computer({ files, answers: [answers.works, answers.work] })
+    engine.kept.add(path)
+    const { text, exitCode } = await remove(engine)
+    expect([path, exitCode, text.includes(path)]).toEqual([path, 1, true])
+    expect([path, text.includes(removeTexts.noneYet)]).toEqual([path, path === held])
+    const left = () => [...engine.files.keys()].filter((one) => one !== '/shop/a.txt').sort()
+    expect(left()).toEqual([...stands].sort())
+    engine.kept.clear()
+    expect((await remove(engine, { work: 'shop' })).exitCode).toBe(0)
+    expect([path, await engine.$.fs.exists(`${data}/shop`)]).toEqual([path, false])
+    expect(left()).toEqual(stands.filter((one) => !one.includes('/shop/') && one !== held).sort())
+  }
+})

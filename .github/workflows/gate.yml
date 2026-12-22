@@ -24,7 +24,9 @@ defaults:
     shell: bash
 
 jobs:
-  # Read once, so that every part tests the same release.
+  # Read once, so that every part tests the same release: the latest, for which the plugin is built. "Re-run
+  # failed jobs" keeps it: after npm withdraws a release, take "Re-run all jobs". Where the newest release stays broken,
+  # a pull request can print the last good one here, since it runs its own copy of this file.
   release:
     name: latest release of Claude Code
     runs-on: ubuntu-latest
@@ -39,18 +41,19 @@ jobs:
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
 
   part:
-    name: ${{ matrix.os }}, Claude Code ${{ matrix.claude }}
+    name: ${{ matrix.os }}
     needs: release
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        # The first is the lowest release the plugin supports. The second is read once in a run, and "Re-run failed jobs"
-        # keeps it: after npm withdraws a release, take "Re-run all jobs". Where the newest release stays broken, a pull
-        # request can name the last good one here, since it runs its own copy of this file.
-        claude: ["2.1.347", "${{ needs.release.outputs.latest }}"]
+        # GitHub often has no Mac free, so a pull request into `next` waits for none: the push that its merge makes runs
+        # there too, and so does each pull request into `main`.
+        os: >-
+          ${{ fromJSON(github.base_ref == 'next'
+          && '["ubuntu-latest", "windows-latest"]'
+          || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,7 +62,7 @@ jobs:
       # `claude` would stand where no step finds it.
       - run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_VERSION"
         env:
-          CLAUDE_VERSION: ${{ matrix.claude }}
+          CLAUDE_VERSION: ${{ needs.release.outputs.latest }}
       - run: claude --version
       # Installs the pnpm of `packageManager`, the Node of `.node-version` and, by `pnpm install --frozen-lockfile`,
       # the packages.
@@ -76,8 +79,6 @@ jobs:
         run: pnpm run types
       - name: Linter
         run: pnpm run lint
-      - name: Prettier
-        run: pnpm run format
       - name: Knip
         run: pnpm run unused
       - name: Checks

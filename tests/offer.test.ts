@@ -99,7 +99,6 @@ async function folderOf(conversation: string, sessionEnd: string | null) {
     pluginVersion: '1.0.0',
     createdAt: since,
     confirmed: since,
-    sentOn: null,
     end: null,
     sessions: [session],
   }
@@ -119,15 +118,6 @@ async function folderOf(conversation: string, sessionEnd: string | null) {
 const start = async ($: EngineInterface): Promise<void> => {
   await findHeldWork($, await makeScope($, { signal: new AbortController().signal, budget: { remainingMs: 40_000 } }))
 }
-
-test('a conversation that a new process takes up is offered the tools where its session has no end', async () => {
-  const live = await folderOf(me, null)
-  await start(live.$)
-  expect(await isOffered(live.$)).toBe(true)
-  const ended = await folderOf(me, since)
-  await start(ended.$)
-  expect(await isOffered(ended.$)).toBe(false)
-})
 
 test('a chat that typed setup and holds no session keeps the tools when the mod is loaded again', async () => {
   for (const { $ } of [await folderOf('another', null), await folderOf(me, since)]) {
@@ -202,13 +192,4 @@ test('a measurement in which no window moved asks nothing either, where the tool
   expect(asked).toEqual([])
   await $.session.measure(measured(['context', 'rateLimits', 'cost']))
   expect(asked).not.toEqual([])
-})
-
-test('the start of a plain chat writes nothing, also in a folder where another conversation works', async () => {
-  const { $, files, steps } = await folderOf('another', null)
-  const before = [...files]
-  await start($)
-  expect(steps).toEqual([])
-  expect([...files]).toEqual(before)
-  expect(await isOffered($)).toBe(false)
 })

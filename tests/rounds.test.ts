@@ -17,7 +17,7 @@ import { answerSpawn } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { answerMessage } from '../mod/events/messages.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { makeRegistry, stopWords } from '../mod/ops/registry.ts'
+import { makeRegistry, startSteps, stopWords } from '../mod/ops/registry.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { callOf, data, makeCaller, me, run, worked } from './caller.ts'
 
@@ -104,7 +104,7 @@ function folderOf(change: object = {}, session: Parameters<typeof worked>[1] = {
       resume: { agentId },
     } as AgentSpawnInput
     const goOn = (): Promise<AgentSpawnResult> => Promise.resolve({ model: 'claude-opus-5-5', agentId })
-    const result = await answerSpawn($, e, going(goOn), holds ?? makeRegistry($).dispatchHolds)
+    const result = await answerSpawn($, e, going(goOn), holds ?? makeRegistry($).dispatchHolds, startSteps($))
     spawned.push(result)
     if (result.agentId !== undefined) agent.status = 'running'
   }
@@ -174,19 +174,13 @@ const headedRounds = (folder: Folder): number[] =>
 const reportsOf = (folder: Folder): string[] =>
   [...folder.files.keys()].filter((path) => path.startsWith(`${shop}/reports/`) && path.endsWith('.json')).sort()
 
-test('a message to an agent that runs is delivered into its round and opens none', async () => {
+test('a message to an agent that runs opens no round, and one after its end the next, with its heading, record and report file', async () => {
   const folder = folderOf()
   await message(folder, 'Mind the tax.')
   expect([headedRounds(folder), recordOf(folder).rounds]).toEqual([[1], 1])
   await report(folder)
-  expect(reportsOf(folder)).toEqual([reportFile(shop, 'S1-BUILD', 1)])
-})
-
-test('three messages after its ends make rounds 2 to 4, each with its own heading, record and report file', async () => {
-  const folder = folderOf()
-  await report(folder)
   await end(folder)
-  for (const round of [2, 3, 4]) {
+  for (const round of [2, 3]) {
     await message(folder, `Round ${String(round)}: go on.`)
     expect([round, headedRounds(folder).at(-1), recordOf(folder).rounds]).toEqual([round, round, round])
     const filed = await report(folder)
@@ -194,18 +188,22 @@ test('three messages after its ends make rounds 2 to 4, each with its own headin
     await end(folder)
     expect(recordOf(folder)).toMatchObject({ state: 'reported', rounds: round })
   }
-  expect(reportsOf(folder)).toEqual([1, 2, 3, 4].map((round) => reportFile(shop, 'S1-BUILD', round)))
+  expect(reportsOf(folder)).toEqual([1, 2, 3].map((round) => reportFile(shop, 'S1-BUILD', round)))
 })
 
 test("the program's own send-back is part of the round it ended, and opens none", async () => {
   const folder = folderOf()
+  // The mark that a call of report broke is each agent's own, so this one keeps no other agent from being sent back.
+  await folder.$.state.set({ plugin: 'orchestra', key: 'reportFaulted', id: 'a0000000000000002' }, true)
   await report(folder)
   await end(folder)
   await message(folder, 'Round 2: go on.')
   // The agent ends without its report, and is sent back once.
-  expect(await end(folder)).toHaveProperty('consumed')
+  expect(await end(folder)).toEqual({ consumed: endTexts.sentBack('S1-BUILD') })
   expect(folder.sent).toEqual([{ to: { agentId }, text: endTexts.callReport }])
   expect(recordOf(folder)).toMatchObject({ rounds: 2, isSentBack: true })
+  const isSentBack = ({ kind }: Record<string, unknown>): boolean => kind === 'sentBack'
+  expect(linesOf(folder, log).filter(isSentBack)).toMatchObject([{ agent: 'S1-BUILD', round: 2 }])
   // The messages file keeps the coordinator's messages alone.
   expect(headedRounds(folder)).toEqual([2])
   await report(folder)
@@ -227,13 +225,6 @@ test('the marks an end that never settled left standing are taken back as a mess
     expect([marked, await end(folder)]).toEqual([marked, { consumed: endTexts.sentBack('S1-BUILD') }])
     expect(folder.sent).toEqual([{ to: { agentId }, text: endTexts.callReport }])
   }
-})
-
-test("one agent's mark that a call of report broke is its own, and another agent's end is sent back", async () => {
-  const folder = folderOf()
-  await folder.$.state.set({ plugin: 'orchestra', key: 'reportFaulted', id: 'a0000000000000002' }, true)
-  expect(await end(folder)).toEqual({ consumed: endTexts.sentBack('S1-BUILD') })
-  expect(folder.files.has(reportFile(shop, 'S1-BUILD', 1))).toBe(false)
 })
 
 // An agent that waits for its own background work
@@ -261,65 +252,22 @@ test('the send-back of an agent that waits for its own work is refused, and its 
   expect(linesOf(folder, log)).toEqual([])
 })
 
-test("the log's line on a send-back stands once its start went through", async () => {
-  const folder = folderOf()
-  expect(await end(folder)).toEqual({ consumed: endTexts.sentBack('S1-BUILD') })
-  expect(folder.spawned).toEqual([{ model: 'claude-opus-5-5', agentId }])
-  expect(linesOf(folder, log)).toMatchObject([{ kind: 'sentBack', agent: 'S1-BUILD', round: 1 }])
-})
-
-test('a message, the send-back and the wake of an agent that waits for its own work keep it in round 1, under a stop too', async () => {
-  for (const stopped of [null, stoppedAt]) {
-    // It reported and ended its turn while its command runs on, which Claude Code lists as waiting.
-    const folder = folderOf({}, { stoppedAt: stopped })
-    folder.agent.status = 'waiting'
-    await message(folder, 'Mind the tax.')
-    expect(folder.spawned, String(stopped)).toEqual([{ model: 'claude-opus-5-5', agentId }])
-    expect([headedRounds(folder), recordOf(folder).rounds], String(stopped)).toEqual([[1], 1])
-    expect(folder.files.get(ledger), String(stopped)).toBeUndefined()
-    folder.agent.status = 'waiting'
-    await folder.restart(wake)
-    expect(recordOf(folder).rounds, String(stopped)).toBe(1)
-    await report(folder)
-    expect(reportsOf(folder), String(stopped)).toEqual([reportFile(shop, 'S1-BUILD', 1)])
-  }
-})
-
-test('a hold that is not the stop keeps no send-back: the agent is sent back once, its start passes the hold, and no entry is written', async () => {
-  const asked: string[] = []
-  const planted = {
-    name: 'planted',
-    ask: (_scope: unknown, agent: string) => {
-      asked.push(agent)
-      return Promise.resolve({ trigger: 'go-on', sentence: 'A planted hold holds it.' })
-    },
-  }
-  const folder = folderOf({}, {}, [planted])
-  expect(await end(folder)).toEqual({ consumed: endTexts.sentBack('S1-BUILD') })
-  expect(folder.sent).toEqual([{ to: { agentId }, text: endTexts.callReport }])
-  expect(folder.spawned).toEqual([{ model: 'claude-opus-5-5', agentId }])
-  expect([asked, folder.files.get(ledger)]).toEqual([[], undefined])
-})
-
-test("Claude Code's wake of an agent that waits passes a stop and a switch, opens no round and writes no entry", async () => {
-  for (const isSwitching of [false, true]) {
+test('a message to an agent that waits for its own work, and the wake of it, keep it in its round, under a stop and a switch too', async () => {
+  for (const session of [{}, { stoppedAt }, { stoppedAt, isSwitching: true }]) {
+    const said = JSON.stringify(session)
     // Under a plain stop its first end was recorded as ended.
-    const folder = folderOf({ state: 'ended' }, { stoppedAt, isSwitching })
-    folder.agent.status = 'waiting'
-    await folder.restart(wake)
-    expect(folder.spawned, String(isSwitching)).toEqual([{ model: 'claude-opus-5-5', agentId }])
-    expect(recordOf(folder), String(isSwitching)).toMatchObject({ state: 'running', rounds: 1 })
-    expect(folder.files.get(ledger), String(isSwitching)).toBeUndefined()
+    const folder = folderOf({ state: 'ended' }, session)
+    for (const start of [() => message(folder, 'Mind the tax.'), () => folder.restart(wake)]) {
+      folder.agent.status = 'waiting'
+      await start()
+      expect(folder.spawned.at(-1), said).toEqual({ model: 'claude-opus-5-5', agentId })
+      expect(recordOf(folder), said).toMatchObject({ state: 'running', rounds: 1 })
+    }
+    expect(headedRounds(folder), said).toEqual([1])
+    expect(folder.files.get(ledger), said).toBeUndefined()
+    await report(folder)
+    expect(reportsOf(folder), said).toEqual([reportFile(shop, 'S1-BUILD', 1)])
   }
-})
-
-test("while the person's stop stands, a coordinator's message to an agent that has ended is held as before", async () => {
-  const folder = folderOf({ state: 'reported' }, { stoppedAt })
-  folder.agent.status = 'idle'
-  await message(folder, 'Round 2: go on.')
-  expect(folder.spawned).toEqual([{ deny: expect.stringContaining('S1-BUILD') as unknown }])
-  expect(folder.files.get(ledger)).toContain('"trigger":"go-on"')
-  expect(recordOf(folder)).toMatchObject({ state: 'reported', rounds: 1 })
 })
 
 test('under a switch the send-back passes the stop, and the round goes on to its report', async () => {

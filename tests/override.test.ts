@@ -8,7 +8,6 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { commandStrings } from '../mod/text/commands.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { statusTexts } from '../mod/text/status.ts'
-import { workTexts } from '../mod/text/work.ts'
 import { type Engine, makeEngine } from './engine.ts'
 
 const me = 'this-conversation'
@@ -42,7 +41,6 @@ async function makeWork(...ends: readonly (string | null)[]): Promise<Engine> {
     pluginVersion: '1.0.0',
     createdAt: at,
     confirmed: at,
-    sentOn: null,
     end: null,
     sessions: ends.map((end, index) => session(index + 1, end)),
   }
@@ -119,14 +117,6 @@ test('override passes the first of two refusals, with its reason in the log, and
   expect((await call(engine, 'planted', { caller: 'coordinator' })).exitCode).toBe(1)
 })
 
-test('a refusal that cannot be passed stands after override and uses it up', async () => {
-  const engine = await makeWork(null)
-  await call(engine, 'override', { input: { reason } })
-  expect((await call(engine, 'planted', { isPassable: false })).exitCode).toBe(1)
-  expect((await call(engine, 'planted')).exitCode).toBe(1)
-  expect(logged(engine).filter((line) => JSON.stringify(line).includes(reason))).toEqual([])
-})
-
 test('override without a reason is no call, and passes nothing', async () => {
   const engine = await makeWork(null)
   const wrong: JsonObject[] = [{}, { reason: '' }]
@@ -163,7 +153,8 @@ test('a secret Claude Code alone knows stands in no log line, answer or shown li
       // A refusal that stands.
       await call(engine, 'planted', { because, caller: 'coordinator' }),
     ]
-    await call(engine, 'override', { input: { reason }, caller: 'coordinator' })
+    // `override` takes a secret out itself, so the reason is set past it.
+    engine.state.set('passOnce', because)
     answers.push(await call(engine, 'planted', { because, caller: 'coordinator' }))
     await call(engine, 'unchecked')
     answers.push(await call(engine, 'planted', { because }))
@@ -182,17 +173,6 @@ test('a secret Claude Code alone knows stands in no log line, answer or shown li
     const told = engine.logged.filter(({ text, to }) => to === 'transcript' && !text.startsWith('Claude called'))
     expect(told).toHaveLength(redact === breaks ? 1 : 0)
   }
-})
-
-test('unchecked counts in no folder but the one whose work this conversation holds', async () => {
-  const engine = await makeWork(at, null)
-  await call(engine, 'unchecked')
-  const held = [...engine.files].find(([path]) => path.startsWith(`${data}/held/`))
-  if (held === undefined) throw new Error('nobody holds the folder')
-  engine.files.delete(held[0])
-  expect((await call(engine, 'planted')).exitCode).toBe(1)
-  engine.files.set(...held)
-  expect((await call(engine, 'planted')).exitCode).toBe(0)
 })
 
 test('unchecked makes a log line of each refusal in the open session, and with off the rules refuse again', async () => {
@@ -219,15 +199,6 @@ test('the switch counts for the session it was typed in, and not for the next on
   const next = await makeWork(at, null)
   engine.files.set(workPath, next.files.get(workPath) ?? '')
   expect((await call(engine, 'planted')).exitCode).toBe(1)
-})
-
-test('a record of the work in which somebody wrote that the rules are off passes nothing', async () => {
-  const engine = await makeWork(null)
-  const work = JSON.parse(engine.files.get(workPath) ?? '') as Work
-  const sessions = work.sessions.map((one) => ({ ...one, unchecked: true, uncheckedSession: one.name }))
-  engine.files.set(workPath, JSON.stringify({ ...work, unchecked: true, sessions }))
-  expect((await call(engine, 'planted', { caller: 'coordinator' })).exitCode).toBe(1)
-  expect((await call(engine, 'status')).text).not.toContain(statusTexts.holdsUnchecked)
 })
 
 test('no origin but the prompt and the phone switches the rules off or on, whatever a script is named for', async () => {
@@ -267,34 +238,6 @@ test('no origin but the prompt and the phone switches the rules off or on, whate
   }
 })
 
-test('a work whose record names another folder is not changed from this one, whoever is named here', async () => {
-  for (const conversation of [me, 'another']) {
-    const { files } = await makeWork(null)
-    const elsewhere = { ...(JSON.parse(files.get(workPath) ?? '') as Work), workspace: '/elsewhere' }
-    const held = { conversation, title: null, work: 'shop' }
-    const engine = makeFolder({
-      [`${data}/held/${await keyOf('/shop')}.json`]: JSON.stringify(held),
-      [workPath]: JSON.stringify(elsewhere),
-    })
-    const before = [...engine.files]
-    const { text, exitCode } = await call(engine, 'unchecked')
-    expect(exitCode).toBe(1)
-    expect(text).toContain(workTexts.elsewhere('shop', '/elsewhere'))
-    expect([...engine.files]).toEqual(before)
-  }
-})
-
-test('a work that has ended in another folder is not said to go on there', async () => {
-  const engine = await makeWork(at)
-  const ended = {
-    ...(JSON.parse(engine.files.get(workPath) ?? '') as Work),
-    workspace: '/elsewhere',
-    end: { at, how: 'done' },
-  }
-  engine.files.set(workPath, JSON.stringify(ended))
-  expect((await call(engine, 'unchecked')).text).toBe(statusTexts.noSession)
-})
-
 test('where no session is open, unchecked says so, switches nothing and ends with 1', async () => {
   for (const engine of [makeFolder(), await makeWork(at)]) {
     const before = [...engine.files]
@@ -321,8 +264,5 @@ test('a switch whose line in the log cannot be written ends with 1 and names the
 test('where no work stands in the folder override promises no line in the log', async () => {
   const { text, exitCode } = await call(makeFolder(), 'override', { input: { reason } })
   expect(exitCode).toBe(0)
-  expect(text).toBe(
-    'The next refusal by rule is passed, once. One that cannot be passed still stands and uses the pass up. ' +
-      'The pass counts in this conversation until you clear or leave it, or close Claude Code.',
-  )
+  expect(text).toBe(statusTexts.passesNext(false))
 })

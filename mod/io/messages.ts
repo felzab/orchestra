@@ -1,25 +1,15 @@
 // The messages between the coordinator and its agents: the file `messages/<NAME>.md` of each agent, and the question an
 // agent's message opens in the ledger.
 import type { EngineInterface } from 'claude-code'
-import { agentsFolder, messagesFile, workFile, workFolder } from '../core/paths.ts'
+import { messagesFile, workFile, workFolder } from '../core/paths.ts'
 import { fenceOf } from '../core/report.ts'
-import { asHelper, asWork, type Helper, type Started } from '../core/records.ts'
+import { asHelper, asWork, type Helper } from '../core/records.ts'
 import type { Found, Gathered, Scope, Written } from '../core/types.ts'
 import { messageTexts } from '../text/messages.ts'
-import { findStarted, isOwnType, lookFor, recordFile, runs } from './agents.ts'
+import { findStarted, isName, recordFile, runs } from './agents.ts'
 import { look } from './holder.ts'
 import { closeEntry, type Opened, openEntry, readOpen } from './ledger.ts'
-import { changeText, readEntries, readJson } from './store.ts'
-
-/**
- * What `$.agent.list()` says of the agent of this id: one of orchestra's types, another type, or nothing, as after the
- * agent's task was dropped or in a new process. Only for `unlisted` does its record decide, as `runs` does.
- */
-export async function listedAs($: EngineInterface, agentId: string): Promise<'own' | 'other' | 'unlisted'> {
-  const listed = (await $.agent.list()).find(({ id }) => id === agentId)
-  if (listed === undefined) return 'unlisted'
-  return isOwnType(listed.type) ? 'own' : 'other'
-}
+import { changeText, readJson } from './store.ts'
 
 /** An agent of orchestra's, in its own work. `name` is that of its record's file, so that it names no other folder. */
 export interface Party {
@@ -27,81 +17,49 @@ export interface Party {
   readonly folder: string
   readonly name: string
   readonly record: Helper
-  /** The conversation that sent it out, for whom what is written of it is written. */
-  readonly conversation: string
 }
 
 const missing = { kind: 'missing' } as const
 
 /**
- * The agent of the work this conversation holds whose record `isIt` picks. As the ledger, it finds no work where the
- * folder's file names another conversation or none, or where the work's record names another folder. A file it needs that
- * cannot be read is `unreadable`: the folder's file, the work's record, or a record of an agent where none was picked.
- */
-async function findAgent($: EngineInterface, scope: Scope, isIt: (record: Helper) => boolean): Promise<Found<Party>> {
-  const standing = await look($, scope)
-  if (standing.kind === 'unknown') return { kind: 'unreadable', file: standing.file }
-  if (standing.kind !== 'holds') return missing
-  const { work } = standing.held
-  const own = await folderOf($, scope, work)
-  if (own.kind !== 'found') return own
-  const folder = own.value
-  const { items, unreadable } = await readEntries($, agentsFolder(folder), asHelper)
-  const found = items.find(({ value }) => isIt(value))
-  // No entry of `started/` names it, and this conversation holds its work, so it writes for itself.
-  const { conversation } = scope.place
-  if (found !== undefined) {
-    return { kind: 'found', value: { work, folder, name: found.id, record: found.value, conversation } }
-  }
-  const [shut] = unreadable
-  return shut === undefined ? missing : { kind: 'unreadable', file: shut }
-}
-
-/**
  * The agent of orchestra's of this id, in its own work, whichever work this conversation holds now: `missing` for any
- * other agent, and where another conversation has taken the folder, since such an agent keeps no records there.
+ * other agent, and where this conversation does not hold the folder, since nothing is written there then.
  */
 export async function findSender($: EngineInterface, scope: Scope, agentId: string): Promise<Found<Party>> {
   const started = await findStarted($, agentId)
   return started.kind === 'found' ? partyOf($, scope, started.value) : started
 }
 
-/** Whether an address carries a ref of ListAgents behind the name, as `CART [3fa9c1]`. */
-export const hasRef = (to: string): boolean => / \[[^\]]*\]$/.test(to)
-
 /**
- * The agent of orchestra's a message of the coordinator's goes to: the one Claude Code lists by the address, the latest of
- * that name where two hold it, as `SendMessage` sends it, and then in its own work. An address with a ref behind the
- * name, as `CART [3fa9c1]`, picks one row of ListAgents, which may be another session's agent of that name, and the list
- * this reads shows no ref: such a message is nobody's, rather than a guess's.
+ * The agent of orchestra's a message of the coordinator's goes to, in its own work: the one Claude Code lists by the
+ * address, an id or a name. In a new process Claude Code lists no agent of an earlier one until a message has started
+ * it, so where the list names nobody, what the agent's spawn noted tells an id, and the records of the work this
+ * conversation holds tell a name. A message by any other address, as one with a ref behind the name, is nobody's.
  */
 export async function findReceiver($: EngineInterface, scope: Scope, to: string): Promise<Found<Party>> {
-  if (hasRef(to)) return missing
-  const named = (await $.agent.list()).filter(({ id, name }) => id === to || name === to)
-  const [latest] = named.sort((one, other) => other.startTime - one.startTime)
-  if (latest !== undefined) {
-    const started = await findStarted($, latest.id)
-    return started.kind === 'found' ? partyOf($, scope, started.value) : started
-  }
-  // A name whose task Claude Code has dropped is listed no more, and the held work's records decide it, by its name.
-  return findAgent($, scope, (record) => [record.name, record.agentId].includes(to))
+  const listed = (await $.agent.list()).find(({ id, name }) => id === to || name === to)
+  const found = await findSender($, scope, listed?.id ?? to)
+  return listed === undefined && found.kind === 'missing' && isName(to) ? partyOf($, scope, { name: to }) : found
 }
 
 /**
- * The agent of an entry of `started/` with its record, where this conversation may still write into its work: not where
- * another conversation has taken the folder, after a clear too, and not where the work's record names another folder.
+ * The agent of this name with its record, in the work given or else in the one this conversation holds, where this
+ * conversation holds the folder, and not where the work's record names another folder.
  */
-async function partyOf($: EngineInterface, scope: Scope, { work, name, conversation }: Started): Promise<Found<Party>> {
-  const standing = await lookFor($, scope, conversation)
+async function partyOf(
+  $: EngineInterface,
+  scope: Scope,
+  { work: own, name }: { readonly work?: string; readonly name: string },
+): Promise<Found<Party>> {
+  const standing = await look($, scope)
   if (standing.kind === 'unknown') return { kind: 'unreadable', file: standing.file }
-  if (standing.kind === 'replaced') return missing
-  const own = await folderOf($, scope, work)
-  if (own.kind !== 'found') return own
-  const folder = own.value
+  if (standing.kind !== 'holds') return missing
+  const work = own ?? standing.held.work
+  const found = await folderOf($, scope, work)
+  if (found.kind !== 'found') return found
+  const folder = found.value
   const record = await readJson($, recordFile(folder, name), asHelper)
-  return record.kind === 'found'
-    ? { kind: 'found', value: { work, folder, name, record: record.value, conversation } }
-    : record
+  return record.kind === 'found' ? { kind: 'found', value: { work, folder, name, record: record.value } } : record
 }
 
 /** The folder of a work whose record names this folder, as the ledger finds it. */

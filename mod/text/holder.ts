@@ -22,8 +22,6 @@ export interface LastWork {
   readonly at: string | null
   /** The agents that had not reported. */
   readonly helpers: readonly string[]
-  /** Whether another work is begun in its folder. */
-  readonly staysUnfinished: boolean
 }
 
 /** Nothing is known of whether its window is open, and it hears of this at its next message or turn. */
@@ -42,16 +40,15 @@ export const holderStrings = {
     `'${work}' stays with ${inConversation(title)}. Nothing was changed.`,
   ownFolder: "For a different piece of work, the Worktree switch in Claude Code's app gives it a folder of its own.",
   yourWords: (words: string): string => `You answered: "${words}". Type /orchestra:start to be asked again.`,
-  /** Stands behind the question itself, which nobody may have seen. */
-  noAnswer:
-    "The question got no answer, so nothing was changed. Type /orchestra:start to be asked again. If you saw no question, Claude Code is in don't-ask mode, so choose another mode first.",
 
-  lastWorkedOn: ({ work, title, at, helpers, staysUnfinished }: LastWork): string => {
+  lastWorkedOn: ({ work, title, at, helpers }: LastWork): string => {
     const when = at === null ? 'at a time that cannot be read' : moment(at)
     return (
       `'${work}' was last worked on in ${inConversation(title)} ${when}. ${thenStops}` +
-      (staysUnfinished ? ' That work stays as it is, unfinished.' : '') +
-      (helpers.length === 0 ? '' : ` These agents had not reported: ${helpers.join(', ')}.`)
+      (helpers.length === 0
+        ? ''
+        : ' Its agents may work on for a while longer, so close it before their work is merged with Git or given up. ' +
+          `These agents had not reported: ${helpers.join(', ')}.`)
     )
   },
 
@@ -62,8 +59,6 @@ export const holderStrings = {
   gaveUp: (work: string, title: string | null): string =>
     `This conversation gave up the folder when '${work}' went on in ${inConversation(title)}. ` +
     'Type /orchestra:start to go on here.',
-  oneConversation:
-    'If that is an earlier call of the same script, pass --resume <session-id> with the id of that call, since a script makes all its calls in one conversation.',
 
   /** For a file a later orchestra wrote, `reason` is the whole sentence. */
   shut: ({ path, cause, reason }: Unreadable): string =>

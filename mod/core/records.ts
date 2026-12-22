@@ -1,8 +1,8 @@
 // The forms of orchestra's files. The page docs/state.md describes every one.
 //
 // Each file has its interface here and, below, one schema. The compiler holds the names of a schema's fields to those of
-// its interface, but for `LogLine`, which takes any name. The kinds, and which field may be empty, are held by the full
-// values in tests/records.test.ts.
+// its interface, but for `LogLine`, which takes any name beside those of its kind. The kinds, and which field may be empty,
+// are held by the full values in tests/records.test.ts.
 //
 // An empty field may stand in a file as `null` or be missing. A reader gets it in one way alone: as `null` where the
 // interface has the field always, and as missing where it has it with a `?`.
@@ -22,18 +22,13 @@ export interface Policy {
   readonly argument: string | null
   readonly work: string
   readonly at: string
+  /** With a yes to a command of the project's file: the folder it runs for, as `workspace` of `work.json` spells it. */
+  readonly workspace?: string
+  /** With such a yes: the SHA-256 of the command's text, in hex, so that a changed command is shown once more. */
+  readonly digest?: string
 }
 
-export const writtenKinds = [
-  'excludeLine',
-  'git',
-  'gitConfig',
-  'projectConfig',
-  'page',
-  'issue',
-  'pullRequest',
-  'comment',
-] as const
+export const writtenKinds = ['excludeLine', 'git', 'gitConfig', 'page', 'issue', 'pullRequest', 'comment'] as const
 
 /** One thing orchestra made or changed outside its two roots. */
 export interface WrittenThing {
@@ -114,15 +109,8 @@ export interface Work {
   readonly createdAt: string
   /** When the person said yes to the playback. */
   readonly confirmed: string | null
-  readonly sentOn: SentOn | null
   readonly end: { readonly at: string; readonly how: 'done' | 'stopped' } | null
   readonly sessions: readonly Session[]
-}
-
-/** Orchestra itself sent the person to a new conversation, which therefore takes the folder without a question. */
-export interface SentOn {
-  readonly reason: 'git' | 'outerRepository'
-  readonly at: string
 }
 
 export interface Session {
@@ -144,6 +132,14 @@ export interface Session {
    * the end of the last one tells the person. False or missing where none stands or a plain one came since.
    */
   readonly isSwitching?: boolean
+  /** Whether `open` made the session's branch. Only such a one is ever deleted. */
+  readonly isBranchOurs?: boolean
+  /** The commit the session began at. */
+  readonly beganAt?: string
+  /** The paths of the person's uncommitted changes that came along on the session's branch. */
+  readonly carried?: readonly string[]
+  /** When the sweep took the session's working files. */
+  readonly sweptAt?: string
 }
 
 export interface Conversation {
@@ -175,12 +171,13 @@ export interface PlannedItem {
   /** `S<n>`, by one counter for the work. */
   readonly id: string
   readonly title: string
-  /** Each relative to the workspace, or absolute under the work's own `design/` or `specs/`. */
+  /** `brief` refuses an order that changes one outside the workspace and the work's own `design/` and `specs/`. */
   readonly paths: readonly string[]
   /** The ids of its requirements. */
   readonly requirements: readonly string[]
   readonly premises: readonly Premise[]
-  readonly expectedChangedLines?: number
+  /** The commit by which its work landed. Missing until then, and again once that landing was undone. */
+  readonly landed?: string
 }
 
 interface Premise {
@@ -225,16 +222,37 @@ export interface Helper {
   readonly effort?: string | number
   readonly tree?: string | null
   readonly branch?: string | null
-  readonly tip?: string | null
   readonly rounds?: number
   readonly dispatchedAt?: string
   readonly lastEventAt?: string | null
-  /** The things made for it, each written down before it is made. */
+  /** Its tree, with the `commit` it began at where that is known. */
   readonly created?: readonly JsonValue[]
   /** The name of the agent whose work it takes up, `null` where it follows none. */
   readonly succeeds?: string | null
   /** Whether the program sent it back to call `report` in this round. */
   readonly isSentBack?: boolean
+  /** When a landing of its work began the project's steps in its tree. It goes once their files are committed or put back. */
+  readonly stepsBegan?: string
+  /** The commits `land` made on its branch, by which they are told from the agent's own. */
+  readonly landCommits?: readonly string[]
+}
+
+/** What the project's set-up left in an agent's tree that git does not ignore, in `set-up.json`. */
+export interface LeftBySetUp {
+  readonly files: readonly LeftFile[]
+}
+
+interface LeftFile {
+  /** Relative to the tree. */
+  readonly path: string
+  /** False for a tracked file that the set-up changed. */
+  readonly isNew: boolean
+  /**
+   * Its size in bytes and its time of change in milliseconds, as `$.fs.list` gives both: 0 for a link and for a file the
+   * set-up deleted.
+   */
+  readonly size: number
+  readonly mtimeMs: number
 }
 
 /** One line of the ledger. `id` is `L-<n>` by one counter for the work. */
@@ -266,11 +284,12 @@ export interface LedgerEntry {
   readonly at: string
   /**
    * `finding`, `action`, `step`, `upstream`, `question`, `dispatch` for an `Agent` call held back, `message` for a message
-   * held back, or one this release does not know.
+   * held back, `claim` for a path an agent writes, or one this release does not know.
    */
   readonly kind: string
+  /** With `claim`: the path, from the repository's root. */
   readonly text: string
-  /** `coordinator`, `person`, an agent's name or the outside party's. */
+  /** `coordinator`, `person`, an agent's name or the outside party's. With `claim`: the agent that holds the path. */
   readonly holder: string
   /**
    * What an action waits for: `landed:<NAME>`, `reported:<NAME>`, `slot` for a free place among the agents that run at
@@ -324,7 +343,7 @@ interface Filed {
   readonly at: string
 }
 
-/** The fields of a `report` call, as the agent gave them. A list with nothing in it is given empty. */
+/** The fields of a `report` call, as the agent gave them. A list it left out stands as an empty one. */
 interface ReportFields {
   readonly status: 'done' | 'done-with-concerns' | 'needs-answer'
   /** At most 1,500 bytes. */
@@ -349,29 +368,20 @@ export interface GivenReport extends Filed, ReportFields {}
 /** The text of an agent that ended a second time without the call, filed as it stands. */
 export interface UnstructuredReport extends Filed {
   readonly unstructured: string
-  /** Every requirement id of its order, since it named none. */
-  readonly notNamed: readonly string[]
 }
 
 interface Verdict {
   readonly id: string
   readonly verdict: 'met' | 'met-in-part' | 'not-met' | 'built-differently'
   readonly evidence: string
-  /** `null` where it was met. */
-  readonly reason: string | null
 }
 
 interface Finding {
   readonly title: string
   readonly class: 'important' | 'minor' | 'optional'
-  /** Whether nothing fails or shows where it bites. */
-  readonly silent: boolean
-  readonly origin: 'this-change' | 'earlier'
   readonly place: { readonly path: string; readonly symbol: string }
   readonly harm: string
   readonly likelihood: string
-  /** The checklist item that found it, where one did. */
-  readonly checklist: string | null
   /** The smallest repair. */
   readonly repair: string
   /** A command or a quoted passage, and `null` where it is marked `unproven`. */
@@ -380,8 +390,9 @@ interface Finding {
 }
 
 /**
- * The kinds of the log's lines. Two carry a field of their own: `stopped` carries `finish`, true where the person let the
- * agents finish, and `ended` carries `state`, one of `ended`, `failed` and `stopped`.
+ * The kinds of the log's lines. `KindFields` names the fields of those the program reads again. Two more carry a field of
+ * their own: `stopped` carries `finish`, true where the person let the agents finish, and `ended` carries `state`, one of
+ * `ended`, `failed` and `stopped`. docs/state.md lists every kind.
  */
 export const logKinds = [
   'opened',
@@ -401,8 +412,98 @@ export const logKinds = [
   'messaged',
   'stopped',
   'stopLifted',
+  'treeMade',
+  'landed',
+  'undone',
+  'discarded',
+  'gateRan',
+  'changedOutside',
+  'swept',
+  'ownEdit',
 ] as const
 export type LogKind = (typeof logKinds)[number]
+
+/** An agent's tree, noted by the agent's id before its set-up starts, since no record knows it yet. */
+interface TreeMade {
+  /** Claude Code's id of the agent. */
+  readonly agentId: string
+  readonly path: string
+  readonly branch: string
+  /** The commit it began at, `null` where nobody knew it. */
+  readonly commit: string | null
+  /** Whether orchestra made it, and not Claude Code. Only such a one is removed though no agent's record names it. */
+  readonly isOurs: boolean
+}
+
+interface Landed {
+  /** The name of the agent whose work it is. */
+  readonly agent: string
+  /** The landing's own commit, by which `undone` names it. */
+  readonly commit: string
+  /** The id of the plan's item, `null` where the plan has none. */
+  readonly item: string | null
+  /** Each path it changed, from the repository's root, those the project's steps changed among them. */
+  readonly paths: readonly string[]
+  readonly steps: readonly { readonly command: string; readonly exitCode: number }[]
+}
+
+interface TakenBack {
+  /**
+   * The commit that was taken back: the `commit` of a line `landed` or, where an undo was undone, the `revert` of an
+   * earlier line `undone`. The paths, the agent and the item stand on the line `landed` this leads to.
+   */
+  readonly landing: string
+  /** The commit that takes it back. */
+  readonly revert: string
+}
+
+interface Discarded {
+  /** The name of the agent whose work was given up. */
+  readonly agent: string
+  /** Each branch that was kept, with its last commit then. The sweep takes one only while it still ends there. */
+  readonly branches: readonly { readonly branch: string; readonly tip: string }[]
+  readonly reason: string
+}
+
+interface GateRan {
+  /** The commit it ran on. */
+  readonly commit: string
+  /** Each command that ran. One that was not allowed to run stands in no line. */
+  readonly commands: readonly {
+    readonly command: string
+    /** `null` where the command was ended before it gave one. */
+    readonly exitCode: number | null
+    readonly seconds: number
+    /** The path of the file its output went into. */
+    readonly output: string
+  }[]
+}
+
+interface ChangedOutside {
+  /** Each file that changed, by its whole path. */
+  readonly paths: readonly string[]
+  /** The names of the agents that worked meanwhile. None of them need have changed anything. */
+  readonly agents: readonly string[]
+}
+
+interface OwnEdit {
+  /** The file the coordinator is about to change itself, by its whole path. */
+  readonly path: string
+}
+
+/** The fields of the lines that one module writes and another reads again, so that both name them alike. */
+interface KindFields {
+  readonly treeMade: TreeMade
+  readonly landed: Landed
+  readonly undone: TakenBack
+  readonly discarded: Discarded
+  readonly gateRan: GateRan
+  readonly changedOutside: ChangedOutside
+  readonly ownEdit: OwnEdit
+}
+
+/** What a line of this kind is given beside the fields every line has. */
+export type LogFields<K extends LogKind> = K extends keyof KindFields ? KindFields[K] : JsonObject
 
 /** One line of the trace. A reader takes a kind it does not know as it stands. */
 export interface LogLine extends JsonObject {
@@ -410,6 +511,14 @@ export interface LogLine extends JsonObject {
   readonly kind: string
   readonly session: string
   readonly conversation: string
+}
+
+/** Whether a line is of this kind. `asLogLine` has then held it to the fields of the kind. */
+export function isOfKind<K extends keyof KindFields>(
+  line: LogLine,
+  kind: K,
+): line is LogLine & { readonly kind: K } & KindFields[K] {
+  return line.kind === kind
 }
 
 // The schemas
@@ -454,14 +563,19 @@ const timeOrNull = orNull(time)
 const ordinal: Schema = { type: 'integer', minimum: 1 }
 const listOf = (items: Schema): Schema => ({ type: 'array', items })
 
-const policy = object<Policy>({
-  id: text,
-  words: text,
-  question: textOrNull,
-  argument: textOrNull,
-  work: text,
-  at: time,
-})
+const policy = object<Policy>(
+  {
+    id: text,
+    words: text,
+    question: textOrNull,
+    argument: textOrNull,
+    work: text,
+    at: time,
+    workspace: text,
+    digest: text,
+  },
+  ['workspace', 'digest'],
+)
 
 const writtenThing = object<WrittenThing>({
   kind: { enum: writtenKinds },
@@ -492,8 +606,6 @@ const issue = object<Issue>({
     versions: object<FaultReport['versions']>({ plugin: text, claudeCode: text, system: text }),
     where: { type: 'object', properties: { step: takesNull(text) } },
     what: { type: 'object' },
-    payload: { type: 'object' },
-    around: { type: 'object' },
   }),
   filed: textOrNull,
 })
@@ -518,7 +630,6 @@ const work = object<Work>({
   pluginVersion: text,
   createdAt: time,
   confirmed: timeOrNull,
-  sentOn: orNull(object<SentOn>({ reason: { enum: ['git', 'outerRepository'] }, at: time })),
   end: orNull(object<NonNullable<Work['end']>>({ at: time, how: { enum: ['done', 'stopped'] } })),
   sessions: listOf(
     object<Session>(
@@ -535,8 +646,12 @@ const work = object<Work>({
         changedLinesAtOpen: orNull({ type: 'integer', minimum: 0 }),
         stoppedAt: timeOrNull,
         isSwitching: { type: 'boolean' },
+        isBranchOurs: { type: 'boolean' },
+        beganAt: text,
+        carried: listOf(text),
+        sweptAt: time,
       },
-      ['isSwitching'],
+      ['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt'],
     ),
   ),
 })
@@ -569,9 +684,9 @@ const plan = object<Plan>(
           paths: listOf(text),
           requirements: listOf(requirementId),
           premises: listOf(object<Premise>({ claim: text, source: text })),
-          expectedChangedLines: { type: 'integer', minimum: 0 },
+          landed: text,
         },
-        ['expectedChangedLines'],
+        ['landed'],
       ),
     ),
   },
@@ -592,13 +707,14 @@ const helper = object<Helper>(
     effort: { type: ['string', 'number'] },
     tree: text,
     branch: text,
-    tip: text,
     rounds: { type: 'integer', minimum: 0 },
     dispatchedAt: time,
     lastEventAt: time,
     created: { type: 'array' },
     succeeds: text,
     isSentBack: { type: 'boolean' },
+    stepsBegan: time,
+    landCommits: listOf(text),
   },
   [
     'agentId',
@@ -609,15 +725,22 @@ const helper = object<Helper>(
     'effort',
     'tree',
     'branch',
-    'tip',
     'rounds',
     'dispatchedAt',
     'lastEventAt',
     'created',
     'succeeds',
     'isSentBack',
+    'stepsBegan',
+    'landCommits',
   ],
 )
+
+const leftBySetUp = object<LeftBySetUp>({
+  files: listOf(
+    object<LeftFile>({ path: text, isNew: { type: 'boolean' }, size: { type: 'number' }, mtimeMs: { type: 'number' } }),
+  ),
+})
 
 const ledgerEvent: Schema = {
   type: 'object',
@@ -641,6 +764,41 @@ const ledgerClose = object<LedgerClose>({
 })
 
 const logLine = object<LogLine>({ at: time, kind: text, session: text, conversation: text })
+const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> } = {
+  treeMade: object<TreeMade>({
+    agentId: text,
+    path: text,
+    branch: text,
+    commit: textOrNull,
+    isOurs: { type: 'boolean' },
+  }),
+  landed: object<Landed>({
+    agent: text,
+    commit: text,
+    item: textOrNull,
+    paths: listOf(text),
+    steps: listOf(object<Landed['steps'][number]>({ command: text, exitCode: { type: 'integer' } })),
+  }),
+  undone: object<TakenBack>({ landing: text, revert: text }),
+  discarded: object<Discarded>({
+    agent: text,
+    branches: listOf(object<Discarded['branches'][number]>({ branch: text, tip: text })),
+    reason: text,
+  }),
+  gateRan: object<GateRan>({
+    commit: text,
+    commands: listOf(
+      object<GateRan['commands'][number]>({
+        command: text,
+        exitCode: orNull({ type: 'integer' }),
+        seconds: { type: 'number' },
+        output: text,
+      }),
+    ),
+  }),
+  changedOutside: object<ChangedOutside>({ paths: listOf(text), agents: listOf(text) }),
+  ownEdit: object<OwnEdit>({ path: text }),
+}
 
 const ruling = object<Ruling>({
   number: ordinal,
@@ -682,7 +840,6 @@ export const reportFields = {
       id: requirementId,
       verdict: { enum: ['met', 'met-in-part', 'not-met', 'built-differently'] },
       evidence: text,
-      reason: textOrNull,
     }),
   ),
   findings: listOf(
@@ -690,12 +847,9 @@ export const reportFields = {
       {
         title: text,
         class: { enum: ['important', 'minor', 'optional'] },
-        silent: { type: 'boolean' },
-        origin: { enum: ['this-change', 'earlier'] },
         place: object<Finding['place']>({ path: text, symbol: text }),
         harm: text,
         likelihood: text,
-        checklist: textOrNull,
         repair: text,
         proof: textOrNull,
         unproven: { type: 'boolean' },
@@ -712,7 +866,7 @@ export const reportFields = {
 } satisfies Readonly<Record<keyof ReportFields, Schema>>
 
 const givenReport = object<GivenReport>({ ...filed, ...reportFields }, ['notTested', 'riskiestLine'])
-const unstructuredReport = object<UnstructuredReport>({ ...filed, unstructured: text, notNamed: listOf(requirementId) })
+const unstructuredReport = object<UnstructuredReport>({ ...filed, unstructured: text })
 
 /** The schema of each file, or of each line of it, by its name in `files.ts`, so that a check can hold a page to them. */
 export const fileSchemas: Readonly<Record<string, Schema>> = {
@@ -731,6 +885,7 @@ export const fileSchemas: Readonly<Record<string, Schema>> = {
   '<work>/ledger/<k>.jsonl': { anyOf: [ledgerOpen, ledgerChange, ledgerClose] },
   '<work>/agents/<NAME>.json': helper,
   '<work>/reports/<NAME>.<round>.json': { anyOf: [givenReport, unstructuredReport] },
+  '<work>/<session>/scratch/agent-<id>/set-up.json': leftBySetUp,
 }
 
 // The readers
@@ -801,9 +956,21 @@ export const asPlan: Form<Plan> = versioned((value) => {
   return bare === null ? read : broken(recordSentences.bare(bare))
 })
 export const asHelper: Form<Helper> = formOf(helper)
+export const asLeftBySetUp: Form<LeftBySetUp> = formOf(leftBySetUp)
 export const asRuling: Form<Ruling> = formOf(ruling)
 export const asAmendment: Form<Amendment> = formOf(amendment)
-export const asLogLine: Form<LogLine> = formOf(logLine)
+
+const asAnyLine: Form<LogLine> = formOf(logLine)
+const schemaOfKind: ReadonlyMap<string, Schema> = new Map(Object.entries(kindSchemas))
+
+/** Holds a line of a kind in `KindFields` to the fields of that kind too, and takes every other kind as it stands. */
+export const asLogLine: Form<LogLine> = (value) => {
+  const read = asAnyLine(value)
+  const schema = read.kind === 'fits' ? schemaOfKind.get(read.value.kind) : undefined
+  if (read.kind !== 'fits' || schema === undefined) return read
+  const misfit = findMisfit(schema, read.value)
+  return misfit === null ? { kind: 'fits', value: settleEmpty(schema, read.value) as LogLine } : broken(misfit)
+}
 
 const asLedgerOpen = formOf(ledgerOpen)
 const asLedgerChange = formOf(ledgerChange)

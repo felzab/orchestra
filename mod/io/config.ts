@@ -5,14 +5,13 @@ import { configSchema, countsIn, isEntry, settingOf } from '../core/config.ts'
 import type { EntryName, Layers, Setting, SettingsFile } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { findMisfit } from '../core/json-schema.ts'
-import { rulingsFile, settingsFile, workFile, workFolder, writtenFolder } from '../core/paths.ts'
-import { asRuling, asWork, type Ruling, type WrittenThing } from '../core/records.ts'
+import { rulingsFile, settingsFile, workFile, workFolder } from '../core/paths.ts'
+import { asRuling, asWork, type Ruling } from '../core/records.ts'
 import { parseAs } from '../core/segments.ts'
-import { entryId, timeAt } from '../core/time.ts'
 import type { Form, JsonObject, JsonValue, Scope, Written } from '../core/types.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { readHeld } from './holder.ts'
-import { changeJson, readJson, readLines, readText, removeFile, writeJson, type Change } from './store.ts'
+import { changeJson, readJson, readLines, readText } from './store.ts'
 
 /** Something in a file that does not count. */
 interface PassedOver {
@@ -48,12 +47,15 @@ export function settingsPath(scope: Scope, file: SettingsFile): string {
   return file === 'person' ? settingsFile(roots) : `${workspace}/.claude/orchestra/config.json`
 }
 
-/** Every value in force with its source, and what in the files does not count. It writes nothing. */
-export async function readSettings($: EngineInterface, scope: Scope): Promise<Settings> {
+/**
+ * Every value in force with its source, and what in the files does not count. It writes nothing. `about` names the work
+ * whose rulings count, and without it that is the one that stands in this folder.
+ */
+export async function readSettings($: EngineInterface, scope: Scope, about: string | null = null): Promise<Settings> {
   const [project, person, ruled, copy] = await Promise.all([
     readLayer($, scope, 'project'),
     readLayer($, scope, 'person'),
-    readRulings($, scope),
+    readRulings($, scope, about),
     // Its `defaultBranch` is "the line of work changes land on", by Claude Code's own declarations (`VcsWorkingCopy`).
     $.vcs.detect({ path: scope.place.workspace }),
   ])
@@ -173,9 +175,10 @@ interface Ruled extends Pick<Settings, 'refused' | 'unsure'> {
   readonly session: string | null
 }
 
-/** What the person ruled for the work in this folder, each value checked as one in a file is. */
-async function readRulings($: EngineInterface, scope: Scope): Promise<Ruled> {
-  const { work, session, isUnsure } = await findStanding($, scope)
+/** What the person ruled for the work `about`, or without one for that in this folder, each value checked as in a file. */
+async function readRulings($: EngineInterface, scope: Scope, about: string | null): Promise<Ruled> {
+  const { work, session, isUnsure } =
+    about === null ? await findStanding($, scope) : { work: about, session: null, isUnsure: false }
   if (work === null) return { rulings: [], session, refused: [], unsure: isUnsure ? entryNames : [] }
   const path = rulingsFile(workFolder(scope.place.roots, work))
   const { items, unreadable } = await readLines($, path, asRuling)
@@ -201,45 +204,23 @@ async function readRulings($: EngineInterface, scope: Scope): Promise<Ruled> {
 
 // A change
 
-/** What became of a change. `unrecorded`: it could not be written down in `folder`, so it was not made. */
-export type Changed = Written | { readonly kind: 'unrecorded'; readonly folder: string }
-
 /**
- * Replaces the named values of one file and keeps whatever else stands there. `null` takes an entry out. A change of the
- * project's file, which lies outside orchestra's own folders, is first written down in `written/`, and the record goes
- * again where the change could not be made. A change that would leave the file as it is makes neither a file nor a record.
+ * Replaces the named values of one file and keeps whatever else stands there. `null` takes an entry out. A change that
+ * would leave the file as it is makes none.
  */
-export async function changeSettings(
+export function changeSettings(
   $: EngineInterface,
   scope: Scope,
   file: SettingsFile,
   values: JsonObject,
-): Promise<Changed> {
+): Promise<Written> {
   const path = settingsPath(scope, file)
   const fields = Object.entries(values).map(
     ([name, value]) => [name, isLeftOut(file, name, value) ? undefined : value] as const,
   )
-  const alters = (old: JsonObject | null): boolean => fields.some(([name, value]) => !isSame(old?.[name], value))
-  const change = (old: JsonObject | null): Change<JsonObject> | null =>
-    alters(old) ? Object.fromEntries(fields) : null
-  if (file === 'person') return changeJson($, scope, path, asObject, change)
-
-  const old = await readJson($, path, asObject)
-  if (old.kind === 'unreadable') return old
-  if (!alters(old.kind === 'found' ? old.value : null)) return { kind: 'written' }
-  const folder = writtenFolder(scope.place.roots)
-  const record = `${folder}/${entryId(await $.clock.now())}.json`
-  const noted = await noteProjectChange($, scope, record, path, values)
-  if (noted.kind !== 'written') return noted.kind === 'held' ? { kind: 'unrecorded', folder } : noted
-  let isMade = false
-  try {
-    const written = await changeJson($, scope, path, asObject, change)
-    isMade = written.kind === 'written'
-    return written
-  } finally {
-    // It would mislead whoever takes things back, also where the call was stopped, so this has a signal of its own.
-    if (!isMade) await removeFile($, { ...scope, signal: new AbortController().signal }, record)
-  }
+  return changeJson($, scope, path, asObject, (old) =>
+    fields.some(([name, value]) => !isSame(old?.[name], value)) ? Object.fromEntries(fields) : null,
+  )
 }
 
 /** The person's file holds only what differs from a default, so that a later release can better a default. */
@@ -250,23 +231,3 @@ function isLeftOut(file: SettingsFile, name: string, value: JsonValue): boolean 
 
 export const isSame = (one: JsonValue | undefined, other: JsonValue | undefined): boolean =>
   JSON.stringify(one) === JSON.stringify(other)
-
-async function noteProjectChange(
-  $: EngineInterface,
-  scope: Scope,
-  record: string,
-  target: string,
-  value: JsonObject,
-): Promise<Written> {
-  const { work, session } = await findStanding($, scope)
-  const thing: WrittenThing = {
-    kind: 'projectConfig',
-    target,
-    value,
-    work,
-    session,
-    at: timeAt(await $.clock.now()),
-    takenBack: null,
-  }
-  return writeJson($, scope, record, thing)
-}

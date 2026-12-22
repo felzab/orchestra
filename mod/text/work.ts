@@ -37,10 +37,16 @@ export interface LastSession {
 
 const sessionNames = (work: string): string => `"${work}-plan", or "${work}-1", "${work}-2" and so on`
 
-/** How a session is planned where the plan holds none to open. */
-const nonePlanned = (work: string, planPath: string): string =>
-  `None is planned. Write the next one into ${planPath}, as ${statePage} describes that file, under a name such as ` +
-  `${sessionNames(work)}, and open it by /orchestra:do open work=${work} session=<its name>.`
+/** What is to be written where the plan holds no session to open. */
+export interface Unplanned {
+  readonly planPath: string
+  /** Whether the file is still to be made. */
+  readonly isNew: boolean
+  /** The whole file where it is new, and otherwise the entry for its list, as JSON on one line. */
+  readonly json: string
+  /** The session's name in it. */
+  readonly session: string
+}
 
 /** What a person or Claude reads where a work is opened or gone on with. */
 export const workTexts = {
@@ -55,6 +61,10 @@ export const workTexts = {
   noneWaits: 'No unfinished work was found in this folder. /orchestra:start begins one.',
   severalWait:
     'Several works wait in this folder, and none was taken. Go on with one by /orchestra:do begin work=<its name>.',
+  /** For the model, where the session's branch could not be checked out, before what the lifted stop had held back. */
+  dispatchLater:
+    'Dispatch nothing before begin has ended with exit code 0: until then it is not sure that an agent would build ' +
+    "on the session's commits.",
   waitToo: (work: string, others: readonly string[]): string =>
     `Beside "${work}" these wait here: ${quoted(others)}. Go on with one by /orchestra:do begin work=<its name>.`,
   notWaiting: (waiting: readonly string[]): string =>
@@ -64,13 +74,17 @@ export const workTexts = {
       : `These wait: ${quoted(waiting)}. Go on with one by /orchestra:do begin work=<its name>.`),
   goesOnInSession: (work: string, session: string, way: Session['way']): string =>
     `This conversation goes on with the work "${work}", in its session "${session}", in the ${way} way.`,
-  /** `next` is the planned session that comes next, `null` where none is, and left out where the plan cannot be read. */
-  goesOnBetween: (work: string, planPath: string, next?: string | null): string => {
+  /** `next` is the name of the planned session that comes next, and `null` where the plan cannot be read. */
+  goesOnBetween: (work: string, next: string | Unplanned | null): string => {
     const said = `This conversation goes on with the work "${work}". No session of it is open.`
-    if (next === undefined) return said
-    return next === null
-      ? `${said} ${nonePlanned(work, planPath)}`
-      : `${said} The next one begins by /orchestra:do open work=${work} session=${next}.`
+    if (next === null) return said
+    if (typeof next === 'string')
+      return `${said} The next one begins by /orchestra:do open work=${work} session=${next}.`
+    const { planPath, isNew, json, session } = next
+    const where = isNew
+      ? `make the file ${planPath} with this line`
+      : `add this entry to the end of the list "sessions" in ${planPath}`
+    return `${said} None is planned. To plan one, ${where}:\n${json}\nThen /orchestra:do open work=${work} session=${session} begins it.`
   },
   next: (session: string): string => `  Next planned session: ${JSON.stringify(session)}.`,
   preconditions:
@@ -105,9 +119,6 @@ export const workTexts = {
   unreadables: `These files cannot be read, and nothing is written over them. ${howToMend}:`,
   unreadableEntry: (path: string, line: number | null, reason: string): string =>
     `- ${path}${line === null ? '' : `, line ${String(line)}`}: ${reason}`,
-  newWork:
-    'For the coordinator: if the tools of orchestra are missing when the person says yes, change nothing and ask ' +
-    'them to type /orchestra:start with the same words once more.',
 
   // What `open` answers
   needsFields:
@@ -125,6 +136,24 @@ export const workTexts = {
   gitNeeded: (words: string): string =>
     'Git will not read this folder, so a work of the kind "build" cannot be opened here, while one of another kind can. ' +
     `Git said:\n${quote(words)}\n\nOnce git reads the folder, open the work again.`,
+  /** Where git was killed while it wrote, the files it had reached look like changes of the person's. */
+  gitCutOff: (folder: string, lock: string, whose: 'person' | 'agent'): string =>
+    `Git holds the folder ${folder}: its lock file ${lock} stands, so nothing was changed. If a Git command still runs there, make ` +
+    'the same call again once it has ended. If none does, one was cut off, and some files can hold what it was writing ' +
+    'and no work of the person. Then delete that one lock file, and run each Git command that follows in that folder. For each file that ' +
+    'git -c core.quotePath=false status --short -uall names, run git log --all -m --oneline ' +
+    '--find-object=$(git hash-object <its path>). Where that prints a commit, Git holds the content already. A file that stands there as deleted (D) or is empty now can have been deleted by that command or ' +
+    'been written at that moment. ' +
+    (whose === 'person'
+      ? 'Show the person both kinds. After their yes bring each back by '
+      : "That folder is an agent's copy, so nobody has to be asked. Bring each back by ") +
+    'git checkout -- <its path>, or delete it where it is new. Leave every other file ' +
+    'as it is, and make the same call again.',
+  /** The same before the first commit, as in a large folder whose first one was cut off: Git had written none of the files. */
+  firstCutOff: (folder: string, lock: string): string =>
+    `Git holds the folder ${folder}: its lock file ${lock} stands, so nothing was changed. If a Git command still runs there, make ` +
+    'the same call again once it has ended. If none does, one was cut off. Git holds no commit there yet and has changed none ' +
+    'of the files, so delete that one lock file, nothing else, and make the same call again.',
   noWork: (work: string): string => `There is no work named "${work}". /orchestra:status names those of this folder.`,
   elsewhere: (work: string, folder: string): string =>
     `The work "${work}" goes on in the folder ${folder}; start Claude Code there to go on with it.`,
@@ -138,14 +167,12 @@ export const workTexts = {
     `This cannot be a session's name. Those of the work "${work}" are named ${sessionNames(work)}. ` +
     `Give the session such a name in ${planPath} and open it by that.`,
   notPlanned: (planned: readonly string[], work: string, planPath: string): string =>
-    'The plan holds no session of that name. ' +
+    `The plan, ${planPath}, holds no session of that name. ` +
     (planned.length === 0
-      ? nonePlanned(work, planPath)
+      ? `None is planned, and /orchestra:do begin work=${work} gives the entry for the next one.`
       : `Planned: ${planned.join(', ')}. Open one by /orchestra:do open work=${work} session=<its name>.`),
 
   // Where something does not go through
-  onNetwork:
-    'Orchestra cannot work in a network folder. Copy the project to a folder on this computer and start there.',
   unreadable: (path: string, line: number | null, reason: string): string =>
     `${path}${line === null ? '' : `, line ${String(line)},`} cannot be read: ${reason}.`,
   /** What to do about it, behind that sentence. Of the other two causes the reason says it. */
@@ -154,8 +181,8 @@ export const workTexts = {
     return cause === 'held' ? ' Try again once it can be opened.' : ''
   },
   notTaken: (path: string): string =>
-    `Orchestra could not change ${path}: another program holds it, or this account may not change it. So this ` +
-    'conversation could not take the folder, and nothing was changed. Try again in a moment.',
+    `Orchestra could not change ${path}: another program holds it, or this account may not change it. So the ` +
+    'call ended there. Try again in a moment.',
   stopped:
     'Orchestra stopped before it was done, since another conversation took this folder or Claude Code ended the call. ' +
     '/orchestra:status shows where the work stands.',
@@ -170,7 +197,10 @@ export const workSteps = {
   maskReason: 'take secrets out of the reason for the way of working',
   takeFolder: 'name this conversation for the folder',
   readByHand: 'read what was done by hand',
-  sweep: 'delete the results that are a day old',
+  sweep: 'delete what ended sessions left',
+  seeToBranch: "check out the session's branch",
+  judgeWorkspace: "look at the project's folder",
+  makeWorkspace: 'set up the workspace of the session',
   writeRequest: 'write the request',
   writeWork: 'write the record of the work',
   writePlan: "change the session's state in the plan",

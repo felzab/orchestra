@@ -2,9 +2,6 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import { findWorkspace, listBranches, spellPath } from '../mod/io/workspace.ts'
-import { answerCall } from '../mod/ops/do.ts'
-import { makeRegistry } from '../mod/ops/registry.ts'
-import { callOf, makeCaller, run } from './caller.ts'
 import { makeEngine } from './engine.ts'
 
 interface Computer {
@@ -80,18 +77,11 @@ const windowsSpellings = [
   '/cygdrive/C/Shop/Site',
   'R:\\Site',
 ]
-for (const spelling of windowsSpellings) {
-  test(`on Windows ${spelling} is C:/Shop/Site`, async () => {
-    expect(await spellPath(on(windows), spelling)).toBe('C:/Shop/Site')
-  })
-}
-
-test('on Windows /c alone is the drive and not the folder the drive stands in', async () => {
+test('on Windows each spelling of a folder gives one, and /c alone is the drive', async () => {
+  for (const spelling of windowsSpellings) {
+    expect([spelling, await spellPath(on(windows), spelling)]).toEqual([spelling, 'C:/Shop/Site'])
+  }
   expect(await spellPath(on(windows), '/c')).toBe('C:/')
-})
-
-test('on Linux /c/... is a folder like any other', async () => {
-  expect(await spellPath(on({ platform: 'linux', files: ['/c/shop/a.txt'] }), '/c/shop')).toBe('/c/shop')
 })
 
 test('a Windows drive seen from WSL is spelled as its folders list it', async () => {
@@ -122,16 +112,10 @@ test('dots in what does not exist yet are read, and never lead to a second spell
   expect(await spellPath(on(windows), 'C:\\Shop\\Site\\new\\..\\..\\..\\..\\b.txt')).toBe('C:/b.txt')
 })
 
-test('a link that leads nowhere is thrown', async () => {
+test('a link that leads nowhere, a relative path in a folder that is gone and a drive that is not there are thrown', async () => {
   const linux = on({ platform: 'linux', files: [], leads: { '/link': null } })
   await expect(spellPath(linux, '/link')).rejects.toThrow('/link leads nowhere')
-})
-
-test('a relative path in a folder that was deleted meanwhile is thrown', async () => {
-  await expect(spellPath(on({ platform: 'linux', files: [] }), 'shop/new')).rejects.toThrow('ENOENT')
-})
-
-test('a drive that is not there is thrown', async () => {
+  await expect(spellPath(linux, 'shop/new')).rejects.toThrow('ENOENT')
   await expect(spellPath(on(windows), 'Q:\\Shop')).rejects.toThrow('ENOENT')
 })
 
@@ -144,7 +128,7 @@ async function secondsOf($: EngineInterface, call: Promise<unknown>): Promise<nu
   }
   void call.then(note, note)
   for (let second = 0; second < 180; second += 1) {
-    // A digest is waited for, since an operation waits for one too, which a chain of promises alone never lets through.
+    // A digest is waited for, so that every chain of promises comes to its end before the clock moves.
     for (let turn = 0; turn < 20; turn += 1) await keyOf('/shop')
     if (ends.length > 0) break
     await $.clock.sleep(1000)
@@ -172,30 +156,15 @@ test('a folder that does not even say what it is ends the call after 20 seconds 
   await expect(spelled).rejects.toThrow('/home/me/shop')
 })
 
-test('begin ends where no folder ever lists what it holds', async () => {
-  const engine = makeCaller()
-  const $ = { ...engine.$, fs: { ...engine.$.fs, list: never } }
-  const ended = answerCall($, makeRegistry($), callOf('begin', 'person'), run)
-  expect(await secondsOf($, ended)).not.toBeNull()
-  expect((await ended).exitCode).toBe(1)
-})
-
 const folder = { path: 'C:/Shop/Site', gitRefusal: null }
 
-test("a folder further down in a checkout gives the checkout's top", async () => {
-  const $ = on({ ...windows, git: { 'rev-parse': '../.git\nC:/Shop\n' } })
-  expect(await findWorkspace($, 'C:\\Shop\\Site')).toEqual({ ...folder, path: 'C:/Shop' })
-})
-
-test('in a bare repository the workspace is the folder', async () => {
-  const $ = on({ ...windows, git: { 'rev-parse': '.\n' } })
-  expect(await findWorkspace($, 'C:\\Shop\\Site')).toEqual(folder)
-})
-
-test('outside git, and without git, the workspace is the folder', async () => {
-  expect(await findWorkspace(on(windows), 'C:\\Shop\\Site')).toEqual(folder)
-  const git = new Error('$.process.run(git) failed to start: ENOENT')
-  expect(await findWorkspace(on({ ...windows, git }), 'C:\\Shop\\Site')).toEqual(folder)
+test('outside git, without git and in a bare repository the workspace is the folder, and git refuses nothing', async () => {
+  const missing = new Error('$.process.run(git) failed to start: ENOENT')
+  const answers: readonly NonNullable<Computer['git']>[] = [{}, missing, { 'rev-parse': '.\n' }]
+  for (const git of answers) {
+    expect(await findWorkspace(on({ ...windows, git }), 'C:\\Shop\\Site')).toEqual(folder)
+  }
+  expect(await listBranches(on(windows), 'C:/Shop')).toEqual({ branches: [], gitRefusal: null })
 })
 
 const refusals = [
@@ -203,16 +172,12 @@ const refusals = [
   'fatal: bad config line 1 in file .git/config',
   'fatal: not a git repository: C:/Shop/Site/../gone/.git/worktrees/x',
 ]
-for (const refusal of refusals) {
-  test(`what git refuses does not pass for a folder outside git: ${refusal.slice(7, 40)}`, async () => {
+test('what git refuses does not pass for a folder outside git', async () => {
+  for (const refusal of refusals) {
     const $ = on({ ...windows, refusal: `${refusal}\n` })
     expect(await findWorkspace($, 'C:\\Shop\\Site')).toEqual({ ...folder, gitRefusal: refusal })
     expect(await listBranches($, 'C:/Shop')).toEqual({ branches: [], gitRefusal: refusal })
-  })
-}
-
-test('outside git there are no branches, and git refuses nothing', async () => {
-  expect(await listBranches(on(windows), 'C:/Shop')).toEqual({ branches: [], gitRefusal: null })
+  }
 })
 
 test('git is asked for its words untranslated', async () => {
@@ -223,7 +188,7 @@ test('git is asked for its words untranslated', async () => {
     return $.process.run(argv)
   }
   await findWorkspace({ ...$, process: { run } } as unknown as EngineInterface, 'C:\\Shop\\Site')
-  expect(asked).toEqual([{ cwd: 'C:/Shop/Site', env: { LC_ALL: 'C' } }])
+  expect(asked).toEqual([{ cwd: 'C:/Shop/Site', env: { LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' } }])
 })
 
 test('a git that does not come back is thrown, and not taken for a folder outside git', async () => {

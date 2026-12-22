@@ -2,14 +2,14 @@ name: drives
 
 # Headless runs of Claude Code on hosted runners, with the plugin of the branch this run checks out.
 #
-# The six jobs `proofs` start without an approval: they get no token of the Claude account, call no model and cost no
+# The three jobs `proofs` start without an approval: they get no token of the Claude account, call no model and cost no
 # usage.
 #
-# The six jobs `session` wait until all six `proofs` are green, and then for an approval. A run takes this file from its
-# own branch, so the boundary around the token is the environment `drives`: GitHub hands its secret to no job before the
-# reviewer approves. One approval starts all six, since an approval is given for the environment and none of them waits
-# for another. It runs six short Haiku sessions on the account, one in each job. Approve once you have read all that the
-# branch changes, since an approved job can do anything with the token.
+# The three jobs `session` wait until all three `proofs` are green, and then for an approval. A run takes this file from
+# its own branch, so the boundary around the token is the environment `drives`: GitHub hands its secret to no job before
+# the reviewer approves. One approval starts all three, since an approval is given for the environment and none of them
+# waits for another. It runs three short Haiku sessions on the account, one in each job. Approve once you have read all
+# that the branch changes, since an approved job can do anything with the token.
 #
 # The token ends a year after it was made. After a suspected leak, delete the secret on GitHub and
 # remove the token in the Claude account's settings too, since a copy works until then:
@@ -17,7 +17,8 @@ name: drives
 #
 # A further drive that needs no model is one more step of the job `proofs`: a call of scripts/candidate.sh, or of
 # scripts/drive.sh where an exit code alone does not prove it, with a folder of its own. One that calls the model is a
-# step at the end of the job `session`. Only such a step gets the token, and each adds six sessions to the count above.
+# step at the end of the job `session`. Only such a step gets the token, and each adds three sessions to the count
+# above.
 on:
   push:
     branches: ["drive/**"]
@@ -40,7 +41,7 @@ defaults:
     shell: bash
 
 jobs:
-  # Read once, so that every job runs the same release.
+  # Read once, so that every job runs the same release: the latest, for which the plugin is built.
   release:
     name: latest release of Claude Code
     runs-on: ubuntu-latest
@@ -55,7 +56,7 @@ jobs:
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
 
   session:
-    name: session (${{ matrix.os }}, Claude Code ${{ matrix.claude }})
+    name: session (${{ matrix.os }})
     needs: [release, proofs]
     environment: drives
     runs-on: ${{ matrix.os }}
@@ -64,15 +65,13 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        # The first is the lowest release the plugin supports.
-        claude: ["2.1.347", "${{ needs.release.outputs.latest }}"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_VERSION"
         env:
-          CLAUDE_VERSION: ${{ matrix.claude }}
+          CLAUDE_VERSION: ${{ needs.release.outputs.latest }}
       - run: claude --version
       # Without the mod its command would reach the model as a prompt, and a run without the token fails there at once.
       - name: The mod loaded
@@ -90,7 +89,7 @@ jobs:
 
   # Reads no token and names no environment, so it waits for no approval.
   proofs:
-    name: proofs (${{ matrix.os }}, Claude Code ${{ matrix.claude }})
+    name: proofs (${{ matrix.os }})
     needs: release
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
@@ -98,15 +97,13 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        # The first is the lowest release the plugin supports.
-        claude: ["2.1.347", "${{ needs.release.outputs.latest }}"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_VERSION"
         env:
-          CLAUDE_VERSION: ${{ matrix.claude }}
+          CLAUDE_VERSION: ${{ needs.release.outputs.latest }}
       - run: claude --version
       - name: An unknown operation ends with 2, so the mod loaded
         run: bash scripts/candidate.sh "$RUNNER_TEMP/loaded" loaded

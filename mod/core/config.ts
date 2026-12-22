@@ -22,7 +22,13 @@ const steps = {
     command: { ...text, description: 'The command, as it is typed in a shell.' },
     paths: {
       type: 'array',
-      items: text,
+      items: {
+        type: 'string',
+        // `mod/core/globs.ts` matches nothing by a pattern that holds one of them, so that the command would never run.
+        pattern: '^[^{[]+$',
+        description:
+          'A path pattern, in which `*`, `**` and `?` stand for other characters and neither `{` nor `[` may stand.',
+      },
       description:
         'Path patterns from the root of the repository; the command is run where a changed path matches one.',
     },
@@ -45,7 +51,8 @@ const entries = {
     minimum: 0,
     maximum: 3650,
     default: 7,
-    description: "How many days a finished session's working files are kept.",
+    description:
+      "How many days a finished session's working files are kept, and the Git branches with work that was discarded in it.",
     'x-owner': 'person',
   },
   faultReports: {
@@ -101,7 +108,7 @@ const entries = {
     minimum: 10,
     maximum: 600,
     default: 120,
-    description: 'The time limit of a shell command that walks through files and names no limit of its own.',
+    description: 'The time limit of a shell command that only searches files and names no limit of its own.',
     'x-owner': 'person',
   },
   base: {

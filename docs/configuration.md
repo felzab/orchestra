@@ -7,26 +7,24 @@ The last column says whose an entry is. `person`: it is yours and holds in every
 computer. `project`: it is the same for everybody who works on the project, and stands in a file
 that is committed with it. `both`: it is yours, and a project may set it too.
 
-Three of them act in this version. `agentModel` and `strongestModelFor` choose the model an agent runs
-on. Where `tree.setup` is set, every order that gives an agent a tree of its own tells the agent to read
-a file `set-up.txt` in a scratch folder, which this version does not write, so that read fails and the
-command is not run. The others are kept and shown, and nothing acts on them yet.
+Nothing acts yet on `usageStopPercent`, `faultReports`, `publishPages`, `reviewFixRounds` and `fixFindings`:
+they are kept and shown. The others act.
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
 | `usageStopPercent` | The share of the week's allowance, in percent, at which no new agent starts. 100 runs to the limit | a whole number from 1 to 100 | `70` | `person` |
-| `keepWorkingFilesDays` | How many days a finished session's working files are kept | a whole number from 0 to 3650 | `7` | `person` |
+| `keepWorkingFilesDays` | How many days a finished session's working files are kept, and the Git branches with work that was discarded in it | a whole number from 0 to 3650 | `7` | `person` |
 | `faultReports` | What happens to a report of a fault in orchestra's own code. `show-first`: you see each one, and it becomes a public GitHub issue only on your yes. `automatic`: it becomes one, and you are told. `never`: it stays a draft on this computer | `show-first`, `automatic`, `never` | `never` | `person` |
 | `publishPages` | Whether a page that puts a decision to you may be published to your own Claude account, where a phone can open it. `ask`: you are asked each time. `never`: the page stays a file | `always`, `ask`, `never` | `never` | `person` |
 | `reviewFixRounds` | How many rounds of fixes a reviewed part gets before orchestra stops and asks you | a whole number from 1 to 10 | `2` | `both` |
 | `fixFindings` | What a session does with what its reviews find. `in-session`: it fixes it in the same session and asks you first only where the fix is too large or a feature of its own. `ask`: it fixes what is important and asks you about the rest. `important-only`: it fixes what is important and leaves the rest on the list | `in-session`, `ask`, `important-only` | `in-session` | `person` |
 | `strongestModelFor` | Which jobs may run on the strongest model, which can bill paid credits: none, the writing of plans and designs, or besides that the review of the riskiest part | `nothing`, `plans-and-designs`, `plans-designs-and-riskiest-review` | `nothing` | `person` |
 | `agentModel` | The model orchestra's agents run on, at high effort. Choose another than `opus` where your account may not use it. Which release `opus` means in the whole of Claude Code is set by the variable `ANTHROPIC_DEFAULT_OPUS_MODEL` | `opus`, `sonnet`, `haiku`, `fable` | `opus` | `person` |
-| `searchTimeLimitSeconds` | The time limit of a shell command that walks through files and names no limit of its own | a whole number from 10 to 600 | `120` | `person` |
+| `searchTimeLimitSeconds` | The time limit of a shell command that only searches files and names no limit of its own | a whole number from 10 to 600 | `120` | `person` |
 | `base` | The branch sessions start from. In a repository without a remote its default branch is not known, and the list of settings says none | a branch's name | the repository's default branch | `project` |
 | `gate` | The project's own check, run on the merged result | a command, or a list of commands with their paths | none | `project` |
-| `land.steps` | The commands run in an agent's own checkout before its work is merged, each where that work changed one of its paths | a list of commands with their paths | `[]` | `project` |
-| `tree.setup` | The command that makes an agent's fresh checkout able to run the project's tests, such as an install | a command | none | `project` |
+| `land.steps` | The commands run in an agent's copy of the project before its work is merged, each where that work changed one of its paths | a list of commands with their paths | `[]` | `project` |
+| `tree.setup` | The command that makes an agent's fresh copy of the project able to run the project's tests, such as an install | a command | none | `project` |
 
 ## Changing a value of yours
 
@@ -62,10 +60,49 @@ two spaces, so a project that formats its JSON may reformat it after a change. T
 }
 ```
 
-What `tree.setup` and `land.steps` install stands in the agent's checkout alone, and `gate` runs in yours. So an
-install that your check needs belongs in `gate` as well.
+A path pattern is read from the top of the repository. `*` stands for any characters within one folder or file name, `?`
+for one, and `**` for any folders, or none; at the end of a pattern, `**` stands for everything below. A pattern behind `!`
+takes paths out of what the others in its list match, as `!docs/**` does behind `**`. A list with none but such patterns
+matches nothing. A pattern that holds `{` or `[` is refused: write `src/**/*.ts` and `src/**/*.tsx` for `src/**/*.{ts,tsx}`,
+and `*` for a folder whose name holds such a character.
+
+### How the project's commands run
+
+Before the first of these commands runs, orchestra shows you all of them and asks for your yes. The yes counts for this
+folder and for a command as it stands, so one that was changed is shown to you again. To take it back, delete its file in
+[`policies/`](state.md#beside-the-works). A no counts for the conversation.
+
+Each runs through `sh`, on Windows through the `bash` of Git for Windows, and in Claude Code's sandbox where that is on.
+
+- `tree.setup` runs in each new copy of the project for an agent, before the agent begins, for ten minutes at most. Where
+  it fails the agent begins all the same, and Claude is told. Where an install makes the project's Git hooks, as with
+  husky, let `tree.setup` run that install: otherwise no hook checks the commits an agent makes itself. A file that the
+  command adds to Git's index, as `git add` does, goes into the agent's next commit and lands with its work.
+- `land.steps` run in the agent's copy at a landing, each where one of its patterns matches a changed file. What they
+  change lands with the work. Where one ends with another exit code than 0, nothing lands.
+- `gate` runs in your folder, with your uncommitted changes in it. One command alone runs at each call. Of a list, each
+  runs where one of its patterns matches a file that landed, or was taken back, since that command last ended with 0.
+
+`land.steps` and `gate` have no time limit. What `tree.setup` and `land.steps` install stands in the agent's copy alone.
+So an install that your check needs belongs in `gate` as well.
+
+An agent's copy holds what is in Git. A file that Git ignores, such as `.env`, is copied into it only where the file
+`.worktreeinclude` in the project's top folder names it, with patterns as in a `.gitignore`. [Claude Code's
+page](https://code.claude.com/docs/en/worktrees#copy-gitignored-files-into-worktrees) has an example.
 
 [The schema](../schema/config.schema.json) describes both files for an editor.
+
+## The project's Git hooks in a landing and an undo
+
+A landing makes its merge in the agent's copy of the project, with no Git branch checked out there, and your folder
+then follows. So a hook that asks for the branch's name gets none, and `post-merge` runs in the copy and again in your
+folder. Where `core.hooksPath` names a folder that the copy lacks, as husky's `.husky/_`, the one in your folder is
+used. A hook that needs the project's packages may need `tree.setup` to install them in the copy.
+
+An undo makes its commit in a fresh copy of the project, with no Git branch checked out and no packages installed. Git runs
+`prepare-commit-msg` and `post-commit` there, and `post-merge` in your folder.
+
+Where Claude Code's sandbox is on, these hooks still run outside it, with all the rights you have.
 
 ## What every agent is told
 
@@ -73,8 +110,42 @@ A project tells orchestra's agents what holds in it, such as its goals and its c
 `.claude/orchestra/goals.md`. It is optional. Each agent orchestra sends out in the project starts with the
 whole of it, whatever its size, so keep it to 5,400 bytes at most, about 2,000 tokens.
 
-What you want of every agent in all your projects stands in your own `~/.claude/CLAUDE.md`. Claude Code gives
-that file to each of its agents itself.
+## Your permission rules in an agent's copy
+
+A `Read` or `Edit` rule of yours that denies a file, or asks about it, holds in an agent's own copy of the project too. A
+rule written relative, such as `Read(./.env)`, does, and so does one that names your folder, such as
+`Read(~/shop/.env)`: when an agent uses `Read`, `Edit`, `Write` or `NotebookEdit` on the copy, or `Grep` on that one
+file, orchestra asks Claude Code what your rules say of the file itself.
+
+Two ways stay open for a rule that names a file by one certain folder, such as `Read(~/shop/.env)`: an agent's shell can
+read the copy, and a `Grep` over the folder the copy lies in shows its lines. A rule written `//**/<name>`, such as
+`Read(//**/.env)`, holds in every copy, and closes both.
+
+A `Read` rule keeps an agent's `Edit` and `Write` from the file as well. It does not stop a landing that changes the file,
+as after an install that a shell command made. For a file that has to stay untouched, add an `Edit` rule for the same path.
+
+## Passing a refusal
+
+Orchestra refuses some calls by rule, and each refusal says why. Where one is wrong for once, there are two ways past it,
+and each pass is a line in the work's log:
+
+- `/orchestra:do override reason="<why>"` passes the next refusal of a call of Claude's own or of yours, once. Claude can
+  call it too, and the conversation then shows you the refusal and the reason. It passes none of an agent's.
+- `/orchestra:do unchecked` passes each of them in this session, an agent's too, until you type
+  `/orchestra:do unchecked state=off`, clear or leave the conversation, or close Claude Code. Claude cannot call it.
+
+These refusals can be passed:
+
+- an agent sent out without its order, or as another type than its order says;
+- an order for a file the agent may not change, or for one that another agent's order names and whose work has not landed;
+- a change of Claude's own in the project's main folder while the session works in a linked Git worktree;
+- a shell command that starts Python with nothing to run on Windows, that holds backticks in double quotes, that prints
+  every environment variable, or that throws away uncommitted changes or commits, as `git reset --hard`, `git restore .`,
+  `git checkout -f`, `git clean` and a forced push do;
+- an agent's change of a file that another agent holds, by `unchecked` alone.
+
+Every other refusal stands, such as one by your own permission rules, of an agent's change outside its places, of an agent
+that publishes, and of a landing over changes of yours that are in no Git commit.
 
 ## Calling orchestra from a script
 

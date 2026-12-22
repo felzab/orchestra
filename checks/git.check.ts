@@ -1,0 +1,997 @@
+// Holds the made-up git of the tests to the real one: the same steps in a scratch repository and in tests/git.ts end with
+// the same exit code, but where git changed it between releases, and leave the same status and files, and what a program
+// reads of an answer is the same. Git's wording is compared nowhere, since it changes with the release. A call at which the
+// made-up one throws has no step here: its case is in tests/git.test.ts.
+
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { test } from 'node:test'
+import { makeGit } from '../tests/git.ts'
+
+/**
+ * One step in the folder `at` below the repository's own: a file that is written there, a file or folder that is deleted
+ * without git, the time from which on commits are made, a branch that the remote alone loses, a hook that refuses with this
+ * text or no longer does, or a call of git with `stdin`, whose output is compared where it is made for a program to read.
+ */
+type Step = { readonly at: string } & (
+  | { readonly file: string; readonly text: string }
+  | { readonly deleted: string }
+  | { readonly time: number }
+  | { readonly dropped: string }
+  | { readonly hook: string; readonly says: string | null }
+  | { readonly args: readonly string[]; readonly isRead?: true; readonly stdin?: string }
+)
+
+const shop = ''
+const tree = 'tree'
+const call = (at: string, ...args: readonly string[]): Step => ({ at, args })
+const read = (at: string, ...args: readonly string[]): Step => ({ at, args, isRead: true })
+const feed = (at: string, paths: readonly string[], ...args: readonly string[]): Step => ({
+  at,
+  args: [...args, '--pathspec-from-file=-', '--pathspec-file-nul'],
+  stdin: paths.map((path) => `${path}\0`).join(''),
+})
+const write = (at: string, file: string, text: string): Step => ({ at, file, text })
+const lose = (deleted: string): Step => ({ at: shop, deleted })
+const refuse = (hook: string, says: string | null): Step => ({ at: shop, hook, says })
+const wait = (time: number): Step => ({ at: shop, time })
+
+const till = (line: string): string => `one\n${line}\nthree\n`
+
+const steps: readonly Step[] = [
+  write(shop, 'till.txt', till('two')),
+  call(shop, 'add', '-A'),
+  call(shop, 'commit', '-m', 'first'),
+  // A branch.
+  call(shop, 'switch', '-c', 'shop-1'),
+  call(shop, 'switch', '-c', 'shop-1'),
+  // A worktree, whose changes are its own.
+  call(shop, 'worktree', 'add', '-b', 'agent', 'tree'),
+  write(tree, 'till.txt', till('the agent')),
+  write(tree, 'new.txt', 'new\n'),
+  call(shop, 'worktree', 'remove', 'tree'),
+  call(tree, 'add', '-A'),
+  call(tree, 'commit', '-m', 'agent'),
+  // A merge that meets a conflict, in the worktree as a landing makes it, and its end.
+  write(shop, 'till.txt', till('the session')),
+  call(shop, 'commit', '-am', 'session'),
+  call(tree, 'merge', '--no-ff', '--no-edit', 'shop-1'),
+  call(tree, 'merge', '--abort'),
+  call(tree, 'merge', '--no-ff', '--no-edit', 'shop-1'),
+  write(tree, 'till.txt', till('both')),
+  call(tree, 'add', 'till.txt'),
+  call(tree, 'commit', '--no-edit'),
+  call(shop, 'merge', '--no-ff', '--no-edit', 'agent'),
+  // A revert of it, which needs the parent it goes back to.
+  call(shop, 'revert', '--no-edit', 'HEAD'),
+  call(shop, 'revert', '--no-edit', '-m', '1', 'HEAD'),
+  read(shop, 'log', '-z', '--grep=This reverts commit', '--format=%H%n%B', 'main..HEAD'),
+  read(shop, 'log', '--grep=no such words', '--format=%H', 'main..HEAD'),
+  // A commit by a list of paths, without what is left out.
+  write(shop, 'mine.txt', 'mine\n'),
+  write(shop, 'my.key', 'key\n'),
+  read(shop, 'ls-files', '--others', '--exclude-standard'),
+  feed(shop, [':/', ':(exclude,top,literal)my.key', ':(exclude,top,literal)tree'], 'add', '-A'),
+  read(shop, 'ls-files'),
+  call(shop, 'commit', '-m', 'mine\n\nWith a body.'),
+  write(shop, 'more.txt', 'more\n'),
+  feed(shop, ['more.txt', ':(exclude,top,literal)my.key'], 'add', '-A', '--ignore-errors'),
+  feed(shop, ['none.txt'], 'add', '-A'),
+  call(shop, 'read-tree', '--empty'),
+  call(shop, 'reset'),
+  // What a program reads of the changes and of the commits.
+  write(shop, 'till.txt', 'zero\none\nthree\nfour\n'),
+  write(shop, 'mine.txt', 'a\0b\n'),
+  read(shop, 'ls-files', '--others', '--exclude-standard'),
+  read(shop, 'ls-files', '--others', '--exclude-standard', '-z'),
+  read(shop, 'diff', '--numstat', 'HEAD'),
+  read(shop, 'diff', '--numstat', '--no-renames', '-z', 'HEAD~2', 'HEAD'),
+  read(shop, 'diff', '--name-only', 'HEAD~1', 'HEAD'),
+  call(shop, 'diff', '--numstat', 'nowhere'),
+  read(shop, 'log', '-1', '--format=%s%x00%B%x00'),
+  read(shop, 'log', '--format=%H %P%n%s', 'HEAD~2..HEAD'),
+  read(shop, 'log', '-z', '--format=%B', 'HEAD~2..HEAD'),
+  call(shop, 'log', '--format=%H', 'nowhere'),
+  // Settings of two scopes.
+  read(shop, 'config', '--show-scope', '--get-all', 'core.hooksPath'),
+  call(shop, 'config', '--global', 'core.hooksPath', 'hooks-of-all'),
+  read(shop, 'config', '--show-scope', '--get-all', 'core.hooksPath'),
+  call(shop, 'config', 'core.hooksPath', 'hooks-of-shop'),
+  read(shop, 'config', '--show-scope', '--get-all', 'core.hooksPath'),
+  read(shop, 'config', '--get', 'core.hooksPath'),
+  read(shop, 'config', '--global', '--get', 'core.hooksPath'),
+  // A remote.
+  read(shop, 'remote'),
+  call(shop, 'ls-remote', '--heads', 'origin'),
+  call(shop, 'push', 'origin', 'main'),
+  call(shop, 'remote', 'get-url', 'origin'),
+  call(shop, 'remote', 'add', 'origin', '../origin.git'),
+  call(shop, 'remote', 'add', 'origin', '../origin.git'),
+  read(shop, 'remote'),
+  read(shop, 'remote', 'get-url', 'origin'),
+  call(shop, 'push', 'origin', 'main'),
+  call(shop, 'push', '-u', 'origin', 'shop-1'),
+  call(shop, 'push', 'origin', 'nowhere'),
+  read(shop, 'ls-remote', '--heads', 'origin'),
+  read(shop, 'ls-remote', '--heads', 'origin', 'shop-1'),
+  read(shop, 'ls-remote', '--heads', 'origin', 'nowhere'),
+  read(shop, 'symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'),
+  call(shop, 'symbolic-ref', 'refs/remotes/origin/HEAD'),
+  call(shop, 'remote', 'set-head', 'origin', 'nowhere'),
+  call(shop, 'remote', 'set-head', 'origin', 'main'),
+  read(shop, 'symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'),
+  read(shop, 'symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'),
+  read(shop, 'symbolic-ref', '--short', 'HEAD'),
+  read(shop, 'rev-parse', '--abbrev-ref', 'origin/HEAD'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'origin/shop-1'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'refs/heads/main'),
+  read(shop, 'for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes'),
+  read(shop, 'for-each-ref', '--format=%(refname)', 'refs/heads'),
+  call(shop, 'push', 'origin', '--delete', 'shop-1'),
+  call(shop, 'push', 'origin', '--delete', 'shop-1'),
+  read(shop, 'ls-remote', '--heads', 'origin'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'origin/shop-1'),
+  // A worktree that is locked, and its end.
+  call(shop, 'worktree', 'unlock', 'tree'),
+  call(shop, 'worktree', 'lock', '--reason', 'an agent', 'tree'),
+  call(shop, 'worktree', 'lock', 'tree'),
+  call(shop, 'worktree', 'remove', 'tree'),
+  call(shop, 'worktree', 'remove', '--force', 'tree'),
+  // One whose folder is gone, locked and not.
+  lose('tree'),
+  read(shop, 'worktree', 'list', '--porcelain'),
+  call(shop, 'worktree', 'add', '--force', 'tree', 'agent'),
+  call(shop, 'worktree', 'unlock', 'tree'),
+  read(shop, 'worktree', 'list', '--porcelain'),
+  call(shop, 'worktree', 'add', 'tree', 'agent'),
+  call(shop, 'worktree', 'add', '--force', 'tree', 'agent'),
+  call(shop, 'worktree', 'add', '--force', 'tree', 'agent'),
+  call(shop, 'worktree', 'add', 'second', 'agent'),
+  call(shop, 'worktree', 'add', '--force', 'second', 'agent'),
+  call(shop, 'worktree', 'remove', 'second'),
+  lose('tree'),
+  call(shop, 'worktree', 'remove', 'tree'),
+  call(shop, 'worktree', 'add', 'tree', 'agent'),
+  // Git's own folder, from the main checkout, from a folder in it and from a worktree.
+  read(shop, 'rev-parse', '--git-path', 'info/exclude', '--git-common-dir', '--show-toplevel'),
+  read(shop, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude', '--git-common-dir'),
+  read(shop, 'rev-parse', '--git-path', 'info/exclude', '--path-format=absolute', '--git-common-dir'),
+  write(shop, 'src/till.ts', 'one\n'),
+  read('src', 'rev-parse', '--git-path', 'info/exclude', '--git-common-dir', '--show-toplevel'),
+  read(tree, 'rev-parse', '--git-path', 'info/exclude', '--git-common-dir', '--show-toplevel'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'agent^{commit}'),
+  read(shop, 'rev-parse', '--abbrev-ref', 'HEAD', 'agent'),
+  call(shop, 'worktree', 'remove', 'tree'),
+  call(shop, 'init', '-b', 'other'),
+  read(shop, 'branch', '--show-current'),
+  // A file under another name, and names that git writes in quotes without `-z`.
+  call(shop, 'add', '-A'),
+  call(shop, 'commit', '-m', 'all'),
+  lose('mine.txt'),
+  write(shop, 'other.txt', 'a\0b\n'),
+  call(shop, 'add', '-A'),
+  read(shop, 'status', '--porcelain', '--no-renames'),
+  read(shop, 'diff', '--name-only', '--no-renames', 'HEAD'),
+  call(shop, 'commit', '-m', 'renamed'),
+  read(shop, 'diff', '--numstat', '--no-renames', '-z', 'HEAD~1', 'HEAD'),
+  write(shop, 'a b.txt', 'a\n'),
+  read(shop, 'ls-files', '--others', '--exclude-standard'),
+  write(shop, 'ä.txt', 'a\n'),
+  write(shop, "it's #1.txt", 'a\n'),
+  read(shop, 'ls-files', '--others', '--exclude-standard', '-z'),
+  read(shop, 'status', '--porcelain', '-z', '-uall'),
+  call(shop, 'add', '-A'),
+  // What is ignored: no tracked file, and a folder by its own rule only where it is one.
+  write(shop, '.git/info/exclude', '*.txt\nmade/\n'),
+  read(shop, 'check-ignore', 'new.txt'),
+  read(shop, 'check-ignore', '-q', 'new.txt'),
+  call(shop, 'check-ignore', '-q', 'till.txt'),
+  call(shop, 'check-ignore', '-q', 'made'),
+  call(shop, 'check-ignore', '-q', 'made/'),
+  call(shop, 'check-ignore', '-q', '.'),
+  // The ignored files beside the changes: a folder by its own rule as one line, unless it holds something tracked.
+  write(shop, 'made/deep/a.js', 'a\n'),
+  write(shop, 'made/b.js', 'b\n'),
+  write(shop, 'src/ä 1.txt', 'c\n'),
+  write(shop, 'src/made/c.js', 'c\n'),
+  call(shop, 'check-ignore', '-q', 'made'),
+  call(shop, 'worktree', 'add', '-b', 'made', 'made/tree'),
+  read(shop, 'status', '--porcelain', '-z', '-uall', '--no-renames', '--ignored=matching'),
+  read(shop, 'status', '--porcelain', '-z', '-unormal', '--no-renames', '--ignored=matching'),
+  call(shop, 'worktree', 'remove', 'made/tree'),
+  write(shop, '.git/info/exclude', ''),
+  call(shop, 'add', 'made/b.js'),
+  write(shop, '.git/info/exclude', '*.txt\nmade/\n'),
+  read(shop, 'status', '--porcelain', '-z', '-uall', '--no-renames', '--ignored=matching'),
+  read(shop, 'status', '--porcelain', '-z', '-unormal', '--no-renames', '--ignored=matching'),
+  // The time of a commit.
+  wait(Date.UTC(2026, 5, 7, 22, 30)),
+  call(shop, 'commit', '-m', 'later'),
+  read(shop, 'log', '-2', '--format=%cI %ct'),
+  read(shop, 'for-each-ref', '--format=%(refname)', 'refs/heads/main'),
+  read(shop, 'for-each-ref', '--format=%(refname)', 'refs/heads/mai'),
+]
+
+/** On `main` and on `side` the same line was changed, `side` holds `new.txt` besides, and `kept.txt` stands on both. */
+const forked: readonly Step[] = [
+  write(shop, 'till.txt', till('two')),
+  write(shop, 'kept.txt', 'kept\n'),
+  call(shop, 'add', '-A'),
+  call(shop, 'commit', '-m', 'first'),
+  call(shop, 'switch', '-c', 'side'),
+  write(shop, 'till.txt', till('side')),
+  write(shop, 'new.txt', 'new\n'),
+  call(shop, 'add', '-A'),
+  call(shop, 'commit', '-m', 'side'),
+  call(shop, 'switch', 'main'),
+]
+const mergeSide = ['merge', '--no-ff', '--no-edit', 'side'] as const
+
+/** What git writes over, and what it refuses over. */
+const overwriting: readonly Step[] = [
+  ...forked,
+  // A new file of the person's in the way, also where it reads the same.
+  write(shop, 'new.txt', 'mine\n'),
+  call(shop, 'switch', 'side'),
+  call(shop, ...mergeSide),
+  call(shop, 'cherry-pick', 'side'),
+  write(shop, 'new.txt', 'new\n'),
+  call(shop, ...mergeSide),
+  // An ignored one is written over without a word, but by a switch that is told not to.
+  write(shop, 'new.txt', 'mine\n'),
+  write(shop, '.git/info/exclude', 'new.txt\n'),
+  call(shop, 'switch', '--no-overwrite-ignore', 'side'),
+  call(shop, 'switch', '--no-overwrite-ignore', '-c', 'other', 'side'),
+  call(shop, 'switch', '--no-overwrite-ignore', '--overwrite-ignore', 'side'),
+  call(shop, 'switch', 'main'),
+  write(shop, 'new.txt', 'mine\n'),
+  call(shop, 'switch', 'side'),
+  call(shop, 'switch', 'main'),
+  write(shop, 'new.txt', 'mine\n'),
+  call(shop, ...mergeSide),
+  call(shop, 'revert', '--no-edit', '-m', '1', 'HEAD'),
+  write(shop, 'new.txt', 'mine\n'),
+  call(shop, 'revert', '--no-edit', 'HEAD'),
+  write(shop, '.git/info/exclude', ''),
+  call(shop, 'revert', '--no-edit', 'HEAD'),
+  // A tracked file that was deleted is made anew, and is in the way once that is staged.
+  lose('till.txt'),
+  call(shop, 'switch', 'side'),
+  lose('till.txt'),
+  call(shop, 'add', '-A'),
+  call(shop, 'switch', 'main'),
+  call(shop, 'reset'),
+  call(shop, 'checkout', '--', 'till.txt'),
+  // A changed file in the way, a staged one in it and beside it.
+  write(shop, 'till.txt', till('mine')),
+  call(shop, 'switch', 'main'),
+  call(shop, 'add', 'till.txt'),
+  call(shop, 'switch', 'main'),
+  call(shop, 'cherry-pick', 'main'),
+  call(shop, 'restore', '--source=HEAD', '--staged', '--worktree', 'till.txt'),
+  call(shop, 'switch', 'main'),
+  write(shop, 'kept.txt', 'staged\n'),
+  call(shop, 'add', 'kept.txt'),
+  call(shop, 'revert', '--no-edit', 'HEAD'),
+  call(shop, 'switch', 'side'),
+]
+
+/** What is left open, what a second one says beside it, and the commits that are refused. */
+const opening: readonly Step[] = [
+  ...forked,
+  write(shop, 'till.txt', till('main')),
+  call(shop, 'commit', '-am', 'main'),
+  write(shop, 'kept.txt', 'carried\n'),
+  // A merge with a conflict, unsolved and solved.
+  read(shop, 'rev-parse', '--verify', '--quiet', 'MERGE_HEAD'),
+  call(shop, ...mergeSide),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'MERGE_HEAD'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'REVERT_HEAD'),
+  call(shop, ...mergeSide),
+  call(shop, 'revert', '--no-edit', 'HEAD'),
+  call(shop, 'cherry-pick', 'HEAD'),
+  call(shop, 'revert', '--abort'),
+  call(shop, 'cherry-pick', '--abort'),
+  call(shop, 'switch', 'side'),
+  call(shop, 'switch', '-c', 'other'),
+  call(shop, 'commit', '-m', 'no'),
+  call(shop, 'checkout', '--', 'till.txt'),
+  call(shop, 'checkout', 'HEAD', '--', 'till.txt'),
+  call(shop, ...mergeSide),
+  call(shop, 'revert', '--no-edit', 'HEAD'),
+  call(shop, 'cherry-pick', 'HEAD'),
+  // A file of the merge that is in no conflict and was changed since keeps all of it open.
+  write(shop, 'new.txt', 'changed\n'),
+  call(shop, 'merge', '--abort'),
+  call(shop, 'revert', '--abort'),
+  call(shop, 'reset', '--merge'),
+  call(shop, '--literal-pathspecs', 'checkout', '--', 'new.txt'),
+  call(shop, 'merge', '--abort'),
+  call(shop, 'merge', '--abort'),
+  // A revert with one, which the end of a cherry-pick takes back too.
+  write(shop, 'till.txt', till('later')),
+  call(shop, 'commit', '-m', 'later', '--allow-empty'),
+  call(shop, 'add', 'till.txt'),
+  call(shop, 'commit', '-m', 'last'),
+  call(shop, 'revert', '--no-edit', 'HEAD~2'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'REVERT_HEAD'),
+  call(shop, ...mergeSide),
+  call(shop, 'merge', '--abort'),
+  call(shop, 'switch', 'side'),
+  call(shop, 'cherry-pick', '--abort'),
+  call(shop, 'revert', '--no-edit', 'HEAD~2'),
+  write(shop, 'till.txt', till('both')),
+  call(shop, 'add', 'till.txt'),
+  call(shop, 'revert', '--no-edit', 'HEAD'),
+  call(shop, 'cherry-pick', 'side'),
+  call(shop, 'switch', 'side'),
+  call(shop, 'revert', '--abort'),
+  // A cherry-pick with one, whose solution a revert's end throws away.
+  call(shop, 'cherry-pick', 'side'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'CHERRY_PICK_HEAD'),
+  call(shop, ...mergeSide),
+  write(shop, 'till.txt', till('both')),
+  call(shop, 'add', 'till.txt'),
+  call(shop, ...mergeSide),
+  call(shop, 'revert', '--no-edit', 'HEAD'),
+  call(shop, 'switch', 'side'),
+  call(shop, 'revert', '--abort'),
+  call(shop, 'cherry-pick', 'side'),
+  write(shop, 'till.txt', till('both')),
+  call(shop, 'add', 'till.txt'),
+  call(shop, 'commit', '--no-edit'),
+  read(shop, 'log', '-1', '--format=%s %P'),
+  // One that brings nothing stays open.
+  call(shop, 'cherry-pick', 'HEAD'),
+  call(shop, 'cherry-pick', '--abort'),
+  // The message of another commit.
+  call(shop, 'commit', '-C', 'side', '--allow-empty'),
+  read(shop, 'log', '-1', '--format=%B'),
+  call(shop, 'commit', '-C', 'nowhere', '--allow-empty'),
+  // A hook refuses a commit, a merge and a revert, each with what it leaves.
+  refuse('pre-commit', 'not clean'),
+  call(shop, 'commit', '-am', 'no'),
+  call(shop, 'reset'),
+  call(shop, 'commit', '-m', 'no', '--allow-empty'),
+  refuse('pre-commit', null),
+  call(shop, 'switch', '-c', 'third', 'main~1'),
+  call(shop, 'switch', 'main~1', '--detach'),
+  refuse('commit-msg', 'no number'),
+  write(shop, 'more.txt', 'more\n'),
+  call(shop, 'add', 'more.txt'),
+  call(shop, 'commit', '-m', 'no'),
+  call(shop, 'commit', '--no-verify', '-m', 'more'),
+  refuse('commit-msg', null),
+  ...['pre-merge-commit', 'prepare-commit-msg', 'commit-msg'].flatMap((hook) => [
+    refuse(hook, 'the tests fail'),
+    call(shop, 'merge', '--no-ff', '--no-edit', 'main'),
+    read(shop, 'rev-parse', '--verify', '--quiet', 'MERGE_HEAD'),
+    call(shop, 'merge', '--no-ff', '--no-edit', 'main'),
+    call(shop, 'merge', '--abort'),
+    refuse(hook, null),
+  ]),
+  refuse('pre-commit', 'only for a commit'),
+  call(shop, 'merge', '--no-ff', '--no-edit', 'main'),
+  refuse('pre-commit', null),
+  refuse('commit-msg', 'not asked by a revert'),
+  call(shop, 'revert', '--no-edit', '-m', '1', 'HEAD'),
+  call(shop, 'revert', '--no-edit', 'HEAD'),
+  refuse('commit-msg', null),
+  refuse('prepare-commit-msg', 'no'),
+  call(shop, 'commit', '--no-verify', '--allow-empty', '-m', 'no'),
+  call(shop, 'revert', '--no-edit', '-m', '1', 'HEAD~2'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'REVERT_HEAD'),
+  call(shop, 'revert', '--abort'),
+  feed(shop, ['till.txt', 'other.txt'], 'restore', '--source=HEAD', '--staged', '--worktree'),
+  feed(shop, ['till.txt'], 'restore', '--source=HEAD', '--staged', '--worktree'),
+  call(shop, 'cherry-pick', 'side'),
+  call(shop, 'cherry-pick', '--abort'),
+  refuse('prepare-commit-msg', null),
+  // No key signs.
+  call(shop, 'config', 'gpg.program', 'no-such-program'),
+  call(shop, 'config', 'commit.gpgsign', 'true'),
+  call(shop, 'commit', '-am', 'no'),
+  call(shop, 'switch', '--detach', 'main~2'),
+  call(shop, 'merge', '--no-ff', '--no-edit', 'side'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'MERGE_HEAD'),
+  call(shop, 'merge', '--abort'),
+  call(shop, 'revert', '--no-edit', 'HEAD'),
+  call(shop, 'config', 'commit.gpgsign', 'false'),
+]
+
+/** What a kill leaves: the lock of the index, for the main checkout and for a worktree. */
+const locking: readonly Step[] = [
+  ...forked,
+  call(shop, 'worktree', 'add', '-b', 'agent', 'tree'),
+  refuse('pre-merge-commit', 'no'),
+  call(shop, ...mergeSide),
+  refuse('pre-merge-commit', null),
+  write(shop, '.git/index.lock', ''),
+  call(shop, 'merge', '--abort'),
+  lose('.git/index.lock'),
+  call(shop, 'merge', '--abort'),
+  write(shop, '.git/index.lock', ''),
+  write(shop, 'kept.txt', 'carried\n'),
+  call(shop, 'add', '-A'),
+  call(shop, 'commit', '-am', 'no'),
+  call(shop, 'reset'),
+  call(shop, 'read-tree', '--empty'),
+  call(shop, 'checkout', '--', 'kept.txt'),
+  call(shop, 'restore', '--source=HEAD', '--staged', '--worktree', '--', 'kept.txt'),
+  call(shop, ...mergeSide),
+  call(shop, 'merge', '--no-ff', '--no-edit', 'main'),
+  call(shop, 'revert', '--no-edit', 'HEAD'),
+  call(shop, 'cherry-pick', 'side'),
+  call(shop, 'switch', 'side'),
+  call(shop, 'switch', '-c', 'other', 'side'),
+  call(shop, 'switch', '-c', 'other'),
+  call(tree, ...mergeSide),
+  write(shop, '.git/worktrees/tree/index.lock', ''),
+  call(tree, 'reset'),
+]
+
+const writing = ['diff', '--binary', '--no-ext-diff', '--no-textconv'] as const
+
+/** How paths are read. */
+const naming: readonly Step[] = [
+  ...['app/[id].txt', 'app/i.txt', 'app/deep/a.txt', 'b.txt', 'c.txt', '-d.txt', 'same.txt'].map((file) =>
+    write(shop, file, 'old\n'),
+  ),
+  call(shop, 'add', '-A'),
+  call(shop, 'commit', '-m', 'first'),
+  ...['app/[id].txt', 'app/i.txt', 'app/deep/a.txt', 'b.txt', '-d.txt'].map((file) => write(shop, file, 'newer\n')),
+  lose('c.txt'),
+  write(shop, 'new.txt', 'new\n'),
+  // What differs from the index, written into a file, over an earlier one too.
+  ...[['app/[id].txt', 'b.txt', 'c.txt', 'new.txt', 'same.txt'], ['app'], ['nowhere.txt']].map((paths) =>
+    call(shop, '--literal-pathspecs', ...writing, '--output=/shop/.git/kept.patch', '--', ...paths),
+  ),
+  call(shop, '--literal-pathspecs', ...writing, '--output=/shop/.git/nowhere/kept.patch', '--', 'b.txt'),
+  // Names taken literally, behind "--" and from standard input.
+  call(shop, '--literal-pathspecs', 'checkout', '--', 'app/[id].txt'),
+  write(shop, 'app/[id].txt', 'newer\n'),
+  feed(shop, ['app/[id].txt', '-d.txt'], '--literal-pathspecs', 'add', '-A'),
+  feed(shop, ['app/[id].txt'], '--literal-pathspecs', 'checkout'),
+  feed(shop, ['app/[id].txt'], '--literal-pathspecs', 'checkout', 'HEAD'),
+  call(shop, 'checkout', 'HEAD', '--', '-d.txt'),
+  // A folder, a path in the folder a call runs in, and one that is not there beside one that is.
+  call('app', 'checkout', '--', 'deep'),
+  call('app', 'checkout', '--', 'b.txt'),
+  call(shop, 'checkout', '--', 'b.txt', 'nowhere.txt'),
+  call('app', 'add', 'i.txt'),
+  // What is staged comes back from the commit alone: a changed, a deleted and a new file.
+  call(shop, 'add', '-A'),
+  call(shop, 'checkout', '--', 'app/i.txt'),
+  call(shop, 'checkout', '--', 'c.txt'),
+  call(shop, 'checkout', 'HEAD', '--', 'app/i.txt', 'c.txt'),
+  call(shop, 'checkout', 'HEAD', '--', 'new.txt'),
+  call(shop, 'restore', '--source=HEAD', '--staged', '--worktree', '--', 'new.txt', 'app', 'b.txt'),
+  call(shop, 'restore', '--source=HEAD', '--staged', '--worktree', '--', 'new.txt'),
+  // An ignored file that is named is left out, and the others are added.
+  write(shop, '.git/info/exclude', 'mine.txt\nmade/\n'),
+  write(shop, 'mine.txt', 'mine\n'),
+  write(shop, 'made/a.js', 'made\n'),
+  write(shop, 'new.txt', 'new\n'),
+  call(shop, 'add', 'mine.txt', 'new.txt'),
+  call(shop, 'add', 'made'),
+  call(shop, 'add', '.'),
+]
+
+/** How a program tells a landing that a kill left staged, and what a merge would bring. */
+const comparing: readonly Step[] = [
+  ...forked,
+  read(shop, 'diff', '--raw', '-z', '--no-renames', '--no-abbrev', 'main', 'side'),
+  read(shop, 'diff', '--raw', '-z', '--no-renames', '--no-abbrev', 'side', 'main'),
+  { at: shop, args: ['hash-object', '--stdin-paths'], isRead: true, stdin: 'till.txt\nkept.txt\n' },
+  { at: shop, args: ['hash-object', '--stdin-paths'], stdin: 'till.txt\nnowhere.txt\n' },
+  read(shop, 'write-tree'),
+  read(shop, 'merge-tree', '--write-tree', 'main', 'side'),
+  read(shop, 'log', '-1', '--format=%T', 'main'),
+  // What it holds already.
+  read(shop, 'merge-tree', '--write-tree', 'main', 'main~1'),
+  // From another commit than the last one both hold.
+  read(shop, 'merge-tree', '--write-tree', '--merge-base=main', 'main', 'side'),
+  call(shop, 'merge-tree', '--write-tree', 'main', 'nowhere'),
+  write(shop, 'kept.txt', 'carried\n'),
+  refuse('pre-merge-commit', 'no'),
+  call(shop, ...mergeSide),
+  read(shop, 'write-tree'),
+  { at: shop, args: ['hash-object', '--stdin-paths'], isRead: true, stdin: 'till.txt\nnew.txt\n' },
+  call(shop, 'reset', '--merge'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'MERGE_HEAD'),
+  refuse('pre-merge-commit', null),
+  // A staged change on which another follows keeps all of it from going.
+  write(shop, 'more.txt', 'more\n'),
+  write(shop, 'till.txt', till('staged')),
+  call(shop, 'add', 'till.txt', 'more.txt'),
+  write(shop, 'till.txt', till('changed')),
+  call(shop, 'reset', '--merge'),
+  call(shop, 'add', 'till.txt'),
+  call(shop, 'reset', '--merge'),
+  // The same with a conflict.
+  write(shop, 'till.txt', till('main')),
+  call(shop, 'commit', '-am', 'main'),
+  call(shop, 'merge-tree', '--write-tree', 'main', 'side'),
+  write(shop, 'kept.txt', 'carried\n'),
+  call(shop, ...mergeSide),
+  call(shop, 'write-tree'),
+  call(shop, 'reset', '--merge'),
+  // A merge that is finished, taken back beside a change that is not staged and a new file.
+  write(shop, 'kept.txt', 'carried\n'),
+  write(shop, 'beside.txt', 'beside\n'),
+  call(shop, 'merge', '--no-ff', '--no-edit', 'side~1'),
+  call(shop, 'switch', '-c', 'taken', 'side~1'),
+  write(shop, 'taken.txt', 'taken\n'),
+  call(shop, 'add', 'taken.txt'),
+  call(shop, 'commit', '-m', 'taken'),
+  call(shop, 'switch', 'main'),
+  call(shop, 'merge', '--no-ff', '--no-edit', 'taken'),
+  call(shop, 'reset', '--merge', 'nowhere'),
+  call(shop, 'reset', '--merge', 'HEAD^1'),
+  read(shop, 'log', '-1', '--format=%s'),
+  call(shop, 'merge', '--no-ff', '--no-edit', 'taken'),
+  write(shop, 'taken.txt', 'changed\n'),
+  call(shop, 'reset', '--merge', 'HEAD^1'),
+  lose('taken.txt'),
+  call(shop, 'reset', '--merge', 'HEAD^1'),
+  write(shop, 'taken.txt', 'mine\n'),
+  call(shop, 'reset', '--merge', 'taken'),
+  lose('taken.txt'),
+  lose('beside.txt'),
+  call(shop, 'checkout', '--', 'kept.txt'),
+  // The commit two branches were parted at, once one of them was merged into the other.
+  call(shop, 'switch', '-c', 'agent', 'side'),
+  call(shop, 'commit', '--allow-empty', '-m', 'agent'),
+  read(shop, 'merge-base', 'agent', 'side'),
+  read(shop, 'merge-base', 'main', 'agent'),
+  call(shop, 'switch', '-c', 'both', 'side~1'),
+  call(shop, 'merge', '--no-ff', '--no-edit', 'side'),
+  read(shop, 'merge-base', 'both', 'agent'),
+  read(shop, 'merge-base', 'both', 'main'),
+]
+
+/** A landing: its commit is made in the worktree on no branch, and the checkout follows to it beside what is changed there. */
+const following: readonly Step[] = [
+  ...forked,
+  call(shop, 'worktree', 'add', 'tree', 'side'),
+  call(tree, 'switch', '--detach', 'main'),
+  call(tree, 'merge', '--no-ff', '--no-edit', '-m', "Merge branch 'side' into main", 'side'),
+  read(tree, 'log', '-1', '--format=%P %s'),
+  call(tree, 'switch', '-c', 'made'),
+  call(tree, 'checkout', '--force', 'side', '--'),
+  // What stands in the way: a changed file, a staged one, a new one and an ignored one.
+  write(shop, 'till.txt', till('mine')),
+  call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
+  call(shop, 'add', 'till.txt'),
+  call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
+  call(shop, 'checkout', 'HEAD', '--', 'till.txt'),
+  write(shop, 'new.txt', 'mine\n'),
+  call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
+  write(shop, '.git/info/exclude', 'new.txt\n'),
+  call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
+  lose('new.txt'),
+  write(shop, '.git/index.lock', ''),
+  call(shop, 'merge', '--ff-only', 'made'),
+  lose('.git/index.lock'),
+  // Beside a file that is staged and changed again it goes, and beside another commit it does not.
+  write(shop, 'kept.txt', 'staged\n'),
+  call(shop, 'add', 'kept.txt'),
+  write(shop, 'kept.txt', 'changed\n'),
+  call(shop, 'merge', '--ff-only', '--no-overwrite-ignore', 'made'),
+  read(shop, 'log', '-1', '--format=%P %s'),
+  call(shop, 'merge', '--ff-only', 'made'),
+  call(tree, 'commit', '--allow-empty', '-m', 'apart'),
+  call(shop, 'merge', '--ff-only', 'side'),
+  // By force a branch comes back over an open merge, a changed file and a new one in the way.
+  call(tree, 'switch', '--detach', 'made~1'),
+  refuse('commit-msg', 'no'),
+  call(tree, 'merge', '--no-ff', '--no-edit', 'side'),
+  write(tree, 'till.txt', till('a hook')),
+  write(tree, 'beside.txt', 'beside\n'),
+  call(tree, 'checkout', '--force', 'side', '--'),
+  read(tree, 'branch', '--show-current'),
+  read(tree, 'rev-parse', '--verify', '--quiet', 'MERGE_HEAD'),
+]
+
+const place = '.claude/worktrees/agent'
+
+/** A worktree that is locked, lost its `.git`, was deleted, or lacks a file. */
+const losing: readonly Step[] = [
+  ...forked,
+  write(shop, '.git/info/exclude', '.claude/worktrees/\n'),
+  call(shop, 'worktree', 'add', '-b', 'agent', place),
+  // The folder that git ignores in the checkout around it is a checkout of its own.
+  call(place, 'check-ignore', '-q', '.'),
+  call(shop, 'check-ignore', '-q', place),
+  read(place, 'rev-parse', '--git-path', 'info/exclude'),
+  // A file that is missing is a change.
+  lose(`${place}/kept.txt`),
+  call(shop, 'worktree', 'remove', place),
+  // Without its ".git" git answers for the checkout around it, and neither takes it away nor makes it anew.
+  write(shop, 'kept.txt', 'carried\n'),
+  lose(`${place}/.git`),
+  read(shop, 'worktree', 'list', '--porcelain'),
+  read(place, 'rev-parse', '--show-toplevel'),
+  read(place, 'branch', '--show-current'),
+  read(place, 'status', '--porcelain', '-z', '-uall'),
+  call(place, 'checkout', '--', 'kept.txt'),
+  call(place, 'add', 'till.txt'),
+  call(place, 'add', '-A'),
+  call(place, 'commit', '-m', 'not the agent'),
+  call(shop, 'worktree', 'remove', place),
+  call(shop, 'worktree', 'remove', '--force', place),
+  call(shop, 'worktree', 'add', '--force', place, 'agent'),
+  call(shop, 'worktree', 'lock', place),
+  call(shop, 'worktree', 'unlock', place),
+  call(shop, 'branch', '-D', 'agent'),
+  // Deleted, with the lock of an agent that was killed.
+  call(shop, 'worktree', 'lock', '--reason', 'an agent', place),
+  lose(place),
+  call(shop, 'worktree', 'remove', place),
+  call(shop, 'worktree', 'add', '--force', place, 'agent'),
+  call(shop, 'worktree', 'unlock', place),
+  call(shop, 'worktree', 'add', '--force', place, 'agent'),
+  read(place, 'log', '-1', '--format=%s'),
+  // On another branch than its own, and on none.
+  call(place, 'switch', '-c', 'feature'),
+  write(place, 'made.txt', 'made\n'),
+  call(place, 'add', '-A'),
+  call(place, 'commit', '-m', 'made'),
+  read(shop, 'for-each-ref', '--format=%(refname)', '--contains', 'feature', 'refs/heads'),
+  call(place, 'switch', '--detach', 'feature'),
+  call(place, 'commit', '--allow-empty', '-m', 'alone'),
+  { at: place, args: ['for-each-ref', '--format=%(refname)', '--contains', 'HEAD'], isRead: true },
+  { at: place, args: ['for-each-ref', '--format=%(refname)', '--contains', 'HEAD~1'], isRead: true },
+  call(shop, 'for-each-ref', '--format=%(refname)', '--contains', 'nowhere'),
+  call(shop, 'worktree', 'remove', place),
+]
+
+/** Branches of a remote, the order and the choice of commits, and files under another name. */
+const reading: readonly Step[] = [
+  ...forked,
+  call(shop, 'remote', 'add', 'origin', '../origin.git'),
+  call(shop, 'push', 'origin', 'main'),
+  call(shop, 'push', 'origin', 'side'),
+  call(shop, 'switch', '-c', 'feature/side', 'side'),
+  wait(Date.UTC(2026, 5, 7, 22, 30)),
+  call(shop, 'commit', '--allow-empty', '-m', 'feature'),
+  call(shop, 'push', 'origin', 'feature/side'),
+  read(shop, 'ls-remote', '--heads', 'origin'),
+  read(shop, 'ls-remote', '--heads', 'origin', 'side'),
+  read(shop, 'ls-remote', '--heads', 'origin', 'refs/heads/side'),
+  // The remote's own branch, once the one it points to is gone.
+  call(shop, 'remote', 'set-head', 'origin', 'side'),
+  read(shop, 'for-each-ref', '--format=%(refname)', 'refs/remotes'),
+  call(shop, 'push', 'origin', '--delete', 'side'),
+  read(shop, 'symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/HEAD^{commit}'),
+  read(shop, 'for-each-ref', '--format=%(refname)', 'refs/remotes'),
+  // A branch that the remote alone lost, and one deleted here only where it stands at a commit.
+  { at: shop, dropped: 'feature/side' },
+  read(shop, 'ls-remote', '--heads', 'origin'),
+  read(shop, 'for-each-ref', '--format=%(refname)', 'refs/remotes'),
+  call(shop, 'push', 'origin', '--delete', 'feature/side'),
+  read(shop, 'for-each-ref', '--format=%(refname)', 'refs/remotes'),
+  call(shop, 'switch', '-c', 'moved', 'side'),
+  call(shop, 'switch', 'main'),
+  call(shop, 'update-ref', '-d', 'refs/heads/moved', 'main'),
+  call(shop, 'update-ref', '-d', 'refs/heads/moved', 'nowhere'),
+  call(shop, 'update-ref', '-d', 'refs/heads/none', 'main'),
+  read(shop, 'for-each-ref', '--format=%(refname)', 'refs/heads'),
+  call(shop, 'update-ref', '-d', 'refs/heads/moved', 'side'),
+  call(shop, 'update-ref', '-d', 'refs/heads/moved', 'side'),
+  call(shop, 'update-ref', '-d', 'refs/remotes/origin/feature/side', 'feature/side'),
+  read(shop, 'for-each-ref', '--format=%(refname)'),
+  // What a new branch follows.
+  call(shop, 'switch', '-c', 'own', 'origin/main'),
+  read(shop, 'config', '--get', 'branch.own.remote'),
+  read(shop, 'config', '--get', 'branch.own.merge'),
+  call(shop, 'switch', '--no-track', '-c', 'free', 'origin/main'),
+  read(shop, 'config', '--get', 'branch.free.remote'),
+  call(shop, 'worktree', 'add', '-b', 'agent', 'tree', 'origin/main'),
+  read(shop, 'config', '--get', 'branch.agent.merge'),
+  call(shop, 'worktree', 'remove', 'tree'),
+  // An id nobody knows.
+  read(shop, 'rev-parse', '--verify', '--quiet', '1234567890'.repeat(4)),
+  read(shop, 'rev-parse', '--verify', '--quiet', `${'1234567890'.repeat(4)}^{commit}`),
+  call(shop, 'revert', '--no-edit', '1234567890'.repeat(4)),
+  // The newest commit first: the one of the second parent here.
+  call(shop, 'switch', 'main'),
+  wait(Date.UTC(2026, 5, 7, 22, 20)),
+  call(shop, 'commit', '--allow-empty', '-m', 'main'),
+  wait(Date.UTC(2026, 5, 7, 22, 50)),
+  call(shop, 'merge', '--no-ff', '--no-edit', 'feature/side'),
+  call(shop, 'commit', '--allow-empty', '-m', 'after'),
+  read(shop, 'log', '--format=%s %ct'),
+  read(shop, 'log', '--first-parent', '--format=%s'),
+  read(shop, 'log', '--first-parent', '--merges', '--format=%H %P', 'side~1..main'),
+  read(shop, 'rev-list', '--no-merges', 'side..main'),
+  read(shop, 'rev-list', '--first-parent', '--no-merges', 'side..main'),
+  // Files that were renamed and not changed, one of them twice over.
+  lose('till.txt'),
+  write(shop, 'moved.txt', till('side')),
+  call(shop, 'add', '-A'),
+  write(shop, 'other.txt', 'other\n'),
+  read(shop, 'status', '--porcelain'),
+  read(shop, 'status', '--porcelain', '-z'),
+  read(shop, 'diff', '--name-only', 'HEAD'),
+  read(shop, 'diff', '--numstat', 'HEAD'),
+  read(shop, 'diff', '--numstat', '-z', 'HEAD'),
+  write(shop, 'moved.txt', till('moved')),
+  read(shop, 'status', '--porcelain', '-z'),
+  // The branch that is checked out goes by its ref too, and leaves every file as new.
+  call(shop, 'update-ref', '-d', 'refs/heads/main', 'main'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'HEAD'),
+]
+
+/** The output with each commit's id as its number among those this git has named, since the two never give the same id. */
+function numbered(output: string, named: string[]): string {
+  return output.replace(/\b[0-9a-f]{40}\b/g, (id) => {
+    if (!named.includes(id)) named.push(id)
+    return `<commit ${String(named.indexOf(id))}>`
+  })
+}
+
+/** The output of the real git with the repository's folder as the made-up one names it, and no reason in git's own words. */
+const placed = (output: string): string =>
+  output.replace(/(?:[A-Za-z]:)?\/[^\n\0]*orchestra-git-[^/]+\/shop/g, '/shop').replace(/^prunable .*$/gm, 'prunable')
+
+/** Every file below the folder by its path, but for git's own and for one with a conflict, whose signs git names itself. */
+function filesBelow(folder: string): Readonly<Record<string, string>> {
+  const found = readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .map((path) => [path.slice(folder.length + 1).replaceAll('\\', '/'), readFileSync(path, 'utf8')] as const)
+  return Object.fromEntries(found.filter(isCompared).sort())
+}
+const isCompared = ([path, text]: readonly [string, string]): boolean =>
+  !/(?:^|\/)\.git(?:\/|$)/.test(path) && !text.includes('<<<<<<< ')
+
+/** No setting of the machine reaches git: an empty file in this folder stands for the person's, and no variable is handed on. */
+function settingsIn(folder: string): NodeJS.ProcessEnv {
+  const none = join(folder, 'no-settings')
+  writeFileSync(none, '')
+  const kept = Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith('GIT_'))
+  // Git looks for the person's ignore file in this folder, which holds none.
+  return { ...Object.fromEntries(kept), GIT_CONFIG_GLOBAL: none, GIT_CONFIG_NOSYSTEM: '1', XDG_CONFIG_HOME: folder }
+}
+const settings = [
+  ['user.name', 'Ada'],
+  ['user.email', 'ada@localhost'],
+  ['core.autocrlf', 'false'],
+] as const
+
+/**
+ * An exit code as it is compared. A `revert` or a `cherry-pick` whose commit is refused, by a hook or since no key signs it,
+ * ended with 128 up to git 2.53 and ends with 1 in 2.56, and git's manual names no code for either command.
+ */
+const comparedCode = ([command = '']: readonly string[], exitCode: number | null): number | null =>
+  /^(?:revert|cherry-pick)$/.test(command) && exitCode === 128 ? 1 : exitCode
+
+/** Makes the steps in a scratch repository and in the made-up git, and compares the two after each. */
+function compare(steps: readonly Step[]): void {
+  const folder = mkdtempSync(join(tmpdir(), 'orchestra-git-'))
+  try {
+    const env = settingsIn(folder)
+    const root = join(folder, 'shop')
+    const real = (at: string, args: readonly string[], input = '') => {
+      const { status, stdout, stderr } = spawnSync('git', args, { cwd: join(root, at), env, encoding: 'utf8', input })
+      return { exitCode: status, stdout, stderr }
+    }
+    assert.equal(spawnSync('git', ['init', '-b', 'main', root], { env }).status, 0, 'git makes the scratch repository')
+    const remote = join(folder, 'origin.git')
+    assert.equal(spawnSync('git', ['init', '--bare', '-b', 'main', remote], { env }).status, 0, 'git makes the remote')
+    for (const setting of settings) assert.equal(real(shop, ['config', ...setting]).exitCode, 0)
+
+    const files = new Map<string, string>()
+    const madeUp = makeGit(files)
+    const folderOf = (at: string): string => (at === '' ? '/shop' : `/shop/${at}`)
+    const stand = (time: number): void => {
+      madeUp.clock.now = time
+      // An hour ahead of UTC, as the made-up git writes each time.
+      env.GIT_COMMITTER_DATE = `@${String(time / 1000)} +0100`
+    }
+    stand(madeUp.clock.now)
+    madeUp.run('/shop', ['init', '-b', 'main'])
+    const named = { madeUp: [] as string[], real: [] as string[] }
+
+    for (const [index, step] of steps.entries()) {
+      const { at } = step
+      const said = `step ${String(index + 1)}, ${JSON.stringify(step)}`
+      if ('args' in step) {
+        const ours = madeUp.run(folderOf(at), step.args, step.stdin)
+        // A file that a call writes lies in git's own folder, where the files are not compared.
+        const theirs = real(
+          at,
+          step.args.map((arg) => arg.replace('--output=/shop', `--output=${root}`)),
+          step.stdin,
+        )
+        const codes = [ours, theirs].map(({ exitCode }) => comparedCode(step.args, exitCode))
+        assert.equal(codes[0], codes[1], `${said}: the exit code, where git said ${theirs.stderr}`)
+        for (const text of madeUp.hooks.values()) {
+          assert.equal(ours.stderr.includes(text), theirs.stderr.includes(text), `${said}: the words of the hook`)
+        }
+        if (step.isRead) {
+          const output = numbered(ours.stdout.replace(/^prunable .*$/gm, 'prunable'), named.madeUp)
+          assert.equal(output, numbered(placed(theirs.stdout), named.real), `${said}: the output`)
+        }
+        const written = step.args.find((arg) => arg.startsWith('--output=/shop/'))?.slice('--output=/shop/'.length)
+        if (written !== undefined && ours.exitCode === 0) {
+          const patch = readFileSync(join(root, written), 'utf8')
+          const named = [...patch.matchAll(/^diff --git a\/(.+) b\//gm)].map(([, path = '']) => `${path}\n`)
+          assert.equal(files.get(`/shop/${written}`), named.join(''), `${said}: the paths in the file`)
+        }
+      } else if ('time' in step) {
+        stand(step.time)
+      } else if ('dropped' in step) {
+        madeUp.dropOnRemote('origin', step.dropped)
+        const gone = spawnSync('git', ['update-ref', '-d', `refs/heads/${step.dropped}`], { cwd: remote, env })
+        assert.equal(gone.status, 0, said)
+      } else if ('hook' in step) {
+        const file = join(root, '.git', 'hooks', step.hook)
+        if (step.says === null) {
+          madeUp.hooks.delete(step.hook)
+          rmSync(file)
+        } else {
+          madeUp.hooks.set(step.hook, step.says)
+          mkdirSync(dirname(file), { recursive: true })
+          writeFileSync(file, `#!/bin/sh\necho '${step.says}' >&2\nexit 1\n`, { mode: 0o755 })
+        }
+      } else if ('deleted' in step) {
+        const lost = `/shop/${step.deleted}`
+        for (const file of [...files.keys()]) if (file === lost || file.startsWith(`${lost}/`)) files.delete(file)
+        rmSync(join(root, step.deleted), { recursive: true })
+      } else {
+        files.set(`${folderOf(at)}/${step.file}`, step.text)
+        const file = join(root, at, step.file)
+        mkdirSync(dirname(file), { recursive: true })
+        writeFileSync(file, step.text)
+      }
+      for (const place of madeUp.checkouts().map(({ path }) => path.slice('/shop/'.length))) {
+        if (!existsSync(join(root, place))) continue
+        const status = ['status', '--porcelain', '--no-renames', '-z']
+        assert.equal(madeUp.run(folderOf(place), status).stdout, real(place, status).stdout, `${said}: the status`)
+      }
+      const ours = [...files].map(([path, text]) => [path.slice('/shop/'.length), text] as const)
+      assert.deepEqual(Object.fromEntries(ours.filter(isCompared).sort()), filesBelow(root), `${said}: the files`)
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+}
+
+const parts = { steps, overwriting, opening, locking, naming, comparing, following, losing, reading }
+for (const [name, part] of Object.entries(parts)) {
+  test(`the made-up git of the tests answers as the real one does: ${name}`, () => {
+    compare(part)
+  })
+}
+
+test('a submodule in a worktree is listed, shown as changed and in the way as the real one is', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'orchestra-git-'))
+  try {
+    const env = settingsIn(folder)
+    const [library, root] = [join(folder, 'library'), join(folder, 'shop')]
+    const inTree = join(root, 'tree')
+    const real = (cwd: string, ...args: readonly string[]) => {
+      const { status, stdout } = spawnSync('git', args, { cwd, env, encoding: 'utf8' })
+      return { exitCode: status, stdout }
+    }
+    const make = (cwd: string, ...args: readonly string[]): void => {
+      assert.equal(real(cwd, ...args).exitCode, 0, args.join(' '))
+    }
+    for (const path of [library, root]) {
+      make(folder, 'init', '-b', 'main', path)
+      for (const setting of settings) make(path, 'config', ...setting)
+      writeFileSync(join(path, 'changed.txt'), 'old\n')
+      make(path, 'add', '-A')
+      make(path, 'commit', '-m', 'first')
+    }
+    const files = new Map([['/shop/changed.txt', 'old\n']])
+    const madeUp = makeGit(files)
+    const run = (at: string, ...args: readonly string[]) => madeUp.run(at, args)
+    for (const args of [
+      ['init', '-b', 'main'],
+      ['add', '-A'],
+      ['commit', '-m', 'first'],
+    ])
+      run('/shop', ...args)
+    make(root, '-c', 'protocol.file.allow=always', 'submodule', 'add', library, 'lib')
+    make(root, 'commit', '-m', 'library')
+    make(root, 'worktree', 'add', '-b', 'agent', 'tree')
+    run('/shop', 'worktree', 'add', '-b', 'agent', 'tree')
+    const list = ['submodule', 'status', '--recursive']
+    // Before it is checked out git names it with a "-", and the made-up one knows none.
+    assert.match(real(inTree, ...list).stdout, /^-/)
+    make(inTree, '-c', 'protocol.file.allow=always', 'submodule', 'update', '--init')
+
+    const compareTree = (state: 'clean' | 'changed' | 'moved'): void => {
+      madeUp.submodules.set('/shop/tree/lib', state)
+      for (const [at, ...args] of [
+        ['', 'status', '--porcelain', '-z'],
+        ['/lib', 'status', '--porcelain'],
+        ['', ...list],
+        ['/..', 'worktree', 'remove', 'tree'],
+      ] as const) {
+        const [ours, theirs] = [
+          run(join('/shop/tree', at).replaceAll('\\', '/'), ...args),
+          real(join(inTree, at), ...args),
+        ]
+        const plain = (text: string): string =>
+          text.replace(/[0-9a-f]{40}/, '<commit>').replace(/ \(.*\)$/m, ' (<name>)')
+        assert.deepEqual(
+          [ours.exitCode, plain(ours.stdout)],
+          [theirs.exitCode, plain(theirs.stdout)],
+          `${state}: ${args.join(' ')}`,
+        )
+      }
+    }
+    compareTree('clean')
+    writeFileSync(join(inTree, 'lib', 'changed.txt'), 'new\n')
+    compareTree('changed')
+    for (const setting of settings) make(join(inTree, 'lib'), 'config', ...setting)
+    make(join(inTree, 'lib'), 'commit', '-am', 'second')
+    compareTree('moved')
+    const forced = ['worktree', 'remove', '--force', 'tree']
+    assert.deepEqual([run('/shop', ...forced).exitCode, real(root, ...forced).exitCode], [0, 0])
+    assert.deepEqual([files.has('/shop/tree/.git'), existsSync(inTree)], [false, false])
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+})
+
+test('a link is an entry of its own, as the real one takes it', { skip: process.platform === 'win32' }, () => {
+  const folder = mkdtempSync(join(tmpdir(), 'orchestra-git-'))
+  try {
+    const env = settingsIn(folder)
+    const root = join(folder, 'shop')
+    assert.equal(spawnSync('git', ['init', '-b', 'main', root], { env }).status, 0)
+    for (const setting of settings) spawnSync('git', ['config', ...setting], { cwd: root, env })
+    const files = new Map([['/shop/.gitignore', 'node_modules/\nleft\n']])
+    writeFileSync(join(root, '.gitignore'), 'node_modules/\nleft\n')
+    const links = new Map<string, string | null>()
+    for (const [name, lead] of [
+      ['node_modules', '/'],
+      ['kept', '/'],
+      ['left', '/'],
+      ['gone', '/no/such/folder'],
+    ] as const) {
+      symlinkSync(lead, join(root, name))
+      links.set(`/shop/${name}`, lead)
+    }
+    const madeUp = makeGit(files, links)
+    madeUp.run('/shop', ['init', '-b', 'main'])
+    const steps = [
+      ['status', '--porcelain', '-z', '-uall'],
+      ['add', '-A'],
+      ['ls-files', '-z'],
+      ['commit', '-m', 'links'],
+      ['worktree', 'add', '-b', 'agent', 'tree'],
+      ['worktree', 'remove', 'tree'],
+      ['status', '--porcelain', '-z', '-uall'],
+    ]
+    for (const args of steps) {
+      const theirs = spawnSync('git', args, { cwd: root, env, encoding: 'utf8' })
+      const ours = madeUp.run('/shop', args)
+      assert.equal(ours.exitCode, theirs.status, args.join(' '))
+      if (/^(?:status|ls-files)$/.test(args[0] ?? '')) assert.equal(ours.stdout, theirs.stdout, args.join(' '))
+      const isThere = lstatSync(join(root, 'tree', 'kept'), { throwIfNoEntry: false })?.isSymbolicLink() === true
+      assert.equal(links.has('/shop/tree/kept'), isThere, `${args.join(' ')}: the link in the worktree`)
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+})

@@ -3,7 +3,6 @@ name: runner
 description: Looks up, tries out, proves or measures what one order of orchestra's coordinator names, and changes no file of the project outside its own tree.
 model: opus
 effort: high
-maxTurns: 1000
 tools: Bash, PowerShell, Read, Grep, Glob, Edit, Write, NotebookEdit, WebFetch, WebSearch, SendMessage, mcp__orchestra__report
 ---
 

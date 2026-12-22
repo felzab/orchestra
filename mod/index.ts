@@ -12,10 +12,16 @@ import type { FaultPlace } from './core/fault.ts'
 import { answerCheck } from './events/check.ts'
 import { answerCommand, isAnswered, operationTyped } from './events/command.ts'
 import { answerAgentCall, answerSpawn, noteStep, onDefinition } from './events/dispatch.ts'
+import { answerFileCall } from './events/edits.ts'
 import { answerReport } from './events/end.ts'
+import { isolatePastFault } from './events/isolate-fault.ts'
+import { answerIsolate } from './events/isolate.ts'
 import { answerMessage, ownPlugin } from './events/messages.ts'
 import { answerToolOffer, isOffered, setOffered } from './events/offer.ts'
+import { answerRelease } from './events/release.ts'
 import { findHeldWork, makeScope, registerTools } from './events/session.ts'
+import { layBaseRef } from './events/settings.ts'
+import { answerShellCall } from './events/shell.ts'
 import { answerTool } from './events/tool.ts'
 import { beginTurn, takePrompt } from './events/turn.ts'
 import { noteUsage } from './events/usage.ts'
@@ -24,22 +30,21 @@ import { afterFault, FailedBeneath, guard } from './io/fault.ts'
 import { noteEnd } from './io/holder.ts'
 import { readWeek } from './io/usage.ts'
 import { breakOff } from './ops/do.ts'
-import { exitCodes, makeRegistry } from './ops/registry.ts'
+import { exitCodes, makeRegistry, startSteps } from './ops/registry.ts'
 import { operationOf } from './ops/sections.ts'
 import { refusalWhileStopped } from './ops/stop.ts'
 import { stopTexts } from './text/stop.ts'
 
-const placeAt = (event: string, payload: object, agentId?: string): FaultPlace => ({
+const placeAt = (event: string, agentId?: string): FaultPlace => ({
   event,
   operation: null,
   tool: null,
   agentId: agentId ?? null,
-  payload,
 })
 
 /** Where the program answers the command itself, the sentence on a fault is the answer and is not shown beside it. */
 const placeOfCommand = (e: { readonly command: string }, operation: string | null): FaultPlace => ({
-  ...placeAt('command.run', e),
+  ...placeAt('command.run'),
   operation,
   isAnswered: isAnswered(e.command),
 })
@@ -49,12 +54,11 @@ const placeOfTool = (e: { readonly tool: string; readonly agentId?: string }): F
   operation: operationOf(e.tool),
   tool: e.tool,
   agentId: e.agentId ?? null,
-  payload: e,
 })
 
 /** A call of one of Claude Code's own tools, which is no operation. */
 const placeOfCall = (e: { readonly tool: string; readonly agentId?: string }): FaultPlace => ({
-  ...placeAt('tool.call', e, e.agentId),
+  ...placeAt('tool.call', e.agentId),
   tool: e.tool,
 })
 
@@ -73,7 +77,7 @@ const own = { plugin: ownPlugin }
 
 export const register: Register = (on) => {
   on('session.start', async ($, e, next) => {
-    await guard($, placeAt('session.start', e), next.signal, async (know) => {
+    await guard($, placeAt('session.start'), next.signal, async (know) => {
       await registerTools($)
       const scope = await makeScope($, next)
       know(scope)
@@ -82,29 +86,29 @@ export const register: Register = (on) => {
     return next(e)
   }).catch(async ($, e, next) => {
     if (next.called) return undefined
-    await afterFault($, placeAt('session.start', e), next.error)
+    await afterFault($, placeAt('session.start'), next.error)
     return next(e)
   })
 
   on('prompt.submit', async ($, e, next) => {
-    await guard($, placeAt('prompt.submit', e), next.signal, (know) =>
+    await guard($, placeAt('prompt.submit'), next.signal, (know) =>
       takePrompt($, { signal: next.signal, budget: next.budget, know }),
     )
     return next(e)
   }).catch(async ($, e, next) => {
     if (next.called) return undefined
-    await afterFault($, placeAt('prompt.submit', e), next.error)
+    await afterFault($, placeAt('prompt.submit'), next.error)
     return next(e)
   })
 
   on('turn.start', async ($, e, next) => {
-    await guard($, placeAt('turn.start', e, e.agentId), next.signal, (know) =>
+    await guard($, placeAt('turn.start', e.agentId), next.signal, (know) =>
       beginTurn($, e, { signal: next.signal, budget: next.budget, know }),
     )
     return next(e)
   }).catch(async ($, e, next) => {
     if (next.called) return undefined
-    await afterFault($, placeAt('turn.start', e, e.agentId), next.error)
+    await afterFault($, placeAt('turn.start', e.agentId), next.error)
     return next(e)
   })
 
@@ -137,34 +141,33 @@ export const register: Register = (on) => {
     // An agent of orchestra's keeps its own tools to its end, since it outlives the conversation that sent it out: a clear
     // empties the flag while the agent works on, and it could not file its report.
     const offered =
-      isOwnType(e.subagentType) ||
-      (await guard($, placeAt('tool.offer', e, e.agentId), next.signal, () => isOffered($)))
+      isOwnType(e.subagentType) || (await guard($, placeAt('tool.offer', e.agentId), next.signal, () => isOffered($)))
     return answerToolOffer(offered, () => next(e))
   }).catch(async ($, e, next) => {
-    await afterFault($, placeAt('tool.offer', e, e.agentId), next.error)
+    await afterFault($, placeAt('tool.offer', e.agentId), next.error)
     return next(e)
   })
 
   on('agent.offer', { provider: own }, async ($, e, next) => {
-    const offered = await guard($, placeAt('agent.offer', e, e.agentId), next.signal, () => isOffered($))
+    const offered = await guard($, placeAt('agent.offer', e.agentId), next.signal, () => isOffered($))
     return offered ? next(e) : { isOffered: false }
   }).catch(async ($, e, next) => {
     if (next.called) return undefined
-    await afterFault($, placeAt('agent.offer', e, e.agentId), next.error)
+    await afterFault($, placeAt('agent.offer', e.agentId), next.error)
     return next(e)
   })
 
   on('session.measure', { changed: 'rateLimits' }, async ($, e, next) => {
-    await guard($, placeAt('session.measure', e), next.signal, async (know) => {
+    await guard($, placeAt('session.measure'), next.signal, async (know) => {
       if (!(await isOffered($))) return
       const scope = await makeScope($, next)
       know(scope)
-      await noteUsage($, await readWeek($, e), scope)
+      await noteUsage($, readWeek(e), scope)
     })
     return next(e)
   }).catch(async ($, e, next) => {
     if (next.called) return undefined
-    await afterFault($, placeAt('session.measure', e), next.error)
+    await afterFault($, placeAt('session.measure'), next.error)
     return next(e)
   })
 
@@ -175,6 +178,7 @@ export const register: Register = (on) => {
         e,
         { signal: next.signal, budget: next.budget, know, goOn: onward(next) },
         makeRegistry($).dispatchHolds,
+        startSteps($),
       ),
     ),
   ).catch(async ($, e, next) => {
@@ -189,17 +193,18 @@ export const register: Register = (on) => {
   })
 
   on('agent.spawn', async ($, e, next) =>
-    guard($, placeAt('agent.spawn', e, e.parentAgentId), next.signal, (know) =>
+    guard($, placeAt('agent.spawn', e.parentAgentId), next.signal, (know) =>
       answerSpawn(
         $,
         e,
         { signal: next.signal, budget: next.budget, know, goOn: onward(next) },
         makeRegistry($).dispatchHolds,
+        startSteps($),
       ),
     ),
   ).catch(async ($, e, next) => {
     if (next.called) return undefined
-    await afterFault($, placeAt('agent.spawn', e, e.parentAgentId), next.error)
+    await afterFault($, placeAt('agent.spawn', e.parentAgentId), next.error)
     // As at the dispatch, for a new agent of orchestra's and for a message that would start an ended one again.
     const refusal = e.resume === undefined ? stopTexts.unheldDispatch : stopTexts.unheldMessage
     const stopped = await refusalWhileStopped($, e.subagentType, next, refusal)
@@ -209,23 +214,23 @@ export const register: Register = (on) => {
   })
 
   on('turn.step', async function* ($, e, next) {
-    await guard($, placeAt('turn.step', e, e.agentId), next.signal, (know) =>
+    await guard($, placeAt('turn.step', e.agentId), next.signal, (know) =>
       noteStep($, e, { signal: next.signal, budget: next.budget, know }),
     )
     return yield* next(e)
   }).catch(async function* ($, e, next) {
     if (next.called) throw new FailedBeneath(next.error.message)
-    await afterFault($, placeAt('turn.step', e, e.agentId), next.error)
+    await afterFault($, placeAt('turn.step', e.agentId), next.error)
     return yield* next(e)
   })
 
   on('agent.report', async ($, e, next) =>
-    guard($, placeAt('agent.report', e, e.agentId), next.signal, (know) =>
+    guard($, placeAt('agent.report', e.agentId), next.signal, (know) =>
       answerReport($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
     ),
   ).catch(async ($, e, next) => {
     if (next.called) return undefined
-    await afterFault($, placeAt('agent.report', e, e.agentId), next.error)
+    await afterFault($, placeAt('agent.report', e.agentId), next.error)
     return next(e)
   })
 
@@ -240,24 +245,77 @@ export const register: Register = (on) => {
   })
 
   on('tool.check', async ($, e, next) =>
-    guard($, placeAt('tool.check', e, e.agentId), next.signal, (know) =>
+    guard($, placeAt('tool.check', e.agentId), next.signal, (know) =>
       answerCheck($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
     ),
   ).catch(async ($, e, next) => {
     if (next.called) return undefined
-    await afterFault($, placeAt('tool.check', e, e.agentId), next.error)
+    await afterFault($, placeAt('tool.check', e.agentId), next.error)
+    return next(e)
+  })
+
+  on('tool.call', { tool: /^(Bash|PowerShell)$/ }, async ($, e, next) =>
+    guard($, placeOfCall(e), next.signal, (know) =>
+      answerShellCall($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+    ),
+  ).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeOfCall(e), next.error)
+    return next(e)
+  })
+
+  on('tool.call', { tool: /^(Edit|Write|NotebookEdit|Read|Grep)$/ }, async ($, e, next) =>
+    guard($, placeOfCall(e), next.signal, (know) =>
+      answerFileCall($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+    ),
+  ).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeOfCall(e), next.error)
+    return next(e)
+  })
+
+  on('settings.read', async ($, e, next) =>
+    guard($, placeAt('settings.read'), next.signal, (know) =>
+      layBaseRef($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+    ),
+  ).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeAt('settings.read'), next.error)
+    return next(e)
+  })
+
+  on('vcs.isolate', async ($, e, next) =>
+    guard($, placeAt('vcs.isolate', e.agentId), next.signal, (know) =>
+      answerIsolate($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+    ),
+  ).catch(async ($, e, next) => {
+    // A tree made past a fault of orchestra's is the agent's, whether or not the handler had gone on before it broke.
+    const made = await isolatePastFault($, e, next)
+    if (made === null && next.called) return undefined
+    await afterFault($, placeAt('vcs.isolate', e.agentId), next.error)
+    if (made !== null) return made
+    return next(e)
+  })
+
+  on('vcs.release', async ($, e, next) =>
+    guard($, placeAt('vcs.release', e.agentId), next.signal, (know) =>
+      answerRelease($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+    ),
+  ).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeAt('vcs.release', e.agentId), next.error)
     return next(e)
   })
 
   on('session.end', async ($, e, next) => {
-    await guard($, placeAt('session.end', e), next.signal, () => {
+    await guard($, placeAt('session.end'), next.signal, () => {
       noteEnd(e.sessionId, e.reason)
       return setOffered($, false)
     })
     return next(e)
   }).catch(async ($, e, next) => {
     if (next.called) return undefined
-    await afterFault($, placeAt('session.end', e), next.error)
+    await afterFault($, placeAt('session.end'), next.error)
     return next(e)
   })
 }

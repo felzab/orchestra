@@ -12,7 +12,6 @@ import type { BriefPart, JsonValue } from './types.ts'
 export interface Order {
   readonly name: string
   readonly job: Job
-  readonly round: number
   readonly item: PlannedItem
   readonly session: Session
   /** The session's branch and its commit, or `null` where the folder has no git. */
@@ -48,21 +47,17 @@ export interface Order {
 
 /** The text of the order, each part in its place; a part with nothing to say is left out. */
 export async function renderOrder(order: Order, parts: readonly BriefPart[]): Promise<string> {
-  const { name, job, round, item, session, base, root, notes } = order
+  const { name, job, item, session, base, root, notes } = order
   const facts = { item, job, session }
-  const added = await Promise.all(parts.filter((part) => part.applies(facts)).map((part) => part.text(facts)))
-  const header = [
-    briefTexts.agent(name),
-    briefTexts.job(job),
-    briefTexts.item(item.id, oneLine(item.title)),
-    briefTexts.round(round),
-  ]
+  const stands = await Promise.all(parts.map(async (part) => part.applies(facts)))
+  const added = await Promise.all(parts.filter((_part, index) => stands[index]).map((part) => part.text(facts)))
+  const header = [briefTexts.agent(name), briefTexts.job(job), briefTexts.item(item.id, oneLine(item.title))]
   if (order.isStrongest === true) header.push(briefTexts.strongest)
   if (order.earlier !== null) header.push(briefTexts.succeeds(oneLine(order.earlier.name)))
   if (base !== null) header.push(briefTexts.base(base.branch, base.commit))
   const pages = guidePages(root, { job, paths: item.paths, isPlanSession: order.isPlanSession })
   if (order.hasJobPage) pages.push(`${root}/jobs/${job}.md`)
-  const always = [briefTexts.report, briefTexts.pageRule]
+  const always = [briefTexts.report]
   if (typeOf(job) !== 'reviewer') always.push(briefTexts.question)
   const blocks = [
     header.join('\n'),
@@ -131,11 +126,6 @@ export interface Earlier {
   readonly reported: { readonly round: number; readonly questions: readonly string[] } | null
   /** Its questions that stand open in the ledger, as it wrote them. */
   readonly open: readonly string[]
-  /**
-   * Each order that took up its work before, as where a refusal of a second successor was passed: the first closed its
-   * open questions into that order, which so carries them.
-   */
-  readonly takenUp: readonly string[]
   /** Its tree and that tree's branch, where its record names both and the tree stands. */
   readonly tree: { readonly path: string; readonly branch: string } | null
   /**
@@ -219,7 +209,7 @@ function pathsIn(order: string): readonly string[] {
  * it can open a heading or a header line.
  */
 function successorBlock(earlier: Earlier, hasTree: boolean): string {
-  const { name, order, reports, messages, reported, open, takenUp, tree, forerunners } = earlier
+  const { name, order, reports, messages, reported, open, tree, forerunners } = earlier
   const branches = [...(tree === null ? [] : [tree.branch]), ...forerunners.map(({ branch }) => branch).reverse()]
   const merges = hasTree
     ? branches.map((branch, index) => (index === 0 ? briefTexts.mergeFirst : briefTexts.mergeThen)(oneLine(branch)))
@@ -228,7 +218,6 @@ function successorBlock(earlier: Earlier, hasTree: boolean): string {
     ...(order === null ? [] : [briefTexts.earlierOrder(oneLine(order))]),
     ...reports.map(({ round, path }) => briefTexts.earlierReport(round, oneLine(path))),
     ...(messages === null ? [] : [briefTexts.earlierMessages(oneLine(messages))]),
-    ...takenUp.map((path) => briefTexts.takenUpBefore(oneLine(path))),
     ...(tree === null
       ? []
       : [briefTexts.earlierTree(oneLine(tree.path)), briefTexts.earlierBranch(oneLine(tree.branch))]),

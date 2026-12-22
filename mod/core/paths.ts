@@ -1,7 +1,7 @@
 // Where orchestra's files stand: the one place that puts a path together. The list of their names is files.ts.
 import type { Place, Roots } from './types.ts'
 import { ownFolders } from './files.ts'
-import { entryId, toHex } from './time.ts'
+import { toHex } from './time.ts'
 
 /** What decides the two roots, each `null` where it is not set. */
 export interface Surroundings {
@@ -87,13 +87,20 @@ export const messagesFile = (folder: string, name: string): string => `${folder}
 
 // Under the cache root
 
-export const resultsFolder = (roots: Roots): string => `${roots.cache}/results`
-/** The whole text of a result too long to answer with. Two calls in one second get a name each. */
-export const resultFile = (roots: Roots, operation: string, milliseconds: number): string =>
-  `${resultsFolder(roots)}/${operation}-${entryId(milliseconds)}.txt`
 export const doctorFolder = (roots: Roots): string => `${roots.cache}/doctor`
 /** The folder of one session of a work under the cache root; the folders below stand in it. */
 export const sessionCacheFolder = (roots: Roots, work: string, session: string): string =>
   `${roots.cache}/${work}/${session}`
 /** An agent's scratch folder, where it writes what is neither its tree's nor a file of the work's. */
 export const scratchFolder = (sessionFolder: string, name: string): string => `${sessionFolder}/scratch/${name}`
+/** What the set-up of an agent's tree printed and left, in a folder that bears Claude Code's id of the agent. */
+export const setUpFolder = (sessionFolder: string, agentId: string): string =>
+  scratchFolder(sessionFolder, `agent-${agentId}`)
+/** What the project's own commands printed at `gate` and `land`. */
+export const gateFolder = (sessionFolder: string): string => `${sessionFolder}/gate`
+/**
+ * The checkout in which `undo` takes this commit back, there only while it runs. Two undos at the same moment have one each,
+ * since either would take the other's commit for its own.
+ */
+export const undoFolder = (sessionFolder: string, landing: string): string =>
+  `${sessionFolder}/undo/${landing.slice(0, 12)}`

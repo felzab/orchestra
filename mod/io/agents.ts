@@ -32,10 +32,11 @@ export async function nextName($: EngineInterface, folder: string, item: string,
   return { kind: 'name', name: last === 0 ? base : `${base}-${String(last + 1)}` }
 }
 
-/** An order in a work's `briefs/`: its agent's name, its path, and the agent whose work it takes up, or `null`. */
+/** An order in a work's `briefs/`: its agent's name, its path, its text, and the agent whose work it takes up, or `null`. */
 export interface Filed {
   readonly name: string
   readonly path: string
+  readonly text: string
   readonly succeeds: string | null
 }
 
@@ -57,7 +58,9 @@ export async function readOrders($: EngineInterface, folder: string): Promise<Ga
   )
   return {
     items: read.flatMap(({ name, text }) =>
-      text.kind === 'found' ? [{ name, path: briefFile(folder, name), succeeds: succeedsIn(text.value) }] : [],
+      text.kind === 'found'
+        ? [{ name, path: briefFile(folder, name), text: text.value, succeeds: succeedsIn(text.value) }]
+        : [],
     ),
     unreadable: read.flatMap(({ text }) => (text.kind === 'unreadable' ? [text.file] : [])),
   }
@@ -116,17 +119,13 @@ const ended: readonly AgentStatus[] = ['idle', 'completed', 'failed', 'killed']
 export const hasEnded = (status: AgentStatus): boolean => ended.includes(status)
 
 /**
- * Whether an agent runs. The list of Claude Code's agents decides where it names the agent's id. Where it does not, as
- * after the agent's task was dropped or in a new process, the agent runs only where this conversation started it in this
- * process and its record says it was not seen to end. A `/clear` begins another conversation, so it empties that memory.
+ * Whether an agent runs, by Claude Code's own list, which names each agent at work from its first turn on, after a
+ * compaction and after a `/clear` too. One the list does not name does not run, as an agent of an earlier process.
  */
-export async function runs($: EngineInterface, record: Helper): Promise<boolean> {
-  const { agentId = null } = record
+export async function runs($: EngineInterface, { agentId = null }: Helper): Promise<boolean> {
   if (agentId === null) return false
   const listed = (await $.agent.list()).find(({ id }) => id === agentId)
-  if (listed !== undefined) return !hasEnded(listed.status)
-  const { value: isOurs = false } = await $.state.get({ plugin: 'orchestra', key: 'startedAgents', id: agentId })
-  return isOurs && isUnderWay(record)
+  return listed !== undefined && !hasEnded(listed.status)
 }
 
 /** Whether an agent's record reads `dispatched` or `running`, as one that was not seen to end. */
@@ -139,6 +138,16 @@ export function ownTypeOf(type: unknown): AgentType | null {
 
 /** Whether Claude Code's name of an agent's type is one of orchestra's three. */
 export const isOwnType = (type: unknown): boolean => ownTypeOf(type) !== null
+
+/**
+ * Whether the agent of this id is orchestra's. The type decides where Claude Code lists the agent, so that a call of any
+ * other agent reads no file, and an entry of `started/` where it does not.
+ */
+export async function isOwnAgent($: EngineInterface, agentId: string): Promise<boolean> {
+  const listed = (await $.agent.list()).find(({ id }) => id === agentId)
+  if (listed !== undefined) return isOwnType(listed.type)
+  return (await findStarted($, agentId)).kind !== 'missing'
+}
 
 /** An agent of orchestra's that runs: Claude Code's id of it, and its name, or its id where no index names it. */
 interface Running {
@@ -196,19 +205,15 @@ export async function stopRunning($: EngineInterface, work: string, folder: stri
 }
 
 /**
- * Stops one agent with Claude Code's `TaskStop`, and gives why it did not stop, in Claude Code's own words, which may be
- * empty, or `null`. A call that rejects is that agent's alone, so the others are still stopped.
+ * Stops one agent or one command in the background with Claude Code's `TaskStop`, and gives why it did not stop, in
+ * Claude Code's own words, which may be empty, or `null`. A call that rejects is that agent's alone, so the others are
+ * still stopped.
  */
-export async function stopOne($: EngineInterface, agentId: string): Promise<string | null> {
+export async function stopOne($: EngineInterface, taskId: string): Promise<string | null> {
   try {
-    const result = await $.tool.call({ tool: 'TaskStop', task_id: agentId })
+    const result = await $.tool.call({ tool: 'TaskStop', task_id: taskId })
     return result.deny ?? (result.isError === true ? (result.text ?? '') : null)
   } catch (error) {
     return error instanceof Error ? error.message : String(error)
   }
-}
-
-/** Notes that this conversation started the agent of this id in this process, anew or by a message, for `runs`. */
-export async function noteStarted($: EngineInterface, agentId: string): Promise<void> {
-  await $.state.set({ plugin: 'orchestra', key: 'startedAgents', id: agentId }, true)
 }

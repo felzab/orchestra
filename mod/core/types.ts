@@ -5,7 +5,8 @@
 // rest parameter or in a call through `import * as`, and never goes to a constant that holds a function or to a function
 // taken out of a list. So no type here holds it: it is the first parameter of each function that needs it, and a list
 // whose entries need it is built by a function that takes it, each entry closing over it.
-import type { PlannedItem, Session, Work } from './records.ts'
+import type { History } from './folder.ts'
+import type { Helper, PlannedItem, Session, Work } from './records.ts'
 
 export type JsonValue = string | number | boolean | null | readonly JsonValue[] | JsonObject
 export interface JsonObject {
@@ -183,13 +184,70 @@ export interface Answer {
   readonly exitCode: 0 | 1 | 2
 }
 
+/**
+ * What a phase of a longer operation came to: the next one goes on with what it gave, or the operation ends here with this
+ * text. `said` holds the sentences for the operation's answer, in their order.
+ */
+export type Phase<T = object> =
+  ({ readonly kind: 'goes'; readonly said: readonly string[] } & T) | { readonly kind: 'stops'; readonly text: string }
+
+// An agent's tree
+
+/** The git worktree of one agent. */
+export interface AgentTree {
+  /** Claude Code's id of the agent, which its folder and its branch bear. */
+  readonly agentId: string
+  readonly path: string
+  readonly branch: string
+  /** The commit it began at, `null` where nobody noted one. */
+  readonly commit: string | null
+  /** Whether orchestra made it, as the log's line `treeMade` holds it. Missing where Claude Code did. */
+  readonly isOurs?: boolean
+}
+
+/** What is known of an agent whose tree is asked for. */
+export interface AskedTree {
+  readonly agentId: string
+  /** The main checkout, under which the tree lies. */
+  readonly root: string
+  /** The work's folder, whose log names a tree from before its set-up on. */
+  readonly folder: string
+}
+
+/**
+ * Whether a command of the project's file may run: the person allowed it as it stands, or said no to it in this
+ * conversation, or there is no yes and no no: nobody could be asked, the call may not ask, the dialog was closed or answered
+ * in other words, or the wait ran out.
+ */
+export type Approval = 'allowed' | 'refused' | 'unasked'
+
+/**
+ * What the start of an agent asks of the modules that keep its tree, its paths and the changes made while it works. Built
+ * by a function that takes `$`, each entry closing over it.
+ */
+export interface StartSteps {
+  /** Puts the command of the tree's set-up to the person, before the agent's record is made. */
+  readonly mayRun: (scope: Scope, command: string) => Promise<Approval>
+  readonly treeOf: (asked: AskedTree) => Promise<AgentTree>
+  readonly takeClaims: (
+    scope: Scope,
+    agent: { readonly work: string; readonly name: string; readonly succeeds: string },
+  ) => Promise<void>
+  /**
+   * A sentence for the reply to the dispatch, or `null`. It is asked of each agent a live session starts, whether or not it
+   * got a tree.
+   */
+  readonly setUpNote: (agentId: string) => Promise<string | null>
+  readonly noteListing: (scope: Scope, agentId: string) => Promise<void>
+}
+
 // Lists a later session adds a line to. An entry's place in its list is its place in the order.
 
 /** A part of what `status` prints or of the view `begin` answers with. */
 export interface Section {
   readonly name: string
   /** Gives its lines, or none where it has nothing to say. */
-  readonly lines: (scope: Scope) => Promise<readonly string[]>
+  readonly lines: (call: Call) => Promise<readonly string[]>
 }
 
 /**
@@ -203,22 +261,6 @@ export interface Hold {
   readonly ask: (operation: Operation, call: Call) => Promise<Refusal | null>
 }
 
-/** A part of `plan`: fields of its own in the call, with what it refuses and what it stores in `plan.json`. */
-export interface PlanPart {
-  /** Also the name of its own list in `plan.json`. */
-  readonly name: string
-  /** The fields it adds to each item of the call. */
-  readonly itemFields: Readonly<Record<string, Schema>>
-  /** The fields it adds beside `items`. */
-  readonly fields: Readonly<Record<string, Schema>>
-  /** One sentence with which `plan` refuses the whole call and writes nothing, or `null`. */
-  readonly check: (call: Call) => Promise<string | null>
-  /** What it stores with one item, from that item's fields in the call. */
-  readonly withItem: (item: JsonObject) => JsonObject
-  /** What it adds to its own list, from the fields of the call. */
-  readonly inList: (input: JsonObject) => readonly JsonValue[]
-}
-
 /** What an order is rendered from. */
 interface OrderFacts {
   readonly item: PlannedItem
@@ -230,7 +272,7 @@ interface OrderFacts {
 /** Lines that every order meeting its condition holds. */
 export interface BriefPart {
   readonly name: string
-  readonly applies: (facts: OrderFacts) => boolean
+  readonly applies: (facts: OrderFacts) => boolean | Promise<boolean>
   readonly text: (facts: OrderFacts) => Promise<string>
 }
 
@@ -249,8 +291,8 @@ export interface BriefRefusal {
 /** What an entry of `BriefRefusal` is asked with. */
 export interface RefusalFacts extends OrderFacts {
   /**
-   * The call's fields, with `notes` and `paths` as the order holds them: each with its secrets taken out, and each path
-   * placed relative to the project's folder where it lies inside it.
+   * The call's fields, with `notes` and `paths` as the order holds them: each with its secrets taken out, and each
+   * absolute path spelled.
    */
   readonly input: JsonObject
   /** The work's folder. */
@@ -259,11 +301,17 @@ export interface RefusalFacts extends OrderFacts {
   readonly scope: Scope
   /** Whether the session is the work's plan session, the one named `<work>-plan`. */
   readonly isPlanSession: boolean
-  /**
-   * Each order that takes up the work of the agent `after` names already, by its agent's name and its path, the oldest
-   * first, as the call read them; none where the call names no agent.
-   */
-  readonly takenUp: readonly { readonly name: string; readonly path: string }[]
+  /** Whether the project's folder has git. It is asked at the first need, and once for the whole call. */
+  readonly history: () => Promise<History>
+  /** The orders in the work's folder, as `readOrders` gives them. They are read at the first need, and once for the call. */
+  readonly orders: () => Promise<
+    Gathered<{
+      readonly name: string
+      readonly path: string
+      readonly text: string
+      readonly succeeds: string | null
+    }>
+  >
 }
 
 /**
@@ -325,4 +373,63 @@ export type Written =
 export interface Gathered<T> {
   readonly items: readonly T[]
   readonly unreadable: readonly Unreadable[]
+}
+
+/** What a check of a landing is asked with: the agent's work as the agent left it, without a commit `land` itself made. */
+export interface LandingFacts {
+  readonly scope: Scope
+  readonly agent: Helper
+  /** The item of the agent's order, or `null` where the plan has none. */
+  readonly item: PlannedItem | null
+  readonly branch: string
+  /** The agent's own commits, the newest first. */
+  readonly commits: readonly string[]
+  /**
+   * Each path the landing changes, what an earlier agent's branch brought in included, and none that the steps alone
+   * changed, from the repository's root.
+   */
+  readonly paths: readonly string[]
+  /**
+   * Each path that a commit of the project's steps on this branch changed, from the repository's root, as `runSteps` gives
+   * them. The first asking has those of an earlier call of `land` alone, and the one before the last merge has all.
+   */
+  readonly stepPaths: readonly string[]
+}
+
+/** A reason for which a landing is refused before it merges anything. */
+export interface LandingCheck {
+  readonly name: string
+  /** Whether `override` passes it once and `unchecked` makes a log line of it. */
+  readonly isPassable: boolean
+  /** One sentence, or `null`. */
+  readonly ask: (facts: LandingFacts) => Promise<string | null>
+}
+
+/** A landing that was just taken back. */
+interface Undone {
+  readonly scope: Scope
+  /** The name of the work whose landing it was, which may have ended, and its folder. */
+  readonly work: string
+  readonly folder: string
+  /** The session of that work that is open, or the one that ended last. */
+  readonly session: string
+  /** The commit that was taken back, and the one that takes it back. */
+  readonly landing: string
+  readonly revert: string
+  /** The landing's own commit, also where an undo was taken back, or `null` where the log has lost its line. */
+  readonly landed: string | null
+  /** The item whose work it was, or `null` where the plan holds none. */
+  readonly item: PlannedItem | null
+  /** Whether what was taken back is itself an undo, so that the work stands again. */
+  readonly isUndoOfUndo: boolean
+}
+
+/**
+ * What an undo takes back beside the files, once the files are taken back. `logLine` finds the work this conversation
+ * holds alone, so the line of a work that has ended goes by `lineInto` to the log in the folder given.
+ */
+export interface UndoPart {
+  readonly name: string
+  /** Its sentence for the result, or `null`. */
+  readonly run: (undone: Undone) => Promise<string | null>
 }

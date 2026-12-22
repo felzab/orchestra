@@ -2,9 +2,9 @@
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { logFolder, workFile, workFolder } from '../core/paths.ts'
-import { asWork, type Held, type LogKind } from '../core/records.ts'
+import { asWork, type Held, type LogFields, type LogKind } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
-import type { JsonObject, Scope, Written } from '../core/types.ts'
+import type { Scope, Written } from '../core/types.ts'
 import { look, readHeld } from './holder.ts'
 import { appendLine, readJson } from './store.ts'
 
@@ -15,14 +15,14 @@ import { appendLine, readJson } from './store.ts'
  * no session yet: a log alone would make a folder of the work's name that `open` then refuses. Between two sessions the
  * line bears the name of the last, but for `usage`, which is written of a session without an end alone. `about` names the
  * work the line is about, where a call judged one: where the conversation now holds another, it writes nothing and
- * answers `stopped`. `dispatcher` names the conversation that sent out the agent whose end the line tells: after a clear
- * the line is written where the folder's file still names that conversation, as the agent's record is.
+ * answers `stopped`. `dispatcher` names the conversation that sent out the agent at whose end the line is written: after a
+ * clear it is written where the folder's file still names that conversation, as the agent's record is.
  */
-export async function logLine(
+export async function logLine<K extends LogKind>(
   $: EngineInterface,
   scope: Scope,
-  kind: LogKind,
-  fields: JsonObject,
+  kind: K,
+  fields: LogFields<K>,
   about: string | null = null,
   dispatcher: string | null = null,
 ): Promise<Written | null> {
@@ -39,9 +39,27 @@ export async function logLine(
   const last = kind === 'usage' ? undefined : work.value.sessions.at(-1)
   const session = findOpenSession(work.value) ?? last
   if (session === undefined) return null
+  return lineInto($, scope, { folder, session: session.name, conversation: held.conversation }, kind, fields)
+}
+
+/**
+ * Adds a line to the log in this work's folder, whichever work the conversation holds and whether or not this one has
+ * ended, with the time filled in. Whoever writes about the work the conversation holds calls `logLine`, which finds the
+ * folder, the session and the conversation itself.
+ */
+export async function lineInto<K extends LogKind>(
+  $: EngineInterface,
+  scope: Scope,
+  {
+    folder,
+    session,
+    conversation,
+  }: { readonly folder: string; readonly session: string; readonly conversation: string },
+  kind: K,
+  fields: LogFields<K>,
+): Promise<Written> {
   const at = timeAt(await $.clock.now())
-  const line = { at, kind, session: session.name, conversation: held.conversation, ...fields }
-  return appendLine($, scope, logFolder(folder), line)
+  return appendLine($, scope, logFolder(folder), { at, kind, session, conversation, ...fields })
 }
 
 /**

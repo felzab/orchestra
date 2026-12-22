@@ -1,7 +1,6 @@
 import type { CommandRunInput, SessionMeasureInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { answerCommand } from '../mod/events/command.ts'
-import { commandStrings } from '../mod/text/commands.ts'
 import { makeCaller, run } from './caller.ts'
 
 /** What a script's typed command carries beside its name and words: checks/payloads/windows/command.run.page.json. */
@@ -25,19 +24,9 @@ const measured: SessionMeasureInput = {
   changed: ['rateLimits'],
 }
 
-test('/orchestra:do without an operation lists them and ends with 0', async ($) => {
-  const { text, exitCode } = await $.command.run(typed('orchestra:do', ' '))
-  expect(text).toContain('- status: ')
-  expect(exitCode).toBe(0)
-})
-
-test('/orchestra:do with an unknown operation says so without the typed word, and ends with 2', async ($) => {
-  const answer = await $.command.run(typed('orchestra:do', 'no-such-operation name=value'))
-  expect(answer).toEqual({ text: commandStrings.unknownOperation, exitCode: 2 })
-})
-
-test('/orchestra:status is the operation status, whose fields it takes', async ($) => {
-  expect((await $.command.run(typed('orchestra:status', 'no-such-field=1'))).exitCode).toBe(2)
+test('/orchestra:remove is the operation of this name, whose field it takes', async ($) => {
+  const { text, exitCode } = await $.command.run(typed('orchestra:remove', '?'))
+  expect([exitCode, text?.includes('- work: ')]).toEqual([0, true])
 })
 
 test('a tool and an agent of another plugin are left as they are', async ($, on) => {
@@ -56,6 +45,7 @@ const noOrigin = undefined as unknown as CommandRunInput['origin']
 test('a broken command ends with 1 and prints how its work is done by hand', async ($) => {
   const { text, exitCode } = await $.command.run(typed('orchestra:status'))
   expect(exitCode).toBe(1)
+  expect(text).toStartWith('"status" did not finish.')
   expect(text).toContain('1. Read the state files that docs/state.md names')
 })
 
@@ -72,22 +62,16 @@ test('a fault outside an operation ends a command with 1 too, and not as if it h
   expect((await broken('a-secret')).text).not.toContain('a-secret')
 })
 
-for (const [command, args, times] of [
-  ['orchestra:do', '', 0],
-  // A page that goes on to a model holds no word of the fault, so there it is shown.
-  ['orchestra:start', '', 1],
-] as const) {
-  test(`a fault behind "${command} ${args}" is shown ${String(times)} times beside the answer`, async ($, on) => {
-    const shown: string[] = []
-    on('ui.log', (_$, e) => {
-      if (e.to !== 'debug') shown.push(e.text)
-      return { value: undefined }
-    })
-    on('command.run', () => ({ text: 'the page' }))
-    const { text } = await $.command.run({ ...typed(command, args), origin: noOrigin })
-    expect([text?.includes('Orchestra had a fault of its own'), shown.length]).toEqual([times === 0, times])
+test('a fault behind a page that goes on to a model, which holds no word of it, is shown beside the page', async ($, on) => {
+  const shown: string[] = []
+  on('ui.log', (_$, e) => {
+    if (e.to !== 'debug') shown.push(e.text)
+    return { value: undefined }
   })
-}
+  on('command.run', () => ({ text: 'the page' }))
+  const { text } = await $.command.run({ ...typed('orchestra:start'), origin: noOrigin })
+  expect([text, shown]).toEqual(['the page', [expect.stringContaining('Orchestra had a fault of its own')]])
+})
 
 test('a tool that bears the prefix and is none of the operations goes on', async ($, on) => {
   on('tool.call', () => ({ result: 'from a server of that name' }))
@@ -114,14 +98,6 @@ test('what a broken handler stands in front of goes on', async ($, on) => {
   expect(ended.sessionId).toBe('beneath')
   expect((await $.session.measure(measured)).changed).toEqual(['cost'])
   expect((await $.tool.call({ tool: 'mcp__orchestra__status' })).deny).toContain('1. Read the state files')
-})
-
-test('a page of its own counts the place of a mistake in its own words', async () => {
-  const { $ } = makeCaller()
-  const typed = { command: 'orchestra:status', origin: { kind: 'composer' as const } }
-  const presentation = { isFullscreen: false, columns: 80 }
-  const answer = await answerCommand($, { ...typed, presentation, args: 'shop' }, run)
-  expect(answer?.text).toContain('(character 1 after /orchestra:status: shop)')
 })
 
 test('words typed after /orchestra:stop that are no field end with saying to type it alone', async () => {

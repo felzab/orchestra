@@ -1,13 +1,10 @@
 // What a conversation does when another one has taken its folder.
 import type { EngineInterface } from 'claude-code'
-import { workFile, workFolder } from '../core/paths.ts'
-import { asWork } from '../core/records.ts'
+import { workFolder } from '../core/paths.ts'
 import type { Scope } from '../core/types.ts'
 import { stopRunning } from '../io/agents.ts'
 import { countsAsTyped, look } from '../io/holder.ts'
-import { readJson } from '../io/store.ts'
 import { takeoverStrings } from '../text/takeover.ts'
-import { setOffered } from './offer.ts'
 
 /**
  * The work this conversation would lose to another, or `null`. One that never held the folder has none, and one that was
@@ -20,37 +17,27 @@ export async function workToLose($: EngineInterface): Promise<string | null> {
 }
 
 /**
- * Run before each prompt and each turn of the main conversation, by mod/events/turn.ts, which passes no `isAnswerLost`
- * and leaves the sentence unused. Where another conversation has taken the folder, it stops this conversation's own
- * agents, tells the person and the model, withdraws the tools and gives the sentence. What it did to the agents is said
- * in that sentence, and where the work has ended, in a line of its own. Every later call gives `null`, until this
- * conversation takes the folder back or is opened again. It writes no file.
+ * Run before each prompt and each turn of the main conversation, by mod/events/turn.ts, and before each change of a file by
+ * a writer, by mod/io/claims.ts, which both leave the sentence unused.
+ * Where another conversation has taken the folder, it stops this conversation's own agents, tells the person and the
+ * model, and gives the sentence, which says which agents it stopped. The tools stay, and a call that changes the work is
+ * declined. Every later call gives `null`, until this conversation takes the folder back or is opened again. It writes no
+ * file.
  *
- * The hook before each edit the coordinator makes is still to come: it is to refuse the edit under way with the sentence,
- * and to pass `isAnswerLost` where the person had just answered a question, so that the sentence says the answer was
- * not recorded.
+ * The hook before each edit the coordinator makes is still to come: it is to refuse the edit under way with the sentence.
  */
-export async function stepBack($: EngineInterface, scope: Scope, isAnswerLost = false): Promise<string | null> {
+export async function stepBack($: EngineInterface, scope: Scope): Promise<string | null> {
   const heldWork = await workToLose($)
   // A typed `start` that still counts is about to take the folder back.
   if (heldWork === null || (await countsAsTyped($, null, 'begin'))) return null
   const standing = await look($, scope)
   // Without a file nobody else is named, so there is nowhere to send the person.
   if (standing.kind !== 'replaced' || standing.by === null) return null
-  const { title, work } = standing.by
 
-  const done = await stopOwn($, scope, heldWork)
-  const isSilent = await isOver($, scope, heldWork)
-  await setOffered($, false)
+  const stopped = await stopOwn($, scope, heldWork)
   await $.state.set({ plugin: 'orchestra', key: 'isReplaced' }, true)
-  // Nothing is said of a work that has ended, but what was done to its agents is, with its cause.
-  if (isSilent) {
-    if (done.length > 0) await tell($, [takeoverStrings.taken, ...done].join(' '))
-    return null
-  }
-
-  const said = work === heldWork ? takeoverStrings.sameWork(title) : takeoverStrings.otherWork(title)
-  const sentence = [said, ...(isAnswerLost ? [takeoverStrings.answerLost] : []), ...done].join(' ')
+  const said = takeoverStrings.goesOn(standing.by.title)
+  const sentence = stopped === null ? said : `${said} ${stopped}`
   await tell($, sentence)
   return sentence
 }
@@ -63,36 +50,14 @@ async function tell($: EngineInterface, sentence: string): Promise<void> {
 }
 
 /**
- * Stops this conversation's own agents of the work, as `stop` does, and gives the sentences on what it did: who stopped,
- * who did not, and each file that kept it from knowing. Claude Code lists the agents of this process alone, those sent
- * out before a `/clear` among them, and `stop` stops those of the work that run. Their trees stay. It writes nothing
- * into the work, whose folder is another's now: the end of each comes through `agent.report`, whose writes the look
- * bars. So it sets the flag `startedAgents` in `$.state` to false for each stopped one, for `runs`, where the list no
- * longer names it.
+ * Stops this conversation's own agents of the work, as `stop` does, and gives the sentence on who stopped, or `null` where
+ * nobody did. Claude Code lists the agents of this process alone, those sent out before a `/clear` among them, and `stop`
+ * stops those of the work that run. Their trees stay. It writes nothing into the work, whose folder is another's now: the
+ * end of each comes through `agent.report`, whose writes the look bars.
  */
-async function stopOwn($: EngineInterface, scope: Scope, work: string): Promise<readonly string[]> {
+async function stopOwn($: EngineInterface, scope: Scope, work: string): Promise<string | null> {
   const folder = workFolder(scope.place.roots, work)
-  const { ended, unstopped, unreadable } = await stopRunning($, work, folder)
-  for (const { agentId } of ended) {
-    await $.state.set({ plugin: 'orchestra', key: 'startedAgents', id: agentId }, false)
-  }
-  const names = unstopped.map(({ name }) => name)
-  return [
-    ...(ended.length === 0
-      ? []
-      : [
-          takeoverStrings.stopped(
-            work,
-            ended.map(({ name }) => name),
-          ),
-        ]),
-    ...(names.length === 0 ? [] : [takeoverStrings.unstopped(work, names)]),
-    ...unreadable.map(({ path }) => takeoverStrings.unread(path)),
-  ]
-}
-
-/** Whether a work has its end, or is gone. One that cannot be read now may still go on. */
-async function isOver($: EngineInterface, { place }: Scope, work: string): Promise<boolean> {
-  const record = await readJson($, workFile(workFolder(place.roots, work)), asWork)
-  return record.kind === 'missing' || (record.kind === 'found' && record.value.end !== null)
+  const { ended } = await stopRunning($, work, folder)
+  const names = ended.map(({ name }) => name)
+  return names.length === 0 ? null : takeoverStrings.stopped(work, names)
 }

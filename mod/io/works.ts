@@ -1,4 +1,4 @@
-// The works of a folder. No list of them is kept, so they are read anew.
+// The works of a folder, and all there are. No list of them is kept, so they are read anew.
 import type { EngineInterface } from 'claude-code'
 import { ownFolders } from '../core/files.ts'
 import type { NamedFolder } from '../core/names.ts'
@@ -7,30 +7,61 @@ import type { Work } from '../core/records.ts'
 import { asWork } from '../core/records.ts'
 import type { Found, Gathered, Roots, Scope, Unreadable } from '../core/types.ts'
 import { nameTexts } from '../text/names.ts'
-import { reach, readJson } from './store.ts'
+import { isTemporary, reach, readJson } from './store.ts'
 import { spellPath } from './workspace.ts'
 
 /**
- * The works without an end that name this folder. Of the events only the start of a session and the first turn of one
- * that nothing has looked in may call it, and only where the folder has a file in `held/`, since it reads every work
- * there is; `begin`, `status` and `doctor` call it too.
+ * The works without an end that name this folder. Of the events only the start of a session may call it, and only where
+ * the folder has a file in `held/`, since it reads every work there is; `begin`, `status` and `doctor` call it too.
  * A folder that is a link to a place outside the data root is passed over and stands among `unreadable`. So does a copy
  * of a work's folder, and the data root itself where it cannot be listed.
  */
 export async function findWorks($: EngineInterface, scope: Scope): Promise<Gathered<Work>> {
-  const { roots, workspace } = scope.place
-  const read = async ({ name, astray }: Folder): Promise<Found<Work>> => {
-    if (astray !== null) return { kind: 'unreadable', file: astray }
-    const path = workFile(workFolder(roots, name))
-    const found = await readJson($, path, asWork)
-    if (found.kind !== 'found') return found
-    const work = found.value
-    if (work.workspace !== workspace || work.end !== null) return { kind: 'missing' }
-    // Every path of a work is made from its name, so a copy of its folder would be taken for the work itself.
-    return work.name === name ? found : { kind: 'unreadable', file: broken(path, nameTexts.copy(work.name)) }
+  return (await findBothWorks($, scope)).here
+}
+
+/**
+ * Every work of the data root, those that have ended and those of other folders among them. A link that leads out of the
+ * data root and each copy of a work stand among `unreadable` here too, so whoever deletes takes `items` alone.
+ */
+export async function findAllWorks($: EngineInterface, roots: Roots): Promise<Gathered<Work>> {
+  return withoutCopies(roots, await readWorks($, roots))
+}
+
+/** What `findWorks` and `findAllWorks` give, from one reading of the data root, for whoever needs the two. */
+export async function findBothWorks(
+  $: EngineInterface,
+  { place: { roots, workspace } }: Scope,
+): Promise<{ readonly here: Gathered<Work>; readonly all: Gathered<Work> }> {
+  const read = await readWorks($, roots)
+  const waiting = read.items.filter(({ value: work }) => work.workspace === workspace && work.end === null)
+  return { here: withoutCopies(roots, { ...read, items: waiting }), all: withoutCopies(roots, read) }
+}
+
+interface NamedWork {
+  /** The name of its folder, which a copy's record does not bear. */
+  readonly name: string
+  readonly value: Work
+}
+
+function readWorks($: EngineInterface, roots: Roots): Promise<Gathered<NamedWork>> {
+  const read = ({ name, astray }: Folder): Promise<Found<Work>> =>
+    astray === null
+      ? readJson($, workFile(workFolder(roots, name)), asWork)
+      : Promise.resolve({ kind: 'unreadable', file: astray })
+  return readFolders($, roots, () => true, read)
+}
+
+/** Every path of a work is made from its name, so a copy of its folder would be taken for the work itself. */
+function withoutCopies(roots: Roots, { items, unreadable }: Gathered<NamedWork>): Gathered<Work> {
+  const isCopy = ({ name, value }: NamedWork): boolean => value.name !== name
+  const copies = items
+    .filter(isCopy)
+    .map(({ name, value }) => broken(workFile(workFolder(roots, name)), nameTexts.copy(value.name)))
+  return {
+    items: items.filter((one) => !isCopy(one)).map(({ value }) => value),
+    unreadable: [...unreadable, ...copies],
   }
-  const { items, unreadable } = await readFolders($, roots, () => true, read)
-  return { items: items.map(({ value }) => value), unreadable }
 }
 
 /** What cannot be read of a work. Of a folder that is a link the folder itself is named. */
@@ -123,8 +154,7 @@ async function findFile($: EngineInterface, folder: string): Promise<Found<'othe
   const listed = await reach($, folder, $.fs.list(folder))
   if (listed.kind !== 'found') return listed
   for (const { name, kind } of listed.value) {
-    const isCutShort = /\.tmp-[0-9a-f]{8}$/.test(name)
-    if (kind !== 'dir' && !isCutShort) return { kind: 'found', value: 'other' }
+    if (kind !== 'dir' && !isTemporary(name)) return { kind: 'found', value: 'other' }
     const below = kind === 'dir' ? await findFile($, `${folder}/${name}`) : null
     if (below !== null && below.kind !== 'missing') return below
   }

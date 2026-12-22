@@ -8,8 +8,7 @@
 // names an agent of the work that does not run, whose work this one takes up: it is judged as the call is read, so that
 // nothing passes its refusal, and the order then says where that agent's order, reports, messages, questions, tree and
 // branch stand, and the branches of the agents whose work came to it. That an order takes the same agent's work up
-// already is one of the reasons, which `override` passes. Once the order is written, the agent's open questions close in
-// the ledger.
+// already is one of the reasons. Once the order is written, the agent's open questions close in the ledger.
 import type { EngineInterface } from 'claude-code'
 import { settingOf } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
@@ -35,7 +34,6 @@ import {
   type Helper,
   type Plan,
   type PlannedItem,
-  type Session,
   type Work,
 } from '../core/records.ts'
 import type {
@@ -56,6 +54,7 @@ import type {
 import { type Filed, isName, nextName, readOrders, recordFile, runs } from '../io/agents.ts'
 import { checklistsOf } from '../io/checklists.ts'
 import { readSettings } from '../io/config.ts'
+import { historyOf } from '../io/history.ts'
 import { look } from '../io/holder.ts'
 import { closeEntry, readOpen } from '../io/ledger.ts'
 import { createText, reach, readJson } from '../io/store.ts'
@@ -86,7 +85,7 @@ export function brief(
       type: 'object',
       properties: {
         item: { type: 'string', pattern: '^S[1-9]\\d*$', description: "The id of the plan's item, such as S7." },
-        job: { ...text, description: `What the agent does, one of: ${jobs.join(', ')}.` },
+        job: { enum: jobs, description: 'What the agent does.' },
         notes: {
           ...text,
           description:
@@ -96,7 +95,7 @@ export function brief(
           type: 'array',
           items: line,
           description:
-            "Files the agent is to change beyond those its item names, each relative to the project's folder, or absolute inside it or inside the work's own design/ or specs/ folder.",
+            "Files the agent is to change beyond those its item names, each relative to the project's folder, or absolute inside the work's own design/ or specs/ folder.",
         },
         strongest: {
           type: 'boolean',
@@ -155,41 +154,37 @@ async function judge(
 }
 
 /**
- * The one reason for which an order is refused on account of a path: a path in `paths` that the agent's type may not
- * write. A reviewer and a `research` runner change no file, and any other agent changes only what an item's path may
- * name. No sentence of the notes is judged. `override` passes it.
+ * The one reason for which an order is refused on account of a path: one of the item's or of `paths` that the agent's type
+ * may not write. A reviewer and a `research` runner change no file, so a path in `paths` is refused there, and any other
+ * agent changes only files of the project and of the work's own design/ and specs/. No sentence of the notes is judged.
+ * `override` passes it.
  */
 export function pathRefusal($: EngineInterface): BriefRefusal {
   return {
     name: 'paths',
     isPassable: true,
-    ask: async ({ job, input, folder }) => {
-      const given = pathsOf(input).map((path, index) => [`paths[${String(index)}]`, path] as const)
-      const [first] = given
-      if (first === undefined) return null
+    ask: async ({ item, job, input, folder }) => {
+      const own = pathsOf(input)
       const found = findJob(job)
-      if (found.kind !== 'job' || !getsTree(found.job)) return briefCallTexts.noPaths(first[0], first[1], job)
-      for (const [field, path] of given) {
-        const isMisplaced = (await findMisplaced($, folder, [[field, path]])) !== null
-        if (isMisplaced) return briefCallTexts.misplaced(field, path, folder)
+      if (found.kind !== 'job' || !getsTree(found.job)) {
+        const [first] = own
+        return first === undefined ? null : briefCallTexts.noPaths('paths[0]', first, job)
       }
-      return null
+      const given = [
+        ...item.paths.map((path, index) => [`${item.id}.paths[${String(index)}]`, path] as const),
+        ...own.map((path, index) => [`paths[${String(index)}]`, path] as const),
+      ]
+      return findMisplaced($, folder, given)
     },
   }
 }
 
 /**
- * A path as the order names it: one given absolute inside the project's folder relative to that folder, as the plan
- * holds every other, any other absolute one spelled, so that a drive's case, a separator or a link does not decide where
- * it lies, and a relative one as given. `workspace` is the project's folder and `folder` the work's, whose own paths stay
- * absolute, also where the work's folder lies inside the project's. One that cannot be spelled stays as given.
+ * A path as the order names it: an absolute one spelled, so that a drive's case, a separator or a link does not decide
+ * where it lies, and a relative one, or one that cannot be spelled, as given.
  */
-async function placeOf($: EngineInterface, workspace: string, folder: string, path: string): Promise<string> {
-  if (!isAbsolute(path)) return path
-  const spell = (one: string): Promise<string | null> => spellPath($, one).catch(() => null)
-  const [project, work, spelled] = await Promise.all([spell(workspace), spell(folder), spell(path)])
-  if (spelled === null || (work !== null && spelled.startsWith(`${work}/`))) return spelled ?? path
-  return project !== null && spelled.startsWith(`${project}/`) ? spelled.slice(project.length + 1) : spelled
+export function spelled($: EngineInterface, path: string): Promise<string> {
+  return isAbsolute(path) ? spellPath($, path).catch(() => path) : Promise.resolve(path)
 }
 
 /**
@@ -213,28 +208,33 @@ export function strongestRefusal($: EngineInterface): BriefRefusal {
 
 /**
  * The reason for which a successor's order is refused: an order in the work's `briefs/` takes up the work of the agent
- * `after` names already, by its line `Succeeds:`, so that one agent's work is not taken up twice. The first order may
- * have been a mistake, so `override` passes it. It judges the orders as the call read them, where an order or the folder
+ * `after` names already, by its line `Succeeds:`, so that one agent's work is not taken up twice. Nothing passes it. It judges
+ * the orders as the call read them, where an order or the folder
  * of them that could not be read has ended the call already, naming the file, since it may be such an order.
  */
 export const successorRefusal: BriefRefusal = {
   name: 'after',
-  isPassable: true,
-  ask: ({ input, takenUp }) => {
+  isPassable: false,
+  ask: async ({ input, orders }) => {
     // As `readCall` judged it: the name the earlier agent's record gives.
     const { after } = givenOf(input)
-    // The newest, which a call after a pass made last.
-    const newest = takenUp.at(-1)
-    const sentence =
-      after === undefined || newest === undefined ? null : briefCallTexts.succeeded(after, newest.path, newest.name)
-    return Promise.resolve(sentence)
+    if (after === undefined) return null
+    // The newest, since two calls at once may each have written one.
+    const newest = (await orders()).items.findLast(({ succeeds }) => succeeds === after)
+    return newest === undefined ? null : briefCallTexts.succeeded(after, newest.path, newest.name)
   },
+}
+
+/** Asks at the first need, and gives that answer to everyone who asks later. */
+export function once<T>(ask: () => Promise<T>): () => Promise<T> {
+  let asked: Promise<T> | null = null
+  return () => (asked ??= ask())
 }
 
 /** The fields of a call. `strongest` is read by the reasons for which an order is refused, `after` as the call is read. */
 interface Given {
   readonly item: string
-  readonly job: string
+  readonly job: Job
   readonly notes?: string
   readonly paths?: readonly string[]
   readonly strongest?: boolean
@@ -243,7 +243,7 @@ interface Given {
 
 /** The dispatch has held the fields to the schema, so each has its type here. */
 const givenOf = (input: JsonObject): Given => input as unknown as Given
-const pathsOf = (input: JsonObject): readonly string[] => givenOf(input).paths ?? []
+export const pathsOf = (input: JsonObject): readonly string[] => givenOf(input).paths ?? []
 
 /** The `Agent` call that starts the agent. `isolation` stands only where the agent gets a tree of its own. */
 interface AgentCall {
@@ -289,8 +289,6 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
 
   const { input } = call
   const fields = givenOf(input)
-  const job = findJob(fields.job)
-  if (job.kind === 'unknown') return end(refuse(briefCallTexts.unknownJob(fields.job, job.jobs)))
   const plan = await step(briefSteps.readPlan, () => readJson($, planFile(folder), asPlan))
   if (plan.kind === 'unreadable') return end(endUnreadable(plan.file))
   const id = fields.item
@@ -298,11 +296,13 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
   if (item === undefined) return end(refuse(briefCallTexts.unknownItem(id)))
   // Judged here and not among the reasons, so that neither override nor an unchecked session passes it.
   const { after: named } = fields
-  const after = named === undefined ? null : await step(briefSteps.readEarlier, () => readEarlier($, call, name, named))
+  const orders = once(() => readOrders($, folder))
+  const after =
+    named === undefined ? null : await step(briefSteps.readEarlier, () => readEarlier($, call, name, named, orders))
   if (after?.kind === 'end') return after
 
   // The order is a file every agent of it reads, so a secret in the notes or a path is not kept there. The reasons judge
-  // what the order holds: each text with its secrets taken out once, then each path placed once.
+  // what the order holds: each text with its secrets taken out once, then each path spelled once.
   const typed = [
     ...(fields.notes === undefined ? [] : [['notes', fields.notes] as const]),
     ...pathsOf(input).map((path, index) => [`paths[${String(index)}]`, path] as const),
@@ -319,9 +319,7 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
   ]
   const notes = masked.find(({ field }) => field === 'notes')?.text
   const given = masked.filter(({ field }) => field !== 'notes').map(({ text }) => text)
-  const paths = await step(briefSteps.placePaths, () =>
-    Promise.all(given.map((path) => placeOf($, call.place.workspace, folder, path))),
-  )
+  const paths = await Promise.all(given.map((path) => spelled($, path)))
   const judged: JsonObject = {
     ...input,
     ...(notes === undefined ? {} : { notes }),
@@ -333,17 +331,18 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
     kind: 'read',
     facts: {
       item,
-      job: job.job,
+      job: fields.job,
       session,
       input: judged,
       folder,
       scope: call,
       isPlanSession: session.name === `${name}-plan`,
-      takenUp: after?.takenUp ?? [],
+      history: once(() => historyOf($, call.place.workspace)),
+      orders,
     },
     told,
     held: name,
-    job: job.job,
+    job: fields.job,
     work: work.value,
     requirements: plan.kind === 'found' ? (plan.value.requirements ?? []) : [],
     earlier: after?.value ?? null,
@@ -362,13 +361,13 @@ async function readEarlier(
   scope: Call,
   work: string,
   typed: string,
+  readAll: RefusalFacts['orders'],
 ): Promise<
   | { readonly kind: 'end'; readonly outcome: Outcome }
   | {
       readonly kind: 'found'
       readonly value: Earlier
       readonly open: readonly string[]
-      readonly takenUp: readonly Filed[]
     }
 > {
   const end = (outcome: Outcome) => ({ kind: 'end', outcome }) as const
@@ -394,7 +393,7 @@ async function readEarlier(
   const open = ledger.items.filter(({ kind, agent }) => kind === 'question' && agent === name)
   const messages = messagesFile(folder, name)
   const [orders, hasMessages, tree] = await Promise.all([
-    readOrders($, folder),
+    readAll(),
     reach($, messages, $.fs.exists(messages)),
     treeOf($, record.value),
   ])
@@ -404,8 +403,6 @@ async function readEarlier(
   for (const found of [hasMessages, tree]) if (found.kind === 'unreadable') return end(endUnreadable(found.file))
   const forerunners = await findForerunners($, folder, name, orders.items)
   if (forerunners.kind === 'unreadable') return end(endUnreadable(forerunners.file))
-  // Where the refusal of a second successor was passed, the questions the first order closed stand in that order.
-  const takenUp = orders.items.filter(({ succeeds }) => succeeds === name)
   return {
     kind: 'found',
     value: {
@@ -415,12 +412,10 @@ async function readEarlier(
       messages: hasMessages.kind === 'found' && hasMessages.value ? messages : null,
       reported,
       open: open.map(({ text }) => text),
-      takenUp: takenUp.map(({ path }) => path),
       tree: tree.kind === 'found' ? tree.value : null,
       forerunners: forerunners.value,
     },
     open: open.map(({ id }) => id),
-    takenUp,
   }
 }
 
@@ -491,7 +486,7 @@ async function writeBrief(
   { facts, told, held, job, work, requirements, earlier, handedOn }: Extract<Read, { kind: 'read' }>,
   { parts, rules }: Lists,
 ): Promise<Outcome> {
-  const { item, session, input, folder, isPlanSession } = facts
+  const { item, session, input, folder, isPlanSession, history } = facts
   // The notes and the paths as they were judged, which the order holds.
   const fields = givenOf(input)
   const notes = fields.notes ?? null
@@ -500,7 +495,7 @@ async function writeBrief(
 
   const type = typeOf(job)
   const root = $.plugin.root
-  const gathered = await step(briefSteps.gather, () => gather($, call, { item, job, session }, paths, folder))
+  const gathered = await step(briefSteps.gather, () => gather($, call, { item, job, session, history }, paths, folder))
   const found = await step(briefSteps.findChecklists, () => checklistsOf(rules, { item: gathered.item, job, work }))
   // A checklist that cannot be read would be left out of the order without a word.
   const [unreadable] = found.unreadable
@@ -510,7 +505,6 @@ async function writeBrief(
   const order = (agent: string): Order => ({
     name: agent,
     job,
-    round: 1,
     item: gathered.item,
     session,
     base: gathered.base,
@@ -548,36 +542,34 @@ async function writeBrief(
       prompt: dispatchTexts.orderLine(path),
       ...(hasTree ? { isolation: 'worktree' } : {}),
     }
-    // Only once the order that carries them stands; one that stays open is named, and the order stands all the same.
-    const unclosed = earlier === null ? [] : await closeHandedOn($, call, held, earlier.name, handedOn, path)
-    return ran([`${briefCallTexts.briefed(path)}\n${JSON.stringify(agent, null, 2)}`, ...told, ...unclosed])
+    // Only once the order that carries them stands.
+    const unclosed = await closeHandedOn($, call, held, handedOn, path)
+    return ran([`${briefCallTexts.briefed(path)}\n${JSON.stringify(agent, null, 2)}`, ...told, unclosed])
   }
 }
 
 /**
- * Closes each open question of the earlier agent `name` in the ledger of the work `work`, with the path of the order that
- * now carries them as the evidence, and gives a sentence for each that stays open.
+ * Closes the entries `ids` in the ledger of the work `work`, the earlier agent's open questions, with the path of the order
+ * that now carries them as the evidence. Where one cannot be closed, it and those behind it stay open, and the sentence on
+ * that fault is given back in place of a throw, since the order stands by now.
  */
 async function closeHandedOn(
   $: EngineInterface,
   call: Call,
   work: string,
-  name: string,
   ids: readonly string[],
   order: string,
-): Promise<string[]> {
-  const unclosed: string[] = []
-  for (const id of ids) {
-    try {
-      const closed = await closeEntry($, call, id, briefCallTexts.handedOn, order, work)
-      if (closed?.kind === 'written') continue
-      unclosed.push(briefCallTexts.unclosed(id, name, endUnwritten(closed)?.text ?? briefCallTexts.ledgerLeft))
-    } catch (error) {
-      if (call.signal.aborted) throw error
-      unclosed.push(briefCallTexts.unclosed(id, name, await tellFault($, call, error, call, 'brief')))
+): Promise<string | null> {
+  try {
+    for (const id of ids) {
+      const unwritten = endUnwritten(await closeEntry($, call, id, briefCallTexts.handedOn, order, work))
+      if (unwritten !== null) throw new Error(unwritten.text)
     }
+    return null
+  } catch (error) {
+    if (call.signal.aborted) throw error
+    return tellFault($, call, error, call, 'brief')
   }
-  return unclosed
 }
 
 /** What the order is rendered from beside the plan and the session. */
@@ -592,34 +584,36 @@ interface Gathered {
   readonly info: Awaited<ReturnType<EngineInterface['session']['info']>>
 }
 
-/** `more` are the call's own paths, placed as `placeOf` says, and `folder` the work's. */
+/** `more` are the call's own paths, spelled already, and `folder` the work's. */
 async function gather(
   $: EngineInterface,
   call: Call,
-  { item, job, session }: { readonly item: PlannedItem; readonly job: Job; readonly session: Session },
+  {
+    item,
+    job,
+    session,
+    history: askHistory,
+  }: Pick<RefusalFacts, 'item' | 'session' | 'history'> & { readonly job: Job },
   more: readonly string[],
   folder: string,
 ): Promise<Gathered> {
   const page = `${$.plugin.root}/jobs/${job}.md`
-  // Claude Code's own look at the folder, the one by which it makes an agent's tree.
-  const [copy, settings, info, hasPage] = await Promise.all([
-    $.vcs.detect({ path: call.place.workspace }),
+  const [history, settings, info, hasPage] = await Promise.all([
+    askHistory(),
     readSettings($, call),
     $.session.info(),
     reach($, page, $.fs.exists(page)),
   ])
-  const hasGit = copy?.vcs === 'git'
+  const copy = history.git === 'yes' ? history : null
   // The session's branch as its record names it, and else the one that is checked out; the tree starts at the commit.
   const named = session.branch ?? copy?.branch ?? null
-  const commit = copy?.revision ?? null
-  // So that a drive's case, a separator or a link does not decide whether a path lies in the work's design/ or specs/.
-  const spell = (path: string): Promise<string> => spellPath($, path).catch(() => path)
-  const own = await Promise.all(item.paths.map((path) => (isAbsolute(path) ? spell(path) : Promise.resolve(path))))
+  const commit = copy?.commit ?? null
+  const own = await Promise.all(item.paths.map((path) => spelled($, path)))
   return {
     item: { ...item, paths: [...new Set([...own, ...more])] },
-    workFolder: await spell(folder),
-    hasGit,
-    base: hasGit && named !== null && commit !== null ? { branch: named, commit } : null,
+    workFolder: await spelled($, folder),
+    hasGit: copy !== null,
+    base: copy !== null && named !== null && commit !== null ? { branch: named, commit } : null,
     hasJobPage: hasPage.kind === 'found' && hasPage.value,
     treeSetup: settings.inForce['tree.setup'],
     info,

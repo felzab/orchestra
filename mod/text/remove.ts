@@ -1,0 +1,230 @@
+// What a person reads of `remove`: the question with its list, and what became of it.
+import type { Unreadable } from '../core/types.ts'
+import { howToMend, workTexts } from './work.ts'
+
+/** Something that goes, with its size in bytes, or `null` where it has none of its own, as a line in a file. */
+interface Going {
+  readonly path: string
+  readonly size: number | null
+}
+
+/** Something that stays, with a sentence on why. */
+interface Staying {
+  readonly thing: string
+  readonly stays: string
+  /** Whether that sentence names something to do before the yes. */
+  readonly isUrgent?: boolean
+}
+
+/** An agent by its name and that of its work. */
+export interface Agent {
+  readonly name: string
+  readonly work: string
+}
+
+function sizeOf(bytes: number): string {
+  if (bytes < 1000) return `${String(bytes)} B`
+  const units = ['KB', 'MB', 'GB']
+  const step = Math.min(Math.floor(Math.log10(bytes) / 3), units.length)
+  return `${(bytes / 1000 ** step).toFixed(1)} ${units[step - 1] ?? ''}`
+}
+
+/** The things beneath the heading, those in one of the roots by their names beneath its path, which is written once. */
+function going(heading: string, things: readonly Going[], roots: readonly string[]): string | null {
+  if (things.length === 0) return null
+  const row = (name: string, size: number | null): string => `- ${name}${size === null ? '' : ` (${sizeOf(size)})`}`
+  const isIn = (root: string, { path }: Going): boolean => path.startsWith(`${root}/`)
+  const elsewhere = things.filter((one) => !roots.some((root) => isIn(root, one)))
+  const within = roots.flatMap((root) => {
+    const rows = things.filter((one) => isIn(root, one)).map(({ path, size }) => row(path.slice(root.length + 1), size))
+    return rows.length === 0 ? [] : [`In ${root}:`, ...rows]
+  })
+  return [heading, ...elsewhere.map(({ path, size }) => row(path, size)), ...within].join('\n')
+}
+
+const entries = (files: readonly Unreadable[]): readonly string[] =>
+  files.map(({ path, line, reason }) => workTexts.unreadableEntry(path, line, reason))
+
+const paragraphs = (parts: readonly (string | null)[]): string => parts.filter((part) => part !== null).join('\n\n')
+
+const answers = {
+  work: 'Delete what orchestra keeps',
+  works: 'Delete the works',
+  worksAndSettings: 'Delete the works and my settings',
+  /** Where nothing but these is there. */
+  settings: 'Delete my settings',
+  nothing: 'Delete nothing',
+}
+
+/** What the question is about. */
+export interface Listed {
+  /** The names of the works that go. */
+  readonly works: readonly string[]
+  readonly goes: readonly Going[]
+  /** What the person set, or `null` where the question is about one work. */
+  readonly own: readonly Going[] | null
+  readonly stays: readonly Staying[]
+  /** The agents of the works that go which may still be at work. */
+  readonly unsure: readonly Agent[]
+  /** The folders orchestra keeps its files in. */
+  readonly roots: readonly string[]
+}
+
+const rowOf = ({ name, work }: Agent): string => `- ${name}, of the work "${work}"`
+
+/** How many of the agents that nobody saw end stand in a question that is too long for the whole list. */
+const unsureShown = 5
+
+const mayWork = (agents: readonly Agent[], shown = agents.length): string | null =>
+  agents.length === 0
+    ? null
+    : [
+        'Orchestra did not see these agents end, so they may still be at work:',
+        ...agents.slice(0, shown).map(rowOf),
+        ...(agents.length > shown ? [`- and ${String(agents.length - shown)} more, listed above`] : []),
+        `If the conversation that one of them works for is still open, choose "${answers.nothing}" and type /orchestra:stop in that conversation first. If none is open any more, you need not wait for them.`,
+      ].join('\n')
+
+const goesIf = (own: readonly Going[] | null): string =>
+  own === null ? 'This is deleted if you say so:' : `This is deleted by each answer but "${answers.nothing}":`
+const ownIf = (goes: readonly Going[]): string =>
+  `This is what you set. It is deleted only by "${goes.length === 0 ? answers.settings : answers.worksAndSettings}":`
+
+/** On the folders and files beside the works, whose names say nothing to anybody. */
+function onNotes(goes: readonly Going[], works: readonly string[]): string | null {
+  const isNote = ({ path, size }: Going): boolean => size !== null && !works.some((name) => path.endsWith(`/${name}`))
+  return goes.some(isNote) ? "Whatever there is not named after a work holds orchestra's own notes." : null
+}
+
+export const removeTexts = {
+  answers,
+
+  // The question
+  /** The whole list. */
+  list: ({ works, goes, own, stays, unsure, roots }: Listed): string =>
+    paragraphs([
+      going(goesIf(own), goes, roots),
+      onNotes(goes, works),
+      going(ownIf(goes), own ?? [], roots),
+      removeTexts.staying(stays),
+      mayWork(unsure),
+    ]),
+  /** What stands in the question where the whole list is too long for it: so many of what goes, and of what stays the number. */
+  shortList: ({ works, goes, own, stays, unsure, roots }: Listed, shown: number): string =>
+    paragraphs([
+      [
+        going(goesIf(own), goes.slice(0, shown), roots) ?? goesIf(own),
+        ...(shown === goes.length ? [] : [`- and ${String(goes.length - shown)} more, listed above`]),
+        `Together: ${sizeOf(goes.reduce((sum, { size }) => sum + (size ?? 0), 0))}.`,
+      ].join('\n'),
+      onNotes(goes.slice(0, shown), works),
+      going(ownIf(goes), own ?? [], roots),
+      `${stays.length === 1 ? '1 thing stays' : `${String(stays.length)} things stay`}. The whole list stands in the conversation above. What stays is named once more in the reply, with the command that deletes it where there is one.`,
+      stays.some(({ isUrgent }) => isUrgent)
+        ? 'Before you delete anything, read what stays in the list above: the folder of a project is no longer where it was, and something may have to be done first.'
+        : null,
+      mayWork(unsure, unsureShown),
+    ]),
+  staying: (stays: readonly Staying[]): string | null =>
+    stays.length === 0
+      ? null
+      : [
+          stays.some((one) => one.stays.includes('`'))
+            ? 'This stays. Type a command that is given here into a terminal, which the desktop app opens under "Terminal", without the marks around it:'
+            : 'This stays:',
+          ...stays.map(({ thing, stays: why }) => `- ${thing}: ${why}`),
+        ].join('\n'),
+  question: (list: string, { works, own }: Listed): string => {
+    const [work = ''] = works
+    const isAll = own !== null
+    return paragraphs([
+      list,
+      works.length === 0
+        ? null
+        : `With ${isAll ? 'each' : 'the'} work go your request, its plan, its design documents and the reports of its agents. They lie in the work's folder and nowhere else, so first copy what you want to keep to a folder of your own.${isAll ? ' This covers the works of all your projects.' : ''}`,
+      isAll && works.length > 1
+        ? `To delete one work alone, choose "${answers.nothing}" and type the command with its name, as in /orchestra:remove work=${work}`
+        : null,
+      `Nothing brings back what is deleted. Your project's own files and Git commits stay. Delete what orchestra keeps ${isAll ? 'on this computer' : `about the work "${work}"`}?`,
+    ])
+  },
+  notOurs:
+    'It belongs to no work that this version of orchestra can read, so it is left. Delete it yourself if you no longer need it.',
+  /** Of a work whose folder is a link within the data root. */
+  linked:
+    'This is a link, a shortcut to another folder, so nothing is deleted through it. To delete the work, put that folder in the place of the link and type the command again.',
+
+  /** Of the note on a repository that orchestra set up, which stays with it. */
+  setUpHere: (repository: string): string =>
+    `Orchestra set up Git here, in ${repository}, which stays too. By this note it goes on there as before if you use it ` +
+    'again. Delete the note yourself if you will not.',
+
+  /** Behind the shared folders, where the record of a work cannot be read. */
+  mayBeNeeded:
+    'They stay, since a work that cannot be read may need them. Once it is repaired, type the command again.',
+
+  // Where nothing is deleted
+  nothing: 'Nothing was deleted.',
+  noAnswer: 'Nothing was deleted, since none of the offered answers was given. This is what the question was about:',
+  /** `reason` is Claude Code's own words. */
+  notAsked: (reason: string): string =>
+    `Nothing was deleted, since Claude Code did not open the question. It said: ${reason}\n\nThis is what the question was about:`,
+  nothingKept: 'Orchestra keeps nothing on this computer that it could delete.',
+  newWork:
+    'Nothing was deleted, since a work that was not on the list is there now. Type the command again to see the new list.',
+  /** In front of why a file in `held/` could not go. */
+  noneYet: 'No work was deleted yet.',
+  noWork: (work: string): string =>
+    `Orchestra keeps no work named "${work}", so nothing was deleted. /orchestra:remove, typed alone, lists everything it keeps and asks first.`,
+  notRead: (sentence: string): string => `Nothing was deleted. ${sentence}`,
+  notListed: (files: readonly Unreadable[]): string =>
+    ['Nothing was deleted, since these could not be looked into and the list would lack them:', ...entries(files)].join(
+      '\n',
+    ),
+  /** The agents of the works that would go and still work, and the files that do not say whether one does. */
+  atWork: (agents: readonly Agent[], files: readonly Unreadable[]): string =>
+    paragraphs([
+      removeTexts.nothing,
+      agents.length === 0
+        ? null
+        : [
+            'These agents are still at work:',
+            ...agents.map(rowOf),
+            'Type /orchestra:stop in the conversation each one works for, and then this command again. If that conversation is closed, type this command again once an hour has passed since anything happened there.',
+          ].join('\n'),
+      files.length === 0
+        ? null
+        : [
+            'These files are damaged or cannot be opened, so orchestra cannot tell whether an agent is at work. Repair them first:',
+            ...entries(files),
+            `${howToMend}.`,
+          ].join('\n'),
+    ]),
+
+  // Where something is
+  deletedWork: (work: string): string => `What orchestra kept about the work "${work}" is deleted.`,
+  /** `settings` is `null` where the person had set nothing. */
+  deletedAll: (settings: 'deleted' | 'left' | null): string => {
+    if (settings === null) return 'What orchestra kept on this computer is deleted.'
+    return settings === 'deleted'
+      ? 'What orchestra kept on this computer is deleted, and your settings and stored answers with it.'
+      : 'What orchestra kept on this computer is deleted. Your settings and stored answers are still there.'
+  },
+  stuck: (files: readonly Unreadable[]): string =>
+    [
+      'Not everything could be deleted. These are still there:',
+      ...entries(files),
+      'Close what uses them, and type the same command again: it takes the rest.',
+    ].join('\n'),
+  /** Behind the path of a folder, as its reason. */
+  notEmpty: 'it holds something that was not on the list',
+}
+
+/** The steps of `remove`, as a fault names the one that broke. */
+export const removeSteps = {
+  list: 'list what orchestra keeps on this computer',
+  agents: 'look for agents that are at work',
+  free: 'delete the file that names the conversation of the folder',
+  outside: "take orchestra's line out of Git's exclude file",
+  take: 'delete what was listed',
+}

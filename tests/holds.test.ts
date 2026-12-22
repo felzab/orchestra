@@ -8,7 +8,7 @@ import { fenceOf } from '../mod/core/report.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
-import { makeRegistry } from '../mod/ops/registry.ts'
+import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
 import { messageTexts } from '../mod/text/messages.ts'
 import { data, makeCaller, me, recorded, worked } from './caller.ts'
 
@@ -36,7 +36,6 @@ async function folderOf(files: Readonly<Record<string, string>> = {}) {
   const order = {
     name: 'S1-BUILD',
     job: 'build',
-    round: 1,
     item,
     session: recorded.sessions[0] as Session,
     base: null,
@@ -83,7 +82,7 @@ async function dispatch($: EngineInterface, holds: readonly DispatchHold[], chan
     made.push(call)
     return Promise.resolve({ result: 'started' })
   }
-  return { result: await answerAgentCall($, e, run(goOn), holds), made }
+  return { result: await answerAgentCall($, e, run(goOn), holds, startSteps($)), made }
 }
 
 /** A spawn that starts the ended agent `a1` again by a message. */
@@ -115,7 +114,7 @@ async function resume($: EngineInterface, holds: readonly DispatchHold[], change
     starts.push(input)
     return Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a1' })
   }
-  return { result: await answerSpawn($, e, run(goOn), holds), starts }
+  return { result: await answerSpawn($, e, run(goOn), holds, startSteps($)), starts }
 }
 
 /** A message as `SendMessage` records it in the messages file, below its heading of `at`. */
@@ -231,6 +230,7 @@ test('a call without an order held twice at its call and once at its spawn has o
       return Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a9' })
     }),
     [hold],
+    startSteps(folder.$),
   )
   expect([starts, spawned]).toEqual([[], { deny: sentence }])
   expect(linesOf(folder.files)).toEqual([
@@ -264,50 +264,6 @@ test('a held message that holds a fenced block is named by its time, and its ent
   ])
 })
 
-test('a held message to an ended agent starts no round, and stands in the ledger naming the agent and its messages file', async () => {
-  const messages = `${shop}/messages/S1-BUILD.md`
-  // As the coordinator's `SendMessage` records it before the message goes on.
-  const folder = await folderOf({ ...ended, [messages]: kept('2026-01-02T03:04:05+00:00', 'Blue.') })
-  const hold = stopping()
-  const { result, starts } = await resume(folder.$, [hold])
-  expect([starts, result, hold.asked]).toEqual([[], { deny: sentence }, ['S1-BUILD']])
-  expect(linesOf(folder.files)).toEqual([
-    expect.objectContaining({ id: 'L-1', kind: 'message', trigger: 'go-on', agent: 'S1-BUILD', holder: 'coordinator' }),
-  ])
-  expect(JSON.stringify(linesOf(folder.files))).toContain(messages)
-  // With the entry out, the agent starts again, its record says it runs, and the held message's entry closes, while a
-  // question of the agent's stays open.
-  const question = { id: 'L-2', at: '2026-01-02T03:04:05+00:00', event: 'open', kind: 'question', text: 'Why?' }
-  folder.files.set(
-    ledger,
-    `${folder.files.get(ledger) ?? ''}${JSON.stringify({ ...question, holder: 'coordinator', agent: 'S1-BUILD' })}\n`,
-  )
-  const free = await resume(folder.$, [])
-  expect(free.starts).toHaveLength(1)
-  expect(folder.files.get(`${shop}/agents/S1-BUILD.json`)).toContain('"state": "running"')
-  const closes = linesOf(folder.files).filter((line) => (line as { event: string }).event === 'close')
-  expect(closes).toEqual([expect.objectContaining({ id: 'L-1', how: 'started' })])
-})
-
-test('of two held messages, the one that starts the agent closes its own entry, and the other stays open', async () => {
-  const messages = `${shop}/messages/S1-BUILD.md`
-  const red = kept('2026-01-02T03:04:05+00:00', 'Red.')
-  const folder = await folderOf({ ...ended, [messages]: red })
-  await resume(folder.$, [stopping()], { prompt: 'Red.' })
-  folder.files.set(messages, `${red}\n${kept('2026-01-02T03:06:05+00:00', 'Blue.')}`)
-  await resume(folder.$, [stopping()], { prompt: 'Blue.' })
-  // The same message held again stands in its entry already.
-  await resume(folder.$, [stopping()], { prompt: 'Blue.' })
-  const opened = linesOf(folder.files).map((line) => (line as { text: string }).text)
-  expect(opened).toEqual([
-    `Send S1-BUILD again the message of 2026-01-02T03:04:05+00:00 that ${messages} marks as not delivered.`,
-    `Send S1-BUILD again the message of 2026-01-02T03:06:05+00:00 that ${messages} marks as not delivered.`,
-  ])
-  expect((await resume(folder.$, [], { prompt: 'Blue.' })).starts).toHaveLength(1)
-  const closes = linesOf(folder.files).filter((line) => (line as { event: string }).event === 'close')
-  expect(closes).toEqual([expect.objectContaining({ id: 'L-2', how: 'started' })])
-})
-
 test('the same message held again, and so kept twice, finds the entry of its first and opens no second one', async () => {
   const messages = `${shop}/messages/S1-BUILD.md`
   const first = kept('2026-01-02T03:04:05+00:00', 'Blue.')
@@ -329,7 +285,8 @@ test('where the ledger cannot take the entry, nothing starts, and the answer nam
   const damaged = { [ledger]: '{"id":\n' }
   const sent = await folderOf(damaged)
   const held = await dispatch(sent.$, [stopping()])
-  const messaged = await folderOf({ ...ended, ...damaged })
+  const messages = { [`${shop}/messages/S1-BUILD.md`]: kept('2026-01-02T03:04:05+00:00', 'Blue.') }
+  const messaged = await folderOf({ ...ended, ...messages, ...damaged })
   const resumed = await resume(messaged.$, [stopping()])
   for (const { result } of [held, resumed]) {
     expect(result.deny).toContain('S1-BUILD did not start, and orchestra could not write down that it waits:')
@@ -359,25 +316,22 @@ test("a message to an agent of a type that is not orchestra's is asked of no ent
   expect([starts.length, hold.asked]).toEqual([1, []])
 })
 
-test("a held message to an agent of orchestra's type that has no record starts nothing, and its entry says to send it again", async () => {
-  for (const [changed, who] of [
-    [{ name: 'S9-BUILD' }, 'S9-BUILD'],
-    [{}, 'a1'],
+/** What answers a held call that no ledger keeps. */
+const unkept = (who: string): string =>
+  `Nothing new starts until the person goes on, so ${who} did not start, and nothing waits for it in the ledger: make the same call again once the person goes on.`
+
+test("a held message to an agent of orchestra's type that has no record starts nothing, and its answer says to send it again", async () => {
+  // The last name could be no order's, so the hold is not given it and the answer names the id.
+  for (const [changed, who, asked] of [
+    [{ name: 'S9-BUILD' }, 'S9-BUILD', 'S9-BUILD'],
+    [{}, 'a1', ''],
+    [{ name: '../x' }, 'a1', ''],
   ] as const) {
     const folder = await folderOf()
     const hold = stopping()
     const { result, starts } = await resume(folder.$, [hold], changed)
-    expect([who, starts, result, hold.asked]).toEqual([who, [], { deny: sentence }, ['name' in changed ? who : '']])
-    expect(linesOf(folder.files)).toEqual([
-      expect.objectContaining({
-        id: 'L-1',
-        kind: 'message',
-        trigger: 'go-on',
-        holder: 'coordinator',
-        text: `Send ${who} again the message that was held back: orchestra kept no copy of it.`,
-        ...('name' in changed ? { agent: who } : {}),
-      }),
-    ])
+    expect([starts, result, hold.asked]).toEqual([[], { deny: unkept(who) }, [asked]])
+    expect(linesOf(folder.files)).toEqual([])
   }
 })
 
@@ -389,7 +343,7 @@ test("an agent of orchestra's type that has no record and waits for its own work
   expect([starts.length, hold.asked, linesOf(folder.files)]).toEqual([1, [], []])
 })
 
-test('a held message that no messages file holds, as one sent by a ref, gets an entry that says to send it again', async () => {
+test('a held message that no messages file holds, as one sent by a ref, opens no entry, and its answer says to send it again', async () => {
   const messages = `${shop}/messages/S1-BUILD.md`
   // An older message of the same words was delivered, and the agent answered it, so the file's last message is the
   // agent's own.
@@ -403,26 +357,17 @@ test('a held message that no messages file holds, as one sent by a ref, gets an 
   for (const [files, prompt] of cases) {
     const folder = await folderOf(files)
     const { result, starts } = await resume(folder.$, [stopping()], { prompt })
-    expect([starts, result]).toEqual([[], { deny: sentence }])
-    expect(linesOf(folder.files)).toEqual([
-      expect.objectContaining({
-        id: 'L-1',
-        kind: 'message',
-        agent: 'S1-BUILD',
-        text: 'Send S1-BUILD again the message that was held back: orchestra kept no copy of it.',
-      }),
-    ])
+    expect([starts, result, linesOf(folder.files)]).toEqual([[], { deny: unkept('S1-BUILD') }, []])
   }
 })
 
-test("a name that could be no order's reaches neither the hold nor the entry of a held message", async () => {
-  const folder = await folderOf()
-  const hold = stopping()
-  const { result, starts } = await resume(folder.$, [hold], { name: '../x' })
-  expect([starts, result, hold.asked]).toEqual([[], { deny: sentence }, ['']])
-  const [line] = linesOf(folder.files)
-  expect(line).toEqual(
-    expect.objectContaining({ text: 'Send a1 again the message that was held back: orchestra kept no copy of it.' }),
-  )
-  expect(line).not.toHaveProperty('agent')
+test('a message held by anything but the stop opens no entry, though its file keeps it, and is answered in the words of its hold', async () => {
+  const messages = { [`${shop}/messages/S1-BUILD.md`]: kept('2026-01-02T03:04:05+00:00', 'Blue.') }
+  const folder = await folderOf({ ...ended, ...messages })
+  const landing: DispatchHold = {
+    name: 'planted',
+    ask: () => Promise.resolve({ trigger: 'landed:S1-BUILD', sentence }),
+  }
+  const { result, starts } = await resume(folder.$, [landing])
+  expect([starts, result, linesOf(folder.files)]).toEqual([[], { deny: sentence }, []])
 })
