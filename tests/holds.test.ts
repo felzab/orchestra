@@ -84,23 +84,25 @@ async function dispatch($: EngineInterface, holds: readonly DispatchHold[], chan
   return { result: await answerAgentCall($, e, run(goOn), holds), made }
 }
 
+/** A spawn that starts the ended agent `a1` again by a message. */
+const resumeInput = {
+  tool_use_id: 'u2',
+  prompt: 'Blue.',
+  description: 'build of S1',
+  subagentType: 'orchestra:writer',
+  provider: { plugin: 'orchestra@inline', tier: 'user' },
+  parentModel: 'claude-opus-5-5',
+  background: true,
+  fork: false,
+  resume: { agentId: 'a1' },
+} as const
+
 /**
  * A message that starts the ended agent `a1` again, through the handler with the holds given. `changed` holds the fields
  * of the spawn that differ, such as its type.
  */
 async function resume($: EngineInterface, holds: readonly DispatchHold[], changed: Partial<AgentSpawnInput> = {}) {
-  const e = {
-    tool_use_id: 'u2',
-    prompt: 'Blue.',
-    description: 'build of S1',
-    subagentType: 'orchestra:writer',
-    ...changed,
-    provider: { plugin: 'orchestra@inline', tier: 'user' },
-    parentModel: 'claude-opus-5-5',
-    background: true,
-    fork: false,
-    resume: { agentId: 'a1' },
-  } as AgentSpawnInput
+  const e = { ...resumeInput, ...changed, provider: resumeInput.provider, resume: resumeInput.resume } as AgentSpawnInput
   const starts: AgentSpawnInput[] = []
   const goOn = (input: AgentSpawnInput): Promise<AgentSpawnResult> => {
     starts.push(input)
@@ -185,6 +187,36 @@ test('a call without an order that override passes still waits where an entry ho
       }),
     ])
   }
+})
+
+test('a call without an order held twice at its call and once at its spawn has one entry, in the words of its call', async () => {
+  const folder = await folderOf()
+  const hold = stopping()
+  for (const time of [1, 2]) {
+    folder.state.set('passOnce', 'the person agreed')
+    const { made } = await dispatch(folder.$, [hold], { name: 'S9-BUILD' })
+    expect([time, made]).toEqual([time, []])
+  }
+  // Passed once more, its call went on, and the hold stands at its spawn.
+  const spawn = { ...resumeInput, name: 'S9-BUILD', resume: undefined } as unknown as AgentSpawnInput
+  const starts: unknown[] = []
+  const spawned = await answerSpawn(
+    folder.$,
+    spawn,
+    run((input: AgentSpawnInput): Promise<AgentSpawnResult> => {
+      starts.push(input)
+      return Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a9' })
+    }),
+    [hold],
+  )
+  expect([starts, spawned]).toEqual([[], { deny: sentence }])
+  expect(linesOf(folder.files)).toEqual([
+    expect.objectContaining({
+      id: 'L-1',
+      agent: 'S9-BUILD',
+      text: 'Dispatch S9-BUILD: make the same Agent call again, and its refusal needs passing once more.',
+    }),
+  ])
 })
 
 test('a held message to an ended agent starts no round, and stands in the ledger naming the agent and its messages file', async () => {

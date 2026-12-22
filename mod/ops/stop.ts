@@ -9,14 +9,15 @@ import { findOpenSession } from '../core/holder.ts'
 import { workFile, workFolder } from '../core/paths.ts'
 import { asWork, type Session } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
-import type { Call, DispatchHold, JsonObject, Operation, Outcome, Scope, Unreadable } from '../core/types.ts'
+import type { Call, DispatchHold, JsonObject, Operation, Outcome, Scope, Unreadable, Written } from '../core/types.ts'
 import { makeScope } from '../events/session.ts'
 import { findRunning, isOwnType, stopRunning } from '../io/agents.ts'
 import { isClearedFrom, look, readHeld, takeFolder } from '../io/holder.ts'
-import { readOpen } from '../io/ledger.ts'
+import { closeEntry, readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { changeJson, readJson } from '../io/store.ts'
 import { endUnreadable, endUntaken, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
+import { isClosedByStart } from '../text/dispatch.ts'
 import { stopSteps, stopTexts } from '../text/stop.ts'
 import type { Run } from './do.ts'
 
@@ -254,13 +255,20 @@ async function lift(
   const ledger = await step(stopSteps.ledger, () => readOpen($, scope))
   // What waited for a free place was named at no end while the stop stood.
   const waiting = ledger.items.filter(({ trigger }) => trigger === 'go-on' || trigger === 'slot')
+  // Named now, an entry that no start closes waits for nothing more.
+  const closes: (Written | null)[] = []
+  for (const { id } of waiting.filter((entry) => !isClosedByStart(entry))) {
+    closes.push(await step(stopSteps.ledger, () => closeEntry($, scope, id, 'named', stopTexts.namedAtGoOn)))
+  }
+  const unclosed = closes.map(endUnwritten).find((one) => one !== null)
   const answer = ran([
     stopTexts.lifted,
     waiting.length === 0 ? null : stopTexts.waited(waiting),
     ...ledger.unreadable.map(nameFile),
     logged?.text ?? null,
+    unclosed?.text ?? null,
   ])
-  const isWhole = logged === null && ledger.unreadable.length === 0
+  const isWhole = logged === null && ledger.unreadable.length === 0 && unclosed === undefined
   return { outcome: isWhole ? answer : { ...answer, kind: 'failed' }, isLifted: true }
 }
 

@@ -106,6 +106,8 @@ export const stopTexts = {
    */
   held: (agent: string): string =>
     `Nothing new starts until the person goes on, so ${agent} waits in the ledger; orchestra names it then.`,
+  /** The evidence with which going on closes an entry that no start of its agent closes, once it has named it. */
+  namedAtGoOn: 'Named to the coordinator as the person went on.',
   /** The refusal of an `Agent` call where the dispatch broke while the stop stands. */
   unheldDispatch: `${faultWhileStopped}, so this agent did not start and no ledger entry keeps the call: make it again once the person goes on.`,
   /** The refusal of a message that would start an ended agent, where its start broke while the stop stands. */

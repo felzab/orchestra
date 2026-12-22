@@ -138,7 +138,8 @@ export async function answerAgentCall<E extends ToolCallInput>(
     const name = typeof fields.name === 'string' && isName(fields.name) ? fields.name : null
     const held = await findHold(holds, scope, name ?? '')
     if (held === null) return run.goOn(e)
-    return { deny: await holdBack($, scope, dispatchEntry(name, type, held.trigger), { ...held, who: name ?? type }) }
+    const entry = dispatchEntry(name, name ?? type, held.trigger, false)
+    return { deny: await holdBack($, scope, entry, { ...held, who: name ?? type }) }
   }
 
   const agentId = e.agentId ?? null
@@ -164,8 +165,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
     const held = await findHold(holds, scope, name ?? '')
     if (held !== null) {
       const who = name ?? type
-      const entry = { kind: 'dispatch', text: holdTexts.unordered(who), holder: 'coordinator', trigger: held.trigger }
-      return { deny: await holdBack($, scope, name === null ? entry : { ...entry, agent: name }, { ...held, who }) }
+      return { deny: await holdBack($, scope, dispatchEntry(name, who, held.trigger, false), { ...held, who }) }
     }
     // Passed, it goes on as it was made, with no record, on the model and effort its definition names.
     return withContext(await run.goOn(onDefinition(e)), unsaved)
@@ -187,8 +187,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
   }
   const held = await findHold(holds, scope, name)
   if (held !== null) {
-    const entry = { kind: 'dispatch', text: holdTexts.dispatch(name), holder: 'coordinator', agent: name }
-    return { deny: await holdBack($, scope, { ...entry, trigger: held.trigger }, { ...held, who: name }) }
+    return { deny: await holdBack($, scope, dispatchEntry(name, name, held.trigger, true), { ...held, who: name }) }
   }
   const { model, effort } = modelOf(settings.layers, isStrongest)
   const prompt = await promptFor($, scope, { order, isPlanSession, path: briefFile(live.folder, name) })
@@ -229,14 +228,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
   // No agent started for the call, however it was answered: the spawn of one that did comes before the call's answer.
   await release()
   if (result.isError !== true || !(result.text ?? '').startsWith(limitError)) return result
-  const entry = {
-    kind: 'dispatch',
-    text: holdTexts.dispatch(name),
-    holder: 'coordinator',
-    agent: name,
-    trigger: 'slot',
-  }
-  const opened = await enter($, scope, entry)
+  const opened = await enter($, scope, dispatchEntry(name, name, 'slot', true))
   return {
     deny: opened?.kind === 'opened' ? holdTexts.slot(name, opened.id) : holdTexts.unrecorded(name, reasonOf(opened)),
   }
@@ -568,7 +560,7 @@ export async function answerSpawn(
     holds,
     name,
     // A hold that fell since the call asked, as the person's stop: the start is refused, and the call's record goes.
-    holdBack: (held) => holdBack($, scope, dispatchEntry(name, name, held.trigger), { ...held, who: name }),
+    holdBack: (held) => holdBack($, scope, dispatchEntry(name, name, held.trigger, true), { ...held, who: name }),
     write: async (started) => {
       const noted = await noteSpawn($, { ...sending, scope }, e, started).then(
         () => null,
@@ -677,12 +669,15 @@ async function stopIfHeld(
     : { sentence: holdTexts.unstoppedAtStart(name, held.sentence, stopped), isStopped: false }
 }
 
-/** The ledger entry of a dispatch that waits under a hold. `who` names it where it has no name. */
-function dispatchEntry(name: string | null, who: string, trigger: string): NewEntry {
+/**
+ * The ledger entry of a dispatch that waits under a hold, at its call and at its spawn alike, so that the same dispatch
+ * held twice finds its entry. `isOrdered` is whether an order of its name and type stands; `who` names it where it has no
+ * name.
+ */
+function dispatchEntry(name: string | null, who: string, trigger: string, isOrdered: boolean): NewEntry {
   const entry = { kind: 'dispatch', holder: 'coordinator', trigger }
-  return name === null
-    ? { ...entry, text: holdTexts.unordered(who) }
-    : { ...entry, text: holdTexts.dispatch(name), agent: name }
+  const text = isOrdered && name !== null ? holdTexts.dispatch(name) : holdTexts.unordered(who)
+  return name === null ? { ...entry, text } : { ...entry, text, agent: name }
 }
 
 /**
@@ -707,9 +702,27 @@ async function answerUnsent(
     scope,
     holds,
     name: name ?? '',
-    holdBack: (held) => holdBack($, scope, dispatchEntry(name, who, held.trigger), { ...held, who }),
+    holdBack: async (held) => {
+      // Where the order cannot be read, the entry says as the call's would have.
+      const isOrdered =
+        name !== null && (await orderedIn($, scope, name, e.subagentType).then((found) => found !== null, () => true))
+      return holdBack($, scope, dispatchEntry(name, who, held.trigger, isOrdered), { ...held, who })
+    },
     write: name === null ? null : (started) => recordUnsent($, scope, e, { ...started, name }),
   })
+}
+
+/** The live session and the order of this name, where one stands of this very type, as the call would have found it. */
+async function orderedIn(
+  $: EngineInterface,
+  scope: Scope,
+  name: string,
+  type: string,
+): Promise<{ readonly live: Live; readonly order: OrderRead } | null> {
+  const live = await findLiveSession($, scope)
+  if (live === null) return null
+  const order = await readOrder($, live.folder, name)
+  return order === null || `orchestra:${typeOf(order.job)}` !== type ? null : { live, order }
 }
 
 /** The record and index of an agent that `answerUnsent` started, where its order stands as the call would have found it. */
@@ -719,10 +732,9 @@ async function recordUnsent(
   e: AgentSpawnInput,
   { name, agentId, model }: { readonly name: string; readonly agentId: string; readonly model: string },
 ): Promise<void> {
-  const live = await findLiveSession($, scope)
-  if (live === null) return
-  const order = await readOrder($, live.folder, name)
-  if (order === null || `orchestra:${typeOf(order.job)}` !== e.subagentType) return
+  const found = await orderedIn($, scope, name, e.subagentType)
+  if (found === null) return
+  const { live, order } = found
   const treeRoot = await treeRootFor($, scope, order.job)
   const { claimed, sending } = await claimRecord($, scope, live, { name, type: e.subagentType, order, treeRoot })
   if (claimed.kind === 'taken') return
