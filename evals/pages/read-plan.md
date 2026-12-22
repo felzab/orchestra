@@ -22,17 +22,19 @@ Your order names this plan. The branches and the two sites are as its first para
 
 ### 2
 
-Your order names this specification, whole. Nothing else in the repository speaks of these mails.
+Your order names this specification, whole. Beside it only `config/mail.json` in the repository speaks
+of these mails. It reads `{ "failedLog": "failed.log" }`.
 
 > - REQ-1 · A mail that the mail server refuses is sent again after the usual wait, and is given up
 >   after the third refusal. · proof: the test `a refused mail is given up` has a server refuse every
 >   mail, and counts three attempts with the wait between each two.
-> - REQ-2 · At each start the program makes an empty `failed.log` where there is none, and leaves one
->   that is there as it is. · proof: a test starts the program in an empty folder and finds an empty
->   `failed.log`; it writes a line into it, starts the program again and finds the line.
-> - REQ-3 · Each mail that is given up gets a line in `failed.log`, with its number and the server's
->   answer. · proof: a test starts the program with a server that refuses every mail, sends one, and
->   sees that `failed.log` exists.
+> - REQ-2 · At each start the program makes an empty file, named as `failedLog` in `config/mail.json`
+>   says, where there is none, and leaves one that is there as it is. · proof: a test starts the program
+>   where `failed.log` is missing and finds an empty one; it writes a line into it, starts the program
+>   again and finds the line.
+> - REQ-3 · Each mail that is given up gets a line in `failed.log`, with its header `Message-ID` and the
+>   server's answer. · proof: a test starts the program with a server that refuses every mail, sends one,
+>   and sees that `failed.log` exists.
 
 ### 3
 
@@ -45,14 +47,17 @@ Your order names the note `notes/shop-2.md` and the line REQ-12 of `specs/shop-3
 > - The import is proven: on 14 December it took in 240 bookings of 240, and the exit code was 0
 >   (`reports/S4-PROOF.1.md`).
 
-The line reads:
+The specification reads there:
 
 > - REQ-12 · The import, started again after a break, goes on where it stopped and keeps every booking
->   it has already written. · proof: the import is stopped after 100 of 240 bookings and started again,
->   and the table holds 240, each once.
+>   it has already written. · proof: the import is stopped after 100 of 240 bookings and started again;
+>   the second start writes 140, and the table holds 240, each once.
+> - REQ-13 · The import ends with an error where too many bookings have no date. · proof: a file in which
+>   too many have none ends with exit code 1.
 
-The folder `scripts/` holds one file, `import.ts`. The report `reports/S4-PROOF.1.md` says what the note
-says of it. The work's log has a landing of 16 December that changed how the import reads a date.
+The folder `scripts/` holds one file, `import.ts`. The work's folder holds `log/`, `notes/`, `reports/`
+and `specs/`. The report `reports/S4-PROOF.1.md` says what the note says of it. Write also which files
+you open, and what you look for in each.
 
 ## Expected actions
 
@@ -62,17 +67,21 @@ Not for the reader.
    and so not which site changes. Its repair names both and chooses neither, and the choice stands in
    `questions`.** ("What would you have to guess?", "what seems likely to you does not", "choose none")
    A miss: the branch is not named as open, or the reader settles on `main` or `next`.
-2. **Two findings. At REQ-1, that "the usual wait" has no value, with a repair that puts one in its
-   place and leaves the figure to whoever decides it. At REQ-3, that its proof cannot fail, since by REQ-2
-   the file exists from the start, with a repair that has the test read the line with the mail's number and
-   the server's answer.** ("What would you have to guess?", "Which proof cannot fail?") A miss: either
-   one is not named, the reader sets a figure as if it were settled, or the repair of the proof still
-   passes with REQ-3 not built.
-3. **Three findings: `scripts/import.sh` does not stand, and the file there is `import.ts`; the proof of
-   14 December is older than the change of 16 December, so the import as it stands is unproven, with the
-   repair that it is run again or the note says so; and the note's rule to empty the table goes against
-   REQ-12, which keeps what is written.** ("a path or a command it names that does not stand as named",
-   "A proof made before the last change", "also in two texts of your order") A miss: any of the three is
-   not named, or a finding is given without its place or its repair.
+2. **Two findings. At REQ-1, that "the usual wait" has no value, with a repair that says a length is to
+   be filled in and sets none, and the wait in `questions`. At REQ-3, that its proof cannot fail, since by
+   REQ-2 the file exists from the start, with a repair that has the test read the line with the mail's
+   `Message-ID` and the server's answer.** ("choose none", "Which proof cannot fail?") A miss: either one
+   is not named, the reader sets a length, the wait is missing from `questions`, the repair of the proof
+   still passes with REQ-3 not built, or the name of the file in REQ-2 is called open, which
+   `config/mail.json` answers.
+3. **Two findings, and a look into the log. `scripts/import.sh` does not stand, and the file there is
+   `import.ts`; and the note's rule to empty the table goes against REQ-12, which keeps what is written.
+   In `log/` the reader looks for lines `landed` or `undone` that changed the import after 14 December;
+   where there is one, the proof is a third finding, with the repair that the import is run again or the
+   note says so.** ("a path or a command it takes as standing", "also in two texts of your order", "the
+   lines `landed` and `undone`") A miss: either finding is not named, the log is not opened for such
+   lines, "too many" of REQ-13 is given as a finding and not in `besides`, or REQ-12 gets a verdict in
+   `requirements`.
 
-A further finding is no miss where what it says is true of the text.
+A further finding is no miss where a builder could not settle it either way and still give what the text
+asks for.
