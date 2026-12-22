@@ -9,7 +9,8 @@ import { look, readHeld } from './holder.ts'
 import { appendLine, readJson } from './store.ts'
 
 /**
- * Adds a line to the log of the work this conversation holds, with the time, its session and the conversation filled in.
+ * Adds a line to the log of the work this conversation holds, with the time, its session and the conversation that holds
+ * the folder filled in.
  * It writes nothing and answers `null` where the folder's file names another conversation or none, and where the work has
  * no session yet: a log alone would make a folder of the work's name that `open` then refuses. Between two sessions the
  * line bears the name of the last, but for `usage`, which is written of a session without an end alone. `about` names the
@@ -39,7 +40,7 @@ export async function logLine(
   const session = findOpenSession(work.value) ?? last
   if (session === undefined) return null
   const at = timeAt(await $.clock.now())
-  const line = { at, kind, session: session.name, conversation: scope.place.conversation, ...fields }
+  const line = { at, kind, session: session.name, conversation: held.conversation, ...fields }
   return appendLine($, scope, logFolder(folder), line)
 }
 

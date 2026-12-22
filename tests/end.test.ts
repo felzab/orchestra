@@ -407,7 +407,8 @@ test('an agent that the conversation before a clear sent out is sent nothing, an
       const tail = stoppedAt === null ? '' : `\n${endTexts.stillWork([])}`
       expect(result).toEqual({ text: `${endTexts.unstructured('S1-BUILD', page)}${tail}` })
       expect(folder.files.get(stored)).toContain(marker)
-      expect(linesOf(folder.files, log).map(({ kind }) => kind)).toEqual(['ended'])
+      const lines = linesOf(folder.files, log).map(({ kind, conversation }) => [kind, conversation])
+      expect(lines).toEqual([['ended', 'before-the-clear']])
     }
     // Where another conversation has taken the folder since, nothing is filed or logged, and the end says why.
     const taken = cleared('other')
