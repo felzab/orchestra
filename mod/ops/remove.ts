@@ -1,8 +1,9 @@
 // Deletes what orchestra keeps on this computer, after the person's yes to the list of it. Nobody else may call it.
 //
 // Only what the list named goes: the question may stand open for long, and another conversation may begin a work meanwhile.
-// Of a work the file in `held/` goes first and `work.json` last, so that the same call finishes a removal that was cut
-// short. No write here asks `whatBars`, since the person may delete a work whichever conversation holds its folder.
+// Of a work the file in `held/` goes first and its records last, so that the same call finishes a removal that was cut
+// short, and still names what the agents left. No write here asks `whatBars`, since the person may delete a work whichever
+// conversation holds its folder.
 import type { EngineInterface } from 'claude-code'
 import { ownFolders } from '../core/files.ts'
 import {
@@ -24,7 +25,7 @@ import { listOutside, takeOutside } from '../io/remove-outside.ts'
 import { reach, readEntries, readLines } from '../io/store.ts'
 import { nameFile, ran, step } from '../io/work.ts'
 import { findAllWorks, findShut } from '../io/works.ts'
-import { removeSteps, removeTexts, type Listed } from '../text/remove.ts'
+import { type Agent, type Listed, removeSteps, removeTexts } from '../text/remove.ts'
 
 /** How long a record that reads `running` counts after the last line of its work's log, in milliseconds. */
 const freshFor = 60 * 60_000
@@ -67,7 +68,7 @@ interface Listing {
     /** What it has elsewhere under the two roots. */
     readonly beside: readonly Thing[]
   }[]
-  /** The works whose record cannot be read, which stay, where everything is to go. */
+  /** The works whose record cannot be read, or whose folder is a link, which stay, where everything is to go. */
   readonly unreadWorks: readonly string[]
   /**
    * What belongs to no single work, and goes with all of them. Where one work is to go, its file in `held/`, which
@@ -99,8 +100,8 @@ async function runRemove($: EngineInterface, call: Call): Promise<Outcome> {
   const { works, unreadWorks, shared, own, strange, outside } = listing
   const names = works.map(({ name }) => name)
   const lookForAgents = () => step(removeSteps.agents, () => findAtWork($, call, [...names, ...unreadWorks]))
-  const atWork = await lookForAgents()
-  if (atWork !== null) return { kind: 'failed', text: atWork }
+  const { bar, unsure } = await lookForAgents()
+  if (bar !== null) return { kind: 'failed', text: bar }
   const stays = [...strange, ...staying(outside)]
   const goes = [
     ...works.flatMap(({ folder, beside }) => [folder, ...beside]),
@@ -108,15 +109,21 @@ async function runRemove($: EngineInterface, call: Call): Promise<Outcome> {
     ...outside.filter((one) => one.stays === null).map(({ thing }) => ({ path: thing, size: null })),
   ]
   if (goes.length + own.length === 0) return ran([removeTexts.nothingKept, removeTexts.staying(stays)])
-  const listed = { goes, own: work === null ? own : null, stays, roots: [...new Set([roots.data, roots.cache])] }
+  const listed = {
+    goes,
+    own: work === null ? own : null,
+    stays,
+    unsure: unsure.filter((agent) => names.includes(agent.work)),
+    roots: [...new Set([roots.data, roots.cache])],
+  }
   const words = await ask($, listed, work)
   if (typeof words !== 'string') return words
   call.signal.throwIfAborted()
-  const sinceAtWork = await lookForAgents()
-  if (sinceAtWork !== null) return { kind: 'failed', text: sinceAtWork }
+  const since = await lookForAgents()
+  if (since.bar !== null) return { kind: 'failed', text: since.bar }
   // The shared folders and the excluded line may serve a work that is new.
   const now = await step(removeSteps.list, () => findAllWorks($, roots))
-  if (work === null && now.items.some(({ name }) => !names.includes(name))) {
+  if (work === null && now.items.some(({ name }) => ![...names, ...unreadWorks].includes(name))) {
     return { kind: 'failed', text: removeTexts.newWork }
   }
 
@@ -185,12 +192,15 @@ async function list($: EngineInterface, scope: Scope, work: string | null): Prom
       if (work !== null && name !== work) continue
       const path = `${root}/${name}`
       if (root === roots.data && !ownFolders.includes(name) && (await isEmptied($, path, entry))) known.add(name)
+      // It leads to another folder of the data root, which the list says stays: what lies in it would go all the same.
+      const isLinked = root === roots.data && entry.isLink && known.delete(name)
       const isLeft = entry.kind === 'file' && isTemporary(name)
       const isOurs = known.has(name) || ownFolders.includes(name) || path === settingsFile(roots) || isLeft
       if (!isOurs) {
         const shut = root === roots.data ? findShut(scope, name, found.unreadable) : undefined
-        if (shut !== undefined) unreadWorks.push(name)
-        strange.push({ thing: path, stays: shut === undefined ? removeTexts.notOurs : nameFile(shut) })
+        if (shut !== undefined || isLinked) unreadWorks.push(name)
+        const why = isLinked ? removeTexts.linked : removeTexts.notOurs
+        strange.push({ thing: path, stays: shut === undefined ? why : nameFile(shut) })
         continue
       }
       const thing = await lookAt($, path, entry, unread)
@@ -211,6 +221,7 @@ async function list($: EngineInterface, scope: Scope, work: string | null): Prom
   if (work !== null) {
     const shut = findShut(scope, work, found.unreadable)
     if (shut !== undefined) return removeTexts.notRead(nameFile(shut))
+    if (unreadWorks.includes(work)) return removeTexts.notRead(`${workFolder(roots, work)}: ${removeTexts.linked}`)
     if (unread.length === 0 && !folders.has(work)) return removeTexts.noWork(work)
     const started = await entriesNaming($, work, `${roots.data}/started`, asStarted, unread)
     beside.set(work, [...(beside.get(work) ?? []), ...started])
@@ -294,12 +305,21 @@ async function entriesNaming(
 
 // Who is at work
 
+interface AtWork {
+  /** Why none of the works may go yet, or `null`. */
+  readonly bar: string | null
+  /** The agents of which nobody can say whether they are at work, for the person to decide. */
+  readonly unsure: readonly Agent[]
+}
+
 /**
- * Why none of these works may go yet, or `null`. This process does not see an agent of another conversation, so one whose
- * record was not seen to end counts as at work for an hour after the last line of its work's log.
+ * This process does not see an agent of another conversation, so one whose record was not seen to end counts as at work for
+ * an hour after the last line of its work's log. After that hour it is unsure: a crash leaves the same record for good, and
+ * an agent that works on for long writes no line.
  */
-async function findAtWork($: EngineInterface, scope: Scope, works: readonly string[]): Promise<string | null> {
-  const agents: { name: string; work: string }[] = []
+async function findAtWork($: EngineInterface, scope: Scope, works: readonly string[]): Promise<AtWork> {
+  const agents: Agent[] = []
+  const unsure: Agent[] = []
   const files: Unreadable[] = []
   const now = await $.clock.now()
   for (const work of works) {
@@ -312,9 +332,10 @@ async function findAtWork($: EngineInterface, scope: Scope, works: readonly stri
     const isFresh = lastLine !== undefined && now - Date.parse(lastLine.at) < freshFor
     for (const { value } of records.items) {
       if ((isFresh && isUnderWay(value)) || (await runs($, value))) agents.push({ name: value.name, work })
+      else if (isUnderWay(value)) unsure.push({ name: value.name, work })
     }
   }
-  return agents.length + files.length === 0 ? null : removeTexts.atWork(agents, files)
+  return { bar: agents.length + files.length === 0 ? null : removeTexts.atWork(agents, files), unsure }
 }
 
 // The deletion
@@ -340,13 +361,21 @@ async function take(
   return stayed
 }
 
-/** While anything of the work stays, its record does too, since a folder without one is taken for no work. */
+/**
+ * While anything else of the work stays, its records do too: a folder without `work.json` is taken for no work, and the
+ * agents' records and the log alone name the trees and branches that stay in the project.
+ */
 async function takeWork($: EngineInterface, folder: string, beside: readonly Thing[]): Promise<readonly Unreadable[]> {
   const stayed: Unreadable[] = []
   const inside = await entriesOf($, folder, stayed)
-  const paths = inside.map(({ name }) => `${folder}/${name}`).filter((path) => path !== workFile(folder))
-  for (const path of [...beside.map((thing) => thing.path), ...paths]) stayed.push(...(await removeFolder($, path)))
-  if (stayed.length > 0) return stayed
+  const records = [agentsFolder(folder), logFolder(folder)]
+  const paths = inside
+    .map(({ name }) => `${folder}/${name}`)
+    .filter((path) => path !== workFile(folder) && !records.includes(path))
+  for (const some of [[...beside.map((thing) => thing.path), ...paths], records]) {
+    for (const path of some) stayed.push(...(await removeFolder($, path)))
+    if (stayed.length > 0) return stayed
+  }
   return takeThing($, folderOf(folder, [{ path: workFile(folder), size: 0, inside: [] }]))
 }
 
