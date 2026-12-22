@@ -104,7 +104,8 @@ async function judge($: EngineInterface, scope: Scope, { code, path }: Change): 
 
 /** What a commit came to. */
 type Committed =
-  | { readonly kind: 'committed' }
+  /** `inner` are the folders with a repository of their own, of which the commit holds a link and no file. */
+  | { readonly kind: 'committed'; readonly inner: readonly string[] }
   /** Git or orchestra could not read this file, and nothing was committed. */
   | { readonly kind: 'held'; readonly path: string }
   /** It was not made, and `text` says why, in git's own words where it refused. */
@@ -122,7 +123,8 @@ export async function commitOwn($: EngineInterface, scope: Scope, message: strin
   const [closed] = shut
   if (closed !== undefined) return { kind: 'held', path: closed }
   // `literal`, since a file named `a[1].txt` would else keep `a1.txt` out as well.
-  const names = [':/', ...[...denied, ...secret].map((path) => `:(exclude,top,literal)${path}`)]
+  const left = [...denied, ...secret]
+  const names = [':/', ...left.map((path) => `:(exclude,top,literal)${path}`)]
   const add = ['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul']
   const added = await askGit($, workspace, add, names.map((name) => `${name}\0`).join(''))
   if (added.kind === 'failed') {
@@ -130,5 +132,8 @@ export async function commitOwn($: EngineInterface, scope: Scope, message: strin
     return path === null ? added : { kind: 'held', path }
   }
   const made = await askGit($, workspace, ['commit', '--allow-empty', '-m', message])
-  return made.kind === 'failed' ? made : { kind: 'committed' }
+  if (made.kind === 'failed') return made
+  // Git names each file of a new folder by itself, but for one that has a repository of its own.
+  const inner = listed.changes.map(({ path }) => path).filter((path) => path.endsWith('/') && !left.includes(path))
+  return { kind: 'committed', inner }
 }

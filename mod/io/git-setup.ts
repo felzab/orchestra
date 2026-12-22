@@ -2,6 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import type { Phase, Scope } from '../core/types.ts'
 import { gitSetUpTexts } from '../text/git-setup.ts'
+import { openWorkspaceTexts } from '../text/open-workspace.ts'
 import { askGit, commitOwn, isPrivateName, listStatus } from './commit-own.ts'
 import { excludeLines, noteWritten } from './exclude-line.ts'
 import { endUnwritten } from './work.ts'
@@ -47,7 +48,11 @@ export async function setUpGit($: EngineInterface, scope: Scope): Promise<Phase>
     .map(({ path }) => path)
   return {
     kind: 'goes',
-    said: [gitSetUpTexts.done, ...(paths.length === 0 ? [] : [gitSetUpTexts.leftOut(paths.sort())])],
+    said: [
+      gitSetUpTexts.done,
+      ...(made.inner.length === 0 ? [] : [openWorkspaceTexts.innerProjects(made.inner)]),
+      ...(paths.length === 0 ? [] : [gitSetUpTexts.leftOut(paths.sort())]),
+    ],
   }
 }
 

@@ -52,5 +52,9 @@ export const openWorkspaceTexts = {
   keptOut: (paths: readonly string[]): string =>
     'Your changes that are in no Git commit yet were not touched. Never put these of them into a Git commit, ' +
     `${reason}:\n${listed(paths)}`,
+  /** Git takes such a folder into the commit as a link to the last commit in it, and nothing else of it. */
+  innerProjects: (paths: readonly string[]): string =>
+    'These folders are Git projects of their own. The first commit here holds none of their files, and neither will an ' +
+    `agent's copy of this folder. To change one of them, start Claude Code in it:\n${listed(paths)}`,
   callAgain: 'Once that is put right, call open again with the same fields: it goes on from there.',
 }

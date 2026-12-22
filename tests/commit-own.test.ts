@@ -55,7 +55,7 @@ test('the first commit takes every file but those a rule, a key or its name keep
   )
   const those = (where: string) => cases.flatMap(([path, , , one]) => (one === where ? [path] : [])).sort()
   const scope = await makeScope($, run)
-  expect(await commitOwn($, scope, 'The folder as it was')).toEqual({ kind: 'committed' })
+  expect(await commitOwn($, scope, 'The folder as it was')).toEqual({ kind: 'committed', inner: [] })
   expect(git.commitOf('HEAD')).not.toBeNull()
   expect(held()).toEqual([...those('in'), 'a.txt'].sort())
   // The files that stayed out are the ones it names.

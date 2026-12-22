@@ -6,6 +6,7 @@ import { makeScope } from '../mod/events/session.ts'
 import { setUpGit } from '../mod/io/git-setup.ts'
 import { commitOwnTexts } from '../mod/text/commit-own.ts'
 import { gitSetUpTexts } from '../mod/text/git-setup.ts'
+import { openWorkspaceTexts } from '../mod/text/open-workspace.ts'
 import { data, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { type MadeUpGit, makeGit } from './git.ts'
 
@@ -109,6 +110,16 @@ test('each step is noted before it is made, the settings before the commit, and 
     expect(messages(folder)).toEqual(['The folder as it was'])
     expect(folder.state.get('gitSetUp')).toBe(true)
   }
+})
+
+test('a folder with a git of its own is named, since the commit holds none of its files', async () => {
+  // The made-up git adds no such folder, so only the first list names it.
+  const listed = { exitCode: 0, stdout: '?? a.txt\0?? parts/inner/\0', stderr: '' }
+  const folder = plain({}, (command) => (/^status .*--no-renames$/.test(command) ? Promise.resolve(listed) : null))
+  expect(await setUp(folder)).toEqual({
+    kind: 'goes',
+    said: [gitSetUpTexts.done, openWorkspaceTexts.innerProjects(['parts/inner/'])],
+  })
 })
 
 test('the name and the address that git lacks are written, and no other', async () => {
