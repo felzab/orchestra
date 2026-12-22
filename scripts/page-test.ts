@@ -2,7 +2,8 @@
 // 0 where all it has to show stands there: node scripts/page-test.ts [<a built page>]
 //
 // Without an argument it fills pages/decide.html by hand, with one item for each thing the parts in scripts/page/ look at.
-// They run in a copy of the page, and no test code stands in the page itself.
+// A built page has to hold such items too.
+// The parts run in a copy of the page, and no test code stands in the page itself.
 
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -64,6 +65,7 @@ function fill(template: string): string {
       question: 'Does the letter say it right?',
       exhibits: [{ text: 'Dear neighbours,\n\nplease leave your gate open.', where: 'The letter' }],
     },
+    { kind: 'approve', question: 'Does the farm close in January?', line: 'The heating is repaired then.' },
   ]
   const data = {
     title: 'The new website',

@@ -18,7 +18,7 @@ function look(check, data) {
   check('its pictures are drawn', every('img').filter((img) => !img.complete || img.naturalWidth === 0).length, 0)
   const viewport = document.querySelector('meta[name=viewport]').content
   const head = [document.compatMode, document.documentElement.lang, document.title, viewport]
-  check('it has a doctype, a language, a title and a viewport', head, ['CSS1Compat', data.language, data.title, 'width=device-width'])
+  check('it has a doctype, a language, a title and a viewport', head, ['CSS1Compat', data.language ?? 'en', data.title, 'width=device-width'])
   check('it does not scroll sideways', document.documentElement.scrollWidth, innerWidth)
 
   const outline = [['H1', data.title]]
@@ -39,6 +39,12 @@ function look(check, data) {
   readWords(check, data)
 }
 
+/** The texts of what is shown, a picture by its caption, and beside them what the pictures say in words. */
+function tellExhibits(exhibits = []) {
+  const texts = exhibits.flatMap((exhibit) => (exhibit.file ? [exhibit.caption] : [exhibit.where, exhibit.text]))
+  return { texts, pictures: exhibits.filter((exhibit) => exhibit.file).map((exhibit) => exhibit.text) }
+}
+
 function lookAtItem(check, words, item, group) {
   const about = `item ${item.number}: `
   const options = item.options?.map((option, at) => ({ ...option, value: String.fromCharCode(65 + at) }))
@@ -48,38 +54,51 @@ function lookAtItem(check, words, item, group) {
   check(`${about}its answers are radio buttons of one set`, inputs, answers.map(({ value }) => ['radio', inputs[0][1], value]))
   check(`${about}the recommended answer alone is chosen`, every(':checked', group).map((input) => input.value), item.recommended ? [item.recommended] : [])
 
+  // Two blocks that follow each other have no space between them in the text of the page, so none is compared.
+  const pack = (texts) => tidy(texts.filter(Boolean).join(' ')).replaceAll(' ', '')
+  const tell = (elements) => [pack(elements.map(read)), elements.flatMap((element) => every('img', element)).map((img) => img.alt)]
   // The texts of an answer in their order: letter, name, mark, line, exhibits and reason.
-  const seen = every('.answer', group).map((answer) => [read(answer), every('img', answer).map((img) => img.alt)])
-  const wanted = answers.map(({ value, name, line, exhibits = [] }) => {
+  const wanted = answers.map(({ value, name, line, exhibits }) => {
     const isRecommended = item.recommended === value
-    const shown = exhibits.flatMap((exhibit) => (exhibit.file ? [exhibit.caption] : [exhibit.where, exhibit.text]))
-    const texts = [line && value, name, isRecommended && words.recommended, line, ...shown, isRecommended && item.reason]
-    return [texts.filter(Boolean).join(' '), exhibits.filter((exhibit) => exhibit.file).map((exhibit) => exhibit.text)]
+    const { texts, pictures } = tellExhibits(exhibits)
+    return [pack([line && value, name, isRecommended && words.recommended, line, ...texts, isRecommended && item.reason]), pictures]
   })
-  // Two blocks that follow each other have no space between them in the text of the page.
-  const pack = (rows) => rows.map(([text, pictures]) => [text.replaceAll(' ', ''), pictures])
-  check(`${about}each answer shows all it has, the recommended one its mark and reason`, pack(seen), pack(wanted))
+  check(`${about}each answer shows all it has, the recommended one its mark and reason`, every('.answer', group).map((answer) => tell([answer])), wanted)
+  if (options) return
+  const { texts, pictures } = tellExhibits(item.exhibits)
+  const judged = every('.about, .exhibits', group)
+  check(`${about}what is to be judged is shown whole`, tell(judged), [pack([item.line, ...texts]), pictures])
+  if (!item.line) return
+  const isBelow = judged[0].getBoundingClientRect().top >= group.querySelector('legend').getBoundingClientRect().bottom
+  check(`${about}its line begins below the question`, isBelow, true)
 }
 
 /** How three options stand, at the width of a phone and at that of a wide screen. */
 function lookAtRow(check, row, isPictures) {
   const kind = isPictures ? 'with pictures' : 'in words alone'
-  const boxes = () => [...row.children].map((option) => option.getBoundingClientRect())
-  const [first, second, third] = boxes()
+  const boxOf = (element) => element.getBoundingClientRect()
+  const isInView = (element) => boxOf(element).left >= 0 && boxOf(element).right <= innerWidth
+  const options = [...row.children]
+  const chosen = options.find((option) => option.querySelector(':checked'))
+  if (chosen) check(`the chosen option ${kind} is in view`, isInView(chosen), true)
+  row.scrollLeft = 0
+  const [first, second, third] = options.map(boxOf)
   const scrolls = row.scrollWidth > row.clientWidth
   if (innerWidth === 1440) {
     const isBeside = first.right <= second.left && second.right <= third.left && first.top === second.top && second.top === third.top
     check(`options ${kind} stand side by side inside the page`, [isBeside, first.left >= 0, third.right <= innerWidth, scrolls], [true, true, true, false])
   }
-  if (innerWidth !== 390) return
-  const { paddingLeft, paddingRight } = getComputedStyle(row)
-  const inner = row.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)
-  check(`each option ${kind} is as wide as the row`, [first, second, third].map((box) => Math.round(box.width)), Array(3).fill(Math.round(inner)))
+  if (innerWidth > 390) return
   const isBelow = first.bottom <= second.top && second.bottom <= third.top
   check(`options ${kind} ${isPictures ? 'are swiped' : 'stand below each other'}`, [scrolls, isBelow], [isPictures, !isPictures])
-  if (!isPictures) return
+  if (!isPictures) {
+    check('each option in words alone is as wide as the item', [first, second, third].map((box) => box.width), Array(3).fill(boxOf(row).width))
+    return
+  }
+  const inView = [options[0], options[1].querySelector('input'), options[1]].map(isInView)
+  check('one option stands whole in view, and of the next its edge with its radio button', inView, [true, true, false])
   row.scrollLeft = first.width * 0.8
-  check('a swipe that ends between two options comes to rest on one', Math.round(boxes()[1].left), Math.round(first.left))
+  check('a swipe that ends between two options comes to rest on one', Math.round(boxOf(options[1]).left), Math.round(first.left))
   row.scrollLeft = 0
 }
 
