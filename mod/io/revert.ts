@@ -11,13 +11,18 @@ export function revert(): Promise<Phase<{ readonly commit: string }>> {
 }
 
 /**
- * The commit that took this one back, a landing or the undo of one, on the branch checked out in the folder, or `null`
+ * The commit that took this one back, a landing or the undo of one, on the branch that ends at `upTo`, or `null`
  * where none did. Git alone is asked, since the log and the plan's item can lack an undo that a kill cut short: it writes
  * the line "This reverts commit" into each undo, also into one whose subject reads "Reapply", as an undo of an undo's does
  * (https://git-scm.com/docs/git-revert). An undo that was itself taken back counts no more, however often that goes on.
  */
-export async function undoOf($: EngineInterface, folder: string, commit: string): Promise<string | null> {
-  const answer = await git($, folder, ['log', '-z', '--format=%H%n%B', `${commit}..HEAD`])
+export async function undoOf(
+  $: EngineInterface,
+  folder: string,
+  commit: string,
+  upTo = 'HEAD',
+): Promise<string | null> {
+  const answer = await git($, folder, ['log', '-z', '--format=%H%n%B', `${commit}..${upTo}`])
   if (answer === 'missing') throw new Error('git could not be started')
   if (answer.exitCode !== 0) throw new Error(`git log ended with ${String(answer.exitCode)}: ${answer.stderr.trim()}`)
   const undos = answer.stdout.split('\0').map((text) => ({
