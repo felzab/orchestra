@@ -82,9 +82,8 @@ async function noteRefused($: EngineInterface, folder: string): Promise<Notes> {
 }
 
 async function noteUncommitted($: EngineInterface, folder: string): Promise<Notes> {
-  // Without `-z` git writes a name with a space or a letter outside ASCII in quotes. Without the variable it may write
-  // its index anew, and the look changes nothing.
-  const answer = await git($, folder, ['status', '--porcelain', '-z'], { env: { GIT_OPTIONAL_LOCKS: '0' } })
+  // Without `-z` git writes a name with a space or a letter outside ASCII in quotes.
+  const answer = await git($, folder, ['status', '--porcelain', '-z'])
   if (answer === 'missing' || answer.exitCode !== 0) throw new Error(answer === 'missing' ? answer : answer.stderr)
   const entries = answer.stdout.split('\0').filter((entry) => entry !== '')
   const paths: string[] = []
