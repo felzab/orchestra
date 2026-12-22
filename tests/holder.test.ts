@@ -378,6 +378,11 @@ test('where no work stands, a call that changes the folder takes nothing', async
 test('a conversation that takes the folder is named with three keys, joins the session and has the tools', async () => {
   const engine = beside()
   const { $, state } = engine
+  // What was answered for the work of an earlier start goes with a new one, and stays at a set-up.
+  const kept = [{ question: 'Which colour?', options: [], recommended: null, answer: 'Red', note: null }]
+  state.set('keptAnswers', kept)
+  await noteStart($, 'setup')
+  expect(state.get('keptAnswers')).toEqual(kept)
   await noteStart($, 'start')
   state.set('isReplaced', true)
   expect(await takeFolder($, callIn($), 'shop')).toEqual({ kind: 'written' })
@@ -394,6 +399,7 @@ test('a conversation that takes the folder is named with three keys, joins the s
     folderYes: null,
     isReplaced: false,
     offered: true,
+    keptAnswers: [],
   })
 })
 

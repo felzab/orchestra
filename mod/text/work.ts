@@ -208,4 +208,6 @@ export const workSteps = {
   writeWork: 'write the record of the work',
   writePlan: "change the session's state in the plan",
   writeLog: 'write the line of the log',
+  writeKept: 'write down what was answered before the work was open',
+  takeWork: 'get this conversation ready for the work',
 }
