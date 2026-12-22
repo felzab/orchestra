@@ -5,7 +5,7 @@ import type { Work, WrittenThing } from '../mod/core/records.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { listOutside, takeOutside } from '../mod/io/remove-outside.ts'
 import { agentFiles, cutAt, data, makeCaller, recorded, run, withGit } from './caller.ts'
-import type { Engine } from './engine.ts'
+import type { Engine, Given } from './engine.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
 
 const line = '.claude/worktrees/'
@@ -31,7 +31,7 @@ const written = (id: string, change: Partial<WrittenThing>): Files => ({
   }),
 })
 
-interface Project {
+interface Project extends Pick<Given, 'platform' | 'env'> {
   readonly files?: Files
   /** What is done in it once it has its first commit, before the files are written. */
   readonly made?: (git: (...args: string[]) => void, engine: Engine, made: MadeUpGit) => void
@@ -39,8 +39,8 @@ interface Project {
 }
 
 /** The project `/shop` with a linked worktree in `/trees/feat`, and these files beside it. */
-function project({ files = {}, made, hasNoGit }: Project) {
-  const engine = makeCaller()
+function project({ files = {}, made, hasNoGit, ...computer }: Project) {
+  const engine = makeCaller(computer)
   const git = makeGit(engine.files, engine.links)
   const call = (...args: string[]): void => {
     const { exitCode, stderr } = git.run('/shop', args)
@@ -165,6 +165,9 @@ test('what is the person\u2019s to delete is named, each with its command, and n
   const session = (change: Partial<Work['sessions'][0]>) => recorded.sessions.map((one) => ({ ...one, ...change }))
   const config = '/shop/.claude/orchestra/config.json'
   const { $: whole } = project({
+    // A link is in the way there alone.
+    platform: 'windows',
+    env: { USERPROFILE: '/home/ada' },
     made: (git, { files, links }, made) => {
       for (const id of ['a1', 'a3', 'a4', 'a8', 'a9', 'b1']) {
         git('worktree', 'add', '-b', `worktree-agent-${id}`, treeOf(id))
@@ -330,11 +333,12 @@ test('what is the person\u2019s to delete is named, each with its command, and n
   expect((await list($, 'notes')).map(({ thing }) => thing)).toEqual(always)
 })
 
-test('the name orchestra wrote into a repository of the person\u2019s is said while new commits bear it', async () => {
+test('the name orchestra wrote into the repository it set up is said while new commits bear it', async () => {
   const target = '/shop/.git/config'
   const files = {
     ...workOf('shop'),
     [target]: '',
+    ...written('git', { kind: 'git', target: '/shop/.git', value: null }),
     ...written('ends', { kind: 'gitConfig', target, value: 'core.autocrlf=false' }),
     ...written('mail', { kind: 'gitConfig', target, value: 'user.email=orchestra@localhost' }),
     ...written('name', { kind: 'gitConfig', target, value: 'user.name=Orchestra' }),
@@ -354,8 +358,9 @@ test('the name orchestra wrote into a repository of the person\u2019s is said wh
       },
     })
     const [first, ...others] = (await list($, 'shop')).slice(0, -1)
-    expect([first?.thing, others]).toEqual([said === null ? undefined : target, []])
-    if (said !== null) expect(first?.stays).toContain(`Orchestra wrote ${said} into this project's Git settings`)
+    expect([first?.thing, others]).toEqual(['/shop/.git', []])
+    if (said === null) expect(first?.stays).not.toContain('Its Git commits bear')
+    else expect(first?.stays).toContain(`Its Git commits bear ${said}, and new ones`)
   }
 })
 

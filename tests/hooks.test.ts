@@ -17,26 +17,29 @@ const refused: Answer = { exitCode: 1, stdout: '', stderr: 'the till has no test
 
 /**
  * The folder `/shop` with a git that knows these values of `core.hooksPath`, each with its scope, and answers a commit by
- * `refused`. An answer in `given` stands in for git's to that command. `commits` holds each commit it was asked for.
+ * `refused`. An answer in `given` stands in for git's to that command. `commits` holds each commit it was asked for, and
+ * `languages` the two variables each ran with.
  */
-function shopWithHooks(values: string, given: Readonly<Record<string, Answer | 'missing'>> = {}, files = {}) {
-  const engine = makeCaller({ files: { '/shop/sub/till.ts': '', ...files } })
+function shopWithHooks(values: string, given: Readonly<Record<string, Answer | 'missing'>> = {}, files = {}, env = {}) {
+  const engine = makeCaller({ files: { '/shop/sub/till.ts': '', ...files }, env: { HOME: '/home/ada', ...env } })
   const made = makeGit(engine.files)
   made.run('/shop', ['init', '-b', 'main'])
   const commits: unknown[] = []
+  const languages: unknown[] = []
   const answers: Readonly<Record<string, Answer | 'missing'>> = {
     config: { exitCode: values === '' ? 1 : 0, stdout: values, stderr: '' },
     ...given,
   }
-  const run = ([, ...args]: readonly string[], { cwd = '', timeoutMs, stdin }: ProcessRunInit) => {
+  const run = ([, ...args]: readonly string[], { cwd = '', timeoutMs, stdin, env }: ProcessRunInit) => {
     const answer = answers[args[0] ?? '']
     if (answer === 'missing') return Promise.reject(new Error('$.process.run(git) failed to start: ENOENT'))
     if (answer !== undefined) return Promise.resolve(answer)
     if (args[0] === 'rev-parse') return Promise.resolve(made.run(cwd, args))
     commits.push([args, cwd, timeoutMs, stdin])
+    languages.push([env?.LC_ALL, env?.LANGUAGE])
     return Promise.resolve(refused)
   }
-  return { $: { ...engine.$, process: { run } } as unknown as EngineInterface, commits }
+  return { $: { ...engine.$, process: { run } } as unknown as EngineInterface, commits, languages }
 }
 
 test('a commit runs with the hooks in the folder git keeps, given as a whole path, and has ten minutes', async () => {
@@ -75,6 +78,17 @@ test("an agent's copy that lacks the project's folder of hooks takes the one of 
     const { $, commits } = shopWithHooks(`local\t${named}\n${switchedOff}`, {}, files)
     await gitWithHooks($, '/tree', ['commit'])
     expect(commits).toEqual([[['-c', `core.hooksPath=${hooks}`, 'commit'], '/tree', 600_000, undefined]])
+  }
+})
+
+test("a hook gets the person's own locale and not the one git is read in, and git's words stay English", async () => {
+  for (const [env, locale] of [
+    [{}, ''],
+    [{ LC_ALL: 'de_DE.UTF-8', LANGUAGE: 'de' }, 'de_DE.UTF-8'],
+  ] as const) {
+    const { $, languages } = shopWithHooks(switchedOff, {}, {}, env)
+    await gitWithHooks($, '/shop', ['commit'])
+    expect(languages).toEqual([[locale, 'en']])
   }
 })
 

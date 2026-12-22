@@ -50,9 +50,6 @@ export const outsideTexts = {
     (borne.length === 0
       ? ''
       : ` Its Git commits bear ${listBorne(borne)}, and new ones will too until you set your own in Git: ${setOwn(folder, borne)}.`),
-  /** The repository is the person's own. */
-  settings: (folder: string, borne: readonly Borne[]): string =>
-    `Orchestra wrote ${listBorne(borne)} into this project's Git settings, and each new Git commit bears that until you set your own: ${setOwn(folder, borne)}.`,
   projectConfig:
     "It stays. It holds this project's settings for orchestra and nothing else. You can delete it if nobody uses orchestra in this project any more.",
 

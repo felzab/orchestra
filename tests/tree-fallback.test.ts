@@ -24,7 +24,7 @@ interface Case {
 
 /**
  * A project whose set-up command, where it has one, nobody has said yes to. `main` is checked out, and `shop-1` has a
- * commit of its own. `asked` sees each call of git first, and may answer it.
+ * commit of its own. `asked` sees each call of git first, without a setting for that call alone, and may answer it.
  */
 async function project(
   { session = {}, root = '/shop', agent, hasCommand = true }: Case = {},
@@ -52,7 +52,7 @@ async function project(
     process: {
       run: async (argv: readonly string[], init: object) => {
         const [from = '', to = ''] = argv.slice(-2)
-        if (argv[0] !== 'sh') return asked(argv.slice(1), init) ?? $.process.run([...argv], init)
+        if (argv[0] !== 'sh') return asked(argv.slice(argv[1] === '-c' ? 3 : 1), init) ?? $.process.run([...argv], init)
         const text = engine.files.get(from)
         if (text !== undefined) engine.files.set(to, text)
         return { exitCode: text === undefined ? 1 : 0, stdout: '', stderr: '' }
@@ -111,7 +111,7 @@ test('it is written down before git makes it, and set up only then', async () =>
 test('where git makes none its words are the answer, and nothing is set up or deleted', async () => {
   const words = 'fatal: could not create leading directories'
   const late = '$.process.run(git) did not end within 600000 ms'
-  const times: unknown[] = []
+  const adds: unknown[] = []
   for (const [answer, refusal] of [
     [() => Promise.resolve({ exitCode: 128, stdout: '', stderr: `${words}\n` }), words],
     [() => Promise.reject(new Error(late)), treeFallbackTexts.unfinished(path, late)],
@@ -122,14 +122,14 @@ test('where git makes none its words are the answer, and nothing is set up or de
       ...one.$,
       process: {
         run: (argv: string[], init: { timeoutMs?: number }) => {
-          if (argv[2] === 'add') times.push(init.timeoutMs)
+          if (argv.includes('add')) adds.push([argv[2], init.timeoutMs])
           return process.run(argv, init)
         },
       },
     } as unknown as EngineInterface
     expect([await makeTree(timed, one.scope, 'a7'), one.files.has(setUp)]).toEqual([{ refusal }, false])
   }
-  expect(times).toEqual([600_000, 600_000])
+  expect(adds).toEqual(Array(2).fill(['core.longpaths=true', 600_000]))
 
   // A recorded tree that lost its `.git` and still holds a file.
   const lost = await project({ agent: {} })
@@ -213,6 +213,7 @@ test('where git cannot say whether the branch is there, or is cut off, nothing i
       'fatal: dubious',
     ],
     ['for-each-ref', () => Promise.reject(new Error('git failed to start')), treeFallbackTexts.gitMissing],
+    ['list', () => Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: damaged\n' }), 'fatal: damaged'],
     ['add', () => Promise.reject(new Error(cut)), treeFallbackTexts.unfinishedAgain(path, cut)],
   ] as const) {
     const one = await lostTree({}, (args) => (args.slice(0, 2).includes(command) ? answer() : null))

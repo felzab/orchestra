@@ -11,7 +11,7 @@ import { changeExclude } from './exclude-line.ts'
 import { git } from './git.ts'
 import { untrackedLinks } from './remove-tree.ts'
 import { changeJson, type Entry, reach, readEntries, readLines, readText } from './store.ts'
-import { listTrees } from './unlanded.ts'
+import { askGit, listTrees } from './unlanded.ts'
 import { findAllWorks } from './works.ts'
 import { spellPath } from './workspace.ts'
 
@@ -130,16 +130,10 @@ async function gather($: EngineInterface, scope: Scope, work: string | null): Pr
   const going = await Promise.all(works.items.filter(isGoing).map((one) => readGoing($, scope, one)))
   const others = works.items.filter((one) => !isGoing(one))
   const open = written.items.filter(({ value }) => value.takenBack === null)
-  // The settings of a repository orchestra set up are named with it.
-  const isOwnGit = (config: string): boolean =>
-    open.some(({ value: { kind, target } }) => kind === 'git' && configOf(target) === config)
   // The project decides and not the work the entry names, which may have been removed while another one kept the line.
   const isMeant = ({ kind, target, value }: WrittenThing): boolean =>
-    (kind === 'git' ||
-      (kind === 'gitConfig' && !isOwnGit(target)) ||
-      (kind === 'excludeLine' && value === treesLine)) &&
-    (work === null ||
-      going.some(({ repository }) => [repository, configOf(repository), excludeOf(repository)].includes(target)))
+    (kind === 'git' || (kind === 'excludeLine' && value === treesLine)) &&
+    (work === null || going.some(({ repository }) => [repository, excludeOf(repository)].includes(target)))
   return {
     going,
     others: await Promise.all(others.map(({ workspace }) => repositoryOf($, workspace))),
@@ -167,10 +161,8 @@ async function judgeMade($: EngineInterface, thing: WrittenThing, found: Gathere
   const { kind, target } = thing
   if (kind === 'excludeLine') return judgeLine($, target, found)
   if (!(await $.fs.exists(target))) return []
-  const repository = kind === 'git' ? target : target.slice(0, -configOf('').length)
-  const borne = await findBorne($, repository, found.all)
-  if (kind === 'git') return [{ thing: target, stays: outsideTexts.repository(checkoutOf(repository), borne) }]
-  return borne.length === 0 ? [] : [{ thing: target, stays: outsideTexts.settings(checkoutOf(repository), borne) }]
+  const borne = await findBorne($, target, found.all)
+  return [{ thing: target, stays: outsideTexts.repository(checkoutOf(target), borne) }]
 }
 
 /** The name and the address that orchestra wrote and each new commit still bears, not those the person has set since. */
@@ -272,7 +264,7 @@ async function listLeft($: EngineInterface, going: Going): Promise<readonly Outs
   }
 
   const checkouts = await listCheckouts($, folder)
-  const refs = await askGit($, folder, ['for-each-ref', '--format=%(refname)', 'refs/heads'])
+  const refs = await askGit($, folder, ['for-each-ref', '--format=%(refname)', 'refs/heads']).catch(() => null)
   if (checkouts === null || refs === null) return [{ thing: folder, stays: outsideTexts.notAsked }]
   const nameOf = ({ path }: Checkout): string => path.split(`/${treesLine}`).at(-1) ?? ''
   const ours = checkouts.filter((one) => going.trees.has(nameOf(one)))
@@ -315,7 +307,9 @@ async function judgeTree($: EngineInterface, folder: string, { path, head, branc
   // Git removes a tree on no branch without a word, also where its commit is on none.
   const holding =
     branch === null
-      ? await askGit($, folder, ['for-each-ref', '--format=%(refname)', '--contains', head, 'refs/heads'])
+      ? await askGit($, folder, ['for-each-ref', '--format=%(refname)', '--contains', head, 'refs/heads']).catch(
+          () => null,
+        )
       : [branch]
   const isOnNone = holding === null || holding.length === 0
   return { thing: path, stays: outsideTexts.tree(folder, path, { isOnNone, links, lock }) }
@@ -357,11 +351,4 @@ async function findLinks($: EngineInterface, tree: string): Promise<readonly str
 async function landing($: EngineInterface, path: string): Promise<string | null> {
   const found = await reach($, path, $.fs.stat(path, { resolve: true }))
   return found.kind === 'found' ? (found.value.realPath?.replaceAll('\\', '/') ?? null) : null
-}
-
-/** The lines git printed, or `null` where there is no git or it refused. */
-async function askGit($: EngineInterface, folder: string, args: readonly string[]): Promise<readonly string[] | null> {
-  const answer = await git($, folder, args)
-  if (answer === 'missing' || answer.exitCode !== 0) return null
-  return answer.stdout.split('\n').filter((line) => line !== '')
 }

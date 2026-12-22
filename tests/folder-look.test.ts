@@ -10,7 +10,10 @@ import { workTexts } from '../mod/text/work.ts'
 import { faultsIn, inProject, makeCaller, recorded, run, shownIn } from './caller.ts'
 import type { Given } from './engine.ts'
 
-const look = async ($: EngineInterface) => lookAtFolder($, await makeScope($, run))
+const look = async ($: EngineInterface) =>
+  lookAtFolder($, await makeScope($, run), (error) => {
+    throw error
+  })
 /** The same for a session that runs in this folder. */
 const lookIn = ($: EngineInterface, folder: string) =>
   look({ ...$, session: { ...$.session, root: () => Promise.resolve(folder) } })
@@ -179,7 +182,7 @@ test("over a `.git` that is half made begin gives git's words and says where it 
   ])
 })
 
-test('a look that breaks leaves the rest of the part standing in begin, with one fault, and stops open', async () => {
+test('a look that breaks leaves the rest of the part standing in begin, with one fault', async () => {
   for (const broken of [
     () => Promise.reject(new Error('it broke')),
     // Longer than one call gives back.
@@ -195,6 +198,5 @@ test('a look that breaks leaves the rest of the part standing in begin, with one
     expect(faultsIn(project)).toHaveLength(1)
     // Whoever typed the call reads the fault in its answer, and not once more beside it.
     expect(shownIn(project)).toEqual([])
-    await expect(look($)).rejects.toThrow('it broke')
   }
 })

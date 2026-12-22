@@ -1,4 +1,4 @@
-// The look at a project's folder: what `begin` says of it and `open` judges by. It changes nothing there.
+// The look at a project's folder: what `begin` says of it. It changes nothing there.
 import type { EngineInterface } from 'claude-code'
 import type { FolderLook } from '../core/folder.ts'
 import type { Scope } from '../core/types.ts'
@@ -28,16 +28,13 @@ interface Walk {
 }
 
 /**
- * Whether the folder has git, and one note for each thing that stands in the way. Where one of the looks breaks the call
- * rejects, unless `onFault` takes the error: then the notes of the others stand. `refusal` holds git's own words where it
- * cannot read the folder.
+ * Whether the folder has git, and one note for each thing that stands in the way. Where one of the looks breaks `onFault`
+ * takes the error, and the notes of the others stand. `refusal` holds git's own words where it cannot read the folder.
  */
 export async function lookAtFolder(
   $: EngineInterface,
   scope: Scope,
-  onFault: (error: unknown) => void = (error) => {
-    throw error
-  },
+  onFault: (error: unknown) => void,
 ): Promise<FolderLook & Pick<Walk, 'cutAt'> & { readonly refusal: string | null }> {
   const { workspace } = scope.place
   const take = <T>(look: Promise<T>, instead: T): Promise<T> =>

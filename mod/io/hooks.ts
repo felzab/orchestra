@@ -9,7 +9,7 @@ const hookLimit = 600_000
 /**
  * `git` for each commit and merge but the first commit of a set-up, with the project's hooks in force. It has ten
  * minutes. Where git cannot say which folder holds the hooks, its answer to that is given back and nothing is committed,
- * since the commit would go through unchecked.
+ * since the commit would go through unchecked. A hook gets the person's own locale, by which some programs read text.
  */
 export async function gitWithHooks(
   $: EngineInterface,
@@ -29,7 +29,10 @@ export async function gitWithHooks(
     if (common === 'missing' || common.exitCode !== 0) return common
     hooks = `${common.stdout.replace(/\n$/, '')}/hooks`
   } else hooks = await findHooks($, folder, hooks)
-  return git($, folder, ['-c', `core.hooksPath=${hooks}`, ...args], { timeoutMs: hookLimit, ...init })
+  // Without the `LC_ALL=C` of `git` its words stay English by this one, which goes before the locale for messages alone
+  // (https://www.gnu.org/software/gettext/manual/html_node/The-LANGUAGE-variable.html).
+  const env = { LC_ALL: (await $.env.get('LC_ALL')) ?? '', LANGUAGE: 'en' }
+  return git($, folder, ['-c', `core.hooksPath=${hooks}`, ...args], { timeoutMs: hookLimit, env, ...init })
 }
 
 /** Whether Claude Code ended the call since its time was over, by the words `$.process.run` rejects with then. */

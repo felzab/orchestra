@@ -7,7 +7,7 @@ import type { AgentTree, Scope } from '../core/types.ts'
 import { treeReasons, treeTexts } from '../text/remove-tree.ts'
 import { treeSetupTexts } from '../text/tree-setup.ts'
 import { findStarted, hasEnded, recordFile, runs } from './agents.ts'
-import { git, type GitResult } from './git.ts'
+import { git, type GitResult, isIn } from './git.ts'
 import { look } from './holder.ts'
 import { checkedOut } from './merged-branch.ts'
 import { mainCheckoutOf } from './own-places.ts'
@@ -182,9 +182,8 @@ async function isInSession($: EngineInterface, scope: Scope, agentId: string, co
   const branches = recorded.length > 0 ? recorded : [await checkedOut($, workspace)]
   for (const branch of new Set(branches)) {
     if (branch === null) continue
-    // Of a branch that is gone it says no too.
-    const answer = await runGit($, workspace, ['merge-base', '--is-ancestor', commit, `refs/heads/${branch}`])
-    if (refusalIn(answer) === null) return true
+    // The branch may be gone.
+    if (await isIn($, workspace, commit, `refs/heads/${branch}`, 'no')) return true
   }
   return false
 }
@@ -282,15 +281,17 @@ async function judgeAgent($: EngineInterface, scope: Scope, agentId: string): Pr
 }
 
 /**
- * Each link in the tree that git does not track: `git worktree remove` empties what a junction leads to
- * (docs/platform.md, D81), and takes away the links it tracks itself. The listing's `isLink` tells one, and nothing behind
- * it is looked at. It throws where a folder cannot be looked through or git does not say what it tracks.
+ * Each link in the tree that git does not track, on Windows alone: there `git worktree remove` empties what a junction
+ * leads to (docs/platform.md, D81), and a symbolic link it takes away itself on every system, as it does each link it
+ * tracks. The listing's `isLink` tells one, and nothing behind it is looked at. It throws where a folder cannot be looked
+ * through or git does not say what it tracks.
  */
 export async function untrackedLinks(
   $: EngineInterface,
   tree: string,
   hasSubmodules: boolean,
 ): Promise<readonly string[]> {
+  if ((await $.session.info()).platform !== 'windows') return []
   const links: string[] = []
   const folders = ['']
   for (const below of folders) {
@@ -378,10 +379,10 @@ const pathOf = ({ path }: Changed): string => path
 export const isOnlyMissing = ({ code }: Changed): boolean => code === ' D'
 
 /**
- * Git for all this module changes. On Windows, unless it is set so, a removal stops half way at a path of more than 260
- * signs.
+ * Git for what works on the files of a whole tree, which takes longer than the 30 seconds a call has by itself. On Windows,
+ * unless it is set so, git opens no path of more than 260 signs, and a removal stops half way there.
  */
-function runGit(
+export function runGit(
   $: EngineInterface,
   folder: string,
   args: readonly string[],
