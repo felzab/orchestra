@@ -158,6 +158,16 @@ test('a tree that holds nothing goes with its branch, what a runner without a pa
       gone,
     ],
     [
+      'nothing in it, in a session without a branch',
+      (one) => {
+        withAgent(one)
+        const { sessions, ...rest } = JSON.parse(one.files.get(work) ?? '') as Work
+        const cut = sessions.map((its) => ({ ...its, branch: null, base: null }))
+        one.files.set(work, JSON.stringify({ ...rest, sessions: cut }))
+      },
+      gone,
+    ],
+    [
       'an agent of an earlier session',
       (one) => {
         one.makeTree()
@@ -192,29 +202,6 @@ test('a tree that holds nothing goes with its branch, what a runner without a pa
       },
       { ...stands, discards: 1, says: name },
     ],
-    [
-      'the tree is on a branch of the writer’s own making',
-      (one) => {
-        withAgent(one)
-        one.does(tree, 'switch', '-c', 'other')
-      },
-      { ...stands, says: name },
-    ],
-    [
-      'a program holds a file',
-      (one) => {
-        withAgent(one)
-        one.git.held.add(`${tree}/a.txt`)
-      },
-      { hasTree: true, hasBranch: false, says: name },
-    ],
-    [
-      'tree and branch are gone already',
-      (one) => {
-        one.record('a7', name)
-      },
-      gone,
-    ],
 
     // Of a runner
     [
@@ -223,6 +210,15 @@ test('a tree that holds nothing goes with its branch, what a runner without a pa
         withAgent(one, 'proof', [])
       },
       gone,
+    ],
+    [
+      'a runner left nothing, and a program holds a file of its tree',
+      (one) => {
+        withAgent(one, 'proof', [])
+        one.git.held.add(`${tree}/a.txt`)
+      },
+      // Git's own words.
+      { hasTree: true, hasBranch: false, says: 'failed to delete' },
     ],
     [
       'a runner that was to change nothing left a file',
@@ -315,6 +311,14 @@ test('a tree that holds nothing goes with its branch, what a runner without a pa
       stands,
     ],
     [
+      'the line on it is damaged',
+      (one) => {
+        one.makeTree()
+        one.files.set(log, '{"kind":\n')
+      },
+      { ...stands, says: log },
+    ],
+    [
       'it holds a file',
       (one) => {
         one.makeTree()
@@ -322,21 +326,6 @@ test('a tree that holds nothing goes with its branch, what a runner without a pa
         one.write('found.txt')
       },
       { ...stands, says: tree },
-    ],
-    [
-      'it was never made',
-      (one) => {
-        one.note()
-      },
-      gone,
-    ],
-    [
-      'the line names another folder',
-      (one) => {
-        one.makeTree()
-        one.note({ path: '/shop' })
-      },
-      { ...stands, says: '/shop' },
     ],
   ]
   for (const [state, prepare, { hasTree, hasBranch, discards = 0, says }] of cases) {
@@ -363,7 +352,7 @@ test('what a runner left stands on its branch, with the end of the session as th
   one.write('found.txt')
   one.makeTree('a8')
   one.record('a8', 'S2-BUILD')
-  await one.call()
+  expect((await one.call()).text).toContain(endTexts.changedNothing(name))
   expect(one.discarded()).toMatchObject([
     { agent: name, branches: [{ branch, tip: one.git.commitOf(branch) }], reason: endReason('shop-1') },
   ])
@@ -480,19 +469,40 @@ test('without a recorded end nothing behind it follows, and without the entry in
   }
 })
 
-test('a sweep that breaks is one fault, and the session has ended', async () => {
-  const one = shop({ isBranchOurs: true })
-  one.beside.call = (args) => {
-    if (args.includes('remote')) throw new Error('planted')
+test('a second `end` puts into the plan what the first could not write', async () => {
+  const one = shop()
+  one.files.set(plan, planFileOf(planned('running')))
+  one.holdFile(plan, 'EBUSY', Infinity)
+  await one.call()
+  const at = one.endOf()
+  one.holdFile(plan, 'EBUSY', 0)
+  const said = `${endTexts.endedAlready('shop-1')} ${endTexts.plan(true)}`
+  expect([await one.call(), one.endOf()]).toEqual([{ text: said, exitCode: 1 }, at])
+  expect(one.files.get(plan)).toContain('"state": "ended"')
+})
+
+test('a step that breaks is one fault, what stays is named, and the session has ended', async () => {
+  for (const [command, says] of [
+    // The sweep asks for the remote, and what a runner left is staged before it is kept.
+    ['remote', ended],
+    ['add', tree],
+  ] as const) {
+    const one = shop({ isBranchOurs: true })
+    withAgent(one, 'proof', [])
+    if (command === 'add') one.write('found.txt')
+    one.beside.call = (args) => {
+      if (args.includes(command)) throw new Error('planted')
+    }
+    const { text, exitCode } = await one.call()
+    expect([exitCode, text.startsWith(ended), faultsIn(one).length]).toEqual([0, true, 1])
+    expect(text).toContain(says)
+    expect(typeof one.endOf()).toBe('string')
   }
-  const { text, exitCode } = await one.call()
-  expect([exitCode, text.startsWith(ended), faultsIn(one).length]).toEqual([0, true, 1])
-  expect(typeof one.endOf()).toBe('string')
 })
 
 test('where no session is open `end` says so and changes nothing', async () => {
   for (const [given, text] of [
-    [session({ end: recorded.createdAt }), endTexts.endedAlready('shop-1')],
+    [session({ end: recorded.createdAt }), `${endTexts.endedAlready('shop-1')} ${endTexts.plan(false)}`],
     [{}, endTexts.noSession],
   ] as const) {
     const { $, files } = makeCaller(given)

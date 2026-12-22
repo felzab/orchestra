@@ -64,7 +64,12 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
   const last = record.kind === 'found' ? record.value.sessions.at(-1) : undefined
   if (record.kind === 'missing' || last === undefined) return failed(endTexts.noSession)
   const session = findOpenSession(record.value)?.name
-  if (session === undefined) return failed(endTexts.endedAlready(last.name))
+  if (session === undefined) {
+    // The call before it may have been cut short, or could not write the plan.
+    const { isChanged, why } = await endInPlan($, call, folder, last.name)
+    const plan = why === null ? endTexts.plan(isChanged) : endTexts.notInPlan(why)
+    return failed(`${endTexts.endedAlready(last.name)} ${plan}`)
+  }
   const open: Open = { work, session, folder }
 
   const agents = await readEntries($, agentsFolder(folder), asHelper)
@@ -87,35 +92,50 @@ async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
   if (unended !== null) return failed(ran([endTexts.notEnded(session, unended.text), ...said]).text)
   await setOffered($, false)
 
-  const unplanned = endUnwritten(
-    await changeJson($, call, planFile(folder), asPlan, (old) =>
-      old?.sessions.some(({ name }) => name === session) === true
-        ? { sessions: old.sessions.map((one) => (one.name === session ? { ...one, state: 'ended' } : one)) }
-        : null,
-    ),
-  )
+  const { why } = await endInPlan($, call, folder, session)
   const { text } = ran([
     endTexts.ended(session),
     ...said,
-    unplanned === null ? null : endTexts.notInPlan(unplanned.text),
+    why === null ? null : endTexts.notInPlan(why),
     // It deletes the session's own branch too, where that is merged.
     ...(await tried($, call, endSteps.sweep, () => sweep($, call))),
   ])
-  return { kind: unplanned === null ? 'ran' : 'failed', text }
+  return { kind: why === null ? 'ran' : 'failed', text }
 }
 
-/** What a step says. Where it breaks, the sentence on the fault stands in its place, since the session ends all the same. */
+/** Sets the state of a planned session to `ended`, and says whether that changed the plan and why it could not. */
+async function endInPlan(
+  $: EngineInterface,
+  call: Call,
+  folder: string,
+  session: string,
+): Promise<{ readonly isChanged: boolean; readonly why: string | null }> {
+  let isChanged = false
+  const written = await changeJson($, call, planFile(folder), asPlan, (old) => {
+    isChanged = old?.sessions.some(({ name, state }) => name === session && state !== 'ended') === true
+    return old === null || !isChanged
+      ? null
+      : { sessions: old.sessions.map((one) => (one.name === session ? { ...one, state: 'ended' } : one)) }
+  })
+  return { isChanged, why: endUnwritten(written)?.text ?? null }
+}
+
+/**
+ * What a step says. Where it breaks, the sentence on the fault stands in its place behind `ahead`, which says what stays
+ * then, since the session ends all the same.
+ */
 async function tried(
   $: EngineInterface,
   call: Call,
   name: string,
   run: () => Promise<readonly string[]>,
+  ahead: readonly string[] = [],
 ): Promise<readonly string[]> {
   try {
     return await step(name, run)
   } catch (error) {
     if (call.signal.aborted) throw error
-    return [await tellFault($, call, error, call, 'end')]
+    return [...ahead, await tellFault($, call, error, call, 'end')]
   }
 }
 
@@ -135,7 +155,7 @@ async function clearTrees(
   open: Open,
   records: readonly Helper[],
 ): Promise<readonly string[]> {
-  const { items: lines } = await readLines($, logFolder(open.folder), asLogLine)
+  const { items: lines, unreadable } = await readLines($, logFolder(open.folder), asLogLine)
   const recorded = records.flatMap((agent): Left[] => {
     const { agentId = null, tree: path = null, branch = null } = agent
     return agentId === null || path === null || branch === null
@@ -151,17 +171,18 @@ async function clearTrees(
     .filter(({ agentId, isOurs }) => isOurs && !passed.has(agentId))
     .map(({ agentId, path, branch, commit }): Left => ({ agent: null, tree: { agentId, path, branch, commit } }))
 
-  const said: string[] = []
+  // A tree that such a file names may stand unseen.
+  const said = unreadable.map(nameFile)
   for (const { tree, agent } of [...recorded, ...logged]) {
     const isGivenUp = agent !== null && (await wasGivenUp($, call, lines, agent.name))
     const removed = await removeTree($, call, tree, isGivenUp ? 'discarded' : 'unused')
     // It throws nothing itself, also where Claude Code has given up on the call.
     call.signal.throwIfAborted()
     if (removed.kind === 'removed') continue
-    if (agent === null) said.push(removed.why)
-    else if (await changesNothing($, open.folder, agent.name)) {
-      said.push(...(await tried($, call, endSteps.giveUp, () => giveUpFor($, call, open, agent.name))))
-    } else said.push(endTexts.stays(agent.name, removed.why))
+    const stays = agent === null ? removed.why : endTexts.stays(agent.name, removed.why)
+    // A removal that had begun found nothing in the tree, so there is nothing to give up.
+    if (agent === null || removed.isBegun || !(await changesNothing($, open.folder, agent.name))) said.push(stays)
+    else said.push(...(await tried($, call, endSteps.giveUp, () => giveUpFor($, call, open, agent.name), [stays])))
   }
   return said
 }
@@ -191,5 +212,5 @@ async function changesNothing($: EngineInterface, folder: string, name: string):
 
 async function giveUpFor($: EngineInterface, call: Call, open: Open, name: string): Promise<readonly string[]> {
   const outcome = await giveUp($, call, open, name, endReason(open.session))
-  return [outcome.kind === 'refused' ? outcome.refusal.reason : outcome.text]
+  return [endTexts.changedNothing(name), outcome.kind === 'refused' ? outcome.refusal.reason : outcome.text]
 }
