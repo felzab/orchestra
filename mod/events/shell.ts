@@ -4,10 +4,20 @@ import { shellCallOf } from '../core/tool-calls.ts'
 import type { GoingOn } from '../core/types.ts'
 import { isOwnAgent } from '../io/agents.ts'
 import { settleRefusal, withContext } from '../ops/do.ts'
+import { workToLose } from './holder.ts'
 import { isOffered } from './offer.ts'
 import { limitSearch, endSearch } from './search-limit.ts'
 import { makeScope } from './session.ts'
 import { guardShell } from './shell-guards.ts'
+
+/**
+ * Whether the coordinator's own calls are judged: this conversation is offered orchestra's tools and holds a work that no
+ * other conversation took. The offer alone does not say so, since a plain chat that typed `setup` or `issue` has it too.
+ * It asks the state alone, so a plain chat costs no file.
+ */
+export async function holdsSession($: EngineInterface): Promise<boolean> {
+  return (await isOffered($)) && (await workToLose($)) !== null
+}
 
 /**
  * The answer to a call of a shell. In a plain chat it goes on as it came. An agent of orchestra's is judged after a clear
@@ -20,7 +30,7 @@ export async function answerShellCall<E extends ToolCallInput>(
 ): Promise<ToolCallResult> {
   const call = shellCallOf(e.tool, e, e.agentId)
   if (call === null) return run.goOn(e)
-  if (!(await isOffered($)) && (call.agentId === null || !(await isOwnAgent($, call.agentId)))) return run.goOn(e)
+  if (!(await holdsSession($)) && (call.agentId === null || !(await isOwnAgent($, call.agentId)))) return run.goOn(e)
   const scope = await makeScope($, run)
   run.know(scope)
 
