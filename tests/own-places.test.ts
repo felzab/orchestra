@@ -76,7 +76,8 @@ test("a writer's list holds its tree, its scratch folder and the scratchpad, how
 })
 
 test('where git cannot read the folder the list throws, and a read is allowed all the same, since it needs no list', async () => {
-  const whole = await engineOf()
+  // A folder of its own, since what the case above found out of `/shop` is kept.
+  const whole = await engineOf({ root: '/trees/shut' })
   const refusal = { exitCode: 128, stdout: '', stderr: 'fatal: detected dubious ownership in repository' }
   const $ = { ...whole, process: { run: () => Promise.resolve(refusal) } } as unknown as EngineInterface
   const places = await placesOf($, await makeScope($, run), 'a1')

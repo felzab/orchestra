@@ -13,12 +13,12 @@ const data = '/home/ada/.local/share/orchestra'
 /** The signal of a handler that Claude Code has not given up on. */
 const whole = new AbortController().signal
 
-const event: FaultPlace = { event: 'turn.start', operation: null, tool: null, agentId: null, payload: { index: 1 } }
+const event: FaultPlace = { event: 'turn.start', operation: null, tool: null, agentId: null }
 const versions = { plugin: '1.0.0', claudeCode: '2.1.352', system: 'linux 6.6' }
 const nothingAsked: Asked = { agentType: null, permissionMode: null }
 
 const describe = (error: unknown, place: Partial<FaultPlace> = {}, asked = nothingAsked) =>
-  describeFault(error, { ...event, agentId: asked.agentType === null ? null : 'a1', ...place }, asked, versions, {})
+  describeFault(error, { ...event, agentId: asked.agentType === null ? null : 'a1', ...place }, asked, versions)
 
 /** An error as Claude Code throws one for a call of its own: without a frame of the plugin's. */
 function refusal(text: string): Error {
@@ -94,7 +94,6 @@ test("an agent of orchestra's that Claude Code's list leaves out is named by the
 test('a fault holds no path, no name and no key of anybody, wherever they stood', async () => {
   const planted = ['/home/ada/secret-shop', 'Ada Lovelace', 'sk-planted-0123456789']
   const all = planted.join(' ')
-  const args = { command: all, [all]: all, nested: { [all]: all } }
   const errors = [
     new Error(all),
     new Error(all, { cause: all }),
@@ -108,11 +107,7 @@ test('a fault holds no path, no name and no key of anybody, wherever they stood'
   ]
   const asked = { agentType: 'Ada Lovelace', permissionMode: 'plan' }
   for (const error of errors) {
-    const report = JSON.stringify([
-      await describe(error, { tool: 'mcp__Ada Lovelace__x', payload: { tool: all, ...args, input: args } }, asked),
-      await describe(error, { tool: 'mcp__Ada Lovelace__x', payload: { tool: all, [planted[2] ?? '']: 1 } }, asked),
-      await describe(error, { tool: 'mcp__orchestra__open', payload: { [all]: all } }, asked),
-    ])
+    const report = JSON.stringify(await describe(error, { tool: 'mcp__Ada Lovelace__x' }, asked))
     for (const value of [...planted, 'Ada']) expect(report.includes(value)).toBe(false)
   }
 })
@@ -130,24 +125,6 @@ test('a fault says where it came up, and calls by its name only what is public',
     ...here,
     tool: 'another tool',
     agent: 'another agent',
-  })
-})
-
-test('the fields of a payload are told by name and type, and those of another tool are not', async () => {
-  const shape = async (tool: string | null, payload: unknown) =>
-    (await describe(new Error('x'), { tool, payload })).payload
-  const typed = { tool: 'x', tool_use_id: 't', agentId: 'a', invoice: 3, lines: [] }
-  expect(await shape(null, { index: 0, origin: { kind: 'sdk' }, tools: [1], gone: null })).toEqual({
-    index: 'number',
-    origin: 'object',
-    tools: 'array',
-    gone: 'null',
-  })
-  expect(await shape('mcp__ledger__pay', typed)).toEqual({
-    tool: 'string',
-    tool_use_id: 'string',
-    agentId: 'string',
-    input: 'an object',
   })
 })
 
@@ -373,20 +350,16 @@ const work = {
   pluginVersion: '1.0.0',
   createdAt: at,
   confirmed: at,
-  sentOn: null,
   end: null,
   sessions: [{ ...session, way: 'full', wayReason: null, changedLinesAtOpen: null }],
 }
 
-/** A folder where `conversation` is named for the work 'shop', whose log has 21 lines, and the faults logged there. */
+/** A folder where `conversation` is named for the work 'shop', and the faults logged there. */
 function makeHeldEngine(conversation: string) {
   const log = `${data}/shop/log/0001.jsonl`
-  const kinds = ['opened', 'planted', ...Array.from({ length: 19 }, () => 'usage')]
-  const lines = kinds.map((kind) => ({ at, kind, session: 'shop-1', conversation }))
   const engine = makeFaultEngine({
     [`${data}/held/0123456789abcdef.json`]: JSON.stringify({ conversation, title: null, work: 'shop' }),
     [`${data}/shop/work.json`]: JSON.stringify(work),
-    [log]: lines.map((line) => `${JSON.stringify(line)}\n`).join(''),
   })
   const faults = () => {
     const logged = (engine.files.get(log) ?? '').split('\n').filter((line) => line.includes('"kind":"fault"'))
@@ -395,17 +368,15 @@ function makeHeldEngine(conversation: string) {
   return { ...engine, faults }
 }
 
-test('the conversation that holds the folder logs a fault, with the kinds of the lines before it', async () => {
+test('the conversation that holds the folder logs a fault', async () => {
   const { $, faults, issue } = makeHeldEngine('this-conversation')
   await recordFault($, makeScope(), new Error('x'), event)
-  expect(issue().report.around).toEqual({ usage: 19, 'another kind': 1 })
   expect(faults()).toEqual([expect.objectContaining({ ...issue().report, session: 'shop-1' })])
 })
 
 test('a conversation that does not hold the folder, or is barred from it, writes the file alone', async () => {
   const other = makeHeldEngine('another-conversation')
   await recordFault(other.$, makeScope(), new Error('x'), event)
-  expect(other.issue().report.around).toEqual({})
   expect(other.faults()).toEqual([])
   const barred = makeHeldEngine('this-conversation')
   const scope: Scope = { ...makeScope(), whatBars: () => Promise.resolve({ kind: 'stopped' }) }

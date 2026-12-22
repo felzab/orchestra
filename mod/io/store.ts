@@ -3,7 +3,7 @@
 // A read that does not come back is given up after 20 seconds and answers `unreadable` with the cause `slow`. Before each
 // write into a work's folder, which `isInWork` tells by the path, the scope is asked what bars it.
 import type { EngineInterface } from 'claude-code'
-import { isInWork, resultsFolder, rootsOf } from '../core/paths.ts'
+import { isInWork, rootsOf } from '../core/paths.ts'
 import { addLine, nextSegment, parseAs, parseLines, segmentsOf } from '../core/segments.ts'
 import { randomHex } from '../core/time.ts'
 import type { Form, Found, Gathered, Roots, Scope, Unreadable, Written } from '../core/types.ts'
@@ -14,7 +14,6 @@ const readLimit = 20_000
 /** The longest one write waits for a file another program holds, and the bounds of each single wait. */
 const heldLimit = 12_000
 const waits = { shortest: 50, longest: 500 }
-const resultAge = 24 * 60 * 60 * 1000
 
 /** One entry of a folder of entries, with its file's name without the ending. */
 export interface Entry<T> {
@@ -258,6 +257,16 @@ export async function createText($: EngineInterface, scope: Scope, path: string,
   return seen.isTaken && made.kind === 'written' ? { kind: 'taken' } : made
 }
 
+/**
+ * Makes an empty folder. `$.fs` has no call for that and makes the folders above a file it writes, so one is written there
+ * and removed again. Where it cannot be made nothing is said: who writes there finds that out, and can make it.
+ */
+export async function makeFolder($: EngineInterface, folder: string): Promise<void> {
+  const path = `${folder}/empty.tmp-${randomHex()}`
+  await waitFor($, $.fs.write(path, ''))
+  await waitFor($, $.fs.remove(path))
+}
+
 /** The same for JSON. It is for a new file: one that may already stand is changed by `changeJson`. */
 export function writeJson($: EngineInterface, scope: Scope, path: string, value: object): Promise<Written> {
   return writeText($, scope, path, toText(value))
@@ -381,14 +390,4 @@ export async function readLines<T>(
     unreadable = [...read.unreadable, ...unreadable]
   }
   return { items, unreadable }
-}
-
-/** Deletes the long results that are a day old. One that cannot be removed now waits for the next time. */
-export async function sweepLeftovers($: EngineInterface, { place }: Scope): Promise<void> {
-  const folder = resultsFolder(place.roots)
-  const oldFrom = (await $.clock.now()) - resultAge
-  const listed = await reach($, folder, $.fs.list(folder))
-  if (listed.kind !== 'found') return
-  const old = listed.value.filter(({ kind, mtimeMs }) => kind === 'file' && mtimeMs <= oldFrom)
-  await Promise.all(old.map(({ name }) => $.fs.remove(`${folder}/${name}`).catch(() => undefined)))
 }

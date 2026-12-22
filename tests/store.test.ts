@@ -12,7 +12,6 @@ import {
   readLines,
   readText,
   removeFile,
-  sweepLeftovers,
   writeText,
 } from '../mod/io/store.ts'
 import { storeTexts } from '../mod/text/store.ts'
@@ -331,19 +330,6 @@ test('a single file of lines gets its line, and an empty one is named and left',
   expect((await appendLine($, makeScope(), path, { n: 3 })).kind).toBe('unreadable')
   expect(files.get(path)).toBe('')
   expect((await readLines($, `${work}/none.jsonl`, asLine)).items).toEqual([])
-})
-
-test('a long result goes once it is a day old, and nothing else does', async () => {
-  const now = Date.UTC(2026, 0, 4)
-  const day = 24 * 60 * 60 * 1000
-  const old = `${cache}/results/status-20260102T000000Z.txt`
-  const young = `${cache}/results/status-20260103T000000Z.txt`
-  const unfinished = `${work}/work.json.tmp-0a1b2c3d`
-  const engine = makeEngine({ now, files: { [old]: 'x', [young]: 'x', [unfinished]: 'x' } })
-  for (const path of [old, unfinished]) engine.changedAt.set(path, now - 2 * day)
-  engine.changedAt.set(young, now - day + 1)
-  await sweepLeftovers(engine.$, makeScope())
-  expect([...engine.files.keys()]).toEqual([young, unfinished])
 })
 
 test('a file that cannot be read for another reason is named at once, without a wait', async () => {

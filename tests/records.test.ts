@@ -99,8 +99,6 @@ const report: FaultReport = {
   versions: { plugin: '1.0.0', claudeCode: '2.1.352', system: 'linux 6' },
   where: {},
   what: {},
-  payload: {},
-  around: {},
 }
 const issue: Required<Issue> = {
   signature: '0123456789ab',
@@ -121,7 +119,6 @@ const work: Work = {
   pluginVersion: '1.0.0',
   createdAt: at,
   confirmed: at,
-  sentOn: { reason: 'git', at },
   end: { at, how: 'done' },
   sessions: [
     {
@@ -333,7 +330,6 @@ const cases: readonly Case[] = [
       'remote',
       ...['git', 'remote', 'publish', 'browser', 'gh'].map((name) => `capabilities.${name}`),
       'confirmed',
-      'sentOn',
       'end',
       'sessions.0.branch',
       'sessions.0.base',

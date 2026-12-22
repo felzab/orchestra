@@ -237,7 +237,6 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/design/` | The design documents of the work, as Markdown | Claude, from the drafts its agents write in a session that plans |
 | `<work>/specs/<session>.md` | What one planned session has to build | Claude, as for `design/` |
 | `<work>/notes/<session>.md` | The one short note a session leaves for the next | Nothing yet |
-| `<work>/handbacks/<session>.md` | What a session told you at its end | Nothing yet |
 
 The files that end in `.md` are plain text. But for the forms named above nothing in them can break:
 edit them as you like.
@@ -254,7 +253,6 @@ None of these needs mending. Delete what you like while no conversation works on
 
 | File or folder | What it is for | Who writes it | When it goes |
 | --- | --- | --- | --- |
-| `results/<operation>-<id>.txt` | The whole text of an answer that was too long to show | Orchestra | At the first `/orchestra:do begin` once it is a day old |
 | `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep its files | Orchestra | What lies in it, at the end of that test |
 | `<work>/<session>/scratch/<NAME>/` | The working files of an agent | The agent itself, which orchestra lets write there | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin`, or when you delete it |
 | `<work>/<session>/scratch/agent-<id>/set-up.txt` | What the project's set-up command printed in an agent's own copy of the project | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin`, or when you delete it. While the agent's copy of the project stands, it stays |
@@ -347,8 +345,6 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `report.where` | an object | At which event, and in which operation, it came up |
 | `report.where.step` | text or `null` | The step of the operation that broke, where it named one |
 | `report.what` | an object | The class of the error and where in orchestra's code it arose |
-| `report.payload` | an object | The names and types of the fields of the event |
-| `report.around` | an object | The kinds of the last twenty lines of the log, each with its count |
 | `filed` | text or `null` | The link of the report, or the word "draft". With `null` nothing was filed |
 
 ### `issues/<id>.json`
@@ -377,9 +373,6 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `pluginVersion` | text | The version of orchestra that made the work |
 | `createdAt` | a time | When the work was made |
 | `confirmed` | a time or `null` | When you said yes to the work as it was described to you |
-| `sentOn` | an object or `null` | Set while orchestra has sent you on to a new conversation, which then goes on without a question. `null` is always safe |
-| `sentOn.reason` | one of `git`, `outerRepository` | Why: git was installed, or the repository lies further up |
-| `sentOn.at` | a time | When |
 | `end` | an object or `null` | The end of the whole work, `null` while it is unfinished |
 | `end.at` | a time | When it ended |
 | `end.how` | one of `done`, `stopped` | Whether every session was finished, or you ended it before that |
@@ -423,7 +416,6 @@ A work in its first session:
   "pluginVersion": "1.0.0",
   "createdAt": "2026-01-02T03:04:05+01:00",
   "confirmed": "2026-01-02T03:04:05+01:00",
-  "sentOn": null,
   "end": null,
   "sessions": [
     {

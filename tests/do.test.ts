@@ -7,6 +7,7 @@ import type { Hold, JsonObject, Operation, Refusal, Touch } from '../mod/core/ty
 import { answerCall, answerTyped } from '../mod/ops/do.ts'
 import { findOperation, makeRegistry, type Registry } from '../mod/ops/registry.ts'
 import { printSections } from '../mod/ops/sections.ts'
+import { claimTexts } from '../mod/text/claims.ts'
 import { commandStrings } from '../mod/text/commands.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { storeTexts } from '../mod/text/store.ts'
@@ -86,6 +87,9 @@ test('each refusal names the operation and its reason, and says what its reader 
     if (refusal.isPassable) expect(toCoordinator).toContain('call "override"')
     if (refusal.isPassable && refusal.instead === null) expect(toPerson).toContain('type /orchestra:do override')
   }
+  // A claim's own sentence sends the agent to the coordinator, so nothing says it once more.
+  const claimed = { reason: claimTexts.held('a.txt', 'S2-BUILD'), instead: null, isPassable: true }
+  expect(commandStrings.refused('Edit', claimed, 'agent').match(/message the coordinator/g)).toHaveLength(1)
 })
 
 // The fields

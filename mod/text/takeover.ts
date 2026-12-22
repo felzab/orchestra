@@ -9,8 +9,6 @@ export const takeoverStrings = {
   /** True whichever work the other conversation took the folder with. */
   goesOn: (title: string | null): string =>
     `Orchestra works in ${inConversation(title)} now, so it writes nothing from here any more. Type /orchestra:start to go on here.`,
-  /** Before `stopped` for a work that has ended, of which nothing else is said. */
-  taken: 'Another conversation has taken this folder.',
   /** The agents of the work this conversation held that the step back stopped. */
   stopped: (work: string, names: readonly string[]): string =>
     names.length === 1
@@ -27,7 +25,7 @@ export const takeoverStrings = {
 
   /** For the model alone, which sees nothing of what the person is shown. */
   forModel: (sentence: string): string =>
-    `The person was just shown this: "${sentence}" Orchestra's tools are being taken out of this conversation. ` +
+    `The person was just shown this: "${sentence}" ` +
     'Until the person types /orchestra:start here, do not go on with that work: change no file for it and start no ' +
     'agent. If the person asks for it, tell them the same. Answer everything else as in any other chat.',
 }

@@ -9,7 +9,7 @@ import { findUnreadable } from '../io/health.ts'
 import { isHolder, look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { seeToBranch } from '../io/own-changes.ts'
-import { readJson, readText, sweepLeftovers } from '../io/store.ts'
+import { readJson, readText } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
 import {
   describeWork,
@@ -110,7 +110,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
     if (settled.kind !== 'free') return endUnsettled(settled)
     const swept = await sweepUp($, call)
     // The note says that the other conversation steps back, which it does at `open`.
-    return ran([(await show([])).text, workTexts.newWork, ...swept])
+    return ran([(await show([])).text, ...swept])
   }
 
   if (name !== undefined) {
@@ -145,15 +145,12 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
 }
 
 /**
- * Deletes the long results that are a day old and what ended sessions left, and gives the sentences on the latter. Where
- * that breaks, the sentence on the fault stands in their place, since the folder is taken and the rest of the answer holds.
+ * Deletes what ended sessions left, and gives the sentences on it. Where that breaks, the sentence on the fault stands in
+ * their place, since the folder is taken and the rest of the answer holds.
  */
 async function sweepUp($: EngineInterface, call: Call): Promise<readonly string[]> {
   try {
-    return await step(workSteps.sweep, async () => {
-      await sweepLeftovers($, call)
-      return sweep($, call)
-    })
+    return await step(workSteps.sweep, () => sweep($, call))
   } catch (error) {
     if (call.signal.aborted) throw error
     return [await tellFault($, call, error, call, 'begin')]
