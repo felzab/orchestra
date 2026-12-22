@@ -129,10 +129,8 @@ async function runRemove($: EngineInterface, call: Call): Promise<Outcome> {
 
   const said: string[] = []
   for (const name of names) {
-    const freed = await step(removeSteps.free, () => takeHeld($, call, name))
-    if (freed.kind === 'stops') return { kind: 'failed', text: `${removeTexts.noneYet} ${freed.text}` }
-    // Without `work` the damaged ones it leaves go or stay with the folder, as listed.
-    if (work !== null) said.push(...freed.said)
+    const why = await step(removeSteps.free, () => takeHeld($, call, name))
+    if (why !== null) return { kind: 'failed', text: `${removeTexts.noneYet} ${why}` }
   }
   // Both read the records of the works, so they come before those go.
   said.push(...(await step(removeSteps.outside, () => takeOutside($, call, work))))
