@@ -200,6 +200,8 @@ export interface AgentTree {
   readonly branch: string
   /** The commit it began at, `null` where nobody noted one. */
   readonly commit: string | null
+  /** Whether orchestra made it, as the log's line `treeMade` holds it. Missing where Claude Code did. */
+  readonly isOurs?: boolean
 }
 
 /** What is known of an agent whose tree is asked for. */

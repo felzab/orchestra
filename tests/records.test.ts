@@ -20,6 +20,7 @@ import {
   asWork,
   asWrittenThing,
   fileSchemas,
+  isOfKind,
   openEntries,
   readByHand,
   writtenKinds,
@@ -36,6 +37,7 @@ import type {
   LedgerLine,
   LedgerOpen,
   LeftBySetUp,
+  LogFields,
   LogLine,
   Plan,
   Policy,
@@ -247,6 +249,25 @@ const opened: Required<LedgerOpen> = {
 const changed: Required<LedgerChange> = { ...opened, event: 'change' }
 const closed: Required<LedgerClose> = { id: 'L-1', at, event: 'close', how: 'landed', evidence: '0123abc' }
 const logged: LogLine = { at, kind: 'opened', session: 'shop-1', conversation: 'c1' }
+/** What `logLine` is given for each kind whose fields the program reads again. */
+const kindFields = {
+  treeMade: { agentId: 'a7', path: '/trees/one', branch: 'worktree-agent-a7', commit: '0a1b2c3', isOurs: true },
+  landed: {
+    agent: 'CART',
+    commit: '4d5e6f7',
+    item: 'S1',
+    paths: ['src/cart.ts'],
+    steps: [{ command: 'pnpm run format', exitCode: 0 }],
+  },
+  undone: { landing: '4d5e6f7', revert: '8a9b0c1' },
+  discarded: { agent: 'CART', branches: [{ branch: 'worktree-agent-a7', tip: '4d5e6f7' }], reason: 'Not needed.' },
+  gateRan: {
+    commit: '4d5e6f7',
+    commands: [{ command: 'pnpm test', exitCode: 0, seconds: 7, output: '/cache/shop/shop-1/gate/1.txt' }],
+  },
+} satisfies { readonly [K in 'treeMade' | 'landed' | 'undone' | 'discarded' | 'gateRan']: LogFields<K> }
+/** The fields of these lines that a file may leave empty. */
+const emptyInKind = ['commit of treeMade', 'item of landed', 'commands.0.exitCode of gateRan']
 const ruling: Required<Ruling> = {
   number: 3,
   at,
@@ -369,6 +390,13 @@ const cases: readonly Case[] = [
   },
   { file: ledger, form: asLedgerLine, value: closed, nullable: [], optional: [] },
   { file: '<work>/log/<k>.jsonl', form: asLogLine, value: logged, nullable: [], optional: [] },
+  ...Object.entries(kindFields).map(([kind, fields]) => ({
+    file: '<work>/log/<k>.jsonl',
+    form: asLogLine,
+    value: { ...logged, kind, ...fields },
+    nullable: emptyInKind.filter((one) => one.endsWith(` of ${kind}`)).map((one) => one.split(' of ')[0] ?? ''),
+    optional: [],
+  })),
   {
     file: '<work>/rulings.jsonl',
     form: asRuling,
@@ -418,7 +446,8 @@ const taken = (form: Form<unknown>, value: object, path: string, tried: readonly
   tried.filter((one) => fits(form, changeAt(value, path.split('.'), one)))
 
 for (const { file, form, value, nullable, optional } of cases) {
-  const name = `${file}${'event' in value ? ` ${String(value.event)}` : ''}${'unstructured' in value ? ' unstructured' : ''}`
+  const ofLog = 'kind' in value && form === asLogLine ? ` ${String(value.kind)}` : ''
+  const name = `${file}${ofLog}${'event' in value ? ` ${String(value.event)}` : ''}${'unstructured' in value ? ' unstructured' : ''}`
   const fields = fieldsOf(plain(value))
 
   test(`${name}: the form hands on the value with every field it can have`, () => {
@@ -517,6 +546,14 @@ test('an id that the next one could not be counted from is refused', () => {
   const requirements = ['REQ-12', 'REQ-0', 'REQ12', '12']
   expect(taken(asPlan, plan, 'requirements.0.id', requirements)).toEqual(['REQ-12'])
   expect(taken(asPlan, plan, 'items.0.requirements.0', requirements)).toEqual(['REQ-12'])
+})
+
+test('a line of a kind that is read again is told from the others, and one that lacks a field is named', () => {
+  const lines = [logged, ...Object.entries(kindFields).map(([kind, fields]) => ({ ...logged, kind, ...fields }))]
+  const read = lines.map((line) => asLogLine(plain(line))).flatMap((one) => (one.kind === 'fits' ? [one.value] : []))
+  const commits: readonly string[] = read.filter((line) => isOfKind(line, 'landed')).map(({ commit }) => commit)
+  expect([read.length, commits]).toEqual([6, ['4d5e6f7']])
+  expect(reasonOf(asLogLine({ ...plain(logged), kind: 'landed' }))).toContain('"agent" is missing')
 })
 
 test('an item whose line count is negative is named', () => {

@@ -6,7 +6,7 @@ import type { EngineInterface } from 'claude-code'
 import { isInWork, resultsFolder, rootsOf } from '../core/paths.ts'
 import { addLine, nextSegment, parseAs, parseLines, segmentsOf } from '../core/segments.ts'
 import { randomHex } from '../core/time.ts'
-import type { Form, Found, Gathered, JsonObject, Roots, Scope, Unreadable, Written } from '../core/types.ts'
+import type { Form, Found, Gathered, Roots, Scope, Unreadable, Written } from '../core/types.ts'
 import { storeTexts } from '../text/store.ts'
 
 // All in milliseconds.
@@ -311,7 +311,7 @@ async function findSegment($: EngineInterface, folder: string): Promise<string |
 }
 
 /** Adds one line to the open segment of a folder, or to a single `.jsonl` file. A log's lines go through `logLine`. */
-export function appendLine($: EngineInterface, scope: Scope, path: string, line: JsonObject): Promise<Written> {
+export function appendLine($: EngineInterface, scope: Scope, path: string, line: object): Promise<Written> {
   const text = JSON.stringify(line)
   // Looked for at each try, so that a line behind the one that filled a segment goes into the next.
   return save($, scope, path, async () => {
