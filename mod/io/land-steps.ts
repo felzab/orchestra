@@ -49,7 +49,12 @@ const byInput = ['--pathspec-from-file=-', '--pathspec-file-nul']
  */
 export async function runSteps($: EngineInterface, landing: Landing): Promise<Phase<StepsRun>> {
   const { scope, work, agent, tree } = landing
-  const { inForce } = await readSettings($, scope)
+  const { inForce, refused: passedOver, unsure } = await readSettings($, scope)
+  // The value in force is then the default, by which the work would land without what the steps make.
+  if (unsure.includes('land.steps')) {
+    const told = passedOver.filter(({ key }) => key === 'land.steps' || key === null).map(({ text }) => text)
+    return { kind: 'stops', text: landStepsTexts.unsure(told) }
+  }
   const start = (await ask($, tree.path, ['rev-parse', 'HEAD'])).trim()
   const earlier = await pathsOf($, landing, agent.landCommits ?? [])
   const touched = new Set([...landing.paths, ...earlier])

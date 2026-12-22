@@ -1,11 +1,21 @@
 // Runs the project's own check on what has landed.
 import type { EngineInterface } from 'claude-code'
-import type { Operation } from '../core/types.ts'
-import { notYetTexts } from '../text/not-yet.ts'
+import { isMatched } from '../core/globs.ts'
+import { gateFolder, logFolder, sessionCacheFolder } from '../core/paths.ts'
+import { asLogLine, isOfKind, type LogLine } from '../core/records.ts'
+import { entryId } from '../core/time.ts'
+import type { Call, Operation, Outcome } from '../core/types.ts'
+import { readSettings } from '../io/config.ts'
+import { git } from '../io/git.ts'
+import { barOf } from '../io/landing-bars.ts'
+import { logLine } from '../io/log.ts'
+import { runProject } from '../io/project-command.ts'
+import { readLines } from '../io/store.ts'
+import { endUnwritten, ran, step } from '../io/work.ts'
+import { gateSteps, gateTexts } from '../text/gate.ts'
 import { noteByHand } from '../text/work.ts'
 
-export function gate($: EngineInterface): Operation
-export function gate(): Operation {
+export function gate($: EngineInterface): Operation {
   return {
     name: 'gate',
     summary: "Runs the project's own check on the merged result",
@@ -16,7 +26,105 @@ export function gate(): Operation {
     },
     callers: ['coordinator'],
     changes: 'the work',
-    handler: () => Promise.resolve({ kind: 'failed', text: notYetTexts.operation('gate') }),
+    handler: (call) => runGate($, call),
     byHand: ["Run the command of the entry gate in the session's checkout, and read its exit code.", noteByHand],
   }
+}
+
+/** An entry of `gate` where it is a list, as its schema has it. */
+interface Check {
+  readonly command: string
+  readonly paths: readonly string[]
+}
+
+const failed = (text: string): Outcome => ({ kind: 'failed', text })
+
+async function runGate($: EngineInterface, call: Call): Promise<Outcome> {
+  const bar = await step(gateSteps.askBars, () => barOf($, call))
+  if (bar.kind === 'stops') return failed(bar.text)
+  const settings = await step(gateSteps.readSettings, () => readSettings($, call))
+  if (settings.unsure.includes('gate')) {
+    const told = settings.refused.filter(({ key }) => key === 'gate' || key === null).map(({ text }) => text)
+    return failed(gateTexts.unsure(told))
+  }
+  const { value } = settings.inForce.gate
+  if (value === null) return ran([gateTexts.notSet])
+  const commands =
+    typeof value === 'string'
+      ? [value]
+      : await step(gateSteps.findDue, () => findDue($, bar.folder, value as unknown as readonly Check[]))
+  if (commands.length === 0) return ran([gateTexts.nothingDue])
+
+  const { roots, workspace } = call.place
+  const commit = await step(gateSteps.run, () => headOf($, workspace))
+  const folder = gateFolder(sessionCacheFolder(roots, bar.work, bar.session))
+  const results: { command: string; exitCode: number | null; seconds: number; output: string }[] = []
+  const lines: string[] = []
+  // A person who closed the dialog does not get it again at once.
+  let mayAsk = true
+  for (const command of commands) {
+    const output = `${folder}/${entryId(await $.clock.now())}.txt`
+    const init = { folder: workspace, output, timeoutMs: null, mayAsk }
+    const run = await step(gateSteps.run, () => runProject($, call, command, init))
+    if (run.kind === 'notRun') {
+      // A no is noted for each command the dialog showed, so only an open question could come again.
+      if (run.why === 'unasked') mayAsk = false
+      lines.push(gateTexts.notRun(command, run.why))
+      continue
+    }
+    const { exitCode, seconds, tail } = run
+    results.push({ command, exitCode, seconds, output })
+    lines.push(gateTexts.result(command, exitCode, seconds, output))
+    if (exitCode !== 0 && tail !== '') lines.push(gateTexts.lastLines(tail))
+  }
+
+  // It answers `null` where this conversation holds no work any more.
+  const note = async () =>
+    (await logLine($, call, 'gateRan', { commit, commands: results }, bar.work)) ?? { kind: 'stopped' as const }
+  const unlogged = results.length === 0 ? null : endUnwritten(await step(gateSteps.record, note))
+  const told = ran([
+    results.length === 0 ? null : gateTexts.ranOn(commit),
+    lines.join('\n'),
+    unlogged === null ? null : gateTexts.unlogged(unlogged.text),
+  ])
+  const hasPassed = results.length === commands.length && results.every(({ exitCode }) => exitCode === 0)
+  return hasPassed && unlogged === null ? told : failed(told.text)
+}
+
+/**
+ * Each command whose patterns match a path that landed or was taken back since the last gate in which that very command
+ * passed, in whichever session of the work that was. Where a line cannot be read it may name any path, so every one runs.
+ */
+async function findDue($: EngineInterface, folder: string, checks: readonly Check[]): Promise<readonly string[]> {
+  const { items, unreadable } = await readLines($, logFolder(folder), asLogLine)
+  const changes = items.map((line, at) => pathsOf(line, items.slice(0, at)))
+  const isDue = ({ command, paths }: Check): boolean => {
+    const passed = items.findLastIndex(
+      (line) => isOfKind(line, 'gateRan') && line.commands.some((one) => one.command === command && one.exitCode === 0),
+    )
+    return changes.slice(passed + 1).some((changed) => changed === null || isMatched(paths, changed))
+  }
+  return checks.filter((check) => unreadable.length > 0 || isDue(check)).map(({ command }) => command)
+}
+
+/**
+ * The paths that a landing or an undo changed, none for any other line, or `null` where no earlier line says what an undo
+ * took back. One that took back another undo leads over that one to the landing.
+ */
+function pathsOf(line: LogLine, earlier: readonly LogLine[]): readonly string[] | null {
+  if (isOfKind(line, 'landed')) return line.paths
+  if (!isOfKind(line, 'undone')) return []
+  const at = earlier.findLastIndex(
+    (one) =>
+      (isOfKind(one, 'landed') && one.commit === line.landing) ||
+      (isOfKind(one, 'undone') && one.revert === line.landing),
+  )
+  const before = earlier[at]
+  return before === undefined ? null : pathsOf(before, earlier.slice(0, at))
+}
+
+async function headOf($: EngineInterface, folder: string): Promise<string> {
+  const answer = await git($, folder, ['rev-parse', 'HEAD'])
+  if (answer === 'missing' || answer.exitCode !== 0) throw new Error(answer === 'missing' ? answer : answer.stderr)
+  return answer.stdout.trim()
 }
