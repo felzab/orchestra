@@ -17,7 +17,8 @@ const movable = [
 export async function refusedPlaceOf($: EngineInterface, path: string): Promise<string | null> {
   const home = await homeOf($)
   if (path === home) return refusedPlaceTexts.home
-  if (/^(?:[A-Z]:)?\/$/.test(path)) return refusedPlaceTexts.root
+  // A Mac shows every drive but its first below `/Volumes`.
+  if (/^(?:(?:[A-Z]:)?\/|\/Volumes\/[^/]+)$/.test(path)) return refusedPlaceTexts.root
   const { platform } = await $.session.info()
   const inHome = await findIn($, path, (name) => `${home}/${name}`)
   if (inHome !== null || platform === 'macos') return inHome
@@ -26,10 +27,10 @@ export async function refusedPlaceOf($: EngineInterface, path: string): Promise<
 
 /** Which of the three stands at this path, by where each is said to stand. */
 async function findIn($: EngineInterface, path: string, placeOf: (name: string) => string): Promise<string | null> {
-  const spelled = await Promise.all(
-    // One that is a link to nowhere, or a relative path, is not this folder.
-    movable.map(({ name }) => spellPath($, placeOf(name)).catch(() => null)),
-  )
+  // One that is a link to nowhere, or is not written in full, is not this folder.
+  const spell = async (place: string): Promise<string | null> =>
+    /^(?:[A-Z]:)?\//.test(place) ? spellPath($, place).catch(() => null) : null
+  const spelled = await Promise.all(movable.map(({ name }) => spell(placeOf(name))))
   const found = movable.find((_, index) => spelled[index] === path)
   return found === undefined ? null : refusedPlaceTexts.movable(found.name)
 }
