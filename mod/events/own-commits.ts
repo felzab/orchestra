@@ -44,14 +44,20 @@ export async function mayCommit($: EngineInterface, scope: Scope, call: ShellCal
   return spelled.every((file) => file !== null && scratch !== null && liesIn(file, scratch))
 }
 
+/** What the shell takes as text: a string in quotes, a character behind a backslash, or a comment, which opens a word. */
+const quotedOrComment = /\$'(?:\\[^]|[^'\\])*'|'[^']*'|"(?:\\[^]|[^"\\])*"|\\[^]#?|(?<![^\s&])#[^\n]*/g
+
 /**
  * The words behind `git` of each command, or `null` where the whole is more than calls of git joined by `&&`. A variable
- * set anywhere counts as more, since `GIT_DIR=/x git add .` works on another repository.
+ * set anywhere counts as more, since `GIT_DIR=/x git add .` works on another repository, and so does what the shell can
+ * make an option of outside quotes: `-m x$IFS--no-verify` and `-m {x,--no-verify}` are both `-m x --no-verify`.
  */
 function gitStepsOf(command: string, folder: string): readonly (readonly string[])[] | null {
   const { parts, joints, variables, faults } = readShell(command, 'Bash', folder)
   const isMore = joints.some((joint) => joint !== '&&') || Object.keys(variables).length > 0
   if (isMore || faults.length > 0 || parts.length === 0) return null
+  // Braces matter only where they open a word or stand in an option: each word of `src/{a,b}.ts` opens with `src/`.
+  if (/\$|(?<!\S)(?:-\S*)?\{/.test(command.replace(quotedOrComment, ''))) return null
   const isGit = parts.every(({ words, redirects }) => words[0] === 'git' && redirects.length === 0)
   return isGit ? parts.map(({ words }) => words.slice(1)) : null
 }
@@ -66,13 +72,12 @@ function messageFilesOf(steps: readonly (readonly string[])[]): readonly string[
     for (let at = 0; at < words.length; at += 1) {
       const word = words[at] ?? ''
       if (!listed.includes(word)) {
-        // The shell can make an option of a word that opens with a variable or with braces.
-        if (/^[-${]/.test(word)) return null
+        // A variable in quotes can hold an option, and an escape such as `$'\x2d'` stands as it is written.
+        if (/^[-$\\]/.test(word)) return null
       } else if (word === '-m' || word === '-F') {
         at += 1
         const value = words[at]
-        // So it can of a message in braces: `-m {a,--no-verify}` is `-m a --no-verify`.
-        if (value === undefined || /^(?:-.*)?\{/s.test(value)) return null
+        if (value === undefined) return null
         // A file is judged by its path alone, so that has to be written in full.
         if (word === '-F' && !/^(?:[A-Za-z]:)?[\\/][^$]*$/.test(value)) return null
         if (word === '-F') files.push(value)
