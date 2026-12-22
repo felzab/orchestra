@@ -162,8 +162,19 @@ anew from [the example](#workworkjson):
 
 Several works can belong to one folder, so look into the `work.json` of every work. Where `workspace` is
 the old path or begins with it, as that of a worktree inside the project does, write the new one in its
-place, spelled as [`work.json` is damaged](#workjson-is-damaged) says. Then delete each file in `held/`
-whose `work` is one of these works, since the new path has another key.
+place, spelled as [`work.json` is damaged](#workjson-is-damaged) says. Do the same with `target` in each file
+in `written/`. Then delete each file in `held/` whose `work` is one of these works, since the new path has
+another key.
+
+Git keeps the old path of each agent's copy of the project too. Where copies stand under `.claude/worktrees/`
+in the new place, tell Git so for each one, or it takes them for gone:
+
+```sh
+git -C "<new path>" worktree repair "<new path>/.claude/worktrees/agent-<id>"
+```
+
+Then write the new path of the copy into `tree` in each file of the works' folder `agents/` that names the old
+one.
 
 ### A line of the log or of the ledger is damaged
 
@@ -189,9 +200,22 @@ Update orchestra, and leave the field `format` alone.
 
 ### A work is to go altogether
 
-Orchestra deletes no work by itself. Close its conversations, then delete the work's folder under the
-data root, the folder of the same name under the cache root, the file in `held/` whose `work` is
-this work, and each file in `started/` whose `work` is this work. Nothing brings them back.
+Type `/orchestra:remove work=<work>`, or `/orchestra:remove` alone for everything orchestra keeps on this
+computer. It shows what would go and what stays, asks once, and deletes nothing while an agent of the work
+is at work. Nothing brings back what is deleted. Where something could not be deleted, type the same
+command again: the work's `work.json` goes last, so orchestra still finds the rest.
+
+By hand:
+
+1. Close the work's conversations.
+2. Delete the file in `held/` whose `work` is this work, and each file in `started/` whose `work` is this
+   work.
+3. Delete the folder of the work's name under the cache root, and at last the one under the data root.
+
+What agents left in the project stays either way. `git worktree list`, typed in the project's folder, names
+their copies of it, and `git branch` their branches, each named `worktree-agent-` and an id. The command says how
+to delete each of them. By hand, look for them before you delete the work, since its folder `agents/` says which
+are its own.
 
 ## Under the data root
 
@@ -199,6 +223,9 @@ this work, and each file in `started/` whose `work` is this work. Nothing brings
 "You" means that you, or Claude at your word, write it with an editor.
 
 ### Beside the works
+
+`/orchestra:remove`, typed alone, deletes all of these and every work, once it has listed them and you said yes.
+`my-settings.json` and `policies/` go only with the answer that names your settings.
 
 | File | What it is for | Who writes it | When it goes |
 | --- | --- | --- | --- |
@@ -214,7 +241,7 @@ this work, and each file in `started/` whose `work` is this work. Nothing brings
 
 ### In the folder of a work
 
-Orchestra deletes none of these by itself. They go when [the work goes](#a-work-is-to-go-altogether). A
+Orchestra deletes none of these unasked. They go when [the work goes](#a-work-is-to-go-altogether). A
 folder in the data root that holds no `work.json` is no work, and orchestra leaves it alone.
 
 | File | What it is for | Who writes it |
