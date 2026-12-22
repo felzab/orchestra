@@ -208,11 +208,13 @@ const steps: readonly Step[] = [
   call(shop, 'check-ignore', '-q', 'made'),
   call(shop, 'worktree', 'add', '-b', 'made', 'made/tree'),
   read(shop, 'status', '--porcelain', '-z', '-uall', '--no-renames', '--ignored=matching'),
+  read(shop, 'status', '--porcelain', '-z', '-unormal', '--no-renames', '--ignored=matching'),
   call(shop, 'worktree', 'remove', 'made/tree'),
   write(shop, '.git/info/exclude', ''),
   call(shop, 'add', 'made/b.js'),
   write(shop, '.git/info/exclude', '*.txt\nmade/\n'),
   read(shop, 'status', '--porcelain', '-z', '-uall', '--no-renames', '--ignored=matching'),
+  read(shop, 'status', '--porcelain', '-z', '-unormal', '--no-renames', '--ignored=matching'),
   // The time of a commit.
   wait(Date.UTC(2026, 5, 7, 22, 30)),
   call(shop, 'commit', '-m', 'later'),
