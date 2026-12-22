@@ -9,7 +9,7 @@ import { asHelper, asLedgerLine, type Helper, type LedgerEntry, openEntries, typ
 import type { Gathered, Scope, Section } from '../core/types.ts'
 import { isUnderWay, readOrders, runs } from '../io/agents.ts'
 import type { Settings } from '../io/config.ts'
-import { readHeld } from '../io/holder.ts'
+import { isHolder, readHeld } from '../io/holder.ts'
 import { readEntries, readLines } from '../io/store.ts'
 import { statusTexts } from '../text/status.ts'
 
@@ -40,7 +40,7 @@ async function describeAgents(
   const work = items.find(({ name }) => name === held.value.work)
   if (work === undefined) return []
   const folder = workFolder(scope.place.roots, work.name)
-  const isOurs = held.value.conversation === scope.place.conversation
+  const isOurs = isHolder(scope, held.value)
   const [records, ledger, orders, { layers }, now] = await Promise.all([
     readEntries($, agentsFolder(folder), asHelper),
     readLines($, ledgerFolder(folder), asLedgerLine),

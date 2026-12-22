@@ -6,7 +6,7 @@ import { asLedgerLine, asPolicy, asWaitingEntry, asWork, openEntries, type Work 
 import type { Answer, Call, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
 import { entryNames, readRefused, readSettings, type Settings } from '../io/config.ts'
 import { health } from '../io/health.ts'
-import { readHeld } from '../io/holder.ts'
+import { isHolder, readHeld } from '../io/holder.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { describeWork, readState } from '../io/work.ts'
 import { findShut, findWorks } from '../io/works.ts'
@@ -62,7 +62,7 @@ async function describeHere(
   const held = await readHeld($, scope)
   if (held.kind === 'missing') return [statusTexts.noWork]
   if (held.kind === 'unreadable') return [statusTexts.workNotKnown(heldFile(scope.place))]
-  const { work: name, title, conversation } = held.value
+  const { work: name, title } = held.value
   const path = workFile(workFolder(scope.place.roots, name))
   const shut = findShut(scope, name, (await works).unreadable)
   if (shut !== undefined) return [statusTexts.workNotKnown(shut.path)]
@@ -71,7 +71,7 @@ async function describeHere(
   // A finished work stands in no folder any more.
   if (work.kind === 'missing' || work.value.end !== null) return [statusTexts.noWork]
   if (work.value.workspace !== scope.place.workspace) return [workTexts.elsewhere(name, work.value.workspace)]
-  const isThisOne = conversation === scope.place.conversation
+  const isThisOne = isHolder(scope, held.value)
   return [
     statusTexts.workHeading,
     `- ${describeWork(await readState($, scope, work.value), scope)}`,

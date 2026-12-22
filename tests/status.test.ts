@@ -7,6 +7,7 @@ import type { Helper, Issue, LedgerOpen, Work } from '../mod/core/records.ts'
 import type { Answer, Caller, Operation } from '../mod/core/types.ts'
 import { registerTools } from '../mod/events/session.ts'
 import { guard } from '../mod/io/fault.ts'
+import { noteEnd } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { faultTexts } from '../mod/text/faults.ts'
@@ -404,6 +405,21 @@ test('in a conversation that does not hold the folder the records count as they 
     '- S1-BUILD, a writer on opus, at work',
   ])
   expect([...engine.files]).toEqual(before)
+})
+
+test('after a clear the new conversation reads of the agents as the holder does, the time from the record', async () => {
+  noteEnd('old', 'clear')
+  try {
+    // The clear emptied what this process kept of the agent's events, so its record gives the time.
+    const engine = makeAgents(agent('S1-BUILD'), ['id-S1-BUILD'], {}, 'old')
+    expect(await agentLines(engine)).toEqual([
+      statusTexts.agentsHeading,
+      '- S1-BUILD, a writer on opus, at work; last heard from 30 minutes ago',
+    ])
+    expect(await printStatus(engine)).toContain('\n- Conversation that works here: this one\n')
+  } finally {
+    noteEnd('old', 'other')
+  }
 })
 
 test('an agent that Claude Code lists as idle after its report has no line', async () => {
