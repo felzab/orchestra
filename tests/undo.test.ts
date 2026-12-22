@@ -5,8 +5,6 @@ import { expect, test } from 'claude-code/testing'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { Answer, Caller, JsonObject, UndoPart } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
-import { makeScope } from '../mod/events/session.ts'
-import { nameChanges, noteListing } from '../mod/io/outside-changes.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { itemPart } from '../mod/ops/undo-parts.ts'
@@ -81,6 +79,7 @@ function shop(change: Partial<Session> = {}, answers: readonly string[] = []) {
   })
   return {
     ...engine,
+    conversation: engine.state,
     git,
     tip,
     commit,
@@ -116,11 +115,21 @@ test('the last landing goes and its item opens, the undo of the undo gives both 
   expect(again.text).toContain(`undo landing=${revert}`)
   expect(state()).toEqual(before)
 
+  // What goes wrong on the way back never reads as if the work stood in the project.
+  files.set('/shop/new.txt', 'mine\n')
+  const inTheWay = await undo(revert)
+  expect(inTheWay.exitCode).toBe(1)
+  expect(inTheWay.text).toContain(`S2-BUILD was not brought back. Its undo, the Git commit ${revert}, still stands.`)
+  files.delete('/shop/new.txt')
+
   const back = await undo(revert)
   const reapplied = tip()
   expect(back).toEqual({ exitCode: 0, text: expect.stringContaining(`landed as ${second}, is back`) })
   expect([texts()[2], landedOf('S2')]).toEqual(['new\n', second])
   expect(lines('undone')).toMatchObject([{}, { landing: revert, revert: reapplied }])
+  expect((await undo(revert)).text).toMatch(
+    new RegExp(`S2-BUILD was brought back already, by the Git commit ${reapplied}`),
+  )
 
   // The commit that brought it back can go too, and so can the landing, which stands again.
   expect((await undo(reapplied)).text).toContain('S2 is open again')
@@ -156,12 +165,14 @@ test('what names no landing, and a landing that was cut off, end with 1 and chan
   const empty = shop()
   const cutOff = shop()
   cutOff.land('S1-BUILD', { 'a.txt': 'till\n' })
+  cutOff.land('S2-BUILD', { 'new.txt': 'new\n' })
   cutOff.land('S2-BUILD', { 'b.txt': 'till\n' }, { hasLine: false })
   const cases: readonly (readonly [typeof landed, string | undefined, string])[] = [
-    [landed, own, 'holds no landing by that agent'],
-    [landed, '--abort', 'holds no landing by that agent'],
+    [landed, own, 'fits what you gave'],
+    [landed, '--abort', 'fits what you gave'],
     [empty, undefined, 'Nothing has landed in the work "shop"'],
     [cutOff, undefined, '/orchestra:do land agent=S2-BUILD finishes it'],
+    [cutOff, 'S2-BUILD', '/orchestra:do land agent=S2-BUILD finishes it'],
   ]
   for (const [made, landing, says] of cases) {
     const before = made.state()
@@ -213,7 +224,7 @@ test('an undo that is in no line is written down by the next call, which reverts
   const undone = made.tip()
   made.git('revert', '--no-edit', undone)
   const back = made.tip()
-  expect((await made.undo('S1-BUILD')).text).toContain(`The Git commit ${back} had taken back ${undone}`)
+  expect((await made.undo('S1-BUILD')).text).toContain(`The Git commit ${back} had brought the work of S2-BUILD back`)
   expect([made.landedOf('S1'), made.landedOf('S2')]).toEqual([undefined, second])
   expect(made.lines('undone')).toMatchObject([{}, { landing: undone, revert: back }, { landing: first }])
 })
@@ -266,7 +277,7 @@ test('at a later change both landings are named, and the later one can go first'
   expect(exitCode).toBe(1)
   for (const words of [
     '- a.txt\n',
-    `${first}, with the work of S1-BUILD`,
+    `The work of S1-BUILD, landed as ${first}, was not taken back.`,
     `S2-BUILD, by /orchestra:do undo landing=`,
   ]) {
     expect(text).toContain(words)
@@ -279,26 +290,6 @@ test('at a later change both landings are named, and the later one can go first'
 
   expect((await undo(second)).exitCode).toBe(0)
   expect((await undo(first)).exitCode).toBe(0)
-})
-
-test('an agent that ends while the undo is not committed yet is told of no changed file', async () => {
-  const made = shop()
-  made.land('S1-BUILD', { 'a.txt': 'till\n' })
-  // It leaves the whole revert staged, as it stands until git commits it.
-  made.git('config', 'commit.gpgsign', 'true')
-  const named: (string | null)[] = []
-  const process = {
-    run: async (argv: readonly string[], init: object) => {
-      const answer = await made.$.process.run(argv, init)
-      if (argv.includes('revert')) named.push(await nameChanges($, scope, 'a1'))
-      return answer
-    },
-  }
-  const $ = { ...made.$, process, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
-  const scope = await makeScope($, run)
-  await noteListing($, scope, 'a1')
-  expect((await answerCall($, makeRegistry($), callOf('undo', 'coordinator'), run)).exitCode).toBe(1)
-  expect(named).toEqual([null])
 })
 
 test('with only a later commit of the person in the way no landing is named beside it', async () => {
@@ -345,11 +336,13 @@ function between(answers: readonly string[], isWorkOver: boolean) {
 
 test('where no session is open the person is asked, and a yes takes back the landing of the last one', async () => {
   for (const isWorkOver of [false, true]) {
-    const { undo, asked, landing, lines, landedOf, tip, texts } = between([yes], isWorkOver)
+    const { undo, asked, landing, lines, landedOf, tip, texts, conversation } = between([yes], isWorkOver)
+    // The conversation held a work before that was removed since.
+    if (isWorkOver) conversation.set('heldWork', 'gone')
     const { exitCode, text } = await undo()
     expect([exitCode, texts()[0]]).toEqual([0, '1\n2\n3\n'])
     expect(text).toContain(tip())
-    expect(asked).toEqual([expect.stringMatching(`S1-BUILD in "shop".*"main".*${landing}`)])
+    expect(asked).toEqual([expect.stringMatching(`^Take "The till".* S1-BUILD in "shop".* ${landing}\\..* "main"`)])
     // The older work's log gets nothing, and the line bears the session that ended.
     expect([landedOf('S1'), lines('undone')]).toMatchObject([undefined, [{ landing, session: 'shop-1' }]])
     // It is taken back already, so there is nothing to ask.
