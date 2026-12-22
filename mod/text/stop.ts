@@ -15,8 +15,6 @@ const faultWhileStopped = 'Nothing new starts until the person goes on, and orch
 export const stopTexts = {
   /** The words of the registry's entry of `stop`, which the reply and the page of commands take from there. */
   atOnce: 'To stop at once while Claude is working, press the stop button, or Esc in a terminal, first.',
-  waysOfClaudeCode:
-    'Claude Code stops agents itself too: in a terminal, Ctrl+X Ctrl+K, pressed twice, stops all of them; in the desktop app, each entry of the pane Background tasks can be stopped; from the phone, one at a time through Remote Control.',
   /** The two steps of a change of account, which every reply and every text of `/orchestra:switch` takes from there. */
   steps: [
     '1. Change the account: in the desktop app, sign out and in from the app menu; in a terminal, type /login.',

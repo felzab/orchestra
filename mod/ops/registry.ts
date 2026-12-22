@@ -72,11 +72,11 @@ function operations($: EngineInterface): readonly Operation[] {
 }
 
 /**
- * What `stop` says beside its own reply, standing here once: its reply ends with `atOnce`, the page of commands takes
- * `atOnce` and `waysOfClaudeCode` from here, and every reply and text of a change of account takes `steps`.
+ * What `stop` says beside its own reply, standing here once: its reply ends with `atOnce`, which the page of commands
+ * takes from here too, and every reply and text of a change of account takes `steps`.
  */
 export function stopWords(): StopWords {
-  return { atOnce: stopTexts.atOnce, waysOfClaudeCode: stopTexts.waysOfClaudeCode, steps: stopTexts.steps }
+  return { atOnce: stopTexts.atOnce, steps: stopTexts.steps }
 }
 
 /** What is asked before an operation runs. */
