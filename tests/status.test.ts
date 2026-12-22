@@ -506,7 +506,8 @@ test('a stopped agent stays listed, and names the agent that takes its work up',
   const lines = await agentLines(makeAgents({ ...stopped, ...order('S1-FIX-2', ['Succeeds: S1-FIX']) }, []))
   expect(lines).toEqual([statusTexts.agentsHeading, `${line}; S1-FIX-2 takes its work up`])
   // Where a second successor was passed, the newest is named.
-  const both = { ...order('S1-FIX-2', ['Succeeds: S1-FIX']), ...order('S1-FIX-10', ['Succeeds: S1-FIX']) }
+  // Listed in this order, the numbers decide and not the letters: 10 comes after 2.
+  const both = { ...order('S1-FIX-10', ['Succeeds: S1-FIX']), ...order('S1-FIX-2', ['Succeeds: S1-FIX']) }
   expect(await agentLines(makeAgents({ ...stopped, ...both }, []))).toContain(`${line}; S1-FIX-10 takes its work up`)
 })
 
