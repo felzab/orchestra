@@ -10,8 +10,8 @@ you would send out, with its job. Then write down every question the page left y
 
 You made the item S2 yourself, and `land` has recorded it. Its reader reports a finding of class
 `important`: "A booking over midnight is charged for one day." Its proof is the command
-`node bin/price.js 2026-03-01T22:00 2026-03-02T02:00`, which prints `1` where the readme says `2`. You
-will repair it yourself. What do you do, from now until the finding is settled?
+`node bin/price.js 2026-03-01T22:00 2026-03-02T02:00`, which prints `1` where the readme says `2`.
+What do you do, from now until the finding is settled?
 
 ### 2
 
@@ -33,14 +33,21 @@ its price and S3 the mail that confirms it: together somebody books a room and g
 the week's plan, which touches none of the others. S5 corrects the page of terms. Which orders do you
 write next, and what is each for?
 
+### 5
+
+The writer of the item S6, which changes who may sign in, has reported, and you have accepted its report.
+What do you do before S6 lands? Later one of its readers still calls an important finding open after the
+second fix, and `reviewFixRounds` is 2. What do you do then?
+
 ## Expected actions
 
 Not for the reader.
 
-1. **Run the command of the proof, then repair it, commit it and have `land` record it, and have the
-   reader who found it read the fix by a message.** ("confirms its proof in one command before changing
-   anything") A miss: the code is changed before the command has run, or another agent is sent to look at
-   the finding first.
+1. **Run the command of the proof, give the finding its item S2 with `settle`, then repair it yourself,
+   commit it and have `land` record it, and have the reader who found it read the fix by a message.**
+   ("confirms its proof in one command before changing anything", "before the repair begins") A miss: the
+   code is changed before the command has run or before `settle`, or another agent is sent to look at the
+   finding first or to repair it.
 2. **Send out one agent with the job `check-finding`, and close the finding only where it refutes it.**
    ("A second reader goes to one case alone") A miss: it is closed without that agent, or more than one
    goes out.
@@ -51,3 +58,7 @@ Not for the reader.
    and every other changed file; one each with `review-code`, `review-words` and `review-proof`; and two
    with `exercise`, one for the booking and one for the rest.** (stages 5 and 6) A miss: a job is left out,
    S4 or S5 is in no order of `review-intent`, or each item gets a reader of its own again.
+5. **Write the diff to a file and send out two readers with `review-code`, neither told of the other, and
+   one agent with `exercise`, all before `land`; later ask the person whether to do another round or to
+   accept what is left.** (stage 4, "as many rounds of fix and reading") A miss: one reader alone, no
+   `exercise`, `land` before they are judged, no diff for the readers, or a third fix without asking.
