@@ -1,18 +1,15 @@
 // The messages between the coordinator and its agents: the file `messages/<NAME>.md` of each agent, and the question an
 // agent's message opens in the ledger.
 import type { EngineInterface } from 'claude-code'
-import { jobs, typeOf } from '../core/jobs.ts'
 import { agentsFolder, messagesFile, workFile, workFolder } from '../core/paths.ts'
+import { fenceOf } from '../core/report.ts'
 import { asHelper, asWork, type Helper, type Started } from '../core/records.ts'
 import type { Found, Gathered, Scope, Written } from '../core/types.ts'
 import { messageTexts } from '../text/messages.ts'
-import { findStarted, lookFor, recordFile, runs } from './agents.ts'
+import { findStarted, isOwnType, lookFor, recordFile, runs } from './agents.ts'
 import { look } from './holder.ts'
 import { closeEntry, type Opened, openEntry, readOpen } from './ledger.ts'
 import { changeText, readEntries, readJson } from './store.ts'
-
-/** The agent types of orchestra's own, as `$.agent.list()` names them. */
-const ownTypes = new Set(jobs.map((job) => `orchestra:${typeOf(job)}`))
 
 /**
  * What `$.agent.list()` says of the agent of this id: one of orchestra's types, another type, or nothing, as after the
@@ -21,7 +18,7 @@ const ownTypes = new Set(jobs.map((job) => `orchestra:${typeOf(job)}`))
 export async function listedAs($: EngineInterface, agentId: string): Promise<'own' | 'other' | 'unlisted'> {
   const listed = (await $.agent.list()).find(({ id }) => id === agentId)
   if (listed === undefined) return 'unlisted'
-  return ownTypes.has(listed.type) ? 'own' : 'other'
+  return isOwnType(listed.type) ? 'own' : 'other'
 }
 
 /** An agent of orchestra's, in its own work. `name` is that of its record's file, so that it names no other folder. */
@@ -132,23 +129,16 @@ function appended(old: string | null, text: string): string {
   return `${old}${old.endsWith('\n') ? '' : '\n'}\n${text}`
 }
 
-/**
- * The fence around a message: backticks, one more than the longest run of them in the text and at least three. Only a
- * line of as many backticks closes it, so no line of the text reads as a heading, and the text stands between the two
- * fences character for character (CommonMark 0.31.2, https://spec.commonmark.org/0.31.2/#fenced-code-blocks).
- */
-function fenceOf(text: string): string {
-  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length))
-  return '`'.repeat(Math.max(3, longest + 1))
-}
-
 /** What `recordMessage` wrote: whether it went through, and the entry, by which a later line finds its message. */
 export interface Recorded {
   readonly written: Written
   readonly entry: string
 }
 
-/** Adds a message to the agent's file below a heading with its time, its round and who sent it. */
+/**
+ * Adds a message to the agent's file below a heading with its time, its round and who sent it, the text in a fence, so
+ * that no line of it reads as a heading.
+ */
 export async function recordMessage(
   $: EngineInterface,
   scope: Scope,

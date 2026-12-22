@@ -259,6 +259,11 @@ export interface RefusalFacts extends OrderFacts {
   readonly scope: Scope
   /** Whether the session is the work's plan session, the one named `<work>-plan`. */
   readonly isPlanSession: boolean
+  /**
+   * Each order that takes up the work of the agent `after` names already, by its agent's name and its path, the oldest
+   * first, as the call read them; none where the call names no agent.
+   */
+  readonly takenUp: readonly { readonly name: string; readonly path: string }[]
 }
 
 /**

@@ -41,6 +41,15 @@ export function typeOf(job: Job): AgentType {
   return table[job]
 }
 
+/**
+ * Whether an agent of this job changes files, and so works in a tree of its own where the project's folder has git: a
+ * writer, and a runner on any job but `research`.
+ */
+export function getsTree(job: Job): boolean {
+  const type = typeOf(job)
+  return type === 'writer' || (type === 'runner' && job !== 'research')
+}
+
 /** The word a person reads for an agent of this job. */
 export function jobWord(job: Job): string {
   const type = typeOf(job)

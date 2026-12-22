@@ -28,7 +28,7 @@ export const messageTexts = {
    */
   byRef:
     "[Orchestra: this message was not recorded, since a ref behind a name may stand for another session's agent. " +
-    "Where it answers an agent's question, close that question in the ledger by hand.]",
+    "Where it answers an agent's question, send that agent the same answer by its name alone, which closes the question.]",
 }
 
 /** The names of the steps, as the record of a fault gives them where one does not go through. */

@@ -12,14 +12,14 @@ import {
 } from '../core/holder.ts'
 import { type FaultPlace, StepFailed } from '../core/fault.ts'
 import { agentsFolder, heldFile, logFolder, workFile, workFolder } from '../core/paths.ts'
-import { asHeld, asHelper, asLogLine, asWork, type Held, type Helper, type Work } from '../core/records.ts'
+import { asHeld, asHelper, asLogLine, asWork, type Held, type Work } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Found, Refusal, Scope, Unreadable, Written } from '../core/types.ts'
 import { setOffered } from '../events/offer.ts'
 import { holderStrings } from '../text/holder.ts'
 import { takeoverStrings } from '../text/takeover.ts'
 import { workTexts } from '../text/work.ts'
-import { recordFile, runs } from './agents.ts'
+import { isUnderWay, recordFile, runs } from './agents.ts'
 import { recordFault, showFault } from './fault.ts'
 import { changeJson, readEntries, readJson, readLines, writeJson } from './store.ts'
 import { nameFile } from './work.ts'
@@ -64,8 +64,8 @@ export type Goal =
 export type Settled =
   /**
    * `work` is the one to take the folder for with `takeFolder`, and `null` for a new one, which `open` names itself, and
-   * for a value and where no work stands here, so that nothing is taken. `note` is the sentence on the work last worked on there, or
-   * `null` where there is nothing to say.
+   * for a value and where no work stands here, so that nothing is taken. `note` is the sentence on the work last worked
+   * on there, or `null` where there is nothing to say.
    */
   | { readonly kind: 'free'; readonly work: string | null; readonly note: string | null }
   /** The person was asked and said no. Nothing is changed, `answer` says where the work goes on, and the call ends with 1. */
@@ -274,28 +274,33 @@ export async function markGone($: EngineInterface, scope: Scope, work: string, w
   }
 }
 
-/** Marks as `markGone` says, and gives the cause of the first record that was not marked, or `null`. */
+/**
+ * Marks as `markGone` says, and gives the cause of the first record that was not marked and that a later call may mark,
+ * or `null`. A file that is damaged or that a later orchestra wrote stays so until somebody mends it, and the health
+ * block names it, so it is no fault at each call.
+ */
 async function findMissed($: EngineInterface, scope: Scope, work: string, wasNamed: boolean): Promise<string | null> {
   const folder = workFolder(scope.place.roots, work)
   const record = await readJson($, workFile(folder), asWork)
-  if (record.kind === 'unreadable') return record.file.cause
+  if (record.kind === 'unreadable') return isPassing(record.file) ? record.file.cause : null
   const open = record.kind === 'found' ? findOpenSession(record.value) : null
   if (open === null) return null
   const agents = await readEntries($, agentsFolder(folder), asHelper)
-  const causes: string[] = agents.unreadable.map(({ cause }) => cause)
+  const causes: string[] = agents.unreadable.filter(isPassing).map(({ cause }) => cause)
   for (const { value } of agents.items) {
-    if (value.session !== open.name || !isLive(value) || (await runs($, value))) continue
+    if (value.session !== open.name || !isUnderWay(value) || (await runs($, value))) continue
     if (wasNamed && (value.agentId ?? null) === null) continue
     const marked = await changeJson($, scope, recordFile(folder, value.name), asHelper, (old) =>
-      old !== null && isLive(old) ? { state: 'stopped' as const } : null,
+      old !== null && isUnderWay(old) ? { state: 'stopped' as const } : null,
     )
     // Another conversation took the folder meanwhile, which is no fault.
-    if (marked.kind !== 'written' && marked.kind !== 'stopped') causes.push(marked.kind)
+    if (marked.kind === 'held' || (marked.kind === 'unreadable' && isPassing(marked.file))) causes.push(marked.kind)
   }
   return causes[0] ?? null
 }
 
-const isLive = ({ state }: Helper): boolean => state === 'dispatched' || state === 'running'
+/** Whether a file could not be read for a while alone: another program held it, or it did not come back in time. */
+const isPassing = ({ cause }: Unreadable): boolean => cause === 'held' || cause === 'slow'
 
 /** The record of the work as held where `takeFolder` could not enter this conversation there, which it does not say. */
 export async function findUnentered($: EngineInterface, { place }: Scope, work: string): Promise<Written | null> {
@@ -311,6 +316,10 @@ let clearedFrom: string | null = null
 
 /** Whether this conversation began as the clear of that one, so that it goes on in its place without a question. */
 export const isClearedFrom = (conversation: string): boolean => clearedFrom !== null && conversation === clearedFrom
+
+/** Whether this conversation counts as the one the folder's file names: it is that one, or began as its clear. */
+export const isHolder = ({ place }: Scope, held: Held): boolean =>
+  held.conversation === place.conversation || isClearedFrom(held.conversation)
 
 /** Run at `session.end`. It keeps the id of a conversation that was cleared, and calls nothing: the time is short. */
 export function noteEnd(conversation: string, reason: string): void {

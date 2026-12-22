@@ -1,12 +1,13 @@
 // An agent's name, which work it belongs to, and whether it runs. Whatever needs one of them asks here, so that each is
 // decided in one place.
 import type { AgentStatus, EngineInterface } from 'claude-code'
-import { jobs, typeOf, type Job } from '../core/jobs.ts'
-import { agentsFolder, briefsFolder, startedFile } from '../core/paths.ts'
+import { jobs, typeOf, type AgentType, type Job } from '../core/jobs.ts'
+import { succeedsIn } from '../core/order.ts'
+import { agentsFolder, briefFile, briefsFolder, startedFile } from '../core/paths.ts'
 import { asHelper, asStarted, type Helper, type Started } from '../core/records.ts'
-import type { Found, Scope, Unreadable } from '../core/types.ts'
+import type { Found, Gathered, Scope, Unreadable } from '../core/types.ts'
 import { look, readHeld, type Standing } from './holder.ts'
-import { findRoots, reach, readJson } from './store.ts'
+import { findRoots, reach, readJson, readText } from './store.ts'
 
 /** The next free name, or why the folder of orders could not be read, since a name is never given twice. */
 export type NameFound =
@@ -29,6 +30,37 @@ export async function nextName($: EngineInterface, folder: string, item: string,
   })
   const last = Math.max(0, ...numbers)
   return { kind: 'name', name: last === 0 ? base : `${base}-${String(last + 1)}` }
+}
+
+/** An order in a work's `briefs/`: its agent's name, its path, and the agent whose work it takes up, or `null`. */
+export interface Filed {
+  readonly name: string
+  readonly path: string
+  readonly succeeds: string | null
+}
+
+/**
+ * Each order in the work's folder `folder`, the oldest first as the numbers of the names count (`S1-BUILD-10` after
+ * `S1-BUILD-2`), with each file that could not be read, the folder itself among them. The first block of an order names
+ * the agent whose work it takes up, by its line `Succeeds:`. Whoever asks which order takes up whose work asks here.
+ */
+export async function readOrders($: EngineInterface, folder: string): Promise<Gathered<Filed>> {
+  const listed = await reach($, briefsFolder(folder), $.fs.list(briefsFolder(folder)))
+  if (listed.kind === 'unreadable') return { items: [], unreadable: [listed.file] }
+  const names = (listed.kind === 'found' ? listed.value : [])
+    .map(({ name }) => name)
+    .filter((name) => name.endsWith('.md'))
+    .map((file) => file.slice(0, -'.md'.length))
+    .sort((one, other) => one.localeCompare(other, 'en', { numeric: true }))
+  const read = await Promise.all(
+    names.map(async (name) => ({ name, text: await readText($, briefFile(folder, name)) })),
+  )
+  return {
+    items: read.flatMap(({ name, text }) =>
+      text.kind === 'found' ? [{ name, path: briefFile(folder, name), succeeds: succeedsIn(text.value) }] : [],
+    ),
+    unreadable: read.flatMap(({ text }) => (text.kind === 'unreadable' ? [text.file] : [])),
+  }
 }
 
 /** A name as `brief` gives an agent, which names a file in `briefs/` and in `agents/` and no other. */
@@ -86,7 +118,7 @@ export const hasEnded = (status: AgentStatus): boolean => ended.includes(status)
 /**
  * Whether an agent runs. The list of Claude Code's agents decides where it names the agent's id. Where it does not, as
  * after the agent's task was dropped or in a new process, the agent runs only where this conversation started it in this
- * process and its record says it was not seen to end. A `/clear` begins another conversation, so it empties that memory. One whose record holds no id has not started.
+ * process and its record says it was not seen to end. A `/clear` begins another conversation, so it empties that memory.
  */
 export async function runs($: EngineInterface, record: Helper): Promise<boolean> {
   const { agentId = null } = record
@@ -94,14 +126,19 @@ export async function runs($: EngineInterface, record: Helper): Promise<boolean>
   const listed = (await $.agent.list()).find(({ id }) => id === agentId)
   if (listed !== undefined) return !hasEnded(listed.status)
   const { value: isOurs = false } = await $.state.get({ plugin: 'orchestra', key: 'startedAgents', id: agentId })
-  return isOurs && (record.state === 'dispatched' || record.state === 'running')
+  return isOurs && isUnderWay(record)
 }
 
-/** Orchestra's three agent types, as Claude Code names them. */
-const ownTypes = new Set<string>(jobs.map((job) => `orchestra:${typeOf(job)}`))
+/** Whether an agent's record reads `dispatched` or `running`, as one that was not seen to end. */
+export const isUnderWay = ({ state }: Helper): boolean => state === 'dispatched' || state === 'running'
+
+/** Orchestra's type that Claude Code's name of an agent's type gives, as `writer` for `orchestra:writer`, or `null`. */
+export function ownTypeOf(type: unknown): AgentType | null {
+  return jobs.map(typeOf).find((one) => type === `orchestra:${one}`) ?? null
+}
 
 /** Whether Claude Code's name of an agent's type is one of orchestra's three. */
-export const isOwnType = (type: unknown): boolean => typeof type === 'string' && ownTypes.has(type)
+export const isOwnType = (type: unknown): boolean => ownTypeOf(type) !== null
 
 /** An agent of orchestra's that runs: Claude Code's id of it, and its name, or its id where no index names it. */
 interface Running {
@@ -121,18 +158,15 @@ export async function findRunning(
 ): Promise<{ readonly agents: readonly Running[]; readonly unreadable: readonly Unreadable[] }> {
   const agents: Running[] = []
   const unreadable: Unreadable[] = []
-  for (const { id, type } of await $.agent.list()) {
+  for (const { id, type, status } of await $.agent.list()) {
     const started = await findStarted($, id)
     if (started.kind === 'unreadable') unreadable.push(started.file)
-    if (started.kind === 'missing' && isOwnType(type)) {
-      // The listed status decides, as `runs` reads it for an agent the list names.
-      const unindexed = { name: id, session: '', state: 'running', report: null, agentId: id } as const
-      if (await runs($, unindexed)) agents.push({ agentId: id, name: id })
-    }
+    if (hasEnded(status)) continue
+    if (started.kind === 'missing' && isOwnType(type)) agents.push({ agentId: id, name: id })
     if (started.kind !== 'found' || started.value.work !== work) continue
     const record = await readJson($, recordFile(folder, started.value.name), asHelper)
     if (record.kind === 'unreadable') unreadable.push(record.file)
-    if (record.kind === 'found' && (await runs($, record.value))) agents.push({ agentId: id, name: record.value.name })
+    if (record.kind === 'found') agents.push({ agentId: id, name: record.value.name })
   }
   return { agents, unreadable }
 }
@@ -175,10 +209,7 @@ async function stopOne($: EngineInterface, scope: Scope, agentId: string): Promi
   }
 }
 
-/**
- * Notes that this conversation started the agent of this id in this process, anew or by a message, for `runs`. Each agent has a value
- * of its own, so two starts at once never write over each other's.
- */
+/** Notes that this conversation started the agent of this id in this process, anew or by a message, for `runs`. */
 export async function noteStarted($: EngineInterface, agentId: string): Promise<void> {
   await $.state.set({ plugin: 'orchestra', key: 'startedAgents', id: agentId }, true)
 }

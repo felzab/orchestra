@@ -627,6 +627,37 @@ test('a record that cannot be written is one fault, and the folder is taken all 
   expect(engine.logged.filter(({ to }) => to === 'transcript')).toHaveLength(1)
 })
 
+test('a record whose agent ended between the read of the folder and the mark stays ended', async () => {
+  const engine = withAgents()
+  const ended = text({ name: 'A', session: 'shop-1', state: 'ended', report: null, agentId: 'id-A' })
+  let isRead = false
+  const read = async (path: string): Promise<string> => {
+    const found = await engine.$.fs.read(path)
+    // The end handler writes its state as soon as the folder's records were read.
+    if (path === agentPath('A') && !isRead) {
+      isRead = true
+      engine.files.set(path, ended)
+    }
+    return found
+  }
+  const $ = { ...engine.$, fs: { ...engine.$.fs, read } } as unknown as EngineInterface
+  expect(await takeFolder($, callIn($), 'shop')).toEqual({ kind: 'written' })
+  expect(engine.states()).toEqual(['ended', 'stopped', 'running', 'reported', 'running'])
+})
+
+test('a record that is not JSON is no fault at each later call, and one another program held still is', async () => {
+  const engine = withAgents({ files: { [agentPath('F')]: '{"cut' } })
+  const issues = () => [...engine.files.keys()].filter((path) => path.includes('/issues/'))
+  await takeFolder(engine.$, callIn(engine.$), 'shop')
+  await takeFolder(engine.$, callIn(engine.$), 'shop')
+  expect(issues()).toEqual([])
+  expect(engine.states()).toEqual(['stopped', 'stopped', 'running', 'reported', 'running'])
+  const held = withAgents({ files: { [agentPath('F')]: '{"cut' } })
+  held.holdFile(agentPath('A'), 'EBUSY', 100)
+  await takeFolder(held.$, callIn(held.$), 'shop')
+  expect([...held.files.keys()].filter((path) => path.includes('/issues/'))).toHaveLength(1)
+})
+
 // The look
 
 test('a replaced conversation writes nothing into the work until a typed start takes the folder back', async () => {

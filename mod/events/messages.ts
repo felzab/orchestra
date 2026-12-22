@@ -71,8 +71,8 @@ function partyOf(found: Found<Party>, missed: Missed): Party | null {
   return found.kind === 'found' ? found.value : null
 }
 
-/** Orchestra's own plugin, as `next.origin.plugin` names the plugin whose call a hook sees (the pattern `own` of mod/index.ts). */
-const orchestra = /^orchestra(@|$)/
+/** Orchestra's own plugin as Claude Code names it, with where it came from, as `orchestra@inline`. */
+export const ownPlugin = /^orchestra(@|$)/
 
 /**
  * The answer to a `SendMessage` call. Each path that lets the message through calls `goOn` once, after the record and
@@ -90,7 +90,7 @@ export async function answerMessage<E extends ToolCallInput>(
 ): Promise<ToolCallResult> {
   const call: ToolCallInput = e
   // The hook's matcher lets no other tool through. The test narrows the call to the fields of `SendMessage`.
-  if (call.tool !== 'SendMessage' || orchestra.test(origin.plugin)) return run.goOn(e)
+  if (call.tool !== 'SendMessage' || ownPlugin.test(origin.plugin)) return run.goOn(e)
   const { agentId } = call
   const to = textOf(call.to)
   const text = textOf(call.message) ?? ''

@@ -6,7 +6,7 @@ import { asHelper, asPlan, asWork, readByHand, type Work } from '../core/records
 import type { Call, Gathered, JsonObject, Operation, Outcome, Scope, Section, Unreadable } from '../core/types.ts'
 import { recordFile, runs } from '../io/agents.ts'
 import { findUnreadable } from '../io/health.ts'
-import { findUnentered, look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
+import { findUnentered, isHolder, look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { readJson, readText, sweepLeftovers } from '../io/store.ts'
 import {
@@ -50,9 +50,9 @@ export function begin($: EngineInterface): Operation {
     handler: (call) => runBegin($, call),
     byHand: [
       'Find the work whose work.json in the data root names this folder and has no end.',
-      "Read the folder's file in held/. It may name another conversation whose session has no end. If its log was written in the last five minutes, or in the last hour while an agent is running, say which one it is and ask before going on.",
+      "Read the folder's file in held/. It may name another conversation whose session has no end. If its log was written in the last five minutes, or in the last hour while an agent is running, say which one it is and ask before going on, unless the session's stoppedAt is set and no agent is recorded as running.",
       'Write this conversation into that file.',
-      'Where the person typed /orchestra:start and the open session of work.json has a stoppedAt, set it to null, and name each open entry of the ledger whose trigger is go-on.',
+      'Where the person typed /orchestra:start and the open session of work.json has a stoppedAt, set it to null, and name each open entry of the ledger whose trigger is go-on or slot.',
       "Read work.json, plan.json and the last note in the work's folder.",
       'Run the precondition commands of the next session and say what was found.',
       noteByHand,
@@ -269,13 +269,20 @@ function listWorks(scope: Scope, { states, goesOn }: View): readonly string[] {
 }
 
 /**
- * The helpers that have not reported, those that still run by `runs` apart, as after a `/clear` in this process: their
- * tasks are not to be given out again. A record that cannot be read counts as not at work.
+ * The agents that have not reported, those that still run by `runs` apart, as after a `/clear` in this process: their
+ * tasks are not to be given out again. A record that cannot be read counts as not at work. Of a work that another
+ * conversation works on, whose agents this process does not list, none is said to run or not.
  */
-async function listHelpers($: EngineInterface, { place }: Scope, { states }: View): Promise<readonly string[]> {
+async function listHelpers($: EngineInterface, scope: Scope, { states }: View): Promise<readonly string[]> {
+  const held = await readHeld($, scope)
   const lines: string[] = []
   for (const { work, helpers } of states) {
-    const folder = workFolder(place.roots, work.name)
+    if (helpers.length === 0) continue
+    if (held.kind === 'found' && held.value.work === work.name && !isHolder(scope, held.value)) {
+      lines.push(workTexts.helpersElsewhere(work.name, helpers))
+      continue
+    }
+    const folder = workFolder(scope.place.roots, work.name)
     const atWork: string[] = []
     for (const name of helpers) {
       const record = await readJson($, recordFile(folder, name), asHelper)

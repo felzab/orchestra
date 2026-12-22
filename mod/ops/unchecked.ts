@@ -28,7 +28,9 @@ export function unchecked($: EngineInterface): Operation {
     callers: ['person'],
     changes: 'the work',
     handler: (call) => runUnchecked($, call),
-    byHand: ['There is no way by hand, since the switch stands in no file. /orchestra:do override passes one refusal.'],
+    byHand: [
+      'There is no way by hand, since the setting stands in no file. /orchestra:do override passes one refusal.',
+    ],
   }
 }
 

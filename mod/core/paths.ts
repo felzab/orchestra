@@ -11,6 +11,10 @@ export interface Surroundings {
   readonly cacheHome: string | null
 }
 
+/** Whether a path is absolute on this system, as `$.session.info()` names it: on Windows one with its drive. */
+export const isAbsoluteOn = (system: string | undefined, path: string): boolean =>
+  (system === 'windows' ? /^[A-Za-z]:[\\/]/ : /^\//).test(path)
+
 /**
  * The two roots by the XDG Base Directory Specification, where a variable that is empty counts as not set and one that
  * holds no absolute path is passed over. On Windows that is a path with its drive: Claude Code reaches no network location.
@@ -18,9 +22,8 @@ export interface Surroundings {
 export function rootsOf({ system, home, dataHome, cacheHome }: Surroundings): Roots {
   const passedOver: string[] = []
   const spell = (path: string): string => (system === 'windows' ? path.replaceAll('\\', '/') : path).replace(/\/+$/, '')
-  const isAbsolute = (path: string): boolean => (system === 'windows' ? /^[A-Za-z]:[\\/]/ : /^\//).test(path)
   const folder = (variable: string, value: string | null, otherwise: string): string => {
-    if (value !== null && isAbsolute(value)) return `${spell(value)}/orchestra`
+    if (value !== null && isAbsoluteOn(system, value)) return `${spell(value)}/orchestra`
     if (value !== null && value !== '') passedOver.push(variable)
     return `${spell(home)}/${otherwise}/orchestra`
   }

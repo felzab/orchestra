@@ -822,6 +822,19 @@ function linkOf(name: string, succeeds: string, id: string): Record<string, stri
 const mergeOf = (branch: string, first: boolean) =>
   `${first ? 'First' : 'Then'} run \`git merge ${branch}\`. Where it fails, run \`git merge --abort\`, say so in your report and read the files on that branch.`
 
+test('the questions of round 1 are not carried where round 2 ended without a structured report', async () => {
+  const unstructured = JSON.stringify({ name: 'S1-BUILD', round: 2, at, unstructured: 'Half done.', notNamed: [] })
+  const folder = earlierOf('ended', {
+    [earlierFiles.first]: reportOf(1, ['Which till?']),
+    [earlierFiles.second]: unstructured,
+  })
+  expect((await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD' })).exitCode).toBe(0)
+  const order = successorOrder(folder)
+  expect(order).toContain(`\`${earlierFiles.second}\``)
+  expect(order).not.toContain('The questions of its report')
+  expect(order).not.toContain('Which till?')
+})
+
 test("a successor's successor merges each forerunner's branch whose tree stands, the newest first, and meets none twice", async () => {
   // S1-BUILD-3 took up S1-BUILD-2's work, which took up S1-BUILD's; S1-BUILD's own order names S1-BUILD-3 back, which
   // closes a circle. That order takes up S1-BUILD-3's work already by its line, so only override passes the call.
@@ -866,7 +879,7 @@ test("a name typed in another case finds the record, and the record's own name s
 
 /** `brief` with every reason this slice gives, the one on a successor among them. */
 const callWithSuccessor = (engine: Pick<Engine, '$'>, input: JsonObject): Promise<Answer> =>
-  callBrief(engine, input, [], [pathRefusal(engine.$), strongestRefusal(engine.$), successorRefusal(engine.$)])
+  callBrief(engine, input, [], [pathRefusal(engine.$), strongestRefusal(engine.$), successorRefusal])
 
 test('a second successor of one agent is refused, naming the first order and its call, and override passes it', async () => {
   const folder = earlierOf('ended')
@@ -900,6 +913,39 @@ test('the refusal names the newest order that takes the work up, as the numbers 
     `The order ${briefFile(shop, 'S1-BUILD-10')} takes up the work of "S1-BUILD" already. If its agent has not started, ` +
       'make the Agent call that brief gave for it, with the name "S1-BUILD-10"; once that agent has ended, name it in "after".',
   )
+})
+
+test('a call with after reads the orders once, and one that cannot be read ends it naming the file, past override too', async () => {
+  const other = briefFile(shop, 'S2-BUILD')
+  const folder = earlierOf('ended', { [other]: 'Agent: S2-BUILD\n' })
+  const reads: string[] = []
+  const lists: string[] = []
+  const read = (path: string): Promise<string> => {
+    reads.push(path)
+    return folder.$.fs.read(path)
+  }
+  const list = (path: string): ReturnType<EngineInterface['fs']['list']> => {
+    lists.push(path)
+    return folder.$.fs.list(path)
+  }
+  const counted = { $: { ...folder.$, fs: { ...folder.$.fs, read, list } } as unknown as EngineInterface }
+  expect((await callWithSuccessor(counted, { item: 'S1', job: 'build', after: 'S1-BUILD' })).exitCode).toBe(0)
+  expect([
+    reads.filter((path) => path === other).length,
+    reads.filter((path) => path === earlierFiles.order).length,
+  ]).toEqual([1, 1])
+  // One listing for who takes up whose work, and one for the next free name.
+  expect(lists.filter((path) => path === briefs)).toHaveLength(2)
+
+  const held = (path: string): Promise<string> =>
+    path === other
+      ? Promise.reject(new Error(`EBUSY: resource busy or locked, open '${path}'`))
+      : folder.$.fs.read(path)
+  const shut = { $: { ...folder.$, fs: { ...folder.$.fs, read: held } } as unknown as EngineInterface }
+  folder.state.set('passOnce', 'the person agreed')
+  const ended = await callWithSuccessor(shut, { item: 'S1', job: 'build', after: 'S1-BUILD' })
+  expect([ended.exitCode, ended.text]).toEqual([1, expect.stringContaining(other)])
+  expect(folder.files.has(briefFile(shop, 'S1-BUILD-3'))).toBe(false)
 })
 
 test("the successor's order closes the earlier agent's open questions with its path, and another agent's stay open", async () => {

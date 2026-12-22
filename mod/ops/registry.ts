@@ -74,7 +74,7 @@ function briefParts(): readonly BriefPart[] {
 
 /** The reasons for which `brief` refuses an order. */
 function briefRefusals($: EngineInterface): readonly BriefRefusal[] {
-  return [pathRefusal($), strongestRefusal($), successorRefusal($)]
+  return [pathRefusal($), strongestRefusal($), successorRefusal]
 }
 
 /** The rules that name an order's checklists. The first one reads the header `applies` of each checklist. */

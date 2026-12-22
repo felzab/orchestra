@@ -7,6 +7,7 @@ import type { Helper, Issue, LedgerOpen, Work } from '../mod/core/records.ts'
 import type { Answer, Caller, Operation } from '../mod/core/types.ts'
 import { registerTools } from '../mod/events/session.ts'
 import { guard } from '../mod/io/fault.ts'
+import { noteEnd } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { faultTexts } from '../mod/text/faults.ts'
@@ -406,6 +407,21 @@ test('in a conversation that does not hold the folder the records count as they 
   expect([...engine.files]).toEqual(before)
 })
 
+test('after a clear the new conversation reads of the agents as the holder does, the time from the record', async () => {
+  noteEnd('old', 'clear')
+  try {
+    // The clear emptied what this process kept of the agent's events, so its record gives the time.
+    const engine = makeAgents(agent('S1-BUILD'), ['id-S1-BUILD'], {}, 'old')
+    expect(await agentLines(engine)).toEqual([
+      statusTexts.agentsHeading,
+      '- S1-BUILD, a writer on opus, at work; last heard from 30 minutes ago',
+    ])
+    expect(await printStatus(engine)).toContain('\n- Conversation that works here: this one\n')
+  } finally {
+    noteEnd('old', 'other')
+  }
+})
+
 test('an agent that Claude Code lists as idle after its report has no line', async () => {
   const reported = agent('S1-BUILD', { state: 'reported', report: `${data}/cart/reports/S1-BUILD.1.md`, rounds: 1 })
   expect(await agentLines(makeAgents(reported, ['id-S1-BUILD'], {}, me, 'idle'))).toEqual([])
@@ -490,7 +506,8 @@ test('a stopped agent stays listed, and names the agent that takes its work up',
   const lines = await agentLines(makeAgents({ ...stopped, ...order('S1-FIX-2', ['Succeeds: S1-FIX']) }, []))
   expect(lines).toEqual([statusTexts.agentsHeading, `${line}; S1-FIX-2 takes its work up`])
   // Where a second successor was passed, the newest is named.
-  const both = { ...order('S1-FIX-2', ['Succeeds: S1-FIX']), ...order('S1-FIX-10', ['Succeeds: S1-FIX']) }
+  // Listed in this order, the numbers decide and not the letters: 10 comes after 2.
+  const both = { ...order('S1-FIX-10', ['Succeeds: S1-FIX']), ...order('S1-FIX-2', ['Succeeds: S1-FIX']) }
   expect(await agentLines(makeAgents({ ...stopped, ...both }, []))).toContain(`${line}; S1-FIX-10 takes its work up`)
 })
 

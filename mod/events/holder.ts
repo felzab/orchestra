@@ -20,14 +20,15 @@ export async function workToLose($: EngineInterface): Promise<string | null> {
 }
 
 /**
- * Run before each prompt and each turn of the main conversation, and before each edit the coordinator itself makes.
- * Where another conversation has taken the folder, it stops this conversation's own agents, tells the person and the
- * model, withdraws the tools and gives the sentence, with which the edit under way is refused. What it did to the
- * agents is said in that sentence, and where the work has ended, in a line of its own. Every later call gives `null`, until this conversation
- * takes the folder back or is opened again. It writes no file. `isAnswerLost`: the person had just answered a question.
+ * Run before each prompt and each turn of the main conversation, by mod/events/turn.ts, which passes no `isAnswerLost`
+ * and leaves the sentence unused. Where another conversation has taken the folder, it stops this conversation's own
+ * agents, tells the person and the model, withdraws the tools and gives the sentence. What it did to the agents is said
+ * in that sentence, and where the work has ended, in a line of its own. Every later call gives `null`, until this
+ * conversation takes the folder back or is opened again. It writes no file.
  *
- * The edit under way is every edit of the message the model has already sent, so whoever asks before an edit refuses
- * them all, up to the model's next request, though this gives the sentence for the first alone.
+ * The hook before each edit the coordinator makes is still to come: it is to refuse the edit under way with the sentence,
+ * and to pass `isAnswerLost` where the person had just answered a question, so that the sentence says the answer was
+ * not recorded.
  */
 export async function stepBack($: EngineInterface, scope: Scope, isAnswerLost = false): Promise<string | null> {
   const heldWork = await workToLose($)
@@ -66,8 +67,8 @@ async function tell($: EngineInterface, sentence: string): Promise<void> {
  * who did not, and each file that kept it from knowing. Claude Code lists the agents of this process alone, those sent
  * out before a `/clear` among them, and `stop` stops those of the work that run. Their trees stay. It writes nothing
  * into the work, whose folder is another's now: the end of each comes through `agent.report`, whose writes the look
- * bars. So the record of each stopped one is set in this conversation's memory alone, for `runs`, where the list no
- * longer names it.
+ * bars. So it sets `startedAgents` of each stopped one to false in this conversation's memory, for `runs`, where the
+ * list no longer names it.
  */
 async function stopOwn($: EngineInterface, scope: Scope, work: string): Promise<readonly string[]> {
   const folder = workFolder(scope.place.roots, work)

@@ -1159,6 +1159,56 @@ test('a helper that still runs in this process is named as at work, and its task
   expect(text).toContain(workTexts.helpers('shop', ['B']))
 })
 
+test('begin names brief with after as the way on, and of a work another conversation holds, that nobody can see', async () => {
+  const helper = (name: string, session: string, state: string): string =>
+    JSON.stringify({ name, session, state, report: null, agentId: `id-${name}` })
+  const till = work([session('till-1', 'me')], { name: 'till', kind: 'research' })
+  const folder = folderOf({
+    ...stopped(6),
+    [`${shop}/agents/A.json`]: helper('A', 'shop-1', 'running'),
+    [`${data}/till/work.json`]: JSON.stringify(till),
+    [`${data}/till/agents/B.json`]: helper('B', 'till-1', 'ended'),
+  })
+  // This process lists A as running, and still says nothing of it: the conversation `old` holds its work.
+  const list = () => Promise.resolve([{ id: 'id-A', status: 'running' }])
+  const { text, exitCode } = await call(
+    { $: { ...folder.$, agent: { list } } as unknown as EngineInterface },
+    'begin',
+    {},
+  )
+  expect(exitCode).toBe(0)
+  expect(text).toContain(workTexts.severalWait)
+  expect(text).toContain(
+    'These agents of "shop" have not reported: "A". Another conversation works on "shop", so whether they still run ' +
+      'cannot be seen from here.',
+  )
+  expect(text).toContain(
+    'These agents of "till" have not reported: "B". Take up each one\'s work that is still needed by brief with ' +
+      'after=<its name>, which carries its branch and its questions.',
+  )
+  expect(text).not.toContain(workTexts.helpersAtWork('shop', ['A']))
+})
+
+test('a typed start whose lift of the stop cannot be written ends with 1, and the stop stands', async () => {
+  const stoppedAt = minutesAgo(1)
+  const folder = folderOf({ ...stopped(6, [session('shop-1', 'old', { stoppedAt })]), [heldPath]: heldBy('me') })
+  const workPath = `${shop}/work.json`
+  // Only the write that empties `stoppedAt` is refused, as where another program holds the file just then.
+  const rename = async (from: string, to: string): Promise<void> => {
+    const lifts =
+      to === workPath &&
+      readWork({ files: new Map([[workPath, folder.files.get(from) ?? '']]) }).sessions.every(
+        (one) => one.stoppedAt === null,
+      )
+    if (lifts) throw new Error(`EBUSY: resource busy or locked, rename '${from}' -> '${to}' failed: EBUSY`)
+    await folder.$.fs.rename(from, to)
+  }
+  const { exitCode, text } = await call(withFiles(folder, { rename }), 'begin', {})
+  expect(exitCode).toBe(1)
+  expect(text).not.toContain('did not finish')
+  expect(readWork(folder).sessions[0]?.stoppedAt).toBe(stoppedAt)
+})
+
 test('a damaged record of a work is named with its place, and how it is mended and what comes then', async () => {
   const cut = JSON.stringify(work([session('shop-1', 'old')]), null, 2).replace('"shop",', '"shop"')
   const place = `${shop}/work.json: this is not valid JSON (line 4, character 3)`
