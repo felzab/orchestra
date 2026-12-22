@@ -2,6 +2,7 @@
 // as it came. A case goes red where a handler judges a plain chat or another plugin's agent, or changes a call or its result.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import { shellCallOf } from '../mod/core/tool-calls.ts'
 import type { Scope } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { answerFileCall, askEach } from '../mod/events/edits.ts'
@@ -134,6 +135,13 @@ test('a question that breaks before a change of a file is one fault and no refus
   expect(await ask(claimed)).toBe('S2-BUILD holds this file')
   expect(faultsIn(engine)).toHaveLength(1)
   expect(await ask(none)).toBeNull()
+})
+
+test('a shell call says whether it asks to leave the sandbox', () => {
+  const leaves = [true, false, undefined].map(
+    (dangerouslyDisableSandbox) => shellCallOf('Bash', { ...bash, dangerouslyDisableSandbox })?.leavesSandbox,
+  )
+  expect(leaves).toEqual([true, false, false])
 })
 
 test("a chat that is offered the tools and holds no work, and a listed agent of orchestra's, reads no file at a call", async () => {
