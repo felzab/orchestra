@@ -48,7 +48,8 @@ export const policiesFolder = (roots: Roots): string => `${roots.data}/policies`
 export const writtenFolder = (roots: Roots): string => `${roots.data}/written`
 export const issuesFolder = (roots: Roots): string => `${roots.data}/issues`
 export const issueFile = (roots: Roots, signature: string): string => `${issuesFolder(roots)}/${signature}.json`
-export const waitingFolder = (place: Place): string => `${place.roots.data}/waiting/${place.workspaceKey}`
+/** `key` is the main checkout's: `waitingPlace` in mod/io/waiting.ts works it out. */
+export const waitingFolder = (roots: Roots, key: string): string => `${roots.data}/waiting/${key}`
 export const heldFolder = (roots: Roots): string => `${roots.data}/held`
 export const heldFile = (place: Place): string => `${heldFolder(place.roots)}/${place.workspaceKey}.json`
 /** Which work one of orchestra's agents belongs to, by Claude Code's id of it. */

@@ -76,7 +76,7 @@ const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | '
     issuesFolder: paths.issuesFolder(roots),
     doctorDataFolder: paths.doctorDataFolder(roots),
     issueFile: paths.issueFile(roots, '<signature>'),
-    waitingFolder: paths.waitingFolder(place),
+    waitingFolder: paths.waitingFolder(roots, '<workspace>'),
     heldFolder: paths.heldFolder(roots),
     heldFile: paths.heldFile(place),
     startedFile: paths.startedFile(roots, '<agentId>'),

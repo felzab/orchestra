@@ -1,12 +1,13 @@
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
-import { heldFile, ledgerFolder, policiesFolder, waitingFolder, workFile, workFolder } from '../core/paths.ts'
+import { heldFile, ledgerFolder, policiesFolder, workFile, workFolder } from '../core/paths.ts'
 import { asLedgerLine, asPolicy, asWaitingEntry, asWork, openEntries, type Work } from '../core/records.ts'
 import type { Answer, Call, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
 import { readRefused, readSettings } from '../io/config.ts'
 import { health } from '../io/health.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
+import { waitingPlace } from '../io/waiting.ts'
 import { describeWork, readState } from '../io/work.ts'
 import { findBothWorks, findShut } from '../io/works.ts'
 import { statusTexts } from '../text/status.ts'
@@ -108,7 +109,7 @@ async function describeWaiting(
   const [states, ledger, left] = await Promise.all([
     Promise.all(waiting.filter((work) => work !== atHand).map((work) => readState($, scope, work))),
     atHand === undefined ? null : readLines($, ledgerFolder(workFolder(roots, atHand.name)), asLedgerLine),
-    readEntries($, waitingFolder(scope.place), asWaitingEntry),
+    waitingPlace($, scope.place).then((folder) => readEntries($, folder, asWaitingEntry)),
   ])
   const lines = [
     ...states.map((state) => `- ${describeWork(state, scope)}`),
