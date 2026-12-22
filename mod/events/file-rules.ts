@@ -4,7 +4,6 @@ import { liesIn } from '../core/places.ts'
 import type { FileCall } from '../core/tool-calls.ts'
 import type { Scope } from '../core/types.ts'
 import { ruleFor } from '../io/deny-rules.ts'
-import { historyOf } from '../io/history.ts'
 import { spellPath } from '../io/workspace.ts'
 import { fileRuleTexts } from '../text/file-rules.ts'
 import { wholePath } from './edit-fence.ts'
@@ -34,8 +33,8 @@ export async function judgeFile(
  */
 async function originalOf($: EngineInterface, scope: Scope, path: string): Promise<string | null> {
   const { workspace } = scope.place
-  const history = await historyOf($, workspace)
-  const main = (history.git === 'yes' ? history.mainCheckout : null) ?? workspace
+  // Asked of Claude Code alone: `historyOf` starts git several times, and this runs twice at each call on a file.
+  const main = (await $.vcs.detect({ path: workspace }))?.mainRoot ?? workspace
   const trees = `${await spellPath($, main)}/.claude/worktrees`
   const below = liesIn(path, trees) ? /^\/agent-[^/]+(\/.+)$/.exec(path.slice(trees.length))?.[1] : undefined
   return below === undefined ? null : `${workspace}${below}`
