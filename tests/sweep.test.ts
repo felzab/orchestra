@@ -290,11 +290,11 @@ test('a sweep that has taken long leaves the next session to the next sweep', as
   expect(names.filter((name) => standing(files, 'shop', name))).toEqual([])
 })
 
-test('a server that does not answer is asked for the newest of the ended sessions and not for all in one sweep', async () => {
+test('a server that does not answer is asked for the sessions that ended last and not for all in one sweep', async () => {
   const names = ['shop-1', 'shop-2', 'shop-3', 'shop-4', 'shop-5']
   const swept = { base: 'main', isBranchOurs: true, sweptAt: ago(1) }
   const shop = makeShop(
-    names.map((name, index) => sessionOf(name, { ...swept, branch: name, start: ago(20 - index) })),
+    names.map((name, index) => sessionOf(name, { ...swept, branch: name, end: ago(20 - index) })),
     {},
   )
   for (const name of names) shop.git('switch', '-c', name, 'main')

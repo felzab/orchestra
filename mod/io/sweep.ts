@@ -22,6 +22,8 @@ const day = 24 * 60 * 60 * 1000
  * seconds at each branch, so past this no other session is looked at this time, neither for the one nor for the other.
  */
 const longest = 10_000
+/** Stands for the end of a session that is open. */
+const never = new Date(0).toISOString()
 
 /** Whether what was kept since this moment, of this session, has been kept long enough. */
 type IsOver = (session: Session, since: string) => boolean
@@ -71,8 +73,8 @@ export async function sweep($: EngineInterface, call: Call): Promise<readonly st
   const standing = here
     .flatMap(({ name: work, sessions }) => sessions.map((session) => ({ ...session, work })))
     .filter(({ branch }) => branch !== null && branches.includes(branch))
-    // The newest first, so that old ones that stay for good use up no time that a merged one needs.
-    .sort((one, other) => Date.parse(other.start) - Date.parse(one.start))
+    // The one that ended last comes first, so that old ones that stay for good use up no time that it needs.
+    .sort((one, other) => Date.parse(other.end ?? never) - Date.parse(one.end ?? never))
   for (const { work, name } of standing) {
     call.signal.throwIfAborted()
     if ((await $.clock.now()) - from > longest) break
