@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Plan, PlannedSession } from '../mod/core/records.ts'
-import type { Answer, JsonObject, JsonValue, PlanPart } from '../mod/core/types.ts'
+import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall, answerTyped } from '../mod/ops/do.ts'
 import { plan } from '../mod/ops/plan.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
@@ -27,9 +27,9 @@ function folderOf(
   return { ...engine, $: { ...engine.$, session } }
 }
 
-/** Calls `plan` as the coordinator does, with the parts given in place of the registry's. */
-const callPlan = ({ $ }: Pick<Engine, '$'>, input: JsonObject, parts: readonly PlanPart[] = []): Promise<Answer> =>
-  answerCall($, { operations: [plan($, parts)], holds: [] }, callOf('plan', 'coordinator', input), run)
+/** Calls `plan` as the coordinator does. */
+const callPlan = ({ $ }: Pick<Engine, '$'>, input: JsonObject): Promise<Answer> =>
+  answerCall($, { operations: [plan($)], holds: [] }, callOf('plan', 'coordinator', input), run)
 
 const readPlan = ({ files }: Pick<Engine, 'files'>): Plan & JsonObject =>
   JSON.parse(files.get(planPath) ?? 'null') as Plan & JsonObject
@@ -236,51 +236,6 @@ test('opening a planned session keeps the requirements, the items and a field th
   expect(rest).toEqual(kept)
 })
 
-// The parts of the plan
-
-/** A part with one field in each item, which refuses the call where that field reads "refused". */
-const tagged: PlanPart = {
-  name: 'tags',
-  itemFields: { tag: { type: 'string', description: 'A word to find the item by.' } },
-  fields: {},
-  check: ({ input }) => Promise.resolve(JSON.stringify(input).includes('"refused"') ? 'This tag is refused.' : null),
-  withItem: ({ tag }): JsonObject => (tag === undefined ? {} : { tag }),
-  inList: () => [],
-}
-
-/** A part with one field beside `items`, stored in a list of its own. */
-const ordered: PlanPart = {
-  name: 'edges',
-  itemFields: {},
-  fields: { edges: { type: 'array', items: { type: 'string' }, description: 'Which item goes before which.' } },
-  check: () => Promise.resolve(null),
-  withItem: () => ({}),
-  inList: ({ edges }) => (edges ?? []) as readonly JsonValue[],
-}
-
-test("a part's field in each item is in the schema and stored with its item, and its refusal writes nothing", async () => {
-  const { $ } = makeCaller()
-  const { items } = plan($, [tagged]).input.properties
-  expect(items?.items?.properties?.tag).toEqual(tagged.itemFields.tag)
-
-  const folder = folderOf({ [planPath]: JSON.stringify(withUnknown) })
-  expect((await callPlan(folder, { items: [item({ tag: 'till' })] }, [tagged])).exitCode).toBe(0)
-  expect(readPlan(folder).items?.[0]).toMatchObject({ id: 'S1', tag: 'till' })
-  const before = folder.files.get(planPath)
-  const refused = await callPlan(folder, { items: [item({ tag: 'refused' })] }, [tagged])
-  expect(refused).toEqual({ text: 'Orchestra refused "plan". This tag is refused.', exitCode: 1 })
-  expect(folder.files.get(planPath)).toBe(before)
-})
-
-test("a part's field beside the items is stored in a list of its own, by a call that adds no item", async () => {
-  const folder = folderOf({ [planPath]: JSON.stringify(withUnknown) })
-  for (const edges of [['S1 before S2'], ['S2 before S3']]) {
-    expect(await callPlan(folder, { edges }, [ordered])).toEqual({ text: planTexts.noItem, exitCode: 0 })
-  }
-  const { edges, items, laterField } = readPlan(folder)
-  expect([edges, items, laterField]).toEqual([['S1 before S2', 'S2 before S3'], [], withUnknown.laterField])
-})
-
 // Secrets
 
 // Put together as the test runs, so that no scanner takes this file for a leak.
@@ -319,18 +274,6 @@ test("a secret in an item's texts is stored as removed, the person is told once 
   expect((await callPlan(folder, input)).exitCode).toBe(0)
 })
 
-test('a secret in what a part stores, with an item or in its own list, is taken out as well', async () => {
-  const folder = folderOf()
-  const input = { items: [item({ tag: `till ${secret}` })], edges: [`S1 needs ${secret}`] }
-  const { text, exitCode } = await callPlan(folder, input, [tagged, ordered])
-  expect(exitCode).toBe(0)
-  expect(text).toEndWith(toldOf('items[0].tag', 'edges[0]'))
-  const { items, edges } = readPlan(folder)
-  expect(items?.[0]).toMatchObject({ tag: `till ${removed}` })
-  expect(edges).toEqual([`S1 needs ${removed}`])
-  expect(folder.files.get(planPath)).not.toContain(secret)
-})
-
 test('where the plan cannot be written, the person is still told that a secret was not kept', async () => {
   const folder = folderOf()
   folder.holdFile(planPath, 'EPERM', 1000)
@@ -348,27 +291,6 @@ test('where Claude Code cannot look for secrets, the answer says so once and the
   expect(exitCode).toBe(0)
   expect(text.split('Orchestra had a fault of its own')).toHaveLength(2)
   expect(folder.files.get(planPath)).not.toContain(secret)
-})
-
-// What a part may not do
-
-/** A part whose every name is one of the plan's own. */
-const greedy: PlanPart = {
-  name: 'items',
-  itemFields: { title: { type: 'integer' } },
-  fields: { items: { type: 'string' } },
-  check: () => Promise.resolve(null),
-  withItem: () => ({ id: 'S99', title: 'taken' }),
-  inList: () => ['taken'],
-}
-
-test("a part that uses the plan's own names changes neither its schema nor what it stores", async () => {
-  const { properties } = plan(makeCaller().$, [greedy]).input
-  expect([properties.items?.type, properties.items?.items?.properties?.title?.type]).toEqual(['array', 'string'])
-  const folder = folderOf()
-  expect((await callPlan(folder, { items: [item()] }, [greedy])).exitCode).toBe(0)
-  const own = { id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: ['REQ-7'], premises: [premise] }
-  expect(readPlan(folder).items).toEqual([own])
 })
 
 // The paths, once more

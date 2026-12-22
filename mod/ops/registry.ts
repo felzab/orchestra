@@ -14,7 +14,6 @@ import type {
   LandingCheck,
   Operation,
   Outcome,
-  PlanPart,
   StartSteps,
   Touch,
   UndoPart,
@@ -58,7 +57,7 @@ function operations($: EngineInterface): readonly Operation[] {
     config($),
     override($),
     unchecked($),
-    plan($, planParts()),
+    plan($),
     brief($, briefParts($), briefRefusals($), checklistRules($)),
     report($),
     stop($, stopWords()),
@@ -81,13 +80,6 @@ export function stopWords(): StopWords {
 
 /** What is asked before an operation runs. */
 function holds(): readonly Hold[] {
-  return []
-}
-
-// A list below that is empty takes the first line a session adds, and brings `$` as a parameter with it.
-
-/** What `plan` takes and stores beside its own fields. */
-function planParts(): readonly PlanPart[] {
   return []
 }
 
@@ -139,7 +131,6 @@ export interface Registry {
 }
 
 interface Lists {
-  readonly planParts: readonly PlanPart[]
   readonly briefParts: readonly BriefPart[]
   readonly briefRefusals: readonly BriefRefusal[]
   readonly checklistRules: readonly ChecklistRule[]
@@ -152,7 +143,6 @@ export function makeRegistry($: EngineInterface): Registry & Lists {
   return {
     operations: operations($),
     holds: holds(),
-    planParts: planParts(),
     briefParts: briefParts($),
     briefRefusals: briefRefusals($),
     checklistRules: checklistRules($),
