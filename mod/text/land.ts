@@ -44,7 +44,7 @@ export const landTexts = {
     `that work in "${sessionBranch}". Landing ${name} would bring it in too, so nothing landed. Look whether it is missing ` +
     'there, or came in as one squashed commit and was changed since. Where it is missing, ask the person whether it ' +
     `belongs there.\n\nIf it is there or belongs there, ${mergeApart(sessionBranch, earlier)} Where it was there already, ` +
-    `keep at a conflict what "${sessionBranch}" holds. Then make the same call again.\n\nIf it does not belong there, ` +
+    `add -s ours to that git merge, which keeps every file as "${sessionBranch}" has it. Then make the same call again.\n\nIf it does not belong there, ` +
     `give up ${name} with "discard", and each agent whose work it took up; their commits stay on their Git branches for ` +
     'some days. ' +
     'Then order another agent for this with "brief", without "after", and write into its notes that it takes over those ' +

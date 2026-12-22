@@ -225,7 +225,8 @@ are its own.
 ### Beside the works
 
 `/orchestra:remove`, typed alone, deletes all of these and every work, once it has listed them and you said yes.
-`my-settings.json` and `policies/` go only with the answer that names your settings.
+`my-settings.json` and `policies/` go only with the answer that names your settings. The note in `written/` on a
+repository that orchestra set up stays while that repository stands.
 
 | File | What it is for | Who writes it | When it goes |
 | --- | --- | --- | --- |

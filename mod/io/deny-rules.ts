@@ -30,7 +30,8 @@ export async function mayHoldRules($: EngineInterface): Promise<boolean> {
  * question takes it some 20 milliseconds, which for the files of a large folder is a quarter of an hour. The last name of a
  * rule's pattern that is none of `*`, `.` and `~` has to stand in the path, however the case is. Claude Code follows links on
  * both sides (https://code.claude.com/docs/en/permissions, "How rules match a symlinked path"), so where the pattern's own
- * path and the file's folder really lie counts too. Whatever cannot be told counts as a yes.
+ * path and the file's folder really lie counts too. Whatever cannot be told counts as a yes. A file that is itself a link is
+ * passed over, since git commits no more of it than where it leads.
  */
 export async function makeRuleSieve(
   $: EngineInterface,
@@ -58,13 +59,16 @@ async function realFolder($: EngineInterface, folder: string): Promise<string | 
   return realPath?.replaceAll('\\', '/') ?? null
 }
 
+/** A name that Claude Code can read in another way than it stands, or that the match of names here cannot. */
+const isOdd = /[^\x20-\x7E]|[[\]{}\\!:]|\s$/
+
 /** The names of which one stands in each path the rule can mean, or `null` where the rule may mean any path. */
 async function namesOf($: EngineInterface, workspace: string, rule: string): Promise<readonly string[] | null> {
   const pattern = /^[^(]+\((.*)\)$/.exec(rule)?.[1] ?? ''
   const parts = pattern.split('/')
   const at = parts.findLastIndex((one) => !/^(?:\*+|\.{0,2}|~)$/.test(one))
   const name = parts[at]
-  if (name === undefined || /[^\x20-\x7E]|[[\]{}\\!:]|\s$/.test(name)) return null
+  if (name === undefined || isOdd.test(name)) return null
   const plain = parts.slice(0, at + 1).join('/')
   if (/[*?]/.test(plain)) return [name.toLowerCase()]
   // Two slashes open a path from the root, and `~` one from the person's own folder. Any other is from the project.
@@ -74,7 +78,8 @@ async function namesOf($: EngineInterface, workspace: string, rule: string): Pro
       ? `${await readHome($)}${plain.slice(1)}`
       : `${workspace}/${plain.replace(/^\.?\//, '')}`
   const real = await spellOrNull($, whole)
-  return real === null ? null : [name.toLowerCase(), real.slice(real.lastIndexOf('/') + 1).toLowerCase()]
+  const last = real?.slice(real.lastIndexOf('/') + 1)
+  return last === undefined || isOdd.test(last) ? null : [name.toLowerCase(), last.toLowerCase()]
 }
 
 /**

@@ -40,12 +40,15 @@ export async function findEarlierWork(
     sessionTip,
     tip,
     ownCommits,
+    taken,
   }: {
     readonly agent: Helper
     readonly sessionTip: string
     readonly tip: string
     /** What the agent's branch holds and the session's does not. */
     readonly ownCommits: readonly string[]
+    /** The commit of a session's branch that `land` last merged into the agent's, or `null`. */
+    readonly taken: string | null
   },
 ): Promise<EarlierWork | null> {
   const { workspace } = scope.place
@@ -59,12 +62,14 @@ export async function findEarlierWork(
     found.push({ name: branch, end, left: (await ask($, workspace, ['merge-base', end, tip])).trim() })
   }
   // Orchestra deletes a branch that GitHub has merged, and the session's need not hold that merge before the next pull.
-  // The agent may have merged a later state of it than the one it began on, up to the newest landing among its commits.
+  // The agent's branch may hold a later state of it than the one it began on. `land` merges one in, and of one that the
+  // agent merged itself the log knows the newest landing, or the newest undo.
+  if (taken !== null) found.push({ name: taken, end: taken, left: taken })
   const { items: lines } = await readLines($, logFolder(folder), asLogLine)
-  const newest = lines.findLast((line) => isOfKind(line, 'landed') && ownCommits.includes(line.commit))
-  if (newest !== undefined && isOfKind(newest, 'landed')) {
-    found.push({ name: newest.commit, end: newest.commit, left: newest.commit })
-  }
+  const newest = lines
+    .map((line) => (isOfKind(line, 'landed') ? line.commit : isOfKind(line, 'undone') ? line.revert : ''))
+    .findLast((commit) => ownCommits.includes(commit))
+  if (newest !== undefined) found.push({ name: newest, end: newest, left: newest })
   const records = [agent]
   for (const name of await forerunnersOf($, scope, work, agent.name)) {
     const record = await readJson($, recordFile(folder, name), asHelper)

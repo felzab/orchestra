@@ -5,7 +5,7 @@ import { findOpenSession } from '../core/holder.ts'
 import { agentsFolder, logFolder, planFile, workFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asPlan, type Helper, type PlannedItem } from '../core/records.ts'
 import type { Call, Operation, Outcome, Phase, UndoPart } from '../core/types.ts'
-import { git } from '../io/git.ts'
+import { git, whatHolds } from '../io/git.ts'
 import { look } from '../io/holder.ts'
 import { barOf, branchAt } from '../io/landing-bars.ts'
 import { runBetweenLooks } from '../io/outside-changes.ts'
@@ -172,6 +172,8 @@ async function findGround($: EngineInterface, call: Call): Promise<Phase<Ground>
     const [shut] = all.unreadable
     return stops(shut === undefined ? undoTexts.noWork : undoTexts.unread(nameFile(shut)))
   }
+  const holds = await whatHolds($, workspace)
+  if (holds !== null) return stops(holds)
   const at = await branchAt($, workspace)
   if (at.kind === 'stops') return at
   // The commit would come to lie in the middle of a rebase, or on no branch at all.

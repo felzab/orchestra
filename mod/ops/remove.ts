@@ -238,7 +238,7 @@ async function list($: EngineInterface, scope: Scope, work: string | null): Prom
   if (unread.length > 0) return removeTexts.notListed(unread)
   // An entry in one of these may name a work that stays, whose agents and conversations then need it.
   const ofWorks = ['held', 'started', 'waiting', 'written'].map((name) => `${roots.data}/${name}`)
-  const kept = unreadWorks.length === 0 ? [] : shared.filter(({ path }) => ofWorks.includes(path))
+  const kept = unreadWorks.length === 0 ? [] : shared.filter(({ path }) => ofWorks.some((one) => path === one || path.startsWith(`${one}/`)))
   if (kept.length > 0) {
     strange.push({ thing: kept.map(({ path }) => path).join(', '), stays: removeTexts.mayBeNeeded })
   }
@@ -260,7 +260,7 @@ async function keptNotes(
   const kept: string[] = []
   const notes: Staying[] = []
   for (const { file, repository } of await setUpBefore($, roots)) {
-    // A folder that cannot be looked at now, as on a drive that is not connected, may still hold it.
+    // A folder that cannot be looked at now, as on a network that does not answer, may still hold it.
     const isThere = await reach($, repository, $.fs.exists(repository))
     if (isThere.kind === 'missing' || (isThere.kind === 'found' && !isThere.value)) continue
     kept.push(file)

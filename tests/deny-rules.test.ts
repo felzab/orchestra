@@ -113,7 +113,7 @@ test('a question that fails, or rules that cannot be read, is thrown on and answ
 })
 
 test('of many files those are asked about that a rule can mean, also where a link leads from the rule or to the file', async () => {
-  const links = { '/shop/data': '/shop/storage/2024', '/shop/outward': '/home/ada/private' }
+  const links = { '/shop/data': '/shop/storage/2024', '/shop/odd': '/shop/[b]', '/shop/outward': '/home/ada/private' }
   const paths = ['.env', 'storage/2024/a.csv', 'outward/deep.txt', 'plain/b.txt']
   const all = [0, 1, 2, 3]
   for (const [rule, asked] of [
@@ -128,11 +128,12 @@ test('of many files those are asked about that a rule can mean, also where a lin
     ['Bash(cat *)', []],
     // Claude Code alone knows what each of these means, or where it leads.
     ...['~/**', '/**', '../**', '[.]env', '\\.env', '.env ', 'für.txt', './shut/**'].map((one) => [`Read(${one})`, all]),
+    ['Read(/odd/**)', all],
     ['Read', all],
     [undefined, all],
   ] as readonly (readonly [string | undefined, readonly number[]])[]) {
     const files = Object.fromEntries(['.env', 'storage/2024/a.csv', 'plain/b.txt'].map((path) => [`/shop/${path}`, '']))
-    const engine = makeCaller({ files: { ...files, '/home/ada/private/deep.txt': '' }, links })
+    const engine = makeCaller({ files: { ...files, '/home/ada/private/deep.txt': '', '/shop/[b]/c.txt': '' }, links })
     if (rule !== undefined) engine.state.set('rules', { rules: [{ behavior: 'deny', rule }], directories: [] })
     const { stat } = engine.$.fs
     engine.$.fs.stat = (path, options) =>

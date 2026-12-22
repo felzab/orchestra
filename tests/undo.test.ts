@@ -9,6 +9,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { itemPart } from '../mod/ops/undo-parts.ts'
 import { undo } from '../mod/ops/undo.ts'
+import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, cutAt, data, faultsIn, held, inProject, makeCaller, me, run, worked } from './caller.ts'
 
 const plan = `${data}/shop/plan.json`
@@ -381,6 +382,13 @@ test('with no session open and no branch checked out nobody is asked and nothing
   const before = state()
   expect(await undo()).toEqual({ exitCode: 1, text: expect.stringContaining('no branch checked out') })
   expect([state(), asked]).toEqual([before, []])
+})
+
+test("beside git's own lock nobody is asked, as while a session is open", async () => {
+  const { undo, files, asked } = between([yes], false)
+  files.set('/shop/.git/index.lock', '')
+  expect(await undo()).toEqual({ exitCode: 1, text: workTexts.gitCutOff('/shop/.git/index.lock') })
+  expect(asked).toEqual([])
 })
 
 test('what changed while the dialog stood open is seen after the yes', async () => {

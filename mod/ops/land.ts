@@ -233,11 +233,11 @@ async function prepare(
   const sessionTip = await commitAt($, workspace, `refs/heads/${sessionBranch}`)
   if (sessionTip === null) throw new Error('no session branch')
   const tip = await commitAt($, workspace, `refs/heads/${branch}`)
-  const { ownCommits, hasMerged, paths, stepPaths, shared } =
+  const { ownCommits, hasMerged, taken, paths, stepPaths, shared } =
     tip === null ? nothing : await readBranch($, workspace, { sessionTip, tip, landCommits: agent.landCommits ?? [] })
   // Any other branch holds nothing but the open session's commits and the agent's. A successor's merge can leave no commit.
   if (tip !== null && (agent.session !== bar.session || hasMerged || (agent.succeeds ?? null) !== null)) {
-    const earlier = await findEarlierWork($, scope, bar, { agent, sessionTip, tip, ownCommits })
+    const earlier = await findEarlierWork($, scope, bar, { agent, sessionTip, tip, ownCommits, taken })
     if (earlier !== null) {
       const { name, isHeld } = earlier
       return stops(
@@ -263,10 +263,10 @@ async function prepare(
   return { kind: 'goes', said: [], landing, tip, shared, stepPaths }
 }
 
-const nothing = { ownCommits: [], hasMerged: false, paths: [], stepPaths: [], shared: null }
+const nothing = { ownCommits: [], hasMerged: false, taken: null, paths: [], stepPaths: [], shared: null }
 
 /**
- * The agent's own commits, whether one of them is a merge, and each path its branch would bring, by what differs in the
+ * The agent's own commits, whether one of them is a merge, what `land` merged in last, and each path its branch would bring, by what differs in the
  * end: a change that was taken back is none, and neither is a file that both branches hold alike, as behind a squashed
  * merge. A path that the steps of an earlier call changed alone stands in `stepPaths` and not in `paths`.
  */
@@ -290,11 +290,13 @@ async function readBranch(
   const all = await changedPaths($, folder, shared, tip)
   const unlike = new Set(shared === sessionTip ? all : await changedPaths($, folder, sessionTip, tip))
   // A merge of `land`'s has two parents, and a commit of the steps has one.
+  const [, , taken = null] = commits.find((commit) => !isOwn(commit) && commit.length > 2) ?? []
   const stepPaths = await changedIn(commits.filter((commit) => !isOwn(commit) && commit.length === 2))
   const ownPaths = stepPaths.length === 0 ? all : await changedIn(own)
   return {
     ownCommits: own.map(([id = '']) => id),
     hasMerged: own.some(({ length }) => length > 2),
+    taken,
     paths: all.filter((path) => unlike.has(path) && (!stepPaths.includes(path) || ownPaths.includes(path))),
     stepPaths,
     shared,

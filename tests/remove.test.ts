@@ -298,6 +298,11 @@ test('the note that orchestra set up Git in a folder stays while that repository
   expect([exitCode, [here, gone, noted].map((path) => made.files.has(path))]).toEqual([0, [true, false, false]])
   for (const said of [asked[0], text]) expect(said).toContain(`${here}: ${removeTexts.setUpHere('/shop/.git')}`)
   expect(await isHomeBranch($, await makeScope($, run))).toBe(true)
+
+  // A work that cannot be read may need each of the others too.
+  const torn = computer({ files: { ...files, [`${data}/torn/work.json`]: '{' }, answers: [answers.works] })
+  await remove(inProject(torn))
+  expect([here, gone, noted].map((path) => torn.files.has(path))).toEqual([true, true, true])
 })
 
 test('settings alone are asked about without a word on works', async () => {

@@ -140,10 +140,11 @@ export const workTexts = {
   gitCutOff: (lock: string): string =>
     `Git holds this folder: its lock file ${lock} stands, so nothing was changed. If a Git command still runs here, make ` +
     'the same call again once it has ended. If none does, one was cut off, and some files can hold what it was writing ' +
-    'and no work of the person. Then delete that one lock file. For each file that git status names, run ' +
-    'git log --all --oneline --find-object=$(git hash-object <its path>). Where that prints a commit, Git holds the ' +
-    'content already. Show the person those files, and after their yes bring each back by git checkout -- <its path>, or ' +
-    'delete it where it is new. Leave every other file as it is, and make the same call again.',
+    'and no work of the person. Then delete that one lock file. For each file that git status --short -uall names, run ' +
+    'git log --all -m --oneline --find-object=$(git hash-object <its path>). Where that prints a commit, Git holds the ' +
+    'content already. Show the person those files and each that stands there as deleted (D), which that command can have ' +
+    'deleted too. After their yes bring each back by git checkout -- <its path>, or delete it where it is new. Leave ' +
+    'every other file as it is, and make the same call again.',
   noWork: (work: string): string => `There is no work named "${work}". /orchestra:status names those of this folder.`,
   elsewhere: (work: string, folder: string): string =>
     `The work "${work}" goes on in the folder ${folder}; start Claude Code there to go on with it.`,

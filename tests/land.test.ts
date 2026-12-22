@@ -398,22 +398,49 @@ test("work on top of an earlier session's lands only where the session's branch 
   }
 })
 
-test("another agent's landing that the agent merged in after its start counts too, where that session's branch is gone", async () => {
+/**
+ * An agent of the earlier session `shop-0`, which began before that session had a commit and merged its branch in later:
+ * by itself, or in a `land` that then failed. That branch is gone since.
+ */
+function onLater(byLand: boolean, change: (made: Shop) => readonly Readonly<Record<string, unknown>>[]) {
   const made = shop()
-  made.record({ session: 'shop-0', state: 'reported', created: [{ kind: 'tree', path: tree, commit: made.tips()[0] ?? '' }] })
-  made.does('/shop', 'switch', '-c', 'shop-0', 'main')
-  const landed = made.commit('/shop', { 'earlier.txt': 'earlier\n' })
-  made.commit(tree, { 'src/till.ts': 'till\n' })
-  made.does(tree, 'merge', '--no-ff', '--no-edit', 'shop-0')
-  made.does('/shop', 'switch', 'shop-1')
-  made.does('/shop', 'branch', '-D', 'shop-0')
-  const line = { agent: 'S1-OTHER', commit: landed, item: null, paths: [], steps: [] }
-  made.files.set(
-    `${data}/shop/log/0001.jsonl`,
-    `${JSON.stringify({ at: '2026-01-02T03:04:05+00:00', kind: 'landed', session: 'shop-0', conversation: me, ...line })}\n`,
-  )
-  const { text, exitCode } = await landAs(made)
-  expect([exitCode, text]).toEqual([1, landTexts.onEarlier('S1-BUILD', branch, landed, 'shop-1')])
+  const { files, does, commit, record, tips } = made
+  does('/shop', 'switch', '-c', 'shop-0', 'main')
+  const lines = change(made)
+  commit(tree, { 'src/till.ts': 'till\n' })
+  does(tree, 'merge', '--no-ff', '--no-edit', 'shop-0')
+  const created = [{ kind: 'tree', path: tree, commit: does('/shop', 'rev-parse', 'shop-1') }]
+  record({ session: 'shop-0', created, ...(byLand ? { landCommits: [tips()[1] ?? ''] } : {}) })
+  does('/shop', 'switch', 'shop-1')
+  does('/shop', 'branch', '-D', 'shop-0')
+  const about = { at: '2026-01-02T03:04:05+00:00', session: 'shop-0', conversation: me }
+  files.set(log, lines.map((line) => `${JSON.stringify({ ...about, ...line })}\n`).join(''))
+  return made
+}
+const landingAt = (commit: string) => ({ kind: 'landed', agent: 'S1-OTHER', commit, item: null, paths: [], steps: [] })
+
+test("work of an earlier session that the agent merged in after its start counts too, where that session's branch is gone", async () => {
+  for (const byLand of [false, true]) {
+    let [landed, last] = ['', '']
+    const made = onLater(byLand, ({ commit }) => {
+      landed = commit('/shop', { 'earlier.txt': 'earlier\n' })
+      // The person's own commit, which no line of the log names.
+      last = commit('/shop', { 'own.txt': 'own\n' })
+      return [landingAt(landed)]
+    })
+    const { text, exitCode } = await landAs(made)
+    const named = byLand ? last : landed
+    expect([exitCode, text]).toEqual([1, landTexts.onEarlier('S1-BUILD', branch, named, 'shop-1')])
+  }
+})
+
+test('a landing of an earlier session that was undone there stops nothing', async () => {
+  const made = onLater(false, ({ commit, files }) => {
+    const landed = commit('/shop', { 'earlier.txt': 'earlier\n' })
+    files.delete('/shop/earlier.txt')
+    return [landingAt(landed), { kind: 'undone', landing: landed, revert: commit('/shop', {}) }]
+  })
+  expect((await landAs(made)).exitCode).toBe(0)
 })
 
 test("what the agent took out of an earlier session's work is not left out behind a squashed merge", async () => {
