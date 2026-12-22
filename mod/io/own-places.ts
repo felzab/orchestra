@@ -1,5 +1,5 @@
-// Where an agent of orchestra's reads and writes outside its tree: the one answer for the verdict on a tool call and for
-// both fences.
+// Where an agent of orchestra's reads outside its tree and what it may change: the one answer for the verdict on a tool
+// call and for both fences.
 import type { EngineInterface } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { scratchFolder, sessionCacheFolder, workFolder } from '../core/paths.ts'
@@ -7,20 +7,31 @@ import { admittedPlaces, type AdmittedPlace } from '../core/places.ts'
 import type { Scope } from '../core/types.ts'
 import { dispatchSteps } from '../text/dispatch.ts'
 import { findStarted, isOwnType, lookFor, ownTypeOf } from './agents.ts'
+import { historyOf } from './history.ts'
+import { treeOf } from './tree-record.ts'
 import { spellPath } from './workspace.ts'
 
 export interface OwnPlaces {
-  /** Its session's folder under the cache root, spelled as `spellPath` does, or `null` where its look is refused. */
+  /** Its session's folder under the cache root, spelled as `spellPath` does, or `null` where it has none to read. */
   readonly session: string | null
   /** The other folders it reads, as orchestra puts them together: whoever compares a path spells them. */
   readonly reads: readonly string[]
-  /** The places it may change, each spelled. */
-  readonly changes: readonly AdmittedPlace[]
+  /** Its scratch folder, spelled, or `null` where it has none to write in. */
+  readonly scratch: string | null
+  /** The places it may change, for whoever refuses a change: found when it is called, since a read needs none of them. */
+  readonly changes: () => Promise<readonly OwnPlace[]>
+}
+
+/** A place an agent may change, spelled. */
+export interface OwnPlace {
+  readonly kind: AdmittedPlace['kind']
+  readonly path: string
 }
 
 /**
- * The places of the agent of this id, or `null` for one that is not orchestra's, one no entry of `started/` names, and one
- * whose work another conversation has taken, after a clear too. Where that entry cannot be read it throws: Claude Code
+ * The places of the agent of this id, or `null` for one that is not orchestra's. One that no entry of `started/` names, as
+ * one `override` let start without an order, has its tree and the session's scratchpad. One whose work another
+ * conversation has taken, after a clear too, has its tree alone. Where that entry cannot be read it throws: Claude Code
  * then asks, and the person is told once which file keeps the agent's reads shut.
  */
 export async function placesOf($: EngineInterface, scope: Scope, agentId: string): Promise<OwnPlaces | null> {
@@ -29,22 +40,54 @@ export async function placesOf($: EngineInterface, scope: Scope, agentId: string
   if (listed !== undefined && !isOwnType(listed.type)) return null
   const started = await findStarted($, agentId)
   if (started.kind === 'unreadable') throw new StepFailed(dispatchSteps.started, new Error(started.file.cause))
-  if (started.kind !== 'found') return null
-  const { work, name } = started.value
-  const type = ownTypeOf(listed?.type ?? started.value.type)
+  const entry = started.kind === 'found' ? started.value : null
+  const type = ownTypeOf(listed?.type ?? entry?.type)
   if (type === null) return null
-  const standing = await lookFor($, scope, started.value.conversation)
-  if (standing.kind === 'replaced' || standing.kind === 'unknown') return null
   const { roots } = scope.place
+  const standing = entry === null ? null : await lookFor($, scope, entry.conversation)
+  const isTaken = standing?.kind === 'replaced' || standing?.kind === 'unknown'
+  const kept = isTaken ? null : entry
+  // One whose look is refused, or that a link leads nowhere, admits nothing and takes nothing from the others.
+  const spell = (folder: string): Promise<string | null> => spellPath($, folder).catch(() => null)
   // The scratch folder is put together below the session folder's spelling, and not spelled through links of its own, so
   // that a link at `scratch/` or at the scratch folder leads no write elsewhere: Claude Code's own allow, too, applies only
   // where both the asked path and the file it resolves to match (permissions, "Symlinks"). A name that holds `..` admits
   // nothing, since no spelled path holds one.
-  const session = await spellPath($, sessionCacheFolder(roots, work, started.value.session)).catch(() => null)
-  const changes =
-    session === null
-      ? []
-      : admittedPlaces({ type, tree: null, scratch: scratchFolder(session, name), session: await $.session.info() })
+  const session = kept === null ? null : await spell(sessionCacheFolder(roots, kept.work, kept.session))
+  const scratch = kept === null || session === null ? null : scratchFolder(session, kept.name)
+  const changes = async (): Promise<readonly OwnPlace[]> => {
+    const places = admittedPlaces({
+      type,
+      // The data root holds no log, so the tree of an agent without a work is found by its id alone.
+      tree: await findTree($, scope, agentId, entry === null ? roots.data : workFolder(roots, entry.work)),
+      scratch,
+      session: isTaken ? {} : await $.session.info(),
+    })
+    const found: OwnPlace[] = []
+    for (const { kind, path: given } of places) {
+      const path = kind === 'scratch' || given === null ? given : await spell(given)
+      if (path !== null) found.push({ kind, path })
+    }
+    return found
+  }
   const pages = ['guide', 'jobs', 'checklists'].map((folder) => `${$.plugin.root}/${folder}`)
-  return { session, reads: [workFolder(roots, work), ...pages], changes }
+  const reads = kept === null ? [] : [workFolder(roots, kept.work), ...pages]
+  return { session, reads, scratch, changes }
+}
+
+/**
+ * The agent's own tree, or `null` where none stands. It lies under the main checkout, also for a session in a linked
+ * worktree. A tree stands where its `.git` does, since a tree git removed can leave its folder behind.
+ */
+async function findTree(
+  $: EngineInterface,
+  scope: Scope,
+  agentId: string,
+  folder: string,
+): Promise<{ readonly path: string } | null> {
+  const { workspace } = scope.place
+  const history = await historyOf($, workspace)
+  const root = (history.git === 'yes' ? history.mainCheckout : null) ?? workspace
+  const { path } = await treeOf($, scope, { agentId, root, folder })
+  return (await $.fs.exists(`${path}/.git`)) ? { path } : null
 }
