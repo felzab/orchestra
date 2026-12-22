@@ -138,10 +138,18 @@ export async function bringIn(
   const at = await branchAt($, folder)
   if (at.kind === 'stops') return at
   if (at.branch !== branch) return { kind: 'stops', text: landingBarTexts.otherBranch(at.branch, branch) }
+  // Git would refuse too, with the hint to merge or rebase in the person's folder.
+  if ((await printed($, folder, ['rev-parse', 'HEAD'])).trim() !== tip) {
+    return { kind: 'stops', text: mergeTexts.moved(branch) }
+  }
+
+  // Git would go through beside this one alone, and delete the message it was to be committed with.
+  if ((await openIn($, folder, 'REVERT_HEAD')) !== '') return { kind: 'stops', text: mergeTexts.openRevert }
 
   const changes = await changesOf($, folder, tip, commit)
   const lacking = await lackingIn($, folder, changes)
-  const own = (await statusOf($, folder)).map(({ path }) => path)
+  const status = await statusOf($, folder)
+  const own = status.map(({ path }) => path)
   const ended = await runAsMerge($, folder, ['--ff-only', '--no-overwrite-ignore', commit])
   if (await isIn($, folder, commit)) {
     return { kind: 'goes', said: (await madeOf($, folder, tip, changes)).said }
@@ -152,13 +160,16 @@ export async function bringIn(
   if (ended.kind === 'broke') throw ended.fault
   const words = ended.kind === 'answered' ? (failureOf(ended.answer) ?? '') : null
   const held = words === null ? null : heldFileIn(words)
+  const isOfPerson = /would (?:be overwritten|lose untracked)/.test(words ?? '')
+  const halfStaged = pathsWith(halfStagedCode, status).filter((path) => changes.some((one) => one.path === path))
   const reasons = [
     words === null ? mergeTexts.late : mergeTexts.refused(words),
-    ...(held === null ? [] : [mergeTexts.held(held)]),
-    ...(/would (?:be overwritten|lose untracked)/.test(words ?? '') ? [mergeTexts.ofPerson] : []),
+    ...(held === null ? [] : [mergeTexts.held(`${folder}/${held}`)]),
+    ...(isOfPerson ? [mergeTexts.ofPerson] : []),
+    ...(isOfPerson && halfStaged.length > 0 ? [mergeTexts.halfStaged(halfStaged)] : []),
     ...(halfWay.length === 0 ? [] : [mergeTexts.halfWay(halfWay)]),
     ...(unlike.length === 0 ? [] : [mergeTexts.changedByOther(unlike)]),
-    ...(lying.length === 0 ? [] : [mergeTexts.lying(lying)]),
+    ...(lying.length === 0 ? [] : [mergeTexts.lying(lying.map((path) => `${folder}/${path}`))]),
   ]
   return { kind: 'stops', text: reasons.join('\n\n') }
 }
@@ -229,7 +240,7 @@ async function merge($: EngineInterface, landing: Landing, folder: string, branc
   if (isCutOff && (await isIn($, folder, theirs))) {
     // Cut off behind its commit, as in the hook `post-merge`. Git still calls the merge open, and an abort would throw
     // away what was staged since, so it is told to forget the merge and leave every file.
-    if ((await openMergeIn($, folder)) === theirs) await git($, folder, ['merge', '--quit'])
+    if ((await openIn($, folder, 'MERGE_HEAD')) === theirs) await git($, folder, ['merge', '--quit'])
     return madeOf($, folder, tip, changes)
   }
   const { conflicts, isBack, said } = await putBack($, landing, folder, { theirs, isCutOff })
@@ -243,9 +254,9 @@ async function merge($: EngineInterface, landing: Landing, folder: string, branc
     isConflict: conflicts.length > 0,
     reasons: [
       conflicts.length > 0 ? mergeTexts.conflict(conflicts) : why,
-      ...(held === null ? [] : [mergeTexts.held(held)]),
+      ...(held === null ? [] : [mergeTexts.held(`${folder}/${held}`)]),
       ...said,
-      ...(lying.length === 0 ? [] : [mergeTexts.lying(lying)]),
+      ...(lying.length === 0 ? [] : [mergeTexts.lying(lying.map((path) => `${folder}/${path}`))]),
     ],
   }
 }
@@ -312,7 +323,7 @@ async function putBack(
   { theirs, isCutOff }: { readonly theirs: string; readonly isCutOff: boolean },
 ): Promise<PutBack> {
   const nothing: PutBack = { conflicts: [], isBack: true, said: [] }
-  const open = await openMergeIn($, folder)
+  const open = await openIn($, folder, 'MERGE_HEAD')
   const status = await statusOf($, folder)
   if (open !== '' && open === theirs) {
     const conflicts = pathsWith(/U|AA|DD/, status)
@@ -370,9 +381,9 @@ async function keepPatch(
   return failureOf(kept) === null ? patch : null
 }
 
-/** The commit whose merge stands open in the folder, or an empty text. */
-async function openMergeIn($: EngineInterface, folder: string): Promise<string> {
-  return (await printed($, folder, ['rev-parse', '--verify', '--quiet', 'MERGE_HEAD'])).trim()
+/** The commit whose merge or revert stands open in the folder, or an empty text. */
+async function openIn($: EngineInterface, folder: string, name: 'MERGE_HEAD' | 'REVERT_HEAD'): Promise<string> {
+  return (await printed($, folder, ['rev-parse', '--verify', '--quiet', name])).trim()
 }
 
 /** Whether the commit is in what the folder has checked out. */
@@ -464,7 +475,7 @@ interface StatusLine {
   readonly path: string
 }
 
-async function statusOf($: EngineInterface, folder: string): Promise<readonly StatusLine[]> {
+export async function statusOf($: EngineInterface, folder: string): Promise<readonly StatusLine[]> {
   // With each file of a new folder, since git would name the folder alone.
   const lines = await printed($, folder, ['status', '--porcelain', '-z', '-uall', '--no-renames'])
   return lines
@@ -473,7 +484,8 @@ async function statusOf($: EngineInterface, folder: string): Promise<readonly St
     .map((line) => ({ code: line.slice(0, 2), path: line.slice(3) }))
 }
 
-const pathsWith = (code: RegExp, status: readonly StatusLine[]): readonly string[] =>
+/** Each path whose two letters are such. */
+export const pathsWith = (code: RegExp, status: readonly StatusLine[]): readonly string[] =>
   status.filter((line) => code.test(line.code)).map(({ path }) => path)
 
 /** What git printed, or an empty text where it failed: the merge itself then fails too and says why. */

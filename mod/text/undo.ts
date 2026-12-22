@@ -20,6 +20,9 @@ export const undoTexts = {
   noWork: 'No session of a work has ended in this folder, so there is nothing to take back.',
   /** `told` is the sentence on a file that could not be read. */
   unread: (told: string): string => `${told} Nothing was taken back.`,
+  noBranch:
+    'Git has no branch checked out in this folder, as in the middle of a rebase, so nothing was taken back. Finish or ' +
+    'end what is open there and check a branch out. Then make the same call again.',
   nothingLanded: (work: string): string =>
     `Nothing has landed in the work "${work}", so there is nothing to take back.`,
   unknown: (work: string): string =>
@@ -44,10 +47,9 @@ export const undoTexts = {
   askPerson: 'Ask the person which of the changes to keep, and make that change by hand.',
 
   // The dialog, where no session is open
-  question: (one: NamedCommit, work: string, branch: string | null, isBack: boolean): string =>
+  question: (one: NamedCommit, work: string, branch: string, isBack: boolean): string =>
     `${isBack ? 'Bring back' : 'Take back'} the work of ${one.agent} in "${work}"? No session of that work is open. A new Git ` +
-    `commit ${branch === null ? 'on no Git branch, since none is checked out,' : `on the Git branch "${branch}"`} would ` +
-    `take back ${one.commit}. Your other files stay as they are.`,
+    `commit on the Git branch "${branch}" would take back ${one.commit}. Your other files stay as they are.`,
   yes: (isBack: boolean): string => (isBack ? 'Bring it back' : 'Take it back'),
   no: 'Change nothing',
   saidNo: 'Nothing was changed.',
@@ -85,7 +87,9 @@ export const undoSteps = {
 export const undoByHand = [
   "Find the landing: the last line of the kind landed in the work's folder log holds it as commit, with its agent and its item.",
   'Run git log and look for a later commit that says "This reverts commit" and that name: then it is taken back already.',
-  'Run git revert --no-edit -m 1 <the landing>, without -m 1 where the commit has one parent, as an undo has. At a conflict run git revert --abort and ask the person which change to keep.',
+  'Run git worktree add --detach <a new folder outside the project>, and in that folder git revert --no-edit -m 1 <the landing>, without -m 1 where the commit has one parent, as an undo has. At a conflict ask the person which change to keep, and leave out the next step.',
+  "Note the commit git rev-parse HEAD names in that folder. In the session's checkout run git merge --ff-only --no-overwrite-ignore <that commit>, and no revert: one that fails there can throw away the person's changes.",
+  'Run git worktree remove --force <that folder>.',
   'Never run git clean.',
   "In the work's plan.json take the field landed out of the item, where it holds that commit, and say that the item is open again.",
 ]

@@ -59,7 +59,7 @@ async function runUndo($: EngineInterface, call: Call, parts: readonly UndoPart[
   const named = nameOf(found, landing)
   if (earlier !== null) return ran([...said, undoTexts.already(named, earlier, call.input.landing === undefined)])
 
-  const reverted = await step(undoSteps.revert, () => runBetweenLooks($, call, () => revert($, call, landing)))
+  const reverted = await step(undoSteps.revert, () => runBetweenLooks($, call, () => revert($, call, found, landing)))
   if (reverted.kind === 'conflict') {
     const later = laterLandings(found, landing, reverted.paths)
     return failed([
@@ -82,8 +82,10 @@ async function runUndo($: EngineInterface, call: Call, parts: readonly UndoPart[
 interface Ground {
   readonly work: string
   readonly folder: string
-  /** The branch checked out, `null` where none is. */
-  readonly branch: string | null
+  /** The open session, or the one that ended last. */
+  readonly session: string
+  /** The branch checked out. */
+  readonly branch: string
   /** Whether no session is open, so that the person is asked first. */
   readonly isOver: boolean
 }
@@ -155,7 +157,9 @@ async function findGround($: EngineInterface, call: Call): Promise<Phase<Ground>
   }
 
   const [last] = here
-    .flatMap(({ name, sessions }) => sessions.flatMap(({ end }) => (end === null ? [] : [{ name, end }])))
+    .flatMap(({ name, sessions }) =>
+      sessions.flatMap(({ name: session, end }) => (end === null ? [] : [{ name, session, end }])),
+    )
     .sort((one, other) => Date.parse(other.end) - Date.parse(one.end))
   if (last === undefined) {
     const [shut] = all.unreadable
@@ -163,11 +167,14 @@ async function findGround($: EngineInterface, call: Call): Promise<Phase<Ground>
   }
   const at = await branchAt($, workspace)
   if (at.kind === 'stops') return at
+  // The commit would come to lie in the middle of a rebase, or on no branch at all.
+  if (at.branch === null) return stops(undoTexts.noBranch)
   return {
     kind: 'goes',
     said: [],
     work: last.name,
     folder: workFolder(roots, last.name),
+    session: last.session,
     branch: at.branch,
     isOver: true,
   }
