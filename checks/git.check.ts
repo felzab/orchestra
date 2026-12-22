@@ -439,7 +439,7 @@ const writing = ['diff', '--binary', '--no-ext-diff', '--no-textconv'] as const
 
 /** How paths are read. */
 const naming: readonly Step[] = [
-  ...['app/[id].txt', 'app/i.txt', 'app/deep/a.txt', 'b.txt', 'c.txt', '-d.txt'].map((file) =>
+  ...['app/[id].txt', 'app/i.txt', 'app/deep/a.txt', 'b.txt', 'c.txt', '-d.txt', 'same.txt'].map((file) =>
     write(shop, file, 'old\n'),
   ),
   call(shop, 'add', '-A'),
@@ -448,7 +448,7 @@ const naming: readonly Step[] = [
   lose('c.txt'),
   write(shop, 'new.txt', 'new\n'),
   // What differs from the index, written into a file, over an earlier one too.
-  ...[['app/[id].txt', 'b.txt', 'c.txt', 'new.txt'], ['app'], ['nowhere.txt']].map((paths) =>
+  ...[['app/[id].txt', 'b.txt', 'c.txt', 'new.txt', 'same.txt'], ['app'], ['nowhere.txt']].map((paths) =>
     call(shop, '--literal-pathspecs', ...writing, '--output=/shop/.git/kept.patch', '--', ...paths),
   ),
   call(shop, '--literal-pathspecs', ...writing, '--output=/shop/.git/nowhere/kept.patch', '--', 'b.txt'),
