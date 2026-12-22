@@ -180,6 +180,9 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       ]) {
         made.run(treeOf('a6'), args)
       }
+      // Made before the project was moved here.
+      git('worktree', 'add', '-b', 'worktree-agent-c2', '/old/.claude/worktrees/agent-c2')
+      deleteFolder(files, '/old')
       // As an agent leaves it that was killed, and as somebody does it by hand.
       for (const id of ['a3', 'a9']) git('worktree', 'lock', treeOf(id), '--reason', `claude agent ${id}`)
       git('worktree', 'lock', treeOf('a6'))
@@ -220,6 +223,8 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       ...agentFiles('a9', 'S9-BUILD'),
       ...agentFiles('b1', 'S10-BUILD'),
       ...agentFiles('b2', 'S11-BUILD'),
+      ...agentFiles('c2', 'S12-BUILD'),
+      [`${treeOf('c2')}/.git`]: 'gitdir: /old/.git/worktrees/agent-c2\n',
       [`${data}/shop/log/0001.jsonl`]: [
         { ...inLog, kind: 'discarded', ...discarded },
         { ...inLog, kind: 'treeMade', ...noted },
@@ -228,6 +233,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
         .join('{\n'),
       ...workOf('till', { sessions: session(cutAt('0a1b2c3', { name: 'till-1', branch: 'till-1' })) }),
       ...workOf('gone', { workspace: '/moved', sessions: session(cutAt('0a1b2c3')) }),
+      ...workOf('lost', { workspace: '/moved', sessions: session(cutAt('0a1b2c3', { branch: 'lost-1' })) }),
       ...workOf('notes', { workspace: '/notes' }),
       [`${data}/notes/agents/S1-READ.json`]: JSON.stringify({
         name: 'S1-READ',
@@ -277,6 +283,11 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       [`git -C "${treeOf('a6')}" branch worktree-agent-a6-detached`, `gave no reason. `, unlock('a6'), tree('a6')],
     ],
     [treeOf('a7'), ['Somebody locked it, for this reason: on a stick. ', unlock('a7'), tree('a7')]],
+    // Its branch has no line of its own, whose command would delete what the copy alone leads to.
+    [
+      treeOf('c2'),
+      [`\`git -C "/shop" worktree repair "${treeOf('c2')}"\`. `, 'the copy and its Git branch worktree-agent-c2.'],
+    ],
     [treeOf('b1'), [`The folder ${treeOf('b1')}/shut in it could not be looked through`, 'No command']],
     ['the Git branch shop-1', ["Your project's folder /shop is on this branch now. Switch it", branch('shop-1')]],
     ['the Git branch worktree-agent-a1', [copyAbove, branch('worktree-agent-a1')]],
@@ -305,6 +316,10 @@ test('what is the person\u2019s to delete is named, each with its command, and n
   // Nobody can tell a project that is gone from one that was moved, and of one without git there is nothing to say.
   const always = expected.slice(-2).map(([thing]) => thing)
   expect((await list($, 'gone')).map(({ thing }) => thing)).toEqual(['/moved', ...always])
+  // Its works stand in one line, with the branches that nobody could name afterwards.
+  const [moved, ...more] = (await list($, null)).filter(({ thing }) => thing === '/moved')
+  expect(more).toEqual([])
+  expect(moved?.stays).toContain('wherever it is: shop-1, lost-1.')
   expect((await list($, 'notes')).map(({ thing }) => thing)).toEqual(always)
 })
 

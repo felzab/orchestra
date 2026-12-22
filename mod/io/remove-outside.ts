@@ -31,7 +31,7 @@ const treesLine = '.claude/worktrees/'
 export async function listOutside($: EngineInterface, scope: Scope, work: string | null): Promise<readonly Outside[]> {
   const found = await gather($, scope, work)
   const made = await Promise.all(found.made.map(({ value }) => judgeMade($, value, found)))
-  const left = await Promise.all(found.going.map((one) => listLeft($, one)))
+  const left = await Promise.all(byProject(found.going).map((one) => listLeft($, one)))
   const settings = found.going.map(({ work: { workspace } }) =>
     settingsPath({ ...scope, place: { ...scope.place, workspace } }, 'project'),
   )
@@ -41,7 +41,7 @@ export async function listOutside($: EngineInterface, scope: Scope, work: string
   }
   return [
     ...[...made, kept, ...left].flat(),
-    ...found.unreadable.map(judgeUnread),
+    ...[...found.going.flatMap(({ unreadable }) => unreadable), ...found.unreadable].map(judgeUnread),
     { thing: outsideTexts.online, stays: outsideTexts.onlineStays },
   ]
 }
@@ -239,35 +239,63 @@ async function readGoing($: EngineInterface, scope: Scope, work: Work): Promise<
   }
 }
 
-/** The trees and branches that still stand of a work's agents, landed or not, and of its sessions. */
+/** The works of one project as one, so that what they left there is looked at and named once. */
+function byProject(going: readonly Going[]): readonly Going[] {
+  const projects = new Map<string, Going>()
+  for (const one of going) {
+    const place = one.folder ?? one.work.workspace
+    const { trees = [], branches = [] } = projects.get(place) ?? {}
+    projects.set(place, {
+      ...one,
+      trees: new Set([...trees, ...one.trees]),
+      branches: new Set([...branches, ...one.branches]),
+    })
+  }
+  return [...projects.values()]
+}
+
+/** The trees and branches that still stand of the agents of a project's works, landed or not, and of their sessions. */
 async function listLeft($: EngineInterface, going: Going): Promise<readonly Outside[]> {
-  const { folder } = going
-  const unread = going.unreadable.map(judgeUnread)
-  if (going.trees.size + going.branches.size === 0) return unread
-  const notAsked = [{ thing: folder ?? going.work.workspace, stays: outsideTexts.notAsked }, ...unread]
-  // Gone, moved, or on a drive that is not connected. An agent has a tree's name also where there never was a git.
-  if (folder === null) return going.branches.size === 0 ? unread : notAsked
+  const { work, folder } = going
+  if (going.trees.size + going.branches.size === 0) return []
+  if (folder === null) {
+    // Gone, moved, or on a drive that is not connected. An agent has a tree's name also where there never was a git.
+    if (going.branches.size === 0) return []
+    return [{ thing: work.workspace, stays: outsideTexts.projectGone([...going.branches]) }]
+  }
 
   const checkouts = await listCheckouts($, folder)
   const refs = await askGit($, folder, ['for-each-ref', '--format=%(refname)', 'refs/heads'])
-  if (checkouts === null || refs === null) return notAsked
-  const isOurs = ({ path, isThere }: Checkout): boolean =>
-    isThere && going.trees.has(path.split(`/${treesLine}`).at(-1) ?? '')
-  const trees = checkouts.filter(isOurs)
+  if (checkouts === null || refs === null) return [{ thing: folder, stays: outsideTexts.notAsked }]
+  const nameOf = ({ path }: Checkout): string => path.split(`/${treesLine}`).at(-1) ?? ''
+  const ours = checkouts.filter((one) => going.trees.has(nameOf(one)))
+  const trees = ours.filter(({ isThere }) => isThere)
+  // Git goes on naming the old place of each tree once the project was moved, and the tree lies in the new one.
+  const main = checkouts[0]?.path ?? folder
+  const moved: Outside[] = []
+  const ofMoved = new Set<string | null>()
+  for (const one of ours.filter(({ isThere }) => !isThere)) {
+    const place = `${main}/${treesLine}${nameOf(one)}`
+    if (!(await $.fs.exists(`${place}/.git`))) continue
+    moved.push({ thing: place, stays: outsideTexts.copyMoved(main, place, one.branch) })
+    ofMoved.add(one.branch)
+  }
   const barOf = (branch: string): string => {
     const on = checkouts.find((one) => one.branch === branch)
     if (on === undefined) return ''
     if (!on.isThere) return outsideTexts.copyGone(folder, on.path, on.lock)
     return trees.includes(on) ? outsideTexts.copyAbove : outsideTexts.folderOn(on.path)
   }
-  const branches = refs.map((ref) => ref.replace('refs/heads/', '')).filter((branch) => going.branches.has(branch))
+  const branches = refs
+    .map((ref) => ref.replace('refs/heads/', ''))
+    .filter((branch) => going.branches.has(branch) && !ofMoved.has(branch))
   return [
     ...(await Promise.all(trees.map((tree) => judgeTree($, folder, tree)))),
+    ...moved,
     ...branches.map((branch) => ({
       thing: outsideTexts.branchName(branch),
       stays: outsideTexts.branch(folder, branch, barOf(branch)),
     })),
-    ...unread,
   ]
 }
 
