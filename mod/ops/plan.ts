@@ -220,7 +220,7 @@ export async function findMisplaced(
   let folders = null as Promise<readonly [string, string]> | null
   for (const [field, path] of given) {
     if (!isAbsolute(path)) {
-      if (!isInProject(path)) return planTexts.outsideProject(field)
+      if (!isInProject(path)) return planTexts.outsideProject(field, path)
       continue
     }
     folders ??= Promise.all([spellPath($, `${folder}/design`), spellPath($, `${folder}/specs`)])
@@ -228,7 +228,7 @@ export async function findMisplaced(
     // Both folders were spelled, so a path that cannot be, as on a drive that is missing, lies in neither.
     const spelled = await spellPath($, path).catch(() => null)
     if (spelled === null || ![design, specs].some((inside) => spelled.startsWith(`${inside}/`))) {
-      return planTexts.elsewhere(field, design, specs)
+      return planTexts.elsewhere(field, path, design, specs)
     }
   }
   return null

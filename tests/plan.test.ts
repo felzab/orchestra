@@ -114,7 +114,7 @@ test('a path that climbs out, or whose start a shell or Windows reads outside th
     const folder = folderOf()
     const { text, exitCode } = await callPlan(folder, { items: [item({ paths: [path] })] })
     expect([path, exitCode]).toEqual([path, 1])
-    expect(text).toContain(planTexts.outsideProject('items[0].paths[0]'))
+    expect(text).toContain(planTexts.outsideProject('items[0].paths[0]', path))
     expect(folder.files.has(planPath)).toBe(false)
   }
   const folder = folderOf()

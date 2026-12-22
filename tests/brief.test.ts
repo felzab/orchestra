@@ -174,6 +174,8 @@ test('paths on a research, and one outside the project or the work, are refused 
     ['research', 'docs/a.md'],
     ['build', '../outside.md'],
     ['proof', '/elsewhere/design/a.md'],
+    // Inside the project a path is given relative to it.
+    ['build', '/shop/src/cart.ts'],
   ] as const) {
     const folder = folderOf()
     const { text, exitCode } = await callBrief(folder, { item: 'S1', job, paths: [path] })
@@ -181,33 +183,6 @@ test('paths on a research, and one outside the project or the work, are refused 
     expect(text).toContain(`"paths[0]" names "${path}"`)
     expect(briefed(folder)).toEqual([])
   }
-})
-
-test("a path in the work's own design/ stays absolute in the order where the work's folder lies inside the project's", async () => {
-  // The data folder inside the project's, as where XDG_DATA_HOME points there.
-  const inner = '/shop/.data/orchestra'
-  const innerShop = `${inner}/shop`
-  const engine = makeCaller({
-    env: { HOME: '/home/ada', XDG_DATA_HOME: '/shop/.data' },
-    files: {
-      [`${inner}/held/${await keyOf('/shop')}.json`]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
-      [`${innerShop}/work.json`]: JSON.stringify({ ...recorded, sessions: [session] }),
-      [`${innerShop}/plan.json`]: planOf([till]),
-      [`${innerShop}/design/a.md`]: '# The design\n',
-    },
-  })
-  const folder = withEngine(inProject(engine))
-  const answer = await callBrief(folder, { item: 'S1', job: 'build', paths: [`${innerShop}/design/a.md`] })
-  expect(answer.exitCode).toBe(0)
-  expect(engine.files.get(briefFile(innerShop, 'S1-BUILD'))).toContain(`\n- \`${innerShop}/design/a.md\`\n`)
-})
-
-test("an absolute path inside the project's folder stands in the order relative to it, and once where the item names it", async () => {
-  const folder = folderOf()
-  const paths = ['/shop/src/cart.ts', '/shop/src/till.ts']
-  expect((await callBrief(folder, { item: 'S1', job: 'build', paths })).exitCode).toBe(0)
-  const order = folder.files.get(briefFile(shop, 'S1-BUILD')) ?? ''
-  expect(order).toContain('## Paths\n\n- `src/till.ts`\n- `src/cart.ts`\n\n')
 })
 
 test('a refused path is briefed once after override, and in an unchecked session, and the refusal says so', async () => {

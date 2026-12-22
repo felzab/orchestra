@@ -85,11 +85,6 @@ export const briefCallTexts = {
     "with Claude Code's TaskStop, or send it more work with SendMessage.",
   noPaths: (field: string, path: string, job: string): string =>
     `"${field}" names ${quoted(path)}, and an agent on the job "${job}" changes no file: give it no paths.`,
-  /** `folder` is the work's. `brief` takes each form `plan` takes, and an absolute path inside the project too. */
-  misplaced: (field: string, path: string, folder: string): string =>
-    `"${field}" names ${quoted(path)}, which is not taken: a path is relative to the project's folder, opens with a ` +
-    'plain name, never climbs out by ".." nor holds a part of dots and spaces alone, or is absolute inside the ' +
-    `project's folder, or inside the work's own ${folder}/design/ or ${folder}/specs/.`,
   /** `check` is the name of the reason that could not be asked, and `told` the sentence on the fault. */
   unjudged: (check: string, told: string): string =>
     `The check "${check}" of the order broke, so no order was written. ${told}`,
@@ -117,7 +112,6 @@ export const briefSteps = {
   readEarlier: 'read what the earlier agent left',
   askRefusals: 'ask the reasons for which an order is refused',
   maskTexts: 'take secrets out of the notes and the paths',
-  placePaths: "place the paths in the project's folder",
   gather: 'gather what the order is rendered from',
   findChecklists: 'find the checklists of the order',
   findName: "find the agent's name",

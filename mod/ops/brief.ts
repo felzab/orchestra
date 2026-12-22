@@ -97,7 +97,7 @@ export function brief(
           type: 'array',
           items: line,
           description:
-            "Files the agent is to change beyond those its item names, each relative to the project's folder, or absolute inside it or inside the work's own design/ or specs/ folder.",
+            "Files the agent is to change beyond those its item names, each relative to the project's folder, or absolute inside the work's own design/ or specs/ folder.",
         },
         strongest: {
           type: 'boolean',
@@ -170,27 +170,17 @@ export function pathRefusal($: EngineInterface): BriefRefusal {
       if (first === undefined) return null
       const found = findJob(job)
       if (found.kind !== 'job' || !getsTree(found.job)) return briefCallTexts.noPaths(first[0], first[1], job)
-      for (const [field, path] of given) {
-        const isMisplaced = (await findMisplaced($, folder, [[field, path]])) !== null
-        if (isMisplaced) return briefCallTexts.misplaced(field, path, folder)
-      }
-      return null
+      return findMisplaced($, folder, given)
     },
   }
 }
 
 /**
- * A path as the order names it: one given absolute inside the project's folder relative to that folder, as the plan
- * holds every other, any other absolute one spelled, so that a drive's case, a separator or a link does not decide where
- * it lies, and a relative one as given. `workspace` is the project's folder and `folder` the work's, whose own paths stay
- * absolute, also where the work's folder lies inside the project's. One that cannot be spelled stays as given.
+ * A path as the order names it: an absolute one spelled, so that a drive's case, a separator or a link does not decide
+ * where it lies, and a relative one, or one that cannot be spelled, as given.
  */
-async function placeOf($: EngineInterface, workspace: string, folder: string, path: string): Promise<string> {
-  if (!isAbsolute(path)) return path
-  const spell = (one: string): Promise<string | null> => spellPath($, one).catch(() => null)
-  const [project, work, spelled] = await Promise.all([spell(workspace), spell(folder), spell(path)])
-  if (spelled === null || (work !== null && spelled.startsWith(`${work}/`))) return spelled ?? path
-  return project !== null && spelled.startsWith(`${project}/`) ? spelled.slice(project.length + 1) : spelled
+function spelled($: EngineInterface, path: string): Promise<string> {
+  return isAbsolute(path) ? spellPath($, path).catch(() => path) : Promise.resolve(path)
 }
 
 /**
@@ -303,7 +293,7 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
   if (after?.kind === 'end') return after
 
   // The order is a file every agent of it reads, so a secret in the notes or a path is not kept there. The reasons judge
-  // what the order holds: each text with its secrets taken out once, then each path placed once.
+  // what the order holds: each text with its secrets taken out once, then each path spelled once.
   const typed = [
     ...(fields.notes === undefined ? [] : [['notes', fields.notes] as const]),
     ...pathsOf(input).map((path, index) => [`paths[${String(index)}]`, path] as const),
@@ -320,9 +310,7 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
   ]
   const notes = masked.find(({ field }) => field === 'notes')?.text
   const given = masked.filter(({ field }) => field !== 'notes').map(({ text }) => text)
-  const paths = await step(briefSteps.placePaths, () =>
-    Promise.all(given.map((path) => placeOf($, call.place.workspace, folder, path))),
-  )
+  const paths = await Promise.all(given.map((path) => spelled($, path)))
   const judged: JsonObject = {
     ...input,
     ...(notes === undefined ? {} : { notes }),
@@ -593,7 +581,7 @@ interface Gathered {
   readonly info: Awaited<ReturnType<EngineInterface['session']['info']>>
 }
 
-/** `more` are the call's own paths, placed as `placeOf` says, and `folder` the work's. */
+/** `more` are the call's own paths, spelled already, and `folder` the work's. */
 async function gather(
   $: EngineInterface,
   call: Call,
@@ -612,12 +600,10 @@ async function gather(
   // The session's branch as its record names it, and else the one that is checked out; the tree starts at the commit.
   const named = session.branch ?? copy?.branch ?? null
   const commit = copy?.commit ?? null
-  // So that a drive's case, a separator or a link does not decide whether a path lies in the work's design/ or specs/.
-  const spell = (path: string): Promise<string> => spellPath($, path).catch(() => path)
-  const own = await Promise.all(item.paths.map((path) => (isAbsolute(path) ? spell(path) : Promise.resolve(path))))
+  const own = await Promise.all(item.paths.map((path) => spelled($, path)))
   return {
     item: { ...item, paths: [...new Set([...own, ...more])] },
-    workFolder: await spell(folder),
+    workFolder: await spelled($, folder),
     hasGit: copy !== null,
     base: copy !== null && named !== null && commit !== null ? { branch: named, commit } : null,
     hasJobPage: hasPage.kind === 'found' && hasPage.value,
