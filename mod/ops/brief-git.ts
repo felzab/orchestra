@@ -3,7 +3,6 @@ import type { EngineInterface } from 'claude-code'
 import { findJob, getsTree, type Job, typeOf } from '../core/jobs.ts'
 import type { BriefPart, BriefRefusal } from '../core/types.ts'
 import { git } from '../io/git.ts'
-import { historyOf } from '../io/history.ts'
 import { briefGitTexts } from '../text/brief-git.ts'
 import { pathsOf } from './brief.ts'
 import { findMisplaced, isAbsolute } from './plan.ts'
@@ -20,12 +19,12 @@ export function gitRefusal($: EngineInterface): BriefRefusal {
   return {
     name: 'git',
     isPassable: false,
-    ask: async ({ job: name, item, input, folder, scope }) => {
+    ask: async ({ job: name, item, input, folder, scope, history: askHistory }) => {
       const found = findJob(name)
       if (found.kind !== 'job' || !getsTree(found.job)) return null
       const { job } = found
       const { workspace } = scope.place
-      const history = await historyOf($, workspace)
+      const history = await askHistory()
       if (history.git === 'yes') return (await isTreeForeign($, workspace)) ? briefGitTexts.newSessionNeeded : null
 
       if (readers.includes(job)) return null

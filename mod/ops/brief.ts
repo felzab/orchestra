@@ -34,7 +34,6 @@ import {
   type Helper,
   type Plan,
   type PlannedItem,
-  type Session,
   type Work,
 } from '../core/records.ts'
 import type {
@@ -216,15 +215,20 @@ export function strongestRefusal($: EngineInterface): BriefRefusal {
 export const successorRefusal: BriefRefusal = {
   name: 'after',
   isPassable: false,
-  ask: ({ input, takenUp }) => {
+  ask: async ({ input, orders }) => {
     // As `readCall` judged it: the name the earlier agent's record gives.
     const { after } = givenOf(input)
+    if (after === undefined) return null
     // The newest, since two calls at once may each have written one.
-    const newest = takenUp.at(-1)
-    const sentence =
-      after === undefined || newest === undefined ? null : briefCallTexts.succeeded(after, newest.path, newest.name)
-    return Promise.resolve(sentence)
+    const newest = (await orders()).items.findLast(({ succeeds }) => succeeds === after)
+    return newest === undefined ? null : briefCallTexts.succeeded(after, newest.path, newest.name)
   },
+}
+
+/** Asks at the first need, and gives that answer to everyone who asks later. */
+export function once<T>(ask: () => Promise<T>): () => Promise<T> {
+  let asked: Promise<T> | null = null
+  return () => (asked ??= ask())
 }
 
 /** The fields of a call. `strongest` is read by the reasons for which an order is refused, `after` as the call is read. */
@@ -292,7 +296,9 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
   if (item === undefined) return end(refuse(briefCallTexts.unknownItem(id)))
   // Judged here and not among the reasons, so that neither override nor an unchecked session passes it.
   const { after: named } = fields
-  const after = named === undefined ? null : await step(briefSteps.readEarlier, () => readEarlier($, call, name, named))
+  const orders = once(() => readOrders($, folder))
+  const after =
+    named === undefined ? null : await step(briefSteps.readEarlier, () => readEarlier($, call, name, named, orders))
   if (after?.kind === 'end') return after
 
   // The order is a file every agent of it reads, so a secret in the notes or a path is not kept there. The reasons judge
@@ -331,7 +337,8 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
       folder,
       scope: call,
       isPlanSession: session.name === `${name}-plan`,
-      takenUp: after?.takenUp ?? [],
+      history: once(() => historyOf($, call.place.workspace)),
+      orders,
     },
     told,
     held: name,
@@ -354,13 +361,13 @@ async function readEarlier(
   scope: Call,
   work: string,
   typed: string,
+  readAll: RefusalFacts['orders'],
 ): Promise<
   | { readonly kind: 'end'; readonly outcome: Outcome }
   | {
       readonly kind: 'found'
       readonly value: Earlier
       readonly open: readonly string[]
-      readonly takenUp: readonly Filed[]
     }
 > {
   const end = (outcome: Outcome) => ({ kind: 'end', outcome }) as const
@@ -386,7 +393,7 @@ async function readEarlier(
   const open = ledger.items.filter(({ kind, agent }) => kind === 'question' && agent === name)
   const messages = messagesFile(folder, name)
   const [orders, hasMessages, tree] = await Promise.all([
-    readOrders($, folder),
+    readAll(),
     reach($, messages, $.fs.exists(messages)),
     treeOf($, record.value),
   ])
@@ -409,7 +416,6 @@ async function readEarlier(
       forerunners: forerunners.value,
     },
     open: open.map(({ id }) => id),
-    takenUp: orders.items.filter(({ succeeds }) => succeeds === name),
   }
 }
 
@@ -480,7 +486,7 @@ async function writeBrief(
   { facts, told, held, job, work, requirements, earlier, handedOn }: Extract<Read, { kind: 'read' }>,
   { parts, rules }: Lists,
 ): Promise<Outcome> {
-  const { item, session, input, folder, isPlanSession } = facts
+  const { item, session, input, folder, isPlanSession, history } = facts
   // The notes and the paths as they were judged, which the order holds.
   const fields = givenOf(input)
   const notes = fields.notes ?? null
@@ -489,7 +495,7 @@ async function writeBrief(
 
   const type = typeOf(job)
   const root = $.plugin.root
-  const gathered = await step(briefSteps.gather, () => gather($, call, { item, job, session }, paths, folder))
+  const gathered = await step(briefSteps.gather, () => gather($, call, { item, job, session, history }, paths, folder))
   const found = await step(briefSteps.findChecklists, () => checklistsOf(rules, { item: gathered.item, job, work }))
   // A checklist that cannot be read would be left out of the order without a word.
   const [unreadable] = found.unreadable
@@ -582,13 +588,18 @@ interface Gathered {
 async function gather(
   $: EngineInterface,
   call: Call,
-  { item, job, session }: { readonly item: PlannedItem; readonly job: Job; readonly session: Session },
+  {
+    item,
+    job,
+    session,
+    history: askHistory,
+  }: Pick<RefusalFacts, 'item' | 'session' | 'history'> & { readonly job: Job },
   more: readonly string[],
   folder: string,
 ): Promise<Gathered> {
   const page = `${$.plugin.root}/jobs/${job}.md`
   const [history, settings, info, hasPage] = await Promise.all([
-    historyOf($, call.place.workspace),
+    askHistory(),
     readSettings($, call),
     $.session.info(),
     reach($, page, $.fs.exists(page)),

@@ -4,12 +4,13 @@ import { findJob, typeOf } from '../core/jobs.ts'
 import { readFacts } from '../core/order.ts'
 import { asHelper } from '../core/records.ts'
 import type { BriefRefusal, RefusalFacts } from '../core/types.ts'
-import { readOrders, recordFile } from '../io/agents.ts'
+import { recordFile } from '../io/agents.ts'
 import { isUnlanded } from '../io/claims.ts'
-import { readJson, readText } from '../io/store.ts'
+import { readJson } from '../io/store.ts'
+import { unlandedWork } from '../io/unlanded.ts'
 import { nameFile } from '../io/work.ts'
 import { briefClaimTexts } from '../text/brief-claims.ts'
-import { spelled } from './brief.ts'
+import { once, spelled } from './brief.ts'
 
 /**
  * Refuses a writer's order that names a path another writer's order names too, or a folder above or below it, while that
@@ -22,7 +23,7 @@ export function claimRefusal($: EngineInterface): BriefRefusal {
 
 async function findTaken(
   $: EngineInterface,
-  { item, job, input, folder, scope }: RefusalFacts,
+  { item, job, input, folder, scope, orders: readAll }: RefusalFacts,
 ): Promise<string | null> {
   const found = findJob(job)
   if (found.kind !== 'job' || found.type !== 'writer') return null
@@ -32,7 +33,7 @@ async function findTaken(
   const paths = [...own, ...more]
   if (paths.length === 0) return null
 
-  const orders = await readOrders($, folder)
+  const orders = await readAll()
   const [shut] = orders.unreadable
   if (shut !== undefined) return nameFile(shut)
   const line = new Set<string>()
@@ -40,21 +41,22 @@ async function findTaken(
     line.add(name)
     name = orders.items.find((one) => one.name === name)?.succeeds ?? null
   }
-  for (const { name, path } of orders.items) {
+  // The work's folder bears its name.
+  const work = folder.slice(folder.lastIndexOf('/') + 1)
+  // One look through the whole work answers for every order that meets.
+  const left = once(() => unlandedWork($, scope, work))
+  for (const { name, text } of orders.items) {
     if (line.has(name)) continue
-    const order = await readText($, path)
-    if (order.kind === 'unreadable') return nameFile(order.file)
     // One whose header names no job starts no agent.
-    const facts = order.kind === 'found' ? readFacts(order.value, name) : null
+    const facts = readFacts(text, name)
     if (facts === null || typeOf(facts.job) !== 'writer' || facts.item === item.id) continue
     const met = paths.flatMap((one) => facts.paths.filter((other) => meet(one, other)).map((other) => ({ one, other })))
     const [first] = met
     if (first === undefined) continue
     const record = await readJson($, recordFile(folder, name), asHelper)
     if (record.kind === 'unreadable') return nameFile(record.file)
-    // The work's folder bears its name. An order without a record waits to be dispatched.
-    const work = folder.slice(folder.lastIndexOf('/') + 1)
-    if (record.kind === 'missing' || (await isUnlanded($, scope, work, record.value))) {
+    // An order without a record waits to be dispatched.
+    if (record.kind === 'missing' || (await isUnlanded($, record.value, left))) {
       return briefClaimTexts.taken(first.one, name, first.other)
     }
   }

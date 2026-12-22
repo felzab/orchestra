@@ -297,9 +297,10 @@ async function askSetUp(steps: StartSteps, scope: Scope, { inForce }: Settings):
  * linked worktree the tree lies under the main checkout (docs/platform.md, D24).
  */
 async function treeRootFor($: EngineInterface, scope: Scope, job: Job): Promise<string | null> {
+  if (!getsTree(job)) return null
   const { workspace } = scope.place
   const history = await historyOf($, workspace)
-  if (history.git !== 'yes' || !getsTree(job)) return null
+  if (history.git !== 'yes') return null
   return history.mainCheckout === null ? workspace : spellPath($, history.mainCheckout)
 }
 
