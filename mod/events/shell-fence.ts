@@ -53,8 +53,7 @@ async function landingOf($: EngineInterface, { path, isEntry }: Changed): Promis
   const home = async () => (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE')) ?? ''
   const whole = path.startsWith('~') ? `${await home()}${path.slice(1)}` : path
   const [, folder, name] = (isEntry ? /^(.*[\\/])(?!\.\.?$)([^\\/]+)$/.exec(whole) : null) ?? []
-  const spell = (one: string): Promise<string> => spellPath($, one.replace(/(?<=[^\\/:])[\\/]+$/, ''))
-  return folder === undefined || name === undefined ? spell(whole) : below(await spell(folder), name)
+  return folder === undefined || name === undefined ? spellPath($, whole) : below(await spellPath($, folder), name)
 }
 
 const below = (folder: string, name: string): string => `${folder.replace(/\/$/, '')}/${name}`
