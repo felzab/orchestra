@@ -983,7 +983,10 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const isShut = (path: string): boolean =>
         unreadable.has(`${at.path}/${path}`) && own.get(path) !== at.index.get(path) && !isIgnored(at, path)
       const shut = [...own.keys()].filter((path) => isTaken(path) && isShut(path))
-      if (shut.length > 0 && !args.includes('--ignore-errors')) return fatal('adding files failed')
+      if (shut.length > 0 && !args.includes('--ignore-errors')) {
+        const lines = [`open("${shut[0] ?? ''}"): Permission denied`, `unable to index file '${shut[0] ?? ''}'`]
+        return ended(128, '', printed([...lines.map((line) => `error: ${line}`), 'fatal: adding files failed']))
+      }
       stage(at, (path) => isTaken(path) && !shut.includes(path))
       if (shut.length > 0) return ended(1, '', `error: unable to index file '${shut[0] ?? ''}'\n`)
       return ignored.length > 0 ? ended(1, '', `The following paths are ignored:\n${printed(ignored)}`) : ok()
@@ -993,10 +996,12 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       at.index = new Map()
       return ok()
     },
-    lsFiles: (at, args, _stdin, folder) => {
+    lsFiles: (at, args, stdin, folder, isLiteral) => {
       if (folder !== at.path)
         throw new Error('The made-up git lists files from the top alone, since git lists those below.')
-      allow('ls-files', args, ['--others', '--exclude-standard', '-z'], 0)
+      const { before, paths: named } = pathsOf(args, stdin)
+      allow('ls-files', before, ['--others', '--exclude-standard', '-z'], 0)
+      const names = named?.map((path) => nameOf(at, folder, path, isLiteral)) ?? ['']
       if (args.includes('--others') !== args.includes('--exclude-standard')) {
         throw new Error('The made-up git lists what is tracked, or "--others" with "--exclude-standard".')
       }
@@ -1006,7 +1011,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       return listed(
         'ls-files',
         args,
-        paths.map((path) => ({ path, line: path })),
+        paths.filter((path) => names.some((name) => isBelow(path, name))).map((path) => ({ path, line: path })),
       )
     },
     commit: (at, args) => {

@@ -64,7 +64,7 @@ export async function noteTip(
 }
 
 /** The commit a name stands for in this folder, or `null` where it stands for none, or there is no git or no folder. */
-async function commitOf($: EngineInterface, folder: string, name: string): Promise<string | null> {
+export async function commitOf($: EngineInterface, folder: string, name: string): Promise<string | null> {
   const answer = await git($, folder, ['rev-parse', '--verify', '--quiet', name])
   return answer === 'missing' || answer.exitCode !== 0 ? null : answer.stdout.trim()
 }
