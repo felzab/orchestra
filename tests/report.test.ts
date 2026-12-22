@@ -70,8 +70,8 @@ const given: JsonObject = {
   summary: 'The cart keeps its items across a reload.',
   done: [{ what: 'Stored the cart in the session', evidence: 'pnpm test cart exited 0' }],
   requirements: [
-    { id: 'REQ-3', verdict: 'met', evidence: 'tests/cart.test.ts passes', reason: null },
-    { id: 'REQ-4', verdict: 'not-met', evidence: 'a guest loses it', reason: 'It waits on REQ-5' },
+    { id: 'REQ-3', verdict: 'met', evidence: 'tests/cart.test.ts passes' },
+    { id: 'REQ-4', verdict: 'not-met', evidence: 'a guest loses it' },
   ],
   findings: [],
   questions: [],

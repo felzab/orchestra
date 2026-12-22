@@ -472,12 +472,11 @@ Each precondition has a `command`, a `requirement` or both.
 | `items` | a list or `null` | The pieces of work an agent is sent out for |
 | `items[].id` | text of the form S7 | Its id. Never give one a second time |
 | `items[].title` | text | Its title |
-| `items[].paths` | a list of texts | The files it changes: each relative to the project's folder, or absolute inside the work's `design/` or `specs/` |
+| `items[].paths` | a list of texts | The files it changes. `brief` refuses an order that changes one outside the project's folder and the work's `design/` and `specs/` |
 | `items[].requirements` | a list of texts | The ids of its requirements |
 | `items[].premises` | a list | What it takes as given |
 | `items[].premises[].claim` | text | The claim |
 | `items[].premises[].source` | text | Where it can be checked |
-| `items[].expectedChangedLines` | a whole number, 0 or more, or `null` | How many lines it is expected to change |
 | `items[].landed` | text or `null` | The commit that brought its work into the session's branch, `null` until then and once that was undone |
 
 ### `<work>/rulings.jsonl`
@@ -645,18 +644,14 @@ is written `[]`.
 | `requirements[].id` | text of the form REQ-7 | The requirement |
 | `requirements[].verdict` | one of `met`, `met-in-part`, `not-met`, `built-differently` | How far it is met |
 | `requirements[].evidence` | text | What shows it |
-| `requirements[].reason` | text or `null` | Why it is not met as written |
 | `findings` | a list or `null` | Needed unless `unstructured` stands: what it found wrong |
 | `findings[].title` | text | The finding in a line |
 | `findings[].class` | one of `important`, `minor`, `optional` | How much it matters |
-| `findings[].silent` | true or false | Whether nothing fails or shows where it bites |
-| `findings[].origin` | one of `this-change`, `earlier` | Whether this work brought it in |
 | `findings[].place` | an object | Where it stands |
 | `findings[].place.path` | text | The file |
 | `findings[].place.symbol` | text | The name or the heading in it |
 | `findings[].harm` | text | What goes wrong |
 | `findings[].likelihood` | text | How likely that is |
-| `findings[].checklist` | text or `null` | The item of a checklist that found it |
 | `findings[].repair` | text | The smallest repair |
 | `findings[].proof` | text or `null` | A command or a quoted passage that shows it |
 | `findings[].unproven` | true, false or `null` | Whether it stands without a proof |
@@ -667,7 +662,6 @@ is written `[]`.
 | `notTested` | a list of texts or `null` | What no test of its covers, a writer's alone |
 | `riskiestLine` | text or `null` | The line it trusts least, a writer's alone |
 | `unstructured` | text or `null` | Its last text, where it ended without a report |
-| `notNamed` | a list of texts or `null` | Needed with `unstructured`: the requirements of its order, which it named none of |
 
 ### `<work>/<session>/scratch/agent-<id>/set-up.json`
 

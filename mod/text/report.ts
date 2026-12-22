@@ -26,21 +26,15 @@ const classWords: Readonly<Record<Finding['class'], string>> = {
   optional: 'Optional',
 }
 
-const originWords: Readonly<Record<Finding['origin'], string>> = {
-  'this-change': 'brought in by this change',
-  earlier: 'there before this change',
-}
-
 /** What the agent reads of each field of the tool. */
 const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   status:
     'How the round ended: done; done-with-concerns, where something stands that the coordinator should weigh; or needs-answer, where you wait on a question.',
   summary: 'What you did and found, in words a reader who saw none of your work follows, in at most 1,500 bytes.',
   done: 'Each thing you did, with the evidence that it holds, such as a command and its exit code.',
-  requirements:
-    'For each requirement id your order names, and for no other: its verdict, the evidence, and for every verdict but met the reason, which is null where it was met.',
+  requirements: 'For each requirement id your order names, and for no other: its verdict and the evidence.',
   findings:
-    'Each finding: its title; class, one of important, minor and optional; silent, true where nothing fails or shows where it bites; origin, this-change where this change brought it in and earlier where it stood before; place, its path and symbol; harm; likelihood; checklist, the checklist item that found it, or null; repair, the smallest repair; and proof, a command or a quoted passage, or null with unproven true.',
+    'Each finding: its title; class, one of important, minor and optional; place, its path and symbol; harm; likelihood; repair, the smallest repair; and proof, a command or a quoted passage, or null with unproven true.',
   questions: 'What you need the coordinator or the person to answer.',
   notVerified: 'What you could not check, each with the command that would check it.',
   wrongInBrief: 'Each claim of your order that the files contradict.',
@@ -84,19 +78,16 @@ export const reportTexts = {
   item: '- ',
   /** An item of a list within an item, which belongs to it. */
   evidence: '  - Evidence: ',
-  reason: '  - Reason: ',
   findingTitle: (number: number) => `### ${String(number)}. `,
   place: '- Place: ',
   harm: '- Harm: ',
   likelihood: '- Likelihood: ',
-  checklist: '- Found by the checklist item: ',
   repair: '- Smallest repair: ',
   proof: '- Proof: ',
   where: ({ path, symbol }: Finding['place']) => `${path} :: ${symbol}`,
   /** One line for each requirement id, so that each can be found by its id. */
   verdict: ({ id, verdict }: Verdict) => `- ${id}: ${verdictWords[verdict]}`,
-  findingKind: ({ class: weight, silent, origin }: Finding) =>
-    `- ${classWords[weight]}, ${silent ? 'silent where it bites' : 'shows where it bites'}, ${originWords[origin]}`,
+  findingClass: ({ class: weight }: Finding) => `- ${classWords[weight]}`,
   unproven: '- Proof: none, since it is marked unproven',
 
   // Where a call is refused, each a clause without a full stop, as those of mod/text/fields.ts are
@@ -109,15 +100,12 @@ export const reportTexts = {
   writersOwn: (field: string) => `"${field}" is a writer's alone; leave it out or give null`,
   /** `field` names the place of the id, as `requirements[2].id`. */
   notOnOrder: (field: string, id: string) => `"${field}" is ${id}, which your order does not name`,
-  /** `verdict` names its place, as `requirements[2]`. */
-  noReason: (verdict: string) => `"${verdict}.reason" is missing or blank; a verdict other than met gives its reason`,
   noVerdict: (ids: readonly string[]) =>
     `"requirements" gives no verdict for ${ids.length === 1 ? '' : 'each of '}${ids.join(', ')}, which your order names`,
 
   // The page of an agent that ended with no report filed
   unstructured: '## Its last text',
   noReport: 'It ended with no report filed, so its last text stands here as it gave it.',
-  notNamed: (id: string) => `- ${id}: not named`,
 }
 
 /** The counts of a report's findings by class, as the coordinator reads them. */
@@ -221,7 +209,6 @@ export const endSteps = {
   findAgent: 'read which work the agent belongs to',
   readRecord: "read the agent's record",
   readReport: "read the agent's report",
-  readPlan: 'read the plan',
   writeRecord: "write the agent's record",
   writeReport: 'write the unstructured report',
   writePage: "write the unstructured report's page",

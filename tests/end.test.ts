@@ -30,14 +30,6 @@ const endOf = (status: AgentReportInput['status']): AgentReportInput => ({
   text: `${marker}: finished`,
 })
 
-/** The plan's S1 names REQ-3 and REQ-4. */
-const plan = {
-  format: 1,
-  sessions: [],
-  requirements: ['REQ-3', 'REQ-4'].map((id) => ({ id, statement: 'It holds.', source: 'ruling 1', proof: 'a test' })),
-  items: [{ id: 'S1', title: 'The cart', paths: ['src/cart.ts'], requirements: ['REQ-3', 'REQ-4'], premises: [] }],
-}
-
 /** A writer's report of round 1, as the tool stores it, with one finding of each class and one question. */
 const report = {
   name: 'S1-BUILD',
@@ -50,12 +42,9 @@ const report = {
   findings: (['important', 'optional', 'optional'] as const).map((weight) => ({
     title: 'A guest loses the cart',
     class: weight,
-    silent: true,
-    origin: 'earlier',
     place: { path: 'src/cart.ts', symbol: 'restore' },
     harm: 'The items go.',
     likelihood: 'Each guest.',
-    checklist: null,
     repair: 'Keep it.',
     proof: 'pnpm test cart',
   })),
@@ -96,11 +85,10 @@ function folderOf({
     conversation: me,
     dispatchedAt: '2026-01-02T03:04:05+00:00',
   }
-  const helper = { name: 'S1-BUILD', session: 'shop-1', state: 'running', report: null, agentId, item: 'S1', rounds: 1 }
+  const helper = { name: 'S1-BUILD', session: 'shop-1', state: 'running', report: null, agentId, rounds: 1 }
   const engine = makeCaller({
     files: {
       ...worked(me).files,
-      [`${shop}/plan.json`]: JSON.stringify(plan),
       [`${data}/started/${agentId}.json`]: JSON.stringify(index),
       [record]: JSON.stringify({ ...helper, ...change }),
       ...files,
@@ -241,7 +229,7 @@ test('a key in the last text of an agent is filed in neither its unstructured re
   for (const path of [stored, page]) expect(folder.files.get(path), path).not.toContain(key)
 })
 
-test('a second end without the call files its text as unstructured, naming every requirement id of the order', async () => {
+test('a second end without the call files its text as unstructured', async () => {
   const folder = folderOf({ change: { isSentBack: true } })
   const { result } = await end(folder.$, endOf('completed'))
   expect(result).toEqual({ text: endTexts.unstructured('S1-BUILD', page) })
@@ -249,12 +237,7 @@ test('a second end without the call files its text as unstructured, naming every
   expect(result.text).not.toContain(marker)
   expect(folder.sent).toEqual([])
   const filed = JSON.parse(folder.files.get(stored) ?? '{}') as Record<string, unknown>
-  expect(filed).toMatchObject({
-    name: 'S1-BUILD',
-    round: 1,
-    unstructured: `${marker}: finished`,
-    notNamed: ['REQ-3', 'REQ-4'],
-  })
+  expect(filed).toMatchObject({ name: 'S1-BUILD', round: 1, unstructured: `${marker}: finished` })
   expect(folder.files.get(page)).toContain(marker)
   expect(recordOf(folder.files)).toMatchObject({ state: 'ended', report: page, isSentBack: false })
 })

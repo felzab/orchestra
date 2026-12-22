@@ -8,16 +8,8 @@
 import type { AgentReportInput, AgentReportResult, EngineInterface } from 'claude-code'
 import { type FaultPlace, StepFailed } from '../core/fault.ts'
 import { findOpenSession } from '../core/holder.ts'
-import { planFile, reportFile, reportPage, workFile, workFolder } from '../core/paths.ts'
-import {
-  asHelper,
-  asPlan,
-  asReport,
-  asWork,
-  type Helper,
-  type Report,
-  type UnstructuredReport,
-} from '../core/records.ts'
+import { reportFile, reportPage, workFile, workFolder } from '../core/paths.ts'
+import { asHelper, asReport, asWork, type Helper, type Report, type UnstructuredReport } from '../core/records.ts'
 import { renderReport } from '../core/report.ts'
 import { timeAt } from '../core/time.ts'
 import type { GoingOn, Scope, Unreadable, Written } from '../core/types.ts'
@@ -32,7 +24,7 @@ import { noteTip } from '../io/tree-record.ts'
 import { nameFile } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { stopWords } from '../ops/registry.ts'
-import { hasReportFault, idsOf, markReportFault } from '../ops/report.ts'
+import { hasReportFault, markReportFault } from '../ops/report.ts'
 import type { StopWords } from '../ops/stop.ts'
 import { endSteps, endTexts } from '../text/report.ts'
 import { makeScope, scopeFor } from './session.ts'
@@ -87,7 +79,7 @@ export async function answerReport(
   const close = (change: Change, said: Said): Promise<AgentReportResult> => closeEnd($, ending, change, said)
   /** Files its last text as it stands, as an unstructured report. */
   const fileLast = async (): Promise<AgentReportResult> => {
-    const filed = await fileUnstructured($, ending, record.value.item ?? null, e.text)
+    const filed = await fileUnstructured($, ending, e.text)
     if (filed === null) return close({ state: 'ended' }, { text: endTexts.notSentBack(name) })
     return close({ state: 'ended', report: page }, { text: accountOf(name, filed, page) })
   }
@@ -263,25 +255,21 @@ function accountOf(name: string, report: Report, page: string): string {
 }
 
 /**
- * Files the agent's last text as a report marked `unstructured`, with every requirement id of its order recorded as not
- * named, and its page beside it, with each key and token taken out. A file that cannot be written is a fault, so that the
- * end then goes on as Claude Code made it. `null` where another conversation took the folder, which is none.
+ * Files the agent's last text as a report marked `unstructured`, and its page beside it, with each key and token taken
+ * out. A file that cannot be written is a fault, so that the end then goes on as Claude Code made it. `null` where
+ * another conversation took the folder, which is none.
  */
 async function fileUnstructured(
   $: EngineInterface,
   { scope, folder, name, round }: Ending,
-  item: string | null,
   text: string,
 ): Promise<UnstructuredReport | null> {
-  const plan = await readJson($, planFile(folder), asPlan)
-  if (plan.kind === 'unreadable') throw new StepFailed(endSteps.readPlan, new Error(plan.file.cause))
   const masked = await maskWords($, scope, text)
   const report: UnstructuredReport = {
     name,
     round,
     at: timeAt(await $.clock.now()),
     unstructured: masked.text,
-    notNamed: idsOf(plan.kind === 'found' ? plan.value : null, item),
   }
   const filed = await writeJson($, scope, reportFile(folder, name, round), report)
   if (filed.kind === 'stopped') return null

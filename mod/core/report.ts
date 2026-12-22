@@ -123,21 +123,14 @@ function unproven(findings: readonly JsonValue[]): readonly string[] {
   })
 }
 
-/**
- * Each verdict whose id the order does not name, each one but `met` without a reason, and in one clause every id of the
- * order that has none.
- */
+/** Each verdict whose id the order does not name, and in one clause every id of the order that has none. */
 function offOrder(verdicts: readonly JsonValue[], ids: readonly string[]): readonly string[] {
   const given = verdicts.map((verdict) => (isObject(verdict) && typeof verdict.id === 'string' ? verdict.id : null))
   const strangers = given.flatMap((id, index) =>
     id === null || ids.includes(id) ? [] : [texts.notOnOrder(`requirements[${String(index)}].id`, id)],
   )
-  const unreasoned = verdicts.flatMap((verdict, index) => {
-    const isBare = isObject(verdict) && verdict.verdict !== 'met' && !hasText(verdict.reason)
-    return isBare ? [texts.noReason(`requirements[${String(index)}]`)] : []
-  })
   const missing = ids.filter((id) => !given.includes(id))
-  return [...strangers, ...unreasoned, ...(missing.length === 0 ? [] : [texts.noVerdict(missing)])]
+  return [...strangers, ...(missing.length === 0 ? [] : [texts.noVerdict(missing)])]
 }
 
 /** Whether a value is a text with something in it besides white space. */
@@ -166,10 +159,6 @@ export function renderReport(report: Report): string {
           texts.unstructured,
           '',
           ...prose('', report.unstructured),
-          '',
-          texts.requirements,
-          '',
-          ...listOr(report.notNamed.map(texts.notNamed)),
         ]
       : renderGiven(report)
   return `${[...head, ...body].join('\n').trimEnd()}\n`
@@ -190,13 +179,7 @@ function renderGiven(report: GivenReport): readonly string[] {
     ),
     ...section(
       texts.requirements,
-      listOr(
-        requirements.flatMap((verdict) => [
-          texts.verdict(verdict),
-          ...given(texts.evidence, verdict.evidence),
-          ...(verdict.reason === null ? [] : given(texts.reason, verdict.reason)),
-        ]),
-      ),
+      listOr(requirements.flatMap((verdict) => [texts.verdict(verdict), ...given(texts.evidence, verdict.evidence)])),
     ),
     ...section(
       texts.findings,
@@ -212,15 +195,14 @@ function renderGiven(report: GivenReport): readonly string[] {
 }
 
 function renderFinding(finding: GivenReport['findings'][number], index: number): readonly string[] {
-  const { title, place, harm, likelihood, checklist, repair, proof } = finding
+  const { title, place, harm, likelihood, repair, proof } = finding
   return [
     ...given(texts.findingTitle(index + 1), title),
     '',
-    texts.findingKind(finding),
+    texts.findingClass(finding),
     ...given(texts.place, texts.where(place)),
     ...prose(texts.harm, harm),
     ...given(texts.likelihood, likelihood),
-    ...(checklist === null ? [] : given(texts.checklist, checklist)),
     ...prose(texts.repair, repair),
     ...(proof === null || !hasText(proof) ? [texts.unproven] : given(texts.proof, proof)),
   ]
