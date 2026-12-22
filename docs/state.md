@@ -148,7 +148,7 @@ Without this file orchestra does not find the work. If the file was cut off, com
 anew from [the example](#workworkjson):
 
 - `name` is the name of the work's folder.
-- `workspace` is the path of the project's folder: in git what `git rev-parse --show-toplevel` prints
+- `workspace` is the path of the project's folder: in Git what `git rev-parse --show-toplevel` prints
   there, and otherwise the folder's own path. Where a part of the path is a link, write the path of the
   folder the link leads to; on Linux and macOS `pwd -P` prints it, and in PowerShell
   `(Get-Item <folder>).Target`, with the folder that is the link itself. Upper and lower case count: each name
@@ -162,8 +162,19 @@ anew from [the example](#workworkjson):
 
 Several works can belong to one folder, so look into the `work.json` of every work. Where `workspace` is
 the old path or begins with it, as that of a worktree inside the project does, write the new one in its
-place, spelled as [`work.json` is damaged](#workjson-is-damaged) says. Then delete each file in `held/`
-whose `work` is one of these works, since the new path has another key.
+place, spelled as [`work.json` is damaged](#workjson-is-damaged) says. Do the same with `target` in each file
+in `written/`. Then delete each file in `held/` whose `work` is one of these works, since the new path has
+another key.
+
+Git keeps the old path of each agent's copy of the project too. Where copies stand under `.claude/worktrees/`
+in the new place, tell Git so for each one, or it takes them for gone:
+
+```sh
+git -C "<new path>" worktree repair "<new path>/.claude/worktrees/agent-<id>"
+```
+
+Then write the new path of the copy into `tree` in each file of the works' folder `agents/` that names the old
+one.
 
 ### A line of the log or of the ledger is damaged
 
@@ -189,9 +200,22 @@ Update orchestra, and leave the field `format` alone.
 
 ### A work is to go altogether
 
-Orchestra deletes no work by itself. Close its conversations, then delete the work's folder under the
-data root, the folder of the same name under the cache root, the file in `held/` whose `work` is
-this work, and each file in `started/` whose `work` is this work. Nothing brings them back.
+Type `/orchestra:remove work=<work>`, or `/orchestra:remove` alone for everything orchestra keeps on this
+computer. It shows what would go and what stays, asks once, and deletes nothing while an agent of the work
+is at work. Nothing brings back what is deleted. Where something could not be deleted, type the same
+command again: the work's `work.json` goes last, so orchestra still finds the rest.
+
+By hand:
+
+1. Close the work's conversations.
+2. Delete the file in `held/` whose `work` is this work, and each file in `started/` whose `work` is this
+   work.
+3. Delete the folder of the work's name under the cache root, and at last the one under the data root.
+
+What agents left in the project stays either way. `git worktree list`, typed in the project's folder, names
+their copies of it, and `git branch` their branches, each named `worktree-agent-` and an id. The command says how
+to delete each of them. By hand, look for them before you delete the work, since its folder `agents/` says which
+are its own.
 
 ## Under the data root
 
@@ -200,11 +224,14 @@ this work, and each file in `started/` whose `work` is this work. Nothing brings
 
 ### Beside the works
 
+`/orchestra:remove`, typed alone, deletes all of these and every work, once it has listed them and you said yes.
+`my-settings.json` and `policies/` go only with the answer that names your settings.
+
 | File | What it is for | Who writes it | When it goes |
 | --- | --- | --- | --- |
 | `my-settings.json` | The settings you chose for all your projects. [The configuration](configuration.md) lists them, with what each takes. Where the file is missing or damaged every setting has its default, and where one value is not allowed that one has | `/orchestra:do config`, and you | When you delete it |
-| `policies/<id>.json` | [One yes of yours](#policiesidjson) that orchestra looks up later, such as the one to a project's command | Nothing yet | When you delete it, which takes the yes back |
-| `written/<id>.json` | [One thing orchestra made or changed](#writtenidjson) outside its two roots. Keep these files: no other place names those things | Orchestra, before it changes a project's configuration file | When you delete it |
+| `policies/<id>.json` | [One yes of yours](#policiesidjson) that orchestra looks up later, such as the one to a project's command | Orchestra, when you say yes to a project's command | When you delete it, which takes the yes back |
+| `written/<id>.json` | [One thing orchestra made or changed](#writtenidjson) outside its two roots. Keep these files: no other place names those things | Orchestra, before it sets up Git in a folder, writes one of Git's settings there or adds a line to Git's exclude file | When you delete it |
 | `waiting/<workspace>/<work>-<id>.json` | [One open entry](#waitingworkspacework-idjson) of a work that has ended | Nothing yet | When you delete it, because it is done |
 | `held/<workspace>.json` | [The conversation that works in a folder](#heldworkspacejson). It locks nothing and never runs out | Orchestra, when a conversation takes the folder | When you delete it. The end of a session leaves it |
 | `started/<agentId>.json` | [Which work an agent belongs to](#startedagentidjson), by Claude Code's id of it. Where it cannot be read, orchestra does not know the agent as its own: it records none of its messages, its result is not filed, and Claude Code asks before it reads the work's files | Orchestra, when the agent starts | When you delete it, or when [the work goes](#a-work-is-to-go-altogether). Delete none of an agent that still runs |
@@ -214,20 +241,20 @@ this work, and each file in `started/` whose `work` is this work. Nothing brings
 
 ### In the folder of a work
 
-Orchestra deletes none of these by itself. They go when [the work goes](#a-work-is-to-go-altogether). A
+Orchestra deletes none of these unasked. They go when [the work goes](#a-work-is-to-go-altogether). A
 folder in the data root that holds no `work.json` is no work, and orchestra leaves it alone.
 
 | File | What it is for | Who writes it |
 | --- | --- | --- |
 | `<work>/work.json` | [The work itself](#workworkjson): its folder, its sessions and their conversations | Orchestra, from the first session on |
-| `<work>/plan.json` | [The plan](#workplanjson): the sessions the work is cut into, and the items agents are sent out for | You. Orchestra sets a session's `state` in it, and Claude's `plan` call adds items, each with its requirements |
+| `<work>/plan.json` | [The plan](#workplanjson): the sessions the work is cut into, and the items agents are sent out for | You. Orchestra sets a session's `state` and an item's `landed` in it, and Claude's `plan` call adds items, each with its requirements |
 | `<work>/plan.md` | The plan as a page to read, made from `plan.json`. Mend that file and not this one | Nothing yet |
 | `<work>/request.md` | What you asked for, in your words: each sentence on a line of its own behind its number and a full stop. What you add later stands below under a heading with its date and goes on counting. Keep the numbers, since other files name them | Orchestra |
 | `<work>/byhand.md` | What was done by hand while a part of orchestra was broken, one thing on each line: `- <time> · <operation> · <what was done> · <evidence>` | You or Claude. Each `/orchestra:do begin` shows the lines and leaves them there. Claude enters each one by its own operation and then takes it out of the file |
 | `<work>/rulings.jsonl` | [Your answers](#workrulingsjsonl), one on each line | Nothing yet |
 | `<work>/amendments.jsonl` | [Where the work left the plan](#workamendmentsjsonl), one change on each line | Nothing yet |
 | `<work>/log/<k>.jsonl` | [What happened](#worklogkjsonl), one thing on each line. A file that has reached 1 MiB takes no more lines, and the next number begins | Orchestra |
-| `<work>/ledger/<k>.jsonl` | [What is open and what was closed](#workledgerkjsonl), one step on each line, in files as the log's | Orchestra, where an agent's question, its start or a message to it waits |
+| `<work>/ledger/<k>.jsonl` | [What is open and what was closed](#workledgerkjsonl), one step on each line, in files as the log's | Orchestra, where an agent's question, its start or a message to it waits, and for each file a writer changes |
 | `<work>/agents/<NAME>.json` | [One agent](#workagentsnamejson) and how far it is | Orchestra, from the agent's dispatch on |
 | `<work>/briefs/<NAME>.md` | The order an agent was given. The agent's name is taken once the file stands, and the start of an agent of that name reads it | Orchestra, at Claude's `brief` call, once: no later call changes it |
 | `<work>/messages/<NAME>.md` | The messages between the coordinator and an agent. Each stands below a heading `## <time> · round <n> · <who> to <whom>`, as it was sent, between two fences of backticks, and a line below it says where it was not delivered | Orchestra, at each such message |
@@ -251,15 +278,19 @@ edit them as you like.
 
 None of these needs mending. Delete what you like while no conversation works on the work.
 
+One more file lies outside both roots: while a command of the project's own runs, what it prints stands in the
+system's temporary folder, in a file named `orchestra-` and eight hex digits. It goes when the command ends. One that
+Escape or a crash left there you can delete.
+
 | File or folder | What it is for | Who writes it | When it goes |
 | --- | --- | --- | --- |
 | `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep its files | Orchestra | What lies in it, at the end of that test |
-| `<work>/<session>/scratch/<NAME>/` | The working files of an agent | The agent itself, which orchestra lets write there | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin`, or when you delete it |
-| `<work>/<session>/scratch/agent-<id>/set-up.txt` | What the project's set-up command printed in an agent's own copy of the project | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin`, or when you delete it. While the agent's copy of the project stands, it stays |
-| `<work>/<session>/scratch/agent-<id>/set-up.json` | [What that command left](#worksessionscratchagent-idset-upjson) in the copy that git does not ignore, so that it is not taken for the agent's work | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin`, or when you delete it. While the agent's copy of the project stands, it stays |
-| `<work>/<session>/captures/` | Pictures of the pages Claude looked at | Nothing yet | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin`, or when you delete it |
-| `<work>/<session>/pages/` | The pages that put decisions to you, with their pictures | Nothing yet | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin`, or when you delete it |
-| `<work>/<session>/gate/` | What the project's own check printed | Nothing yet | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin`, or when you delete it |
+| `<work>/<session>/scratch/<NAME>/` | The working files of an agent | The agent itself, which orchestra lets write there | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
+| `<work>/<session>/scratch/agent-<id>/set-up.txt` | The project's set-up command, what became of it, and the last 40 lines it printed in an agent's own copy of the project | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it. While the agent's copy of the project stands, it stays |
+| `<work>/<session>/scratch/agent-<id>/set-up.json` | [What that command left](#worksessionscratchagent-idset-upjson) in the copy that Git does not ignore, so that it is not taken for the agent's work | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it. While the agent's copy of the project stands, it stays |
+| `<work>/<session>/captures/` | Pictures of the pages Claude looked at | Nothing yet | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
+| `<work>/<session>/pages/` | The pages that put decisions to you, with their pictures | Nothing yet | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
+| `<work>/<session>/gate/` | What the project's own check and the steps of a landing printed, one file for each command that ran. The name of a step's file begins with the agent's name. More than a million characters go on in a second file, which has `.2.txt` behind the first one's name, then in `.3.txt` and so on | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
 | `<work>/<session>/undo/` | The copy of the project in which `undo` makes its Git commit | Orchestra | At the end of the same `/orchestra:do undo`. One that a crash left goes at the next one in that session, or with the session's other working files |
 
 ## What stands in each file
@@ -272,8 +303,8 @@ A field inside another is written with a dot, as `end.how`, and one of each entr
 | Field | Takes | What it holds |
 | --- | --- | --- |
 | `id` | text | The file's name without its ending |
-| `words` | text | Your yes in your own words |
-| `question` | text or `null` | What you were asked |
+| `words` | text | Your yes in your own words, or the answer you chose |
+| `question` | text or `null` | What you were asked. With a yes to one of the project's own commands: that command |
 | `argument` | text or `null` | Why you said so |
 | `work` | text | The work in which you said it |
 | `at` | a time | When |
@@ -284,7 +315,7 @@ A field inside another is written with a dot, as `end.how`, and one of each entr
 
 | Field | Takes | What it holds |
 | --- | --- | --- |
-| `kind` | one of `excludeLine`, `git`, `gitConfig`, `projectConfig`, `page`, `issue`, `pullRequest`, `comment` | What was made: in this order a line in git's exclude file, a git repository, a setting of git, a value in the project's configuration, a published page, and on GitHub an issue, a pull request or a comment |
+| `kind` | one of `excludeLine`, `git`, `gitConfig`, `page`, `issue`, `pullRequest`, `comment` | What was made: in this order a line in Git's exclude file, a Git repository, a setting of Git, a published page, and on GitHub an issue, a pull request or a comment |
 | `target` | text | The path or the link of it |
 | `value` | any value or `null` | What was written there |
 | `work` | text or `null` | The work it was done for |
@@ -365,7 +396,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `workspace` | text | The path of the folder the work is about |
 | `remote` | text or `null` | The address of the project's remote repository |
 | `capabilities` | an object | What was found on this computer. In each of its fields `null` means that nobody has looked |
-| `capabilities.git` | true, false or `null` | Whether the folder is in git |
+| `capabilities.git` | true, false or `null` | Whether the folder is in Git |
 | `capabilities.remote` | true, false or `null` | Whether it has a remote repository |
 | `capabilities.publish` | true, false or `null` | Whether a page can be published |
 | `capabilities.browser` | true, false or `null` | Whether a browser can take pictures of a view |
@@ -379,20 +410,20 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `sessions` | a list | The sessions, the oldest first |
 | `sessions[].number` | a whole number, 1 or more | Its number |
 | `sessions[].name` | text | Its name |
-| `sessions[].branch` | text or `null` | Its branch in git |
+| `sessions[].branch` | text or `null` | Its branch in Git |
 | `sessions[].base` | text or `null` | The branch it started from |
 | `sessions[].conversations` | a list | The conversations that worked on it |
 | `sessions[].conversations[].id` | text | The id of the conversation, as Claude Code gives it |
 | `sessions[].conversations[].title` | text or `null` | The title orchestra last gave it |
 | `sessions[].conversations[].since` | a time | When it joined the session |
 | `sessions[].start` | a time | When the session began |
-| `sessions[].end` | a time or `null` | When it ended, `null` while it goes on. Nothing yet writes it: once a session is finished, write the time yourself, and the next one can be opened |
+| `sessions[].end` | a time or `null` | When it ended, `null` while it goes on. `/orchestra:do end` writes it, and the next one can then be opened |
 | `sessions[].way` | one of `small`, `full` | Whether it works in the short way for small changes or in the full one |
 | `sessions[].wayReason` | text or `null` | Why |
 | `sessions[].changedLinesAtOpen` | a whole number, 0 or more, or `null` | How many changed lines stood in the project when it began, `null` where nobody counted |
 | `sessions[].stoppedAt` | a time or `null` | When you stopped the session's agents or let them finish. While it is set no agent starts; `null` once you went on |
 | `sessions[].isSwitching` | true, false or `null` | Whether you let the agents finish before a change of account, so that you are told when the last one has ended. A missing field means `null` |
-| `sessions[].isBranchOurs` | true, false or `null` | Whether orchestra made the branch. It never deletes another one |
+| `sessions[].isBranchOurs` | true, false or `null` | Whether orchestra made the branch. It never deletes another one. This one it deletes by itself once the session has ended and the branch is merged. Work that GitHub merged as one new commit it knows as merged only where GitHub's program `gh` is installed and signed in, so without `gh` delete such a branch yourself |
 | `sessions[].beganAt` | text or `null` | The commit the session began at |
 | `sessions[].carried` | a list of texts or `null` | The files with changes of yours that were in no commit and came along on the session's branch |
 | `sessions[].sweptAt` | a time or `null` | When the session's working files were deleted |
@@ -515,14 +546,13 @@ Each precondition has a `command`, a `requirement` or both.
 
 Each kind has more fields of its own. Leave them as they are. Where the list names the fields of a kind,
 orchestra reads them again, and a line of that kind that lacks one counts as damaged. These are the kinds.
-Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged`, `landed`, `undone`, `discarded`, `gateRan`,
-`changedOutside` and `ownEdit`:
+Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged` and `ownEdit`:
 
 - `opened`: a session began.
 - `wentOn`: another conversation went on with it.
 - `configured`: a setting was changed.
 - `overridden`: a refusal was passed once, with the reason.
-- `unchecked`: you switched the refusals off or on again.
+- `unchecked`: you switched the refusals off or on again, or a call went on past one while they were off.
 - `refused`: a call was refused.
 - `fault`: something in orchestra itself broke.
 - `usage`: how much of the week's allowance is used.
@@ -555,6 +585,10 @@ Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged`, `landed`, `u
 - `ownEdit`: Claude set out to change a file of the project itself, and not through an agent. `path` is the file's
   whole path.
 
+Orchestra refuses an agent a change outside its own places. For the agent's shell commands this fence
+is a reminder that stops the common mistake at the moment it is made; it is no security boundary.
+Where it misses a change to the project's folder or to the work's own, a line `changedOutside` names the file.
+
 ### `<work>/ledger/<k>.jsonl`
 
 An entry begins with a line whose `event` is `open`. It stays open until a line with the same `id` and the
@@ -574,7 +608,7 @@ the highest number.
 | `holder` | text or `null` | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or an agent's name. With `claim`: the agent that holds the file |
 | `trigger` | text or `null` | What the entry waits for. This version writes `slot`, for room among the agents that run at once, and `go-on`, for you to lift a stop. A later one writes others, such as `landed:<NAME>` for the work of an agent |
 | `agent` | text or `null` | With `dispatch` and `message`: the agent whose start or message is held back. With `question`: the agent that asked |
-| `how` | text or `null` | On `close` it is needed: how the entry ended |
+| `how` | text or `null` | On `close` it is needed: how the entry ended. With `claim` it is one of four words. `landed` and `discarded` say what became of the agent's work, `ended` that the agent ended and left no change, and `left` that another writer came to the file of an agent that no longer runs and has no work waiting |
 | `evidence` | text or `null` | On `close` it is needed: what shows it |
 
 An entry that was opened and closed:
@@ -661,8 +695,8 @@ This one lies under the cache root.
 
 | Field | Takes | What it holds |
 | --- | --- | --- |
-| `files` | a list | The files the project's set-up command left in the agent's copy that git does not ignore |
+| `files` | a list | The files the project's set-up command left in the agent's copy that Git does not ignore |
 | `files[].path` | text | The path in the copy |
 | `files[].isNew` | true or false | Whether the command made the file. `false` for a file of the project's that it changed |
-| `files[].size` | a number | Its size in bytes |
-| `files[].mtimeMs` | a number | When it was last changed, in milliseconds since 1970 |
+| `files[].size` | a number | Its size in bytes, 0 for a link and for a file the command deleted |
+| `files[].mtimeMs` | a number | When it was last changed, in milliseconds since 1970, 0 for a link and for a file the command deleted |

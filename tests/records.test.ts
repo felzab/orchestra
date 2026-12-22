@@ -67,9 +67,9 @@ const policy: Required<Policy> = {
   digest: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
 }
 const written: Required<WrittenThing> = {
-  kind: 'projectConfig',
-  target: '/shop/.claude/orchestra/config.json',
-  value: 'gate',
+  kind: 'gitConfig',
+  target: '/shop/.git/config',
+  value: 'core.autocrlf=false',
   work: 'shop',
   session: 'shop-1',
   at,
@@ -457,7 +457,7 @@ test('a field of another kind is refused, and so is a time that cannot be compar
       return wrong.filter((one) => takes(form, value, field, one)).map(() => `${name}: ${field}`)
     }),
   )
-  expect(taken).toEqual(['written/<id>.json projectConfig: value'])
+  expect(taken).toEqual(['written/<id>.json gitConfig: value'])
 })
 
 test('a value is handed on whole, with a field a later orchestra added at any depth', () => {
