@@ -16,9 +16,12 @@ export const branchTexts = {
     `The Git branch ${branch} stays on this computer, since ${reason}.`,
   refused: (branch: string, words: string): string =>
     `The Git branch ${branch} stays on this computer, since Git did not allow it to go. It said:\n${workTexts.quote(words.trim())}`,
-  /** Where the checkout was moved: the files change under the person, and the base may lack what was merged on the host. */
+  /**
+   * Where the checkout was moved: the files change under the person, and the base may lack what was merged on the host. It
+   * is said of a branch without a commit of its own too.
+   */
   moved: (branch: string, base: string, hasRemote: boolean): string =>
-    `The Git branch ${branch} is merged and was deleted on this computer. The folder now stands on ${base}` +
+    `Nothing on the Git branch ${branch} is left to merge, so it was deleted on this computer. The folder now stands on ${base}` +
     (hasRemote ? '; work merged on GitHub shows here after the next git pull.' : '.'),
   staysThere: (branch: string, remote: string): string =>
     `The Git branch ${branch} stays on the server (${remote}), since a commit there differs from the one that was merged.`,

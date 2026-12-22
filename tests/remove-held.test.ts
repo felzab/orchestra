@@ -1,6 +1,5 @@
 // The files that name a removed work's folder.
 import { expect, test } from 'claude-code/testing'
-import type { Phase } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { takeHeld } from '../mod/io/remove-held.ts'
 import { data, makeCaller, run } from './caller.ts'
@@ -9,7 +8,8 @@ const fileOf = (name: string): string => `${data}/held/${name}.json`
 const naming = (work: string): string => JSON.stringify({ conversation: 'other', title: null, work })
 
 interface Holding {
-  readonly answer: Phase
+  /** Why the removal stops, or `null`. */
+  readonly why: string | null
   /** The files that stand afterwards, as each stood before. */
   readonly left: readonly string[]
 }
@@ -31,8 +31,8 @@ async function take(
       remove: (path: string) => (path === kept ? refuse(path) : fs.remove(path)),
     },
   } as typeof engine.$
-  const answer = await takeHeld($, await makeScope($, run), work)
-  return { answer, left: Object.keys(files).filter((path) => engine.files.get(path) === files[path]) }
+  const why = await takeHeld($, await makeScope($, run), work)
+  return { why, left: Object.keys(files).filter((path) => engine.files.get(path) === files[path]) }
 }
 
 const [shop, till, broken] = [fileOf('0a'), fileOf('0b'), fileOf('0c')]
@@ -47,17 +47,14 @@ test('the file that names the removed work goes, by what it says, and every othe
     ['beside a damaged one', damaged, 'shop', [till, broken]],
   ]
   for (const [name, files, work, stays] of cases) {
-    const { answer, left } = await take(files, work)
-    expect([name, answer.kind, left]).toEqual([name, 'goes', stays])
-    const said = answer.kind === 'goes' ? answer.said.join() : ''
-    expect([name, said.includes(broken)]).toEqual([name, stays.includes(broken)])
+    expect([name, await take(files, work)]).toEqual([name, { why: null, left: stays }])
   }
 })
 
 test('where one that names the work, or may, cannot go, the removal stops and names it', async () => {
   for (const held of [{ kept: shop }, { unread: shop }]) {
-    const { answer, left } = await take(both, 'shop', held)
-    expect([answer.kind, left]).toEqual(['stops', [shop, till]])
-    expect(answer.kind === 'stops' && answer.text).toContain(shop)
+    const { why, left } = await take(both, 'shop', held)
+    expect(left).toEqual([shop, till])
+    expect(why).toContain(shop)
   }
 })

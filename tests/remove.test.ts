@@ -4,11 +4,12 @@ import { expect, test } from 'claude-code/testing'
 import { cacheFiles, dataFiles, ownFolders } from '../mod/core/files.ts'
 import type { Helper, Work } from '../mod/core/records.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
+import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { outsideTexts } from '../mod/text/remove-outside.ts'
 import { removeTexts } from '../mod/text/remove.ts'
-import { callOf, data, held, inProject, makeCaller, recorded, run, shownIn } from './caller.ts'
+import { callOf, cutAt, data, held, inProject, makeCaller, me, recorded, run, shownIn } from './caller.ts'
 
 type Files = Readonly<Record<string, string>>
 
@@ -175,6 +176,9 @@ test('each name orchestra keeps is on the list, and each answer deletes what it 
     // The link counts as nothing: each of the seven files in the work's cache folder holds two bytes.
     if (!isAll) expect(asked[0]).toContain(`In ${cache}:\n- shop (14 B)`)
     expect(asked[0]?.includes('my-settings.json')).toBe(isAll)
+    // No other place holds these, and whoever wants to delete one work alone learns how.
+    expect(asked[0]).toContain('first copy what you want to keep')
+    expect(asked[0]?.includes('as in /orchestra:remove work=shop\n')).toBe(isAll)
 
     const isLeft = (path: string): boolean => made.files.get(path) === before.get(path)
     expect(own.filter(isLeft)).toEqual(own.filter(stays))
@@ -184,6 +188,21 @@ test('each name orchestra keeps is on the list, and each answer deletes what it 
     expect([made.files.get(exclude), text.includes(outsideTexts.lineTaken(line, exclude))]).toEqual(['', true])
     if (isAll) expect(text).toContain(removeTexts.deletedAll(answer === answers.works ? 'left' : 'deleted'))
     expect(made.files.has(noted)).toBe(!isAll)
+  }
+})
+
+test('a conversation whose own work is removed may write into an older one, and keeps a work that stays', async () => {
+  for (const [work, holds] of [
+    ['shop', null],
+    ['till', 'shop'],
+  ] as const) {
+    const mine = JSON.stringify({ conversation: me, title: null, work: 'shop' })
+    const files = { ...workOf('shop'), ...workOf('till'), [held]: mine }
+    const engine = computer({ files, answers: [answers.work] })
+    engine.state.set('heldWork', 'shop')
+    expect((await remove(engine, { work })).exitCode).toBe(0)
+    const { whatBars } = await makeScope(engine.$, run)
+    expect([work, engine.state.get('heldWork'), await whatBars()]).toEqual([work, holds, null])
   }
 })
 
@@ -265,6 +284,15 @@ test('what is no work this version can read is named and stays, and no name lead
     expect([work, exitCode, engine.asked, engine.steps]).toEqual([work, 1, [], []])
     expect(text).toContain(said)
   }
+})
+
+test('settings alone are asked about without a word on works', async () => {
+  const engine = computer({ files: { [`${data}/my-settings.json`]: '{}' }, answers: [answers.settings] })
+  const { text, exitCode } = await remove(engine)
+  expect([exitCode, engine.files.has(`${data}/my-settings.json`)]).toEqual([0, false])
+  expect(text).toContain(removeTexts.deletedAll('deleted'))
+  expect(engine.asked[0]).toContain(`only by "${answers.settings}"`)
+  expect(engine.asked[0]).not.toContain('work')
 })
 
 test('where a folder cannot be listed nothing is asked or deleted, and where there is nothing that is said', async () => {
@@ -359,14 +387,22 @@ test('the question holds the whole list of twenty works, and of a hundred as muc
   expect([twenty.shown, pathsIn(twenty.question).length]).toEqual([[], 41])
 
   // Of a hundred agents that nobody saw end five stand in the question, so that it can be asked at all.
-  const { shown, question } = await listed(100, (name) => agentOf(name, 'running'))
+  // The branch of a project that is no longer there, which nobody can name after the yes.
+  const lost = workOf('work-0', { sessions: recorded.sessions.map((one) => ({ ...one, ...cutAt('0a1b2c3') })) })
+  const isLost = (name: string): boolean => name === 'work-0'
+  const left = (name: string): Files => ({ ...agentOf(name, 'running'), ...(isLost(name) ? lost : {}) })
+  const { shown, question } = await listed(100, left)
+  const first = 'Before you delete anything, read what stays'
+  expect([question.includes(first), twenty.question.includes(first)]).toEqual([true, false])
   expect([shown.filter(isAgent).length, question.split('\n').filter(isAgent).length]).toEqual([100, 5])
   const all = pathsIn(shown.join('\n'))
   const some = pathsIn(question)
-  expect([all.length, some.length > 40, some.at(-1)]).toEqual([201, true, `${data}/my-settings.json`])
+  // One row more would not fit.
+  const isFull = question.length > 1950
+  expect([all.length, isFull, some.at(-1)]).toEqual([201, true, `${data}/my-settings.json`])
   expect(all).toEqual(expect.arrayContaining([...some]))
   expect(question).toContain(`and ${String(all.length - some.length)} more, listed above`)
-  expect(question).toContain('1 thing stays.')
+  expect(question).toContain('2 things stay.')
 })
 
 test('what began while the question stood open is never deleted, and a work or an agent among it stops all', async () => {
