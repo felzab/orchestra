@@ -303,15 +303,22 @@ test("the strongest model is briefed only where the person's strongestModelFor a
       const { text, exitCode } = await callBrief(folder, { item: 'S1', job, strongest: true })
       const asked = [shown, session, job]
       expect([...asked, exitCode]).toEqual([...asked, allowed[index] ? 0 : 1])
-      // The dispatch reads the ask from the call.
-      if (allowed[index]) expect(agentCallIn(text).model).toBe('fable')
-      if (allowed[index]) continue
+      // The order's first block holds the ask, where the dispatch reads it, and the call names no model.
+      if (allowed[index]) {
+        const [order = ''] = briefed(folder).map((path) => folder.files.get(path) ?? '')
+        expect((order.split('\n\n')[0] ?? '').split('\n')).toContain('Model: strongest')
+        expect(agentCallIn(text)).not.toHaveProperty('model')
+        continue
+      }
       expect(text).toContain(`strongestModelFor reads "${shown}"`)
       expect(briefed(folder)).toEqual([])
       // Without the ask, the same order is briefed, and its call names no model.
       const ordinary = await callBrief(folder, { item: 'S1', job })
       expect([...asked, ordinary.exitCode]).toEqual([...asked, 0])
       expect(agentCallIn(ordinary.text)).not.toHaveProperty('model')
+      expect(briefed(folder).map((path) => folder.files.get(path))).not.toContainEqual(
+        expect.stringContaining('Model: strongest'),
+      )
     }
   }
 })

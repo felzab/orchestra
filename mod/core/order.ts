@@ -40,6 +40,11 @@ export interface Order {
   /** The paths of the checklists that apply. */
   readonly checklists: readonly string[]
   readonly notes: string | null
+  /**
+   * Whether the coordinator asked for the strongest model and no reason refused it, which gives the header line
+   * `Model: strongest`. Absent where it did not ask.
+   */
+  readonly isStrongest?: boolean
 }
 
 /** The text of the order, each part in its place; a part with nothing to say is left out. */
@@ -53,6 +58,7 @@ export async function renderOrder(order: Order, parts: readonly BriefPart[]): Pr
     briefTexts.item(item.id, oneLine(item.title)),
     briefTexts.round(round),
   ]
+  if (order.isStrongest === true) header.push(briefTexts.strongest)
   if (order.earlier !== null) header.push(briefTexts.succeeds(oneLine(order.earlier.name)))
   if (base !== null) header.push(briefTexts.base(base.branch, base.commit))
   const pages = guidePages(root, { job, paths: item.paths, isPlanSession: order.isPlanSession })
@@ -146,16 +152,21 @@ export interface Earlier {
 }
 
 /**
- * The name that the header line `Succeeds:` of an order gives, or `null` where the order's first block, up to the first
- * empty line, holds none.
+ * The lines of an order's first block, up to the first empty line, which `renderOrder` writes and nothing typed can
+ * reach: the notes are indented in a later block.
  */
+const headerOf = (order: string): readonly string[] => (order.split(/\r?\n\r?\n/u)[0] ?? '').split(/\r?\n/u)
+
+/** The name that the header line `Succeeds:` of an order gives, or `null` where its first block holds none. */
 export function succeedsIn(order: string): string | null {
-  const [header = ''] = order.split(/\r?\n\r?\n/u)
   const opening = briefTexts.succeeds('')
-  const line = header.split(/\r?\n/u).find((one) => one.startsWith(opening))
+  const line = headerOf(order).find((one) => one.startsWith(opening))
   const name = line?.slice(opening.length).trim() ?? ''
   return name === '' ? null : name
 }
+
+/** Whether an order's first block asks for the strongest model, by its line `Model: strongest`. */
+export const asksStrongest = (order: string): boolean => headerOf(order).includes(briefTexts.strongest)
 
 /**
  * The block a successor's order adds after its header. Where the successor gets a tree, the merge of each branch the

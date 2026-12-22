@@ -21,7 +21,7 @@ import {
   workFile,
   workFolder,
 } from '../core/paths.ts'
-import { succeedsIn } from '../core/order.ts'
+import { asksStrongest, succeedsIn } from '../core/order.ts'
 import { promptFiles, promptOf } from '../core/prompt.ts'
 import { asHelper, asWork, type Helper, type Session, type Started } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
@@ -176,9 +176,9 @@ export async function answerAgentCall<E extends ToolCallInput>(
 
   const settings = await readSettings($, scope)
   const isPlanSession = live.session.name === `${live.work}-plan`
-  // `brief` gives the call `model: "fable"` where the entry let the job have the strongest model. The person may have
-  // lowered the entry since, so it is asked again here.
-  const isStrongest = fields.model === 'fable'
+  // The order asks for the strongest model where the entry let the job have it, and the call's own `model` counts for
+  // nothing. The person may have lowered the entry since, so it is asked again here.
+  const { isStrongest } = order
   if (isStrongest && !strongestAllows(settings.layers, order.job, isPlanSession)) {
     const { value } = settings.inForce.strongestModelFor
     return deny(standing(dispatchRefusals.strongest(JSON.stringify(value), order.job)))
@@ -464,6 +464,7 @@ interface OrderRead {
   readonly job: Job
   readonly item: string | null
   readonly succeeds: string | null
+  readonly isStrongest: boolean
   readonly paths: readonly string[]
   readonly text: string
 }
@@ -493,7 +494,7 @@ async function readOrder($: EngineInterface, folder: string, name: string): Prom
   // Read as `brief` reads it, from the first block alone, so that no line of the notes or of a later part names it.
   const predecessor = succeedsIn(text)
   const succeeds = predecessor !== null && isName(predecessor) ? predecessor : null
-  return { job: job.job, item, succeeds, paths: pathsIn(text), text }
+  return { job: job.job, item, succeeds, isStrongest: asksStrongest(text), paths: pathsIn(text), text }
 }
 
 /**

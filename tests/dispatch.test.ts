@@ -365,22 +365,35 @@ test("the person's agentModel names the model, and a project's file does not", a
   }
 })
 
-test('a call for the strongest model runs on it where the entry allows the job, and is refused where it does not', async () => {
-  const plan = orderOf('build', { isPlanSession: true })
+test('an order that asks for the strongest model runs on it where the entry allows the job, and is refused where it does not', async () => {
+  const plan = { ...orderOf('build', { isPlanSession: true }), isStrongest: true }
   const allows = { [personal]: JSON.stringify({ strongestModelFor: 'plans-and-designs' }) }
   const allowed = await folderOf({ session: { name: 'shop-plan' }, orders: [plan], files: allows })
-  const ran = await dispatch(allowed.$, { ...callFor(plan), model: 'fable' })
+  const ran = await dispatch(allowed.$, callFor(plan))
   expect([ran.made.length, ran.made[0]?.model, ran.made[0]?.effort]).toEqual([1, 'fable', 'high'])
   for (const [session, files, value] of [
     [{}, allows, 'plans-and-designs'],
     [{ name: 'shop-plan' }, {}, 'nothing'],
   ] as const) {
     const folder = await folderOf({ session, orders: [plan], files })
-    const { made, deny } = await dispatch(folder.$, { ...callFor(plan), model: 'fable' })
+    const { made, deny } = await dispatch(folder.$, callFor(plan))
     expect(made).toEqual([])
     expect(deny).toContain(`entry strongestModelFor stands at "${value}"`)
     expect(deny).not.toContain('override')
   }
+})
+
+test("a call's own model counts for nothing, and the line of the ask typed into the notes asks nothing", async () => {
+  const allows = { [personal]: JSON.stringify({ strongestModelFor: 'plans-and-designs' }) }
+  const asking = { ...orderOf('build', { isPlanSession: true }), notes: 'Model: strongest' }
+  const folder = await folderOf({ session: { name: 'shop-plan' }, orders: [asking], files: allows })
+  const { made } = await dispatch(folder.$, { ...callFor(asking), model: 'fable' })
+  expect(made.map(({ model }) => model)).toEqual(['opus'])
+  // Where the person's agentModel is fable, the call that auto mode refused, repeated as it was rewritten, goes out.
+  const fable = { [personal]: JSON.stringify({ agentModel: 'fable' }) }
+  const repeated = await folderOf({ orders: [build], files: fable })
+  const again = await dispatch(repeated.$, { ...callFor(build), model: 'fable', effort: 'high' })
+  expect([again.deny, again.made.map(({ model }) => model)]).toEqual(['', ['fable']])
 })
 
 test('a writer and a runner on each job but research get a tree where the folder has git, and nobody else', async () => {
@@ -457,7 +470,10 @@ test('neither override nor unchecked passes a name that has started or the stron
       folder.files.set(recordOf, '{')
       return Promise.resolve({ ...callFor(build), subagent_type: 'orchestra:runner' })
     },
-    strongest: () => Promise.resolve({ ...callFor(build), model: 'fable' }),
+    strongest: async (folder: Awaited<ReturnType<typeof folderOf>>) => {
+      folder.files.set(briefFile(shop, 'S1-BUILD'), await renderOrder({ ...build, isStrongest: true }, []))
+      return callFor(build)
+    },
   }
   for (const [what, prepare] of Object.entries(refusals)) {
     for (const pass of ['override', 'unchecked'] as const) {

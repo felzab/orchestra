@@ -4,11 +4,12 @@
 // The coordinator types none of the order but the notes, and the notes grant nothing (`mod/core/order.ts`). The name is
 // the next free one of the item and the job; it is taken by the file, which is made only where none stands, so two calls
 // at once each get a name of their own. `strongest` is passed on to the reasons for which an order is refused, which
-// judge it, and `strongest` that stands is carried to the dispatch on the returned call. `after` names an agent of the
-// work that does not run, whose work this one takes up: it is judged as the call is read, so that nothing passes its
-// refusal, and the order then says where that agent's order, reports, messages, questions, tree and branch stand, and
-// the branches of the agents whose work came to it. That an order takes the same agent's work up already is one of the
-// reasons, which `override` passes. Once the order is written, the agent's open questions close in the ledger.
+// judge it, and `strongest` that stands is written into the order's first block, where the dispatch reads it. `after`
+// names an agent of the work that does not run, whose work this one takes up: it is judged as the call is read, so that
+// nothing passes its refusal, and the order then says where that agent's order, reports, messages, questions, tree and
+// branch stand, and the branches of the agents whose work came to it. That an order takes the same agent's work up
+// already is one of the reasons, which `override` passes. Once the order is written, the agent's open questions close in
+// the ledger.
 import type { EngineInterface } from 'claude-code'
 import { settingOf } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
@@ -244,18 +245,13 @@ interface Given {
 const givenOf = (input: JsonObject): Given => input as unknown as Given
 const pathsOf = (input: JsonObject): readonly string[] => givenOf(input).paths ?? []
 
-/**
- * The `Agent` call that starts the agent. `isolation` stands only where the agent gets a tree of its own, and `model` only
- * where the coordinator asked for the strongest model and no reason refused it: the dispatch takes it as that ask, and
- * weighs the person's entry again when it starts the agent.
- */
+/** The `Agent` call that starts the agent. `isolation` stands only where the agent gets a tree of its own. */
 interface AgentCall {
   readonly subagent_type: string
   readonly name: string
   readonly description: string
   readonly prompt: string
   readonly isolation?: 'worktree'
-  readonly model?: 'fable'
 }
 
 /** What a call names, as the order is rendered from it, or the outcome that ends the call before. */
@@ -533,6 +529,7 @@ async function writeBrief(
     earlier,
     checklists,
     notes,
+    isStrongest: fields.strongest === true,
   })
 
   for (;;) {
@@ -550,7 +547,6 @@ async function writeBrief(
       description: briefCallTexts.description(job, item.id),
       prompt: dispatchTexts.orderLine(path),
       ...(hasTree ? { isolation: 'worktree' } : {}),
-      ...(fields.strongest === true ? { model: 'fable' } : {}),
     }
     // Only once the order that carries them stands; one that stays open is named, and the order stands all the same.
     const unclosed = earlier === null ? [] : await closeHandedOn($, call, held, earlier.name, handedOn, path)
