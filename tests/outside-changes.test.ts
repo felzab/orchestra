@@ -121,6 +121,32 @@ test("the person's own change that no commit holds is named where a script write
   }
 })
 
+test('a file in a submodule is named at each change, and the folder of one that moved to another commit', async () => {
+  const one = await shopOf()
+  one.files.set('/shop/lib/.git', 'gitdir: elsewhere')
+  one.files.set('/shop/lib/changed.txt', '')
+  // On a disk a folder has a time of its own.
+  const stat = async (path: string) => {
+    const found = await one.$.fs.stat(path)
+    return found.kind === 'dir' ? { ...found, mtimeMs: 5 } : found
+  }
+  const $ = { ...one.$, fs: { ...one.$.fs, stat } }
+  for (const [was, is, named] of [
+    ['clean', 'changed', '/shop/lib/changed.txt'],
+    // Git reports of the folder what it reported before.
+    ['changed', 'changed', '/shop/lib/changed.txt'],
+    ['clean', 'moved', '/shop/lib'],
+    // The new commit of the submodule was committed.
+    ['moved', 'clean', null],
+  ] as const) {
+    one.git.submodules.set('/shop/lib', was)
+    await one.start('a1')
+    if (is === 'changed') await one.script('/shop/lib/changed.txt')
+    one.git.submodules.set('/shop/lib', is)
+    expect([was, is, await one.end('a1', $)]).toEqual([was, is, named === null ? null : told('S1-BUILD', named)])
+  }
+})
+
 test('where nothing changed, or no listing was taken, nothing is named and no line is logged', async () => {
   const one = await shopOf()
   await one.start('a1')

@@ -163,9 +163,9 @@ const isSame = (one: Stand | null | undefined, other: Stand | null | undefined):
 async function standOf($: EngineInterface, path: string): Promise<Stand | null> {
   const found = await reach($, path, $.fs.stat(path))
   if (found.kind !== 'found') return null
-  const { isLink, size, mtimeMs } = found.value
-  // A listing gives 0 and 0 for a link, and this call what the link leads to.
-  return isLink ? { size: 0, mtimeMs: 0 } : { size, mtimeMs }
+  const { kind, isLink, size, mtimeMs } = found.value
+  // A listing gives 0 and 0 for a link, and this call what the link leads to. A folder is a submodule's.
+  return isLink || kind === 'dir' ? { size: 0, mtimeMs: 0 } : { size, mtimeMs }
 }
 
 async function listFiles(
@@ -178,19 +178,29 @@ async function listFiles(
   return new Map([...record, ...(hasGit ? (beforeStep ?? (await listCheckout($, scope.place.workspace))) : [])])
 }
 
-/** Each file that git reports as uncommitted, with `null` for one that is deleted. */
-async function listCheckout($: EngineInterface, workspace: string): Promise<ReadonlyMap<string, Stand | null>> {
-  const changes = await readChanges($, workspace)
-  // The agents' trees lie in the checkout too, and git reports each at most as a folder, which `readStands` leaves out.
-  const stands = await readStands($, workspace, changes)
-  return new Map(
-    changes.flatMap(({ path, code }): [string, Stand | null][] => {
+/**
+ * Each file that git reports as uncommitted, with `null` for one that is deleted. Of a submodule git reports the folder
+ * alone, whatever changed in it, so its own git is asked for the files. The folder stands for one that only moved to
+ * another commit.
+ */
+async function listCheckout($: EngineInterface, checkout: string): Promise<ReadonlyMap<string, Stand | null>> {
+  const changes = await readChanges($, checkout)
+  const stands = await readStands($, checkout, changes)
+  const listed = await Promise.all(
+    changes.map(async ({ path, code }): Promise<Iterable<[string, Stand | null]>> => {
+      const whole = `${checkout}/${path}`
       const stand = stands.get(path)
-      if (stand === undefined) return []
+      if (stand === undefined) {
+        // The agents' trees lie in the checkout too, and git reports each at most as a folder it does not track.
+        if (code === '??' || !(await $.fs.exists(`${whole}/.git`))) return []
+        const inside = await listCheckout($, whole)
+        return inside.size > 0 ? inside : [[whole, { size: 0, mtimeMs: 0 }]]
+      }
       const isGone = code.includes('D') && stand.size === 0 && stand.mtimeMs === 0
-      return [[`${workspace}/${path}`, isGone ? null : stand]]
+      return [[whole, isGone ? null : stand]]
     }),
   )
+  return new Map(listed.flatMap((some) => [...some]))
 }
 
 /** Each file in the folder and in those below it. A link is listed as what it is, and none is followed. */
