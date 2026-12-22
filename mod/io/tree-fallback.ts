@@ -208,7 +208,11 @@ async function add(
   unfinished = treeFallbackTexts.unfinished,
 ): Promise<AgentTree | NoTree> {
   try {
-    const answer = await git($, scope.place.workspace, ['worktree', 'add', ...args], { timeoutMs: makingLimit })
+    // On Windows, unless it is set so, git writes no path of more than 260 signs, and the copy lies deeper than the project.
+    const long = ['-c', 'core.longpaths=true']
+    const answer = await git($, scope.place.workspace, [...long, 'worktree', 'add', ...args], {
+      timeoutMs: makingLimit,
+    })
     if (answer === 'missing') return { refusal: treeFallbackTexts.gitMissing }
     return answer.exitCode === 0 ? tree : { refusal: answer.stderr.trim() }
   } catch (error) {
