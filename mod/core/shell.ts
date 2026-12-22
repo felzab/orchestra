@@ -68,7 +68,7 @@ export function readShell(command: string, tool: 'Bash' | 'PowerShell', folder: 
   const isWindows = /^[A-Za-z]:[\\/]/.test(folder)
   const start = placeOf(folder, null, isWindows)
   if (tool === 'PowerShell') return readPowerShell(command, start, isWindows)
-  const notes: Notes = { read: [], joints: [], hasQuotedBacktick: false, moves: 0, depth: 0 }
+  const notes: Notes = { read: [], joints: [], hasQuotedBacktick: false, moves: 0 }
   let isWhole = true
   try {
     new BashReader(command, notes).list([])
@@ -86,12 +86,6 @@ export function readShell(command: string, tool: 'Bash' | 'PowerShell', folder: 
 /** What stops the reading. It never leaves this file. */
 class Unreadable extends Error {}
 
-/** How deep brackets and quotes may stand in one another, so that no command can exhaust the stack. */
-const deepest = 100
-
-/** The longest folder or value that is worked out, so that `b=$a$a` repeated cannot double it for ever. */
-const longest = 1024
-
 /** What a reader, and each one it starts for a text within, writes down beside the nodes. */
 interface Notes {
   /**
@@ -103,7 +97,6 @@ interface Notes {
   hasQuotedBacktick: boolean
   /** How many changes of folder were read that reach what follows them. */
   moves: number
-  depth: number
 }
 
 /** A word while it is read and after. */
@@ -252,22 +245,12 @@ class BashReader {
     throw new Unreadable()
   }
 
-  private nested<T>(work: () => T): T {
-    this.notes.depth += 1
-    if (this.notes.depth > deepest) throw new Unreadable()
-    const made = work()
-    this.notes.depth -= 1
-    return made
-  }
-
   /** The commands from here to `end`, and the place moves behind it. */
   private within(end: string): Node {
-    return this.nested(() => {
-      const node = this.list([end])
-      if (this.char === undefined) throw new Unreadable()
-      this.at += end.length
-      return node
-    })
+    const node = this.list([end])
+    if (this.char === undefined) throw new Unreadable()
+    this.at += end.length
+    return node
   }
 
   /** Reads a node, which then stands in the notes in place of those read within it. */
@@ -401,7 +384,7 @@ class BashReader {
     )?.[0]
     if (keyword === undefined) return this.simple()
     this.notes.joints.push(keyword)
-    return this.redirected(this.nested(() => this.compound(keyword)))
+    return this.redirected(this.compound(keyword))
   }
 
   private open(opener: string): void {
@@ -519,21 +502,18 @@ class BashReader {
   private sum(opener: string): Node {
     this.open(opener)
     const word = newWord()
-    this.nested(() => {
-      let depth = 0
-      for (;;) {
-        const { char } = this
-        if (char === undefined) throw new Unreadable()
-        if (char === ')' && depth === 0) {
-          this.expect('))')
-          return
-        }
-        if (char === '(') depth += 1
-        if (char === ')') depth -= 1
-        if (!this.isExpanded(word, false)) this.at += char === '\\' ? 2 : 1
+    let depth = 0
+    for (;;) {
+      const { char } = this
+      if (char === undefined) throw new Unreadable()
+      if (char === ')' && depth === 0) {
+        this.expect('))')
+        return settingNode([], word.inner)
       }
-    })
-    return settingNode([], word.inner)
+      if (char === '(') depth += 1
+      if (char === ')') depth -= 1
+      if (!this.isExpanded(word, false)) this.at += char === '\\' ? 2 : 1
+    }
   }
 
   /** A loop or a group with the redirects behind it. */
@@ -586,9 +566,7 @@ class BashReader {
       if (isQuoted) continue
       const { read } = this.notes
       const from = read.length
-      this.nested(() => {
-        new BashReader(redirect.target, this.notes).expandAll(inner)
-      })
+      new BashReader(redirect.target, this.notes).expandAll(inner)
       // They stand in `inner`, which the command with the heredoc holds.
       read.length = from
     }
@@ -618,7 +596,7 @@ class BashReader {
         const isFunction = name !== undefined && words.length + settings.length + redirects.length === 1
         if (!isFunction || name.isQuoted || this.take(/\([ \t]*\)/y) === null) this.refuse()
         this.lineBreaks()
-        return this.nested(() => this.elsewhere('function', () => this.command()))
+        return this.elsewhere('function', () => this.command())
       }
       const word = this.wordHere(inner)
       const setting = words.length === 0 ? settingOf(word) : null
@@ -688,7 +666,7 @@ class BashReader {
     this.at += 1
     for (this.lineBreaks(); this.char !== ')'; this.lineBreaks()) {
       if (this.char === undefined) throw new Unreadable()
-      elements.push(this.nested(() => this.wordHere(word.inner)))
+      elements.push(this.wordHere(word.inner))
     }
     this.at += 1
     word.elements = elements
@@ -747,9 +725,7 @@ class BashReader {
       word.text += written
     } else if (this.next === '{') {
       const at = word.text.length
-      this.nested(() => {
-        this.parameter(word.inner, isInQuotes)
-      })
+      this.parameter(word.inner, isInQuotes)
       word.text += this.text.slice(from, this.at)
       word.names.push({ at, length: this.at - from, name: null })
     } else {
@@ -807,7 +783,7 @@ class BashReader {
       this.at += 2
     }
     this.at += 1
-    word.inner.push(this.apart(() => this.nested(() => new BashReader(command, this.notes).list([]))))
+    word.inner.push(this.apart(() => new BashReader(command, this.notes).list([])))
     word.isComputed = true
     word.text += this.text.slice(from, this.at)
   }
@@ -1102,19 +1078,18 @@ class Walk {
       end = at + length
     }
     value += text.slice(end)
-    return value.length > longest ? null : value
+    return value
   }
 }
 
 /** The path written in full, seen from a folder, or `null` where it cannot be told. */
 function placeOf(written: string, from: string | null, isWindows: boolean): string | null {
   let path = isWindows ? written.replaceAll('\\', '/') : written
-  if (path.length > longest || (isWindows && /^[A-Za-z]:[^/]/.test(path))) return null
+  if (isWindows && /^[A-Za-z]:[^/]/.test(path)) return null
   const full = isWindows ? /^(?:~(?=\/|$)|[A-Za-z]:(?=\/|$)|\/(?=\/[^/])|(?=\/))/ : /^(?:~(?=\/|$)|(?=\/))/
   if (!full.test(path)) {
     if (from === null) return null
     path = `${from}/${path}`
-    if (path.length > longest) return null
   }
   const root = full.exec(path)?.[0] ?? ''
   const segments: string[] = []

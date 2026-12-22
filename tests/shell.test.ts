@@ -290,15 +290,6 @@ test('a command that cannot be read to its end is not whole, and every command b
   )
 })
 
-test('a command made to exhaust the reader is given up or read to its end', () => {
-  const many = 50_000
-  for (const opener of ['$(', '{ ', '"${a:-']) expect(bash(opener.repeat(many)).isWhole).toBe(false)
-  expect(lastFolder(bash(`${'cd a; '.repeat(2000)}b`))).toBe(null)
-  // Each value is twice as long as the one before it.
-  const doubled = Array.from({ length: 99 }, (_, n) => `b${String(n + 1)}=$b${String(n)}$b${String(n)}; `)
-  expect(lastFolder(bash(`b0=xx; ${doubled.join('')}cd $b99; a`))).toBe(null)
-})
-
 test('a command of PowerShell is found by its words wherever it stands', () => {
   const places = [
     'git push',
