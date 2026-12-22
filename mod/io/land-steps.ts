@@ -13,7 +13,7 @@ import { git, type GitResult } from './git.ts'
 import { gitWithHooks } from './hooks.ts'
 import { runProject } from './project-command.ts'
 import { type Change, changeJson, removeFile } from './store.ts'
-import { keepStands } from './tree-setup.ts'
+import { keepStands, readChanges } from './tree-setup.ts'
 import { endUnwritten } from './work.ts'
 
 interface StepsRun {
@@ -130,14 +130,15 @@ const entriesOf = (printed: string): readonly string[] => printed.split('\0').fi
  */
 async function changesIn($: EngineInterface, { tree, leftBySetUp }: Landing): Promise<readonly Changed[]> {
   const left = new Set(leftBySetUp.files.map(({ path }) => path))
-  return entriesOf(await ask($, tree.path, ['status', '--porcelain', '-z', '-uall', '--no-renames']))
-    .map((entry) => ({ path: entry.slice(3), isNew: entry.startsWith('??') }))
+  return (await readChanges($, tree.path))
+    .map(({ code, path }) => ({ path, isNew: code === '??' }))
     .filter(({ path, isNew }) => !(isNew && left.has(path)))
 }
 
 /** The commits the tree's branch got behind `start`. */
-const commitsSince = async ($: EngineInterface, { tree }: Landing, start: string): Promise<readonly string[]> =>
-  (await ask($, tree.path, ['rev-list', `${start}..HEAD`])).split('\n').filter((commit) => commit !== '')
+async function commitsSince($: EngineInterface, { tree }: Landing, start: string): Promise<readonly string[]> {
+  return (await ask($, tree.path, ['rev-list', `${start}..HEAD`])).split('\n').filter((commit) => commit !== '')
+}
 
 /** Each path that those of the commits changed that lie on the branch, no landing has brought yet and are no merge. */
 async function pathsOf(

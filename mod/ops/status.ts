@@ -47,7 +47,7 @@ function sections($: EngineInterface, call: Call): readonly Section[] {
     { name: 'work', lines: async (scope) => [...(await describeHere($, scope, works)), ...(await describePass($))] },
     { name: 'waiting', lines: (scope) => describeWaiting($, scope, works) },
     agentsSection($, works, settings),
-    unlandedSection($, works),
+    unlandedSection($, works, settings),
     changedSection($, works),
     // The branch of an ended session is named too.
     branchSection($, allWorks),
