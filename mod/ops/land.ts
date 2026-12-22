@@ -200,7 +200,7 @@ async function readBranch(
   folder: string,
   { sessionTip, tip, landCommits }: { sessionTip: string; tip: string; landCommits: readonly string[] },
 ) {
-  const listed = await ask($, folder, ['log', '--no-show-signature', '--format=%H %P', `${sessionTip}..${tip}`])
+  const listed = await ask($, folder, ['log', '--format=%H %P', `${sessionTip}..${tip}`])
   const commits = listed
     .split('\n')
     .filter((line) => line !== '')
