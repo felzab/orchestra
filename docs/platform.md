@@ -1922,3 +1922,80 @@ plugins does not name `orchestra` in a run with the plugin on, or names it in on
 **On 1.0** the first command needs no change as long as the plugin is still named `orchestra`, which was not tried.
 `--open` opens the session through 0.5.3's Python program, which 1.0 does not have, so those lines of `run()` are
 replaced by 1.0's own way to open one, and the rest stays as it is.
+
+### The cost of 1.0's fences
+
+What orchestra 1.0's fences add to each tool call of one of its own agents, taken on 2026-12-22 at commit `f109ac2`
+with Claude Code 2.1.354 on Windows and 2.1.352 in WSL. By the median a call takes 1.55 to 2.83 times as long with
+them, and Edit and Write pay most of it.
+
+One orchestra writer made the fifty calls of [the scripted session](#the-scripted-session) in its own worktree, since
+all of what is measured here runs for an agent of orchestra's alone. The stand-in took the model's place. A run
+"without the handlers" loads a copy of the plugin in which two registrations are taken out of `mod/index.ts`: the one
+for `tool.check`, and the one for `tool.call` on Edit, Write, NotebookEdit, Read and Grep. They hold the fence around a
+command, the fence around a change, the person's own rules for files, and the claim on a path that a writer changes.
+Everything else of the plugin stays in on both sides. "One" deny rule is `Read(./secret.txt)` in the person's settings;
+it names no file of the session.
+
+Each figure of a pair is the mean time of a call over the fifty calls of one run, and every time is in milliseconds:
+
+| Where | Deny rule | Each of eight pairs: without the handlers, with them | Added to each call: median (lowest to highest) | With divided by without: median (lowest to highest) |
+| --- | --- | --- | --- | --- |
+| Windows | none | 185.4, 273.2; 146.3, 260.4; 219.3, 474.5; 261.7, 219.2; 177.3, 263.8; 208.5, 335.9; 211.0, 287.6; 245.8, 429.4 | 100.9 (-42.5 to 255.2) | 1.55 (0.84 to 2.16) |
+| Windows | one | 260.3, 584.7; 430.9, 866.4; 220.8, 458.6; 155.8, 358.2; 219.5, 334.7; 190.0, 414.0; 451.3, 884.3; 210.5, 436.9 | 232.1 (115.2 to 435.5) | 2.08 (1.52 to 2.30) |
+| WSL | none | 63.4, 141.4; 66.3, 163.7; 61.9, 179.2; 65.0, 167.5; 74.5, 117.7; 63.2, 93.1; 75.5, 157.8; 80.4, 178.0 | 89.8 (29.9 to 117.3) | 2.22 (1.47 to 2.89) |
+| WSL | one | 73.0, 235.5; 74.1, 234.5; 77.6, 207.0; 84.8, 227.9; 71.0, 197.7; 63.0, 266.2; 100.5, 288.1; 86.1, 212.7 | 151.8 (126.6 to 203.2) | 2.83 (2.47 to 4.23) |
+
+The same by the kind of call, as the time added to one call of that kind, median (lowest to highest):
+
+| Call | Windows, no rule | Windows, one rule | WSL, no rule | WSL, one rule |
+| --- | --- | --- | --- | --- |
+| Read | 5.5 (0.8 to 18.2) | 168.3 (101.5 to 245.3) | 23.8 (-6.0 to 38.5) | 104.9 (80.1 to 174.9) |
+| Edit | 137.4 (52.4 to 236.5) | 325.5 (218.8 to 499.9) | 137.6 (54.4 to 160.8) | 255.6 (215.2 to 313.9) |
+| Write | 157.9 (87.9 to 382.0) | 316.9 (264.3 to 899.8) | 190.0 (81.0 to 222.3) | 311.5 (253.7 to 435.6) |
+| Bash that only reads | -24.1 (-122.2 to 74.8) | -9.5 (-78.9 to 28.1) | 16.9 (-14.2 to 26.7) | 6.9 (-24.3 to 33.4) |
+| Bash that writes | 27.2 (-63.9 to 61.8) | 108.2 (-7.4 to 309.0) | 73.2 (25.8 to 108.6) | 63.9 (34.4 to 95.9) |
+
+```text
+python fencecost.py <copies> <new folder> --pair 0 1 2 3 4 5 6 7 8
+```
+
+Each pair is made once for each rule, and the order of its two runs turns from pair to pair. Pair 0 fills the caches and
+is not counted. This script and the one below were made for these figures and do not lie in this repository.
+
+**Where the cost lies.** In the handler for `tool.call`, before the call goes on. One run without a rule was timed step by
+step, and by the median of its ten calls of each kind
+
+- the fence around a change took 31 ms on Windows and 45 ms in WSL at an Edit, and 29 and 39 ms at a Write;
+- the claim on the path took 20 and 33 ms at an Edit, and 52 and 68 ms at a Write;
+- the person's rules took under 1 ms. With one rule they took 31 to 64 ms, twice at each call on a file, at `tool.check`
+  and at `tool.call`, which is why a Read pays only then;
+- the fence around a command took 28 ms on Windows and 41 ms in WSL where the command names a file it writes, and up to
+  2 ms where it names none.
+
+Each of these steps looks up how the disk spells a path, for which it lists the folders above it.
+
+**The comparison at an agent's report**, which names what changed outside the agents' places, and the listing at the
+agent's start that it is made with. The work held 5 agents' records, which is 25 files, or 100, which is 405:
+
+| Where | Agents' records | The comparison, in each of five rounds | The comparison: median (lowest to highest) | The listing: median (lowest to highest) |
+| --- | --- | --- | --- | --- |
+| Windows | 5 | 85.0, 107.0, 118.0, 104.9, 207.7 | 107.0 (85.0 to 207.7) | 324.0 (284.1 to 1203.7) |
+| Windows | 100 | 124.2, 172.3, 319.4, 161.6, 195.7 | 172.3 (124.2 to 319.4) | 428.3 (380.4 to 846.2) |
+| WSL | 5 | 29.8, 44.8, 50.6, 24.9, 21.2 | 29.8 (21.2 to 50.6) | 71.5 (48.3 to 81.6) |
+| WSL | 100 | 49.5, 68.4, 70.8, 49.1, 53.9 | 53.9 (49.1 to 70.8) | 87.6 (55.7 to 136.4) |
+
+**A call of the coordinator's** in a live session gains 21.1 ms on Windows (8.0 to 664.9, nine of ten below 95.9) and
+11.9 ms in WSL (8.4 to 43.8, nine of ten below 19.6), by the median of 200 calls, half of them commands and half changes
+of a file: before each, orchestra reads two small files to see whether the conversation holds a session. These and the
+comparison come from one command:
+
+```text
+python asks.py <copies> <new folder> --round 0 1 2 3 4 5
+```
+
+**The machine.** One Windows 11 machine and its own WSL, one after the other, between 17:26 and 18:18, each project six
+folders below the root of the disk. Up to twelve other agents worked on it, and the processor once read 99 percent. So the
+spread is wide, one pair on Windows was even faster with the handlers, and the times do not compare with those of 0.5.3
+above, which come from the main conversation on a calmer machine. In WSL a Read without a rule gained 23.8 ms, of which the steps
+that were timed account for about 2 ms; the rest is not explained.
