@@ -294,8 +294,9 @@ function beganAt({ created = [] }: Helper): string | null {
 }
 
 /**
- * The agent's own commits, whether one of them is a merge, and each path its branch would bring, by what differs in the end: a change that was taken back
- * is none, and neither is a file that both branches hold alike, as behind a squashed merge. A path that the steps of an earlier call changed alone stands in `stepPaths` and not in `paths`.
+ * The agent's own commits, whether one of them is a merge, and each path its branch would bring, by what differs in the
+ * end: a change that was taken back is none, and neither is a file that both branches hold alike, as behind a squashed
+ * merge. A path that the steps of an earlier call changed alone stands in `stepPaths` and not in `paths`.
  */
 async function readBranch(
   $: EngineInterface,
