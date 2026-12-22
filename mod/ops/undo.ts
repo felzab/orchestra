@@ -8,6 +8,7 @@ import type { Call, Operation, Outcome, Phase, UndoPart } from '../core/types.ts
 import { git } from '../io/git.ts'
 import { look } from '../io/holder.ts'
 import { barOf, branchAt } from '../io/landing-bars.ts'
+import { runBetweenLooks } from '../io/outside-changes.ts'
 import { revert, undoOf } from '../io/revert.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { nameFile, ran, step } from '../io/work.ts'
@@ -58,7 +59,7 @@ async function runUndo($: EngineInterface, call: Call, parts: readonly UndoPart[
   const named = nameOf(found, landing)
   if (earlier !== null) return ran([...said, undoTexts.already(named, earlier, call.input.landing === undefined)])
 
-  const reverted = await step(undoSteps.revert, () => revert($, call, landing))
+  const reverted = await step(undoSteps.revert, () => runBetweenLooks($, call, () => revert($, call, landing)))
   if (reverted.kind === 'conflict') {
     const later = laterLandings(found, landing, reverted.paths)
     return failed([
