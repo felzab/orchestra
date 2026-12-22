@@ -8,11 +8,11 @@ const unlock = (folder: string, tree: string): string => inFolder(folder, `workt
 export const lineReasons = {
   changed: 'It no longer reads as orchestra wrote it, so it stays as it is.',
   treeStands:
-    "It stays, since a copy of the project for an agent still stands under .claude/worktrees/, and without the line Git would list that copy's folder as new. Once none stands there, you can delete the line.",
+    "It stays, since a copy of the project, which Git calls a worktree, still stands under .claude/worktrees/, and without the line Git would list that copy's folder as new. Once none stands there, you can delete the line.",
   otherWork: 'It stays, since another work uses this repository.',
   unknownWork: 'It stays, since the record of another work cannot be read, and that work may use this repository.',
   notAsked:
-    'It stays, since Git could not be asked whether a copy of the project for an agent still stands under .claude/worktrees/.',
+    'It stays, since orchestra could not find out whether a copy of the project, which Git calls a worktree, still stands under .claude/worktrees/.',
   notChangeable: (reason: string): string => `It stays, since the file cannot be changed: ${reason}.`,
 }
 
@@ -49,7 +49,8 @@ export const outsideTexts = {
   /** The repository is the person's own. */
   settings: (folder: string, borne: readonly Borne[]): string =>
     `Orchestra wrote ${listBorne(borne)} into this project's Git settings, and each new Git commit bears that until you set your own: ${setOwn(folder, borne)}`,
-  projectConfig: "It is the project's own file, so it stays. Delete it if the project is to work without its settings.",
+  projectConfig:
+    "It stays. It holds this project's settings for orchestra and nothing else. You can delete it if nobody uses orchestra in this project any more.",
 
   /** `lock` is the reason of its lock, `null` where it has none. With `unlisted` nobody knows which links it holds. */
   tree: (
@@ -98,9 +99,11 @@ export const outsideTexts = {
   folderOn: (path: string): string =>
     `Your project's folder ${path} is on this branch now. Switch it to another branch first; do not delete the folder. `,
   notAsked:
-    'Git could not be asked here, so the copies of the project and the branches that agents left are not named.',
+    'Git could not be asked here. If agents left copies of the project or Git branches in this folder, they stay and are not in this list.',
 
-  unreadable: (reason: string): string => `It cannot be read: ${reason}. So what orchestra noted there is not named.`,
+  notedIn: (path: string): string => `what orchestra noted in ${path}`,
+  unreadable: (reason: string): string =>
+    `This file cannot be read whole: ${reason}. So a Git branch, a copy of the project or anything else that only it names is not in this list.`,
   online: 'published pages, and issues, comments and pull requests on GitHub',
   onlineStays: 'They stay in your own accounts at Claude and on GitHub, and orchestra keeps no list of them.',
 }

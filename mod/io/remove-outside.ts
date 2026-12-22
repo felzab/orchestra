@@ -35,7 +35,7 @@ export async function listOutside($: EngineInterface, scope: Scope, work: string
   const left = await Promise.all(found.going.map((one) => listLeft($, one)))
   return [
     ...[...made, ...left].flat(),
-    ...found.unreadable.map(({ path, reason }) => ({ thing: path, stays: outsideTexts.unreadable(reason) })),
+    ...found.unreadable.map(judgeUnread),
     { thing: outsideTexts.online, stays: outsideTexts.onlineStays },
   ]
 }
@@ -74,8 +74,19 @@ interface Going {
   /** The name of the folder of each agent's tree. */
   readonly trees: ReadonlySet<string>
   readonly branches: ReadonlySet<string>
-  readonly unreadable: readonly { readonly path: string; readonly reason: string }[]
+  readonly unreadable: readonly Unread[]
 }
+
+interface Unread {
+  readonly path: string
+  readonly reason: string
+}
+
+/** The file itself may go with the removal: what it named is unknown and stays. */
+const judgeUnread = ({ path, reason }: Unread): Outside => ({
+  thing: outsideTexts.notedIn(path),
+  stays: outsideTexts.unreadable(reason),
+})
 
 /** What a removal is about. */
 interface Gathered {
@@ -88,7 +99,7 @@ interface Gathered {
   readonly made: readonly Entry<WrittenThing>[]
   /** Every one that was not taken back. */
   readonly all: readonly WrittenThing[]
-  readonly unreadable: readonly { readonly path: string; readonly reason: string }[]
+  readonly unreadable: readonly Unread[]
 }
 
 async function gather($: EngineInterface, scope: Scope, work: string | null): Promise<Gathered> {
@@ -102,10 +113,10 @@ async function gather($: EngineInterface, scope: Scope, work: string | null): Pr
     settingsPath({ ...scope, place: { ...scope.place, workspace } }, 'project'),
   )
   const open = written.items.filter(({ value }) => value.takenBack === null)
-  // The project decides and not the work the entry names, which may have been removed while another one kept the line.
   // The settings of a repository orchestra set up are named with it.
   const isOwnGit = (config: string): boolean =>
     open.some(({ value: { kind, target } }) => kind === 'git' && configOf(target) === config)
+  // The project decides and not the work the entry names, which may have been removed while another one kept the line.
   const isMeant = ({ kind, target, value }: WrittenThing): boolean =>
     (kind === 'git' ||
       kind === 'projectConfig' ||
@@ -176,10 +187,15 @@ async function judgeLine($: EngineInterface, path: string, found: Gathered): Pro
   const repository = path.slice(0, -excludeOf('').length)
   if (found.others.includes(repository)) return judged(lineReasons.otherWork)
   if (found.isUnsure) return judged(lineReasons.unknownWork)
-  const checkouts = await listCheckouts($, repository.replace(/\/\.git$/, ''))
-  if (checkouts === null) return judged(lineReasons.notAsked)
+  const folder = found.going.find((one) => one.repository === repository)?.folder ?? checkoutOf(repository)
+  const checkouts = await listCheckouts($, folder)
   const isTree = ({ path: tree, isThere }: Checkout): boolean => isThere && tree.includes(`/${treesLine}`)
-  return judged(checkouts.some(isTree) ? lineReasons.treeStands : null)
+  if (checkouts?.some(isTree)) return judged(lineReasons.treeStands)
+  // Git lists one no longer whose removal broke off, and its folder is left.
+  const place = `${checkouts?.[0]?.path ?? folder}/.claude/worktrees`
+  const listed = await reach($, place, $.fs.list(place))
+  if (listed.kind === 'found' && listed.value.some((one) => one.kind === 'dir')) return judged(lineReasons.treeStands)
+  return judged(checkouts === null || listed.kind === 'unreadable' ? lineReasons.notAsked : null)
 }
 
 /** The text without the line, every other byte as it was, or `null` where the line does not stand there. */
@@ -216,7 +232,7 @@ async function readGoing($: EngineInterface, scope: Scope, work: Work): Promise<
 /** The trees and branches that still stand of a work's agents, landed or not, and of its sessions. */
 async function listLeft($: EngineInterface, going: Going): Promise<readonly Outside[]> {
   const { folder } = going
-  const unread = going.unreadable.map(({ path, reason }) => ({ thing: path, stays: outsideTexts.unreadable(reason) }))
+  const unread = going.unreadable.map(judgeUnread)
   if (folder === null || going.trees.size + going.branches.size === 0) return unread
 
   const checkouts = await listCheckouts($, folder)

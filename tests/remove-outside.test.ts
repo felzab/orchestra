@@ -96,15 +96,27 @@ test('the excluded line goes where nothing needs it any more, and otherwise it s
       'a tree of whoever',
       `${line}\n`,
       { made: addTree(treeOf('a9')) },
-      'a copy of the project for an agent still stands',
+      'a copy of the project, which Git calls a worktree, still stands',
+    ],
+    [
+      'a tree in a linked worktree',
+      `${line}\n`,
+      { made: addTree('/trees/feat/.claude/worktrees/agent-a9') },
+      'a copy of the project, which Git calls a worktree, still stands',
     ],
     ['a tree whose folder was deleted by hand', `${line}\n`, { made: addTree(treeOf('a9'), true) }, null],
+    [
+      'a folder that a removal left',
+      `${line}\n`,
+      { files: { [`${treeOf('a9')}/held.txt`]: '' } },
+      'a copy of the project, which Git calls a worktree, still stands',
+    ],
     ['the line changed', `/${line}*\n`, {}, 'no longer reads as orchestra wrote it'],
     ['the line taken out', '*.log\n', {}, undefined],
     ['the file gone', null, {}, undefined],
     ["the person's own line", `${line}\n`, { files: written('one', { takenBack: recorded.createdAt }) }, undefined],
     ['not saved as UTF-8', `# B\uFFFDro\n${line}\n`, {}, 'not saved as UTF-8'],
-    ['no git', `${line}\n`, { hasNoGit: true }, 'Git could not be asked'],
+    ['no git', `${line}\n`, { hasNoGit: true }, 'orchestra could not find out'],
   ]
   for (const [name, text, given, reason, work = 'shop'] of cases) {
     const { $, files } = project({ ...given, files: { ...noted, ...given.files } })
@@ -202,7 +214,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
         { ...inLog, kind: 'treeMade', ...noted },
       ]
         .map((one) => `${JSON.stringify(one)}\n`)
-        .join(''),
+        .join('{\n'),
       ...workOf('till', { sessions: session(cutAt('0a1b2c3', { name: 'till-1', branch: 'till-1' })) }),
       ...workOf('gone', { workspace: '/moved', sessions: session(cutAt('0a1b2c3')) }),
       ...written('git', { kind: 'git', target: '/shop/.git', value: null }),
@@ -233,7 +245,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
         'in Git: git -C "/shop" config user.name "<your name>"',
       ],
     ],
-    [config, ['own file']],
+    [config, ["this project's settings for orchestra"]],
     [lineThing, ['another work uses this repository']],
     [treeOf('a1'), [`The links: ${treeOf('a1')}/lost, ${treeOf('a1')}/deep/packages. `, tree('a1')]],
     [treeOf('a3'), [`an agent that was cut off. To unlock it first: ${unlock('a3')}`, tree('a3')]],
@@ -253,7 +265,8 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       [`first: ${unlock('a9')} and then git -C "/shop" worktree prune `, branch('worktree-agent-a9')],
     ],
     ['the Git branch worktree-agent-b1', [copyAbove, branch('worktree-agent-b1')]],
-    [`${data}/written/torn.json`, ['cannot be read']],
+    [`what orchestra noted in ${data}/shop/log/0001.jsonl`, ['cannot be read whole']],
+    [`what orchestra noted in ${data}/written/torn.json`, ['cannot be read whole']],
     [
       'published pages, and issues, comments and pull requests on GitHub',
       ['your own accounts at Claude and on GitHub', 'keeps no list'],
