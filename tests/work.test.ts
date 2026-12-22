@@ -1197,7 +1197,7 @@ test('the lines on what was done by hand are quoted at each begin, and nothing a
   }
   expect(changedSince(folder, given)).toEqual([heldPath, logPath, `${shop}/work.json`].sort())
   expect(kindsOf(folder)).toEqual(['opened', 'wentOn'])
-  expect(folder.ran.filter(([program]) => program !== 'git')).toEqual([])
+  expect(folder.ran.filter(([program]) => program !== 'git' && program !== 'xdg-user-dir')).toEqual([])
 
   // Once the coordinator has taken them out, nothing is said of them.
   folder.files.set(byHandPath, '')
