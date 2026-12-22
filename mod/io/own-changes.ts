@@ -6,11 +6,15 @@ import type { Call, Phase, Scope } from '../core/types.ts'
 /** The person's word on them: a commit of their own, or that they come along on the session's branch. */
 export type ChangesAnswer = 'commit' | 'carry'
 
-/** Commits them, or gives the paths that come along, before another branch is checked out. */
+/**
+ * Commits them, or gives the paths that come along, before another branch is checked out. `base` is what `baseOf` gave:
+ * where the commit lies on another branch, `said` names that branch and says that the session's does not hold it.
+ */
 export function settleChanges(
   $: EngineInterface,
   scope: Scope,
   answer: ChangesAnswer,
+  base: string | null,
 ): Promise<Phase<{ readonly carried: readonly string[] }>>
 export function settleChanges(): Promise<Phase<{ readonly carried: readonly string[] }>> {
   return Promise.resolve({ kind: 'goes', said: [], carried: [] })
