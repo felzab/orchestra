@@ -113,18 +113,11 @@ async function clearTree($: EngineInterface, landing: Landing): Promise<Phase> {
   const open = await openMergeIn($, tree.path)
   const status = await stagedIn($, tree.path)
   if (open === null ? status.length === 0 : !(await isIn($, tree.path, open, sessionTip))) return nothing
-  if (!(await isWhole($, tree.path, open ?? sessionTip, status))) return nothing
-  return takeAway($, landing, tree.path, open)
-}
-
-/** Whether index and disk hold what merging `theirs` gives and nothing else is staged, so that no work goes with it. */
-async function isWhole(
-  $: EngineInterface,
-  folder: string,
-  theirs: string,
-  staged: readonly StatusLine[],
-): Promise<boolean> {
-  return !staged.some(isHalf) && (await isStagedMerge($, folder, theirs))
+  // Index and disk hold what the merge gives and nothing else is staged, so that no work goes with it.
+  if (status.some(isHalf) || !(await isStagedMerge($, tree.path, open ?? sessionTip))) return nothing
+  // A kill in the hook `pre-merge-commit` leaves it staged with no `MERGE_HEAD`.
+  const { isBack, said } = await takeBack($, landing, open === null ? ['reset', '--merge'] : ['merge', '--abort'])
+  return isBack ? { kind: 'goes', said } : stop(said)
 }
 
 /** Whether what is staged is exactly what merging `theirs` into `HEAD` gives. A git older than 2.38 cannot say it: no. */
@@ -133,13 +126,6 @@ async function isStagedMerge($: EngineInterface, folder: string, theirs: string)
   const merged = await git($, folder, ['merge-tree', '--write-tree', 'HEAD', theirs])
   if (staged === 'missing' || merged === 'missing' || staged.exitCode !== 0 || merged.exitCode !== 0) return false
   return merged.stdout.split('\n')[0] === staged.stdout.trim()
-}
-
-/** Takes back the merge in this folder. A kill in the hook `pre-merge-commit` leaves it staged with no `MERGE_HEAD`. */
-async function takeAway($: EngineInterface, landing: Landing, folder: string, open: string | null): Promise<Phase> {
-  const command = open === null ? ['reset', '--merge'] : ['merge', '--abort']
-  const { isBack, said } = await takeBack($, landing, folder, command)
-  return isBack ? { kind: 'goes', said } : stop(said)
 }
 
 /** Why the landing stops over what a step left in the tree, or `null`. In a clean tree the mark of the steps goes. */

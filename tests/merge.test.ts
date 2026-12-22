@@ -1,7 +1,6 @@
 // The two merges of a landing: what each leaves in the checkout, in the agent's tree and in its record.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Landing } from '../mod/core/landing.ts'
 import { mergeInTree, mergeLast } from '../mod/io/merge.ts'
 import { agentFiles, data, landingOf, makeCaller, withGit } from './caller.ts'
 import { makeGit } from './git.ts'
@@ -64,8 +63,8 @@ async function project(files: Files) {
 type Project = Awaited<ReturnType<typeof project>>
 
 /** The last merge as `land` asks for it, with the session's last commit as it is now. */
-const landLast = ({ $, git, landing }: Project, change: Partial<Landing> = {}) =>
-  mergeLast($, { ...landing, sessionTip: git.commitOf('shop-1') ?? '', ...change })
+const landLast = ({ $, git, landing }: Project) =>
+  mergeLast($, { ...landing, sessionTip: git.commitOf('shop-1') ?? '' })
 
 /** Both merges run in the agent's tree, each with what it brings committed in the folder `from`. */
 const both = [
@@ -74,7 +73,7 @@ const both = [
 ]
 
 test('the merge in the tree is noted once, and the landing is one commit beside all that the person changed', async () => {
-  const names = ['own', 'staged', 'half', 'gone', 'held', 'hidden']
+  const names = ['own', 'staged', 'half', 'gone', 'held']
   const made = await project({ 'a.txt': 'a\n', ...Object.fromEntries(names.map((name) => [`${name}.txt`, 'was\n'])) })
   const { $, git, commit, files, merges, landing } = made
   commit('/shop', { 'other.txt': 'other\n' })
