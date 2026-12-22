@@ -151,13 +151,13 @@ async function folderOf($: EngineInterface, scope: Scope, agentId: string): Prom
   return session === null ? null : setUpFolder(sessionCacheFolder(roots, work, session.name), agentId)
 }
 
-/** A path that git reports, relative to the tree, with the two letters of its status. */
+/** A path that Git reports, relative to the tree, with the two letters of its status. */
 interface Changed {
   readonly path: string
   readonly code: string
 }
 
-async function readChanges($: EngineInterface, tree: string): Promise<readonly Changed[]> {
+export async function readChanges($: EngineInterface, tree: string): Promise<readonly Changed[]> {
   // Without a `.git` of its own git would answer for the checkout around the tree.
   if (!(await $.fs.exists(`${tree}/.git`))) throw new Error(treeSetupTexts.noCheckout(tree))
   // On Windows Git passes over a folder whose path is too long, with a warning and exit code 0, unless it is set so.
