@@ -28,9 +28,10 @@ import { mergeInTree, mergeLast } from '../io/merge.ts'
 import { changeJson, reach, readJson, readLines } from '../io/store.ts'
 import { noteTip } from '../io/tree-record.ts'
 import { changedBeyondSetUp, leftBySetUp } from '../io/tree-setup.ts'
-import { endUnwritten, nameFile, ran, step } from '../io/work.ts'
+import { endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { landSteps, landTexts } from '../text/land.ts'
 import { noteByHand } from '../text/work.ts'
+import { carriedCheck } from './landing-carried.ts'
 import { askChecks } from './landing-checks.ts'
 
 /** What `land` asks of the modules around it, in the order in which it asks. */
@@ -80,7 +81,12 @@ export function land(
 
 const failed = (text: string): Outcome => ({ kind: 'failed', text })
 const stops = (text: string): Phase<never> => ({ kind: 'stops', text })
-const refused = (refusal: Refusal): Outcome => ({ kind: 'refused', refusal: { ...refusal, isPassable: false } })
+
+/** The refusals that nothing passes in one, so that the second is not told only once the first is settled, or `null`. */
+function findFirm(refusals: readonly Refusal[]): Outcome | null {
+  const reasons = refusals.filter(({ isPassable }) => !isPassable).map(({ reason }) => reason)
+  return reasons.length === 0 ? null : refuse(reasons.join(' '))
+}
 
 async function runLand(
   $: EngineInterface,
@@ -109,17 +115,10 @@ async function runLand(
     paths: landing.paths,
     stepPaths: prepared.stepPaths,
   }
-  // Each by itself, so that one that was passed is known and not asked again behind the steps.
-  const refusals: Refusal[] = []
-  const left: LandingCheck[] = []
-  for (const check of checks) {
-    const found = await step(landSteps.askChecks, () => steps.askChecks([check], facts))
-    refusals.push(...found)
-    if (found.length === 0) left.push(check)
-  }
-  const goOn = (): Promise<Outcome> => bring($, prepared, steps, { facts, checks: left, said: open.said })
-  const firm = refusals.find(({ isPassable }) => !isPassable)
-  if (firm !== undefined) return refused(firm)
+  const refusals = await step(landSteps.askChecks, () => steps.askChecks(checks, facts))
+  const firm = findFirm(refusals)
+  if (firm !== null) return firm
+  const goOn = (): Promise<Outcome> => bring($, prepared, steps, facts, open.said)
   const [refusal, ...others] = refusals
   if (refusal === undefined) return goOn()
   return { kind: 'refused', refusal: { ...refusal, isPassable: true }, others, work: landing.work, goOn }
@@ -242,19 +241,13 @@ async function findUnready(
   return hasCommits ? null : landTexts.nothingToLand(agent.name)
 }
 
-interface Checked {
-  readonly facts: LandingFacts
-  /** The checks that refused nothing, which are asked once more. */
-  readonly checks: readonly LandingCheck[]
-  readonly said: readonly string[]
-}
-
 /** Merges in the tree, runs the steps there and merges into the session's branch. */
 async function bring(
   $: EngineInterface,
   prepared: Prepared,
   steps: LandingSteps,
-  { facts, checks, said }: Checked,
+  facts: LandingFacts,
+  said: readonly string[],
 ): Promise<Outcome> {
   const { landing } = prepared
   const { scope, sessionBranch, sessionTip } = landing
@@ -262,10 +255,12 @@ async function bring(
   if (merged.kind === 'stops') return failed(merged.text)
   const stepped = await step(landSteps.runSteps, () => steps.runSteps(landing))
   if (stepped.kind === 'stops') return failed(stepped.text)
-  const [refusal] = await step(landSteps.askChecks, () =>
-    steps.askChecks(checks, { ...facts, stepPaths: stepped.paths }),
+  // A step can have changed a file in which the person has a change of their own. The other checks have their answer.
+  const refusals = await step(landSteps.askChecks, () =>
+    steps.askChecks([carriedCheck($)], { ...facts, stepPaths: stepped.paths }),
   )
-  if (refusal !== undefined) return refused(refusal)
+  const firm = findFirm(refusals)
+  if (firm !== null) return firm
 
   // Directly before the merge, since the steps can take minutes.
   const bar = await step(landSteps.askBars, () => barOf($, scope))

@@ -65,9 +65,9 @@ function shop() {
     },
     changedBeyondSetUp: () => Promise.resolve([]),
     askChecks: async (checks, facts) => {
+      asked.push(`checks: ${checks.map(({ name }) => name).join(', ')}`)
       const refusals: Refusal[] = []
-      for (const { name, isPassable, ask } of checks) {
-        asked.push(name)
+      for (const { isPassable, ask } of checks) {
         const reason = await ask(facts)
         if (reason !== null) refusals.push({ reason, instead: null, isPassable })
       }
@@ -168,8 +168,10 @@ test('a landing is one commit with two parents, which the log, the item and the 
     expect(text).toContain('make: exit code 0')
     expect(made.asked).toEqual([
       'open',
+      'checks: ',
       'merge in the tree',
       'steps',
+      'checks: carried changes',
       'last merge',
       'tip of S1-BUILD, behind landed',
       'claims of S1-BUILD, landed',
@@ -319,46 +321,53 @@ test('what changes while a step runs stops the landing before the last merge', a
   }
 })
 
-test('a check refuses before anything is merged, and once more behind the steps with what they changed', async () => {
-  const made = shop()
-  made.commit(tree, { 'src/till.ts': 'till\n' })
-  const seen: (readonly string[])[] = []
-  const check = (refuses: (facts: LandingFacts) => boolean): LandingCheck => ({
-    name: 'planted',
-    isPassable: false,
-    ask: (facts) => {
-      seen.push(facts.stepPaths)
-      return Promise.resolve(refuses(facts) ? 'The planted reason.' : null)
-    },
-  })
-  await expectNoLanding(made, ['The planted reason.'], {}, [check(() => true)])
-  expect(made.asked).toEqual(['open', 'planted'])
-  const changing: Partial<LandingSteps> = {
-    runSteps: () => Promise.resolve(goes({ steps: [], paths: ['made.txt'] })),
-  }
-  await expectNoLanding(made, ['The planted reason.'], changing, [check(({ stepPaths }) => stepPaths.length > 0)])
-  expect(seen).toEqual([[], [], ['made.txt']])
-  expect(made.asked).not.toContain('last merge')
+const planted = (reason: string, isPassable: boolean): LandingCheck => ({
+  name: reason,
+  isPassable,
+  ask: () => Promise.resolve(reason),
 })
 
-test('one "override" passes a check for the whole landing', async () => {
+test("a check refuses before anything is merged, and the one on the person's changes once more behind the steps", async () => {
   const made = shop()
   made.commit(tree, { 'src/till.ts': 'till\n' })
-  const check: LandingCheck = { name: 'planted', isPassable: true, ask: () => Promise.resolve('The planted reason.') }
-  await expectNoLanding(made, ['The planted reason.', 'override'], {}, [check])
+  await expectNoLanding(made, ['One.'], {}, [planted('One.', false)])
+  expect(made.asked).toEqual(['open', 'checks: One.'])
+  await expectNoLanding(made, ['It meets made.txt.'], {
+    runSteps: () => Promise.resolve(goes({ steps: [], paths: ['made.txt'] })),
+    askChecks: async (checks, facts) => {
+      const [path] = facts.stepPaths
+      const refusals = await made.steps.askChecks(checks, facts)
+      return path === undefined ? refusals : [{ reason: `It meets ${path}.`, instead: null, isPassable: false }]
+    },
+  })
+  expect(made.asked.at(-1)).toBe('checks: carried changes')
+})
+
+test('one "override" passes what may be passed for the whole landing, and every other refusal is told at once', async () => {
+  const made = shop()
+  made.commit(tree, { 'src/till.ts': 'till\n' })
+  const passable = planted('Three.', true)
   made.state.set('passOnce', 'The person agreed.')
-  expect((await landAs(made, {}, [check])).exitCode).toBe(0)
+  await expectNoLanding(made, ['One. Two.'], {}, [passable, planted('One.', false), planted('Two.', false)])
+  await expectNoLanding(made, ['Three.', 'override'], {}, [passable])
+  made.state.set('passOnce', 'The person agreed.')
+  expect((await landAs(made, {}, [passable])).exitCode).toBe(0)
   expect(logged(made).filter((kind) => kind === 'overridden' || kind === 'landed')).toEqual(['overridden', 'landed'])
 })
 
 test('a phase that stops ends the landing there with its text', async () => {
   const phases = ['findOpenLanding', 'mergeInTree', 'runSteps', 'mergeLast'] as const
-  const names = ['open', 'merge in the tree', 'steps', 'last merge']
+  const before = [
+    [],
+    ['open', 'checks: '],
+    ['open', 'checks: ', 'merge in the tree'],
+    ['open', 'checks: ', 'merge in the tree', 'steps', 'checks: carried changes'],
+  ]
   for (const [index, phase] of phases.entries()) {
     const made = shop()
     made.commit(tree, { 'src/till.ts': 'till\n' })
     await expectNoLanding(made, ['The planted end.'], { [phase]: () => Promise.resolve(stopped('The planted end.')) })
-    expect(made.asked).toEqual(names.slice(0, index))
+    expect(made.asked).toEqual(before[index])
   }
 })
 
