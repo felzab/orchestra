@@ -1,5 +1,6 @@
 // What must stay out of a history, and the commit the program makes of the person's own files without it.
 import type { EngineInterface } from 'claude-code'
+import { takeInGroups } from '../core/groups.ts'
 import type { Scope } from '../core/types.ts'
 import { commitOwnTexts } from '../text/commit-own.ts'
 import { ruleFor } from './deny-rules.ts'
@@ -76,9 +77,10 @@ interface KeptOut {
  * without a commit and the list of the person's changes that come along, so that all three name the same files.
  */
 export async function keptOut($: EngineInterface, scope: Scope, changes: readonly Change[]): Promise<KeptOut> {
-  const judged = await Promise.all(
-    changes.map(async (change) => ({ path: change.path, as: await judge($, scope, change) })),
-  )
+  const judged = await takeInGroups(changes, async (change) => ({
+    path: change.path,
+    as: await judge($, scope, change),
+  }))
   const those = (as: Judged): readonly string[] => judged.filter((one) => one.as === as).map(({ path }) => path)
   return { denied: those('denied'), secret: those('secret'), shut: those('shut') }
 }

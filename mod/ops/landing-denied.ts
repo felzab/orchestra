@@ -1,5 +1,6 @@
 // A landing that changes a path the person keeps from Claude.
 import type { EngineInterface } from 'claude-code'
+import { takeInGroups } from '../core/groups.ts'
 import type { LandingCheck } from '../core/types.ts'
 import { ruleFor } from '../io/deny-rules.ts'
 import { landingDeniedTexts } from '../text/landing-denied.ts'
@@ -13,15 +14,14 @@ export function deniedCheck($: EngineInterface): LandingCheck {
     name: 'denied paths',
     isPassable: false,
     ask: async ({ scope, paths }) => {
-      const asked = paths.map((path) => ruleFor($, 'change', `${scope.place.workspace}/${path}`))
-      const rules = await Promise.allSettled(asked)
-      const denied = paths.filter((_path, index) => {
-        const rule = rules[index]
-        return rule?.status === 'fulfilled' && rule.value === 'deny'
-      })
+      const faults: unknown[] = []
+      const rules = await takeInGroups(paths, (path) =>
+        ruleFor($, 'change', `${scope.place.workspace}/${path}`).catch((error: unknown) => void faults.push(error)),
+      )
+      const denied = paths.filter((_path, index) => rules[index] === 'deny')
       if (denied.length > 0) return landingDeniedTexts.denied(denied)
       // A question that failed hides no path that is denied, and counts only where none is.
-      await Promise.all(asked)
+      if (faults.length > 0) throw faults[0]
       return null
     },
   }

@@ -1,6 +1,7 @@
 // The one way a tree is removed, which no handler of an event takes.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
+import { takeInGroups } from '../core/groups.ts'
 import { workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asWork } from '../core/records.ts'
 import type { AgentTree, Scope } from '../core/types.ts'
@@ -293,24 +294,29 @@ export async function untrackedLinks(
 ): Promise<readonly string[]> {
   if ((await $.session.info()).platform !== 'windows') return []
   const links: string[] = []
-  const folders = ['']
-  for (const below of folders) {
-    const folder = `${tree}/${below}`.replace(/\/$/, '')
-    const listed = await reach($, folder, $.fs.list(folder))
-    // One that is not there may be there for git, as with a path Claude Code cannot follow.
-    if (listed.kind !== 'found') {
-      throw new Stays(treeReasons.unlisted(folder, listed.kind === 'missing' ? null : listed.file.reason))
-    }
-    for (const { name, kind, isLink } of listed.value) {
-      if (isLink) links.push(`${below}${name}`)
-      else if (kind === 'dir') folders.push(`${below}${name}/`)
-    }
+  // Installed packages hold thousands of folders, and one after another they keep the person waiting for a minute.
+  let folders: readonly string[] = ['']
+  while (folders.length > 0) {
+    const deeper: string[] = []
+    await takeInGroups(folders, async (below) => {
+      const folder = `${tree}/${below}`.replace(/\/$/, '')
+      const listed = await reach($, folder, $.fs.list(folder))
+      // One that is not there may be there for git, as with a path Claude Code cannot follow.
+      if (listed.kind !== 'found') {
+        throw new Stays(treeReasons.unlisted(folder, listed.kind === 'missing' ? null : listed.file.reason))
+      }
+      for (const { name, kind, isLink } of listed.value) {
+        if (isLink) links.push(`${below}${name}`)
+        else if (kind === 'dir') deeper.push(`${below}${name}/`)
+      }
+    })
+    folders = deeper
   }
-  const deeper = hasSubmodules ? ['--recurse-submodules'] : []
+  const inSubmodules = hasSubmodules ? ['--recurse-submodules'] : []
   const untracked: string[] = []
   for (let at = 0; at < links.length; at += pathsAtOnce) {
     const some = links.slice(at, at + pathsAtOnce)
-    const answer = await ask($, tree, ['--literal-pathspecs', 'ls-files', '-z', ...deeper, '--', ...some])
+    const answer = await ask($, tree, ['--literal-pathspecs', 'ls-files', '-z', ...inSubmodules, '--', ...some])
     const tracked = answer.split('\0')
     untracked.push(...some.filter((one) => !tracked.includes(one)).map((link) => `${tree}/${link}`))
   }
@@ -323,7 +329,7 @@ export async function untrackedLinks(
  */
 async function removeLinks($: EngineInterface, tree: string, hasSubmodules: boolean): Promise<number> {
   const links = await untrackedLinks($, tree, hasSubmodules)
-  for (const link of links) await $.fs.remove(link)
+  await takeInGroups(links, (link) => $.fs.remove(link))
   return links.length
 }
 

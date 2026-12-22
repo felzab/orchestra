@@ -110,3 +110,19 @@ test('what cannot be looked at or taken in stops the commit, and is named', asyn
     expect(git.commitOf('HEAD')).toBeNull()
   }
 })
+
+test('a folder of many files is asked about in groups, so that memory and the time limit of a call hold', async () => {
+  const { $ } = repository({})
+  let [open, most] = [0, 0]
+  const check = async () => {
+    open += 1
+    most = Math.max(most, open)
+    await Promise.resolve()
+    open -= 1
+    return { decision: 'deny' }
+  }
+  const asking = { ...$, tool: { check } } as unknown as EngineInterface
+  const changes = Array.from({ length: 1000 }, (_none, at) => ({ code: '??', path: `${String(at)}.txt` }))
+  const { denied } = await keptOut(asking, await makeScope($, run), changes)
+  expect([denied, most <= 100]).toEqual([changes.map(({ path }) => path), true])
+})
