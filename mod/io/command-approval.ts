@@ -1,13 +1,152 @@
 // The person's yes to a command of the project's file.
 import type { EngineInterface } from 'claude-code'
-import type { Approval, Scope } from '../core/types.ts'
+import { policiesFolder } from '../core/paths.ts'
+import { asPolicy, type Policy } from '../core/records.ts'
+import { entryId, timeAt, toHex } from '../core/time.ts'
+import type { Approval, JsonValue, Scope } from '../core/types.ts'
+import { approvalTexts } from '../text/command-approval.ts'
+import { readSettings } from './config.ts'
+import { look } from './holder.ts'
+import { readEntries, writeJson } from './store.ts'
+import { maskWords } from './words.ts'
+
+/** The longest a call waits for another call's dialog, in milliseconds: Claude Code ends a handler after 20 minutes. */
+const waitLimit = 15 * 60_000
+
+/**
+ * The scope of the call that puts the commands to the person now, one for each call. Its signal is aborted where Claude Code
+ * has given up on that call, whose dialog then answers nobody.
+ */
+let asking: Scope | null = null
 
 /**
  * Whether this command may run here. Where the person has not seen it as it stands, it is shown to them in a dialog first,
  * and calls that come while the dialog stands wait for its answer. With `mayAsk` false no dialog is shown, and a command the
  * person has not judged is `unasked`: so the set-up of a tree asks, since the `Agent` call before it has put the question.
  */
-export function mayRun($: EngineInterface, scope: Scope, command: string, mayAsk?: boolean): Promise<Approval>
-export function mayRun(): Promise<Approval> {
-  return Promise.resolve('unasked')
+export async function mayRun($: EngineInterface, scope: Scope, command: string, mayAsk = true): Promise<Approval> {
+  const known = await answerTo($, scope, command)
+  if (known !== 'unasked' || !mayAsk) return known
+  if (asking !== null && !asking.signal.aborted) {
+    await waitFor($, scope, asking)
+    return answerTo($, scope, command)
+  }
+  // Nothing is waited for between the look and this line, so of several calls at once one alone asks.
+  asking = scope
+  try {
+    await ask($, scope, command)
+  } finally {
+    if (asking === scope) asking = null
+  }
+  return answerTo($, scope, command)
+}
+
+/**
+ * Waits until the other call has its answer, at most for `waitLimit`. Claude Code counts the wait for a promise and
+ * `$.clock.sleep` towards the 40 seconds a handler has, and the time in `$.process.run` not (docs/platform.md, "How long a
+ * handler may run"), so each second passes in a program.
+ */
+async function waitFor($: EngineInterface, scope: Scope, other: Scope): Promise<void> {
+  const { platform } = await $.session.info()
+  const second = platform === 'windows' ? ['ping', '-n', '2', '127.0.0.1'] : ['sleep', '1']
+  const end = (await $.clock.now()) + waitLimit
+  while (asking === other && !other.signal.aborted && !scope.signal.aborted && (await $.clock.now()) < end) {
+    const hasPassed = await $.process.run(second).then(
+      ({ exitCode }) => exitCode === 0,
+      () => false,
+    )
+    // Without the program the loop would turn without a pause.
+    if (!hasPassed) return
+  }
+}
+
+/** Shows every command of the project's file that has no answer yet, this one among them, and keeps a yes or a no. */
+async function ask($: EngineInterface, scope: Scope, command: string): Promise<void> {
+  const { inForce } = await readSettings($, scope)
+  const named = [inForce['tree.setup'], inForce.gate, inForce['land.steps']].flatMap(({ value }) => commandsIn(value))
+  const answers = await answersTo($, scope, [...named, command])
+  // Another call may have had its answer since this one looked.
+  if (answers.get(command) !== 'unasked') return
+  const shown = [...answers].filter(([, answer]) => answer === 'unasked').map(([one]) => one)
+  const question = approvalTexts.question(shown)
+  const [yes, no] = [approvalTexts.yes(shown.length), approvalTexts.no(shown.length)]
+  // Every way of getting no answer arrives as a rejection: Esc, nobody to ask, and don't-ask mode.
+  const words = await $.ui.ask(question, [yes, no]).catch(() => null)
+  if (words !== yes && words !== no) return
+  if (words === yes) return keepYes($, scope, shown, words)
+  for (const one of shown) await noteAnswer($, scope, one, true)
+}
+
+/** A string is one command, and a list holds each with its paths. */
+function commandsIn(value: JsonValue): readonly string[] {
+  if (typeof value === 'string') return [value]
+  return Array.isArray(value) ? (value as readonly { readonly command: string }[]).map(({ command }) => command) : []
+}
+
+/**
+ * Stores the yes to each of these commands for this folder. One that is stored stands in its file alone, so that whoever
+ * deletes the file takes it back. One that cannot be stored counts in this conversation, and the next one asks again.
+ */
+async function keepYes($: EngineInterface, scope: Scope, commands: readonly string[], words: string): Promise<void> {
+  const standing = await look($, scope)
+  for (const command of commands) {
+    const isStored = standing.kind === 'holds' && (await storeYes($, scope, standing.held.work, command, words))
+    if (!isStored) await noteAnswer($, scope, command, false)
+  }
+}
+
+async function storeYes(
+  $: EngineInterface,
+  scope: Scope,
+  work: string,
+  command: string,
+  words: string,
+): Promise<boolean> {
+  const { roots, workspace } = scope.place
+  const now = await $.clock.now()
+  const id = entryId(now)
+  const { text: question } = await maskWords($, scope, approvalTexts.question([command]))
+  const digest = await digestOf(command)
+  const policy: Policy = { id, words, question, argument: null, work, at: timeAt(now), workspace, digest }
+  // It throws where the disk is full.
+  const written = await writeJson($, scope, `${policiesFolder(roots)}/${id}.json`, policy).catch(() => null)
+  return written?.kind === 'written'
+}
+
+async function answerTo($: EngineInterface, scope: Scope, command: string): Promise<Approval> {
+  return (await answersTo($, scope, [command])).get(command) ?? 'unasked'
+}
+
+/**
+ * What the person said to each of these commands as it stands: in this conversation, or by a yes stored for this folder. An
+ * entry that cannot be read counts as none.
+ */
+async function answersTo(
+  $: EngineInterface,
+  { place }: Scope,
+  commands: readonly string[],
+): Promise<ReadonlyMap<string, Approval>> {
+  const { items } = await readEntries($, policiesFolder(place.roots), asPolicy)
+  const stored = new Set(items.map(({ value }) => (value.workspace === place.workspace ? value.digest : undefined)))
+  const answers = new Map<string, Approval>()
+  for (const command of commands) {
+    const id = await answerKey(place.workspace, command)
+    const { value: isRefused } = await $.state.get({ plugin: 'orchestra', key: 'refusedCommands', id })
+    // A command is shown, and so can be refused, only while no yes for it is stored: a stored one is the newer word.
+    const isAllowed = stored.has(await digestOf(command)) || isRefused === false
+    answers.set(command, isAllowed ? 'allowed' : isRefused === true ? 'refused' : 'unasked')
+  }
+  return answers
+}
+
+/** Under what the conversation keeps the answer to a command: with the folder, since `/cd` can lead to another project. */
+const answerKey = (workspace: string, command: string): Promise<string> => digestOf(`${workspace}\n${command}`)
+
+async function noteAnswer($: EngineInterface, { place }: Scope, command: string, isRefused: boolean): Promise<void> {
+  const id = await answerKey(place.workspace, command)
+  await $.state.set({ plugin: 'orchestra', key: 'refusedCommands', id }, isRefused)
+}
+
+async function digestOf(command: string): Promise<string> {
+  return toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(command))))
 }
