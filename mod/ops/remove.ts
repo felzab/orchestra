@@ -23,7 +23,7 @@ import { listOutside, takeOutside } from '../io/remove-outside.ts'
 import { reach, readEntries, readLines } from '../io/store.ts'
 import { nameFile, ran, step } from '../io/work.ts'
 import { findAllWorks, findShut } from '../io/works.ts'
-import { removeSteps, removeTexts } from '../text/remove.ts'
+import { removeSteps, removeTexts, type Listed } from '../text/remove.ts'
 
 /** How long a record that reads `running` counts after the last line of its work's log, in milliseconds. */
 const freshFor = 60 * 60_000
@@ -68,6 +68,8 @@ interface Listing {
     /** What it has elsewhere under the two roots. */
     readonly beside: readonly Thing[]
   }[]
+  /** The works whose record cannot be read, which stay, where everything is to go. */
+  readonly unreadWorks: readonly string[]
   /**
    * What belongs to no single work, and goes with all of them. Where one work is to go, its file in `held/`, which
    * `takeHeld` deletes, since it may name another work by then.
@@ -90,21 +92,15 @@ interface Staying {
 const staying = (outside: Outside): readonly Staying[] =>
   outside.flatMap(({ thing, stays }) => (stays === null ? [] : [{ thing, stays }]))
 
-/** What the question is about. `own` is `null` where one work is to go. */
-interface ToAsk {
-  readonly goes: readonly { readonly path: string; readonly size: number | null }[]
-  readonly own: readonly Thing[] | null
-  readonly stays: readonly Staying[]
-  readonly work: string | null
-}
-
 async function runRemove($: EngineInterface, call: Call): Promise<Outcome> {
+  const { roots } = call.place
   const { work = null } = call.input as JsonObject & { readonly work?: string }
   const listing = await step(removeSteps.list, () => list($, call, work))
   if (typeof listing === 'string') return { kind: 'failed', text: listing }
-  const { works, shared, own, strange, outside } = listing
+  const { works, unreadWorks, shared, own, strange, outside } = listing
   const names = works.map(({ name }) => name)
-  const atWork = await step(removeSteps.agents, () => findAtWork($, call, names))
+  const lookForAgents = () => step(removeSteps.agents, () => findAtWork($, call, [...names, ...unreadWorks]))
+  const atWork = await lookForAgents()
   if (atWork !== null) return { kind: 'failed', text: atWork }
   const stays = [...strange, ...staying(outside)]
   const goes = [
@@ -113,48 +109,48 @@ async function runRemove($: EngineInterface, call: Call): Promise<Outcome> {
     ...outside.filter((one) => one.stays === null).map(({ thing }) => ({ path: thing, size: null })),
   ]
   if (goes.length + own.length === 0) return ran([removeTexts.nothingKept, removeTexts.staying(stays)])
-  const words = await ask($, { goes, own: work === null ? own : null, stays, work })
+  const listed = { goes, own: work === null ? own : null, stays, roots: [...new Set([roots.data, roots.cache])] }
+  const words = await ask($, listed, work)
   if (typeof words !== 'string') return words
   call.signal.throwIfAborted()
-  const sinceAtWork = await step(removeSteps.agents, () => findAtWork($, call, names))
+  const sinceAtWork = await lookForAgents()
   if (sinceAtWork !== null) return { kind: 'failed', text: sinceAtWork }
+  // The shared folders and the excluded line may serve a work that is new.
+  const now = await step(removeSteps.list, () => findAllWorks($, roots))
+  if (work === null && now.items.some(({ name }) => !names.includes(name))) {
+    return { kind: 'failed', text: removeTexts.newWork }
+  }
 
   const said: string[] = []
   for (const name of names) {
     const freed = await step(removeSteps.free, () => takeHeld($, call, name))
-    if (freed.kind === 'stops') return { kind: 'failed', text: freed.text }
-    // Without `work` the damaged ones it leaves go with the folder.
+    if (freed.kind === 'stops') return { kind: 'failed', text: `${removeTexts.noneYet} ${freed.text}` }
+    // Without `work` the damaged ones it leaves go or stay with the folder, as listed.
     if (work !== null) said.push(...freed.said)
   }
+  // Both read the records of the works, so they come before those go.
+  said.push(...(await step(removeSteps.outside, () => takeOutside($, call, work))))
+  const left = staying(await step(removeSteps.outside, () => listOutside($, call, work)))
   const isWithOwn = words === removeTexts.answers.worksAndSettings
-  // It reads the records of the works, so it comes before they go. Beside a work that is new it asks for each work alone.
-  const all = (await findAllWorks($, call.place.roots)).items
-  const isAll = work === null && all.every(({ name }) => names.includes(name))
-  const left = new Map<string, Staying>()
-  for (const target of isAll ? [null] : names) {
-    said.push(...(await step(removeSteps.outside, () => takeOutside($, call, target))))
-    const still = await step(removeSteps.outside, () => listOutside($, call, target))
-    for (const one of staying(still)) left.set(one.thing, one)
-  }
   const stayed = await step(removeSteps.take, () => take($, call, listing, isWithOwn))
-  const deleted = work === null ? removeTexts.deletedAll(isWithOwn) : removeTexts.deletedWork(work)
+  const settings = own.length === 0 ? null : isWithOwn ? 'deleted' : 'left'
+  const deleted = work === null ? removeTexts.deletedAll(settings) : removeTexts.deletedWork(work)
   const answer = ran([
     stayed.length === 0 ? deleted : removeTexts.stuck(stayed),
     ...said,
-    removeTexts.staying([...strange, ...left.values()]),
+    removeTexts.staying([...strange, ...left]),
   ])
   return stayed.length === 0 ? answer : { ...answer, kind: 'failed' }
 }
 
 /** Puts the question, and gives the answer that deletes, or how the call ends without one. */
-async function ask($: EngineInterface, about: ToAsk): Promise<string | Outcome> {
-  const { goes, own, stays } = about
+async function ask($: EngineInterface, listed: Listed, work: string | null): Promise<string | Outcome> {
   const { answers } = removeTexts
-  const offered = own === null ? [answers.work] : [answers.works, answers.worksAndSettings]
-  const list = removeTexts.list(goes, own, stays)
+  const offered = listed.own === null ? [answers.work] : [answers.works, answers.worksAndSettings]
+  const list = removeTexts.list(listed)
   let words: string
   try {
-    words = await $.ui.ask(questionOf($, about), [...offered, answers.nothing])
+    words = await $.ui.ask(questionOf($, listed, work), [...offered, answers.nothing])
   } catch (error) {
     // A dialog that the person closes arrives as a rejection, as one that Claude Code did not open: with a question that
     // is too long for it, in don't-ask mode, or where nobody can answer.
@@ -167,15 +163,14 @@ async function ask($: EngineInterface, about: ToAsk): Promise<string | Outcome> 
 }
 
 /** The question with the whole list, or with as much of what goes as fits once the list stands in the conversation. */
-function questionOf($: EngineInterface, { goes, own, stays, work }: ToAsk): string {
-  const list = removeTexts.list(goes, own, stays)
+function questionOf($: EngineInterface, listed: Listed, work: string | null): string {
+  const list = removeTexts.list(listed)
   const whole = removeTexts.question(list, work)
   if (whole.length <= longest) return whole
   // A terminal draws a line break within one call as an unknown sign, and of a line 2,000 characters.
   for (const line of list.split('\n').flatMap((one) => one.match(/.{1,2000}/g) ?? [])) $.ui.log(line)
-  const short = (shown: number): string =>
-    removeTexts.question(removeTexts.shortList(goes, shown, own, stays.length), work)
-  let shown = goes.length
+  const short = (shown: number): string => removeTexts.question(removeTexts.shortList(listed, shown), work)
+  let shown = listed.goes.length
   while (shown > 0 && short(shown).length > longest) shown -= 1
   return short(shown)
 }
@@ -193,6 +188,7 @@ async function list($: EngineInterface, scope: Scope, work: string | null): Prom
   const shared: Thing[] = []
   const own: Thing[] = []
   const strange: Staying[] = []
+  const unreadWorks: string[] = []
 
   // Both variables may name one folder.
   for (const root of new Set([roots.data, roots.cache])) {
@@ -200,10 +196,12 @@ async function list($: EngineInterface, scope: Scope, work: string | null): Prom
       const { name } = entry
       if (work !== null && name !== work) continue
       const path = `${root}/${name}`
+      if (root === roots.data && !ownFolders.includes(name) && (await isEmptied($, path, entry))) known.add(name)
       const isLeft = entry.kind === 'file' && isTemporary(name)
       const isOurs = known.has(name) || ownFolders.includes(name) || path === settingsFile(roots) || isLeft
       if (!isOurs) {
         const shut = root === roots.data ? findShut(scope, name, found.unreadable) : undefined
+        if (shut !== undefined) unreadWorks.push(name)
         strange.push({ thing: path, stays: shut === undefined ? removeTexts.notOurs : nameFile(shut) })
         continue
       }
@@ -231,13 +229,27 @@ async function list($: EngineInterface, scope: Scope, work: string | null): Prom
     shared.push(...(await entriesNaming($, work, heldFolder(roots), asHeld, unread)))
   }
   if (unread.length > 0) return removeTexts.notListed(unread)
+  // An entry in one of these may name a work that stays, whose agents and conversations then need it.
+  const ofWorks = ['held', 'started', 'waiting', 'written'].map((name) => `${roots.data}/${name}`)
+  const kept = unreadWorks.length === 0 ? [] : shared.filter(({ path }) => ofWorks.includes(path))
+  if (kept.length > 0) {
+    strange.push({ thing: kept.map(({ path }) => path).join(', '), stays: removeTexts.mayBeNeeded })
+  }
   return {
     works: [...folders].map(([name, folder]) => ({ name, folder, beside: beside.get(name) ?? [] })),
-    shared,
+    unreadWorks,
+    shared: shared.filter((one) => !kept.includes(one)),
     own,
     strange,
     outside: await listOutside($, scope, work),
   }
+}
+
+/** Whether a folder holds nothing, as where a removal could delete all of a work but the folder itself. */
+async function isEmptied($: EngineInterface, path: string, { kind, isLink }: Entry): Promise<boolean> {
+  if (kind !== 'dir' || isLink) return false
+  const unread: Unreadable[] = []
+  return (await entriesOf($, path, unread)).length + unread.length === 0
 }
 
 /** What a write that was cut short left beside its file. */
@@ -326,7 +338,6 @@ async function take(
   { works, shared, own }: Listing,
   isWithOwn: boolean,
 ): Promise<readonly Unreadable[]> {
-  const { roots } = call.place
   const stayed: Unreadable[] = []
   for (const { folder, beside } of works) {
     call.signal.throwIfAborted()
@@ -334,12 +345,9 @@ async function take(
   }
   if (call.input['work'] !== undefined) return stayed
 
-  const isEmpty = (await findAllWorks($, roots)).items.length === 0
   for (const thing of [...shared, ...(isWithOwn ? own : [])]) {
     call.signal.throwIfAborted()
-    // The folder of a new work may be one whose file was listed, which then names that work.
-    const isInUse = !isEmpty && thing.path === heldFolder(roots)
-    stayed.push(...(await takeThing($, isInUse ? { ...thing, inside: [] } : thing)))
+    stayed.push(...(await takeThing($, thing)))
   }
   return stayed
 }

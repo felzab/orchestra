@@ -48,19 +48,20 @@ interface Computer {
   readonly meanwhile?: Files
 }
 
-/** A computer with these files. `refusing` holds each path that another program holds, so that no call reaches it. */
+/** A computer with these files. `kept` holds each path that cannot be removed, and `shut` each that cannot be listed. */
 function computer({ files = {}, links = {}, answers: given = [], closed, listed = [], meanwhile = {} }: Computer) {
   const engine = makeCaller({ files, links, answers: given, now })
-  const refusing = new Set<string>()
+  const kept = new Set<string>()
+  const shut = new Set<string>()
   const { fs, ui } = engine.$
-  const orHeld = <T>(call: (path: string) => Promise<T>) => {
+  const orHeld = <T>(refusing: ReadonlySet<string>, call: (path: string) => Promise<T>) => {
     return (path: string): Promise<T> =>
       refusing.has(path) ? Promise.reject(new Error(`EBUSY: busy, '${path}' failed: EBUSY`)) : call(path)
   }
   const $ = {
     ...engine.$,
     agent: { list: () => Promise.resolve(listed) },
-    fs: { ...fs, list: orHeld((path) => fs.list(path)), remove: orHeld((path) => fs.remove(path)) },
+    fs: { ...fs, list: orHeld(shut, (path) => fs.list(path)), remove: orHeld(kept, (path) => fs.remove(path)) },
     ui: {
       ...ui,
       ask: (...asked: Parameters<typeof ui.ask>) => {
@@ -69,11 +70,23 @@ function computer({ files = {}, links = {}, answers: given = [], closed, listed 
       },
     },
   } as unknown as EngineInterface
-  return { ...engine, $, refusing }
+  return { ...engine, $, kept, shut }
 }
 
 const remove = ({ $ }: { readonly $: EngineInterface }, input: JsonObject = {}): Promise<Answer> =>
   answerCall($, makeRegistry($), callOf('remove', 'person', input), run)
+
+/** The path of each thing in a list that has a size: its name beneath the root whose heading stands above it. */
+function pathsIn(list: string): readonly string[] {
+  const paths: string[] = []
+  let root = ''
+  for (const row of list.split('\n')) {
+    root = /^In (\/.+):$/.exec(row)?.[1] ?? root
+    const name = /^- (.+) \([\d.]+ K?B\)$/.exec(row)?.[1]
+    if (name !== undefined) paths.push(`${root}/${name}`)
+  }
+  return paths
+}
 
 /** One file for each name the program knows under its two roots, in the work `shop`. */
 function everything(): Files {
@@ -155,12 +168,12 @@ test('each name orchestra keeps is on the list, and each answer deletes what it 
     const isAll = !('work' in input)
 
     expect([answer, exitCode, asked.length]).toEqual([answer, 0, 1])
-    const listed = (asked[0] ?? '').split('\n').flatMap((row) => /^- (\/.+) \(.+B\)$/.exec(row)?.[1] ?? [])
+    const listed = pathsIn(asked[0] ?? '')
     const isListed = (path: string): boolean => listed.some((one) => path === one || path.startsWith(`${one}/`))
     const own = Object.keys(files).filter((path) => path.startsWith(data) || path.startsWith(cache))
     expect(own.filter(isListed)).toEqual(own.filter((path) => isAll || isOfShop(path)))
     // The link counts as nothing: each of the six files in the work's cache folder holds two bytes.
-    if (!isAll) expect(asked[0]).toContain(`- ${cache}/shop (12 B)`)
+    if (!isAll) expect(asked[0]).toContain(`In ${cache}:\n- shop (12 B)`)
     expect(asked[0]?.includes('my-settings.json')).toBe(isAll)
 
     const isLeft = (path: string): boolean => made.files.get(path) === before.get(path)
@@ -168,7 +181,8 @@ test('each name orchestra keeps is on the list, and each answer deletes what it 
     expect(made.files.get('/mine/b.txt')).toBe('mine')
     for (const said of [asked[0], text]) expect(said).toContain(outsideTexts.onlineStays)
     // What was noted of the line says now that it is gone, but where the note itself went.
-    expect([made.files.get(exclude), text.includes(`${line} was taken out`)]).toEqual(['', true])
+    expect([made.files.get(exclude), text.includes(outsideTexts.lineTaken(line, exclude))]).toEqual(['', true])
+    if (isAll) expect(text).toContain(removeTexts.deletedAll(answer === answers.works ? 'left' : 'deleted'))
     expect(made.files.has(noted)).toBe(!isAll)
   }
 })
@@ -177,8 +191,11 @@ test('the line that is noted for a work somebody deleted by hand goes with the r
   const engine = computer({ files: lineNoted, answers: [answers.works] })
   const { $, asked, files } = inProject(engine)
   files.set(exclude, `${line}\n`)
-  expect((await remove({ $ })).exitCode).toBe(0)
-  expect(asked[0]).toContain(`- the line ${line} in ${exclude}`)
+  const { text, exitCode } = await remove({ $ })
+  expect(exitCode).toBe(0)
+  expect(asked[0]).toContain(`- ${outsideTexts.line(line, exclude)}`)
+  // Nothing is said of settings that nobody ever made.
+  expect(text).not.toContain('settings')
   expect([files.get(exclude), files.has(noted)]).toEqual(['', false])
 })
 
@@ -193,7 +210,15 @@ test('what is no work this version can read is named and stays, and no name lead
     [`${cache}/gone/gone-1/pages/a.html`]: 'a page',
     '/mine/work.json': workOf('out')[`${data}/out/work.json`] ?? '',
   }
-  const files = { ...strange, ...workOf('shop'), [`${data}/my-settings.json`]: '{}' }
+  // What a work that cannot be read may still need, since each of these can name it.
+  const needed: Files = {
+    [`${data}/held/0a.json`]: holding('torn'),
+    [`${data}/started/a9.json`]: '{}',
+    [`${data}/waiting/0a/torn-L-1.json`]: '{}',
+    [`${data}/written/id.json`]: '{}',
+  }
+  const others = { ...workOf('shop'), [`${data}/issues/a.json`]: '{}', [`${data}/my-settings.json`]: '{}' }
+  const files = { ...strange, ...needed, ...others }
   const links = { [`${data}/out`]: '/mine' }
   for (const answer of [answers.works, answers.worksAndSettings]) {
     const engine = computer({ files, links, answers: [answer] })
@@ -214,8 +239,13 @@ test('what is no work this version can read is named and stays, and no name lead
         expect(rows.find((row) => row.startsWith(`- ${path}: `))).toContain(why)
       }
     }
-    expect(Object.keys(strange).filter((path) => engine.files.get(path) !== strange[path])).toEqual([])
-    expect([engine.links.size, engine.files.has(`${data}/shop/work.json`)]).toEqual([1, false])
+    expect(text).toContain(
+      `${data}/held, ${data}/started, ${data}/waiting, ${data}/written: ${removeTexts.mayBeNeeded}`,
+    )
+    const stand = { ...strange, ...needed }
+    expect(Object.keys(stand).filter((path) => engine.files.get(path) !== stand[path])).toEqual([])
+    const gone = [`${data}/shop/work.json`, `${data}/issues/a.json`].filter((path) => !engine.files.has(path))
+    expect([engine.links.size, gone.length]).toEqual([1, 2])
   }
 
   for (const [work, said] of [
@@ -237,7 +267,7 @@ test('what is no work this version can read is named and stays, and no name lead
 test('where a folder cannot be listed nothing is asked or deleted, and where there is nothing that is said', async () => {
   for (const path of [data, `${cache}/shop/shop-1`]) {
     const engine = computer({ files: workOf('shop'), answers: [answers.works] })
-    engine.refusing.add(path)
+    engine.shut.add(path)
     const { text, exitCode } = await remove(engine)
     expect([exitCode, engine.asked, engine.steps]).toEqual([1, [], []])
     expect(text).toContain(path)
@@ -253,6 +283,7 @@ test('beside an agent at work nothing is asked or deleted, and what helps is sai
   const torn = { [`${data}/shop/agents/S1-BUILD.json`]: '{"name": "S1' }
   const noLog = { [`${data}/shop/log/0001.jsonl`]: '{"at": ' }
   const agent = 'S1-BUILD, of the work "shop"'
+  const unread = { [`${data}/torn/work.json`]: '{', ...agentOf('torn', 'running'), ...lineAt('torn', 1) }
   const cases: readonly (readonly [string, Computer, string | null, JsonObject?])[] = [
     [
       'one of this conversation',
@@ -265,6 +296,8 @@ test('beside an agent at work nothing is asked or deleted, and what helps is sai
     ['one that has reported', { files: { ...agentOf('shop', 'reported'), ...lineAt('shop', 1) } }, null],
     ['a damaged record', { files: { ...torn, ...lineAt('shop', 90) } }, `${data}/shop/agents/S1-BUILD.json`],
     ['a damaged log', { files: { ...running, ...noLog } }, `${data}/shop/log/0001.jsonl`],
+    ['one of a work that cannot be read', { files: unread }, 'S1-BUILD, of the work "torn"'],
+    ['one of such a work beside the named one', { files: unread }, null, { work: 'till' }],
     ['one of another work', { files: { ...running, ...lineAt('shop', 1) } }, null, { work: 'till' }],
   ]
   for (const [name, { files, ...given }, said, input = {}] of cases) {
@@ -275,10 +308,10 @@ test('beside an agent at work nothing is asked or deleted, and what helps is sai
     expect([name, engine.steps]).toEqual([name, []])
     if (said === null) continue
     expect(text).toContain(said)
-    expect([name, text.includes('/orchestra:stop'), text.includes('repaired first')]).toEqual([
+    expect([name, text.includes('/orchestra:stop'), text.includes('Repair them first')]).toEqual([
       name,
-      said === agent,
-      said !== agent,
+      said.startsWith('S1-BUILD'),
+      !said.startsWith('S1-BUILD'),
     ])
   }
 })
@@ -298,7 +331,7 @@ test('every answer but an offered one that deletes leaves each file as it was', 
     const { text, exitCode } = await remove(engine)
     expect([given, exitCode, engine.steps]).toEqual([given, code, []])
     // Without a dialog the person has not seen the list.
-    expect([given, text.includes(`${data}/shop`)]).toEqual([given, code === 1])
+    expect([given, text.includes('\n- shop (')]).toEqual([given, code === 1])
   }
 })
 
@@ -316,55 +349,47 @@ test('a dialog the person closed is told from one that Claude Code did not open'
   }
 })
 
-test('a list that is too long for a question stands above it, and the question holds as much as fits', async () => {
-  const names = Array.from({ length: 40 }, (_, index) => `work-${String(index)}`)
-  const files = {
-    ...Object.assign({}, ...names.map((name) => workOf(name))),
-    [`${data}/my-settings.json`]: '{}',
-  } as Files
-  const engine = computer({ files, answers: [answers.nothing] })
-  expect((await remove(engine)).exitCode).toBe(0)
-  const rowsOf = (text: string): readonly string[] => text.split('\n').filter((row) => /\([\d.]+ K?B\)$/.test(row))
-  const shown = shownIn(engine)
-  expect(shown.filter((row) => row === '' || row.includes('\n') || row.length > 2000)).toEqual([])
+test('the question holds the whole list of twenty works, and of a hundred as much as fits below the list', async () => {
+  const listed = async (count: number) => {
+    const names = Array.from({ length: count }, (_, index) => `work-${String(index)}`)
+    const works = Object.assign({}, ...names.map((name) => workOf(name))) as Files
+    const engine = computer({ files: { ...works, [`${data}/my-settings.json`]: '{}' }, answers: [answers.nothing] })
+    expect((await remove(engine)).exitCode).toBe(0)
+    return { shown: shownIn(engine), question: engine.asked[0] ?? '' }
+  }
   // A work's folder and its cache folder, and the settings.
-  const all = shown.flatMap(rowsOf)
-  expect(all.length).toBe(81)
-  const question = engine.asked[0] ?? ''
-  const some = rowsOf(question)
+  const twenty = await listed(20)
+  expect([twenty.shown, pathsIn(twenty.question).length]).toEqual([[], 41])
+
+  const { shown, question } = await listed(100)
+  expect(shown.filter((row) => row === '' || row.includes('\n') || row.length > 2000)).toEqual([])
+  const all = pathsIn(shown.join('\n'))
+  const some = pathsIn(question)
+  expect([all.length, some.length > 40, some.at(-1)]).toEqual([201, true, `${data}/my-settings.json`])
   expect(all).toEqual(expect.arrayContaining([...some]))
-  expect([some.length > 10, some.at(-1)]).toEqual([true, `- ${data}/my-settings.json (2 B)`])
   expect(question).toContain(`and ${String(all.length - some.length)} more, listed above`)
-  expect(question).toContain('What stays: 1 in number')
+  expect(question).toContain('1 thing stays.')
 })
 
-test('what began while the question stood open is not deleted, and an agent that began in a listed work bars all', async () => {
-  const files = { ...workOf('shop'), [held]: holding('shop'), [`${data}/issues/a.json`]: '{}', ...lineNoted }
-  const begun = {
-    ...workOf('fresh'),
-    ...agentOf('fresh', 'running', 'a8'),
-    ...lineAt('fresh', 0),
-    [held]: holding('fresh'),
-    [`${data}/issues/b.json`]: '{}',
+test('what began while the question stood open is never deleted, and a work or an agent among it stops all', async () => {
+  const files = { ...workOf('shop'), [held]: holding('shop'), [`${data}/issues/a.json`]: '{}' }
+  const cases = [
+    [{ ...workOf('fresh'), [held]: holding('fresh') }, removeTexts.newWork],
+    [{ ...agentOf('shop', 'dispatched'), ...lineAt('shop', 0) }, 'S1-BUILD, of the work "shop"'],
+  ] as const
+  for (const [meanwhile, said] of cases) {
+    const engine = computer({ files, answers: [answers.works], meanwhile })
+    const { text, exitCode } = await remove(engine)
+    expect([exitCode, engine.steps]).toEqual([1, []])
+    expect(text).toContain(said)
   }
-  const engine = computer({ files, answers: [answers.works], meanwhile: begun })
-  const { $ } = inProject(engine)
-  engine.files.set(exclude, `${line}\n`)
-  const { text, exitCode } = await remove({ $ })
-  expect(exitCode).toBe(1)
-  for (const folder of ['held', 'issues']) expect(text).toContain(`- ${data}/${folder}: ${removeTexts.notEmpty}`)
-  // The new work is in the same project, which still needs the line.
-  expect(engine.files.get(exclude)).toBe(`${line}\n`)
-  const left = [...engine.files].filter(([path]) => path.includes('/orchestra/'))
-  expect(Object.fromEntries(left)).toEqual(begun)
 
-  const barred = computer({
-    files,
-    answers: [answers.works],
-    meanwhile: { ...agentOf('shop', 'dispatched'), ...lineAt('shop', 0) },
-  })
-  expect((await remove(barred)).exitCode).toBe(1)
-  expect(barred.steps).toEqual([])
+  const issue = `${data}/issues/b.json`
+  const engine = computer({ files, answers: [answers.works], meanwhile: { [issue]: '{}' } })
+  const { text, exitCode } = await remove(engine)
+  expect(exitCode).toBe(1)
+  expect(text).toContain(`- ${data}/issues: ${removeTexts.notEmpty}`)
+  expect([...engine.files.keys()].filter((path) => path !== '/shop/a.txt')).toEqual([issue])
 })
 
 test('a removal that a held file cut short keeps the record of the work, and the same call finishes it', async () => {
@@ -375,7 +400,7 @@ test('a removal that a held file cut short keeps the record of the work, and the
     [`${data}/issues/a.json`]: '{}',
     [held]: holding('shop'),
   }
-  // The path held, and what stands afterwards.
+  // The path that cannot be removed, and the files that stand afterwards.
   const cases: readonly (readonly [string, readonly string[]])[] = [
     [`${data}/shop/plan.md`, [`${data}/shop/plan.md`, `${data}/shop/work.json`]],
     [
@@ -384,15 +409,19 @@ test('a removal that a held file cut short keeps the record of the work, and the
     ],
     // Without this one the folder would name a work that is half gone.
     [held, Object.keys(files)],
+    [`${data}/shop`, []],
   ]
   for (const [path, stands] of cases) {
-    const engine = computer({ files, answers: [answers.works, answers.works] })
-    engine.refusing.add(path)
+    const engine = computer({ files, answers: [answers.works, answers.work] })
+    engine.kept.add(path)
     const { text, exitCode } = await remove(engine)
     expect([path, exitCode, text.includes(path)]).toEqual([path, 1, true])
+    expect([path, text.includes(removeTexts.noneYet)]).toEqual([path, path === held])
     const left = () => [...engine.files.keys()].filter((one) => one !== '/shop/a.txt').sort()
     expect(left()).toEqual([...stands].sort())
-    engine.refusing.clear()
-    expect([(await remove(engine)).exitCode, left()]).toEqual([0, []])
+    engine.kept.clear()
+    expect((await remove(engine, { work: 'shop' })).exitCode).toBe(0)
+    expect([path, await engine.$.fs.exists(`${data}/shop`)]).toEqual([path, false])
+    expect(left()).toEqual(stands.filter((one) => !one.includes('/shop/') && one !== held).sort())
   }
 })
