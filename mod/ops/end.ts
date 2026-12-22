@@ -7,13 +7,13 @@ import { findOpenSession } from '../core/holder.ts'
 import { typeOf } from '../core/jobs.ts'
 import { readFacts } from '../core/order.ts'
 import { agentsFolder, briefFile, logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
-import { asHelper, asLogLine, asPlan, asWork, isOfKind, type Helper, type LogLine } from '../core/records.ts'
+import { asHelper, asLogLine, asPlan, asWork, isOfKind, type Helper } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { AgentTree, Call, Operation, Outcome } from '../core/types.ts'
 import { setOffered } from '../events/offer.ts'
 import { findRunning, hasEnded, runs } from '../io/agents.ts'
-import { git } from '../io/git.ts'
 import { look } from '../io/holder.ts'
+import { findGivenUp } from '../io/keep-work.ts'
 import { removeTree } from '../io/remove-tree.ts'
 import { changeJson, readEntries, readJson, readLines, readText } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
@@ -175,13 +175,15 @@ async function clearTrees(
   // A tree that such a file names may stand unseen.
   const said = unreadable.map(nameFile)
   for (const { tree, agent } of await findStanding($, call.place.workspace, [...recorded, ...logged])) {
-    const isGivenUp = agent !== null && (await wasGivenUp($, call, lines, agent.name))
-    const removed = await removeTree($, call, tree, isGivenUp ? 'discarded' : 'unused')
+    // A branch that was kept then stays for its days, and nobody has to hear of it again.
+    const givenUp = agent === null ? null : await findGivenUp($, call, tree, { name: agent.name, lines })
+    const reason = givenUp === null ? 'unused' : 'discarded'
+    const removed = await removeTree($, call, tree, reason, givenUp?.stand)
     // It throws nothing itself, also where Claude Code has given up on the call.
     call.signal.throwIfAborted()
     if (removed.kind === 'removed') continue
     const stays = agent === null ? removed.why : endTexts.stays(agent.name, removed.why)
-    // A removal that had begun found nothing in the tree, so there is nothing to give up.
+    // A removal that had begun, now or in an earlier call, found nothing in the tree, so there is nothing to give up.
     if (agent === null || removed.isBegun || !(await changesNothing($, open.folder, agent.name))) said.push(stays)
     else said.push(...(await tried($, call, endSteps.giveUp, () => giveUpFor($, call, open, agent.name), [stays])))
   }
@@ -200,22 +202,6 @@ async function findStanding($: EngineInterface, workspace: string, left: readonl
     if (gitRefusal !== null || branches.includes(branch) || (await $.fs.exists(path))) standing.push(one)
   }
   return standing
-}
-
-/**
- * Whether the agent's work was given up and nothing came to it since: each branch the log's line kept still ends there.
- * Such a branch stays for its days, and nobody has to hear of it again.
- */
-async function wasGivenUp($: EngineInterface, call: Call, lines: readonly LogLine[], name: string): Promise<boolean> {
-  const kept = lines
-    .flatMap((line) => (isOfKind(line, 'discarded') && line.agent === name ? [line.branches] : []))
-    .at(-1)
-  if (kept === undefined || kept.length === 0) return false
-  for (const { branch, tip } of kept) {
-    const answer = await git($, call.place.workspace, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
-    if (answer === 'missing' || answer.stdout.trim() !== tip) return false
-  }
-  return true
 }
 
 /** Whether the agent is a runner whose order names no path to change. One whose order cannot be read may have one. */

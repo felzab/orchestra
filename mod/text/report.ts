@@ -215,7 +215,6 @@ export const endSteps = {
   writeLog: 'write the line of the log',
   nameWaiting: 'name the dispatch that waits',
   countRunning: 'count the agents that still work',
-  noteTip: "note the last commit on the agent's branch",
   endClaims: "end the agent's claims on paths",
   nameChanges: 'name what changed while the agents worked',
 }

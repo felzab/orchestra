@@ -29,7 +29,7 @@ export async function judgeFile(
   let question: { readonly decision: 'ask'; readonly reason: string } | null = null
   for (const path of new Set([await spellPath($, asked), ...named])) {
     const original = originalOf(path)
-    const decision = original === null ? null : await askOf($, scope, call, original)
+    const decision = original === null ? null : await askOf($, call, original)
     if (original === null || decision === null) continue
     if (decision === 'deny') return { decision, reason: fileRuleTexts.denied(path, original) }
     question ??= { decision, reason: fileRuleTexts.asks(path, original) }
@@ -41,15 +41,10 @@ export async function judgeFile(
  * What the rules say of this call on the original. A `Read` deny rule bars `Edit` and `Write` too, and `NotebookEdit` not:
  * those two tools say so themselves, and the check of a `Write` does not (the same page, "Read and Edit").
  */
-async function askOf(
-  $: EngineInterface,
-  scope: Scope,
-  call: FileCall,
-  original: string,
-): Promise<'deny' | 'ask' | null> {
-  if (!call.isWrite) return ruleFor($, scope, 'read', original)
-  const isBarred = call.tool !== 'NotebookEdit' && (await ruleFor($, scope, 'read', original)) === 'deny'
-  return isBarred ? 'deny' : ruleFor($, scope, 'change', original)
+async function askOf($: EngineInterface, call: FileCall, original: string): Promise<'deny' | 'ask' | null> {
+  if (!call.isWrite) return ruleFor($, 'read', original)
+  const isBarred = call.tool !== 'NotebookEdit' && (await ruleFor($, 'read', original)) === 'deny'
+  return isBarred ? 'deny' : ruleFor($, 'change', original)
 }
 
 /**

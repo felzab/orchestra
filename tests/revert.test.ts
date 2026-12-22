@@ -1,14 +1,204 @@
-// The commit that takes a landing back.
+// The commit that takes a landing back. What stops the checkout from following to it stands in tests/merge.test.ts.
+import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { makeScope } from '../mod/events/session.ts'
 import { isUndone, revert } from '../mod/io/revert.ts'
-import { notYetTexts } from '../mod/text/not-yet.ts'
-import { makeCaller, me, run, withGit, worked } from './caller.ts'
+import { inProject, makeCaller, run, withGit } from './caller.ts'
 import { makeGit } from './git.ts'
 
-test('nothing is taken back yet, and the answer says so', async () => {
-  const { $ } = makeCaller(worked(me))
-  expect(await revert($, await makeScope($, run), '0a1b2c3')).toEqual({ kind: 'stops', text: notYetTexts.step })
+type Files = Readonly<Record<string, string | null>>
+
+/** Where an undo makes its commit. */
+const place = '/home/ada/.cache/orchestra/shop/shop-1/undo'
+const late = 'git did not finish within 600000ms'
+
+/** The folder /shop with git and these files, in which the person has work of each kind that is in no commit. */
+async function shop() {
+  const start = { '/shop/a.txt': '1\n2\n3\n', '/shop/gone.txt': 'g\n', '/shop/own.txt': 'own\n', '/shop/b.txt': 'b\n' }
+  const engine = inProject(makeCaller({ files: start }))
+  const { made, files } = engine
+  const git = (...args: string[]) => made.run('/shop', args)
+  const write = (changes: Files): void => {
+    for (const [path, text] of Object.entries(changes)) {
+      if (text === null) files.delete(`/shop/${path}`)
+      else files.set(`/shop/${path}`, text)
+    }
+  }
+  const commit = (changes: Files): string => {
+    write(changes)
+    git('add', '-A')
+    git('commit', '-m', 'Work')
+    return made.commitOf('HEAD') ?? ''
+  }
+  /** Merges a branch with these changes, and gives the commit. */
+  const land = (changes: Files): string => {
+    git('switch', '-c', 'till')
+    commit(changes)
+    git('switch', 'main')
+    git('merge', '--no-ff', '--no-edit', 'till')
+    git('branch', '-d', 'till')
+    return made.commitOf('HEAD') ?? ''
+  }
+  const dirty = (): void => {
+    write({ 'b.txt': 'staged\n', 'own.txt': 'unsaved\n', 'mine.txt': 'untracked\n' })
+    git('add', 'b.txt')
+  }
+  /** Every file of the person's, what git says of each, and whatever an undo left elsewhere. */
+  const state = () => ({
+    tip: made.commitOf('HEAD'),
+    status: git('status', '--porcelain', '-z', '-uall', '--no-renames').stdout,
+    files: [...files].filter(([path]) => path.startsWith('/shop/')).sort(),
+    checkouts: made.checkouts().length,
+    left: [...files.keys()].filter((path) => path.startsWith(place)),
+  })
+  /** What happens once git has ended a revert, before the program hears of it. What it throws ends the call. */
+  const after: { revert: () => void } = { revert: () => undefined }
+  const process = {
+    run: async (argv: readonly string[], init: object) => {
+      const answer = await engine.$.process.run(argv, init)
+      if (argv.includes('revert')) after.revert()
+      return answer
+    },
+  }
+  const $ = { ...engine.$, process } as unknown as EngineInterface
+  const scope = await makeScope($, run)
+  const undo = (landing: string, branch = 'main') =>
+    revert($, scope, { work: 'shop', session: 'shop-1', branch }, landing)
+  return { ...engine, git, write, commit, land, dirty, state, after, undo }
+}
+
+test('an undo touches the files of its landing alone, and one of an undo brings them back', async () => {
+  const { land, undo, dirty, files, made, git } = await shop()
+  const landing = land({ 'a.txt': 'till\n', 'new.txt': 'new\n', 'held.txt': 'held\n', 'gone.txt': null })
+  dirty()
+  made.held.add('/shop/held.txt')
+  const texts = () => ['a', 'new', 'gone', 'own', 'b', 'mine'].map((name) => files.get(`/shop/${name}.txt`))
+
+  const undone = await undo(landing)
+  // Git ends with 0 where a file that is to go stays, since another program holds it.
+  expect(undone).toEqual({ kind: 'goes', commit: made.commitOf('main'), said: [expect.stringContaining('- held.txt')] })
+  expect(texts()).toEqual(['1\n2\n3\n', undefined, 'g\n', 'unsaved\n', 'staged\n', 'untracked\n'])
+  expect(git('status', '--porcelain', '-z', '-uall', '--no-renames').stdout).toContain('M  b.txt\0')
+
+  made.held.clear()
+  files.delete('/shop/held.txt')
+  expect(await undo(made.commitOf('main') ?? '')).toEqual({ kind: 'goes', commit: made.commitOf('main'), said: [] })
+  expect(texts()).toEqual(['till\n', 'new\n', undefined, 'unsaved\n', 'staged\n', 'untracked\n'])
+})
+
+test('whatever stops an undo, the person finds every file as it was, and the answer says why', async () => {
+  type Shop = Awaited<ReturnType<typeof shop>>
+  const refuse = ({ made }: Shop): void => {
+    made.hooks.set('prepare-commit-msg', 'no ticket\n')
+  }
+  const cases: readonly { says: readonly string[]; begin: (shop: Shop) => void; landing?: string; branch?: string }[] =
+    [
+      {
+        says: ['> error: Your local changes', 'a.txt', 'in no Git commit yet'],
+        begin: ({ write }) => {
+          write({ 'a.txt': 'mine\n' })
+        },
+      },
+      {
+        // Git would write over this one if it were not told otherwise.
+        says: ['gone.txt', 'in no Git commit yet'],
+        begin: ({ write, files }) => {
+          files.set('/shop/.git/info/exclude', 'gone.txt\n')
+          write({ 'gone.txt': 'mine\n' })
+        },
+      },
+      { says: ['> fatal: bad revision'], begin: () => undefined, landing: '0123456789012345678901234567890123456789' },
+      {
+        says: ['does not hold what this landing changed'],
+        begin: ({ git }) => git('switch', '-c', 'other', 'HEAD~1'),
+        branch: 'other',
+      },
+      { says: ['> no ticket', 'as it was before'], begin: refuse },
+      {
+        says: ['> error: gpg failed', 'as it was before'],
+        begin: ({ git }) => git('config', 'commit.gpgsign', 'true'),
+      },
+      {
+        says: ['longer than ten minutes', 'as it was before'],
+        begin: (made) => {
+          refuse(made)
+          made.after.revert = () => {
+            throw new Error(late)
+          }
+        },
+      },
+    ]
+  for (const { says, begin, landing, branch } of cases) {
+    const made = await shop()
+    const landed = made.land({ 'a.txt': 'till\n', 'gone.txt': null })
+    begin(made)
+    made.dirty()
+    const before = made.state()
+    const { kind, text = '' } = { text: undefined, ...(await made.undo(landing ?? landed, branch)) }
+    expect([kind, ...says.map((words) => text.includes(words) || text)]).toEqual(['stops', ...says.map(() => true)])
+    expect(made.state()).toEqual(before)
+  }
+})
+
+test('what the person stages while the undo is made stays, at a hook that refuses and at a conflict', async () => {
+  for (const isConflict of [false, true]) {
+    const { land, commit, undo, dirty, write, git, state, after, made } = await shop()
+    const landing = land({ 'a.txt': '1\ntill\n3\n' })
+    if (isConflict) commit({ 'a.txt': '1\ntill\nmine\n' })
+    else made.hooks.set('prepare-commit-msg', 'no ticket\n')
+    dirty()
+    const seen: unknown[] = []
+    after.revert = () => {
+      write({ 'own.txt': 'later\n', 'a.txt': 'later\n' })
+      git('add', 'own.txt', 'a.txt')
+      seen.push(state().files, state().status)
+    }
+    const stopped = await undo(landing)
+    if (isConflict) expect(stopped).toEqual({ kind: 'conflict', paths: ['a.txt'] })
+    else expect(stopped.kind).toBe('stops')
+    const now = state()
+    expect([now.files, now.status]).toEqual(seen)
+    expect([now.checkouts, now.left]).toEqual([1, []])
+  }
+})
+
+test('an undo whose hook did not end after the commit counts as made', async () => {
+  const { land, undo, after, made } = await shop()
+  const landing = land({ 'a.txt': 'till\n' })
+  after.revert = () => {
+    throw new Error(late)
+  }
+  expect(await undo(landing)).toEqual({ kind: 'goes', commit: made.commitOf('main'), said: [] })
+})
+
+test('what a kill left of an undo goes before the next one, and a fault leaves nothing', async () => {
+  type Shop = Awaited<ReturnType<typeof shop>>
+  const cases: readonly ((made: Shop) => void)[] = [
+    ({ git }) => {
+      git('worktree', 'add', '--detach', place, 'HEAD')
+      git('worktree', 'lock', '--reason', 'initializing', place)
+    },
+    ({ files }) => files.set(`${place}/a.txt`, 'half\n'),
+    ({ git, files }) => {
+      git('worktree', 'add', '--detach', place, 'HEAD')
+      for (const path of files.keys()) if (path.startsWith(place)) files.delete(path)
+    },
+  ]
+  for (const leave of cases) {
+    const made = await shop()
+    const landing = made.land({ 'a.txt': 'till\n' })
+    leave(made)
+    expect((await made.undo(landing)).kind).toBe('goes')
+    expect(made.state()).toMatchObject({ checkouts: 1, left: [] })
+  }
+  const { land, undo, after, state } = await shop()
+  const landing = land({ 'a.txt': 'till\n' })
+  const before = state()
+  after.revert = () => {
+    throw new Error('the call was given up')
+  }
+  await expect(undo(landing)).rejects.toThrow('given up')
+  expect(state()).toEqual(before)
 })
 
 test('a landing is undone while its last undo stands, however often it was taken back and given back', async () => {

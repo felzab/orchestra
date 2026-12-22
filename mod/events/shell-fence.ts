@@ -1,5 +1,5 @@
 // The fence over the shell commands of orchestra's agents. It is a reminder at the moment of a common mistake and no
-// security boundary: it knows five forms that change a file, and a path only where the command writes it out.
+// security boundary: it knows five forms that change a file, and a path or a folder only where the command writes it out.
 import type { EngineInterface } from 'claude-code'
 import { liesIn } from '../core/places.ts'
 import { startedBy } from '../core/shell-program.ts'
@@ -7,10 +7,11 @@ import { readShell, type ShellCommand } from '../core/shell.ts'
 import type { ShellCall } from '../core/tool-calls.ts'
 import type { Scope } from '../core/types.ts'
 import { placesOf } from '../io/own-places.ts'
-import { spellPath } from '../io/workspace.ts'
+import { below, spellPath } from '../io/workspace.ts'
 import { commandStrings } from '../text/commands.ts'
 import { editFenceTexts } from '../text/edit-fence.ts'
 import { shellFenceTexts } from '../text/shell-fence.ts'
+import { copyFor } from './edit-fence.ts'
 
 type Part = ShellCommand['parts'][number]
 
@@ -29,21 +30,24 @@ export async function fenceShell($: EngineInterface, scope: Scope, call: ShellCa
     commandStrings.refused(tool, { reason, instead: null, isPassable: false }, 'agent')
 
   const isWindows = (await $.session.info()).platform === 'windows'
-  // Which folder the agent's shell stands in is not known here. No path holds a NUL, so no `cd` leads to this one.
-  const start = isWindows ? 'C:/\0' : '/\0'
-  const read = readShell(command, tool, start)
+  // Each command of an agent's starts in this folder, whatever `cd` stood in the one before it.
+  const read = readShell(command, tool, await $.session.cwd())
   const published = read.parts.map(publishedBy).find((found) => found !== null)
   if (published !== undefined) return refuse(shellFenceTexts.publishes(published))
   if (tool === 'PowerShell') return null
 
-  const changed = changedPaths(read, start, isWindows)
+  const changed = changedPaths(read, isWindows)
   if (changed.length === 0) return null
   const places = await placesOf($, scope, agentId)
   if (places === null) return null
   const changes = await places.changes()
   for (const each of changed) {
     const path = await landingOf($, each)
-    if (!changes.some((place) => liesIn(path, place.path))) return refuse(editFenceTexts.outside(path, changes))
+    if (changes.some((place) => liesIn(path, place.path))) continue
+    const copy = await copyFor($, scope, path, changes)
+    if (copy !== null) return refuse(editFenceTexts.original(path, copy))
+    const reason = editFenceTexts.outside(path, changes)
+    return refuse(changes.some(({ kind }) => kind === 'scratch') ? `${reason}. ${shellFenceTexts.inScratch}` : reason)
   }
   return null
 }
@@ -56,8 +60,6 @@ async function landingOf($: EngineInterface, { path, isEntry }: Changed): Promis
   const [, folder, name] = (isEntry ? /^(.*[\\/])(?!\.\.?$)([^\\/]+)$/.exec(whole) : null) ?? []
   return folder === undefined || name === undefined ? spellPath($, whole) : below(await spellPath($, folder), name)
 }
-
-const below = (folder: string, name: string): string => `${folder.replace(/\/$/, '')}/${name}`
 
 // What the parts of a command do
 
@@ -174,29 +176,22 @@ function changedBy({ program, options, operands }: ProgramCall): readonly Change
 const device = /^\/dev\/(?:null|stdout|stderr|tty|fd\/\d+|(?:tcp|udp)\/.+)$/
 
 /**
- * Each path the command would change that is written in full. Where one `cd` or `pushd` to a folder written in full stands
- * before it, every other path is one in that folder. `start` is the folder the command was read from.
+ * Each path the command would change, in full. One that is not written so lies in the folder its part runs in, and is
+ * passed over where the command does not tell that folder.
  */
-function changedPaths({ parts, variables }: ShellCommand, start: string, isWindows: boolean): readonly Changed[] {
+function changedPaths({ parts, variables }: ShellCommand, isWindows: boolean): readonly Changed[] {
   const full = isWindows ? /^(?:[\\/]|(?:~|[A-Za-z]:)(?:[\\/]|$))/ : /^(?:\/|~(?:\/|$))/
-  /** What each change of folder so far names. */
-  const moves: string[] = []
-  return parts.flatMap((part) => {
-    const isMoved = moves.length === 1 && full.test(moves[0] ?? '')
-    const folder = isMoved && part.folder !== start ? part.folder : null
-    const [name = '', target = ''] = part.words
-    if (['cd', 'pushd'].includes(name)) moves.push(target)
-    return writtenBy(part).flatMap(({ path: written, isEntry }) => {
-      if (folder === null && !full.test(written)) return []
-      return valuesOf(written, variables).flatMap((value) => {
+  return parts.flatMap((part) =>
+    writtenBy(part).flatMap(({ path: written, isEntry }) =>
+      valuesOf(written, variables).flatMap((value) => {
         const pattern = value.search(/[*?[{]/)
         // A pattern is judged by the folder in front of it.
         const path = pattern < 0 ? value : value.slice(0, pattern).replace(/[^\\/]*$/, '')
-        const whole = full.test(path) ? path : below(folder ?? '', path)
-        return device.test(whole) ? [] : [{ path: whole, isEntry }]
-      })
-    })
-  })
+        const whole = full.test(path) ? path : part.folder === null ? null : below(part.folder, path)
+        return whole === null || device.test(whole) ? [] : [{ path: whole, isEntry }]
+      }),
+    ),
+  )
 }
 
 /** The most steps in which the values of a word are worked out, so that `a=$b; b=$a` ends. */

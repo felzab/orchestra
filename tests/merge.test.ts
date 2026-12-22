@@ -154,7 +154,7 @@ test('new files left beside one that is held go, one of another content stays, a
   after.merge = () => files.set(`${tree}/new/two.txt`, 'written by somebody else meanwhile\n')
   const merged = await mergeInTree($, landing)
   expect(merged).toMatchObject({ kind: 'stops', text: expect.stringContaining("'a.txt'") })
-  expect(merged).toMatchObject({ text: expect.stringContaining('- new/two.txt') })
+  expect(merged).toMatchObject({ text: expect.stringContaining(`- ${tree}/new/two.txt`) })
   expect(files.get(`${tree}/new/two.txt`)).toBe('written by somebody else meanwhile\n')
   expect(await $.fs.exists(`${tree}/new/deep`)).toBe(false)
   files.delete(`${tree}/new/two.txt`)
@@ -175,7 +175,10 @@ test("where a held file stops the checkout half way, the landing's files go back
   const before = [stateOf('/shop'), stateOf(tree)]
   git.held.add('/shop/a.txt')
   const stopped = await landLast(made)
-  expect(stopped).toMatchObject({ kind: 'stops', text: expect.stringContaining('Another program holds a.txt open') })
+  expect(stopped).toMatchObject({
+    kind: 'stops',
+    text: expect.stringContaining('Another program holds /shop/a.txt open'),
+  })
   expect([stateOf('/shop'), stateOf(tree)]).toEqual(before)
 
   // Somebody saves one of them in the moment after git wrote it.
@@ -271,16 +274,17 @@ test('the checkout is not moved over what somebody changed there while the hooks
       },
     },
     {
-      says: 'a.txt',
+      says: 'marked for the next commit (staged). Commit that one first, without naming a file.',
       begin: ({ git, files }) => {
         files.set('/shop/a.txt', 'mine\n')
         git.run('/shop', ['add', 'a.txt'])
+        files.set('/shop/a.txt', 'mine, later\n')
       },
     },
     // The landing would go to that branch without a word, since it begins at the same commit.
     { says: '"side"', begin: ({ git }) => git.run('/shop', ['switch', '-c', 'side']) },
     {
-      says: 'fast-forward',
+      says: 'got another commit',
       begin: ({ commit }) => {
         commit('/shop', { 'later.txt': 'later\n' })
       },
@@ -334,6 +338,23 @@ test('a new file that the set-up staged stands in the way of neither merge, and 
   git.held.clear()
   expect((await landLast(made)).kind).toBe('goes')
   expect(files.get(`${tree}/packages.txt`)).toBe('by the set-up\n')
+})
+
+test('a revert the person has settled and not committed stays open, and the result names its two ends', async () => {
+  const made = await project({ 'a.txt': 'a\n', 'b.txt': 'b\n' })
+  const { git, commit, files, stateOf } = made
+  commit('/shop', { 'b.txt': 'one\n' })
+  commit('/shop', { 'b.txt': 'two\n' })
+  commit(tree, { 'a.txt': 'till\n' })
+  git.run(tree, ['merge', '--no-ff', '--no-edit', 'shop-1'])
+  git.run('/shop', ['revert', '--no-edit', 'HEAD~1'])
+  files.set('/shop/b.txt', 'settled\n')
+  git.run('/shop', ['add', 'b.txt'])
+  const open = () => git.run('/shop', ['rev-parse', '--verify', 'REVERT_HEAD'])
+  const before = [stateOf('/shop'), open()]
+  expect(open().exitCode).toBe(0)
+  expect(await landLast(made)).toMatchObject({ kind: 'stops', text: expect.stringContaining('git revert --quit') })
+  expect([stateOf('/shop'), open()]).toEqual(before)
 })
 
 test("a merge the person has open in the checkout is not the landing's and stays open", async () => {

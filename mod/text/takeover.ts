@@ -20,6 +20,11 @@ export const takeoverStrings = {
     'Another conversation has taken this folder, so orchestra starts no agent of its own here until the person types ' +
     '/orchestra:start here.',
 
+  /** The refusal of an agent's change of a file there. The agent reads it, unless it is stopped first. */
+  noEdit:
+    'Another conversation has taken this folder and goes on with the work, so this file was not changed. Change nothing ' +
+    'more and end your turn: what you have written so far stays in your copy of the project.',
+
   /** The step that sets the records of agents that died with an earlier process to `stopped`. */
   markGone: 'mark as stopped the agents that no longer run',
 

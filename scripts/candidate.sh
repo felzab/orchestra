@@ -33,14 +33,25 @@ fi
 unset CLAUDECODE CLAUDE_CODE_SESSION_ID CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_ENTRYPOINT CLAUDE_AGENT_SDK_VERSION
 unset CLAUDE_CODE_ENABLE_ASK_USER_QUESTION_TOOL CLAUDE_CODE_SIMPLE
 export DISABLE_AUTOUPDATER=1 XDG_DATA_HOME="$folder/data" XDG_CACHE_HOME="$folder/cache"
+
+# Without this the run reads the instructions of whoever starts it, in their home folder and in each folder above.
+above=$folder/work excluded=
+while [ "$above" != "${above%/*}" ]; do
+  above=${above%/*}
+  for file in CLAUDE.md CLAUDE.local.md AGENTS.md .claude/CLAUDE.md '.claude/rules/**'; do
+    excluded+=",\"$above/$file\""
+  done
+done
+printf '{"claudeMdExcludes":[%s]}\n' "${excluded#,}" >"$folder/settings.json"
+claude=("$claude" --plugin-dir "$root" --settings "$folder/settings.json")
 cd "$folder/work"
 
-[ "$1" = loaded ] || exec "$claude" --plugin-dir "$root" -p "$@"
+[ "$1" = loaded ] || exec "${claude[@]}" -p "$@"
 
 # Only the mod ends a run with 2. Without it the text reaches a model as a prompt, which ends with 0 or 1. What the run
 # prints is kept back, since the answer to a made-up name reads like a failure.
 code=0
-said=$("$claude" --plugin-dir "$root" -p '/orchestra:do no-such-operation' --model haiku </dev/null 2>&1) || code=$?
+said=$("${claude[@]}" -p '/orchestra:do no-such-operation' --model haiku </dev/null 2>&1) || code=$?
 if [ "$code" -eq 2 ]; then
   echo "orchestra's mod loaded"
   exit 0
