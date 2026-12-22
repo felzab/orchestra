@@ -351,7 +351,7 @@ test('what stands in a string, a here-string or a comment of PowerShell is no co
   )
 })
 
-test('PowerShell runs in the folder of its one change of folder, where that stands alone and is written in full', () => {
+test('PowerShell runs in the folder of the last change of folder, where that stands in no bracket and is written in full', () => {
   holds(
     (command) => lastFolder(powerShell(command)),
     [
@@ -361,7 +361,8 @@ test('PowerShell runs in the folder of its one change of folder, where that stan
       ['sl /x; a', null],
       ['cd $d; a', null],
       ['if (b) { cd D:/x }; a', null],
-      ['cd D:/x; Push-Location D:/y; a', null],
+      ['cd D:/x; Push-Location D:/y; a', 'D:/y'],
+      ['Push-Location D:/x; Pop-Location; a', null],
     ],
   )
 })

@@ -20,8 +20,8 @@ interface ShellPart {
   /**
    * The folder it runs in, or `null` where the command does not tell. It is written in full, with `/` between its parts
    * and every `..` resolved; it opens with `~` in the home folder, and on Windows with the drive for `/c/shop` too. A
-   * `cd` is taken to succeed. In PowerShell a change of folder is followed only where it is the one of the command,
-   * stands in no bracket and names a folder written in full.
+   * `cd` is taken to succeed. In PowerShell a change of folder is followed only where it stands in no bracket and names a
+   * folder written in full.
    */
   readonly folder: string | null
   /** In Bash, the variables set for it alone, as in `LC_ALL=C sort`. */
@@ -893,15 +893,13 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
     endCommand()
     if (depth > 0) fault = shellTexts.unfinished
   }
-  const isMove = (words: readonly string[]): boolean => powerShellMove.test(words[0] ?? '')
-  const isOne = commands.filter((command) => isMove(command.words)).length === 1
   let folder = start
   const parts = commands.map(({ words, isInner }): ShellPart => {
     const part = { words, redirects: [], folder, variables: {}, isAfterPipe: false }
-    if (isMove(words)) {
+    if (powerShellMove.test(words[0] ?? '')) {
       const [target = '', ...more] = words.slice(1).filter((word) => !/^-(?:Path|LiteralPath)$/i.test(word))
       // `/shop` lies on the drive PowerShell stands on, and a `$`, a pattern and a second word are not worked out.
-      const isPlain = isOne && !isInner && more.length === 0 && !/[$*?[]/.test(target)
+      const isPlain = !isInner && more.length === 0 && !/[$*?[]/.test(target)
       folder = isPlain && !(isWindows && /^[\\/]/.test(target)) ? placeOf(target, null, isWindows) : null
     }
     return part
