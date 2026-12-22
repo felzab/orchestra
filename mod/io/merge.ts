@@ -16,6 +16,13 @@ import { switchTo } from './session-cut.ts'
 import { changeJson, writeText } from './store.ts'
 import { endUnwritten } from './work.ts'
 
+/**
+ * For the agent's tree, which lies deeper than the project's folder: git on Windows ends a path at 260 signs otherwise,
+ * and calls a file with a longer one changed. The step forward of the checkout goes without it: the person's own git may
+ * not have it, and would call such a file changed from then on.
+ */
+const long = ['-c', 'core.longpaths=true']
+
 /** What a merge came to. */
 type Merged =
   /** `commit` is `null` where the branch was in the checkout's already, so that git made none. */
@@ -112,7 +119,7 @@ export async function goBack($: EngineInterface, landing: PatchPlace, mayForce =
     return { isBack: false, said: [mergeTexts.offBranch(path, branch, switched.words)] }
   }
   // It ends an open merge too, and a file that another program holds stops it only behind the switch.
-  const forced = failureOf(await git($, path, ['checkout', '--force', branch, '--']))
+  const forced = failureOf(await git($, path, [...long, 'checkout', '--force', branch, '--']))
   const at = await branchAt($, path)
   const isBack = at.kind === 'goes' && at.branch === branch
   return {
@@ -293,13 +300,18 @@ type Ended =
   | { readonly kind: 'broke'; readonly fault: unknown }
 
 function runMerge($: EngineInterface, folder: string, branch: string, message: readonly string[] = []): Promise<Ended> {
-  return runAsMerge($, folder, ['--no-ff', '--no-edit', ...message, branch])
+  return runAsMerge($, folder, ['--no-ff', '--no-edit', ...message, branch], long)
 }
 
-async function runAsMerge($: EngineInterface, folder: string, args: readonly string[]): Promise<Ended> {
+async function runAsMerge(
+  $: EngineInterface,
+  folder: string,
+  args: readonly string[],
+  options: readonly string[] = [],
+): Promise<Ended> {
   try {
     // With the person's `merge.autoStash` git would take a change they staged out of the index, and its version with it.
-    const answer = await gitWithHooks($, folder, ['-c', 'merge.autoStash=false', 'merge', ...args])
+    const answer = await gitWithHooks($, folder, ['-c', 'merge.autoStash=false', ...options, 'merge', ...args])
     return { kind: 'answered', answer }
   } catch (fault) {
     return isLate(fault) ? { kind: 'late' } : { kind: 'broke', fault }
@@ -351,14 +363,14 @@ export async function takeBack(
   command: readonly string[],
 ): Promise<TakenBack> {
   const { path: folder } = landing.tree
-  const words = failureOf(await git($, folder, command))
+  const words = failureOf(await git($, folder, [...long, ...command]))
   if (words === null) return { isBack: true, said: [] }
   const stands: TakenBack = { isBack: false, said: [mergeTexts.notPutBack(folder, words)] }
   const changed = pathsWith(halfStagedCode, await statusOf($, folder))
   const patch = changed.length === 0 ? null : await keepPatch($, landing, changed)
   if (patch === null) return stands
   const cleared = await git($, folder, ['--literal-pathspecs', 'checkout', '--', ...changed])
-  const again = failureOf(cleared) ?? failureOf(await git($, folder, command))
+  const again = failureOf(cleared) ?? failureOf(await git($, folder, [...long, ...command]))
   const said = [mergeTexts.changedMeanwhile(patch, changed)]
   return again === null
     ? { isBack: true, said }
@@ -491,7 +503,7 @@ export const pathsWith = (code: RegExp, status: readonly StatusLine[]): readonly
 
 /** What git printed, or an empty text where it failed: the merge itself then fails too and says why. */
 async function printed($: EngineInterface, folder: string, args: readonly string[], stdin?: string): Promise<string> {
-  const answer = await git($, folder, args, stdin === undefined ? {} : { stdin })
+  const answer = await git($, folder, [...long, ...args], stdin === undefined ? {} : { stdin })
   return answer === 'missing' || answer.exitCode !== 0 ? '' : answer.stdout
 }
 

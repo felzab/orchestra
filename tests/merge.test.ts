@@ -106,6 +106,9 @@ test('the merge in the tree is noted once, and the landing is one commit beside 
   expect(merges.filter(([folder]) => folder === '/shop').map(([, ...args]) => args.slice(0, -1))).toEqual([
     ['-c', 'merge.autoStash=false', 'merge', '--ff-only', '--no-overwrite-ignore'],
   ])
+  // The copy lies deeper than the project, and Windows ends a path at 260 signs without the setting.
+  const inCopy = merges.filter(([folder]) => folder === tree)
+  expect([...new Set(inCopy.map(([, , setting]) => setting))]).toEqual(['core.longpaths=true'])
   // Everything is in the session's branch by now, so there is no second landing to report.
   expect((await landLast(made)).kind).toBe('stops')
 })
