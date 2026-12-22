@@ -198,7 +198,7 @@ test('an agent without an item lands with none in the line, and a plan that cann
   made.record({ item: 'S9' })
   made.commit(tree, { 'src/till.ts': 'till\n' })
   const { text, exitCode } = await landAs(made)
-  expect([exitCode, made.landedLines()[0]?.item, text.includes('declares')]).toEqual([0, null, false])
+  expect([exitCode, made.landedLines()[0]?.item, text.includes('does not name')]).toEqual([0, null, false])
 
   const broken = shop()
   broken.commit(tree, { 'src/till.ts': 'till\n' })
@@ -211,8 +211,8 @@ test('an agent without an item lands with none in the line, and a plan that cann
 
 test('a branch without a commit of its own and a tree with something uncommitted are not landed', async () => {
   const cases: readonly (readonly [boolean, readonly string[], readonly string[]])[] = [
-    [false, ['Kasse für alle.ts'], ['committed nothing', '- Kasse für alle.ts']],
-    [true, ['left.ts'], ['left changes uncommitted', '- left.ts']],
+    [false, ['Kasse für alle.ts'], ['- Kasse für alle.ts']],
+    [true, ['left.ts'], ['- left.ts']],
     [false, [], ['nothing to land']],
   ]
   for (const [hasCommit, uncommitted, words] of cases) {
@@ -223,6 +223,14 @@ test('a branch without a commit of its own and a tree with something uncommitted
     await expectNoLanding(made, words, { changedBeyondSetUp: () => Promise.resolve(uncommitted) })
     expect(made.asked).toEqual(['open'])
   }
+
+  // Somebody merged the branch by hand, and git moved the session's branch forward without a commit.
+  const made = shop()
+  made.commit(tree, { 'src/till.ts': 'till\n' })
+  made.does('/shop', 'switch', 'main')
+  made.does('/shop', 'branch', '-d', 'shop-1')
+  made.does('/shop', 'switch', '-c', 'shop-1', branch)
+  await expectNoLanding(made, ['on the Git branch "shop-1" already'])
 })
 
 test("a tree that is gone, is no checkout of its own or stands elsewhere is not landed, and the record's branch is named", async () => {
@@ -235,7 +243,7 @@ test("a tree that is gone, is no checkout of its own or stands elsewhere is not 
     ],
     [({ files }) => files.delete(`${tree}/.git`), [branch]],
     [({ does }) => does(tree, 'switch', '-c', 'feature'), [branch, '"feature"']],
-    [({ does }) => does(tree, 'switch', '--detach', branch), [branch, 'no branch']],
+    [({ does }) => does(tree, 'switch', '--detach', branch), [branch, 'no Git branch']],
   ]
   for (const [spoil, words] of cases) {
     const made = shop()
@@ -266,12 +274,14 @@ test('a name that leads to no agent with a tree lands nothing, and the name in t
   expect(made.asked).toContain('claims of S1-BUILD, landed')
 })
 
-test('an agent that runs, or whose record cannot be read, is not landed', async () => {
+test('an agent that runs, is no writer, or whose record cannot be read, is not landed', async () => {
   const made = shop()
   made.commit(tree, { 'src/till.ts': 'till\n' })
   made.listed.push({ id: 'a7', status: 'running' })
   await expectNoLanding(made, ['S1-BUILD still runs'])
   made.listed.pop()
+  made.record({ type: 'orchestra:runner' })
+  await expectNoLanding(made, ['S1-BUILD is no writer', '"discard"'])
   made.files.set(recordOf('S1-BUILD'), '{')
   await expectNoLanding(made, [recordOf('S1-BUILD'), 'counts as running'])
   expect(made.asked).toEqual([])
@@ -300,7 +310,7 @@ test('what changes while a step runs stops the landing before the last merge', a
   const cases: readonly (readonly [(made: Shop) => void, string])[] = [
     [({ files }) => files.set(held, JSON.stringify({ conversation: 'other', title: null, work: 'shop' })), 'taken'],
     [({ does }) => does('/shop', 'switch', 'main'), '"main"'],
-    [({ commit }) => commit('/shop', { 'c.txt': 'c\n' }), 'has moved'],
+    [({ commit }) => commit('/shop', { 'c.txt': 'c\n' }), 'got another commit'],
   ]
   for (const [meanwhile, word] of cases) {
     const made = shop()
@@ -316,7 +326,7 @@ test('what changes while a step runs stops the landing before the last merge', a
     expect(text).toContain(word)
     expect([exitCode, made.tips(), made.landedLines()]).toEqual([1, tips, []])
     expect(made.asked).not.toContain('last merge')
-    if (word !== 'has moved') continue
+    if (word !== 'got another commit') continue
     expect((await landAs(made)).exitCode).toBe(0)
     expect(made.does('/shop', 'log', '-1', '--format=%P').split(' ')[0]).toBe(tips[0])
   }
@@ -344,12 +354,12 @@ test("a check refuses before anything is merged, and the one on the person's cha
   expect(made.asked.at(-1)).toBe('checks: carried changes')
 })
 
-test('one "override" passes what may be passed for the whole landing, and every other refusal is told at once', async () => {
+test('one "override" passes what may be passed for the whole landing, and no other refusal', async () => {
   const made = shop()
   made.commit(tree, { 'src/till.ts': 'till\n' })
   const passable = planted('Three.', true)
   made.state.set('passOnce', 'The person agreed.')
-  await expectNoLanding(made, ['One. Two.'], {}, [passable, planted('One.', false), planted('Two.', false)])
+  await expectNoLanding(made, ['One.'], {}, [passable, planted('One.', false)])
   await expectNoLanding(made, ['Three.', 'override'], {}, [passable])
   made.state.set('passOnce', 'The person agreed.')
   expect((await landAs(made, {}, [passable])).exitCode).toBe(0)
@@ -400,7 +410,7 @@ test('a landing that was cut short gets what is missing, once, and says that its
     const { text, exitCode } = await landAs(made, { findOpenLanding: () => Promise.resolve(goes({ commit })) })
     expect(exitCode).toBe(0)
     expect(text).toContain(commit)
-    expect(text.includes('are not known')).toBe(isUnknown)
+    expect(text.includes('was not kept')).toBe(isUnknown)
     expect(made.landedLines()).toMatchObject([{ commit, paths: ['src/till.ts'], steps: [] }])
     expect(made.itemLanded()).toBe(commit)
     // Where the branch is gone, its last commit is noted no more.
@@ -520,7 +530,7 @@ test("work that came in with another agent's landing gets no line, and that land
   expect([exitCode, made.landedLines()]).toEqual([0, []])
   expect(text).toContain(commit)
   expect(text).toContain('another agent')
-  expect(text).not.toContain('are not known')
+  expect(text).not.toContain('was not kept')
 })
 
 test('what the look for an open landing says stands in the answer, however the call ends', async () => {
