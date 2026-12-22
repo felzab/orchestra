@@ -172,6 +172,9 @@ export const workTexts = {
       ? `None is planned, and /orchestra:do begin work=${work} gives the entry for the next one.`
       : `Planned: ${planned.join(', ')}. Open one by /orchestra:do open work=${work} session=<its name>.`),
 
+  /** Before the text of a finding that is open again, since the landing that fixed it was taken back. */
+  openAgain: (id: string): string => `Open again, as the landing that closed ${id} was taken back: `,
+
   // Where something does not go through
   unreadable: (path: string, line: number | null, reason: string): string =>
     `${path}${line === null ? '' : `, line ${String(line)},`} cannot be read: ${reason}.`,
