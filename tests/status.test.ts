@@ -46,7 +46,6 @@ const work = (name: string, ...sessions: Work['sessions']): string =>
     pluginVersion: '1.0.0',
     createdAt: longAgo,
     confirmed: longAgo,
-    sentOn: null,
     end: null,
     sessions,
   } satisfies Work)

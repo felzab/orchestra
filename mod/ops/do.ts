@@ -10,7 +10,7 @@ import { workFile, workFolder } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
 import type { LogKind } from '../core/records.ts'
 import type { Answer, Call, Caller, JsonObject, Operation, Outcome, Refusal, Scope } from '../core/types.ts'
-import { makeScope, seekHeldWork } from '../events/session.ts'
+import { makeScope } from '../events/session.ts'
 import { countsAsTyped, look, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { readJson } from '../io/store.ts'
@@ -99,7 +99,6 @@ export async function answerCall(
 
     scope = await makeScope($, run)
     know(scope)
-    await seekHeldWork($, scope)
     const isTyped = await countsAsTyped($, origin, operation.name)
     const call: Call = { ...scope, input, caller, agentId, origin, isTyped, notes }
     const ended = await settle($, operation, call, unsaved)

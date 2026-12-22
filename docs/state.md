@@ -375,9 +375,6 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `pluginVersion` | text | The version of orchestra that made the work |
 | `createdAt` | a time | When the work was made |
 | `confirmed` | a time or `null` | When you said yes to the work as it was described to you |
-| `sentOn` | an object or `null` | Set while orchestra has sent you on to a new conversation, which then goes on without a question. `null` is always safe |
-| `sentOn.reason` | one of `git`, `outerRepository` | Why: git was installed, or the repository lies further up |
-| `sentOn.at` | a time | When |
 | `end` | an object or `null` | The end of the whole work, `null` while it is unfinished |
 | `end.at` | a time | When it ended |
 | `end.how` | one of `done`, `stopped` | Whether every session was finished, or you ended it before that |
@@ -421,7 +418,6 @@ A work in its first session:
   "pluginVersion": "1.0.0",
   "createdAt": "2026-01-02T03:04:05+01:00",
   "confirmed": "2026-01-02T03:04:05+01:00",
-  "sentOn": null,
   "end": null,
   "sessions": [
     {

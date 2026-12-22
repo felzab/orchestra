@@ -9,7 +9,7 @@ import { answerCommand } from '../mod/events/command.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { stepBack } from '../mod/events/holder.ts'
 import { isOffered, setOffered } from '../mod/events/offer.ts'
-import { makeScope } from '../mod/events/session.ts'
+import { findHeldWork, makeScope } from '../mod/events/session.ts'
 import { beginTurn, takePrompt } from '../mod/events/turn.ts'
 import { recordFault } from '../mod/io/fault.ts'
 import { countsAsTyped, noteStart, settleFolder, takeFolder } from '../mod/io/holder.ts'
@@ -35,7 +35,6 @@ const shop: Work = {
   pluginVersion: '1.0.0',
   createdAt: start,
   confirmed: start,
-  sentOn: null,
   end: null,
   sessions: [
     {
@@ -176,36 +175,20 @@ test('the note stands before the turn, whose first request does not wait for its
   const old = await holding()
   old.takeOver('Booking 2')
   await takePrompt(old.$, run)
-  expect([old.shown, old.toModel.length, await isOffered(old.$)]).toEqual([[goesOn("'Booking 2'")], 1, false])
+  expect([old.shown, old.toModel.length]).toEqual([[goesOn("'Booking 2'")], 1])
   await beginTurn(old.$, { text: 'go on', turnId: 'its-turn' }, run)
   expect([old.shown.length, old.toModel.length]).toEqual([1, 1])
 })
 
-test('from the sentence on it is a plain chat: no tools, not a word more, and its edits pass', async () => {
+test('from the sentence on it is a plain chat: not a word more, and its edits pass', async () => {
   const old = await holding()
-  expect(await isOffered(old.$)).toBe(true)
   old.takeOver('Booking 2')
   await old.turn()
-  expect(await isOffered(old.$)).toBe(false)
-  expect(old.toModel[0]).toContain('tools are being taken out')
   await old.turn()
   expect(await edit(old)).toBe('edited')
   old.takeOver('Booking 3', 'shop', 'third')
   await old.turn()
   expect([old.shown.length, old.toModel.length]).toEqual([1, 1])
-})
-
-test('a conversation whose work has ended or is gone says nothing, and its tools are withdrawn', async () => {
-  for (const record of [JSON.stringify({ ...shop, end: { at: start, how: 'done' } }), null]) {
-    const old = await holding()
-    if (record === null) old.files.delete(`${data}/shop/work.json`)
-    else old.files.set(`${data}/shop/work.json`, record)
-    old.takeOver('Till', 'till')
-    await old.turn()
-    expect(await edit(old)).toBe('edited')
-    expect([old.shown, old.toModel]).toEqual([[], []])
-    expect(await isOffered(old.$)).toBe(false)
-  }
 })
 
 test('nothing is said where the file of the folder cannot be read or names nobody, and later it is', async () => {
@@ -214,7 +197,7 @@ test('nothing is said where the file of the folder cannot be read or names nobod
   await old.turn()
   old.files.delete(heldPath)
   await old.turn()
-  expect([old.shown, await isOffered(old.$)]).toEqual([[], true])
+  expect(old.shown).toEqual([])
   old.takeOver('Booking 2')
   await old.turn()
   expect(old.shown).toEqual([goesOn("'Booking 2'")])
@@ -225,9 +208,7 @@ test("an agent's turn and a plain chat are told nothing", async () => {
   old.takeOver('Booking 2')
   await beginTurn(old.$, { text: 'go on', turnId: 'of-an-agent', agentId: 'a0000000000000001' }, run)
   expect(old.shown).toEqual([])
-  // What the look at a real start leaves in a plain chat.
   old.state.clear()
-  old.state.set('heldWork', null)
   await old.turn()
   expect(old.shown).toEqual([])
 })
@@ -286,9 +267,7 @@ test('the look that finds the folder taken stops its agents and writes nothing, 
     const before = [...old.files]
     await old.turn()
     expect([label, old.stops]).toEqual([label, ['a1', 'a2']])
-    // Of a work that has ended nothing is said but which of its agents were stopped, and why.
-    const said = label === 'work ended' ? 'Another conversation has taken this folder.' : goesOn("'Booking 2'")
-    expect(old.shown).toEqual([`${said} ${takeoverStrings.stopped('shop', ['S1-BUILD', 'S2-BUILD'])}`])
+    expect(old.shown).toEqual([`${goesOn("'Booking 2'")} ${takeoverStrings.stopped('shop', ['S1-BUILD', 'S2-BUILD'])}`])
     for (const agentId of ['a1', 'a2']) await endOf(old.$, agentId)
     expect([label, [...old.files]]).toEqual([label, before])
     await old.turn()
@@ -317,29 +296,11 @@ test('a typed start that still counts and a plain chat stop nobody', async () =>
 
   const plain = await started({ conversation: 'me', files: agentFiles(), listed: bothRun() })
   plain.takeOver('Booking 2')
-  plain.state.set('heldWork', null)
   await plain.turn()
   expect([plain.stops, plain.shown]).toEqual([[], []])
 })
 
-// A conversation that `/resume` took up again: its state is empty, and no `session.start` was raised
-
-/** The conversation 'old' taken up again, and how often its data root was listed since. */
-async function resumed(files: Iterable<readonly [string, string]>) {
-  const old = await started({ files })
-  const listed: string[] = []
-  const list = (path: string) => {
-    if (path === data) listed.push(path)
-    return old.$.fs.list(path)
-  }
-  const $ = { ...old.$, fs: { ...old.$.fs, list } } as unknown as EngineInterface
-  let turns = 0
-  const turn = async () => {
-    await takePrompt($, run)
-    await beginTurn($, { text: 'go on', turnId: `again-${String((turns += 1))}` }, run)
-  }
-  return { ...old, $, listed, turn }
-}
+// A conversation taken up again in a new process, whose state is empty
 
 const statesIn = ({ files }: Pick<Conversation, 'files'>): unknown[] =>
   ['S1-BUILD', 'S2-BUILD'].map((name) => {
@@ -350,91 +311,10 @@ const statesIn = ({ files }: Pick<Conversation, 'files'>): unknown[] =>
 test('a conversation taken up in a new process sets its agents to stopped, as none of the old one runs', async () => {
   const before = await holding({ files: agentFiles(), listed: bothRun() })
   expect(statesIn(before)).toEqual(['running', 'running'])
-  const old = await resumed(before.files)
-  await old.turn()
+  const old = await started({ files: before.files })
+  await findHeldWork(old.$, old.scope)
   expect(statesIn(old)).toEqual(['stopped', 'stopped'])
   expect(old.shown).toEqual([])
-})
-
-test('a command typed before any turn finds the work as well, and the turn after it does not look again', async () => {
-  const old = await resumed((await holding()).files)
-  const incoming = { operation: 'planted', input: {}, caller: 'person', agentId: null, origin: 'composer' } as const
-  expect((await answerCall(old.$, { operations: [planted], holds: [] }, incoming, run)).exitCode).toBe(0)
-  expect([await isOffered(old.$), old.state.get('heldWork')]).toEqual([true, 'shop'])
-  await old.turn()
-  expect(old.listed.length).toBe(1)
-})
-
-test('a plain chat looks once where nothing has looked', async () => {
-  const files = {
-    [heldPath]: JSON.stringify({ conversation: 'new', title: null, work: 'shop' }),
-    [`${data}/shop/work.json`]: JSON.stringify(shop),
-  }
-  const plain = await resumed(Object.entries(files))
-  await plain.turn()
-  await plain.turn()
-  expect([plain.listed.length, plain.state.get('heldWork'), await isOffered(plain.$)]).toEqual([1, null, false])
-})
-
-/** The conversation 'old' taken up again, where one file gives this answer until `open` is called. */
-async function resumedShut(
-  files: Iterable<readonly [string, string]>,
-  answer: ($: EngineInterface) => Promise<string>,
-  shut = `${data}/shop/work.json`,
-) {
-  const old = await resumed(files)
-  let isShut = true
-  const read = (path: string) => (isShut && path === shut ? answer(old.$) : old.$.fs.read(path))
-  const $ = { ...old.$, fs: { ...old.$.fs, read } } as unknown as EngineInterface
-  const turn = (turnId: string) => beginTurn($, { text: 'go on', turnId }, run)
-  return { ...old, $, turn, open: () => (isShut = false) }
-}
-
-test('where another program holds the record of the work, the next turn looks again', async () => {
-  const refused = () => Promise.reject(new Error('$.fs.read(work.json) failed: EBUSY'))
-  const own = await holding()
-  const named = await resumedShut(own.files, refused)
-  own.takeOver('Booking 2')
-  const replaced = await resumedShut(own.files, refused)
-  for (const old of [named, replaced]) {
-    await old.turn('one')
-    expect([old.shown, old.state.get('heldWork')]).toEqual([[], undefined])
-    old.open()
-    await old.turn('two')
-    expect(old.state.get('heldWork')).toBe('shop')
-  }
-  expect([await isOffered(named.$), named.shown]).toEqual([true, []])
-  expect([await isOffered(replaced.$), replaced.shown]).toEqual([false, [goesOn("'Booking 2'")]])
-
-  const { files } = await holding()
-  files.set(`${data}/cafe/work.json`, JSON.stringify({ ...shop, name: 'cafe' }))
-  const besideIt = await resumedShut(files, refused, `${data}/cafe/work.json`)
-  await besideIt.turn('one')
-  expect([besideIt.state.get('heldWork'), await isOffered(besideIt.$)]).toEqual(['shop', true])
-})
-
-test('where another program holds the file that names who works here, the next turn looks again', async () => {
-  const refused = () => Promise.reject(new Error('$.fs.read(held.json) failed: EBUSY'))
-  const old = await resumedShut((await holding()).files, refused, heldPath)
-  await old.turn('one')
-  expect([old.shown, old.state.get('heldWork')]).toEqual([[], undefined])
-  old.open()
-  await old.turn('two')
-  expect([old.state.get('heldWork'), await isOffered(old.$)]).toEqual(['shop', true])
-})
-
-test('a record that does not come back costs its 20 seconds at one turn alone', async () => {
-  const files = {
-    [heldPath]: JSON.stringify({ conversation: 'new', title: null, work: 'shop' }),
-    [`${data}/shop/work.json`]: JSON.stringify(shop),
-  }
-  const plain = await resumedShut(Object.entries(files), async ({ clock }) => {
-    await clock.sleep(20_000)
-    return new Promise(() => undefined)
-  })
-  await plain.turn('one')
-  await plain.turn('two')
-  expect([plain.listed.length, plain.state.get('heldWork')]).toEqual([1, null])
 })
 
 // A reload of the mod
@@ -444,59 +324,52 @@ test('a record that does not come back costs its 20 seconds at one turn alone', 
 
 type Conversation = Awaited<ReturnType<typeof started>>
 
-/** What `knows` answers after a reload, and then in a conversation that has the files and nothing in its state. */
-async function afterReload(before: Conversation, knows: (after: Conversation) => Promise<boolean>): Promise<boolean[]> {
-  const { files, state } = before
-  return [
-    await knows(await started({ conversation: 'me', files, state })),
-    await knows(await started({ conversation: 'me', files })),
-  ]
-}
-
-const typedCall = ({ scope }: Conversation): Call => ({
-  ...scope,
-  input: {},
-  caller: 'coordinator',
-  agentId: null,
-  origin: null,
-  isTyped: true,
-  notes: [],
-})
-
-test('the offer of the tools and a typed start outlive a reload', async () => {
-  const me = await started({ conversation: 'me' })
+test('what a conversation knows outlives a reload of the mod', async () => {
+  const old = await holding()
+  const passOnce = [['passOnce', 'the person agreed']] as const
+  const me = await started({ conversation: 'me', files: old.files, state: passOnce, answers: [holderStrings.goOnHere] })
+  const typedCall = ({ scope }: Conversation): Call => ({
+    ...scope,
+    input: {},
+    caller: 'coordinator',
+    agentId: null,
+    origin: null,
+    isTyped: true,
+    notes: [],
+  })
+  const error = new Error('planted')
+  const place = { event: 'turn.start', operation: null, tool: null, agentId: null, payload: null }
   await setOffered(me.$, true)
   await noteStart(me.$, 'start')
-  expect(await afterReload(me, ({ $ }) => isOffered($))).toEqual([true, false])
-  expect(await afterReload(me, ({ $ }) => countsAsTyped($, null, 'open'))).toEqual([true, false])
-})
-
-test('the yes to going on beside another conversation outlives a reload', async () => {
-  const old = await holding()
-  const me = await started({ conversation: 'me', files: old.files, answers: [holderStrings.goOnHere] })
   expect((await settleFolder(me.$, typedCall(me), { kind: 'new' })).kind).toBe('free')
-  expect(me.asked.length).toBe(1)
-  const isFree = async (after: Conversation) =>
-    (await settleFolder(after.$, typedCall(after), { kind: 'new' })).kind === 'free' && after.asked.length === 0
-  expect(await afterReload(me, isFree)).toEqual([true, false])
-})
+  expect((await recordFault(me.$, me.scope, error, place)).isFirst).toBe(true)
 
-test('the one refusal that may be passed outlives a reload', async () => {
-  const me = await started({ conversation: 'me', state: [['passOnce', 'the person agreed']] })
   const ask = () => Promise.resolve({ reason: 'No.', instead: null, isPassable: true })
   const registry = { operations: [planted], holds: [{ name: 'planted', ask }] }
   const incoming = { operation: 'planted', input: {}, caller: 'coordinator', agentId: null, origin: null } as const
-  const passes = async ({ $ }: Conversation) => (await answerCall($, registry, incoming, run)).exitCode === 0
-  expect(await afterReload(me, passes)).toEqual([true, false])
-})
-
-test('a fault the person was told of is not told again after a reload', async () => {
-  const me = await started({ conversation: 'me' })
-  const error = new Error('planted')
-  const place = { event: 'turn.start', operation: null, tool: null, agentId: null, payload: null }
-  expect((await recordFault(me.$, me.scope, error, place)).isFirst).toBe(true)
-  const isKnown = async ({ $, scope }: Conversation) => !(await recordFault($, scope, error, place)).isFirst
-  expect(await afterReload(me, isKnown)).toEqual([true, false])
+  const knows = async (after: Conversation) => ({
+    offer: await isOffered(after.$),
+    start: await countsAsTyped(after.$, null, 'open'),
+    yes: (await settleFolder(after.$, typedCall(after), { kind: 'new' })).kind === 'free',
+    fault: !(await recordFault(after.$, after.scope, error, place)).isFirst,
+    pass: (await answerCall(after.$, registry, incoming, run)).exitCode === 0,
+  })
+  const { files, state } = me
+  expect(await knows(await started({ conversation: 'me', files, state }))).toEqual({
+    offer: true,
+    start: true,
+    yes: true,
+    fault: true,
+    pass: true,
+  })
+  // With the same files and nothing in its state a conversation knows none of it.
+  expect(await knows(await started({ conversation: 'me', files }))).toEqual({
+    offer: false,
+    start: false,
+    yes: false,
+    fault: false,
+    pass: false,
+  })
 })
 
 // Another work in the same folder, from the typed words to the new work

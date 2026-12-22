@@ -43,8 +43,6 @@ function folderOf(files: Given['files'] = {}, given: Given = {}, programs: Progr
     ...given,
     files: { '/shop/a.txt': '', '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}', ...files },
   })
-  // What the look at a conversation's start leaves where it holds no work.
-  engine.state.set('heldWork', null)
   const ran: (readonly string[])[] = []
   const $ = {
     ...engine.$,
@@ -122,7 +120,6 @@ const work = (sessions: readonly Session[], over: Partial<Work> = {}): Work => (
   pluginVersion: '1.0.0',
   createdAt: before,
   confirmed: before,
-  sentOn: null,
   end: null,
   sessions,
   ...over,
@@ -919,8 +916,6 @@ test('a data folder that does not open ends begin with its name, and not as if n
 test('status and doctor run and name a data folder that cannot be listed', async () => {
   for (const code of ['EACCES', 'ENOTDIR']) {
     const plain = folderOf({ [`${data}/till/work.json`]: JSON.stringify(work([], { name: 'till' })) })
-    // Nothing has looked for the work of this conversation yet, so the look comes before either of them.
-    plain.state.delete('heldWork')
     const folder = withFiles(plain, {
       list: (path) =>
         path === data ? Promise.reject(new Error(`$.fs.list(${data}) failed: ${code}`)) : plain.$.fs.list(path),

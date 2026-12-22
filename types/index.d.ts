@@ -10,7 +10,7 @@ export interface FolderYes {
   conversation: string
 }
 
-/** After a typed command the model's own calls count as typed, until the conversation takes the folder or hears a no. */
+/** After a typed command the model's own calls count as typed, until the conversation takes the folder. */
 export interface TypedStart {
   page: 'start' | 'setup'
   /** The turn it began, or `null` until that turn has started. */
@@ -22,7 +22,7 @@ declare module 'claude-code' {
     orchestra: {
       /** Whether this conversation is offered orchestra's tools and agents. */
       offered: boolean
-      /** The work this conversation holds or held, `null` for none. It is not set before a look for it had an answer. */
+      /** The work this conversation holds or held, `null` for none. */
       heldWork: string | null
       typedStart: TypedStart | null
       folderYes: FolderYes | null

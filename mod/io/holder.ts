@@ -120,7 +120,6 @@ async function settleBeside(
     yesFor: yes?.workspaceKey === call.place.workspaceKey ? yes.conversation : null,
     named: held.conversation,
     isOpen,
-    sentOn: work?.sentOn ?? null,
     lastLineAt,
     running,
     isStopped: (open?.stoppedAt ?? null) !== null,
@@ -179,10 +178,9 @@ const decline = (reason: string): Settled => ({
 /**
  * Takes the folder for a work. It writes this conversation into the folder's file, whole, over an unreadable one too, and
  * also for a work that has no `work.json` yet. Where the work has one, it adds the conversation to the session without a
- * recorded end, and sets `sentOn` to `null` unless it was named for the work already. It ends a typed
- * `start` and the kept yes, and offers the tools. The log line is the caller's, and so is reading the state again
- * afterwards. `note`, the sentence of `settleFolder`, stands in front of the call's answer from the moment the file names
- * this conversation, whatever comes of the rest.
+ * recorded end. It ends a typed `start` and the kept yes, and offers the tools. The log line is the caller's, and so is
+ * reading the state again afterwards. `note`, the sentence of `settleFolder`, stands in front of the call's answer from
+ * the moment the file names this conversation, whatever comes of the rest.
  *
  * `held` names the file that another program holds: the folder's, and then nothing was changed, or the work's record. By
  * then the folder's file names this conversation, so the next call enters it into the record. `written` means that the
@@ -212,7 +210,7 @@ export async function takeFolder(
   await setOffered($, true)
   const since = timeAt(await $.clock.now())
   const entered = await changeJson($, scope, workFile(folder), asWork, (old) =>
-    old === null ? null : goOnWith(old, { id: conversation, title: null, since }, wasNamed),
+    old === null ? null : goOnWith(old, { id: conversation, title: null, since }),
   )
   // Nothing is changed in a work that a later orchestra wrote, also where this conversation was named for it already.
   const isNewer = entered.kind === 'unreadable' && entered.file.cause === 'newer'
