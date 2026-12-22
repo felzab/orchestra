@@ -78,6 +78,9 @@ interface Sending {
 
 const sendings = new Map<string, Sending>()
 
+/** The scope of each call under way that has no order behind it and says what the start of its agent left to say. */
+const unordered = new Map<string, Scope>()
+
 /**
  * The calls whose agent has started, each with the spawn's writes and its last look at the holds, settled whether they
  * went through or not: the call knows by it that a failure it answers with is not the start's, answers once the record
@@ -113,7 +116,7 @@ export function onDefinition<E extends ToolCallInput>(e: E): E {
  * order by its `name`, and goes on by `goOn` with the prompt, model, effort and isolation the order calls for. Where an
  * entry of `holds` holds it, or Claude Code's limit on agents at once, it waits in the ledger instead. Each path that lets
  * the call through calls `goOn` once, and a refusal never. Where the agent gets a tree, `steps` puts the command of its
- * set-up to the person first.
+ * set-up to the person first, for an agent of any other type too, since every tree made in a live session is set up.
  */
 export async function answerAgentCall<E extends ToolCallInput>(
   $: EngineInterface,
@@ -124,11 +127,12 @@ export async function answerAgentCall<E extends ToolCallInput>(
 ): Promise<ToolCallResult> {
   const fields = e as unknown as Readonly<Record<string, unknown>>
   const type = typeof fields.subagent_type === 'string' ? fields.subagent_type : ''
-  if (!isOwnType(type)) return run.goOn(e)
+  if (!isOwnType(type) && fields.isolation !== 'worktree') return run.goOn(e)
   const scope = await makeScope($, run)
   run.know(scope)
-  // Orchestra's agents belong to orchestra's sessions alone: elsewhere the call is the person's own.
   const live = await findLiveSession($, scope)
+  if (!isOwnType(type)) return live === null ? run.goOn(e) : goOnUnordered($, e, run, { scope, steps, unsaved: [] })
+  // Orchestra's agents belong to orchestra's sessions alone: elsewhere the call is the person's own.
   if (live === null) {
     // A conversation that lost the folder starts no agent of orchestra's until the person takes it back.
     if (await isTakenFrom($, scope)) return { deny: takeoverStrings.noAgent }
@@ -155,7 +159,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
   // Two agents would write one record, so neither `override` nor `unchecked` passes this.
   if (name !== null && (await hasStarted($, live.folder, name))) return deny(standing(dispatchRefusals.started(name)))
   /** A call with no order of its own, or of another type than its order's, which `override` and `unchecked` pass. */
-  const unordered = async (reason: string): Promise<ToolCallResult> => {
+  const refuseUnordered = async (reason: string): Promise<ToolCallResult> => {
     const refusal: Refusal = { reason, instead: null, isPassable: true }
     if (!(await passes($, tool, call, [refusal], unsaved, live.work))) return deny(refusal)
     // A pass is the person's yes to the refusal, and lifts no hold: such an agent too waits in the ledger.
@@ -164,14 +168,13 @@ export async function answerAgentCall<E extends ToolCallInput>(
       const who = name ?? type
       return { deny: await holdBack($, scope, dispatchEntry(name, who, held.trigger, false), { ...held, who }) }
     }
-    if (fields.isolation === 'worktree') await askSetUp(steps, scope, await readSettings($, scope))
-    return withContext(await run.goOn(onDefinition(e)), unsaved)
+    return goOnUnordered($, onDefinition(e), run, { scope, steps, unsaved })
   }
-  if (name === null) return unordered(dispatchRefusals.noName)
+  if (name === null) return refuseUnordered(dispatchRefusals.noName)
   const order = await readOrder($, live.folder, name)
-  if (order === null) return unordered(dispatchRefusals.noOrder(name, briefFile(live.folder, name)))
+  if (order === null) return refuseUnordered(dispatchRefusals.noOrder(name, briefFile(live.folder, name)))
   const ordered = `orchestra:${typeOf(order.job)}`
-  if (ordered !== type) return unordered(dispatchRefusals.otherType(name, ordered, type))
+  if (ordered !== type) return refuseUnordered(dispatchRefusals.otherType(name, ordered, type))
 
   const settings = await readSettings($, scope)
   const isPlanSession = live.session.name === `${live.work}-plan`
@@ -229,6 +232,29 @@ export async function answerAgentCall<E extends ToolCallInput>(
   const opened = await enter($, scope, dispatchEntry(name, name, 'slot', true))
   return {
     deny: opened?.kind === 'opened' ? holdTexts.slot(name, opened.id) : holdTexts.unrecorded(name, reasonOf(opened)),
+  }
+}
+
+/**
+ * Sends on a call with no order behind it. Where its agent gets a tree, the command of the set-up is put to the person
+ * first. The result says besides what the start left to say, as an ordered dispatch's does, and before it `unsaved`.
+ */
+async function goOnUnordered<E extends ToolCallInput>(
+  $: EngineInterface,
+  e: E,
+  run: GoingOn<E, ToolCallResult>,
+  { scope, steps, unsaved }: { readonly scope: Scope; readonly steps: StartSteps; readonly unsaved: readonly string[] },
+): Promise<ToolCallResult> {
+  const { isolation } = e as unknown as Readonly<Record<string, unknown>>
+  if (isolation === 'worktree') await askSetUp(steps, scope, await readSettings($, scope))
+  const id = e.tool_use_id
+  unordered.set(id, scope)
+  try {
+    const result = await run.goOn(e)
+    return withContext(result, [...unsaved, ...((await takeSpawned(id)) ?? [])])
+  } finally {
+    unordered.delete(id)
+    spawned.delete(id)
   }
 }
 
@@ -480,7 +506,7 @@ async function promptFor(
 /**
  * The answer to a spawn. Every start of an agent of orchestra's goes through `start`: a new agent of an ordered dispatch,
  * one whose dispatch handler broke or that a pass let out, and one that a message starts again. Any other agent starts by
- * `goOn` and costs no read.
+ * `goOn` and costs no read, but where its call waits to say what the set-up of its tree came to.
  */
 export async function answerSpawn(
   $: EngineInterface,
@@ -544,8 +570,9 @@ interface Starting {
  * keeps nothing from being written down, and is thrown once the rest is done. The agent starts
  * by `goOn`; with the id Claude Code gives it, `write` writes its index and record; then the holds are asked once more,
  * and an agent held now is stopped, as where the person's stop fell while Claude Code made it. Last, where a round
- * begins, the listing is taken that its end is compared with. A fault after `goOn` leaves the start as Claude Code made it, and the first is thrown, as one: where nothing says what the last look came to, an
- * agent it could not stop is one too.
+ * begins, the listing is taken that its end is compared with. A fault after `goOn` leaves the start as Claude Code made
+ * it, and the first is thrown, as one: where nothing says what the last look came to, an agent it could not stop is one
+ * too.
  */
 async function start(
   $: EngineInterface,
@@ -635,8 +662,8 @@ function dispatchEntry(name: string | null, who: string, trigger: string, isOrde
  * The start of an agent whose call no handler sent on, as where the dispatch's handler broke and the call went on as made.
  * An agent of orchestra's whose order of its name and of its very type stands in the work of a live session, with no
  * record yet, then gets its record and index as an ordered dispatch does, so that it reads its order and files its
- * report. One that a pass let go out without an order, or against its order's type, gets none, and an agent of any other
- * type costs no read.
+ * report. One that a pass let go out without an order, or against its order's type, gets none, and its call, which
+ * `unordered` names, says what its start left to say, as the call of an agent of any other type does.
  */
 async function answerUnsent(
   $: EngineInterface,
@@ -644,7 +671,24 @@ async function answerUnsent(
   run: GoingOn<AgentSpawnInput, AgentSpawnResult>,
   { holds, steps }: { readonly holds: readonly DispatchHold[]; readonly steps: StartSteps },
 ): Promise<AgentSpawnResult> {
-  if (!isOwnType(e.subagentType)) return run.goOn(e)
+  const id = e.tool_use_id
+  const calling = unordered.get(id)
+  if (!isOwnType(e.subagentType)) {
+    if (calling === undefined) return run.goOn(e)
+    const other = { ...calling, signal: run.signal }
+    run.know(other)
+    const result = await run.goOn(e)
+    if (result.agentId === undefined) return result
+    const note = steps.setUpNote(other, result.agentId)
+    // The call says what there is to say, and a fault of the look is this spawn's to throw.
+    const said = note.then((sentence) => (sentence === null ? [] : [sentence]))
+    spawned.set(
+      id,
+      said.catch(() => []),
+    )
+    await note
+    return result
+  }
   const scope = await makeScope($, run)
   run.know(scope)
   const name = e.name !== undefined && isName(e.name) ? e.name : null
@@ -666,6 +710,7 @@ async function answerUnsent(
       return holdBack($, scope, dispatchEntry(name, who, held.trigger, isOrdered), { ...held, who })
     },
     write: name === null ? null : (started) => recordUnsent($, scope, e, { ...started, name }, steps),
+    ...(calling === undefined ? {} : { onStarted: (notes) => spawned.set(id, notes) }),
   })
 }
 

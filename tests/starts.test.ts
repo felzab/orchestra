@@ -95,13 +95,14 @@ function spawn(
     resume,
     holds = [],
     prompt = 'Go on.',
-  }: { name?: string; resume?: string; holds?: readonly DispatchHold[]; prompt?: string },
+    type = 'orchestra:writer',
+  }: { name?: string; resume?: string; holds?: readonly DispatchHold[]; prompt?: string; type?: string },
 ): Promise<AgentSpawnResult> {
   const e = {
     tool_use_id: 'u1',
     prompt,
     description: 'build of S1',
-    subagentType: 'orchestra:writer',
+    subagentType: type,
     provider: { plugin: 'orchestra@inline', tier: 'user' },
     parentModel: 'claude-opus-5-5',
     background: true,
@@ -113,19 +114,24 @@ function spawn(
   return answerSpawn($, e, going(goOn), holds, steps)
 }
 
-/** The `Agent` call of this name, whose spawn runs beneath it. */
-function dispatch($: EngineInterface, steps: StartSteps, name: string): Promise<ToolCallResult> {
+/** The `Agent` call of this name, whose spawn runs beneath it, for an agent that gets a tree unless `change` says other. */
+function dispatch(
+  $: EngineInterface,
+  steps: StartSteps,
+  name: string,
+  { type = 'orchestra:writer', isolation = 'worktree' }: { type?: string; isolation?: string } = {},
+): Promise<ToolCallResult> {
   const e = {
     tool: 'Agent',
     tool_use_id: 'u1',
-    subagent_type: 'orchestra:writer',
+    subagent_type: type,
     name,
     description: 'build of S1',
     prompt: 'Your order.',
-    isolation: 'worktree',
+    isolation,
   } as unknown as ToolCallInput
   const goOn = async (): Promise<ToolCallResult> => {
-    await spawn($, steps, { name })
+    await spawn($, steps, { name, type })
     return { result: 'started' }
   }
   return answerAgentCall($, e, going(goOn), [], steps)
@@ -161,12 +167,33 @@ test('a call whose handler broke before it went on asks for the tree, the claims
   expect(asked).toEqual([`treeOf a7 /shop ${shop}`, 'takeClaims shop S1-BUILD S0-BUILD', 'noteListing a7'])
 })
 
-test('an agent let out without an order asks for the yes to the set-up at its call and for the listing at its start', async () => {
+test('an agent let out without an order asks for the yes to the set-up at its call, and for the note and the listing at its start', async () => {
   const folder = await folderOf()
   folder.state.set('passOnce', 'the person agreed')
   const { steps, asked } = stepsOf()
   const { context } = await dispatch(folder.$, steps, 'S9-BUILD')
-  expect([asked, context]).toEqual([['mayRun pnpm install', 'noteListing a7'], undefined])
+  expect(asked).toEqual(['mayRun pnpm install', 'setUpNote a7', 'noteListing a7'])
+  expect(context).toEqual(['The tree was not set up.'])
+})
+
+test("an agent that is not orchestra's asks for the yes and the note where a live session makes it a tree, and for nothing elsewhere", async () => {
+  const type = 'general-purpose'
+  const folder = await folderOf()
+  const isolated = stepsOf()
+  const { context } = await dispatch(folder.$, isolated.steps, 'looker', { type })
+  expect([isolated.asked, context]).toEqual([['mayRun pnpm install', 'setUpNote a7'], ['The tree was not set up.']])
+  const plain = stepsOf()
+  expect(await dispatch(folder.$, plain.steps, 'looker', { type, isolation: 'none' })).toEqual({ result: 'started' })
+  const ended = await folderOf(worked(me, { end: recorded.createdAt }).files)
+  expect(await dispatch(ended.$, plain.steps, 'looker', { type })).toEqual({ result: 'started' })
+  expect(plain.asked).toEqual([])
+})
+
+test('where the note cannot be read, the start of another agent throws that one fault', async () => {
+  const folder = await folderOf()
+  const { steps } = stepsOf('setUpNote')
+  const thrown = await dispatch(folder.$, steps, 'looker', { type: 'general-purpose' }).catch(String)
+  expect(thrown).toBe('Error: setUpNote broke')
 })
 
 test('a message that starts an agent again asks for the listing alone', async () => {
