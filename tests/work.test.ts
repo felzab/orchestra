@@ -485,7 +485,7 @@ test('a planned session gets its record, and the plan says that it runs', async 
   const folder = inProject(folderOf({ ...betweenSessions() }))
   const answer = await call(folder, 'open', { work: 'shop', session: 'shop-2', way: 'small' })
   expect(answer.exitCode).toBe(0)
-  expect(answer.text).toEndWith(workTexts.opened('shop-2', 'shop', shop))
+  expect(answer.text).toContain(workTexts.opened('shop-2', 'shop', shop))
   const { sessions } = readWork(folder)
   // tests/open-workspace.test.ts holds what stands there of git.
   expect(sessions).toMatchObject([

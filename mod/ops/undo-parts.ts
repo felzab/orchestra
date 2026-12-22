@@ -57,7 +57,7 @@ async function settleItem($: EngineInterface, undone: Undone): Promise<string | 
 async function changeItem(
   $: EngineInterface,
   { scope, folder, landed: commit, isUndoOfUndo }: Undone,
-  { id }: PlannedItem,
+  { id, title }: PlannedItem,
 ): Promise<{ readonly isWritten: boolean; readonly text: string }> {
   let landed: string | undefined
   const written = await changeJson($, scope, planFile(folder), asPlan, (old) => {
@@ -69,5 +69,5 @@ async function changeItem(
   })
   const unwritten = endUnwritten(written)
   if (unwritten !== null) return { isWritten: false, text: unwritten.text }
-  return { isWritten: true, text: landed === undefined ? undoPartTexts.open(id) : undoPartTexts.landed(id, landed) }
+  return { isWritten: true, text: landed === undefined ? undoPartTexts.open(id, title) : undoPartTexts.landed(id, landed) }
 }

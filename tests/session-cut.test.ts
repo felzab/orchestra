@@ -10,6 +10,11 @@ import { data, makeCaller, me, recorded, run, withGit, worked } from './caller.t
 import { makeGit } from './git.ts'
 
 const goes: Phase = { kind: 'goes', said: [] }
+/** The answer where the branch `shop-1` was made, from a folder on this branch or on none. */
+const isCut = (standing: string | null): Phase => ({
+  kind: 'goes',
+  said: [sessionCutTexts.isCut(standing, 'shop-1')],
+})
 /** One more commit on the branch that is checked out. */
 const more = 'commit --allow-empty -m more'
 const record = `${data}/shop/work.json`
@@ -138,8 +143,10 @@ test('a session begins at the branch that was given, else at the one that is set
     const standing = shop.call('branch --show-current')
     // What stands on another branch leaves the folder with the switch, so the answer names both.
     const isLeft = standing !== '' && standing !== base
-    const said = isLeft ? [sessionCutTexts.leftBehind(standing, 'shop-1', base)] : []
-    expect([base, await shop.cut(given)]).toEqual([base, { kind: 'goes', said }])
+    const said = isLeft
+      ? { kind: 'goes', said: [sessionCutTexts.leftBehind(standing, 'shop-1', base)] }
+      : isCut(standing === '' ? null : standing)
+    expect([base, await shop.cut(given)]).toEqual([base, said])
     expect([shop.session(), shop.call('branch --show-current')]).toEqual([ours('shop-1', base), 'shop-1'])
     expect(shop.git.commitOf('shop-1')).toBe(tip)
     // A plain `git push` of the person's would aim at the base.
@@ -149,7 +156,7 @@ test('a session begins at the branch that was given, else at the one that is set
 
 test('the record names the branch before git makes it, and git has ten minutes and spares ignored files', async () => {
   const shop = shopOn('main')
-  expect(await shop.cut()).toEqual(goes)
+  expect(await shop.cut()).toEqual(isCut('main'))
   expect(shop.calls.at(-1)).toEqual({
     words: 'switch --no-overwrite-ignore --no-track -c shop-1 refs/heads/main',
     cwd: '/shop',
@@ -207,7 +214,7 @@ test('a second call makes the branch that is missing, checks out the one that st
   ]
   for (const [, steps, before, expected] of cases) {
     const shop = shopOn('main', steps, before)
-    expect(await shop.cut()).toEqual(goes)
+    expect(await shop.cut()).toEqual(expected[0]?.startsWith(cutBy) === true ? isCut('dev') : goes)
     expect(shop.switches()).toEqual(expected.map((words) => `switch --no-overwrite-ignore ${words}`))
     expect([shop.call('branch --show-current'), shop.session()]).toEqual(['shop-1', before])
   }
@@ -229,13 +236,13 @@ test('no switch leaves commits behind that stand on no branch, and a session wit
   for (const [first, steps, before, ended] of [
     ['main', mine, emptied, stops],
     ['main', ['switch -c shop-1', ...mine], ours('shop-1', 'main'), stops],
-    ['work', mine, emptied, goes],
+    ['work', mine, emptied, isCut(null)],
   ] as const) {
     const shop = shopOn(first, steps, before)
     const commit = shop.call('rev-parse HEAD')
     expect(await shop.cut()).toEqual(ended)
     expect(shop.call('rev-parse HEAD')).toBe(commit)
-    expect(shop.session()).toEqual(ended === goes ? ours('shop-1', null) : before)
+    expect(shop.session()).toEqual(ended.kind === 'goes' ? ours('shop-1', null) : before)
   }
 })
 
@@ -273,7 +280,7 @@ test('a linked worktree and a folder orchestra set up keep their branch, and no 
     for (const step of inTree) shop.call(step, '/tree')
     if (folder === '/shop') shop.files.set(`${data}/written/one.json`, JSON.stringify(setUp))
     const status = shop.call('status --porcelain')
-    expect(await shop.cut(null, folder)).toEqual(goes)
+    expect(await shop.cut(null, folder)).toEqual(switches[0]?.startsWith(cutBy) === true ? isCut(null) : goes)
     expect([shop.session(), shop.call('branch --show-current', folder)]).toEqual([after, after.branch])
     expect(shop.switches()).toEqual(switches.map((words) => `switch --no-overwrite-ignore ${words}`))
     expect([shop.call('branch --show-current'), shop.call('status --porcelain')]).toEqual(['main', status])

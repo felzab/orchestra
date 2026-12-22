@@ -12,7 +12,7 @@ export const quoteShort = (text: string): string =>
 
 export const gateTexts = {
   notSet:
-    'This project has no check of its own set, so none was run. The setting `gate` in the file .claude/orchestra/config.json names one.',
+    'This project has no check of its own set, so none was run. The setting `gate` in the file .claude/orchestra/config.json names one. If the project has tests, run them yourself.',
   /** `told` holds a sentence on each file. */
   unsure: (told: readonly string[]): string =>
     ["What this project's check is cannot be told, so none was run.", ...told].join('\n'),

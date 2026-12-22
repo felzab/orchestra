@@ -96,7 +96,7 @@ async function settleHere(
 ): Promise<string | null> {
   const stays = (reason: string): string => branchTexts.stays(branch, reason)
   if (pull === null) {
-    if (!(await isInBase($, folder, tip, base, remote))) return stays(branchReasons.notInBase(base))
+    if (!(await isInBase($, folder, tip, base, remote))) return stays(branchReasons.notInBase(branch, base))
   } else if (!pull.isMerged) return stays(branchReasons.notMerged)
   else if (tip !== pull.head) return stays(branchReasons.otherCommit)
   const isOnIt = (await checkedOut($, folder)) === branch

@@ -49,7 +49,9 @@ export const outsideTexts = {
     'Whoever deletes this folder deletes all those commits.' +
     (borne.length === 0
       ? ''
-      : ` Its Git commits bear ${listBorne(borne)}, and new ones will too until you set your own in Git: ${setOwn(folder, borne)}.`),
+      : ` Its Git commits bear ${listBorne(borne)}, and new ones will too until you set your own in Git: ${setOwn(folder, borne)}.`) +
+    ' The file .git/info/exclude keeps each file named .env* or *.pem out of Git; take these two lines out if you want ' +
+    'such files in it.',
   projectConfig:
     "It stays. It holds this project's settings for orchestra and nothing else. You can delete it if nobody uses orchestra in this project any more.",
 
@@ -93,7 +95,7 @@ export const outsideTexts = {
   branchName: (branch: string): string => `the Git branch ${branch}`,
   /** `bar` is the sentence on what stands on it, or empty. */
   branch: (folder: string, branch: string, bar: string): string =>
-    `It stays, with the work in its Git commits. ${bar}Deleting the branch deletes for good whatever of that work is on no other branch: ${inFolder(folder, `branch -D ${branch}`)}.`,
+    `It stays, with the work in its Git commits. ${bar}To keep that work, switch to your main branch and run ${inFolder(folder, `merge ${branch}`)} first. Deleting the branch deletes for good whatever of that work is on no other branch: ${inFolder(folder, `branch -D ${branch}`)}.`,
   copyAbove: 'Delete the copy of the project named above first. ',
   /** By `worktree prune` git would forget each other worktree too whose folder is out of reach. */
   copyGone: (folder: string, tree: string, lock: string | null): string =>

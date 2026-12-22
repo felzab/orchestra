@@ -29,6 +29,9 @@ export const sessionCutTexts = {
   onNoBranch:
     'The last Git commits in this folder are on no Git branch, so nothing would lead back to them after a switch. ' +
     `Keep them first by git switch -c <a new name>. ${spareMerge}`,
+  /** `standing` is `null` where no branch was checked out before. */
+  isCut: (standing: string | null, branch: string): string =>
+    `This folder is on the new Git branch "${branch}" now` + (standing === null ? '.' : `; "${standing}" stays as it was.`),
   /** `standing` is the branch that was checked out before the session's was cut from `base`. */
   leftBehind: (standing: string, branch: string, base: string): string =>
     `This folder stood on the Git branch "${standing}". This session's branch "${branch}" begins at "${base}", so what ` +

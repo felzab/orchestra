@@ -86,7 +86,10 @@ export async function cutBranch(
   const switched = await switchTo($, workspace, ['--no-track', '-c', session, ...(from === null ? [] : [from.ref])])
   if (switched.kind !== 'refused') {
     const isLeftBehind = standing !== null && from !== null && standing !== from.name
-    return endOf(switched, ...(isLeftBehind ? [sessionCutTexts.leftBehind(standing, session, from.name)] : []))
+    const told = isLeftBehind
+      ? sessionCutTexts.leftBehind(standing, session, from.name)
+      : sessionCutTexts.isCut(standing, session)
+    return endOf(switched, told)
   }
   const unemptied = await note({ branch: null, base: null, isBranchOurs: undefined })
   return stops(sessionCutTexts.notCut(session, switched.words), unemptied)

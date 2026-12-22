@@ -6,8 +6,9 @@ export const branchReasons = {
   notMerged: 'its pull request is not merged',
   otherCommit: 'its last commit is not the one that was merged, so it may hold work that is not merged',
   /** `gh` answers alike where there is no pull request and where it cannot ask. */
-  notInBase: (base: string): string =>
-    `no merged pull request of it was found, or GitHub could not be asked, and ${base} does not hold all its commits`,
+  notInBase: (branch: string, base: string): string =>
+    `no merged pull request of it was found, or GitHub could not be asked, and ${base} does not hold all its commits. To ` +
+    `bring them in without a pull request: git switch ${base}, and then git merge ${branch}`,
   hasChanges: 'the folder stands on it and holds changes that are in no Git commit yet',
 }
 
