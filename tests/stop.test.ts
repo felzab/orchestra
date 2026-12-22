@@ -24,11 +24,25 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry, startSteps, stopWords } from '../mod/ops/registry.ts'
 import { stop } from '../mod/ops/stop.ts'
 import { faultTexts } from '../mod/text/faults.ts'
+import { ownChangesTexts } from '../mod/text/own-changes.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { messageTexts } from '../mod/text/messages.ts'
 import { stopTexts } from '../mod/text/stop.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { answerFrom, callOf, data, faultsIn, held, logged, makeCaller, me, run, shownIn, worked } from './caller.ts'
+import {
+  answerFrom,
+  callOf,
+  data,
+  faultsIn,
+  held,
+  inProject,
+  logged,
+  makeCaller,
+  me,
+  run,
+  shownIn,
+  worked,
+} from './caller.ts'
 
 const shop = `${data}/shop`
 const workPath = `${shop}/work.json`
@@ -880,4 +894,25 @@ test("a message whose start breaks after it went on keeps Claude Code's start, t
   expect([started.agentId, started.model, reached.spawn]).toEqual(['a7', 'claude-opus-5-5', 1])
   expect(stoppedAtIn(engine.files)).toBe(timeAt(now))
   expect(faultsIn(engine)).toHaveLength(1)
+})
+
+test('a typed start lifts the stop though begin stops at the branch, and what waited is held back until the branch is right', async () => {
+  const folder = inProject(stoppedIn(me))
+  const work = recordOf(folder.files)
+  const branch = 'shop-1'
+  folder.files.set(workPath, JSON.stringify({ ...work, sessions: work.sessions.map((one) => ({ ...one, branch })) }))
+  const { text, exitCode } = await beginAfterStart(folder)
+  expect(exitCode).toBe(1)
+  // The next `begin` no longer counts as typed, so what is not lifted here stands.
+  expect(stoppedAtIn(folder.files)).toBeNull()
+  const stopped = ownChangesTexts.notThere(
+    { work: 'shop', session: 'shop-1', branch },
+    'fatal: invalid reference: shop-1',
+  )
+  const places = [stopped, workTexts.dispatchLater, stopTexts.lifted, '- L-1: Dispatch S1-BUILD'].map((one) =>
+    text.indexOf(one),
+  )
+  expect(places[0]).toBe(0)
+  expect(places).toEqual([...places].sort((one, other) => one - other))
+  expect(new Set(places).size).toBe(4)
 })

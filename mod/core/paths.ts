@@ -92,8 +92,6 @@ export const resultsFolder = (roots: Roots): string => `${roots.cache}/results`
 export const resultFile = (roots: Roots, operation: string, milliseconds: number): string =>
   `${resultsFolder(roots)}/${operation}-${entryId(milliseconds)}.txt`
 export const doctorFolder = (roots: Roots): string => `${roots.cache}/doctor`
-/** Where a folder is moved before it is deleted. */
-export const trashFolder = (roots: Roots): string => `${roots.cache}/trash`
 /** The folder of one session of a work under the cache root; the folders below stand in it. */
 export const sessionCacheFolder = (roots: Roots, work: string, session: string): string =>
   `${roots.cache}/${work}/${session}`
