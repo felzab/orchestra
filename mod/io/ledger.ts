@@ -1,14 +1,36 @@
 // The ledger of a work: what is still open in it. Its lines are written here alone, and only here is an id given.
 import type { EngineInterface } from 'claude-code'
 import { ledgerFolder, workFile, workFolder } from '../core/paths.ts'
-import { asLedgerLine, asWork, nextEntryId, openEntries, type LedgerEntry } from '../core/records.ts'
+import {
+  asLedgerLine,
+  asWork,
+  type LedgerEntry,
+  type LedgerLine,
+  nextEntryIds,
+  openEntries,
+} from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Gathered, JsonObject, Scope, Unreadable, Written } from '../core/types.ts'
+import { workTexts } from '../text/work.ts'
 import { look } from './holder.ts'
-import { appendLine, readJson, readLines } from './store.ts'
+import { appendLines, readJson, readLines } from './store.ts'
 
 /** What an entry is opened with. Its id and its time are the writer's. */
 export type NewEntry = Omit<LedgerEntry, 'id' | 'at'>
+
+/** The fields of an entry that differ from now on. `null` takes the time of `askedAt` off. */
+type Changed = Partial<Omit<NewEntry, 'askedAt'>> & { readonly askedAt?: string | null }
+
+/** What one call writes into the ledger. */
+interface LedgerCall {
+  readonly open?: readonly NewEntry[]
+  readonly change?: readonly { readonly id: string; readonly fields: Changed }[]
+  readonly close?: readonly { readonly id: string; readonly how: string; readonly evidence: string }[]
+}
+
+/** What `enter` answers: the ids it gave, one for each of `open` in its order, or why it wrote nothing. */
+type Entered =
+  { readonly kind: 'entered'; readonly ids: readonly string[] } | Exclude<Written, { readonly kind: 'written' }>
 
 /** What `openEntry` answers: the id it gave, or why it wrote nothing. */
 export type Opened = { readonly kind: 'opened'; readonly id: string } | Exclude<Written, { readonly kind: 'written' }>
@@ -34,54 +56,93 @@ async function findLedger($: EngineInterface, scope: Scope, work?: string): Prom
   return ledgerFolder(folder)
 }
 
-/** The opening under way. Two at once would read the same highest id, so each waits for the one before. */
-let opening: Promise<unknown> = Promise.resolve()
+/** The call under way. Two openings at once would read the same highest id, so each call waits for the one before. */
+let entering: Promise<unknown> = Promise.resolve()
 
-/**
- * Opens an entry under the next id that no line of the work's ledger holds, whatever session or segment wrote it. A line
- * that cannot be read may hold the highest, so then nothing is written and the line is named. `work` is as `findLedger`
- * takes it.
- */
-export function openEntry($: EngineInterface, scope: Scope, entry: NewEntry, work?: string): Promise<Opened | null> {
-  const mine = opening.then(() => writeOpen($, scope, entry, work))
-  opening = mine.catch(() => undefined)
+/** Lets what reads the ledger and then writes it follow what came before. `run` is given the ledger's folder. */
+function inRow<T>(
+  $: EngineInterface,
+  scope: Scope,
+  work: string | undefined,
+  run: (folder: string) => Promise<T>,
+): Promise<T | Shut | null> {
+  const mine = entering.then(async () => {
+    const folder = await findLedger($, scope, work)
+    return typeof folder === 'string' ? run(folder) : folder
+  })
+  entering = mine.catch(() => undefined)
   return mine
 }
 
-async function writeOpen($: EngineInterface, scope: Scope, entry: NewEntry, work?: string): Promise<Opened | null> {
-  const folder = await findLedger($, scope, work)
-  if (typeof folder !== 'string') return folder
-  const { items, unreadable } = await readLines($, folder, asLedgerLine)
-  const [shut] = unreadable
+/**
+ * Opens, changes and closes entries with one reading of the ledger and one write: every line of the call stands, or none.
+ * Each opened entry gets the next id that no line holds, whatever session or segment wrote it. A line that cannot be read
+ * may hold the highest, so then nothing is opened and the line is named. `work` is as `findLedger` takes it.
+ *
+ * A line that does not fit the ledger's form, as one with an id such as `L7`, rejects the promise and nothing is written,
+ * since it would keep every later opening from being written. That is a fault where a hook calls it, so a caller passes
+ * on only an id the ledger gave.
+ */
+export function enter($: EngineInterface, scope: Scope, lines: LedgerCall, work?: string): Promise<Entered | null> {
+  return inRow($, scope, work, (folder) => write($, scope, folder, lines))
+}
+
+async function write(
+  $: EngineInterface,
+  scope: Scope,
+  folder: string,
+  { open = [], change = [], close = [] }: LedgerCall,
+): Promise<Entered> {
+  // A new id alone needs what stands there, so an entry can be changed and closed beside a line nobody can read.
+  const read = open.length === 0 ? null : await readLines($, folder, asLedgerLine)
+  const [shut] = read?.unreadable ?? []
   if (shut !== undefined) return { kind: 'unreadable', file: shut }
-  const id = nextEntryId(items)
-  // The writer's own fields come last, here and in a change, so that what a caller passes on, such as an entry as
-  // `readOpen` gave it, sets no id, time or event.
-  const written = await addLine($, scope, folder, { ...entry, id, at: await now($), event: 'open' })
-  return written.kind === 'written' ? { kind: 'opened', id } : written
+  const ids = nextEntryIds(read?.items ?? [], open.length)
+  const at = timeAt(await $.clock.now())
+  // The writer's own fields come last, so that what a caller passes on, such as an entry as `readOpen` gave it, sets no
+  // id, time or event.
+  const lines: readonly JsonObject[] = [
+    ...open.map((entry, index) => ({ ...entry, id: ids[index] ?? '', at, event: 'open' })),
+    ...change.map(({ id, fields }) => ({ ...fields, id, at, event: 'change' })),
+    ...close.map(({ id, how, evidence }) => ({ id, at, event: 'close', how, evidence })),
+  ]
+  for (const line of lines) {
+    const fits = asLedgerLine(line)
+    if (fits.kind === 'misfit') throw new Error(fits.reason)
+  }
+  const written = await appendLines($, scope, folder, lines)
+  return written.kind === 'written' ? { kind: 'entered', ids } : written
+}
+
+const asWritten = (entered: Entered | null): Written | null =>
+  entered?.kind === 'entered' ? { kind: 'written' } : entered
+
+/** Opens one entry, as `enter` does. */
+export async function openEntry(
+  $: EngineInterface,
+  scope: Scope,
+  entry: NewEntry,
+  work?: string,
+): Promise<Opened | null> {
+  const entered = await enter($, scope, { open: [entry] }, work)
+  return entered?.kind === 'entered' ? { kind: 'opened', id: entered.ids[0] ?? '' } : entered
 }
 
 /**
- * Gives the fields of an entry that differ from now on. None can be emptied: an entry that waits no more is closed. An id
- * that is not of the form `L-<n>` rejects the promise, which is a fault where a hook calls it, so a caller passes on only
- * an id the ledger gave. `work` is as `findLedger` takes it.
+ * Gives the fields of an entry that differ from now on, as `enter` does. None but `askedAt` can be emptied: an entry that
+ * waits no more is closed.
  */
 export async function changeEntry(
   $: EngineInterface,
   scope: Scope,
   id: string,
-  fields: Partial<NewEntry>,
+  fields: Changed,
   work?: string,
 ): Promise<Written | null> {
-  const folder = await findLedger($, scope, work)
-  if (typeof folder !== 'string') return folder
-  return addLine($, scope, folder, { ...fields, id, at: await now($), event: 'change' })
+  return asWritten(await enter($, scope, { change: [{ id, fields }] }, work))
 }
 
-/**
- * Closes an entry. An id that is not of the form `L-<n>` rejects the promise, which is a fault where a hook calls it, so a
- * caller passes on only an id the ledger gave.
- */
+/** Closes one entry, as `enter` does. */
 export async function closeEntry(
   $: EngineInterface,
   scope: Scope,
@@ -90,9 +151,72 @@ export async function closeEntry(
   evidence: string,
   work?: string,
 ): Promise<Written | null> {
-  const folder = await findLedger($, scope, work)
-  if (typeof folder !== 'string') return folder
-  return addLine($, scope, folder, { id, at: await now($), event: 'close', how, evidence })
+  return asWritten(await enter($, scope, { close: [{ id, how, evidence }] }, work))
+}
+
+/** How a finding ends whose item has landed. */
+const fixed = 'fixed'
+
+/**
+ * Closes, as `fixed` with the commit as evidence, each open finding that got this item before the work that landed began.
+ * `begunAt` is when the landed agent's last round began, by the log's lines `dispatched` and `messaged`, or the time of
+ * the coordinator's own commit. A line that cannot be read keeps no other finding from being closed.
+ */
+export async function closeFixed(
+  $: EngineInterface,
+  scope: Scope,
+  item: string,
+  commit: string,
+  begunAt: string,
+): Promise<Written | null> {
+  const entered = await inRow($, scope, undefined, async (folder) => {
+    const { items } = await readLines($, folder, asLedgerLine)
+    const given = givenItems(items)
+    const isFixed = (entry: LedgerEntry): boolean =>
+      entry.kind === 'finding' &&
+      entry.item === item &&
+      Date.parse(given.get(entry.id)?.at ?? entry.at) < Date.parse(begunAt)
+    const close = openEntries(items)
+      .filter(isFixed)
+      .map(({ id }) => ({ id, how: fixed, evidence: commit }))
+    return write($, scope, folder, { close })
+  })
+  return asWritten(entered)
+}
+
+/** When each entry got the item it holds, by its id. A line that names the same item again gives nothing anew. */
+function givenItems(lines: readonly LedgerLine[]): ReadonlyMap<string, { readonly item: string; readonly at: string }> {
+  const given = new Map<string, { item: string; at: string }>()
+  for (const line of lines) {
+    if (line.event === 'close' || line.item === undefined || given.get(line.id)?.item === line.item) continue
+    given.set(line.id, { item: line.item, at: line.at })
+  }
+  return given
+}
+
+/**
+ * Opens again, under a new id and with a text that names the old one, each finding a close with this commit ended, and
+ * none that stands open again already. `work` is as `findLedger` takes it.
+ */
+export async function reopenFixed(
+  $: EngineInterface,
+  scope: Scope,
+  commit: string,
+  work?: string,
+): Promise<Written | null> {
+  const entered = await inRow($, scope, work, async (folder) => {
+    const { items } = await readLines($, folder, asLedgerLine)
+    const standing = openEntries(items)
+    const open = items.flatMap((line, index) => {
+      if (line.event !== 'close' || line.how !== fixed || line.evidence !== commit) return []
+      const ended = openEntries(items.slice(0, index)).find(({ id }) => id === line.id)
+      if (ended?.kind !== 'finding') return []
+      const text = `${workTexts.openAgain(ended.id)}${ended.text}`
+      return standing.some((one) => one.text === text) ? [] : [{ ...ended, text }]
+    })
+    return write($, scope, folder, { open })
+  })
+  return asWritten(entered)
 }
 
 /**
@@ -105,18 +229,4 @@ export async function readOpen($: EngineInterface, scope: Scope, work?: string):
   if (typeof folder !== 'string') return { items: [], unreadable: [folder.file] }
   const { items, unreadable } = await readLines($, folder, asLedgerLine)
   return { items: openEntries(items), unreadable }
-}
-
-/**
- * Adds a line that fits the ledger's form. One that does not, as with an id such as `L7`, would keep every later opening
- * from being written, so it is thrown back to the caller that made it.
- */
-async function addLine($: EngineInterface, scope: Scope, folder: string, line: JsonObject): Promise<Written> {
-  const read = asLedgerLine(line)
-  if (read.kind === 'misfit') throw new Error(read.reason)
-  return appendLine($, scope, folder, line)
-}
-
-async function now($: EngineInterface): Promise<string> {
-  return timeAt(await $.clock.now())
 }

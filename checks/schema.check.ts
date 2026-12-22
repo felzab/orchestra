@@ -53,7 +53,7 @@ function partsOf(schema: Schema): { properties: [name: string, schema: Schema][]
 }
 
 /** Each field on a line: its path and the words it is held to, `null` among them. */
-const describe = (field: string, words: readonly string[]) => `${field}: ${[...words].sort().join(', ')}`
+const describe = (field: string, words: readonly string[]) => `${field}: ${[...new Set(words)].sort().join(', ')}`
 
 function fieldsOf(schema: Schema, inside = ''): string[] {
   const { properties, required } = partsOf(schema)

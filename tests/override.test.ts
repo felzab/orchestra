@@ -23,9 +23,8 @@ const session = (number: number, end: string | null): Work['sessions'][0] => ({
   conversations: [{ id: me, title: null, since: at }],
   start: at,
   end,
-  way: 'full',
+  way: 'thorough',
   wayReason: null,
-  changedLinesAtOpen: null,
   stoppedAt: null,
 })
 
@@ -37,7 +36,6 @@ async function makeWork(...ends: readonly (string | null)[]): Promise<Engine> {
     kind: 'build',
     workspace: '/shop',
     remote: null,
-    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
     pluginVersion: '1.0.0',
     createdAt: at,
     confirmed: at,

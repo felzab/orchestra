@@ -18,9 +18,8 @@ const session = (name: string, end: string | null) => ({
   conversations: [],
   start,
   end,
-  way: 'full',
+  way: 'thorough',
   wayReason: null,
-  changedLinesAtOpen: null,
 })
 const work = (sessions: readonly object[]): string =>
   JSON.stringify({
@@ -29,7 +28,6 @@ const work = (sessions: readonly object[]): string =>
     kind: 'build',
     workspace: '/shop',
     remote: null,
-    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
     pluginVersion: '1.0.0',
     createdAt: start,
     confirmed: start,
