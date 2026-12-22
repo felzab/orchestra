@@ -72,12 +72,13 @@ async function makeUndo(
   // One that was cut off behind its commit, as in the hook `post-commit`, is made.
   const commit = await headOf($, tree)
   if (commit !== tip) return { kind: 'goes', said: [], commit }
-  const conflicts = pathsWith(/U|AA|DD/, await statusOf($, tree))
+  const status = await statusOf($, tree)
+  const conflicts = pathsWith(/U|AA|DD/, status)
   if (conflicts.length > 0) return { kind: 'conflict', paths: conflicts }
   if (answer === 'late') return stops(mergeTexts.late, revertTexts.unchanged)
-  const isEmpty = answer !== 'missing' && answer.exitCode === 1
   const why = mergeTexts.refused(wordsOf(answer))
-  return isEmpty ? stops(revertTexts.notHeld, why) : stops(why, revertTexts.unchanged)
+  // After a hook or a signing that refused, all of it stands staged, whatever code git ends with.
+  return status.length === 0 ? stops(revertTexts.notHeld, why) : stops(why, revertTexts.unchanged)
 }
 
 /** For the worktree, whose folder lies deeper than the project's: Windows ends a path at 260 signs otherwise. */
