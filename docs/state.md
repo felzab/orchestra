@@ -554,7 +554,8 @@ Nothing yet writes `briefed`, `dispatched`, `heldBack` and `messaged`, nor any f
 - `gateRan`: the project's own check ran. `commit` is the commit it ran on, and `commands` each command that ran,
   with its `command`, its `exitCode`, or `null`, its `seconds`, and the path of its output as `output`.
 - `changedOutside`: a file changed outside an agent's places while agents worked.
-- `swept`: the working files of an ended session were deleted.
+- `swept`: working files of ended sessions, or branches of discarded work, were deleted. `sessions` names the
+  sessions and `branches` the branches.
 - `ownEdit`: Claude set out to change a file of the project itself, and not through an agent. `path` is the file's
   whole path.
 
