@@ -293,7 +293,8 @@ async function note(
   const { work, folder, landings, undos, agents, items } = found
   const landed = leadOf(landings, undos, landing)?.landed
   const undone = {
-    scope: call,
+    // With no session open the person was asked, and a work this conversation held before bars no write.
+    scope: found.isOver ? { ...call, whatBars: () => Promise.resolve(null) } : call,
     work,
     folder,
     session: found.session,

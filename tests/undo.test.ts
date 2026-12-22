@@ -79,6 +79,7 @@ function shop(change: Partial<Session> = {}, answers: readonly string[] = []) {
   })
   return {
     ...engine,
+    conversation: engine.state,
     git,
     tip,
     commit,
@@ -325,7 +326,9 @@ function between(answers: readonly string[], isWorkOver: boolean) {
 
 test('where no session is open the person is asked, and a yes takes back the landing of the last one', async () => {
   for (const isWorkOver of [false, true]) {
-    const { undo, asked, landing, lines, landedOf, tip, texts } = between([yes], isWorkOver)
+    const { undo, asked, landing, lines, landedOf, tip, texts, conversation } = between([yes], isWorkOver)
+    // The conversation held a work before that was removed since.
+    if (isWorkOver) conversation.set('heldWork', 'gone')
     const { exitCode, text } = await undo()
     expect([exitCode, texts()[0]]).toEqual([0, '1\n2\n3\n'])
     expect(text).toContain(tip())
