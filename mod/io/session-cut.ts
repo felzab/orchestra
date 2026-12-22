@@ -108,7 +108,7 @@ export async function switchTo($: EngineInterface, folder: string, args: readonl
 }
 
 /** Whether a branch or a tag leads to this commit. To another one nothing leads back once the checkout leaves it. */
-async function isReachable($: EngineInterface, folder: string, commit: string | null): Promise<boolean> {
+export async function isReachable($: EngineInterface, folder: string, commit: string | null): Promise<boolean> {
   if (commit === null) return true
   const answer = await git($, folder, ['for-each-ref', '--format=%(refname)', '--contains', commit])
   return answer !== 'missing' && answer.stdout !== ''
