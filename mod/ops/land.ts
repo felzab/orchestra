@@ -21,7 +21,7 @@ import { clearLanded } from '../io/after-landing.ts'
 import { isName, ownTypeOf, recordFile, runs } from '../io/agents.ts'
 import { endClaims } from '../io/claims.ts'
 import { beganAt, findEarlierWork } from '../io/earlier-work.ts'
-import { ask, commitAt, whatHolds } from '../io/git.ts'
+import { ask, commitAt } from '../io/git.ts'
 import { type BranchTip, findOpenLanding } from '../io/land-again.ts'
 import { runSteps } from '../io/land-steps.ts'
 import { barOf, branchAt, type Unbarred } from '../io/landing-bars.ts'
@@ -319,10 +319,7 @@ async function findUnready(
   if (at.branch !== tree.branch) return landTexts.otherBranch(agent.name, tree.path, at.branch, tree.branch)
 
   const uncommitted = await steps.changedBeyondSetUp(scope, tree)
-  if (uncommitted.length > 0) {
-    // A landing that was killed in the middle of its own merge leaves files there that are no work of the agent.
-    return (await whatHolds($, tree.path)) ?? landTexts.uncommitted(agent.name, tree.path, uncommitted)
-  }
+  if (uncommitted.length > 0) return landTexts.uncommitted(agent.name, tree.path, uncommitted)
   if (tip === tree.commit) return landTexts.nothingToLand(agent.name)
   // As where somebody merged the branch by hand and git made no commit for it.
   return ownCommits.length === 0 ? landTexts.isInAlready(agent.name, sessionBranch) : null

@@ -6,7 +6,7 @@ import { asHelper, asLogLine, isOfKind } from '../core/records.ts'
 import type { Phase } from '../core/types.ts'
 import { landAgainTexts } from '../text/land-again.ts'
 import { recordFile } from './agents.ts'
-import { ask, commitAt, git, isIn } from './git.ts'
+import { ask, commitAt, git, isIn, whatHolds } from './git.ts'
 import { branchAt } from './landing-bars.ts'
 import { goBack, statusOf, takeBack } from './merge.ts'
 import { undoOf } from './revert.ts'
@@ -35,6 +35,9 @@ export async function findOpenLanding($: EngineInterface, landing: Landing, stan
   if (landed.commit !== null) return landed
   // Without a `.git` of its own git would answer in the tree's folder for the checkout around it.
   if (!(await $.fs.exists(`${tree.path}/.git`))) return { kind: 'goes', said: [], commit: null }
+  // A kill in the middle of a landing's own switch or merge leaves files there that are no work of the agent.
+  const holds = await whatHolds($, tree.path)
+  if (holds !== null) return stop([holds])
 
   const onBranch = tip === null ? nothing : await bringBack($, landing, tip)
   if (onBranch.kind === 'stops') return onBranch

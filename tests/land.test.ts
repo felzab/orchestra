@@ -252,13 +252,6 @@ test('a branch without a commit of its own and a tree with something uncommitted
     expect(made.asked).toEqual(['open'])
   }
 
-  // A kill in the middle of a landing's own merge leaves the same, and git's lock beside it.
-  const cut = shop()
-  cut.commit(tree, { 'src/till.ts': 'till\n' })
-  cut.files.set('/shop/.git/worktrees/agent-a7/index.lock', '')
-  const lock = '/shop/.git/worktrees/agent-a7/index.lock stands'
-  await expectNoLanding(cut, [lock], { changedBeyondSetUp: () => Promise.resolve(['b.txt']) })
-
   // Somebody merged the branch by hand, and git moved the session's branch forward without a commit.
   const made = shop()
   made.commit(tree, { 'src/till.ts': 'till\n' })

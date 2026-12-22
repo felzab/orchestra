@@ -4,6 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Landing } from '../mod/core/landing.ts'
 import type { Helper } from '../mod/core/records.ts'
 import { findOpenLanding } from '../mod/io/land-again.ts'
+import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, data, landingOf, makeCaller, me, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
 
@@ -462,13 +463,13 @@ test('in a folder that lost its .git nothing is asked of git', async () => {
   expect([...new Set(folders)]).toEqual(['/shop'])
 })
 
-test("a lock of git's stops the landing with git's words and stays", async () => {
+test("a lock of git's stops the landing before anything is brought back, and stays", async () => {
   const made = shop()
   made.commit('/shop', { 'b.txt': 'b\n' })
   made.git.hooks.set('pre-merge-commit', 'no\n')
   made.git.run(tree, ['merge', '--no-ff', '--no-edit', 'shop-1'])
   const lock = '/shop/.git/worktrees/agent-a7/index.lock'
   made.files.set(lock, '')
-  expect(await made.find()).toEqual({ kind: 'stops', text: expect.stringContaining(lock) })
+  expect(await made.find()).toEqual({ kind: 'stops', text: workTexts.gitCutOff(lock) })
   expect(made.files.has(lock)).toBe(true)
 })
