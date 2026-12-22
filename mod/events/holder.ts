@@ -20,17 +20,15 @@ export async function workToLose($: EngineInterface): Promise<string | null> {
 }
 
 /**
- * Run before each prompt and each turn of the main conversation, by mod/events/turn.ts, which passes no `isAnswerLost`
- * and leaves the sentence unused. Where another conversation has taken the folder, it stops this conversation's own
+ * Run before each prompt and each turn of the main conversation, by mod/events/turn.ts, which leaves the sentence unused.
+ * Where another conversation has taken the folder, it stops this conversation's own
  * agents, tells the person and the model, withdraws the tools and gives the sentence. What it did to the agents is said
  * in that sentence, and where the work has ended, in a line of its own. Every later call gives `null`, until this
  * conversation takes the folder back or is opened again. It writes no file.
  *
- * The hook before each edit the coordinator makes is still to come: it is to refuse the edit under way with the sentence,
- * and to pass `isAnswerLost` where the person had just answered a question, so that the sentence says the answer was
- * not recorded.
+ * The hook before each edit the coordinator makes is still to come: it is to refuse the edit under way with the sentence.
  */
-export async function stepBack($: EngineInterface, scope: Scope, isAnswerLost = false): Promise<string | null> {
+export async function stepBack($: EngineInterface, scope: Scope): Promise<string | null> {
   const heldWork = await workToLose($)
   // A typed `start` that still counts is about to take the folder back.
   if (heldWork === null || (await countsAsTyped($, null, 'begin'))) return null
@@ -50,7 +48,7 @@ export async function stepBack($: EngineInterface, scope: Scope, isAnswerLost = 
   }
 
   const said = work === heldWork ? takeoverStrings.sameWork(title) : takeoverStrings.otherWork(title)
-  const sentence = [said, ...(isAnswerLost ? [takeoverStrings.answerLost] : []), ...done].join(' ')
+  const sentence = [said, ...done].join(' ')
   await tell($, sentence)
   return sentence
 }
