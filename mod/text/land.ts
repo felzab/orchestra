@@ -1,3 +1,5 @@
+import type { LedgerEntry } from '../core/records.ts'
+
 /** What `land` answers. Each text that ends a call says what is left as it was, and what to do. */
 const listed = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
 
@@ -47,20 +49,11 @@ export const landTexts = {
   heldForPerson: (name: string): string =>
     `A message to ${name} was not delivered, since the work of ${name} is being landed at this moment. If you typed it, ` +
     'type it again once the landing is done.',
-  /** `kept` names each message a file keeps. `hasUnkept` is whether one was held besides that no file keeps. */
-  waited: (name: string, kept: readonly string[], hasUnkept: boolean): string =>
-    `While the work of ${name} was being landed, orchestra held back what would have started ${name}. That is over now, ` +
-    `so send again what still counts:\n` +
-    listed([
-      ...kept,
-      ...(hasUnkept
-        ? [
-            `A message to ${name} that orchestra kept no copy of, as of one from another agent or from the person. ` +
-              'Whoever sent it was told to send it again.',
-          ]
-        : []),
-    ]),
-  /** The evidence with which the entry of a message that no file keeps is closed. */
+  /** The messages held back meanwhile that the agent's file keeps, which are the coordinator's own. */
+  waited: (name: string, entries: readonly LedgerEntry[]): string =>
+    `Orchestra held this back while the work of ${name} was being landed. Do it now, where it still counts:\n` +
+    listed(entries.map(({ text }) => text)),
+  /** The evidence with which its entry is closed. */
   namedAtEnd: 'Named to the coordinator as the landing ended.',
   heldUnread: (name: string, told: string): string =>
     `Whether a message to ${name} was held back during the landing could not be read; "status" names what waits. ${told}`,

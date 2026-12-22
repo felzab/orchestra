@@ -33,7 +33,6 @@ import { changeJson, reach, readJson, readLines } from '../io/store.ts'
 import { noteTip } from '../io/tree-record.ts'
 import { changedBeyondSetUp, leftBySetUp } from '../io/tree-setup.ts'
 import { endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
-import { isClosedByStart } from '../text/dispatch.ts'
 import { landSteps, landTexts } from '../text/land.ts'
 import { noteByHand } from '../text/work.ts'
 import { carriedCheck } from './landing-carried.ts'
@@ -91,13 +90,8 @@ const stops = (text: string): Phase<never> => ({ kind: 'stops', text })
 
 // Keeping the agent from starting while its work lands
 
-/** The landings under way in this process, so that none outlasts it. */
-const underWay = new Set<{
-  /** The agent's name. */
-  readonly agent: string
-  /** Whether the agent had ended when the landing began. Where it had not, nothing lands, and nothing is held. */
-  readonly hadEnded: Promise<boolean>
-}>()
+/** The landings under way in this process, each with its agent's name, so that none outlasts the process. */
+const underWay = new Set<{ readonly agent: string }>()
 
 /** What a held message waits for, as its ledger entry names it. */
 const triggerOf = (agent: string): string => `landed:${agent}`
@@ -110,13 +104,10 @@ const triggerOf = (agent: string): string => `landed:${agent}`
 export function landHold($: EngineInterface): DispatchHold {
   return {
     name: "a landing of the agent's work",
-    ask: async (_scope, agent) => {
-      for (const landing of underWay) {
-        if (landing.agent !== agent || !(await landing.hadEnded)) continue
-        $.ui.log(landTexts.heldForPerson(agent))
-        return { trigger: triggerOf(agent), sentence: landTexts.held(agent) }
-      }
-      return null
+    ask: (_scope, agent) => {
+      if (![...underWay].some((landing) => landing.agent === agent)) return Promise.resolve(null)
+      $.ui.log(landTexts.heldForPerson(agent))
+      return Promise.resolve({ trigger: triggerOf(agent), sentence: landTexts.held(agent) })
     },
   }
 }
@@ -132,18 +123,10 @@ async function whileHeld<T>(
   { work, agent }: Pick<Landing, 'work' | 'agent'>,
   part: () => Promise<T>,
 ): Promise<T | Outcome> {
-  // Asked once the hold below stands.
-  const running = Promise.resolve().then(() => runs($, agent))
-  const landing = {
-    agent: agent.name,
-    hadEnded: running.then(
-      (isRunning) => !isRunning,
-      () => false,
-    ),
-  }
+  const landing = { agent: agent.name }
   underWay.add(landing)
   try {
-    if (await step(landSteps.readWork, () => running)) return failed(landTexts.runs(agent.name))
+    if (await step(landSteps.readWork, () => runs($, agent))) return failed(landTexts.runs(agent.name))
     return await part()
   } finally {
     underWay.delete(landing)
@@ -152,18 +135,16 @@ async function whileHeld<T>(
 }
 
 /**
- * Names each message the landing held back in front of the call's answer. An entry that no start closes is closed here. It
- * throws nothing, since the landing has its own outcome by now.
+ * Names each message the landing held back in front of the call's answer, and closes its entry: the agent may never start
+ * again, and its file keeps the text. It throws nothing, since the landing has its own outcome by now.
  */
 async function nameHeld($: EngineInterface, call: Call, work: string, name: string): Promise<void> {
   try {
     const { items } = await readOpen($, call, work)
     const waiting = items.filter(({ agent, trigger }) => agent === name && trigger === triggerOf(name))
     if (waiting.length === 0) return
-    const unkept = waiting.filter((entry) => !isClosedByStart(entry))
-    const kept = waiting.filter(isClosedByStart).map(({ id, text }) => `${id}: ${text}`)
-    call.notes.push(landTexts.waited(name, kept, unkept.length > 0))
-    for (const { id } of unkept) {
+    call.notes.push(landTexts.waited(name, waiting))
+    for (const { id } of waiting) {
       const unclosed = endUnwritten(await closeEntry($, call, id, 'named', landTexts.namedAtEnd, work))
       if (unclosed !== null) call.notes.push(unclosed.text)
     }

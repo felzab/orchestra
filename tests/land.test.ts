@@ -491,7 +491,7 @@ async function send({ $ }: Pick<Shop, '$'>, prompt: string) {
   return { deny, isOut }
 }
 
-test('while a landing runs a message starts its agent not, and once it has ended, however it did, each is named and goes out', async () => {
+test('while a landing runs a message starts its agent not, and once it has ended, however it did, it goes out', async () => {
   const ends: readonly {
     readonly runSteps?: () => ReturnType<LandingSteps['runSteps']>
     readonly checks?: readonly LandingCheck[]
@@ -507,7 +507,7 @@ test('while a landing runs a message starts its agent not, and once it has ended
     const made = shop()
     made.commit(tree, { 'src/till.ts': 'till\n' })
     if (checks.length > 0) made.state.set('passOnce', 'The person agreed.')
-    // The coordinator's own message stands in the agent's file, and one of another agent's stands nowhere.
+    // As the coordinator's own message stands in the agent's file.
     const heading = messageTexts.heading('2026-01-02T03:04:05+00:00', 2, 'S1-BUILD', false)
     made.files.set(`${data}/shop/messages/S1-BUILD.md`, `${heading}\n\n\`\`\`\nBlue.\n\`\`\`\n`)
     const during: unknown[] = []
@@ -515,44 +515,36 @@ test('while a landing runs a message starts its agent not, and once it has ended
       made,
       {
         runSteps: async (landing) => {
-          during.push(await send(made, 'Green.'), await send(made, 'Blue.'))
+          during.push(await send(made, 'Blue.'))
           return runSteps === undefined ? made.steps.runSteps(landing) : runSteps()
         },
       },
       checks,
     )
-    const heldBack = { deny: landTexts.held('S1-BUILD'), isOut: false }
-    expect(during).toEqual([heldBack, heldBack])
+    expect(during).toEqual([{ deny: landTexts.held('S1-BUILD'), isOut: false }])
     expect(shownIn(made)).toContain(landTexts.heldForPerson('S1-BUILD'))
     expect(answer.exitCode).toBe(exitCode)
-    expect(answer.text).toContain('- L-2: Send S1-BUILD again the message of 2026-01-02T03:04:05+00:00')
-    expect(answer.text).toContain('- A message to S1-BUILD that orchestra kept no copy of')
-    expect(await send(made, 'Blue.')).toEqual({ deny: null, isOut: true })
+    expect(answer.text).toContain('- Send S1-BUILD again the message of 2026-01-02T03:04:05+00:00')
     const lines = (made.files.get(`${data}/shop/ledger/0001.jsonl`) ?? '').trim().split('\n')
     expect(lines.map((line) => JSON.parse(line) as object)).toMatchObject([
       { id: 'L-1', event: 'open', trigger: 'landed:S1-BUILD' },
-      { id: 'L-2', event: 'open', trigger: 'landed:S1-BUILD' },
       { id: 'L-1', event: 'close' },
-      { id: 'L-2', event: 'close' },
     ])
+    expect(await send(made, 'Blue.')).toEqual({ deny: null, isOut: true })
   }
 })
 
-test('an agent that began as the landing asked whether it runs is not held, and one that begins right behind the question is', async () => {
-  for (const isRunning of [true, false]) {
-    const made = shop()
-    made.commit(tree, { 'src/till.ts': 'till\n' })
-    const scope = await makeScope(made.$, run)
-    const asked: ReturnType<ReturnType<typeof landHold>['ask']>[] = []
-    if (isRunning) made.listed.push({ id: 'a7', status: 'running' })
-    const list = () => {
-      // Asked as the second look of a start does, before the landing has its answer.
-      asked.push(landHold(made.$).ask(scope, 'S1-BUILD'))
-      return Promise.resolve(made.listed)
-    }
-    const { exitCode } = await landAs({ ...made, $: { ...made.$, agent: { list } } as unknown as EngineInterface })
-    expect([exitCode, (await asked[0]) === null]).toEqual(isRunning ? [1, true] : [0, false])
+test('a landing holds its agent back before it asks whether the agent runs', async () => {
+  const made = shop()
+  made.commit(tree, { 'src/till.ts': 'till\n' })
+  const scope = await makeScope(made.$, run)
+  const asked: ReturnType<ReturnType<typeof landHold>['ask']>[] = []
+  const list = () => {
+    asked.push(landHold(made.$).ask(scope, 'S1-BUILD'))
+    return Promise.resolve([])
   }
+  await landAs({ ...made, $: { ...made.$, agent: { list } } as unknown as EngineInterface })
+  expect(await asked[0]).toMatchObject({ sentence: landTexts.held('S1-BUILD') })
 })
 
 test("where git's answer is longer than what comes back, nothing lands", async () => {
