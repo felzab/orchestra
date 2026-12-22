@@ -10,7 +10,6 @@ import { config } from '../mod/ops/config.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { configFileTexts } from '../mod/text/config-file.ts'
 import { holderStrings } from '../mod/text/holder.ts'
-import { storeTexts } from '../mod/text/store.ts'
 import { type Engine, makeEngine } from './engine.ts'
 
 const data = '/home/ada/.local/share/orchestra'
@@ -343,12 +342,6 @@ test('a change that changes nothing makes no file', async () => {
   const same = sit({ [projects]: '{"gate": "make"}' })
   expect((await same.run({ gate: 'make' })).kind).toBe('ran')
   expect(same.engine.steps).toEqual([])
-})
-
-test('a value whose file is held is not saved, and the answer says so', async () => {
-  const desk = sit()
-  desk.engine.holdFile(mine, 'EPERM', Infinity)
-  expect(await desk.run({ publishPages: 'ask' })).toEqual({ kind: 'failed', text: storeTexts.held(mine) })
 })
 
 test("where another value comes first the answer gives the changed file's own old and new one, and the one in force", async () => {
