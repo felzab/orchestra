@@ -14,17 +14,17 @@ function wordEnding(ending: Ending): string {
 }
 
 export const treeSetupTexts = {
-  /** The whole of `set-up.txt`. `lines` holds the last lines the command printed, and may be empty. */
-  file: (command: string, ending: Ending, lines: readonly string[]): string =>
+  /** The whole of `set-up.txt`. `printed` holds the last lines the command printed, and may be empty. */
+  file: (command: string, ending: Ending, printed: string): string =>
     `The command that sets up this copy of the project: ${command}\nWhat became of it: ${wordEnding(ending)}.\n` +
-    (lines.length === 0 ? '' : `\nIts last lines:\n${lines.join('\n')}\n`),
+    (printed === '' ? '' : `\nIts last lines:\n${printed}\n`),
   /** For the reply to the dispatch. The command stands quoted, so that a line break in it words no line of orchestra's. */
   note: (command: string, ending: Ending, path: string): string =>
     `The agent's copy of the project was not set up as it should be by the command ${JSON.stringify(command)}: ` +
     `${wordEnding(ending)}. The agent has started all the same, and ${path} holds what is known of it.`,
-  gitMissing: 'git could not be started',
-  noCheckout: (path: string): string => `${path} is no checkout of its own any more`,
-  cutOff: 'git named more changed files than can be read',
+  gitMissing: 'Git could not be started',
+  noCheckout: (path: string): string => `${path} is no longer a copy of the project that Git knows`,
+  cutOff: 'Git names more changed files there than orchestra can read',
   /** The step, as a fault names it. */
   keep: "keep what the set-up of an agent's tree printed and left",
 }
