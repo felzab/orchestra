@@ -25,6 +25,8 @@ import { treeOf } from '../io/tree-record.ts'
 import { setUpNote } from '../io/tree-setup.ts'
 import { stopTexts } from '../text/stop.ts'
 import { begin } from './begin.ts'
+import { claimRefusal } from './brief-claims.ts'
+import { gitRefusal, gitSincePart } from './brief-git.ts'
 import { brief, pathRefusal, strongestRefusal, successorRefusal } from './brief.ts'
 import { config } from './config.ts'
 import { doctor } from './doctor.ts'
@@ -46,7 +48,7 @@ function operations($: EngineInterface): readonly Operation[] {
     override($),
     unchecked($),
     plan($, planParts()),
-    brief($, briefParts(), briefRefusals($), checklistRules($)),
+    brief($, briefParts($), briefRefusals($), checklistRules($)),
     report($),
     stop($, stopWords()),
   ]
@@ -65,8 +67,7 @@ function holds(): readonly Hold[] {
   return []
 }
 
-// The lists below are empty until a session adds its line, but for the reasons `brief` refuses an order and the rules that
-// name its checklists, which hold entries of their own. Each brings `$` as a parameter with its first entry.
+// A list below that is empty takes the first line a session adds, and brings `$` as a parameter with it.
 
 /** What `plan` takes and stores beside its own fields. */
 function planParts(): readonly PlanPart[] {
@@ -74,13 +75,13 @@ function planParts(): readonly PlanPart[] {
 }
 
 /** What every order meeting a part's condition holds besides. */
-function briefParts(): readonly BriefPart[] {
-  return []
+function briefParts($: EngineInterface): readonly BriefPart[] {
+  return [gitSincePart($)]
 }
 
 /** The reasons for which `brief` refuses an order. */
 function briefRefusals($: EngineInterface): readonly BriefRefusal[] {
-  return [pathRefusal($), strongestRefusal($), successorRefusal]
+  return [pathRefusal($), gitRefusal($), strongestRefusal($), successorRefusal, claimRefusal($)]
 }
 
 /** The rules that name an order's checklists. The first one reads the header `applies` of each checklist. */
@@ -123,7 +124,7 @@ export function makeRegistry($: EngineInterface): Registry & Lists {
     operations: operations($),
     holds: holds(),
     planParts: planParts(),
-    briefParts: briefParts(),
+    briefParts: briefParts($),
     briefRefusals: briefRefusals($),
     checklistRules: checklistRules($),
     dispatchHolds: dispatchHolds($),

@@ -154,7 +154,7 @@ test("what breaks beneath each other hook that goes on is Claude Code's own too:
 
 /**
  * One event that orchestra stands between: what lies beneath it, how it is raised and what it answers. `settings.read` is
- * none of them, since the test kit raises it nowhere: its function has a test in tests/base-ref.test.ts.
+ * none of them, since the test kit raises it nowhere: its function has a test in tests/settings.test.ts.
  */
 interface Passing {
   readonly event: string

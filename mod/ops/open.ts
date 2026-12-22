@@ -11,7 +11,7 @@ import { logFolder, planFile, requestFile, workFile, workFolder } from '../core/
 import { asLogLine, asPlan, asWork, type PlannedSession, type Session, type Work } from '../core/records.ts'
 import { addToRequest } from '../core/request.ts'
 import { timeAt } from '../core/time.ts'
-import type { Call, Operation, Outcome, Written } from '../core/types.ts'
+import type { Call, Operation, Outcome, Phase, Written } from '../core/types.ts'
 import { findUnentered, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { changeJson, changeText, reach, readJson, readLines, writeJson } from '../io/store.ts'
@@ -32,6 +32,7 @@ import { listBranches } from '../io/workspace.ts'
 import { nameTexts } from '../text/names.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { noteByHand, statePage, workSteps, workTexts } from '../text/work.ts'
+import { type Judged, judgeWorkspace, makeWorkspace, type Wanted } from './open-workspace.ts'
 
 export function open($: EngineInterface): Operation {
   return {
@@ -59,6 +60,20 @@ export function open($: EngineInterface): Operation {
         way: { enum: ['small', 'full'], default: 'full', description: 'How the session works. Without it, full.' },
         wayReason: { type: 'string', description: 'Why it works that way.' },
         session: { type: 'string', minLength: 1, description: 'The planned session to begin.' },
+        place: {
+          enum: ['stay'],
+          description: "The person's word that no service syncs this folder, where `begin` has a doubt.",
+        },
+        changes: {
+          enum: ['commit', 'carry'],
+          description:
+            "The person's word on their uncommitted changes, where `begin` notes them: a commit of their own, or that they come along.",
+        },
+        base: {
+          type: 'string',
+          minLength: 1,
+          description: "The branch the session begins at, where it is not the project's own.",
+        },
       },
       required: ['work'],
       additionalProperties: false,
@@ -128,9 +143,11 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   if (early !== null) return early
   const settled = await settleFolder($, call, isAgain ? { kind: 'named', work: name } : { kind: 'new' })
   if (settled.kind !== 'free') return endUnsettled(settled)
-  if (isAgain) return goOn($, call, name, await mask(), settled.note)
+  if (isAgain) return goOn($, call, { work: name, kind }, await mask(), settled.note)
   const bar = call.isTyped ? null : await look()
   if (bar !== null) return bar
+  const judged = await judge($, call, { work: name, kind })
+  if (judged.kind !== 'judged') return judged
   const pluginVersion = await step(workSteps.readVersion, () => readVersion($))
   const request = await mask()
   const reason = await step(workSteps.maskReason, () => maskReason($, call, given.wayReason))
@@ -169,14 +186,36 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     (await save(workSteps.writeWork, () => writeJson($, call, workFile(folder), made))) ??
     (await save(workSteps.writeLog, () => logLine($, call, 'opened', { way })))
   if (unsaved?.kind === 'refused') return unsaved
+  const workspace = await setUp($, call, name, judged, unsaved)
   // The request may stand by now though a later write did not go through, so what it lacks is said in either case.
   const { text } = ran([
     unsaved === null ? workTexts.opened(session, name, folder) : unsaved.text,
+    ...sayings(workspace),
     request.isMasked || reason.isMasked ? secretStrings.notKept : null,
     request.fault ?? reason.fault,
   ])
-  return { kind: unsaved === null ? 'ran' : 'failed', text }
+  return { kind: unsaved === null && workspace?.kind !== 'stops' ? 'ran' : 'failed', text }
 }
+
+/** How the call ends before its first write where the folder does not take the session, or what was judged of it. */
+function judge($: EngineInterface, call: Call, wanted: Wanted): Promise<Outcome | Judged> {
+  return step(workSteps.judgeWorkspace, () => judgeWorkspace($, call, wanted))
+}
+
+/** The workspace of a session whose record is written, or `null` where a write before it did not go through. */
+async function setUp(
+  $: EngineInterface,
+  call: Call,
+  work: string,
+  judged: Judged,
+  unsaved: Outcome | null,
+): Promise<Phase | null> {
+  if (unsaved !== null) return null
+  return step(workSteps.makeWorkspace, () => makeWorkspace($, call, work, judged))
+}
+
+const sayings = (workspace: Phase | null): readonly string[] =>
+  workspace === null ? [] : workspace.kind === 'goes' ? workspace.said : [workspace.text]
 
 /** Whether the record is of this work and of this folder. */
 async function isOfHere($: EngineInterface, { place }: Call, work: Work, name: string): Promise<boolean> {
@@ -195,11 +234,14 @@ async function isOpenHere($: EngineInterface, call: Call, work: Work, name: stri
 async function goOn(
   $: EngineInterface,
   call: Call,
-  name: string,
+  wanted: Wanted,
   request: Request,
   note: string | null,
 ): Promise<Outcome> {
+  const { work: name } = wanted
   const folder = workFolder(call.place.roots, name)
+  const judged = await judge($, call, wanted)
+  if (judged.kind !== 'judged') return judged
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name, note)))
   if (taken !== null) return taken
   const work = await readJson($, workFile(folder), asWork)
@@ -218,14 +260,16 @@ async function goOn(
   )
   const unsaved = unadded ?? (await save(workSteps.writeLog, () => logOpened($, call, folder, session)))
   const isSaved = unadded === null && isAdded
+  const workspace = await setUp($, call, name, judged, unsaved)
   const { text } = ran([
     workTexts.openAlready(session.name, name),
+    ...sayings(workspace),
     isSaved ? workTexts.wordsAdded(path) : null,
     request.isMasked && (isAdded || unadded !== null) ? secretStrings.notKept : null,
     request.fault,
     unsaved?.text ?? null,
   ])
-  return { kind: unsaved === null ? 'ran' : 'failed', text }
+  return { kind: unsaved === null && workspace?.kind !== 'stops' ? 'ran' : 'failed', text }
 }
 
 /** The text of `request.md` with the sentences it does not hold, or `null` where it holds them all. */
@@ -318,6 +362,8 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
   if (settled.kind !== 'free') return endUnsettled(settled)
   const bar = await look()
   if (bar !== null) return bar
+  const judged = await judge($, call, { work: name, kind: null })
+  if (judged.kind !== 'judged') return judged
   const masked = await step(workSteps.maskReason, () => maskReason($, call, how.wayReason))
 
   const folder = workFolder(call.place.roots, name)
@@ -354,7 +400,13 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
   // The reason stands nowhere where the session was open before.
   const ofReason = [masked.isMasked && !now.isOpen ? secretStrings.notKept : null, masked.fault]
   if (unsaved !== null) return { ...unsaved, text: ran([unsaved.text, ...ofReason]).text }
-  return ran([now.isOpen ? workTexts.openAlready(session, name) : workTexts.opened(session, name, folder), ...ofReason])
+  const workspace = await setUp($, call, name, judged, null)
+  const { text } = ran([
+    now.isOpen ? workTexts.openAlready(session, name) : workTexts.opened(session, name, folder),
+    ...sayings(workspace),
+    ...ofReason,
+  ])
+  return { kind: workspace?.kind === 'stops' ? 'failed' : 'ran', text }
 }
 
 const waitsAs = ({ name, state }: PlannedSession, session: string): boolean => name === session && state === 'planned'

@@ -183,6 +183,13 @@ export interface Answer {
   readonly exitCode: 0 | 1 | 2
 }
 
+/**
+ * What a phase of a longer operation came to: the next one goes on with what it gave, or the operation ends here with this
+ * text. `said` holds the sentences for the operation's answer, in their order.
+ */
+export type Phase<T = object> =
+  ({ readonly kind: 'goes'; readonly said: readonly string[] } & T) | { readonly kind: 'stops'; readonly text: string }
+
 // An agent's tree
 
 /** The git worktree of one agent. */
@@ -274,7 +281,7 @@ interface OrderFacts {
 /** Lines that every order meeting its condition holds. */
 export interface BriefPart {
   readonly name: string
-  readonly applies: (facts: OrderFacts) => boolean
+  readonly applies: (facts: OrderFacts) => boolean | Promise<boolean>
   readonly text: (facts: OrderFacts) => Promise<string>
 }
 

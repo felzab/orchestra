@@ -14,8 +14,13 @@ import { configFileTexts } from '../text/config-file.ts'
 import { statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
 import { agentKinds, agentsSection } from './agents-section.ts'
+import { branchSection } from './branch-section.ts'
+import { changedSection } from './changed-section.ts'
+import { keptSection } from './kept-section.ts'
+import { sandboxSection } from './sandbox-section.ts'
 import { printSections, tellFault } from './sections.ts'
 import { isUnchecked } from './unchecked.ts'
+import { unlandedSection } from './unlanded-section.ts'
 
 export function status($: EngineInterface): Operation {
   return {
@@ -42,8 +47,13 @@ function sections($: EngineInterface, call: Call): readonly Section[] {
     { name: 'work', lines: async (scope) => [...(await describeHere($, scope, works)), ...(await describePass($))] },
     { name: 'waiting', lines: (scope) => describeWaiting($, scope, works) },
     agentsSection($, works, settings),
+    unlandedSection($, works),
+    keptSection($, works),
+    changedSection($, works),
+    branchSection($, works),
     { name: 'stored yeses', lines: (scope) => describePolicies($, scope) },
     { name: 'settings', lines: () => describeSettings(settings) },
+    sandboxSection($),
     health($, works, settings),
   ]
 }
@@ -106,9 +116,9 @@ async function describeWaiting(
   ])
   const lines = [
     ...states.map((state) => `- ${describeWork(state, scope)}`),
-    // An agent that waits stands in the section of the agents.
+    // An agent that waits stands in the section of the agents, and a path that a writer holds waits for nobody.
     ...openEntries(ledger?.items ?? [])
-      .filter(({ kind }) => !agentKinds.includes(kind))
+      .filter(({ kind }) => !agentKinds.includes(kind) && kind !== 'claim')
       .map(statusTexts.entry),
     ...left.items.map(({ value }) => statusTexts.leftEntry(value)),
   ]

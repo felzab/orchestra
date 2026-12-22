@@ -50,7 +50,8 @@ export interface Order {
 export async function renderOrder(order: Order, parts: readonly BriefPart[]): Promise<string> {
   const { name, job, round, item, session, base, root, notes } = order
   const facts = { item, job, session }
-  const added = await Promise.all(parts.filter((part) => part.applies(facts)).map((part) => part.text(facts)))
+  const stands = await Promise.all(parts.map(async (part) => part.applies(facts)))
+  const added = await Promise.all(parts.filter((_part, index) => stands[index]).map((part) => part.text(facts)))
   const header = [
     briefTexts.agent(name),
     briefTexts.job(job),
