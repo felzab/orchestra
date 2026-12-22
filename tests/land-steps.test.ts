@@ -4,6 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Helper, LeftBySetUp } from '../mod/core/records.ts'
 import { toHex } from '../mod/core/time.ts'
 import { runSteps } from '../mod/io/land-steps.ts'
+import { changedBeyondSetUp } from '../mod/io/tree-setup.ts'
 import { approvalTexts } from '../mod/text/command-approval.ts'
 import { agentFiles, data, landingOf, makeCaller, me, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
@@ -11,6 +12,7 @@ import { makeGit } from './git.ts'
 const tree = '/shop/.claude/worktrees/agent-a7'
 const branch = 'worktree-agent-a7'
 const record = `${data}/shop/agents/S1-BUILD.json`
+const setUpList = '/home/ada/.cache/orchestra/shop/shop-1/scratch/agent-a7/set-up.json'
 
 /** What a command of the project does: it prints its last lines and ends with a code, 0 where it gives none. */
 type Command = () => { readonly prints?: string; readonly code?: number } | undefined
@@ -47,6 +49,7 @@ async function makeTree({ steps, setUp, left = [], allowed = [], answers }: Case
       ...worked(me).files,
       ...agentFiles('a7', 'S1-BUILD', { state: 'reported' }),
       ...Object.fromEntries(await Promise.all(allowed.map(yesTo))),
+      [setUpList]: JSON.stringify({ files: left }),
       '/shop/.claude/orchestra/config.json': JSON.stringify({
         'land.steps': commands.map((command) => ({ command, paths: steps[command]?.paths })),
         ...(setUp === undefined ? {} : { 'tree.setup': setUp }),
@@ -98,6 +101,12 @@ async function makeTree({ steps, setUp, left = [], allowed = [], answers }: Case
   } as unknown as EngineInterface
   const tip = run(tree, 'rev-parse', 'HEAD')
   for (const { path } of left) files.set(`${tree}/${path}`, 'set up\n')
+  const landing = await landingOf($, {
+    agent: { name: 'S1-BUILD', session: 'shop-1', state: 'reported', report: null },
+    sessionTip: run('/shop', 'rev-parse', 'HEAD'),
+    ownCommits: [own],
+    leftBySetUp: { files: left },
+  })
   return {
     ...engine,
     $,
@@ -106,13 +115,10 @@ async function makeTree({ steps, setUp, left = [], allowed = [], answers }: Case
     tip,
     /** Runs git, and throws where it does not end with 0. */
     run,
-    landing: await landingOf($, {
-      agent: { name: 'S1-BUILD', session: 'shop-1', state: 'reported', report: null },
-      sessionTip: run('/shop', 'rev-parse', 'HEAD'),
-      ownCommits: [own],
-      leftBySetUp: { files: left },
-    }),
+    landing,
     recorded: () => JSON.parse(files.get(record) ?? '') as Helper,
+    /** What the next `land` finds uncommitted that is not the set-up's. */
+    beyondSetUp: () => changedBeyondSetUp($, landing.scope, landing.tree),
     /** What git reports in the tree. */
     status: () => run(tree, 'status', '--porcelain', '-z', '-uall', '--no-renames').split('\0'),
     /** Each file of the tree with its text. */
@@ -159,6 +165,8 @@ test('what the steps changed is one commit under the message of the last own one
     made.run(tree, 'diff', '--name-only', '-z', '--no-renames', made.tip, 'HEAD').split('\0').slice(0, -1),
   ).toEqual(paths)
   expect(made.status()).toEqual(['?? cache.txt', '?? touched.txt', ''])
+  // The step's change of it does not stop the next call.
+  expect(await made.beyondSetUp()).toEqual([])
   expect(made.recorded().stepsBegan).toBeUndefined()
   // The mark before the steps, then the commit and the end of the mark in one.
   expect(made.steps.filter((step) => step.endsWith(` ${record}`))).toHaveLength(2)
@@ -211,6 +219,8 @@ for (const setUp of [undefined, 'npm ci']) {
           paths: ['src/**'],
           does: () => {
             put(get, 'gen/deep/api.ts')
+            // It writes the set-up's file anew.
+            get().changedAt.set(`${tree}/gen/cache.txt`, 1)
             get().files.delete(`${tree}/old.txt`)
             return { prints: 'no such package\n', code: 3 }
           },
@@ -227,6 +237,7 @@ for (const setUp of [undefined, 'npm ci']) {
     expect(made.ran).toHaveLength(2)
     expect(made.inTree()).toEqual(before)
     expect(made.status()).toEqual(['?? gen/cache.txt', ''])
+    expect(await made.beyondSetUp()).toEqual([])
     expect(await made.$.fs.exists(`${tree}/gen/deep`)).toBe(false)
     expect(made.run(tree, 'rev-parse', 'HEAD')).toBe(made.tip)
     expect(made.recorded().stepsBegan).toBeUndefined()

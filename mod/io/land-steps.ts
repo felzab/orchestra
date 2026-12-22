@@ -13,6 +13,7 @@ import { git, type GitResult } from './git.ts'
 import { gitWithHooks } from './hooks.ts'
 import { runProject } from './project-command.ts'
 import { type Change, changeJson, removeFile } from './store.ts'
+import { keepStands } from './tree-setup.ts'
 import { endUnwritten } from './work.ts'
 
 interface StepsRun {
@@ -80,7 +81,7 @@ export async function runSteps($: EngineInterface, landing: Landing): Promise<Ph
   }
   if (steps.length === 0) return { kind: 'goes', said: [], steps, paths: earlier }
 
-  const refused = await commitChanges($, landing)
+  const refused = (await commitChanges($, landing)) ?? (await keepSetUpFiles($, landing))
   const made = await commitsSince($, landing, start)
   // One write, since a kill between two would leave the commit unnamed and no mark of it.
   const unwritten = await note($, landing, (old) => ({
@@ -103,6 +104,11 @@ async function note(
     old === null ? null : change(old),
   )
   return endUnwritten(written)?.text ?? null
+}
+
+/** Lets a file of the set-up that a step changed count as the set-up's at the next call, or gives why it does not. */
+async function keepSetUpFiles($: EngineInterface, { scope, tree }: Landing): Promise<string | null> {
+  return endUnwritten(await keepStands($, scope, tree))?.text ?? null
 }
 
 /** What git and a hook of the project's printed. */
@@ -175,7 +181,7 @@ async function putBack($: EngineInterface, landing: Landing, start: string, said
   const { tree } = landing
   await ask($, tree.path, ['reset'])
   const changes = await changesIn($, landing)
-  const kept = await restore($, landing, changes)
+  const kept = (await restore($, landing, changes)) ?? (await keepSetUpFiles($, landing))
   const made = await commitsSince($, landing, start)
   const unwritten = await note($, landing, (old) => ({
     landCommits: [...(old.landCommits ?? []), ...made],
