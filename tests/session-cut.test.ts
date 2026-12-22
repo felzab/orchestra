@@ -49,7 +49,9 @@ function shopOn(first: string, steps: Steps = [], change: Partial<Session> = {})
   }
   const cut = async (base: string | null = null, folder = '/shop'): Promise<Phase> => {
     const root = { ...made.$.session, root: () => Promise.resolve(folder) }
-    const $ = { ...made.$, process, session: root } as unknown as EngineInterface
+    // Claude Code's own guess at the default branch, by which no session is cut.
+    const detect = async (at: { path: string }) => ({ ...(await made.$.vcs.detect(at)), defaultBranch: 'guessed' })
+    const $ = { ...made.$, process, session: root, vcs: { detect } } as unknown as EngineInterface
     return cutBranch($, await makeScope($, run), 'shop-1', base)
   }
   const switches = (): readonly string[] =>
