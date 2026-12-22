@@ -22,8 +22,6 @@ declare module 'claude-code' {
     orchestra: {
       /** Whether this conversation is offered orchestra's tools and agents. */
       offered: boolean
-      /** Whether a weekly window was seen. Claude Code leaves it out between the week's reset and the next reply. */
-      weekSeen: boolean
       /** The work this conversation holds or held, `null` for none. It is not set before a look for it had an answer. */
       heldWork: string | null
       typedStart: TypedStart | null
