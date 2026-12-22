@@ -64,7 +64,8 @@ function project({ given = worked(me), isHeld = true, hasGit = true, e = {}, ben
       return Promise.resolve(made)
     },
   }
-  const isolate = (on: EngineInterface = $) => answerIsolate(on, { ...event, ...e }, { ...run, goOn }, steps)
+  const isolate = (on: EngineInterface = $, signal = run.signal) =>
+    answerIsolate(on, { ...event, ...e }, { ...run, signal, goOn }, steps)
   return { ...engine, $, git, calls, answers, isolate }
 }
 
@@ -155,6 +156,17 @@ test('an exclude file or a log that cannot be written keeps no agent from its tr
     expect(await one.isolate()).toBe(one.answers[0])
     expect([shut, one.calls.length, faultsIn(one).length]).toEqual([shut, 2, 1])
   }
+})
+
+test('a step that breaks because Claude Code has given up on the handler is no fault', async () => {
+  const one = project()
+  const process = {
+    run: (argv: readonly string[]) =>
+      argv.includes('--git-path') ? Promise.reject(new Error('the call was stopped')) : one.$.process.run([...argv]),
+  }
+  const $ = { ...one.$, process } as unknown as EngineInterface
+  const thrown = await one.isolate($, AbortSignal.abort()).catch(String)
+  expect([thrown, one.calls, faultsIn(one)]).toEqual(['Error: the call was stopped', [], []])
 })
 
 test("Claude Code's own spelling of a path is answered, and the log holds orchestra's", async () => {
