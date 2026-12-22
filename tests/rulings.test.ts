@@ -64,7 +64,7 @@ test('answers from the dialog, the chat and a page stand in the record as given,
   expect(engine.steps.filter((step) => step.startsWith('rename ') && step.endsWith(` ${path}`))).toHaveLength(2)
 })
 
-test('a secret in an answer, its note or its question reaches no file, and the answers that held one are named', async () => {
+test("a secret in a ruling reaches no file, and those are named where it stood in the person's words", async () => {
   // Made up and put together as the test runs, so that no scanner takes this file for a leak.
   const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
   const engine = makeCaller(worked(me))
@@ -75,7 +75,7 @@ test('a secret in an answer, its note or its question reaches no file, and the a
     { ...inDialog, question: `Is ${key} right?` },
   ]
   const answer = await recordRulings(engine.$, await makeScope(engine.$, run), rulings)
-  expect(answer).toMatchObject({ kind: 'recorded', masked: [0, 2, 3] })
+  expect(answer).toMatchObject({ kind: 'recorded', masked: [0, 2] })
   expect([...engine.files.values()].join('\n')).not.toContain(key)
   expect(linesIn(engine.files).map((line) => line.split(secretStrings.removed).length - 1)).toEqual([1, 0, 1, 1])
 })
@@ -92,4 +92,9 @@ test('where an answer cannot be recorded the caller hears why, and no file is ch
     expect(await recordRulings(engine.$, await makeScope(engine.$, run), [inDialog, inChat])).toEqual(answer)
     expect([...engine.files]).toEqual(before)
   }
+  const engine = makeCaller(worked(me))
+  const before = [...engine.files]
+  const misfit = [inDialog, { ...inChat, withdraws: 0 }]
+  await expect(recordRulings(engine.$, await makeScope(engine.$, run), misfit)).rejects.toThrow('"withdraws"')
+  expect([...engine.files]).toEqual(before)
 })
