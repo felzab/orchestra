@@ -53,9 +53,9 @@ legend { padding: 0; }
 .answers { display: grid; align-content: start; gap: var(--gap); margin-top: 1rem; }
 .answer { position: relative; padding: 0.75rem 0.875rem; border: 1px solid var(--edge); border-radius: 0.75rem; background: var(--card); }
 .answer:has(:checked) { background: var(--chosen); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.answer:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 3px; }
-label { display: flex; flex-wrap: wrap; gap: 0 0.625rem; font-weight: 600; }
-label::after { content: ""; position: absolute; inset: 0; cursor: pointer; }
+.answer:has(input:focus-visible), button:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.answer > label { display: flex; flex-wrap: wrap; gap: 0 0.625rem; font-weight: 600; }
+.answer > label::after { content: ""; position: absolute; inset: 0; cursor: pointer; }
 input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0.125rem 0 0; accent-color: var(--accent); outline: 0; }
 .letter { color: var(--quiet); }
 .name { flex: 1; min-width: 5.5rem; }
@@ -100,6 +100,50 @@ figcaption { margin-bottom: 0.25rem; font-size: 0.875rem; color: var(--quiet); }
 .draft { max-width: 44rem; padding: 0.75rem 0.875rem; border-radius: 0.75rem; background: var(--card); white-space: pre-wrap; }
 .answer .draft { padding: 0; background: none; }
 
+button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+textarea {
+  display: block;
+  field-sizing: content;
+  width: 100%;
+  max-width: 44rem;
+  min-height: 5rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.75rem;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+.add { justify-self: start; }
+.note > label { display: block; margin-bottom: 0.25rem; font-size: 0.875rem; color: var(--quiet); }
+
+/* With "Change" the draft becomes a field and the note is open. Else the note opens with its button, which then goes. */
+.wording, .add:not([hidden]) + .note { display: none; }
+.item:has([value=change]:checked) :is(.draft, .add) { display: none; }
+.item:has([value=change]:checked) :is(.wording, .note) { display: block; }
+
+/* The button below a picture that is shown smaller covers the picture too, above the answer's own target. */
+.exhibit:has(.zoom:not([hidden])) { position: relative; }
+.zoom::after { content: ""; position: absolute; inset: 0; }
+dialog { width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; border: 0; background: var(--ground); color: inherit; overscroll-behavior: contain; }
+dialog > div { width: max-content; min-width: 100%; padding: 0.5rem var(--gutter) var(--gutter); }
+dialog button { position: sticky; top: 0.5rem; left: var(--gutter); margin-bottom: 0.5rem; padding: 0 1rem; border: 1px solid var(--edge); border-radius: 0.75rem; background: var(--card); }
+dialog img { display: block; outline: 1px solid var(--edge); }
+
 @media (min-width: 64rem) {
   :root { --gutter: 2rem; --gap: 1rem; }
   main { padding-top: 3rem; }
@@ -123,6 +167,21 @@ figcaption { margin-bottom: 0.25rem; font-size: 0.875rem; color: var(--quiet); }
 const data = JSON.parse(document.getElementById('data').textContent)
 const { words } = data
 
+// What the person marked, by the item's number: `pick`, `note`, and `text` where a draft was changed. A `pick` stands
+// there for the recommended answer too, once the person chose it. Without the browser's storage it lasts until a reload.
+const key = `orchestra ${data.page} ${data.round}`
+let saved = {}
+try {
+  saved = JSON.parse(localStorage.getItem(key)) ?? {}
+} catch {}
+
+function save(item, mark) {
+  saved[item.number] = { ...saved[item.number], ...mark }
+  try {
+    localStorage.setItem(key, JSON.stringify(saved))
+  } catch {}
+}
+
 /** An element with its text and its children. A text stays a text, whatever stands in it. */
 function make(tag, properties, ...children) {
   const element = Object.assign(document.createElement(tag), properties)
@@ -130,22 +189,63 @@ function make(tag, properties, ...children) {
   return element
 }
 
-function showExhibit(exhibit) {
+/** `item` is there where the person may change a text of the exhibit. */
+function showExhibit(exhibit, item) {
   if (exhibit.file === undefined) {
-    const where = exhibit.where === undefined ? null : make('figcaption', {}, exhibit.where)
-    return make('figure', { className: 'exhibit' }, where, make('p', { className: 'draft' }, exhibit.text))
+    const draft = make('p', { className: 'draft' }, exhibit.text)
+    if (item === undefined) return make('figure', { className: 'exhibit' }, make('figcaption', {}, exhibit.where), draft)
+    const field = make('textarea', { id: `${item.number}-text`, className: 'wording', rows: 8 })
+    field.value = saved[item.number]?.text ?? exhibit.text
+    field.oninput = () => save(item, { text: field.value === exhibit.text ? undefined : field.value })
+    const where = make('figcaption', {}, make('label', { htmlFor: field.id }, exhibit.where))
+    return make('figure', { className: 'exhibit' }, where, draft, field)
   }
   // The density gives the picture its true size: its pixels divided by `scale`.
   const srcset = `${data.pictures[exhibit.file]} ${exhibit.scale ?? 1}x`
   const caption = exhibit.caption === undefined ? null : make('figcaption', {}, exhibit.caption)
-  return make('figure', { className: 'exhibit' }, caption, make('img', { alt: exhibit.text, srcset }))
+  const img = make('img', { alt: exhibit.text, srcset })
+  const zoom = make('button', { className: 'zoom', hidden: true, onclick: () => showFull(img) })
+  return make('figure', { className: 'exhibit' }, caption, img, zoom)
+}
+
+/** Says of each picture that does not fit how large it is shown. */
+function tellSizes() {
+  for (const img of document.querySelectorAll('.exhibit img')) {
+    const percent = Math.round((100 * img.getBoundingClientRect().width) / img.naturalWidth)
+    img.nextElementSibling.hidden = percent >= 100
+    img.nextElementSibling.textContent = words.fullSize.replace('{n}', percent)
+  }
+}
+
+/** The picture at its true size. The browser puts the focus on the button and, once it closes, back to where it was. */
+function showFull(img) {
+  full.ariaLabel = img.alt
+  full.replaceChildren(make('div', {}, make('button', { onclick: () => full.close() }, words.close), img.cloneNode()))
+  full.showModal()
+}
+
+function showNote(item) {
+  const field = make('textarea', { id: `${item.number}-note`, value: saved[item.number]?.note ?? '' })
+  const add = make('button', { className: 'add', hidden: field.value !== '' }, words.note)
+  add.onclick = () => {
+    add.hidden = true
+    field.focus()
+  }
+  field.oninput = () => {
+    add.hidden = true
+    save(item, { note: field.value })
+  }
+  return [add, make('div', { className: 'note' }, make('label', { htmlFor: field.id }, words.note), field)]
 }
 
 /** One answer of an item. `option` is what the item says of it, where it is one of its options. */
 function showAnswer(item, value, name, option) {
   const id = `${item.number}-${value}`
   const isRecommended = item.recommended === value
-  const input = make('input', { type: 'radio', name: `item-${item.number}`, value, defaultChecked: isRecommended })
+  const isChosen = value === (saved[item.number]?.pick ?? item.recommended)
+  const input = make('input', { type: 'radio', name: `item-${item.number}`, value, defaultChecked: isChosen })
+  // A `change` event would not come where the person chooses what is chosen already.
+  input.onclick = () => save(item, { pick: value })
   const letter = option ? make('span', { className: 'letter' }, value) : null
   const line = option ? make('p', { className: 'line', id: `${id}-line` }, option.line) : null
   const reason = isRecommended ? make('p', { className: 'reason', id: `${id}-reason` }, item.reason) : null
@@ -156,8 +256,8 @@ function showAnswer(item, value, name, option) {
   return make('div', { className: 'answer' }, label, line, showExhibits(option?.exhibits), reason)
 }
 
-function showExhibits(exhibits = []) {
-  return exhibits.length > 0 ? make('div', { className: 'exhibits' }, ...exhibits.map(showExhibit)) : null
+function showExhibits(exhibits = [], item) {
+  return exhibits.length > 0 ? make('div', { className: 'exhibits' }, ...exhibits.map((exhibit) => showExhibit(exhibit, item))) : null
 }
 
 function showItem(item, level) {
@@ -168,12 +268,12 @@ function showItem(item, level) {
     const options = item.options.map((option, at) => showAnswer(item, String.fromCharCode(65 + at), option.name, option))
     const row = make('div', { className: 'options' }, ...options)
     row.style.setProperty('--count', options.length)
-    fieldset.append(row, make('div', { className: 'answers' }, showAnswer(item, 'none', words.none)))
+    fieldset.append(row, make('div', { className: 'answers' }, showAnswer(item, 'none', words.none), ...showNote(item)))
     return fieldset
   }
   const about = item.line === undefined ? null : make('p', { className: 'about' }, item.line)
   const answers = ['fits', 'change'].map((value) => showAnswer(item, value, words[value]))
-  const parts = [about, showExhibits(item.exhibits), make('div', { className: 'answers' }, ...answers)]
+  const parts = [about, showExhibits(item.exhibits, item), make('div', { className: 'answers' }, ...answers, ...showNote(item))]
   fieldset.append(...parts.filter((part) => part !== null))
   return fieldset
 }
@@ -181,6 +281,8 @@ function showItem(item, level) {
 document.documentElement.lang = data.language ?? 'en'
 document.title = data.title
 const main = document.querySelector('main')
+const full = make('dialog', {})
+main.after(full)
 main.append(make('h1', {}, data.title))
 let heading
 for (const item of data.items) {
@@ -193,6 +295,8 @@ for (const option of main.querySelectorAll('.options > :has(:checked)')) {
   const row = option.parentElement
   row.scrollLeft = option.offsetLeft - row.firstElementChild.offsetLeft
 }
+addEventListener('load', tellSizes)
+addEventListener('resize', tellSizes)
 </script>
 </body>
 </html>
