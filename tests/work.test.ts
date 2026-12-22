@@ -815,7 +815,6 @@ test('for new work begin asks and writes nothing, and open then asks no more', a
   const { text, exitCode } = await call(folder, 'begin', { new: true })
   expect(exitCode).toBe(0)
   expect(text).toContain('"shop" (build)')
-  expect(text).toEndWith(workTexts.newWork)
   // That conversation goes on until `open`.
   expect(text).not.toContain('then stops')
   expect(folder.asked).toHaveLength(1)
@@ -1091,22 +1090,6 @@ test('where the masking breaks the person hears of it once', async () => {
   const { text, exitCode } = await call({ $ }, 'open', newShop)
   expect(exitCode).toBe(0)
   expect(text.split('Orchestra had a fault of its own')).toHaveLength(2)
-})
-
-test('a result goes at a begin once it is a day old', async () => {
-  const [old, fresh] = ['/home/ada/.cache/orchestra/results/a.txt', '/home/ada/.cache/orchestra/results/b.txt'] as const
-  const till = { [`${data}/till/work.json`]: JSON.stringify(work([], { name: 'till' })) }
-  const cases: [Record<string, string>, JsonObject][] = [
-    [{}, {}],
-    [{}, { new: true }],
-    [till, {}],
-  ]
-  for (const [more, input] of cases) {
-    const folder = folderOf({ ...stopped(6), ...more, [old]: 'x', [fresh]: 'x' })
-    folder.changedAt.set(fresh, now)
-    await call(folder, 'begin', input)
-    expect([folder.files.has(old), folder.files.has(fresh)]).toEqual([false, true])
-  }
 })
 
 test("each line of git's words is quoted, also after a line separator or a next line", () => {

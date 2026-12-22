@@ -39,6 +39,7 @@ import {
   logged,
   makeCaller,
   me,
+  recorded,
   run,
   shownIn,
   worked,
@@ -668,9 +669,12 @@ for (const [where, holder] of [
 
 test('a sweep that breaks leaves the rest of the answer of begin standing, and is told as one fault', async () => {
   const folder = stoppedIn(me)
+  const ended = recorded.sessions.map((one) => ({ ...one, name: 'till-1', end: '2020-01-02T03:04:05+00:00' }))
+  const till = { ...recorded, name: 'till', workspace: '/till', sessions: ended }
+  folder.files.set(`${data}/till/work.json`, JSON.stringify(till))
   // A listing that is none breaks the sweep. A refused call would be no fault of orchestra's.
   const list = (path: string) =>
-    path.endsWith('/results') ? Promise.resolve(null as unknown as []) : folder.$.fs.list(path)
+    path === '/home/ada/.cache/orchestra' ? Promise.resolve(null as unknown as []) : folder.$.fs.list(path)
   const $ = { ...folder.$, fs: { ...folder.$.fs, list } } as unknown as EngineInterface
   const { text, exitCode } = await beginAfterStart({ ...folder, $ })
   expect(exitCode).toBe(0)

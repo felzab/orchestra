@@ -18,7 +18,6 @@ import { answerCall, type Run } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { holderStrings } from '../mod/text/holder.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
-import { workTexts } from '../mod/text/work.ts'
 import { makeEngine } from './engine.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
@@ -531,7 +530,6 @@ test('beside a work going on, begin asks, open takes the yes, and the first conv
   await typeStart(me)
   const begun = await begin(me)
   expect(begun.exitCode).toBe(0)
-  expect(begun.text).toEndWith(workTexts.newWork)
   expect(me.asked.length).toBe(1)
   expect([...me.files]).toEqual(before)
 

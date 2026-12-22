@@ -87,7 +87,6 @@ export const messagesFile = (folder: string, name: string): string => `${folder}
 
 // Under the cache root
 
-export const resultsFolder = (roots: Roots): string => `${roots.cache}/results`
 export const doctorFolder = (roots: Roots): string => `${roots.cache}/doctor`
 /** The folder of one session of a work under the cache root; the folders below stand in it. */
 export const sessionCacheFolder = (roots: Roots, work: string, session: string): string =>

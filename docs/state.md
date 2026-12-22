@@ -237,7 +237,6 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/design/` | The design documents of the work, as Markdown | Claude, from the drafts its agents write in a session that plans |
 | `<work>/specs/<session>.md` | What one planned session has to build | Claude, as for `design/` |
 | `<work>/notes/<session>.md` | The one short note a session leaves for the next | Nothing yet |
-| `<work>/handbacks/<session>.md` | What a session told you at its end | Nothing yet |
 
 The files that end in `.md` are plain text. But for the forms named above nothing in them can break:
 edit them as you like.
@@ -254,7 +253,6 @@ None of these needs mending. Delete what you like while no conversation works on
 
 | File or folder | What it is for | Who writes it | When it goes |
 | --- | --- | --- | --- |
-| `results/<operation>-<id>.txt` | The whole text of an answer that was too long to show | Orchestra | At the first `/orchestra:do begin` once it is a day old |
 | `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep its files | Orchestra | What lies in it, at the end of that test |
 | `<work>/<session>/scratch/<NAME>/` | The working files of an agent | The agent itself, which orchestra lets write there | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin`, or when you delete it |
 | `<work>/<session>/scratch/agent-<id>/set-up.txt` | What the project's set-up command printed in an agent's own copy of the project | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin`, or when you delete it. While the agent's copy of the project stands, it stays |
