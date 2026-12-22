@@ -105,6 +105,7 @@ test('a conversation bears the name of its session, and a title the person gave 
     ['open shop, prompt, new, open shop, prompt', 'shop-1'],
     // Also the old one, typed back after another was seen
     ['open shop, prompt, type mine, prompt, type shop-1, open shop, prompt', 'shop-1'],
+    ['open shop, prompt, type mine, prompt, restart, type shop-1, open shop, prompt', 'shop-1'],
     ['open shop, prompt, open shop, prompt, type mine, prompt, restart, type shop-1, open shop, prompt', 'shop-1'],
     ['open shop, prompt, clear, type mine, prompt, type shop-1, open shop, prompt', 'shop-1'],
   ]
