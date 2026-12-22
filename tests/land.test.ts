@@ -213,7 +213,7 @@ test('a branch without a commit of its own and a tree with something uncommitted
   const cases: readonly (readonly [boolean, readonly string[], readonly string[]])[] = [
     [false, ['Kasse für alle.ts'], ['- Kasse für alle.ts']],
     [true, ['left.ts'], ['- left.ts']],
-    [false, [], ['nothing to land']],
+    [false, [], ['committed nothing beyond']],
   ]
   for (const [hasCommit, uncommitted, words] of cases) {
     const made = shop()
@@ -359,7 +359,7 @@ test('one "override" passes what may be passed for the whole landing, and no oth
   made.commit(tree, { 'src/till.ts': 'till\n' })
   const passable = planted('Three.', true)
   made.state.set('passOnce', 'The person agreed.')
-  await expectNoLanding(made, ['One.'], {}, [passable, planted('One.', false)])
+  await expectNoLanding(made, ['One.'], {}, [planted('One.', false), passable])
   await expectNoLanding(made, ['Three.', 'override'], {}, [passable])
   made.state.set('passOnce', 'The person agreed.')
   expect((await landAs(made, {}, [passable])).exitCode).toBe(0)
