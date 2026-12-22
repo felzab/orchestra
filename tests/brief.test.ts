@@ -111,7 +111,6 @@ test('the order stands at its path as the renderer gives it, and the call names 
   const order: Order = {
     name: 'S1-BUILD',
     job: 'build',
-    round: 1,
     item: till,
     session,
     base: { branch: 'shop-1', commit },
@@ -541,7 +540,7 @@ test('after that names no agent of the work, or one that runs, is refused, and n
   expect(briefed(unknown)).toEqual([earlierFiles.order, briefFile(shop, 'S1-FIX')])
 })
 
-test('an agent whose record reads running and that does not run is taken up by the next name, at round 1, its files named', async () => {
+test('an agent whose record reads running and that does not run is taken up by the next name, its files named', async () => {
   const folder = earlierOf('running', {
     [earlierFiles.first]: reportOf(1, []),
     [earlierFiles.messages]: '# messages\n',
@@ -553,7 +552,7 @@ test('an agent whose record reads running and that does not run is taken up by t
   expect(agentCallIn(answer.text)).toMatchObject({ name: 'S1-BUILD-2', isolation: 'worktree' })
   const order = successorOrder(folder)
   const [header = ''] = order.split('\n\n')
-  expect(header).toContain('\nRound: 1\nSucceeds: S1-BUILD\n')
+  expect(header).toContain('\nSucceeds: S1-BUILD\n')
   const [, block = ''] = order.split('## The work you take up\n\n')
   expect(block.split('\n')[0]).toBe(briefTexts.mergeFirst('worktree-agent-a1'))
   for (const path of [
@@ -626,7 +625,7 @@ function linkOf(name: string, succeeds: string, id: string): Record<string, stri
       tree,
       branch: `worktree-agent-${id}`,
     }),
-    [briefFile(shop, name)]: `Agent: ${name}\nRound: 1\nSucceeds: ${succeeds}\n\n## The work you take up\n`,
+    [briefFile(shop, name)]: `Agent: ${name}\nSucceeds: ${succeeds}\n\n## The work you take up\n`,
     [`${tree}/.git`]: `gitdir: /shop/.git/worktrees/agent-${id}\n`,
   }
 }

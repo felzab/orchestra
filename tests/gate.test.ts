@@ -33,13 +33,15 @@ interface Shop {
   readonly gate?: JsonValue
   readonly file?: string
   readonly lines?: readonly string[]
+  /** What a command prints, where it is not one short line. */
+  readonly prints?: string
   /** The exit code of each command, where it is another than 0. */
   readonly codes?: Readonly<Record<string, number>>
   readonly answers?: readonly string[]
 }
 
 /** The session's checkout, on its branch, with this check and this log. */
-function shop({ gate, file, lines = [], codes = {}, answers = ['Run them'] }: Shop) {
+function shop({ gate, file, lines = [], prints, codes = {}, answers = ['Run them'] }: Shop) {
   const given = worked(me, cutAt('0a1b2c3'))
   const text = file ?? (gate === undefined ? undefined : JSON.stringify({ gate }))
   const files = {
@@ -66,7 +68,7 @@ function shop({ gate, file, lines = [], codes = {}, answers = ['Run them'] }: Sh
     started.push({ command, cwd })
     during.do()
     const parts = [
-      { done: false, value: { stream: 'stdout', text: `output of ${command}\n` } },
+      { done: false, value: { stream: 'stdout', text: prints ?? `output of ${command}\n` } },
       { done: true, value: { code: codes[command] ?? 0, signal: null } },
     ]
     return { next: () => Promise.resolve(parts.shift()), return: () => Promise.resolve({ done: true }) }
@@ -159,6 +161,15 @@ test('a command that fails keeps none behind it from running, and the answer nam
   expect(text).toContain(gateTexts.result(till, 3, 0, commands[0]?.output ?? ''))
   expect(text).toContain('> output of make till')
   expect(text).not.toContain('> output of make books')
+})
+
+test('a line of minified code reaches the answer by its first 300 characters alone, and the file holds it whole', async () => {
+  const prints = `short\n${'\u{1F9FE}'.repeat(5000)}\n`
+  const made = shop({ gate: till, prints, codes: { [till]: 1 }, answers: ['Run it'] })
+  const { text } = await made.call()
+  expect(text).toContain(`> short\n> ${'\u{1F9FE}'.repeat(300)} [cut here]`)
+  expect(text.length).toBeLessThan(2000)
+  expect([...made.files.values()]).toContain(prints)
 })
 
 test('a command nobody allowed is named and stands in no line, and the person is asked once', async () => {

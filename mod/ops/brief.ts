@@ -499,7 +499,6 @@ async function writeBrief(
   const order = (agent: string): Order => ({
     name: agent,
     job,
-    round: 1,
     item: gathered.item,
     session,
     base: gathered.base,

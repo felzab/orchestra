@@ -31,7 +31,6 @@ async function folderOf(files: Readonly<Record<string, string>> = {}, listed: re
     {
       name: 'S1-BUILD',
       job: 'build',
-      round: 1,
       item,
       session: recorded.sessions[0] as Session,
       base: null,
@@ -49,7 +48,7 @@ async function folderOf(files: Readonly<Record<string, string>> = {}, listed: re
     [],
   )
   engine.state.set('heldWork', 'shop')
-  engine.files.set(briefFile(shop, 'S1-BUILD'), order.replace('Round: 1\n', 'Round: 1\nSucceeds: S0-BUILD\n'))
+  engine.files.set(briefFile(shop, 'S1-BUILD'), order.replace('\n\n', '\nSucceeds: S0-BUILD\n\n'))
   const $ = {
     ...engine.$,
     plugin: { root: '/plugin' },

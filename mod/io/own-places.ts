@@ -10,7 +10,7 @@ import { editFenceSteps } from '../text/edit-fence.ts'
 import { findStarted, isOwnType, lookFor, ownTypeOf } from './agents.ts'
 import { historyOf } from './history.ts'
 import { treeOf } from './tree-record.ts'
-import { spellPath } from './workspace.ts'
+import { spellOrNull, spellPath } from './workspace.ts'
 
 export interface OwnPlaces {
   /** Its session's folder under the cache root, spelled as `spellPath` does, or `null` where it has none to read. */
@@ -49,12 +49,11 @@ export async function placesOf($: EngineInterface, scope: Scope, agentId: string
   const isTaken = standing?.kind === 'replaced' || standing?.kind === 'unknown'
   const kept = isTaken ? null : entry
   // One whose look is refused, or that a link leads nowhere, admits nothing and takes nothing from the others.
-  const spell = (folder: string): Promise<string | null> => spellPath($, folder).catch(() => null)
   // The scratch folder is put together below the session folder's spelling, and not spelled through links of its own, so
   // that a link at `scratch/` or at the scratch folder leads no write elsewhere: Claude Code's own allow, too, applies only
   // where both the asked path and the file it resolves to match (permissions, "Symlinks"). A name that holds `..` admits
   // nothing, since no spelled path holds one.
-  const session = kept === null ? null : await spell(sessionCacheFolder(roots, kept.work, kept.session))
+  const session = kept === null ? null : await spellOrNull($, sessionCacheFolder(roots, kept.work, kept.session))
   const scratch = kept === null || session === null ? null : scratchFolder(session, kept.name)
   const changes = async (): Promise<readonly OwnPlace[]> => {
     const places = admittedPlaces({
@@ -66,7 +65,7 @@ export async function placesOf($: EngineInterface, scope: Scope, agentId: string
     })
     const found: OwnPlace[] = []
     for (const { kind, path: given } of places) {
-      const path = kind === 'scratch' || given === null ? given : await spell(given)
+      const path = kind === 'scratch' || given === null ? given : await spellOrNull($, given)
       if (path !== null) found.push({ kind, path })
     }
     return found

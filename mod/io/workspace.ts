@@ -53,6 +53,11 @@ export async function spellPath($: EngineInterface, path: string): Promise<strin
   return missing.reduce((at, name) => (name === '.' ? at : name === '..' ? above(at) : below(at, name)), spelled)
 }
 
+/** The same, or `null` for a path whose look is refused or that leads nowhere, for whoever then passes it over. */
+export function spellOrNull($: EngineInterface, path: string): Promise<string | null> {
+  return spellPath($, path).catch(() => null)
+}
+
 export interface Branches {
   /** Those here, and those of a remote without the remote's name. Outside git there are none. */
   readonly branches: readonly string[]

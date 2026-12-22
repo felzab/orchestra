@@ -139,15 +139,20 @@ test('an agent whose work another conversation took changes files in its own tre
 const answers = {
   bare: {
     exitCode: 0,
-    stdout: 'worktree /bare/.bare\nbare\n\nworktree /trees/till\nHEAD 0a1b2c3\nbranch refs/heads/main\n',
+    stdout: 'worktree /bare/.bare\nbare\n\nworktree /shop/trees/third\nHEAD 0a1b2c3\nbranch refs/heads/main\n',
     stderr: '',
   },
-  refuses: { exitCode: 128, stdout: '', stderr: "fatal: detected dubious ownership in repository at '/trees/till'\n" },
+  refuses: {
+    exitCode: 128,
+    stdout: '',
+    stderr: "fatal: detected dubious ownership in repository at '/trees/refused'\n",
+  },
 }
 
 /**
  * The refusal of the coordinator's change where its session runs in `root`, and its shell stands in the main checkout.
- * A worktree beside it leads nowhere. With `answer` git gives that one, beside the main folder `/bare`.
+ * A worktree beside it leads nowhere. With `answer` git gives that one, beside the main folder `/bare`, in a root
+ * no other case has, since a process keeps the main checkout of each.
  */
 async function edit(root: string, path: string, tool = 'Edit', answer?: keyof typeof answers) {
   const engine = makeCaller({ links: { '/linked': '/shop' }, files: { '/notes/a.md': '', '/bare/a.txt': '' } })
@@ -202,13 +207,13 @@ test("the coordinator's change goes through in its worktree, in another tree, ou
     ['/trees/till', '/notes/a.md'],
     ['/shop', '/shop/a.txt'],
     ['/notes', '/shop/a.txt'],
-    ['/trees/till', '/bare/a.txt', 'bare'],
+    ['/shop/trees/third', '/bare/a.txt', 'bare'],
   ] as const) {
     expect([root, path, await edit(root, path, 'Edit', answer)]).toEqual([root, path, null])
   }
 })
 
 test('where git refuses the folder the fence throws, so that a fault is recorded', async () => {
-  const failed = await edit('/trees/till', '/bare/a.txt', 'Edit', 'refuses').catch((error: unknown) => error)
+  const failed = await edit('/trees/refused', '/bare/a.txt', 'Edit', 'refuses').catch((error: unknown) => error)
   expect(String(failed)).toContain("list the project's worktrees")
 })

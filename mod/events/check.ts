@@ -9,7 +9,7 @@ import type { GoingOn, Scope } from '../core/types.ts'
 import { allowOpen } from '../core/verdict.ts'
 import { isOwnAgent } from '../io/agents.ts'
 import { placesOf } from '../io/own-places.ts'
-import { spellPath } from '../io/workspace.ts'
+import { spellOrNull, spellPath } from '../io/workspace.ts'
 import { judgeFile } from './file-rules.ts'
 import { mayCommit } from './own-commits.ts'
 import { makeScope } from './session.ts'
@@ -59,9 +59,11 @@ async function isOwnPlace(
   if (places === null) return false
   // Each place is spelled as `spellPath` spells it, so that `..` or a link in the asked path leads nowhere else. One whose
   // look is refused, or that leads nowhere, admits nothing and takes nothing from the others.
-  const spell = (folder: string): Promise<string | null> => spellPath($, folder).catch(() => null)
   const { session, reads, scratch } = places
-  const [path, ...folders] = await Promise.all([spellPath($, asked), ...(isWrite ? [] : reads.map(spell))])
+  const [path, ...folders] = await Promise.all([
+    spellPath($, asked),
+    ...(isWrite ? [] : reads.map((folder) => spellOrNull($, folder))),
+  ])
   folders.push(isWrite ? scratch : session)
   // A root ends with its separator, so a place that a link makes one admits nothing below it.
   return folders.some((folder) => folder !== null && liesIn(path, folder))
