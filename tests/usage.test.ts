@@ -28,11 +28,8 @@ test("the week's share and its reset are read, whatever other window stands besi
   expect(unused).toEqual({ kind: 'read', percent: 0, resetsAt: null })
 })
 
-test('before the first reply the week is not read yet, which says nothing of the account', async () => {
+test('where no week is read, an account without a weekly window is told from one that is not read yet', async () => {
   expect(await read({})).toEqual({ kind: 'notReadYet' })
-})
-
-test('an account without a weekly window is told from one that is not read yet', async () => {
   expect(await read(replied)).toEqual({ kind: 'noWeeklyWindow' })
   expect(await read({ rateLimits: [fiveHours] })).toEqual({ kind: 'noWeeklyWindow' })
 })
@@ -122,24 +119,18 @@ function logOf(conversation: string, end: string | null = null) {
   return { files, measure, lines }
 }
 
-test('each change of a whole point is one line, and none less', async () => {
+test('each change of a whole point is one line, and none less, nor is a time without a weekly share', async () => {
   const { measure, lines } = logOf('points')
+  await measure()
+  await measure(fiveHours)
   for (const percent of [23, 23, 23.4, 23.9, 24, 24.1]) await measure(weekAt(percent))
+  // The week begins again.
+  await measure(weekAt(0))
   expect(lines()).toMatchObject([
     { kind: 'usage', session: 'shop-1', conversation: 'points', percent: 23, resetsAt },
     { kind: 'usage', percent: 24, resetsAt },
+    { kind: 'usage', percent: 0, resetsAt },
   ])
-  expect(lines()).toHaveLength(2)
-  // The week begins again.
-  await measure(weekAt(0))
-  expect(lines()).toHaveLength(3)
-})
-
-test('nothing is written while there is no weekly share', async () => {
-  const { measure, lines } = logOf('none')
-  await measure()
-  await measure(fiveHours)
-  expect(lines()).toEqual([])
 })
 
 test('a share seen before the conversation holds a work is written once it does', async () => {
