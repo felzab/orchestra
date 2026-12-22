@@ -7,7 +7,7 @@ import type { Refusal, Scope } from '../core/types.ts'
 import { git } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
 import { placesOf } from '../io/own-places.ts'
-import { spellPath } from '../io/workspace.ts'
+import { spellOrNull, spellPath } from '../io/workspace.ts'
 import { editFenceSteps, editFenceTexts } from '../text/edit-fence.ts'
 
 /** Why this change is refused: an agent's outside its places, or the coordinator's beside its worktree; or `null`. */
@@ -40,7 +40,7 @@ export async function copyFor(
   const tree = changes.find(({ kind }) => kind === 'tree')
   if (tree === undefined || !isFileOf(workspace, path)) return null
   const copy = `${tree.path}${path.slice(workspace.length)}`
-  const landed = await spellPath($, copy).catch(() => null)
+  const landed = await spellOrNull($, copy)
   return landed !== null && liesIn(landed, tree.path) ? copy : null
 }
 
@@ -84,6 +84,6 @@ async function copyOf($: EngineInterface, scope: Scope, path: string): Promise<s
   if (/^bare$/m.test(listed.stdout)) return null
   const [, ...others] = [...listed.stdout.matchAll(/^worktree (.+)$/gm)].map(([, folder = '']) => folder)
   // One on a drive that is not there, or behind a link that leads nowhere, holds no file.
-  const trees = await Promise.all(others.map((folder) => spellPath($, folder).catch(() => null)))
+  const trees = await Promise.all(others.map((folder) => spellOrNull($, folder)))
   return trees.some((tree) => tree !== null && liesIn(path, tree)) ? null : `${workspace}${path.slice(main.length)}`
 }
