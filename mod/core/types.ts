@@ -214,8 +214,9 @@ export interface AskedTree {
 }
 
 /**
- * Whether a command of the project's file may run: the person allowed it as it stands, or said no to it in this session,
- * or nobody could be asked.
+ * Whether a command of the project's file may run: the person allowed it as it stands, or said no to it in this
+ * conversation, or there is no yes and no no: nobody could be asked, the call may not ask, the dialog was closed or answered
+ * in other words, or the wait ran out.
  */
 export type Approval = 'allowed' | 'refused' | 'unasked'
 
