@@ -503,6 +503,13 @@ interface GateRan {
   }[]
 }
 
+interface ChangedOutside {
+  /** Each file that changed, by its whole path. */
+  readonly paths: readonly string[]
+  /** The names of the agents that worked meanwhile. None of them need have changed anything. */
+  readonly agents: readonly string[]
+}
+
 interface OwnEdit {
   /** The file the coordinator is about to change itself, by its whole path. */
   readonly path: string
@@ -515,6 +522,7 @@ interface KindFields {
   readonly undone: TakenBack
   readonly discarded: Discarded
   readonly gateRan: GateRan
+  readonly changedOutside: ChangedOutside
   readonly ownEdit: OwnEdit
 }
 
@@ -818,6 +826,7 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
       }),
     ),
   }),
+  changedOutside: object<ChangedOutside>({ paths: listOf(text), agents: listOf(text) }),
   ownEdit: object<OwnEdit>({ path: text }),
 }
 
