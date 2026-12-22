@@ -13,7 +13,7 @@ import { answerCheck } from './events/check.ts'
 import { answerCommand, isAnswered, operationTyped } from './events/command.ts'
 import { answerAgentCall, answerSpawn, noteStep, onDefinition } from './events/dispatch.ts'
 import { answerReport, answerTurnEnd } from './events/end.ts'
-import { answerMessage } from './events/messages.ts'
+import { answerMessage, ownPlugin } from './events/messages.ts'
 import { answerToolOffer, isOffered, setOffered } from './events/offer.ts'
 import { findHeldWork, makeScope, registerTools } from './events/session.ts'
 import { answerTool } from './events/tool.ts'
@@ -69,8 +69,7 @@ const onward =
     }
   }
 
-/** The plugin's name as Claude Code gives it: with where it came from, as `orchestra@inline`. */
-const own = { plugin: /^orchestra(@|$)/ }
+const own = { plugin: ownPlugin }
 
 export const register: Register = (on) => {
   on('session.start', async ($, e, next) => {

@@ -12,7 +12,7 @@
 import type { EngineInterface } from 'claude-code'
 import { settingOf } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
-import { findJob, jobs, typeOf, type Job } from '../core/jobs.ts'
+import { findJob, getsTree, jobs, typeOf, type Job } from '../core/jobs.ts'
 import { strongestAllows } from '../core/model.ts'
 import { renderOrder, type Earlier, type Order } from '../core/order.ts'
 import {
@@ -115,7 +115,7 @@ export function brief(
     handler: (call) => runBrief($, call, { parts, refusals, rules }),
     byHand: [
       "Write the order yourself as the prompt of the Agent call: the paths of the guide files in the plugin's guide/ folder, each requirement line of the item from plan.json with its source and proof, and the path of the job's page in the plugin's jobs/ folder.",
-      'Pass isolation "worktree" on the call for a writer, where the project\'s folder has git.',
+      'Pass isolation "worktree" on the call for a writer, and for a runner on any job but research, where the project\'s folder has git.',
       `Write no key, password or other secret into byhand.md, and put "${secretStrings.removed}" in its place.`,
       noteByHand,
     ],
@@ -167,8 +167,7 @@ export function pathRefusal($: EngineInterface): BriefRefusal {
       const [first] = given
       if (first === undefined) return null
       const found = findJob(job)
-      const writes = found.kind === 'job' && found.type !== 'reviewer' && job !== 'research'
-      if (!writes) return briefCallTexts.noPaths(first[0], first[1], job)
+      if (found.kind !== 'job' || !getsTree(found.job)) return briefCallTexts.noPaths(first[0], first[1], job)
       for (const [field, path] of given) {
         const isMisplaced = (await findMisplaced($, folder, [[field, path]])) !== null
         if (isMisplaced) return briefCallTexts.misplaced(field, path, folder)
@@ -511,8 +510,7 @@ async function writeBrief(
   const [unreadable] = found.unreadable
   if (unreadable !== undefined) return endUnreadable(unreadable)
   const checklists = found.items
-  // A writer and every runner but one on `research` work in a tree of their own, where the folder has git.
-  const hasTree = gathered.hasGit && (type === 'writer' || (type === 'runner' && job !== 'research'))
+  const hasTree = gathered.hasGit && getsTree(job)
   const order = (agent: string): Order => ({
     name: agent,
     job,
@@ -537,7 +535,6 @@ async function writeBrief(
     notes,
   })
 
-  // A name is free when it is read. Where another order took it before this one was written, the next is asked for.
   for (;;) {
     const found = await step(briefSteps.findName, () => nextName($, folder, item.id, job))
     if (found.kind === 'unreadable') return endUnreadable(found.file)

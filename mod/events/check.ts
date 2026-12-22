@@ -3,11 +3,10 @@
 // its tree, where Claude Code would ask each time and refuse under `dontAsk` (docs/platform.md, D60).
 import type { EngineInterface, ToolCheckInput, ToolCheckResult } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
-import type { AgentType } from '../core/jobs.ts'
-import { scratchFolder, sessionCacheFolder, workFolder } from '../core/paths.ts'
+import { isAbsoluteOn, scratchFolder, sessionCacheFolder, workFolder } from '../core/paths.ts'
 import { admittedPlaces } from '../core/places.ts'
 import type { GoingOn } from '../core/types.ts'
-import { findStarted, lookFor } from '../io/agents.ts'
+import { findStarted, isOwnType, lookFor, ownTypeOf } from '../io/agents.ts'
 import { spellPath } from '../io/workspace.ts'
 import { dispatchSteps } from '../text/dispatch.ts'
 import { makeScope } from './session.ts'
@@ -44,9 +43,6 @@ const tools: Readonly<Record<string, { readonly field: 'file_path' | 'path'; rea
   Write: { field: 'file_path', isWrite: true },
 }
 
-/** The types of orchestra's agents as `$.agent.list()` names them, after `orchestra:`. */
-const ownTypes = ['writer', 'runner', 'reviewer'] as const satisfies readonly AgentType[]
-
 /**
  * Whether the call is an agent's of orchestra's in a place it reads, or for a change in its own scratch folder. The
  * coordinator's call, which carries no `agentId`, costs no look at the agents, and any other agent's costs one.
@@ -66,17 +62,17 @@ async function isOwnPlace(
   if (e.agentId === undefined || tool === undefined || typeof asked !== 'string' || !isPatternInside) return false
   // The list's type decides where it names the agent, and the record of its spawn where it does not.
   const listed = (await $.agent.list()).find(({ id }) => id === e.agentId)
-  if (listed !== undefined && !ownTypes.some((one) => listed.type === `orchestra:${one}`)) return false
+  if (listed !== undefined && !isOwnType(listed.type)) return false
   const started = await findStarted($, e.agentId)
   // Where it cannot be read, Claude Code asks, and the person is told once which file keeps the agent's reads shut.
   if (started.kind === 'unreadable') throw new StepFailed(dispatchSteps.started, new Error(started.file.cause))
   if (started.kind !== 'found') return false
   const { work, name } = started.value
-  const type = ownTypes.find((one) => (listed?.type ?? started.value.type) === `orchestra:${one}`)
-  if (type === undefined) return false
+  const type = ownTypeOf(listed?.type ?? started.value.type)
+  if (type === null) return false
   const session = await $.session.info()
   // A relative path is read from the agent's own folder, which the program does not know here.
-  if (!(session.platform === 'windows' ? /^[A-Za-z]:[\\/]/ : /^\//).test(asked)) return false
+  if (!isAbsoluteOn(session.platform, asked)) return false
 
   const scope = await makeScope($, run)
   run.know(scope)

@@ -1,7 +1,7 @@
 // An agent's name, which work it belongs to, and whether it runs. Whatever needs one of them asks here, so that each is
 // decided in one place.
 import type { AgentStatus, EngineInterface } from 'claude-code'
-import { jobs, typeOf, type Job } from '../core/jobs.ts'
+import { jobs, typeOf, type AgentType, type Job } from '../core/jobs.ts'
 import { succeedsIn } from '../core/order.ts'
 import { agentsFolder, briefFile, briefsFolder, startedFile } from '../core/paths.ts'
 import { asHelper, asStarted, type Helper, type Started } from '../core/records.ts'
@@ -126,14 +126,19 @@ export async function runs($: EngineInterface, record: Helper): Promise<boolean>
   const listed = (await $.agent.list()).find(({ id }) => id === agentId)
   if (listed !== undefined) return !hasEnded(listed.status)
   const { value: isOurs = false } = await $.state.get({ plugin: 'orchestra', key: 'startedAgents', id: agentId })
-  return isOurs && (record.state === 'dispatched' || record.state === 'running')
+  return isOurs && isUnderWay(record)
 }
 
-/** Orchestra's three agent types, as Claude Code names them. */
-const ownTypes = new Set<string>(jobs.map((job) => `orchestra:${typeOf(job)}`))
+/** Whether an agent's record reads `dispatched` or `running`, as one that was not seen to end. */
+export const isUnderWay = ({ state }: Helper): boolean => state === 'dispatched' || state === 'running'
+
+/** Orchestra's type that Claude Code's name of an agent's type gives, as `writer` for `orchestra:writer`, or `null`. */
+export function ownTypeOf(type: unknown): AgentType | null {
+  return jobs.map(typeOf).find((one) => type === `orchestra:${one}`) ?? null
+}
 
 /** Whether Claude Code's name of an agent's type is one of orchestra's three. */
-export const isOwnType = (type: unknown): boolean => typeof type === 'string' && ownTypes.has(type)
+export const isOwnType = (type: unknown): boolean => ownTypeOf(type) !== null
 
 /** An agent of orchestra's that runs: Claude Code's id of it, and its name, or its id where no index names it. */
 interface Running {
@@ -153,18 +158,15 @@ export async function findRunning(
 ): Promise<{ readonly agents: readonly Running[]; readonly unreadable: readonly Unreadable[] }> {
   const agents: Running[] = []
   const unreadable: Unreadable[] = []
-  for (const { id, type } of await $.agent.list()) {
+  for (const { id, type, status } of await $.agent.list()) {
     const started = await findStarted($, id)
     if (started.kind === 'unreadable') unreadable.push(started.file)
-    if (started.kind === 'missing' && isOwnType(type)) {
-      // The listed status decides, as `runs` reads it for an agent the list names.
-      const unindexed = { name: id, session: '', state: 'running', report: null, agentId: id } as const
-      if (await runs($, unindexed)) agents.push({ agentId: id, name: id })
-    }
+    if (hasEnded(status)) continue
+    if (started.kind === 'missing' && isOwnType(type)) agents.push({ agentId: id, name: id })
     if (started.kind !== 'found' || started.value.work !== work) continue
     const record = await readJson($, recordFile(folder, started.value.name), asHelper)
     if (record.kind === 'unreadable') unreadable.push(record.file)
-    if (record.kind === 'found' && (await runs($, record.value))) agents.push({ agentId: id, name: record.value.name })
+    if (record.kind === 'found') agents.push({ agentId: id, name: record.value.name })
   }
   return { agents, unreadable }
 }

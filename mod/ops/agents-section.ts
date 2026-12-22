@@ -7,7 +7,7 @@ import { modelOf } from '../core/model.ts'
 import { agentsFolder, ledgerFolder, reportPage, workFolder } from '../core/paths.ts'
 import { asHelper, asLedgerLine, type Helper, type LedgerEntry, openEntries, type Work } from '../core/records.ts'
 import type { Gathered, Scope, Section } from '../core/types.ts'
-import { readOrders, runs } from '../io/agents.ts'
+import { isUnderWay, readOrders, runs } from '../io/agents.ts'
 import type { Settings } from '../io/config.ts'
 import { readHeld } from '../io/holder.ts'
 import { readEntries, readLines } from '../io/store.ts'
@@ -95,8 +95,6 @@ async function describeAgents(
   if (lines.length === 0) return []
   return [isOurs ? statusTexts.agentsHeading : statusTexts.agentsElsewhere(held.value.title), ...lines]
 }
-
-const isUnderWay = ({ state }: Helper): boolean => state === 'dispatched' || state === 'running'
 
 /** Whether the record names the report of its present round, which an end without the call leaves out. */
 const hasReportOfRound = (folder: string, { name, report, rounds = 1 }: Helper): boolean =>

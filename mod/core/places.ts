@@ -2,6 +2,7 @@
 // that refuse a change elsewhere hold the same list.
 import type { SessionInfo } from 'claude-code'
 import type { AgentType } from './jobs.ts'
+import { isAbsoluteOn } from './paths.ts'
 
 export type AdmittedPlace =
   /**
@@ -32,7 +33,7 @@ export function admittedPlaces({ type, tree, scratch, session }: PlacesFor): Adm
   places.push({ kind: 'scratch', path: scratch })
   const { scratchpadDir, platform } = session
   // An empty or relative value names no folder, and a fence would read it as the folder the agent works in.
-  const isAbsolute = (platform === 'windows' ? /^[A-Za-z]:[\\/]/ : /^\//).test(scratchpadDir ?? '')
-  if (scratchpadDir !== undefined && isAbsolute) places.push({ kind: 'scratchpad', path: scratchpadDir })
+  if (scratchpadDir !== undefined && isAbsoluteOn(platform, scratchpadDir))
+    places.push({ kind: 'scratchpad', path: scratchpadDir })
   return places
 }

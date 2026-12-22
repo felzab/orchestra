@@ -12,14 +12,14 @@ import {
 } from '../core/holder.ts'
 import { type FaultPlace, StepFailed } from '../core/fault.ts'
 import { agentsFolder, heldFile, logFolder, workFile, workFolder } from '../core/paths.ts'
-import { asHeld, asHelper, asLogLine, asWork, type Held, type Helper, type Work } from '../core/records.ts'
+import { asHeld, asHelper, asLogLine, asWork, type Held, type Work } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Found, Refusal, Scope, Unreadable, Written } from '../core/types.ts'
 import { setOffered } from '../events/offer.ts'
 import { holderStrings } from '../text/holder.ts'
 import { takeoverStrings } from '../text/takeover.ts'
 import { workTexts } from '../text/work.ts'
-import { recordFile, runs } from './agents.ts'
+import { isUnderWay, recordFile, runs } from './agents.ts'
 import { recordFault, showFault } from './fault.ts'
 import { changeJson, readEntries, readJson, readLines, writeJson } from './store.ts'
 import { nameFile } from './work.ts'
@@ -284,18 +284,16 @@ async function findMissed($: EngineInterface, scope: Scope, work: string, wasNam
   const agents = await readEntries($, agentsFolder(folder), asHelper)
   const causes: string[] = agents.unreadable.map(({ cause }) => cause)
   for (const { value } of agents.items) {
-    if (value.session !== open.name || !isLive(value) || (await runs($, value))) continue
+    if (value.session !== open.name || !isUnderWay(value) || (await runs($, value))) continue
     if (wasNamed && (value.agentId ?? null) === null) continue
     const marked = await changeJson($, scope, recordFile(folder, value.name), asHelper, (old) =>
-      old !== null && isLive(old) ? { state: 'stopped' as const } : null,
+      old !== null && isUnderWay(old) ? { state: 'stopped' as const } : null,
     )
     // Another conversation took the folder meanwhile, which is no fault.
     if (marked.kind !== 'written' && marked.kind !== 'stopped') causes.push(marked.kind)
   }
   return causes[0] ?? null
 }
-
-const isLive = ({ state }: Helper): boolean => state === 'dispatched' || state === 'running'
 
 /** The record of the work as held where `takeFolder` could not enter this conversation there, which it does not say. */
 export async function findUnentered($: EngineInterface, { place }: Scope, work: string): Promise<Written | null> {

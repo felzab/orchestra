@@ -237,10 +237,19 @@ function given(lead: string, text: string): readonly string[] {
   const losesEnd = lead.startsWith('#') && /(^|[ \t])#+[ \t]*$/.test(text)
   if (!/[\r\n<]/.test(text) && !losesEnd && (!opensLine || opensParagraph.test(text))) return [`${lead}${text}`]
   const indent = ' '.repeat(/^ *- /.exec(lead)?.[0].length ?? 0)
-  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length))
-  const fence = '`'.repeat(Math.max(3, longest + 1))
+  const fence = fenceOf(text)
   const block = [fence, ...text.split(/\r\n|\r|\n/), fence].map((line) => (line === '' ? '' : `${indent}${line}`))
   return lead === '' ? block : [lead.trimEnd(), ...block]
+}
+
+/**
+ * The fence around a text: backticks, one more than the longest run of them in the text and at least three. Only a line
+ * of as many backticks closes it, so the text stands between the two fences character for character (CommonMark 0.31.2,
+ * section 4.5, https://spec.commonmark.org/0.31.2/#fenced-code-blocks).
+ */
+export function fenceOf(text: string): string {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length))
+  return '`'.repeat(Math.max(3, longest + 1))
 }
 
 /**
