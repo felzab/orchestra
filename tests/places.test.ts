@@ -1,82 +1,39 @@
 import { expect, test } from 'claude-code/testing'
-import { admittedPlaces } from '../mod/core/places.ts'
+import { admittedPlaces, type PlacesFor } from '../mod/core/places.ts'
 
-const scratchpadDir = 'C:/Users/ada/AppData/Local/Temp/claude/s/1234/scratchpad'
-const sessionFolder = 'C:/Users/ada/.cache/orchestra/shop/shop-1'
-const scratch = `${sessionFolder}/scratch/S1-BUILD`
+const pad = 'C:/Users/ada/AppData/Local/Temp/claude/s/1234/scratchpad'
+const slashed = String.raw`C:\Users\ada\AppData\Local\Temp\claude\s\1234\scratchpad`
+const inWsl = '/tmp/claude/s/1234/scratchpad'
+const scratch = 'C:/Users/ada/.cache/orchestra/shop/shop-1/scratch/S1-BUILD'
 const tree = 'C:/code/shop/.claude/worktrees/agent-a1'
-const session = { scratchpadDir, platform: 'windows' } as const
 
-const pathsOf = (places: ReturnType<typeof admittedPlaces>) => places.map(({ path }) => path)
+const placesOf = (type: PlacesFor['type'], path: string | null, session: PlacesFor['session']) =>
+  admittedPlaces({ type, tree: path === null ? null : { path }, scratch, session })
 
-test("a writer's list holds its tree, its scratch folder and the session's scratchpad, and nothing above them", () => {
-  const places = admittedPlaces({ type: 'writer', tree: { path: tree }, scratch, session })
-  expect(places).toEqual([
+test("an agent may write in its tree, its scratch folder and the session's scratchpad, and in nothing above them", () => {
+  expect(placesOf('writer', tree, { scratchpadDir: pad, platform: 'windows' })).toEqual([
     { kind: 'tree', path: tree },
-    { kind: 'scratch', path: scratch },
-    { kind: 'scratchpad', path: scratchpadDir },
-  ])
-})
-
-test('where the session has no scratchpad, the list holds the tree and the scratch folder alone', () => {
-  const places = admittedPlaces({ type: 'runner', tree: { path: tree }, scratch, session: { platform: 'windows' } })
-  expect(places).toEqual([
-    { kind: 'tree', path: tree },
-    { kind: 'scratch', path: scratch },
-  ])
-})
-
-for (const given of ['', 'claude/s/1234/scratchpad', '/claude/s/1234/scratchpad']) {
-  test(`a scratchpad given on Windows as ${JSON.stringify(given)} names no folder and is not on the list`, () => {
-    const places = admittedPlaces({
-      type: 'writer',
-      tree: { path: tree },
-      scratch,
-      session: { scratchpadDir: given, platform: 'windows' },
-    })
-    expect(places).toEqual([
-      { kind: 'tree', path: tree },
-      { kind: 'scratch', path: scratch },
-    ])
-  })
-}
-
-test('a scratchpad Claude Code gives on Windows with backslashes is on the list', () => {
-  const pad = String.raw`C:\Users\ada\AppData\Local\Temp\claude\s\1234\scratchpad`
-  const places = admittedPlaces({
-    type: 'writer',
-    tree: null,
-    scratch,
-    session: { scratchpadDir: pad, platform: 'windows' },
-  })
-  expect(places).toEqual([
     { kind: 'scratch', path: scratch },
     { kind: 'scratchpad', path: pad },
   ])
-})
-
-test('in WSL a scratchpad from the root is on the list, and an empty one is not', () => {
-  const pad = '/tmp/claude/s/1234/scratchpad'
-  const withPad = admittedPlaces({
-    type: 'runner',
-    tree: null,
-    scratch,
-    session: { scratchpadDir: pad, platform: 'wsl' },
-  })
-  expect(pathsOf(withPad)).toEqual([scratch, pad])
-  const empty = admittedPlaces({ type: 'runner', tree: null, scratch, session: { scratchpadDir: '', platform: 'wsl' } })
-  expect(pathsOf(empty)).toEqual([scratch])
-})
-
-test('a writer or a runner without a tree has its scratch folder and the scratchpad, and no other place', () => {
-  for (const type of ['writer', 'runner'] as const) {
-    expect(admittedPlaces({ type, tree: null, scratch, session })).toEqual([
-      { kind: 'scratch', path: scratch },
-      { kind: 'scratchpad', path: scratchpadDir },
-    ])
-  }
+  expect(placesOf('runner', null, { platform: 'windows' })).toEqual([{ kind: 'scratch', path: scratch }])
 })
 
 test('a reviewer, which holds no tool that writes, has no place', () => {
-  expect(admittedPlaces({ type: 'reviewer', tree: null, scratch, session })).toEqual([])
+  expect(placesOf('reviewer', null, { scratchpadDir: pad, platform: 'windows' })).toEqual([])
+})
+
+test('a scratchpad is on the list only where its path is absolute on the system, since any other names no folder', () => {
+  const given = [
+    ['windows', slashed, true],
+    ['windows', '', false],
+    ['windows', 'claude/s/1234/scratchpad', false],
+    ['windows', inWsl, false],
+    ['wsl', inWsl, true],
+    ['wsl', '', false],
+  ] as const
+  for (const [platform, scratchpadDir, isListed] of given) {
+    const paths = placesOf('writer', null, { scratchpadDir, platform }).map((place) => place.path)
+    expect(paths).toEqual(isListed ? [scratch, scratchpadDir] : [scratch])
+  }
 })
