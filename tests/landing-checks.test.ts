@@ -64,15 +64,25 @@ test('a check that Claude Code broke off lets nothing land behind it, and is no 
   expect(faultsIn(engine)).toEqual([])
 })
 
-test("each path under a deny rule is named, and none that the project's steps alone changed", async () => {
+test("each path under a deny rule is named by its place in the session's checkout, and none that the steps alone changed", async () => {
   const { $ } = makeCaller(worked(me))
+  const answers: Readonly<Record<string, object>> = {
+    '/shop/a.txt': { decision: 'deny' },
+    '/shop/kept/ä.txt': { decision: 'deny' },
+    '/shop/asks.txt': { decision: 'ask', rule: 'Edit(./asks.txt)' },
+  }
   const check = ({ input }: { readonly input: { readonly file_path: string } }) =>
-    Promise.resolve({ decision: input.file_path.endsWith('.txt') ? 'deny' : 'allow' })
+    input.file_path === '/shop/fails.txt'
+      ? broken()
+      : Promise.resolve(answers[input.file_path] ?? { decision: 'allow' })
   const asked = { ...$, tool: { ...$.tool, check } } as unknown as EngineInterface
-  const ask = async (paths: readonly string[], stepPaths: readonly string[]) =>
+  const ask = async (paths: readonly string[], stepPaths: readonly string[] = []) =>
     deniedCheck(asked).ask(await factsOf(asked, paths, stepPaths))
-  expect(await ask(['a.txt', 'kept/ä.txt'], ['made.txt'])).toBe(landingDeniedTexts.denied(['a.txt', 'kept/ä.txt']))
-  expect(await ask([], ['made.txt'])).toBe(null)
+  const denied = landingDeniedTexts.denied(['a.txt', 'kept/ä.txt'])
+  // A question that fails hides no path that is denied.
+  expect(await ask(['fails.txt', 'a.txt', 'free.txt', 'kept/ä.txt'])).toBe(denied)
+  await expect(ask(['fails.txt', 'free.txt'])).rejects.toThrow('planted')
+  expect(await ask(['asks.txt', 'free.txt'], ['a.txt'])).toBe(null)
 })
 
 test("a file with a change of the person's is named, and so is one that git does not know or ignores", async () => {

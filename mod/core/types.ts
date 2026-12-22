@@ -246,7 +246,7 @@ export interface StartSteps {
 export interface Section {
   readonly name: string
   /** Gives its lines, or none where it has nothing to say. */
-  readonly lines: (scope: Scope) => Promise<readonly string[]>
+  readonly lines: (call: Call) => Promise<readonly string[]>
 }
 
 /**

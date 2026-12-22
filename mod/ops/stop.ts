@@ -43,7 +43,6 @@ export function stop($: EngineInterface, words: StopWords): Operation {
       },
       additionalProperties: false,
     },
-    findMisfit: ({ finish, goOn }) => (finish === true && goOn === true ? stopTexts.finishWithGoOn : null),
     callers: ['coordinator'],
     changes: 'outside the work',
     handler: (call) => runStop($, call, words),
@@ -132,8 +131,7 @@ async function runStop($: EngineInterface, call: Call, words: StopWords): Promis
     case 'unreadable':
       return endUnreadable(found.file)
     case 'none':
-      // Nothing waits, so the person who came to change the account may do so now.
-      return ran([stopTexts.noSession, finish ? `${stopTexts.toChange}\n${words.steps}` : null])
+      return ran([stopTexts.noSession])
     case 'elsewhere':
       return { kind: 'failed', text: stopTexts.elsewhere(found.work, found.title) }
     case 'live':
@@ -151,10 +149,9 @@ async function goOnHere($: EngineInterface, call: Call, folder: string): Promise
 }
 
 /**
- * Sets the stop, where none stands, and stops the agents that run, but with `finish`, which lets them end by themselves
- * before a change of account. Whether the stop is such a switch stands beside it as `isSwitching`, which each call sets
- * anew, so that the end of the last agent tells the person. A stop without `finish`, while a switch stood, gives the steps
- * of the change too.
+ * Sets the stop, and stops the agents that run, but with `finish`, which lets them end by themselves before a change of
+ * account. Whether the stop is such a switch stands beside it as `isSwitching`, which each call sets anew, so that the
+ * end of the last agent tells the person.
  */
 async function hold(
   $: EngineInterface,
@@ -163,15 +160,11 @@ async function hold(
   { finish, words: { atOnce, steps } }: { readonly finish: boolean; readonly words: StopWords },
 ): Promise<Outcome> {
   const at = timeAt(await $.clock.now())
-  // Set within the change, which may run again where another program held the file.
-  const change = { wasSwitching: false }
   const written = await step(stopSteps.write, () =>
     changeJson($, call, workFile(folder), asWork, (old) => {
       const open = old === null ? null : findOpenSession(old)
-      change.wasSwitching = open?.isSwitching === true
       if (old === null || open === null) return null
-      if (open.stoppedAt !== null && change.wasSwitching === finish) return null
-      const stopped = { ...open, stoppedAt: open.stoppedAt ?? at, isSwitching: finish }
+      const stopped = { ...open, stoppedAt: at, isSwitching: finish }
       return { sessions: old.sessions.map((one) => (one === open ? stopped : one)) }
     }),
   )
@@ -187,14 +180,14 @@ async function hold(
     const running = await step(stopSteps.agents, () => findRunning($, work, folder))
     const names = running.agents.map(({ name }) => name)
     const isAllRead = running.unreadable.length === 0
-    // That none runs is said only where every file was read, and that the person is told, too.
+    // That none runs is said only where every file was read.
     const said =
       names.length === 0 && isAllRead
         ? [stopTexts.canChange]
         : [
             names.length > 0 ? stopTexts.finishing(names) : stopTexts.startsNone,
             ...unread(running.unreadable),
-            names.length > 0 ? stopTexts.untilLast(names.length, isAllRead) : null,
+            names.length > 0 ? stopTexts.untilLast(names.length) : null,
           ]
     // Staying with this account comes after the steps, so that "Then" follows the change it leads to.
     const answer = ran([...said, ...faults, `${stopTexts.then}\n${steps}`, stopTexts.goOnAfterAll])
@@ -211,9 +204,7 @@ async function hold(
     ...unstopped.map(({ name, reason }) => stopTexts.unstopped(name, reason)),
     ended.length === 0 ? stopTexts.noneStarts : stopTexts.kept(ended.length),
   ]
-  // After a switch, the account may change only once nothing works any more; else a switch tells when that is.
-  const toChange = change.wasSwitching ? (isWhole ? `${stopTexts.toChange}\n${steps}` : stopTexts.switchAfter) : null
-  const answer = ran([...said, stopTexts.howToGoOn, ...unread(unreadable), ...faults, toChange, atOnce])
+  const answer = ran([...said, stopTexts.howToGoOn, ...unread(unreadable), ...faults, atOnce])
   return isWhole && faults.every((one) => one === null) ? answer : { ...answer, kind: 'failed' }
 }
 
@@ -254,9 +245,9 @@ async function lift(
   if (unwritten !== null) return { outcome: unwritten, isLifted: false }
   if (!change.wasSet) return null
   const logged = endUnwritten(await logLine($, scope, 'stopLifted', {}))
-  const ledger = await step(stopSteps.ledger, () => readOpen($, scope))
+  const { items } = await step(stopSteps.ledger, () => readOpen($, scope))
   // What waited for a free place was named at no end while the stop stood.
-  const waiting = ledger.items.filter(({ trigger }) => trigger === 'go-on' || trigger === 'slot')
+  const waiting = items.filter(({ trigger }) => trigger === 'go-on' || trigger === 'slot')
   // Named now, an entry that no start closes waits for nothing more.
   const closes: (Written | null)[] = []
   for (const { id } of waiting.filter((entry) => !isClosedByStart(entry))) {
@@ -266,11 +257,10 @@ async function lift(
   const answer = ran([
     stopTexts.lifted,
     waiting.length === 0 ? null : stopTexts.waited(waiting),
-    ...ledger.unreadable.map(nameFile),
     logged?.text ?? null,
     unclosed?.text ?? null,
   ])
-  const isWhole = logged === null && ledger.unreadable.length === 0 && unclosed === undefined
+  const isWhole = logged === null && unclosed === undefined
   return { outcome: isWhole ? answer : { ...answer, kind: 'failed' }, isLifted: true }
 }
 

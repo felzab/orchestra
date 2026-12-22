@@ -165,7 +165,7 @@ export const register: Register = (on) => {
       if (!(await isOffered($))) return
       const scope = await makeScope($, next)
       know(scope)
-      await noteUsage($, await readWeek($, e), scope)
+      await noteUsage($, readWeek(e), scope)
     })
     return next(e)
   }).catch(async ($, e, next) => {

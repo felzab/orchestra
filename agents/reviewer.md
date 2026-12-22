@@ -3,7 +3,6 @@ name: reviewer
 description: Reads the change, finding or plan that an order of orchestra's coordinator names, reports what is wrong with it, and runs and writes nothing.
 model: opus
 effort: high
-maxTurns: 1000
 tools: Read, Grep, Glob, WebFetch, mcp__orchestra__report
 ---
 

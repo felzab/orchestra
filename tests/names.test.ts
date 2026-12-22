@@ -20,7 +20,7 @@ test('a name is one to three words of small letters and digits, and none orchest
     'a\n',
   ]
   for (const name of malformed) expect(refuseName(name), JSON.stringify(name)).toBe(nameTexts.form)
-  for (const name of ['issues', 'trash']) expect(refuseName(name)).toBe(nameTexts.own(name))
+  for (const name of ['issues', 'started']) expect(refuseName(name)).toBe(nameTexts.own(name))
 })
 
 test('the name of another work is refused, and that of a folder that is no work, in any case', () => {
