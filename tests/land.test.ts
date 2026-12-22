@@ -359,6 +359,32 @@ test("work on top of an earlier session's lands only where the session's branch 
   }
 })
 
+test('behind a squashed merge a file counts only where the agent changed it, whatever the person has in the others', async () => {
+  /** Lands beside an unsaved edit of the person's in the earlier session's file, which a rule of theirs denies too. */
+  const landBeside = (made: Shop) => {
+    made.files.set('/shop/earlier.txt', 'unsaved\n')
+    const check = ({ input }: { readonly input: { readonly file_path: string } }) =>
+      Promise.resolve({ decision: input.file_path === '/shop/earlier.txt' ? 'deny' : 'allow' })
+    const $ = { ...made.$, tool: { ...made.$.tool, check } } as unknown as EngineInterface
+    return landAs({ ...made, $ }, {}, makeRegistry($).landingChecks)
+  }
+  const beside = onEarlier('squashed')
+  beside.files.delete(`${tree}/b.txt`)
+  beside.commit(tree, {})
+  expect((await landBeside(beside)).exitCode).toBe(0)
+  expect(beside.landedLines()).toMatchObject([{ paths: ['b.txt', 'src/till.ts'] }])
+  expect(beside.files.get('/shop/earlier.txt')).toBe('unsaved\n')
+
+  // The agent took it out and put it back in other words.
+  const same = onEarlier('squashed')
+  same.files.delete(`${tree}/earlier.txt`)
+  same.commit(tree, {})
+  same.commit(tree, { 'earlier.txt': 'in other words\n' })
+  const { text, exitCode } = await landBeside(same)
+  expect([exitCode, text]).toEqual([1, expect.stringContaining('earlier.txt')])
+  expect(same.asked).toEqual(['open', 'checks: denied paths, carried changes'])
+})
+
 test("in a linked worktree the landing goes to that checkout's branch, and the main checkout stays", async () => {
   const made = shop()
   made.commit(tree, { 'src/till.ts': 'till\n' })

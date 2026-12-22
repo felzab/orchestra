@@ -293,7 +293,7 @@ function beganAt({ created = [] }: Helper): string | null {
 
 /**
  * The agent's own commits, whether one of them is a merge, and each path its branch would bring, by what differs in the end: a change that was taken back
- * is none. A path that the steps of an earlier call changed alone stands in `stepPaths` and not in `paths`.
+ * is none, and neither is a file that both branches hold alike, as behind a squashed merge. A path that the steps of an earlier call changed alone stands in `stepPaths` and not in `paths`.
  */
 async function readBranch(
   $: EngineInterface,
@@ -313,13 +313,14 @@ async function readBranch(
   const own = commits.filter(isOwn)
   const shared = (await ask($, folder, ['merge-base', sessionTip, tip])).trim()
   const all = await changedPaths($, folder, shared, tip)
+  const unlike = new Set(shared === sessionTip ? all : await changedPaths($, folder, sessionTip, tip))
   // A merge of `land`'s has two parents, and a commit of the steps has one.
   const stepPaths = await changedIn(commits.filter((commit) => !isOwn(commit) && commit.length === 2))
   const ownPaths = stepPaths.length === 0 ? all : await changedIn(own)
   return {
     ownCommits: own.map(([id = '']) => id),
     hasMerged: own.some(({ length }) => length > 2),
-    paths: all.filter((path) => !stepPaths.includes(path) || ownPaths.includes(path)),
+    paths: all.filter((path) => unlike.has(path) && (!stepPaths.includes(path) || ownPaths.includes(path))),
     stepPaths,
     shared,
   }
