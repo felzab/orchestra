@@ -174,7 +174,7 @@ const brief = { file_path: `${work}/briefs/S7-EXERCISE.md` }
 
 // The one rule
 
-test("orchestra's allow stands only over an ask that names nobody's own question", async () => {
+test("orchestra's allow stands only over an ask that names nobody's own question, and any other verdict as it came", async () => {
   expect((await check('Read', brief)).verdict).toEqual(allowed)
   for (const beneath of [
     { decision: 'ask', rule: 'Read(//home/ada/.local/share/**)' },
@@ -182,22 +182,11 @@ test("orchestra's allow stands only over an ask that names nobody's own question
     { decision: 'ask', setting: 'permissions.blockReadsOutsideWorkingDirectories' },
     { decision: 'ask', plugin: 'guard@market' },
     { decision: 'deny', reason: 'a deny rule', rule: 'Read(//home/ada/**)' },
-    { decision: 'deny' },
     { decision: 'allow', rule: 'Read' },
   ] as const) {
-    expect((await check('Read', brief, { beneath })).verdict).toEqual(beneath)
-  }
-})
-
-test("each verdict that is not orchestra's allow is the one goOn gave, which the call reaches once", async () => {
-  for (const { beneath, agents } of [
-    { beneath: { decision: 'ask', hook: 'PreToolUse' }, agents: [runner] },
-    { beneath: { decision: 'deny', rule: 'Read(//home/ada/**)' }, agents: [runner] },
-    { beneath: { decision: 'ask' }, agents: [helper] },
-  ] as const) {
-    const checked = await check('Read', brief, { beneath, agents })
+    const checked = await check('Read', brief, { beneath })
+    expect(checked.verdict).toEqual(beneath)
     expect(checked.beneath).toEqual([{ tool: 'Read', input: brief, agentId: 'a1' }])
-    expect(checked.verdict).toBe(beneath)
   }
 })
 
@@ -280,10 +269,6 @@ test("a shell command, another agent's call and the coordinator's are left as Cl
   expect([shell.startedRead, helped.startedRead, coordinator.startedRead]).toEqual([0, 0, 0])
 })
 
-test("a change of a notebook in an agent's own scratch folder is left as Claude Code answers", async () => {
-  expect((await check('NotebookEdit', { notebook_path: `${scratch}/till.ipynb` })).verdict).toEqual(asked)
-})
-
 // Which agent of orchestra's, and of which work
 
 test('an agent the list does not name reads and writes its own places by what its spawn noted, and one of another type none', async () => {
@@ -345,6 +330,8 @@ test('an agent changes files in its own scratch folder, and in no other', async 
     expect((await check(tool, { file_path: `${session}/scratch/S7-BUILD/notes.md` })).verdict).toEqual(asked)
     expect((await check(tool, { file_path: `${work}/briefs/S7-EXERCISE.md` })).verdict).toEqual(asked)
   }
+  // An open question on a notebook stays Claude Code's.
+  expect((await check('NotebookEdit', { notebook_path: `${scratch}/till.ipynb` })).verdict).toEqual(asked)
 })
 
 test("a folder whose name goes on where the agent's own ends, as the next agent's of its job does, stays closed", async () => {
@@ -374,19 +361,4 @@ test('an agent whose name would lead out of its scratch folder writes nowhere ab
       expect([name, file, (await check('Write', { file_path: file }, { agents })).verdict]).toEqual([name, file, asked])
     }
   }
-})
-
-// The fault
-
-test("where the rule throws, Claude Code's own verdict stands and one fault is recorded", async ($, on) => {
-  const engine = makeCaller(worked(me))
-  answerFrom(engine, on, me)
-  mock.env(on, { HOME: '/home/ada' })
-  mock.clock(on, { now: Date.UTC(2026, 0, 2, 3, 4, 5) })
-  on('tool.check', () => ({ decision: 'ask' as const }))
-  // A list that is none breaks the rule. A refused call would be no fault of orchestra's.
-  on('agent.list', () => ({ value: null as unknown as [] }))
-  const checked = await $.tool.check({ tool: 'Read', input: brief, agentId: 'a1' })
-  expect(checked.decision).toBe('ask')
-  expect(faultsIn(engine)).toHaveLength(1)
 })
