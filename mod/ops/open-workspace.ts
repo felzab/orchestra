@@ -22,8 +22,8 @@ export function judgeWorkspace(): Promise<Outcome | Judged> {
 }
 
 /**
- * Sets up what the session of this work needs, and writes it into the session's record. Where a step stops, the record
- * stands, and the same call again goes on from there.
+ * Sets up what the session of this work needs, and writes it into the session's record, but for the branch's three fields,
+ * which `cutBranch` writes. Where a step stops, the record stands, and the same call again goes on from there.
  */
 export function makeWorkspace($: EngineInterface, call: Call, work: string, judged: Judged): Promise<Phase>
 export function makeWorkspace(): Promise<Phase> {

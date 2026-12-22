@@ -8,11 +8,5 @@ test('no branch is made yet, and the session goes on without one', async () => {
   const { $ } = makeCaller(worked(me))
   const scope = await makeScope($, run)
   expect(await baseOf($, scope, null)).toBe(null)
-  expect(await cutBranch($, scope, 'shop-1', null)).toEqual({
-    kind: 'goes',
-    said: [],
-    branch: null,
-    base: null,
-    isOurs: false,
-  })
+  expect(await cutBranch($, scope, 'shop-1', null)).toEqual({ kind: 'goes', said: [] })
 })
