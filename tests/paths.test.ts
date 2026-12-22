@@ -99,7 +99,6 @@ const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | '
     resultsFolder: paths.resultsFolder(roots),
     resultFile: paths.resultFile(roots, '<operation>', 0).replace(/19700101T000000Z-[0-9a-f]{8}/, '<id>'),
     doctorFolder: paths.doctorFolder(roots),
-    trashFolder: paths.trashFolder(roots),
     sessionCacheFolder: paths.sessionCacheFolder(roots, '<work>', '<session>'),
     scratchFolder: paths.scratchFolder(paths.sessionCacheFolder(roots, '<work>', '<session>'), '<NAME>'),
     setUpFolder: paths.setUpFolder(paths.sessionCacheFolder(roots, '<work>', '<session>'), '<id>'),

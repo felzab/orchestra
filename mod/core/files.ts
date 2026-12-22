@@ -9,7 +9,6 @@ export const ownFolders: readonly string[] = [
   'held',
   'started',
   'issues',
-  'trash',
   'results',
   'doctor',
 ]
@@ -52,7 +51,6 @@ export const dataFiles: readonly string[] = [
 export const cacheFiles: readonly string[] = [
   'results/<operation>-<id>.txt',
   'doctor/',
-  'trash/',
   '<work>/<session>/scratch/<NAME>/',
   '<work>/<session>/scratch/agent-<id>/set-up.txt',
   '<work>/<session>/scratch/agent-<id>/set-up.json',

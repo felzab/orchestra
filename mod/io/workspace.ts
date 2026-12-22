@@ -25,9 +25,13 @@ export async function findWorkspace($: EngineInterface, folder: string): Promise
   return { path: await spellPath($, top), gitRefusal }
 }
 
-/** Whether the repository around the folder ignores it, so that nothing made in the folder is ever part of it. */
+/**
+ * Whether the repository around the folder ignores it, so that nothing made in the folder is ever part of it. Where git
+ * cannot say, as with a damaged index, it throws: a no would take the outer project for the person's.
+ */
 export async function isIgnored($: EngineInterface, folder: string): Promise<boolean> {
   const answer = await git($, folder, ['check-ignore', '-q', folder])
+  if (answer !== 'missing' && answer.exitCode > 1) throw new Error(answer.stderr)
   return answer !== 'missing' && answer.exitCode === 0
 }
 

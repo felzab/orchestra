@@ -17,7 +17,7 @@ export async function historyOf($: EngineInterface, folder: string): Promise<His
   if (top === 'missing') return { git: 'missing' }
   if (top.exitCode !== 0) {
     // Over a `.git` that is half made git says the same as where there is none.
-    const isOutside = saysOutside(top.stderr) && !(await hasGitAbove($, folder))
+    const isOutside = saysOutside(top.stderr) && (await findGitAbove($, folder)) === null
     return isOutside
       ? { git: 'no', outer: null, hasRepository: false }
       : { git: 'unreadable', refusal: top.stderr.trim() }
@@ -25,24 +25,23 @@ export async function historyOf($: EngineInterface, folder: string): Promise<His
   if (await isIgnored($, folder)) return { git: 'no', outer: lineOf(top), hasRepository: false }
   const [commit, branch, copy] = await Promise.all([
     git($, folder, ['rev-parse', '--verify', '--quiet', 'HEAD']).then(lineOf),
-    git($, folder, ['branch', '--show-current']).then(lineOf),
+    git($, folder, ['branch', '--show-current']),
     $.vcs.detect({ path: folder }),
   ])
+  // The first question gives nothing over a damaged file of the branch, as where there is no commit yet. This one fails.
+  if (branch !== 'missing' && branch.exitCode !== 0) return { git: 'unreadable', refusal: branch.stderr.trim() }
   if (commit === '') return { git: 'no', outer: null, hasRepository: true }
   const mainCheckout = copy === null || copy.mainRoot === copy.root ? null : copy.mainRoot
-  return { git: 'yes', mainCheckout, branch: branch === '' ? null : branch, commit }
+  return { git: 'yes', mainCheckout, branch: lineOf(branch) || null, commit }
 }
 
 const lineOf = (answer: GitResult | 'missing'): string =>
   answer === 'missing' ? '' : answer.stdout.replace(/\r?\n$/, '')
 
-/** Whether something named `.git` stands in the folder or in one above it. */
-async function hasGitAbove($: EngineInterface, folder: string): Promise<boolean> {
+/** The path of the nearest `.git` in the folder or in one above it, or `null` where none stands. */
+export async function findGitAbove($: EngineInterface, folder: string): Promise<string | null> {
   const names = folder.split('/')
-  const stands = async (_name: string, depth: number): Promise<boolean> => {
-    const path = below(names.slice(0, depth + 1).join('/'), '.git')
-    const found = await reach($, path, $.fs.exists(path))
-    return found.kind === 'found' && found.value
-  }
-  return (await Promise.all(names.map(stands))).includes(true)
+  const paths = names.map((_, index) => below(names.slice(0, names.length - index).join('/'), '.git'))
+  const found = await Promise.all(paths.map((path) => reach($, path, $.fs.exists(path))))
+  return paths.find((_, index) => found[index]?.kind === 'found' && found[index].value) ?? null
 }

@@ -6,6 +6,7 @@ import { scratchFolder, sessionCacheFolder, workFolder } from '../core/paths.ts'
 import { admittedPlaces, type AdmittedPlace } from '../core/places.ts'
 import type { Scope } from '../core/types.ts'
 import { dispatchSteps } from '../text/dispatch.ts'
+import { editFenceSteps } from '../text/edit-fence.ts'
 import { findStarted, isOwnType, lookFor, ownTypeOf } from './agents.ts'
 import { historyOf } from './history.ts'
 import { treeOf } from './tree-record.ts'
@@ -87,6 +88,8 @@ async function findTree(
 ): Promise<{ readonly path: string } | null> {
   const { workspace } = scope.place
   const history = await historyOf($, workspace)
+  // Nobody knows then where the main checkout is, and the agent would be refused in its own tree.
+  if (history.git === 'unreadable') throw new StepFailed(editFenceSteps.listWorktrees, new Error(history.refusal))
   const root = (history.git === 'yes' ? history.mainCheckout : null) ?? workspace
   const { path } = await treeOf($, scope, { agentId, root, folder })
   return (await $.fs.exists(`${path}/.git`)) ? { path } : null
