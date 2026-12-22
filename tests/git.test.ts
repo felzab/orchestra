@@ -16,7 +16,12 @@ import { makeGit } from './git.ts'
 function shopWithGit() {
   const engine = makeCaller()
   const made = makeGit(engine.files)
-  for (const args of [['init'], ['add', '-A'], ['commit', '-m', 'first'], ['switch', '-c', 'shop-1']]) {
+  for (const args of [
+    ['init', '-b', 'main'],
+    ['add', '-A'],
+    ['commit', '-m', 'first'],
+    ['switch', '-c', 'shop-1'],
+  ]) {
     expect([args, made.run('/shop', args).exitCode]).toEqual([args, 0])
   }
   return { ...withGit(engine, made), made }
@@ -68,11 +73,63 @@ test('the paths of an add come from standard input, and a file nobody can read f
   expect(await add()).toEqual([0, 'A  mine.txt\nA  open.txt\n?? my.key\n'])
 })
 
-test('a command the made-up git does not know throws, and is no answer', async () => {
+test('a command, an option or a word the made-up git does not know throws, and is no answer', async () => {
   const { $ } = shopWithGit()
-  await expect(git($, '/shop', ['stash'])).rejects.toThrow('does not know')
-  await expect(git($, '/shop', ['merge', '--squash', 'main'])).rejects.toThrow('does not know')
-  await expect(git($, '/shop', ['log', '-1', '--format=%an'])).rejects.toThrow('does not know')
+  for (const args of [
+    ['stash'],
+    ['merge', '--squash', 'main'],
+    ['log', '-1', '--format=%an'],
+    ['status', '--porcelain', '--', 'a.txt'],
+    ['commit', '--allow-empty', '-m', 'one', '--', 'a.txt'],
+    ['commit', '--allow-empty', '-m', 'one', '-m', 'two'],
+    ['branch', '-D', 'main', 'till'],
+    ['merge', '--no-ff', 'main', 'till'],
+    ['revert', '--no-edit', 'HEAD', 'main'],
+    ['check-ignore', '-q', 'a.txt', 'b.txt'],
+    ['symbolic-ref', 'HEAD', 'refs/heads/main'],
+  ]) {
+    const said = await git($, '/shop', args).catch(String)
+    expect([args, said]).toEqual([args, expect.stringContaining('does not know')])
+  }
+  await expect(git($, '/shop', ['diff', '--name-only', 'main...shop-1'])).rejects.toThrow('reads no commit')
+  await expect(git($, '/shop', ['commit', '-m', 'one', '-C', 'HEAD'])).rejects.toThrow('from one place')
+  await expect(git($, '/shop', ['status'])).rejects.toThrow('by "--porcelain" alone')
+  await expect(git($, '/shop', ['worktree', 'list'])).rejects.toThrow('by "--porcelain"')
+})
+
+test('the made-up git makes one repository, whose first branch the call names', () => {
+  const made = makeGit(new Map())
+  expect(() => made.run('/shop', ['init'])).toThrow('by "-b"')
+  made.run('/shop', ['init', '-b', 'main'])
+  expect(() => made.run('/shop/till', ['init', '-b', 'main'])).toThrow('holds one repository')
+})
+
+test('where git would show a renamed file, or a name in quotes, a call that does not say how it reads them throws', async () => {
+  const { $ } = shopWithGit()
+  const lists = [
+    ['status', '--porcelain'],
+    ['diff', '--name-only', 'HEAD'],
+    ['diff', '--numstat', 'HEAD'],
+  ]
+  await $.fs.write('/shop/b.txt', await $.fs.read('/shop/a.txt'))
+  await $.fs.remove('/shop/a.txt')
+  await git($, '/shop', ['add', '-A'])
+  for (const args of lists) {
+    expect([args, await git($, '/shop', args).catch(String)]).toEqual([args, expect.stringContaining('--no-renames')])
+    expect(await git($, '/shop', [...args, '--no-renames'])).toMatchObject({ exitCode: 0 })
+  }
+  await git($, '/shop', ['commit', '-m', 'renamed'])
+
+  await $.fs.write('/shop/ä.txt', 'one\n')
+  await git($, '/shop', ['add', '-A'])
+  for (const args of [...lists, ['ls-files']]) {
+    expect([args, await git($, '/shop', args).catch(String)]).toEqual([args, expect.stringContaining('with "-z"')])
+    expect(await git($, '/shop', [...args, '-z'])).toMatchObject({ stdout: expect.stringContaining('ä.txt\0') })
+  }
+  await git($, '/shop', ['commit', '-m', 'one'])
+  // The status alone quotes a space too.
+  await $.fs.write('/shop/a b.txt', 'one\n')
+  await expect(git($, '/shop', ['status', '--porcelain'])).rejects.toThrow('with "-z"')
 })
 
 test('a link is listed as a link, read where it leads, and removed alone', async () => {
