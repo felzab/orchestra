@@ -1,7 +1,7 @@
 // The settings as Claude Code reads them, of which orchestra answers one value in its own sessions.
 import type { EngineInterface, ResultOf, SettingsReadInput } from 'claude-code'
 import type { GoingOn } from '../core/types.ts'
-import { findLiveSession } from './dispatch.ts'
+import { findLiveSession } from '../io/holder.ts'
 import { makeScope } from './session.ts'
 
 /**

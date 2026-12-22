@@ -102,7 +102,7 @@ export async function giveUp(
 }
 
 /** The tree the agent's record names, or `null` where it never had one. */
-function treeIn({ agentId = null, tree = null, branch = null }: Helper): AgentTree | null {
+export function treeIn({ agentId = null, tree = null, branch = null }: Helper): AgentTree | null {
   return agentId === null || tree === null || branch === null ? null : { agentId, path: tree, branch, commit: null }
 }
 

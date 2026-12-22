@@ -6,7 +6,7 @@ import { asLogLine, isOfKind, type LogLine } from '../core/records.ts'
 import { entryId } from '../core/time.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
 import { readSettings } from '../io/config.ts'
-import { git } from '../io/git.ts'
+import { ask } from '../io/git.ts'
 import { barOf } from '../io/landing-bars.ts'
 import { logLine } from '../io/log.ts'
 import { runProject } from '../io/project-command.ts'
@@ -14,6 +14,7 @@ import { readLines } from '../io/store.ts'
 import { endUnwritten, ran, step } from '../io/work.ts'
 import { gateSteps, gateTexts } from '../text/gate.ts'
 import { noteByHand } from '../text/work.ts'
+import { landingsIn, leadOf, undosIn } from './undo-parts.ts'
 
 export function gate($: EngineInterface): Operation {
   return {
@@ -60,7 +61,7 @@ async function runGate($: EngineInterface, call: Call): Promise<Outcome> {
   if (commands.length === 0) return ran([gateTexts.nothingDue])
 
   const { roots, workspace } = call.place
-  const commit = await step(gateSteps.run, () => headOf($, workspace))
+  const commit = (await step(gateSteps.run, () => ask($, workspace, ['rev-parse', 'HEAD']))).trim()
   const folder = gateFolder(sessionCacheFolder(roots, bar.work, bar.session))
   const results: { command: string; exitCode: number | null; seconds: number; output: string }[] = []
   const lines: string[] = []
@@ -118,17 +119,5 @@ async function findDue($: EngineInterface, folder: string, checks: readonly Chec
 function pathsOf(line: LogLine, earlier: readonly LogLine[]): readonly string[] | null {
   if (isOfKind(line, 'landed')) return line.paths
   if (!isOfKind(line, 'undone')) return []
-  const at = earlier.findLastIndex(
-    (one) =>
-      (isOfKind(one, 'landed') && one.commit === line.landing) ||
-      (isOfKind(one, 'undone') && one.revert === line.landing),
-  )
-  const before = earlier[at]
-  return before === undefined ? null : pathsOf(before, earlier.slice(0, at))
-}
-
-async function headOf($: EngineInterface, folder: string): Promise<string> {
-  const answer = await git($, folder, ['rev-parse', 'HEAD'])
-  if (answer === 'missing' || answer.exitCode !== 0) throw new Error(answer === 'missing' ? answer : answer.stderr)
-  return answer.stdout.trim()
+  return leadOf(landingsIn(earlier), undosIn(earlier), line.landing)?.landed.paths ?? null
 }

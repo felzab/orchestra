@@ -32,10 +32,11 @@ export async function nextName($: EngineInterface, folder: string, item: string,
   return { kind: 'name', name: last === 0 ? base : `${base}-${String(last + 1)}` }
 }
 
-/** An order in a work's `briefs/`: its agent's name, its path, and the agent whose work it takes up, or `null`. */
+/** An order in a work's `briefs/`: its agent's name, its path, its text, and the agent whose work it takes up, or `null`. */
 export interface Filed {
   readonly name: string
   readonly path: string
+  readonly text: string
   readonly succeeds: string | null
 }
 
@@ -57,7 +58,9 @@ export async function readOrders($: EngineInterface, folder: string): Promise<Ga
   )
   return {
     items: read.flatMap(({ name, text }) =>
-      text.kind === 'found' ? [{ name, path: briefFile(folder, name), succeeds: succeedsIn(text.value) }] : [],
+      text.kind === 'found'
+        ? [{ name, path: briefFile(folder, name), text: text.value, succeeds: succeedsIn(text.value) }]
+        : [],
     ),
     unreadable: read.flatMap(({ text }) => (text.kind === 'unreadable' ? [text.file] : [])),
   }

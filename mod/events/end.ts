@@ -170,16 +170,12 @@ interface WhileStopped {
  * the look for other agents breaks, that is one fault, and the end says that nobody can tell whether one still works.
  */
 async function whileStopped($: EngineInterface, ending: Ending): Promise<WhileStopped> {
-  const { folder, scope, place } = ending
-  const work = await readJson($, workFile(folder), asWork)
+  const work = await readJson($, workFile(ending.folder), asWork)
   if (work.kind === 'unreadable') return { stands: null, lines: [nameFile(work.file)] }
   const session = work.kind === 'found' ? findOpenSession(work.value) : null
   if (session === null || session.stoppedAt === null) return { stands: false, lines: [] }
   if (session.isSwitching !== true) return { stands: true, lines: [] }
-  const others = await findOther($, ending).catch(async (error: unknown) => {
-    showFault($, place, await recordFault($, scope, new StepFailed(endSteps.countRunning, error), place))
-    return null
-  })
+  const others = await orFault($, ending, endSteps.countRunning, () => findOther($, ending))
   if (others === null) return { stands: true, lines: [endTexts.notCounted] }
   if (others.kind === 'unreadable') return { stands: true, lines: [nameFile(others.file), endTexts.notCounted] }
   if (others.isAtWork) return { stands: true, lines: [] }
@@ -284,7 +280,7 @@ async function fileUnstructured(
  */
 async function settle($: EngineInterface, ending: Ending, change: Change): Promise<boolean> {
   const { scope, folder, name, round, agentId, place } = ending
-  try {
+  const isTaken = await orFault($, ending, endSteps.writeRecord, async () => {
     const lastEventAt = await lastEventOf($, agentId)
     const written = await changeJson($, scope, recordFile(folder, name), asHelper, (old) =>
       old === null ? null : { ...change, isSentBack: false, ...lastEventAt },
@@ -300,10 +296,9 @@ async function settle($: EngineInterface, ending: Ending, change: Change): Promi
       [endSteps.writeRecord, written],
       [endSteps.writeLog, logged],
     ])
-  } catch (error) {
-    showFault($, place, await recordFault($, scope, new StepFailed(endSteps.writeRecord, error), place))
-  }
-  return false
+    return false
+  })
+  return isTaken === true
 }
 
 /** The time the agent was last heard of, as `$.state` keeps it, as a change of the record, or none where none is kept. */
@@ -318,8 +313,9 @@ async function lastEventOf($: EngineInterface, agentId: string): Promise<{ reado
  * since Claude Code takes no prompt from within it. A ledger that cannot be read costs the line alone, as one fault. It
  * throws nothing.
  */
-async function waitingLine($: EngineInterface, { scope, work, place }: Ending): Promise<string | null> {
-  try {
+function waitingLine($: EngineInterface, ending: Ending): Promise<string | null> {
+  const { scope, work, place } = ending
+  return orFault($, ending, endSteps.nameWaiting, async () => {
     const { items, unreadable } = await readOpen($, scope, work)
     const [shut] = unreadable
     if (shut !== undefined) {
@@ -330,10 +326,7 @@ async function waitingLine($: EngineInterface, { scope, work, place }: Ending): 
       kind === 'dispatch' && trigger === 'slot' && agent !== undefined ? [{ agent, id }] : [],
     )
     return waiting.length === 0 ? null : endTexts.slotFree(waiting)
-  } catch (error) {
-    showFault($, place, await recordFault($, scope, new StepFailed(endSteps.nameWaiting, error), place))
-    return null
-  }
+  })
 }
 
 /**
