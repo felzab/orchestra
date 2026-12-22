@@ -86,7 +86,6 @@ const earlier: Earlier = {
   reported: null,
   open: [],
   tree: { path: 'C:/shop/.claude/worktrees/agent-a1', branch: 'worktree-agent-a1' },
-  takenUp: [],
   forerunners: [],
 }
 

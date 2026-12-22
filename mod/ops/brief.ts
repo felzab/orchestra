@@ -8,8 +8,7 @@
 // names an agent of the work that does not run, whose work this one takes up: it is judged as the call is read, so that
 // nothing passes its refusal, and the order then says where that agent's order, reports, messages, questions, tree and
 // branch stand, and the branches of the agents whose work came to it. That an order takes the same agent's work up
-// already is one of the reasons, which `override` passes. Once the order is written, the agent's open questions close in
-// the ledger.
+// already is one of the reasons. Once the order is written, the agent's open questions close in the ledger.
 import type { EngineInterface } from 'claude-code'
 import { settingOf } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
@@ -210,17 +209,17 @@ export function strongestRefusal($: EngineInterface): BriefRefusal {
 
 /**
  * The reason for which a successor's order is refused: an order in the work's `briefs/` takes up the work of the agent
- * `after` names already, by its line `Succeeds:`, so that one agent's work is not taken up twice. The first order may
- * have been a mistake, so `override` passes it. It judges the orders as the call read them, where an order or the folder
+ * `after` names already, by its line `Succeeds:`, so that one agent's work is not taken up twice. Nothing passes it. It judges
+ * the orders as the call read them, where an order or the folder
  * of them that could not be read has ended the call already, naming the file, since it may be such an order.
  */
 export const successorRefusal: BriefRefusal = {
   name: 'after',
-  isPassable: true,
+  isPassable: false,
   ask: ({ input, takenUp }) => {
     // As `readCall` judged it: the name the earlier agent's record gives.
     const { after } = givenOf(input)
-    // The newest, which a call after a pass made last.
+    // The newest, since two calls at once may each have written one.
     const newest = takenUp.at(-1)
     const sentence =
       after === undefined || newest === undefined ? null : briefCallTexts.succeeded(after, newest.path, newest.name)
@@ -397,8 +396,6 @@ async function readEarlier(
   for (const found of [hasMessages, tree]) if (found.kind === 'unreadable') return end(endUnreadable(found.file))
   const forerunners = await findForerunners($, folder, name, orders.items)
   if (forerunners.kind === 'unreadable') return end(endUnreadable(forerunners.file))
-  // Where the refusal of a second successor was passed, the questions the first order closed stand in that order.
-  const takenUp = orders.items.filter(({ succeeds }) => succeeds === name)
   return {
     kind: 'found',
     value: {
@@ -408,12 +405,11 @@ async function readEarlier(
       messages: hasMessages.kind === 'found' && hasMessages.value ? messages : null,
       reported,
       open: open.map(({ text }) => text),
-      takenUp: takenUp.map(({ path }) => path),
       tree: tree.kind === 'found' ? tree.value : null,
       forerunners: forerunners.value,
     },
     open: open.map(({ id }) => id),
-    takenUp,
+    takenUp: orders.items.filter(({ succeeds }) => succeeds === name),
   }
 }
 

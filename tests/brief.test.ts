@@ -684,12 +684,11 @@ test('the questions of round 1 are not carried where round 2 ended without a str
 })
 
 test("a successor's successor merges each forerunner's branch whose tree stands, the newest first, and meets none twice", async () => {
-  // S1-BUILD-3 took up S1-BUILD-2's work, which took up S1-BUILD's; S1-BUILD's own order names S1-BUILD-3 back, which
-  // closes a circle. That order takes up S1-BUILD-3's work already by its line, so only override passes the call.
-  const circle = { [earlierFiles.order]: 'Agent: S1-BUILD\nSucceeds: S1-BUILD-3\n\n## Paths\n' }
+  // S1-BUILD-3 took up S1-BUILD-2's work, which took up S1-BUILD's; S1-BUILD's own order names S1-BUILD-2 back, which
+  // closes a circle.
+  const circle = { [earlierFiles.order]: 'Agent: S1-BUILD\nSucceeds: S1-BUILD-2\n\n## Paths\n' }
   const chain = { ...linkOf('S1-BUILD-2', 'S1-BUILD', 'b1'), ...linkOf('S1-BUILD-3', 'S1-BUILD-2', 'c1') }
   const folder = earlierOf('ended', { ...chain, ...circle })
-  folder.state.set('passOnce', 'the person agreed')
   expect((await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD-3' })).exitCode).toBe(0)
   const order = folder.files.get(briefFile(shop, 'S1-BUILD-4')) ?? ''
   const merges = order.split('\n').filter((line) => line.includes('git merge'))
@@ -732,21 +731,15 @@ test('a name typed in another case finds the record, whose own name stands from 
   ])
 })
 
-test('a further successor of one agent is refused, naming the newest order as the numbers count, and override passes it', async () => {
+test('a further successor of one agent is refused, naming the newest order as the numbers count, and nothing passes it', async () => {
   const order = (name: string) => ({ [briefFile(shop, name)]: `Agent: ${name}\nSucceeds: S1-BUILD\n` })
   const folder = earlierOf('ended', { ...order('S1-BUILD-10'), ...order('S1-BUILD-2') })
-  const after = { item: 'S1', job: 'build', after: 'S1-BUILD' }
-  const { exitCode, text } = await callBrief(folder, after)
+  passBoth(folder)
+  const { exitCode, text } = await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD' })
   expect(exitCode).toBe(1)
   expect(text).toContain(briefCallTexts.succeeded('S1-BUILD', briefFile(shop, 'S1-BUILD-10'), 'S1-BUILD-10'))
-  expect(text).toContain('call "override"')
+  expect(text).not.toContain('override')
   expect(briefed(folder)).toHaveLength(3)
-  folder.state.set('passOnce', 'the person agreed')
-  expect((await callBrief(folder, after)).exitCode).toBe(0)
-  const passed = folder.files.get(briefFile(shop, 'S1-BUILD-11')) ?? ''
-  expect(passed).toContain('\nSucceeds: S1-BUILD\n')
-  // The first order carries the questions its brief closed, so the passed one names it.
-  expect(passed).toContain(briefTexts.takenUpBefore(briefFile(shop, 'S1-BUILD-2')))
 })
 
 test('a call with after reads the orders once, and one that cannot be read ends it naming the file, past override too', async () => {
