@@ -20,8 +20,8 @@ interface ShellPart {
   /**
    * The folder it runs in, or `null` where the command does not tell. It is written in full, with `/` between its parts
    * and every `..` resolved; it opens with `~` in the home folder, and on Windows with the drive for `/c/shop` too. A
-   * `cd` is taken to succeed. In PowerShell a change of folder is followed only where it stands in no bracket and names a
-   * folder written in full.
+   * `cd` is taken to succeed. In PowerShell the command does not tell it behind a change of folder that stands in a
+   * bracket or names none, nor behind one whose target holds a `$` or a pattern or, on Windows, opens with `/`.
    */
   readonly folder: string | null
   /** In Bash, the variables set for it alone, as in `LC_ALL=C sort`. */
@@ -899,8 +899,9 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
     if (powerShellMove.test(words[0] ?? '')) {
       const [target = '', ...more] = words.slice(1).filter((word) => !/^-(?:Path|LiteralPath)$/i.test(word))
       // `/shop` lies on the drive PowerShell stands on, and a `$`, a pattern and a second word are not worked out.
-      const isPlain = !isInner && more.length === 0 && !/[$*?[]/.test(target)
-      folder = isPlain && !(isWindows && /^[\\/]/.test(target)) ? placeOf(target, null, isWindows) : null
+      // `cd -` and an option alone, as in `Pop-Location -PassThru`, name no folder.
+      const isPlain = !isInner && more.length === 0 && !/^(?:$|[-+])|[$*?[]/.test(target)
+      folder = isPlain && !(isWindows && /^[\\/]/.test(target)) ? placeOf(target, folder, isWindows) : null
     }
     return part
   })

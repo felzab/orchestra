@@ -333,13 +333,14 @@ test('what stands in a string, a here-string or a comment of PowerShell is no co
   )
 })
 
-test('PowerShell runs in the folder of the last change of folder, where that stands in no bracket and is written in full', () => {
+test('PowerShell runs in the folder the changes before it lead to, and in null where the command does not tell', () => {
   holds(
     (command) => lastFolder(powerShell(command)),
     [
       ['a', 'C:/shop'],
       ['Set-Location -Path "D:\\my shop"; a', 'D:/my shop'],
-      ['cd src; a', null],
+      ['cd src; cd ..\\other; a', 'C:/shop/other'],
+      ['cd -; a', null],
       ['sl /x; a', null],
       ['cd $d; a', null],
       ['if (b) { cd D:/x }; a', null],
