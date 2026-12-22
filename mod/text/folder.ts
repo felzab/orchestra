@@ -18,7 +18,9 @@ export const folderTexts = {
   note: ({ kind, ...values }: FolderLook['notes'][number]): string => `- ${kind}: ${JSON.stringify(values)}`,
   /** Whether the limit by size or the one by time ended the walk. */
   cut: (bytes: number): string =>
-    `Not all of this folder was looked at. It holds at least ${sizeOf(bytes)}, and a repository further down may be missing here.`,
+    `I stopped looking before the end of this folder, which holds at least ${sizeOf(bytes)}. There may be another Git project inside it that I did not find.`,
+  /** Behind git's words, which over a `.git` that is half made are those of a folder without one. */
+  damaged: (path: string): string => `A damaged Git folder stands at ${path}, and Git cannot use it.`,
   install: {
     windows: install('winget install --id Git.Git -e --source winget'),
     macos: install('xcode-select --install'),

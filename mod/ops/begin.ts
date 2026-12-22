@@ -28,7 +28,6 @@ import {
 } from '../io/work.ts'
 import { maskWords, type Masked } from '../io/words.ts'
 import { findShut, findWorks } from '../io/works.ts'
-import { findWorkspace } from '../io/workspace.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workSteps, workTexts } from '../text/work.ts'
 import { folderSection } from './folder-section.ts'
@@ -80,7 +79,6 @@ function parts($: EngineInterface, view: View): readonly Section[] {
     { name: 'works', lines: (scope) => Promise.resolve(listWorks(scope, view)) },
     { name: 'helpers', lines: (scope) => listHelpers($, scope, view) },
     { name: 'by hand', lines: () => Promise.resolve(listByHand(view)) },
-    { name: 'git', lines: (scope) => listGitRefusal($, scope.place.workspace) },
     folderSection($),
     { name: 'unreadable files', lines: () => Promise.resolve(listUnreadable(view)) },
   ]
@@ -334,11 +332,6 @@ function listByHand({ byHand }: View): readonly string[] {
   if (byHand === null || byHand.lines.length === 0) return []
   const { path, lines, isMasked } = byHand
   return [workTexts.byHand(path), ...lines.map(workTexts.quote), ...(isMasked ? [workTexts.byHandSecret(path)] : [])]
-}
-
-async function listGitRefusal($: EngineInterface, folder: string): Promise<readonly string[]> {
-  const { gitRefusal } = await findWorkspace($, folder)
-  return gitRefusal === null ? [] : [workTexts.gitRefusal(gitRefusal)]
 }
 
 function listUnreadable({ unreadable }: View): readonly string[] {
