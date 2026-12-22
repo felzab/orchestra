@@ -2,10 +2,125 @@
 import type { EngineInterface } from 'claude-code'
 import type { FolderLook } from '../core/folder.ts'
 import type { Scope } from '../core/types.ts'
+import { wayOut } from '../core/way-out.ts'
+import { git } from './git.ts'
 import { historyOf } from './history.ts'
+import { refusedPlaceOf } from './refused-places.ts'
+import { reach } from './store.ts'
+import { isAnswered, syncedOf } from './synced.ts'
+import { below, spellPath } from './workspace.ts'
 
-/** Whether the folder has git, and one note for each thing that stands in the way. */
-export async function lookAtFolder($: EngineInterface, { place }: Scope): Promise<FolderLook> {
-  const { git } = await historyOf($, place.workspace)
-  return { git, notes: [] }
+type Notes = FolderLook['notes']
+
+/**
+ * The walk stops once the files it met pass so many bytes together, 7.5 GB, or once it has taken so many milliseconds:
+ * `begin` has 40 seconds, and a walk through some hundred thousand small files takes most of them.
+ */
+const mostBytes = 7_500_000_000
+const mostTime = 15_000
+/** How many folders the walk lists side by side. */
+const atOnce = 128
+
+interface Walk {
+  readonly notes: Notes
+  /** How many bytes the files hold that the walk met, where it stopped before the end, and otherwise `null`. */
+  readonly cutAt: number | null
+}
+
+/**
+ * Whether the folder has git, and one note for each thing that stands in the way. Where one of the looks breaks the call
+ * rejects, unless `onFault` takes the error: then the notes of the others stand.
+ */
+export async function lookAtFolder(
+  $: EngineInterface,
+  scope: Scope,
+  onFault: (error: unknown) => void = (error) => {
+    throw error
+  },
+): Promise<FolderLook & Pick<Walk, 'cutAt'>> {
+  const { workspace } = scope.place
+  const take = <T>(look: Promise<T>, instead: T): Promise<T> =>
+    look.catch((error: unknown) => {
+      onFault(error)
+      return instead
+    })
+  const history = await historyOf($, workspace)
+  // Before the walk, which in a home folder would cost most of the time `begin` has, and git is never set up there.
+  const refused = await take(noteRefused($, workspace), [])
+  const isWalked = history.git === 'no' && refused.length === 0
+  const [synced, uncommitted, walk] = await Promise.all([
+    take(noteSynced($, scope), []),
+    history.git === 'yes' ? take(noteUncommitted($, workspace), []) : [],
+    isWalked ? take(noteInner($, scope), unwalked) : unwalked,
+  ])
+  const outer = history.git === 'no' ? history.outer : null
+  const ignored: Notes = outer === null ? [] : [{ kind: 'ignoredByOuter', outer }]
+  return {
+    git: history.git,
+    notes: [...ignored, ...refused, ...synced, ...uncommitted, ...walk.notes],
+    cutAt: walk.cutAt,
+  }
+}
+
+const unwalked: Walk = { notes: [], cutAt: null }
+
+async function noteSynced($: EngineInterface, scope: Scope): Promise<Notes> {
+  const { workspace } = scope.place
+  const synced = await syncedOf($, workspace)
+  if (synced === null || (!synced.isCertain && (await isAnswered($, scope)))) return []
+  const { platform } = await $.session.info()
+  const home = platform === 'windows' ? await $.env.get('USERPROFILE') : await $.env.get('HOME')
+  const projects = await spellPath($, `${home ?? ''}/Projects`)
+  const listed = await reach($, projects, $.fs.list(projects))
+  const taken = listed.kind === 'found' ? listed.value.map(({ name }) => name) : []
+  return [{ kind: 'synced', ...synced, ...wayOut({ folder: workspace, projects, taken }) }]
+}
+
+async function noteRefused($: EngineInterface, folder: string): Promise<Notes> {
+  const name = await refusedPlaceOf($, folder)
+  return name === null ? [] : [{ kind: 'refusedPlace', name }]
+}
+
+async function noteUncommitted($: EngineInterface, folder: string): Promise<Notes> {
+  // Without `-z` git writes a name with a space or a letter outside ASCII in quotes.
+  const answer = await git($, folder, ['status', '--porcelain', '-z'])
+  if (answer === 'missing' || answer.exitCode !== 0) throw new Error(answer === 'missing' ? answer : answer.stderr)
+  const entries = answer.stdout.split('\0').filter((entry) => entry !== '')
+  const paths: string[] = []
+  for (let at = 0; at < entries.length; at += 1) {
+    const entry = entries[at] ?? ''
+    paths.push(entry.slice(3))
+    // The old name of a file that was renamed or copied stands behind it, as an entry of its own.
+    if (/[RC]/.test(entry.slice(0, 2))) at += 1
+  }
+  return paths.length === 0 ? [] : [{ kind: 'uncommitted', paths }]
+}
+
+/** Looks for repositories further down, the nearest folders first, and into none that it finds. */
+async function noteInner($: EngineInterface, { place, signal }: Scope): Promise<Walk> {
+  const end = (await $.clock.now()) + mostTime
+  const top = place.workspace
+  const found: string[] = []
+  const waiting = [top]
+  let bytes = 0
+  while (waiting.length > 0 && bytes <= mostBytes && !signal.aborted && (await $.clock.now()) < end) {
+    const list = async (folder: string) => ({ folder, listed: await reach($, folder, $.fs.list(folder)) })
+    for (const { folder, listed } of await Promise.all(waiting.splice(0, atOnce).map(list))) {
+      // One that nobody may list, or that is gone by now, is passed over.
+      const entries = listed.kind === 'found' ? listed.value : []
+      if (folder !== top && entries.some(({ name }) => name === '.git')) {
+        found.push(folder)
+        continue
+      }
+      for (const { name, kind, size } of entries) {
+        bytes += size
+        // A link is none, so the walk stays in the folder.
+        if (kind === 'dir' && name !== '.git') waiting.push(below(folder, name))
+      }
+    }
+  }
+  return {
+    notes: found.map((path) => ({ kind: 'innerRepository', path })),
+    cutAt: waiting.length > 0 ? bytes : null,
+  }
 }

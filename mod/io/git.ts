@@ -13,7 +13,8 @@ export interface GitResult {
  * What git answered, whatever its exit code, or `missing` where it could not be started: the computer has none, or
  * `folder` is not there, which a caller that may have lost it looks at first. A call that ran out of its time rejects. Git
  * speaks in its own words, since callers read them, and runs with the repository's hooks switched off, as Claude Code
- * starts every git of a mod's.
+ * starts every git of a mod's. A look, such as `status`, takes no lock, so that no `git add` of the person's or of an
+ * agent's fails beside it.
  */
 export async function git(
   $: EngineInterface,
@@ -22,7 +23,7 @@ export async function git(
   init: Omit<ProcessRunInit, 'cwd'> = {},
 ): Promise<GitResult | 'missing'> {
   try {
-    const env = { LC_ALL: 'C', ...init.env }
+    const env = { LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0', ...init.env }
     const answer = await $.process.run(['git', ...args], { ...init, cwd: folder, env })
     const { exitCode, stdout, stderr } = answer
     return { exitCode, stdout, stderr, ...(answer.isStdoutTruncated ? { isCut: true } : {}) }
