@@ -16,7 +16,10 @@ test('git runs in the folder given with its own words, and its exit code is an a
   })
   expect(await git($, '/shop', ['status'], { timeoutMs: 5, env: { GIT_DIR: '/shop/.git' } })).toEqual(answer)
   expect(calls).toEqual([
-    [['git', 'status'], { cwd: '/shop', timeoutMs: 5, env: { LC_ALL: 'C', GIT_DIR: '/shop/.git' } }],
+    [
+      ['git', 'status'],
+      { cwd: '/shop', timeoutMs: 5, env: { LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0', GIT_DIR: '/shop/.git' } },
+    ],
   ])
 })
 

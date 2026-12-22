@@ -4,7 +4,7 @@ import { policiesFolder } from '../core/paths.ts'
 import { asPolicy, type Policy } from '../core/records.ts'
 import { entryId, timeAt, toHex } from '../core/time.ts'
 import type { Approval, JsonValue, Scope } from '../core/types.ts'
-import { approvalTexts } from '../text/command-approval.ts'
+import { approvalTexts, shownAs } from '../text/command-approval.ts'
 import { readSettings } from './config.ts'
 import { look } from './holder.ts'
 import { readEntries, writeJson } from './store.ts'
@@ -105,7 +105,7 @@ async function storeYes(
   const { roots, workspace } = scope.place
   const now = await $.clock.now()
   const id = entryId(now)
-  const { text: question } = await maskWords($, scope, approvalTexts.question([command]))
+  const { text: question } = await maskWords($, scope, shownAs(command))
   const digest = await digestOf(command)
   const policy: Policy = { id, words, question, argument: null, work, at: timeAt(now), workspace, digest }
   // It throws where the disk is full.

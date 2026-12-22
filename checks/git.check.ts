@@ -23,13 +23,14 @@ import { makeGit } from '../tests/git.ts'
 
 /**
  * One step in the folder `at` below the repository's own: a file that is written there, a file or folder that is deleted
- * without git, the time from which on commits are made, a hook that refuses with this text or no longer does, or a call of
- * git with `stdin`, whose output is compared where it is made for a program to read.
+ * without git, the time from which on commits are made, a branch that the remote alone loses, a hook that refuses with this
+ * text or no longer does, or a call of git with `stdin`, whose output is compared where it is made for a program to read.
  */
 type Step = { readonly at: string } & (
   | { readonly file: string; readonly text: string }
   | { readonly deleted: string }
   | { readonly time: number }
+  | { readonly dropped: string }
   | { readonly hook: string; readonly says: string | null }
   | { readonly args: readonly string[]; readonly isRead?: true; readonly stdin?: string }
 )
@@ -207,11 +208,13 @@ const steps: readonly Step[] = [
   call(shop, 'check-ignore', '-q', 'made'),
   call(shop, 'worktree', 'add', '-b', 'made', 'made/tree'),
   read(shop, 'status', '--porcelain', '-z', '-uall', '--no-renames', '--ignored=matching'),
+  read(shop, 'status', '--porcelain', '-z', '-unormal', '--no-renames', '--ignored=matching'),
   call(shop, 'worktree', 'remove', 'made/tree'),
   write(shop, '.git/info/exclude', ''),
   call(shop, 'add', 'made/b.js'),
   write(shop, '.git/info/exclude', '*.txt\nmade/\n'),
   read(shop, 'status', '--porcelain', '-z', '-uall', '--no-renames', '--ignored=matching'),
+  read(shop, 'status', '--porcelain', '-z', '-unormal', '--no-renames', '--ignored=matching'),
   // The time of a commit.
   wait(Date.UTC(2026, 5, 7, 22, 30)),
   call(shop, 'commit', '-m', 'later'),
@@ -305,6 +308,12 @@ const opening: readonly Step[] = [
   call(shop, ...mergeSide),
   call(shop, 'revert', '--no-edit', 'HEAD'),
   call(shop, 'cherry-pick', 'HEAD'),
+  // A file of the merge that is in no conflict and was changed since keeps all of it open.
+  write(shop, 'new.txt', 'changed\n'),
+  call(shop, 'merge', '--abort'),
+  call(shop, 'revert', '--abort'),
+  call(shop, 'reset', '--merge'),
+  call(shop, '--literal-pathspecs', 'checkout', '--', 'new.txt'),
   call(shop, 'merge', '--abort'),
   call(shop, 'merge', '--abort'),
   // A revert with one, which the end of a cherry-pick takes back too.
@@ -428,9 +437,11 @@ const locking: readonly Step[] = [
   call(tree, 'reset'),
 ]
 
+const writing = ['diff', '--binary', '--no-ext-diff', '--no-textconv'] as const
+
 /** How paths are read. */
 const naming: readonly Step[] = [
-  ...['app/[id].txt', 'app/i.txt', 'app/deep/a.txt', 'b.txt', 'c.txt', '-d.txt'].map((file) =>
+  ...['app/[id].txt', 'app/i.txt', 'app/deep/a.txt', 'b.txt', 'c.txt', '-d.txt', 'same.txt'].map((file) =>
     write(shop, file, 'old\n'),
   ),
   call(shop, 'add', '-A'),
@@ -438,6 +449,11 @@ const naming: readonly Step[] = [
   ...['app/[id].txt', 'app/i.txt', 'app/deep/a.txt', 'b.txt', '-d.txt'].map((file) => write(shop, file, 'newer\n')),
   lose('c.txt'),
   write(shop, 'new.txt', 'new\n'),
+  // What differs from the index, written into a file, over an earlier one too.
+  ...[['app/[id].txt', 'b.txt', 'c.txt', 'new.txt', 'same.txt'], ['app'], ['nowhere.txt']].map((paths) =>
+    call(shop, '--literal-pathspecs', ...writing, '--output=/shop/.git/kept.patch', '--', ...paths),
+  ),
+  call(shop, '--literal-pathspecs', ...writing, '--output=/shop/.git/nowhere/kept.patch', '--', 'b.txt'),
   // Names taken literally, behind "--" and from standard input.
   call(shop, '--literal-pathspecs', 'checkout', '--', 'app/[id].txt'),
   write(shop, 'app/[id].txt', 'newer\n'),
@@ -502,6 +518,29 @@ const comparing: readonly Step[] = [
   call(shop, ...mergeSide),
   call(shop, 'write-tree'),
   call(shop, 'reset', '--merge'),
+  // A merge that is finished, taken back beside a change that is not staged and a new file.
+  write(shop, 'kept.txt', 'carried\n'),
+  write(shop, 'beside.txt', 'beside\n'),
+  call(shop, 'merge', '--no-ff', '--no-edit', 'side~1'),
+  call(shop, 'switch', '-c', 'taken', 'side~1'),
+  write(shop, 'taken.txt', 'taken\n'),
+  call(shop, 'add', 'taken.txt'),
+  call(shop, 'commit', '-m', 'taken'),
+  call(shop, 'switch', 'main'),
+  call(shop, 'merge', '--no-ff', '--no-edit', 'taken'),
+  call(shop, 'reset', '--merge', 'nowhere'),
+  call(shop, 'reset', '--merge', 'HEAD^1'),
+  read(shop, 'log', '-1', '--format=%s'),
+  call(shop, 'merge', '--no-ff', '--no-edit', 'taken'),
+  write(shop, 'taken.txt', 'changed\n'),
+  call(shop, 'reset', '--merge', 'HEAD^1'),
+  lose('taken.txt'),
+  call(shop, 'reset', '--merge', 'HEAD^1'),
+  write(shop, 'taken.txt', 'mine\n'),
+  call(shop, 'reset', '--merge', 'taken'),
+  lose('taken.txt'),
+  lose('beside.txt'),
+  call(shop, 'checkout', '--', 'kept.txt'),
   // The commit two branches were parted at, once one of them was merged into the other.
   call(shop, 'switch', '-c', 'agent', 'side'),
   call(shop, 'commit', '--allow-empty', '-m', 'agent'),
@@ -586,6 +625,22 @@ const reading: readonly Step[] = [
   read(shop, 'symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'),
   read(shop, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/HEAD^{commit}'),
   read(shop, 'for-each-ref', '--format=%(refname)', 'refs/remotes'),
+  // A branch that the remote alone lost, and one deleted here only where it stands at a commit.
+  { at: shop, dropped: 'feature/side' },
+  read(shop, 'ls-remote', '--heads', 'origin'),
+  read(shop, 'for-each-ref', '--format=%(refname)', 'refs/remotes'),
+  call(shop, 'push', 'origin', '--delete', 'feature/side'),
+  read(shop, 'for-each-ref', '--format=%(refname)', 'refs/remotes'),
+  call(shop, 'switch', '-c', 'moved', 'side'),
+  call(shop, 'switch', 'main'),
+  call(shop, 'update-ref', '-d', 'refs/heads/moved', 'main'),
+  call(shop, 'update-ref', '-d', 'refs/heads/moved', 'nowhere'),
+  call(shop, 'update-ref', '-d', 'refs/heads/none', 'main'),
+  read(shop, 'for-each-ref', '--format=%(refname)', 'refs/heads'),
+  call(shop, 'update-ref', '-d', 'refs/heads/moved', 'side'),
+  call(shop, 'update-ref', '-d', 'refs/heads/moved', 'side'),
+  call(shop, 'update-ref', '-d', 'refs/remotes/origin/feature/side', 'feature/side'),
+  read(shop, 'for-each-ref', '--format=%(refname)'),
   // What a new branch follows.
   call(shop, 'switch', '-c', 'own', 'origin/main'),
   read(shop, 'config', '--get', 'branch.own.remote'),
@@ -623,6 +678,9 @@ const reading: readonly Step[] = [
   read(shop, 'diff', '--numstat', '-z', 'HEAD'),
   write(shop, 'moved.txt', till('moved')),
   read(shop, 'status', '--porcelain', '-z'),
+  // The branch that is checked out goes by its ref too, and leaves every file as new.
+  call(shop, 'update-ref', '-d', 'refs/heads/main', 'main'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'HEAD'),
 ]
 
 /** The output with each commit's id as its number among those this git has named, since the two never give the same id. */
@@ -694,7 +752,12 @@ function compare(steps: readonly Step[]): void {
       const said = `step ${String(index + 1)}, ${JSON.stringify(step)}`
       if ('args' in step) {
         const ours = madeUp.run(folderOf(at), step.args, step.stdin)
-        const theirs = real(at, step.args, step.stdin)
+        // A file that a call writes lies in git's own folder, where the files are not compared.
+        const theirs = real(
+          at,
+          step.args.map((arg) => arg.replace('--output=/shop', `--output=${root}`)),
+          step.stdin,
+        )
         assert.equal(ours.exitCode, theirs.exitCode, `${said}: the exit code, where git said ${theirs.stderr}`)
         for (const text of madeUp.hooks.values()) {
           assert.equal(ours.stderr.includes(text), theirs.stderr.includes(text), `${said}: the words of the hook`)
@@ -703,8 +766,18 @@ function compare(steps: readonly Step[]): void {
           const output = numbered(ours.stdout.replace(/^prunable .*$/gm, 'prunable'), named.madeUp)
           assert.equal(output, numbered(placed(theirs.stdout), named.real), `${said}: the output`)
         }
+        const written = step.args.find((arg) => arg.startsWith('--output=/shop/'))?.slice('--output=/shop/'.length)
+        if (written !== undefined && ours.exitCode === 0) {
+          const patch = readFileSync(join(root, written), 'utf8')
+          const named = [...patch.matchAll(/^diff --git a\/(.+) b\//gm)].map(([, path = '']) => `${path}\n`)
+          assert.equal(files.get(`/shop/${written}`), named.join(''), `${said}: the paths in the file`)
+        }
       } else if ('time' in step) {
         stand(step.time)
+      } else if ('dropped' in step) {
+        madeUp.dropOnRemote('origin', step.dropped)
+        const gone = spawnSync('git', ['update-ref', '-d', `refs/heads/${step.dropped}`], { cwd: remote, env })
+        assert.equal(gone.status, 0, said)
       } else if ('hook' in step) {
         const file = join(root, '.git', 'hooks', step.hook)
         if (step.says === null) {

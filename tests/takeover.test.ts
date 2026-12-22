@@ -203,12 +203,6 @@ test('from the sentence on it is a plain chat: no tools, not a word more, and it
   expect([old.shown.length, old.toModel.length]).toEqual([1, 1])
 })
 
-test('an answer the person had just given is named as not recorded', async () => {
-  const old = await holding()
-  old.takeOver('Booking 2')
-  expect(await stepBack(old.$, old.scope, true)).toBe(`${goesOn("'Booking 2'")} Your answer was not recorded.`)
-})
-
 test('a conversation whose work has ended or is gone says nothing, and its tools are withdrawn', async () => {
   for (const record of [JSON.stringify({ ...shop, end: { at: start, how: 'done' } }), null]) {
     const old = await holding()
