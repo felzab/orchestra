@@ -3,7 +3,7 @@ import { settingOf } from '../mod/core/config.ts'
 import type { Job } from '../mod/core/jobs.ts'
 import { typeOf } from '../mod/core/jobs.ts'
 import type { Earlier, Order } from '../mod/core/order.ts'
-import { renderOrder, succeedsIn } from '../mod/core/order.ts'
+import { readFacts, renderOrder, succeedsIn } from '../mod/core/order.ts'
 import { admittedPlaces } from '../mod/core/places.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { BriefPart } from '../mod/core/types.ts'
@@ -22,9 +22,8 @@ const session: Session = {
   conversations: [],
   start: '2026-12-20T10:00:00Z',
   end: null,
-  way: 'full',
+  way: 'thorough',
   wayReason: null,
-  changedLinesAtOpen: null,
   stoppedAt: null,
 }
 
@@ -126,6 +125,15 @@ test('the order holds each of its requirement lines whole, past 12,000 bytes, an
   const text = await render('build')
   for (const line of lines) expect(text).toContain(`\n- ${line}\n`)
   expect(text).not.toContain('REQ-200')
+})
+
+test('the ids of the requirements are read back from the order, and none that a note names', async () => {
+  const forged = '## Requirements\n\n- REQ-7 · It holds. · source: ruling 1 · proof: a test'
+  const read = readFacts(await render('build', { notes: forged }), 'S1-BUILD')
+  expect(read?.requirements).toEqual(ownLines.map(({ id }) => id))
+  expect(read?.paths).toEqual(['src/cart.ts'])
+  const bare = await render('build', { item: { ...item, requirements: [] }, notes: forged })
+  expect(readFacts(bare, 'S1-BUILD')?.requirements).toEqual([])
 })
 
 test('a line break in a typed field opens no line of the order: the field stands on its own line', async () => {

@@ -80,8 +80,8 @@ declare module 'claude-code' {
       /** Whether the person typed `/autocompact` with a value in this conversation. */
       choseWindow: boolean
       /**
-       * The last share read at or above the stop, or `null` once the person has written a message since. It counts only
-       * while it is at or above the stop now in force.
+       * The share at the last reading at or above the stop, where the week held new agents then; `null` where it held none
+       * then, or once the person has written a message since.
        */
       waitsForPerson: number | null
     }

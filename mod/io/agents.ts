@@ -2,12 +2,12 @@
 // decided in one place.
 import type { AgentStatus, EngineInterface } from 'claude-code'
 import { jobs, typeOf, type AgentType, type Job } from '../core/jobs.ts'
-import { succeedsIn } from '../core/order.ts'
-import { agentsFolder, briefFile, briefsFolder, startedFile } from '../core/paths.ts'
-import { asHelper, asStarted, type Helper, type Started } from '../core/records.ts'
+import { readFacts, succeedsIn } from '../core/order.ts'
+import { agentsFolder, briefFile, briefsFolder, logFolder, startedFile } from '../core/paths.ts'
+import { asHelper, asLogLine, asStarted, type Helper, isOfKind, type Started } from '../core/records.ts'
 import type { Found, Gathered, Scope, Unreadable } from '../core/types.ts'
 import { look, readHeld, type Standing } from './holder.ts'
-import { findRoots, reach, readJson, readText } from './store.ts'
+import { findRoots, reach, readEntries, readJson, readLines, readText } from './store.ts'
 
 /** The next free name, or why the folder of orders could not be read, since a name is never given twice. */
 export type NameFound =
@@ -64,6 +64,40 @@ export async function readOrders($: EngineInterface, folder: string): Promise<Ga
     ),
     unreadable: read.flatMap(({ text }) => (text.kind === 'unreadable' ? [text.file] : [])),
   }
+}
+
+/**
+ * The names of the agents whose order holds one of these ids of requirements and who still work by it: those under way,
+ * and those with a report whose work has neither landed nor was given up, nor taken up by another agent. `folder` is the
+ * work's. A file that cannot be read names nobody.
+ */
+export async function findOrdered(
+  $: EngineInterface,
+  folder: string,
+  ids: readonly string[],
+): Promise<readonly string[]> {
+  const { items: orders } = await readOrders($, folder)
+  const ordered = orders.filter(({ name, text }) =>
+    readFacts(text, name)?.requirements.some((id) => ids.includes(id)),
+  )
+  if (ordered.length === 0) return []
+  const [agents, log] = await Promise.all([
+    readEntries($, agentsFolder(folder), asHelper),
+    readLines($, logFolder(folder), asLogLine),
+  ])
+  const takenUp = new Set(orders.map(({ succeeds }) => succeeds))
+  const settled = new Set<string | null>()
+  for (const line of log.items) {
+    if (isOfKind(line, 'landed') || isOfKind(line, 'discarded')) settled.add(line.agent)
+    // A later round of the same agent has a report of its own.
+    else if (line.kind === 'reported' && typeof line.agent === 'string') settled.delete(line.agent)
+  }
+  return ordered
+    .map(({ name }) => name)
+    .filter((name) => {
+      const record = agents.items.find(({ id }) => id === name)?.value
+      return record !== undefined && (isUnderWay(record) || (record.report !== null && !settled.has(name) && !takenUp.has(name)))
+    })
 }
 
 /** A name as `brief` gives an agent, which names a file in `briefs/` and in `agents/` and no other. */
