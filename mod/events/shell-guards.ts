@@ -31,8 +31,7 @@ export async function guardShell($: EngineInterface, scope: Scope, call: ShellCa
     if (loss === null) continue
     // A push loses what others have too, and the coordinator has no place of its own.
     const agentId = loss.kind === 'push' ? null : call.agentId
-    if (agentId !== null && (await isInOwnPlace($, scope, { agentId, cwd, text: call.command, command, part, loss })))
-      continue
+    if (agentId !== null && (await isInOwnPlace($, scope, { agentId, cwd, command, part, loss }))) continue
     reasons.add(guardTexts[loss.kind])
   }
   return reasons.size === 0 ? null : { reason: [...reasons].join('. '), instead: null, isPassable: true }
@@ -109,8 +108,6 @@ const isDryRun = (args: readonly string[]): boolean =>
 interface Asked {
   readonly agentId: string
   readonly cwd: string
-  /** The command as it was given, since the reader keeps no variable of PowerShell. */
-  readonly text: string
   readonly command: ShellCommand
   readonly part: Part
   readonly loss: Loss
@@ -122,8 +119,9 @@ interface Asked {
  * main checkout. The agent's tree is told by the shell's folder, which names one of an agent without a record too.
  */
 async function isInOwnPlace($: EngineInterface, scope: Scope, asked: Asked): Promise<boolean> {
-  const { agentId, cwd, text, command, part, loss } = asked
-  if (loss.namesCheckout || /\$env:GIT_(?:DIR|WORK_TREE)\s*=/i.test(text)) return false
+  const { agentId, cwd, command, part, loss } = asked
+  if (loss.namesCheckout) return false
+  // PowerShell's own variables are not read, so one set there is not seen.
   if (['GIT_DIR', 'GIT_WORK_TREE'].some((name) => Object.hasOwn(command.variables, name))) return false
   const variable = /\$(?:\w+|\{\w+\})/g
   const valuesOf = (name: string): readonly string[] => command.variables[name.replace(/\W/g, '')] ?? []

@@ -151,7 +151,7 @@ test("an agent's git throws work away in its own places alone, by the checkout i
   const filled = ['D=/shop; git -C "$D" reset --hard', `for d in ${tree} /shop; do git -C "\${d}" reset --hard; done`]
   await holds(['reset'], filled, own)
   await holds([], [`D=${tree}; git -C "$D/src" reset --hard`], own)
-  await holds(['reset'], ["$env:GIT_WORK_TREE='/shop'; git reset --hard"], { ...own, tool: 'PowerShell' })
+  await holds(['reset'], ['cd ../../..; git reset --hard'], { ...own, tool: 'PowerShell' })
   await holds(['reset'], ['git reset --hard'], { ...own, cwd: '/shop' })
   await holds(['reset'], ['git reset --hard'], { ...own, hasLostGit: true })
 })
