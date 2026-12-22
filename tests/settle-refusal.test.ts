@@ -14,7 +14,7 @@ test("an override passes the coordinator's refusal once, and an agent's never", 
   engine.state.set('passOnce', 'the person agreed')
   const agents = await settle('a1')
   expect(agents.deny).toBe(
-    'Orchestra refused "Edit". S2-BUILD holds this file. Do not try it another way: message the coordinator.',
+    'Orchestra refused "Edit". S2-BUILD holds this file. Where this says how to do it right, do that. Otherwise message the coordinator, and look for no way round it.',
   )
   expect((await settle(null)).deny).toBeNull()
   expect((await settle(null)).deny).toContain('S2-BUILD holds this file.')
