@@ -39,10 +39,10 @@ export async function fenceShell($: EngineInterface, scope: Scope, call: ShellCa
   if (changed.length === 0) return null
   const places = await placesOf($, scope, agentId)
   if (places === null) return null
+  const changes = await places.changes()
   for (const each of changed) {
     const path = await landingOf($, each)
-    if (!places.changes.some((place) => place.path !== null && liesIn(path, place.path)))
-      return refuse(editFenceTexts.outside(path))
+    if (!changes.some((place) => liesIn(path, place.path))) return refuse(editFenceTexts.outside(path, changes))
   }
   return null
 }

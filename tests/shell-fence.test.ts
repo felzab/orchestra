@@ -69,7 +69,9 @@ async function judge(command: string, { tool = 'Bash', agentId = 'a1', isReadOnl
   expect(reason).toContain(`Orchestra refused "${tool}". `)
   expect(reason).toContain('message the coordinator')
   expect(reason).not.toContain('override')
-  return / publishes work/.test(reason) ? 'publishes' : (/^.*?"\. (.*) lies outside/.exec(reason)?.[1] ?? reason)
+  return / publishes work/.test(reason)
+    ? 'publishes'
+    : (/^.*?"\. (.*) is in none of the places/.exec(reason)?.[1] ?? reason)
 }
 
 type Case = readonly [command: string, path: string | null, setting?: Setting]
