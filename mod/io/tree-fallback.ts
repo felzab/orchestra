@@ -50,8 +50,19 @@ export async function makePlainTree($: EngineInterface, scope: Scope, agentId: s
 /**
  * Makes the agent's recorded tree anew at its path and on its branch, or on a new branch of that name where that is gone,
  * as after a landing. It too comes back noted in the log and set up, and the agent's next turn begins with a note on it.
+ * Where none is made, the coordinator reads why.
  */
 export async function remakeTree($: EngineInterface, scope: Scope, agent: Helper): Promise<AgentTree | NoTree> {
+  const made = await remake($, scope, agent)
+  if ('refusal' in made) {
+    // Claude Code answers such a message in words of its own, and hands the reason of a `deny` to nobody.
+    const text = treeFallbackTexts.notContinued(agent.name, made.refusal)
+    await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } })
+  }
+  return made
+}
+
+async function remake($: EngineInterface, scope: Scope, agent: Helper): Promise<AgentTree | NoTree> {
   const { agentId = null, tree: path = null } = agent
   if (agentId === null || path === null) throw new Error('no tree is recorded')
   const branch = agent.branch ?? branchOf(agentId)

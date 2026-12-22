@@ -74,7 +74,7 @@ async function project(
     await beginTurn(answering, { text: '', turnId: 'next', agentId }, run)
     return [...appended]
   }
-  return { ...engine, $: answering, git, scope, recordNow, told }
+  return { ...engine, $: answering, git, scope, recordNow, appended, told }
 }
 
 const lineIn = ({ files }: { readonly files: ReadonlyMap<string, string> }): LogLine =>
@@ -184,6 +184,9 @@ test('a lost tree that stood on another branch, or on a commit no branch holds, 
     const commit = one.git.run(path, ['rev-parse', 'HEAD']).stdout.trim()
     one.lose()
     expect(await remakeTree(one.$, one.scope, one.recordNow())).toEqual({ refusal: refusal(commit) })
+    // Claude Code tells the coordinator nothing of a refusal's reason, so orchestra does.
+    const text = treeFallbackTexts.notContinued('S1-BUILD', refusal(commit))
+    expect(one.appended).toEqual([{ message: { type: 'user', content: [{ type: 'text', text }] } }])
     expect(one.git.run('/shop', ['worktree', 'list', '--porcelain']).stdout).toContain(commit)
   }
 })

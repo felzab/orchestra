@@ -25,6 +25,9 @@ export const treeFallbackTexts = {
     `The agent's copy of the project is gone. It stood on the Git commit ${commit}, which no branch holds, and Git would ` +
     `lose that commit with a new copy: keep it by \`git branch <a new name> ${commit}\`, then send the message again.`,
 
+  /** What the coordinator reads where the agent could not go on. `reason` is one of these sentences, or Git's own words. */
+  notContinued: (name: string, reason: string): string => `The message to ${name} did not start it again. ${reason}`,
+
   /** What the agent reads at the start of its turn. */
   again: (branch: string): string =>
     `Your copy of the project was gone, so orchestra made it again from your branch ${branch}. It holds what you ` +
