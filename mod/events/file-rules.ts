@@ -25,9 +25,10 @@ export async function judgeFile(
   const asked = await wholePath($, call.path)
   // The asked path with the links in the tree left in it, and those above the tree followed.
   const [, tree = '', below = ''] = /^(.*[\\/]agent-[^\\/]+)[\\/](.+)$/.exec(asked) ?? []
-  const named = tree === '' ? [] : [`${await spellPath($, tree)}/${below.replaceAll('\\', '/')}`]
+  const [real, top] = await Promise.all([spellPath($, asked), tree === '' ? null : spellPath($, tree)])
+  const named = top === null ? [] : [`${top}/${below.replaceAll('\\', '/')}`]
   // Git is asked for the trees only where a path can lie in one, so that a folder it refuses shuts no other read.
-  const paths = [...new Set([await spellPath($, asked), ...named])].filter((path) => path.includes('/agent-'))
+  const paths = [...new Set([real, ...named])].filter((path) => path.includes('/agent-'))
   if (paths.length === 0) return null
   const originalOf = await findOriginals($, scope)
   let question: { readonly decision: 'ask'; readonly reason: string } | null = null
