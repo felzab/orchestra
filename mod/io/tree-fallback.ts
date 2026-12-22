@@ -238,13 +238,31 @@ async function copyIncluded($: EngineInterface, scope: Scope, tree: AgentTree): 
     if (ignored === 'missing' || ignored.exitCode > 1) {
       return treeFallbackTexts.notCopied(ignored === 'missing' ? treeFallbackTexts.gitMissing : ignored.stderr.trim())
     }
+    let failed: string | null = null
     for (const path of ignored.stdout.split('\0').filter((one) => one !== '')) {
-      if (!(await $.fs.exists(`${tree.path}/${path}`))) await $.fs.copy(`${main}/${path}`, `${tree.path}/${path}`)
+      try {
+        if (!(await $.fs.exists(`${tree.path}/${path}`))) await copyFile($, `${main}/${path}`, `${tree.path}/${path}`)
+      } catch (error) {
+        // Those behind it still come.
+        failed ??= wordError(error)
+      }
     }
-    return null
+    return failed === null ? null : treeFallbackTexts.notCopied(failed)
   } catch (error) {
     return treeFallbackTexts.notCopied(wordError(error))
   }
+}
+
+/**
+ * Copies a file into a folder that may not stand yet. Outside Windows `$.fs.copy` gives each copy the mode 600
+ * (docs/platform.md, "Times and rights"), so a script could not be run there. `cp -p` keeps the mode, by POSIX.
+ */
+async function copyFile($: EngineInterface, from: string, to: string): Promise<void> {
+  const { platform } = await $.session.info()
+  if (platform === 'windows') return $.fs.copy(from, to)
+  const command = 'mkdir -p "$(dirname "$2")" && cp -p "$1" "$2"'
+  const { exitCode, stderr } = await $.process.run(['sh', '-c', command, 'sh', from, to], { timeoutMs: makingLimit })
+  if (exitCode !== 0) throw new Error(stderr.trim())
 }
 
 const wordError = (error: unknown): string => (error instanceof Error ? error.message : String(error))

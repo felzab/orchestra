@@ -98,7 +98,9 @@ interface Cleared {
 async function clearSession($: EngineInterface, call: Call, work: Work, session: string): Promise<Cleared> {
   const { roots } = call.place
   const folder = sessionCacheFolder(roots, work.name, session)
-  if (!(await $.fs.exists(folder))) {
+  const standing = await reach($, folder, $.fs.exists(folder))
+  if (standing.kind === 'unreadable') return { stayed: [standing.file], isEmptied: false }
+  if (standing.kind === 'missing' || !standing.value) {
     await noteSwept($, call, work.name, session)
     return { stayed: [], isEmptied: false }
   }

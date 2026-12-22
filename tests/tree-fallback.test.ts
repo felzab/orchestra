@@ -49,17 +49,18 @@ async function project(
       root: () => Promise.resolve(root),
       append: (row: unknown) => Promise.resolve(void appended.push(row)),
     },
-    fs: {
-      ...$.fs,
-      copy: (from: string, to: string) => {
-        const text = engine.files.get(from)
-        if (text === undefined) return Promise.reject(new Error(`${from} is gone`))
-        return Promise.resolve(void engine.files.set(to, text))
-      },
-    },
     process: {
-      run: (argv: readonly string[], init: object) =>
-        asked(argv.slice(argv[1] === '-c' ? 3 : 1), init) ?? $.process.run([...argv], init),
+      run: async (argv: readonly string[], init: object) => {
+        const [from = '', to = ''] = argv.slice(-2)
+        // The copy that keeps the right to be run, which `$.fs.copy` takes from a script on Linux and macOS.
+        if (argv[2]?.includes('cp -p') !== true) {
+          return asked(argv.slice(argv[1] === '-c' ? 3 : 1), init) ?? $.process.run([...argv], init)
+        }
+        const text = engine.files.get(from)
+        if (text === undefined) return { exitCode: 1, stdout: '', stderr: `${from} is gone\n` }
+        engine.files.set(to, text)
+        return { exitCode: 0, stdout: '', stderr: '' }
+      },
     },
   } as unknown as EngineInterface
   const scope = await makeScope(answering, run)
@@ -253,8 +254,8 @@ test('an agent whose record cannot be written is told of its new tree all the sa
   expect([broke, JSON.stringify(await one.told('a7')).includes(treeFallbackTexts.anew(branch))]).toEqual([true, true])
 })
 
-test('the ignored files .worktreeinclude names come from the main checkout, and a failed copy is told', async () => {
-  const listed = ['.env', 'a.txt', 'gone.txt', 'seen.txt', '.claude/worktrees/agent-a1/']
+test('the ignored files .worktreeinclude names come from the main checkout, also behind one that fails', async () => {
+  const listed = ['gone.txt', '.env', 'a.txt', 'seen.txt', '.claude/worktrees/agent-a1/']
   for (const isGone of [false, true]) {
     let hadSetUp = null as boolean | null
     const one = await project({ root: '/linked', agent: isGone ? {} : undefined }, (args, { cwd, stdin = '' }) => {
