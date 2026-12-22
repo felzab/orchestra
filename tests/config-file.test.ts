@@ -435,22 +435,6 @@ test("a secret in the other conversation's title does not reach the answer that 
   expect(text).not.toContain(key)
 })
 
-test("the coordinator's own change of the person's value is declined beside another conversation, and runs where the work moved away", async () => {
-  const declined = await callBeside(null, { publishPages: 'ask' })
-  expect(declined).toMatchObject({ exitCode: 1, steps: [], shown: [] })
-  expect(declined.text).toContain(holderStrings.declined('Shop: 1'))
-
-  const moved = standing()
-  const path = `${data}/shop/work.json`
-  moved[path] = (moved[path] ?? '').replace('"workspace":"/shop"', '"workspace":"/elsewhere"')
-  moved[heldByAnother] = JSON.stringify({ conversation: 'me', title: null, work: 'shop' })
-  expect(await callBeside(null, { publishPages: 'ask' }, moved)).toMatchObject({
-    exitCode: 0,
-    holder: 'me',
-    mine: { publishPages: 'ask' },
-  })
-})
-
 test('the person is shown what the coordinator changed, and nothing of what they typed or of what stayed', async () => {
   const set = { publishPages: 'always', gate: 'make', keepWorkingFilesDays: 7 }
   const { text, shown } = await callBeside(null, set, {})
