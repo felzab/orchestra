@@ -252,6 +252,13 @@ test('a branch without a commit of its own and a tree with something uncommitted
     expect(made.asked).toEqual(['open'])
   }
 
+  // A kill in the middle of a landing's own merge leaves the same, and git's lock beside it.
+  const cut = shop()
+  cut.commit(tree, { 'src/till.ts': 'till\n' })
+  cut.files.set('/shop/.git/worktrees/agent-a7/index.lock', '')
+  const lock = '/shop/.git/worktrees/agent-a7/index.lock stands'
+  await expectNoLanding(cut, [lock], { changedBeyondSetUp: () => Promise.resolve(['b.txt']) })
+
   // Somebody merged the branch by hand, and git moved the session's branch forward without a commit.
   const made = shop()
   made.commit(tree, { 'src/till.ts': 'till\n' })
@@ -366,8 +373,16 @@ test("work on top of an earlier session's lands only where the session's branch 
   own.commit(tree, { 'src/till.ts': 'till\n' })
   own.does(tree, 'merge', '--no-ff', '--no-edit', 'shop-1')
   own.files.set(work, onEarlier('no').files.get(work) ?? '')
+  // The agent took that work's end in, and the squash holds the end alone: the state it began on is found nowhere.
+  const grown = onEarlier('no')
+  grown.does('/shop', 'switch', 'shop-0')
+  grown.commit('/shop', { 'earlier.txt': 'later\n' })
+  grown.does(tree, 'merge', '--no-ff', '--no-edit', 'shop-0')
+  grown.does('/shop', 'switch', 'shop-1')
+  grown.commit('/shop', { 'earlier.txt': 'later\n' })
   const cases = [
     { made: own, isOldGit: true },
+    { made: grown, isOldGit: false },
     { made: onEarlier('whole'), isOldGit: true },
     { made: onEarlier('squashed'), isOldGit: false },
   ]
@@ -381,6 +396,24 @@ test("work on top of an earlier session's lands only where the session's branch 
     expect((await landAs({ ...made, $ })).exitCode).toBe(0)
     expect(made.landedLines()).toMatchObject([{ paths: ['src/till.ts'] }])
   }
+})
+
+test("another agent's landing that the agent merged in after its start counts too, where that session's branch is gone", async () => {
+  const made = shop()
+  made.record({ session: 'shop-0', state: 'reported', created: [{ kind: 'tree', path: tree, commit: made.tips()[0] ?? '' }] })
+  made.does('/shop', 'switch', '-c', 'shop-0', 'main')
+  const landed = made.commit('/shop', { 'earlier.txt': 'earlier\n' })
+  made.commit(tree, { 'src/till.ts': 'till\n' })
+  made.does(tree, 'merge', '--no-ff', '--no-edit', 'shop-0')
+  made.does('/shop', 'switch', 'shop-1')
+  made.does('/shop', 'branch', '-D', 'shop-0')
+  const line = { agent: 'S1-OTHER', commit: landed, item: null, paths: [], steps: [] }
+  made.files.set(
+    `${data}/shop/log/0001.jsonl`,
+    `${JSON.stringify({ at: '2026-01-02T03:04:05+00:00', kind: 'landed', session: 'shop-0', conversation: me, ...line })}\n`,
+  )
+  const { text, exitCode } = await landAs(made)
+  expect([exitCode, text]).toEqual([1, landTexts.onEarlier('S1-BUILD', branch, landed, 'shop-1')])
 })
 
 test("what the agent took out of an earlier session's work is not left out behind a squashed merge", async () => {

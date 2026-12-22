@@ -1,13 +1,13 @@
 // What an agent's branch would bring in of an earlier session's work, which `land` never does by itself.
 import type { EngineInterface } from 'claude-code'
-import { workFile } from '../core/paths.ts'
-import { asHelper, asWork, type Helper } from '../core/records.ts'
+import { logFolder, workFile } from '../core/paths.ts'
+import { asHelper, asLogLine, asWork, type Helper, isOfKind } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
 import { recordFile } from './agents.ts'
 import { forerunnersOf } from './claims.ts'
 import { ask, commitAt, git, isIn } from './git.ts'
 import type { Unbarred } from './landing-bars.ts'
-import { readJson } from './store.ts'
+import { readJson, readLines } from './store.ts'
 
 /** The earlier work, by a name git knows it by. */
 interface EarlierWork {
@@ -35,7 +35,18 @@ export async function findEarlierWork(
   $: EngineInterface,
   scope: Scope,
   { work, folder, branch: sessionBranch }: Unbarred,
-  { agent, sessionTip, tip }: { readonly agent: Helper; readonly sessionTip: string; readonly tip: string },
+  {
+    agent,
+    sessionTip,
+    tip,
+    ownCommits,
+  }: {
+    readonly agent: Helper
+    readonly sessionTip: string
+    readonly tip: string
+    /** What the agent's branch holds and the session's does not. */
+    readonly ownCommits: readonly string[]
+  },
 ): Promise<EarlierWork | null> {
   const { workspace } = scope.place
   /** Each such work by the name it is told by, its end, and the last commit of it that the agent's branch holds. */
@@ -48,6 +59,12 @@ export async function findEarlierWork(
     found.push({ name: branch, end, left: (await ask($, workspace, ['merge-base', end, tip])).trim() })
   }
   // Orchestra deletes a branch that GitHub has merged, and the session's need not hold that merge before the next pull.
+  // The agent may have merged a later state of it than the one it began on, up to the newest landing among its commits.
+  const { items: lines } = await readLines($, logFolder(folder), asLogLine)
+  const newest = lines.findLast((line) => isOfKind(line, 'landed') && ownCommits.includes(line.commit))
+  if (newest !== undefined && isOfKind(newest, 'landed')) {
+    found.push({ name: newest.commit, end: newest.commit, left: newest.commit })
+  }
   const records = [agent]
   for (const name of await forerunnersOf($, scope, work, agent.name)) {
     const record = await readJson($, recordFile(folder, name), asHelper)
@@ -59,14 +76,19 @@ export async function findEarlierWork(
     found.push({ name: began, end: began, left: began })
   }
 
+  const settled = [sessionTip]
   for (const { name, end, left } of found) {
-    if (await isIn($, workspace, left, sessionTip)) continue
+    let isSettled = false
+    for (const commit of settled) isSettled ||= await isIn($, workspace, left, commit)
+    if (isSettled) continue
     const held = await findHeld($, workspace, sessionTip, [end, left])
     if (held === null) return { name, isHeld: false }
     const asGit = await mergedTree($, workspace, [sessionTip, tip])
     const asMeant = await mergedTree($, workspace, [`--merge-base=${left}`, sessionTip, tip])
     // A git before 2.40 does not know the option, and there the work counts, which costs one more merge and no more.
     if (asGit === null || asGit !== asMeant) return { name: held === end ? name : held, isHeld: true }
+    // What lies before it came in with it, though the content may have changed since.
+    settled.push(left)
   }
   return null
 }

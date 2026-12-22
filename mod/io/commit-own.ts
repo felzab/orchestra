@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { takeInGroups } from '../core/groups.ts'
 import type { Scope } from '../core/types.ts'
 import { commitOwnTexts } from '../text/commit-own.ts'
-import { ruleFor } from './deny-rules.ts'
+import { makeRuleSieve, ruleFor } from './deny-rules.ts'
 import { git } from './git.ts'
 import { heldFileIn } from './held-file.ts'
 import { reach } from './store.ts'
@@ -77,9 +77,10 @@ interface KeptOut {
  * without a commit and the list of the person's changes that come along, so that all three name the same files.
  */
 export async function keptOut($: EngineInterface, scope: Scope, changes: readonly Change[]): Promise<KeptOut> {
+  const mayMean = await makeRuleSieve($, scope.place.workspace)
   const judged = await takeInGroups(changes, async (change) => ({
     path: change.path,
-    as: await judge($, scope, change),
+    as: await judge($, scope, change, mayMean),
   }))
   const those = (as: Judged): readonly string[] => judged.filter((one) => one.as === as).map(({ path }) => path)
   return { denied: those('denied'), secret: those('secret'), shut: those('shut') }
@@ -87,9 +88,14 @@ export async function keptOut($: EngineInterface, scope: Scope, changes: readonl
 
 type Judged = 'free' | 'denied' | 'secret' | 'shut'
 
-async function judge($: EngineInterface, scope: Scope, { code, path }: Change): Promise<Judged> {
+async function judge(
+  $: EngineInterface,
+  scope: Scope,
+  { code, path }: Change,
+  mayMean: (path: string) => Promise<boolean>,
+): Promise<Judged> {
   const whole = `${scope.place.workspace}/${path}`
-  const isDenied = (await ruleFor($, 'read', whole).catch(() => 'deny')) === 'deny'
+  const isDenied = (await mayMean(whole)) && (await ruleFor($, 'read', whole).catch(() => 'deny')) === 'deny'
   const isPrivate = code === '??' && isPrivateName(path)
   const isKey = /\.key$/i.test(path)
   // What is no UTF-8 in a name arrives as this sign, and git would leave out no file of the name with it.

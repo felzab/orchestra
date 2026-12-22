@@ -1,6 +1,8 @@
 // The person's rules on their files, as Claude Code itself answers them.
 import type { EngineInterface, ToolCheckResult } from 'claude-code'
 import { isMatched } from '../core/globs.ts'
+import { readHome } from './store.ts'
+import { spellOrNull } from './workspace.ts'
 
 /**
  * A rule whose tool is one for files, or whose tool's name holds a wildcard that may cover one, as `*` does and `mcp__*`
@@ -9,27 +11,70 @@ import { isMatched } from '../core/globs.ts'
 const isForFiles = /^(?:(?:Read|Edit|Write|NotebookEdit|Grep|Glob)(?:\(|$)|(?!mcp__)[^(]*\*)/
 
 /**
- * Whether a rule of the person's can say anything of a file, or of the one at this path. Claude Code gives no rules where
- * they are kept on another machine or are too many, and then one may.
+ * The person's deny and ask rules that can say something of a file, or `null` where Claude Code gives none, since they are
+ * kept on another machine or are too many. Then one may.
  */
-export async function mayHoldRules($: EngineInterface, path: string | null = null): Promise<boolean> {
+async function fileRules($: EngineInterface): Promise<readonly string[] | null> {
   const { value: known } = await $.state.get({ plugin: 'engine', key: 'rules' })
-  if (known === undefined) return true
-  const some = known.rules.filter(({ behavior, rule }) => behavior !== 'allow' && isForFiles.test(rule))
-  return some.some(({ rule }) => path === null || mayName(rule, path))
+  if (known === undefined) return null
+  return known.rules.flatMap(({ behavior, rule }) => (behavior !== 'allow' && isForFiles.test(rule) ? [rule] : []))
+}
+
+/** Whether a rule of the person's can say anything of a file. */
+export async function mayHoldRules($: EngineInterface): Promise<boolean> {
+  return (await fileRules($))?.length !== 0
 }
 
 /**
- * Whether the rule can mean the file at this path: the last name of its pattern that is none of `*`, `.` and `~` has to stand
- * in the path, however the case is. A question to Claude Code takes some 20 milliseconds, which for the files of a large
- * folder is a quarter of an hour. Whatever could be read in another way than it stands counts as a yes.
+ * For a look over all files of a folder: whether a rule can mean the file at a path, so that Claude Code has to be asked. A
+ * question takes it some 20 milliseconds, which for the files of a large folder is a quarter of an hour. The last name of a
+ * rule's pattern that is none of `*`, `.` and `~` has to stand in the path, however the case is. Claude Code follows links on
+ * both sides (https://code.claude.com/docs/en/permissions, "How rules match a symlinked path"), so where the pattern's own
+ * path and the file's folder really lie counts too. Whatever cannot be told counts as a yes.
  */
-function mayName(rule: string, path: string): boolean {
+export async function makeRuleSieve(
+  $: EngineInterface,
+  workspace: string,
+): Promise<(path: string) => Promise<boolean>> {
+  const rules = await fileRules($)
+  const names = await Promise.all((rules ?? ['*']).map((rule) => namesOf($, workspace, rule)))
+  if (names.length === 0) return () => Promise.resolve(false)
+  if (names.includes(null)) return () => Promise.resolve(true)
+  const globs = names.flatMap((some) => (some ?? []).flatMap((name) => [`**/${name}`, `**/${name}/**`]))
+  const folders = new Map<string, Promise<string | null>>()
+  return async (path) => {
+    const at = path.lastIndexOf('/')
+    const folder = path.slice(0, at)
+    const real = folders.get(folder) ?? realFolder($, folder)
+    folders.set(folder, real)
+    const landed = await real
+    return landed === null || isMatched(globs, [path.toLowerCase(), `${landed}${path.slice(at)}`.toLowerCase()])
+  }
+}
+
+/** Where a folder really lies, or `null` where that cannot be told. */
+async function realFolder($: EngineInterface, folder: string): Promise<string | null> {
+  const { realPath } = await $.fs.stat(folder, { resolve: true }).catch(() => ({ realPath: undefined }))
+  return realPath?.replaceAll('\\', '/') ?? null
+}
+
+/** The names of which one stands in each path the rule can mean, or `null` where the rule may mean any path. */
+async function namesOf($: EngineInterface, workspace: string, rule: string): Promise<readonly string[] | null> {
   const pattern = /^[^(]+\((.*)\)$/.exec(rule)?.[1] ?? ''
-  const name = pattern.split('/').findLast((one) => !/^(?:\*+|\.{0,2}|~)$/.test(one))
-  if (name === undefined || /[^\x20-\x7E]|[[\]{}\\!:]|\s$/.test(name)) return true
-  const last = name.toLowerCase()
-  return isMatched([`**/${last}`, `**/${last}/**`], [path.toLowerCase()])
+  const parts = pattern.split('/')
+  const at = parts.findLastIndex((one) => !/^(?:\*+|\.{0,2}|~)$/.test(one))
+  const name = parts[at]
+  if (name === undefined || /[^\x20-\x7E]|[[\]{}\\!:]|\s$/.test(name)) return null
+  const plain = parts.slice(0, at + 1).join('/')
+  if (/[*?]/.test(plain)) return [name.toLowerCase()]
+  // Two slashes open a path from the root, and `~` one from the person's own folder. Any other is from the project.
+  const whole = plain.startsWith('//')
+    ? plain.slice(1)
+    : plain.startsWith('~/')
+      ? `${await readHome($)}${plain.slice(1)}`
+      : `${workspace}/${plain.replace(/^\.?\//, '')}`
+  const real = await spellOrNull($, whole)
+  return real === null ? null : [name.toLowerCase(), real.slice(real.lastIndexOf('/') + 1).toLowerCase()]
 }
 
 /**
@@ -41,7 +86,7 @@ export async function ruleFor(
   use: 'read' | 'change',
   original: string,
 ): Promise<'deny' | 'ask' | null> {
-  if (!(await mayHoldRules($, original))) return null
+  if (!(await mayHoldRules($))) return null
   const file = { file_path: original }
   if (use === 'read') return ruleIn(await $.tool.check({ tool: 'Read', input: file }))
   const onWrite = ruleIn(await $.tool.check({ tool: 'Write', input: { ...file, content: '' } }))
