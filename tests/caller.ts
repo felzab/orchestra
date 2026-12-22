@@ -30,6 +30,8 @@ export function makeCaller(given: Given = {}, refuses: Readonly<Record<string, s
     vcs: { detect: () => Promise.resolve(null) },
     process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
     tool: {
+      // No rule of the person's on any file.
+      check: () => Promise.resolve({ decision: 'allow' }),
       register: (spec: { name: string }) => {
         const reason = refuses[spec.name]
         if (reason !== undefined) return Promise.reject(new Error(reason))
