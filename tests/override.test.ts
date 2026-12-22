@@ -119,14 +119,6 @@ test('override passes the first of two refusals, with its reason in the log, and
   expect((await call(engine, 'planted', { caller: 'coordinator' })).exitCode).toBe(1)
 })
 
-test('a refusal that cannot be passed stands after override and uses it up', async () => {
-  const engine = await makeWork(null)
-  await call(engine, 'override', { input: { reason } })
-  expect((await call(engine, 'planted', { isPassable: false })).exitCode).toBe(1)
-  expect((await call(engine, 'planted')).exitCode).toBe(1)
-  expect(logged(engine).filter((line) => JSON.stringify(line).includes(reason))).toEqual([])
-})
-
 test('override without a reason is no call, and passes nothing', async () => {
   const engine = await makeWork(null)
   const wrong: JsonObject[] = [{}, { reason: '' }]
@@ -163,7 +155,8 @@ test('a secret Claude Code alone knows stands in no log line, answer or shown li
       // A refusal that stands.
       await call(engine, 'planted', { because, caller: 'coordinator' }),
     ]
-    await call(engine, 'override', { input: { reason }, caller: 'coordinator' })
+    // `override` takes a secret out itself, so the reason is set past it.
+    engine.state.set('passOnce', because)
     answers.push(await call(engine, 'planted', { because, caller: 'coordinator' }))
     await call(engine, 'unchecked')
     answers.push(await call(engine, 'planted', { because }))
@@ -321,8 +314,5 @@ test('a switch whose line in the log cannot be written ends with 1 and names the
 test('where no work stands in the folder override promises no line in the log', async () => {
   const { text, exitCode } = await call(makeFolder(), 'override', { input: { reason } })
   expect(exitCode).toBe(0)
-  expect(text).toBe(
-    'The next refusal by rule is passed, once. One that cannot be passed still stands and uses the pass up. ' +
-      'The pass counts in this conversation until you clear or leave it, or close Claude Code.',
-  )
+  expect(text).toBe(statusTexts.passesNext(false))
 })

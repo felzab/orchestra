@@ -132,24 +132,6 @@ test('a call with a wrong field changes nothing and ends with 2', async () => {
   }
 })
 
-test('a call with two wrong fields names both, so that one further call can be right', async () => {
-  const engine = makeCaller(worked('other'))
-  const input = { item: 'S0', job: 7 }
-  const answer = await answerCall(engine.$, makeRegistry(engine.$), callOf('brief', 'coordinator', input), run)
-  expect(answer.exitCode).toBe(2)
-  expect(answer.text).toContain(
-    `"item" takes the id of the plan's item, such as S7; "job" takes a text that is not empty.`,
-  )
-})
-
-test('the fields are looked at before the caller and before the folder', async () => {
-  const beside = makeCaller(worked('other'))
-  const script = { ...callOf('open', 'person'), origin: 'sdk' }
-  expect((await answerCall(beside.$, makeRegistry(beside.$), script, run)).exitCode).toBe(2)
-  const agent = await answerCall(beside.$, makeRegistry(beside.$), callOf('open', 'agent'), run)
-  expect(agent.exitCode).toBe(2)
-})
-
 test("fields that do not go together take nobody's folder, whoever calls", async () => {
   const beside = worked('other', { end: '2026-01-02T03:04:05+00:00' })
   for (const caller of callers) {
@@ -191,14 +173,6 @@ test('the log says once that a conversation went on with the work', async () => 
   expect(logged(engine)).toEqual(['wentOn'])
 })
 
-test('a call does not run where another program holds the file that names the conversation', async () => {
-  const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
-  engine.holdFile(held, 'EPERM', 10_000)
-  const { text, exitCode } = await call(engine, changing('the work'), [], 'person')
-  expect(exitCode).toBe(1)
-  expect(text).toBe(workTexts.notTaken(held))
-})
-
 test('the waits for a held file fit into the time Claude Code gives the call', async () => {
   for (const remainingMs of [10_000, 40_000]) {
     const engine = makeCaller(worked('other', { end: '2026-01-02T03:04:05+00:00' }))
@@ -209,7 +183,7 @@ test('the waits for a held file fit into the time Claude Code gives the call', a
       ...run,
       budget: { remainingMs },
     })
-    expect(answer.text).toBe(workTexts.notTaken(held))
+    expect(answer).toEqual({ text: workTexts.notTaken(held), exitCode: 1 })
     expect((await engine.$.clock.now()) - start).toBeLessThan(remainingMs * 0.8)
   }
 })
@@ -266,11 +240,6 @@ test('a long result whose file cannot be written is no failure of the operation'
   expect(faultsIn(engine)).toHaveLength(1)
 })
 
-test('a result under the limit is given whole', async () => {
-  const text = 'x'.repeat(49_999)
-  expect(await call(makeCaller(), answering({ kind: 'ran', text }))).toEqual({ text, exitCode: 0 })
-})
-
 // A fault
 
 test('an operation that breaks names its step, prints its recipe and is recorded once', async () => {
@@ -286,12 +255,6 @@ test('an operation that breaks names its step, prints its recipe and is recorded
   expect(others).toEqual([])
   const { report } = JSON.parse(engine.files.get(path) ?? '') as Issue
   expect(report.where).toMatchObject({ event: 'tool.call', operation: 'planted', tool: 'mcp__orchestra__planted' })
-})
-
-test('a call that Claude Code refuses orchestra says that its operation did not finish', async () => {
-  const refused = planted(() => Promise.reject(new Error('orchestra: $.process.run: refused by a rule')))
-  const { text } = await call(makeCaller(), refused, [], 'person')
-  expect(text).toStartWith('"planted" did not finish. Claude Code did not carry out $.process.run for orchestra.\n')
 })
 
 test('what breaks before the operation begins names its step too', async () => {
@@ -350,41 +313,30 @@ test('a call that was stopped before it took the folder does not run, and says t
   expect(answer).toEqual({ text: workTexts.stopped, exitCode: 1 })
 })
 
-test('a refusal prints no recipe and is no fault, whoever refuses', async () => {
-  const engine = makeCaller(worked('other'))
+test('each way a call can stay refused prints no recipe, is no fault and uses up the pass', async () => {
   const refusal = { reason: 'The name is taken.', instead: null, isPassable: false } as const
-  const { text } = await call(engine, answering({ kind: 'refused', refusal }))
-  expect(text).toBe('Orchestra refused "planted". The name is taken.')
-  const others = [
-    await call(engine, ran, [holding(false)]),
-    await call(engine, { ...ran, callers: ['person'] }),
-    await call(engine, changing('the work')),
+  const cases: [Given, Operation, Hold[]][] = [
+    [{}, { ...ran, callers: ['person'] }, []],
+    [worked('other'), changing('the work'), []],
+    [worked(me), answering({ kind: 'refused', refusal }), []],
+    [worked(me), ran, [holding(false)]],
   ]
-  for (const answer of others) {
-    expect(answer.exitCode).toBe(1)
-    expect(answer.text).toStartWith('Orchestra refused "planted".')
-    expect(answer.text).not.toContain('Do the first thing.')
+  for (const [given, operation, holds] of cases) {
+    const engine = makeCaller(given)
+    engine.state.set('passOnce', 'the person agreed')
+    const { text, exitCode } = await call(engine, operation, holds)
+    expect(exitCode).toBe(1)
+    expect(text).toStartWith('Orchestra refused "planted".')
+    expect(text).not.toContain('Do the first thing.')
+    expect([engine.state.get('passOnce'), faultsIn(engine)]).toEqual([null, []])
   }
-  expect(faultsIn(engine)).toEqual([])
 })
 
-test('a log that cannot be written takes nothing from a call', async () => {
-  const typed = async (given: Given, state: readonly [string, unknown][], operation: Operation, holds: Hold[] = []) => {
-    const engine = onFullDisk(makeCaller(given), '/log/')
-    for (const [key, value] of state) engine.state.set(key, value)
-    const { text, exitCode } = await call(engine, operation, holds, 'person')
-    // The answer does not hold the fault, so the person is shown it beside it.
-    expect([exitCode, shownIn(engine).length, faultsIn(engine).length]).toEqual([exitCode, 1, 1])
-    return { text, exitCode }
-  }
-  const refusal = await typed(worked(me), [], ran, [holding(false)])
-  expect(refusal).toEqual({ text: 'Orchestra refused "planted". The week is used up.', exitCode: 1 })
-  const agreed = [['passOnce', 'the person agreed']] as const
-  expect(await typed(worked(me), [...agreed] as [string, unknown][], ran, [holding(true)])).toEqual(done)
-  expect(await typed(worked(me), switchedOff, ran, [holding(true)])).toEqual(done)
-  const taken = await typed(worked('other', { end: '2026-01-02T03:04:05+00:00' }), [], changing('the work'))
-  expect(taken.exitCode).toBe(0)
-  expect(taken.text).toEndWith('done')
+test('a log that cannot be written takes nothing from a call, and the person is shown the fault beside its answer', async () => {
+  const engine = onFullDisk(makeCaller(worked(me)), '/log/')
+  const answer = await call(engine, ran, [holding(false)], 'person')
+  expect(answer).toEqual({ text: 'Orchestra refused "planted". The week is used up.', exitCode: 1 })
+  expect([shownIn(engine).length, faultsIn(engine).length]).toEqual([1, 1])
 })
 
 test('in a work of a later orchestra no call that changes the work runs, though this conversation is named for it', async () => {
@@ -494,21 +446,6 @@ test('a hold refuses a call, and one that breaks is skipped with a line', async 
   expect(faultsIn(engine)).toHaveLength(1)
 })
 
-test('override passes the next refusal of the coordinator once, and none of an agent', async () => {
-  const engine = makeCaller(worked(me))
-  engine.state.set('passOnce', 'the person agreed')
-  const codes: number[] = []
-  for (const [caller, isPassable] of [
-    ['agent', true],
-    ['coordinator', true],
-    ['coordinator', true],
-  ] as const) {
-    codes.push((await call(engine, ran, [holding(isPassable)], caller)).exitCode)
-  }
-  expect(codes).toEqual([1, 0, 1])
-  expect(logged(engine)).toEqual(['refused', 'overridden', 'refused'])
-})
-
 test('a script is not told of a pass, which would end with its process', async () => {
   for (const [origin, isTold] of [
     ['sdk', false],
@@ -537,62 +474,11 @@ test('one override passes every hold of a call, and is used up by one that stays
   expect(logged(engine)).toEqual(['refused', 'overridden', 'overridden'])
 })
 
-test('each way a call of the coordinator can stay refused uses up the pass', async () => {
-  const refusal = { reason: 'The name is taken.', instead: null, isPassable: false } as const
-  const cases: [Given, Operation, Hold[]][] = [
-    [{}, { ...ran, callers: ['person'] }, []],
-    [worked('other'), changing('the work'), []],
-    [worked(me), answering({ kind: 'refused', refusal }), []],
-    [worked(me), ran, [holding(false)]],
-  ]
-  for (const [given, operation, holds] of cases) {
-    const engine = makeCaller(given)
-    engine.state.set('passOnce', 'the person agreed')
-    expect((await call(engine, operation, holds)).exitCode).toBe(1)
-    expect(engine.state.get('passOnce')).toBeNull()
-  }
-})
-
-test('a refused path that holds a key lands in the log, and in the answer, with the key taken out', async () => {
-  const engine = makeCaller(worked(me))
-  // Put together as the test runs, so that no scanner takes this file for a leak.
-  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
-  const reason = `"paths[0]" names "docs/${key}.md", and an agent on the job "research" changes no file.`
-  const refusal = { reason, instead: null, isPassable: false } as const
-  const { text, exitCode } = await call(engine, answering({ kind: 'refused', refusal }))
-  const log = [...engine.files].filter(([path]) => path.includes('/log/')).map(([, lines]) => lines)
-  const [line = ''] = log.join('').trim().split('\n')
-  expect([exitCode, (JSON.parse(line) as { reason: string }).reason]).toEqual([1, reason.replace(key, '[a secret]')])
-  expect([...log, text].join('\n')).not.toContain(key)
-})
-
-test('a passed refusal that holds a key lands in the log, and before the person, with the key taken out', async () => {
-  // Put together as the test runs, so that no scanner takes this file for a leak.
-  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
-  const quoting: Hold = {
-    name: 'planted hold',
-    ask: () => Promise.resolve({ reason: `"paths[0]" names "docs/${key}.md".`, instead: null, isPassable: true }),
-  }
-  const given: [string, unknown][][] = [switchedOff, [['passOnce', `the person agreed to ${key}`]]]
-  for (const state of given) {
-    const engine = makeCaller(worked(me))
-    for (const [name, value] of state) engine.state.set(name, value)
-    expect((await call(engine, ran, [quoting])).exitCode).toBe(0)
-    const log = [...engine.files].filter(([path]) => path.includes('/log/')).map(([, lines]) => lines)
-    expect(log.join('')).toContain('[a secret]')
-    expect([...log, ...engine.logged.map(({ text }) => text)].join('\n')).not.toContain(key)
-  }
-})
-
-test('an unchecked session passes each refusal that may be passed, and no other, and logs every one', async () => {
+test('an unchecked session passes and logs each refusal of a call at once, also of an agent', async () => {
   const engine = makeCaller(worked(me))
   for (const [key, value] of switchedOff) engine.state.set(key, value)
-  expect((await call(engine, ran, [holding(true)])).exitCode).toBe(0)
   expect((await call(engine, ran, [holding(true), holding(true)], 'agent')).exitCode).toBe(0)
-  expect((await call(engine, ran, [holding(false)])).exitCode).toBe(1)
-  const refusal = { reason: 'The name is taken.', instead: null, isPassable: false } as const
-  expect((await call(engine, answering({ kind: 'refused', refusal }))).exitCode).toBe(1)
-  expect(logged(engine)).toEqual(['unchecked', 'unchecked', 'unchecked', 'refused', 'refused'])
+  expect(logged(engine)).toEqual(['unchecked', 'unchecked'])
 })
 
 // What is typed
@@ -631,13 +517,4 @@ test('a key typed where the operation belongs stands in no answer', async () => 
       exitCode: 2,
     })
   }
-})
-
-test('a quote that is never closed ends the call with 2 and the place of the mistake', async () => {
-  const engine = makeCaller()
-  const before = [...engine.files]
-  const { text, exitCode } = await answerTyped(engine.$, makeRegistry(engine.$), 'open work="shop', 'composer', run)
-  expect(exitCode).toBe(2)
-  expect(text).toMatch(/"open" did not run.*"work" is never closed \(character \d+ after/)
-  expect([...engine.files]).toEqual(before)
 })

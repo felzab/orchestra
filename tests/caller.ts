@@ -259,6 +259,7 @@ export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, conversation: strin
   on('session.info', () => ({ value: { transcriptPath: '', platform: 'linux' } }))
   on('session.id', () => ({ value: conversation }))
   on('session.root', () => ({ value: '/shop' }))
+  on('session.cwd', () => ({ value: '/shop' }))
   on('session.start', () => ({ cwd: '/shop' }))
   on('session.measure', (_$, e) => ({ changed: e.changed }))
   on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
