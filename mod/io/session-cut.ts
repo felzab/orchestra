@@ -5,7 +5,7 @@ import type { Phase, Scope } from '../core/types.ts'
 /**
  * The branch a session is cut from: `given` is what `open` was given, or `null` for the project's own. It is `null` where
  * none can be named, and where no branch is cut: in a linked worktree that stands on a branch, and in a folder orchestra
- * set up. `settleChanges` is told it before the cut, and `cutBranch` asks it itself.
+ * set up. `cutBranch` asks it itself.
  */
 export function baseOf($: EngineInterface, scope: Scope, given: string | null): Promise<string | null>
 export function baseOf(): Promise<string | null> {
