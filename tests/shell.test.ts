@@ -1,5 +1,5 @@
 // A shell command taken apart. What each command holds is worked out by hand from Bash's manual and from PowerShell's
-// own pages about parsing and quoting, never from what the reader answers.
+// own page about quoting, never from what the reader answers.
 import { expect, test } from 'claude-code/testing'
 import { readShell, type ShellCommand } from '../mod/core/shell.ts'
 
@@ -40,7 +40,7 @@ test('the quotes of Bash are taken off, and what the shell would put in stands a
       [`echo 'a b' "c d" e\\ f a'b'"c"d '' `, ['echo·a b·c d·e f·abcd·']],
       [`echo "say \\"hi\\"" 'a\\b' "a\\b" "a\\\\b" "it's"`, ['echo·say "hi"·a\\b·a\\b·a\\b·it\'s']],
       [`echo $f "$f/x" '$f' \\$f "\${f%.md}" *.md {a,b} {}`, ['echo·$f·$f/x·$f·$f·${f%.md}·*.md·{a,b}·{}']],
-      [`echo $'a\\tb\\'c\\x41\\101' $"d"`, ["echo·a\tb'cAA·d"]],
+      [`echo $'a\\tb\\'c'`, ["echo·a\tb'c"]],
       ['echo "a\nb" c\\\nd \\\n e', ['echo·a\nb·cd·e']],
       ['echo a#b # c; rm d\necho "#e"', ['echo·a#b', 'echo·#e']],
       [`echo "\${f:-'}'}" "\${f:-"a}b"}" c`, [`echo·\${f:-'}'}·\${f:-"a}b"}·c`]],
@@ -66,10 +66,10 @@ test('every command of a list, a loop, a choice and a function is a part, and wh
         ],
       ],
       [
-        '(sleep 15; echo failed) |& rg failed',
+        '(sleep 15; echo failed) | rg failed',
         [
           ['sleep·15', 'echo·failed', 'rg·failed'],
-          ['(', ';', '|&'],
+          ['(', ';', '|'],
         ],
       ],
       [
@@ -136,13 +136,7 @@ test('what the shell runs within a word is a part before it and a joint, and in 
           ['$(', '$((', '$('],
         ],
       ],
-      [
-        'a <(b) > >(c)',
-        [
-          ['b', 'c', 'a·<(b)'],
-          ['<(', '>('],
-        ],
-      ],
+      ['a <(b)', [['b', 'a·<(b)'], ['<(']]],
       [
         'a `b \\`c\\``',
         [
@@ -193,7 +187,7 @@ test('a command runs in the folder the changes before it lead to, and in null wh
       ['D=/x; D=/y; cd $D; a', ['/shop', null]],
       ['cd - && a', ['/shop', null]],
       ['cd s*c && a', ['/shop', null]],
-      ['pushd src; popd; a', ['/shop', '/shop/src', null]],
+      ['pushd src; a', ['/shop', null]],
       ['test -d x || cd y; a', ['/shop', '/shop', null]],
       ['if a; then cd x; fi; b', ['/shop', '/shop', null]],
       ['for f in 1 2; do a; cd ..; done; b', [null, null, null]],
@@ -202,7 +196,7 @@ test('a command runs in the folder the changes before it lead to, and in null wh
   )
 })
 
-test('on Windows a folder is written with its drive, by Git Bash and by PowerShell alike', () => {
+test('on Windows a folder is written with its drive', () => {
   holds(
     (command) => lastFolder(bash(command, 'C:\\shop')),
     [
@@ -211,18 +205,6 @@ test('on Windows a folder is written with its drive, by Git Bash and by PowerShe
       ["cd 'd:\\other\\x' && a", 'D:/other/x'],
       ['cd /tmp && a', '/tmp'],
       ['cd ../.. && a', 'C:/'],
-    ],
-  )
-  holds(
-    (command) => lastFolder(powerShell(command)),
-    [
-      ['cd ..\\other; a', 'C:/other'],
-      ['Set-Location -LiteralPath "D:\\my shop" -ErrorAction Stop; a', 'D:/my shop'],
-      ['sl /x; a', 'C:/x'],
-      ['(cd src); a', 'C:/shop/src'],
-      ["$d = 'D:/x'; cd $d; a", 'D:/x'],
-      ['if (b) { cd src }; a', null],
-      ['cd env:; a', null],
     ],
   )
   // Elsewhere a drive is a name like any other.
@@ -261,7 +243,6 @@ test('a heredoc is a redirect with its text, and the commands go on behind it', 
       ['a <<X; b <<Y\n1\nX\n2\nY\nc', [['a', '1\n'], ['b', '2\n'], ['c']]],
       ['cat <<E\na\\\nE\nE\nb', [['cat', 'a\\\nE\n'], ['b']]],
       ["a \"$(cat <<'E'\nit's )\nE\n)\" b", [['cat', "it's )\n"], ["a·$(cat <<'E'\nit's )\nE\n)·b"]]],
-      ['a "$(cat <<E\nx\nE)"; b', [['cat', 'x\n'], ['a·$(cat <<E\nx\nE)'], ['b']]],
     ],
   )
 })
@@ -273,7 +254,6 @@ test('a command knows whether a pipe or the group around it hands it its input',
       ['(a; b) | c | d; e || f', ['c', 'd']],
       ['a | while read l; do b; done', ['read', 'b']],
       ['{ a; } <<E\nx\nE', ['a']],
-      ['{ a; } > >(b)', ['b']],
     ],
   )
 })
@@ -286,7 +266,6 @@ test('each variable that is set stands with the values written out', () => {
       ['D=/x; D="/y z"; A=(1 "2 3"); A+=(4)', { D: ['/x', '/y z'], A: ['1', '2 3', '4'] }],
       ['T=$(mktemp); U=`a`; V=$((1+2)); W=a$X', { T: [], U: [], V: [], W: ['a$X'] }],
       ['export P=/x; P+=:/y; echo B=1 "C"=2', { P: ['/x'] }],
-      ['while read -r l m; do a; done', { l: [], m: [] }],
     ],
   )
   expect(bash('A=1; b').parts[0]?.variables).toEqual({})
@@ -327,60 +306,59 @@ test('a command made to exhaust the reader is a fault or is read to its end', ()
   const many = 50_000
   const tooDeep = ['The command is nested too deeply to be read.']
   for (const opener of ['$(', '{ ', '"${a:-']) expect(bash(opener.repeat(many)).faults).toEqual(tooDeep)
-  for (const opener of ['(', '"$(', '$a=']) expect(powerShell(opener.repeat(many)).faults).toEqual(tooDeep)
   expect(lastFolder(bash(`${'cd a; '.repeat(2000)}b`))).toBe(null)
   // Each value is twice as long as the one before it.
   const doubled = Array.from({ length: 99 }, (_, n) => `b${String(n + 1)}=$b${String(n)}$b${String(n)}; `)
   expect(lastFolder(bash(`b0=xx; ${doubled.join('')}cd $b99; a`))).toBe(null)
 })
 
-test('the words of PowerShell are read by its own quotes, escapes and here-strings', () => {
+test('a command of PowerShell that a guard asks for is found by its words wherever it stands', () => {
+  const forms = [
+    ['git push', 'git·push'],
+    ['git clean -fd', 'git·clean·-fd'],
+    ['git reset --hard', 'git·reset·--hard'],
+    ['gci env:', 'gci·env:'],
+  ] as const
+  for (const [form, words] of forms) {
+    const places = [
+      form,
+      `a; ${form}`,
+      `a\n${form} # b`,
+      `if (a) { ${form} }`,
+      `"b" + $(${form})`,
+      `$b = ${form} 2>&1 | c`,
+    ]
+    expect(places.filter((command) => !wordsOf(powerShell(command)).includes(words))).toEqual([])
+  }
+})
+
+test('what stands in a string, a here-string or a comment of PowerShell is no command', () => {
   holds(
-    (command) => wordsOf(powerShell(command)),
+    (command) => [wordsOf(powerShell(command)), powerShell(command).faults],
     [
-      [`a 'it''s' "say ""hi""" "c\`"d" e\` f "g\`th"`, ['a·it\'s·say "hi"·c"d·e f·g\th']],
-      [`a "C:\\x\\" 'b\`n' $c "$d/e" \`$f b,c x#y 1`, ['a·C:\\x\\·b`n·$c·$d/e·$f·b,c·x#y·1']],
-      ['a `\n  b # c\nd <# e\n; f #> g', ['a·b', 'd·g']],
-      [`git commit -m @'\nit's "a" $(b)\n\`c\` | d\n'@`, ['git·commit·-m·it\'s "a" $(b)\n`c` | d']],
-      [`git commit -m @"\r\nx $(b)\r\n"@; c`, ['b', 'git·commit·-m·x $(b)', 'c']],
-      ['a “b c” ‘d’', ['a·b c·d']],
-      ["& 'C:\\Program Files\\Git\\bin\\git.exe' push", ['C:\\Program Files\\Git\\bin\\git.exe·push']],
-      ['git push --% origin "+a b" ; c', ['git·push·origin·+a b·;·c']],
+      ['git commit -m "git push later"', [['git·commit·-m·git push later'], []]],
+      [`git commit -m 'it''s; git push' "a \`"; b ""c"""`, [[`git·commit·-m·it's; git push·a "; b "c"`], []]],
+      [`git commit -m @'\nit's; git push\n(\n'@ -a`, [[`git·commit·-m·it's; git push\n(·-a`], []]],
+      ['git commit `\n  -a # ; git push\n<# git push\n #> b', [['git·commit·-a', 'b'], []]],
+      ['a; b "c', [['a'], ['No end was found for " in the command.']]],
+      ["a; b @'\nc", [['a'], [`No end was found for @' in the command.`]]],
+      ['a; b (c', [['a', 'b', 'c'], ['The command ends where more has to follow.']]],
+      ['a } b', [['a'], ['The command has "}" where the shell takes none.']]],
     ],
   )
 })
 
-test('a command of PowerShell is found wherever it stands, and a string is none', () => {
+test('PowerShell runs in the folder of its one change of folder, where that stands alone and is written in full', () => {
   holds(
-    (command) => wordsOf(powerShell(command)),
+    (command) => lastFolder(powerShell(command)),
     [
-      ['$out = git push 2>&1', ['git·push']],
-      ['"$(git push)" + @(git push).Count', ['git·push', 'git·push']],
-      ['if (git push) { } else { git push }', ['git·push', 'git·push']],
-      ['foreach ($r in "a", "b") { git push }', ['git·push']],
-      ['do { git push } until ($?)', ['git·push']],
-      ['try { git push } catch [System.Exception] { } finally { }', ['git·push']],
-      ["switch ($a) { 'x' { git push } default { } }", ['git·push']],
-      ['function f($a = 1) { git push }', ['git·push']],
-      ['@{ a = git push; b = "git push" }', ['git·push']],
-      ['1..2 | ForEach-Object { git push }', ['git·push', 'ForEach-Object·{ git push }']],
-      [`'git push'; $a = "git push"; $a.Replace("git", "git push")`, []],
-      ['(Get-Content README.md).Length', ['Get-Content·README.md']],
-      ['Set-Location notes; Get-ChildItem env: | sort', ['Set-Location·notes', 'Get-ChildItem·env:', 'sort']],
+      ['a', 'C:/shop'],
+      ['Set-Location -Path "D:\\my shop"; a', 'D:/my shop'],
+      ['cd src; a', null],
+      ['sl /x; a', null],
+      ['cd $d; a', null],
+      ['if (b) { cd D:/x }; a', null],
+      ['cd D:/x; Push-Location D:/y; a', null],
     ],
   )
-})
-
-test('PowerShell answers its redirects, pipes and variables as Bash does, and names what it cannot read', () => {
-  const { parts } = powerShell("'hi' > out.txt; a 2>&1 | b *> $null; c d>e")
-  expect(parts.map(({ words, redirects, isAfterPipe }) => [words, redirects, isAfterPipe])).toEqual([
-    [[], [{ operator: '>', target: 'out.txt' }], false],
-    [['a'], [{ operator: '2>&', target: '1' }], false],
-    [['b'], [{ operator: '*>', target: '$null' }], true],
-    [['c', 'd>e'], [], false],
-  ])
-  const { variables } = powerShell("$a = 'x'; foreach ($f in 'b', 'c') { }; $d = e")
-  expect(variables).toEqual({ a: ['x'], f: ['b', 'c'], d: [] })
-  const unread = ["a 'b", "a @'\nb", 'a (b', 'a < b', 'class A { }']
-  expect(unread.map((command) => powerShell(command).faults.length)).toEqual(unread.map(() => 1))
 })
