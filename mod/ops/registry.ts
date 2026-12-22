@@ -35,6 +35,7 @@ import { brief, pathRefusal, strongestRefusal, successorRefusal } from './brief.
 import { config } from './config.ts'
 import { discard } from './discard.ts'
 import { doctor } from './doctor.ts'
+import { endParts, stepsBehindEnd } from './end-parts.ts'
 import { end } from './end.ts'
 import { estimate } from './estimate.ts'
 import { gate } from './gate.ts'
@@ -56,8 +57,10 @@ import { show } from './show.ts'
 import { status } from './status.ts'
 import { stop, stopHold, type StopWords } from './stop.ts'
 import { unchecked } from './unchecked.ts'
+import { fixedPart } from './undo-findings.ts'
 import { itemPart } from './undo-parts.ts'
 import { undo } from './undo.ts'
+import { weekHold } from './week-hold.ts'
 
 function operations($: EngineInterface): readonly Operation[] {
   return [
@@ -87,7 +90,7 @@ function operations($: EngineInterface): readonly Operation[] {
     gate($),
     discard($),
     undo($, undoParts($)),
-    end($),
+    end($, endParts($), stepsBehindEnd($)),
     remove($),
   ]
 }
@@ -125,7 +128,7 @@ function checklistRules($: EngineInterface): readonly ChecklistRule[] {
  * cannot break and hide the stop.
  */
 function dispatchHolds($: EngineInterface): readonly DispatchHold[] {
-  return [landHold($), stopHold($)]
+  return [landHold($), stopHold($), weekHold($)]
 }
 
 /** The reasons for which a landing is refused before it merges. */
@@ -135,7 +138,7 @@ function landingChecks($: EngineInterface): readonly LandingCheck[] {
 
 /** What an undo takes back beside the files. */
 function undoParts($: EngineInterface): readonly UndoPart[] {
-  return [itemPart($)]
+  return [itemPart($), fixedPart($)]
 }
 
 /** What the start of an agent asks of the modules around it. */
