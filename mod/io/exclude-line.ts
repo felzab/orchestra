@@ -8,7 +8,7 @@ import type { Scope, Written } from '../core/types.ts'
 import { notUtf8 } from '../text/exclude-line.ts'
 import { git } from './git.ts'
 import { readHeld } from './holder.ts'
-import { changeText, readEntries, readJson, readText, writeJson } from './store.ts'
+import { readEntries, readJson, readText, writeJson } from './store.ts'
 import { spellPath } from './workspace.ts'
 
 /** The end of the last call, for which the next one waits: of three trees at once, one alone finds the line missing. */
@@ -43,11 +43,33 @@ async function addLines($: EngineInterface, scope: Scope, lines: readonly string
     const noted = await noteWritten($, scope, 'excludeLine', path, line)
     if (noted.kind !== 'written') return noted
   }
-  return changeText($, scope, path, (text) => {
-    const before = text ?? ''
+  return changeExclude($, path, (before) => {
     const added = missingIn(before, lines).map((line) => `${line}\n`)
     return added.length === 0 ? null : [before, before === '' || before.endsWith('\n') ? '' : '\n', ...added].join('')
   })
+}
+
+/**
+ * Changes a repository's exclude file, where `change` gets an empty text for none and answers `null` to leave it. It is
+ * written in its place, since the rename by which orchestra's own files are changed would leave it to its owner alone,
+ * and git then warns in each call of another user of the repository.
+ */
+export async function changeExclude(
+  $: EngineInterface,
+  path: string,
+  change: (old: string) => string | null,
+): Promise<Written> {
+  const old = await readText($, path)
+  if (old.kind === 'unreadable') return old
+  const text = change(old.kind === 'found' ? old.value : '')
+  if (text === null) return { kind: 'written' }
+  try {
+    await $.fs.write(path, text)
+    return { kind: 'written' }
+  } catch (error) {
+    if (!/ failed: (?:EPERM|EBUSY|EACCES)/.test(String(error))) throw error
+    return { kind: 'held', path }
+  }
 }
 
 const missingIn = (text: string, lines: readonly string[]): readonly string[] => {

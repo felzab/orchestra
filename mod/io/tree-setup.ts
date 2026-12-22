@@ -28,8 +28,11 @@ type SetUp =
 
 type Ran = Awaited<ReturnType<typeof runProject>>
 
-/** The sentence of each set-up that went wrong, by the agent's id, until the reply to its dispatch has asked for it. */
-const notes = new Map<string, string>()
+/**
+ * What makes the sentence of each set-up that went wrong, by the agent's id, until the reply to its dispatch has asked for
+ * it. No file names a new agent while its tree is set up, so its name comes with the asking.
+ */
+const notes = new Map<string, (agent: string | null) => string>()
 
 /**
  * Runs the command in the tree, before the agent's first turn. It throws where nothing can tell which session is live, and
@@ -58,7 +61,7 @@ export async function keepSetUp(
   const ending: Ending = ran.kind === 'notRun' ? ran.why : ran.exitCode
   const printed = ran.kind === 'notRun' ? '' : ran.tail.replaceAll('\r\n', '\n')
   const path = `${folder}/set-up.txt`
-  if (ending !== 0) notes.set(tree.agentId, treeSetupTexts.note(command, ending, path))
+  if (ending !== 0) notes.set(tree.agentId, (agent) => treeSetupTexts.note(agent, command, ending, path))
   await step(treeSetupTexts.keep, async () => {
     const writes = [await writeText($, scope, path, treeSetupTexts.file(command, ending, printed))]
     // One that did not run left nothing, and the list of a tree that stood here before speaks of another copy.
@@ -122,10 +125,12 @@ export async function keepStands($: EngineInterface, scope: Scope, tree: AgentTr
  * The sentence for the reply to a dispatch whose agent's tree was not set up as it should be, or `null`. It is given once,
  * in the process that set the tree up.
  */
-export function setUpNote(_$: EngineInterface, _scope: Scope, agentId: string): Promise<string | null> {
-  const note = notes.get(agentId) ?? null
+export async function setUpNote($: EngineInterface, _scope: Scope, agentId: string): Promise<string | null> {
+  const note = notes.get(agentId)
+  if (note === undefined) return null
   notes.delete(agentId)
-  return Promise.resolve(note)
+  const started = await findStarted($, agentId)
+  return note(started.kind === 'found' ? started.value.name : null)
 }
 
 const listFile = (folder: string): string => `${folder}/set-up.json`

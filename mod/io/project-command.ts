@@ -1,5 +1,6 @@
 // The commands of the project's own file, run through a shell.
 import type { EngineInterface, ProcessSpawnRequest } from 'claude-code'
+import { randomHex } from '../core/time.ts'
 import type { Approval, Scope } from '../core/types.ts'
 import { projectCommandTexts } from '../text/project-command.ts'
 import { mayRun } from './command-approval.ts'
@@ -36,6 +37,15 @@ interface Ended {
   /** What it printed, both streams in the order they came. */
   readonly printed: string
 }
+
+/**
+ * The command `$2` prints into the file `$1`, and the shell prints that once the command has ended. A program that the
+ * command leaves running would hold a pipe open, and the wait would last as long as the program does. The file lies in
+ * the temporary folder, since the sandbox lets nothing be written into orchestra's own.
+ */
+const runScript = 'out="${TMPDIR:-/tmp}/$1"; (eval "$2") >"$out" 2>&1; code=$?; cat "$out"; rm -f "$out"; exit "$code"'
+/** What a command had printed that was stopped before the shell came to it. */
+const readScript = 'out="${TMPDIR:-/tmp}/$1"; cat "$out"; rm -f "$out"'
 
 /** Runs the command where the person allowed it, which this asks itself. */
 export async function runProject(
@@ -76,15 +86,22 @@ async function runInShell(
 ): Promise<Ended> {
   const shell = await findShell($, scope)
   if (shell === null) return { exitCode: 1, printed: projectCommandTexts.noShell }
-  const request = { argv: [shell, '-c', command], cwd: folder }
+  const file = `orchestra-${randomHex()}`
+  const run = async (sandbox: Pick<ProcessSpawnRequest, 'sandbox'>): Promise<Ended> => {
+    const start = (limit: number | null, script: string, ...more: readonly string[]): Promise<Ended> =>
+      follow($, { argv: [shell, '-c', script, shell, file, ...more], cwd: folder, ...sandbox }, limit)
+    const ended = await start(timeoutMs, runScript, command)
+    if (ended.exitCode !== null) return ended
+    return { exitCode: null, printed: (await start(null, readScript)).printed }
+  }
   try {
-    if (!(await isSandboxed($))) return await follow($, request, timeoutMs)
+    if (!(await isSandboxed($))) return await run({})
     try {
-      return await follow($, { ...request, sandbox: true }, timeoutMs)
+      return await run({ sandbox: true })
     } catch (error) {
       // After any other failure a plain run would do outside the sandbox what the person's setting forbids.
       if (!String(error).includes('sandbox is off')) throw error
-      return await follow($, request, timeoutMs)
+      return await run({})
     }
   } catch (error) {
     // Claude Code names the shell as missing where the folder is.

@@ -18,9 +18,12 @@ export const treeSetupTexts = {
   file: (command: string, ending: Ending, printed: string): string =>
     `The command that sets up this copy of the project: ${command}\nWhat became of it: ${wordEnding(ending)}.\n` +
     (printed === '' ? '' : `\nIts last lines:\n${printed}\n`),
-  /** For the reply to the dispatch. The command stands quoted, so that a line break in it words no line of orchestra's. */
-  note: (command: string, ending: Ending, path: string): string =>
-    `The agent's copy of the project was not set up as it should be by the command ${JSON.stringify(command)}: ` +
+  /**
+   * For the reply to the dispatch. `agent` is its name, `null` for one that is not orchestra's. The command stands quoted,
+   * so that a line break in it words no line of orchestra's.
+   */
+  note: (agent: string | null, command: string, ending: Ending, path: string): string =>
+    `The agent${agent === null ? '' : ` ${agent}`}'s copy of the project was not set up as it should be by the command ${JSON.stringify(command)}: ` +
     `${wordEnding(ending)}. The agent has started all the same, and ${path} holds what is known of it.`,
   gitMissing: 'Git could not be started',
   noCheckout: (path: string): string => `${path} is no longer a copy of the project that Git knows`,
