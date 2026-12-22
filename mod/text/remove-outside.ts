@@ -52,19 +52,17 @@ export const outsideTexts = {
   projectConfig:
     "It stays. It holds this project's settings for orchestra and nothing else. You can delete it if nobody uses orchestra in this project any more.",
 
-  /** `lock` is the reason of its lock, `null` where it has none. With `unlisted` nobody knows which links it holds. */
+  /** `links` is why nobody knows them where it is a text. `lock` is the reason of its lock, `null` where it has none. */
   tree: (
     folder: string,
     tree: string,
     {
       isOnNone,
       links,
-      unlisted,
       lock,
     }: {
       readonly isOnNone: boolean
-      readonly links: readonly string[]
-      readonly unlisted: string | null
+      readonly links: readonly string[] | string
       readonly lock: string | null
     },
   ): string =>
@@ -75,8 +73,9 @@ export const outsideTexts = {
             `Its last Git commit is on no branch and would be lost with it. To keep it: ${inFolder(tree, `branch worktree-${tree.split('/').at(-1) ?? ''}-detached`)}.`,
           ]
         : []),
-      ...(unlisted === null
-        ? [
+      ...(typeof links === 'string'
+        ? [`No command that deletes the copy is given here. ${links}`]
+        : [
             ...(links.length === 0
               ? []
               : [
@@ -85,8 +84,7 @@ export const outsideTexts = {
             ...(lock === null ? [] : [`${lockedBy(lock)} ${unlock(folder, tree)}.`]),
             // Windows ends a path at 260 signs otherwise, and the removal stops half way.
             `To delete the copy: \`git -c core.longpaths=true -C "${folder}" worktree remove "${tree}"\`.`,
-          ]
-        : [`${unlisted} So no command that deletes the copy is given here.`]),
+          ]),
     ].join(' '),
   branchName: (branch: string): string => `the Git branch ${branch}`,
   /** `bar` is the sentence on what stands on it, or empty. */

@@ -253,7 +253,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       [`git -C "${treeOf('a6')}" branch worktree-agent-a6-detached`, `gave no reason. `, unlock('a6'), tree('a6')],
     ],
     [treeOf('a7'), ['Somebody locked it, for this reason: on a stick. ', unlock('a7'), tree('a7')]],
-    [treeOf('b1'), [`The folder ${treeOf('b1')}/shut in it could not be looked through`, 'no command']],
+    [treeOf('b1'), [`The folder ${treeOf('b1')}/shut in it could not be looked through`, 'No command']],
     ['the Git branch shop-1', ["Your project's folder /shop is on this branch now. Switch it", branch('shop-1')]],
     ['the Git branch worktree-agent-a1', [copyAbove, branch('worktree-agent-a1')]],
     ['the Git branch worktree-agent-a2', [`Git commits. Deleting the branch ${branch('worktree-agent-a2')}`]],

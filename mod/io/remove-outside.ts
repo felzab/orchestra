@@ -6,9 +6,9 @@ import { timeAt } from '../core/time.ts'
 import type { Scope } from '../core/types.ts'
 import { notUtf8 } from '../text/exclude-line.ts'
 import { type Borne, lineReasons, outsideTexts } from '../text/remove-outside.ts'
-import { treeReasons } from '../text/remove-tree.ts'
 import { settingsPath } from './config.ts'
 import { git } from './git.ts'
+import { untrackedLinks } from './remove-tree.ts'
 import { changeJson, changeText, type Entry, reach, readEntries, readLines, readText } from './store.ts'
 import { listTrees } from './unlanded.ts'
 import { findAllWorks } from './works.ts'
@@ -260,14 +260,16 @@ async function listLeft($: EngineInterface, going: Going): Promise<readonly Outs
 }
 
 async function judgeTree($: EngineInterface, folder: string, { path, head, branch, lock }: Checkout): Promise<Outside> {
-  const { links, unlisted } = await findLinks($, path)
+  const links = await findLinks($, path).catch((error: unknown) =>
+    error instanceof Error ? error.message : String(error),
+  )
   // Git removes a tree on no branch without a word, also where its commit is on none.
   const holding =
     branch === null
       ? await askGit($, folder, ['for-each-ref', '--format=%(refname)', '--contains', head, 'refs/heads'])
       : [branch]
   const isOnNone = holding === null || holding.length === 0
-  return { thing: path, stays: outsideTexts.tree(folder, path, { isOnNone, links, unlisted, lock }) }
+  return { thing: path, stays: outsideTexts.tree(folder, path, { isOnNone, links, lock }) }
 }
 
 type Checkout = Awaited<ReturnType<typeof listTrees>>[number] & {
@@ -289,49 +291,23 @@ async function listCheckouts($: EngineInterface, folder: string): Promise<readon
 }
 
 /**
- * The links in a tree that git does not track and that lead out of it, since git empties what a junction leads to
- * (docs/platform.md, D81). One that stays within the tree, as a package manager makes thousands, leads to what goes anyway.
- * One of which nobody knows where it leads is named. `unlisted` says which folder could not be looked through, if any.
+ * The links in a tree that git does not track and that lead out of it. One that stays within the tree, as a package manager
+ * makes thousands, leads to what goes anyway. One of which nobody knows where it leads is named.
  */
-async function findLinks($: EngineInterface, tree: string): Promise<Links> {
-  const top = await landing($, tree)
-  const { links: all, unlisted } = await linksBelow($, tree)
+async function findLinks($: EngineInterface, tree: string): Promise<readonly string[]> {
+  const top = (await landing($, tree)) ?? tree
   const links: string[] = []
-  for (const link of all) {
+  for (const link of await untrackedLinks($, tree, false)) {
     const landed = (await landing($, link)) ?? ''
-    if (!`${landed}/`.startsWith(`${top ?? tree}/`)) links.push(link)
+    if (!`${landed}/`.startsWith(`${top}/`)) links.push(link)
   }
-  if (links.length === 0) return { links, unlisted }
-  const answer = await git($, tree, ['ls-files', '-z'])
-  const tracked = new Set(answer === 'missing' ? [] : answer.stdout.split('\0').map((path) => `${tree}/${path}`))
-  return { links: links.filter((link) => !tracked.has(link)), unlisted }
+  return links
 }
 
 /** Where a path leads, or `null` where that is nowhere or not known. */
 async function landing($: EngineInterface, path: string): Promise<string | null> {
   const found = await reach($, path, $.fs.stat(path, { resolve: true }))
   return found.kind === 'found' ? (found.value.realPath?.replaceAll('\\', '/') ?? null) : null
-}
-
-interface Links {
-  readonly links: readonly string[]
-  readonly unlisted: string | null
-}
-
-async function linksBelow($: EngineInterface, tree: string): Promise<Links> {
-  const links: string[] = []
-  const folders = [tree]
-  for (const folder of folders) {
-    const listed = await reach($, folder, $.fs.list(folder))
-    if (listed.kind !== 'found') {
-      return { links, unlisted: treeReasons.unlisted(folder, listed.kind === 'missing' ? null : listed.file.reason) }
-    }
-    for (const { name, kind, isLink } of listed.value) {
-      if (isLink) links.push(`${folder}/${name}`)
-      else if (kind === 'dir') folders.push(`${folder}/${name}`)
-    }
-  }
-  return { links, unlisted: null }
 }
 
 /** The lines git printed, or `null` where there is no git or it refused. */
