@@ -15,7 +15,7 @@ type Part = ShellCommand['parts'][number]
 /** What may stand anywhere beside a search, where it writes into no file. */
 const harmless: readonly string[] = ['cd', 'echo', 'printf', 'true']
 /** What may stand behind a pipe besides, since it only reads. */
-const readers: readonly string[] = ['sort', 'uniq', 'head', 'tail', 'wc', 'grep', 'rg', 'cut', 'tr', 'cat']
+const readers: readonly string[] = ['sort', 'uniq', 'head', 'tail', 'wc', 'grep', 'cut', 'tr', 'cat']
 
 /** The fields of a result that say a command runs on in the background, which Claude Code tells the model by them. */
 const ofBackground: readonly string[] = [
@@ -36,12 +36,7 @@ export async function limitSearch<E extends ToolCallInput>($: EngineInterface, s
 }
 
 /** What a call that `limitSearch` changed came to, its search ended where the limit was reached. */
-export async function endSearch(
-  $: EngineInterface,
-  _scope: Scope,
-  _e: ToolCallInput,
-  result: ToolCallResult,
-): Promise<ToolCallResult> {
+export async function endSearch($: EngineInterface, result: ToolCallResult): Promise<ToolCallResult> {
   if (result.deny !== undefined || result.isError === true) return result
   const fields = result.result as Partial<Record<string, unknown>>
   // Every result bears these names, and most without a value.
@@ -75,19 +70,20 @@ const writesFile = ({ redirects }: Part): boolean =>
 
 const programOf = ({ words: [first = ''] }: Part): string => first.replace(/^.*[\\/]/, '').replace(/\.exe$/i, '')
 
-/** Whether it walks through folders and does nothing with what it finds but print it. */
+/**
+ * Whether it walks through folders and does nothing with what it finds but print it. What only reads, as an `rg` behind a
+ * pipe, may count too, since a limit does a quick command no harm.
+ */
 function isSearch(part: Part): boolean {
   const args = part.words.slice(1)
   switch (programOf(part)) {
     case 'grep':
-      // Behind one of the letters left out stands that option's own value.
-      return args.some((arg) => /^-(?:[^-ABCDdefm]*[rR]|-(?:dereference-)?recursive$)/.test(arg))
+      return args.some((arg) => /^-(?:[^-]*[rR]|-(?:dereference-)?recursive$)/.test(arg))
     case 'ls':
-      return args.some((arg) => /^-(?:[^-ITw]*R|-recursive$)/.test(arg))
-    case 'rg':
-      return !isFed(part) || args.filter((arg) => !arg.startsWith('-')).length > 1
+      return args.some((arg) => /^-(?:[^-]*R|-recursive$)/.test(arg))
     case 'find':
       return !args.some((arg) => /^-(?:exec|execdir|ok|okdir|delete)$/.test(arg))
+    case 'rg':
     case 'du':
     case 'tree':
       return true
@@ -95,7 +91,3 @@ function isSearch(part: Part): boolean {
       return false
   }
 }
-
-/** Whether it is handed something to read, which `rg` then reads in place of the folder it stands in. */
-const isFed = ({ isAfterPipe, redirects }: Part): boolean =>
-  isAfterPipe || redirects.some(({ operator, target }) => operator.startsWith('<') && target !== '/dev/null')

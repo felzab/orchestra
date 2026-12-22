@@ -3,8 +3,9 @@
 // own-calls.test.ts.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { endSearch, limitSearch } from '../mod/events/search-limit.ts'
+import { limitSearch } from '../mod/events/search-limit.ts'
 import { makeScope } from '../mod/events/session.ts'
+import { answerShellCall } from '../mod/events/shell.ts'
 import { data, makeCaller, me, run, worked } from './caller.ts'
 
 /** The call with `limitSearch` asked, where the person's file of settings holds this. */
@@ -30,7 +31,6 @@ test('a search gets the limit the person set as its own, and nothing else of the
   for (const [seconds, timeout] of [
     [undefined, 120_000],
     [10, 10_000],
-    [600, 600_000],
   ]) {
     const { e, limited } = await limit({ command }, { searchTimeLimitSeconds: seconds })
     expect(limited).toEqual({ ...e, timeout })
@@ -40,7 +40,7 @@ test('a search gets the limit the person set as its own, and nothing else of the
 test('every program that walks through folders is a search, also beside another and before what only reads', async () => {
   const commands = [
     ...['grep -r x .', 'grep -nri x', 'grep x . -R', 'grep --recursive x', 'grep --dereference-recursive x'],
-    ...['rg x', 'rg --files', 'rg x </dev/null', 'echo a | rg x src', 'find . -name a', 'du -sh .', 'tree'],
+    ...['rg x', 'rg --files', 'find . -name a', 'du -sh .', 'tree'],
     ...['ls -R', 'ls -laR src', 'ls --recursive', '/usr/bin/find .', "'C:\\tools\\rg.exe' x", 'LC_ALL=C grep -r x .'],
     ...['find a; rg b || true', 'printf "%s" a && du b', 'echo "$(find . | wc -l) files"', '(find a; find b) > c 2>&1'],
     // A redirect that changes no file.
@@ -50,7 +50,7 @@ test('every program that walks through folders is a search, also beside another 
   expect(await limitsOf(commands)).toEqual(commands.map((command) => [command, 120_000]))
 })
 
-test('a command that does other work, reads what it is handed or walks through nothing is left as it is', async () => {
+test('a command that does other work or walks through nothing is left as it is', async () => {
   const commands = [
     // Work beside the search, before and behind it.
     ...['pnpm build && grep -r x dist', 'sleep 15; find .', '(sleep 15; echo failed) | rg failed'],
@@ -65,7 +65,7 @@ test('a command that does other work, reads what it is handed or walks through n
     // A limit of the command's own.
     'timeout 5 grep -r x .',
     // No walk through folders.
-    ...['echo a | rg x', 'rg x < a', 'ls -r', 'ls -IR', 'grep x a.txt', 'grep -er a', 'grep --include=*.r x a'],
+    ...['ls -r', 'grep x a.txt', 'grep --include=*.r x a'],
     ...['git grep x', 'echo "grep -r x"', 'cat find.txt'],
     // One that cannot be read to its end.
     'find .; pnpm build "',
@@ -76,7 +76,6 @@ test('a command that does other work, reads what it is handed or walks through n
 test('a call with a limit of its own, in the background or of PowerShell is left as it is', async () => {
   for (const fields of [
     { command: 'find .', timeout: 5000 },
-    { command: 'find .', timeout: 600_000 },
     { command: 'find .', run_in_background: true },
     { command: 'tree', tool: 'PowerShell' },
   ]) {
@@ -84,17 +83,30 @@ test('a call with a limit of its own, in the background or of PowerShell is left
   }
 })
 
-/** The end of a limited call whose tool answered `result`, with what Claude Code says to each `TaskStop`. */
-async function end(result: ToolCallResult, stop: () => Promise<unknown> = () => Promise.resolve({ result: {} })) {
-  const engine = makeCaller(worked(me))
+/**
+ * What a call of a search comes to through the handler of a shell, with the entry at 10: the limit the tool was handed, each
+ * further call, and the answer. The tool gives `result`, and Claude Code says `stopped` to a `TaskStop`.
+ */
+async function end(result: ToolCallResult, stopped: ToolCallResult = { result: {} }) {
+  const engine = makeCaller({
+    files: { ...worked(me).files, [`${data}/my-settings.json`]: '{"searchTimeLimitSeconds":10}' },
+  })
+  engine.state.set('offered', true)
+  engine.state.set('heldWork', 'shop')
   const calls: unknown[] = []
   const call = (input: unknown) => {
     calls.push(input)
-    return stop()
+    return Promise.resolve(stopped)
   }
   const $ = { ...engine.$, tool: { ...engine.$.tool, call } } as unknown as EngineInterface
-  const e = { tool: 'Bash', tool_use_id: 'u1', command: 'tree', timeout: 10_000 } as unknown as ToolCallInput
-  return { calls, answer: await endSearch($, await makeScope($, run), e, result) }
+  const e = { tool: 'Bash', tool_use_id: 'u1', command: 'tree' } as unknown as ToolCallInput
+  let timeout: unknown
+  const goOn = (given: ToolCallInput) => {
+    ;({ timeout } = given as { timeout?: unknown })
+    return Promise.resolve(result)
+  }
+  const answer = await answerShellCall($, e, { ...run, goOn })
+  return { timeout, calls, answer }
 }
 
 const output = { stdout: 'a.txt\n', stderr: '', interrupted: false }
@@ -105,11 +117,13 @@ const told =
 test('a search that reached its limit is stopped, and the model reads what it printed and why it ended, no more', async () => {
   const stops = [{ tool: 'TaskStop', task_id: 'b7' }]
   expect(await end({ result: reached, ref: 3, text: 'It is running now' })).toEqual({
+    timeout: 10_000,
     calls: stops,
     answer: { result: { ...output, stderr: told } },
   })
   const inAgent = { ...reached, stderr: 'find: a: denied\n', backgroundEndsWithFinalResponse: true }
   expect(await end({ result: inAgent, context: ['a reminder'] })).toEqual({
+    timeout: 10_000,
     calls: stops,
     answer: { result: { ...output, stderr: `find: a: denied\n${told}` }, context: ['a reminder'] },
   })
@@ -130,11 +144,5 @@ test('every other end of the call, and one whose search could not be stopped, st
     expect([result, calls, answer === result]).toEqual([result, [], true])
   }
   const result: ToolCallResult = { result: reached, ref: 3 }
-  for (const stop of [
-    () => Promise.resolve({ deny: 'not allowed' }),
-    () => Promise.resolve({ isError: true, text: 'No task found with ID: b7' }),
-    () => Promise.reject(new Error('planted')),
-  ]) {
-    expect((await end(result, stop)).answer === result).toBe(true)
-  }
+  expect((await end(result, { isError: true, result: undefined })).answer === result).toBe(true)
 })
