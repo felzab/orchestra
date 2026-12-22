@@ -4,7 +4,10 @@ import { workFile, workFolder } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
 import { branchReasons, branchTexts } from '../text/merged-branch.ts'
+import { sessionCutTexts } from '../text/session-cut.ts'
 import { git, type GitResult } from './git.ts'
+import { remoteName } from './remote.ts'
+import { switchTo } from './session-cut.ts'
 import { readJson } from './store.ts'
 
 /**
@@ -101,16 +104,21 @@ async function settleHere(
   } else if (!pull.isMerged) return stays(branchReasons.notMerged)
   else if (tip !== pull.head) return stays(branchReasons.otherCommit)
   const isOnIt = (await checkedOut($, folder)) === branch
+  let held: string | null = null
   if (isOnIt) {
     if (await hasChanges($, folder)) return stays(branchReasons.hasChanges)
-    const refusal = await refusalOf(git($, folder, ['switch', '--no-overwrite-ignore', base]))
-    if (refusal !== null) return branchTexts.refused(branch, refusal)
+    const switched = await switchTo($, folder, [base])
+    if (switched.kind === 'refused') {
+      return `${branchTexts.refused(branch, switched.words)}\n\n${sessionCutTexts.spareFiles}`
+    }
+    if (switched.kind === 'partly') held = sessionCutTexts.filesHeld(switched.words)
   }
-  if ((await tipOf($, folder, `refs/heads/${branch}`)) !== tip) return stays(branchReasons.otherCommit)
+  const said = (text: string | null): string | null => [text, held].filter((one) => one !== null).join('\n\n') || null
+  if ((await tipOf($, folder, `refs/heads/${branch}`)) !== tip) return said(stays(branchReasons.otherCommit))
   // The plain `-d` refuses a branch that was merged as one squashed commit.
   const refusal = await refusalOf(git($, folder, ['branch', '-D', branch]))
-  if (refusal !== null) return branchTexts.refused(branch, refusal)
-  return isOnIt ? branchTexts.moved(branch, base, remote !== null) : null
+  if (refusal !== null) return said(branchTexts.refused(branch, refusal))
+  return said(isOnIt ? branchTexts.moved(branch, base, remote !== null) : null)
 }
 
 /** What git said where it refused, or `null` where it did as it was told. */
@@ -129,13 +137,6 @@ export async function checkedOut($: EngineInterface, folder: string): Promise<st
 export async function hasChanges($: EngineInterface, folder: string): Promise<boolean> {
   const answer = await git($, folder, ['status', '--porcelain', '-z', '-uall'])
   return answer === 'missing' || answer.exitCode !== 0 || answer.stdout !== ''
-}
-
-/** `origin`, else the only remote, else `null`. */
-async function remoteName($: EngineInterface, folder: string): Promise<string | null> {
-  const listed = await git($, folder, ['remote'])
-  const names = listed === 'missing' ? [] : listed.stdout.split('\n').filter((one) => one !== '')
-  return names.includes('origin') ? 'origin' : names.length === 1 ? (names[0] ?? null) : null
 }
 
 async function tipOf($: EngineInterface, folder: string, ref: string): Promise<string | null> {

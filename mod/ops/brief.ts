@@ -244,7 +244,7 @@ interface Given {
 
 /** The dispatch has held the fields to the schema, so each has its type here. */
 const givenOf = (input: JsonObject): Given => input as unknown as Given
-const pathsOf = (input: JsonObject): readonly string[] => givenOf(input).paths ?? []
+export const pathsOf = (input: JsonObject): readonly string[] => givenOf(input).paths ?? []
 
 /** The `Agent` call that starts the agent. `isolation` stands only where the agent gets a tree of its own. */
 interface AgentCall {
