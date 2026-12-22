@@ -260,22 +260,6 @@ export interface Hold {
   readonly ask: (operation: Operation, call: Call) => Promise<Refusal | null>
 }
 
-/** A part of `plan`: fields of its own in the call, with what it refuses and what it stores in `plan.json`. */
-export interface PlanPart {
-  /** Also the name of its own list in `plan.json`. */
-  readonly name: string
-  /** The fields it adds to each item of the call. */
-  readonly itemFields: Readonly<Record<string, Schema>>
-  /** The fields it adds beside `items`. */
-  readonly fields: Readonly<Record<string, Schema>>
-  /** One sentence with which `plan` refuses the whole call and writes nothing, or `null`. */
-  readonly check: (call: Call) => Promise<string | null>
-  /** What it stores with one item, from that item's fields in the call. */
-  readonly withItem: (item: JsonObject) => JsonObject
-  /** What it adds to its own list, from the fields of the call. */
-  readonly inList: (input: JsonObject) => readonly JsonValue[]
-}
-
 /** What an order is rendered from. */
 interface OrderFacts {
   readonly item: PlannedItem
@@ -306,8 +290,8 @@ export interface BriefRefusal {
 /** What an entry of `BriefRefusal` is asked with. */
 export interface RefusalFacts extends OrderFacts {
   /**
-   * The call's fields, with `notes` and `paths` as the order holds them: each with its secrets taken out, and each path
-   * placed relative to the project's folder where it lies inside it.
+   * The call's fields, with `notes` and `paths` as the order holds them: each with its secrets taken out, and each
+   * absolute path spelled.
    */
   readonly input: JsonObject
   /** The work's folder. */
