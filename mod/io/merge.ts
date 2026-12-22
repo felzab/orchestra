@@ -1,14 +1,18 @@
-// The two merges of a landing. One that stops leaves the checkout and the agent's tree as they were.
+// The two merges of a landing, both made in the agent's tree, so that no merge and no abort of ours runs beside the
+// person's own changes. The checkout only follows to the finished commit. What stops leaves both folders as they were.
 import type { EngineInterface } from 'claude-code'
 import type { Landing } from '../core/landing.ts'
 import { scratchFolder, sessionCacheFolder } from '../core/paths.ts'
 import { asHelper } from '../core/records.ts'
 import type { Phase } from '../core/types.ts'
+import { landingBarTexts } from '../text/landing-bars.ts'
 import { mergeTexts } from '../text/merge.ts'
 import { recordFile } from './agents.ts'
 import { git, type GitResult } from './git.ts'
 import { heldFileIn } from './held-file.ts'
 import { gitWithHooks } from './hooks.ts'
+import { branchAt } from './landing-bars.ts'
+import { switchTo } from './session-cut.ts'
 import { changeJson, writeText } from './store.ts'
 import { endUnwritten } from './work.ts'
 
@@ -45,14 +49,145 @@ export async function mergeInTree($: EngineInterface, landing: Landing): Promise
   return stop(landing, { reasons: [isBack ? mergeTexts.unnoted(unnoted.text) : unnoted.text, ...left] })
 }
 
-/** Merges the agent's branch into the session's, in the session's checkout, and gives the landing's commit. */
+/** Merges the agent's branch into the session's and has the session's checkout follow. It gives the landing's commit. */
 export async function mergeLast($: EngineInterface, landing: Landing): Promise<Phase<{ readonly commit: string }>> {
-  const merged = await merge($, landing, landing.scope.place.workspace, landing.tree.branch)
-  if (merged.kind === 'stopped') return stop(landing, merged)
-  const { commit, said } = merged
-  return commit === null
-    ? { kind: 'stops', text: mergeTexts.nothingNew(landing.tree.branch) }
-    : { kind: 'goes', said, commit }
+  const made = await makeLanding($, landing)
+  return made.kind === 'stops' ? made : bringIn($, landing, made)
+}
+
+/**
+ * Makes the landing's commit in the agent's tree, on the session's last commit with no branch checked out, and has the
+ * tree back on its own branch before it answers. The agent's branch holds the session's by now, so there is no conflict.
+ */
+async function makeLanding($: EngineInterface, landing: Landing): Promise<Phase<{ readonly commit: string }>> {
+  const { tree, sessionBranch, sessionTip } = landing
+  const switched = await switchTo($, tree.path, ['--detach', sessionTip])
+  // The words git would choose on the session's branch. `--into-name` says the same from git 2.35 on alone.
+  const named = ['-m', `Merge branch '${tree.branch}' into ${sessionBranch}`]
+  const ended = switched.kind === 'done' ? await runMerge($, tree.path, tree.branch, named) : null
+  const at = ended === null ? sessionTip : (await printed($, tree.path, ['rev-parse', 'HEAD'])).trim()
+  const { isBack, said } = await goBack($, landing)
+  // One that was cut off behind its commit, as in the hook `post-merge`, is made.
+  if (at !== sessionTip && at !== '') {
+    return isBack ? { kind: 'goes', said, commit: at } : stop(landing, { reasons: said })
+  }
+
+  if (ended?.kind === 'broke') throw ended.fault
+  const words =
+    switched.kind !== 'done' ? switched.words : ended?.kind === 'answered' ? (failureOf(ended.answer) ?? '') : null
+  if (words === '') return { kind: 'stops', text: mergeTexts.nothingNew(tree.branch) }
+  const held = words === null ? null : heldFileIn(words)
+  return stop(landing, {
+    reasons: [
+      words === null ? mergeTexts.late : mergeTexts.refused(words),
+      ...(held === null ? [] : [mergeTexts.held(`${tree.path}/${held}`)]),
+      ...said,
+    ],
+  })
+}
+
+/**
+ * Brings the agent's tree back onto its own branch from wherever the last merge left it, also by a kill: on no branch, with
+ * the merge open, staged or made. What was changed meanwhile in a file, as by a hook, comes along, or is kept as a patch
+ * where git would not take it along.
+ */
+export async function goBack($: EngineInterface, landing: PatchPlace & Pick<Landing, 'tree'>): Promise<TakenBack> {
+  const { path, branch } = landing.tree
+  const switched = await switchTo($, path, ['--no-guess', branch])
+  if (switched.kind !== 'refused') return { isBack: true, said: [] }
+  const differing = await printed($, path, ['diff', '--name-only', '--no-renames', '-z', branch])
+  const unlike = differing.split('\0')
+  const changed = pathsWith(/^.[MTD]/, await statusOf($, path)).filter((one) => unlike.includes(one))
+  const patch = changed.length === 0 ? null : await keepPatch($, landing, path, changed)
+  if (changed.length > 0 && patch === null) {
+    return { isBack: false, said: [mergeTexts.offBranch(path, branch, switched.words)] }
+  }
+  // It ends an open merge too, and a file that another program holds stops it only behind the switch.
+  const forced = failureOf(await git($, path, ['checkout', '--force', branch, '--']))
+  const at = await branchAt($, path)
+  const isBack = at.kind === 'goes' && at.branch === branch
+  return {
+    isBack,
+    said: [
+      ...(isBack ? [] : [mergeTexts.offBranch(path, branch, forced ?? switched.words)]),
+      ...(patch === null ? [] : [mergeTexts.changedMeanwhile(patch, changed)]),
+    ],
+  }
+}
+
+/**
+ * Has the session's checkout follow to the landing's commit by a fast-forward. Unlike a merge that has to make a commit it
+ * neither stashes nor resets (git-merge, "FAST-FORWARD MERGE"), so each change of the person's stays, staged, hidden or in a
+ * file that is held. Git refuses over one that the landing changes too, and with the option over an ignored file as well.
+ */
+async function bringIn(
+  $: EngineInterface,
+  landing: Landing,
+  { commit, said }: { readonly commit: string; readonly said: readonly string[] },
+): Promise<Phase<{ readonly commit: string }>> {
+  const { scope, sessionBranch, sessionTip } = landing
+  const { workspace } = scope.place
+  // The hooks can have taken minutes.
+  const at = await branchAt($, workspace)
+  if (at.kind === 'stops') return at
+  if (at.branch !== sessionBranch) {
+    return stop(landing, { reasons: [landingBarTexts.otherBranch(at.branch, sessionBranch)] })
+  }
+
+  const changes = await changesOf($, workspace, sessionTip, commit)
+  const lacking = await lackingIn($, workspace, changes)
+  const own = (await statusOf($, workspace)).map(({ path }) => path)
+  const ended = await runAsMerge($, workspace, ['--ff-only', '--no-overwrite-ignore', commit])
+  if (await isIn($, workspace, commit)) {
+    const made = await madeOf($, workspace, sessionTip, changes)
+    return { kind: 'goes', said: [...said, ...made.said], commit }
+  }
+
+  const { halfWay, unlike } = await putBackChanged($, workspace, changes, own)
+  const lying = await clearNew($, workspace, changes, lacking)
+  if (ended.kind === 'broke') throw ended.fault
+  const words = ended.kind === 'answered' ? (failureOf(ended.answer) ?? '') : null
+  const held = words === null ? null : heldFileIn(words)
+  return stop(landing, {
+    reasons: [
+      words === null ? mergeTexts.late : mergeTexts.refused(words),
+      ...(held === null ? [] : [mergeTexts.held(held)]),
+      ...(/would (?:be overwritten|lose untracked)/.test(words ?? '') ? [mergeTexts.ofPerson] : []),
+      ...(halfWay.length === 0 ? [] : [mergeTexts.halfWay(halfWay)]),
+      ...(unlike.length === 0 ? [] : [mergeTexts.changedByOther(unlike)]),
+      ...(lying.length === 0 ? [] : [mergeTexts.lying(lying)]),
+      ...said,
+    ],
+  })
+}
+
+/**
+ * Puts back each file that git had written before another program's hold stopped it. One in which the person had a change
+ * before, `own`, is none of them. It gives those that could not be put back, `halfWay`, and `unlike`, each that was changed
+ * since and holds something else than the landing: that is somebody's work, and it stays.
+ */
+async function putBackChanged(
+  $: EngineInterface,
+  folder: string,
+  changes: readonly Changed[],
+  own: readonly string[],
+): Promise<{ readonly halfWay: readonly string[]; readonly unlike: readonly string[] }> {
+  const blobs = new Map(changes.filter(({ letter }) => letter !== 'A').map(({ path, blob }) => [path, blob]))
+  const look = async () => {
+    const lines = (await statusOf($, folder)).filter(({ path }) => blobs.has(path) && !own.includes(path))
+    const [gone, changed] = [pathsWith(/^.D/, lines), pathsWith(/^.[^D]/, lines)]
+    const now = await blobsOf($, folder, changed)
+    // Git gives a file that is gone the name of no content, in noughts.
+    const isLanding = (path: string, index: number): boolean => now[index] === blobs.get(path)
+    const halfWay = [...gone.filter((path) => /^0+$/.test(blobs.get(path) ?? '')), ...changed.filter(isLanding)]
+    return { halfWay, unlike: pathsWith(/./, lines).filter((path) => !halfWay.includes(path)) }
+  }
+  const found = await look()
+  if (found.halfWay.length === 0) return found
+  const stdin = found.halfWay.map((path) => `${path}\0`).join('')
+  const byInput = ['--pathspec-from-file=-', '--pathspec-file-nul']
+  await git($, folder, ['--literal-pathspecs', 'checkout', ...byInput], { stdin })
+  return look()
 }
 
 function stop(
@@ -64,36 +199,38 @@ function stop(
 }
 
 /**
- * Puts back each tracked file that the set-up changed, since git refuses a merge over it, and gives git's words where it
- * could not. `land` has looked before that nothing in the tree changed since the set-up, so what git still names of its
+ * Unstages what the set-up staged and puts back each tracked file it changed, since git refuses either merge beside the one
+ * and over the other, and gives git's words where it could not. A new file of the set-up's stays. `land` has looked before that nothing in the tree changed since the set-up, so what git still names of its
  * files is the set-up's work alone, and one the agent committed is not among them.
  */
 async function putBackSetUp($: EngineInterface, { tree, leftBySetUp }: Landing): Promise<string | null> {
+  if (leftBySetUp.files.length === 0) return null
+  const unstaged = failureOf(await git($, tree.path, ['reset']))
+  if (unstaged !== null) return unstaged
   const changed = leftBySetUp.files.filter(({ isNew }) => !isNew).map(({ path }) => path)
-  if (changed.length === 0) return null
   const paths = (await statusOf($, tree.path)).map(({ path }) => path).filter((path) => changed.includes(path))
   if (paths.length === 0) return null
   const answer = await git($, tree.path, ['--literal-pathspecs', 'checkout', 'HEAD', '--', ...paths])
   return failureOf(answer)
 }
 
-/** Merges the branch into what the folder has checked out. Whatever ends it without a commit, all is put back first. */
+/** Merges the branch into the agent's, in its tree. Whatever ends it without a commit, all is put back first. */
 async function merge($: EngineInterface, landing: Landing, folder: string, branch: string): Promise<Merged> {
   const [tip = '', theirs = ''] = (await printed($, folder, ['rev-parse', 'HEAD', branch])).split('\n')
-  const changes = await changesOf($, folder, theirs)
+  const changes = await changesOf($, folder, 'HEAD', theirs)
   const lacking = await lackingIn($, folder, changes)
   const ended = await runMerge($, folder, branch)
   const words = ended.kind === 'answered' ? failureOf(ended.answer) : null
   const isCutOff = ended.kind !== 'answered'
-  if (!isCutOff && words === null) return made($, folder, tip, changes)
+  if (!isCutOff && words === null) return madeOf($, folder, tip, changes)
 
   if (isCutOff && (await isIn($, folder, theirs))) {
     // Cut off behind its commit, as in the hook `post-merge`. Git still calls the merge open, and an abort would throw
     // away what was staged since, so it is told to forget the merge and leave every file.
     if ((await openMergeIn($, folder)) === theirs) await git($, folder, ['merge', '--quit'])
-    return made($, folder, tip, changes)
+    return madeOf($, folder, tip, changes)
   }
-  const { conflicts, halfStaged, isBack, said } = await putBack($, landing, folder, { theirs, isCutOff })
+  const { conflicts, isBack, said } = await putBack($, landing, folder, { theirs, isCutOff })
   // A merge that still stands open needs its new files.
   const lying = isBack ? await clearNew($, folder, changes, lacking) : []
   if (ended.kind === 'broke') throw ended.fault
@@ -105,7 +242,6 @@ async function merge($: EngineInterface, landing: Landing, folder: string, branc
     reasons: [
       conflicts.length > 0 ? mergeTexts.conflict(conflicts) : why,
       ...(held === null ? [] : [mergeTexts.held(held)]),
-      ...(halfStaged.length === 0 ? [] : [mergeTexts.halfStaged(halfStaged)]),
       ...said,
       ...(lying.length === 0 ? [] : [mergeTexts.lying(lying)]),
     ],
@@ -116,7 +252,12 @@ async function merge($: EngineInterface, landing: Landing, folder: string, branc
  * What a merge that went through comes to. Where another program holds a file that the merge deletes, git warns, leaves it
  * lying and ends with 0, so each of those is named.
  */
-async function made($: EngineInterface, folder: string, tip: string, changes: readonly Changed[]): Promise<Merged> {
+async function madeOf(
+  $: EngineInterface,
+  folder: string,
+  tip: string,
+  changes: readonly Changed[],
+): Promise<Exclude<Merged, Stopped>> {
   const commit = (await printed($, folder, ['rev-parse', 'HEAD'])).trim()
   const deleted = changes.filter(({ letter }) => letter === 'D').map(({ path }) => path)
   const there = await standing($, folder, deleted)
@@ -136,11 +277,15 @@ type Ended =
   | { readonly kind: 'late' }
   | { readonly kind: 'broke'; readonly fault: unknown }
 
-async function runMerge($: EngineInterface, folder: string, branch: string): Promise<Ended> {
-  // With the person's `merge.autoStash` git would take a change they staged out of the index, and its version with it.
-  const args = ['-c', 'merge.autoStash=false', 'merge', '--no-ff', '--no-edit', branch]
+function runMerge($: EngineInterface, folder: string, branch: string, message: readonly string[] = []): Promise<Ended> {
+  return runAsMerge($, folder, ['--no-ff', '--no-edit', ...message, branch])
+}
+
+async function runAsMerge($: EngineInterface, folder: string, args: readonly string[]): Promise<Ended> {
   try {
-    return { kind: 'answered', answer: await gitWithHooks($, folder, args) }
+    // With the person's `merge.autoStash` git would take a change they staged out of the index, and its version with it.
+    const answer = await gitWithHooks($, folder, ['-c', 'merge.autoStash=false', 'merge', ...args])
+    return { kind: 'answered', answer }
   } catch (fault) {
     return String(fault).includes('did not finish') ? { kind: 'late' } : { kind: 'broke', fault }
   }
@@ -155,33 +300,25 @@ interface TakenBack {
 /** What a merge that made no commit left in git. */
 interface PutBack extends TakenBack {
   readonly conflicts: readonly string[]
-  /** Each file of the person's whose staged version is not the one on the disk, where git refused before it began. */
-  readonly halfStaged: readonly string[]
 }
 
-/** Takes back the merge of `theirs`, where it stands open. One of another commit is the person's own and stays. */
+/** Takes back the merge of `theirs`, where it stands open. One of another commit is not the landing's and stays. */
 async function putBack(
   $: EngineInterface,
   landing: Landing,
   folder: string,
   { theirs, isCutOff }: { readonly theirs: string; readonly isCutOff: boolean },
 ): Promise<PutBack> {
-  const nothing: PutBack = { conflicts: [], halfStaged: [], isBack: true, said: [] }
+  const nothing: PutBack = { conflicts: [], isBack: true, said: [] }
   const open = await openMergeIn($, folder)
   const status = await statusOf($, folder)
   if (open !== '' && open === theirs) {
     const conflicts = pathsWith(/U|AA|DD/, status)
     return { ...nothing, conflicts, ...(await takeBack($, landing, folder, ['merge', '--abort'])) }
   }
-  if (open !== '') return nothing
-  if (!isCutOff) return { ...nothing, halfStaged: pathsWith(halfStagedCode, status) }
   // Git writes MERGE_HEAD only after the hook `pre-merge-commit`, so one cut off in that hook stands staged without it.
-  const staged = pathsWith(/^[MTADRC]/, status)
-  if (staged.length === 0) return nothing
-  if (await isStagedMerge($, folder, theirs)) {
-    return { ...nothing, ...(await takeBack($, landing, folder, ['reset', '--merge'])) }
-  }
-  return { ...nothing, isBack: false, said: [mergeTexts.leftStaged(folder, staged)] }
+  if (!isCutOff || open !== '' || pathsWith(/^[MTADRC]/, status).length === 0) return nothing
+  return { ...nothing, ...(await takeBack($, landing, folder, ['reset', '--merge'])) }
 }
 
 /** What `git status` gives a file whose staged version is not the one on the disk. */
@@ -195,7 +332,7 @@ const halfStagedCode = /^[MTARC][MTD]/
  */
 export async function takeBack(
   $: EngineInterface,
-  { scope, work, agent }: Pick<Landing, 'scope' | 'work' | 'agent'>,
+  landing: PatchPlace,
   folder: string,
   command: readonly string[],
 ): Promise<TakenBack> {
@@ -203,15 +340,8 @@ export async function takeBack(
   if (words === null) return { isBack: true, said: [] }
   const stands: TakenBack = { isBack: false, said: [mergeTexts.notPutBack(folder, words)] }
   const changed = pathsWith(halfStagedCode, await statusOf($, folder))
-  if (changed.length === 0) return stands
-
-  const scratch = scratchFolder(sessionCacheFolder(scope.place.roots, work, agent.session), agent.name)
-  const patch = `${scratch}/changed-in-merge-${String(await $.clock.now())}.patch`
-  // Git makes no folder for it.
-  if ((await writeText($, scope, patch, '')).kind !== 'written') return stands
-  const own = ['--binary', '--no-ext-diff', '--no-textconv', `--output=${patch}`]
-  const kept = await git($, folder, ['--literal-pathspecs', 'diff', ...own, '--', ...changed])
-  if (failureOf(kept) !== null) return stands
+  const patch = changed.length === 0 ? null : await keepPatch($, landing, folder, changed)
+  if (patch === null) return stands
   const cleared = await git($, folder, ['--literal-pathspecs', 'checkout', '--', ...changed])
   const again = failureOf(cleared) ?? failureOf(await git($, folder, command))
   const said = [mergeTexts.changedMeanwhile(patch, changed)]
@@ -220,15 +350,22 @@ export async function takeBack(
     : { isBack: false, said: [mergeTexts.notPutBack(folder, again), ...said] }
 }
 
-/**
- * Whether what is staged in the folder is exactly what merging `theirs` into `HEAD` gives, so that nothing of a person's
- * is among it and `git reset --merge` takes back the merge alone. With a conflict, or with a git older than 2.38, which
- * cannot say it, the answer is no.
- */
-export async function isStagedMerge($: EngineInterface, folder: string, theirs: string): Promise<boolean> {
-  const staged = (await printed($, folder, ['write-tree'])).trim()
-  const [merged = ''] = (await printed($, folder, ['merge-tree', '--write-tree', 'HEAD', theirs])).split('\n')
-  return staged !== '' && staged === merged
+type PatchPlace = Pick<Landing, 'scope' | 'work' | 'agent'>
+
+/** Keeps what these files hold beyond what is staged as a patch in the agent's scratch folder, or gives `null`. */
+async function keepPatch(
+  $: EngineInterface,
+  { scope, work, agent }: PatchPlace,
+  folder: string,
+  changed: readonly string[],
+): Promise<string | null> {
+  const scratch = scratchFolder(sessionCacheFolder(scope.place.roots, work, agent.session), agent.name)
+  const patch = `${scratch}/changed-in-merge-${String(await $.clock.now())}.patch`
+  // Git makes no folder for it.
+  if ((await writeText($, scope, patch, '')).kind !== 'written') return null
+  const own = ['--binary', '--no-ext-diff', '--no-textconv', `--output=${patch}`]
+  const kept = await git($, folder, ['--literal-pathspecs', 'diff', ...own, '--', ...changed])
+  return failureOf(kept) === null ? patch : null
 }
 
 /** The commit whose merge stands open in the folder, or an empty text. */
@@ -241,18 +378,23 @@ async function isIn($: EngineInterface, folder: string, commit: string): Promise
   return failureOf(await git($, folder, ['merge-base', '--is-ancestor', commit, 'HEAD'])) === null
 }
 
-/** A path that differs between what is checked out and the branch to be merged. */
+/** A path that differs between what is checked out and what comes. */
 interface Changed {
   readonly path: string
-  /** Git's letter for what the branch did there: `A` it is new, `D` it is gone. */
+  /** Git's letter for what comes there: `A` it is new, `D` it is gone. */
   readonly letter: string
-  /** Git's name for the content the branch has there. */
+  /** Git's name for the content that comes. */
   readonly blob: string
 }
 
-async function changesOf($: EngineInterface, folder: string, theirs: string): Promise<readonly Changed[]> {
+async function changesOf(
+  $: EngineInterface,
+  folder: string,
+  from: string,
+  theirs: string,
+): Promise<readonly Changed[]> {
   if (theirs === '') return []
-  const raw = await printed($, folder, ['diff', '--raw', '-z', '--no-renames', '--no-abbrev', 'HEAD', theirs])
+  const raw = await printed($, folder, ['diff', '--raw', '-z', '--no-renames', '--no-abbrev', from, theirs])
   return [...raw.matchAll(/:\S+ \S+ \S+ (\S+) ([A-Z])\0([^\0]+)\0/g)].map(([, blob = '', letter = '', path = '']) => ({
     path,
     letter,
@@ -297,8 +439,7 @@ async function clearNew(
   const added = new Map(changes.filter(({ path }) => lacking.has(path)).map(({ path, blob }) => [path, blob]))
   const lying = await standing($, folder, [...added.keys()])
   if (lying.length === 0) return []
-  const stdin = lying.map((path) => `${path}\n`).join('')
-  const blobs = (await printed($, folder, ['hash-object', '--stdin-paths'], stdin)).split('\n')
+  const blobs = await blobsOf($, folder, lying)
   const own = lying.filter((path, index) => blobs[index] === added.get(path))
   // What is refused here still stands and is named, but for a folder that holds something else by now.
   const emptied = [...new Set(own.flatMap(foldersOf))].filter((path) => lacking.has(path))
@@ -306,6 +447,13 @@ async function clearNew(
     await $.fs.remove(`${folder}/${path}`).catch(() => undefined)
   }
   return standing($, folder, lying)
+}
+
+/** Git's name for what each of these files holds. */
+async function blobsOf($: EngineInterface, folder: string, paths: readonly string[]): Promise<readonly string[]> {
+  if (paths.length === 0) return []
+  const stdin = paths.map((path) => `${path}\n`).join('')
+  return (await printed($, folder, ['hash-object', '--stdin-paths'], stdin)).split('\n')
 }
 
 /** A line of `git status`: its two letters and its path. */

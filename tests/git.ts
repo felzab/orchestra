@@ -68,8 +68,8 @@ export interface MadeUpGit {
   /**
    * The files, by their whole paths, that another program holds open, so that git reads them and can neither replace nor
    * delete them, as Windows has it: a test adds one. What is `unreadable` counts as held too. A merge then ends with 2 and
-   * leaves its new files lying, a revert ends with 128 half way and with no `REVERT_HEAD`, and a switch goes through with 0
-   * and leaves the old file.
+   * leaves its new files lying, a revert ends with 128 half way and with no `REVERT_HEAD`, a fast-forward ends with 1 half
+   * way, and a switch goes through with 0 and leaves the old file.
    */
   readonly held: Set<string>
   /**
@@ -552,6 +552,30 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         message,
       ),
     )
+    return ok()
+  }
+
+  /**
+   * Moves the checkout on to a commit that comes after its own, as `merge --ff-only` does. It neither stashes nor resets, so
+   * a change stays wherever the commit brings nothing. Where a file is held the others are written, and nothing else moves.
+   */
+  const follows = (at: Checkout, commit: string, sparesIgnored: boolean): GitAnswer => {
+    const head = headOf(at)
+    if (head !== null && !pastOf(commit).includes(head)) return fatal('Not possible to fast-forward, aborting.')
+    const locked = lockedBy(at)
+    // It ends with 1 here, where every other command ends with 128.
+    if (locked !== null) return { ...locked, exitCode: 1 }
+    const [from, to] = [treeOf(head), treeOf(commit)]
+    const ways = inTheWay(at, from, to, sparesIgnored)
+    if (ways.length > 0) return overwritten(ways, 1)
+    const changed = [...new Set([...from.keys(), ...to.keys()])].filter((path) => from.get(path) !== to.get(path))
+    const kept = changed.find((path) => from.has(path) && to.has(path) && isHeld(at, path))
+    if (kept !== undefined) {
+      for (const path of changed) put(at, path, to.get(path))
+      return ended(1, '', unlinkFailed(kept))
+    }
+    lay(at, from, to)
+    setHead(at, commit)
     return ok()
   }
 
@@ -1065,12 +1089,34 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       return ok()
     },
     // "checkout -- <path>" from the index, "checkout HEAD -- <path>" from the commit; the paths may come as those of "add".
+    // "checkout --force <branch> --" checks a branch out over everything that stands in the way, an open merge too.
     checkout: (at, args, stdin, folder, isLiteral) => {
       const { before, paths } = pathsOf(args, stdin)
-      allow('checkout', before, fromInput, 1)
+      const isForced = before.includes('--force')
+      allow('checkout', before, ['--force', ...fromInput], 1)
       if (paths === null) throw new Error('The made-up git checks out paths alone, behind "--".')
       const [name] = wordsOf(before)
       const commit = name === undefined ? null : resolve(name, at)
+      if (isForced) {
+        if (paths.length > 0 || name === undefined || commit === null || !branches.has(name)) {
+          throw new Error('The made-up git checks out by "--force" one branch alone, with "--" behind it.')
+        }
+        const [to, { own }] = [treeOf(commit), diskOf(at)]
+        const known = [
+          ...treeOf(headOf(at)).keys(),
+          ...at.index.keys(),
+          ...(at.open?.unmerged.keys() ?? []),
+          ...to.keys(),
+        ]
+        const differing = [...new Set(known)].filter((path) => own.get(path) !== to.get(path))
+        const kept = differing.find((path) => to.has(path) && isHeld(at, path))
+        for (const path of differing) put(at, path, to.get(path))
+        at.branch = name
+        at.detached = null
+        at.index = new Map(to)
+        at.open = null
+        return kept === undefined ? ok() : ended(1, '', unlinkFailed(kept))
+      }
       if (name !== undefined && commit === null) return fatal(`invalid reference: ${name}`)
       const names = paths.map((path) => nameOf(at, folder, path, isLiteral))
       return bringBack(at, name === undefined ? null : treeOf(commit), names, false)
@@ -1089,10 +1135,14 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       return bringBack(at, treeOf(commit), names, true)
     },
     merge: (at, args) => {
-      allow('merge', args, ['--no-ff', '--no-edit', '--abort'], args.includes('--abort') ? 0 : 1)
+      const isFast = args.includes('--ff-only')
+      const options = isFast ? ['--ff-only', '--no-overwrite-ignore'] : ['--no-ff', '--no-edit', '-m', '--abort']
+      allow('merge', args, options, args.includes('--abort') ? 0 : 1, ['-m'])
       if (args.includes('--abort')) return abort(at, 'merge')
-      if (!args.includes('--no-ff')) throw new Error('The made-up git merges with "--no-ff" alone.')
-      const [name = ''] = wordsOf(args)
+      if (!isFast && !args.includes('--no-ff')) {
+        throw new Error('The made-up git merges with "--no-ff" or "--ff-only" alone.')
+      }
+      const [name = ''] = wordsOf(args, ['-m'])
       if (at.open !== null && at.open.unmerged.size > 0) return fatal('Exiting because of an unresolved conflict.')
       if (at.open?.kind === 'revert') throw new Error('The made-up git merges beside no open revert that is solved.')
       if (at.open !== null) return fatal(`You have not concluded your ${at.open.kind}.`)
@@ -1100,9 +1150,10 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       if (theirs === null) return ended(1, '', `merge: ${name} - not something we can merge\n`)
       const head = headOf(at)
       if (pastOf(head).includes(theirs)) return ok('Already up to date.\n')
+      if (isFast) return follows(at, theirs, args.includes('--no-overwrite-ignore'))
       const base = baseOf(head ?? '', theirs)
       const into = at.branch === null || at.branch === 'main' ? '' : ` into ${at.branch}`
-      const message = `Merge branch '${name}'${into}`
+      const message = valueOf(args, '-m') ?? `Merge branch '${name}'${into}`
       return bringIn(at, 'merge', [treeOf(base), treeOf(theirs)], { message, commit: theirs })
     },
     cherryPick: (at, args) => {
