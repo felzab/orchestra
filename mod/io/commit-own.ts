@@ -43,12 +43,9 @@ interface KeptOut {
   readonly denied: readonly string[]
   /** Each `.key` file whose first line opens with `-----BEGIN`. */
   readonly secret: readonly string[]
-}
-
-interface Looked extends KeptOut {
-  /** Each `.key` file that cannot be opened, so that nobody knows what it holds. */
+  /** Each `.key` file that cannot be opened now, so that nobody knows whether it holds a key. */
   readonly shut: readonly string[]
-  /** Why nothing was looked at, or `null`. */
+  /** Why nobody could look, for a person to read, or `null`. The three lists are empty then and say nothing. */
   readonly fault: string | null
 }
 
@@ -58,11 +55,6 @@ interface Looked extends KeptOut {
  * same files.
  */
 export async function keptOut($: EngineInterface, scope: Scope): Promise<KeptOut> {
-  const { denied, secret } = await lookThrough($, scope)
-  return { denied, secret }
-}
-
-async function lookThrough($: EngineInterface, scope: Scope): Promise<Looked> {
   const { workspace } = scope.place
   const listed = await askGit($, workspace, ['status', '--porcelain', '-z', '-uall', '--no-renames'])
   const isCut = listed.kind === 'done' && new TextEncoder().encode(listed.printed).length >= mostPrinted
@@ -103,7 +95,7 @@ export async function commitOwn($: EngineInterface, scope: Scope, message: strin
   // What was staged before, by the person or by a call that was cut short, would go in past every path left out.
   const emptied = await askGit($, workspace, ['read-tree', '--empty'])
   if (emptied.kind === 'failed') return emptied
-  const { denied, secret, shut, fault } = await lookThrough($, scope)
+  const { denied, secret, shut, fault } = await keptOut($, scope)
   if (fault !== null) return { kind: 'failed', text: fault }
   const [closed] = shut
   if (closed !== undefined) return { kind: 'held', path: closed }

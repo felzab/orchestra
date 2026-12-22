@@ -79,8 +79,24 @@ const steps = [
 ]
 
 test('each step is noted before it is made, the settings before the commit, and what is left out is named', async () => {
-  // An empty folder gets its commit too.
-  const cases: [Files, string[]][] = [[{}, []]]
+  const key = '-----BEGIN PRIVATE KEY-----\n'
+  const cases: [Files, string[]][] = [
+    [
+      {
+        '/shop/.gitignore': 'packages/\nbuild.log\n',
+        '/shop/packages/one/server.pem': key,
+        '/shop/build.log': '1\n',
+        '/shop/.env.local': 'KEY=1\n',
+        '/shop/certs/server.pem': key,
+        '/shop/a.key': key,
+        '/shop/denied.txt': '1\n',
+      },
+      // What the folder's own `.gitignore` keeps out is no news.
+      ['.env.local', 'a.key', 'certs/server.pem', 'denied.txt'],
+    ],
+    // An empty folder gets its commit too.
+    [{}, []],
+  ]
   for (const [files, left] of cases) {
     const folder = plain(files)
     if (left.length === 0) await folder.$.fs.remove('/shop/a.txt')
