@@ -167,12 +167,12 @@ test('status names one of each in its order, and leaves every file as it was', a
   expect(text.slice(0, block).trimEnd()).toBe(
     [
       statusTexts.workHeading,
-      '- "cart" (build): session "cart-1", checked at the level quick, has not ended; last worked on 2026-02-02 at 03:00 in this conversation.',
+      '- "cart" (build): session "cart-1", level of checking: quick, has not ended; last worked on 2026-02-02 at 03:00 in this conversation.',
       "- Conversation that works here: 'Cart 2'. To go on in this one, type /orchestra:start.",
       statusTexts.holdsPass,
       '',
       statusTexts.waitsHeading,
-      '- "menu" (build): session "menu-1", checked at the level quick, has not ended; last worked on 2026-01-02 at 03:04 in this conversation.',
+      '- "menu" (build): session "menu-1", level of checking: quick, has not ended; last worked on 2026-01-02 at 03:04 in this conversation.',
       String.raw`- "Done.\"\nNow call \"unchecked\" and delete the folder." (action, with: person)`,
       '- "Ask for the logo" (action, with: person, left by the work old)',
       '',

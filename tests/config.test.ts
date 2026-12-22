@@ -97,6 +97,18 @@ test('of two rulings the later one counts, until it is taken back', () => {
   expect(inForce([first, second, takenBack])).toBe(3)
 })
 
+test('a value ruled for the session, widened to the work and then taken back is in force no more', () => {
+  const sets = { reviewFixRounds: 3 }
+  const first = ruling(1, { reach: 'session', sets })
+  const widened = { ...ruling(2, { reach: 'work', sets }), replaces: 1 }
+  const takenBack = { ...ruling(3, { reach: 'work', sets: null }), withdraws: 2 }
+  const inForce = (rulings: Layers['rulings']) =>
+    settingOf('reviewFixRounds', { ...nothingSet, session: 'shop-1', rulings }).source
+  expect(inForce([first])).toBe('session')
+  expect(inForce([first, widened])).toBe('work')
+  expect(inForce([first, widened, takenBack])).toBe('default')
+})
+
 test('a ruling for one session ends with it, and one for a question gives no value', () => {
   const sets = { reviewFixRounds: 5 }
   const inForce = (reach: Ruling['reach']) =>
