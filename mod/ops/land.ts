@@ -39,7 +39,8 @@ function landingSteps($: EngineInterface) {
   return {
     findOpenLanding: (landing: Landing) => findOpenLanding($, landing),
     changedBeyondSetUp: (scope: Scope, tree: AgentTree) => changedBeyondSetUp($, scope, tree),
-    askChecks: (checks: readonly LandingCheck[], facts: LandingFacts) => askChecks($, checks, facts),
+    askChecks: (checks: readonly LandingCheck[], facts: LandingFacts, notes: string[]) =>
+      askChecks($, checks, facts, notes),
     mergeInTree: (landing: Landing) => mergeInTree($, landing),
     runSteps: (landing: Landing) => runSteps($, landing),
     mergeLast: (landing: Landing) => mergeLast($, landing),
@@ -101,7 +102,9 @@ async function runLand(
   if (found.kind === 'stops') return failed(found.text)
   const open = await step(landSteps.findOpen, () => steps.findOpenLanding(found.landing))
   if (open.kind === 'stops') return failed(open.text)
-  if (open.commit !== null) return finish($, found, steps, { commit: open.commit, ran: null, said: open.said })
+  // It can name a copy of the person's own edit, so it stands in front of the answer however the call ends.
+  call.notes.push(...open.said)
+  if (open.commit !== null) return finish($, found, steps, { commit: open.commit, ran: null, said: [] })
 
   // The look may have noted a commit of an earlier call in the record, which counts from here on as none of the agent's.
   const prepared = await read()
@@ -119,10 +122,10 @@ async function runLand(
     paths: landing.paths,
     stepPaths: prepared.stepPaths,
   }
-  const refusals = await step(landSteps.askChecks, () => steps.askChecks(checks, facts))
+  const refusals = await step(landSteps.askChecks, () => steps.askChecks(checks, facts, call.notes))
   const firm = findFirm(refusals)
   if (firm !== null) return firm
-  const goOn = (): Promise<Outcome> => bring($, prepared, steps, facts, open.said)
+  const goOn = (): Promise<Outcome> => bring($, call, prepared, steps, facts)
   const [refusal, ...others] = refusals
   if (refusal === undefined) return goOn()
   return { kind: 'refused', refusal: { ...refusal, isPassable: true }, others, work: landing.work, goOn }
@@ -248,35 +251,35 @@ async function findUnready(
 /** Merges in the tree, runs the steps there and merges into the session's branch. */
 async function bring(
   $: EngineInterface,
+  call: Call,
   prepared: Prepared,
   steps: LandingSteps,
   facts: LandingFacts,
-  said: readonly string[],
 ): Promise<Outcome> {
   const { landing } = prepared
-  const { scope, sessionBranch, sessionTip } = landing
+  const { sessionBranch, sessionTip } = landing
   const merged = await step(landSteps.mergeInTree, () => steps.mergeInTree(landing))
   if (merged.kind === 'stops') return failed(merged.text)
   const stepped = await step(landSteps.runSteps, () => steps.runSteps(landing))
   if (stepped.kind === 'stops') return failed(stepped.text)
   // A step can have changed a file in which the person has a change of their own. The other checks have their answer.
   const refusals = await step(landSteps.askChecks, () =>
-    steps.askChecks([carriedCheck($)], { ...facts, stepPaths: stepped.paths }),
+    steps.askChecks([carriedCheck($)], { ...facts, stepPaths: stepped.paths }, call.notes),
   )
   const firm = findFirm(refusals)
   if (firm !== null) return firm
 
   // Directly before the merge, since the steps can take minutes.
-  const bar = await step(landSteps.askBars, () => barOf($, scope))
+  const bar = await step(landSteps.askBars, () => barOf($, call))
   if (bar.kind === 'stops') return failed(bar.text)
-  const tip = await step(landSteps.askBars, () => tipOf($, scope.place.workspace, sessionBranch))
+  const tip = await step(landSteps.askBars, () => tipOf($, call.place.workspace, sessionBranch))
   if (tip !== sessionTip) return failed(landTexts.moved(sessionBranch))
   const last = await step(landSteps.mergeLast, () => steps.mergeLast(landing))
   if (last.kind === 'stops') return failed(last.text)
   return finish($, prepared, steps, {
     commit: last.commit,
     ran: stepped.steps,
-    said: [...said, ...merged.said, ...stepped.said, ...last.said],
+    said: [...merged.said, ...stepped.said, ...last.said],
   })
 }
 
@@ -304,9 +307,14 @@ async function finish(
   const { items: lines } = await step(landSteps.record, () => readLines($, logFolder(folder), asLogLine))
   const landings = lines.filter((line) => isOfKind(line, 'landed'))
   const known = landings.findIndex((line) => line.commit === commit)
+  // The branch came in with the landing of another agent, whose own call writes the line under that agent's name.
+  const isOfOther =
+    stepsRan === null &&
+    known === -1 &&
+    (await step(landSteps.record, () => ask($, scope.place.workspace, ['rev-parse', `${commit}^2`]))).trim() !== tip
   const fields = { agent: name, commit, item: item?.id ?? null, paths, steps: stepsRan ?? [] }
   const logged =
-    known === -1
+    known === -1 && !isOfOther
       ? // It answers `null` where this conversation holds no work any more.
         ((await step(landSteps.record, () => logLine($, scope, 'landed', fields, work))) ?? {
           kind: 'stopped' as const,
@@ -326,7 +334,7 @@ async function finish(
 
   const told = ran([
     (stepsRan === null ? landTexts.landedBefore : landTexts.landed)(name, sessionBranch, commit),
-    stepsRan === null && known === -1 ? landTexts.stepsUnknown : null,
+    isOfOther ? landTexts.ofOther : stepsRan === null && known === -1 ? landTexts.stepsUnknown : null,
     item === null || undeclared.length === 0 ? null : landTexts.undeclared(item.id, undeclared),
     stepsRan === null || stepsRan.length === 0 ? null : landTexts.steps(stepsRan),
     ...said,

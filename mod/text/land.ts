@@ -35,6 +35,8 @@ export const landTexts = {
     `The work of ${name} has landed on "${branch}" as ${commit}.`,
   landedBefore: (name: string, branch: string, commit: string): string =>
     `The work of ${name} had landed on "${branch}" already, as ${commit}. It was not merged again.`,
+  ofOther:
+    'It came in with the landing of another agent, so the log names that one alone. Where its line is still missing, land that agent once more.',
   stepsUnknown:
     "The call that landed it did not come to its end, so the log names none of the project's steps: their exit codes are not known.",
   undeclared: (item: string, paths: readonly string[]): string =>
