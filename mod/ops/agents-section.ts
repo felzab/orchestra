@@ -2,7 +2,6 @@
 // failed and were not taken up. It goes by events alone, as the records and `$.state` hold them, and writes nothing.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession, minutesBetween } from '../core/holder.ts'
-import { findJob, jobWord } from '../core/jobs.ts'
 import { modelOf } from '../core/model.ts'
 import { agentsFolder, ledgerFolder, reportPage, workFolder } from '../core/paths.ts'
 import { asHelper, asLedgerLine, type Helper, type LedgerEntry, openEntries, type Work } from '../core/records.ts'
@@ -58,8 +57,7 @@ async function describeAgents(
   /** Whether a line names an agent that no longer runs and that nobody took up. */
   let isLeft = false
   for (const { value: record } of records.items) {
-    const word = wordOf(record)
-    const { name } = record
+    const { name, job = null } = record
     const successor = successors.get(name) ?? null
     if (await runs($, record)) {
       const last = await lastHeard($, record)
@@ -67,7 +65,7 @@ async function describeAgents(
       running.push(
         statusTexts.running({
           name,
-          word,
+          job,
           model,
           effort: effort === null || String(effort) === named ? null : String(effort),
           quiet: last === null ? null : minutesBetween(last, now),
@@ -75,13 +73,13 @@ async function describeAgents(
       )
     } else if (record.state === 'stopped' || isUnderWay(record)) {
       // One whose record says it runs and that runs no more was stopped by the end of its process.
-      ended.push(statusTexts.stoppedAgent(name, word, successor))
+      ended.push(statusTexts.stoppedAgent(name, job, successor))
       isLeft ||= successor === null
     } else if (record.state === 'failed' && successor === null && !hasReportOfRound(folder, record)) {
-      ended.push(statusTexts.failedAgent(name, word))
+      ended.push(statusTexts.failedAgent(name, job))
       isLeft = true
     } else if (record.state === 'ended' && successor === null && !hasReportOfRound(folder, record)) {
-      ended.push(statusTexts.endedUnreported(name, word))
+      ended.push(statusTexts.endedUnreported(name, job))
       isLeft = true
     }
   }
@@ -94,12 +92,6 @@ async function describeAgents(
 /** Whether the record names the report of its present round, which an end without the call leaves out. */
 const hasReportOfRound = (folder: string, { name, report, rounds = 1 }: Helper): boolean =>
   report === reportPage(folder, name, rounds)
-
-/** The word a person reads for the agent's job, or `null` where its record names none this release knows. */
-function wordOf({ job = null }: Helper): string | null {
-  const found = findJob(job ?? '')
-  return found.kind === 'job' ? jobWord(found.job) : null
-}
 
 /**
  * A dispatch or a message that waits, with what it waits for. One held for the stop waits for nobody once the stop is

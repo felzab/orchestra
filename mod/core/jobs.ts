@@ -1,6 +1,5 @@
 // The jobs an agent of orchestra's is given, and the type of agent each one gets. A job's page under `jobs/` bears its
 // name; where that page is not in the tree yet, the job is briefed without one, so a page is added with no change here.
-import { agentTexts } from '../text/agents.ts'
 
 /** Orchestra's three agent types, each a definition in `agents/`. */
 export type AgentType = 'writer' | 'runner' | 'reviewer'
@@ -47,11 +46,4 @@ export function typeOf(job: Job): AgentType {
 export function getsTree(job: Job): boolean {
   const type = typeOf(job)
   return type === 'writer' || (type === 'runner' && job !== 'research')
-}
-
-/** The word a person reads for an agent of this job. */
-export function jobWord(job: Job): string {
-  const type = typeOf(job)
-  if (type === 'runner') return job === 'research' ? agentTexts.researcher : agentTexts.tester
-  return agentTexts[type]
 }
