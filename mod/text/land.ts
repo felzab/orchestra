@@ -59,7 +59,8 @@ export const landTexts = {
   stepsUnknown:
     "The log did not hold this landing yet and was completed now. Which of the project's steps ran, and how they ended, was not kept.",
   undeclared: (item: string, paths: readonly string[]): string =>
-    `It also changed these files, which the plan does not name for ${item}:\n${listed(paths)}`,
+    `It also changed these files, which the plan does not name for ${item}:\n${listed(paths.slice(0, 20))}` +
+    (paths.length > 20 ? `\n- and ${String(paths.length - 20)} more` : ''),
   steps: (steps: readonly { readonly command: string; readonly exitCode: number }[]): string =>
     `The project's steps that ran:\n${listed(steps.map(({ command, exitCode }) => `${command}: exit code ${String(exitCode)}`))}`,
 }
