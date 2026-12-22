@@ -107,7 +107,7 @@ export const statusTexts = {
       'Type /orchestra:do unchecked state=off to let the rules refuse again.',
     off: (session: string): string => `In the session ${session} the rules refuse again.`,
   },
-  noSession: 'No session is open in this folder, so there is nothing to switch.',
+  noSession: 'No session is open in this folder, so there is nothing to turn on or off.',
 
   // The self-test of `doctor`. Each step reads behind "passed:" or "failed:".
   testedIn: (folder: string, data: string): string =>
