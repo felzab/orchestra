@@ -25,8 +25,6 @@ import type { Run } from './do.ts'
 export interface StopWords {
   /** The reply's last sentence. */
   readonly atOnce: string
-  /** How Claude Code itself stops agents, for the page of commands. */
-  readonly waysOfClaudeCode: string
   /** The two steps of a change of account, for `/orchestra:switch` and the end of the last agent after it. */
   readonly steps: string
 }
