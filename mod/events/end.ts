@@ -120,11 +120,16 @@ export async function answerReport(
   // It ended a second time without the call, or after a call of it broke: its last text is filed as it stands. After a
   // clear, Claude Code takes a message to an agent of the cleared conversation and never starts it again.
   if (isFaulted || record.value.isSentBack === true || dispatcher !== scope.place.conversation) return fileLast()
-  // A hold that cannot be asked is one fault, and the agent is not sent back.
-  const held = await findHold(holds, scope, name).catch(async (error: unknown) => {
-    showFault($, place, await recordFault($, scope, error, place))
-    return 'unknown' as const
-  })
+  // While the person changes the account, each agent files its report, as the switch's reply says, so the send-back
+  // passes the stop. A hold that cannot be asked is one fault, and the agent is not sent back.
+  const recorded = await readJson($, workFile(folder), asWork)
+  const isSwitching = recorded.kind === 'found' && findOpenSession(recorded.value)?.isSwitching === true
+  const held = isSwitching
+    ? null
+    : await findHold(holds, scope, name).catch(async (error: unknown) => {
+        showFault($, place, await recordFault($, scope, error, place))
+        return 'unknown' as const
+      })
   if (held === 'unknown') return close({ state: 'ended' }, { text: endTexts.holdUnknown(name) })
   if (held !== null) {
     // While the person's stop stands, a successor takes its work up once they go on.

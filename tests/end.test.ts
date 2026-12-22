@@ -568,12 +568,17 @@ test('only the last end after a switch notifies the person, and a notification r
   }
 })
 
-test('after a switch an agent that ends without a report as the last is sent nothing, and its end says so with the steps', async () => {
+test('after a switch an agent that ends without a report is sent back once, and the last end is told after its second end', async () => {
   const folder = folderOf({ files: stoppedFiles(true), listed: running(agentId) })
-  const { result } = await end(folder.$, endOf('completed'), makeRegistry(folder.$).dispatchHolds)
-  expect(result.text).toBe(`${endTexts.endedWhileStopped('S1-BUILD')}\n${endTexts.lastEnded(stopTexts.steps)}`)
-  expect(folder.sent).toEqual([])
-  expect(recordOf(folder.files)).toMatchObject({ state: 'ended', report: null })
+  const holds = makeRegistry(folder.$).dispatchHolds
+  const first = await end(folder.$, endOf('completed'), holds)
+  expect(first.result).toEqual({ consumed: endTexts.sentBack('S1-BUILD') })
+  expect([folder.sent, folder.called]).toEqual([[{ to: { agentId }, text: endTexts.callReport }], []])
+  // It ends again without its report: its last text is filed, and this end is the last.
+  const second = await end(folder.$, endOf('completed'), holds)
+  expect(second.result.text).toBe(`${endTexts.unstructured('S1-BUILD', page)}\n${endTexts.lastEnded(stopTexts.steps)}`)
+  expect([folder.sent, folder.called]).toEqual([[{ to: { agentId }, text: endTexts.callReport }], [notified]])
+  expect(recordOf(folder.files)).toMatchObject({ state: 'ended', report: page })
 })
 
 test('the agent whose end this is is not counted, though its own record could not be written', async () => {
@@ -701,6 +706,8 @@ function expected(way: keyof typeof ways, state: keyof typeof folders): AgentRep
     case 'plain':
       return { text: way === 'stopped' ? ownText(way, true) : `${ownText(way, true)}\n${endTexts.stillWork([])}` }
     case 'switch':
+      // Under a switch, each agent files its report, so one that ended without it is sent back.
+      if (way === 'first') return { consumed: ownText(way, false) }
       return { text: `${ownText(way, true)}\n${endTexts.lastEnded(stopTexts.steps)}` }
     case 'unreadable':
       return null
@@ -734,7 +741,7 @@ test("each way of ending in each state of the folder gives one true text, the pr
       expect(text.split('stop stands').length, cell).toBeLessThan(3)
       // Another conversation's folder is no fault, and only the last end after a switch notifies.
       if (state === 'taken') expect(faultsIn(folder), cell).toEqual([])
-      expect(folder.called, cell).toEqual(state === 'switch' ? [notified] : [])
+      expect(folder.called, cell).toEqual(state === 'switch' && way !== 'first' ? [notified] : [])
     }
   }
 })

@@ -1,6 +1,7 @@
 // The start of an agent: the `Agent` call, its spawn, and each request of its loop.
 import type {
   AgentSpawnInput,
+  AgentStatus,
   AgentSpawnResult,
   EngineInterface,
   ToolCallInput,
@@ -760,7 +761,10 @@ function failOn(writes: readonly Written[], step: string = dispatchSteps.record)
   if (failed !== undefined) throw new StepFailed(step, new Error(failed.kind))
 }
 
-/** A message that starts an agent again: held back where an entry of `holds` holds it, and otherwise noted. */
+/**
+ * A message that starts an agent again: held back where an entry of `holds` holds it, and otherwise noted. The program's
+ * send-back to an agent that waits for its own background work is refused, and it and Claude Code's wake pass every hold.
+ */
 async function answerResume(
   $: EngineInterface,
   e: AgentSpawnInput,
@@ -775,9 +779,19 @@ async function answerResume(
   const { work, name, conversation } = found.value
   const scope = scopeFor($, await makeScope($, run), conversation)
   run.know(scope)
+  const path = recordFile(workFolder(scope.place.roots, work), name)
+  const record = await readJson($, path, asHelper)
+  const status = (await $.agent.list()).find(({ id }) => id === agentId)?.status
+  const resume = resumeOf(record.kind === 'found' ? record.value : null, e.prompt, status)
+  // An agent that waits for its own background work has not ended, so the send-back is taken back, and it stays at work.
+  if (resume === 'sendBack' && status === 'waiting') {
+    failOn([await changeJson($, scope, path, asHelper, (old) => (old === null ? null : { isSentBack: false }))])
+    return { deny: endTexts.waitsForItsWork(name) }
+  }
   return start($, e, run, {
     scope,
-    holds,
+    // A message waits while a hold holds; the send-back and Claude Code's own wake belong to a round under way.
+    holds: resume === 'message' ? holds : [],
     name,
     holdBack: async (held) => {
       // A message sent by a ref, or by the program itself, stands in no messages file, so its entry points at none. One
@@ -797,8 +811,25 @@ async function answerResume(
       const entry = { kind: 'message', text, holder: 'coordinator', trigger: held.trigger, agent: name }
       return holdBack($, scope, entry, { ...held, who: name }, work)
     },
-    write: ({ agentId: id }) => noteResume($, scope, { work, name, agentId: id, prompt: e.prompt }),
+    write: ({ agentId: id }) => noteResume($, scope, { work, name, agentId: id, prompt: e.prompt, status }),
   })
+}
+
+/** How Claude Code wakes an agent whose background work is done: its prompt opens so. */
+const wakeMark = '<task-notification>'
+
+/**
+ * What starts an agent again: the program's own send-back, which its record marks before it sends; Claude Code's own wake
+ * of an agent that waits for its background work, which never ended; or a message, which opens a round. `status` is the
+ * agent's in Claude Code's list.
+ */
+function resumeOf(
+  record: Helper | null,
+  prompt: string,
+  status: AgentStatus | undefined,
+): 'sendBack' | 'wake' | 'message' {
+  if (status === 'waiting' && prompt.startsWith(wakeMark)) return 'wake'
+  return record?.isSentBack === true && prompt === endTexts.callReport ? 'sendBack' : 'message'
 }
 
 /**
@@ -808,10 +839,11 @@ async function answerResume(
  *
  * A message starts an agent only after it has ended, since one to an agent that runs is delivered into its turn, so each
  * such start opens a round, as `roundOf` in mod/io/messages.ts heads the message: but the program's own send-back, which
- * is part of the round it ended. The send-back is told apart by its words together with the record's mark that it was
- * sent, which `sendBack` in mod/events/end.ts writes before it sends: the mark alone may stand from an end that never
- * settled, as one a hook beneath took, and the words alone may be the coordinator's. A new round starts without the
- * last one's send-back and without the mark that a call of `report` broke in it.
+ * is part of the round it ended, and Claude Code's own wake, as `resumeOf` tells them. The send-back is told apart by its
+ * words together with the record's mark that it was sent, which `sendBack` in mod/events/end.ts writes before it sends:
+ * the mark alone may stand from an end that never settled, as one a hook beneath took, and the words alone may be the
+ * coordinator's. A new round starts without the last one's send-back and without the mark that a call of `report` broke
+ * in it.
  */
 async function noteResume(
   $: EngineInterface,
@@ -821,7 +853,14 @@ async function noteResume(
     name,
     agentId,
     prompt,
-  }: { readonly work: string; readonly name: string; readonly agentId: string; readonly prompt: string },
+    status,
+  }: {
+    readonly work: string
+    readonly name: string
+    readonly agentId: string
+    readonly prompt: string
+    readonly status: AgentStatus | undefined
+  },
 ): Promise<void> {
   await noteStarted($, agentId)
   const now = timeAt(await $.clock.now())
@@ -832,7 +871,7 @@ async function noteResume(
   const record = await changeJson($, scope, path, asHelper, (old) => {
     if (old === null) return null
     const running = { state: 'running' as const, lastEventAt: now }
-    opened.round = !(old.isSentBack === true && prompt === endTexts.callReport)
+    opened.round = resumeOf(old, prompt, status) === 'message'
     return opened.round ? { ...running, rounds: (old.rounds ?? 1) + 1, isSentBack: false } : running
   })
   if (opened.round) await markReportFault($, agentId, false)

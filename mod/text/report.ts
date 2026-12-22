@@ -230,6 +230,9 @@ export const endTexts = {
   /** The reason of `{ consumed }`, which a call that waited for the agent answers. */
   sentBack: (name: string) =>
     `${name} is still at work: it was sent back to file its report, which follows as a notice.`,
+  /** The refusal of the send-back to an agent that waits for its own background work, which has not ended. */
+  waitsForItsWork: (name: string) =>
+    `${name} waits for work of its own and has not ended, so it is not sent back: its end comes once that work is done.`,
   /** What the agent itself is sent where it ended without the call. */
   callReport:
     'Your turn ended without a call of the tool report. Call report now, once, with the result of this round.',
