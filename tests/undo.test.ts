@@ -1,4 +1,4 @@
-// The operation `undo`: which landing it takes, what it writes down, and where it asks. How a revert that fails is put back
+// The operation `undo`: which landing it takes, what it writes down, and where it asks. What a revert that fails leaves
 // stands in tests/revert.test.ts.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
@@ -368,6 +368,14 @@ test('any other answer than the yes, or none, changes nothing', async () => {
     })
     expect(state()).toEqual(before)
   }
+})
+
+test('with no session open and no branch checked out nobody is asked and nothing is taken back', async () => {
+  const { undo, git, state, asked } = between([yes], false)
+  git('switch', '--detach', 'HEAD')
+  const before = state()
+  expect(await undo()).toEqual({ exitCode: 1, text: expect.stringContaining('no branch checked out') })
+  expect([state(), asked]).toEqual([before, []])
 })
 
 test('what changed while the dialog stood open is seen after the yes', async () => {
