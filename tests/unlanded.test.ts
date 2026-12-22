@@ -70,9 +70,21 @@ function makeShop() {
 
 type Shop = ReturnType<typeof makeShop>
 
+/** Changes a word of the agent's record. */
+const rewrite = ({ files }: Shop, id: string, from: string, to: string): void => {
+  const record = `${data}/shop/agents/${id}.json`
+  files.set(record, (files.get(record) ?? '').replaceAll(from, to))
+}
+const ofEarlierSession = (shop: Shop, id: string): void => {
+  rewrite(shop, id, '"session":"shop-1"', '"session":"shop-0"')
+}
+
 /** What becomes of the agent's tree and branch, and what is then listed of it. The agent bears the case's name. */
 const cases: Readonly<Record<string, (shop: Shop, id: string) => object | null>> = {
-  committed: ({ commit }, id) => ({ commit: commit(treeOf(id), 'a.ts') }),
+  committed: (shop, id) => {
+    ofEarlierSession(shop, id)
+    return { commit: shop.commit(treeOf(id), 'a.ts') }
+  },
   changed: ({ files }, id) => {
     files.set(`${treeOf(id)}/new.ts`, 'one')
     return { commit: null, at: heardAt, isUncommitted: true }
@@ -97,11 +109,10 @@ const cases: Readonly<Record<string, (shop: Shop, id: string) => object | null>>
     git(treeOf(id), 'switch', '-c', 'mine')
     return { commit: commit(treeOf(id), 'c.ts') }
   },
-  landedByLaterSession: ({ git, commit, files }, id) => {
-    commit(treeOf(id), 'd.ts')
-    git('/shop/.claude/worktrees/session', 'merge', '--no-ff', '--no-edit', branchOf(id))
-    const record = `${data}/shop/agents/${id}.json`
-    files.set(record, (files.get(record) ?? '').replace('"session":"shop-1"', '"session":"shop-0"'))
+  landedByLaterSession: (shop, id) => {
+    shop.commit(treeOf(id), 'd.ts')
+    shop.git('/shop/.claude/worktrees/session', 'merge', '--no-ff', '--no-edit', branchOf(id))
+    ofEarlierSession(shop, id)
     return null
   },
   landedWithNewFile: ({ git, commit, files }, id) => {
@@ -110,11 +121,10 @@ const cases: Readonly<Record<string, (shop: Shop, id: string) => object | null>>
     files.set(`${treeOf(id)}/of-hook.ts`, 'one')
     return { commit: null, at: heardAt, isUncommitted: true }
   },
-  inTheCheckoutAlone: ({ git, commit, files }, id) => {
-    commit(treeOf(id), 'f.ts')
-    git('/shop', 'merge', '--no-ff', '--no-edit', branchOf(id))
-    const record = `${data}/shop/agents/${id}.json`
-    files.set(record, (files.get(record) ?? '').replace('"session":"shop-1"', '"session":"shop-0"'))
+  inTheCheckoutAlone: (shop, id) => {
+    shop.commit(treeOf(id), 'f.ts')
+    shop.git('/shop', 'merge', '--no-ff', '--no-edit', branchOf(id))
+    ofEarlierSession(shop, id)
     return null
   },
   discarded: ({ commit, discard }, id) => {
@@ -126,6 +136,13 @@ const cases: Readonly<Record<string, (shop: Shop, id: string) => object | null>>
     commit(treeOf(id), 'h.ts')
     discard(id)
     return { commit: commit(treeOf(id), 'i.ts') }
+  },
+  /** It took up the work of one that was then discarded, and has no commit of its own yet. */
+  whereADiscardedOneEnds: ({ git, made }, id) => {
+    git('/shop', 'worktree', 'remove', treeOf(id))
+    git('/shop', 'branch', '-D', branchOf(id))
+    git('/shop', 'worktree', 'add', '-b', branchOf(id), treeOf(id), branchOf('discarded'))
+    return { commit: made.commitOf(branchOf('discarded')) }
   },
   atWork: ({ commit, running }, id) => {
     running.push(id)
@@ -146,13 +163,15 @@ const cases: Readonly<Record<string, (shop: Shop, id: string) => object | null>>
     files.delete(`${treeOf(id)}/.git`)
     return null
   },
-  recordedElsewhere: ({ files }, id) => {
-    files.set(`${treeOf(id)}/m.ts`, 'one')
-    files.set('/mine/.git/HEAD', '')
-    const record = `${data}/shop/agents/${id}.json`
-    files.set(record, (files.get(record) ?? '').replaceAll(treeOf(id), '/mine'))
-    return null
+  /** Git says which tree is the agent's, also after the project was moved. */
+  recordedElsewhere: (shop, id) => {
+    shop.files.set(`${treeOf(id)}/m.ts`, 'one')
+    shop.files.set('/mine/.git/HEAD', '')
+    rewrite(shop, id, treeOf(id), '/mine')
+    return { commit: null, at: heardAt, isUncommitted: true }
   },
+  /** Git cannot read it, which hides neither it nor another. */
+  damaged: () => ({ commit: null, at: heardAt, isUncommitted: true }),
   ofNoRecord: ({ files, commit }, id) => {
     commit(treeOf(id), 'n.ts')
     files.delete(`${data}/shop/agents/${id}.json`)
@@ -180,7 +199,8 @@ test('each agent that left something neither landed nor discarded is listed with
   const process = {
     run: (...[args, init]: Parameters<typeof runGit>) => {
       folders.push(init?.cwd)
-      return runGit(args, init)
+      const corrupt = { exitCode: 128, stdout: '', stderr: 'fatal: index file corrupt' }
+      return init?.cwd === treeOf('damaged') ? Promise.resolve(corrupt) : runGit(args, init)
     },
   }
   const $ = { ...shop.$, process } as unknown as EngineInterface
@@ -193,6 +213,10 @@ test('each agent that left something neither landed nor discarded is listed with
   const refused = { run: () => Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: dubious ownership' }) }
   const deaf = { ...shop.$, process: refused } as unknown as EngineInterface
   await expect(unlandedWork(deaf, await makeScope(deaf, run), 'shop')).rejects.toThrow('dubious ownership')
+  const list = (path: string) =>
+    path === `${data}/shop/agents` ? Promise.reject(new Error(`EACCES: ${path}: EACCES`)) : shop.$.fs.list(path)
+  const barred = { ...shop.$, fs: { ...shop.$.fs, list } } as unknown as EngineInterface
+  await expect(unlandedWork(barred, await makeScope(barred, run), 'shop')).rejects.toThrow('held')
 })
 
 test('status names what is left with its age, but for an agent at work, and says while nothing is deleted', async () => {
@@ -200,16 +224,21 @@ test('status names what is left with its age, but for an agent at work, and says
   const ask = async (): Promise<string> =>
     (await answerCall(shop.$, makeRegistry(shop.$), callOf('status', 'person'), run)).text
   shop.add('S1-BUILD')
-  shop.add('S2-BUILD')
+  shop.add('S2-BUILD', { state: 'running' })
   shop.running.push('S2-BUILD')
   shop.commit(treeOf('S2-BUILD'), 'b.ts')
   const commit = shop.commit(treeOf('S1-BUILD'), 'a.ts')
   shop.files.set(`${treeOf('S1-BUILD')}/new.ts`, 'one')
   await shop.$.clock.sleep(3 * 24 * 60 * 60 * 1000)
-  expect((await ask()).split('\n\n')).toContain(
-    `${unlandedTexts.heading('shop')}\n- S1-BUILD, last at work 3 days ago: its last Git commit is ` +
-      `${commit.slice(0, 7)}, and it holds changes that are in no Git commit yet (${treeOf('S1-BUILD')})`,
-  )
+  const block =
+    `${unlandedTexts.heading('shop')}\n- S1-BUILD: its last Git commit is ${commit.slice(0, 7)}, made 3 days ago, ` +
+    `and it also holds changes that are in no Git commit yet (${treeOf('S1-BUILD')})`
+  expect((await ask()).split('\n\n')).toContain(block)
+
+  // Of another conversation's agents this process has no list, and its record says that the second one runs.
+  shop.running.length = 0
+  shop.files.set(held, JSON.stringify({ conversation: 'other', title: null, work: 'shop' }))
+  expect((await ask()).split('\n\n')).toContain(block)
 
   const settings = `${data}/my-settings.json`
   for (const [text, isHeld] of [
@@ -220,4 +249,17 @@ test('status names what is left with its age, but for an agent at work, and says
     shop.files.set(settings, text)
     expect([text, (await ask()).includes(unlandedTexts.held)]).toEqual([text, isHeld])
   }
+  // It keeps back the files of this work alone, so the sentence would not be true.
+  shop.files.set(`${data}/shop/rulings.jsonl`, '{"number": 1,\n')
+  expect(await ask()).not.toContain(unlandedTexts.held)
+
+  // An abandoned work leaves it behind too.
+  const path = `${data}/shop/work.json`
+  const end = { at: heardAt, how: 'stopped' }
+  const work = JSON.parse(shop.files.get(path) ?? '') as object
+  shop.files.set(path, JSON.stringify({ ...work, end }))
+  expect((await ask()).split('\n\n')).toContain(block)
+  // A linked worktree is a folder of its own, whose repository has the same trees.
+  shop.files.set(path, JSON.stringify({ ...work, end, workspace: treeOf('S1-BUILD') }))
+  expect(await ask()).not.toContain('S1-BUILD')
 })

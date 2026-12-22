@@ -7,7 +7,7 @@ import { admittedPlaces } from '../mod/core/places.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { Answer, BriefPart, BriefRefusal, ChecklistRule, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { brief, pathRefusal } from '../mod/ops/brief.ts'
+import { brief, pathRefusal, successorRefusal } from '../mod/ops/brief.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { briefCallTexts, briefSteps, briefTexts } from '../mod/text/brief.ts'
 import { planTexts } from '../mod/text/plan.ts'
@@ -757,7 +757,8 @@ test('a call with after reads the orders once, and one that cannot be read ends 
     return folder.$.fs.read(path)
   }
   const after = { item: 'S1', job: 'build', after: 'S1-BUILD' }
-  expect((await callBrief(withFs(folder, { read }), after)).exitCode).toBe(0)
+  // The refusal of a taken path reads every order by itself, so the one on a successor is asked alone.
+  expect((await callBrief(withFs(folder, { read }), after, [], [successorRefusal])).exitCode).toBe(0)
   expect(reads.filter((path) => path === other)).toHaveLength(1)
   const held = (path: string): Promise<string> =>
     path === other

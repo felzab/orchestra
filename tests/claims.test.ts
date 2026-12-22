@@ -100,12 +100,13 @@ test('a writer claims a path once, however it is spelled and by whichever tool, 
 })
 
 test("a second writer's change of a held path is refused with the holder's name, and the ledger stays as it was", async () => {
-  for (const [what, path, a1] of [
-    ['a holder that runs', 'src/a.ts', {}],
-    ['a picture', 'art/logo.png', {}],
-    ['a successor that holds what the second writer once held', 'src/a.ts', { record: { succeeds: 'S2-BUILD' } }],
+  for (const [what, path, a1, a2] of [
+    ['a holder that runs', 'src/a.ts', {}, {}],
+    ['a picture', 'art/logo.png', {}, {}],
+    ['a successor that holds what the second writer once held', 'src/a.ts', { record: { succeeds: 'S2-BUILD' } }, {}],
+    ['an earlier agent that was started again', 'src/a.ts', {}, { record: { succeeds: 'S1-BUILD' } }],
   ] as const) {
-    const shop = shopOf({ a1 })
+    const shop = shopOf({ a1, a2 })
     expect(await write(shop, 'a1', `${treeOf('a1')}/${path}`)).toBe('goes on')
     const answer = await write(shop, 'a2', `${treeOf('a2')}/${path}`)
     expect([what, answer]).toEqual([what, refusalOf(path, 'S1-BUILD')])
@@ -200,6 +201,7 @@ test("the claims of an agent stand in its own work's ledger, also once the conve
   }
   const line = `${JSON.stringify(theirs)}\n`
   const shop = shopOf({
+    a1: { runs: false },
     a2: { record: { succeeds: 'S1-BUILD' } },
     given: {
       files: { [`${data}/bakery/work.json`]: JSON.stringify(other), [`${data}/bakery/ledger/0001.jsonl`]: line },
@@ -245,7 +247,15 @@ test("a successor takes over every claim of the agent it follows, those that one
   await write(shop, 'a1', first)
   await write(shop, 'a1', `${treeOf('a1')}/src/b.ts`)
   const scope = await makeScope(shop.$, run)
-  const take = (name: string, succeeds: string) => takeClaims(shop.$, scope, { work: 'shop', name, succeeds })
+  const take = (name: string, succeeds: string, type = 'orchestra:writer') => {
+    for (const [path, text] of Object.entries(agentFiles('a9', name, { succeeds, type }))) {
+      if (!shop.files.has(path)) shop.files.set(path, text)
+    }
+    return takeClaims(shop.$, scope, { work: 'shop', name, succeeds })
+  }
+  // One that is no writer holds no path, so the writer keeps its own.
+  await take('S1-PROOF', 'S1-BUILD', 'orchestra:runner')
+  expect(await claimsIn(shop)).toEqual(['src/a.ts S1-BUILD', 'src/b.ts S1-BUILD'])
   await take('S2-BUILD', 'S1-BUILD')
   await write(shop, 'a2', `${treeOf('a2')}/src/c.ts`)
   const all = (holder: string): string[] => ['a', 'b', 'c'].map((name) => `src/${name}.ts ${holder}`)
@@ -255,4 +265,64 @@ test("a successor takes over every claim of the agent it follows, those that one
   expect(await claimsIn(shop)).toEqual(all('S2-BUILD'))
   await take('S4-BUILD', 'S2-BUILD')
   expect(await claimsIn(shop)).toEqual(all('S4-BUILD'))
+})
+
+/** Leaves something in a writer's tree: a commit of its own, or a file in none. */
+async function leaveIn(shop: Shop, agentId: string, isCommitted: boolean): Promise<void> {
+  await shop.$.fs.write(`${treeOf(agentId)}/src/a.ts`, 'one\n')
+  if (!isCommitted) return
+  for (const args of [
+    ['add', '-A'],
+    ['commit', '-m', 'Till'],
+  ]) {
+    expect([args, shop.git.run(treeOf(agentId), args).exitCode]).toEqual([args, 0])
+  }
+}
+
+test('an agent that ended with work that is not landed keeps its paths, and a second writer is refused them', async () => {
+  for (const isCommitted of [true, false]) {
+    const shop = shopOf({ a1: { runs: false, record: { state: 'ended' } } })
+    await write(shop, 'a1', first)
+    await write(shop, 'a1', `${treeOf('a1')}/src/b.ts`)
+    await leaveIn(shop, 'a1', isCommitted)
+    await endClaims(shop.$, await makeScope(shop.$, run), { work: 'shop', name: 'S1-BUILD', why: 'ended' })
+    expect([isCommitted, await claimsIn(shop)]).toEqual([isCommitted, ['src/a.ts S1-BUILD', 'src/b.ts S1-BUILD']])
+    expect(await write(shop, 'a2', second)).toEqual(refusalOf('src/a.ts', 'S1-BUILD'))
+    // As its successor, whose taking over at the start was cut short, the second writer goes on.
+    for (const [path, text] of Object.entries(agentFiles('a2', 'S2-BUILD', { succeeds: 'S1-BUILD' }))) {
+      shop.files.set(path, text)
+    }
+    expect(await write(shop, 'a2', second)).toBe('goes on')
+    expect([isCommitted, await claimsIn(shop)]).toEqual([isCommitted, ['src/a.ts S2-BUILD', 'src/b.ts S1-BUILD']])
+  }
+})
+
+test('where git cannot say what an agent left, its claims stay and a second writer is refused', async () => {
+  const shop = shopOf({ a1: { runs: false, record: { state: 'ended' } } })
+  await write(shop, 'a1', first)
+  await leaveIn(shop, 'a1', true)
+  const process = { run: () => Promise.reject(new Error('$.process.run(git) failed to start: EACCES')) }
+  const shut = { ...shop, $: { ...shop.$, process } as unknown as EngineInterface }
+  const scope = await makeScope(shut.$, run)
+  await endClaims(shut.$, scope, { work: 'shop', name: 'S1-BUILD', why: 'ended' }).catch(() => undefined)
+  expect(await claimsIn(shut)).toEqual(['src/a.ts S1-BUILD'])
+  expect(await write(shut, 'a2', second)).toEqual(refusalOf('src/a.ts', 'S1-BUILD'))
+})
+
+test("where a successor holds nothing in the end, the paths go back to the earlier agent's work, which still waits", async () => {
+  for (const how of ['ended', 'discarded', 'it never reported'] as const) {
+    const shop = shopOf({
+      a1: { runs: false, record: { state: 'ended' } },
+      a2: { runs: false, record: { state: 'stopped', succeeds: 'S1-BUILD' } },
+    })
+    await write(shop, 'a1', first)
+    await leaveIn(shop, 'a1', true)
+    const scope = await makeScope(shop.$, run)
+    await takeClaims(shop.$, scope, { work: 'shop', name: 'S2-BUILD', succeeds: 'S1-BUILD' })
+    if (how !== 'it never reported') await endClaims(shop.$, scope, { work: 'shop', name: 'S2-BUILD', why: how })
+    for (const [path, text] of Object.entries(agentFiles('a3', 'S3-BUILD'))) shop.files.set(path, text)
+    const answer = await write(shop, 'a3', `${treeOf('a3')}/src/a.ts`)
+    expect([how, answer]).toEqual([how, refusalOf('src/a.ts', 'S1-BUILD')])
+    expect([how, await claimsIn(shop)]).toEqual([how, ['src/a.ts S1-BUILD']])
+  }
 })

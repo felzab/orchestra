@@ -4,8 +4,8 @@ import { isMatched } from '../core/globs.ts'
 import { gateFolder, logFolder, sessionCacheFolder } from '../core/paths.ts'
 import { asLogLine, isOfKind, type LogLine } from '../core/records.ts'
 import { entryId } from '../core/time.ts'
-import type { Call, Operation, Outcome, Scope } from '../core/types.ts'
-import { readSettings, settingsPath, type Settings } from '../io/config.ts'
+import type { Call, Operation, Outcome } from '../core/types.ts'
+import { readSettings } from '../io/config.ts'
 import { git } from '../io/git.ts'
 import { barOf } from '../io/landing-bars.ts'
 import { logLine } from '../io/log.ts'
@@ -43,7 +43,10 @@ async function runGate($: EngineInterface, call: Call): Promise<Outcome> {
   const bar = await step(gateSteps.askBars, () => barOf($, call))
   if (bar.kind === 'stops') return failed(bar.text)
   const settings = await step(gateSteps.readSettings, () => readSettings($, call))
-  if (settings.unsure.includes('gate')) return failed(gateTexts.unsure(whyUnsure(call, settings)))
+  if (settings.unsure.includes('gate')) {
+    const told = settings.refused.filter(({ key }) => key === 'gate' || key === null).map(({ text }) => text)
+    return failed(gateTexts.unsure(told))
+  }
   const { value } = settings.inForce.gate
   if (value === null) return ran([gateTexts.notSet])
   const commands =
@@ -64,7 +67,8 @@ async function runGate($: EngineInterface, call: Call): Promise<Outcome> {
     const init = { folder: workspace, output, timeoutMs: null, mayAsk }
     const run = await step(gateSteps.run, () => runProject($, call, command, init))
     if (run.kind === 'notRun') {
-      mayAsk = false
+      // A no is noted for each command the dialog showed, so only an open question could come again.
+      if (run.why === 'unasked') mayAsk = false
       lines.push(gateTexts.notRun(command, run.why))
       continue
     }
@@ -83,16 +87,9 @@ async function runGate($: EngineInterface, call: Call): Promise<Outcome> {
     lines.join('\n'),
     unlogged === null ? null : gateTexts.unlogged(unlogged.text),
   ])
-  const hasPassed = mayAsk && results.every(({ exitCode }) => exitCode === 0)
+  const hasPassed = results.length === commands.length && results.every(({ exitCode }) => exitCode === 0)
   return hasPassed && unlogged === null ? told : failed(told.text)
 }
-
-/** The sentences on the files that may say something of `gate` and could not be read, and on a value of it that is refused. */
-const whyUnsure = (scope: Scope, { refused }: Settings): readonly string[] =>
-  refused
-    // The person's own file holds no check of a project.
-    .filter(({ key, path }) => key === 'gate' || (key === null && path !== settingsPath(scope, 'person')))
-    .map(({ text }) => text)
 
 /**
  * Each command whose patterns match a path that landed or was taken back since the last gate in which that very command

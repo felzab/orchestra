@@ -22,7 +22,13 @@ const steps = {
     command: { ...text, description: 'The command, as it is typed in a shell.' },
     paths: {
       type: 'array',
-      items: text,
+      items: {
+        type: 'string',
+        // `mod/core/globs.ts` matches nothing by a pattern that holds one of them, so that the command would never run.
+        pattern: '^[^{[]+$',
+        description:
+          'A path pattern, in which `*`, `**` and `?` stand for other characters and neither `{` nor `[` may stand.',
+      },
       description:
         'Path patterns from the root of the repository; the command is run where a changed path matches one.',
     },

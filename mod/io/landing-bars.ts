@@ -5,7 +5,6 @@ import { workFile, workFolder } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
 import type { Phase, Scope } from '../core/types.ts'
 import { landingBarTexts } from '../text/landing-bars.ts'
-import { workTexts } from '../text/work.ts'
 import { git } from './git.ts'
 import { look } from './holder.ts'
 import { readJson } from './store.ts'
@@ -32,7 +31,7 @@ export async function barOf($: EngineInterface, scope: Scope): Promise<Phase<Unb
 
   const folder = workFolder(scope.place.roots, standing.held.work)
   const work = await readJson($, workFile(folder), asWork)
-  if (work.kind === 'unreadable') return stops(nameFile(work.file))
+  if (work.kind === 'unreadable') return stops(landingBarTexts.workUnread(nameFile(work.file)))
   const session = work.kind === 'found' ? findOpenSession(work.value) : null
   if (work.kind === 'missing' || session === null) return stops(landingBarTexts.noSession)
   if (session.branch === null) return stops(landingBarTexts.noBranch(session.name, work.value.kind))
@@ -47,7 +46,7 @@ export async function barOf($: EngineInterface, scope: Scope): Promise<Phase<Unb
 export async function branchAt($: EngineInterface, folder: string): Promise<Phase<{ readonly branch: string | null }>> {
   const shown = await git($, folder, ['branch', '--show-current'])
   if (shown === 'missing') return stops(landingBarTexts.noGit)
-  if (shown.exitCode !== 0) return stops(workTexts.gitRefusal(shown.stderr.trim()))
+  if (shown.exitCode !== 0) return stops(landingBarTexts.gitRefusal(folder, shown.stderr.trim()))
   const branch = shown.stdout.trim()
   return { kind: 'goes', said: [], branch: branch === '' ? null : branch }
 }

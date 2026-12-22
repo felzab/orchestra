@@ -96,7 +96,7 @@ type Shop = ReturnType<typeof shop>
 const unfinished = `Unfinished work of ${name}`
 const own = "The agent's own"
 
-test('what an agent left is kept on its branch, which the log names with its last commit', async () => {
+test('what an agent left is kept on its branch, which the log names with its last commit, and the tree goes', async () => {
   const cases: readonly (readonly [string, (made: Shop) => unknown, readonly unknown[]])[] = [
     [
       'a changed and a new file',
@@ -105,6 +105,14 @@ test('what an agent left is kept on its branch, which the log names with its las
         write('Kasse für [alle].ts')
       },
       [[branch, unfinished, ['Kasse für [alle].ts', 'b.txt']]],
+    ],
+    [
+      'a deletion the agent has staged',
+      ({ does, files }) => {
+        files.delete(`${tree}/b.txt`)
+        does(tree, 'add', '-A')
+      },
+      [[branch, unfinished, ['b.txt']]],
     ],
     ['commits alone', ({ commit }) => commit('a.ts'), [[branch, own, ['a.ts']]]],
     ['nothing', () => undefined, []],
@@ -128,21 +136,17 @@ test('what an agent left is kept on its branch, which the log names with its las
   for (const [state, prepare, expected] of cases) {
     const made = shop()
     prepare(made)
-    const { text } = await made.call()
+    const { text, exitCode } = await made.call()
     expect([state, made.kept()]).toEqual([state, expected])
     expect(made.discarded()).toMatchObject([{ agent: name, reason }])
+    expect([state, exitCode, made.treeStands(), made.git.commitOf(branch) !== null]).toEqual([
+      state,
+      0,
+      false,
+      expected.length > 0,
+    ])
     expect(text).toContain(expected.length > 0 ? branch : discardTexts.noneKept)
   }
-})
-
-test('a call after one that was cut short goes on from there: no second commit and no second line', async () => {
-  const made = shop()
-  made.commit('a.ts')
-  const tip = made.git.commitOf(branch)
-  const line = { at: recorded.createdAt, kind: 'discarded', session: 'shop-1', conversation: me, agent: name, reason }
-  made.files.set(log, `${JSON.stringify({ ...line, branches: [{ branch, tip }] })}\n`)
-  await made.call()
-  expect([made.discarded().length, made.git.commitOf(branch)]).toEqual([1, tip])
 })
 
 test("the agent's claims end with its work, and its record holds the last commit", async () => {
@@ -219,17 +223,6 @@ test('commits that no record would know get a branch of their own, and the first
       },
       [[apart, unfinished, ['a.ts']]],
     ],
-    [
-      'on the new branch, at the last commit of the first',
-      ({ commit, does }) => {
-        commit('a.ts')
-        does(tree, 'switch', '-c', apart)
-      },
-      [
-        [branch, own, ['a.ts']],
-        [apart, own, ['a.ts']],
-      ],
-    ],
   ]
   for (const [state, prepare, expected] of cases) {
     const made = shop()
@@ -238,6 +231,8 @@ test('commits that no record would know get a branch of their own, and the first
     await made.call()
     expect([state, made.kept()]).toEqual([state, expected])
     expect([state, made.git.commitOf('other')]).toEqual([state, other])
+    const standing = [branch, apart].filter((one) => made.git.commitOf(one) !== null)
+    expect([state, standing, made.treeStands()]).toEqual([state, made.kept().map(([one]) => one), false])
   }
 })
 
@@ -253,13 +248,23 @@ test('a branch is written down before it is cut, and none is cut where that cann
   expect((JSON.parse(made.files.get(record) ?? '') as Helper).created?.at(-1)).toEqual({ kind: 'branch', name: apart })
 })
 
-test('where a hook refuses the commit nothing is given up, and its words are told', async () => {
-  const made = shop()
-  made.write('a.ts')
-  made.git.hooks.set('pre-commit', 'the tests fail')
-  const { text, exitCode } = await made.call()
-  expect(text).toContain('> the tests fail')
-  expect([exitCode, made.discarded(), made.treeStands(), made.files.has(`${tree}/a.ts`)]).toEqual([1, [], true, true])
+test('where the files cannot all go into a commit nothing is given up, and the answer says why', async () => {
+  // The last field: whether the branch for a tree on none was cut before that.
+  const cases: readonly (readonly [string, (made: Shop) => unknown, boolean])[] = [
+    ['Git said:', ({ does }) => does('/shop', 'config', 'commit.gpgsign', 'true'), true],
+    // The commit would hold the name of its last commit in place of its files.
+    [`${tree}/till/sub`, ({ files }) => files.set(`${tree}/till/sub/.git/HEAD`, ''), false],
+  ]
+  for (const [word, prepare, isCut] of cases) {
+    const made = shop()
+    made.does(tree, 'switch', '--detach', 'HEAD')
+    made.write('a.ts')
+    prepare(made)
+    const { text, exitCode } = await made.call()
+    expect(text).toContain(word)
+    expect([exitCode, made.discarded(), made.treeStands(), made.files.has(`${tree}/a.ts`)]).toEqual([1, [], true, true])
+    expect([word, made.git.commitOf(apart) !== null]).toEqual([word, isCut])
+  }
 })
 
 test('an agent that runs, or of which that cannot be read, keeps its work', async () => {
@@ -327,7 +332,7 @@ test('without its line in the log the tree stays, though the work is committed',
     prepare(made)
     const { text, exitCode } = await made.call()
     expect(text).toContain(word)
-    expect(text).toContain(`the tree of ${name} was not removed`)
+    expect(text).toContain(`${name}'s copy of the project was not removed`)
     expect([exitCode, made.treeStands()]).toEqual([1, true])
     expect(made.does('/shop', 'log', '-1', '--format=%s', branch)).toBe(unfinished)
   }
@@ -355,4 +360,11 @@ test('git changes nothing in a folder that is no tree of the agent, which is nam
     expect(text).toContain(discardTexts.treeStays(name, ''))
     expect(text).toContain(branch)
   }
+
+  // Nobody has looked into the folder, so that it held nothing is not known.
+  const empty = shop()
+  empty.files.delete(`${tree}/.git`)
+  const { text } = await empty.call()
+  expect(text).toContain(discardTexts.treeStays(name, ''))
+  expect(text).not.toContain(discardTexts.noneKept)
 })

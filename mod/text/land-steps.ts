@@ -7,6 +7,9 @@ const listed = (paths: readonly string[]): string => paths.map((path) => `\`${pa
 const notMerged = "Nothing was merged into the session's branch."
 
 export const landStepsTexts = {
+  /** `told` holds a sentence on each file. */
+  unsure: (told: readonly string[]): string =>
+    ["Which steps the project's `land.steps` asks for cannot be told, so none was run.", ...told, notMerged].join('\n'),
   changed: (paths: readonly string[]): string =>
     `The project's steps changed these files of the landing: ${listed(paths)}.`,
 

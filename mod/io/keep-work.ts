@@ -1,23 +1,23 @@
 // What an agent left uncommitted, kept on a branch before its tree goes.
 import type { EngineInterface } from 'claude-code'
-import { workFile, workFolder } from '../core/paths.ts'
+import { workFile } from '../core/paths.ts'
 import { asHelper, asWork } from '../core/records.ts'
 import type { AgentTree, Phase, Scope } from '../core/types.ts'
 import { discardTexts } from '../text/discard.ts'
 import { keepWorkTexts } from '../text/keep-work.ts'
-import { findStarted, recordFile } from './agents.ts'
+import { recordFile } from './agents.ts'
 import { git, type GitResult } from './git.ts'
-import { gitWithHooks } from './hooks.ts'
+import { isInSession } from './remove-tree.ts'
 import { changeJson, readJson } from './store.ts'
 import { branchOf } from './tree-record.ts'
-import { changedBeyondSetUp, leftBySetUp } from './tree-setup.ts'
+import { changedBeyondSetUp } from './tree-setup.ts'
 import { endUnwritten } from './work.ts'
 
 /**
  * Each branch that stays, with its last commit, as the log's line `discarded` holds them. The tree's own stays where the
  * session's branch does not hold that commit. A second one stays where the tree stood on no branch or on another one.
  */
-interface Kept {
+export interface Kept {
   readonly branches: readonly { readonly branch: string; readonly tip: string }[]
 }
 
@@ -56,28 +56,10 @@ export async function keepWork($: EngineInterface, scope: Scope, tree: AgentTree
 
 /** The last commit of a branch, or `null` where there is no such branch. */
 async function tipOf($: EngineInterface, folder: string, branch: string): Promise<string | null> {
-  const answer = await git($, folder, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
+  const answer = await runGit($, folder, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
   // It ends with 1 where there is none.
   if (answer === 'missing' || answer.exitCode > 1) throw new Error(wordsOf(answer))
   return answer.exitCode === 0 ? answer.stdout.trim() : null
-}
-
-/**
- * Whether the branch of the agent's session holds the commit, as `removeTree` asks before it deletes the agent's branch.
- * Where that branch is not known or gone, what the session's checkout stands on counts in its place.
- */
-async function isInSession($: EngineInterface, scope: Scope, agentId: string, commit: string): Promise<boolean> {
-  const { workspace, roots } = scope.place
-  const started = await findStarted($, agentId)
-  const work =
-    started.kind === 'found'
-      ? await readJson($, workFile(workFolder(roots, started.value.work)), asWork)
-      : ({ kind: 'missing' } as const)
-  const sessions = work.kind === 'found' ? work.value.sessions : []
-  const branch = started.kind === 'found' ? sessions.find(({ name }) => name === started.value.session)?.branch : null
-  const tip = typeof branch === 'string' ? await tipOf($, workspace, branch) : null
-  const answer = await git($, workspace, ['merge-base', '--is-ancestor', commit, tip ?? 'HEAD'])
-  return answer !== 'missing' && answer.exitCode === 0
 }
 
 /** Commits the rest to the branch it belongs on, and gives why that failed, or `null`. */
@@ -89,9 +71,12 @@ async function commitRest(
   apart: string,
 ): Promise<string | null> {
   const { path } = tree
-  // The agent may have staged what the set-up left.
-  if ((await leftBySetUp($, scope, tree.agentId)).files.length > 0) await linesOf($, path, ['reset'])
+  // The agent may have staged what the set-up left, or a deletion, whose path `add` finds nowhere any more.
+  await linesOf($, path, ['reset'])
   const changed = await changedBeyondSetUp($, scope, tree)
+  // Git names a repository of its own as one folder and would commit nothing of its files.
+  const inside = changed.find((one) => one.endsWith('/'))
+  if (inside !== undefined) return keepWorkTexts.holdsRepository(name, path, inside.slice(0, -1))
   const [at = ''] = await linesOf($, path, ['branch', '--show-current'])
   // On `apart` a call that was cut short had begun.
   const isElsewhere = at !== tree.branch && at !== apart
@@ -102,15 +87,16 @@ async function commitRest(
       ),
     )
     if (unwritten !== null) return unwritten.text
-    const cut = await git($, path, ['switch', '-c', apart])
+    const cut = await runGit($, path, ['switch', '-c', apart])
     if (hasFailed(cut)) return keepWorkTexts.notKept(name, path, wordsOf(cut))
   }
   if (changed.length === 0) return null
   const stdin = changed.map((one) => `${one}\0`).join('')
   // By standard input, since a command line of Windows ends at about 32,000 letters.
   const byInput = ['--pathspec-from-file=-', '--pathspec-file-nul']
-  const added = await git($, path, ['--literal-pathspecs', 'add', '-A', ...byInput], { stdin })
-  const answer = hasFailed(added) ? added : await gitWithHooks($, path, ['commit', '-m', keepWorkTexts.message(name)])
+  const added = await runGit($, path, ['--literal-pathspecs', 'add', '-A', ...byInput], { stdin })
+  // Without the project's hooks: they guard its history, and this commit never lands.
+  const answer = hasFailed(added) ? added : await runGit($, path, ['commit', '-m', keepWorkTexts.message(name)])
   return hasFailed(answer) ? keepWorkTexts.notKept(name, path, wordsOf(answer)) : null
 }
 
@@ -127,15 +113,28 @@ async function isHeld($: EngineInterface, tree: string, folder: string): Promise
     .some((branch) => sessions.includes(branch) || branch.startsWith(branchOf('')))
 }
 
+/**
+ * Every git of this module. An `add` of a tree with many files takes longer than the 30 seconds a call has by itself, and
+ * on Windows git opens no path of more than 260 signs unless it is set so.
+ */
+function runGit(
+  $: EngineInterface,
+  folder: string,
+  args: readonly string[],
+  init: { readonly stdin?: string } = {},
+): Promise<GitResult | 'missing'> {
+  return git($, folder, ['-c', 'core.longpaths=true', ...args], { timeoutMs: 600_000, ...init })
+}
+
 const hasFailed = (answer: GitResult | 'missing'): boolean => answer === 'missing' || answer.exitCode !== 0
 
-/** What git and a hook of the project's printed. */
+/** What git printed. */
 const wordsOf = (answer: GitResult | 'missing'): string =>
   answer === 'missing' ? answer : `${answer.stdout}\n${answer.stderr}`.trim()
 
 /** The lines git prints. It throws in git's words where git does not answer. */
 async function linesOf($: EngineInterface, folder: string, args: readonly string[]): Promise<readonly string[]> {
-  const answer = await git($, folder, args)
+  const answer = await runGit($, folder, args)
   if (answer === 'missing' || answer.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${wordsOf(answer)}`)
   return answer.stdout.split('\n').filter((line) => line !== '')
 }

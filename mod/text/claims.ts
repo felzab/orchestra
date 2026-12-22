@@ -6,11 +6,11 @@ export const claimTexts = {
     'the coordinator where your work needs a change in it.',
 
   /** Why a claim was closed, as its line in the ledger keeps it. */
-  landed: (name: string): string => `The work of ${name} has landed.`,
+  landed: (name: string): string => `The work of ${name} is merged in Git.`,
   discarded: (name: string): string => `The work of ${name} was discarded.`,
-  ended: (name: string): string => `${name} ended, and its tree and its branch hold nothing.`,
+  ended: (name: string): string => `${name} ended, and its own folder and its branch in Git hold no change.`,
   /** For a claim that outlived its agent, met by the next writer. */
-  left: (name: string): string => `${name} neither runs nor has work that waits to land.`,
+  left: (name: string): string => `${name} does not run, and no work of it waits to be merged in Git.`,
 }
 
 /** The names of the steps, as a fault gives them. */

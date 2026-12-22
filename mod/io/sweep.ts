@@ -17,8 +17,13 @@ import { findAllWorks } from './works.ts'
 import { listBranches } from './workspace.ts'
 
 const day = 24 * 60 * 60 * 1000
-/** A server that does not answer costs seconds at each branch, so past this no other one is asked at this time. */
-const branchesLimit = 10_000
+/**
+ * `begin` answers only behind the sweep. A large folder takes long to delete, and a server that does not answer costs
+ * seconds at each branch, so past this no other session is looked at this time, neither for the one nor for the other.
+ */
+const longest = 10_000
+/** Stands for the end of a session that is open. */
+const never = new Date(0).toISOString()
 
 /** Whether what was kept since this moment, of this session, has been kept long enough. */
 type IsOver = (session: Session, since: string) => boolean
@@ -35,6 +40,7 @@ export async function sweep($: EngineInterface, call: Call): Promise<readonly st
   const here = works.filter((work) => work.workspace === workspace)
   const branches = here.length === 0 ? [] : (await listBranches($, workspace)).branches
   const now = await $.clock.now()
+  let isLate = false
   const said: string[] = []
   const gone = { sessions: [] as string[], branches: [] as string[] }
   for (const work of works) {
@@ -49,9 +55,11 @@ export async function sweep($: EngineInterface, call: Call): Promise<readonly st
     }
     for (const session of ended.filter((one) => isOver(one, one.end ?? ''))) {
       call.signal.throwIfAborted()
+      if (isLate) break
       const { stayed, isEmptied } = await clearSession($, call, work, session.name)
       if (stayed.length > 0) said.push(sweepTexts.stayed(session.name, stayed))
       if (isEmptied) gone.sessions.push(session.name)
+      isLate = (await $.clock.now()) - now > longest
     }
     for (const { session, at, branch, tip } of discards) {
       call.signal.throwIfAborted()
@@ -62,13 +70,16 @@ export async function sweep($: EngineInterface, call: Call): Promise<readonly st
   if (gone.sessions.length + gone.branches.length > 0) await logLine($, call, 'swept', gone)
 
   const from = await $.clock.now()
-  for (const { name: work, sessions } of here) {
-    for (const { name } of sessions.filter(({ branch }) => branch !== null && branches.includes(branch))) {
-      call.signal.throwIfAborted()
-      if ((await $.clock.now()) - from > branchesLimit) return said
-      const sentence = await settleBranch($, call, { work, name })
-      if (sentence !== null) said.push(sentence)
-    }
+  const standing = here
+    .flatMap(({ name: work, sessions }) => sessions.map((session) => ({ ...session, work })))
+    .filter(({ branch }) => branch !== null && branches.includes(branch))
+    // The one that ended last comes first, so that old ones that stay for good use up no time that it needs.
+    .sort((one, other) => Date.parse(other.end ?? never) - Date.parse(one.end ?? never))
+  for (const { work, name } of standing) {
+    call.signal.throwIfAborted()
+    if ((await $.clock.now()) - from > longest) break
+    const sentence = await settleBranch($, call, { work, name })
+    if (sentence !== null) said.push(sentence)
   }
   return said
 }
@@ -100,37 +111,48 @@ async function clearSession($: EngineInterface, call: Call, work: Work, session:
       return { stayed: [], isEmptied: false }
     }
   }
-  const { doomed, isWhole } = await chooseDoomed($, work.workspace, folder)
-  const stayed: Unreadable[] = []
+  const { doomed, isWhole, unread } = await chooseDoomed($, work.workspace, folder)
+  const stayed = [...unread]
   for (const path of doomed) stayed.push(...(await removeFolder($, path)))
   if (isWhole && stayed.length === 0) await noteSwept($, call, work.name, session)
   return { stayed, isEmptied: doomed.length > 0 && stayed.length === 0 }
 }
 
-/** What may go of a session's folder: the whole of it, or each entry beside those of the trees that stand. */
+/**
+ * What may go of a session's folder: the whole of it, or each entry beside those of the trees that stand, and nothing where
+ * a folder in it cannot be listed.
+ */
 async function chooseDoomed(
   $: EngineInterface,
   workspace: string,
   folder: string,
-): Promise<{ readonly doomed: readonly string[]; readonly isWhole: boolean }> {
+): Promise<{
+  readonly doomed: readonly string[]
+  readonly isWhole: boolean
+  readonly unread: readonly Unreadable[]
+}> {
+  const unread: Unreadable[] = []
   const list = async (path: string) => {
     const listed = await reach($, path, $.fs.list(path))
+    if (listed.kind === 'unreadable') unread.push(listed.file)
     return listed.kind === 'found' ? listed.value : []
   }
   const inside = await list(folder)
   const scratch = `${folder}/scratch`
   const hasScratch = inside.some(({ name, kind, isLink }) => name === 'scratch' && kind === 'dir' && !isLink)
   const names = hasScratch ? (await list(scratch)).map(({ name }) => name) : []
+  if (unread.length > 0) return { doomed: [], isWhole: false, unread }
   const ofTrees = names.filter((name) => name.startsWith('agent-'))
-  // Where git cannot say which trees stand, each counts as standing.
-  const trees = ofTrees.length === 0 ? [] : await listTrees($, workspace).catch(() => null)
+  // Where git cannot say which trees stand, or the project's folder is out of reach, each counts as standing.
+  const readTrees = async () => ((await $.fs.exists(workspace)) ? listTrees($, workspace) : null)
+  const trees = ofTrees.length === 0 ? [] : await readTrees().catch(() => null)
   const kept = ofTrees.filter((name) => trees === null || trees.some(({ path }) => path.endsWith(`/${name}`)))
-  if (kept.length === 0) return { doomed: [folder], isWhole: true }
+  if (kept.length === 0) return { doomed: [folder], isWhole: true, unread }
   const doomed = [
     ...inside.filter(({ name }) => name !== 'scratch').map(({ name }) => `${folder}/${name}`),
     ...names.filter((name) => !kept.includes(name)).map((name) => `${scratch}/${name}`),
   ]
-  return { doomed, isWhole: false }
+  return { doomed, isWhole: false, unread }
 }
 
 /** Notes in the session's record, read anew, that its folder is gone. Where that cannot be written the next sweep does it. */
