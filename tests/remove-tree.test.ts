@@ -267,7 +267,6 @@ test('a tree that holds something, or whose agent may run, stays with all in it 
       },
       'a.txt',
     ],
-    ['a missing file, not landed', 'unused', (one) => one.files.delete(`${inTree}/a.txt`), 'a.txt'],
     [
       "one of the set-up's that the agent changed",
       'landed',
@@ -417,6 +416,15 @@ test('a tree that holds something, or whose agent may run, stays with all in it 
     expect(removed.kind === 'kept' ? removed.why : '').toContain(says)
     expect(one.files.get('C:/mine/keep.txt')).toEqual('mine\n')
   }
+})
+
+test('files that are only missing keep an unused tree, which counts as begun, since a removal cut short leaves it so', async () => {
+  const one = await projectOf()
+  one.files.delete(`${inTree}/a.txt`)
+  const before = one.stands()
+  const removed = await one.remove('unused')
+  expect([removed, one.stands(), one.steps]).toMatchObject([{ kind: 'kept', isBegun: true }, before, []])
+  expect(removed.kind === 'kept' ? removed.why : '').toContain('a.txt')
 })
 
 test('each link git does not track goes as a link before git is called, and one that stays keeps git away', async () => {

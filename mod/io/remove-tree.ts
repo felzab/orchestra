@@ -28,7 +28,8 @@ type Removed =
       readonly why: string
       /**
        * Whether the removal had begun, so that the tree may no longer be whole. It begins only once the looks have found
-       * nothing in the tree that would be lost. False where one of them kept everything as it was.
+       * nothing in the tree that would be lost. False where one of them kept everything as it was. A tree of the reason
+       * `unused` in which files are only missing counts as begun, since an earlier call that was cut short leaves it so.
        */
       readonly isBegun: boolean
     }
@@ -102,7 +103,7 @@ async function takeAway(
     throw new Stays(treeReasons.notLanded(tree.branch))
   }
   const isWhole = entry !== undefined && isThere
-  if (isWhole) await judgeChanges($, scope, { ...tree, path }, reason)
+  if (isWhole) await judgeChanges($, scope, { ...tree, path }, { reason, noteBegin })
   const hasSubmodules = isWhole && (await judgeSubmodules($, path, main))
 
   // Directly before the first thing goes, since a message may have started the agent again while git was asked.
@@ -111,7 +112,7 @@ async function takeAway(
   noteBegin()
   if (isWhole) {
     await removeLinks($, path, hasSubmodules)
-    await clearSetUp($, scope, { ...tree, path }, reason)
+    await clearSetUp($, scope, { ...tree, path })
   }
   const words = entry === undefined ? null : await removeListed($, workspace, { entry, path, hasSubmodules })
   const left = (await $.fs.exists(path)) ? [treeTexts.folderLeft(path, words)] : []
@@ -207,15 +208,26 @@ async function judgeEntry(
   }
 }
 
-/** Refuses a tree with a change in no commit. What the set-up left is none, nor what a removal cut short took after a landing. */
-async function judgeChanges($: EngineInterface, scope: Scope, tree: AgentTree, reason: Reason): Promise<void> {
+/**
+ * Refuses a tree with a change in no commit. What the set-up left is none. Nor is a file that is only missing once the
+ * work has landed or was given up: a commit holds each deletion of the agent's by then, so a removal cut short took it. An
+ * unused tree may lack it by the agent's own doing, so that one stays.
+ */
+async function judgeChanges(
+  $: EngineInterface,
+  scope: Scope,
+  tree: AgentTree,
+  { reason, noteBegin }: Pick<Task, 'reason' | 'noteBegin'>,
+): Promise<void> {
   const changed = await changedBeyondSetUp($, scope, tree)
   if (changed.length === 0) return
-  const missing = new Set(
-    reason === 'landed' ? (await readChanges($, tree.path)).filter(isOnlyMissing).map(pathOf) : [],
-  )
+  const missing = new Set((await readChanges($, tree.path)).filter(isOnlyMissing).map(pathOf))
   const beyond = changed.filter((path) => !missing.has(path))
-  if (beyond.length > 0) throw new Stays(treeReasons.changed(beyond))
+  if (beyond.length === 0) {
+    if (reason !== 'unused') return
+    noteBegin()
+  }
+  throw new Stays(treeReasons.changed(reason === 'unused' ? changed : beyond))
 }
 
 /**
@@ -307,17 +319,15 @@ async function removeLinks($: EngineInterface, tree: string, hasSubmodules: bool
 }
 
 /**
- * Takes away the new files of the set-up, the staged ones among them, and puts the tracked ones back, so that git removes the tree unforced. It goes by
- * what git still reports once the links are gone: on Windows git names each file behind a junction, so the set-up's list
- * can hold files of the main checkout.
+ * Takes away the new files of the set-up, the staged ones among them, and puts back the tracked ones and those that are
+ * only missing, so that git removes the tree unforced. It goes by what git still reports once the links are gone: on
+ * Windows git names each file behind a junction, so the set-up's list can hold files of the main checkout.
  */
-async function clearSetUp($: EngineInterface, scope: Scope, tree: AgentTree, reason: Reason): Promise<void> {
+async function clearSetUp($: EngineInterface, scope: Scope, tree: AgentTree): Promise<void> {
   const left = new Set((await leftBySetUp($, scope, tree.agentId)).files.map(({ path }) => path))
   const status = await readChanges($, tree.path)
   for (const { code, path } of status) if (code === '??' && left.has(path)) await $.fs.remove(`${tree.path}/${path}`)
-  const back = status.filter(
-    (line) => (line.code !== '??' && left.has(line.path)) || (reason === 'landed' && isOnlyMissing(line)),
-  )
+  const back = status.filter((line) => (line.code !== '??' && left.has(line.path)) || isOnlyMissing(line))
   if (back.length === 0) return
   const named = ['--pathspec-from-file=-', '--pathspec-file-nul']
   const stdin = back.map(({ path }) => `${path}\0`).join('')
@@ -354,7 +364,8 @@ async function removeListed(
 type Changed = Awaited<ReturnType<typeof readChanges>>[number]
 
 const pathOf = ({ path }: Changed): string => path
-const isOnlyMissing = ({ code }: Changed): boolean => code === ' D'
+/** Whether a tracked file is gone from the disk alone, as a removal that was cut short leaves it. */
+export const isOnlyMissing = ({ code }: Changed): boolean => code === ' D'
 
 /**
  * Git for all this module changes. On Windows, unless it is set so, a removal stops half way at a path of more than 260

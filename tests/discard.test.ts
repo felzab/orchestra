@@ -57,8 +57,14 @@ function shop(session: Partial<Work['sessions'][0]> = {}, change: Partial<Helper
   const { $ } = withGit(made, git)
   /** What happens right after the commit of the program's own. */
   const after = { commit: () => undefined as unknown }
+  /** The files git deletes before it is killed within its removal of the tree. Without one the removal ends. */
+  const killed: string[] = []
   const process = {
     run: async (argv: readonly string[], init: ProcessRunInit) => {
+      if (argv.includes('remove') && killed.length > 0) {
+        for (const path of killed.splice(0)) files.delete(`${tree}/${path}`)
+        throw new Error('$.process.run(git) was aborted')
+      }
       const answer = await $.process.run([...argv], init)
       if (argv.includes('commit')) after.commit()
       return answer
@@ -78,6 +84,7 @@ function shop(session: Partial<Work['sessions'][0]> = {}, change: Partial<Helper
     commit,
     listed,
     after,
+    killed,
     discarded,
     call: (agent = name): Promise<Answer> =>
       answerCall(engine, makeRegistry(engine), callOf('discard', 'coordinator', { agent, reason }), run),
@@ -335,6 +342,38 @@ test('without its line in the log the tree stays, though the work is committed',
     expect(text).toContain(`${name}'s copy of the project was not removed`)
     expect([exitCode, made.treeStands()]).toEqual([1, true])
     expect(made.does('/shop', 'log', '-1', '--format=%s', branch)).toBe(unfinished)
+  }
+})
+
+test('after a removal that was cut short the same call ends it, and no commit deletes what git had taken by then', async () => {
+  const cases: readonly (readonly [string, (made: Shop) => unknown, readonly unknown[], readonly unknown[]])[] = [
+    [
+      'a file',
+      ({ write }) => {
+        write('own.ts')
+      },
+      [[branch, unfinished, ['own.ts']]],
+      [],
+    ],
+    ['nothing', () => undefined, [], []],
+    [
+      'a file, and one more came since',
+      ({ write }) => {
+        write('own.ts')
+      },
+      [[branch, unfinished, ['own.ts']]],
+      ['late.ts'],
+    ],
+  ]
+  for (const [state, prepare, first, late] of cases) {
+    const made = shop()
+    prepare(made)
+    made.killed.push('b.txt')
+    expect([state, (await made.call()).exitCode, made.kept()]).toEqual([state, 1, first])
+    expect([made.treeStands(), made.files.has(`${tree}/b.txt`)]).toEqual([true, false])
+    for (const path of late) made.write(String(path))
+    expect([state, (await made.call()).exitCode, made.treeStands()]).toEqual([state, 0, false])
+    expect([state, made.kept()]).toEqual([state, late.length === 0 ? first : [[branch, unfinished, late]]])
   }
 })
 

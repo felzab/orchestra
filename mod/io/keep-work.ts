@@ -1,16 +1,16 @@
 // What an agent left uncommitted, kept on a branch before its tree goes.
 import type { EngineInterface } from 'claude-code'
-import { workFile } from '../core/paths.ts'
-import { asHelper, asWork } from '../core/records.ts'
+import { logFolder, workFile } from '../core/paths.ts'
+import { asHelper, asLogLine, asWork, isOfKind, type LogLine } from '../core/records.ts'
 import type { AgentTree, Phase, Scope } from '../core/types.ts'
 import { discardTexts } from '../text/discard.ts'
 import { keepWorkTexts } from '../text/keep-work.ts'
 import { recordFile } from './agents.ts'
 import { git, type GitResult } from './git.ts'
-import { type BranchStand, standOf } from './remove-tree.ts'
-import { changeJson, readJson } from './store.ts'
+import { type BranchStand, isOnlyMissing, standOf } from './remove-tree.ts'
+import { changeJson, readJson, readLines } from './store.ts'
 import { branchOf } from './tree-record.ts'
-import { changedBeyondSetUp } from './tree-setup.ts'
+import { changedBeyondSetUp, readChanges } from './tree-setup.ts'
 import { endUnwritten } from './work.ts'
 
 /**
@@ -61,6 +61,27 @@ async function findKept($: EngineInterface, scope: Scope, tree: AgentTree): Prom
   return { branches, stand }
 }
 
+/**
+ * What stays of the agent's work where it was given up and nothing came to it since, or `null`: the branches are those of
+ * the last line `discarded` on it, each at the commit named there. Without such a line git is not asked.
+ */
+export async function findGivenUp(
+  $: EngineInterface,
+  scope: Scope,
+  tree: AgentTree,
+  { name, lines }: { readonly name: string; readonly lines: readonly LogLine[] },
+): Promise<Kept | null> {
+  const noted = lines
+    .flatMap((line) => (isOfKind(line, 'discarded') && line.agent === name ? [line.branches] : []))
+    .at(-1)
+  if (noted === undefined) return null
+  const kept = await findKept($, scope, tree)
+  const isSame =
+    kept.branches.length === noted.length &&
+    kept.branches.every(({ branch, tip }) => noted.some((one) => one.branch === branch && one.tip === tip))
+  return isSame ? kept : null
+}
+
 /** The last commit of a branch, or `null` where there is no such branch. */
 async function tipOf($: EngineInterface, folder: string, branch: string): Promise<string | null> {
   const answer = await runGit($, folder, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
@@ -80,7 +101,7 @@ async function commitRest(
   const { path } = tree
   // The agent may have staged what the set-up left, or a deletion, whose path `add` finds nowhere any more.
   await linesOf($, path, ['reset'])
-  const changed = await changedBeyondSetUp($, scope, tree)
+  const changed = await findChanged($, scope, tree, { name, folder })
   // Git names a repository of its own as one folder and would commit nothing of its files.
   const inside = changed.find((one) => one.endsWith('/'))
   if (inside !== undefined) return keepWorkTexts.holdsRepository(name, path, inside.slice(0, -1))
@@ -105,6 +126,24 @@ async function commitRest(
   // Without the project's hooks: they guard its history, and this commit never lands.
   const answer = hasFailed(added) ? added : await runGit($, path, ['commit', '-m', keepWorkTexts.message(name)])
   return hasFailed(answer) ? keepWorkTexts.notKept(name, path, wordsOf(answer)) : null
+}
+
+/**
+ * What the agent changed and did not commit. Where its work was given up before, a file that is only missing went with a
+ * removal that was cut short, and a commit of it would delete a file of the project in the agent's name.
+ */
+async function findChanged(
+  $: EngineInterface,
+  scope: Scope,
+  tree: AgentTree,
+  { name, folder }: Owner,
+): Promise<readonly string[]> {
+  const changed = await changedBeyondSetUp($, scope, tree)
+  if (changed.length === 0) return changed
+  const { items: lines } = await readLines($, logFolder(folder), asLogLine)
+  if ((await findGivenUp($, scope, tree, { name, lines })) === null) return changed
+  const missing = (await readChanges($, tree.path)).filter(isOnlyMissing).map(({ path }) => path)
+  return changed.filter((path) => !missing.includes(path))
 }
 
 /**
