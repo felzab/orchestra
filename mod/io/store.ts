@@ -147,7 +147,8 @@ const lastLeft = new Map<string, Stand | null>()
 
 /**
  * Whether the file at this path stands as this process left it, so that nobody else has changed it since. `now` is what
- * a listing gives of it, or `null` where none stands there. Whoever names what others changed asks this first.
+ * a listing gives of it, or `null` where none stands there. Whoever names what others changed asks this first. Its limit:
+ * what somebody changed in a file that this process then wrote again counts as this process's own.
  */
 export function isOwnWrite(path: string, now: Stand | null): boolean {
   const left = lastLeft.get(path)
