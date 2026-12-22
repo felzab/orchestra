@@ -42,7 +42,7 @@ export async function askGit(
   }
 }
 
-interface Change {
+export interface Change {
   /** The two letters of git's status, as `??` for a file git does not track and `!!` for one it ignores. */
   readonly code: string
   readonly path: string
@@ -69,23 +69,18 @@ interface KeptOut {
   readonly secret: readonly string[]
   /** Those that have to stay out and cannot be named to git, and each `.key` file that cannot be opened now. */
   readonly shut: readonly string[]
-  /** Why nobody could look, for a person to read, or `null`. The three lists are empty then and say nothing. */
-  readonly fault: string | null
 }
 
 /**
- * Looks through what git reports as uncommitted in the folder, and commits nothing. The first commit asks it, and so do the
- * note on a repository without a commit and the list of the person's changes that come along, so that all three name the
- * same files.
+ * Looks through what `listStatus` gave, and commits nothing. The first commit asks it, and so do the note on a repository
+ * without a commit and the list of the person's changes that come along, so that all three name the same files.
  */
-export async function keptOut($: EngineInterface, scope: Scope): Promise<KeptOut> {
-  const listed = await listStatus($, scope.place.workspace)
-  if (listed.kind === 'failed') return { denied: [], secret: [], shut: [], fault: listed.text }
+export async function keptOut($: EngineInterface, scope: Scope, changes: readonly Change[]): Promise<KeptOut> {
   const judged = await Promise.all(
-    listed.changes.map(async (change) => ({ path: change.path, as: await judge($, scope, change) })),
+    changes.map(async (change) => ({ path: change.path, as: await judge($, scope, change) })),
   )
   const those = (as: Judged): readonly string[] => judged.filter((one) => one.as === as).map(({ path }) => path)
-  return { denied: those('denied'), secret: those('secret'), shut: those('shut'), fault: null }
+  return { denied: those('denied'), secret: those('secret'), shut: those('shut') }
 }
 
 type Judged = 'free' | 'denied' | 'secret' | 'shut'
@@ -121,8 +116,9 @@ export async function commitOwn($: EngineInterface, scope: Scope, message: strin
   // What was staged before, by the person or by a call that was cut short, would go in past every path left out.
   const emptied = await askGit($, workspace, ['read-tree', '--empty'])
   if (emptied.kind === 'failed') return emptied
-  const { denied, secret, shut, fault } = await keptOut($, scope)
-  if (fault !== null) return { kind: 'failed', text: fault }
+  const listed = await listStatus($, workspace)
+  if (listed.kind === 'failed') return listed
+  const { denied, secret, shut } = await keptOut($, scope, listed.changes)
   const [closed] = shut
   if (closed !== undefined) return { kind: 'held', path: closed }
   // `literal`, since a file named `a[1].txt` would else keep `a1.txt` out as well.

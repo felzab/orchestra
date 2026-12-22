@@ -337,24 +337,6 @@ test('what git did is said though the record then stops, and a call that lost th
   expect(stopped.text).toContain('my.key')
   expect(stopped.text).toEndWith(openWorkspaceTexts.callAgain)
 
-  // Git cannot list the changes any more, so nobody knows which of them must stay out, and the next call says it.
-  const secret = placeOf({ git: 'has' })
-  secret.files.set('/shop/.env.local', 'KEY=1')
-  let isBroken = false as boolean
-  const process = {
-    ...secret.$.process,
-    run: ((argv, init) => {
-      if (argv.includes('switch')) isBroken = true
-      const isAsked = isBroken && argv.includes('status')
-      const answer = { exitCode: 128, stdout: '', stderr: 'fatal: planted', durationMs: 1 }
-      return isAsked ? Promise.resolve(answer) : secret.$.process.run(argv, init)
-    }) as Shop['$']['process']['run'],
-  }
-  const unlisted = await open({ $: { ...secret.$, process } }, asked('build'))
-  expect(unlisted.exitCode).toBe(1)
-  expect(unlisted.text).toContain('> fatal: planted')
-  expect((await open(secret, asked('build'))).text).toContain('\n- ".env.local"')
-
   const project = placeOf({ git: 'has' })
   const taken = at(project, 'switch', () => {
     for (const path of project.files.keys()) {

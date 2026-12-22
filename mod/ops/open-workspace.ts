@@ -4,7 +4,7 @@ import { findOpenSession } from '../core/holder.ts'
 import { workFile, workFolder } from '../core/paths.ts'
 import { asWork, type Session, type Work } from '../core/records.ts'
 import type { Call, Outcome, Phase, Scope } from '../core/types.ts'
-import { isPrivateName, keptOut, listStatus } from '../io/commit-own.ts'
+import { type Change, isPrivateName, keptOut, listStatus } from '../io/commit-own.ts'
 import { git } from '../io/git.ts'
 import { setUpGit } from '../io/git-setup.ts'
 import { historyOf } from '../io/history.ts'
@@ -34,8 +34,8 @@ export interface Judged {
   /** `null` for a session that needs no git, for which nothing is made. */
   readonly found: {
     readonly hasGit: boolean
-    /** The files with changes in no commit, which come along on the session's branch. None where it has begun already. */
-    readonly carried: readonly string[]
+    /** The changes in no commit, which come along on the session's branch. None where it has begun already. */
+    readonly carried: readonly Change[]
   } | null
 }
 
@@ -81,7 +81,7 @@ export async function judgeWorkspace(
       if (session?.beganAt !== undefined) return { kind: 'judged', found: { hasGit: true, carried: [] } }
       const listed = await listChanges($, call)
       if (listed.kind === 'failed') return no(openWorkspaceTexts.notLooked(listed.text))
-      return { kind: 'judged', found: { hasGit: true, carried: listed.changes.map(({ path }) => path) } }
+      return { kind: 'judged', found: { hasGit: true, carried: listed.changes } }
     }
     case 'no':
       // The set-up goes on in a repository that it made itself.
@@ -95,8 +95,7 @@ const no = (text: string): Outcome => ({ kind: 'failed', text })
 async function askForCommit($: EngineInterface, scope: Scope): Promise<string> {
   const listed = await listChanges($, scope)
   if (listed.kind === 'failed') return openWorkspaceTexts.notLooked(listed.text)
-  const { denied, secret, shut, fault } = await keptOut($, scope)
-  if (fault !== null) return openWorkspaceTexts.notLooked(fault)
+  const { denied, secret, shut } = await keptOut($, scope, listed.changes)
   const paths = listed.changes.map(({ path }) => path)
   // One that the person has staged already is in the next commit, so it is named by its name alone.
   const unfit = new Set([...denied, ...secret, ...shut, ...paths.filter(isPrivateName)])
@@ -125,8 +124,7 @@ export async function makeWorkspace($: EngineInterface, call: Call, work: string
   // All that is said is reckoned before the record says that the session began, after which no call says it again.
   const said = [...setUp.said, ...cut.said]
   if (found.carried.length > 0) {
-    const { denied, secret, shut, fault } = await keptOut($, call)
-    if (fault !== null) return stop(said, fault)
+    const { denied, secret, shut } = await keptOut($, call, found.carried)
     const unfit = [...denied, ...secret, ...shut].sort()
     if (unfit.length > 0) said.push(openWorkspaceTexts.keptOut(unfit))
   }
@@ -134,7 +132,9 @@ export async function makeWorkspace($: EngineInterface, call: Call, work: string
   if (await isTreeForeign($, call.place.workspace)) said.push(briefGitTexts.newSessionNeeded)
   // A second call finds both fields and leaves them, since commits of the session may stand on its branch by then.
   const isBegun = session.beganAt !== undefined
-  const began = isBegun ? {} : { beganAt: await findBegin($, call, session), carried: found.carried }
+  const began = isBegun
+    ? {}
+    : { beganAt: await findBegin($, call, session), carried: found.carried.map(({ path }) => path) }
   const remote = await remoteOf($, call.place.workspace)
   const written = await changeJson($, call, file, asWork, (old) =>
     old === null || (isBegun && old.remote === remote)
