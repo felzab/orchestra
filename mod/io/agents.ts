@@ -2,11 +2,12 @@
 // decided in one place.
 import type { AgentStatus, EngineInterface } from 'claude-code'
 import { jobs, typeOf, type Job } from '../core/jobs.ts'
-import { agentsFolder, briefsFolder, startedFile } from '../core/paths.ts'
+import { succeedsIn } from '../core/order.ts'
+import { agentsFolder, briefFile, briefsFolder, startedFile } from '../core/paths.ts'
 import { asHelper, asStarted, type Helper, type Started } from '../core/records.ts'
-import type { Found, Scope, Unreadable } from '../core/types.ts'
+import type { Found, Gathered, Scope, Unreadable } from '../core/types.ts'
 import { look, readHeld, type Standing } from './holder.ts'
-import { findRoots, reach, readJson } from './store.ts'
+import { findRoots, reach, readJson, readText } from './store.ts'
 
 /** The next free name, or why the folder of orders could not be read, since a name is never given twice. */
 export type NameFound =
@@ -29,6 +30,37 @@ export async function nextName($: EngineInterface, folder: string, item: string,
   })
   const last = Math.max(0, ...numbers)
   return { kind: 'name', name: last === 0 ? base : `${base}-${String(last + 1)}` }
+}
+
+/** An order in a work's `briefs/`: its agent's name, its path, and the agent whose work it takes up, or `null`. */
+export interface Filed {
+  readonly name: string
+  readonly path: string
+  readonly succeeds: string | null
+}
+
+/**
+ * Each order in the work's folder `folder`, the oldest first as the numbers of the names count (`S1-BUILD-10` after
+ * `S1-BUILD-2`), with each file that could not be read, the folder itself among them. The first block of an order names
+ * the agent whose work it takes up, by its line `Succeeds:`. Whoever asks which order takes up whose work asks here.
+ */
+export async function readOrders($: EngineInterface, folder: string): Promise<Gathered<Filed>> {
+  const listed = await reach($, briefsFolder(folder), $.fs.list(briefsFolder(folder)))
+  if (listed.kind === 'unreadable') return { items: [], unreadable: [listed.file] }
+  const names = (listed.kind === 'found' ? listed.value : [])
+    .map(({ name }) => name)
+    .filter((name) => name.endsWith('.md'))
+    .map((file) => file.slice(0, -'.md'.length))
+    .sort((one, other) => one.localeCompare(other, 'en', { numeric: true }))
+  const read = await Promise.all(
+    names.map(async (name) => ({ name, text: await readText($, briefFile(folder, name)) })),
+  )
+  return {
+    items: read.flatMap(({ name, text }) =>
+      text.kind === 'found' ? [{ name, path: briefFile(folder, name), succeeds: succeedsIn(text.value) }] : [],
+    ),
+    unreadable: read.flatMap(({ text }) => (text.kind === 'unreadable' ? [text.file] : [])),
+  }
 }
 
 /** A name as `brief` gives an agent, which names a file in `briefs/` and in `agents/` and no other. */

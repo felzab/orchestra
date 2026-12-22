@@ -14,10 +14,9 @@ import { settingOf } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { findJob, jobs, typeOf, type Job } from '../core/jobs.ts'
 import { strongestAllows } from '../core/model.ts'
-import { renderOrder, succeedsIn, type Earlier, type Order } from '../core/order.ts'
+import { renderOrder, type Earlier, type Order } from '../core/order.ts'
 import {
   briefFile,
-  briefsFolder,
   messagesFile,
   planFile,
   reportFile,
@@ -53,13 +52,13 @@ import type {
   Schema,
   Unreadable,
 } from '../core/types.ts'
-import { isName, nextName, recordFile, runs } from '../io/agents.ts'
+import { type Filed, isName, nextName, readOrders, recordFile, runs } from '../io/agents.ts'
 import { checklistsOf } from '../io/checklists.ts'
 import { readSettings } from '../io/config.ts'
 import { look } from '../io/holder.ts'
 import { closeEntry, readOpen } from '../io/ledger.ts'
-import { createText, reach, readJson, readText } from '../io/store.ts'
-import { endUnreadable, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
+import { createText, reach, readJson } from '../io/store.ts'
+import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { spellPath } from '../io/workspace.ts'
 import { briefCallTexts, briefSteps } from '../text/brief.ts'
@@ -215,51 +214,21 @@ export function strongestRefusal($: EngineInterface): BriefRefusal {
 /**
  * The reason for which a successor's order is refused: an order in the work's `briefs/` takes up the work of the agent
  * `after` names already, by its line `Succeeds:`, so that one agent's work is not taken up twice. The first order may
- * have been a mistake, so `override` passes it. An order or a folder of them that cannot be read refuses as well, naming
- * the file, since it may be that order.
+ * have been a mistake, so `override` passes it. It judges the orders as the call read them, where an order or the folder
+ * of them that could not be read has ended the call already, naming the file, since it may be such an order.
  */
-export function successorRefusal($: EngineInterface): BriefRefusal {
-  return {
-    name: 'after',
-    isPassable: true,
-    ask: async ({ input, folder }) => {
-      // As `readCall` judged it: the name the earlier agent's record gives.
-      const { after } = givenOf(input)
-      if (after === undefined) return null
-      const orders = await findSuccessors($, folder, after)
-      if (orders.kind === 'unreadable') return nameFile(orders.file)
-      // The newest, which a call after a pass made last.
-      const newest = orders.kind === 'found' ? orders.value.at(-1) : undefined
-      return newest === undefined ? null : briefCallTexts.succeeded(after, newest.path, newest.name)
-    },
-  }
-}
-
-/**
- * Each order in the work's folder `folder` that takes up the work of the agent `after` by its line `Succeeds:`, by its
- * agent's name and its path, the oldest first, as the numbers of the names count (`S1-BUILD-10` after `S1-BUILD-2`); or
- * the first file that cannot be read, which may be such an order.
- */
-async function findSuccessors(
-  $: EngineInterface,
-  folder: string,
-  after: string,
-): Promise<Found<readonly { readonly name: string; readonly path: string }[]>> {
-  const listed = await reach($, briefsFolder(folder), $.fs.list(briefsFolder(folder)))
-  if (listed.kind === 'unreadable') return listed
-  const names = (listed.kind === 'found' ? listed.value : [])
-    .map(({ name }) => name)
-    .filter((name) => name.endsWith('.md'))
-    .map((file) => file.slice(0, -'.md'.length))
-    .sort((one, other) => one.localeCompare(other, 'en', { numeric: true }))
-  const found: { name: string; path: string }[] = []
-  for (const name of names) {
-    const path = briefFile(folder, name)
-    const text = await readText($, path)
-    if (text.kind === 'unreadable') return text
-    if (text.kind === 'found' && succeedsIn(text.value) === after) found.push({ name, path })
-  }
-  return { kind: 'found', value: found }
+export const successorRefusal: BriefRefusal = {
+  name: 'after',
+  isPassable: true,
+  ask: ({ input, takenUp }) => {
+    // As `readCall` judged it: the name the earlier agent's record gives.
+    const { after } = givenOf(input)
+    // The newest, which a call after a pass made last.
+    const newest = takenUp.at(-1)
+    const sentence =
+      after === undefined || newest === undefined ? null : briefCallTexts.succeeded(after, newest.path, newest.name)
+    return Promise.resolve(sentence)
+  },
 }
 
 /** The fields of a call. `strongest` is read by the reasons for which an order is refused, `after` as the call is read. */
@@ -375,6 +344,7 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
       folder,
       scope: call,
       isPlanSession: session.name === `${name}-plan`,
+      takenUp: after?.takenUp ?? [],
     },
     told,
     held: name,
@@ -399,7 +369,12 @@ async function readEarlier(
   typed: string,
 ): Promise<
   | { readonly kind: 'end'; readonly outcome: Outcome }
-  | { readonly kind: 'found'; readonly value: Earlier; readonly open: readonly string[] }
+  | {
+      readonly kind: 'found'
+      readonly value: Earlier
+      readonly open: readonly string[]
+      readonly takenUp: readonly Filed[]
+    }
 > {
   const end = (outcome: Outcome) => ({ kind: 'end', outcome }) as const
   const folder = workFolder(scope.place.roots, work)
@@ -422,34 +397,35 @@ async function readEarlier(
   const [shut] = ledger.unreadable
   if (shut !== undefined) return end(endUnreadable(shut))
   const open = ledger.items.filter(({ kind, agent }) => kind === 'question' && agent === name)
-  const order = briefFile(folder, name)
   const messages = messagesFile(folder, name)
-  const [orderText, hasMessages, tree] = await Promise.all([
-    readText($, order),
+  const [orders, hasMessages, tree] = await Promise.all([
+    readOrders($, folder),
     reach($, messages, $.fs.exists(messages)),
     treeOf($, record.value),
   ])
-  for (const found of [orderText, hasMessages, tree])
-    if (found.kind === 'unreadable') return end(endUnreadable(found.file))
-  const forerunners = await findForerunners($, folder, name, orderText.kind === 'found' ? orderText.value : '')
+  // An order that cannot be read may be one that takes up this agent's work.
+  const [unread] = orders.unreadable
+  if (unread !== undefined) return end(endUnreadable(unread))
+  for (const found of [hasMessages, tree]) if (found.kind === 'unreadable') return end(endUnreadable(found.file))
+  const forerunners = await findForerunners($, folder, name, orders.items)
   if (forerunners.kind === 'unreadable') return end(endUnreadable(forerunners.file))
   // Where the refusal of a second successor was passed, the questions the first order closed stand in that order.
-  const takenUp = await findSuccessors($, folder, name)
-  if (takenUp.kind === 'unreadable') return end(endUnreadable(takenUp.file))
+  const takenUp = orders.items.filter(({ succeeds }) => succeeds === name)
   return {
     kind: 'found',
     value: {
       name,
-      order: orderText.kind === 'found' ? order : null,
+      order: orders.items.find((one) => one.name === name)?.path ?? null,
       reports,
       messages: hasMessages.kind === 'found' && hasMessages.value ? messages : null,
       reported,
       open: open.map(({ text }) => text),
-      takenUp: takenUp.kind === 'found' ? takenUp.value.map(({ path }) => path) : [],
+      takenUp: takenUp.map(({ path }) => path),
       tree: tree.kind === 'found' ? tree.value : null,
       forerunners: forerunners.value,
     },
     open: open.map(({ id }) => id),
+    takenUp,
   }
 }
 
@@ -467,22 +443,23 @@ async function treeOf($: EngineInterface, record: Helper): Promise<Found<NonNull
 
 /**
  * The agents whose work came to the agent `name` in turn, followed back by the line `Succeeds:` of each order from its
- * own, `order`, each whose tree stands with its branch, the oldest first; or the first file that cannot be read. It stops
- * at a name met before, at one that is no agent's name, and at an order that does not stand.
+ * own among `orders`, each whose tree stands with its branch, the oldest first; or the first file that cannot be read. It
+ * stops at a name met before, at one that is no agent's name, and at an order that does not stand.
  */
 async function findForerunners(
   $: EngineInterface,
   folder: string,
   name: string,
-  order: string,
+  orders: readonly Filed[],
 ): Promise<
   | { readonly kind: 'found'; readonly value: Earlier['forerunners'] }
   | { readonly kind: 'unreadable'; readonly file: Unreadable }
 > {
+  const succeeds = (agent: string): string | null => orders.find((one) => one.name === agent)?.succeeds ?? null
   const found: { name: string; path: string; branch: string; successor: string }[] = []
   const met = new Set([name])
   let successor = name
-  let before = succeedsIn(order)
+  let before = succeeds(name)
   while (before !== null && !met.has(before) && isName(before)) {
     met.add(before)
     const record = await readJson($, recordFile(folder, before), asHelper)
@@ -490,10 +467,8 @@ async function findForerunners(
     const tree = record.kind === 'found' ? await treeOf($, record.value) : null
     if (tree?.kind === 'unreadable') return tree
     if (tree?.kind === 'found') found.push({ name: before, ...tree.value, successor })
-    const text = await readText($, briefFile(folder, before))
-    if (text.kind === 'unreadable') return text
     successor = before
-    before = text.kind === 'found' ? succeedsIn(text.value) : null
+    before = succeeds(before)
   }
   return { kind: 'found', value: found.reverse() }
 }

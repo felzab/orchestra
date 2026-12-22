@@ -866,7 +866,7 @@ test("a name typed in another case finds the record, and the record's own name s
 
 /** `brief` with every reason this slice gives, the one on a successor among them. */
 const callWithSuccessor = (engine: Pick<Engine, '$'>, input: JsonObject): Promise<Answer> =>
-  callBrief(engine, input, [], [pathRefusal(engine.$), strongestRefusal(engine.$), successorRefusal(engine.$)])
+  callBrief(engine, input, [], [pathRefusal(engine.$), strongestRefusal(engine.$), successorRefusal])
 
 test('a second successor of one agent is refused, naming the first order and its call, and override passes it', async () => {
   const folder = earlierOf('ended')
@@ -900,6 +900,39 @@ test('the refusal names the newest order that takes the work up, as the numbers 
     `The order ${briefFile(shop, 'S1-BUILD-10')} takes up the work of "S1-BUILD" already. If its agent has not started, ` +
       'make the Agent call that brief gave for it, with the name "S1-BUILD-10"; once that agent has ended, name it in "after".',
   )
+})
+
+test('a call with after reads the orders once, and one that cannot be read ends it naming the file, past override too', async () => {
+  const other = briefFile(shop, 'S2-BUILD')
+  const folder = earlierOf('ended', { [other]: 'Agent: S2-BUILD\n' })
+  const reads: string[] = []
+  const lists: string[] = []
+  const read = (path: string): Promise<string> => {
+    reads.push(path)
+    return folder.$.fs.read(path)
+  }
+  const list = (path: string): ReturnType<EngineInterface['fs']['list']> => {
+    lists.push(path)
+    return folder.$.fs.list(path)
+  }
+  const counted = { $: { ...folder.$, fs: { ...folder.$.fs, read, list } } as unknown as EngineInterface }
+  expect((await callWithSuccessor(counted, { item: 'S1', job: 'build', after: 'S1-BUILD' })).exitCode).toBe(0)
+  expect([
+    reads.filter((path) => path === other).length,
+    reads.filter((path) => path === earlierFiles.order).length,
+  ]).toEqual([1, 1])
+  // One listing for who takes up whose work, and one for the next free name.
+  expect(lists.filter((path) => path === briefs)).toHaveLength(2)
+
+  const held = (path: string): Promise<string> =>
+    path === other
+      ? Promise.reject(new Error(`EBUSY: resource busy or locked, open '${path}'`))
+      : folder.$.fs.read(path)
+  const shut = { $: { ...folder.$, fs: { ...folder.$.fs, read: held } } as unknown as EngineInterface }
+  folder.state.set('passOnce', 'the person agreed')
+  const ended = await callWithSuccessor(shut, { item: 'S1', job: 'build', after: 'S1-BUILD' })
+  expect([ended.exitCode, ended.text]).toEqual([1, expect.stringContaining(other)])
+  expect(folder.files.has(briefFile(shop, 'S1-BUILD-3'))).toBe(false)
 })
 
 test("the successor's order closes the earlier agent's open questions with its path, and another agent's stay open", async () => {
