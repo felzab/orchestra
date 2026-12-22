@@ -35,6 +35,12 @@ export const dispatchRefusals = {
     `The person's entry strongestModelFor stands at ${value}, which does not let an agent on the job "${job}" run on the strongest model: call brief again without "strongest", and make the Agent call it gives as it stands.`,
 }
 
+/** What a hold waits for: the person, the week's limit, or, for any other trigger, a landing. */
+const eventOf = (trigger: string): string => {
+  if (trigger === 'go-on') return 'the person goes on'
+  return trigger === 'reset' ? 'the usage limit resets' : 'the merge with Git that runs at this moment ends'
+}
+
 /** What the coordinator reads where a dispatch, or a message that would start an agent again, waits. */
 export const holdTexts = {
   /** The ledger entry of a dispatch that waits. */
@@ -59,10 +65,12 @@ export const holdTexts = {
   /**
    * The answer to a call that a hold holds and that no ledger keeps: an `Agent` call in a conversation that holds no live
    * session of orchestra's, and a message of which no messages file holds a copy. `who` is the agent's name, or, where
-   * the call gives none, its type for an `Agent` call and its id for a message.
+   * the call gives none, its type for an `Agent` call and its id for a message. `trigger` is the hold's.
    */
-  heldUnkept: (who: string): string =>
-    `Nothing new starts until the person goes on, so ${who} did not start, and nothing waits for it in the ledger: make the same call again once the person goes on.`,
+  heldUnkept: (who: string, trigger: string): string => {
+    const event = eventOf(trigger)
+    return `Nothing new starts until ${event}, so ${who} did not start, and nothing waits for it in the ledger: make the same call again once ${event}.`
+  },
   /**
    * What the person is shown where Claude Code did not start an agent for a message, since they may have typed it to the
    * agent themselves: Claude Code shows it as sent there, and the failure nowhere.
