@@ -6,7 +6,7 @@ import { asHelper, asLogLine, isOfKind } from '../core/records.ts'
 import type { Phase } from '../core/types.ts'
 import { landAgainTexts } from '../text/land-again.ts'
 import { recordFile } from './agents.ts'
-import { ask, git, isIn } from './git.ts'
+import { ask, commitAt, git, isIn } from './git.ts'
 import { branchAt } from './landing-bars.ts'
 import { goBack, takeBack } from './merge.ts'
 import { undoOf } from './revert.ts'
@@ -163,14 +163,6 @@ async function settleSteps($: EngineInterface, { scope, folder, agent, tree }: L
 }
 
 // What is asked of git
-
-/** The commit a name stands for, or `null` where there is no such name. */
-async function commitAt($: EngineInterface, folder: string, name: string): Promise<string | null> {
-  const answer = await git($, folder, ['rev-parse', '--verify', '--quiet', name])
-  if (answer === 'missing') throw new Error('git could not be started')
-  if (answer.exitCode > 1) throw new Error(`git rev-parse ${name}: ${answer.stderr.trim()}`)
-  return answer.exitCode === 0 ? answer.stdout.trim() : null
-}
 
 /** The commit whose merge stands open in the folder, or `null`. */
 function openMergeIn($: EngineInterface, folder: string): Promise<string | null> {

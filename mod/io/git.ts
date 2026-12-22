@@ -40,12 +40,29 @@ export async function git(
   }
 }
 
-/** What git prints. That it fails is a fault here, for a question that has an answer. */
-export async function ask($: EngineInterface, folder: string, args: readonly string[]): Promise<string> {
+/**
+ * What git prints. That it fails is a fault here, for a question that has an answer, and so is an answer longer than a call
+ * gives back where the caller asks for that.
+ */
+export async function ask(
+  $: EngineInterface,
+  folder: string,
+  args: readonly string[],
+  whereCut?: 'throws',
+): Promise<string> {
   const answer = await git($, folder, args)
   if (answer === 'missing') throw new Error('git could not be started')
   if (answer.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${answer.stderr.trim()}`)
+  if (whereCut === 'throws' && answer.isCut) throw new Error('git gave no whole answer')
   return answer.stdout
+}
+
+/** The commit a name stands for, or `null` where there is no such name. Any other failure is a fault. */
+export async function commitAt($: EngineInterface, folder: string, name: string): Promise<string | null> {
+  const answer = await git($, folder, ['rev-parse', '--verify', '--quiet', name])
+  if (answer === 'missing') throw new Error('git could not be started')
+  if (answer.exitCode > 1) throw new Error(`git rev-parse ${name}: ${answer.stderr.trim()}`)
+  return answer.exitCode === 0 ? answer.stdout.trim() : null
 }
 
 /**
