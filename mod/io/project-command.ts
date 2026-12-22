@@ -16,7 +16,8 @@ interface ProjectInit {
   readonly folder: string
   /**
    * The file its whole output goes into, for one that may run for long. What goes beyond a million characters stands in
-   * files beside it, `<output>.2.txt` and so on.
+   * files beside it, `<output>.2.txt` and so on, each named at the end of the one before. Where one cannot be written,
+   * `tail` ends with a sentence that says so.
    */
   readonly output?: string
   /** `null` for no limit. */
@@ -48,13 +49,23 @@ export async function runProject(
   const began = await $.clock.now()
   const { exitCode, printed } = await runInShell($, scope, command, init)
   const seconds = Math.round(((await $.clock.now()) - began) / 1000)
-  if (init.output !== undefined) {
-    for (let from = 0, part = 1; part === 1 || from < printed.length; from += mostInOneFile, part += 1) {
-      const path = part === 1 ? init.output : `${init.output}.${String(part)}.txt`
-      await writeText($, scope, path, printed.slice(from, from + mostInOneFile))
-    }
+  const lost = init.output === undefined ? null : await keep($, scope, init.output, printed)
+  const tail = printed.trimEnd().split('\n').slice(-tailLines)
+  return { kind: 'ran', exitCode, seconds, tail: [...tail, ...(lost === null ? [] : [lost])].join('\n') }
+}
+
+/** Writes the whole output, and answers with a sentence where a file did not take it: the command has run all the same. */
+async function keep($: EngineInterface, scope: Scope, output: string, printed: string): Promise<string | null> {
+  for (let part = 1; ; part += 1) {
+    const path = part === 1 ? output : `${output}.${String(part)}.txt`
+    const text = printed.slice((part - 1) * mostInOneFile, part * mostInOneFile)
+    const isLast = part * mostInOneFile >= printed.length
+    const more = isLast ? '' : `\n${projectCommandTexts.goesOn(`${output}.${String(part + 1)}.txt`)}\n`
+    // It throws where the disk is full.
+    const written = await writeText($, scope, path, `${text}${more}`).catch(() => null)
+    if (written?.kind !== 'written') return projectCommandTexts.notKept(path)
+    if (isLast) return null
   }
-  return { kind: 'ran', exitCode, seconds, tail: printed.trimEnd().split('\n').slice(-tailLines).join('\n') }
 }
 
 async function runInShell(

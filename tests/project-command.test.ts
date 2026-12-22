@@ -161,11 +161,27 @@ test('all that a command printed is kept in its file, and what one write does no
     },
   ])
   const ended = await runProject($, scope, command, { ...toTheEnd, output })
-  const kept = [files.get(output), files.get(`${output}.2.txt`)] as const
-  expect(kept.map((text) => (text ?? '').length <= 1_000_000)).toEqual([true, true])
-  expect(kept.join('')).toBe(`${lines.join('')}Caf\u00E9 is shut\ntwo failed\n`)
+  const goesOn = `\nThis goes on in ${output}.2.txt.\n`
+  const [first = '', second = ''] = [files.get(output), files.get(`${output}.2.txt`)]
+  expect([first.endsWith(goesOn), first.length < 1_100_000, second.length < 1_100_000]).toEqual([true, true, true])
+  expect(first.slice(0, -goesOn.length) + second).toBe(`${lines.join('')}Caf\u00E9 is shut\ntwo failed\n`)
   const tail = [...lines.slice(-38), 'Caf\u00E9 is shut\n', 'two failed'].join('')
   expect(ended).toEqual({ kind: 'ran', exitCode: 1, seconds: 0, tail })
+})
+
+test('a command keeps its exit code and its last lines where its file cannot be written, and says so', async () => {
+  const output = `${data}/shop/shop-1/gate/1.txt`
+  const full = () => Promise.reject(new Error('ENOSPC: no space left on device, write failed: ENOSPC'))
+  for (const isFull of [true, false]) {
+    const { $, scope, holdFile } = await shopThatRuns([
+      { pieces: [['stdout', 'two failed\n']], end: { code: 3, signal: null } },
+    ])
+    if (!isFull) holdFile(output, 'EBUSY', Infinity)
+    const barred = isFull ? { ...$, fs: { ...$.fs, write: full } } : $
+    const ended = await runProject(barred, scope, command, { ...toTheEnd, output })
+    const tail = `two failed\nWhat it printed could not be kept in ${output}.`
+    expect(ended).toEqual({ kind: 'ran', exitCode: 3, seconds: 0, tail })
+  }
 })
 
 test('a command runs in the sandbox where the person has turned it on, and plainly only where there is none', async () => {

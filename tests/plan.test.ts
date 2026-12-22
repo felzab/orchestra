@@ -7,7 +7,7 @@ import { plan } from '../mod/ops/plan.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { planSteps, planTexts } from '../mod/text/plan.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { callOf, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { callOf, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
 
 const shop = `${data}/shop`
@@ -233,7 +233,7 @@ test('opening a planned session keeps the requirements, the items and a field th
     [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions: [{ ...ended, end: recorded.createdAt }] }),
     [planPath]: JSON.stringify(stored),
   })
-  const { $ } = folder
+  const { $ } = inProject(folder)
   const input = { work: 'shop', session: 'shop-2' }
   expect((await answerCall($, makeRegistry($), callOf('open', 'person', input), run)).exitCode).toBe(0)
   const { format, sessions, ...rest } = readPlan(folder)
