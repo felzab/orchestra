@@ -24,7 +24,7 @@ defaults:
     shell: bash
 
 jobs:
-  # Read once, so that every part tests the same release: the latest, the one release the plugin supports. "Re-run
+  # Read once, so that every part tests the same release: the latest, for which the plugin is built. "Re-run
   # failed jobs" keeps it: after npm withdraws a release, take "Re-run all jobs". Where the newest release stays broken,
   # a pull request can print the last good one here, since it runs its own copy of this file.
   release:

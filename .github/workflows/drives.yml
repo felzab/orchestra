@@ -41,7 +41,7 @@ defaults:
     shell: bash
 
 jobs:
-  # Read once, so that every job runs the same release: the latest, the one release the plugin supports.
+  # Read once, so that every job runs the same release: the latest, for which the plugin is built.
   release:
     name: latest release of Claude Code
     runs-on: ubuntu-latest
