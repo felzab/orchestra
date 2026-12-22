@@ -33,7 +33,7 @@ import { findWorkspace } from '../io/workspace.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workSteps, workTexts } from '../text/work.ts'
 import { folderSection } from './folder-section.ts'
-import { printSections } from './sections.ts'
+import { printSections, tellFault } from './sections.ts'
 import { liftStop } from './stop.ts'
 
 export function begin($: EngineInterface): Operation {
@@ -155,12 +155,20 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   return { ...ran([shown.text, ...swept]), kind: standingShut === null ? 'ran' : 'failed' }
 }
 
-/** Deletes the long results that are a day old and what ended sessions left, and gives the sentences on the latter. */
-function sweepUp($: EngineInterface, call: Call): Promise<readonly string[]> {
-  return step(workSteps.sweep, async () => {
-    await sweepLeftovers($, call)
-    return sweep($, call)
-  })
+/**
+ * Deletes the long results that are a day old and what ended sessions left, and gives the sentences on the latter. Where
+ * that breaks, the sentence on the fault stands in their place, since the folder is taken and the rest of the answer holds.
+ */
+async function sweepUp($: EngineInterface, call: Call): Promise<readonly string[]> {
+  try {
+    return await step(workSteps.sweep, async () => {
+      await sweepLeftovers($, call)
+      return sweep($, call)
+    })
+  } catch (error) {
+    if (call.signal.aborted) throw error
+    return [await tellFault($, call, error, call, 'begin')]
+  }
 }
 
 /** `others` are the works to name beside this one, where nobody chose it by its name. */
@@ -186,9 +194,6 @@ async function goOn(
   if (work.kind === 'missing') return refuse(workTexts.noWork(name))
   if (work.kind === 'unreadable') return endUnreadable(work.file)
   if (work.value.end !== null) return refuse(workTexts.workEnded(name))
-  // Before anything is dispatched or written in the project.
-  const branch = await step(workSteps.seeToBranch, () => seeToBranch($, call, work.value))
-  if (branch.kind === 'stops') return { kind: 'failed', text: branch.text }
 
   const [state, files] = await Promise.all([readState($, call, work.value), findUnreadable($, call, found)])
   const byHand = await step(workSteps.readByHand, () => findByHand($, call, byHandFile(folder)))
@@ -198,8 +203,12 @@ async function goOn(
       ? null
       : await step(workSteps.writeLog, () => logLine($, call, 'wentOn', { operation: 'begin' }))
   const noted = await step(workSteps.writeWork, () => noteCapabilities($, call, name))
-  // A typed start is the person's word to go on after a stop, and the folder taken here uses it up.
+  // A typed start is the person's word to go on after a stop, and the folder taken here uses it up. So the stop is lifted
+  // before the branch can end this call, since the next `begin` no longer counts as typed.
   const lifted = call.isTyped ? await liftStop($, call, folder) : null
+  // Before anything is dispatched or written in the project.
+  const branch = await step(workSteps.seeToBranch, () => seeToBranch($, call, work.value))
+  if (branch.kind === 'stops') return { kind: 'failed', text: ran([branch.text, lifted?.text ?? null]).text }
 
   const open = findOpenSession(work.value)
   const view: View = { states: [state], goesOn: true, byHand, unreadable: [...files, ...byHand.unreadable] }

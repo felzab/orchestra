@@ -55,6 +55,8 @@ interface Checked {
   readonly beneath: readonly ToolCheckInput[]
   /** How often `$.agent.list()` was asked. */
   readonly listed: number
+  /** How many files in `started/` were read. */
+  readonly startedRead: number
 }
 
 interface Setting {
@@ -121,6 +123,7 @@ async function check(
   const engine = makeCaller({ files, env, platform })
   if (heldWork !== undefined) engine.state.set('heldWork', heldWork)
   let listed = 0
+  let startedRead = 0
   const { stat, list, read } = engine.$.fs
   // A drive's letter answers to either case, as on Windows.
   const onDisk = (path: string): string => path.replace(/^[a-z]:/, (drive) => drive.toUpperCase())
@@ -135,7 +138,10 @@ async function check(
     plugin: { root: pluginRoot },
     fs: {
       ...engine.$.fs,
-      read: (path: string) => read(onDisk(path)),
+      read: (path: string) => {
+        if (path.includes('/started/')) startedRead += 1
+        return read(onDisk(path))
+      },
       list: (path: string) => list(onDisk(path)),
       stat: async (path: string) => {
         if (refused !== undefined && (path === refused || path.startsWith(`${refused}/`))) {
@@ -159,7 +165,7 @@ async function check(
       return Promise.resolve(beneath)
     },
   })
-  return { verdict, beneath: calls, listed }
+  return { verdict, beneath: calls, listed, startedRead }
 }
 
 const allowed: ToolCheckResult = { decision: 'allow' }
@@ -266,11 +272,12 @@ test('a place whose look is refused admits nothing and takes nothing from the ot
 
 test("a shell command, another agent's call and the coordinator's are left as Claude Code answers", async () => {
   const shell = await check('Bash', { command: `cat ${work}/briefs/S7-EXERCISE.md` })
-  const helped = await check('Read', brief, { agents: [helper] })
+  const helped = await check('Read', brief, { agents: [helper], agentId: 'a2' })
   const coordinator = await check('Read', brief, { agentId: null })
   expect([shell.verdict, helped.verdict, coordinator.verdict]).toEqual([asked, asked, asked])
-  // `tool.check` runs for every call of the conversation.
-  expect([shell.listed, helped.listed, coordinator.listed]).toEqual([0, 1, 0])
+  // `tool.check` runs for every call of the conversation, so one of another agent costs a look at the list and no file.
+  expect([shell.listed, helped.listed, coordinator.listed]).toEqual([1, 1, 0])
+  expect([shell.startedRead, helped.startedRead, coordinator.startedRead]).toEqual([0, 0, 0])
 })
 
 test("a change of a notebook in an agent's own scratch folder is left as Claude Code answers", async () => {
