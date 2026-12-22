@@ -10,7 +10,11 @@ import { makeScope } from '../mod/events/session.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
 import { agentFiles, broken, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
 
-const started = agentFiles('a1', 'S1-BUILD')
+const treeOf = (agentId: string): string => `/shop/.claude/worktrees/agent-${agentId}`
+const started = {
+  ...agentFiles('a1', 'S1-BUILD'),
+  ...Object.fromEntries(['a1', 'a2'].map((id) => [`${treeOf(id)}/.git`, ''])),
+}
 
 interface Setting {
   readonly isOffered?: boolean
@@ -52,7 +56,12 @@ async function make(
     if (path.includes('/started/')) startedRead += 1
     return engine.$.fs.read(path)
   }
-  const $ = { ...engine.$, agent: { list }, fs: { ...engine.$.fs, read } } as unknown as EngineInterface
+  const $ = {
+    ...engine.$,
+    agent: { list },
+    plugin: { root: '/plugins/orchestra' },
+    fs: { ...engine.$.fs, read },
+  } as unknown as EngineInterface
   if (typed !== undefined) {
     const page = { command: typed, args: '', presentation: { isFullscreen: false, columns: 80 } }
     await answerCommand($, { ...page, origin: { kind: 'composer' } }, run)
@@ -104,7 +113,8 @@ test("in a plain chat nothing is judged but the calls of orchestra's own agents,
   }
   // One that an index names, and one that Claude Code lists with a type of orchestra's.
   for (const agentId of ['a1', 'a2']) {
-    for (const fields of [bash, edit, read]) expect(await call({ ...fields, agentId }, plain)).toBe(true)
+    const own = { ...edit, file_path: `${treeOf(agentId)}/a.txt` }
+    for (const fields of [bash, own, read]) expect(await call({ ...fields, agentId }, plain)).toBe(true)
   }
 })
 

@@ -162,8 +162,9 @@ interface Passing {
   readonly raise: ($: Engine) => Promise<unknown>
   readonly answer: unknown
   /**
-   * How often orchestra looks at Claude Code's list on whose agent it is: at a tool's call once before it runs and once at
-   * its verdict. A tool that mod/index.ts leaves out of a hook goes red by this count alone.
+   * How often orchestra looks at Claude Code's list on whose agent it is: at a tool's call once before it runs, once more
+   * for the fence over a change, and once at its verdict. A tool that mod/index.ts leaves out of a hook goes red by this
+   * count alone.
    */
   readonly looks: number
   /** Whether it is raised in a chat without a work, since in a live session orchestra's own answer is another. */
@@ -172,6 +173,8 @@ interface Passing {
 
 const made = { path: '/trees/one', vcs: 'git', branch: 'worktree-agent-a1' }
 const isolated = { name: 'agent-a1', from: '/shop', for: 'agent', agentId: 'a1', base: 'fresh' } as const
+/** The tree of the agent `a1`, outside which its changes are refused. */
+const ownTree = '/shop/.claude/worktrees/agent-a1'
 const passing: readonly Passing[] = [
   {
     event: 'vcs.isolate',
@@ -201,9 +204,9 @@ const passing: readonly Passing[] = [
   ...[
     { tool: 'Bash', command: 'git status' },
     { tool: 'PowerShell', command: 'git status' },
-    { tool: 'Edit', file_path: '/shop/a.txt', old_string: 'a', new_string: 'b' },
-    { tool: 'Write', file_path: '/shop/a.txt', content: 'b' },
-    { tool: 'NotebookEdit', notebook_path: '/shop/a.ipynb', new_source: 'b' },
+    { tool: 'Edit', file_path: `${ownTree}/a.txt`, old_string: 'a', new_string: 'b' },
+    { tool: 'Write', file_path: `${ownTree}/a.txt`, content: 'b' },
+    { tool: 'NotebookEdit', notebook_path: `${ownTree}/a.ipynb`, new_source: 'b' },
     { tool: 'Read', file_path: '/shop/a.txt' },
     { tool: 'Grep', pattern: 'till', path: '/shop' },
   ].map((call) => ({
@@ -216,13 +219,14 @@ const passing: readonly Passing[] = [
     raise: async ($: Engine) =>
       (await $.tool.call({ ...call, agentId: 'a1' } as unknown as Parameters<Engine['tool']['call']>[0])).result,
     answer: 'done',
-    looks: 2,
+    looks: /^(Edit|Write|NotebookEdit)$/.test(call.tool) ? 3 : 2,
   })),
 ]
 
 for (const { event, beneath, raise, answer, looks, isPlain = false } of passing) {
   test(`${event} goes through the mod once as Claude Code answers, and is no fault`, async ($, on) => {
-    const engine = makeCaller(isPlain ? {} : worked(me))
+    const inTree = { files: { ...worked(me).files, [`${ownTree}/.git`]: '' } }
+    const engine = makeCaller(isPlain ? {} : inTree)
     answerFrom(engine, on, me)
     mock.env(on, { HOME: '/home/ada' })
     mock.clock(on, { now })
