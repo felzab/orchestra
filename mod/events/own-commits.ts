@@ -2,11 +2,12 @@
 import type { EngineInterface } from 'claude-code'
 import { workFolder } from '../core/paths.ts'
 import { liesIn } from '../core/places.ts'
-import { asHelper, type Helper } from '../core/records.ts'
+import { asHelper } from '../core/records.ts'
 import { readShell } from '../core/shell.ts'
 import type { ShellCall } from '../core/tool-calls.ts'
-import type { Found, Scope } from '../core/types.ts'
+import type { Scope } from '../core/types.ts'
 import { findStarted, recordFile } from '../io/agents.ts'
+import { forerunnersOf } from '../io/claims.ts'
 import { placesOf } from '../io/own-places.ts'
 import { readJson } from '../io/store.ts'
 import { spellOrNull, spellPath } from '../io/workspace.ts'
@@ -95,17 +96,7 @@ async function branchesBefore($: EngineInterface, scope: Scope, agentId: string)
   const started = await findStarted($, agentId)
   if (started.kind !== 'found') return []
   const folder = workFolder(scope.place.roots, started.value.work)
-  const branches: string[] = []
-  const met = new Set<string>()
-  let name: string | null = started.value.name
-  while (name !== null && !met.has(name)) {
-    const record: Found<Helper> = await readJson($, recordFile(folder, name), asHelper)
-    if (record.kind !== 'found') break
-    const { branch = null, succeeds = null }: Helper = record.value
-    // The first is the agent's own.
-    if (met.size > 0 && branch !== null) branches.push(branch)
-    met.add(name)
-    name = succeeds
-  }
-  return branches
+  const before = await forerunnersOf($, scope, started.value.work, started.value.name)
+  const records = await Promise.all(before.map((name) => readJson($, recordFile(folder, name), asHelper)))
+  return records.flatMap((record) => (record.kind === 'found' ? (record.value.branch ?? []) : []))
 }

@@ -6,7 +6,7 @@ import { admittedPlaces } from '../mod/core/places.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { Answer, BriefPart, BriefRefusal, ChecklistRule, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { brief, pathRefusal, successorRefusal } from '../mod/ops/brief.ts'
+import { brief, pathRefusal } from '../mod/ops/brief.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { briefCallTexts, briefSteps, briefTexts } from '../mod/text/brief.ts'
 import { planTexts } from '../mod/text/plan.ts'
@@ -43,8 +43,8 @@ const session: Session = {
 } as Session
 
 /**
- * A folder in which this conversation works on `shop`, whose plan holds S1 and S2, with git unless it is said. Its branch
- * is not the session's, which the line `Base:` names.
+ * A folder in which this conversation works on `shop`, whose plan holds S1 and S2, with git unless it is said, on the
+ * session's branch.
  */
 function folderOf({ hasGit = true, files = {} }: { hasGit?: boolean; files?: Readonly<Record<string, string>> } = {}) {
   const mine = worked(me, { conversations: session.conversations, branch: 'shop-1' })
@@ -52,7 +52,10 @@ function folderOf({ hasGit = true, files = {} }: { hasGit?: boolean; files?: Rea
   // The agents' trees are no part of the project.
   const ignored = { '/shop/.gitignore': '.claude/worktrees/\n' }
   const engine = makeCaller({ files: { ...mine.files, ...plans, ...ignored, ...files } })
-  return withEngine(hasGit ? inProject(engine) : engine)
+  if (!hasGit) return withEngine(engine)
+  const project = inProject(engine)
+  project.made.run('/shop', ['switch', '-c', 'shop-1'])
+  return withEngine(project)
 }
 
 /** The engine with Claude Code's look for secrets, which finds none, the plugin's folder and what is given besides. */
@@ -704,8 +707,7 @@ test('a call with after reads the orders once, and one that cannot be read ends 
     return folder.$.fs.read(path)
   }
   const after = { item: 'S1', job: 'build', after: 'S1-BUILD' }
-  // The refusal of a taken path reads every order by itself, so the one on a successor is asked alone.
-  expect((await callBrief(withFs(folder, { read }), after, [], [successorRefusal])).exitCode).toBe(0)
+  expect((await callBrief(withFs(folder, { read }), after)).exitCode).toBe(0)
   expect(reads.filter((path) => path === other)).toHaveLength(1)
   const held = (path: string): Promise<string> =>
     path === other

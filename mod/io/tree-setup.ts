@@ -1,18 +1,15 @@
 // The set-up of a fresh tree by the project's own command, and what it left there.
 import type { EngineInterface } from 'claude-code'
-import { StepFailed } from '../core/fault.ts'
-import { findOpenSession } from '../core/holder.ts'
-import { sessionCacheFolder, setUpFolder, workFile, workFolder } from '../core/paths.ts'
-import { asLeftBySetUp, asWork, type LeftBySetUp } from '../core/records.ts'
+import { sessionCacheFolder, setUpFolder } from '../core/paths.ts'
+import { asLeftBySetUp, type LeftBySetUp } from '../core/records.ts'
 import type { AgentTree, Scope, Written } from '../core/types.ts'
-import { dispatchSteps } from '../text/dispatch.ts'
 import { treeSetupTexts, type Ending } from '../text/tree-setup.ts'
 import { findStarted } from './agents.ts'
 import { readSettings } from './config.ts'
 import { git } from './git.ts'
-import { look } from './holder.ts'
+import { findLiveSession } from './holder.ts'
 import { runProject } from './project-command.ts'
-import { reach, readJson, writeJson, writeText } from './store.ts'
+import { reach, readJson, type Stand, writeJson, writeText } from './store.ts'
 import { step } from './work.ts'
 
 /** For the command, and for Git's look at the tree of a very large project. In milliseconds. */
@@ -135,14 +132,8 @@ async function folderOf($: EngineInterface, scope: Scope, agentId: string): Prom
   if (started.kind === 'found') {
     return setUpFolder(sessionCacheFolder(roots, started.value.work, started.value.session), agentId)
   }
-  const standing = await look($, scope)
-  if (standing.kind === 'unknown') throw new StepFailed(dispatchSteps.work, new Error(standing.file.cause))
-  if (standing.kind !== 'holds') return null
-  const { work } = standing.held
-  const read = await readJson($, workFile(workFolder(roots, work)), asWork)
-  if (read.kind === 'unreadable') throw new StepFailed(dispatchSteps.work, new Error(read.file.cause))
-  const session = read.kind === 'found' ? findOpenSession(read.value) : null
-  return session === null ? null : setUpFolder(sessionCacheFolder(roots, work, session.name), agentId)
+  const live = await findLiveSession($, scope)
+  return live === null ? null : setUpFolder(sessionCacheFolder(roots, live.work, live.session.name), agentId)
 }
 
 /** A path that Git reports, relative to the tree, with the two letters of its status. */
@@ -163,11 +154,6 @@ export async function readChanges($: EngineInterface, tree: string): Promise<rea
   // Claude Code keeps the first 4 MiB of an output, and only a whole one ends with the sign behind its last path.
   if (entries.pop() !== '') throw new Error(treeSetupTexts.cutOff)
   return entries.map((entry) => ({ code: entry.slice(0, 2), path: entry.slice(3) }))
-}
-
-interface Stand {
-  readonly size: number
-  readonly mtimeMs: number
 }
 
 /**
