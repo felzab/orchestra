@@ -993,10 +993,12 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       at.index = new Map()
       return ok()
     },
-    lsFiles: (at, args, _stdin, folder) => {
+    lsFiles: (at, args, stdin, folder, isLiteral) => {
       if (folder !== at.path)
         throw new Error('The made-up git lists files from the top alone, since git lists those below.')
-      allow('ls-files', args, ['--others', '--exclude-standard', '-z'], 0)
+      const { before, paths: named } = pathsOf(args, stdin)
+      allow('ls-files', before, ['--others', '--exclude-standard', '-z'], 0)
+      const names = named?.map((path) => nameOf(at, folder, path, isLiteral)) ?? ['']
       if (args.includes('--others') !== args.includes('--exclude-standard')) {
         throw new Error('The made-up git lists what is tracked, or "--others" with "--exclude-standard".')
       }
@@ -1006,7 +1008,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       return listed(
         'ls-files',
         args,
-        paths.map((path) => ({ path, line: path })),
+        paths.filter((path) => names.some((name) => isBelow(path, name))).map((path) => ({ path, line: path })),
       )
     },
     commit: (at, args) => {
