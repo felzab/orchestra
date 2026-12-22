@@ -160,7 +160,8 @@ async function judge(
   if (open.kind === 'stops') return failed(open.text)
   // It can name a copy of the person's own edit, so it stands in front of the answer however the call ends.
   call.notes.push(...open.said)
-  if (open.commit !== null) return finish($, call, prepared, steps, { commit: open.commit, ran: null, said: [] })
+  if (open.commit !== null)
+    return finish($, call, prepared, steps, { commit: open.commit, ran: null, stepPaths: [], said: [] })
 
   const why = await step(landSteps.lookAtTree, () => findUnready($, prepared, steps))
   if (why !== null) return failed(why)
@@ -382,6 +383,7 @@ async function bring(
   return finish($, call, prepared, steps, {
     commit: last.commit,
     ran: stepped.steps,
+    stepPaths: stepped.paths,
     said: [...merged.said, ...stepped.said, ...last.said],
   })
 }
@@ -390,6 +392,8 @@ interface Merged {
   readonly commit: string
   /** The project's steps that ran, or `null` where an earlier call merged, since nothing kept them. */
   readonly ran: readonly { readonly command: string; readonly exitCode: number }[] | null
+  /** Each path that the steps changed, which `said` names. */
+  readonly stepPaths: readonly string[]
   readonly said: readonly string[]
 }
 
@@ -422,12 +426,14 @@ async function settle(
   $: EngineInterface,
   { landing, tip }: Prepared,
   steps: LandingSteps,
-  { commit, ran: stepsRan, said }: Merged,
+  { commit, ran: stepsRan, stepPaths, said }: Merged,
 ): Promise<Outcome> {
   const { scope, work, folder, agent, item, sessionBranch } = landing
   const { name } = agent
   const paths = await step(landSteps.record, () => changedPaths($, scope.place.workspace, `${commit}^`, commit))
-  const undeclared = item === null ? [] : paths.filter((path) => !isDeclared(item, path))
+  // What the steps alone changed is named as theirs already.
+  const isOfSteps = (path: string): boolean => stepPaths.includes(path) && !landing.paths.includes(path)
+  const undeclared = item === null ? [] : paths.filter((path) => !isDeclared(item, path) && !isOfSteps(path))
   const { items: lines } = await step(landSteps.record, () => readLines($, logFolder(folder), asLogLine))
   const landings = lines.filter((line) => isOfKind(line, 'landed'))
   const known = landings.findIndex((line) => line.commit === commit)

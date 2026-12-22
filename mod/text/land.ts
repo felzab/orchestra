@@ -1,7 +1,13 @@
 /** What `land` answers. Each text that ends a call says what is left as it was, and what to do. */
 import { mergeApart } from './land-again.ts'
+import { mostNamed } from './land-steps.ts'
 
 const listed = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
+
+/** The first of the paths and how many more there are. */
+const listedPaths = (paths: readonly string[]): string =>
+  listed(paths.slice(0, mostNamed)) +
+  (paths.length > mostNamed ? `\n- and ${String(paths.length - mostNamed)} more` : '')
 
 const isLeft = "Nothing was changed on the session's branch."
 
@@ -42,7 +48,7 @@ export const landTexts = {
     `up ${name} with "discard" once that work has landed.`,
   uncommitted: (name: string, tree: string, paths: readonly string[]): string =>
     `${name} left changes in its copy of the project, ${tree}, that are not committed in Git, so nothing landed:\n` +
-    `${listed(paths)}\nHave them committed or taken away there, and make the same call.`,
+    `${listedPaths(paths)}\nHave them committed or taken away there, and make the same call.`,
   moved: (branch: string): string =>
     `The Git branch "${branch}" got another commit while the landing was prepared, so nothing landed. Make the same ` +
     'call again; it starts from the new commit.',
@@ -69,8 +75,7 @@ export const landTexts = {
   stepsUnknown:
     "The log did not hold this landing yet and was completed now. Which of the project's steps ran, and how they ended, was not kept.",
   undeclared: (item: string, paths: readonly string[]): string =>
-    `It also changed these files, which the plan does not name for ${item}:\n${listed(paths.slice(0, 20))}` +
-    (paths.length > 20 ? `\n- and ${String(paths.length - 20)} more` : ''),
+    `It also changed these files, which the plan does not name for ${item}:\n${listedPaths(paths)}`,
   steps: (steps: readonly { readonly command: string; readonly exitCode: number }[]): string =>
     `The project's steps that ran:\n${listed(steps.map(({ command, exitCode }) => `${command}: exit code ${String(exitCode)}`))}`,
 }

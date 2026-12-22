@@ -207,6 +207,19 @@ test('the answer names each path beyond what the item declares, a name that only
   expect(exitCode).toBe(0)
 })
 
+test('a file that the steps alone changed is named as theirs and not once more, and the log holds it', async () => {
+  const made = shop()
+  made.commit(tree, { 'src/till.ts': 'till\n', 'both.txt': 'by the agent\n' })
+  const { text } = await landAs(made, {
+    runSteps: () => {
+      made.commit(tree, { 'both.txt': 'by both\n', 'made.txt': 'by a step\n' })
+      return Promise.resolve(goes({ steps: [], paths: ['both.txt', 'made.txt'], said: ['The planted sentence.'] }))
+    },
+  })
+  expect(text.split('\n').filter((line) => line.startsWith('- '))).toEqual(['- both.txt'])
+  expect(made.landedLines()).toMatchObject([{ paths: ['both.txt', 'made.txt', 'src/till.ts'] }])
+})
+
 test('an agent without an item lands with none in the line, and a plan that cannot be read stops the landing', async () => {
   const made = shop()
   made.record({ item: 'S9' })
@@ -227,6 +240,7 @@ test('a branch without a commit of its own and a tree with something uncommitted
   const cases: readonly (readonly [boolean, readonly string[], readonly string[]])[] = [
     [false, ['Kasse für alle.ts'], ['- Kasse für alle.ts']],
     [true, ['left.ts'], ['- left.ts']],
+    [true, Array.from({ length: 23 }, (_, count) => `left-${String(count)}.ts`), ['- left-19.ts\n- and 3 more\n']],
     [false, [], ['committed nothing beyond']],
   ]
   for (const [hasCommit, uncommitted, words] of cases) {
