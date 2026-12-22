@@ -6,11 +6,12 @@ import { expect, mock, test } from 'claude-code/testing'
 import { reportFile, reportPage } from '../mod/core/paths.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
 import { answerReport } from '../mod/events/end.ts'
+import { noteStarted, runs } from '../mod/io/agents.ts'
 import { noteEnd } from '../mod/io/holder.ts'
 import { makeRegistry, stopWords } from '../mod/ops/registry.ts'
 import type { StopWords } from '../mod/ops/stop.ts'
-import { endTexts } from '../mod/text/report.ts'
-import { stopTexts } from '../mod/text/stop.ts'
+import { endSteps, endTexts } from '../mod/text/report.ts'
+import { stopSteps, stopTexts } from '../mod/text/stop.ts'
 import { answerFrom, data, faultsIn, held, makeCaller, me, worked } from './caller.ts'
 
 const shop = `${data}/shop`
@@ -79,12 +80,15 @@ function folderOf({
   files = {},
   delivered = { isDelivered: true },
   listed = [],
+  push = () => Promise.resolve({ result: { pushSent: false }, text: 'Not sent: Remote Control inactive.' }),
 }: {
   readonly change?: object
   readonly files?: Readonly<Record<string, string>>
   readonly delivered?: { isDelivered: true } | { isDelivered: false; reason: string }
   /** What Claude Code lists of its agents. */
   readonly listed?: readonly { id: string; status: string }[]
+  /** What `$.tool.call` answers. */
+  readonly push?: () => Promise<unknown>
 } = {}) {
   const index = {
     agentId,
@@ -109,8 +113,16 @@ function folderOf({
   engine.state.set(`lastEventAt#${agentId}`, heardAt)
   const sent: SessionSendArgs[] = []
   const submitted: string[] = []
+  const called: unknown[] = []
   const $ = {
     ...engine.$,
+    tool: {
+      ...engine.$.tool,
+      call: (args: unknown) => {
+        called.push(args)
+        return push()
+      },
+    },
     session: {
       ...engine.$.session,
       redact: (text: string) => Promise.resolve(text),
@@ -127,7 +139,7 @@ function folderOf({
     },
     agent: { list: () => Promise.resolve(listed) },
   } as unknown as EngineInterface
-  return { ...engine, $, sent, submitted }
+  return { ...engine, $, sent, submitted, called }
 }
 
 /** Ends the agent through the handler, with the holds given. `beneath` counts the calls of the rest of the chain. */
@@ -267,7 +279,7 @@ test('after a call of report broke in the round, the first end is filed as unstr
 test('an agent that ends with an error is stored as failed, with no word of the error anywhere', async () => {
   const folder = folderOf()
   const { result } = await end(folder.$, endOf('failed'))
-  expect(result).toEqual({ text: endTexts.failed('S1-BUILD') })
+  expect(result).toEqual({ text: `${endTexts.failed('S1-BUILD')} ${endTexts.continues}` })
   expect(folder.sent).toEqual([])
   expect(recordOf(folder.files)).toMatchObject({ state: 'failed', lastEventAt: heardAt })
   expect(linesOf(folder.files, log)).toEqual([expect.objectContaining({ kind: 'ended', state: 'failed' })])
@@ -288,7 +300,7 @@ test("an end by error whose stored report cannot be read, or whose record cannot
     [broken, $],
   ] as const) {
     const { result } = await end(engine, endOf('failed'))
-    expect(result).toEqual({ text: endTexts.failed('S1-BUILD') })
+    expect(result).toEqual({ text: `${endTexts.failed('S1-BUILD')} ${endTexts.continues}` })
     expect(result.text).not.toContain(marker)
     expect(folder.sent).toEqual([])
   }
@@ -299,7 +311,7 @@ test("an end by error whose stored report cannot be read, or whose record cannot
 test('an agent that was stopped is sent nothing', async () => {
   const folder = folderOf()
   const { result } = await end(folder.$, endOf('stopped'))
-  expect(result).toEqual({ text: endTexts.stopped('S1-BUILD') })
+  expect(result).toEqual({ text: `${endTexts.stopped('S1-BUILD')} ${endTexts.continues}` })
   expect(folder.sent).toEqual([])
   expect(recordOf(folder.files)).toMatchObject({ state: 'stopped' })
 })
@@ -368,26 +380,35 @@ test('while the stop stands an end names no waiting dispatch, and a ledger that 
   expect(result.text).not.toContain('S2-BUILD')
   const unread = folderOf({ files: { [ledger]: '{\n' } })
   const broken = await end(unread.$, endOf('failed'))
-  expect(broken.result).toEqual({ text: endTexts.failed('S1-BUILD') })
+  expect(broken.result).toEqual({ text: `${endTexts.failed('S1-BUILD')} ${endTexts.continues}` })
   expect(faultsIn(unread)).toHaveLength(1)
 })
 
-test('an agent that the conversation before a clear sent out is sent nothing, and its last text is filed', async () => {
-  const folder = folderOf()
+/** The work `shop` after a clear: the folder's file names `holder`, and S1-BUILD was sent out before the clear. */
+function cleared(holder: string, stoppedAt: string | null = null) {
+  const folder = folderOf({ files: worked(holder, { stoppedAt }).files, listed: running(agentId) })
   const index = JSON.parse(folder.files.get(`${data}/started/${agentId}.json`) ?? '{}') as Record<string, unknown>
   folder.files.set(`${data}/started/${agentId}.json`, JSON.stringify({ ...index, conversation: 'before-the-clear' }))
+  return folder
+}
+
+test('an agent that the conversation before a clear sent out is sent nothing, and its last text and its line are filed, while the stop stands too', async () => {
   noteEnd('before-the-clear', 'clear')
   try {
-    const { result } = await end(folder.$, endOf('completed'))
-    expect(folder.sent).toEqual([])
-    expect(result).toEqual({ text: endTexts.unstructured('S1-BUILD', page) })
-    expect(folder.files.get(stored)).toContain(marker)
-    // The hold is asked first.
-    const held = folderOf()
-    held.files.set(`${data}/started/${agentId}.json`, JSON.stringify({ ...index, conversation: 'before-the-clear' }))
-    const holding = await end(held.$, endOf('completed'), [stopping])
-    expect(holding.result.text).toStartWith(endTexts.heldEnd('S1-BUILD', 'The person has stopped the work.'))
-    expect(held.files.get(stored)).toBeUndefined()
+    for (const stoppedAt of [null, '2026-01-02T03:10:00+00:00']) {
+      const folder = cleared('before-the-clear', stoppedAt)
+      const { result } = await end(folder.$, endOf('completed'), makeRegistry(folder.$).dispatchHolds)
+      expect(folder.sent).toEqual([])
+      const tail = stoppedAt === null ? '' : `\n${endTexts.stillWork([])}`
+      expect(result).toEqual({ text: `${endTexts.unstructured('S1-BUILD', page)}${tail}` })
+      expect(folder.files.get(stored)).toContain(marker)
+      expect(linesOf(folder.files, log).map(({ kind }) => kind)).toEqual(['ended'])
+    }
+    // Where another conversation has taken the folder since, nothing is filed or logged, and the end says why.
+    const taken = cleared('other')
+    const { result } = await end(taken.$, endOf('completed'), makeRegistry(taken.$).dispatchHolds)
+    expect(result).toEqual({ text: `${endTexts.notSentBack('S1-BUILD')}\n${endTexts.elsewhere}` })
+    expect([taken.files.get(stored), taken.files.get(log), faultsIn(taken)]).toEqual([undefined, undefined, []])
   } finally {
     noteEnd('before-the-clear', 'other')
   }
@@ -511,10 +532,40 @@ test('after a switch the last end tells the coordinator what to do and what to t
     expect(result.text).toEndWith(`\n${endTexts.lastEnded(stopTexts.steps)}`)
     if (first !== null) expect(result.text).toBe(`${first}\n${endTexts.lastEnded(stopTexts.steps)}`)
     expect(result.text).not.toContain(marker)
+    // The program notifies the person itself, once, with the sentence and the steps.
+    expect(folder.called).toEqual([notified])
   }
-  // The text holds the program's words alone, with the steps of the registry's entry.
-  expect(endTexts.lastEnded(stopTexts.steps)).toContain('PushNotification')
+  // The text holds the program's words alone, with the steps of the registry's entry, and asks for the reply alone.
   expect(endTexts.lastEnded(stopTexts.steps)).toContain(stopTexts.steps)
+  expect(endTexts.lastEnded(stopTexts.steps)).not.toContain('PushNotification')
+})
+
+/** The call of Claude Code's `PushNotification` at the last end after a switch: the sentence alone, as a phone shows it. */
+const notified = { tool: 'PushNotification', message: endTexts.canChangeNow, status: 'proactive' }
+
+test('only the last end after a switch notifies the person, and a notification refused or broken changes nothing of its text', async () => {
+  // Not at an end while another agent works, under a plain stop, or with no stop.
+  const others = { b2: ['S2-BUILD', 'running'] } as const
+  const notLast = [
+    folderOf({ files: { ...stoppedFiles(true, others), ...withReport }, listed: running(agentId, 'b2') }),
+    folderOf({ files: { ...stoppedFiles(false), ...withReport }, listed: running(agentId) }),
+    folderOf({ files: withReport, listed: running(agentId) }),
+  ]
+  for (const folder of notLast) {
+    await end(folder.$, endOf('completed'))
+    expect(folder.called).toEqual([])
+  }
+  const answers = [
+    () => Promise.reject(new Error('PushNotification failed')),
+    () => Promise.resolve({ deny: 'The person refused the tool.' }),
+    () => Promise.resolve({ result: { pushSent: false }, text: 'Not sent: this terminal is active.' }),
+  ]
+  for (const push of answers) {
+    const folder = folderOf({ files: stoppedFiles(true), listed: running(agentId), push })
+    const { result } = await end(folder.$, endOf('failed'))
+    expect(result.text).toBe(`${endTexts.failed('S1-BUILD')}\n${endTexts.lastEnded(stopTexts.steps)}`)
+    expect([folder.called, faultsIn(folder)]).toEqual([[notified], []])
+  }
 })
 
 test('after a switch an agent that ends without a report as the last is sent nothing, and its end says so with the steps', async () => {
@@ -553,6 +604,21 @@ test('under a plain stop no end says that the account can change', async () => {
   expect((await end(stoppedPlain.$, endOf('stopped'))).result).toEqual({ text: endTexts.stopped('S1-BUILD') })
 })
 
+test('where work.json cannot be read as the stop is asked, the end is one fault, its record reads ended, and its text names the file', async () => {
+  const folder = folderOf({ files: { [`${shop}/work.json`]: '{' }, listed: running(agentId) })
+  const { result } = await end(folder.$, endOf('completed'), makeRegistry(folder.$).dispatchHolds)
+  const [first, ...rest] = (result.text ?? '').split('\n')
+  expect(first).toBe(endTexts.holdUnknown('S1-BUILD'))
+  expect(rest).toEqual([expect.stringContaining('work.json')])
+  expect(folder.sent).toEqual([])
+  expect(recordOf(folder.files)).toMatchObject({ state: 'ended', report: null })
+  const steps = faultsIn(folder).map(
+    (path) => (JSON.parse(folder.files.get(path) ?? '{}') as { report: { where: { step: string } } }).report.where.step,
+  )
+  // The hold that could not be asked is one fault, and the log's line, which needs the same file, is one of its own.
+  expect(steps.sort()).toEqual([stopSteps.work, endSteps.writeLog].sort())
+})
+
 test('where a file of another agent cannot be read, the end says the count is not known and names no number', async () => {
   for (const isSwitching of [false, true]) {
     const files = { ...stoppedFiles(isSwitching), ...withReport, [`${data}/started/b2.json`]: '{' }
@@ -567,35 +633,119 @@ test('where a file of another agent cannot be read, the end says the count is no
   }
 })
 
-test('where work.json cannot be read, the end names it and claims no stop', async () => {
-  const folder = folderOf({ files: { [`${shop}/work.json`]: '{' }, listed: running(agentId) })
-  const planted: DispatchHold = { name: 'planted', ask: () => Promise.resolve({ trigger: 'go-on', sentence: 'Wait.' }) }
-  const { result } = await end(folder.$, endOf('completed'), [planted])
-  expect(result.text).toStartWith(endTexts.heldEnd('S1-BUILD', 'Wait.'))
-  expect(result.text).toContain('work.json')
-  expect(result.text).not.toContain("The person's stop stands")
-})
-
-test('where another conversation took the folder, an end names no waiting dispatch and adds nothing of a stop', async () => {
-  const waiting = JSON.stringify({
-    id: 'L-1',
-    at: '2026-01-02T03:04:05+00:00',
-    event: 'open',
-    kind: 'dispatch',
-    text: 'Dispatch S2-BUILD: make the Agent call that brief gave for it again.',
-    holder: 'coordinator',
-    agent: 'S2-BUILD',
-    trigger: 'slot',
-  })
-  const taken = { [held]: JSON.stringify({ conversation: 'other', title: 'shop-2', work: 'shop' }) }
+test('where another conversation took the folder, an end says so, and names no waiting dispatch and nothing of a stop', async () => {
   const folder = folderOf({
-    files: { ...stoppedFiles(true), ...taken, [ledger]: `${waiting}\n` },
+    files: { ...stoppedFiles(true), ...takenFiles, [ledger]: `${waitingEntry('L-1', 'S2-BUILD')}\n` },
     listed: running(agentId),
   })
   const stopped = await end(folder.$, endOf('stopped'))
-  expect(stopped.result).toEqual({ text: endTexts.stoppedElsewhere('S1-BUILD') })
-  expect(stopped.result.text).not.toContain('message')
+  expect(stopped.result).toEqual({ text: `${endTexts.stopped('S1-BUILD')}\n${endTexts.elsewhere}` })
   const failed = await end(folder.$, endOf('failed'))
-  expect(failed.result).toEqual({ text: endTexts.failed('S1-BUILD') })
-  expect(folder.submitted).toEqual([])
+  expect(failed.result).toEqual({ text: `${endTexts.failed('S1-BUILD')}\n${endTexts.elsewhere}` })
+  expect([folder.submitted, folder.called]).toEqual([[], []])
+})
+
+// Every way an end goes, against every state of the folder: one text each, and each true
+
+const takenFiles = { [held]: JSON.stringify({ conversation: 'other', title: 'shop-2', work: 'shop' }) }
+
+/** The states of the folder, by the files that make each. */
+const folders = {
+  free: {},
+  plain: stoppedFiles(false),
+  switch: stoppedFiles(true),
+  unreadable: { [`${shop}/work.json`]: '{' },
+  taken: takenFiles,
+} as const
+
+/** How the agent ends: its status, the change of its record and the files beside, and its own text where it has one. */
+const ways = {
+  reported: { status: 'completed', change: {}, files: withReport },
+  failed: { status: 'failed', change: {}, files: {} },
+  stopped: { status: 'stopped', change: {}, files: {} },
+  second: { status: 'completed', change: { isSentBack: true }, files: {} },
+  first: { status: 'completed', change: {}, files: {} },
+} as const
+
+/** The end's own text in a folder whose work is not known to be taken, or the reason of `{ consumed }`. */
+function ownText(way: keyof typeof ways, stands: boolean | null): string {
+  const name = 'S1-BUILD'
+  const counts = { important: 1, minor: 0, optional: 2 }
+  const continued = (text: string) => (stands === false ? `${text} ${endTexts.continues}` : text)
+  return {
+    reported: endTexts.reported(name, {
+      status: 'done-with-concerns',
+      summary: report.summary,
+      counts,
+      hasQuestions: true,
+      page,
+    }),
+    failed: continued(endTexts.failed(name)),
+    stopped: continued(endTexts.stopped(name)),
+    second: endTexts.unstructured(name, page),
+    first:
+      stands === null
+        ? endTexts.holdUnknown(name)
+        : stands
+          ? endTexts.endedWhileStopped(name)
+          : endTexts.sentBack(name),
+  }[way]
+}
+
+/** What the coordinator receives, where it is known whole. */
+function expected(way: keyof typeof ways, state: keyof typeof folders): AgentReportResult | null {
+  const elsewhere = way === 'second' || way === 'first' ? endTexts.notSentBack('S1-BUILD') : ownText(way, true)
+  switch (state) {
+    case 'free':
+      return way === 'first' ? { consumed: ownText(way, false) } : { text: ownText(way, false) }
+    case 'plain':
+      return { text: way === 'stopped' ? ownText(way, true) : `${ownText(way, true)}\n${endTexts.stillWork([])}` }
+    case 'switch':
+      return { text: `${ownText(way, true)}\n${endTexts.lastEnded(stopTexts.steps)}` }
+    case 'unreadable':
+      return null
+    case 'taken':
+      return { text: `${elsewhere}\n${endTexts.elsewhere}` }
+  }
+}
+
+test("each way of ending in each state of the folder gives one true text, the program's own", async () => {
+  for (const [way, { status, change, files }] of Object.entries(ways) as [
+    keyof typeof ways,
+    (typeof ways)[keyof typeof ways],
+  ][]) {
+    for (const state of Object.keys(folders) as (keyof typeof folders)[]) {
+      const cell = `${way} where ${state}`
+      const folder = folderOf({ change, files: { ...folders[state], ...files }, listed: running(agentId) })
+      const { result } = await end(folder.$, endOf(status), makeRegistry(folder.$).dispatchHolds)
+      const whole = expected(way, state)
+      if (whole === null) {
+        // Nobody knows whether a stop stands, so none is claimed, and the file is named.
+        const [first = '', ...rest] = (result.text ?? '').split('\n').reverse()
+        expect(result.text, cell).toStartWith(`${ownText(way, null)}\n`)
+        expect([first, rest.length > 0], cell).toEqual([expect.stringContaining('work.json'), true])
+      } else {
+        expect(result, cell).toEqual(whole)
+      }
+      const text = result.text ?? result.consumed
+      expect(text, cell).not.toContain(marker)
+      // Where a message is held or refused, no text says that one continues the agent, and none says a stop twice.
+      if (state !== 'free') expect(text, cell).not.toContain(endTexts.continues)
+      expect(text.split('stop stands').length, cell).toBeLessThan(3)
+      // Another conversation's folder is no fault, and only the last end after a switch notifies.
+      if (state === 'taken') expect(faultsIn(folder), cell).toEqual([])
+      expect(folder.called, cell).toEqual(state === 'switch' ? [notified] : [])
+    }
+  }
+})
+
+test('an end whose record could not be written no longer counts as running once Claude Code no longer lists the agent', async () => {
+  const folder = folderOf({ files: takenFiles })
+  await noteStarted(folder.$, agentId)
+  const helper = { name: 'S1-BUILD', session: 'shop-1', state: 'running', report: null, agentId } as const
+  expect(await runs(folder.$, helper)).toBe(true)
+  await end(folder.$, endOf('failed'))
+  // The write was barred, so the record still reads running.
+  expect(recordOf(folder.files)).toMatchObject({ state: 'running' })
+  expect(await runs(folder.$, helper)).toBe(false)
 })

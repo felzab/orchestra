@@ -173,16 +173,25 @@ export const endTexts = {
     ].join('\n'),
   /** An agent that ended with an error, of which the program keeps no word. */
   failed: (name: string) =>
-    `${name} ended with an error and filed no report. Its tree and its record stay as they are, and a message to it continues it.`,
+    `${name} ended with an error and filed no report. Its tree and its record stay as they are.`,
   /** An agent that was stopped before it filed a report. */
-  stopped: (name: string) =>
-    `${name} was stopped before it filed a report. Its tree and its record stay as they are, and a message to it continues it.`,
+  stopped: (name: string) => `${name} was stopped before it filed a report. Its tree and its record stay as they are.`,
+  /** After `failed` and `stopped`, on the same line, where nothing holds a message to the agent. */
+  continues: 'A message to it continues it.',
+  /** An agent that ended without a report and was not sent back, where what follows says why. */
+  notSentBack: (name: string) =>
+    `${name} has ended without filing its report, and it was not sent back, so it no longer runs.`,
   /** An agent that ended without a report and that a hold kept from being sent back. `sentence` is the hold's. */
-  heldEnd: (name: string, sentence: string) =>
-    `${name} has ended without filing its report, and it was not sent back, so it no longer runs. ${sentence}`,
-  /** An agent that ended without a report while the person's stop stands, which keeps it from being sent back. */
+  heldEnd: (name: string, sentence: string) => `${endTexts.notSentBack(name)} ${sentence}`,
+  /** The same while the person's stop stands, which the line after it says. */
   endedWhileStopped: (name: string) =>
-    `${name} has ended without filing its report, and it was not sent back, since the person's stop stands, so it no longer runs. Its branch and its tree stay as they are, and once the person goes on, a successor takes its work up.`,
+    `${endTexts.notSentBack(name)} Its branch and its tree stay as they are, and once the person goes on, a successor takes its work up.`,
+  /** An agent that ended without a report where whether the person's stop stands could not be read. */
+  holdUnknown: (name: string) =>
+    `${name} has ended without filing its report, and it was not sent back, since orchestra could not read whether the person's stop stands, so it no longer runs.`,
+  /** The line after an end's text where another conversation took the folder, whose work it now is. */
+  elsewhere:
+    'Another conversation took this folder, so the work goes on there, and orchestra wrote nothing more of this end here.',
 
   // What an end adds while the person's stop stands
   /** The agents of orchestra's of the work that still work besides the one that ended. */
@@ -195,21 +204,20 @@ export const endTexts = {
   /** After `notCounted` where the stop is `/orchestra:switch`, whose person waits to be told. */
   notCountedSwitching:
     "The person waits to change the account: tell them that orchestra cannot tell whether one of its agents still works, and that Claude Code's list of background tasks shows it.",
-  /** An agent that its own conversation stopped since another conversation took the folder. */
-  stoppedElsewhere: (name: string) =>
-    `${name} was stopped, since another conversation took this folder. Its tree stays as it is.`,
   /**
    * The last end after `/orchestra:switch`, whoever stopped the agent: what the coordinator does, and what it tells the
-   * person. `steps` are the registry's.
+   * person, whom the program notifies itself. `steps` are the registry's.
    */
   lastEnded: (steps: string) =>
     [
       "That was the last of orchestra's agents at work, and the person waits to change the Claude account.",
       'Take in what needs no new agent, start nothing else, and ask the person nothing.',
-      "Then tell the person these words as they stand, in your reply and once by Claude Code's tool PushNotification; where you have no such tool, your reply alone tells them:",
-      'The last agent has ended, so you can change the account now.',
+      'Then tell the person these words, as they stand, in your reply:',
+      endTexts.canChangeNow,
       steps,
     ].join('\n'),
+  /** What the person is told at the last end after `/orchestra:switch`, by the reply and by a notification. */
+  canChangeNow: 'The last agent has ended, so you can change the account now.',
   /** An agent that ended without a report and that Claude Code did not take the send-back to. `reason` is Claude Code's. */
   unsent: (name: string, reason: string) =>
     `${name} has ended without filing its report, and orchestra could not send it back, so it no longer runs: ${reason}`,
