@@ -93,10 +93,6 @@ export const briefCallTexts = {
   // What it answers
   /** The `Agent` call follows it, as JSON. */
   briefed: (path: string): string => `The order stands in ${path}. Make this call of the tool Agent, as it stands:`,
-  /** `name` is the earlier agent's, and `why` the sentence on what kept the close from being written. */
-  unclosed: (id: string, name: string, why: string): string =>
-    `The order carries the open question ${id} of ${name}, which stays open in the ledger all the same: ${why}`,
-  ledgerLeft: "The work's ledger is no longer this conversation's to write.",
   /** How an open question of an earlier agent was closed, in its line of the ledger. */
   handedOn: "carried by the successor's order",
   /** The call's `description`, which Claude Code shows while the agent works. */

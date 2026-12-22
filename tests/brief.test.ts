@@ -777,15 +777,15 @@ test('an order that is refused or not written closes no question', async () => {
   for (const folder of [outside, unwritten]) expect(closesIn(folder)).toEqual([])
 })
 
-test('a close that cannot be written leaves the order and its call as they are, and names the question that stays open', async () => {
+test('a close that cannot be written leaves the order and its call as they are, and is told as one fault', async () => {
   const folder = earlierOf('ended', openQuestions)
   folder.holdFile(earlierFiles.ledger, 'EPERM', Infinity)
   const answer = await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD' })
   expect(answer.exitCode).toBe(0)
   expect(agentCallIn(answer.text)).toMatchObject({ name: 'S1-BUILD-2' })
   expect(successorOrder(folder)).toContain('- "Is tea sold?"')
-  expect(answer.text).toContain('The order carries the open question L-1 of S1-BUILD, which stays open')
-  expect(answer.text).toContain('The order carries the open question L-3 of S1-BUILD, which stays open')
+  expect(answer.text).toContain('Orchestra had a fault of its own')
+  expect(faultsIn(folder)).toHaveLength(1)
   expect(closesIn(folder)).toEqual([])
 })
 

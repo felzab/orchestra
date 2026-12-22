@@ -537,36 +537,34 @@ async function writeBrief(
       prompt: dispatchTexts.orderLine(path),
       ...(hasTree ? { isolation: 'worktree' } : {}),
     }
-    // Only once the order that carries them stands; one that stays open is named, and the order stands all the same.
-    const unclosed = earlier === null ? [] : await closeHandedOn($, call, held, earlier.name, handedOn, path)
-    return ran([`${briefCallTexts.briefed(path)}\n${JSON.stringify(agent, null, 2)}`, ...told, ...unclosed])
+    // Only once the order that carries them stands.
+    const unclosed = await closeHandedOn($, call, held, handedOn, path)
+    return ran([`${briefCallTexts.briefed(path)}\n${JSON.stringify(agent, null, 2)}`, ...told, unclosed])
   }
 }
 
 /**
- * Closes each open question of the earlier agent `name` in the ledger of the work `work`, with the path of the order that
- * now carries them as the evidence, and gives a sentence for each that stays open.
+ * Closes the entries `ids` in the ledger of the work `work`, the earlier agent's open questions, with the path of the order
+ * that now carries them as the evidence. Where one cannot be closed, it and those behind it stay open, and the sentence on
+ * that fault is given back in place of a throw, since the order stands by now.
  */
 async function closeHandedOn(
   $: EngineInterface,
   call: Call,
   work: string,
-  name: string,
   ids: readonly string[],
   order: string,
-): Promise<string[]> {
-  const unclosed: string[] = []
-  for (const id of ids) {
-    try {
-      const closed = await closeEntry($, call, id, briefCallTexts.handedOn, order, work)
-      if (closed?.kind === 'written') continue
-      unclosed.push(briefCallTexts.unclosed(id, name, endUnwritten(closed)?.text ?? briefCallTexts.ledgerLeft))
-    } catch (error) {
-      if (call.signal.aborted) throw error
-      unclosed.push(briefCallTexts.unclosed(id, name, await tellFault($, call, error, call, 'brief')))
+): Promise<string | null> {
+  try {
+    for (const id of ids) {
+      const unwritten = endUnwritten(await closeEntry($, call, id, briefCallTexts.handedOn, order, work))
+      if (unwritten !== null) throw new Error(unwritten.text)
     }
+    return null
+  } catch (error) {
+    if (call.signal.aborted) throw error
+    return tellFault($, call, error, call, 'brief')
   }
-  return unclosed
 }
 
 /** What the order is rendered from beside the plan and the session. */
