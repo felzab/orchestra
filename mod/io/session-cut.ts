@@ -110,7 +110,9 @@ export async function switchTo($: EngineInterface, folder: string, args: readonl
 /** Whether a branch or a tag leads to this commit. To another one nothing leads back once the checkout leaves it. */
 export async function isReachable($: EngineInterface, folder: string, commit: string | null): Promise<boolean> {
   if (commit === null) return true
-  const answer = await git($, folder, ['for-each-ref', '--format=%(refname)', '--contains', commit])
+  // Without these a stash made on that commit counts too, and nothing leads back once it is dropped.
+  const places = ['refs/heads', 'refs/remotes', 'refs/tags']
+  const answer = await git($, folder, ['for-each-ref', '--format=%(refname)', '--contains', commit, ...places])
   return answer !== 'missing' && answer.stdout !== ''
 }
 

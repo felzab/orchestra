@@ -12,7 +12,7 @@ import { git } from './git.ts'
 import { historyOf } from './history.ts'
 import { isReachable, switchTo } from './session-cut.ts'
 
-const goes = (...said: readonly string[]): Phase => ({ kind: 'goes', said })
+const goes: Phase = { kind: 'goes', said: [] }
 const stops = (text: string): Phase => ({ kind: 'stops', text })
 
 /**
@@ -21,7 +21,7 @@ const stops = (text: string): Phase => ({ kind: 'stops', text })
  */
 export async function seeToBranch($: EngineInterface, call: Call, work: Work): Promise<Phase> {
   const session = findOpenSession(work)
-  if (session === null || session.branch === null) return goes()
+  if (session === null || session.branch === null) return goes
   const { branch } = session
   const whose = { work: work.name, session: session.name, branch }
   const folder = call.place.workspace
@@ -34,15 +34,17 @@ export async function seeToBranch($: EngineInterface, call: Call, work: Work): P
   if (history.git === 'unreadable') return stops(workTexts.gitRefusal(history.refusal))
   // Where a repository further up ignores the folder, a switch here would move that one.
   if (history.git === 'no') return stops(ownChangesTexts.noCommits(whose))
-  if (history.branch === branch) return goes()
-  if (history.mainCheckout !== null) return goes(ownChangesTexts.leftAlone(whose, history.branch))
+  if (history.branch === branch) return goes
+  if (history.mainCheckout !== null) return stops(ownChangesTexts.leftAlone(whose, history.branch))
   if (history.branch === null && !(await isReachable($, folder, history.commit))) {
     return stops(sessionCutTexts.onNoBranch)
   }
 
   call.signal.throwIfAborted()
-  const switched = await switchTo($, folder, [branch])
-  if (switched.kind === 'done') return goes()
+  // Else git makes a branch that only a remote still has anew from there, without the commits that were never pushed
+  // (git-switch, "--guess").
+  const switched = await switchTo($, folder, ['--no-guess', branch])
+  if (switched.kind === 'done') return goes
   if (switched.kind === 'partly') return stops(sessionCutTexts.filesHeld(switched.words))
   const tip = await git($, folder, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
   const isThere = tip !== 'missing' && tip.exitCode === 0

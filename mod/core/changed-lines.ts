@@ -12,7 +12,10 @@ export function countLines(numstat: string, newFiles: readonly string[]): number
   return [...changed, ...newFiles.map(linesOf)].reduce((sum, count) => sum + count, 0)
 }
 
-/** As git counts them: a last line without an end is one too, and a NUL near the beginning makes a file binary. */
+/**
+ * As git counts them: a last line without an end is one too, and a NUL near the beginning makes a file binary. A new file
+ * is binary by its content alone here: that `.gitattributes` calls it so is not seen.
+ */
 function linesOf(text: string): number {
   if (text === '' || text.slice(0, 8000).includes('\0')) return 0
   return text.split('\n').length - (text.endsWith('\n') ? 1 : 0)

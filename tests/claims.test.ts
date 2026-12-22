@@ -59,12 +59,19 @@ function shopOf({ a1 = {}, a2 = {}, given = {} }: { a1?: Agent; a2?: Agent; give
       })),
     )
   const { $, ...rest } = withGit(engine, git)
-  return { ...rest, git, $: { ...$, agent: { list } } as unknown as EngineInterface }
+  return {
+    ...rest,
+    git,
+    $: { ...$, plugin: { root: '/plugins/orchestra' }, agent: { list } } as unknown as EngineInterface,
+  }
 }
 type Shop = ReturnType<typeof shopOf>
 
 /** What the write comes to: the refusal, or `goes on`. */
-async function write({ $ }: Shop, agentId: string, path: string, tool = 'Write'): Promise<string> {
+async function write(shop: Shop, agentId: string, path: string, tool = 'Write'): Promise<string> {
+  // A relative path counts from the agent's own folder.
+  const session = { ...shop.$.session, cwd: () => Promise.resolve(treeOf(agentId)) }
+  const $ = { ...shop.$, session }
   const field = tool === 'NotebookEdit' ? 'notebook_path' : 'file_path'
   const e = { tool, tool_use_id: 'u1', agentId, [field]: path } as unknown as ToolCallInput
   const { deny } = await answerFileCall($, e, { ...run, goOn: () => Promise.resolve({ result: 'done' }) })
@@ -237,6 +244,7 @@ test("the claims of an agent end once its work landed or was discarded, or it en
     await endClaims(shop.$, scope, { work: 'shop', name: 'S1-BUILD', why })
     expect(shop.files.get(`${data}/shop/ledger/0001.jsonl`)).toBe(ledger)
     // The path is free again, for the same agent too.
+    if (isGone) shop.git.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a1', treeOf('a1')])
     expect(await write(shop, 'a1', first)).toBe('goes on')
     expect(await claimsIn(shop)).toEqual(['src/c.ts S2-BUILD', 'src/a.ts S1-BUILD'])
   }
@@ -321,6 +329,7 @@ test("where a successor holds nothing in the end, the paths go back to the earli
     await takeClaims(shop.$, scope, { work: 'shop', name: 'S2-BUILD', succeeds: 'S1-BUILD' })
     if (how !== 'it never reported') await endClaims(shop.$, scope, { work: 'shop', name: 'S2-BUILD', why: how })
     for (const [path, text] of Object.entries(agentFiles('a3', 'S3-BUILD'))) shop.files.set(path, text)
+    shop.git.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a3', treeOf('a3')])
     const answer = await write(shop, 'a3', `${treeOf('a3')}/src/a.ts`)
     expect([how, answer]).toEqual([how, refusalOf('src/a.ts', 'S1-BUILD')])
     expect([how, await claimsIn(shop)]).toEqual([how, ['src/a.ts S1-BUILD']])
