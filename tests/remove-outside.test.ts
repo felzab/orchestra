@@ -218,6 +218,14 @@ test('what is the person\u2019s to delete is named, each with its command, and n
         .join('{\n'),
       ...workOf('till', { sessions: session(cutAt('0a1b2c3', { name: 'till-1', branch: 'till-1' })) }),
       ...workOf('gone', { workspace: '/moved', sessions: session(cutAt('0a1b2c3')) }),
+      ...workOf('notes', { workspace: '/notes' }),
+      [`${data}/notes/agents/S1-READ.json`]: JSON.stringify({
+        name: 'S1-READ',
+        session: 'notes-1',
+        state: 'reported',
+        report: null,
+        agentId: 'c1',
+      }),
       ...written('git', { kind: 'git', target: '/shop/.git', value: null }),
       ...written('name', { kind: 'gitConfig', target: '/shop/.git/config', value: 'user.name=Orchestra' }),
       ...written('mail', { kind: 'gitConfig', target: '/shop/.git/config', value: 'user.email=orchestra@localhost' }),
@@ -280,8 +288,10 @@ test('what is the person\u2019s to delete is named, each with its command, and n
   expect(said(treeOf('b1'))).not.toContain('git -c')
   // Two works of one project have one file of settings.
   expect((await list($, null)).filter(({ thing }) => thing === config)).toHaveLength(1)
-  // Of a project that is gone nothing is left to be named.
-  expect((await list($, 'gone')).map(({ thing }) => thing)).toEqual(expected.slice(-2).map(([thing]) => thing))
+  // Nobody can tell a project that is gone from one that was moved, and of one without git there is nothing to say.
+  const always = expected.slice(-2).map(([thing]) => thing)
+  expect((await list($, 'gone')).map(({ thing }) => thing)).toEqual(['/moved', ...always])
+  expect((await list($, 'notes')).map(({ thing }) => thing)).toEqual(always)
 })
 
 test('the name orchestra wrote into a repository of the person\u2019s is said while new commits bear it', async () => {

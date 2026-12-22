@@ -234,11 +234,14 @@ async function readGoing($: EngineInterface, scope: Scope, work: Work): Promise<
 async function listLeft($: EngineInterface, going: Going): Promise<readonly Outside[]> {
   const { folder } = going
   const unread = going.unreadable.map(judgeUnread)
-  if (folder === null || going.trees.size + going.branches.size === 0) return unread
+  if (going.trees.size + going.branches.size === 0) return unread
+  const notAsked = [{ thing: folder ?? going.work.workspace, stays: outsideTexts.notAsked }, ...unread]
+  // Gone, moved, or on a drive that is not connected. An agent has a tree's name also where there never was a git.
+  if (folder === null) return going.branches.size === 0 ? unread : notAsked
 
   const checkouts = await listCheckouts($, folder)
   const refs = await askGit($, folder, ['for-each-ref', '--format=%(refname)', 'refs/heads'])
-  if (checkouts === null || refs === null) return [{ thing: folder, stays: outsideTexts.notAsked }, ...unread]
+  if (checkouts === null || refs === null) return notAsked
   const isOurs = ({ path, isThere }: Checkout): boolean =>
     isThere && going.trees.has(path.split(`/${treesLine}`).at(-1) ?? '')
   const trees = checkouts.filter(isOurs)
