@@ -76,6 +76,24 @@ export async function placesOf($: EngineInterface, scope: Scope, agentId: string
   return { session, reads, scratch, changes }
 }
 
+const mainCheckouts = new Map<string, string>()
+
+/**
+ * The main checkout of a folder with git, which a process works out once for each: that starts git several times, and each
+ * change of a file by an agent needs it. A folder without git yet is not kept, since it may get git within the session.
+ */
+async function mainCheckoutOf($: EngineInterface, workspace: string): Promise<string> {
+  const known = mainCheckouts.get(workspace)
+  if (known !== undefined) return known
+  const history = await historyOf($, workspace)
+  // Nobody knows then where the main checkout is, and the agent would be refused in its own tree.
+  if (history.git === 'unreadable') throw new StepFailed(editFenceSteps.listWorktrees, new Error(history.refusal))
+  if (history.git !== 'yes') return workspace
+  const root = history.mainCheckout ?? workspace
+  mainCheckouts.set(workspace, root)
+  return root
+}
+
 /**
  * The agent's own tree, or `null` where none stands. It lies under the main checkout, also for a session in a linked
  * worktree. A tree stands where its `.git` does, since a tree git removed can leave its folder behind.
@@ -86,11 +104,7 @@ async function findTree(
   agentId: string,
   folder: string,
 ): Promise<{ readonly path: string } | null> {
-  const { workspace } = scope.place
-  const history = await historyOf($, workspace)
-  // Nobody knows then where the main checkout is, and the agent would be refused in its own tree.
-  if (history.git === 'unreadable') throw new StepFailed(editFenceSteps.listWorktrees, new Error(history.refusal))
-  const root = (history.git === 'yes' ? history.mainCheckout : null) ?? workspace
+  const root = await mainCheckoutOf($, scope.place.workspace)
   const { path } = await treeOf($, scope, { agentId, root, folder })
   return (await $.fs.exists(`${path}/.git`)) ? { path } : null
 }
