@@ -55,8 +55,6 @@ export const briefTexts = {
 
   always: 'How you work with this order',
   report: 'End with one call of `report`, once everything this order asks is done or only an answer is missing.',
-  pageRule:
-    'Where a command of this order breaks a rule of a page it names, run it in the form the page gives, and say in your report what you changed.',
   question:
     'Send a question to the coordinator with `SendMessage` to `main`, and say whether the rest of your work waits on the answer.',
 

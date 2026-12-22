@@ -113,7 +113,6 @@ test('an order holds its parts in their sequence', async () => {
     'CHECKLIST-MARK',
     'PART-MARK',
     briefTexts.report,
-    briefTexts.pageRule,
     briefTexts.question,
     'NOTES-MARK',
   ]

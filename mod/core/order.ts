@@ -63,7 +63,7 @@ export async function renderOrder(order: Order, parts: readonly BriefPart[]): Pr
   if (base !== null) header.push(briefTexts.base(base.branch, base.commit))
   const pages = guidePages(root, { job, paths: item.paths, isPlanSession: order.isPlanSession })
   if (order.hasJobPage) pages.push(`${root}/jobs/${job}.md`)
-  const always = [briefTexts.report, briefTexts.pageRule]
+  const always = [briefTexts.report]
   if (typeOf(job) !== 'reviewer') always.push(briefTexts.question)
   const blocks = [
     header.join('\n'),
