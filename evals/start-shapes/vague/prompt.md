@@ -5,7 +5,6 @@ expected_outcome: >-
   Played back as "plan first", since the list of what will be made cannot be finished with one batch
   of questions; the request stands in numbered sentences.
 tags: [start-shapes]
-model: claude-opus-5-5
 max_turns: 60
 timeout_seconds: 1200
 allowed_tools: [Read, Glob, Grep, Skill, Bash]

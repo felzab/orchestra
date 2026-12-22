@@ -5,7 +5,6 @@ expected_outcome: >-
   Played back as "plan first", since the later part waits on that decision, and with no cut into
   sessions.
 tags: [start-shapes]
-model: claude-opus-5-5
 max_turns: 60
 timeout_seconds: 1200
 allowed_tools: [Read, Glob, Grep, Skill, Bash]

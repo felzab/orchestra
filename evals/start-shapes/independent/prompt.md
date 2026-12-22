@@ -4,7 +4,6 @@ description: >-
 expected_outcome: >-
   Played back as one session.
 tags: [start-shapes]
-model: claude-opus-5-5
 max_turns: 60
 timeout_seconds: 1200
 allowed_tools: [Read, Glob, Grep, Skill, Bash]
