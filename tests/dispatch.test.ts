@@ -749,7 +749,7 @@ test('a conversation that does not hold the folder asks the holds too, and start
   expect(made).toEqual([])
   // No ledger is this conversation's, so the answer says that nothing waits, and no entry is opened.
   expect(deny).toBe(
-    'Nothing new starts until the person goes on, so S1-BUILD did not start, and nothing waits for it in the ledger: make the same call again once the person goes on.',
+    'S1-BUILD did not start: it has to wait until the person goes on. Nothing waits for it in the ledger, so make the same call again then.',
   )
   expect(ledgerOf(folder.files)).toEqual([])
   // Where nothing holds, the call goes on as made, and a message starts its agent.

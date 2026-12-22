@@ -480,7 +480,7 @@ async function runBrief($: EngineInterface, call: Call, lists: Lists): Promise<O
   return judge($, call, read, lists.refusals, () => writeBrief($, call, read, lists))
 }
 
-async function writeBrief(
+export async function writeBrief(
   $: EngineInterface,
   call: Call,
   { facts, told, held, job, work, requirements, earlier, handedOn }: Extract<Read, { kind: 'read' }>,

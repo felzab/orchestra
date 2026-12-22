@@ -2,17 +2,15 @@
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { byHandFile, planFile, workFile, workFolder } from '../core/paths.ts'
-import { asHelper, asPlan, asWork, type PlannedSession, readByHand, type Work } from '../core/records.ts'
-import type { Call, Gathered, JsonObject, Operation, Outcome, Scope, Section, Unreadable } from '../core/types.ts'
-import { recordFile, runs } from '../io/agents.ts'
+import { asPlan, asWork, type PlannedSession, readByHand, type Work } from '../core/records.ts'
+import type { Call, Gathered, JsonObject, Operation, Outcome, Unreadable } from '../core/types.ts'
 import { findUnreadable } from '../io/health.ts'
-import { isHolder, look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
+import { look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { seeToBranch } from '../io/own-changes.ts'
 import { readJson, readText } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
 import {
-  describeWork,
   endUnreadable,
   endUnsettled,
   endUntaken,
@@ -24,12 +22,12 @@ import {
   step,
   type WorkState,
 } from '../io/work.ts'
-import { maskWords, type Masked } from '../io/words.ts'
+import { maskWords } from '../io/words.ts'
 import { findShut, findWorks } from '../io/works.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, statePage, type Unplanned, workSteps, workTexts } from '../text/work.ts'
-import { folderSection } from './folder-section.ts'
 import { printSections, tellFault } from './sections.ts'
+import { type ByHand, parts, startParts, type View } from './start-parts.ts'
 import { liftStop } from './stop.ts'
 
 /** Which file in `held/` is the folder's, for the recipes. */
@@ -68,28 +66,6 @@ export function begin($: EngineInterface): Operation {
   }
 }
 
-/** What an answer of `begin` shows. */
-interface View {
-  /** The works that wait in this folder, or the one that is gone on with. */
-  readonly states: readonly WorkState[]
-  /** Whether one is gone on with. The answer opens with the sentences on it, so its line would say the same again. */
-  readonly goesOn: boolean
-  readonly byHand: ByHand | null
-  /** Every file that concerns this folder and cannot be read. */
-  readonly unreadable: readonly Unreadable[]
-}
-
-/** The parts of the answer, in their order. A later session adds a line here for a part of its own. */
-function parts($: EngineInterface, view: View): readonly Section[] {
-  return [
-    { name: 'works', lines: (scope) => Promise.resolve(listWorks(scope, view)) },
-    { name: 'helpers', lines: (scope) => listHelpers($, scope, view) },
-    { name: 'by hand', lines: () => Promise.resolve(listByHand(view)) },
-    folderSection($),
-    { name: 'unreadable files', lines: () => Promise.resolve(listUnreadable(view)) },
-  ]
-}
-
 async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   const { work: name, new: isNew = false } = call.input as JsonObject & {
     readonly work?: string
@@ -111,7 +87,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
       findUnreadable($, call, found),
     ])
     const view: View = { states, goesOn: false, byHand: null, unreadable: files }
-    return ran([...before, await printSections($, call, 'begin', parts($, view))])
+    return ran([...before, await printSections($, call, 'begin', [...parts($, view), ...startParts($, view)])])
   }
   if (isNew) {
     const settled = await settleFolder($, call, { kind: 'new' })
@@ -214,7 +190,7 @@ async function goOn(
     open === null
       ? workTexts.goesOnBetween(name, await findNext($, planFile(folder), state))
       : workTexts.goesOnInSession(name, open.name, open.way),
-    await printSections($, call, 'begin', parts($, view)),
+    await printSections($, call, 'begin', [...parts($, view), ...startParts($, view)]),
     others.length === 0 ? null : workTexts.waitToo(name, others),
     byHand.fault,
     lifted?.text ?? null,
@@ -282,12 +258,6 @@ async function findNewer(
 
 // What was done by hand
 
-interface ByHand extends Omit<Masked, 'text'> {
-  readonly path: string
-  readonly lines: readonly string[]
-  readonly unreadable: readonly Unreadable[]
-}
-
 /**
  * Reads the lines and leaves the file as it is: it is the reminder until the coordinator has entered each. The text is
  * masked as a whole, since a private key runs over several lines.
@@ -302,63 +272,4 @@ async function findByHand($: EngineInterface, call: Call, path: string): Promise
     isMasked,
     fault,
   }
-}
-
-// The parts
-
-function listWorks(scope: Scope, { states, goesOn }: View): readonly string[] {
-  const list = (state: WorkState): readonly string[] => {
-    const { next } = state
-    const described = goesOn ? [] : [describeWork(state, scope)]
-    if (next === null) return described
-    const conditions = next.preconditions.map(workTexts.precondition)
-    return [
-      ...described,
-      // The sentence on a work that is gone on with between two sessions has named the next one.
-      ...(goesOn && findOpenSession(state.work) === null ? [] : [workTexts.next(next.name)]),
-      ...(conditions.length === 0 ? [] : [workTexts.preconditions, ...conditions]),
-    ]
-  }
-  return states.flatMap(list)
-}
-
-/**
- * The agents that have not reported, those that still run by `runs` apart, as after a `/clear` in this process: their
- * tasks are not to be given out again. A record that cannot be read counts as not at work. Of a work that another
- * conversation works on, whose agents this process does not list, none is said to run or not.
- */
-async function listHelpers($: EngineInterface, scope: Scope, { states }: View): Promise<readonly string[]> {
-  const held = await readHeld($, scope)
-  const lines: string[] = []
-  for (const { work, helpers } of states) {
-    if (helpers.length === 0) continue
-    if (held.kind === 'found' && held.value.work === work.name && !isHolder(scope, held.value)) {
-      lines.push(workTexts.helpersElsewhere(work.name, helpers))
-      continue
-    }
-    const folder = workFolder(scope.place.roots, work.name)
-    const atWork: string[] = []
-    for (const name of helpers) {
-      const record = await readJson($, recordFile(folder, name), asHelper)
-      if (record.kind === 'found' && (await runs($, record.value))) atWork.push(name)
-    }
-    const left = helpers.filter((name) => !atWork.includes(name))
-    if (atWork.length > 0) lines.push(workTexts.helpersAtWork(work.name, atWork))
-    if (left.length > 0) lines.push(workTexts.helpers(work.name, left))
-  }
-  return lines
-}
-
-function listByHand({ byHand }: View): readonly string[] {
-  if (byHand === null || byHand.lines.length === 0) return []
-  const { path, lines, isMasked } = byHand
-  return [workTexts.byHand(path), ...lines.map(workTexts.quote), ...(isMasked ? [workTexts.byHandSecret(path)] : [])]
-}
-
-function listUnreadable({ unreadable }: View): readonly string[] {
-  if (unreadable.length === 0) return []
-  return [
-    workTexts.unreadables,
-    ...unreadable.map(({ path, line, reason }) => workTexts.unreadableEntry(path, line, reason)),
-  ]
 }
