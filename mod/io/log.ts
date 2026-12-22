@@ -2,10 +2,10 @@
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { logFolder, workFile, workFolder } from '../core/paths.ts'
-import { asWork, type LogKind } from '../core/records.ts'
+import { asWork, type Held, type LogKind } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { JsonObject, Scope, Written } from '../core/types.ts'
-import { look } from './holder.ts'
+import { look, readHeld } from './holder.ts'
 import { appendLine, readJson } from './store.ts'
 
 /**
@@ -14,7 +14,8 @@ import { appendLine, readJson } from './store.ts'
  * no session yet: a log alone would make a folder of the work's name that `open` then refuses. Between two sessions the
  * line bears the name of the last, but for `usage`, which is written of a session without an end alone. `about` names the
  * work the line is about, where a call judged one: where the conversation now holds another, it writes nothing and
- * answers `stopped`.
+ * answers `stopped`. `dispatcher` names the conversation that sent out the agent whose end the line tells: after a clear
+ * the line is written where the folder's file still names that conversation, as the agent's record is.
  */
 export async function logLine(
   $: EngineInterface,
@@ -22,13 +23,13 @@ export async function logLine(
   kind: LogKind,
   fields: JsonObject,
   about: string | null = null,
+  dispatcher: string | null = null,
 ): Promise<Written | null> {
-  const standing = await look($, scope)
-  if (standing.kind === 'unknown') return { kind: 'unreadable', file: standing.file }
-  if (standing.kind !== 'holds') return null
+  const held = await findHeld($, scope, dispatcher)
+  if (held === null || 'kind' in held) return held
   // The line is owed to that work, so its loss is said.
-  if (about !== null && standing.held.work !== about) return { kind: 'stopped' }
-  const folder = workFolder(scope.place.roots, standing.held.work)
+  if (about !== null && held.work !== about) return { kind: 'stopped' }
+  const folder = workFolder(scope.place.roots, held.work)
   const work = await readJson($, workFile(folder), asWork)
   if (work.kind === 'unreadable') return work
   // A work that moved to another folder is logged from there.
@@ -40,4 +41,18 @@ export async function logLine(
   const at = timeAt(await $.clock.now())
   const line = { at, kind, session: session.name, conversation: scope.place.conversation, ...fields }
   return appendLine($, scope, logFolder(folder), line)
+}
+
+/**
+ * What the folder's file names where this conversation holds the folder, or, after a clear, where it names `dispatcher`;
+ * `null` where neither, and why where the file cannot be read.
+ */
+async function findHeld($: EngineInterface, scope: Scope, dispatcher: string | null): Promise<Held | Written | null> {
+  const standing = await look($, scope)
+  if (standing.kind === 'unknown') return { kind: 'unreadable', file: standing.file }
+  if (standing.kind === 'holds') return standing.held
+  if (standing.kind !== 'stranger' || dispatcher === null) return null
+  const held = await readHeld($, scope)
+  if (held.kind === 'unreadable') return held
+  return held.kind === 'found' && held.value.conversation === dispatcher ? held.value : null
 }

@@ -193,9 +193,10 @@ async function hold(
         : [
             names.length > 0 ? stopTexts.finishing(names) : stopTexts.startsNone,
             ...unread(running.unreadable),
-            names.length > 0 ? stopTexts.untilLast(names.length, isAllRead) : stopTexts.goOnAfterAll,
+            names.length > 0 ? stopTexts.untilLast(names.length, isAllRead) : null,
           ]
-    const answer = ran([...said, ...faults, `${stopTexts.then}\n${steps}`])
+    // Staying with this account comes after the steps, so that "Then" follows the change it leads to.
+    const answer = ran([...said, ...faults, `${stopTexts.then}\n${steps}`, stopTexts.goOnAfterAll])
     return !isAllRead || faults.some((one) => one !== null) ? { ...answer, kind: 'failed' } : answer
   }
   const { ended, unstopped, unreadable } = await step(stopSteps.agents, () => stopRunning($, call, work, folder))

@@ -111,7 +111,7 @@ test('a stop stops each agent of the work that runs, keeps the rest, and stands 
   expect(text).toBe(
     [
       'Stopped 2 agents: S3-BUILD and S4-REVIEW-CODE.',
-      "Their work is kept: each one's copy of the project stays with everything in it, and nothing new starts until you go on.",
+      'Their work is kept: nothing an agent wrote is deleted, and nothing new starts until you go on.',
       'To go on, type /orchestra:start, or tell Claude to go on.',
       'To stop at once while Claude is working, press the stop button, or Esc in a terminal, first.',
     ].join('\n\n'),
@@ -204,8 +204,13 @@ test('a TaskStop that rejects keeps no other agent from being stopped', async ()
 test('the reply on one agent says that its work is kept', async () => {
   const folder = folderOf(agentOf('a1', 'S3-BUILD'), [{ id: 'a1', status: 'running' }])
   const { text } = await stopWith(folder)
-  expect(text).toStartWith(
-    'Stopped 1 agent: S3-BUILD.\n\nIts work is kept: its copy of the project stays with everything in it, and nothing new starts until you go on.',
+  expect(text).toBe(
+    [
+      'Stopped 1 agent: S3-BUILD.',
+      'Its work is kept: nothing the agent wrote is deleted, and nothing new starts until you go on.',
+      'To go on, type /orchestra:start, or tell Claude to go on.',
+      'To stop at once while Claude is working, press the stop button, or Esc in a terminal, first.',
+    ].join('\n\n'),
   )
 })
 
@@ -333,7 +338,7 @@ const twoRunning = () =>
     { id: 'a2', status: 'running' },
   ])
 
-test("/orchestra:switch stops nobody, sets the stop with finish, and gives the owner's words with the two steps", async () => {
+test('/orchestra:switch stops nobody, sets the stop with finish, and gives its words with the two steps', async () => {
   const folder = twoRunning()
   const answer = await typedPage(folder, 'orchestra:switch')
   expect(answer?.exitCode).toBe(0)
@@ -341,8 +346,9 @@ test("/orchestra:switch stops nobody, sets the stop with finish, and gives the o
   expect(answer?.text).toBe(
     [
       'Nothing new starts now. 2 agents still work and each will finish and file its report: S3-BUILD, S4-REVIEW-CODE.',
-      'You are told when the last one has ended; keep this conversation open until then. You need not wait if your usage limit comes first: nothing saved is lost. To end them at once, type /orchestra:stop. To go on with this account after all, type /orchestra:start.',
+      'You are told when the last one has ended; keep this conversation open until then. To see who still works, type /orchestra:status. You need not wait if your usage limit comes first: nothing saved is lost. To end them at once, type /orchestra:stop.',
       'Then:\n1. Change the account: in the desktop app, sign out and in from the app menu; in a terminal, type /login.\n2. Type /orchestra:start; in the app, in a new session in this folder.',
+      'To go on with this account after all, type /orchestra:start.',
     ].join('\n\n'),
   )
   expect(stoppedAtIn(folder.files)).toBe(timeAt(now))
@@ -360,7 +366,8 @@ test('/orchestra:switch where a file could not be read does not promise to tell'
   expect(answer?.exitCode).toBe(1)
   expect(answer?.text).toContain(stopTexts.mayWork)
   expect(answer?.text).not.toContain('You are told')
-  expect(answer?.text).toEndWith(`Then:\n${stopTexts.steps}`)
+  expect(answer?.text).not.toContain('/orchestra:status')
+  expect(answer?.text).toEndWith(`Then:\n${stopTexts.steps}\n\n${stopTexts.goOnAfterAll}`)
 })
 
 test('/orchestra:switch where no session is open says so and gives the steps', async () => {
@@ -424,13 +431,20 @@ test('a switch typed while a plain stop stands is a switch, and going on ends it
 test('/orchestra:switch on one agent speaks of it alone, and on none says the account can change now', async () => {
   const one = folderOf(agentOf('a1', 'S3-BUILD'), [{ id: 'a1', status: 'running' }])
   const { text = '' } = (await typedPage(one, 'orchestra:switch')) ?? {}
-  expect(text).toStartWith(
-    'Nothing new starts now. 1 agent still works and will finish and file its report: S3-BUILD.\n\nYou are told when it has ended; keep this conversation open until then.',
+  expect(text).toBe(
+    [
+      'Nothing new starts now. 1 agent still works and will finish and file its report: S3-BUILD.',
+      'You are told when it has ended; keep this conversation open until then. To see who still works, type /orchestra:status. You need not wait if your usage limit comes first: nothing saved is lost. To end it at once, type /orchestra:stop.',
+      'Then:\n1. Change the account: in the desktop app, sign out and in from the app menu; in a terminal, type /login.\n2. Type /orchestra:start; in the app, in a new session in this folder.',
+      'To go on with this account after all, type /orchestra:start.',
+    ].join('\n\n'),
   )
-  expect(text).toContain('To end it at once, type /orchestra:stop.')
   const none = folderOf()
   const answer = await typedPage(none, 'orchestra:switch')
-  expect(answer).toEqual({ text: `${stopTexts.canChange}\n\nThen:\n${stopTexts.steps}`, exitCode: 0 })
+  expect(answer).toEqual({
+    text: `${stopTexts.canChange}\n\nThen:\n${stopTexts.steps}\n\n${stopTexts.goOnAfterAll}`,
+    exitCode: 0,
+  })
   expect(stoppedAtIn(none.files)).toBe(timeAt(now))
 })
 
@@ -493,7 +507,7 @@ test("a word changed in the steps of the registry's entry changes the replies of
   const words = { ...stopWords(), steps: '1. Ring the bell.' }
   const registry = { operations: [stop(folder.$, words)], holds: [] }
   const switched = await answerCall(folder.$, registry, callOf('stop', 'person', { finish: true }), run)
-  expect(switched.text).toEndWith('Then:\n1. Ring the bell.')
+  expect(switched.text).toEndWith(`Then:\n1. Ring the bell.\n\n${stopTexts.goOnAfterAll}`)
   const stopped = await answerCall(folder.$, registry, callOf('stop', 'person'), run)
   expect(stopped.text).toContain(`${stopTexts.toChange}\n1. Ring the bell.`)
   for (const { text } of [switched, stopped]) expect(text).not.toContain(stopTexts.steps)
@@ -594,6 +608,10 @@ test('while the stop stands a dispatch and a message to an ended agent wait in t
   expect(made).toEqual([])
   expect(dispatched).toEqual({ deny: stopTexts.held('S1-BUILD') })
   expect(resumedResult).toEqual({ deny: stopTexts.held('S2-BUILD') })
+  // True of a plain stop and of a switch alike.
+  expect(dispatched.deny).toBe(
+    'Nothing new starts until the person goes on, so S1-BUILD waits in the ledger; orchestra names it then.',
+  )
   const entries = linesOf(reloaded.files, ledger)
   expect(entries.map(({ kind, trigger, agent }) => [kind, trigger, agent])).toEqual([
     ['dispatch', 'go-on', 'S1-BUILD'],

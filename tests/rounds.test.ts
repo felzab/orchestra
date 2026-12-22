@@ -17,7 +17,7 @@ import { answerSpawn } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { answerMessage } from '../mod/events/messages.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { makeRegistry } from '../mod/ops/registry.ts'
+import { makeRegistry, stopWords } from '../mod/ops/registry.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { callOf, data, makeCaller, me, run, worked } from './caller.ts'
 
@@ -63,7 +63,7 @@ const going = <E, R>(goOn: (e: E) => Promise<R>) => ({
  * fields given. Claude Code lists the agent with `status`, which its start sets to running. A message Claude Code delivers
  * to an agent that has ended starts it again through the spawn's handler, as the program's own send-back does.
  */
-function folderOf(change: object = {}) {
+function folderOf(change: object = {}, session: Parameters<typeof worked>[1] = {}) {
   const index = {
     agentId,
     workspace: '/shop',
@@ -77,7 +77,7 @@ function folderOf(change: object = {}) {
   const helper = { name: 'S1-BUILD', session: 'shop-1', state: 'running', report: null, agentId, item: 'S1', rounds: 1 }
   const engine = makeCaller({
     files: {
-      ...worked(me).files,
+      ...worked(me, session).files,
       [`${shop}/plan.json`]: JSON.stringify(plan),
       [`${data}/started/${agentId}.json`]: JSON.stringify(index),
       [recordPath]: JSON.stringify({ ...helper, ...change }),
@@ -85,7 +85,11 @@ function folderOf(change: object = {}) {
   })
   const agent = { status: 'running' as AgentInfo['status'] }
   const sent: SessionSendArgs[] = []
-  /** Starts the agent again with this text, as Claude Code does where it ended, through the handler. */
+  const spawned: AgentSpawnResult[] = []
+  /**
+   * Starts the agent again with this text, as Claude Code does where it ended or waits for its own work, through the
+   * handler with the registry's holds.
+   */
   const restart = async (prompt: string): Promise<void> => {
     if (agent.status === 'running') return
     const e = {
@@ -100,8 +104,9 @@ function folderOf(change: object = {}) {
       resume: { agentId },
     } as AgentSpawnInput
     const goOn = (): Promise<AgentSpawnResult> => Promise.resolve({ model: 'claude-opus-5-5', agentId })
-    await answerSpawn($, e, going(goOn), [])
-    agent.status = 'running'
+    const result = await answerSpawn($, e, going(goOn), makeRegistry($).dispatchHolds)
+    spawned.push(result)
+    if (result.agentId !== undefined) agent.status = 'running'
   }
   const $: EngineInterface = {
     ...engine.$,
@@ -121,6 +126,7 @@ function folderOf(change: object = {}) {
       },
     },
     prompt: { submit: ({ text }: { text: string }) => Promise.resolve({ text }) },
+    tool: { ...engine.$.tool, call: () => Promise.resolve({ result: { pushSent: false }, text: 'Not sent.' }) },
     agent: {
       list: () =>
         Promise.resolve([
@@ -128,7 +134,7 @@ function folderOf(change: object = {}) {
         ]),
     },
   } as unknown as EngineInterface
-  return { ...engine, $, agent, sent, restart }
+  return { ...engine, $, agent, sent, spawned, restart }
 }
 
 type Folder = ReturnType<typeof folderOf>
@@ -150,9 +156,9 @@ async function message(folder: Folder, text: string): Promise<void> {
 const report = (folder: Folder) =>
   answerCall(folder.$, makeRegistry(folder.$), { ...callOf('report', 'agent', given), input: given }, run)
 
-/** The agent's end through the handler, which Claude Code lists as completed from then on. */
-async function end(folder: Folder) {
-  folder.agent.status = 'completed'
+/** The agent's end through the handler, which Claude Code lists as completed from then on, or with the status given. */
+async function end(folder: Folder, status: AgentInfo['status'] = 'completed') {
+  folder.agent.status = status
   const e = { agentId, subagentType: 'orchestra:writer', status: 'completed', provider, text: 'Done.' }
   const goOn = (input: AgentReportInput) => Promise.resolve({ text: input.text })
   return answerReport(folder.$, e as unknown as AgentReportInput, going(goOn), [])
@@ -228,4 +234,52 @@ test("one agent's mark that a call of report broke is its own, and another agent
   await folder.$.state.set({ plugin: 'orchestra', key: 'reportFaulted', id: 'a0000000000000002' }, true)
   expect(await end(folder)).toEqual({ consumed: endTexts.sentBack('S1-BUILD') })
   expect(folder.files.has(reportFile(shop, 'S1-BUILD', 1))).toBe(false)
+})
+
+// An agent that waits for its own background work
+
+const ledger = `${shop}/ledger/0001.jsonl`
+const stoppedAt = '2026-01-02T03:10:00+00:00'
+/** How Claude Code wakes an agent whose background command is done. */
+const wake = '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>'
+
+test('the send-back of an agent that waits for its own work is refused, and its record reads running with no mark', async () => {
+  const folder = folderOf()
+  // Its turn ended while its command runs on, which Claude Code lists as waiting.
+  expect(await end(folder, 'waiting')).toEqual({ consumed: endTexts.sentBack('S1-BUILD') })
+  expect(folder.sent).toEqual([{ to: { agentId }, text: endTexts.callReport }])
+  expect(folder.spawned).toEqual([{ deny: endTexts.waitsForItsWork('S1-BUILD') }])
+  expect(recordOf(folder)).toMatchObject({ state: 'running', isSentBack: false, rounds: 1 })
+})
+
+test("Claude Code's wake of an agent that waits passes a stop and a switch, opens no round and writes no entry", async () => {
+  for (const isSwitching of [false, true]) {
+    // Under a plain stop its first end was recorded as ended.
+    const folder = folderOf({ state: 'ended' }, { stoppedAt, isSwitching })
+    folder.agent.status = 'waiting'
+    await folder.restart(wake)
+    expect(folder.spawned, String(isSwitching)).toEqual([{ model: 'claude-opus-5-5', agentId }])
+    expect(recordOf(folder), String(isSwitching)).toMatchObject({ state: 'running', rounds: 1 })
+    expect(folder.files.get(ledger), String(isSwitching)).toBeUndefined()
+  }
+})
+
+test("while the person's stop stands, a coordinator's message to an agent that has ended is held as before", async () => {
+  const folder = folderOf({ state: 'reported' }, { stoppedAt })
+  folder.agent.status = 'idle'
+  await message(folder, 'Round 2: go on.')
+  expect(folder.spawned).toEqual([{ deny: expect.stringContaining('S1-BUILD') as unknown }])
+  expect(folder.files.get(ledger)).toContain('"trigger":"go-on"')
+  expect(recordOf(folder)).toMatchObject({ state: 'reported', rounds: 1 })
+})
+
+test('under a switch the send-back passes the stop, and the round goes on to its report', async () => {
+  const folder = folderOf({}, { stoppedAt, isSwitching: true })
+  expect(await end(folder)).toEqual({ consumed: endTexts.sentBack('S1-BUILD') })
+  expect(folder.spawned).toEqual([{ model: 'claude-opus-5-5', agentId }])
+  expect(recordOf(folder)).toMatchObject({ state: 'running', isSentBack: true, rounds: 1 })
+  await report(folder)
+  const last = await end(folder)
+  expect(last.text).toContain(endTexts.lastEnded(stopWords().steps))
+  expect(folder.files.get(ledger)).toBeUndefined()
 })

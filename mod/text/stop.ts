@@ -1,5 +1,5 @@
 // What the person and the coordinator read of the person's stop: the reply of `/orchestra:stop`, the sentence of a dispatch
-// it holds, and what going on names. The words of the reply where agents run are the owner's, as approved.
+// it holds, and what going on names.
 import type { LedgerEntry } from '../core/records.ts'
 import { inConversation } from './holder.ts'
 
@@ -26,11 +26,11 @@ export const stopTexts = {
   // The reply
   stopped: (names: readonly string[]): string => `Stopped ${agents(names.length)}: ${listed(names)}.`,
   noneRan: "No agent of orchestra's was running, so none was stopped.",
-  /** The owner's words for several agents, and their form for one. */
+  /** The words for several agents, and their form for one. */
   kept: (count: number): string =>
     count === 1
-      ? 'Its work is kept: its copy of the project stays with everything in it, and nothing new starts until you go on.'
-      : "Their work is kept: each one's copy of the project stays with everything in it, and nothing new starts until you go on.",
+      ? 'Its work is kept: nothing the agent wrote is deleted, and nothing new starts until you go on.'
+      : 'Their work is kept: nothing an agent wrote is deleted, and nothing new starts until you go on.',
   noneStarts: 'Nothing new starts until you go on.',
   /** With `finish`, where a file could not be read, so that nobody knows whether an agent runs. */
   startsNone: 'Nothing new starts now.',
@@ -46,7 +46,7 @@ export const stopTexts = {
   /** In place of `toChange` and the steps where an agent may still work after a stop that came after a switch. */
   switchAfter: 'To change the account after that, type /orchestra:switch.',
 
-  // The reply of `/orchestra:switch`, the owner's words, with their form for one agent beside that for several
+  // The reply of `/orchestra:switch`, with the form for one agent beside that for several
   /** The agents that run, which end by themselves. */
   finishing: (names: readonly string[]): string =>
     names.length === 1
@@ -60,19 +60,18 @@ export const stopTexts = {
         : count === 1
           ? 'You are told when it has ended; keep this conversation open until then.'
           : 'You are told when the last one has ended; keep this conversation open until then.',
+      isTold ? 'To see who still works, type /orchestra:status.' : null,
       'You need not wait if your usage limit comes first: nothing saved is lost.',
       count === 1 ? 'To end it at once, type /orchestra:stop.' : 'To end them at once, type /orchestra:stop.',
-      'To go on with this account after all, type /orchestra:start.',
     ]
       .filter((sentence) => sentence !== null)
       .join(' '),
   /** In place of `finishing` and `untilLast` where no agent runs. */
-  canChange:
-    "Nothing new starts now, and no agent of orchestra's is running, so you can change the account now. To go on with this account after all, type /orchestra:start.",
-  /** In place of `untilLast` where a file could not be read, so that nobody knows whether an agent runs. */
-  goOnAfterAll: 'To go on with this account after all, type /orchestra:start.',
+  canChange: "Nothing new starts now, and no agent of orchestra's is running, so you can change the account now.",
   /** Before the two steps. */
   then: 'Then:',
+  /** After the two steps, in each reply of `/orchestra:switch`. */
+  goOnAfterAll: 'To go on with this account after all, type /orchestra:start.',
 
   // Going on
   lifted: 'The stop is lifted: new agents can start again.',
@@ -101,9 +100,12 @@ export const stopTexts = {
   typeStopAlone: 'Type /orchestra:stop alone to stop the agents.',
   typeSwitchAlone: 'Type /orchestra:switch alone to let the agents finish before you change the account.',
 
-  /** A dispatch, or a message that would start an ended agent again, that waits while the stop stands. */
+  /**
+   * A dispatch, or a message that would start an ended agent again, that waits while the stop stands, a plain one or
+   * `/orchestra:switch`.
+   */
   held: (agent: string): string =>
-    `The person has stopped orchestra's agents, so ${agent} waits in the ledger until they go on; orchestra names it then.`,
+    `Nothing new starts until the person goes on, so ${agent} waits in the ledger; orchestra names it then.`,
   /** The refusal of an `Agent` call where the dispatch broke while the stop stands. */
   unheldDispatch: `${faultWhileStopped}, so this agent did not start and no ledger entry keeps the call: make it again once the person goes on.`,
   /** The refusal of a message that would start an ended agent, where its start broke while the stop stands. */
