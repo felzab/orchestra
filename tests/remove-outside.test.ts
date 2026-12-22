@@ -261,7 +261,10 @@ test('what is the person\u2019s to delete is named, each with its command, and n
     [config, ["this project's settings for orchestra"]],
     [lineThing, ['another work uses this repository']],
     [treeOf('a1'), [`The links: ${treeOf('a1')}/lost, ${treeOf('a1')}/deep/packages. `, tree('a1')]],
-    [treeOf('a3'), [`an agent that was cut off. To unlock it first: ${unlock('a3')}`, tree('a3')]],
+    [
+      treeOf('a3'),
+      [`conversation is still open, leave the copy alone. Otherwise unlock it first: ${unlock('a3')}`, tree('a3')],
+    ],
     [
       treeOf('a6'),
       [`git -C "${treeOf('a6')}" branch worktree-agent-a6-detached`, `gave no reason. `, unlock('a6'), tree('a6')],

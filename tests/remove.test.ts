@@ -292,12 +292,13 @@ test('beside an agent at work nothing is asked or deleted, and what helps is sai
     ],
     ['one of another conversation', { files: { ...running, ...lineAt('shop', 1) } }, agent],
     ['one that was only sent out', { files: { ...agentOf('shop', 'dispatched'), ...lineAt('shop', 59) } }, agent],
-    ['one that a crash left', { files: { ...running, ...lineAt('shop', 60) } }, null],
+    ['one that a crash left, or that works on', { files: { ...running, ...lineAt('shop', 60) } }, null],
     ['one that has reported', { files: { ...agentOf('shop', 'reported'), ...lineAt('shop', 1) } }, null],
     ['a damaged record', { files: { ...torn, ...lineAt('shop', 90) } }, `${data}/shop/agents/S1-BUILD.json`],
     ['a damaged log', { files: { ...running, ...noLog } }, `${data}/shop/log/0001.jsonl`],
     ['one of a work that cannot be read', { files: unread }, 'S1-BUILD, of the work "torn"'],
     ['one of such a work beside the named one', { files: unread }, null, { work: 'till' }],
+    ['one that a crash left in a work that stays', { files: { ...unread, ...lineAt('torn', 60) } }, null],
     ['one of another work', { files: { ...running, ...lineAt('shop', 1) } }, null, { work: 'till' }],
   ]
   for (const [name, { files, ...given }, said, input = {}] of cases) {
@@ -306,6 +307,9 @@ test('beside an agent at work nothing is asked or deleted, and what helps is sai
     const { text, exitCode } = await remove(engine, input)
     expect([name, exitCode, engine.asked.length]).toEqual([name, said === null ? 0 : 1, said === null ? 1 : 0])
     expect([name, engine.steps]).toEqual([name, []])
+    // Its record alone does not tell a crash from an agent that works on, so the person is told.
+    const isUnsure = name === 'one that a crash left, or that works on'
+    expect([name, engine.asked.join().includes(`may still be at work:\n- ${agent}\n`)]).toEqual([name, isUnsure])
     if (said === null) continue
     expect(text).toContain(said)
     expect([name, text.includes('/orchestra:stop'), text.includes('Repair them first')]).toEqual([
@@ -350,18 +354,21 @@ test('a dialog the person closed is told from one that Claude Code did not open'
 })
 
 test('the question holds the whole list of twenty works, and of a hundred as much as fits below the list', async () => {
-  const listed = async (count: number) => {
+  const listed = async (count: number, left: (work: string) => Files = () => ({})) => {
     const names = Array.from({ length: count }, (_, index) => `work-${String(index)}`)
-    const works = Object.assign({}, ...names.map((name) => workOf(name))) as Files
+    const works = Object.assign({}, ...names.map((name) => ({ ...workOf(name), ...left(name) }))) as Files
     const engine = computer({ files: { ...works, [`${data}/my-settings.json`]: '{}' }, answers: [answers.nothing] })
     expect((await remove(engine)).exitCode).toBe(0)
     return { shown: shownIn(engine), question: engine.asked[0] ?? '' }
   }
+  const isAgent = (row: string): boolean => row.startsWith('- S1-BUILD, of the work ')
   // A work's folder and its cache folder, and the settings.
   const twenty = await listed(20)
   expect([twenty.shown, pathsIn(twenty.question).length]).toEqual([[], 41])
 
-  const { shown, question } = await listed(100)
+  // Of a hundred agents that nobody saw end five stand in the question, so that it can be asked at all.
+  const { shown, question } = await listed(100, (name) => agentOf(name, 'running'))
+  expect([shown.filter(isAgent).length, question.split('\n').filter(isAgent).length]).toEqual([100, 5])
   expect(shown.filter((row) => row === '' || row.includes('\n') || row.length > 2000)).toEqual([])
   const all = pathsIn(shown.join('\n'))
   const some = pathsIn(question)

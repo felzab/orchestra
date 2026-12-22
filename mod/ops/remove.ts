@@ -25,7 +25,7 @@ import { listOutside, takeOutside } from '../io/remove-outside.ts'
 import { reach, readEntries, readLines } from '../io/store.ts'
 import { nameFile, ran, step } from '../io/work.ts'
 import { findAllWorks, findShut } from '../io/works.ts'
-import { removeSteps, removeTexts, type Listed } from '../text/remove.ts'
+import { type Agent, type Listed, removeSteps, removeTexts } from '../text/remove.ts'
 
 /** How long a record that reads `running` counts after the last line of its work's log, in milliseconds. */
 const freshFor = 60 * 60_000
@@ -100,8 +100,8 @@ async function runRemove($: EngineInterface, call: Call): Promise<Outcome> {
   const { works, unreadWorks, shared, own, strange, outside } = listing
   const names = works.map(({ name }) => name)
   const lookForAgents = () => step(removeSteps.agents, () => findAtWork($, call, [...names, ...unreadWorks]))
-  const atWork = await lookForAgents()
-  if (atWork !== null) return { kind: 'failed', text: atWork }
+  const { bar, unsure } = await lookForAgents()
+  if (bar !== null) return { kind: 'failed', text: bar }
   const stays = [...strange, ...staying(outside)]
   const goes = [
     ...works.flatMap(({ folder, beside }) => [folder, ...beside]),
@@ -109,12 +109,18 @@ async function runRemove($: EngineInterface, call: Call): Promise<Outcome> {
     ...outside.filter((one) => one.stays === null).map(({ thing }) => ({ path: thing, size: null })),
   ]
   if (goes.length + own.length === 0) return ran([removeTexts.nothingKept, removeTexts.staying(stays)])
-  const listed = { goes, own: work === null ? own : null, stays, roots: [...new Set([roots.data, roots.cache])] }
+  const listed = {
+    goes,
+    own: work === null ? own : null,
+    stays,
+    unsure: unsure.filter((agent) => names.includes(agent.work)),
+    roots: [...new Set([roots.data, roots.cache])],
+  }
   const words = await ask($, listed, work)
   if (typeof words !== 'string') return words
   call.signal.throwIfAborted()
-  const sinceAtWork = await lookForAgents()
-  if (sinceAtWork !== null) return { kind: 'failed', text: sinceAtWork }
+  const since = await lookForAgents()
+  if (since.bar !== null) return { kind: 'failed', text: since.bar }
   // The shared folders and the excluded line may serve a work that is new.
   const now = await step(removeSteps.list, () => findAllWorks($, roots))
   if (work === null && now.items.some(({ name }) => !names.includes(name))) {
@@ -295,12 +301,21 @@ async function entriesNaming(
 
 // Who is at work
 
+interface AtWork {
+  /** Why none of the works may go yet, or `null`. */
+  readonly bar: string | null
+  /** The agents of which nobody can say whether they are at work, for the person to decide. */
+  readonly unsure: readonly Agent[]
+}
+
 /**
- * Why none of these works may go yet, or `null`. This process does not see an agent of another conversation, so one whose
- * record was not seen to end counts as at work for an hour after the last line of its work's log.
+ * This process does not see an agent of another conversation, so one whose record was not seen to end counts as at work for
+ * an hour after the last line of its work's log. After that hour it is unsure: a crash leaves the same record for good, and
+ * an agent that works on for long writes no line.
  */
-async function findAtWork($: EngineInterface, scope: Scope, works: readonly string[]): Promise<string | null> {
-  const agents: { name: string; work: string }[] = []
+async function findAtWork($: EngineInterface, scope: Scope, works: readonly string[]): Promise<AtWork> {
+  const agents: Agent[] = []
+  const unsure: Agent[] = []
   const files: Unreadable[] = []
   const now = await $.clock.now()
   for (const work of works) {
@@ -313,9 +328,10 @@ async function findAtWork($: EngineInterface, scope: Scope, works: readonly stri
     const isFresh = lastLine !== undefined && now - Date.parse(lastLine.at) < freshFor
     for (const { value } of records.items) {
       if ((isFresh && isUnderWay(value)) || (await runs($, value))) agents.push({ name: value.name, work })
+      else if (isUnderWay(value)) unsure.push({ name: value.name, work })
     }
   }
-  return agents.length + files.length === 0 ? null : removeTexts.atWork(agents, files)
+  return { bar: agents.length + files.length === 0 ? null : removeTexts.atWork(agents, files), unsure }
 }
 
 // The deletion

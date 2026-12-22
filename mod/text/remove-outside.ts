@@ -31,7 +31,7 @@ const setOwn = (folder: string, borne: readonly Borne[]): string =>
 function lockedBy(folder: string, tree: string, reason: string | null): readonly string[] {
   if (reason === null) return []
   const why = reason.startsWith('claude agent')
-    ? 'Git holds it locked for an agent that was cut off. To unlock it first:'
+    ? "Git holds it locked for an agent. If that agent's conversation is still open, leave the copy alone. Otherwise unlock it first:"
     : `Somebody locked it${reason === '' ? ' and gave no reason' : `, for this reason: ${reason}`}. Once nobody needs it any more, unlock it first:`
   return [`${why} ${inFolder(folder, `worktree unlock "${tree}"`)}.`]
 }

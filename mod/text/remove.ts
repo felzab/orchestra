@@ -14,6 +14,12 @@ interface Staying {
   readonly stays: string
 }
 
+/** An agent by its name and that of its work. */
+export interface Agent {
+  readonly name: string
+  readonly work: string
+}
+
 function sizeOf(bytes: number): string {
   if (bytes < 1000) return `${String(bytes)} B`
   const units = ['KB', 'MB', 'GB']
@@ -52,9 +58,26 @@ export interface Listed {
   /** What the person set, or `null` where the question is about one work. */
   readonly own: readonly Going[] | null
   readonly stays: readonly Staying[]
+  /** The agents of the works that go which may still be at work. */
+  readonly unsure: readonly Agent[]
   /** The folders orchestra keeps its files in. */
   readonly roots: readonly string[]
 }
+
+const rowOf = ({ name, work }: Agent): string => `- ${name}, of the work "${work}"`
+
+/** How many of the agents that nobody saw end stand in a question that is too long for the whole list. */
+const unsureShown = 5
+
+const mayWork = (agents: readonly Agent[], shown = agents.length): string | null =>
+  agents.length === 0
+    ? null
+    : [
+        'Orchestra did not see these agents end, so they may still be at work:',
+        ...agents.slice(0, shown).map(rowOf),
+        ...(agents.length > shown ? [`- and ${String(agents.length - shown)} more, listed above`] : []),
+        `If the conversation that one of them works for is still open, choose "${answers.nothing}" and type /orchestra:stop in that conversation first. If none is open any more, you need not wait for them.`,
+      ].join('\n')
 
 const goesIf = (own: readonly Going[] | null): string =>
   own === null ? 'This is deleted if you say so:' : `This is deleted by each answer but "${answers.nothing}":`
@@ -65,10 +88,15 @@ export const removeTexts = {
 
   // The question
   /** The whole list. */
-  list: ({ goes, own, stays, roots }: Listed): string =>
-    paragraphs([going(goesIf(own), goes, roots), going(ownIf, own ?? [], roots), removeTexts.staying(stays)]),
+  list: ({ goes, own, stays, unsure, roots }: Listed): string =>
+    paragraphs([
+      going(goesIf(own), goes, roots),
+      going(ownIf, own ?? [], roots),
+      removeTexts.staying(stays),
+      mayWork(unsure),
+    ]),
   /** What stands in the question where the whole list is too long for it: so many of what goes, and of what stays the number. */
-  shortList: ({ goes, own, stays, roots }: Listed, shown: number): string =>
+  shortList: ({ goes, own, stays, unsure, roots }: Listed, shown: number): string =>
     paragraphs([
       [
         going(goesIf(own), goes.slice(0, shown), roots) ?? goesIf(own),
@@ -77,6 +105,7 @@ export const removeTexts = {
       ].join('\n'),
       going(ownIf, own ?? [], roots),
       `${stays.length === 1 ? '1 thing stays' : `${String(stays.length)} things stay`}. The whole list stands in the conversation above. What stays is named once more in the reply, with the command that deletes it where there is one.`,
+      mayWork(unsure, unsureShown),
     ]),
   staying: (stays: readonly Staying[]): string | null =>
     stays.length === 0
@@ -113,14 +142,14 @@ export const removeTexts = {
       '\n',
     ),
   /** The agents of the works that would go and still work, and the files that do not say whether one does. */
-  atWork: (agents: readonly { readonly name: string; readonly work: string }[], files: readonly Unreadable[]): string =>
+  atWork: (agents: readonly Agent[], files: readonly Unreadable[]): string =>
     paragraphs([
       removeTexts.nothing,
       agents.length === 0
         ? null
         : [
             'These agents are still at work:',
-            ...agents.map(({ name, work }) => `- ${name}, of the work "${work}"`),
+            ...agents.map(rowOf),
             'Type /orchestra:stop in the conversation each one works for, and then this command again. If that conversation is closed, type this command again once an hour has passed since anything happened there.',
           ].join('\n'),
       files.length === 0
