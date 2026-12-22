@@ -20,9 +20,8 @@ const session: Session = {
   conversations: [{ id: 'old', title: null, since: '2026-01-02T02:00:00+00:00' }],
   start: '2026-01-02T02:00:00+00:00',
   end: null,
-  way: 'full',
+  way: 'thorough',
   wayReason: null,
-  changedLinesAtOpen: null,
   stoppedAt: null,
 }
 const shop: Work = {
@@ -31,7 +30,6 @@ const shop: Work = {
   kind: 'build',
   workspace: '/shop',
   remote: null,
-  capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
   pluginVersion: '1.0.0',
   createdAt: '2026-01-02T02:00:00+00:00',
   confirmed: '2026-01-02T02:00:00+00:00',
@@ -380,6 +378,11 @@ test('where no work stands, a call that changes the folder takes nothing', async
 test('a conversation that takes the folder is named with three keys, joins the session and has the tools', async () => {
   const engine = beside()
   const { $, state } = engine
+  // What was answered for the work of an earlier start goes with a new one, and stays at a set-up.
+  const kept = [{ question: 'Which colour?', options: [], recommended: null, answer: 'Red', note: null }]
+  state.set('keptAnswers', kept)
+  await noteStart($, 'setup')
+  expect(state.get('keptAnswers')).toEqual(kept)
   await noteStart($, 'start')
   state.set('isReplaced', true)
   expect(await takeFolder($, callIn($), 'shop')).toEqual({ kind: 'written' })
@@ -396,6 +399,7 @@ test('a conversation that takes the folder is named with three keys, joins the s
     folderYes: null,
     isReplaced: false,
     offered: true,
+    keptAnswers: [],
   })
 })
 
@@ -521,7 +525,7 @@ test('a replaced conversation writes nothing into the work until a typed start t
     ...first,
     whatBars: async () => ((await look($, first)).kind === 'replaced' ? { kind: 'stopped' } : null),
   }
-  expect(await writeText($, barred, `${root}/shop/plan.md`, 'late')).toEqual({ kind: 'stopped' })
+  expect(await writeText($, barred, `${root}/shop/request.md`, 'late')).toEqual({ kind: 'stopped' })
   expect([...files]).toEqual(before)
   expect((await settleFolder($, { ...first, isTyped: false }, goOn)).kind).toBe('declined')
 

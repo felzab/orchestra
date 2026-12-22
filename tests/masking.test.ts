@@ -55,12 +55,12 @@ test('a secret in the reason for a way of working is not kept, and the person is
       work: 'shop',
       kind: 'research',
       request: words,
-      way: 'small',
+      way: 'quick',
       wayReason,
     })
     expect(answer.exitCode).toBe(0)
     expect(readWork(folder).sessions).toMatchObject([
-      { way: 'small', wayReason: `It is small, says Ada: use ${removed} and ${removed}.` },
+      { way: 'quick', wayReason: `It is small, says Ada: use ${removed} and ${removed}.` },
     ])
     expect(timesIn(answer.text, notKept)).toBe(1)
     expectNowhere(folder, answer, key, unknown)
@@ -88,7 +88,7 @@ const betweenSessions = (): Given => ({
 })
 
 test('the reason of a planned session is masked as well, also where its log cannot be written', async () => {
-  const input = { work: 'shop', session: 'shop-2', way: 'small', wayReason: `Because of ${key}.` }
+  const input = { work: 'shop', session: 'shop-2', way: 'quick', wayReason: `Because of ${key}.` }
   for (const isHeld of [false, true]) {
     const folder = inProject(folderOf(betweenSessions()))
     if (isHeld) folder.holdFile(logPath, 'EPERM', 1000)
@@ -139,7 +139,7 @@ test('lines done by hand are shown without a secret, also one that runs over sev
 
 test('a fault of the masking is shown to the person once, whoever called', async () => {
   const fault = 'Orchestra had a fault of its own'
-  const input = { work: 'shop', kind: 'research', request, way: 'small', wayReason: 'It is small.' }
+  const input = { work: 'shop', kind: 'research', request, way: 'quick', wayReason: 'It is small.' }
   const ofCoordinator = folderOf({}, breakDown)
   expect(timesIn((await call(ofCoordinator, 'open', input, 'coordinator')).text, fault)).toBe(1)
   await call(ofCoordinator, 'open', input, 'coordinator')

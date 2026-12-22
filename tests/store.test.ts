@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Form, JsonObject, Scope, Written } from '../mod/core/types.ts'
 import {
   appendLine,
+  appendLines,
   changeJson,
   createText,
   findRoots,
@@ -321,11 +322,14 @@ test('lines past 1 MiB stand in two segments, all there and in order', async () 
   expect(numbersOf((await readLines($, `${work}/log`, asLine, 5)).items)).toEqual([10, 11, 12, 13, 14])
 })
 
-test('a single file of lines gets its line, and an empty one is named and left', async () => {
+test('a single file of lines gets its line or several in one write, and an empty one is named and left', async () => {
   const path = `${work}/rulings.jsonl`
-  const { $, files } = makeEngine()
-  for (const n of [1, 2]) await appendLine($, makeScope(), path, { n })
-  expect(files.get(path)).toBe('{"n":1}\n{"n":2}\n')
+  const { $, files, steps } = makeEngine()
+  await appendLine($, makeScope(), path, { n: 1 })
+  await appendLines($, makeScope(), path, [{ n: 2 }, { n: 3 }])
+  await appendLines($, makeScope(), path, [])
+  expect(files.get(path)).toBe('{"n":1}\n{"n":2}\n{"n":3}\n')
+  expect(steps.filter((step) => step.startsWith('rename'))).toHaveLength(2)
   files.set(path, '')
   expect((await appendLine($, makeScope(), path, { n: 3 })).kind).toBe('unreadable')
   expect(files.get(path)).toBe('')
