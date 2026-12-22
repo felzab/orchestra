@@ -28,11 +28,18 @@ export const outsideTexts = {
     'Whoever deletes this folder deletes all those commits.',
   projectConfig: "It is the project's own file, so it stays. Delete it if the project is to work without its settings.",
 
-  tree: (folder: string, tree: string, links: readonly string[]): string =>
+  tree: (
+    folder: string,
+    tree: string,
+    { isLocked, links }: { readonly isLocked: boolean; readonly links: readonly string[] },
+  ): string =>
     'This copy of the project for an agent stays, and it may hold work that is in no Git commit. ' +
     (links.length === 0
       ? ''
       : `First take away each link in it, and nothing behind the link, since on Windows Git empties the folder a link leads to: ${links.join(', ')}. `) +
+    (isLocked
+      ? `Git holds it locked for an agent that was cut off. To unlock it first: ${inFolder(folder, `worktree unlock "${tree}"`)} `
+      : '') +
     `To delete the copy: ${inFolder(folder, `worktree remove "${tree}"`)}`,
   branchName: (branch: string): string => `the Git branch ${branch}`,
   branch: (folder: string, branch: string, isCheckedOut: boolean): string =>

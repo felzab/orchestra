@@ -5,6 +5,7 @@ import type { Work, WrittenThing } from '../mod/core/records.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { listOutside, takeOutside } from '../mod/io/remove-outside.ts'
 import { agentFiles, cutAt, data, makeCaller, recorded, run, withGit } from './caller.ts'
+import type { Engine } from './engine.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
 
 const line = '.claude/worktrees/'
@@ -33,7 +34,7 @@ const written = (id: string, change: Partial<WrittenThing>): Files => ({
 interface Project {
   readonly files?: Files
   /** What is done in it once it has its first commit, before the files are written. */
-  readonly made?: (git: (...args: string[]) => void, made: MadeUpGit, links: Map<string, string | null>) => void
+  readonly made?: (git: (...args: string[]) => void, engine: Engine, made: MadeUpGit) => void
   readonly hasNoGit?: true
 }
 
@@ -49,7 +50,7 @@ function project({ files = {}, made, hasNoGit }: Project) {
   call('add', '--', 'a.txt')
   call('commit', '-m', 'first')
   call('worktree', 'add', '-b', 'feat', '/trees/feat')
-  made?.(call, git, engine.links)
+  made?.(call, engine, git)
   for (const [path, text] of Object.entries(files)) engine.files.set(path, text)
   return { ...engine, $: hasNoGit ? engine.$ : withGit(engine, git).$ }
 }
@@ -61,10 +62,10 @@ test('the excluded line goes where nothing needs it any more, and otherwise it s
   const noted = { ...workOf('shop'), ...written('one', {}), [file]: `*.log\n${line}\n` }
   const ended = { end: { at: recorded.createdAt, how: 'done' as const } }
   const addTree =
-    (path: string, isKept = true): Project['made'] =>
-    (git) => {
+    (path: string, isDeleted = false): Project['made'] =>
+    (git, { files }) => {
       git('worktree', 'add', '-b', 'worktree-agent-a9', path)
-      if (!isKept) git('worktree', 'lock', path)
+      if (isDeleted) for (const one of files.keys()) if (one.startsWith(`${path}/`)) files.delete(one)
     }
   // The text of the file, what else stands, and the reason: `null` where the line goes, `undefined` where nothing is said.
   const cases: readonly (readonly [string, string | null, Project, string | null | undefined, (string | null)?])[] = [
@@ -93,6 +94,7 @@ test('the excluded line goes where nothing needs it any more, and otherwise it s
       { made: addTree(treeOf('a9')) },
       'a copy of the project for an agent still stands',
     ],
+    ['a tree whose folder was deleted by hand', `${line}\n`, { made: addTree(treeOf('a9'), true) }, null],
     ['a worktree elsewhere', `${line}\n`, { made: addTree('/trees/fix') }, null],
     ['the line changed', `/${line}*\n`, {}, 'no longer reads as orchestra wrote it'],
     ['the line taken out', '*.log\n', {}, undefined],
@@ -141,8 +143,10 @@ test('what is the person\u2019s to delete is named, each with its command, and n
   const session = (change: Partial<Work['sessions'][0]>) => recorded.sessions.map((one) => ({ ...one, ...change }))
   const config = '/shop/.claude/orchestra/config.json'
   const { $ } = project({
-    made: (git, made, links) => {
+    made: (git, { links }, made) => {
       for (const id of ['a1', 'a3', 'a4']) git('worktree', 'add', '-b', `worktree-agent-${id}`, treeOf(id))
+      // As an agent leaves it that was killed.
+      git('worktree', 'lock', treeOf('a3'), '--reason', 'claude agent a3')
       // Out of the tree, out of it in a deeper folder, and to a folder of the tree's own.
       links.set(`${treeOf('a1')}/kept`, '/shop/packages')
       links.set(`${treeOf('a1')}/deep/packages`, '/shop/packages')
@@ -151,14 +155,19 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       made.run(treeOf('a1'), ['add', '--', 'kept'])
       git('switch', '-c', 'worktree-agent-a2')
       git('switch', '-c', 'worktree-agent-x')
+      git('switch', '-c', 'mine')
       git('switch', '-c', 'till-1')
       git('switch', '-c', 'shop-1')
     },
     files: {
       '/shop/packages/one.js': '',
+      '/yard/.git/HEAD': '',
       [`${treeOf('a1')}/deep/two.js`]: '',
       [config]: '{}',
-      ...workOf('shop', { sessions: session(cutAt('0a1b2c3')) }),
+      // The second session is on a branch of the person's, which `open` did not make.
+      ...workOf('shop', {
+        sessions: [...session(cutAt('0a1b2c3')), ...session({ number: 2, name: 'shop-2', branch: 'mine' })],
+      }),
       ...agentFiles('a1', 'S1-BUILD'),
       // Its tree and its branch are gone by now.
       ...agentFiles('a5', 'S5-BUILD'),
@@ -168,8 +177,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       ]
         .map((one) => `${JSON.stringify(one)}\n`)
         .join(''),
-      // On a branch of the person's, which `open` did not make.
-      ...workOf('till', { sessions: session({ name: 'till-1', branch: 'till-1' }) }),
+      ...workOf('till', { sessions: session(cutAt('0a1b2c3', { name: 'till-1', branch: 'till-1' })) }),
       ...workOf('gone', { workspace: '/moved', sessions: session(cutAt('0a1b2c3')) }),
       ...written('git', { kind: 'git', target: '/shop/.git', value: null }),
       ...written('name', { kind: 'gitConfig', target: '/shop/.git/config', value: 'user.name=Orchestra' }),
@@ -177,7 +185,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       ...written('line', {}),
       ...written('config', { kind: 'projectConfig', target: config, value: {}, work: null }),
       ...written('again', { kind: 'projectConfig', target: config, value: {} }),
-      ...written('other', { kind: 'git', target: '/moved/.git', value: null }),
+      ...written('other', { kind: 'git', target: '/yard/.git', value: null }),
       [`${data}/written/torn.json`]: '{',
       [file]: `${line}\n.env*\n`,
     },
@@ -189,7 +197,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
     [config, ['own file']],
     [lineThing, ['another work uses this repository']],
     [treeOf('a1'), [`leads to: ${treeOf('a1')}/deep/packages. `, tree('a1')]],
-    [treeOf('a3'), [tree('a3')]],
+    [treeOf('a3'), [`git -C "/shop" worktree unlock "${treeOf('a3')}"`, tree('a3')]],
     ['the Git branch shop-1', ['switch the folder to another branch', branch('shop-1')]],
     ['the Git branch worktree-agent-a1', [branch('worktree-agent-a1')]],
     ['the Git branch worktree-agent-a2', [branch('worktree-agent-a2')]],
@@ -207,6 +215,9 @@ test('what is the person\u2019s to delete is named, each with its command, and n
     for (const part of parts) expect(stays).toContain(part)
   }
   expect(listed.find(({ thing }) => thing.endsWith('agent-a2'))?.stays).not.toContain('switch')
+  expect(listed.find(({ thing }) => thing === treeOf('a1'))?.stays).not.toContain('unlock')
+  // Of a project that is gone nothing is left to be named.
+  expect((await list($, 'gone')).map(({ thing }) => thing)).toEqual(expected.slice(-2).map(([thing]) => thing))
 })
 
 test('where git cannot be asked, that is said in place of the branches', async () => {

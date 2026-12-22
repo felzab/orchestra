@@ -177,7 +177,10 @@ async function listLeft($: EngineInterface, scope: Scope, work: Work): Promise<r
     ...(await Promise.all(
       trees.map(async (tree) => ({
         thing: tree,
-        stays: outsideTexts.tree(workspace, tree, await findLinks($, tree)),
+        stays: outsideTexts.tree(workspace, tree, {
+          isLocked: checkouts.locked.includes(tree),
+          links: await findLinks($, tree),
+        }),
       })),
     )),
     ...branches.map((branch) => ({
@@ -188,7 +191,10 @@ async function listLeft($: EngineInterface, scope: Scope, work: Work): Promise<r
   ]
 }
 
-/** The checkouts beside the main one that still stand, and each branch that one of all of them stands on. */
+/**
+ * The checkouts beside the main one that still stand, each one that is locked, as Claude Code leaves that of an agent it was
+ * killed with, and each branch that one of all of them stands on.
+ */
 async function listCheckouts($: EngineInterface, folder: string) {
   const lines = await askGit($, folder, ['worktree', 'list', '--porcelain'])
   if (lines === null) return null
@@ -197,7 +203,15 @@ async function listCheckouts($: EngineInterface, folder: string) {
   // Git names the main one first, and goes on naming one whose folder was deleted by hand.
   const listed = behind('worktree ').slice(1)
   const isThere = await Promise.all(listed.map((tree) => $.fs.exists(`${tree}/.git`)))
-  return { trees: listed.filter((_tree, index) => isThere[index]), branches: behind('branch refs/heads/') }
+  const locked = lines.flatMap((line, index) =>
+    /^locked\b/.test(line)
+      ? (lines
+          .slice(0, index)
+          .findLast((one) => one.startsWith('worktree '))
+          ?.slice(9) ?? [])
+      : [],
+  )
+  return { trees: listed.filter((_tree, index) => isThere[index]), locked, branches: behind('branch refs/heads/') }
 }
 
 /**
