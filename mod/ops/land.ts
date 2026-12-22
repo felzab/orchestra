@@ -28,9 +28,10 @@ import { mergeInTree, mergeLast } from '../io/merge.ts'
 import { changeJson, reach, readJson, readLines } from '../io/store.ts'
 import { noteTip } from '../io/tree-record.ts'
 import { changedBeyondSetUp, leftBySetUp } from '../io/tree-setup.ts'
-import { endUnwritten, nameFile, ran, step } from '../io/work.ts'
+import { endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { landSteps, landTexts } from '../text/land.ts'
 import { noteByHand } from '../text/work.ts'
+import { carriedCheck } from './landing-carried.ts'
 import { askChecks } from './landing-checks.ts'
 
 /** What `land` asks of the modules around it, in the order in which it asks. */
@@ -38,7 +39,8 @@ function landingSteps($: EngineInterface) {
   return {
     findOpenLanding: (landing: Landing) => findOpenLanding($, landing),
     changedBeyondSetUp: (scope: Scope, tree: AgentTree) => changedBeyondSetUp($, scope, tree),
-    askChecks: (checks: readonly LandingCheck[], facts: LandingFacts) => askChecks($, checks, facts),
+    askChecks: (checks: readonly LandingCheck[], facts: LandingFacts, notes: string[]) =>
+      askChecks($, checks, facts, notes),
     mergeInTree: (landing: Landing) => mergeInTree($, landing),
     runSteps: (landing: Landing) => runSteps($, landing),
     mergeLast: (landing: Landing) => mergeLast($, landing),
@@ -80,7 +82,12 @@ export function land(
 
 const failed = (text: string): Outcome => ({ kind: 'failed', text })
 const stops = (text: string): Phase<never> => ({ kind: 'stops', text })
-const refused = (refusal: Refusal): Outcome => ({ kind: 'refused', refusal: { ...refusal, isPassable: false } })
+
+/** The refusals that nothing passes in one, so that the second is not told only once the first is settled, or `null`. */
+function findFirm(refusals: readonly Refusal[]): Outcome | null {
+  const reasons = refusals.filter(({ isPassable }) => !isPassable).map(({ reason }) => reason)
+  return reasons.length === 0 ? null : refuse(reasons.join(' '))
+}
 
 async function runLand(
   $: EngineInterface,
@@ -90,13 +97,19 @@ async function runLand(
 ): Promise<Outcome | Passable> {
   const bar = await step(landSteps.askBars, () => barOf($, call))
   if (bar.kind === 'stops') return failed(bar.text)
-  const prepared = await step(landSteps.readWork, () => prepare($, call, bar, call.input.agent as string))
+  const read = () => step(landSteps.readWork, () => prepare($, call, bar, call.input.agent as string))
+  const found = await read()
+  if (found.kind === 'stops') return failed(found.text)
+  const open = await step(landSteps.findOpen, () => steps.findOpenLanding(found.landing))
+  if (open.kind === 'stops') return failed(open.text)
+  // It can name a copy of the person's own edit, so it stands in front of the answer however the call ends.
+  call.notes.push(...open.said)
+  if (open.commit !== null) return finish($, found, steps, { commit: open.commit, ran: null, said: [] })
+
+  // The look may have noted a commit of an earlier call in the record, which counts from here on as none of the agent's.
+  const prepared = await read()
   if (prepared.kind === 'stops') return failed(prepared.text)
   const { landing } = prepared
-
-  const open = await step(landSteps.findOpen, () => steps.findOpenLanding(landing))
-  if (open.kind === 'stops') return failed(open.text)
-  if (open.commit !== null) return finish($, prepared, steps, { commit: open.commit, ran: null, said: open.said })
   const why = await step(landSteps.lookAtTree, () => findUnready($, prepared, steps))
   if (why !== null) return failed(why)
 
@@ -109,17 +122,10 @@ async function runLand(
     paths: landing.paths,
     stepPaths: prepared.stepPaths,
   }
-  // Each by itself, so that one that was passed is known and not asked again behind the steps.
-  const refusals: Refusal[] = []
-  const left: LandingCheck[] = []
-  for (const check of checks) {
-    const found = await step(landSteps.askChecks, () => steps.askChecks([check], facts))
-    refusals.push(...found)
-    if (found.length === 0) left.push(check)
-  }
-  const goOn = (): Promise<Outcome> => bring($, prepared, steps, { facts, checks: left, said: open.said })
-  const firm = refusals.find(({ isPassable }) => !isPassable)
-  if (firm !== undefined) return refused(firm)
+  const refusals = await step(landSteps.askChecks, () => steps.askChecks(checks, facts, call.notes))
+  const firm = findFirm(refusals)
+  if (firm !== null) return firm
+  const goOn = (): Promise<Outcome> => bring($, call, prepared, steps, facts)
   const [refusal, ...others] = refusals
   if (refusal === undefined) return goOn()
   return { kind: 'refused', refusal: { ...refusal, isPassable: true }, others, work: landing.work, goOn }
@@ -242,42 +248,38 @@ async function findUnready(
   return hasCommits ? null : landTexts.nothingToLand(agent.name)
 }
 
-interface Checked {
-  readonly facts: LandingFacts
-  /** The checks that refused nothing, which are asked once more. */
-  readonly checks: readonly LandingCheck[]
-  readonly said: readonly string[]
-}
-
 /** Merges in the tree, runs the steps there and merges into the session's branch. */
 async function bring(
   $: EngineInterface,
+  call: Call,
   prepared: Prepared,
   steps: LandingSteps,
-  { facts, checks, said }: Checked,
+  facts: LandingFacts,
 ): Promise<Outcome> {
   const { landing } = prepared
-  const { scope, sessionBranch, sessionTip } = landing
+  const { sessionBranch, sessionTip } = landing
   const merged = await step(landSteps.mergeInTree, () => steps.mergeInTree(landing))
   if (merged.kind === 'stops') return failed(merged.text)
   const stepped = await step(landSteps.runSteps, () => steps.runSteps(landing))
   if (stepped.kind === 'stops') return failed(stepped.text)
-  const [refusal] = await step(landSteps.askChecks, () =>
-    steps.askChecks(checks, { ...facts, stepPaths: stepped.paths }),
+  // A step can have changed a file in which the person has a change of their own. The other checks have their answer.
+  const refusals = await step(landSteps.askChecks, () =>
+    steps.askChecks([carriedCheck($)], { ...facts, stepPaths: stepped.paths }, call.notes),
   )
-  if (refusal !== undefined) return refused(refusal)
+  const firm = findFirm(refusals)
+  if (firm !== null) return firm
 
   // Directly before the merge, since the steps can take minutes.
-  const bar = await step(landSteps.askBars, () => barOf($, scope))
+  const bar = await step(landSteps.askBars, () => barOf($, call))
   if (bar.kind === 'stops') return failed(bar.text)
-  const tip = await step(landSteps.askBars, () => tipOf($, scope.place.workspace, sessionBranch))
+  const tip = await step(landSteps.askBars, () => tipOf($, call.place.workspace, sessionBranch))
   if (tip !== sessionTip) return failed(landTexts.moved(sessionBranch))
   const last = await step(landSteps.mergeLast, () => steps.mergeLast(landing))
   if (last.kind === 'stops') return failed(last.text)
   return finish($, prepared, steps, {
     commit: last.commit,
     ran: stepped.steps,
-    said: [...said, ...merged.said, ...stepped.said, ...last.said],
+    said: [...merged.said, ...stepped.said, ...last.said],
   })
 }
 
@@ -305,9 +307,14 @@ async function finish(
   const { items: lines } = await step(landSteps.record, () => readLines($, logFolder(folder), asLogLine))
   const landings = lines.filter((line) => isOfKind(line, 'landed'))
   const known = landings.findIndex((line) => line.commit === commit)
+  // The branch came in with the landing of another agent, whose own call writes the line under that agent's name.
+  const isOfOther =
+    stepsRan === null &&
+    known === -1 &&
+    (await step(landSteps.record, () => ask($, scope.place.workspace, ['rev-parse', `${commit}^2`]))).trim() !== tip
   const fields = { agent: name, commit, item: item?.id ?? null, paths, steps: stepsRan ?? [] }
   const logged =
-    known === -1
+    known === -1 && !isOfOther
       ? // It answers `null` where this conversation holds no work any more.
         ((await step(landSteps.record, () => logLine($, scope, 'landed', fields, work))) ?? {
           kind: 'stopped' as const,
@@ -327,7 +334,7 @@ async function finish(
 
   const told = ran([
     (stepsRan === null ? landTexts.landedBefore : landTexts.landed)(name, sessionBranch, commit),
-    stepsRan === null && known === -1 ? landTexts.stepsUnknown : null,
+    isOfOther ? landTexts.ofOther : stepsRan === null && known === -1 ? landTexts.stepsUnknown : null,
     item === null || undeclared.length === 0 ? null : landTexts.undeclared(item.id, undeclared),
     stepsRan === null || stepsRan.length === 0 ? null : landTexts.steps(stepsRan),
     ...said,
