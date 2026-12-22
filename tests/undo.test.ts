@@ -120,6 +120,9 @@ test('the last landing goes and its item opens, the undo of the undo gives both 
   const inTheWay = await undo(revert)
   expect(inTheWay.exitCode).toBe(1)
   expect(inTheWay.text).toContain(`S2-BUILD was not brought back. Its undo, the Git commit ${revert}, still stands.`)
+  // The text is for Claude, so a person who typed the command learns that Claude can do what it says.
+  const typed = await undo(revert, 'person')
+  expect(typed.text).toBe(`${inTheWay.text}\n\nYou can tell Claude to put this right and then to bring the work back.`)
   files.delete('/shop/new.txt')
 
   const back = await undo(revert)

@@ -76,7 +76,11 @@ async function runUndo($: EngineInterface, call: Call, parts: readonly UndoPart[
       call.caller === 'person' ? undoTexts.tellClaude : undoTexts.askPerson,
     ])
   }
-  if (reverted.kind === 'stops') return failed([...said, not, reverted.text])
+  if (reverted.kind === 'stops') {
+    // Its words are for Claude, and no Claude stands between where the person typed the command.
+    const way = call.caller === 'person' ? [undoTexts.claudeCan(back)] : []
+    return failed([...said, not, reverted.text, ...way])
+  }
   said.push((back ? undoTexts.back : undoTexts.undone)(first, reverted.commit), ...reverted.said)
   const isWhole = await note($, call, parts, found, { landing, revert: reverted.commit }, said)
   return isWhole ? ran(said) : failed(said)
