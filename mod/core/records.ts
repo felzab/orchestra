@@ -364,7 +364,7 @@ export interface LedgerEntry {
   readonly proof?: string
   readonly stage?: string
   readonly requirement?: string
-  /** The plan's item whose next landing closes the finding. */
+  /** The plan's item that mends the finding. Its next landing whose work began after that closes it. */
   readonly item?: string
   /**
    * Where it came from, as `S1-BUILD 1 F3`, `S1-BUILD 1 REQ-7` or `S1-BUILD 1 B2`: the agent, the round, and the finding,

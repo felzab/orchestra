@@ -1,7 +1,9 @@
+import type { EngineInterface, PromptOrigin, TurnCompleteInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { answerCommand } from '../mod/events/command.ts'
-import { beginTurn } from '../mod/events/turn.ts'
-import { makeCaller, run } from './caller.ts'
+import { noteTurnEnd } from '../mod/events/turn-end.ts'
+import { beginTurn, takePrompt } from '../mod/events/turn.ts'
+import { broken, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 
 test('a page of setting out counts from the turn it begins, where the person typed it', async () => {
   const typed = (page: 'start' | 'setup', kind: 'composer' | 'sdk') => ({
@@ -21,5 +23,63 @@ test('a page of setting out counts from the turn it begins, where the person typ
     const script = makeCaller()
     await answerCommand(script.$, typed(page, 'sdk'), run)
     expect([script.state.get('offered'), script.state.get('typedStart')]).toEqual([true, undefined])
+  }
+})
+
+test("the main conversation's next turn ends the set-up, and an agent's does not", async () => {
+  const { $, state } = makeCaller()
+  state.set('setUpOpen', true)
+  await beginTurn($, { text: '', turnId: 'an-agent', agentId: 'a0000000000000001' }, run)
+  expect(state.get('setUpOpen')).toBe(true)
+  await beginTurn($, { text: '', turnId: 'the-next' }, run)
+  expect(state.get('setUpOpen')).toBe(false)
+})
+
+test("the person's own prompt alone lets new work go out again, also where no work is held", async () => {
+  const origins: readonly (readonly [PromptOrigin, number | null])[] = [
+    [{ kind: 'composer' }, null],
+    [{ kind: 'sdk' }, 85],
+  ]
+  for (const [origin, waits] of origins) {
+    const { $, state } = makeCaller()
+    state.set('waitsForPerson', 85)
+    const changed = await takePrompt($, { text: 'go on', wait: false, origin }, run)
+    expect([origin.kind, state.get('waitsForPerson'), changed]).toEqual([origin.kind, waits, null])
+  }
+})
+
+test("where the look at the folder breaks, the person's prompt still lets new work go out, and it is one fault", async () => {
+  const { $: whole, state, files } = makeCaller(worked(me))
+  state.set('heldWork', 'shop')
+  state.set('waitsForPerson', 85)
+  const $ = { ...whole, session: { ...whole.session, root: broken } } as unknown as EngineInterface
+  const typed = { text: 'go on', wait: false, origin: { kind: 'composer' } } as const
+  // Where Claude Code has given up on the handler, its calls reject for that alone.
+  await expect(takePrompt($, typed, { ...run, signal: AbortSignal.abort() })).rejects.toThrow('find the folder')
+  expect([state.get('waitsForPerson'), faultsIn({ files })]).toEqual([85, []])
+  expect(await takePrompt($, typed, run)).toBeNull()
+  expect([state.get('waitsForPerson'), faultsIn({ files }).length]).toEqual([null, 1])
+})
+
+test("a turn's end looks at the work of a live session alone, and begins no turn where nothing is due", async () => {
+  const ended = { answer: 'done', durationMs: 1, isAborted: false, turnId: 'one', reason: 'answer' } as const
+  const ends: readonly (readonly [string, TurnCompleteInput, Readonly<Record<string, unknown>>, boolean])[] = [
+    ['the main turn', ended, { heldWork: 'shop' }, true],
+    ["an agent's turn", { ...ended, agentId: 'a0000000000000001' }, { heldWork: 'shop' }, false],
+    ['a plain chat', ended, {}, false],
+    ['a replaced conversation', ended, { heldWork: 'shop', isReplaced: true }, false],
+  ]
+  for (const [what, e, state, looks] of ends) {
+    const engine = makeCaller(worked(me))
+    for (const [key, value] of Object.entries(state)) engine.state.set(key, value)
+    let reads = 0
+    const submitted: string[] = []
+    const $ = {
+      ...engine.$,
+      fs: { ...engine.$.fs, read: (path: string) => ((reads += 1), engine.$.fs.read(path)) },
+      prompt: { submit: ({ text }: { text: string }) => (submitted.push(text), Promise.resolve({ text })) },
+    } as unknown as EngineInterface
+    await noteTurnEnd($, e, run)
+    expect([what, reads > 0, submitted]).toEqual([what, looks, []])
   }
 })

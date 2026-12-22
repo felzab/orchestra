@@ -19,6 +19,28 @@ const spawned = {
   background: true,
   fork: false,
 } as const
+
+/** Claude Code's answers but for those to some events, which a test gives itself, since an event takes one answer alone. */
+const without = (on: On, events: RegExp): On =>
+  ((event: string, ...rest: unknown[]) =>
+    events.test(event) ? undefined : (on as (...all: unknown[]) => unknown)(event, ...rest)) as On
+
+const question = {
+  tool: 'AskUserQuestion' as const,
+  questions: [
+    {
+      question: 'Which colour?',
+      header: 'Colour',
+      multiSelect: false,
+      options: [
+        { label: 'Red', description: 'The first' },
+        { label: 'Blue', description: 'The second' },
+      ],
+    },
+  ],
+}
+const typed = { origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } } as const
+const turnEnd = { answer: 'done', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as const
 const ended = { agentId: 'a1', subagentType: 'orchestra:writer', provider, status: 'completed' } as const
 
 test('an agent starts, works, asks, is checked and ends through the mod as Claude Code answers', async ($, on) => {
@@ -63,10 +85,8 @@ test('an agent starts, works, asks, is checked and ends through the mod as Claud
 
 test("what breaks beneath a hook that goes on is Claude Code's own: it is run once and is no fault", async ($, on) => {
   const engine = makeCaller()
-  // Claude Code's own start and end of a session are this test's, below.
-  const others = ((event: string, ...rest: unknown[]) =>
-    /^session\.(start|end)$/.test(event) ? undefined : (on as (...all: unknown[]) => unknown)(event, ...rest)) as On
-  answerFrom(engine, others, me)
+  // Claude Code's own start and end of a session and its own command are this test's, below.
+  answerFrom(engine, without(on, /^(session\.(start|end)|command\.run)$/), me)
   mock.env(on, { HOME: '/home/ada' })
   mock.clock(on, { now })
   on('agent.list', () => ({ value: [] }))
@@ -80,6 +100,11 @@ test("what breaks beneath a hook that goes on is Claude Code's own: it is run on
   on('session.end', broken('session.end'))
   on('tool.call', { tool: 'Agent' }, broken('Agent'))
   on('tool.call', { tool: 'SendMessage' }, broken('SendMessage'))
+  on('tool.call', { tool: 'AskUserQuestion' }, broken('AskUserQuestion'))
+  on('classic.PermissionRequest', broken('classic.PermissionRequest'))
+  on('classic.UserPromptSubmit', broken('classic.UserPromptSubmit'))
+  on('command.run', { command: 'autocompact' }, broken('autocompact'))
+  on('turn.complete', broken('turn.complete'))
   on('agent.spawn', broken('agent.spawn'))
   on('agent.report', broken('agent.report'))
   // Claude Code checks the two calls too, which go through.
@@ -98,6 +123,11 @@ test("what breaks beneath a hook that goes on is Claude Code's own: it is run on
     ['session.start', () => $.session.start({ cwd: '/shop', surface: null, isInteractive: true })],
     ['Agent', () => $.tool.call({ tool: 'Agent', description: 'Build', prompt: 'Read the order.' })],
     ['SendMessage', () => $.tool.call({ tool: 'SendMessage', to: 'main', message: 'Done?' })],
+    ['AskUserQuestion', () => $.tool.call(question)],
+    ['classic.PermissionRequest', () => $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: {} })],
+    ['classic.UserPromptSubmit', () => $.classic.UserPromptSubmit({ prompt: 'go on' })],
+    ['autocompact', () => $.command.run({ ...typed, command: 'autocompact', args: '400000' })],
+    ['turn.complete', () => $.turn.complete(turnEnd)],
     ['agent.spawn', () => $.agent.spawn(spawned)],
     ['turn.step', stream],
     ['agent.report', () => $.agent.report({ ...ended, text: 'done' })],
@@ -195,6 +225,27 @@ test('a call goes on once past a handler that breaks before it, and one fault is
     const { result } = await $.tool.call(call as unknown as Parameters<Engine['tool']['call']>[0])
     expect([call.tool, result, count.times, faults()]).toEqual([call.tool, 'done', 1, index + 1])
   }
+})
+
+test("the ask tool and a turn's end go on once past a handler that breaks, and each fault is recorded", async ($, on) => {
+  const engine = makeCaller(worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] }))
+  let isBroken = false
+  // A folder that is none breaks each handler's first look, which is its own.
+  on('session.root', () => ({ value: isBroken ? (null as unknown as string) : '/shop' }))
+  answerFrom(engine, without(on, /^session\.root$/), me)
+  mock.env(on, { HOME: '/home/ada' })
+  mock.clock(on, { now })
+  on('agent.list', () => ({ value: [] }))
+  on('tool.register', () => ({ deny: 'it is only listed' }))
+  const reached: string[] = []
+  on('tool.call', { tool: 'AskUserQuestion' }, () => (reached.push('asked'), { result: 'Blue' }))
+  on('turn.complete', (_$, e) => (reached.push('ended'), { text: e.answer }))
+  await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
+  isBroken = true
+  expect((await $.tool.call(question)).result).toBe('Blue')
+  expect([reached, faultsIn(engine).length]).toEqual([['asked'], 1])
+  expect((await $.turn.complete(turnEnd)).text).toBe('done')
+  expect([reached, faultsIn(engine).length]).toEqual([['asked', 'ended'], 2])
 })
 
 test('the mod registers its tools with their fields, answers one, logs the week and steps back', async ($, on) => {

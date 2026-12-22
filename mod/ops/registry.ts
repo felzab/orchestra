@@ -25,6 +25,9 @@ import { noteListing } from '../io/outside-changes.ts'
 import { treeOf } from '../io/tree-record.ts'
 import { setUpNote } from '../io/tree-setup.ts'
 import { stopTexts } from '../text/stop.ts'
+import { amend } from './amend.ts'
+import { answers } from './answers.ts'
+import { away } from './away.ts'
 import { begin } from './begin.ts'
 import { claimRefusal } from './brief-claims.ts'
 import { gitRefusal, gitSincePart } from './brief-git.ts'
@@ -32,21 +35,32 @@ import { brief, pathRefusal, strongestRefusal, successorRefusal } from './brief.
 import { config } from './config.ts'
 import { discard } from './discard.ts'
 import { doctor } from './doctor.ts'
+import { endParts, stepsBehindEnd } from './end-parts.ts'
 import { end } from './end.ts'
+import { estimate } from './estimate.ts'
 import { gate } from './gate.ts'
+import { judge } from './judge.ts'
 import { land, landHold } from './land.ts'
 import { carriedCheck } from './landing-carried.ts'
 import { deniedCheck } from './landing-denied.ts'
+import { note } from './note.ts'
 import { open } from './open.ts'
 import { override } from './override.ts'
+import { planShow } from './plan-show.ts'
 import { plan } from './plan.ts'
+import { prove } from './prove.ts'
 import { remove } from './remove.ts'
 import { report } from './report.ts'
+import { rule } from './rule.ts'
+import { settle } from './settle.ts'
+import { show } from './show.ts'
 import { status } from './status.ts'
 import { stop, stopHold, type StopWords } from './stop.ts'
 import { unchecked } from './unchecked.ts'
+import { fixedPart } from './undo-findings.ts'
 import { itemPart } from './undo-parts.ts'
 import { undo } from './undo.ts'
+import { weekHold } from './week-hold.ts'
 
 function operations($: EngineInterface): readonly Operation[] {
   return [
@@ -58,14 +72,25 @@ function operations($: EngineInterface): readonly Operation[] {
     override($),
     unchecked($),
     plan($),
+    planShow($),
+    estimate($),
+    amend($),
     brief($, briefParts($), briefRefusals($), checklistRules($)),
     report($),
+    judge($),
+    settle($),
+    prove($),
+    rule($),
+    show($),
+    answers($),
+    note($),
+    away($),
     stop($, stopWords()),
     land($, landingChecks($)),
     gate($),
     discard($),
     undo($, undoParts($)),
-    end($),
+    end($, endParts($), stepsBehindEnd($)),
     remove($),
   ]
 }
@@ -103,7 +128,7 @@ function checklistRules($: EngineInterface): readonly ChecklistRule[] {
  * cannot break and hide the stop.
  */
 function dispatchHolds($: EngineInterface): readonly DispatchHold[] {
-  return [landHold($), stopHold($)]
+  return [landHold($), stopHold($), weekHold($)]
 }
 
 /** The reasons for which a landing is refused before it merges. */
@@ -113,7 +138,7 @@ function landingChecks($: EngineInterface): readonly LandingCheck[] {
 
 /** What an undo takes back beside the files. */
 function undoParts($: EngineInterface): readonly UndoPart[] {
-  return [itemPart($)]
+  return [itemPart($), fixedPart($)]
 }
 
 /** What the start of an agent asks of the modules around it. */

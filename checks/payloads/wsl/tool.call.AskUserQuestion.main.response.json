@@ -1,0 +1,86 @@
+{
+  "event": "tool.call",
+  "system": "wsl",
+  "claudeCode": "2.1.352",
+  "e": {
+    "questions": [
+      {
+        "question": "Which colour?",
+        "header": "Colour",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "Red",
+            "description": "Choose red."
+          },
+          {
+            "label": "Blue",
+            "description": "Choose blue."
+          }
+        ]
+      },
+      {
+        "question": "Which size?",
+        "header": "Size",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "Small",
+            "description": "Choose small."
+          },
+          {
+            "label": "Large",
+            "description": "Choose large."
+          }
+        ]
+      }
+    ],
+    "tool": "AskUserQuestion",
+    "tool_use_id": "toolu_example0109"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "questions": [
+        {
+          "question": "Which colour?",
+          "header": "Colour",
+          "options": [
+            {
+              "label": "Red",
+              "description": "Choose red."
+            },
+            {
+              "label": "Blue",
+              "description": "Choose blue."
+            }
+          ],
+          "multiSelect": false
+        },
+        {
+          "question": "Which size?",
+          "header": "Size",
+          "options": [
+            {
+              "label": "Small",
+              "description": "Choose small."
+            },
+            {
+              "label": "Large",
+              "description": "Choose large."
+            }
+          ],
+          "multiSelect": false
+        }
+      ],
+      "answers": {},
+      "response": "None of these: \"7f3\" — grün & 日, please"
+    },
+    "text": "The user responded: None of these: \"7f3\" — grün & 日, please",
+    "isReadOnly": true
+  }
+}

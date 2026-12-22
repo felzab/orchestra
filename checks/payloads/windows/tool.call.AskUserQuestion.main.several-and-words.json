@@ -1,0 +1,66 @@
+{
+  "event": "tool.call",
+  "system": "windows",
+  "claudeCode": "2.1.354",
+  "e": {
+    "questions": [
+      {
+        "question": "Which fruits?",
+        "header": "Fruits",
+        "multiSelect": true,
+        "options": [
+          {
+            "label": "Apple",
+            "description": "Take apples."
+          },
+          {
+            "label": "Pear",
+            "description": "Take pears."
+          },
+          {
+            "label": "Plum",
+            "description": "Take plums."
+          }
+        ]
+      }
+    ],
+    "tool": "AskUserQuestion",
+    "tool_use_id": "toolu_example0104"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "questions": [
+        {
+          "question": "Which fruits?",
+          "header": "Fruits",
+          "options": [
+            {
+              "label": "Apple",
+              "description": "Take apples."
+            },
+            {
+              "label": "Pear",
+              "description": "Take pears."
+            },
+            {
+              "label": "Plum",
+              "description": "Take plums."
+            }
+          ],
+          "multiSelect": true
+        }
+      ],
+      "answers": {
+        "Which fruits?": "Apple, \"Figs, and dates\""
+      },
+      "annotations": {}
+    },
+    "text": "The user answered: \"Which fruits?\"=\"Apple, \"Figs, and dates\"\". Read the answers carefully — they may request clarification, changes, or that you not proceed — and follow what they actually say.",
+    "isReadOnly": true
+  }
+}

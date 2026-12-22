@@ -15,7 +15,7 @@ import { historyOf } from './history.ts'
 import { logLine } from './log.ts'
 import { inTurn, isOwnWrite, isTemporary, reach, readLines, type Stand } from './store.ts'
 import { readChanges, readStands } from './tree-setup.ts'
-import { spellPath } from './workspace.ts'
+import { spellOrNull, spellPath } from './workspace.ts'
 
 interface Listing {
   /** When it was taken, in milliseconds. */
@@ -178,7 +178,9 @@ async function leaveOutOwn(
   const since = Math.floor(before.at / 1000) * 1000
   const edits = items.flatMap((line) => (isOfKind(line, 'ownEdit') && Date.parse(line.at) >= since ? [line.path] : []))
   const edited = new Set(await Promise.all(edits.map((path) => spellPath($, path).catch(() => path))))
-  return others.filter((path) => !edited.has(path))
+  // The work's folder is listed as the data root names it, and the home folder may be reached through a link.
+  const spelled = (await spellOrNull($, folder)) ?? folder
+  return others.filter((path) => !edited.has(path.startsWith(`${folder}/`) ? spelled + path.slice(folder.length) : path))
 }
 
 /**

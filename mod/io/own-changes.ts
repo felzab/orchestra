@@ -31,7 +31,7 @@ export async function seeToBranch($: EngineInterface, call: Call, work: Work): P
   const folder = call.place.workspace
 
   const history = await historyOf($, folder)
-  if (history.git === 'missing') return stops(await sayInstall($))
+  if (history.git === 'missing') return stops(`${await sayInstall($)}\n${ownChangesTexts.goesOnAlone}`)
   if (history.git === 'unreadable') return stops(workTexts.gitRefusal(history.refusal))
   // Where a repository further up ignores the folder, a switch here would move that one.
   if (history.git === 'no') return stops(ownChangesTexts.noCommits(whose))

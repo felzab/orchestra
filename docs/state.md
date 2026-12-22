@@ -38,7 +38,7 @@ A part of a name in angle brackets differs from file to file:
 | In a name | What stands there |
 | --- | --- |
 | `<work>`, `<session>`, `<NAME>` | the name of the work, of the session, such as `shop-2`, or of the agent |
-| `<workspace>` | the key of the folder the work is about. [How to work it out](#which-file-belongs-to-a-folder) |
+| `<workspace>` | the key of the folder the work is about. In `waiting/` it is the key of the project's main checkout, also for a work in a linked worktree. [How to work it out](#which-file-belongs-to-a-folder) |
 | `<k>` | a number of four digits, from `0001` on |
 | `<round>` | the number of an agent's round |
 | `<page>` | the name of a page that put decisions to you |
@@ -347,7 +347,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `proof` | text or `null` | With a finding: what shows it |
 | `stage` | text or `null` | With a finding: the stage of the work in which it came up |
 | `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches |
-| `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item closes the finding |
+| `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item whose work began after that closes the finding |
 | `from` | text or `null` | Where the entry came from: the agent, its round, and the finding, the requirement or the place in `besides`, such as `S1-BUILD 1 F3`, `S1-BUILD 1 REQ-7` or `S1-BUILD 1 B2` |
 | `work` | text | The work that ended |
 | `movedAt` | a time | When the work ended and the entry came here |
@@ -599,7 +599,7 @@ Each precondition has a `command`, a `requirement` or both.
 
 Each kind has more fields of its own. Leave them as they are. Where the list names the fields of a kind,
 orchestra reads them again, and a line of that kind that lacks one counts as damaged. These are the kinds.
-Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged`, `ownEdit` and the five behind it:
+Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged` and the five behind `ownEdit`:
 
 - `opened`: a session began.
 - `wentOn`: another conversation went on with it.
@@ -639,8 +639,9 @@ Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged`, `ownEdit` an
 - `swept`: working files of ended sessions, or branches of discarded work, were deleted. `sessions` names the
   sessions and `branches` the branches. A `begin` that found several works and took none deletes them too and
   writes no line; `sweptAt` in `work.json` holds the date.
-- `ownEdit`: Claude set out to change a file of the project itself, and not through an agent. `path` is the file's
-  whole path.
+- `ownEdit`: Claude set out to change a file of the project, or a document in the work's `design/` or `specs/`,
+  itself and not through an agent. `path` is the file's whole path. Orchestra writes the line right before the
+  change, so that no line `changedOutside` names that file. A change by a shell command gets none.
 - `heldPrompt`: Claude Code would have asked for your permission while you were away, so the call was refused. `tool`
   is the tool, `about` what the call was about, and `agent` the agent's name, or `null` for Claude itself.
 - `away`: you went away or came back. `isOn` is `true` where you went.
@@ -685,7 +686,7 @@ the highest number.
 | `proof` | text or `null` | With a finding: what shows it |
 | `stage` | text or `null` | With a finding: the stage of the work in which it came up |
 | `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches |
-| `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item closes the finding |
+| `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item whose work began after that closes the finding |
 | `from` | text or `null` | Where the entry came from: the agent, its round, and the finding, the requirement or the place in `besides`, such as `S1-BUILD 1 F3`, `S1-BUILD 1 REQ-7` or `S1-BUILD 1 B2` |
 | `how` | text or `null` | On `close` it is needed: how the entry ended. With `claim` it is one of four words. `landed` and `discarded` say what became of the agent's work, `ended` that the agent ended and left no change, and `left` that another writer came to the file of an agent that no longer runs and has no work waiting |
 | `evidence` | text or `null` | On `close` it is needed: what shows it |
