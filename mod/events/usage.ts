@@ -4,15 +4,14 @@ import type { Scope } from '../core/types.ts'
 import { logLine } from '../io/log.ts'
 import type { Week } from '../io/usage.ts'
 
-/** The whole point last written. A reload or a new process loses it, and the log then holds one true figure twice. */
-let last: { readonly conversation: string; readonly point: number } | null = null
+/** The whole point last seen. A reload or a new process loses it, and the log then holds one true figure twice. */
+let last: number | null = null
 
 /** Run where a window of the account's has moved. Each whole point of the week is one line of the log. */
 export async function noteUsage($: EngineInterface, week: Week, scope: Scope): Promise<void> {
   if (week.kind !== 'read') return
-  const { conversation } = scope.place
   const point = Math.floor(week.percent)
-  if (last?.conversation === conversation && last.point === point) return
-  const written = await logLine($, scope, 'usage', { percent: week.percent, resetsAt: week.resetsAt })
-  if (written?.kind === 'written') last = { conversation, point }
+  if (last === point) return
+  last = point
+  await logLine($, scope, 'usage', { percent: week.percent, resetsAt: week.resetsAt })
 }

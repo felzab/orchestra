@@ -6,7 +6,7 @@ import { reach } from './store.ts'
 export interface Workspace {
   /**
    * The checkout's top, in a linked worktree that worktree's, or the folder: outside git, in a bare repository, which has
-   * no checkout, and where git refuses.
+   * no checkout, where the repository around it ignores it, and where git refuses.
    */
   readonly path: string
   /** What git said where it would not read the folder, as for a checkout of another user, or `null`. */
@@ -21,7 +21,18 @@ export async function findWorkspace($: EngineInterface, folder: string): Promise
   const { printed, refusal } = await askGit($, path, ['rev-parse', '--git-common-dir', '--show-toplevel'])
   const [common = '', top = ''] = printed.split('\n')
   const gitRefusal = common === '' ? refusal : null
-  return { path: top === '' || top === path ? path : await spellPath($, top), gitRefusal }
+  if (top === '' || top === path || (await isIgnored($, path))) return { path, gitRefusal }
+  return { path: await spellPath($, top), gitRefusal }
+}
+
+/**
+ * Whether the repository around the folder ignores it, so that nothing made in the folder is ever part of it. Where git
+ * cannot say, as with a damaged index, it throws: a no would take the outer project for the person's.
+ */
+export async function isIgnored($: EngineInterface, folder: string): Promise<boolean> {
+  const answer = await git($, folder, ['check-ignore', '-q', folder])
+  if (answer !== 'missing' && answer.exitCode > 1) throw new Error(answer.stderr)
+  return answer !== 'missing' && answer.exitCode === 0
 }
 
 /**
@@ -72,11 +83,15 @@ async function askGit($: EngineInterface, folder: string, question: readonly str
   const answer = await git($, folder, question)
   if (answer === 'missing') return { printed: '', refusal: null }
   const { exitCode, stdout, stderr } = answer
-  // Outside git it says `not a git repository (or any ...`. Without the bracket it speaks of a worktree whose main
-  // checkout is gone, and that is no folder outside git.
-  const isRefused = exitCode !== 0 && !stderr.includes('repository (or any')
+  const isRefused = exitCode !== 0 && !saysOutside(stderr)
   return { printed: stdout, refusal: isRefused ? stderr.trim() : null }
 }
+
+/**
+ * Whether git says that it found no repository: `not a git repository (or any ...`. Without the bracket it speaks of a
+ * worktree whose main checkout is gone, and that is no folder outside git.
+ */
+export const saysOutside = (stderr: string): boolean => stderr.includes('repository (or any')
 
 /**
  * Reads the two forms Claude Code itself does not: it takes the long-path prefix for a network location, and for a
@@ -132,6 +147,6 @@ async function takeListedNames($: EngineInterface, path: string): Promise<string
   return joined(await Promise.all(names.map(take)))
 }
 
-const below = (folder: string, name: string): string => `${folder}${folder.endsWith('/') ? '' : '/'}${name}`
+export const below = (folder: string, name: string): string => `${folder}${folder.endsWith('/') ? '' : '/'}${name}`
 /** The folder a path stands in, without a separator at its end but for a root's, which stands in itself. */
 const above = (path: string): string => path.replace(/(?<=\/)[^/]+\/*$/, '').replace(/(?<=[^/:])\/+$/, '')

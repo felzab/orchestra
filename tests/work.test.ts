@@ -6,6 +6,7 @@ import { timeAt } from '../mod/core/time.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall, answerTyped, type Run } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { folderTexts } from '../mod/text/folder.ts'
 import { nameTexts } from '../mod/text/names.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { statusTexts } from '../mod/text/status.ts'
@@ -704,10 +705,13 @@ function changedSince(folder: Pick<Engine, 'files'>, given: Readonly<Record<stri
 }
 const logPath = `${shop}/log/0001.jsonl`
 
+/** The part on the folder, which every answer of `begin` holds, where git is missing. */
+const looked = [folderTexts.found, folderTexts.git('missing'), folderTexts.install.linux].join('\n')
+
 test('with no work in the folder begin says so and changes nothing', async () => {
   const given = { [`${data}/till/work.json`]: JSON.stringify(work([], { name: 'till', workspace: '/till' })) }
   const folder = folderOf(given)
-  expect(await call(folder, 'begin', {})).toEqual({ text: workTexts.noneWaits, exitCode: 0 })
+  expect(await call(folder, 'begin', {})).toEqual({ text: `${workTexts.noneWaits}\n\n${looked}`, exitCode: 0 })
   expect(folder.steps).toEqual([])
 })
 
@@ -718,7 +722,7 @@ test('the one work that was stopped is gone on with, and the answer says where i
   expect(exitCode).toBe(0)
   expect(folder.asked).toEqual([])
   expect(text).toStartWith("'shop' was last worked on in 'Booking 2'")
-  expect(text).toEndWith(workTexts.goesOnInSession('shop', 'shop-1', 'full'))
+  expect(text).toEndWith(`${workTexts.goesOnInSession('shop', 'shop-1', 'full')}\n\n${looked}`)
   // Who was there before is said once.
   expect(text.split('last worked on')).toHaveLength(2)
   expect(changedSince(folder, given)).toEqual([heldPath, logPath, `${shop}/work.json`].sort())
@@ -774,7 +778,7 @@ test('a work is found though the file that names the conversation of its folder 
   folder.files.delete(heldPath)
   const { text, exitCode } = await call(folder, 'begin', {})
   expect(exitCode).toBe(0)
-  expect(text).toBe(workTexts.goesOnInSession('shop', 'shop-1', 'full'))
+  expect(text).toBe(`${workTexts.goesOnInSession('shop', 'shop-1', 'full')}\n\n${looked}`)
   expect(readHeld(folder)).toMatchObject({ conversation: 'me', work: 'shop' })
   // Beside an open session the one after it is named in a line of its own.
   folder.files.set(`${shop}/plan.json`, JSON.stringify(plan(planned('shop-2'))))
@@ -827,7 +831,8 @@ test('beside a damaged plan begin names the file, and asks for no new one in its
   const given = { ...betweenSessions(), [`${shop}/plan.json`]: '{"format":' }
   const { text, exitCode } = await call(folderOf(given), 'begin', {})
   expect(exitCode).toBe(0)
-  expect(text).toContain(`${workTexts.goesOnBetween('shop', '')}\n\n${workTexts.unreadables}\n- ${shop}/plan.json: `)
+  expect(text).toContain(`${workTexts.goesOnBetween('shop', '')}\n\n${looked}`)
+  expect(text).toContain(`${looked}\n\n${workTexts.unreadables}\n- ${shop}/plan.json: `)
 })
 
 test('beside the damaged record of the work that stands in the folder begin takes no other, and ends with 1', async () => {
@@ -938,7 +943,7 @@ test('a work that ended until the folder was taken is neither opened nor gone on
   }
 })
 
-test('the works are looked for once by begin and not by open', async () => {
+test('the works are looked for by begin and once more by its sweep, and not by open', async () => {
   const other = `${data}/till/work.json`
   const given = { ...betweenSessions(), [other]: JSON.stringify(work([], { name: 'till', workspace: '/till' })) }
   const plain = folderOf(given)
@@ -951,7 +956,7 @@ test('the works are looked for once by begin and not by open', async () => {
   })
   await call(folder, 'begin', {})
   await call(folder, 'open', { work: 'shop', session: 'shop-2' })
-  expect(seen.filter((path) => path === other)).toHaveLength(1)
+  expect(seen.filter((path) => path === other)).toHaveLength(2)
 })
 
 test('a file that does not open is named after 20 seconds', async () => {
@@ -1192,7 +1197,7 @@ test('the lines on what was done by hand are quoted at each begin, and nothing a
   }
   expect(changedSince(folder, given)).toEqual([heldPath, logPath, `${shop}/work.json`].sort())
   expect(kindsOf(folder)).toEqual(['opened', 'wentOn'])
-  expect(folder.ran.filter(([program]) => program !== 'git')).toEqual([])
+  expect(folder.ran.filter(([program]) => program !== 'git' && program !== 'xdg-user-dir')).toEqual([])
 
   // Once the coordinator has taken them out, nothing is said of them.
   folder.files.set(byHandPath, '')
