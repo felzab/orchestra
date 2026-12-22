@@ -64,8 +64,8 @@ export type Goal =
 export type Settled =
   /**
    * `work` is the one to take the folder for with `takeFolder`, and `null` for a new one, which `open` names itself, and
-   * for a value and where no work stands here, so that nothing is taken. `note` is the sentence on the work last worked on there, or
-   * `null` where there is nothing to say.
+   * for a value and where no work stands here, so that nothing is taken. `note` is the sentence on the work last worked
+   * on there, or `null` where there is nothing to say.
    */
   | { readonly kind: 'free'; readonly work: string | null; readonly note: string | null }
   /** The person was asked and said no. Nothing is changed, `answer` says where the work goes on, and the call ends with 1. */

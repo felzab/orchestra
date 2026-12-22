@@ -67,8 +67,8 @@ async function tell($: EngineInterface, sentence: string): Promise<void> {
  * who did not, and each file that kept it from knowing. Claude Code lists the agents of this process alone, those sent
  * out before a `/clear` among them, and `stop` stops those of the work that run. Their trees stay. It writes nothing
  * into the work, whose folder is another's now: the end of each comes through `agent.report`, whose writes the look
- * bars. So the record of each stopped one is set in this conversation's memory alone, for `runs`, where the list no
- * longer names it.
+ * bars. So it sets `startedAgents` of each stopped one to false in this conversation's memory, for `runs`, where the
+ * list no longer names it.
  */
 async function stopOwn($: EngineInterface, scope: Scope, work: string): Promise<readonly string[]> {
   const folder = workFolder(scope.place.roots, work)

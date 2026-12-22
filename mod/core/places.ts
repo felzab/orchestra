@@ -1,14 +1,11 @@
-// The one list of places an agent may change with `Edit`, `Write` and `NotebookEdit`. Its order names them, and the fences
-// that refuse a change elsewhere hold the same list.
+// The one list of places an agent may change with `Edit`, `Write` and `NotebookEdit`. Its order names them, and the
+// check of a tool call allows a write in its scratch folder by it. Nothing refuses a change elsewhere yet.
 import type { SessionInfo } from 'claude-code'
 import type { AgentType } from './jobs.ts'
 import { isAbsoluteOn } from './paths.ts'
 
 export type AdmittedPlace =
-  /**
-   * `null` for a tree the dispatch has not made yet, as when the agent's order is written. Such a tree admits no path by
-   * itself: a fence builds its list from the tree's real path.
-   */
+  /** `null` for a tree the dispatch has not made yet, as when the agent's order is written, where every caller passes it. */
   | { readonly kind: 'tree'; readonly path: string | null }
   | { readonly kind: 'scratch' | 'scratchpad'; readonly path: string }
 
@@ -32,7 +29,7 @@ export function admittedPlaces({ type, tree, scratch, session }: PlacesFor): Adm
   const places: AdmittedPlace[] = tree === null ? [] : [{ kind: 'tree', path: tree.path }]
   places.push({ kind: 'scratch', path: scratch })
   const { scratchpadDir, platform } = session
-  // An empty or relative value names no folder, and a fence would read it as the folder the agent works in.
+  // An empty or relative value names no folder: read from the agent's own, it would name the folder the agent works in.
   if (scratchpadDir !== undefined && isAbsoluteOn(platform, scratchpadDir))
     places.push({ kind: 'scratchpad', path: scratchpadDir })
   return places
