@@ -1,8 +1,10 @@
 // A made-up call of an operation, for the tests of the dispatch and of what stands around it.
 import type { EngineInterface, On } from 'claude-code'
 import { keyOf } from '../mod/core/paths.ts'
+import type { Landing } from '../mod/core/landing.ts'
 import type { Work } from '../mod/core/records.ts'
 import type { Answer, Caller, Hold, JsonObject, Operation, Outcome } from '../mod/core/types.ts'
+import { makeScope } from '../mod/events/session.ts'
 import { answerCall, type Incoming, type Run } from '../mod/ops/do.ts'
 import { toolOf } from '../mod/ops/sections.ts'
 import { type Engine, type Given, makeEngine } from './engine.ts'
@@ -123,6 +125,29 @@ export const worked = (conversation: string, change: Partial<Work['sessions'][0]
     }),
   },
 })
+
+/** The landing of S1-BUILD's work, one commit on one path, as `land` hands it to its phases. */
+export async function landingOf($: EngineInterface, change: Partial<Landing> = {}): Promise<Landing> {
+  return {
+    scope: await makeScope($, run),
+    work: 'shop',
+    folder: `${data}/shop`,
+    agent: { name: 'S1-BUILD', session: 'shop-1', state: 'reported', report: null },
+    item: { id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: [], premises: [] },
+    tree: {
+      agentId: 'a7',
+      path: '/shop/.claude/worktrees/agent-a7',
+      branch: 'worktree-agent-a7',
+      commit: '0a1b2c3',
+    },
+    sessionBranch: 'shop-1',
+    sessionTip: '0a1b2c3',
+    paths: ['src/till.ts'],
+    ownCommits: ['4d5e6f7'],
+    leftBySetUp: { files: [] },
+    ...change,
+  }
+}
 
 /** What the person is shown beside the answers. */
 export const shownIn = ({ logged }: Pick<Engine, 'logged'>) =>
