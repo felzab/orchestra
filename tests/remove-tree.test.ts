@@ -44,14 +44,18 @@ async function projectOf() {
 
   const { $: engine } = withGit(caller, git)
   const agents: { id: string; status: string }[] = []
-  const calls: { readonly line: string; readonly folder: string; readonly removed: number }[] = []
+  const calls: {
+    readonly line: string
+    readonly folder: string
+    readonly removed: number
+    readonly isLong: boolean
+  }[] = []
   /** Answers a call in the place of git, or does something beside it and gives nothing. */
   const beside: { ask: (line: string, folder: string) => string | undefined } = { ask: () => undefined }
   const runGit = async (args: readonly string[], init: { readonly cwd: string }) => {
-    // Without it git on Windows stops half way at a path of more than 260 signs, and overlooks a change there.
-    expect(args.slice(1, 3)).toEqual(['-c', 'core.longpaths=true'])
-    const line = args.slice(3).join(' ')
-    calls.push({ line, folder: init.cwd, removed: caller.steps.length })
+    const isLong = args[2] === 'core.longpaths=true'
+    const line = args.slice(isLong ? 3 : 1).join(' ')
+    calls.push({ line, folder: init.cwd, removed: caller.steps.length, isLong })
     const stdout = beside.ask(line, init.cwd)
     return stdout === undefined ? engine.process.run([...args], init) : { exitCode: 0, stdout, stderr: '' }
   }
@@ -100,6 +104,7 @@ async function projectOf() {
       at(inTree)('merge', '--no-ff', '--no-edit', 'shop-1')
       at(main)('merge', '--no-ff', '--no-edit', branch)
       caller.files.set(`${main}/lib/.git`, 'gitdir: elsewhere\n')
+      for (const one of ['lib', name]) caller.files.set(`${inTree}/${one}/.git`, 'gitdir: elsewhere\n')
       git.submodules.set(`${inTree}/lib`, 'clean')
       git.submodules.set(`${inTree}/${name}`, state)
     },
@@ -112,6 +117,11 @@ async function projectOf() {
       hasBranch: git.commitOf(branch) !== null,
     }),
   }
+}
+
+/** Leaves the session as one of research, which cuts no branch. */
+const forgetBranch = ({ files }: Project): void => {
+  files.set(`${data}/shop/work.json`, worked(me).files?.[`${data}/shop/work.json`] ?? '')
 }
 
 /** Has the made-up git answer for the two repositories of a submodule, which it does not hold. */
@@ -132,20 +142,39 @@ test('a tree without work of its own goes, and its branch where the session has 
     one.write('staged [1].txt', 'set up\n')
     one.inTree('add', '-A')
     one.git.run(inTree, ['reset'])
-    one.git.run(inTree, ['--literal-pathspecs', 'add', '--', 'staged [1].txt'])
+    one.write('made/staged.txt')
+    one.git.run(inTree, ['--literal-pathspecs', 'add', '--', 'staged [1].txt', 'made/staged.txt'])
     one.files.delete(`${inTree}/lost.txt`)
-    await one.setUp({ 'made/new.txt': true, 'a.txt': false, 'lost.txt': false, 'staged [1].txt': false })
+    await one.setUp({
+      'made/new.txt': true,
+      'made/staged.txt': true,
+      'a.txt': false,
+      'lost.txt': false,
+      'staged [1].txt': false,
+    })
   }
   for (const [name, reason, arrange, hasBranch] of [
     ['nothing in it', 'unused', () => undefined, false],
     ['what the set-up left', 'unused', leaveSetUp, false],
     // As a removal that was cut short leaves it.
     ['a file is only missing after its landing', 'landed', (one) => one.files.delete(`${inTree}/a.txt`), false],
+    ['a session that records no branch', 'unused', forgetBranch, false],
+    [
+      'a project whose git folder lies elsewhere, as that of a submodule',
+      'unused',
+      (one) => {
+        one.beside.ask = (line, folder) =>
+          line.startsWith('worktree list')
+            ? one.git.run(folder, line.split(' ')).stdout.replace(main, 'C:/outer/.git/modules/shop')
+            : undefined
+      },
+      false,
+    ],
     [
       'locked by an agent that was killed',
       'landed',
       (one) => {
-        one.inMain('worktree', 'lock', inTree)
+        one.inMain('worktree', 'lock', '--reason', 'claude agent agent-a7 (pid 19520)', inTree)
       },
       false,
     ],
@@ -255,7 +284,7 @@ test('a tree that holds something, or whose agent may run, stays with all in it 
       (one) => {
         one.commit()
       },
-      `Its Git branch ${branch} holds`,
+      `the last commit of its Git branch ${branch}`,
     ],
     [
       'the same at the end',
@@ -263,7 +292,7 @@ test('a tree that holds something, or whose agent may run, stays with all in it 
       (one) => {
         one.commit()
       },
-      `Its Git branch ${branch} holds`,
+      `the last commit of its Git branch ${branch}`,
     ],
     [
       'a commit that no branch holds',
@@ -329,6 +358,33 @@ test('a tree that holds something, or whose agent may run, stays with all in it 
       },
       'The Git submodule lib',
     ],
+    [
+      'a session without a branch, and none checked out',
+      'unused',
+      (one) => {
+        forgetBranch(one)
+        one.inMain('switch', '--detach', 'HEAD')
+      },
+      `the last commit of its Git branch ${branch}`,
+    ],
+    [
+      'a lock of the person',
+      'landed',
+      (one) => {
+        one.inMain('worktree', 'lock', '--reason', 'my notes', inTree)
+      },
+      'for this reason: my notes',
+    ],
+    [
+      'the copy is gone, and its branch holds work',
+      'unused',
+      (one) => {
+        one.commit()
+        one.links.delete(`${inTree}/ignored/link`)
+        one.inMain('worktree', 'remove', inTree)
+      },
+      `The agent's Git branch ${branch} stays`,
+    ],
     ['a folder elsewhere', 'landed', () => undefined, `lies at ${inTree}`, { path: 'C:/mine' }],
     [
       "the person's branch",
@@ -379,18 +435,24 @@ test('each link git does not track goes as a link before git is called, and one 
     ['data', 'ignored/deep/link', 'ignored/nowhere'].map((path) => `remove ${inTree}/${path}`),
   )
   const last = one.calls.find(({ line }) => line.includes('worktree remove'))
-  // From outside the tree.
-  expect(last).toEqual({ line: `worktree remove ${inTree}`, folder: main, removed: 3 })
+  // From outside the tree, and on Windows past a path of more than 260 signs, at which git else stops half way.
+  expect(last).toEqual({ line: `worktree remove ${inTree}`, folder: main, removed: 3, isLong: true })
   expect(one.files.get('C:/mine/keep.txt')).toEqual('mine\n')
 
-  const other = await leaveLinks()
-  const { fs: disk } = other.$
-  const remove = (path: string) =>
-    path.endsWith('deep/link') ? Promise.reject(new Error(`${path} failed: EPERM`)) : disk.remove(path)
-  Object.assign(other.$, { fs: { ...disk, remove } })
-  const stayed = await other.remove('landed')
-  expect([stayed.kind, other.calls.some(({ line }) => line.includes('worktree remove'))]).toEqual(['kept', false])
-  expect(stayed.kind === 'kept' ? stayed.why : '').toContain('EPERM')
+  // The link cannot go, or a folder that git may reach is not there for Claude Code.
+  for (const [call, name, code, says] of [
+    ['remove', 'deep/link', 'EPERM', 'EPERM'],
+    ['list', 'ignored/deep', 'ENOENT', `The folder ${inTree}/ignored/deep in it could not be looked through`],
+  ] as const) {
+    const other = await leaveLinks()
+    const { fs: disk } = other.$
+    const fail = (path: string): Promise<unknown> =>
+      path.endsWith(name) ? Promise.reject(new Error(`${path} failed: ${code}`)) : disk[call](path)
+    Object.assign(other.$, { fs: { ...disk, [call]: fail } })
+    const stayed = await other.remove('landed')
+    expect([stayed.kind, other.calls.some(({ line }) => line.includes('worktree remove'))]).toEqual(['kept', false])
+    expect(stayed.kind === 'kept' ? stayed.why : '').toContain(says)
+  }
 })
 
 test('a tree with submodules goes by force once another copy holds each commit of theirs', async () => {
@@ -407,6 +469,19 @@ test('a tree with submodules goes by force once another copy holds each commit o
       { below: [], isListed: false, hasBranch: false },
     ])
   }
+  // By force git looks at nothing itself, so a file that comes while the links are looked for has to be seen.
+  const one = await projectOf()
+  one.submodule('lib', 'clean')
+  holdCommits(one, '', false)
+  const { ask } = one.beside
+  one.beside.ask = (line, folder) => {
+    if (line.includes('ls-files')) one.write('late.txt')
+    return ask(line, folder)
+  }
+  one.links.set(`${inTree}/ignored/link`, 'C:/mine')
+  const stayed = await one.remove('landed')
+  expect(stayed.kind === 'kept' ? stayed.why : '').toContain('late.txt')
+  expect(one.files.has(`${inTree}/late.txt`)).toEqual(true)
 })
 
 test('what stays once git has begun is named: a folder for the person to delete, a branch with the reason', async () => {
@@ -433,7 +508,7 @@ test('what stays once git has begun is named: a folder for the person to delete,
     const other = await projectOf()
     other.beside.ask = (line) => {
       // While git removes the tree, somebody checks its branch out elsewhere and commits there.
-      if (!line.startsWith('branch') && !(line.startsWith('rev-parse') && !other.stands().isListed)) return undefined
+      if (!line.startsWith('rev-parse') || other.stands().isListed) return undefined
       if (other.files.has(`${aside}/a.txt`)) return undefined
       other.git.run(main, ['worktree', 'add', aside, branch])
       if (!detach) return undefined
