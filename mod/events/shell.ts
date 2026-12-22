@@ -51,5 +51,5 @@ export async function answerShellCall<E extends ToolCallInput>(
   if (deny !== null) return { deny }
   const limited = await limitSearch($, scope, e)
   const result = await run.goOn(limited ?? e)
-  return withContext(limited === null ? result : await endSearch($, scope, limited, result), unsaved)
+  return withContext(limited === null ? result : await endSearch($, result), unsaved)
 }

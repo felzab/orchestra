@@ -14,11 +14,14 @@ const digest = '005d0b7e5c261dcc5e2f8568e69a0b30e889a3275b55b18ec20a7deef0081e90
 const all = { 'tree.setup': install, gate: 'pnpm test', 'land.steps': [{ command: 'pnpm build', paths: ['src/**'] }] }
 const them = ['Run them', 'Do not run them']
 const it = ['Run it', 'Do not run it']
-const esc = (): Promise<string> => Promise.reject(new Error('dismissed'))
+const failing = (reason: string) => (): Promise<string> => Promise.reject(new Error(reason))
+const esc = failing("$.ui.ask: no answer (The user doesn't want to proceed with this tool use.)")
 
 interface Shown {
   readonly question: string
   readonly options: readonly string[]
+  /** What stood in the conversation by then. */
+  readonly above: readonly string[]
 }
 
 /** A folder with these settings, in the conversation that holds its work, and a dialog that `answer` answers. */
@@ -40,8 +43,9 @@ function folderOf(
     ui: {
       ...engine.$.ui,
       ask: (question: string, options: readonly string[]) => {
-        shown.push({ question, options })
-        return answer()
+        shown.push({ question, options, above: engine.logged.map(({ text }) => text) })
+        // Claude Code refuses a longer one before it opens the dialog.
+        return question.length > 2000 ? failing('$.ui.ask: InputValidationError')() : answer()
       },
     },
     // Each program takes the second it is asked to. A digest is waited for, so that the call that asks goes on meanwhile.
@@ -170,6 +174,44 @@ test('no answer and words of the person count neither as a yes nor as a no', asy
     expect([await folder.ask(install), await folder.ask(install)]).toEqual(['unasked', 'unasked'])
     expect([folder.shown.length, folder.stored()]).toEqual([2, []])
   }
+})
+
+test('commands too long for one question each stand whole above the dialog, which shows how they begin', async () => {
+  const one = `one ${'x'.repeat(2500)} end`
+  const many = Array.from({ length: 40 }, (_none, index) => `echo ${String(index)} ${'y'.repeat(60)}`)
+  const cases = [
+    { commands: [one], lines: [/^- one x{96} \[\.\.\.\]$/], options: it },
+    { commands: ['ls\nrm -r /', one], lines: [/^- ls \[\.\.\.\]$/, /^- one x+ \[\.\.\.\]$/], options: them },
+    { commands: many, lines: [/^- echo 0 y{60}$/, /^- and \d+ more, listed above$/], options: them },
+  ]
+  for (const { commands, lines, options } of cases) {
+    const steps = commands.map((command) => ({ command, paths: ['a'] }))
+    const folder = folderOf({ 'land.steps': steps }, saying(options[0] ?? ''))
+    for (const command of commands) expect(await folder.ask(command)).toEqual('allowed')
+    expect(folder.shown.length).toEqual(1)
+    const { question, above } = folder.shown[0] as Shown
+    // A terminal draws a line break within one call as an unknown sign, and of a line the first 2,000 characters.
+    expect(above.filter((line) => line.includes('\n') || line.length > 2000)).toEqual([])
+    expect(above.join('')).toEqual(commands.map((command) => `- ${command.replace('\n', '')}`).join(''))
+    const rows = commandsIn(folder.shown[0] as Shown).split('\n')
+    expect([rows[0], rows.at(-1)]).toEqual(
+      [lines[0], lines.at(-1)].map((line) => expect.stringMatching(line as RegExp)),
+    )
+    expect(question).toContain('whole in the conversation above')
+  }
+})
+
+test('where Claude Code opens no dialog the person reads why the commands do not run', async () => {
+  const folder = folderOf(all, failing('$.tool.call: no tool named "AskUserQuestion" in this session'))
+  expect(await folder.ask(install)).toEqual('unasked')
+  expect(folder.logged.map(({ text }) => text)).toEqual([
+    "Orchestra needs your yes to 3 commands in this project's file .claude/orchestra/config.json and could not ask you, " +
+      'so they do not run. It asks again the next time the work needs one of them. Claude Code did not open the question ' +
+      'and said: no tool named "AskUserQuestion" in this session',
+  ])
+  const closed = folderOf(all, esc)
+  await closed.ask(install)
+  expect(closed.logged).toEqual([])
 })
 
 test('a call that may not ask goes by what the person said, and shows no dialog', async () => {

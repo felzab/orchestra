@@ -3,10 +3,10 @@
 import type { EngineInterface } from 'claude-code'
 import { messagesFile, workFile, workFolder } from '../core/paths.ts'
 import { fenceOf } from '../core/report.ts'
-import { asHelper, asWork, type Helper, type Started } from '../core/records.ts'
+import { asHelper, asWork, type Helper } from '../core/records.ts'
 import type { Found, Gathered, Scope, Written } from '../core/types.ts'
 import { messageTexts } from '../text/messages.ts'
-import { findStarted, recordFile, runs } from './agents.ts'
+import { findStarted, isName, recordFile, runs } from './agents.ts'
 import { look } from './holder.ts'
 import { closeEntry, type Opened, openEntry, readOpen } from './ledger.ts'
 import { changeText, readJson } from './store.ts'
@@ -32,24 +32,32 @@ export async function findSender($: EngineInterface, scope: Scope, agentId: stri
 
 /**
  * The agent of orchestra's a message of the coordinator's goes to, in its own work: the one Claude Code lists by the
- * address, an id or a name. A message by an address it does not list, as one with a ref behind the name, is nobody's.
+ * address, an id or a name. In a new process Claude Code lists no agent of an earlier one until a message has started
+ * it, so where the list names nobody, what the agent's spawn noted tells an id, and the records of the work this
+ * conversation holds tell a name. A message by any other address, as one with a ref behind the name, is nobody's.
  */
 export async function findReceiver($: EngineInterface, scope: Scope, to: string): Promise<Found<Party>> {
   const listed = (await $.agent.list()).find(({ id, name }) => id === to || name === to)
-  return listed === undefined ? missing : findSender($, scope, listed.id)
+  const found = await findSender($, scope, listed?.id ?? to)
+  return listed === undefined && found.kind === 'missing' && isName(to) ? partyOf($, scope, { name: to }) : found
 }
 
 /**
- * The agent of an entry of `started/` with its record, where this conversation holds the folder, and not where the
- * work's record names another folder.
+ * The agent of this name with its record, in the work given or else in the one this conversation holds, where this
+ * conversation holds the folder, and not where the work's record names another folder.
  */
-async function partyOf($: EngineInterface, scope: Scope, { work, name }: Started): Promise<Found<Party>> {
+async function partyOf(
+  $: EngineInterface,
+  scope: Scope,
+  { work: own, name }: { readonly work?: string; readonly name: string },
+): Promise<Found<Party>> {
   const standing = await look($, scope)
   if (standing.kind === 'unknown') return { kind: 'unreadable', file: standing.file }
   if (standing.kind !== 'holds') return missing
-  const own = await folderOf($, scope, work)
-  if (own.kind !== 'found') return own
-  const folder = own.value
+  const work = own ?? standing.held.work
+  const found = await folderOf($, scope, work)
+  if (found.kind !== 'found') return found
+  const folder = found.value
   const record = await readJson($, recordFile(folder, name), asHelper)
   return record.kind === 'found' ? { kind: 'found', value: { work, folder, name, record: record.value } } : record
 }
