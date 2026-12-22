@@ -227,8 +227,11 @@ test('a landing that was undone stops the next one and names the undo, whatever 
     begin(made, landing)
     const was = made.state()
     const found = await made.find()
-    expect([name, found]).toEqual([name, { kind: 'stops', text: expect.stringContaining(`undo landing=${undo} `) }])
+    expect([name, found]).toEqual([name, { kind: 'stops', text: expect.stringContaining(`undo landing=${undo}`) }])
     expect(found).toMatchObject({ text: expect.stringContaining(landing) })
+    // Without a branch neither a merge in it nor the same call leads anywhere.
+    const way = name === 'its branch gone' ? '"brief" with after="S1-BUILD"' : 'then make the same call'
+    expect(found).toMatchObject({ text: expect.stringContaining(way) })
     expect(made.state()).toEqual(was)
   }
 })

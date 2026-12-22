@@ -13,6 +13,11 @@ export const landAgainTexts = {
     'branch now would bring only what was committed since. Nothing was changed. To have that work again, type ' +
     `/orchestra:do undo landing=${undo} and make the same call again. To leave it out, have ${name} merge the session's ` +
     'Git branch into its own first, then make the same call.',
+  /** The same once the branch is gone, which each landing takes away. */
+  undoneAndGone: (name: string, landing: string, undo: string): string =>
+    `The work of ${name} landed as ${landing} and was taken back by ${undo}. Its Git branch is gone, so nothing else of ` +
+    `it can land. Nothing was changed. To have that work again, type /orchestra:do undo landing=${undo}, after which it ` +
+    `stands in the project and needs no other call. To have it done another way, call "brief" with after="${name}".`,
   notHeld: (name: string, landing: string, sessionBranch: string): string =>
     `The work of ${name} landed as ${landing}, but the session's Git branch does not hold that commit, and the branch of ` +
     `${name} is gone. Nothing was changed. To bring that work back, ${mergeApart(sessionBranch, landing)}`,

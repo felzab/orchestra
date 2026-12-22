@@ -73,7 +73,8 @@ async function findLanded($: EngineInterface, landing: Landing, { tip, shared }:
   for (const earlier of new Set(brought === null ? logged : [brought, ...logged])) {
     const undo = await undoOf($, workspace, earlier)
     if (undo === null || (tip !== null && (await undoOf($, workspace, earlier, tip)) !== null)) continue
-    return stop([landAgainTexts.undone(agent.name, earlier, undo)])
+    const told = tip === null ? landAgainTexts.undoneAndGone : landAgainTexts.undone
+    return stop([told(agent.name, earlier, undo)])
   }
   return { kind: 'goes', said: [], commit: null }
 }
