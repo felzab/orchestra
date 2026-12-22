@@ -2,6 +2,7 @@
 // are judged, since the shell runs those.
 import type { EngineInterface } from 'claude-code'
 import { liesIn } from '../core/places.ts'
+import { startedBy } from '../core/shell-program.ts'
 import { readShell, type ShellCommand } from '../core/shell.ts'
 import type { ShellCall } from '../core/tool-calls.ts'
 import type { Refusal, Scope } from '../core/types.ts'
@@ -20,11 +21,8 @@ export async function guardShell($: EngineInterface, scope: Scope, call: ShellCa
   const reasons = new Set<string>()
   if (command.hasQuotedBacktick) reasons.add(guardTexts.backtick)
   for (const part of command.parts) {
-    const [first = '', ...args] = part.words
-    const program = first
-      .replace(/^.*[\\/]/, '')
-      .replace(/\.exe$/i, '')
-      .toLowerCase()
+    const { program: name, args } = startedBy(part.words)
+    const program = name.toLowerCase()
     if (isBash && isWindows && waitsForKeyboard(program, args, part)) reasons.add(guardTexts.python)
     if (isBash ? printsAll(program, args) : listsAll(program, args)) reasons.add(guardTexts.environment)
     const loss = program === 'git' ? lossOf(args) : null
@@ -123,10 +121,14 @@ async function isInOwnPlace($: EngineInterface, scope: Scope, asked: Asked): Pro
   const { agentId, cwd, call, command, part, loss } = asked
   if (loss.namesCheckout) return false
   if (['GIT_DIR', 'GIT_WORK_TREE'].some((name) => Object.hasOwn(command.variables, name))) return false
-  // The reader gives no variables of PowerShell, so one set there is looked for in the text.
-  if (call.tool === 'PowerShell' && /\$\{?env:GIT_(?:DIR|WORK_TREE)\}?\s*=/i.test(call.command)) return false
+  // The reader gives PowerShell's plain variables alone, so one of the environment is looked for in the text.
+  const isPowerShell = call.tool === 'PowerShell'
+  if (isPowerShell && /\$\{?env:GIT_(?:DIR|WORK_TREE)\}?\s*=/i.test(call.command)) return false
   const variable = /\$(?:\w+|\{\w+\})/g
-  const valuesOf = (name: string): readonly string[] => command.variables[name.replace(/\W/g, '')] ?? []
+  const valuesOf = (name: string): readonly string[] => {
+    const plain = name.replace(/\W/g, '')
+    return command.variables[isPowerShell ? plain.toLowerCase() : plain] ?? []
+  }
   // One with several values, as a loop's, may name another checkout in any round.
   const names = loss.folders.flatMap((folder) => folder.match(variable) ?? [])
   if (names.some((name) => valuesOf(name).length > 1)) return false

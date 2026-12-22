@@ -1,11 +1,13 @@
 // Brings an agent's work from its tree onto the session's branch, as one commit that `undo` takes back.
 import type { EngineInterface } from 'claude-code'
+import { StepFailed } from '../core/fault.ts'
 import type { Landing } from '../core/landing.ts'
 import { logFolder, planFile } from '../core/paths.ts'
 import { asHelper, asLogLine, asPlan, isOfKind, type Helper, type PlannedItem } from '../core/records.ts'
 import type {
   AgentTree,
   Call,
+  DispatchHold,
   LandingCheck,
   LandingFacts,
   Operation,
@@ -23,8 +25,10 @@ import { git } from '../io/git.ts'
 import { findOpenLanding } from '../io/land-again.ts'
 import { runSteps } from '../io/land-steps.ts'
 import { barOf, branchAt, type Unbarred } from '../io/landing-bars.ts'
+import { closeEntry, readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { mergeInTree, mergeLast } from '../io/merge.ts'
+import { runBetweenLooks } from '../io/outside-changes.ts'
 import { changeJson, reach, readJson, readLines } from '../io/store.ts'
 import { noteTip } from '../io/tree-record.ts'
 import { changedBeyondSetUp, leftBySetUp } from '../io/tree-setup.ts'
@@ -33,6 +37,7 @@ import { landSteps, landTexts } from '../text/land.ts'
 import { noteByHand } from '../text/work.ts'
 import { carriedCheck } from './landing-carried.ts'
 import { askChecks } from './landing-checks.ts'
+import { tellFault } from './sections.ts'
 
 /** What `land` asks of the modules around it, in the order in which it asks. */
 function landingSteps($: EngineInterface) {
@@ -43,7 +48,7 @@ function landingSteps($: EngineInterface) {
       askChecks($, checks, facts, notes),
     mergeInTree: (landing: Landing) => mergeInTree($, landing),
     runSteps: (landing: Landing) => runSteps($, landing),
-    mergeLast: (landing: Landing) => mergeLast($, landing),
+    mergeLast: (landing: Landing) => runBetweenLooks($, landing.scope, () => mergeLast($, landing)),
     noteTip: (scope: Scope, agent: Parameters<typeof noteTip>[2]) => noteTip($, scope, agent),
     endClaims: (scope: Scope, agent: Parameters<typeof endClaims>[2]) => endClaims($, scope, agent),
     clearLanded: (landing: Landing) => clearLanded($, landing),
@@ -74,7 +79,8 @@ export function land(
       "In the writer's tree run git merge --no-ff --no-edit <the session's branch>, and at a conflict git merge --abort.",
       "Run the project's steps there by their commands, and commit there what they changed.",
       "Look through the changed paths. Where the person's rules deny one of them to Edit, land nothing and name the path.",
-      "In the session's checkout run git merge --no-ff --no-edit <the writer's branch>.",
+      "In the writer's tree run git switch --detach <the session's branch>, then git merge --no-ff --no-edit <the writer's branch>, note the commit git rev-parse HEAD names, and run git switch <the writer's branch>.",
+      "In the session's checkout run git merge --ff-only --no-overwrite-ignore <that commit>, and no other merge: one that fails there can throw away the person's changes.",
       noteByHand,
     ],
   }
@@ -82,6 +88,74 @@ export function land(
 
 const failed = (text: string): Outcome => ({ kind: 'failed', text })
 const stops = (text: string): Phase<never> => ({ kind: 'stops', text })
+
+// Keeping the agent from starting while its work lands
+
+/** The landings under way in this process, each with its agent's name, so that none outlasts the process. */
+const underWay = new Set<{ readonly agent: string }>()
+
+/** What a held message waits for, as its ledger entry names it. */
+const triggerOf = (agent: string): string => `landed:${agent}`
+
+/**
+ * The landing of an agent's work, as an entry of the list the dispatch asks. An agent at work would write into the tree
+ * whose changes the landing commits. The person is told of each message held: Claude Code shows one they typed to the
+ * agent as sent, and the sentence of the refusal nowhere, and nothing here tells whose message it is.
+ */
+export function landHold($: EngineInterface): DispatchHold {
+  return {
+    name: "a landing of the agent's work",
+    ask: (_scope, agent) => {
+      if (![...underWay].some((landing) => landing.agent === agent)) return Promise.resolve(null)
+      $.ui.log(landTexts.heldForPerson(agent))
+      return Promise.resolve({ trigger: triggerOf(agent), sentence: landTexts.held(agent) })
+    },
+  }
+}
+
+/**
+ * Runs a part of a landing with its agent held back, or gives why it does not run, where the agent runs already. The hold
+ * stands before Claude Code answers whether it runs, so that no start falls between the two. It ends with the part,
+ * whatever way that ends, and what waited for it is named then.
+ */
+async function whileHeld<T>(
+  $: EngineInterface,
+  call: Call,
+  { work, agent }: Pick<Landing, 'work' | 'agent'>,
+  part: () => Promise<T>,
+): Promise<T | Outcome> {
+  const landing = { agent: agent.name }
+  underWay.add(landing)
+  try {
+    if (await step(landSteps.readWork, () => runs($, agent))) return failed(landTexts.runs(agent.name))
+    return await part()
+  } finally {
+    underWay.delete(landing)
+    await nameHeld($, call, work, agent.name)
+  }
+}
+
+/**
+ * Names each message the landing held back in front of the call's answer, and closes its entry: the agent may never start
+ * again, and its file keeps the text. It throws nothing, since the landing has its own outcome by now.
+ */
+async function nameHeld($: EngineInterface, call: Call, work: string, name: string): Promise<void> {
+  try {
+    const { items } = await readOpen($, call, work)
+    const waiting = items.filter(({ agent, trigger }) => agent === name && trigger === triggerOf(name))
+    if (waiting.length === 0) return
+    call.notes.push(landTexts.waited(name, waiting))
+    for (const { id } of waiting) {
+      const unclosed = endUnwritten(await closeEntry($, call, id, 'named', landTexts.namedAtEnd, work))
+      if (unclosed !== null) call.notes.push(unclosed.text)
+    }
+  } catch (error) {
+    // Where Claude Code has given up on the call, nobody reads its answer, and the ledger keeps what waits.
+    if (call.signal.aborted) return
+    const fault = new StepFailed(landSteps.nameHeld, error)
+    call.notes.push(landTexts.heldUnread(name, await tellFault($, call, fault, call, 'land')))
+  }
+}
 
 /** The first refusal that nothing passes, or `null`. */
 function findFirm(refusals: readonly Refusal[]): Outcome | null {
@@ -97,7 +171,21 @@ async function runLand(
 ): Promise<Outcome | Passable> {
   const bar = await step(landSteps.askBars, () => barOf($, call))
   if (bar.kind === 'stops') return failed(bar.text)
-  const prepared = await step(landSteps.readWork, () => prepare($, call, bar, call.input.agent as string))
+  const found = await step(landSteps.readWork, () => findAgent($, bar.folder, call.input.agent as string))
+  if (found.kind === 'stops') return failed(found.text)
+  return whileHeld($, call, { work: bar.work, agent: found.agent }, () => judge($, call, bar, found, checks, steps))
+}
+
+/** Looks at the work, asks the checks and lands it. */
+async function judge(
+  $: EngineInterface,
+  call: Call,
+  bar: Unbarred,
+  found: Writer,
+  checks: readonly LandingCheck[],
+  steps: LandingSteps,
+): Promise<Outcome | Passable> {
+  const prepared = await step(landSteps.readWork, () => prepare($, call, bar, found))
   if (prepared.kind === 'stops') return failed(prepared.text)
   const { landing } = prepared
   const open = await step(landSteps.findOpen, () => steps.findOpenLanding(landing))
@@ -121,9 +209,10 @@ async function runLand(
   const refusals = await step(landSteps.askChecks, () => steps.askChecks(checks, facts, call.notes))
   const firm = findFirm(refusals)
   if (firm !== null) return firm
-  const goOn = (): Promise<Outcome> => bring($, call, prepared, steps, facts)
   const [refusal, ...others] = refusals
-  if (refusal === undefined) return goOn()
+  if (refusal === undefined) return bring($, call, prepared, steps, facts)
+  // The hold ends with this answer, since the refusal may stand.
+  const goOn = (): Promise<Outcome> => whileHeld($, call, landing, () => bring($, call, prepared, steps, facts))
   return { kind: 'refused', refusal: { ...refusal, isPassable: true }, others, work: landing.work, goOn }
 }
 
@@ -136,13 +225,16 @@ interface Prepared {
   readonly stepPaths: readonly string[]
 }
 
-/** Reads the agent's record and what its branch would bring. The tree may be gone, and so may the branch. */
-async function prepare(
-  $: EngineInterface,
-  scope: Scope,
-  { work, folder, branch: sessionBranch }: Unbarred,
-  name: string,
-): Promise<Phase<Prepared>> {
+/** The agent whose work is to land, and where that work stands. */
+interface Writer {
+  readonly agent: Helper
+  readonly agentId: string
+  readonly path: string
+  readonly branch: string
+}
+
+/** Reads the agent's record. */
+async function findAgent($: EngineInterface, folder: string, name: string): Promise<Phase<Writer>> {
   if (!isName(name)) return stops(landTexts.noAgent)
   const record = await readJson($, recordFile(folder, name), asHelper)
   if (record.kind === 'missing') return stops(landTexts.noAgent)
@@ -151,8 +243,17 @@ async function prepare(
   const agent = record.value
   const { agentId = null, tree: path = null, branch = null } = agent
   if (agentId === null || path === null || branch === null) return stops(landTexts.noTree(agent.name))
-  if (await runs($, agent)) return stops(landTexts.runs(agent.name))
   if (agent.type !== undefined && ownTypeOf(agent.type) !== 'writer') return stops(landTexts.noWriter(agent.name))
+  return { kind: 'goes', said: [], agent, agentId, path, branch }
+}
+
+/** Reads what the agent's branch would bring. The tree may be gone, and so may the branch. */
+async function prepare(
+  $: EngineInterface,
+  scope: Scope,
+  { work, folder, branch: sessionBranch }: Unbarred,
+  { agent, agentId, path, branch }: Writer,
+): Promise<Phase<Prepared>> {
   const plan = await readJson($, planFile(folder), asPlan)
   // Nothing lands whose item could not be told of it afterwards.
   if (plan.kind === 'unreadable') return stops(landTexts.unread(nameFile(plan.file)))

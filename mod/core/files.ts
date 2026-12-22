@@ -46,4 +46,5 @@ export const cacheFiles: readonly string[] = [
   '<work>/<session>/captures/',
   '<work>/<session>/pages/',
   '<work>/<session>/gate/',
+  '<work>/<session>/undo/',
 ]

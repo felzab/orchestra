@@ -7,7 +7,8 @@ import type { Phase } from '../core/types.ts'
 import { landAgainTexts } from '../text/land-again.ts'
 import { recordFile } from './agents.ts'
 import { git } from './git.ts'
-import { isStagedMerge, takeBack } from './merge.ts'
+import { branchAt } from './landing-bars.ts'
+import { goBack, takeBack } from './merge.ts'
 import { undoOf } from './revert.ts'
 import { changeJson, readLines } from './store.ts'
 import { changedBeyondSetUp } from './tree-setup.ts'
@@ -24,21 +25,16 @@ export async function findOpenLanding($: EngineInterface, landing: Landing): Pro
   const tip = await commitAt($, workspace, `refs/heads/${tree.branch}`)
   const landed = await findLanded($, landing, tip)
   if (landed.kind === 'stops') return landed
-  if (landed.commit !== null) {
-    // Git runs the hook `post-merge` behind its commit and calls the merge open until then. An abort would throw away
-    // what was staged since, so git is told to forget the merge and leave every file.
-    if (tip !== null && (await openMergeIn($, workspace)) === tip) await ask($, workspace, ['merge', '--quit'])
-    return landed
-  }
-  const inCheckout = tip === null ? nothing : await clearCheckout($, landing, tip)
-  if (inCheckout.kind === 'stops') return inCheckout
+  if (landed.commit !== null) return landed
   // Without a `.git` of its own git would answer in the tree's folder for the checkout around it.
-  if (!(await $.fs.exists(`${tree.path}/.git`))) return { ...inCheckout, commit: null }
+  if (!(await $.fs.exists(`${tree.path}/.git`))) return { kind: 'goes', said: [], commit: null }
 
+  const onBranch = tip === null ? nothing : await bringBack($, landing, tip)
+  if (onBranch.kind === 'stops') return onBranch
   const inTree = await clearTree($, landing)
   // A file that was taken back is named however the call ends.
-  if (inTree.kind === 'stops') return stop([...inCheckout.said, inTree.text])
-  const said = [...inCheckout.said, ...inTree.said]
+  if (inTree.kind === 'stops') return stop([...onBranch.said, inTree.text])
+  const said = [...onBranch.said, ...inTree.said]
   const why = await settleSteps($, landing)
   return why === null ? { kind: 'goes', said, commit: null } : stop([...said, why])
 }
@@ -92,26 +88,17 @@ async function mergeOf($: EngineInterface, folder: string, commit: string, sessi
 }
 
 /**
- * Takes back a last merge of this branch that did not come to its commit, or stops where something of a person's stands
- * with it. A merge of another commit is the person's and stays, as does a change they staged.
+ * Brings the tree back onto its branch where a kill left it as the last merge has it: on a commit of the session's branch,
+ * or on the landing's, which the checkout never followed to. On any other commit the agent stands by its own doing.
  */
-async function clearCheckout($: EngineInterface, landing: Landing, tip: string): Promise<Phase> {
-  const { workspace } = landing.scope.place
-  const open = await openMergeIn($, workspace)
-  const status = await stagedIn($, workspace)
-  if (open === null ? status.length === 0 : open !== tip) return nothing
-  if (await isWhole($, workspace, tip, status)) return takeAway($, landing, workspace, open)
-
-  const staged = status.map(({ path }) => path)
-  const base = (await ask($, workspace, ['merge-base', 'HEAD', tip])).trim()
-  const own = await changedPaths($, workspace, base, tip)
-  if (open === null && !(own.length > 0 && own.every((path) => staged.includes(path)))) return nothing
-  const beside = staged.filter((path) => !own.includes(path))
-  const unlike = new Set([...(await changedPaths($, workspace, tip)), ...status.filter(isHalf).map(({ path }) => path)])
-  const changed = own.filter((path) => unlike.has(path))
-  // A git older than 2.38 cannot tell what a merge gives, so there the paths alone say that nothing else is staged.
-  if (beside.length + changed.length === 0) return takeAway($, landing, workspace, open)
-  return stop([landAgainTexts.staged(workspace, landing.tree.branch, beside, changed)])
+async function bringBack($: EngineInterface, landing: Landing, tip: string): Promise<Phase> {
+  const { tree, sessionTip } = landing
+  const at = await branchAt($, tree.path)
+  if (at.kind === 'stops' || at.branch !== null) return nothing
+  const [head = '', first = '', second] = (await ask($, tree.path, ['log', '-1', '--format=%H %P'])).trim().split(' ')
+  if (!(await isIn($, tree.path, second === tip ? first : head, sessionTip))) return nothing
+  const { isBack, said } = await goBack($, landing)
+  return isBack ? { kind: 'goes', said } : stop(said)
 }
 
 /**
@@ -135,6 +122,14 @@ async function isWhole(
   staged: readonly StatusLine[],
 ): Promise<boolean> {
   return !staged.some(isHalf) && (await isStagedMerge($, folder, theirs))
+}
+
+/** Whether what is staged is exactly what merging `theirs` into `HEAD` gives. A git older than 2.38 cannot say it: no. */
+async function isStagedMerge($: EngineInterface, folder: string, theirs: string): Promise<boolean> {
+  const staged = await git($, folder, ['write-tree'])
+  const merged = await git($, folder, ['merge-tree', '--write-tree', 'HEAD', theirs])
+  if (staged === 'missing' || merged === 'missing' || staged.exitCode !== 0 || merged.exitCode !== 0) return false
+  return merged.stdout.split('\n')[0] === staged.stdout.trim()
 }
 
 /** Takes back the merge in this folder. A kill in the hook `pre-merge-commit` leaves it staged with no `MERGE_HEAD`. */
@@ -189,16 +184,6 @@ async function isIn($: EngineInterface, folder: string, commit: string, other: s
   if (answer === 'missing') throw new Error('git could not be started')
   if (answer.exitCode > 1) throw new Error(`git merge-base: ${answer.stderr.trim()}`)
   return answer.exitCode === 0
-}
-
-/** Each path that differs between two commits, or between one and the disk. */
-async function changedPaths(
-  $: EngineInterface,
-  folder: string,
-  ...commits: readonly string[]
-): Promise<readonly string[]> {
-  const listed = await ask($, folder, ['diff', '--name-only', '--no-renames', '-z', ...commits])
-  return listed.split('\0').filter((path) => path !== '')
 }
 
 /** A line of `git status`: its two letters and its path. */
