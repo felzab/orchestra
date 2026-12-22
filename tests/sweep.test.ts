@@ -244,7 +244,24 @@ test('nothing goes while the settings cannot be read, and what the set-up left i
   // Git may list the tree, so the list stays while git cannot be asked.
   const process = { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) }
   await sweepIn({ ...shop.$, process } as unknown as EngineInterface)
-  expect([below().sort(), sweptAtIn(shop.files)]).toEqual([[list, other].sort(), [undefined]])
+  const both = [[list, other].sort(), [undefined]]
+  expect([below().sort(), sweptAtIn(shop.files)]).toEqual(both)
+  // So it does while the project's drive is away, or where its folder cannot be listed for a moment.
+  const { fs } = shop.$
+  const exists = (path: string) => (path.startsWith('/shop') ? Promise.resolve(false) : fs.exists(path))
+  expect(await sweepIn({ ...shop.$, fs: { ...fs, exists } })).toEqual([])
+  expect([below().sort(), sweptAtIn(shop.files)]).toEqual(both)
+  const scratch = `${folder}/scratch`
+  let isShut = true
+  const listOf = (path: string) => {
+    if (path !== scratch || !isShut) return fs.list(path)
+    isShut = false
+    return Promise.reject(new Error(`EACCES: ${path}: EACCES`))
+  }
+  expect(await sweepIn({ ...shop.$, fs: { ...fs, list: listOf } } as unknown as EngineInterface)).toEqual([
+    expect.stringContaining(scratch),
+  ])
+  expect([below().sort(), sweptAtIn(shop.files)]).toEqual(both)
   await sweepIn(shop.$)
   expect([below(), sweptAtIn(shop.files)]).toEqual([[list], [undefined]])
 
@@ -253,11 +270,31 @@ test('nothing goes while the settings cannot be read, and what the set-up left i
   expect([below(), sweptAtIn(shop.files).map((at) => at === undefined)]).toEqual([[], [false]])
 })
 
-test('a server that does not answer is asked for some of the ended sessions and not for all in one sweep', async () => {
+test('a sweep that has taken long leaves the next session to the next sweep', async () => {
+  const names = ['shop-1', 'shop-2']
+  const { $, files } = makeFolder({
+    ...workOf(
+      'shop',
+      names.map((name) => sessionOf(name)),
+    ),
+    ...filesOf('shop', 'shop-1'),
+    ...filesOf('shop', 'shop-2'),
+  })
+  const remove = async (path: string) => {
+    await $.clock.sleep(6000)
+    return $.fs.remove(path)
+  }
+  await sweepIn({ ...$, fs: { ...$.fs, remove } } as unknown as EngineInterface)
+  expect(names.filter((name) => standing(files, 'shop', name))).toEqual(['shop-2'])
+  await sweepIn($)
+  expect(names.filter((name) => standing(files, 'shop', name))).toEqual([])
+})
+
+test('a server that does not answer is asked for the newest of the ended sessions and not for all in one sweep', async () => {
   const names = ['shop-1', 'shop-2', 'shop-3', 'shop-4', 'shop-5']
   const swept = { base: 'main', isBranchOurs: true, sweptAt: ago(1) }
   const shop = makeShop(
-    names.map((name) => sessionOf(name, { ...swept, branch: name })),
+    names.map((name, index) => sessionOf(name, { ...swept, branch: name, start: ago(20 - index) })),
     {},
   )
   for (const name of names) shop.git('switch', '-c', name, 'main')
@@ -273,5 +310,5 @@ test('a server that does not answer is asked for some of the ended sessions and 
     },
   }
   await sweepIn({ ...shop.$, process } as unknown as EngineInterface)
-  expect(asked).toEqual(['shop-1', 'shop-2', 'shop-3'])
+  expect(asked).toEqual(['shop-5', 'shop-4', 'shop-3'])
 })
