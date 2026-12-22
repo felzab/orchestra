@@ -69,7 +69,10 @@ export async function whatHolds(
   const named = answer.stdout.trim()
   // A linked worktree has its lock in the main checkout, and git names that one whole.
   const lock = /^(?:\/|[A-Za-z]:)/.test(named) ? named : `${folder}/${named}`
-  return (await $.fs.exists(lock)) ? workTexts.gitCutOff(folder, lock, whose) : null
+  if (!(await $.fs.exists(lock))) return null
+  return (await commitAt($, folder, 'HEAD')) === null
+    ? workTexts.firstCutOff(folder, lock)
+    : workTexts.gitCutOff(folder, lock, whose)
 }
 
 /** The commit a name stands for, or `null` where there is no such name. Any other failure is a fault. */

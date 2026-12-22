@@ -26,7 +26,7 @@ export const treeSetupTexts = {
     `The agent${agent === null ? '' : ` ${agent}`}'s copy of the project was not set up as it should be by the command ${JSON.stringify(command)}: ` +
     `${wordEnding(ending)}. The agent has started all the same, and ${path} holds what is known of it.`,
   gitMissing: 'Git could not be started',
-  noCheckout: (path: string): string => `${path} is no longer a copy of the project that Git knows`,
+  noCheckout: (path: string): string => `${path} is no longer a copy of the project that Git knows, so it is deleted by hand once nobody needs what is in it`,
   cutOff: 'Git names more changed files there than orchestra can read',
   /** The step, as a fault names it. */
   keep: "keep what the set-up of an agent's tree printed and left",

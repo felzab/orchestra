@@ -122,7 +122,12 @@ test('where nothing can be built open ends with 1, says why and changes nothing'
     [{ ...traced, git: 'has' }, asked('plan'), 'with "place" at "stay"'],
     [{ folder: '/home/ada' }, asked('build'), 'where orchestra never sets up Git'],
     [{ git: 'has', added: 5000 }, asked('build'), 'into a file named .gitignore'],
-    [{ git: 'has', files: { 'a.txt': '', '.git/index.lock': '' } }, asked('build'), 'one was cut off'],
+    // The lock stands before the first commit, so git has written none of the files and none is offered for deletion.
+    [
+      { git: 'has', files: { 'a.txt': '', '.git/index.lock': '' } },
+      asked('build'),
+      'delete that one lock file, nothing else',
+    ],
   ]
   for (const [place, input, words] of cases) {
     const shop = placeOf(place)
