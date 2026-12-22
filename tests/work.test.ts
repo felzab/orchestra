@@ -225,18 +225,22 @@ test('a second call adds the words that are new to the request, and says so', as
   const files = Object.fromEntries(folder.files)
   const path = `${shop}/request.md`
   const token = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
-  const request = ['Make a shop.', 'It sells coffee\ntoo.', `Use ${token} for it.`]
+  const request = ['It sells\ntea, e.g. green.', 'It sells coffee\ntoo.', `Use ${token} for it.`, 'Make a shop.']
   const { text, exitCode } = await call(folder, 'open', { ...newShop, request })
   expect(exitCode).toBe(0)
   expect(text).toBe(
     [workTexts.openAlready('shop-1', 'shop'), workTexts.wordsAdded(path), secretStrings.notKept].join('\n\n'),
   )
-  const grown = `${files[path] ?? ''}\n## 2026-01-02\n\n3. It sells coffee too.\n4. Use ${secretStrings.removed} for it.\n`
+  const grown = `${files[path] ?? ''}\n## 2026-01-02\n\n3. It sells coffee too.\n4. Use ${secretStrings.removed} for it.\n5. Make a shop.\n`
   expect(folder.files.get(path)).toBe(grown)
   expect(changedSince(folder, files)).toEqual([path])
   // They stand there now, so a third call adds nothing.
   expect((await call(folder, 'open', { ...newShop, request })).text).toBe(workTexts.openAlready('shop-1', 'shop'))
   expect(folder.files.get(path)).toBe(grown)
+  // One in the words of an earlier sentence alone is a new one.
+  await call(folder, 'open', { ...newShop, request: ['It sells tea, e.g. green.'] })
+  expect(folder.files.get(path)).toBe(`${grown}\n## 2026-01-02\n\n6. It sells tea, e.g. green.\n`)
+  for (const text of folder.files.values()) expect(text).not.toContain(token)
 
   // They are kept although the log is held, and not said to be where the request itself is.
   for (const [held, added] of [

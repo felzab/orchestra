@@ -46,7 +46,7 @@ export function open($: EngineInterface): Operation {
           items: { type: 'string', minLength: 1 },
           minItems: 1,
           description:
-            'The request in the words of the person, one text for each sentence; a block they pasted stays one text. A new work needs it.',
+            'The request in the words of the person, one text for each sentence; a block they pasted stays one text. A new work needs it. For a work that is open here, a later instruction of theirs that changes what is made, which gets the next numbers.',
         },
         way: {
           enum: ['quick', 'normal', 'thorough'],
@@ -273,13 +273,19 @@ async function goOn(
   return { kind: unsaved === null && workspace?.kind !== 'stops' ? 'ran' : 'failed', text }
 }
 
-/** The text of `request.md` with the sentences it does not hold, or `null` where it holds them all. */
+/**
+ * The text of `request.md` with these sentences behind it, but for as many of the first as it ends with already, or `null`
+ * where that is all of them. So the same call made again adds nothing, and an instruction in the words of an earlier
+ * sentence still gets a number of its own.
+ */
 function addLostWords(kept: string | null, sentences: readonly string[], today: string): string | null {
   const wordsOf = (text: string): readonly string[] =>
     [...text.matchAll(/^\d+\. (.*)$/gm)].map(([, words = '']) => words)
   const standing = wordsOf(kept ?? '')
-  const lost = wordsOf(addToRequest(null, sentences, '')).filter((words) => !standing.includes(words))
-  return lost.length === 0 ? null : addToRequest(kept, lost, today)
+  const given = wordsOf(addToRequest(null, sentences, ''))
+  let count = Math.min(standing.length, given.length)
+  while (!given.slice(0, count).every((words, index) => words === standing.at(index - count))) count -= 1
+  return count === given.length ? null : addToRequest(kept, given.slice(count), today)
 }
 
 /** How the call ends where a work of this name cannot be made, or `null`. */
