@@ -15,10 +15,9 @@ const fiveHours: SessionRateLimit = { kind: 'five_hour', percentUsed: 80, resets
 /** What a reply leaves behind beside the windows: checks/payloads/windows/session.measure.without-rate-limits.json. */
 const replied = { promptCache: { isWarm: false, ttl: '5m', recacheTokens: 1 } } as const
 
-/** Reads in the conversation of `engine`, or in a new one. */
-const read = (given: Partial<SessionUsage>, engine = makeEngine()) => {
+const read = (given: Partial<SessionUsage>) => {
   const usage: SessionUsage = { startedAt: 0, context: { window: 1_000_000 }, rateLimits: [], ...given }
-  return readUsage({ ...engine.$, session: { usage: () => Promise.resolve(usage) } } as unknown as EngineInterface)
+  return readUsage({ session: { usage: () => Promise.resolve(usage) } } as unknown as EngineInterface)
 }
 
 test("the week's share and its reset are read, whatever other window stands beside it", async () => {
@@ -32,27 +31,6 @@ test('where no week is read, an account without a weekly window is told from one
   expect(await read({})).toEqual({ kind: 'notReadYet' })
   expect(await read(replied)).toEqual({ kind: 'noWeeklyWindow' })
   expect(await read({ rateLimits: [fiveHours] })).toEqual({ kind: 'noWeeklyWindow' })
-})
-
-test('a week that was seen and is missing after its reset is not read yet', async () => {
-  const engine = makeEngine()
-  await read({ rateLimits: [weekAt(96)], ...replied }, engine)
-  expect(await read(replied, engine)).toEqual({ kind: 'notReadYet' })
-  expect(await read({ rateLimits: [fiveHours], ...replied }, engine)).toEqual({ kind: 'notReadYet' })
-  expect(await read({ rateLimits: [weekAt(0)], ...replied }, engine)).toMatchObject({ kind: 'read', percent: 0 })
-})
-
-test('that a week was seen is written once', async () => {
-  const { $ } = makeEngine()
-  const written: unknown[] = []
-  const set = (entry: { key: string }, value: never) => {
-    written.push([entry.key, value])
-    return $.state.set(entry as never, value)
-  }
-  const counted = { ...$, state: { ...$.state, set } } as unknown as EngineInterface
-  for (const percent of [23, 24]) await readWeek(counted, { rateLimits: [weekAt(percent)] })
-  await readWeek(counted, { rateLimits: [] })
-  expect(written).toEqual([['weekSeen', true]])
 })
 
 // The log
@@ -112,7 +90,7 @@ function logOf(end: string | null = null) {
     whatBars: () => Promise.resolve(null),
   }
   const measure = async (...rateLimits: SessionRateLimit[]): Promise<void> => {
-    await noteUsage($, await readWeek($, { rateLimits, ...replied }), scope)
+    await noteUsage($, readWeek({ rateLimits, ...replied }), scope)
   }
   const lines = (): unknown[] =>
     (files.get(`${root}/shop/log/0001.jsonl`) ?? '')
