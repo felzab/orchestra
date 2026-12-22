@@ -63,7 +63,12 @@ export const statusTexts = {
   leftEntry: ({ kind, text, holder, work }: WaitingEntry): string =>
     `- ${quoted(text)} (${kind}, with: ${holder}, left by the work ${work})`,
   policiesHeading: 'What you have said yes to, for later sessions too:',
-  policy: ({ words, work, at }: Policy): string => `- ${quoted(words)} (${day(at)}, in the work ${work})`,
+  /** A yes to a command of the project's file has its folder besides, and its question is that command alone. */
+  policy: ({ words, question, workspace, work, at }: Policy): string => {
+    const folder = workspace === undefined ? '' : `, for the folder ${workspace}`
+    const asked = question === null ? '' : `, to the question ${quoted(question)}`
+    return `- ${quoted(words)} (${day(at)}, in the work ${work}${folder})${asked}`
+  },
   settingsHeading: 'Settings that differ from their default:',
 
   // The agents of the work at hand. A name, a model or an effort with a line break stands in quotes.

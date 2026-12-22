@@ -214,8 +214,9 @@ export interface AskedTree {
 }
 
 /**
- * Whether a command of the project's file may run: the person allowed it as it stands, or said no to it in this session,
- * or nobody could be asked.
+ * Whether a command of the project's file may run: the person allowed it as it stands, or said no to it in this
+ * conversation, or there is no yes and no no: nobody could be asked, the call may not ask, the dialog was closed or answered
+ * in other words, or the wait ran out.
  */
 export type Approval = 'allowed' | 'refused' | 'unasked'
 
@@ -392,7 +393,10 @@ export interface LandingFacts {
   readonly branch: string
   /** The agent's own commits, the newest first. */
   readonly commits: readonly string[]
-  /** Each path the agent's own commits change, from the repository's root. */
+  /**
+   * Each path the landing changes, what an earlier agent's branch brought in included, and none that the steps alone
+   * changed, from the repository's root.
+   */
   readonly paths: readonly string[]
   /**
    * Each path that a commit of the project's steps on this branch changed, from the repository's root, as `runSteps` gives

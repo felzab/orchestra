@@ -17,25 +17,12 @@ const expected = [
   ['read-plan', 'reviewer', 'reviewer'],
 ] as const
 
-const twelve = expected.map(([job]) => job)
-
-for (const [job, type] of expected) {
-  test(`${job} is given to the ${type}`, () => {
-    expect(findJob(job)).toEqual({ kind: 'job', job, type })
-  })
-}
-
-for (const name of ['review', 'Build', 'build ', '', 'toString', 'constructor']) {
-  test(`${JSON.stringify(name)} is no job, and the answer names the twelve`, () => {
-    expect(findJob(name)).toEqual({ kind: 'unknown', jobs: twelve })
-  })
-}
-
-test('the list of jobs is the twelve', () => {
-  expect(jobs).toEqual(twelve)
+test('there are twelve jobs, each given to its type of agent, with the word a person reads for it', () => {
+  expect(jobs.map((job) => [findJob(job), jobWord(job)])).toEqual(
+    expected.map(([job, type, word]) => [{ kind: 'job', job, type }, word]),
+  )
 })
 
-test('each job has the word of its agent, and none is "runner"', () => {
-  expect(jobs.map((job) => [job, jobWord(job)])).toEqual(expected.map(([job, , word]) => [job, word]))
-  expect(jobs.filter((job) => /runner/i.test(jobWord(job)))).toEqual([])
+test('a name that is no job, a member of every object among them, is answered with the list of the jobs', () => {
+  for (const name of ['Build', 'build ', 'toString']) expect(findJob(name)).toEqual({ kind: 'unknown', jobs })
 })

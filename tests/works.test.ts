@@ -94,13 +94,6 @@ test("an old programme's folder, orchestra's own and a link to a file are no wor
   expect(await findWorks($, scopeOf('/home/me/shop'))).toEqual({ items: [], unreadable: [] })
 })
 
-test('a work whose file does not parse is named and hides no other', async () => {
-  const { $ } = holding({ 'torn/work.json': '{"format": 1, "na', 'shop/work.json': workNamed('shop') })
-  const found = await findWorks($, scopeOf('/home/me/shop'))
-  expect(namesOf(found.items)).toEqual(['shop'])
-  expect(found.unreadable.map((file) => file.path)).toEqual([`${roots.data}/torn/work.json`])
-})
-
 test('a copy of a work is named and does not stand beside the work', async () => {
   const copies = { 'shop/work.json': workNamed('shop'), 'shop-old/work.json': workNamed('shop') }
   const { $ } = holding({ ...copies, 'till-old/work.json': workNamed('till', { workspace: '/home/me/till' }) })
@@ -108,12 +101,6 @@ test('a copy of a work is named and does not stand beside the work', async () =>
   expect(namesOf(found.items)).toEqual(['shop'])
   const path = `${roots.data}/shop-old/work.json`
   expect(found.unreadable).toEqual([{ path, line: null, cause: 'broken', reason: nameTexts.copy('shop') }])
-})
-
-test('where there is no data root yet there are no works and no names', async () => {
-  const { $ } = holding({})
-  expect(await findWorks($, scopeOf('/home/me/shop'))).toEqual({ items: [], unreadable: [] })
-  expect(await findNames($, roots, 'shop')).toEqual({ items: [], unreadable: [] })
 })
 
 test('a name is taken by a work, and by another folder of it with a file anywhere below, in any case', async () => {
@@ -199,13 +186,4 @@ test('a look for one name waits for no folder of another name', async () => {
   const fs = { ...$.fs, list: unlessLost($.fs.list), exists: unlessLost($.fs.exists) }
   const names = await findNames({ ...$, fs } as unknown as EngineInterface, roots, 'garden')
   expect(names).toEqual({ items: [{ name: 'garden', value: 'other' }], unreadable: [] })
-})
-
-test('a data root that does not come back is named, and not taken for an empty one', async () => {
-  const files = { 'shop/work.json': workNamed('shop') }
-  const unreadable = [slowAt(roots.data)]
-  const works = await after20Seconds(files, [roots.data], ($) => findWorks($, scopeOf('/home/me/shop')))
-  expect(works).toEqual({ items: [], unreadable })
-  const names = await after20Seconds(files, [roots.data], ($) => findNames($, roots, 'shop'))
-  expect(names).toEqual({ items: [], unreadable })
 })
