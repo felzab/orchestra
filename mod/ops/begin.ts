@@ -208,7 +208,11 @@ async function goOn(
   const lifted = call.isTyped ? await liftStop($, call, folder) : null
   // Before anything is dispatched or written in the project.
   const branch = await step(workSteps.seeToBranch, () => seeToBranch($, call, work.value))
-  if (branch.kind === 'stops') return { kind: 'failed', text: ran([branch.text, lifted?.text ?? null]).text }
+  if (branch.kind === 'stops') {
+    // What waited for the lift is named here, and each agent's tree starts at the commit that is checked out.
+    const after = lifted === null ? [] : [workTexts.dispatchLater, lifted.text]
+    return { kind: 'failed', text: ran([branch.text, ...after]).text }
+  }
 
   const open = findOpenSession(work.value)
   const view: View = { states: [state], goesOn: true, byHand, unreadable: [...files, ...byHand.unreadable] }
