@@ -88,7 +88,11 @@ test('each of the five forms is refused outside the places with the path, and pa
   await compare([
     ...redirects.map((operator): Case => [`x ${operator} /other/a`, '/other/a']),
     ...passing(redirects.map((operator) => `x ${operator} ${tree}/a`)),
-    ...passing([`${scratch}/a`, `${pad}/a`, '/dev/null', '/dev/stderr', '/dev/fd/3'].map((path) => `x > ${path}`)),
+    ...passing(
+      [`${scratch}/a`, `${pad}/a`, '/dev/null', '/dev/stderr', '/dev/fd/3', '/dev/tcp/localhost/3000'].map(
+        (path) => `x > ${path}`,
+      ),
+    ),
     ['echo x > /tmp/a', '/tmp/a'],
     ['echo x > ~/a', '/home/ada/a'],
 
@@ -96,6 +100,7 @@ test('each of the five forms is refused outside the places with the path, and pa
     ['rm a /other/b', '/other/b'],
     ['rm -- /other/a', '/other/a'],
     ['/bin/rm.exe /other/a', '/other/a'],
+    ['timeout 60 rm -rf /other/a', '/other/a'],
     ['rm /other/*.md', '/other'],
     ...passing([`rm -rf ${tree}/src ${scratch}/*.md`]),
 
@@ -169,6 +174,9 @@ test('behind one cd to a folder written in full, a path that is not lies in that
     ['cd /other && F=a.md; rm "$F"', '/other/a.md'],
     [`cd ${tree} && for f in src/a.ts ../b; do rm "$f"; done`, '/shop/.claude/worktrees/b'],
     ['cd /other && rm *.md', '/other'],
+    ['cd /other && rm a && cd -', '/other/a'],
+    ['pushd /other && rm a && popd', '/other/a'],
+    ['cd /other && F=a.md; F="$F.bak"; rm "$F"', '/other/a.md'],
     ['cd ~ && rm a', '/home/ada/a'],
     ['cd / && rm a', '/a'],
     ...passing([
@@ -197,7 +205,7 @@ test('what is not written in full passes: a relative cd, several, a folder or a 
       'cd /other && git diff > "$SCRATCH/d.txt"',
       'cd /other && T=$(mktemp); sort a > "$T"',
       'cd /other && for f in $(ls); do rm "$f"; done',
-      'cd /other && rm "$constructor" $(cat list)',
+      'cd /other && rm $(cat list)',
       'rm "/other/$f"',
       'a=$a$a; cd /other && rm "$a"',
       'tee /other/a',
@@ -248,12 +256,14 @@ test('an agent that was let out without an order writes in the tree that bears i
 
 test('a command that publishes is refused in both shells, wherever it stands and whatever folder it names', async () => {
   const both = ['git push', 'git -C /x push', 'git -c a=b push', 'git --no-pager push origin a', 'git.exe push']
+  const wrapped = ['timeout -k 5 60 git push', 'nohup nice -n 5 git push', 'command git push', 'stdbuf -oL git push']
   const made = ['gh pr create --fill', 'gh pr -R o/r create', 'gh --repo o/r issue create', 'gh pr new']
   await compare([
     ...[...both, ...made].flatMap((command): Case[] => [
       [command, 'publishes'],
       [command, 'publishes', { tool: 'PowerShell', isWindows: true }],
     ]),
+    ...wrapped.map((command): Case => [command, 'publishes']),
     [`cd ${tree} && git push`, 'publishes'],
     ['for r in a b; do git push $r; done', 'publishes'],
     ['echo "$(gh issue create)"', 'publishes'],

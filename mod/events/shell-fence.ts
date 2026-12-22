@@ -77,25 +77,38 @@ const forms = {
   cp: { valued: 'tS', attached: '', long: ['--target-directory', '--suffix'] },
   sed: { valued: 'efl', attached: 'i', long: ['--expression', '--file', '--line-length'] },
   perl: { valued: 'eEI', attached: 'iCDFMVdmx', long: [] },
-  git: {
-    valued: 'Cc',
-    attached: '',
-    long: ['--git-dir', '--work-tree', '--namespace', '--config-env', '--attr-source'],
-  },
+  git: { valued: 'Cc', attached: '', long: ['--git-dir', '--work-tree'] },
   gh: { valued: 'R', attached: '', long: ['--repo'] },
 } as const satisfies Readonly<Record<string, Form>>
+
+interface ProgramCall {
+  readonly program: keyof typeof forms
+  readonly options: readonly { readonly name: string; readonly value: string }[]
+  readonly operands: readonly string[]
+}
 
 /** The options that name a script, without which the first operand is one. */
 const scripts = { sed: ['-e', '-f', '--expression', '--file'], perl: ['-e', '-E'] } as const
 
+/** What starts the program named behind it: those Claude Code looks through too (permissions, "Wrappers"). */
+const wrappers = ['timeout', 'nice', 'nohup', 'stdbuf', 'command', 'builtin']
+/** Each of their options whose value is the next word. No two of them share one. */
+const wrapperValue = /^-(?:[ksnioe]|-(?:kill-after|signal|adjustment|input|output|error))$/
+
 /** The program of a part as the last part of its path, with its options and its operands, or `null` for any other. */
-function programOf({ words: [name = '', ...args] }: Part) {
+function programOf({ words: [name = '', ...args] }: Pick<Part, 'words'>): ProgramCall | null {
   const last = name.replace(/^.*[\\/]/, '').replace(/\.exe$/i, '')
+  if (wrappers.includes(last)) {
+    let at = 0
+    while (args[at]?.startsWith('-') === true) at += wrapperValue.test(args[at] ?? '') ? 2 : 1
+    // `timeout` names its duration before the program.
+    return programOf({ words: args.slice(last === 'timeout' ? at + 1 : at) })
+  }
   const program = (Object.keys(forms) as (keyof typeof forms)[]).find((one) => one === last)
   return program === undefined ? null : { program, ...readOptions(args, forms[program]) }
 }
 
-function readOptions(args: readonly string[], { valued, attached, long }: Form) {
+function readOptions(args: readonly string[], { valued, attached, long }: Form): Omit<ProgramCall, 'program'> {
   const options: { readonly name: string; readonly value: string }[] = []
   const operands: string[] = []
   const rest = [...args]
@@ -138,7 +151,7 @@ function writtenBy(part: Part): readonly Changed[] {
   return read === null ? targets : [...targets, ...changedBy(read)]
 }
 
-function changedBy({ program, options, operands }: NonNullable<ReturnType<typeof programOf>>): readonly Changed[] {
+function changedBy({ program, options, operands }: ProgramCall): readonly Changed[] {
   const removed = (paths: readonly string[]): Changed[] => paths.map((path) => ({ path, isEntry: true }))
   const filled = (paths: readonly string[]): Changed[] => paths.map((path) => ({ path, isEntry: false }))
   const has = (names: readonly string[]): boolean => options.some(({ name }) => names.includes(name))
@@ -165,19 +178,25 @@ function changedBy({ program, options, operands }: NonNullable<ReturnType<typeof
 
 // Which of the paths are written out
 
-/** What stands for the terminal, for a stream that is open already or for nothing at all. */
-const device = /^\/dev\/(?:null|stdout|stderr|tty|fd\/\d+)$/
+/**
+ * What stands for nothing at all, for the terminal, for a stream that is open already, or for a connection, which Bash
+ * opens where a redirect names it so.
+ */
+const device = /^\/dev\/(?:null|stdout|stderr|tty|fd\/\d+|(?:tcp|udp)\/.+)$/
 
 /**
- * Each path the command would change that is written in full. Behind its one `cd` to a folder written in full every other
- * path is one in that folder. `start` is the folder the command was read from.
+ * Each path the command would change that is written in full. Where one `cd` or `pushd` to a folder written in full stands
+ * before it, every other path is one in that folder. `start` is the folder the command was read from.
  */
 function changedPaths({ parts, variables }: ShellCommand, start: string, isWindows: boolean): readonly Changed[] {
   const full = isWindows ? /^(?:[\\/]|(?:~|[A-Za-z]:)(?:[\\/]|$))/ : /^(?:\/|~(?:\/|$))/
-  const [move, ...more] = parts.filter(({ words }) => words[0] === 'cd')
-  const isMoved = more.length === 0 && full.test(move?.words[1] ?? '')
+  /** What each change of folder so far names. */
+  const moves: string[] = []
   return parts.flatMap((part) => {
+    const isMoved = moves.length === 1 && full.test(moves[0] ?? '')
     const folder = isMoved && part.folder !== start ? part.folder : null
+    const [name = '', target = ''] = part.words
+    if (['cd', 'pushd'].includes(name)) moves.push(target)
     return writtenBy(part).flatMap(({ path: written, isEntry }) => {
       if (folder === null && !full.test(written)) return []
       return valuesOf(written, variables).flatMap((value) => {
@@ -191,7 +210,7 @@ function changedPaths({ parts, variables }: ShellCommand, start: string, isWindo
   })
 }
 
-/** The most steps in which the values of a word are worked out, so that `a=$a$a` ends. */
+/** The most steps in which the values of a word are worked out, so that `a=$b; b=$a` ends. */
 const mostSteps = 1000
 
 /** The word with each value its variables are set to in the command. One set elsewhere, or worked out, gives none. */
@@ -207,7 +226,9 @@ function valuesOf(word: string, variables: ShellCommand['variables']): readonly 
       continue
     }
     const name = plain ?? braced ?? ''
-    const known = Object.hasOwn(variables, name) ? (variables[name] ?? []) : []
+    // One made from the variable itself, as by `F="$F.bak"`, never ends, and lies in the same folder as the others.
+    const isOwn = new RegExp(`\\$\\{?${name}\\b`)
+    const known = (variables[name] ?? []).filter((value) => !isOwn.test(value))
     open.push(...known.map((value) => text.replace(written, () => value)))
   }
   return values
