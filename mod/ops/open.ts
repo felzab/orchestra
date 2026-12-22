@@ -3,7 +3,8 @@
 // A kill can come between any two writes, so `work.json` decides: without it there is no work, and it is written whole.
 // A new work is written in the order `held/`, `request.md`, `work.json`, log. After the first two a second `open` begins
 // anew, and after the third it adds the log's line. A planned session is written in the order `held/`, `work.json`,
-// `plan.json`, log. After the second, a second `open` makes good what is missing behind it.
+// `plan.json`, log. After the second, a second `open` makes good what is missing behind it. The workspace is judged before
+// the first of these writes and made behind the last, so that git is touched only for a session that stands in the record.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { isSessionName, refuseName, refuseTaken } from '../core/names.ts'
@@ -87,6 +88,10 @@ export function open($: EngineInterface): Operation {
       `Make the work's folder in the data root, with work.json and request.md as ${statePage} describes them.`,
       'For a planned session add its record to work.json and set its state in plan.json to running.',
       "Write this conversation into the folder's file in held/.",
+      'For the kinds research, question, review and plan go to the last step. For build, and for a planned session, build nothing in a folder that a service syncs. Where that is not sure, ask the person first: "place" says that none does.',
+      "Where the folder has Git, write the session's branch, its base and isBranchOurs into work.json, and make the branch by git switch --no-overwrite-ignore --no-track -c <branch> <base>. In a linked worktree make none, and write down the one that is checked out.",
+      'Where the folder has no Git, run git init there, set core.autocrlf to false and core.longpaths to true, write .claude/worktrees/, .env* and *.pem into .git/info/exclude, and make one first Git commit of the rest without private keys and what the rules of the person deny. Write each step into written/ before you take it. The sessions stay on that one branch, with isBranchOurs at false.',
+      "Write the commit the session begins at as beganAt, the person's own uncommitted files as carried and the address of the remote without a password as remote into work.json. Dispatch no writer before that.",
       noteByHand,
     ],
   }
@@ -243,16 +248,28 @@ async function goOn(
   if (work.kind === 'unreadable') return endUnreadable(work.file)
   const session = work.kind === 'found' ? findOpenSession(work.value) : null
   if (session === null) return refuse(workTexts.noWork(name))
+  // A session that only read builds from here on, and nothing turns it back. It is written before git is touched, since the
+  // person has answered for this folder by now though the set-up may stop.
+  const unturned =
+    wanted.kind === 'build'
+      ? await save(workSteps.writeWork, () =>
+          changeJson($, call, workFile(folder), asWork, (old) =>
+            old === null || old.kind === 'build' ? null : { kind: 'build' as const },
+          ),
+        )
+      : null
   const path = requestFile(folder)
   const today = timeAt(await $.clock.now()).slice(0, 10)
   let isAdded = false as boolean
-  const unadded = await save(workSteps.writeRequest, () =>
-    changeText($, call, path, (old) => {
-      const text = addLostWords(old, request.sentences, today)
-      isAdded = text !== null
-      return text
-    }),
-  )
+  const unadded =
+    unturned ??
+    (await save(workSteps.writeRequest, () =>
+      changeText($, call, path, (old) => {
+        const text = addLostWords(old, request.sentences, today)
+        isAdded = text !== null
+        return text
+      }),
+    ))
   const unsaved = unadded ?? (await save(workSteps.writeLog, () => logOpened($, call, folder, session)))
   const isSaved = unadded === null && isAdded
   const workspace = await setUp($, call, name, judged, unsaved)
@@ -375,7 +392,10 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
       changeJson($, call, workFile(folder), asWork, (old) =>
         old === null || findOpenSession(old) !== null
           ? null
-          : { sessions: [...old.sessions, sessionOf(call, session, old.sessions.length + 1, at, way)] },
+          : {
+              kind: 'build' as const,
+              sessions: [...old.sessions, sessionOf(call, session, old.sessions.length + 1, at, way)],
+            },
       ),
     )) ??
     (await save(workSteps.writePlan, () =>
