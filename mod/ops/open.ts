@@ -190,8 +190,8 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   // The request may stand by now though a later write did not go through, so what it lacks is said in either case.
   const { text } = ran([
     unsaved === null ? workTexts.opened(session, name, folder) : unsaved.text,
-    ...sayings(workspace),
     ...followed,
+    ...sayings(workspace),
     request.isMasked || reason.isMasked ? secretStrings.notKept : null,
     request.fault ?? reason.fault,
   ])
@@ -291,8 +291,8 @@ async function goOn(
   const followed = unsaved === null ? await followOpened($, call) : []
   const { text } = ran([
     workTexts.openAlready(session.name, name),
-    ...sayings(workspace),
     ...followed,
+    ...sayings(workspace),
     unadded !== null
       ? null
       : added === null
@@ -440,8 +440,8 @@ async function openPlanned($: EngineInterface, call: Call, name: string, session
   const followed = await followOpened($, call)
   const { text } = ran([
     now.isOpen ? workTexts.openAlready(session, name) : workTexts.opened(session, name, folder),
-    ...sayings(workspace),
     ...followed,
+    ...sayings(workspace),
     ...ofReason,
   ])
   return { kind: workspace?.kind === 'stops' ? 'failed' : 'ran', text }
