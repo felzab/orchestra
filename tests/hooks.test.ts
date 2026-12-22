@@ -3,18 +3,77 @@ import { expect, test } from 'claude-code/testing'
 import type { EngineInterface, ProcessRunInit } from 'claude-code'
 import { gitWithHooks } from '../mod/io/hooks.ts'
 import { makeCaller } from './caller.ts'
+import { makeGit } from './git.ts'
 
-test('git runs in the folder given with the arguments given, and has ten minutes where nobody gives it a time', async () => {
-  const calls: unknown[] = []
-  const run = (argv: readonly string[], { cwd, timeoutMs, stdin }: ProcessRunInit) => {
-    calls.push([argv, cwd, timeoutMs, stdin])
-    return Promise.resolve({ exitCode: 0, stdout: '', stderr: '' })
+interface Answer {
+  readonly exitCode: number
+  readonly stdout: string
+  readonly stderr: string
+}
+
+/** What Claude Code's own two values look like, by which it switches the hooks off. */
+const switchedOff = 'command\t/dev/null\ncommand\t/dev/null\n'
+const refused: Answer = { exitCode: 1, stdout: '', stderr: 'the till has no test\n' }
+
+/**
+ * The folder `/shop` with a git that knows these values of `core.hooksPath`, each with its scope, and answers a commit by
+ * `refused`. An answer in `given` stands in for git's to that command. `commits` holds each commit it was asked for.
+ */
+function shopWithHooks(values: string, given: Readonly<Record<string, Answer | 'missing'>> = {}) {
+  const engine = makeCaller()
+  const made = makeGit(engine.files)
+  made.run('/shop', ['init', '-b', 'main'])
+  const commits: unknown[] = []
+  const answers: Readonly<Record<string, Answer | 'missing'>> = {
+    config: { exitCode: values === '' ? 1 : 0, stdout: values, stderr: '' },
+    ...given,
   }
-  const $ = { ...makeCaller().$, process: { run } } as unknown as EngineInterface
-  expect(await gitWithHooks($, '/shop', ['commit', '-m', 'Till'])).toEqual({ exitCode: 0, stdout: '', stderr: '' })
-  await gitWithHooks($, '/shop', ['commit', '-F', '-'], { timeoutMs: 5, stdin: 'Till' })
-  expect(calls).toEqual([
-    [['git', 'commit', '-m', 'Till'], '/shop', 600_000, undefined],
-    [['git', 'commit', '-F', '-'], '/shop', 5, 'Till'],
-  ])
+  const run = ([, ...args]: readonly string[], { cwd = '', timeoutMs, stdin }: ProcessRunInit) => {
+    const answer = answers[args[0] ?? '']
+    if (answer === 'missing') return Promise.reject(new Error('$.process.run(git) failed to start: ENOENT'))
+    if (answer !== undefined) return Promise.resolve(answer)
+    if (args[0] === 'rev-parse') return Promise.resolve(made.run(cwd, args))
+    commits.push([args, cwd, timeoutMs, stdin])
+    return Promise.resolve(refused)
+  }
+  return { $: { ...engine.$, process: { run } } as unknown as EngineInterface, commits }
+}
+
+test('a commit runs with the hooks in the folder git keeps, given as a whole path, and has ten minutes', async () => {
+  for (const [folder, values] of [
+    ['/shop', switchedOff],
+    ['/shop/sub', switchedOff],
+    ['/shop', ''],
+  ] as const) {
+    const { $, commits } = shopWithHooks(values)
+    // What a hook says reaches the caller as it is.
+    expect(await gitWithHooks($, folder, ['commit', '-F', '-'], { stdin: 'Till' })).toEqual(refused)
+    expect(commits).toEqual([[['-c', 'core.hooksPath=/shop/.git/hooks', 'commit', '-F', '-'], folder, 600_000, 'Till']])
+  }
+})
+
+test('the folder the project names for its hooks is handed on as it is written, the last one of several', async () => {
+  for (const [values, hooks] of [
+    ['local\t.husky/_\n', '.husky/_'],
+    ['global\t~/hooks\n', '~/hooks'],
+    ['global\t~/hooks\nlocal\t.husky/_\n', '.husky/_'],
+    ['local\tC:/Café & Bar/my hooks\n', 'C:/Café & Bar/my hooks'],
+  ] as const) {
+    const { $, commits } = shopWithHooks(`${values}${switchedOff}`)
+    await gitWithHooks($, '/shop', ['merge', 'till'], { timeoutMs: 5 })
+    expect(commits).toEqual([[['-c', `core.hooksPath=${hooks}`, 'merge', 'till'], '/shop', 5, undefined]])
+  }
+})
+
+test('nothing is committed where git cannot say which hooks there are', async () => {
+  const broken: Answer = { exitCode: 128, stdout: '', stderr: 'fatal: bad config line 1\n' }
+  for (const [command, answer] of [
+    ['config', broken],
+    ['rev-parse', broken],
+    ['config', 'missing'],
+  ] as const) {
+    const { $, commits } = shopWithHooks(switchedOff, { [command]: answer })
+    expect(await gitWithHooks($, '/shop', ['commit', '-m', 'Till'])).toEqual(answer)
+    expect(commits).toEqual([])
+  }
 })
