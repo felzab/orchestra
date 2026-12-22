@@ -137,7 +137,7 @@ test('once its session has ended a chat is judged no more, also after a page typ
 
 test('a question that breaks before a change of a file is one fault and no refusal, and the next is asked', async () => {
   const engine = makeCaller(worked(me))
-  const place = { event: 'tool.call', operation: null, tool: 'Edit', agentId: 'a1', payload: edit }
+  const place = { event: 'tool.call', operation: null, tool: 'Edit', agentId: 'a1' }
   const none = () => Promise.resolve(null)
   const claimed = () => Promise.resolve('S2-BUILD holds this file')
   const ask = async (last: () => Promise<string | null>) =>

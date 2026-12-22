@@ -221,7 +221,7 @@ export async function takeFolder(
 }
 
 /** Where a fault of `markGone` came up: wherever a conversation goes on with a session. */
-const gonePlace: FaultPlace = { event: 'folder.take', operation: null, tool: null, agentId: null, payload: null }
+const gonePlace: FaultPlace = { event: 'folder.take', operation: null, tool: null, agentId: null }
 
 /**
  * Sets to `stopped` each record of the open session of this work that reads `dispatched` or `running` and whose agent

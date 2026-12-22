@@ -122,8 +122,6 @@ const issue = (signature: string, count: number, lastSeen: string, where: Issue[
       versions: { plugin: '1.0.0', claudeCode: '2.1.352', system: 'linux' },
       where,
       what: {},
-      payload: {},
-      around: {},
     },
     filed: null,
   } satisfies Issue)
@@ -512,7 +510,7 @@ const causes: Readonly<Record<string, { readonly line: string; readonly plant: (
     line: `- ${faultTexts.refused('$.env.set')}`,
     plant: async () => {
       const engine = makeStatus()
-      const place = { event: 'turn.start', operation: null, tool: null, agentId: null, payload: {} }
+      const place = { event: 'turn.start', operation: null, tool: null, agentId: null }
       const refuse = () => Promise.reject(new Error('orchestra: $.env.set: refused by the organization'))
       for (const run of [refuse, refuse])
         await guard(engine.$, place, new AbortController().signal, run).catch(() => undefined)

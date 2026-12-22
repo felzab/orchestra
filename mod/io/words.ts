@@ -93,5 +93,4 @@ const redactPlace = {
   operation: null,
   tool: null,
   agentId: null,
-  payload: null,
 }

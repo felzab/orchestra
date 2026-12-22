@@ -303,7 +303,7 @@ async function writeLine(
  * What a refusal, its pass and its line in the log read of a call: its scope, and who made it. The dispatch of an agent
  * has these too, though it is no call of an operation.
  */
-export type Asking = Scope & Pick<Call, 'caller' | 'agentId' | 'input' | 'origin'>
+export type Asking = Scope & Pick<Call, 'caller' | 'agentId'>
 
 /**
  * Whether refusals that may all be passed are: in an unchecked session always, and once together after `override`.
@@ -357,8 +357,6 @@ export async function settleRefusal(
     ...scope,
     caller: agentId === null ? 'coordinator' : 'agent',
     agentId,
-    input: {},
-    origin: null,
   }
   if (refusal.isPassable && (await passes($, tool, call, [refusal], unsaved))) return { deny: null, unsaved }
   return { deny: withUnsaved(unsaved, await refuse($, tool, call, refusal, unsaved)).text, unsaved: [] }

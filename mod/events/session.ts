@@ -104,7 +104,7 @@ export async function registerTools($: EngineInterface): Promise<void> {
       await $.tool.register({ name, description: summary, inputSchema: { ...input } })
     } catch (error) {
       found.push({ operation: name, reason: error instanceof Error ? error.message : String(error) })
-      const place = { event: 'session.start', operation: name, tool: null, agentId: null, payload: null }
+      const place = { event: 'session.start', operation: name, tool: null, agentId: null }
       // `status` names a refused tool by the list above, and would name it twice by what is kept of refused calls.
       if (refusedCallIn(error) !== null) continue
       showFault($, place, await recordFault($, null, error, place))

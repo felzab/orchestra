@@ -7,15 +7,14 @@
 import type { EngineInterface, HookFailure } from 'claude-code'
 import { describeFault, refusedCallIn } from '../core/fault.ts'
 import type { FaultPlace, FaultReport } from '../core/fault.ts'
-import { issueFile, logFolder, workFolder } from '../core/paths.ts'
-import { asIssue, asLogLine, logKinds } from '../core/records.ts'
+import { issueFile } from '../core/paths.ts'
+import { asIssue } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Roots, Scope } from '../core/types.ts'
 import { faultTexts } from '../text/faults.ts'
 import { findStarted } from './agents.ts'
-import { readHeld } from './holder.ts'
 import { logLine } from './log.ts'
-import { changeJson, findRoots, readLines } from './store.ts'
+import { changeJson, findRoots } from './store.ts'
 
 /**
  * A failure of what lies beneath a hook, Claude Code's own and never orchestra's: what `next` rejected with, as `cause`.
@@ -61,11 +60,11 @@ export async function recordFault(
     const known = scope ?? (await recallScope($))
     const own = scopeOf(known, known?.place.roots ?? (await findRoots($)))
     const asked = { agentType: await readAgentType($, place.agentId), permissionMode: await readMode($) }
-    const report = await describeFault(error, place, asked, await readVersions($), await readKinds($, own))
+    const report = await describeFault(error, place, asked, await readVersions($))
     const isSaved = (await orNull(() => saveIssue($, own, report))) === true
-    const { signature, versions, where, what, payload, around } = report
+    const { signature, versions, where, what } = report
     // Neither waits on the other, so that one of them holds the fault where the other cannot be written.
-    if (known) await orNull(() => logLine($, own, 'fault', { signature, versions, where, what, payload, around }))
+    if (known) await orNull(() => logLine($, own, 'fault', { signature, versions, where, what }))
     if (!isSaved) return unsaved(place)
     const text = faultTexts.recorded(place.operation, signature, place.isAnswered)
     return { text, isFirst: await isNews($, signature) }
@@ -232,20 +231,4 @@ async function readSystem($: EngineInterface): Promise<string> {
   if (number === undefined) return name
   systemRead = `${name} ${number}`
   return systemRead
-}
-
-/** The kinds of the last twenty lines in the log of the work this conversation holds, each with its count. */
-async function readKinds($: EngineInterface, scope: Scope): Promise<FaultReport['around']> {
-  const { conversation, roots } = scope.place
-  const lines = await orNull(async () => {
-    const held = await readHeld($, scope)
-    if (held.kind !== 'found' || held.value.conversation !== conversation) return []
-    return (await readLines($, logFolder(workFolder(roots, held.value.work)), asLogLine, 20)).items
-  })
-  const counts = new Map<string, number>()
-  for (const { kind } of lines ?? []) {
-    const name = logKinds.some((one) => one === kind) ? kind : 'another kind'
-    counts.set(name, (counts.get(name) ?? 0) + 1)
-  }
-  return Object.fromEntries(counts)
 }

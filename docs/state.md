@@ -345,8 +345,6 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `report.where` | an object | At which event, and in which operation, it came up |
 | `report.where.step` | text or `null` | The step of the operation that broke, where it named one |
 | `report.what` | an object | The class of the error and where in orchestra's code it arose |
-| `report.payload` | an object | The names and types of the fields of the event |
-| `report.around` | an object | The kinds of the last twenty lines of the log, each with its count |
 | `filed` | text or `null` | The link of the report, or the word "draft". With `null` nothing was filed |
 
 ### `issues/<id>.json`

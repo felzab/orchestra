@@ -338,7 +338,7 @@ test('what a conversation knows outlives a reload of the mod', async () => {
     notes: [],
   })
   const error = new Error('planted')
-  const place = { event: 'turn.start', operation: null, tool: null, agentId: null, payload: null }
+  const place = { event: 'turn.start', operation: null, tool: null, agentId: null }
   await setOffered(me.$, true)
   await noteStart(me.$, 'start')
   expect((await settleFolder(me.$, typedCall(me), { kind: 'new' })).kind).toBe('free')

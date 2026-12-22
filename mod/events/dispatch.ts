@@ -160,8 +160,6 @@ export async function answerAgentCall<E extends ToolCallInput>(
     ...scope,
     caller: agentId === null ? 'coordinator' : 'agent',
     agentId,
-    input: {},
-    origin: null,
   }
   const unsaved: string[] = []
   const deny = async (refusal: Refusal): Promise<ToolCallResult> => ({
