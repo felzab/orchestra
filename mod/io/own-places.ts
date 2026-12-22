@@ -16,8 +16,16 @@ export interface OwnPlaces {
   readonly session: string | null
   /** The other folders it reads, as orchestra puts them together: whoever compares a path spells them. */
   readonly reads: readonly string[]
-  /** The places it may change, each spelled. */
-  readonly changes: readonly AdmittedPlace[]
+  /** Its scratch folder, spelled, or `null` where it has none to write in. */
+  readonly scratch: string | null
+  /** The places it may change, for whoever refuses a change: found when it is called, since a read needs none of them. */
+  readonly changes: () => Promise<readonly OwnPlace[]>
+}
+
+/** A place an agent may change, spelled. */
+export interface OwnPlace {
+  readonly kind: AdmittedPlace['kind']
+  readonly path: string
 }
 
 /**
@@ -46,21 +54,25 @@ export async function placesOf($: EngineInterface, scope: Scope, agentId: string
   // where both the asked path and the file it resolves to match (permissions, "Symlinks"). A name that holds `..` admits
   // nothing, since no spelled path holds one.
   const session = kept === null ? null : await spell(sessionCacheFolder(roots, kept.work, kept.session))
-  const info = await $.session.info()
-  const places = admittedPlaces({
-    type,
-    // The data root holds no log, so the tree of an agent without a work is found by its id alone.
-    tree: await findTree($, scope, agentId, entry === null ? roots.data : workFolder(roots, entry.work)),
-    scratch: kept === null || session === null ? null : scratchFolder(session, kept.name),
-    session: isTaken ? {} : info,
-  })
-  const changes: AdmittedPlace[] = []
-  for (const place of places) {
-    const path = place.kind === 'scratch' || place.path === null ? place.path : await spell(place.path)
-    if (path !== null) changes.push({ kind: place.kind, path })
+  const scratch = kept === null || session === null ? null : scratchFolder(session, kept.name)
+  const changes = async (): Promise<readonly OwnPlace[]> => {
+    const places = admittedPlaces({
+      type,
+      // The data root holds no log, so the tree of an agent without a work is found by its id alone.
+      tree: await findTree($, scope, agentId, entry === null ? roots.data : workFolder(roots, entry.work)),
+      scratch,
+      session: isTaken ? {} : await $.session.info(),
+    })
+    const found: OwnPlace[] = []
+    for (const { kind, path: given } of places) {
+      const path = kind === 'scratch' || given === null ? given : await spell(given)
+      if (path !== null) found.push({ kind, path })
+    }
+    return found
   }
   const pages = ['guide', 'jobs', 'checklists'].map((folder) => `${$.plugin.root}/${folder}`)
-  return { session, reads: kept === null ? [] : [workFolder(roots, kept.work), ...pages], changes }
+  const reads = kept === null ? [] : [workFolder(roots, kept.work), ...pages]
+  return { session, reads, scratch, changes }
 }
 
 /**

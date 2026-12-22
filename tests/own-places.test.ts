@@ -70,8 +70,20 @@ test("a writer's list holds its tree, its scratch folder and the scratchpad, how
   for (const [setting, expected] of cases) {
     const $ = await engineOf(setting)
     const found = await placesOf($, await makeScope($, run), 'a1')
-    expect([setting, found?.changes.map(({ path }) => path)]).toEqual([setting, expected])
+    const changes = (await found?.changes()) ?? []
+    expect([setting, changes.map(({ path }) => path)]).toEqual([setting, expected])
   }
+})
+
+test('a read is allowed though the look for the tree fails, since a read does not need it', async () => {
+  const $ = {
+    ...(await engineOf()),
+    vcs: { detect: () => Promise.reject(new Error('planted')) },
+  } as unknown as EngineInterface
+  const e = { tool: 'Read', input: { file_path: `${data}/shop/work.json` }, agentId: 'a1' }
+  expect(await answerCheck($, e, { ...run, goOn: () => Promise.resolve({ decision: 'ask' }) })).toEqual({
+    decision: 'allow',
+  })
 })
 
 test("an edit in the agent's own tree is not allowed by orchestra: Claude Code's question stands", async () => {

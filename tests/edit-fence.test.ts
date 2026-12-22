@@ -94,7 +94,7 @@ test("an agent's change anywhere else is refused with the path it leads to, and 
     [`${scratch}/S1-BUILD/link/new.txt`, '/shop/new.txt'],
     ['../../../a.txt', '/shop/a.txt'],
     ['~/new.txt', '/home/ada/new.txt'],
-    // One without a record has the tree that bears its id, and none where none stands.
+    // One without a record has the tree that bears its id, and no other.
     [`${tree('a1')}/src/a.txt`, `${tree('a1')}/src/a.txt`, { agentId: 'a2' }],
     ['a.txt', '/shop/a.txt', { agentId: 'a3' }],
   ]
@@ -102,48 +102,59 @@ test("an agent's change anywhere else is refused with the path it leads to, and 
     for (const [path, landed, setting] of paths) {
       const { deny, lines } = await change(tool, path, setting)
       expect([tool, path, lines]).toEqual([tool, path, ['refused']])
-      expect(deny).toContain(`Orchestra refused "${tool}". ${landed} lies outside`)
+      expect(deny).toContain(`Orchestra refused "${tool}". ${landed} is in none of the places`)
       expect(deny).toContain('message the coordinator')
       expect(deny).not.toContain('override')
     }
   }
 })
 
-test('an agent whose work another conversation took changes files in its own tree alone', async () => {
+test('an agent whose work another conversation took changes files in its own tree alone, and a refusal names what is left', async () => {
   const taken = { holder: 'other' }
   expect((await change('Edit', `${tree('a1')}/src/a.txt`, taken)).deny).toBeNull()
   for (const path of [`${scratch}/S1-BUILD/notes.md`, `${scratchpadDir}/a.txt`]) {
-    expect((await change('Edit', path, taken)).deny).toContain(`${path} lies outside`)
+    const { deny } = await change('Edit', path, taken)
+    expect(deny).toContain(`${path} is in none of the places this agent may change now: ${tree('a1')}.`)
   }
+  const { deny } = await change('Edit', 'a.txt', { agentId: 'a3', hasScratchpad: false })
+  expect(deny).toContain('/shop/a.txt cannot be changed, since this agent may change no file now.')
 })
 
-/** What git 2.x prints in a folder whose `.git` names a bare repository in it. */
-const bareList = 'worktree /bare/.bare\nbare\n\nworktree /trees/till\nHEAD 0a1b2c3\nbranch refs/heads/main\n'
+/** What git prints in a worktree of a bare repository, and where another account owns the folder. */
+const answers = {
+  bare: {
+    exitCode: 0,
+    stdout: 'worktree /bare/.bare\nbare\n\nworktree /trees/till\nHEAD 0a1b2c3\nbranch refs/heads/main\n',
+    stderr: '',
+  },
+  refuses: { exitCode: 128, stdout: '', stderr: "fatal: detected dubious ownership in repository at '/trees/till'\n" },
+}
 
 /**
  * The refusal of the coordinator's change where its session runs in `root`, and its shell stands in the main checkout.
- * With `isBare` the worktree is one of a bare repository.
+ * A worktree beside it leads nowhere. With `answer` git gives that one, beside the main folder `/bare`.
  */
-async function edit(root: string, path: string, tool = 'Edit', isBare = false) {
+async function edit(root: string, path: string, tool = 'Edit', answer?: keyof typeof answers) {
   const engine = makeCaller({ links: { '/linked': '/shop' }, files: { '/notes/a.md': '', '/bare/a.txt': '' } })
   const made = makeGit(engine.files)
   for (const args of [
     ['init', '-b', 'main'],
     ['add', '-A'],
     ['commit', '-m', 'first'],
-    ...['/trees/till', '/shop/.claude/worktrees/mine', tree('a1'), '/shop/trees/third'].map((folder, index) => {
+    ...['/trees/till', '/shop/.claude/worktrees/mine', '/shop/trees/third', '/trees/gone'].map((folder, index) => {
       return ['worktree', 'add', '-b', `till-${String(index)}`, folder]
     }),
   ]) {
     expect([args, made.run('/shop', args).exitCode]).toEqual([args, 0])
   }
+  engine.links.set('/trees/gone', null)
   const { $ } = withGit(engine, made)
-  const bare = {
+  const beside = {
     vcs: { detect: () => Promise.resolve({ vcs: 'git', root, mainRoot: '/bare' }) },
-    process: { run: () => Promise.resolve({ exitCode: 0, stdout: bareList, stderr: '' }) },
+    process: { run: () => Promise.resolve(answer === undefined ? null : answers[answer]) },
   }
   const session = { ...$.session, root: () => Promise.resolve(root) }
-  const own = { ...$, ...(isBare ? bare : {}), session } as unknown as EngineInterface
+  const own = { ...$, ...(answer === undefined ? {} : beside), session } as unknown as EngineInterface
   const call = fileCallOf(tool, { file_path: path, notebook_path: path })
   if (call === null) throw new Error('no call of a tool for files')
   return fenceEdit(own, await makeScope(own, run), call)
@@ -162,17 +173,22 @@ test("in a linked worktree the coordinator's change of a file in the main checko
 })
 
 test("the coordinator's change goes through in its worktree, in another tree, outside, and where no main checkout stands beside it", async () => {
-  for (const [root, path, isBare] of [
+  for (const [root, path, answer] of [
     ['/trees/till', '/trees/till/a.txt'],
     ['/shop/.claude/worktrees/mine', '/shop/.claude/worktrees/mine/a.txt'],
-    ['/trees/till', `${tree('a1')}/a.txt`],
+    ['/trees/till', '/shop/.git/info/exclude'],
     ['/trees/till', '/shop/.claude/worktrees/gone/a.txt'],
     ['/trees/till', '/shop/trees/third/a.txt'],
     ['/trees/till', '/notes/a.md'],
     ['/shop', '/shop/a.txt'],
     ['/notes', '/shop/a.txt'],
-    ['/trees/till', '/bare/a.txt', true],
+    ['/trees/till', '/bare/a.txt', 'bare'],
   ] as const) {
-    expect([root, path, await edit(root, path, 'Edit', isBare)]).toEqual([root, path, null])
+    expect([root, path, await edit(root, path, 'Edit', answer)]).toEqual([root, path, null])
   }
+})
+
+test('where git refuses the folder the fence throws, so that a fault is recorded', async () => {
+  const failed = await edit('/trees/till', '/bare/a.txt', 'Edit', 'refuses').catch((error: unknown) => error)
+  expect(String(failed)).toContain("list the project's worktrees")
 })
