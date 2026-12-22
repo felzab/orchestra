@@ -12,6 +12,7 @@ import { mainCheckoutOf } from './own-places.ts'
 import { changeJson, readJson } from './store.ts'
 import { branchOf, commitOf, noteTree } from './tree-record.ts'
 import { setUpNote, setUpTree } from './tree-setup.ts'
+import { listTrees } from './unlanded.ts'
 import { spellPath } from './workspace.ts'
 
 /** Ten minutes, the most Claude Code gives a call. */
@@ -97,33 +98,19 @@ export function takeNote(agentId: string): string | null {
   return note
 }
 
-/** What stands in Git's list, `branch` being `null` for one that stands on a commit alone. */
-interface Listed {
-  readonly path: string
-  readonly head: string
-  readonly branch: string | null
-}
-
 /**
  * Why no tree may be made at this path on this branch, though its folder is gone. `--force` is for a folder Git still
  * lists. It would also give one branch to two checkouts, and lose the last name of a commit the gone one stood on.
  */
 async function whatBars($: EngineInterface, scope: Scope, path: string, branch: string): Promise<NoTree | null> {
-  const answer = await ask($, scope.place.workspace, ['worktree', 'list', '--porcelain'])
-  if ('refusal' in answer) return answer
-  const listed = answer.printed.split('\n\n').map((block): Listed => {
-    const valueOf = (key: string): string | null => new RegExp(`^${key} (.*)$`, 'm').exec(block)?.[1] ?? null
-    const ref = valueOf('branch')
-    return {
-      path: valueOf('worktree') ?? '',
-      head: valueOf('HEAD') ?? '',
-      branch: ref?.replace('refs/heads/', '') ?? null,
-    }
-  })
+  const listed = await listTrees($, scope.place.workspace).catch((error: unknown): NoTree => ({
+    refusal: wordError(error),
+  }))
+  if ('refusal' in listed) return listed
   // Git lists where a path leads, and the record may hold it through a link.
   const real = await spellPath($, path)
   const name = path.slice(path.lastIndexOf('/'))
-  let own: Listed | null = null
+  let own: (typeof listed)[number] | null = null
   for (const one of listed) if (one.path.endsWith(name) && (await spellPath($, one.path)) === real) own = one
   const holder = listed.find((one) => one.branch === branch && one !== own)
   if (holder !== undefined) return { refusal: treeFallbackTexts.elsewhere(branch, holder.path) }

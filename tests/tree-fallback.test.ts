@@ -213,6 +213,7 @@ test('where git cannot say whether the branch is there, or is cut off, nothing i
       'fatal: dubious',
     ],
     ['for-each-ref', () => Promise.reject(new Error('git failed to start')), treeFallbackTexts.gitMissing],
+    ['list', () => Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: damaged\n' }), 'fatal: damaged'],
     ['add', () => Promise.reject(new Error(cut)), treeFallbackTexts.unfinishedAgain(path, cut)],
   ] as const) {
     const one = await lostTree({}, (args) => (args.slice(0, 2).includes(command) ? answer() : null))
