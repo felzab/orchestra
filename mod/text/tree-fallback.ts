@@ -4,6 +4,9 @@ const unfinished = (path: string, reason: string): string =>
   `Git did not finish the agent's copy of the project at ${path} within ten minutes, or was stopped. What was ` +
   `reported: ${reason}`
 
+/** How many files a sentence names. */
+const named = 10
+
 export const treeFallbackTexts = {
   /** Why there is none, for the coordinator. Where git itself refuses, its own words stand in place of these. */
   gitMissing: 'Git could not be started, so the agent got no copy of the project.',
@@ -30,4 +33,10 @@ export const treeFallbackTexts = {
     'Your copy of the project is new. Your earlier work has landed or was removed, and its copy and its branch went with ' +
     `it. This copy starts at the commit the session stands on now, on a new branch ${branch}: read a file again before ` +
     'you build on what you knew of it.',
+  /** `paths` are those that could not be copied. */
+  notCopied: (paths: readonly string[]): string =>
+    'These files that .worktreeinclude names could not be copied into your copy of the project: ' +
+    `${paths.slice(0, named).join(', ')}${paths.length > named ? ` and ${String(paths.length - named)} more` : ''}.`,
+  noneCopied: (reason: string): string =>
+    `The files that .worktreeinclude names could not be copied into your copy of the project: ${reason}`,
 }

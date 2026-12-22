@@ -44,6 +44,12 @@ async function project(
   const appended: unknown[] = []
   const answering = {
     ...$,
+    fs: {
+      ...$.fs,
+      copy: async (from: string, to: string) => {
+        engine.files.set(to, await $.fs.read(from))
+      },
+    },
     session: {
       ...$.session,
       root: () => Promise.resolve(root),
@@ -241,6 +247,36 @@ test('an agent whose record cannot be written is told of its new tree all the sa
     () => true,
   )
   expect([broke, JSON.stringify(await one.told('a7')).includes(treeFallbackTexts.anew(branch))]).toEqual([true, true])
+})
+
+test('the ignored files .worktreeinclude names come from the main checkout, and one that cannot is named', async () => {
+  const listed = ['.env', 'a.txt', 'gone.txt', 'seen.txt', '.claude/worktrees/agent-a1/']
+  for (const isGone of [false, true]) {
+    let hadSetUp = null as boolean | null
+    const one = await project({ root: '/linked', agent: isGone ? {} : undefined }, (args, { cwd, stdin = '' }) => {
+      if (cwd !== '/shop') return null
+      if (args[0] === 'ls-files') {
+        hadSetUp = one.files.has(setUp)
+        return Promise.resolve({ exitCode: 0, stdout: listed.map((name) => `${name}\0`).join(''), stderr: '' })
+      }
+      // Git ignores each but seen.txt.
+      return args[0] === 'check-ignore'
+        ? Promise.resolve({ exitCode: 0, stdout: stdin.replace('seen.txt\0', ''), stderr: '' })
+        : null
+    })
+    for (const [name, text] of [
+      ['.worktreeinclude', '.env\n'],
+      ['.env', 'key'],
+      ['seen.txt', ''],
+    ] as const) {
+      one.files.set(`/shop/${name}`, text)
+    }
+    await one.told('a7')
+    await (isGone ? remakeTree(one.$, one.scope, one.recordNow()) : makeTree(one.$, one.scope, 'a7'))
+    const held = ['.env', 'a.txt', 'seen.txt'].map((name) => one.files.get(`${path}/${name}`))
+    expect([held, hadSetUp, one.files.has(setUp)]).toEqual([['key', 'two', undefined], false, true])
+    expect(JSON.stringify(await one.told('a7'))).toContain(treeFallbackTexts.notCopied(['gone.txt']))
+  }
 })
 
 test("the agent's next turn begins once with a note on its new tree and its set-up, and no other agent's does", async () => {

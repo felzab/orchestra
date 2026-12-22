@@ -34,6 +34,8 @@ export async function makeTree($: EngineInterface, scope: Scope, agentId: string
   await noteTree($, scope, planned.tree)
   const made = await addPlanned($, scope, planned)
   if ('refusal' in made) return made
+  const uncopied = await copyIncluded($, scope, made)
+  if (uncopied !== null) notes.set(agentId, uncopied)
   await setUpTree($, scope, made)
   return made
 }
@@ -67,9 +69,11 @@ export async function remakeTree($: EngineInterface, scope: Scope, agent: Helper
     notes.delete(agentId)
     return made
   }
+  const uncopied = await copyIncluded($, scope, made)
+  notes.set(agentId, wordNote([note, uncopied]))
   await setUpTree($, scope, made)
   // A message has no result that could name a set-up that went wrong, as that of a dispatch does.
-  notes.set(agentId, wordNote([note, await setUpNote($, scope, agentId)]))
+  notes.set(agentId, wordNote([note, uncopied, await setUpNote($, scope, agentId)]))
   return made
 }
 
@@ -219,6 +223,40 @@ async function ask(
   if (answer === 'missing') return { refusal: treeFallbackTexts.gitMissing }
   if (answer.exitCode !== 0) return { refusal: answer.stderr.trim() }
   return answer.isCut === true ? { refusal: treeFallbackTexts.cutOff } : { printed: answer.stdout }
+}
+
+/**
+ * Copies the ignored files that the project's `.worktreeinclude` names from the main checkout into the tree, as
+ * Claude Code does for its own trees (https://code.claude.com/docs/en/worktrees), before the set-up needs them. It gives
+ * the sentence on what was not copied, or `null`, and never throws.
+ */
+async function copyIncluded($: EngineInterface, scope: Scope, tree: AgentTree): Promise<string | null> {
+  const list = '.worktreeinclude'
+  try {
+    const main = await findMain($, scope)
+    if (!(await $.fs.exists(`${main}/${list}`))) return null
+    const named = await ask($, main, ['ls-files', '--others', '--ignored', `--exclude-from=${list}`, '-z'])
+    if ('refusal' in named) return treeFallbackTexts.noneCopied(named.refusal)
+    // A folder with a repository of its own, as another agent's tree, is listed by its name alone.
+    const paths = named.printed.split('\0').filter((path) => path !== '' && !path.endsWith('/'))
+    if (paths.length === 0) return null
+    // It ends with 1 where it ignores none of them.
+    const ignored = await git($, main, ['check-ignore', '-z', '--stdin'], { stdin: `${paths.join('\0')}\0` })
+    if (ignored === 'missing' || ignored.exitCode > 1) {
+      return treeFallbackTexts.noneCopied(ignored === 'missing' ? treeFallbackTexts.gitMissing : ignored.stderr.trim())
+    }
+    const failed: string[] = []
+    for (const path of ignored.stdout.split('\0').filter((one) => one !== '')) {
+      try {
+        if (!(await $.fs.exists(`${tree.path}/${path}`))) await $.fs.copy(`${main}/${path}`, `${tree.path}/${path}`)
+      } catch {
+        failed.push(path)
+      }
+    }
+    return failed.length === 0 ? null : treeFallbackTexts.notCopied(failed)
+  } catch (error) {
+    return treeFallbackTexts.noneCopied(wordError(error))
+  }
 }
 
 const wordError = (error: unknown): string => (error instanceof Error ? error.message : String(error))
