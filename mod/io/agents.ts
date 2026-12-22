@@ -3,8 +3,17 @@
 import type { AgentStatus, EngineInterface } from 'claude-code'
 import { jobs, typeOf, type AgentType, type Job } from '../core/jobs.ts'
 import { readFacts, succeedsIn } from '../core/order.ts'
-import { agentsFolder, briefFile, briefsFolder, logFolder, startedFile } from '../core/paths.ts'
-import { asHelper, asLogLine, asStarted, type Helper, isOfKind, type Started } from '../core/records.ts'
+import { agentsFolder, briefFile, briefsFolder, ledgerFolder, logFolder, startedFile } from '../core/paths.ts'
+import {
+  asHelper,
+  asLedgerLine,
+  asLogLine,
+  asStarted,
+  type Helper,
+  isOfKind,
+  openEntries,
+  type Started,
+} from '../core/records.ts'
 import type { Found, Gathered, Scope, Unreadable } from '../core/types.ts'
 import { look, readHeld, type Standing } from './holder.ts'
 import { findRoots, reach, readEntries, readJson, readLines, readText } from './store.ts'
@@ -67,9 +76,10 @@ export async function readOrders($: EngineInterface, folder: string): Promise<Ga
 }
 
 /**
- * The names of the agents whose order holds one of these ids of requirements and who still work by it: those under way,
- * and those with a report whose work has neither landed nor was given up, nor taken up by another agent. `folder` is the
- * work's. A file that cannot be read names nobody.
+ * The names of the agents whose order holds one of these ids of requirements and who may still work by it: each that is
+ * under way, each whose start is held back, since the order goes out as it stands, and each writer whose work has neither
+ * landed nor was given up, nor taken up by an agent that has started. A message continues a writer that was stopped or
+ * failed too. `folder` is the work's. A file that cannot be read names nobody.
  */
 export async function findOrdered(
   $: EngineInterface,
@@ -77,27 +87,35 @@ export async function findOrdered(
   ids: readonly string[],
 ): Promise<readonly string[]> {
   const { items: orders } = await readOrders($, folder)
-  const ordered = orders.filter(({ name, text }) =>
-    readFacts(text, name)?.requirements.some((id) => ids.includes(id)),
-  )
+  const ordered = orders.flatMap(({ name, text }) => {
+    const facts = readFacts(text, name)
+    const isOld = facts?.requirements.some((id) => ids.includes(id)) === true
+    return isOld ? [{ name, isWriter: typeOf(facts.job) === 'writer' }] : []
+  })
   if (ordered.length === 0) return []
-  const [agents, log] = await Promise.all([
+  const [agents, log, ledger] = await Promise.all([
     readEntries($, agentsFolder(folder), asHelper),
     readLines($, logFolder(folder), asLogLine),
+    readLines($, ledgerFolder(folder), asLedgerLine),
   ])
-  const takenUp = new Set(orders.map(({ succeeds }) => succeeds))
+  const records = new Map(agents.items.map(({ id, value }) => [id, value]))
+  const held = new Set(openEntries(ledger.items).flatMap(({ kind, agent }) => (kind === 'dispatch' ? [agent] : [])))
+  const takenUp = new Set(orders.flatMap(({ name, succeeds }) => (records.has(name) ? [succeeds] : [])))
   const settled = new Set<string | null>()
   for (const line of log.items) {
     if (isOfKind(line, 'landed') || isOfKind(line, 'discarded')) settled.add(line.agent)
-    // A later round of the same agent has a report of its own.
-    else if (line.kind === 'reported' && typeof line.agent === 'string') settled.delete(line.agent)
+    // A later round of the same agent has ended, with a report or without one.
+    else if ((line.kind === 'reported' || line.kind === 'ended') && typeof line.agent === 'string') {
+      settled.delete(line.agent)
+    }
   }
-  return ordered
-    .map(({ name }) => name)
-    .filter((name) => {
-      const record = agents.items.find(({ id }) => id === name)?.value
-      return record !== undefined && (isUnderWay(record) || (record.report !== null && !settled.has(name) && !takenUp.has(name)))
-    })
+  const isMeant = ({ name, isWriter }: (typeof ordered)[number]): boolean => {
+    const record = records.get(name)
+    if (held.has(name)) return true
+    if (record === undefined) return false
+    return isUnderWay(record) || (isWriter && !settled.has(name) && !takenUp.has(name))
+  }
+  return ordered.filter(isMeant).map(({ name }) => name)
 }
 
 /** A name as `brief` gives an agent, which names a file in `briefs/` and in `agents/` and no other. */

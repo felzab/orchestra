@@ -116,7 +116,7 @@ test('a call from the coordinator, or from an agent the index does not hold, is 
   expect(reportsIn(folder)).toEqual([])
 })
 
-test('a requirement the plan moved since is answered as the order names it, and without an order none is asked for', async () => {
+test('a requirement the plan moved since is answered as the order names it, and without an order the verdicts are taken as given', async () => {
   const folder = folderOf()
   const item = { title: 'The cart', paths: [], premises: [] }
   const requirement = { statement: 'It holds.', source: 'ruling 1', proof: 'a test' }
@@ -132,7 +132,7 @@ test('a requirement the plan moved since is answered as the order names it, and 
   folder.files.set(`${shop}/plan.json`, JSON.stringify(plan))
   expect((await callReport(folder, given)).exitCode).toBe(0)
   folder.files.delete(orderPath)
-  expect((await callReport(folder, { ...given, requirements: [] })).exitCode).toBe(0)
+  expect((await callReport(folder, given)).exitCode).toBe(0)
 })
 
 test("a reviewer's report without a writer's two fields is stored, where its order names no requirement", async () => {

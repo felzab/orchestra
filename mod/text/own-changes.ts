@@ -24,6 +24,8 @@ export const ownChangesTexts = {
   noCommits: (whose: Whose): string =>
     `No Git commit is checked out in this folder, so this session's branch "${whose.branch}" was not checked out ` +
     `either. ${byOpen(whose)}`,
+  /** Behind what installs Git, which asks for the request of a new start. */
+  goesOnAlone: 'A work waits here, so `/orchestra:start` alone goes on with it.',
   onNoBranch: `${sessionCutTexts.onNoBranch} Then make this call again.`,
   /** `standing` is the branch checked out, or `null` for none. */
   leftAlone: (whose: Whose, standing: string | null): string =>
