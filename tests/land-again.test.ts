@@ -130,7 +130,7 @@ test('a landing that stands is found by git, and by the log where the branch is 
 })
 
 test("work that a successor's landing brought in has that landing", async () => {
-  const { does, commit, merge, find } = shop()
+  const { does, commit, merge, find, log } = shop()
   const next = '/shop/.claude/worktrees/agent-a8'
   commit('/shop', { 'b.txt': 'b\n' })
   does('/shop', 'worktree', 'add', '-b', 'successor', next)
@@ -138,6 +138,14 @@ test("work that a successor's landing brought in has that landing", async () => 
   commit(next, { 'more.txt': 'more\n' })
   const landing = merge('successor')
   expect(await find()).toEqual({ kind: 'goes', said: [], commit: landing })
+
+  // That landing took the tree and the branch away too, and its line bears the successor's name.
+  const tip = does('/shop', 'rev-parse', branch)
+  log('S2-BUILD', landing)
+  does('/shop', 'worktree', 'remove', tree)
+  does('/shop', 'branch', '-D', branch)
+  expect(await find({ tip })).toEqual({ kind: 'goes', said: [], commit: landing })
+  expect(await find({ tip: '0123456789'.repeat(4) })).toEqual(none)
 })
 
 test("a landing that the session's branch does not hold is not taken for one that stands", async () => {

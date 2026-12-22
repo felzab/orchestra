@@ -43,10 +43,11 @@ const stop = (texts: readonly string[]): Phase<never> => ({ kind: 'stops', text:
 
 /**
  * The landing that holds all of the agent's branch, where it stands. Git is asked, since a kill can leave out the log's
- * line; the log is asked where the branch is gone. It stops where an earlier landing of the branch was undone and still
- * stands in the branch, since git takes the commits of that landing for merged and would leave them out.
+ * line; where the branch is gone the log is asked, and then the agent's record. It stops where an earlier landing of the
+ * branch was undone and still stands in the branch, since git takes the commits of that landing for merged and would leave
+ * them out.
  */
-async function findLanded($: EngineInterface, landing: Landing, tip: string | null): Promise<Found> {
+async function findLanded($: EngineInterface, landing: Landing, branchTip: string | null): Promise<Found> {
   const { scope, folder, agent, sessionBranch, sessionTip } = landing
   const { workspace } = scope.place
   const lines = await readLines($, logFolder(folder), asLogLine)
@@ -54,6 +55,10 @@ async function findLanded($: EngineInterface, landing: Landing, tip: string | nu
     isOfKind(line, 'landed') && line.agent === agent.name ? [line.commit] : [],
   )
   logged.reverse()
+  // The landing of a successor takes the branch of the agent it took up away and logs its own name alone. The agent's last
+  // commit stands in its record since its report.
+  const isTakenUp = branchTip === null && logged.length === 0 && agent.tip != null
+  const tip = isTakenUp ? await commitAt($, workspace, `${agent.tip}^{commit}`) : branchTip
   // The last commit that both branches hold, which is the tip where nothing was added since.
   const shared = tip === null ? null : (await ask($, workspace, ['merge-base', tip, sessionTip])).trim()
   const brought = shared === null ? null : await mergeOf($, workspace, shared, sessionTip)
