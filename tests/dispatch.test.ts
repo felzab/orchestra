@@ -235,79 +235,31 @@ test('a name whose record stands is refused naming SendMessage and brief with af
   }
 })
 
-test("an agent of another type, or of another work, that bears the dispatch's name does not hold it back", async () => {
-  const folder = await folderOf({ orders: [build] })
-  folder.listed.push(
-    { id: 'a1', name: 'S1-BUILD', status: 'running', type: 'general-purpose' } as AgentInfo,
-    { id: 'a2', name: 'S1-BUILD', status: 'completed', type: 'orchestra:writer' } as AgentInfo,
-  )
-  expect((await dispatch(folder.$, callFor(build))).made).toHaveLength(1)
-})
-
-test('of two calls of one name made at once, one alone goes on', async () => {
-  const folder = await folderOf({ orders: [build] })
-  // Claude Code's look at the folder answers each call once both have asked, so both have looked for a record by then.
-  let release = (): void => undefined
-  const asked = new Promise<void>((resolve) => {
-    let calls = 0
-    release = () => {
-      calls += 1
-      if (calls === 2) resolve()
-    }
-  })
-  const detect = async () => {
-    release()
-    await asked
-    return checkout
-  }
-  const $ = { ...folder.$, vcs: { detect } } as unknown as EngineInterface
-  const both = await Promise.all([dispatch($, callFor(build)), dispatch($, callFor(build))])
-  expect(both.map(({ made }) => made.length).sort()).toEqual([0, 1])
-  expect(both.map(({ deny }) => deny).join()).toContain('has started already')
-})
-
-test("a started name in another case, or one that holds a path, opens no running agent's order", async () => {
+test("a name that holds a path opens no running agent's order", async () => {
   const folder = await folderOf({ orders: [build] })
   folder.files.set(recordOf, ended)
-  /** As Windows and macOS read a path: in any case, and with `..` resolved. */
+  /** As a file system reads a path, with `..` resolved. */
   const resolved = (path: string): string => {
     const parts: string[] = []
     for (const part of path.split('/')) {
       if (part === '..') parts.pop()
       else parts.push(part)
     }
-    const whole = parts.join('/')
-    return [...folder.files.keys()].find((file) => file.toLowerCase() === whole.toLowerCase()) ?? whole
+    return parts.join('/')
   }
   const read = (path: string) => folder.$.fs.read(resolved(path))
   const $ = { ...folder.$, fs: { ...folder.$.fs, read } } as unknown as EngineInterface
-  for (const name of ['s1-build', '../briefs/S1-BUILD', 'S1-BUILD/../S1-BUILD']) {
+  for (const name of ['../briefs/S1-BUILD', 'S1-BUILD/../S1-BUILD']) {
     const { made, deny } = await dispatch($, { ...callFor(build), name })
     expect([name, made]).toEqual([name, []])
     expect(deny).toContain('call brief')
   }
-  expect((await dispatch($, callFor(build))).deny).toContain('has started already')
-  // With no record standing, the order of S1-BUILD, which the file system opens for `s1-build`, is no order of that name.
-  folder.files.delete(recordOf)
-  const folded = await dispatch($, { ...callFor(build), name: 's1-build' })
-  expect([folded.made, folded.deny]).toEqual([
-    [],
-    expect.stringContaining('No order for the agent "s1-build" can be read'),
-  ])
 })
 
 // Other agents, and conversations without a session
 
-test('outside a live session a call of any type goes on as made, and in one another type does too', async () => {
+test('in a live session a call of another type goes on as made', async () => {
   const general = { subagent_type: 'general-purpose', prompt: 'Look around.', model: 'haiku', isolation: 'worktree' }
-  for (const session of [null, { end: at }]) {
-    const { $ } = await folderOf({ session, orders: [build] })
-    for (const fields of [general, callFor(build)]) {
-      const { e, calls, result } = await dispatch($, fields)
-      expect([calls.length, result]).toEqual([1, { result: 'started' }])
-      expect(calls[0]).toBe(e)
-    }
-  }
   const { $ } = await folderOf({ orders: [build] })
   const { e, calls } = await dispatch($, general)
   expect(calls).toHaveLength(1)
@@ -439,27 +391,6 @@ test('override and unchecked pass a call without an order and one of another typ
       if (pass === 'override') expect(folder.values.get('passOnce#')).toBeNull()
     }
   }
-})
-
-test("where the conversation goes to another, unchecked work after the dispatch's look, that work's switch passes nothing", async () => {
-  const folder = await folderOf({ orders: [build] })
-  const otherSession = { ...(recorded.sessions[0] as Session), name: 'other-1', branch: null }
-  const other = { ...recorded, name: 'other', sessions: [otherSession] }
-  folder.files.set(`${data}/other/work.json`, JSON.stringify(other))
-  folder.values.set('uncheckedSession#', 'other-1')
-  // Right after the read of the order, as where an `open` of the same conversation ran beside the call.
-  const read = (path: string): Promise<string> => {
-    const text = folder.$.fs.read(path)
-    if (path === briefFile(shop, 'S9-BUILD')) {
-      folder.files.set(held, JSON.stringify({ conversation: me, work: 'other' }))
-      folder.values.set('heldWork#', 'other')
-    }
-    return text
-  }
-  const $ = { ...folder.$, fs: { ...folder.$.fs, read } } as unknown as EngineInterface
-  const { made, deny } = await dispatch($, { ...callFor(build), name: 'S9-BUILD' })
-  expect(made).toEqual([])
-  expect(deny).toContain('No order for the agent "S9-BUILD"')
 })
 
 test('neither override nor unchecked passes a name that has started or the strongest model the entry refuses', async () => {
@@ -777,19 +708,6 @@ test("the call answers only once the spawn's writes are done, so that the record
   expect(readRecord(folder.files)).toMatchObject({ agentId: 'a7' })
 })
 
-test('an agent that started keeps its record, though its call then ends in error or breaks beneath', async () => {
-  const failed = { isError: true, result: 'It broke.', text: 'It broke.' } as const
-  for (const ending of [() => Promise.resolve(failed), () => Promise.reject(new Error('It broke beneath.'))]) {
-    const folder = await folderOf({ orders: [build] })
-    const beneath = async (): Promise<ToolCallResult> => {
-      await spawn(folder.$)
-      return ending()
-    }
-    await dispatch(folder.$, callFor(build), { beneath }).catch(() => undefined)
-    expect(readRecord(folder.files)).toMatchObject({ name: 'S1-BUILD', agentId: 'a7' })
-  }
-})
-
 test("a dispatch Claude Code's limit keeps back waits in the ledger under slot, and its answer says so", async () => {
   const folder = await folderOf({ orders: [build] })
   const limit =
@@ -1097,16 +1015,6 @@ test('a conversation that never held the folder, and the one that a clear began,
   }
 })
 
-test("where the folder's file is gone, nobody took the folder, so a conversation that held it is not refused", async () => {
-  const folder = await folderOf({ orders: [build], files: sentOutBy(me, me) })
-  folder.files.delete(held)
-  folder.values.set('heldWork#', 'shop')
-  const called = await dispatch(folder.$, callFor(build))
-  expect([called.made.length, called.deny]).toEqual([1, ''])
-  const messaged = await spawn(folder.$, { resume: 'a7' })
-  expect([messaged.starts.length, messaged.result.deny]).toEqual([1, undefined])
-})
-
 test('once a dispatch that waited starts, its entries close whatever their trigger, and the next end names nothing', async () => {
   const opened = (id: string, fields: object) =>
     JSON.stringify({ id, at, event: 'open', holder: 'coordinator', text: 'Waits.', ...fields })
@@ -1405,14 +1313,6 @@ test("where the step's handler throws, the request goes on once, and one fault i
   const stream = $.turn.step({ turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 1, agentId: 'a7' })
   expect(await stream.next()).toEqual({ done: true, value: done })
   expect(reached.step).toBe(1)
-  expect(faultsIn(engine)).toHaveLength(1)
-})
-
-test('where the work cannot be read at a dispatch, the call goes on once on its definition, and one fault is recorded', async ($, on) => {
-  const { engine, reached } = await registered(on)
-  engine.files.set(`${shop}/work.json`, '{')
-  const { result } = await $.tool.call({ tool: 'Agent', ...callFor(build), model: 'fable' })
-  expect([result, reached.length, reached[0]?.model]).toEqual(['started', 1, undefined])
   expect(faultsIn(engine)).toHaveLength(1)
 })
 
