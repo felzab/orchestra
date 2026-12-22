@@ -17,7 +17,7 @@ import { endUnwritten } from './work.ts'
  * Each branch that stays, with its last commit, as the log's line `discarded` holds them. The tree's own stays where the
  * session's branch does not hold that commit. A second one stays where the tree stood on no branch or on another one.
  */
-interface Kept {
+export interface Kept {
   readonly branches: readonly { readonly branch: string; readonly tip: string }[]
 }
 

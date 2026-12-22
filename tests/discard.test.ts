@@ -332,7 +332,7 @@ test('without its line in the log the tree stays, though the work is committed',
     prepare(made)
     const { text, exitCode } = await made.call()
     expect(text).toContain(word)
-    expect(text).toContain(`the tree of ${name} was not removed`)
+    expect(text).toContain(`${name}'s copy of the project was not removed`)
     expect([exitCode, made.treeStands()]).toEqual([1, true])
     expect(made.does('/shop', 'log', '-1', '--format=%s', branch)).toBe(unfinished)
   }
@@ -360,4 +360,11 @@ test('git changes nothing in a folder that is no tree of the agent, which is nam
     expect(text).toContain(discardTexts.treeStays(name, ''))
     expect(text).toContain(branch)
   }
+
+  // Nobody has looked into the folder, so that it held nothing is not known.
+  const empty = shop()
+  empty.files.delete(`${tree}/.git`)
+  const { text } = await empty.call()
+  expect(text).toContain(discardTexts.treeStays(name, ''))
+  expect(text).not.toContain(discardTexts.noneKept)
 })

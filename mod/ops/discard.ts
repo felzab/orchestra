@@ -1,16 +1,16 @@
 // Gives up an agent's work: what it left stays on its branch for a time, and its tree goes.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
-import { logFolder, workFile, workFolder } from '../core/paths.ts'
-import { asHelper, asLogLine, asWork, isOfKind, type Helper } from '../core/records.ts'
+import { workFile, workFolder } from '../core/paths.ts'
+import { asHelper, asWork, type Helper } from '../core/records.ts'
 import type { AgentTree, Call, Operation, Outcome, Scope } from '../core/types.ts'
 import { findStarted, isName, recordFile, runs } from '../io/agents.ts'
 import { endClaims } from '../io/claims.ts'
 import { look } from '../io/holder.ts'
-import { keepWork } from '../io/keep-work.ts'
+import { keepWork, type Kept } from '../io/keep-work.ts'
 import { logLine } from '../io/log.ts'
 import { removeTree } from '../io/remove-tree.ts'
-import { readJson, readLines } from '../io/store.ts'
+import { readJson } from '../io/store.ts'
 import { noteTip } from '../io/tree-record.ts'
 import { endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
@@ -87,20 +87,16 @@ export async function giveUp(
 
   const { text: why, isMasked, fault } = await maskWords($, scope, reason)
   await step(discardSteps.record, () => noteTip($, scope, { work, name }))
-  const unlogged = await step(discardSteps.record, () =>
-    note($, scope, { work, folder }, { agent: name, branches, reason: why }),
-  )
+  const unlogged = await step(discardSteps.record, () => note($, scope, work, { agent: name, branches, reason: why }))
   if (unlogged !== null) return failed(discardTexts.unlogged(name, unlogged))
   await step(discardSteps.record, () => endClaims($, scope, { work, name, why: 'discarded' }))
 
-  const said = [
-    branches.length === 0 ? discardTexts.noneKept : discardTexts.kept(branches),
-    isMasked ? secretStrings.notKept : null,
-    fault,
-  ]
+  const isNothing = branches.length === 0
+  const said = [isNothing ? null : discardTexts.kept(branches), isMasked ? secretStrings.notKept : null, fault]
   const removed = await step(discardSteps.remove, () => removeTree($, scope, tree, 'discarded'))
   if (removed.kind === 'kept') return failed(ran([discardTexts.treeStays(name, removed.why), ...said]).text)
-  return ran([discardTexts.givenUp(name), ...said])
+  // In a folder that stays nobody may have looked, so only here it is known.
+  return ran([discardTexts.givenUp(name), isNothing ? discardTexts.noneKept : null, ...said])
 }
 
 /** The tree the agent's record names, or `null` where it never had one. */
@@ -108,28 +104,13 @@ function treeIn({ agentId = null, tree = null, branch = null }: Helper): AgentTr
   return agentId === null || tree === null || branch === null ? null : { agentId, path: tree, branch, commit: null }
 }
 
-/**
- * Writes the line of the log, by which the sweep finds the branches later, and gives why that was not done, or `null`. One
- * that a call cut short has written with the same commits is enough.
- */
+/** Writes the line of the log, by which the sweep finds the branches later, and gives why that was not done, or `null`. */
 async function note(
   $: EngineInterface,
   scope: Scope,
-  { work, folder }: { readonly work: string; readonly folder: string },
-  fields: {
-    readonly agent: string
-    readonly branches: readonly { readonly branch: string; readonly tip: string }[]
-    readonly reason: string
-  },
+  work: string,
+  fields: { readonly agent: string; readonly branches: Kept['branches']; readonly reason: string },
 ): Promise<string | null> {
-  const endsOf = (branches: typeof fields.branches): string =>
-    branches.map(({ branch, tip }) => `${branch} ${tip}`).join('\n')
-  const { items } = await readLines($, logFolder(folder), asLogLine)
-  const isKnown = items.some(
-    (line) =>
-      isOfKind(line, 'discarded') && line.agent === fields.agent && endsOf(line.branches) === endsOf(fields.branches),
-  )
-  if (isKnown) return null
   // It answers `null` where this conversation holds no work any more.
   const written = (await logLine($, scope, 'discarded', fields, work)) ?? { kind: 'stopped' as const }
   return endUnwritten(written)?.text ?? null
