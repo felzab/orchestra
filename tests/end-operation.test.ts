@@ -247,13 +247,13 @@ test('a tree that holds nothing goes with its branch, what a runner without a pa
       { hasTree: false, hasBranch: true, discards: 1, says: branch },
     ],
     [
-      'a hook refuses to keep that file',
+      'a key that does not sign keeps Git from that commit',
       (one) => {
         withAgent(one, 'proof', [])
         one.write('found.txt')
-        one.git.hooks.set('pre-commit', 'the tests fail')
+        expect(one.git.run('/shop', ['config', 'commit.gpgsign', 'true']).exitCode).toBe(0)
       },
-      { ...stands, says: '> the tests fail' },
+      { ...stands, says: '> error: gpg failed to sign the data' },
     ],
     [
       'a runner that was to change a path left a file',

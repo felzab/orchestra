@@ -6,10 +6,11 @@ import type { Phase, Scope } from '../core/types.ts'
 import { sessionCutTexts } from '../text/session-cut.ts'
 import { workTexts } from '../text/work.ts'
 import { readSettings } from './config.ts'
-import { git } from './git.ts'
+import { git, isIn } from './git.ts'
 import { historyOf } from './history.ts'
 import { isHomeBranch } from './home-branch.ts'
 import { changeJson, readJson } from './store.ts'
+import { commitOf } from './tree-record.ts'
 import { endUnwritten, nameFile } from './work.ts'
 
 /**
@@ -57,10 +58,10 @@ export async function cutBranch(
   const { branch: standing, mainCheckout } = history.git === 'yes' ? history : { branch: null, mainCheckout: null }
   const named = recorded?.branch ?? null
   if (standing !== null && standing === named) return goes
-  const made = named !== null && (await isCommit($, workspace, `refs/heads/${named}`)) ? named : null
+  const made = named !== null && (await commitOf($, workspace, `refs/heads/${named}`)) !== null ? named : null
   if (made === null && standing !== null && (mainCheckout !== null || (await isHomeBranch($, scope)))) {
     const wanted = base === null ? null : await findBase($, scope, base, standing)
-    if (wanted !== null && !(await succeeds($, workspace, ['merge-base', '--is-ancestor', wanted.ref, 'HEAD']))) {
+    if (wanted !== null && !(await isIn($, workspace, wanted.ref, 'HEAD', 'no'))) {
       return stops(sessionCutTexts.notIn(wanted.ref.replace(/^refs\/(?:heads|remotes)\//, ''), standing))
     }
     const unwritten = await note({ branch: standing, base: null, isBranchOurs: false })
@@ -145,7 +146,7 @@ async function findBase(
     if (found !== null) return found
     // A branch of another remote, as `upstream/main` in a fork.
     const other = `refs/remotes/${named}`
-    if (await isCommit($, workspace, other)) return { name: named.replace(/^[^/]+\//, ''), ref: other }
+    if ((await commitOf($, workspace, other)) !== null) return { name: named.replace(/^[^/]+\//, ''), ref: other }
     return { name, ref: `refs/heads/${name}` }
   }
   // It goes on naming a branch the remote has renamed since, so each name counts only where a commit stands behind it.
@@ -172,17 +173,8 @@ const withoutRemote = (name: string): string => name.replace(/^(?:refs\/remotes\
  */
 async function findRef($: EngineInterface, folder: string, name: string): Promise<Base | null> {
   const [local, remote] = [`refs/heads/${name}`, `refs/remotes/origin/${name}`]
-  const [isHere, isThere] = await Promise.all([isCommit($, folder, local), isCommit($, folder, remote)])
-  if (!isHere) return isThere ? { name, ref: remote } : null
-  const isBehind = isThere && (await succeeds($, folder, ['merge-base', '--is-ancestor', local, remote]))
+  const [here, there] = await Promise.all([commitOf($, folder, local), commitOf($, folder, remote)])
+  if (here === null) return there === null ? null : { name, ref: remote }
+  const isBehind = there !== null && (await isIn($, folder, local, remote, 'no'))
   return { name, ref: isBehind ? remote : local }
-}
-
-function isCommit($: EngineInterface, folder: string, ref: string): Promise<boolean> {
-  return succeeds($, folder, ['rev-parse', '--verify', '--quiet', ref])
-}
-
-async function succeeds($: EngineInterface, folder: string, args: readonly string[]): Promise<boolean> {
-  const answer = await git($, folder, args)
-  return answer !== 'missing' && answer.exitCode === 0
 }

@@ -12,6 +12,7 @@ import { mainCheckoutOf } from './own-places.ts'
 import { changeJson, readJson } from './store.ts'
 import { branchOf, commitOf, noteTree } from './tree-record.ts'
 import { setUpNote, setUpTree } from './tree-setup.ts'
+import { listTrees } from './unlanded.ts'
 import { spellPath } from './workspace.ts'
 
 /** Ten minutes, the most Claude Code gives a call. */
@@ -97,33 +98,19 @@ export function takeNote(agentId: string): string | null {
   return note
 }
 
-/** What stands in Git's list, `branch` being `null` for one that stands on a commit alone. */
-interface Listed {
-  readonly path: string
-  readonly head: string
-  readonly branch: string | null
-}
-
 /**
  * Why no tree may be made at this path on this branch, though its folder is gone. `--force` is for a folder Git still
  * lists. It would also give one branch to two checkouts, and lose the last name of a commit the gone one stood on.
  */
 async function whatBars($: EngineInterface, scope: Scope, path: string, branch: string): Promise<NoTree | null> {
-  const answer = await ask($, scope.place.workspace, ['worktree', 'list', '--porcelain'])
-  if ('refusal' in answer) return answer
-  const listed = answer.printed.split('\n\n').map((block): Listed => {
-    const valueOf = (key: string): string | null => new RegExp(`^${key} (.*)$`, 'm').exec(block)?.[1] ?? null
-    const ref = valueOf('branch')
-    return {
-      path: valueOf('worktree') ?? '',
-      head: valueOf('HEAD') ?? '',
-      branch: ref?.replace('refs/heads/', '') ?? null,
-    }
-  })
+  const listed = await listTrees($, scope.place.workspace).catch((error: unknown): NoTree => ({
+    refusal: wordError(error),
+  }))
+  if ('refusal' in listed) return listed
   // Git lists where a path leads, and the record may hold it through a link.
   const real = await spellPath($, path)
   const name = path.slice(path.lastIndexOf('/'))
-  let own: Listed | null = null
+  let own: (typeof listed)[number] | null = null
   for (const one of listed) if (one.path.endsWith(name) && (await spellPath($, one.path)) === real) own = one
   const holder = listed.find((one) => one.branch === branch && one !== own)
   if (holder !== undefined) return { refusal: treeFallbackTexts.elsewhere(branch, holder.path) }
@@ -143,8 +130,6 @@ async function whatBars($: EngineInterface, scope: Scope, path: string, branch: 
 /** On its own branch, whose log line and record stand from before. */
 async function addAgain($: EngineInterface, scope: Scope, tree: AgentTree): Promise<AgentTree | NoTree> {
   const { path, branch } = tree
-  // The lock Claude Code left where its process was killed while the agent worked. Without one git only says so.
-  await git($, scope.place.workspace, ['worktree', 'unlock', path])
   return add($, scope, tree, ['--force', path, branch], treeFallbackTexts.unfinishedAgain)
 }
 
@@ -208,7 +193,11 @@ async function add(
   unfinished = treeFallbackTexts.unfinished,
 ): Promise<AgentTree | NoTree> {
   try {
-    const answer = await git($, scope.place.workspace, ['worktree', 'add', ...args], { timeoutMs: makingLimit })
+    // On Windows, unless it is set so, git writes no path of more than 260 signs, and the copy lies deeper than the project.
+    const long = ['-c', 'core.longpaths=true']
+    const answer = await git($, scope.place.workspace, [...long, 'worktree', 'add', ...args], {
+      timeoutMs: makingLimit,
+    })
     if (answer === 'missing') return { refusal: treeFallbackTexts.gitMissing }
     return answer.exitCode === 0 ? tree : { refusal: answer.stderr.trim() }
   } catch (error) {
@@ -232,7 +221,7 @@ async function ask(
 /**
  * Copies the ignored files that the project's `.worktreeinclude` names from the main checkout into the tree, as
  * Claude Code does for its own trees (https://code.claude.com/docs/en/worktrees), before the set-up needs them. It gives
- * the sentence on what was not copied, or `null`, and never throws.
+ * the sentence on why some were not copied, or `null`, and never throws.
  */
 async function copyIncluded($: EngineInterface, scope: Scope, tree: AgentTree): Promise<string | null> {
   const list = '.worktreeinclude'
@@ -240,39 +229,22 @@ async function copyIncluded($: EngineInterface, scope: Scope, tree: AgentTree): 
     const main = await mainCheckoutOf($, scope.place.workspace)
     if (!(await $.fs.exists(`${main}/${list}`))) return null
     const named = await ask($, main, ['ls-files', '--others', '--ignored', `--exclude-from=${list}`, '-z'])
-    if ('refusal' in named) return treeFallbackTexts.noneCopied(named.refusal)
+    if ('refusal' in named) return treeFallbackTexts.notCopied(named.refusal)
     // A folder with a repository of its own, as another agent's tree, is listed by its name alone.
     const paths = named.printed.split('\0').filter((path) => path !== '' && !path.endsWith('/'))
     if (paths.length === 0) return null
-    // It ends with 1 where it ignores none of them.
+    // One that git does not ignore would count as the agent's work. It ends with 1 where it ignores none of them.
     const ignored = await git($, main, ['check-ignore', '-z', '--stdin'], { stdin: `${paths.join('\0')}\0` })
     if (ignored === 'missing' || ignored.exitCode > 1) {
-      return treeFallbackTexts.noneCopied(ignored === 'missing' ? treeFallbackTexts.gitMissing : ignored.stderr.trim())
+      return treeFallbackTexts.notCopied(ignored === 'missing' ? treeFallbackTexts.gitMissing : ignored.stderr.trim())
     }
-    const failed: string[] = []
     for (const path of ignored.stdout.split('\0').filter((one) => one !== '')) {
-      try {
-        if (!(await $.fs.exists(`${tree.path}/${path}`))) await copyFile($, `${main}/${path}`, `${tree.path}/${path}`)
-      } catch {
-        failed.push(path)
-      }
+      if (!(await $.fs.exists(`${tree.path}/${path}`))) await $.fs.copy(`${main}/${path}`, `${tree.path}/${path}`)
     }
-    return failed.length === 0 ? null : treeFallbackTexts.notCopied(failed)
+    return null
   } catch (error) {
-    return treeFallbackTexts.noneCopied(wordError(error))
+    return treeFallbackTexts.notCopied(wordError(error))
   }
-}
-
-/**
- * Copies a file into a folder that may not stand yet. Outside Windows `$.fs.copy` gives each copy the mode 600
- * (docs/platform.md, "Times and rights"), so a script could not be run there. `cp -p` keeps the mode, by POSIX.
- */
-async function copyFile($: EngineInterface, from: string, to: string): Promise<void> {
-  const { platform } = await $.session.info()
-  if (platform === 'windows') return $.fs.copy(from, to)
-  const command = 'mkdir -p "$(dirname "$2")" && cp -p "$1" "$2"'
-  const { exitCode, stderr } = await $.process.run(['sh', '-c', command, 'sh', from, to], { timeoutMs: makingLimit })
-  if (exitCode !== 0) throw new Error(stderr.trim())
 }
 
 const wordError = (error: unknown): string => (error instanceof Error ? error.message : String(error))

@@ -528,9 +528,10 @@ test('a sweep that breaks leaves the rest of the answer of begin standing, and i
   const ended = recorded.sessions.map((one) => ({ ...one, name: 'till-1', end: '2020-01-02T03:04:05+00:00' }))
   const till = { ...recorded, name: 'till', workspace: '/till', sessions: ended }
   folder.files.set(`${data}/till/work.json`, JSON.stringify(till))
+  const swept = '/home/ada/.cache/orchestra/till/till-1'
+  folder.files.set(`${swept}/a.txt`, '')
   // A listing that is none breaks the sweep. A refused call would be no fault of orchestra's.
-  const list = (path: string) =>
-    path === '/home/ada/.cache/orchestra' ? Promise.resolve(null as unknown as []) : folder.$.fs.list(path)
+  const list = (path: string) => (path === swept ? Promise.resolve(null as unknown as []) : folder.$.fs.list(path))
   const $ = { ...folder.$, fs: { ...folder.$.fs, list } } as unknown as EngineInterface
   const { text, exitCode } = await beginAfterStart({ ...folder, $ })
   expect(exitCode).toBe(0)

@@ -5,8 +5,8 @@ import { asLogLine, asWork, isOfKind, type LogLine } from '../core/records.ts'
 import type { AgentTree, Phase, Scope } from '../core/types.ts'
 import { discardTexts } from '../text/discard.ts'
 import { keepWorkTexts } from '../text/keep-work.ts'
-import { git, type GitResult } from './git.ts'
-import { type BranchStand, isOnlyMissing, standOf, tipOf } from './remove-tree.ts'
+import type { GitResult } from './git.ts'
+import { type BranchStand, isOnlyMissing, runGit, standOf, tipOf } from './remove-tree.ts'
 import { readJson, readLines } from './store.ts'
 import { branchOf } from './tree-record.ts'
 import { changedBeyondSetUp, readChanges } from './tree-setup.ts'
@@ -106,9 +106,11 @@ async function commitRest(
   const stdin = changed.map((one) => `${one}\0`).join('')
   // By standard input, since a command line of Windows ends at about 32,000 letters.
   const byInput = ['--pathspec-from-file=-', '--pathspec-file-nul']
-  const added = await runGit($, path, ['--literal-pathspecs', 'add', '-A', ...byInput], { stdin })
-  // Without the project's hooks: they guard its history, and this commit never lands.
-  const answer = hasFailed(added) ? added : await runGit($, path, ['commit', '-m', keepWorkTexts.message(name)])
+  const added = await runGit($, path, ['--literal-pathspecs', 'add', '-A', ...byInput], stdin)
+  // Without the project's hooks: they guard its history, and this commit never lands. The option is for those set in git's
+  // configuration, which run though Claude Code switches the folder of hooks off (git-commit, "--no-verify").
+  const commit = ['commit', '--no-verify', '-m', keepWorkTexts.message(name)]
+  const answer = hasFailed(added) ? added : await runGit($, path, commit)
   return hasFailed(answer) ? keepWorkTexts.notKept(name, path, wordsOf(answer)) : null
 }
 
@@ -141,19 +143,6 @@ async function isHeld($: EngineInterface, tree: string, folder: string): Promise
   return refs
     .map((ref) => ref.slice('refs/heads/'.length))
     .some((branch) => sessions.includes(branch) || branch.startsWith(branchOf('')))
-}
-
-/**
- * Every git of this module. An `add` of a tree with many files takes longer than the 30 seconds a call has by itself, and
- * on Windows git opens no path of more than 260 signs unless it is set so.
- */
-function runGit(
-  $: EngineInterface,
-  folder: string,
-  args: readonly string[],
-  init: { readonly stdin?: string } = {},
-): Promise<GitResult | 'missing'> {
-  return git($, folder, ['-c', 'core.longpaths=true', ...args], { timeoutMs: 600_000, ...init })
 }
 
 const hasFailed = (answer: GitResult | 'missing'): boolean => answer === 'missing' || answer.exitCode !== 0

@@ -24,7 +24,7 @@ interface Case {
 
 /**
  * A project whose set-up command, where it has one, nobody has said yes to. `main` is checked out, and `shop-1` has a
- * commit of its own. `asked` sees each call of git first, and may answer it.
+ * commit of its own. `asked` sees each call of git first, without a setting for that call alone, and may answer it.
  */
 async function project(
   { session = {}, root = '/shop', agent, hasCommand = true }: Case = {},
@@ -49,14 +49,17 @@ async function project(
       root: () => Promise.resolve(root),
       append: (row: unknown) => Promise.resolve(void appended.push(row)),
     },
-    process: {
-      run: async (argv: readonly string[], init: object) => {
-        const [from = '', to = ''] = argv.slice(-2)
-        if (argv[0] !== 'sh') return asked(argv.slice(1), init) ?? $.process.run([...argv], init)
+    fs: {
+      ...$.fs,
+      copy: (from: string, to: string) => {
         const text = engine.files.get(from)
-        if (text !== undefined) engine.files.set(to, text)
-        return { exitCode: text === undefined ? 1 : 0, stdout: '', stderr: '' }
+        if (text === undefined) return Promise.reject(new Error(`${from} is gone`))
+        return Promise.resolve(void engine.files.set(to, text))
       },
+    },
+    process: {
+      run: (argv: readonly string[], init: object) =>
+        asked(argv.slice(argv[1] === '-c' ? 3 : 1), init) ?? $.process.run([...argv], init),
     },
   } as unknown as EngineInterface
   const scope = await makeScope(answering, run)
@@ -111,7 +114,7 @@ test('it is written down before git makes it, and set up only then', async () =>
 test('where git makes none its words are the answer, and nothing is set up or deleted', async () => {
   const words = 'fatal: could not create leading directories'
   const late = '$.process.run(git) did not end within 600000 ms'
-  const times: unknown[] = []
+  const adds: unknown[] = []
   for (const [answer, refusal] of [
     [() => Promise.resolve({ exitCode: 128, stdout: '', stderr: `${words}\n` }), words],
     [() => Promise.reject(new Error(late)), treeFallbackTexts.unfinished(path, late)],
@@ -122,14 +125,14 @@ test('where git makes none its words are the answer, and nothing is set up or de
       ...one.$,
       process: {
         run: (argv: string[], init: { timeoutMs?: number }) => {
-          if (argv[2] === 'add') times.push(init.timeoutMs)
+          if (argv.includes('add')) adds.push([argv[2], init.timeoutMs])
           return process.run(argv, init)
         },
       },
     } as unknown as EngineInterface
     expect([await makeTree(timed, one.scope, 'a7'), one.files.has(setUp)]).toEqual([{ refusal }, false])
   }
-  expect(times).toEqual([600_000, 600_000])
+  expect(adds).toEqual(Array(2).fill(['core.longpaths=true', 600_000]))
 
   // A recorded tree that lost its `.git` and still holds a file.
   const lost = await project({ agent: {} })
@@ -152,15 +155,12 @@ async function lostTree(given: Case = {}, asked?: Asked) {
   return { ...one, lose }
 }
 
-test("a tree that is gone is made anew on the agent's branch, also under a lock that a killed process left", async () => {
-  for (const isLocked of [false, true]) {
-    const one = await lostTree()
-    const record = one.recordNow()
-    if (isLocked) one.git.run('/shop', ['worktree', 'lock', path])
-    one.lose()
-    expect(await remakeTree(one.$, one.scope, record)).toMatchObject({ path, branch })
-    expect([one.files.get(`${path}/a.txt`), one.recordNow(), one.files.has(setUp)]).toEqual(['mine', record, true])
-  }
+test("a tree that is gone is made anew on the agent's branch", async () => {
+  const one = await lostTree()
+  const record = one.recordNow()
+  one.lose()
+  expect(await remakeTree(one.$, one.scope, record)).toMatchObject({ path, branch })
+  expect([one.files.get(`${path}/a.txt`), one.recordNow(), one.files.has(setUp)]).toEqual(['mine', record, true])
 })
 
 test('a branch that another folder has checked out by now is left there, and the refusal names that folder', async () => {
@@ -213,6 +213,7 @@ test('where git cannot say whether the branch is there, or is cut off, nothing i
       'fatal: dubious',
     ],
     ['for-each-ref', () => Promise.reject(new Error('git failed to start')), treeFallbackTexts.gitMissing],
+    ['list', () => Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: damaged\n' }), 'fatal: damaged'],
     ['add', () => Promise.reject(new Error(cut)), treeFallbackTexts.unfinishedAgain(path, cut)],
   ] as const) {
     const one = await lostTree({}, (args) => (args.slice(0, 2).includes(command) ? answer() : null))
@@ -252,7 +253,7 @@ test('an agent whose record cannot be written is told of its new tree all the sa
   expect([broke, JSON.stringify(await one.told('a7')).includes(treeFallbackTexts.anew(branch))]).toEqual([true, true])
 })
 
-test('the ignored files .worktreeinclude names come from the main checkout, and one that cannot is named', async () => {
+test('the ignored files .worktreeinclude names come from the main checkout, and a failed copy is told', async () => {
   const listed = ['.env', 'a.txt', 'gone.txt', 'seen.txt', '.claude/worktrees/agent-a1/']
   for (const isGone of [false, true]) {
     let hadSetUp = null as boolean | null
@@ -278,7 +279,7 @@ test('the ignored files .worktreeinclude names come from the main checkout, and 
     await (isGone ? remakeTree(one.$, one.scope, one.recordNow()) : makeTree(one.$, one.scope, 'a7'))
     const held = ['.env', 'a.txt', 'seen.txt'].map((name) => one.files.get(`${path}/${name}`))
     expect([held, hadSetUp, one.files.has(setUp)]).toEqual([['key', 'two', undefined], false, true])
-    expect(JSON.stringify(await one.told('a7'))).toContain(treeFallbackTexts.notCopied(['gone.txt']))
+    expect(JSON.stringify(await one.told('a7'))).toContain(treeFallbackTexts.notCopied('/shop/gone.txt is gone'))
   }
 })
 

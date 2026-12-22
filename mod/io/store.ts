@@ -21,11 +21,19 @@ export interface Entry<T> {
   readonly value: T
 }
 
+/** The person's home folder, as this system's variable writes it. */
+export async function readHome($: EngineInterface): Promise<string> {
+  const { platform } = await $.session.info()
+  // Claude Code loads no mod in which the name of a variable is anything but a literal.
+  const home = platform === 'windows' ? await $.env.get('USERPROFILE') : await $.env.get('HOME')
+  if (home === undefined || home === '') throw new Error('the variable that names the home folder is not set')
+  return home
+}
+
 export async function findRoots($: EngineInterface): Promise<Roots> {
   const { platform } = await $.session.info()
   const system = platform === 'windows' || platform === 'macos' ? platform : 'linux'
-  const home = system === 'windows' ? await $.env.get('USERPROFILE') : await $.env.get('HOME')
-  if (home === undefined || home === '') throw new Error('the variable that names the home folder is not set')
+  const home = await readHome($)
   const dataHome = (await $.env.get('XDG_DATA_HOME')) ?? null
   const cacheHome = (await $.env.get('XDG_CACHE_HOME')) ?? null
   return rootsOf({ system, home, dataHome, cacheHome })
