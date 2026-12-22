@@ -29,11 +29,8 @@ test('each operation touches and is called by what the design says', () => {
     ['discard', 'the work', ['coordinator'], true],
     ['undo', 'the work', ['coordinator'], true],
     ['end', 'the work', ['coordinator'], true],
-    ['remove', 'the work', ['person'], false],
+    ['remove', 'outside the work', ['person'], false],
   ])
-  // One named work is deleted without taking the folder of another.
-  const remove = operations.filter(({ name }) => name === 'remove')
-  expect(remove.map((one) => changesOf(one, { work: 'till' }))).toEqual(['outside the work'])
 })
 
 test('the person may call what the coordinator may, and not what an agent may', () => {
