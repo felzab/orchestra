@@ -79,7 +79,8 @@ export function land(
       "In the writer's tree run git merge --no-ff --no-edit <the session's branch>, and at a conflict git merge --abort.",
       "Run the project's steps there by their commands, and commit there what they changed.",
       "Look through the changed paths. Where the person's rules deny one of them to Edit, land nothing and name the path.",
-      "In the session's checkout run git merge --no-ff --no-edit <the writer's branch>.",
+      "In the writer's tree run git switch --detach <the session's branch>, then git merge --no-ff --no-edit <the writer's branch>, note the commit git rev-parse HEAD names, and run git switch <the writer's branch>.",
+      "In the session's checkout run git merge --ff-only --no-overwrite-ignore <that commit>, and no other merge: one that fails there can throw away the person's changes.",
       noteByHand,
     ],
   }
