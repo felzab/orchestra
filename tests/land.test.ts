@@ -400,9 +400,9 @@ test("work on top of an earlier session's lands only where the session's branch 
 
 /**
  * An agent of the earlier session `shop-0`, which began before that session had a commit and merged its branch in later:
- * by itself, or in a `land` that then failed. That branch is gone since.
+ * by itself, or in a `land` that then failed. With `successor` another one took its work up since. That branch is gone.
  */
-function onLater(byLand: boolean, change: (made: Shop) => readonly Readonly<Record<string, unknown>>[]) {
+function onLater(how: 'by hand' | 'by land' | 'successor', change: (made: Shop) => readonly Readonly<Record<string, unknown>>[]) {
   const made = shop()
   const { files, does, commit, record, tips } = made
   does('/shop', 'switch', '-c', 'shop-0', 'main')
@@ -410,7 +410,13 @@ function onLater(byLand: boolean, change: (made: Shop) => readonly Readonly<Reco
   commit(tree, { 'src/till.ts': 'till\n' })
   does(tree, 'merge', '--no-ff', '--no-edit', 'shop-0')
   const created = [{ kind: 'tree', path: tree, commit: does('/shop', 'rev-parse', 'shop-1') }]
-  record({ session: 'shop-0', created, ...(byLand ? { landCommits: [tips()[1] ?? ''] } : {}) })
+  const landCommits = how === 'by hand' ? [] : [tips()[1] ?? '']
+  const before = { state: 'reported', session: 'shop-0', created, landCommits } as Partial<Helper>
+  record(before)
+  if (how === 'successor') {
+    record({ session: 'shop-1', succeeds: 'S0-BUILD' })
+    files.set(recordOf('S0-BUILD'), agentFiles('a0', 'S0-BUILD', before)[recordOf('S0-BUILD')] ?? '')
+  }
   does('/shop', 'switch', 'shop-1')
   does('/shop', 'branch', '-D', 'shop-0')
   const about = { at: '2026-01-02T03:04:05+00:00', session: 'shop-0', conversation: me }
@@ -420,22 +426,22 @@ function onLater(byLand: boolean, change: (made: Shop) => readonly Readonly<Reco
 const landingAt = (commit: string) => ({ kind: 'landed', agent: 'S1-OTHER', commit, item: null, paths: [], steps: [] })
 
 test("work of an earlier session that the agent merged in after its start counts too, where that session's branch is gone", async () => {
-  for (const byLand of [false, true]) {
+  for (const how of ['by hand', 'by land', 'successor'] as const) {
     let [landed, last] = ['', '']
-    const made = onLater(byLand, ({ commit }) => {
+    const made = onLater(how, ({ commit }) => {
       landed = commit('/shop', { 'earlier.txt': 'earlier\n' })
       // The person's own commit, which no line of the log names.
       last = commit('/shop', { 'own.txt': 'own\n' })
       return [landingAt(landed)]
     })
     const { text, exitCode } = await landAs(made)
-    const named = byLand ? last : landed
+    const named = how === 'by hand' ? landed : last
     expect([exitCode, text]).toEqual([1, landTexts.onEarlier('S1-BUILD', branch, named, 'shop-1')])
   }
 })
 
 test('a landing of an earlier session that was undone there stops nothing', async () => {
-  const made = onLater(false, ({ commit, files }) => {
+  const made = onLater('by hand', ({ commit, files }) => {
     const landed = commit('/shop', { 'earlier.txt': 'earlier\n' })
     files.delete('/shop/earlier.txt')
     return [landingAt(landed), { kind: 'undone', landing: landed, revert: commit('/shop', {}) }]

@@ -40,15 +40,15 @@ export async function findEarlierWork(
     sessionTip,
     tip,
     ownCommits,
-    taken,
+    merges,
   }: {
     readonly agent: Helper
     readonly sessionTip: string
     readonly tip: string
     /** What the agent's branch holds and the session's does not. */
     readonly ownCommits: readonly string[]
-    /** The commit of a session's branch that `land` last merged into the agent's, or `null`. */
-    readonly taken: string | null
+    /** The merges among them and among those of `land`'s, the newest first, each with the commit it brought in. */
+    readonly merges: readonly { readonly commit: string; readonly brought: string }[]
   },
 ): Promise<EarlierWork | null> {
   const { workspace } = scope.place
@@ -62,19 +62,21 @@ export async function findEarlierWork(
     found.push({ name: branch, end, left: (await ask($, workspace, ['merge-base', end, tip])).trim() })
   }
   // Orchestra deletes a branch that GitHub has merged, and the session's need not hold that merge before the next pull.
-  // The agent's branch may hold a later state of it than the one it began on. `land` merges one in, and of one that the
-  // agent merged itself the log knows the newest landing, or the newest undo.
-  if (taken !== null) found.push({ name: taken, end: taken, left: taken })
   const { items: lines } = await readLines($, logFolder(folder), asLogLine)
   const newest = lines
     .map((line) => (isOfKind(line, 'landed') ? line.commit : isOfKind(line, 'undone') ? line.revert : ''))
     .findLast((commit) => ownCommits.includes(commit))
-  if (newest !== undefined) found.push({ name: newest, end: newest, left: newest })
   const records = [agent]
   for (const name of await forerunnersOf($, scope, work, agent.name)) {
     const record = await readJson($, recordFile(folder, name), asHelper)
     if (record.kind === 'found') records.push(record.value)
   }
+  // The agent's branch may hold a later state of it than the one it began on. `land` merges one in, for this agent or one
+  // before it. Of one that an agent merged by hand the log knows the newest landing, or the newest undo, and what stands
+  // behind that is not seen: a branch of the person's that was merged by hand would else count as such a work.
+  const byLand = new Set(records.flatMap(({ landCommits = [] }) => landCommits))
+  const taken = merges.filter(({ commit }) => byLand.has(commit)).map(({ brought }) => brought)
+  found.push(...[...taken, ...(newest === undefined ? [] : [newest])].map((name) => ({ name, end: name, left: name })))
   for (const began of records.map(beganAt)) {
     // The agent may not have taken up what the one before it began on.
     if (began === null || !(await isIn($, workspace, began, tip, 'no'))) continue

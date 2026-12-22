@@ -41,12 +41,14 @@ export const landTexts = {
   /** `earlier` is the branch of another session, or a commit of it, on which the agent's work stands. */
   onEarlier: (name: string, branch: string, earlier: string, sessionBranch: string): string =>
     `${name} worked on top of an earlier session's work, which Git holds as "${earlier}", and Git does not find all of ` +
-    `that work in "${sessionBranch}". Landing ${name} would bring it in too, so nothing landed. Look whether it is missing ` +
-    'there, or came in as one squashed commit and was changed since. Where it is missing, ask the person whether it ' +
-    `belongs there.\n\nIf it is there or belongs there, ${mergeApart(sessionBranch, earlier)} Where it was there already, ` +
-    `add -s ours to that git merge, which keeps every file as "${sessionBranch}" has it. Then make the same call again.\n\nIf it does not belong there, ` +
-    `give up ${name} with "discard", and each agent whose work it took up; their commits stay on their Git branches for ` +
-    'some days. ' +
+    `that work in "${sessionBranch}". Landing ${name} would bring it in too, so nothing landed. Look how much of it is ` +
+    'there, since work that came in as one squashed commit and was changed since is not found by Git either. For what is ' +
+    `missing ask the person whether it belongs there.\n\nIf it belongs there, ${mergeApart(sessionBranch, earlier)} Then ` +
+    'make the same call again. Where all of it was there already, add -s ours to that git merge, which keeps every file as ' +
+    `"${sessionBranch}" has it. Where a part was, make two merges in that folder: with -s ours the last commit that came ` +
+    `in, which for a pull request is its last one, and then "${earlier}" without -s ours.\n\nIf what is missing does not ` +
+    `belong there, give up ${name} with "discard", and each agent whose work it took up; their commits stay on their Git ` +
+    'branches for some days. ' +
     'Then order another agent for this with "brief", without "after", and write into its notes that it takes over those ' +
     `commits, and nothing else, by git cherry-pick --no-merges ${earlier}..${branch} ^${sessionBranch}.`,
   /** The session's branch holds that work by other commits, so nobody has to be asked. */
