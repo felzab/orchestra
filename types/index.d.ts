@@ -24,6 +24,8 @@ export interface KeptAnswer {
   recommended: string | null
   answer: string
   note: string | null
+  /** When it was given. `open` writes it only into a session that began no earlier, and so into none that was open then. */
+  at: string
 }
 
 declare module 'claude-code' {
