@@ -5,6 +5,7 @@ import type { JsonObject } from '../mod/core/types.ts'
 import { keyOf } from '../mod/core/paths.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { mayRun } from '../mod/io/command-approval.ts'
+import { approvalTexts } from '../mod/text/command-approval.ts'
 import { data, held, makeCaller, me, run, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 
@@ -110,10 +111,12 @@ test('a yes is stored for each command as it stands, and a later conversation is
   const settings = { 'tree.setup': install, gate: lines, 'land.steps': [{ command: `push ${token}`, paths: ['a'] }] }
   const folder = folderOf(settings, saying('Run them'))
   expect(await folder.ask(install)).toEqual('allowed')
-  expect(commandsIn(folder.shown[0] as Shown)).toEqual(`- ${install}\n- echo "Grüße"\nls\t\\u{1b}[8m\\u{202e}\n- push ${token}`)
+  expect(commandsIn(folder.shown[0] as Shown)).toEqual(
+    `- ${install}\n- echo "Grüße"\nls\t\\u{1b}[8m\\u{202e}\n- push ${token}`,
+  )
   const entry = { words: 'Run them', argument: null, work: 'shop', workspace: '/shop' }
   expect(folder.stored()).toMatchObject([
-    { ...entry, digest },
+    { ...entry, digest, question: approvalTexts.question([install]) },
     { ...entry, digest: 'd1fd7c3cc5f4b3da891e15b6ce53a3e87cecbe3ace0933d3a2718fc8534042e8' },
     entry,
   ])
@@ -121,6 +124,10 @@ test('a yes is stored for each command as it stands, and a later conversation is
   const later = folderOf(settings, esc, { files: Object.fromEntries(folder.files) })
   for (const command of [install, lines, `push ${token}`]) expect(await later.ask(command)).toEqual('allowed')
   expect(later.shown).toEqual([])
+  // Whoever deletes the files takes the yes back, in the conversation that gave it too.
+  for (const path of [...folder.files.keys()]) if (path.includes('/policies/')) folder.files.delete(path)
+  await folder.ask(install)
+  expect(folder.shown.length).toEqual(2)
 })
 
 test('a stored yes counts for that text in that folder alone, and one that cannot be read counts as none', async () => {
@@ -153,6 +160,9 @@ test('a no holds for each command that was shown until its text changes, and is 
   folder.change({ ...all, gate: 'pnpm test -r' })
   await folder.ask('pnpm test -r')
   expect(folder.shown.slice(1).map(commandsIn)).toEqual(['- pnpm test -r'])
+  // A yes stored since then is the newer word.
+  folder.files.set(`${data}/policies/y.json`, yesTo({}))
+  expect(await folder.ask(install)).toEqual('allowed')
 })
 
 test('no answer and words of the person count neither as a yes nor as a no', async () => {
@@ -256,5 +266,10 @@ test('a yes that cannot be stored counts for this conversation', async () => {
         : write(path, text)
     expect([await folder.ask(install), await folder.ask(install, false)]).toEqual(['allowed', 'allowed'])
     expect([breaks, folder.stored(), folder.shown.length]).toEqual([breaks, [], 1])
+    // `/cd` leads the conversation to another project.
+    const session = { ...folder.$.session, root: () => Promise.resolve('/other') }
+    folder.files.set('/other/a.txt', '')
+    const scope = await makeScope({ ...folder.$, session }, run)
+    expect(await mayRun(folder.$, scope, install, false)).toEqual('unasked')
   }
 })
