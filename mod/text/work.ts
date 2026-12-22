@@ -57,8 +57,8 @@ export const workTexts = {
     'Several works wait in this folder, and none was taken. Go on with one by /orchestra:do begin work=<its name>.',
   /** For the model, where the session's branch could not be checked out, before what the lifted stop had held back. */
   dispatchLater:
-    'Dispatch nothing before begin has ended with exit code 0: until then another branch is checked out than the ' +
-    "session's, and an agent would build on its commits.",
+    'Dispatch nothing before begin has ended with exit code 0: until then it is not sure that an agent would build ' +
+    "on the session's commits.",
   waitToo: (work: string, others: readonly string[]): string =>
     `Beside "${work}" these wait here: ${quoted(others)}. Go on with one by /orchestra:do begin work=<its name>.`,
   notWaiting: (waiting: readonly string[]): string =>

@@ -199,6 +199,15 @@ test('a step runs in the tree where a path of the landing matches, and one that 
   expect(made.steps).toHaveLength(steps)
 })
 
+test('where the settings leave open which steps there are, the landing ends and names the file', async () => {
+  const made = await makeTree({ steps: { build: { paths: ['src/**'] } } })
+  const file = '/shop/.claude/orchestra/config.json'
+  for (const text of ['{"land.steps": [', '{"land.steps": 7}']) {
+    made.files.set(file, text)
+    expect(await runSteps(made.$, made.landing)).toEqual({ kind: 'stops', text: expect.stringContaining(file) })
+  }
+})
+
 for (const setUp of [undefined, 'npm ci']) {
   test(`after a failed step the tree is as before, with tree.setup ${setUp ?? 'not set'}`, async () => {
     const get = (): Made => made
