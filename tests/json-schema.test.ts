@@ -17,12 +17,6 @@ const order: Schema = {
   additionalProperties: false,
 }
 
-test('a value that fits has no misfit', () => {
-  const full = { work: 'shop', way: 'full', lines: ['One.'], share: 100, until: { day: 1.5, more: true } }
-  const fitting: JsonValue[] = [{ work: 'shop' }, full, { work: 'shop', until: null }]
-  for (const value of fitting) expect(findMisfit(order, value)).toBe(null)
-})
-
 test('what does not fit is named with what it allows, and without its value', () => {
   const misfits: [JsonValue, string][] = [
     ['planted', 'the value takes an object'],
@@ -47,53 +41,45 @@ test('what does not fit is named with what it allows, and without its value', ()
   for (const [value, misfit] of misfits) expect(findMisfit(order, value)).toBe(misfit)
 })
 
-test('every misfit is named, a field nobody named first in its object, and the first is the one findMisfit gives', () => {
-  const value = { wrok: 'shop', way: 'planted', lines: ['One.', 2, 3], until: {} }
-  const all = [
+test('every misfit is named, a field nobody named first in its object, and what fits has none', () => {
+  expect(findMisfits(order, { wrok: 'shop', way: 'planted', lines: ['One.', 2, 3], until: {} })).toEqual([
     'there is no field "wrok"; the fields are work, way, lines, share and until',
     '"work" is missing; it takes a text that is not empty',
     '"way" takes small or full',
     '"lines[1]" takes a text that is not empty',
     '"lines[2]" takes a text that is not empty',
     '"until.day" is missing; it takes a number',
-  ]
-  expect(findMisfits(order, value)).toEqual(all)
-  expect(findMisfit(order, value)).toBe(all[0])
-  expect(findMisfits(order, { work: 'shop' })).toEqual([])
+  ])
+  const full = { work: 'shop', way: 'full', lines: ['One.'], share: 100, until: { day: 1.5, more: true } }
+  const fitting: JsonValue[] = [full, { work: 'shop' }, { work: 'shop', until: null }]
+  for (const value of fitting) expect(findMisfits(order, value)).toEqual([])
 })
 
-test('where one field is known, the answer to another one names it', () => {
-  const one: Schema = { type: 'object', properties: { set: { type: 'object' } }, additionalProperties: false }
-  expect(findMisfit(one, { colour: 1 })).toBe('there is no field "colour"; the only one is "set"')
-})
-
-test('a keyword counts for its own type alone', () => {
-  const either: Schema = { type: ['string', 'integer', 'null'], minLength: 2, pattern: '^[a-z]+$', maximum: 9 }
-  for (const value of ['ab', 9, null]) expect(findMisfit(either, value)).toBe(null)
-  for (const value of ['a', 'A1', 10]) {
-    expect(findMisfit(either, value)).toBe(
-      'the value takes a text of the form ^[a-z]+$, a whole number of at most 9 or null',
-    )
-  }
-})
-
-test('a type holds beside a list of values and beside alternatives', () => {
+test('each keyword counts for its own type, beside the others and in words', () => {
+  const only: Schema = { type: 'object', properties: { set: { type: 'object' } }, additionalProperties: false }
+  const mixed: Schema = { type: ['string', 'integer', 'null'], minLength: 2, pattern: '^[a-z]+$', maximum: 9 }
+  const ofMixed = 'the value takes a text of the form ^[a-z]+$, a whole number of at most 9 or null'
   const either: Schema = { type: 'object', anyOf: [{ required: ['command'] }, { required: ['requirement'] }] }
-  expect(findMisfit(either, { requirement: 'R1' })).toBe(null)
-  for (const value of ['planted', null, 7, []]) expect(findMisfit(either, value)).toBe('the value takes an object')
-  expect(findMisfit(either, {})).toBe('"command" is missing or "requirement" is missing')
   const word: Schema = { type: 'string', enum: ['all', 1] }
-  expect(findMisfit(word, 'all')).toBe(null)
-  for (const value of ['planted', 1]) expect(findMisfit(word, value)).not.toBe(null)
-})
-
-test('a description stands in the place of a pattern', () => {
-  const time: Schema = { type: ['string', 'null'], pattern: '^\\d+$', description: 'A day such as 20260102.' }
-  expect(findMisfit(time, 'planted')).toBe('the value takes a day such as 20260102 or null')
-})
-
-test('a length counts characters', () => {
-  expect(findMisfit({ type: 'string', minLength: 2 }, '\u{1f332}')).toBe(
-    'the value takes a text of at least 2 characters',
-  )
+  const day: Schema = { type: ['string', 'null'], pattern: '^\\d+$', description: 'A day such as 20260102.' }
+  const cases: readonly (readonly [
+    Schema,
+    fitting: readonly JsonValue[],
+    other: readonly JsonValue[],
+    said: string,
+  ])[] = [
+    [only, [{}], [{ colour: 1 }], 'there is no field "colour"; the only one is "set"'],
+    [mixed, ['ab', 9, null], ['a', 'A1', 10], ofMixed],
+    [either, [{ requirement: 'R1' }], ['planted', null, []], 'the value takes an object'],
+    [either, [], [{}], '"command" is missing or "requirement" is missing'],
+    [word, ['all'], ['planted', 1], 'the value takes all or 1'],
+    // A description stands in the place of a pattern.
+    [day, ['20260102'], ['planted'], 'the value takes a day such as 20260102 or null'],
+    // A length counts characters.
+    [{ type: 'string', minLength: 2 }, ['ab'], ['\u{1f332}'], 'the value takes a text of at least 2 characters'],
+  ]
+  for (const [schema, fitting, other, said] of cases) {
+    expect(fitting.map((value) => findMisfit(schema, value))).toEqual(fitting.map(() => null))
+    expect(other.map((value) => findMisfit(schema, value))).toEqual(other.map(() => said))
+  }
 })

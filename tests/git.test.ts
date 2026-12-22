@@ -41,7 +41,7 @@ test('the program finds the made-up git: its branches, and a worktree with its m
   expect(await historyOf($, '/shop')).toEqual({ git: 'yes', mainCheckout: null, branch: 'shop-1', commit })
   expect(await after($, '/shop', ['worktree', 'add', '-b', 'till', '/trees/till'])).toEqual([0, ''])
   expect(await historyOf($, '/trees/till')).toEqual({ git: 'yes', mainCheckout: '/shop', branch: 'till', commit })
-  expect(await historyOf($, '/elsewhere')).toEqual({ git: 'no', outer: null })
+  expect(await historyOf($, '/elsewhere')).toEqual({ git: 'no', outer: null, hasRepository: false })
 })
 
 test('a file the program writes is one git sees, and a merge brings it over', async () => {

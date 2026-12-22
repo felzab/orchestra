@@ -64,8 +64,9 @@ declare module 'claude-code' {
        */
       gitSetUp: boolean
       /**
-       * Whether the person said no to a command of the project's file, under the SHA-256 of its text in hex. It holds for
-       * this session, and a changed command is asked about anew.
+       * The person's answer in this conversation to a command of the project's file, under the SHA-256 in hex of the folder's
+       * path, a line break and the command: `true` for a no, and `false` for a yes that could not be stored, which allows
+       * the command here. A yes that is stored stands in `policies/` alone, and counts before a no.
        */
       refusedCommands: StateFamily<boolean>
     }

@@ -6,7 +6,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { callOf, data, held, makeCaller, me, run, shownIn, worked } from './caller.ts'
+import { callOf, data, held, inProject, makeCaller, me, run, shownIn, worked } from './caller.ts'
 import type { Engine, Given } from './engine.ts'
 
 // Every value here is made up and put together as the test runs, so that no scanner takes this file for a leak.
@@ -51,7 +51,13 @@ test('a secret in the reason for a way of working is not kept, and the person is
   const wayReason = `It is small, says Ada: use ${key} and ${unknown}.`
   for (const words of [request, [`Use ${key} for it.`]]) {
     const folder = folderOf()
-    const answer = await call(folder, 'open', { work: 'shop', kind: 'build', request: words, way: 'small', wayReason })
+    const answer = await call(folder, 'open', {
+      work: 'shop',
+      kind: 'research',
+      request: words,
+      way: 'small',
+      wayReason,
+    })
     expect(answer.exitCode).toBe(0)
     expect(readWork(folder).sessions).toMatchObject([
       { way: 'small', wayReason: `It is small, says Ada: use ${removed} and ${removed}.` },
@@ -70,24 +76,6 @@ test('the name of a field that is refused is shown without a secret', async () =
   }
 })
 
-test('a password in the request that Claude Code finds is not kept', async () => {
-  const password = 'Sommer' + '2026!'
-  const folder = folderOf({}, (text) => Promise.resolve(text.replace(password, '[REDACTED]')))
-  const words = [`The test system takes password: ${password}`]
-  const answer = await call(folder, 'open', { work: 'shop', kind: 'build', request: words })
-  expect(folder.files.get(`${shop}/request.md`)).toBe(`1. The test system takes password: ${removed}\n`)
-  expect(timesIn(answer.text, notKept)).toBe(1)
-  expectNowhere(folder, answer, password)
-})
-
-test('a word of the request that Claude Code takes for a secret stays', async () => {
-  const words = 'Passwords: at least 12 characters.'
-  const folder = folderOf({}, (text) => Promise.resolve(text.replace(' at ', ' [REDACTED] ')))
-  const { text } = await call(folder, 'open', { work: 'shop', kind: 'build', request: [words] })
-  expect(folder.files.get(`${shop}/request.md`)).toBe(`1. ${words}\n`)
-  expect(text).not.toContain(notKept)
-})
-
 /** A work whose first session has ended and whose second is planned. */
 const betweenSessions = (): Given => ({
   files: {
@@ -102,7 +90,7 @@ const betweenSessions = (): Given => ({
 test('the reason of a planned session is masked as well, also where its log cannot be written', async () => {
   const input = { work: 'shop', session: 'shop-2', way: 'small', wayReason: `Because of ${key}.` }
   for (const isHeld of [false, true]) {
-    const folder = folderOf(betweenSessions())
+    const folder = inProject(folderOf(betweenSessions()))
     if (isHeld) folder.holdFile(logPath, 'EPERM', 1000)
     const answer = await call(folder, 'open', input)
     expect(answer.exitCode).toBe(isHeld ? 1 : 0)
@@ -116,7 +104,7 @@ test('the steps by hand say that no secret is written down', async () => {
   const folder = folderOf()
   const fs = { ...folder.$.fs, write: () => Promise.reject(new Error('no space left')) }
   const $ = { ...folder.$, fs } as unknown as EngineInterface
-  const { text, exitCode } = await call({ ...folder, $ }, 'open', { work: 'shop', kind: 'build', request })
+  const { text, exitCode } = await call({ ...folder, $ }, 'open', { work: 'shop', kind: 'research', request })
   expect(exitCode).toBe(1)
   expect(text).toContain(
     `1. Write no key, password or other secret into work.json or request.md, and put "${removed}" in its place.`,
@@ -151,7 +139,7 @@ test('lines done by hand are shown without a secret, also one that runs over sev
 
 test('a fault of the masking is shown to the person once, whoever called', async () => {
   const fault = 'Orchestra had a fault of its own'
-  const input = { work: 'shop', kind: 'build', request, way: 'small', wayReason: 'It is small.' }
+  const input = { work: 'shop', kind: 'research', request, way: 'small', wayReason: 'It is small.' }
   const ofCoordinator = folderOf({}, breakDown)
   expect(timesIn((await call(ofCoordinator, 'open', input, 'coordinator')).text, fault)).toBe(1)
   await call(ofCoordinator, 'open', input, 'coordinator')

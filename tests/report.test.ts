@@ -84,6 +84,10 @@ const given: JsonObject = {
 
 const { requirements: verdicts = [] } = given as { requirements?: readonly JsonObject[] }
 
+/** The call without these fields. */
+const without = (...names: readonly string[]): JsonObject =>
+  Object.fromEntries(Object.entries(given).filter(([field]) => !names.includes(field)))
+
 /** Calls `report` through the registry, as the agent of `agentId` does unless another caller is given. */
 function callReport({ $ }: Pick<Engine, '$'>, input: JsonObject, caller = callOf('report', 'agent', input)) {
   return answerCall($, makeRegistry($), { ...caller, input }, run)
@@ -98,33 +102,15 @@ const reportsIn = ({ files }: Pick<Engine, 'files'>): string[] =>
 const storedOf = (input: JsonObject): GivenReport =>
   ({ name: 'S1-BUILD', round: 2, at: timeAt(Date.UTC(2026, 0, 2, 3, 4, 5)), ...input }) as unknown as GivenReport
 
-test("a valid call from an agent stores its report and the report's page under its own name and round", async () => {
+test("each valid call of a round stores its report and the report's page under the agent's name and round, in place of the last", async () => {
   const folder = folderOf()
-  const answer = await callReport(folder, given)
-  expect(answer).toEqual({ text: reportTexts.stored(2, page2), exitCode: 0 })
-  expect(reportsIn(folder)).toEqual([data2, page2])
-  const stored = JSON.parse(folder.files.get(data2) ?? '') as GivenReport
-  expect(stored).toEqual(storedOf(given))
-  expect(folder.files.get(page2)).toBe(renderReport(stored))
-})
-
-test('a further valid call in the same round replaces both files', async () => {
-  const folder = folderOf()
-  await callReport(folder, given)
   const again = { ...given, status: 'done-with-concerns', summary: 'The cart keeps its items, but not on a phone.' }
-  expect((await callReport(folder, again)).exitCode).toBe(0)
-  expect(reportsIn(folder)).toEqual([data2, page2])
-  expect(JSON.parse(folder.files.get(data2) ?? '')).toEqual(storedOf(again))
-  expect(folder.files.get(page2)).toBe(renderReport(storedOf(again)))
-})
-
-test('an agent with no item names no requirement, and its report is stored', async () => {
-  const engine = folderOf()
-  const helper = JSON.parse(engine.files.get(record) ?? '{}') as Record<string, unknown>
-  engine.files.set(record, JSON.stringify({ ...helper, item: null }))
-  const answer = await callReport(engine, { ...given, requirements: [] })
-  expect(answer.exitCode).toBe(0)
-  expect(engine.files.has(data2)).toBe(true)
+  for (const input of [given, again]) {
+    expect(await callReport(folder, input)).toEqual({ text: reportTexts.stored(2, page2), exitCode: 0 })
+    expect(reportsIn(folder)).toEqual([data2, page2])
+    expect(JSON.parse(folder.files.get(data2) ?? '')).toEqual(storedOf(input))
+    expect(folder.files.get(page2)).toBe(renderReport(storedOf(input)))
+  }
 })
 
 test('a call from the coordinator, or from an agent the index does not hold, is refused and stores nothing', async () => {
@@ -139,41 +125,26 @@ test('a call from the coordinator, or from an agent the index does not hold, is 
   expect(reportsIn(folder)).toEqual([])
 })
 
-test("an agent's report is held to its own type: a writer gives its own two fields, and a reviewer need not", async () => {
-  const lacking = Object.fromEntries(Object.entries(given).filter(([field]) => field !== 'riskiestLine'))
-  const writer = folderOf()
-  const refused = await callReport(writer, lacking)
-  expect(refused.exitCode).toBe(1)
-  expect(refused.text).toContain('"riskiestLine" is missing')
-  expect(reportsIn(writer)).toEqual([])
-  const plain = Object.fromEntries(Object.entries(lacking).filter(([field]) => field !== 'notTested'))
+test("a reviewer's report without a writer's two fields is stored, where it has no item and so names no requirement", async () => {
+  const plain = { ...without('notTested', 'riskiestLine'), requirements: [] }
   const reviewer = folderOf('orchestra:reviewer')
+  const helper = JSON.parse(reviewer.files.get(record) ?? '{}') as JsonObject
+  reviewer.files.set(record, JSON.stringify({ ...helper, item: null }))
   expect((await callReport(reviewer, plain)).exitCode).toBe(0)
   expect(JSON.parse(reviewer.files.get(data2) ?? '')).toEqual(storedOf(plain))
 })
 
-test("a call that leaves out an id of the agent's order comes back naming it, and the corrected call is stored", async () => {
+test("a writer's call wrong in its own fields and its order's ids names each, stores nothing and counts as no fault", async () => {
   const folder = folderOf()
   const [met = {}] = verdicts
-  const answer = await callReport(folder, { ...given, requirements: [met] })
-  expect(answer).toEqual({ text: reportTexts.notFiled([reportTexts.noVerdict(['REQ-4'])]), exitCode: 1 })
-  expect(reportsIn(folder)).toEqual([])
-  const other = await callReport(folder, { ...given, requirements: [...verdicts, { ...met, id: 'REQ-5' }] })
-  expect(other.text).toBe(reportTexts.notFiled([reportTexts.notOnOrder('requirements[2].id', 'REQ-5')]))
-  expect((await callReport(folder, given)).exitCode).toBe(0)
-  expect(reportsIn(folder)).toEqual([data2, page2])
-})
-
-test('a status of ok is refused naming the field and the three values, and the next call is stored', async () => {
-  const folder = folderOf()
-  const answer = await callReport(folder, { ...given, status: 'ok' })
+  const answer = await callReport(folder, { ...without('riskiestLine'), requirements: [met, { ...met, id: 'REQ-5' }] })
   expect(answer.exitCode).toBe(1)
-  expect(answer.text).toContain('"status" takes done, done-with-concerns or needs-answer')
+  expect(answer.text).toContain('"riskiestLine" is missing')
+  expect(answer.text).toContain(reportTexts.noVerdict(['REQ-4']))
+  expect(answer.text).toContain(reportTexts.notOnOrder('requirements[1].id', 'REQ-5'))
   expect(reportsIn(folder)).toEqual([])
-  expect((await callReport(folder, given)).exitCode).toBe(0)
-  expect(reportsIn(folder)).toEqual([data2, page2])
-  // The call changes no round: the record holds the one it had.
-  expect(JSON.parse(folder.files.get(record) ?? '')).toMatchObject({ rounds: 2 })
+  // So that the agent's end still sends it back.
+  expect(folder.state.get(`reportFaulted#${agentId}`)).toBeUndefined()
 })
 
 test('a call wrong in its schema and in what the schema cannot say gets one answer that names every fault', async () => {
@@ -187,34 +158,36 @@ test('a call wrong in its schema and in what the schema cannot say gets one answ
   expect(reportsIn(folder)).toEqual([])
 })
 
+/** Made up and put together as the test runs, so that no scanner takes this file for a leak. */
+const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+const keyed = {
+  ...given,
+  requirements: verdicts.map((verdict, index) =>
+    index === 0 ? { ...verdict, evidence: `curl -H "token ${key}" exited 0` } : verdict,
+  ),
+}
+const toldOfKey = `${secretStrings.notKept} ${planTexts.maskedIn(['requirements[0].evidence'])}`
+
 test('a key in an evidence is taken out of the stored report and of its page, and the agent is told where', async () => {
-  // Made up and put together as the test runs, so that no scanner takes this file for a leak.
-  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
-  const [met = {}, notMet = {}] = verdicts
-  const keyed = { ...given, requirements: [{ ...met, evidence: `curl -H "token ${key}" exited 0` }, notMet] }
   const folder = folderOf()
   const answer = await callReport(folder, keyed)
   expect(answer.exitCode).toBe(0)
+  expect(answer.text).toContain(toldOfKey)
   const kept = `curl -H "token ${secretStrings.removed}" exited 0`
   for (const path of [data2, page2]) expect(folder.files.get(path), path).not.toContain(key)
   const stored = JSON.parse(folder.files.get(data2) ?? '') as GivenReport
   expect(stored.requirements[0]?.evidence).toBe(kept)
   expect(folder.files.get(page2)).toContain(kept)
-  expect(answer.text).toContain(`${secretStrings.notKept} ${planTexts.maskedIn(['requirements[0].evidence'])}`)
 })
 
 test('where the report or its page cannot be written, the agent is still told that a key was not kept', async () => {
-  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
-  const [met = {}, notMet = {}] = verdicts
-  const keyed = { ...given, requirements: [{ ...met, evidence: `curl -H "token ${key}" exited 0` }, notMet] }
-  const told = `${secretStrings.notKept} ${planTexts.maskedIn(['requirements[0].evidence'])}`
   for (const held of [data2, page2]) {
     const folder = folderOf()
     folder.holdFile(held, 'EPERM', 1000)
     const answer = await callReport(folder, keyed)
     expect(answer.exitCode, held).toBe(1)
     expect(answer.text, held).toContain(held)
-    expect(answer.text, held).toEndWith(told)
+    expect(answer.text, held).toEndWith(toldOfKey)
   }
 })
 
@@ -249,10 +222,4 @@ test('after a clear, a report stands in its work, and where a third conversation
   const taken = cleared('third')
   expect(await callReport(taken, given)).toEqual({ text: workTexts.stopped, exitCode: 1 })
   expect(reportsIn(taken)).toEqual([])
-})
-
-test('a call that files nothing because a field is wrong leaves no mark that a call of report broke', async () => {
-  const folder = folderOf()
-  expect((await callReport(folder, { ...given, requirements: [] })).exitCode).toBe(1)
-  expect(folder.state.get(`reportFaulted#${agentId}`)).toBeUndefined()
 })

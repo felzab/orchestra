@@ -11,7 +11,6 @@ export const takeoverStrings = {
   otherWork: (title: string | null): string =>
     `Another piece of work goes on in this folder now, in ${inConversation(title)}. This one stays as it is. ` +
     'Type /orchestra:start to go on here.',
-  answerLost: 'Your answer was not recorded.',
   /** Before what was done to the agents of a work that has ended, of which nothing else is said. */
   taken: 'Another conversation has taken this folder.',
   /** The agents of the work this conversation held that the step back stopped. */

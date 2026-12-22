@@ -42,8 +42,6 @@ interface Checkout {
     readonly commit: string
     readonly message: string
     readonly unmerged: Map<string, string>
-    /** Each path it wrote on the disk. */
-    readonly written: readonly string[]
   } | null
   /** Why `worktree lock` locked it, an empty text where no reason was given, or `null` where it is not locked. */
   lock: string | null
@@ -88,6 +86,8 @@ export interface MadeUpGit {
    * runs `git config commit.gpgsign true`.
    */
   readonly hooks: Map<string, string>
+  /** Takes a branch from the remote alone, as its host does after a merge: `refs/remotes/<remote>/<branch>` stands here still. */
+  readonly dropOnRemote: (remote: string, branch: string) => void
   /** The time the next commit is made at, in milliseconds: it stands still until a test sets it. */
   readonly clock: { now: number }
   /** The commit a name stands for, or `null`. */
@@ -524,18 +524,16 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       for (const path of changed) if (!isMerge || !head.has(path)) put(at, path, result.get(path))
       return ended(isMerge ? 2 : 128, '', `${unlinkFailed(kept)}${isMerge ? '' : `fatal: ${kind} failed\n`}`)
     }
-    const open = (written: readonly string[]): void => {
-      at.open = { kind, commit, message, unmerged, written }
-    }
+    const open = { kind, commit, message, unmerged }
     const written = lay(at, head, result)
     if (unmerged.size > 0) {
       for (const path of unmerged.keys()) at.index.delete(path)
-      open([...new Set([...written, ...unmerged.keys()])])
+      at.open = open
       const conflicts = [...unmerged.keys()].map((path) => `CONFLICT (content): Merge conflict in ${path}`)
       return ended(1, printed([...conflicts, 'Automatic merge failed; fix conflicts and then commit the result.']))
     }
     if (kind === 'cherry-pick' && written.length === 0) {
-      open([])
+      at.open = open
       return ended(1, 'nothing to commit\n')
     }
     const refusal = refusalOf(
@@ -543,7 +541,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     )
     if (refusal !== null) {
       // A revert leaves all of it staged, and nothing by which it could be taken back.
-      if (kind !== 'revert') open(written)
+      if (kind !== 'revert') at.open = open
       return ended(isMerge && refusal.isHook ? 1 : 128, '', refusal.text)
     }
     setHead(
@@ -557,20 +555,42 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     return ok()
   }
 
+  /**
+   * Puts the branch, the index and what differs from it on the disk back to a commit, as `reset --merge` does. A change that
+   * is not staged stays, and one in a file that would have to go back keeps all of it as it is.
+   */
+  const takeBack = (at: Checkout, name: string): GitAnswer => {
+    const commit = resolve(name, at)
+    if (commit === null) return fatal(`ambiguous argument '${name}': unknown revision or path not in the working tree.`)
+    const to = treeOf(commit)
+    const { own } = diskOf(at)
+    const unmerged = at.open?.unmerged ?? new Map<string, string>()
+    const differing = [...new Set([...to.keys(), ...at.index.keys()])].filter(
+      (path) => to.get(path) !== at.index.get(path),
+    )
+    const stuck = differing.find((path) => !unmerged.has(path) && own.has(path) && own.get(path) !== at.index.get(path))
+    if (stuck !== undefined) {
+      const why = `error: Entry '${stuck}' not uptodate. Cannot merge.\n`
+      return ended(128, '', `${why}fatal: Could not reset index file to revision '${name}'.\n`)
+    }
+    const paths = new Set([...differing, ...unmerged.keys()])
+    if ([...paths].some((path) => isHeld(at, path))) {
+      throw new Error('The made-up git takes nothing back over a file that is held.')
+    }
+    for (const path of paths) put(at, path, to.get(path))
+    setHead(at, commit)
+    at.index = new Map(to)
+    at.open = null
+    return ok()
+  }
+
   /** Takes back what is left open, and leaves every other change as it is: a revert's end takes a cherry-pick back too. */
   const abort = (at: Checkout, kind: Kind): GitAnswer => {
     if (at.open === null || (at.open.kind === 'merge') !== (kind === 'merge'))
       return fatal(`There is no ${kind} to abort.`)
     const locked = lockedBy(at)
     if (locked !== null) return locked
-    if (at.open.written.some((path) => isHeld(at, path))) {
-      throw new Error(`The made-up git takes no ${kind} back over a file that is held.`)
-    }
-    const head = treeOf(headOf(at))
-    for (const path of at.open.written) put(at, path, head.get(path))
-    at.index = new Map(head)
-    at.open = null
-    return ok()
+    return takeBack(at, 'HEAD')
   }
 
   const stage = (at: Checkout, isOwn: (path: string) => boolean): void => {
@@ -858,7 +878,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       return ok(args.includes('-q') ? '' : `${path}\n`)
     },
     status: (at, args) => {
-      allow('status', args, ['--porcelain', '-z', '-uall', '--no-renames', '--ignored=matching'], 0)
+      allow('status', args, ['--porcelain', '-z', '-uall', '-unormal', '--no-renames', '--ignored=matching'], 0)
       if (!args.includes('--porcelain')) throw new Error('The made-up git gives its status by "--porcelain" alone.')
       const changes = statusOf(at, args.includes('-uall'))
       const staged = (letter: string, tree: Tree): Tree =>
@@ -1029,24 +1049,11 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       at.open = null
       return ok()
     },
-    // "reset" takes the index back alone, and "reset --merge" what is staged on the disk too, and leaves what is not.
+    // "reset" takes the index back alone, and "reset --merge", or "reset --merge <commit>", the disk too.
     reset: (at, args) => {
-      allow('reset', args, ['--merge'], 0)
-      if (args.includes('--merge')) {
-        const head = treeOf(headOf(at))
-        const { own } = diskOf(at)
-        const unmerged = at.open?.unmerged ?? new Map<string, string>()
-        const staged = [...new Set([...head.keys(), ...at.index.keys()])].filter(
-          (path) => head.get(path) !== at.index.get(path),
-        )
-        const stuck = staged.find((path) => !unmerged.has(path) && own.get(path) !== at.index.get(path))
-        if (stuck !== undefined) return fatal(`Entry '${stuck}' not uptodate. Cannot merge.`)
-        const paths = new Set([...staged, ...unmerged.keys()])
-        if ([...paths].some((path) => isHeld(at, path))) {
-          throw new Error('The made-up git takes nothing back over a file that is held.')
-        }
-        for (const path of paths) put(at, path, head.get(path))
-      }
+      const isMerge = args.includes('--merge')
+      allow('reset', args, ['--merge'], isMerge ? 1 : 0)
+      if (isMerge) return takeBack(at, wordsOf(args)[0] ?? 'HEAD')
       at.index = new Map(treeOf(headOf(at)))
       at.open = null
       return ok()
@@ -1133,6 +1140,21 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const base = baseOf(first, second)
       return base === null ? ended(1) : ok(`${base}\n`)
     },
+    // "update-ref -d refs/heads/<branch> <commit>" deletes the branch where it stands there, also one that is checked out.
+    updateRef: (at, args) => {
+      allow('update-ref', args, ['-d'], 2)
+      const [ref = '', name = ''] = wordsOf(args)
+      const [, remote, branch = ''] = /^refs\/(?:heads|remotes\/([^/]+))\/(.+)$/.exec(ref) ?? []
+      const place = remote === undefined ? branches : remotes.get(remote)?.tracked
+      if (!args.includes('-d') || branch === '' || name === '') {
+        throw new Error('The made-up git deletes a branch by "-d", its whole name and the commit it stands at.')
+      }
+      const commit = resolve(name, at)
+      if (commit === null) return fatal(`${name}: not a valid SHA1`)
+      if (place?.get(branch) !== commit) return ended(1, '', `error: cannot lock ref '${ref}'\n`)
+      place.delete(branch)
+      return ok()
+    },
     // The tree the index holds, by an id that "merge-tree" gives to the same files.
     writeTree: (at, args) => {
       allow('write-tree', args, [], 0)
@@ -1203,7 +1225,29 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const shown = most === undefined ? found : found.slice(0, Number(most.slice(1)))
       return ok(shown.map((id) => `${say(id)}${end}`).join(''))
     },
-    diff: (at, args) => {
+    // With "--output=<whole path>" it writes what differs between the index and the disk into that file, here a line for each
+    // path in place of the change. The file's folder has to hold something, since an empty one is not seen.
+    diff: (at, args, stdin, folder, isLiteral) => {
+      const output = args.find((arg) => arg.startsWith('--output='))
+      if (output !== undefined) {
+        const { before, paths } = pathsOf(args, stdin)
+        allow('diff --output', before, [output, '--binary', '--no-ext-diff', '--no-textconv'], 0)
+        const file = output.slice('--output='.length)
+        const names = paths?.map((path) => nameOf(at, folder, path, isLiteral)) ?? ['']
+        const { own } = diskOf(at)
+        const isNamed = (path: string): boolean => names.some((name) => isBelow(path, name))
+        if ([...(at.open?.unmerged.keys() ?? [])].some(isNamed)) {
+          throw new Error('The made-up git writes no difference of a path in conflict.')
+        }
+        if (namesBelow(file.slice(0, file.lastIndexOf('/'))).length === 0 || unreadable.has(file)) {
+          return fatal(`could not open '${file}' for writing: No such file or directory`)
+        }
+        const differing = [...at.index].filter(([path, text]) => isNamed(path) && own.get(path) !== text)
+        const shut = differing.find(([path]) => own.has(path) && unreadable.has(`${at.path}/${path}`))
+        if (shut !== undefined) return fatal(`cannot hash ${shut[0]}`)
+        files.set(file, printed(differing.map(([path]) => path).sort()))
+        return ok()
+      }
       const forms = ['--name-only', '--numstat', '--raw']
       allow('diff', args, [...forms, '--no-renames', '--no-abbrev', '-z'], 2)
       const names = wordsOf(args)
@@ -1405,6 +1449,9 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     held,
     submodules,
     hooks,
+    dropOnRemote: (remote, branch) => {
+      if (remotes.get(remote)?.branches.delete(branch) !== true) throw new Error(`${remote} holds no ${branch}.`)
+    },
     clock,
     commitOf: (name) => resolve(name, checkouts[0] ?? null),
     checkouts: () => checkouts.map(({ path, branch }) => ({ path, branch })),
