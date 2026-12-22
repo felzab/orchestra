@@ -1,0 +1,89 @@
+{
+  "event": "tool.call",
+  "system": "windows",
+  "claudeCode": "2.1.354",
+  "e": {
+    "questions": [
+      {
+        "question": "Which colour?",
+        "header": "Colour",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "Red",
+            "description": "Choose red."
+          },
+          {
+            "label": "Blue",
+            "description": "Choose blue."
+          }
+        ]
+      },
+      {
+        "question": "Which size?",
+        "header": "Size",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "Small",
+            "description": "Choose small."
+          },
+          {
+            "label": "Large",
+            "description": "Choose large."
+          }
+        ]
+      }
+    ],
+    "tool": "AskUserQuestion",
+    "tool_use_id": "toolu_example0111"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "questions": [
+        {
+          "question": "Which colour?",
+          "header": "Colour",
+          "options": [
+            {
+              "label": "Red",
+              "description": "Choose red."
+            },
+            {
+              "label": "Blue",
+              "description": "Choose blue."
+            }
+          ],
+          "multiSelect": false
+        },
+        {
+          "question": "Which size?",
+          "header": "Size",
+          "options": [
+            {
+              "label": "Small",
+              "description": "Choose small."
+            },
+            {
+              "label": "Large",
+              "description": "Choose large."
+            }
+          ],
+          "multiSelect": false
+        }
+      ],
+      "answers": {
+        "Which colour?": "Red"
+      },
+      "annotations": {},
+      "afkTimeoutMs": 60000
+    },
+    "text": "No response after 60s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant.\n\nBefore going idle the user had selected: \"Which colour?\"=\"Red\".",
+    "isReadOnly": true
+  }
+}

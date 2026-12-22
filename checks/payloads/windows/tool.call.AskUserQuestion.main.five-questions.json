@@ -1,0 +1,96 @@
+{
+  "event": "tool.call",
+  "system": "windows",
+  "claudeCode": "2.1.354",
+  "e": {
+    "questions": [
+      {
+        "question": "Which colour for wall 1?",
+        "header": "Wall 1",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "Red",
+            "description": "Choose red."
+          },
+          {
+            "label": "Blue",
+            "description": "Choose blue."
+          }
+        ]
+      },
+      {
+        "question": "Which colour for wall 2?",
+        "header": "Wall 2",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "Red",
+            "description": "Choose red."
+          },
+          {
+            "label": "Blue",
+            "description": "Choose blue."
+          }
+        ]
+      },
+      {
+        "question": "Which colour for wall 3?",
+        "header": "Wall 3",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "Red",
+            "description": "Choose red."
+          },
+          {
+            "label": "Blue",
+            "description": "Choose blue."
+          }
+        ]
+      },
+      {
+        "question": "Which colour for wall 4?",
+        "header": "Wall 4",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "Red",
+            "description": "Choose red."
+          },
+          {
+            "label": "Blue",
+            "description": "Choose blue."
+          }
+        ]
+      },
+      {
+        "question": "Which colour for wall 5?",
+        "header": "Wall 5",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "Red",
+            "description": "Choose red."
+          },
+          {
+            "label": "Blue",
+            "description": "Choose blue."
+          }
+        ]
+      }
+    ],
+    "tool": "AskUserQuestion",
+    "tool_use_id": "toolu_example0114"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": "InputValidationError: [\n  {\n    \"origin\": \"array\",\n    \"code\": \"too_big\",\n    \"maximum\": 4,\n    \"inclusive\": true,\n    \"path\": [\n      \"questions\"\n    ],\n    \"message\": \"Too big: expected array to have <=4 items\"\n  }\n]",
+    "text": "<tool_use_error>InputValidationError: [\n  {\n    \"origin\": \"array\",\n    \"code\": \"too_big\",\n    \"maximum\": 4,\n    \"inclusive\": true,\n    \"path\": [\n      \"questions\"\n    ],\n    \"message\": \"Too big: expected array to have <=4 items\"\n  }\n]</tool_use_error>",
+    "isError": true
+  }
+}
