@@ -123,7 +123,8 @@ async function prepare($: EngineInterface, call: Call): Promise<Phase<Found>> {
   const landings = landingsIn(log.items)
 
   const named = call.input.landing as string | undefined
-  const cutOff = named === undefined ? await findCutOff($, workspace, helpers, landings) : null
+  const meant = helpers.filter(({ name }) => named === undefined || name === named)
+  const cutOff = await findCutOff($, workspace, meant, landings)
   if (cutOff !== null) return stops(undoTexts.unfinished(cutOff))
   if (landings.length === 0) return stops(undoTexts.nothingLanded(work))
   const { undone, missing } = await askGit($, workspace, landings, undosIn(log.items))

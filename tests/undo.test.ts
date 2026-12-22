@@ -154,12 +154,14 @@ test('what names no landing, and a landing that was cut off, end with 1 and chan
   const empty = shop()
   const cutOff = shop()
   cutOff.land('S1-BUILD', { 'a.txt': 'till\n' })
+  cutOff.land('S2-BUILD', { 'new.txt': 'new\n' })
   cutOff.land('S2-BUILD', { 'b.txt': 'till\n' }, { hasLine: false })
   const cases: readonly (readonly [typeof landed, string | undefined, string])[] = [
     [landed, own, 'holds no landing by that agent'],
     [landed, '--abort', 'holds no landing by that agent'],
     [empty, undefined, 'Nothing has landed in the work "shop"'],
     [cutOff, undefined, '/orchestra:do land agent=S2-BUILD finishes it'],
+    [cutOff, 'S2-BUILD', '/orchestra:do land agent=S2-BUILD finishes it'],
   ]
   for (const [made, landing, says] of cases) {
     const before = made.state()
