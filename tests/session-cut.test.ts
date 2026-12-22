@@ -257,3 +257,18 @@ test('a linked worktree and a folder orchestra set up keep their branch, and no 
     expect(shop.calls.filter(({ cwd }) => cwd !== folder)).toEqual([])
   }
 })
+
+test('a folder that keeps its branch begins no session until that branch holds the base that was given', async () => {
+  for (const [steps, folder, branch] of [
+    [['worktree add -b mine /tree', 'other'], '/tree', 'mine'],
+    [['other', 'switch main'], '/shop', 'main'],
+  ] as const) {
+    const shop = shopOn('main', steps)
+    if (folder === '/shop') shop.files.set(`${data}/written/one.json`, JSON.stringify(setUp))
+    expect(await shop.cut('other', folder)).toEqual({ kind: 'stops', text: sessionCutTexts.notIn('other', branch) })
+    expect(shop.session()).toEqual(emptied)
+    shop.call('merge --ff-only other', folder)
+    expect(await shop.cut('other', folder)).toEqual(goes)
+    expect(shop.session()).toEqual({ branch, base: null, isBranchOurs: false })
+  }
+})

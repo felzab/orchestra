@@ -27,4 +27,8 @@ export const sessionCutTexts = {
     `This folder stood on the Git branch "${standing}". This session's branch "${branch}" begins at "${base}", so what ` +
     `only "${standing}" holds is not in this folder now; "${standing}" keeps it. If this work builds on it, merge ` +
     `"${standing}" into "${branch}" before the first agent is sent out.`,
+  /** For a folder whose own branch stays checked out, where `open` was given another one to build on. */
+  notIn: (wanted: string, standing: string): string =>
+    `This session works on the Git branch "${standing}" that this folder stands on, and that one does not hold all of ` +
+    `"${wanted}", on which this work is to build. Merge "${wanted}" into "${standing}" first.`,
 }

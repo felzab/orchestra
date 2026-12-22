@@ -29,7 +29,8 @@ const stops = (...said: readonly (string | undefined)[]): Phase => ({
  * one an earlier call made. It writes `branch`, `base` and `isBranchOurs` into the session's record itself, before the
  * switch, so that after a kill the same call goes on from there, and empties them again where git makes no branch.
  * `isBranchOurs` is false for the branch a linked worktree stands on already and for the one branch of a folder orchestra
- * set up, neither of which is ever deleted. `base` is what `open` was given, `null` for the project's own.
+ * set up, neither of which is ever deleted. `base` is what `open` was given, `null` for the project's own. Where the branch
+ * stays that is checked out, it has to hold that base already.
  */
 export async function cutBranch(
   $: EngineInterface,
@@ -58,6 +59,10 @@ export async function cutBranch(
   if (standing !== null && standing === named) return goes
   const made = named !== null && (await isCommit($, workspace, `refs/heads/${named}`)) ? named : null
   if (made === null && standing !== null && (mainCheckout !== null || (await isHomeBranch($, scope)))) {
+    const wanted = base === null ? null : await findBase($, scope, base, standing)
+    if (wanted !== null && !(await succeeds($, workspace, ['merge-base', '--is-ancestor', wanted.ref, 'HEAD']))) {
+      return stops(sessionCutTexts.notIn(wanted.ref.replace(/^refs\/(?:heads|remotes)\//, ''), standing))
+    }
     const unwritten = await note({ branch: standing, base: null, isBranchOurs: false })
     return unwritten === undefined ? goes : stops(unwritten)
   }
