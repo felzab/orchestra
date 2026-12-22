@@ -43,8 +43,8 @@ const session: Session = {
 } as Session
 
 /**
- * A folder in which this conversation works on `shop`, whose plan holds S1 and S2, with git unless it is said. Its branch
- * is not the session's, which the line `Base:` names.
+ * A folder in which this conversation works on `shop`, whose plan holds S1 and S2, with git unless it is said, on the
+ * session's branch.
  */
 function folderOf({ hasGit = true, files = {} }: { hasGit?: boolean; files?: Readonly<Record<string, string>> } = {}) {
   const mine = worked(me, { conversations: session.conversations, branch: 'shop-1' })
@@ -52,7 +52,10 @@ function folderOf({ hasGit = true, files = {} }: { hasGit?: boolean; files?: Rea
   // The agents' trees are no part of the project.
   const ignored = { '/shop/.gitignore': '.claude/worktrees/\n' }
   const engine = makeCaller({ files: { ...mine.files, ...plans, ...ignored, ...files } })
-  return withEngine(hasGit ? inProject(engine) : engine)
+  if (!hasGit) return withEngine(engine)
+  const project = inProject(engine)
+  project.made.run('/shop', ['switch', '-c', 'shop-1'])
+  return withEngine(project)
 }
 
 /** The engine with Claude Code's look for secrets, which finds none, the plugin's folder and what is given besides. */
