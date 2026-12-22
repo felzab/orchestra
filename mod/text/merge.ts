@@ -27,8 +27,6 @@ export const mergeTexts = {
     '(a hook), and it did not finish.',
   /** It stands where git's own words would. */
   noGit: 'Git could not be started.',
-  nothingNew: (branch: string): string =>
-    `The session's branch holds all of "${branch}" already, so there was nothing to merge and nothing landed.`,
 
   // What to do about it
   settle: (session: string, agent: string, tree: string): string =>

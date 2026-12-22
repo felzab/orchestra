@@ -90,7 +90,6 @@ async function makeLanding($: EngineInterface, landing: Landing): Promise<Phase<
   if (ended?.kind === 'broke') throw ended.fault
   const words =
     switched.kind !== 'done' ? switched.words : ended?.kind === 'answered' ? (failureOf(ended.answer) ?? '') : null
-  if (words === '') return { kind: 'stops', text: mergeTexts.nothingNew(tree.branch) }
   // Nothing uncommitted stands in the way there but a file the switch could not take away, since another program holds it.
   const left = /untracked working tree files would be overwritten by merge:\n\t(.+)$/m.exec(words ?? '')?.[1] ?? null
   const held = heldFileIn(words ?? '') ?? left

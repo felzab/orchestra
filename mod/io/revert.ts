@@ -154,10 +154,5 @@ export async function undoOf(
   return standingUndo(await undosBehind($, folder, commit, upTo), commit)
 }
 
-/** Whether this commit has been taken back and still is, as `undoOf` finds it. */
-export async function isUndone($: EngineInterface, folder: string, commit: string): Promise<boolean> {
-  return (await undoOf($, folder, commit)) !== null
-}
-
 /** Whether two names of a commit, of which either may be shortened, are of the same one. */
 const isSame = (one: string, other: string): boolean => one.startsWith(other) || other.startsWith(one)

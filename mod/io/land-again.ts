@@ -8,7 +8,7 @@ import { landAgainTexts } from '../text/land-again.ts'
 import { recordFile } from './agents.ts'
 import { ask, commitAt, git, isIn } from './git.ts'
 import { branchAt } from './landing-bars.ts'
-import { goBack, takeBack } from './merge.ts'
+import { goBack, statusOf, takeBack } from './merge.ts'
 import { undoOf } from './revert.ts'
 import { changeJson, readEntries, readLines } from './store.ts'
 import { changedBeyondSetUp } from './tree-setup.ts'
@@ -130,7 +130,7 @@ async function bringBack($: EngineInterface, landing: Landing, tip: string): Pro
 async function clearTree($: EngineInterface, landing: Landing): Promise<Phase> {
   const { tree, sessionTip } = landing
   const open = await openMergeIn($, tree.path)
-  const status = await stagedIn($, tree.path)
+  const status = (await statusOf($, tree.path)).filter(({ code }) => /^[MTADU]/.test(code))
   if (open === null ? status.length === 0 : !(await isIn($, tree.path, open, sessionTip))) return nothing
   // Index and disk hold what the merge gives and nothing else is staged, so that no work goes with it.
   if (status.some(isHalf) || !(await isStagedMerge($, tree.path, open ?? sessionTip))) return nothing
@@ -170,20 +170,5 @@ function openMergeIn($: EngineInterface, folder: string): Promise<string | null>
   return commitAt($, folder, 'MERGE_HEAD')
 }
 
-/** A line of `git status`: its two letters and its path. */
-interface StatusLine {
-  readonly code: string
-  readonly path: string
-}
-
 /** Whether the disk holds something else than what is staged. */
-const isHalf = ({ code }: StatusLine): boolean => !code.endsWith(' ')
-
-/** Each path that is staged in the folder or in conflict there. */
-async function stagedIn($: EngineInterface, folder: string): Promise<readonly StatusLine[]> {
-  const status = await ask($, folder, ['status', '--porcelain', '-z', '--no-renames'])
-  return status
-    .split('\0')
-    .filter((line) => /^[MTADU]/.test(line))
-    .map((line) => ({ code: line.slice(0, 2), path: line.slice(3) }))
-}
+const isHalf = ({ code }: { readonly code: string }): boolean => !code.endsWith(' ')
