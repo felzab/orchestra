@@ -1,7 +1,7 @@
 // Holds the made-up git of the tests to the real one: the same steps in a scratch repository and in tests/git.ts end with
-// the same exit code and leave the same status and files, and what a program reads of an answer is the same. Git's wording is
-// compared nowhere, since it changes with the release. A call at which the made-up one throws has no step here: its case is
-// in tests/git.test.ts.
+// the same exit code, but where git changed it between releases, and leave the same status and files, and what a program
+// reads of an answer is the same. Git's wording is compared nowhere, since it changes with the release. A call at which the
+// made-up one throws has no step here: its case is in tests/git.test.ts.
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -766,6 +766,13 @@ const settings = [
   ['core.autocrlf', 'false'],
 ] as const
 
+/**
+ * An exit code as it is compared. A `revert` or a `cherry-pick` whose commit is refused, by a hook or since no key signs it,
+ * ended with 128 up to git 2.53 and ends with 1 in 2.56, and git's manual names no code for either command.
+ */
+const comparedCode = ([command = '']: readonly string[], exitCode: number | null): number | null =>
+  /^(?:revert|cherry-pick)$/.test(command) && exitCode === 128 ? 1 : exitCode
+
 /** Makes the steps in a scratch repository and in the made-up git, and compares the two after each. */
 function compare(steps: readonly Step[]): void {
   const folder = mkdtempSync(join(tmpdir(), 'orchestra-git-'))
@@ -804,7 +811,8 @@ function compare(steps: readonly Step[]): void {
           step.args.map((arg) => arg.replace('--output=/shop', `--output=${root}`)),
           step.stdin,
         )
-        assert.equal(ours.exitCode, theirs.exitCode, `${said}: the exit code, where git said ${theirs.stderr}`)
+        const codes = [ours, theirs].map(({ exitCode }) => comparedCode(step.args, exitCode))
+        assert.equal(codes[0], codes[1], `${said}: the exit code, where git said ${theirs.stderr}`)
         for (const text of madeUp.hooks.values()) {
           assert.equal(ours.stderr.includes(text), theirs.stderr.includes(text), `${said}: the words of the hook`)
         }
