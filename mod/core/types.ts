@@ -425,7 +425,7 @@ interface Undone {
 
 /**
  * What an undo takes back beside the files, once the files are taken back. `logLine` finds the work this conversation
- * holds alone, so the line of a work that has ended goes by `appendLine` to the log in the folder given.
+ * holds alone, so the line of a work that has ended goes by `lineInto` to the log in the folder given.
  */
 export interface UndoPart {
   readonly name: string
