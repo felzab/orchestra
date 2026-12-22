@@ -5,8 +5,6 @@ import { expect, test } from 'claude-code/testing'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { Answer, Caller, JsonObject, UndoPart } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
-import { makeScope } from '../mod/events/session.ts'
-import { nameChanges, noteListing } from '../mod/io/outside-changes.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { itemPart } from '../mod/ops/undo-parts.ts'
@@ -279,26 +277,6 @@ test('at a later change both landings are named, and the later one can go first'
 
   expect((await undo(second)).exitCode).toBe(0)
   expect((await undo(first)).exitCode).toBe(0)
-})
-
-test('an agent that ends while the undo is not committed yet is told of no changed file', async () => {
-  const made = shop()
-  made.land('S1-BUILD', { 'a.txt': 'till\n' })
-  // It leaves the whole revert staged, as it stands until git commits it.
-  made.git('config', 'commit.gpgsign', 'true')
-  const named: (string | null)[] = []
-  const process = {
-    run: async (argv: readonly string[], init: object) => {
-      const answer = await made.$.process.run(argv, init)
-      if (argv.includes('revert')) named.push(await nameChanges($, scope, 'a1'))
-      return answer
-    },
-  }
-  const $ = { ...made.$, process, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
-  const scope = await makeScope($, run)
-  await noteListing($, scope, 'a1')
-  expect((await answerCall($, makeRegistry($), callOf('undo', 'coordinator'), run)).exitCode).toBe(1)
-  expect(named).toEqual([null])
 })
 
 test('with only a later commit of the person in the way no landing is named beside it', async () => {

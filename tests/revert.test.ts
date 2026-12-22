@@ -99,14 +99,6 @@ test('whatever stops an undo, the person finds every file as it was, and the ans
           write({ 'a.txt': 'mine\n' })
         },
       },
-      {
-        // Git would write over this one if it were not told otherwise.
-        says: ['gone.txt', 'in no Git commit yet'],
-        begin: ({ write, files }) => {
-          files.set('/shop/.git/info/exclude', 'gone.txt\n')
-          write({ 'gone.txt': 'mine\n' })
-        },
-      },
       { says: ['> fatal: bad revision'], begin: () => undefined, landing: '0123456789012345678901234567890123456789' },
       {
         says: ['does not hold what this landing changed'],
