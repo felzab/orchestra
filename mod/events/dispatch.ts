@@ -34,7 +34,16 @@ import { isUndelivered, messagesOf } from '../io/messages.ts'
 import { logLine } from '../io/log.ts'
 import { spellPath } from '../io/workspace.ts'
 import { closeEntry, type NewEntry, type Opened, openEntry, readOpen } from '../io/ledger.ts'
-import { changeJson, type Created, createText, readJson, readText, removeFile, writeJson } from '../io/store.ts'
+import {
+  changeJson,
+  type Created,
+  createText,
+  makeFolder,
+  readJson,
+  readText,
+  removeFile,
+  writeJson,
+} from '../io/store.ts'
 import { endUnwritten } from '../io/work.ts'
 import { type Asking, passes, refuse, type Run, withContext, withUnsaved } from '../ops/do.ts'
 import { markReportFault } from '../ops/report.ts'
@@ -307,7 +316,7 @@ async function treeRootFor($: EngineInterface, scope: Scope, job: Job): Promise<
 
 /**
  * Makes the record of an ordered agent as dispatched, only where none stands, so that of two calls of one name at once
- * one alone goes on, and gives what its spawn then writes.
+ * one alone goes on, and its scratch folder with it, and gives what its spawn then writes.
  */
 async function claimRecord(
   $: EngineInterface,
@@ -338,13 +347,15 @@ async function claimRecord(
     rounds: 1,
     dispatchedAt,
     lastEventAt: null,
-    // Named before the folder is made, by the agent itself or by its set-up.
+    // Named before the folder is made, so that a stop between the two leaves none that no record names.
     created: [{ kind: 'scratch', path: scratch }],
     succeeds: order.succeeds,
     isSentBack: false,
   }
   const path = recordFile(live.folder, name)
   const claimed = await createText($, scope, path, `${JSON.stringify(record, null, 2)}\n`)
+  // The order names it, and a shell's `>` into a folder that does not stand fails.
+  if (claimed.kind === 'written') await makeFolder($, scratch)
   const started = { work: live.work, name, session, conversation }
   return { claimed, sending: { scope, folder: live.folder, started, treeRoot }, path }
 }

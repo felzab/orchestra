@@ -257,6 +257,16 @@ export async function createText($: EngineInterface, scope: Scope, path: string,
   return seen.isTaken && made.kind === 'written' ? { kind: 'taken' } : made
 }
 
+/**
+ * Makes an empty folder. `$.fs` has no call for that and makes the folders above a file it writes, so one is written there
+ * and removed again. Where it cannot be made nothing is said: who writes there finds that out, and can make it.
+ */
+export async function makeFolder($: EngineInterface, folder: string): Promise<void> {
+  const path = `${folder}/empty.tmp-${randomHex()}`
+  await waitFor($, $.fs.write(path, ''))
+  await waitFor($, $.fs.remove(path))
+}
+
 /** The same for JSON. It is for a new file: one that may already stand is changed by `changeJson`. */
 export function writeJson($: EngineInterface, scope: Scope, path: string, value: object): Promise<Written> {
   return writeText($, scope, path, toText(value))
