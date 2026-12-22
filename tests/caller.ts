@@ -106,7 +106,6 @@ export const planted = (handler: Operation['handler'], changes: Operation['chang
 export const answering = (outcome: Outcome): Operation => planted(() => Promise.resolve(outcome))
 export const broken = (): Promise<never> => Promise.reject(new Error('planted'))
 export const ran = answering({ kind: 'ran', text: 'done' })
-export const done: Answer = { text: 'done', exitCode: 0 }
 
 export const callOf = (operation: string, caller: Caller, input: JsonObject = {}): Incoming => ({
   operation,

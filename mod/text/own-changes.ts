@@ -1,4 +1,5 @@
 // What `begin` says where the session's branch is not the one checked out.
+import { sessionCutTexts } from './session-cut.ts'
 import { workTexts } from './work.ts'
 
 /** The session whose branch it is. */
@@ -21,6 +22,7 @@ export const ownChangesTexts = {
   noCommits: (whose: Whose): string =>
     `No Git commit is checked out in this folder, so this session's branch "${whose.branch}" was not checked out ` +
     `either. ${byOpen(whose)}`,
+  onNoBranch: `${sessionCutTexts.onNoBranch} Then make this call again.`,
   /** `standing` is the branch checked out, or `null` for none. */
   leftAlone: (whose: Whose, standing: string | null): string =>
     'This folder is a second checkout of the project (a Git worktree). It stands on ' +

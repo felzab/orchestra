@@ -37,7 +37,7 @@ export async function seeToBranch($: EngineInterface, call: Call, work: Work): P
   if (history.branch === branch) return goes
   if (history.mainCheckout !== null) return stops(ownChangesTexts.leftAlone(whose, history.branch))
   if (history.branch === null && !(await isReachable($, folder, history.commit))) {
-    return stops(sessionCutTexts.onNoBranch)
+    return stops(ownChangesTexts.onNoBranch)
   }
 
   call.signal.throwIfAborted()

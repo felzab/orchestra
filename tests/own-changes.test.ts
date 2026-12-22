@@ -57,7 +57,7 @@ test("going on checks the session's branch out, or says why it is not, and leave
     {
       name: 'commits stand on no branch',
       steps: ['switch --detach main', 'commit --allow-empty -m mine'],
-      ends: stops(sessionCutTexts.onNoBranch),
+      ends: stops(ownChangesTexts.onNoBranch),
       on: '',
     },
     {
