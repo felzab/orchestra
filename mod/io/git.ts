@@ -5,6 +5,8 @@ export interface GitResult {
   readonly exitCode: number
   readonly stdout: string
   readonly stderr: string
+  /** Set where git printed more than the 4 MiB a call gives back, so that `stdout` is only their beginning. */
+  readonly isCut?: true
 }
 
 /**
@@ -21,8 +23,9 @@ export async function git(
 ): Promise<GitResult | 'missing'> {
   try {
     const env = { LC_ALL: 'C', ...init.env }
-    const { exitCode, stdout, stderr } = await $.process.run(['git', ...args], { ...init, cwd: folder, env })
-    return { exitCode, stdout, stderr }
+    const answer = await $.process.run(['git', ...args], { ...init, cwd: folder, env })
+    const { exitCode, stdout, stderr } = answer
+    return { exitCode, stdout, stderr, ...(answer.isStdoutTruncated ? { isCut: true } : {}) }
   } catch (error) {
     if (!String(error).includes('failed to start')) throw error
     return 'missing'

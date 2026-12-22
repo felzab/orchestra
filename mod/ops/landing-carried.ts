@@ -1,52 +1,81 @@
 // A landing that meets the person's uncommitted changes.
 import type { EngineInterface } from 'claude-code'
-import type { LandingCheck } from '../core/types.ts'
+import type { LandingCheck, LandingFacts } from '../core/types.ts'
 import { git } from '../io/git.ts'
 import { landingCarriedTexts } from '../text/landing-carried.ts'
+import { tellBroken } from './landing-checks.ts'
+
+/** The most `$.process.run` takes, as the last merge has it, so that a slow disk ends no question a merge would outlast. */
+const longest = 600_000
 
 /**
- * Names each file of the landing in which the person has a change of their own. An ignored file at a path the landing
- * adds counts as one, since git merges over it without a word.
+ * Names each file of the landing in which the person has a change of their own, an ignored file among them. Where that
+ * cannot be known the landing stops too: git merges over an ignored file without a word, and no undo brings it back.
  */
 export function carriedCheck($: EngineInterface): LandingCheck {
+  const name = 'carried changes'
   return {
-    name: 'carried changes',
+    name,
     isPassable: false,
-    ask: async ({ scope, paths, stepPaths }) => {
-      const folder = scope.place.workspace
-      const landed = [...new Set([...paths, ...stepPaths])]
-      const changed = new Set<string>()
-      const ignored = new Set<string>()
-      for (const { code, path } of await listOwn($, folder)) {
-        const names = code === '!!' ? ignored : changed
-        const isFolder = path.endsWith('/')
-        const inside = isFolder ? path : `${path}/`
-        for (const one of landed) {
-          if (path.startsWith(`${one}/`)) names.add(path)
-          else if (`${one}/`.startsWith(inside)) {
-            // A folder stands for all that lies in it, so the disk says whether this file is there.
-            if (!isFolder) names.add(path)
-            else if (await $.fs.exists(`${folder}/${one}`)) names.add(one)
-          }
-        }
+    ask: async (facts) => {
+      try {
+        return await findCarried($, facts)
+      } catch (error) {
+        if (facts.scope.signal.aborted) throw error
+        await tellBroken($, facts, name, error)
+        return landingCarriedTexts.unknown
       }
-      if (changed.size + ignored.size === 0) return null
-      return landingCarriedTexts.carried([...changed], [...ignored])
     },
   }
 }
 
+async function findCarried(
+  $: EngineInterface,
+  { scope, paths, stepPaths }: Pick<LandingFacts, 'scope' | 'paths' | 'stepPaths'>,
+): Promise<string | null> {
+  const folder = scope.place.workspace
+  const changed = new Set<string>()
+  const unsaved = new Set<string>()
+  for (const { code, path } of await listOwn($, folder)) {
+    const names = code === '??' || code === '!!' ? unsaved : changed
+    const isFolder = path.endsWith('/')
+    // Two names that differ in case alone are one file on Windows and on macOS.
+    const own = path.toLowerCase()
+    for (const one of [...paths, ...stepPaths]) {
+      const landed = one.toLowerCase()
+      if (own.startsWith(`${landed}/`)) names.add(path)
+      else if (`${landed}/`.startsWith(isFolder ? own : `${own}/`)) {
+        const met = isFolder ? await findInside($, folder, path, one) : path
+        if (met !== null) names.add(met)
+      }
+    }
+  }
+  return changed.size + unsaved.size === 0 ? null : landingCarriedTexts.carried([...changed], [...unsaved])
+}
+
 /**
- * What stands uncommitted in the checkout, a moved file under both its names, and what git ignores there: a folder that
- * is ignored itself as one entry that ends with `/`, and every other file by its own path.
+ * What stands uncommitted in the checkout, a moved file under both its names, and what git ignores there. A new folder
+ * and an ignored one are one entry each, which ends with `/`: file by file they can pass what a call gives back.
  */
 async function listOwn(
   $: EngineInterface,
   folder: string,
 ): Promise<readonly { readonly code: string; readonly path: string }[]> {
-  const args = ['status', '--porcelain', '-z', '-uall', '--no-renames', '--ignored=matching']
-  const answer = await git($, folder, args)
-  if (answer === 'missing' || answer.exitCode !== 0) throw new Error('git status failed')
+  const args = ['status', '--porcelain', '-z', '-unormal', '--no-renames', '--ignored=matching']
+  const answer = await git($, folder, args, { timeoutMs: longest })
+  if (answer === 'missing' || answer.exitCode !== 0 || answer.isCut) throw new Error('git status gave no whole answer')
   const entries = answer.stdout.split('\0').filter((entry) => entry !== '')
   return entries.map((entry) => ({ code: entry.slice(0, 2), path: entry.slice(3) }))
+}
+
+/** What stands within `within`, a folder of the person's, where the landing has `one`: that file, or one in its way. */
+async function findInside($: EngineInterface, folder: string, within: string, one: string): Promise<string | null> {
+  const names = one.split('/')
+  for (let count = within.split('/').length; count < names.length; count += 1) {
+    const above = names.slice(0, count).join('/')
+    if (!(await $.fs.exists(`${folder}/${above}`))) return null
+    const { kind, isLink } = await $.fs.stat(`${folder}/${above}`)
+    if (kind !== 'dir' || isLink) return above
+  }
+  return (await $.fs.exists(`${folder}/${one}`)) ? one : null
 }

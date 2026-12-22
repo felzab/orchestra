@@ -1,5 +1,5 @@
 // The reasons for which a landing is refused.
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, ProcessRunInit } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { LandingCheck, LandingFacts } from '../mod/core/types.ts'
 import { carriedCheck } from '../mod/ops/landing-carried.ts'
@@ -75,11 +75,11 @@ test("each path under a deny rule is named, and none that the project's steps al
   expect(await ask([], ['made.txt'])).toBe(null)
 })
 
-test("a file with a change of the person's is named, and so is an ignored one that the landing would write over", async () => {
+test("a file with a change of the person's is named, and so is one that git does not know or ignores", async () => {
   const tracked = ['edited', 'gone', 'staged', 'both', 'old', 'same'].map(
     (name) => [`/shop/${name}.txt`, 'was\n'] as const,
   )
-  const ignore = ['secret.txt', 'made/', 'thing'].join('\n')
+  const ignore = ['secret.txt', 'made/', 'thing', 'Config.json'].join('\n')
   const files = { ...worked(me).files, ...Object.fromEntries(tracked), '/shop/.gitignore': ignore }
   const engine = makeCaller({ files })
   const made = makeGit(engine.files)
@@ -98,33 +98,61 @@ test("a file with a change of the person's is named, and so is an ignored one th
   run('add', '-A')
   engine.files.set('/shop/both.txt', 'mine again\n')
   engine.files.delete('/shop/gone.txt')
-  write('edited.txt', 'docs/deep/ä [1].txt', 'secret.txt', 'made/x.txt', 'thing', 'notes/plan')
+  write('edited.txt', 'docs/deep/ä [1].txt', 'secret.txt', 'made/x.txt', 'thing', 'notes/plan', 'Config.json')
 
   const free = ['same.txt', 'made/other.txt', 'docs/deep/b.txt', 'src/till.ts']
   const cases: readonly (readonly [
     paths: readonly string[],
     steps: readonly string[],
     changed: string[],
-    ignored: string[],
+    unsaved: string[],
   ])[] = [
     [['edited.txt'], [], ['edited.txt'], []],
     [['gone.txt', ...free], [], ['gone.txt'], []],
     [['staged.txt', 'both.txt'], [], ['both.txt', 'staged.txt'], []],
     // Both names of a file that was moved.
     [['old.txt', 'new name.txt'], [], ['new name.txt', 'old.txt'], []],
-    // In a new folder, which git names alone unless it is asked for each file: the second is in the way of a folder.
-    [['docs/deep/ä [1].txt'], [], ['docs/deep/ä [1].txt'], []],
-    [['notes/plan/first.txt'], [], ['notes/plan'], []],
+    // In a new folder and in an ignored one, which git names alone: the second of each is in the way of a folder.
+    [['docs/deep/ä [1].txt', 'notes/plan/first.txt'], [], [], ['docs/deep/ä [1].txt', 'notes/plan']],
+    [['made/x.txt', 'made/x.txt/first.txt'], [], [], ['made/x.txt']],
     // A step changed it, at this call or an earlier one.
     [['src/till.ts'], ['edited.txt'], ['edited.txt'], []],
-    [['secret.txt', 'made/x.txt'], [], [], ['made/x.txt', 'secret.txt']],
+    [['secret.txt'], [], [], ['secret.txt']],
+    // One file on Windows and on macOS.
+    [['config.json'], [], [], ['Config.json']],
     // A folder of the landing where the person keeps a file, and a file where they keep a folder.
     [['thing/deep.txt', 'made'], [], [], ['made/', 'thing']],
     [['edited.txt', 'secret.txt'], [], ['edited.txt'], ['secret.txt']],
   ]
-  for (const [paths, steps, changed, ignored] of cases) {
+  for (const [paths, steps, changed, unsaved] of cases) {
     const said = await carriedCheck($).ask(await factsOf($, paths, steps))
-    expect([paths, said]).toEqual([paths, landingCarriedTexts.carried(changed, ignored)])
+    expect([paths, said]).toEqual([paths, landingCarriedTexts.carried(changed, unsaved)])
   }
   expect(await carriedCheck($).ask(await factsOf($, free, free))).toBe(null)
+})
+
+test("a landing stops where nobody knows whether it would write over a file of the person's", async () => {
+  const files = { ...worked(me).files, '/shop/.gitignore': 'made/', '/shop/made/x.txt': 'mine\n' }
+  const engine = makeCaller({ files })
+  const made = makeGit(engine.files)
+  const { $ } = withGit(engine, made)
+  const failing = (process: object, fs: object = {}) => ({
+    ...$,
+    process: { ...$.process, ...process },
+    fs: { ...$.fs, ...fs },
+  })
+  const cut = async (argv: readonly string[], init: ProcessRunInit) => ({
+    ...(await $.process.run(argv, init)),
+    isStdoutTruncated: true,
+  })
+  const facts = await factsOf($, ['made/x.txt'])
+  // Git refuses the folder, runs out of its time or prints more than comes back, or the disk gives no answer.
+  const refused = await carriedCheck($).ask(facts)
+  made.run('/shop', ['init', '-b', 'main'])
+  const others = [failing({ run: broken }), failing({ run: cut }), failing({}, { exists: broken })]
+  const said = await Promise.all(others.map((one) => carriedCheck(one).ask(facts)))
+  expect([refused, ...said]).toEqual(Array(4).fill(landingCarriedTexts.unknown))
+  expect(logged(engine)).toEqual(Array(4).fill('fault'))
+  const scope = { ...facts.scope, signal: AbortSignal.abort() }
+  await expect(carriedCheck(failing({ run: broken })).ask({ ...facts, scope })).rejects.toThrow('planted')
 })
