@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { makeScope } from '../mod/events/session.ts'
 import { barOf } from '../mod/io/landing-bars.ts'
-import { cutAt, held, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
+import { cutAt, data, held, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 import { makeGit } from './git.ts'
 
@@ -32,16 +32,24 @@ test("a landing goes on where the session's branch is checked out, and names bot
   const { $, git } = shop()
   expect(await bar($)).toBe(null)
   git.run('/shop', ['switch', 'main'])
-  expect(await bar($)).toMatch(/"main" is checked out.* works on "shop-1"/)
+  expect(await bar($)).toMatch(/"main" checked out.* works on "shop-1"/)
   // As in the middle of a rebase.
   git.run('/shop', ['switch', '--detach', 'shop-1'])
-  expect(await bar($)).toMatch(/No branch is checked out.* works on "shop-1"/)
+  expect(await bar($)).toMatch(/no branch checked out.* branch "shop-1"/)
 })
 
 test('where the session has no branch, has ended or was never opened, the way on is "open"', async () => {
   const ended = { ...cutAt('0a1b2c3'), end: recorded.createdAt }
-  for (const given of [worked(me), worked(me, ended), {}]) {
-    expect(await bar(shop(given).$)).toMatch(/operation "open"/)
+  const research = worked(me)
+  const file = `${data}/shop/work.json`
+  const files = { ...research.files, [file]: (research.files?.[file] ?? '').replace('"build"', '"research"') }
+  for (const [given, way] of [
+    [worked(me), /Call "open" for this session again/],
+    [{ ...research, files }, /"research".*operation "open"/],
+    [worked(me, ended), /operation "open"/],
+    [{}, /operation "open"/],
+  ] as const) {
+    expect(await bar(shop(given).$)).toMatch(way)
   }
 })
 

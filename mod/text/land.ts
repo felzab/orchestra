@@ -12,23 +12,31 @@ export const landTexts = {
     `${name} worked without a tree and a branch of its own, so it has nothing that could land.`,
   runs: (name: string): string =>
     `${name} still runs, so its work was not landed and its tree stays as it is. Land it once it has reported.`,
+  noWriter: (name: string): string =>
+    `${name} is no writer, and only a writer's work lands. Nothing landed. Give up what it left with the operation "discard".`,
+  /** `told` is the sentence on a file that could not be read. */
+  unread: (told: string): string => `${told} Nothing landed.`,
   branchGone: (name: string, branch: string): string =>
     `The branch "${branch}" of ${name} is gone, and no landing of it was found. ${isLeft}`,
   treeGone: (name: string, tree: string, branch: string): string =>
-    `The tree of ${name} at ${tree} is gone, or it is no checkout of its own any more. Its commits stand on the branch ` +
-    `"${branch}". ${isLeft} A message to ${name} makes its tree anew on that branch, and then the same call goes on. ` +
-    `Where the message fails, order a successor by the operation "brief" and name the branch in its notes.`,
+    `The folder ${tree}, where ${name} had its own copy of the project, is gone or is no Git checkout any more. What ` +
+    `${name} committed is safe on the Git branch "${branch}"; what it had not committed may be lost. Nothing landed. ` +
+    `A message to ${name} makes the copy anew; then make the same call. Where the message fails, call "brief" with ` +
+    `after="${name}" and name the branch in its notes.`,
   otherBranch: (name: string, tree: string, at: string | null, recorded: string): string =>
-    `The tree of ${name} at ${tree} stands on ${at === null ? 'no branch' : `the branch "${at}"`}, and its record names ` +
-    `"${recorded}". ${isLeft} Bring its commits onto "${recorded}", check that branch out there and make the same call.`,
+    `${name}'s copy of the project in ${tree} has ${at === null ? 'no Git branch' : `the Git branch "${at}"`} checked ` +
+    `out, but its work is expected on "${recorded}". Nothing landed. Bring its commits onto "${recorded}", check that ` +
+    'branch out there and make the same call.',
   nothingToLand: (name: string): string =>
     `${name} has committed nothing beyond where its tree began, and nothing is uncommitted there. There is nothing to land.`,
-  uncommitted: (name: string, tree: string, hasCommits: boolean, paths: readonly string[]): string =>
-    `${hasCommits ? `${name} left changes uncommitted` : `${name} committed nothing and left changes`} in its tree at ` +
-    `${tree}, so nothing was landed:\n${listed(paths)}\nHave them committed or taken away there, and make the same call.`,
+  isInAlready: (name: string, branch: string): string =>
+    `Everything ${name} committed is on the Git branch "${branch}" already, so there is nothing to land.`,
+  uncommitted: (name: string, tree: string, paths: readonly string[]): string =>
+    `${name} left changes in its copy of the project, ${tree}, that are not committed in Git, so nothing landed:\n` +
+    `${listed(paths)}\nHave them committed or taken away there, and make the same call.`,
   moved: (branch: string): string =>
-    `The branch "${branch}" has moved while the landing was prepared, so nothing was landed on it. ` +
-    'The same call begins with its new state.',
+    `The Git branch "${branch}" got another commit while the landing was prepared, so nothing landed. Make the same ` +
+    'call again; it starts from the new commit.',
 
   // What landed
   landed: (name: string, branch: string, commit: string): string =>
@@ -38,9 +46,9 @@ export const landTexts = {
   ofOther:
     'It came in with the landing of another agent, so the log names that one alone. Where its line is still missing, land that agent once more.',
   stepsUnknown:
-    "The call that landed it did not come to its end, so the log names none of the project's steps: their exit codes are not known.",
+    "The log did not hold this landing yet and was completed now. Which of the project's steps ran, and how they ended, was not kept.",
   undeclared: (item: string, paths: readonly string[]): string =>
-    `These paths of it lie beyond what the item ${item} declares:\n${listed(paths)}`,
+    `It also changed these files, which the plan does not name for ${item}:\n${listed(paths)}`,
   steps: (steps: readonly { readonly command: string; readonly exitCode: number }[]): string =>
     `The project's steps that ran:\n${listed(steps.map(({ command, exitCode }) => `${command}: exit code ${String(exitCode)}`))}`,
 }

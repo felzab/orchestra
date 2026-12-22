@@ -8,14 +8,15 @@ import { broken, makeCaller, me, run, worked } from './caller.ts'
 const secret = '/shop/.env'
 const read = { tool: 'Read', input: { file_path: secret } }
 const change = { tool: 'Write', input: { file_path: secret, content: '' } }
+const edit = { tool: 'Edit', input: { file_path: secret, old_string: '', new_string: '' } }
 
-/** Claude Code with these rules in force, `undefined` where it gives none, and this answer to each question. */
-function asking(answer: () => Promise<ToolCheckResult>) {
+/** Claude Code with these rules in force, `undefined` where it gives none, and this answer to a question on each tool. */
+function asking(answer: (tool: string) => Promise<ToolCheckResult>) {
   const engine = makeCaller(worked(me))
   const calls: unknown[] = []
-  const check = (call: unknown) => {
+  const check = (call: { readonly tool: string }) => {
     calls.push(call)
-    return answer()
+    return answer(call.tool)
   }
   const $ = { ...engine.$, tool: { ...engine.$.tool, check } } as unknown as EngineInterface
   return {
@@ -32,7 +33,7 @@ function asking(answer: () => Promise<ToolCheckResult>) {
 const denied: ToolCheckResult = { decision: 'deny', rule: 'Read(./.env)' }
 const allowed: ToolCheckResult = { decision: 'allow' }
 
-test('where a rule can say something of files, or the rules are not known, Claude Code is asked once about the file itself', async () => {
+test('where a rule can say something of files, or the rules are not known, Claude Code is asked about the file itself', async () => {
   for (const rules of [
     [['deny', 'Read(./.env)']],
     [['ask', 'Edit(//shop/**)']],
@@ -47,13 +48,13 @@ test('where a rule can say something of files, or the rules are not known, Claud
     ],
     undefined,
   ] as const) {
-    for (const [use, call] of [
-      ['read', read],
-      ['change', change],
+    for (const [use, calls] of [
+      ['read', [read]],
+      ['change', [change, edit]],
     ] as const) {
-      const claude = asking(() => Promise.resolve(denied))
+      const claude = asking((tool) => Promise.resolve(calls.some((call) => call.tool === tool) ? denied : allowed))
       claude.setRules(rules)
-      expect([rules, await claude.ask(use), claude.calls]).toEqual([rules, 'deny', [call]])
+      expect([rules, await claude.ask(use), claude.calls]).toEqual([rules, 'deny', calls])
     }
   }
 })
@@ -88,6 +89,19 @@ test("an ask counts where it names the person's rule, and not where the mode or 
   ] as const) {
     const claude = asking(() => Promise.resolve(answer))
     expect([answer, await claude.ask('change')]).toEqual([answer, says])
+  }
+})
+
+test('a rule on one whole tool that changes files bars no file, and hides no rule on the path', async () => {
+  const asks: ToolCheckResult = { decision: 'ask', rule: 'Edit(./.env)' }
+  for (const [onWrite, onEdit, says] of [
+    [denied, allowed, null],
+    [allowed, denied, null],
+    [denied, asks, 'ask'],
+    [asks, denied, 'ask'],
+  ] as const) {
+    const claude = asking((tool) => Promise.resolve(tool === 'Write' ? onWrite : onEdit))
+    expect([onWrite, onEdit, await claude.ask('change')]).toEqual([onWrite, onEdit, says])
   }
 })
 

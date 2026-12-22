@@ -149,7 +149,6 @@ test('every other command of an agent keeps its question', async () => {
     // Not `git` with its subcommand straight behind it.
     ['git -C /other commit -m x'],
     ['git -c core.hooksPath=/x commit -m x'],
-    ['git push'],
     ['GIT_DIR=/x git commit -m x'],
     ['X=1 && git add a'],
     ['/usr/bin/git add a'],

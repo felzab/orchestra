@@ -943,7 +943,7 @@ test('a work that ended until the folder was taken is neither opened nor gone on
   }
 })
 
-test('the works are looked for once by begin and not by open', async () => {
+test('the works are looked for by begin and once more by its sweep, and not by open', async () => {
   const other = `${data}/till/work.json`
   const given = { ...betweenSessions(), [other]: JSON.stringify(work([], { name: 'till', workspace: '/till' })) }
   const plain = folderOf(given)
@@ -956,7 +956,7 @@ test('the works are looked for once by begin and not by open', async () => {
   })
   await call(folder, 'begin', {})
   await call(folder, 'open', { work: 'shop', session: 'shop-2' })
-  expect(seen.filter((path) => path === other)).toHaveLength(1)
+  expect(seen.filter((path) => path === other)).toHaveLength(2)
 })
 
 test('a file that does not open is named after 20 seconds', async () => {

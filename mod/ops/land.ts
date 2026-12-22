@@ -17,7 +17,7 @@ import type {
   Written,
 } from '../core/types.ts'
 import { clearLanded } from '../io/after-landing.ts'
-import { isName, recordFile, runs } from '../io/agents.ts'
+import { isName, ownTypeOf, recordFile, runs } from '../io/agents.ts'
 import { endClaims } from '../io/claims.ts'
 import { git } from '../io/git.ts'
 import { findOpenLanding } from '../io/land-again.ts'
@@ -83,10 +83,10 @@ export function land(
 const failed = (text: string): Outcome => ({ kind: 'failed', text })
 const stops = (text: string): Phase<never> => ({ kind: 'stops', text })
 
-/** The refusals that nothing passes in one, so that the second is not told only once the first is settled, or `null`. */
+/** The first refusal that nothing passes, or `null`. */
 function findFirm(refusals: readonly Refusal[]): Outcome | null {
-  const reasons = refusals.filter(({ isPassable }) => !isPassable).map(({ reason }) => reason)
-  return reasons.length === 0 ? null : refuse(reasons.join(' '))
+  const firm = refusals.find(({ isPassable }) => !isPassable)
+  return firm === undefined ? null : refuse(firm.reason)
 }
 
 async function runLand(
@@ -97,19 +97,15 @@ async function runLand(
 ): Promise<Outcome | Passable> {
   const bar = await step(landSteps.askBars, () => barOf($, call))
   if (bar.kind === 'stops') return failed(bar.text)
-  const read = () => step(landSteps.readWork, () => prepare($, call, bar, call.input.agent as string))
-  const found = await read()
-  if (found.kind === 'stops') return failed(found.text)
-  const open = await step(landSteps.findOpen, () => steps.findOpenLanding(found.landing))
+  const prepared = await step(landSteps.readWork, () => prepare($, call, bar, call.input.agent as string))
+  if (prepared.kind === 'stops') return failed(prepared.text)
+  const { landing } = prepared
+  const open = await step(landSteps.findOpen, () => steps.findOpenLanding(landing))
   if (open.kind === 'stops') return failed(open.text)
   // It can name a copy of the person's own edit, so it stands in front of the answer however the call ends.
   call.notes.push(...open.said)
-  if (open.commit !== null) return finish($, found, steps, { commit: open.commit, ran: null, said: [] })
+  if (open.commit !== null) return finish($, prepared, steps, { commit: open.commit, ran: null, said: [] })
 
-  // The look may have noted a commit of an earlier call in the record, which counts from here on as none of the agent's.
-  const prepared = await read()
-  if (prepared.kind === 'stops') return failed(prepared.text)
-  const { landing } = prepared
   const why = await step(landSteps.lookAtTree, () => findUnready($, prepared, steps))
   if (why !== null) return failed(why)
 
@@ -156,9 +152,10 @@ async function prepare(
   const { agentId = null, tree: path = null, branch = null } = agent
   if (agentId === null || path === null || branch === null) return stops(landTexts.noTree(agent.name))
   if (await runs($, agent)) return stops(landTexts.runs(agent.name))
+  if (agent.type !== undefined && ownTypeOf(agent.type) !== 'writer') return stops(landTexts.noWriter(agent.name))
   const plan = await readJson($, planFile(folder), asPlan)
   // Nothing lands whose item could not be told of it afterwards.
-  if (plan.kind === 'unreadable') return stops(nameFile(plan.file))
+  if (plan.kind === 'unreadable') return stops(landTexts.unread(nameFile(plan.file)))
   const items = plan.kind === 'found' ? (plan.value.items ?? []) : []
 
   const { workspace } = scope.place
@@ -232,20 +229,21 @@ async function findUnready(
   { landing, tip }: Prepared,
   steps: LandingSteps,
 ): Promise<string | null> {
-  const { agent, tree, scope, ownCommits } = landing
+  const { agent, tree, scope, ownCommits, sessionBranch } = landing
   if (tip === null) return landTexts.branchGone(agent.name, tree.branch)
   // Without a `.git` of its own git would answer there for the checkout around it.
   const stands = await reach($, `${tree.path}/.git`, $.fs.exists(`${tree.path}/.git`))
-  if (stands.kind === 'unreadable') return nameFile(stands.file)
+  if (stands.kind === 'unreadable') return landTexts.unread(nameFile(stands.file))
   if (stands.kind === 'missing' || !stands.value) return landTexts.treeGone(agent.name, tree.path, tree.branch)
   const at = await branchAt($, tree.path)
   if (at.kind === 'stops') return at.text
   if (at.branch !== tree.branch) return landTexts.otherBranch(agent.name, tree.path, at.branch, tree.branch)
 
   const uncommitted = await steps.changedBeyondSetUp(scope, tree)
-  const hasCommits = ownCommits.length > 0 && tip !== tree.commit
-  if (uncommitted.length > 0) return landTexts.uncommitted(agent.name, tree.path, hasCommits, uncommitted)
-  return hasCommits ? null : landTexts.nothingToLand(agent.name)
+  if (uncommitted.length > 0) return landTexts.uncommitted(agent.name, tree.path, uncommitted)
+  if (tip === tree.commit) return landTexts.nothingToLand(agent.name)
+  // As where somebody merged the branch by hand and git made no commit for it.
+  return ownCommits.length === 0 ? landTexts.isInAlready(agent.name, sessionBranch) : null
 }
 
 /** Merges in the tree, runs the steps there and merges into the session's branch. */
@@ -334,7 +332,11 @@ async function finish(
 
   const told = ran([
     (stepsRan === null ? landTexts.landedBefore : landTexts.landed)(name, sessionBranch, commit),
-    isOfOther ? landTexts.ofOther : stepsRan === null && known === -1 ? landTexts.stepsUnknown : null,
+    isOfOther
+      ? landTexts.ofOther
+      : stepsRan === null && known === -1 && unlogged === null
+        ? landTexts.stepsUnknown
+        : null,
     item === null || undeclared.length === 0 ? null : landTexts.undeclared(item.id, undeclared),
     stepsRan === null || stepsRan.length === 0 ? null : landTexts.steps(stepsRan),
     ...said,
@@ -372,6 +374,7 @@ async function ask($: EngineInterface, folder: string, args: readonly string[]):
   const answer = await git($, folder, args)
   if (answer === 'missing') throw new Error('git is missing')
   if (answer.exitCode !== 0) throw new Error(answer.stderr.trim())
+  if (answer.isCut) throw new Error('git gave no whole answer')
   return answer.stdout
 }
 
