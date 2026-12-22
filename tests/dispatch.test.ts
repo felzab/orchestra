@@ -514,7 +514,6 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
       rounds: 1,
       dispatchedAt: now,
       lastEventAt: null,
-      created: [{ kind: 'scratch', path: scratch }],
       succeeds: null,
       isSentBack: false,
     },
@@ -527,11 +526,7 @@ test('the record stands as dispatched before the call goes on, and its spawn, it
     tree,
     branch: 'worktree-agent-a7',
     lastEventAt: now,
-    created: [
-      { kind: 'scratch', path: scratch },
-      { kind: 'tree', path: tree },
-      { kind: 'branch', name: 'worktree-agent-a7' },
-    ],
+    created: [{ kind: 'tree', path: tree }],
   })
   const index = { work: 'shop', name: 'S1-BUILD', type: 'orchestra:writer', session: 'shop-1', conversation: me }
   expect(await findStarted(folder.$, 'a7')).toEqual({ kind: 'found', value: index })
@@ -616,7 +611,7 @@ test('in a linked worktree the record names the tree under the main checkout, wh
     expect(readRecord(folder.files)).toMatchObject({
       tree,
       branch: 'worktree-agent-a7',
-      created: [expect.anything(), { kind: 'tree', path: tree }, { kind: 'branch', name: 'worktree-agent-a7' }],
+      created: [{ kind: 'tree', path: tree }],
     })
   }
 })

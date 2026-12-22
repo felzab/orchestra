@@ -1,17 +1,15 @@
 // What an agent left uncommitted, kept on a branch before its tree goes.
 import type { EngineInterface } from 'claude-code'
 import { logFolder, workFile } from '../core/paths.ts'
-import { asHelper, asLogLine, asWork, isOfKind, type LogLine } from '../core/records.ts'
+import { asLogLine, asWork, isOfKind, type LogLine } from '../core/records.ts'
 import type { AgentTree, Phase, Scope } from '../core/types.ts'
 import { discardTexts } from '../text/discard.ts'
 import { keepWorkTexts } from '../text/keep-work.ts'
-import { recordFile } from './agents.ts'
 import { git, type GitResult } from './git.ts'
 import { type BranchStand, isOnlyMissing, standOf } from './remove-tree.ts'
-import { changeJson, readJson, readLines } from './store.ts'
+import { readJson, readLines } from './store.ts'
 import { branchOf } from './tree-record.ts'
 import { changedBeyondSetUp, readChanges } from './tree-setup.ts'
-import { endUnwritten } from './work.ts'
 
 /**
  * Each branch that stays, with its last commit, as the log's line `discarded` holds them. The tree's own stays where the
@@ -109,12 +107,6 @@ async function commitRest(
   // On `apart` a call that was cut short had begun.
   const isElsewhere = at !== tree.branch && at !== apart
   if (isElsewhere && (changed.length > 0 || !(await isHeld($, path, folder)))) {
-    const unwritten = endUnwritten(
-      await changeJson($, scope, recordFile(folder, name), asHelper, (old) =>
-        old === null ? null : { created: [...(old.created ?? []), { kind: 'branch', name: apart }] },
-      ),
-    )
-    if (unwritten !== null) return unwritten.text
     const cut = await runGit($, path, ['switch', '-c', apart])
     if (hasFailed(cut)) return keepWorkTexts.notKept(name, path, wordsOf(cut))
   }

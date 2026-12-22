@@ -156,7 +156,7 @@ test('what an agent left is kept on its branch, which the log names with its las
   }
 })
 
-test("the agent's claims end with its work, and its record holds the last commit", async () => {
+test("the agent's claims end with its work", async () => {
   const made = shop()
   made.commit('a.ts')
   const claim = { id: 'L-1', at: recorded.createdAt, event: 'open', kind: 'claim', text: 'a.ts', holder: name }
@@ -166,7 +166,6 @@ test("the agent's claims end with its work, and its record holds the last commit
     id: 'L-1',
     event: 'close',
   })
-  expect(JSON.parse(made.files.get(record) ?? '')).toMatchObject({ tip: made.git.commitOf(branch) })
 })
 
 test('what the set-up left stands in no commit, though the agent staged it, but for a file the agent changed since', async () => {
@@ -241,18 +240,6 @@ test('commits that no record would know get a branch of their own, and the first
     const standing = [branch, apart].filter((one) => made.git.commitOf(one) !== null)
     expect([state, standing, made.treeStands()]).toEqual([state, made.kept().map(([one]) => one), false])
   }
-})
-
-test('a branch is written down before it is cut, and none is cut where that cannot be done', async () => {
-  const made = shop()
-  made.does(tree, 'switch', '--detach', 'HEAD')
-  made.write('a.ts')
-  made.holdFile(record, 'EBUSY', Infinity)
-  const { text, exitCode } = await made.call()
-  expect([exitCode, text.includes(record), made.git.commitOf(apart), made.discarded()]).toEqual([1, true, null, []])
-  made.holdFile(record, 'EBUSY', 0)
-  await made.call()
-  expect((JSON.parse(made.files.get(record) ?? '') as Helper).created?.at(-1)).toEqual({ kind: 'branch', name: apart })
 })
 
 test('where the files cannot all go into a commit nothing is given up, and the answer says why', async () => {

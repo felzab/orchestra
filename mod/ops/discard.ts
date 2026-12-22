@@ -11,7 +11,6 @@ import { keepWork, type Kept } from '../io/keep-work.ts'
 import { logLine } from '../io/log.ts'
 import { removeTree } from '../io/remove-tree.ts'
 import { readJson } from '../io/store.ts'
-import { noteTip } from '../io/tree-record.ts'
 import { endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { discardSteps, discardTexts } from '../text/discard.ts'
@@ -86,7 +85,6 @@ export async function giveUp(
   const { branches, stand } = kept
 
   const { text: why, isMasked, fault } = await maskWords($, scope, reason)
-  await step(discardSteps.record, () => noteTip($, scope, { work, name }))
   const unlogged = await step(discardSteps.record, () => note($, scope, work, { agent: name, branches, reason: why }))
   if (unlogged !== null) return failed(discardTexts.unlogged(name, unlogged))
   await step(discardSteps.record, () => endClaims($, scope, { work, name, why: 'discarded' }))

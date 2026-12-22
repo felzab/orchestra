@@ -106,12 +106,8 @@ function shop() {
       does(scope.place.workspace, 'merge', '--no-ff', '--no-edit', branch)
       return Promise.resolve(goes({ commit: does(scope.place.workspace, 'rev-parse', 'HEAD') }))
     },
-    noteTip: (_scope, { name }) => {
-      asked.push(`tip of ${name}, behind ${logged({ files }).at(-1) ?? 'nothing'}`)
-      return Promise.resolve()
-    },
     endClaims: (_scope, { name, why }) => {
-      asked.push(`claims of ${name}, ${why}`)
+      asked.push(`claims of ${name}, ${why}, behind ${logged({ files }).at(-1) ?? 'nothing'}`)
       return Promise.resolve()
     },
     clearLanded: () => {
@@ -192,8 +188,7 @@ test('a landing is one commit with two parents, which the log, the item and the 
       'steps',
       'checks: carried changes',
       'last merge',
-      'tip of S1-BUILD, behind landed',
-      'claims of S1-BUILD, landed',
+      'claims of S1-BUILD, landed, behind landed',
       'clear',
     ])
   }
@@ -289,7 +284,7 @@ test('a name that leads to no agent with a tree lands nothing, and the name in t
   made.files.set(recordOf('s1-build'), made.files.get(recordOf('S1-BUILD')) ?? '')
   expect((await landAs(made, {}, [], 's1-build')).exitCode).toBe(0)
   expect(made.landedLines()[0]?.agent).toBe('S1-BUILD')
-  expect(made.asked).toContain('claims of S1-BUILD, landed')
+  expect(made.asked).toContain('claims of S1-BUILD, landed, behind landed')
 })
 
 test('an agent that runs, is no writer, or whose record cannot be read, is not landed', async () => {
@@ -432,9 +427,7 @@ test('a landing that was cut short gets what is missing, once, and says that its
     expect(text.includes('was not kept')).toBe(isUnknown)
     expect(made.landedLines()).toMatchObject([{ commit, paths: ['src/till.ts'], steps: [] }])
     expect(made.itemLanded()).toBe(commit)
-    // Where the branch is gone, its last commit is noted no more.
-    const tip = hasLine ? [] : ['tip of S1-BUILD, behind landed']
-    expect(made.asked).toEqual([...tip, 'claims of S1-BUILD, landed', 'clear'])
+    expect(made.asked).toEqual(['claims of S1-BUILD, landed, behind landed', 'clear'])
     expect(made.git.commitOf('shop-1')).toBe(commit)
   }
 

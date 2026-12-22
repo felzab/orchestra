@@ -345,8 +345,6 @@ async function claimRecord(
     rounds: 1,
     dispatchedAt,
     lastEventAt: null,
-    // Named before the folder is made, so that a stop between the two leaves none that no record names.
-    created: [{ kind: 'scratch', path: scratch }],
     succeeds: order.succeeds,
     isSentBack: false,
   }
@@ -733,18 +731,13 @@ async function noteSpawn(
   const tree = own?.path ?? null
   const branch = own?.branch ?? null
   const made: JsonValue[] =
-    own === null
-      ? []
-      : [
-          { kind: 'tree', path: own.path, ...(own.commit === null ? {} : { commit: own.commit }) },
-          { kind: 'branch', name: own.branch },
-        ]
+    own === null ? [] : [{ kind: 'tree', path: own.path, ...(own.commit === null ? {} : { commit: own.commit }) }]
   const { work, name } = started
   const followed = { succeeds: null as string | null }
   const record = await changeJson($, scope, recordFile(folder, name), asHelper, (old) => {
     if (old === null) return null
     followed.succeeds = old.succeeds ?? null
-    return { agentId, model, tree, branch, lastEventAt: now, created: [...(old.created ?? []), ...made] }
+    return { agentId, model, tree, branch, lastEventAt: now, created: made }
   })
   await hear($, agentId, now, true)
   failOn([index, record])
