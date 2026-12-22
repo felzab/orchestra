@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { agentsFolder, ledgerFolder, noteFile, planFile, workFile, workFolder } from '../core/paths.ts'
 import { readyItems } from '../core/ready.ts'
-import { asHelper, asPlan, asWork, type Helper, type LedgerEntry } from '../core/records.ts'
+import { asHelper, asPlan, asWork, type Helper, type LedgerEntry, type Work } from '../core/records.ts'
 import { composeView, type ViewPart } from '../core/start-view.ts'
 import type { Call, Scope, Section, Unreadable } from '../core/types.ts'
 import { recordFile, runs } from '../io/agents.ts'
@@ -28,6 +28,8 @@ import { weekParts } from './start-week.ts'
 export interface View {
   /** The works that wait in this folder, or the one that is gone on with. */
   readonly states: readonly WorkState[]
+  /** The works of this folder that have ended. */
+  readonly ended: readonly Work[]
   /** Whether one is gone on with. The answer opens with the sentences on it, so its line would say the same again. */
   readonly goesOn: boolean
   /** Whether a model called and nobody had typed the command, as where a script did. */

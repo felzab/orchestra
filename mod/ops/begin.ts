@@ -75,6 +75,8 @@ interface Findings {
   /** The works that wait in this folder. */
   readonly here: Gathered<Work>
   readonly all: Gathered<Work>
+  /** Those of this folder that have ended. */
+  readonly ended: readonly Work[]
   readonly isUntyped: boolean
 }
 
@@ -86,6 +88,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
 
   const both = await step(workSteps.findWorks, () => findBothWorks($, call))
   const { items: waiting, unreadable } = both.here
+  const ended = both.all.items.filter(({ workspace, end }) => workspace === call.place.workspace && end !== null)
   // Whether a work waits behind that file is not known, and a second wait would pass the time a call has. Where the data
   // root cannot be listed nothing is known of any work.
   const shut = unreadable.find(({ path, cause }) => cause === 'slow' || path === call.place.roots.data)
@@ -94,7 +97,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   const standing = await look($, call)
   // The folder that was taken uses the typed start up, so a later call of the same conversation says nothing of it.
   const isUntyped = call.caller === 'coordinator' && !call.isTyped && standing.kind === 'stranger'
-  const found: Findings = { ...both, isUntyped }
+  const found: Findings = { ...both, ended, isUntyped }
 
   /** The answer where no work is gone on with. */
   const show = async (before: readonly string[]): Promise<ReturnType<typeof ran>> => {
@@ -103,7 +106,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
       Promise.all(waiting.map((work) => readState($, call, work))),
       findUnreadable($, call, both.here),
     ])
-    const view: View = { states, goesOn: false, isUntyped, byHand: null, unreadable: files }
+    const view: View = { states, ended, goesOn: false, isUntyped, byHand: null, unreadable: files }
     return ran([...before, await printSections($, call, 'begin', [...parts($, view), ...startParts($, view)])])
   }
   if (isNew) {
@@ -172,7 +175,7 @@ async function goOn(
   $: EngineInterface,
   call: Call,
   name: string,
-  { here, all, isUntyped }: Findings,
+  { here, all, ended, isUntyped }: Findings,
   others: readonly string[] = [],
 ): Promise<Outcome> {
   const folder = workFolder(call.place.roots, name)
@@ -229,6 +232,7 @@ async function goOn(
         })
   const view: View = {
     states: [state],
+    ended,
     goesOn: true,
     isUntyped,
     byHand,
