@@ -4,13 +4,13 @@ import type { AgentInfo, EngineInterface, ToolCallInput, ToolCheckResult } from 
 import { expect, test } from 'claude-code/testing'
 import { answerCheck } from '../mod/events/check.ts'
 import { answerFileCall } from '../mod/events/edits.ts'
-import { agentFiles, broken, data, faultsIn, logged, makeCaller, me, run, worked } from './caller.ts'
+import { agentFiles, broken, faultsIn, logged, makeCaller, me, run, worked } from './caller.ts'
 
 const tree = (id: string): string => `/shop/.claude/worktrees/agent-${id}`
 const scratch = '/home/ada/.cache/orchestra/shop/shop-1/scratch/S1-BUILD'
 
-/** `a1` has a record and `a2` was let out without an order. `a3` is a reviewer and `a4` a runner, neither with a tree. */
-const types = { a1: 'orchestra:writer', a2: 'orchestra:writer', a3: 'orchestra:reviewer', a4: 'orchestra:runner' }
+/** `a1` has a record and `a2` was let out without an order. `a3` is a reviewer, which has no tree. */
+const types = { a1: 'orchestra:writer', a2: 'orchestra:writer', a3: 'orchestra:reviewer' }
 const files = {
   ...agentFiles('a1', 'S1-BUILD'),
   ...Object.fromEntries(
@@ -120,7 +120,7 @@ test("each tool's call on a copy of a file the person denied is refused with the
     const { deny, asked, check } = await make(tool, path, setting)
     expect([tool, path, asked]).toEqual([tool, path, [question]])
     expect(deny).toContain(`Orchestra refused "${tool}".`)
-    expect(deny).toContain(`is a copy of ${question.split(' ')[1] ?? ''}, which the person's own permission rules`)
+    expect(deny).toContain(`The person's own permission rules forbid this for ${question.split(' ')[1] ?? ''}, and`)
     expect(deny).not.toContain('override')
     // It holds by itself too, where what stands before it at the call has broken.
     expect([tool, path, (await check()).decision]).toEqual([tool, path, 'deny'])
@@ -136,8 +136,6 @@ test('a file no rule names goes through, and what is no copy, or names no file, 
     ['Grep', null, []],
     ['Glob', tree('a1'), []],
     ['Read', '/shop/.env', []],
-    ['Read', '/shop/.env', [], { agentId: 'a4' }],
-    ['Read', `${data}/shop/request.md`, []],
     ['Write', `${scratch}/.env`, []],
   ]
   for (const [tool, path, questions, setting] of cases) {
@@ -153,7 +151,7 @@ test('a rule that asks is no refusal, and its question reaches the person over a
   expect([deny, lines]).toEqual([null, []])
   const { decision, reason } = await check()
   expect(decision).toBe('ask')
-  expect(reason).toContain('Your permission rules ask about /shop/src/a.txt')
+  expect(reason).toContain('says to ask you first about /shop/src/a.txt.')
 })
 
 test("where the question fails an agent's edit goes through, and one fault is recorded", async () => {

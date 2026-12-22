@@ -4,8 +4,8 @@
 export const fileRuleTexts = {
   /** For the agent. */
   denied: (path: string, original: string): string =>
-    `${path} is a copy of ${original}, which the person's own permission rules keep from Claude.`,
+    `The person's own permission rules forbid this for ${original}, and ${path} is a copy of it.`,
   /** For the person, in Claude Code's question. */
   asks: (path: string, original: string): string =>
-    `Your permission rules ask about ${original}, and ${path} is an agent's copy of it.`,
+    `One of your permission rules says to ask you first about ${original}. An agent wants to use its own copy of that file: ${path}.`,
 }
