@@ -34,7 +34,7 @@ export interface FolderLook {
 
 /** Where the whole folder is copied to. The program gives no command for it and copies nothing itself. */
 export interface WayOut {
-  /** A free name in the person's folder `Projects`, `null` until `wayOut` finds one. */
+  /** A free name in the person's folder `Projects`, or `null` for a drive's root, which has no name. */
   readonly copyTo: string | null
 }
 
