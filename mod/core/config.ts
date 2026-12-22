@@ -8,9 +8,13 @@ import type { JsonObject, JsonValue, Schema, Touch } from './types.ts'
 /** Whose an entry is. `both`: it is the person's, and a project may set it too. */
 type Owner = 'person' | 'project' | 'both'
 
+/** Under which heading an entry is shown to the person: `sharing` is what leaves this computer, `kept` what is kept. */
+type Group = 'week' | 'sharing' | 'work' | 'kept' | 'project'
+
 interface Entry extends Schema {
   readonly description: string
   readonly 'x-owner': Owner
+  readonly 'x-group': Group
 }
 
 const text = { type: 'string', minLength: 1 } as const
@@ -37,14 +41,96 @@ const steps = {
   additionalProperties: false,
 } as const
 
+/** Those of a group stand side by side, in the order in which docs/configuration.md and the set-up show them. */
 const entries = {
   usageStopPercent: {
     type: 'integer',
     minimum: 1,
     maximum: 100,
-    default: 70,
+    default: 80,
     description: "The share of the week's allowance, in percent, at which no new agent starts; 100 runs to the limit.",
     'x-owner': 'person',
+    'x-group': 'week',
+  },
+  continueAfterReset: {
+    type: 'boolean',
+    default: false,
+    description:
+      'Whether work that was held at the weekly stop goes on by itself after the weekly reset; with `false` it waits for you.',
+    'x-owner': 'person',
+    'x-group': 'week',
+  },
+  faultReports: {
+    type: 'string',
+    enum: ['show-first', 'never'],
+    default: 'show-first',
+    description:
+      "What happens to a report of a fault in orchestra's own code: with `show-first` you see each one and it goes out only on your yes, and with `never` it stays on this computer.",
+    'x-owner': 'person',
+    'x-group': 'sharing',
+  },
+  publishPages: {
+    type: 'string',
+    enum: ['always', 'ask', 'never'],
+    default: 'never',
+    description:
+      'Whether a page that puts a decision to you may be published to your own Claude account, where a phone can open it: `ask` asks each time, and with `never` the page stays a file.',
+    'x-owner': 'person',
+    'x-group': 'sharing',
+  },
+  thoroughness: {
+    type: 'string',
+    enum: ['auto', 'quick', 'normal', 'thorough'],
+    default: 'auto',
+    description:
+      'How thoroughly work is checked where you say nothing else: with `auto` Claude chooses for each work, and the others name the level.',
+    'x-owner': 'person',
+    'x-group': 'work',
+  },
+  reviewFixRounds: {
+    type: 'integer',
+    minimum: 1,
+    maximum: 10,
+    default: 2,
+    description: 'How many rounds of fixes a reviewed part gets before orchestra stops and asks you.',
+    'x-owner': 'both',
+    'x-group': 'work',
+  },
+  fixFindings: {
+    type: 'string',
+    enum: ['in-session', 'ask', 'important-only'],
+    default: 'in-session',
+    description:
+      'What a session does with what its reviews find: `in-session` fixes it in the same session and asks you first only where the fix is too large or a feature of its own, `ask` fixes what is important and asks you about the rest, and `important-only` fixes what is important and leaves the rest on the list.',
+    'x-owner': 'person',
+    'x-group': 'work',
+  },
+  strongestModelFor: {
+    type: 'string',
+    enum: ['nothing', 'plans-and-designs', 'plans-designs-and-riskiest-review'],
+    default: 'nothing',
+    description:
+      'Which jobs may run on the strongest model, which can bill paid credits: none, the writing of plans and designs, or besides that the review of the riskiest part.',
+    'x-owner': 'person',
+    'x-group': 'work',
+  },
+  agentModel: {
+    type: 'string',
+    enum: ['opus', 'sonnet', 'haiku', 'fable'],
+    default: 'opus',
+    description:
+      "The model orchestra's agents run on, at high effort: another than `opus` is for an account that may not use it, and the variable `ANTHROPIC_DEFAULT_OPUS_MODEL` says which release `opus` means in the whole of Claude Code.",
+    'x-owner': 'person',
+    'x-group': 'work',
+  },
+  searchTimeLimitSeconds: {
+    type: 'integer',
+    minimum: 10,
+    maximum: 600,
+    default: 120,
+    description: 'The time limit of a shell command that only searches files and names no limit of its own.',
+    'x-owner': 'person',
+    'x-group': 'work',
   },
   keepWorkingFilesDays: {
     type: 'integer',
@@ -54,67 +140,13 @@ const entries = {
     description:
       "How many days a finished session's working files are kept, and the Git branches with work that was discarded in it.",
     'x-owner': 'person',
-  },
-  faultReports: {
-    type: 'string',
-    enum: ['show-first', 'automatic', 'never'],
-    default: 'never',
-    description:
-      "What happens to a report of a fault in orchestra's own code: with `show-first` you see each one and it becomes a public GitHub issue only on your yes, with `automatic` it becomes one and you are told, and with `never` it stays a draft on this computer.",
-    'x-owner': 'person',
-  },
-  publishPages: {
-    type: 'string',
-    enum: ['always', 'ask', 'never'],
-    default: 'never',
-    description:
-      'Whether a page that puts a decision to you may be published to your own Claude account, where a phone can open it: `ask` asks each time, and with `never` the page stays a file.',
-    'x-owner': 'person',
-  },
-  reviewFixRounds: {
-    type: 'integer',
-    minimum: 1,
-    maximum: 10,
-    default: 2,
-    description: 'How many rounds of fixes a reviewed part gets before orchestra stops and asks you.',
-    'x-owner': 'both',
-  },
-  fixFindings: {
-    type: 'string',
-    enum: ['in-session', 'ask', 'important-only'],
-    default: 'in-session',
-    description:
-      'What a session does with what its reviews find: `in-session` fixes it in the same session and asks you first only where the fix is too large or a feature of its own, `ask` fixes what is important and asks you about the rest, and `important-only` fixes what is important and leaves the rest on the list.',
-    'x-owner': 'person',
-  },
-  strongestModelFor: {
-    type: 'string',
-    enum: ['nothing', 'plans-and-designs', 'plans-designs-and-riskiest-review'],
-    default: 'nothing',
-    description:
-      'Which jobs may run on the strongest model, which can bill paid credits: none, the writing of plans and designs, or besides that the review of the riskiest part.',
-    'x-owner': 'person',
-  },
-  agentModel: {
-    type: 'string',
-    enum: ['opus', 'sonnet', 'haiku', 'fable'],
-    default: 'opus',
-    description:
-      "The model orchestra's agents run on, at high effort: another than `opus` is for an account that may not use it, and the variable `ANTHROPIC_DEFAULT_OPUS_MODEL` says which release `opus` means in the whole of Claude Code.",
-    'x-owner': 'person',
-  },
-  searchTimeLimitSeconds: {
-    type: 'integer',
-    minimum: 10,
-    maximum: 600,
-    default: 120,
-    description: 'The time limit of a shell command that only searches files and names no limit of its own.',
-    'x-owner': 'person',
+    'x-group': 'kept',
   },
   base: {
     ...text,
     description: "The branch sessions start from; where it is not set, the repository's default branch.",
     'x-owner': 'project',
+    'x-group': 'project',
   },
   gate: {
     type: ['string', 'array'],
@@ -123,6 +155,7 @@ const entries = {
     description:
       "The project's own check, run on the merged result: one command, or several with the paths each is for; where it is not set, none is run.",
     'x-owner': 'project',
+    'x-group': 'project',
   },
   'land.steps': {
     type: 'array',
@@ -131,12 +164,14 @@ const entries = {
     description:
       "The commands run in an agent's own checkout before its work is merged, each where that work changed one of its paths.",
     'x-owner': 'project',
+    'x-group': 'project',
   },
   'tree.setup': {
     ...text,
     description:
       "The command that makes an agent's fresh checkout able to run the project's tests, such as an install; where it is not set, none is run.",
     'x-owner': 'project',
+    'x-group': 'project',
   },
 } as const satisfies Readonly<Record<string, Entry>>
 
@@ -149,7 +184,7 @@ export const configSchema = {
   $schema: 'http://json-schema.org/draft-07/schema#',
   title: 'The configuration of orchestra',
   description:
-    "The one schema of the project's file, .claude/orchestra/config.json, and of the person's, my-settings.json. `x-owner` says whose an entry is; `both` is the person's, and a project may set it too.",
+    "The one schema of the project's file, .claude/orchestra/config.json, and of the person's, my-settings.json. `x-owner` says whose an entry is; `both` is the person's, and a project may set it too. `x-group` says under which heading it is shown.",
   type: 'object',
   properties,
   // The line by which an editor finds this schema. It is no entry.
