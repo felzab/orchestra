@@ -18,6 +18,8 @@ const files = {
   ),
   [`${tree('a1')}/src/a.txt`]: '',
   '/shop/.env': '',
+  '/disk/agent-a1/.env': '',
+  '/notes/prod.txt': '',
   '/trees/till/.env': '',
 }
 
@@ -27,6 +29,8 @@ interface Setting {
   readonly holder?: string
   /** The folder the session runs in, a linked worktree where it is not the main checkout. */
   readonly root?: string
+  /** Links beside the one every call has. */
+  readonly links?: Readonly<Record<string, string>>
   /** What Claude Code says of an original, by its path. */
   readonly answer?: (path: string) => Promise<ToolCheckResult>
 }
@@ -43,11 +47,11 @@ const deniedOriginals = (path: string): Promise<ToolCheckResult> =>
 async function make(
   tool: string,
   path: string | null,
-  { agentId = 'a1', holder = me, root = '/shop', answer = deniedOriginals }: Setting = {},
+  { agentId = 'a1', holder = me, root = '/shop', links = {}, answer = deniedOriginals }: Setting = {},
 ) {
   const engine = makeCaller({
     files: { ...worked(holder).files, ...files },
-    links: { [`${tree('a1')}/link`]: `${tree('a1')}/.env` },
+    links: { [`${tree('a1')}/link`]: `${tree('a1')}/.env`, ...links },
     cwd: agentId === 'a1' || agentId === 'a2' ? tree(agentId) : '/shop',
   })
   engine.state.set('heldWork', 'shop')
@@ -94,6 +98,21 @@ test("each tool's call on a copy of a file the person denied is refused with the
     ['Edit', `${tree('a2')}/.env`, 'Read /shop/.env', { agentId: 'a2' }],
     ['Edit', `${tree('a1')}/.env`, 'Read /shop/.env', { holder: 'other' }],
     ['Read', `${tree('a1')}/.env`, 'Read /shop/.env', { agentId: 'a3' }],
+    // The folder of the trees leads elsewhere, as to another drive.
+    ['Read', '/disk/agent-a1/.env', 'Read /shop/.env', { links: { '/shop/.claude/worktrees': '/disk' } }],
+    // The denied name is itself a link to a file no rule names, and so is a folder on the way.
+    [
+      'Read',
+      `${tree('a1')}/secrets/prod.txt`,
+      'Read /shop/secrets/prod.txt',
+      { links: { [`${tree('a1')}/secrets/prod.txt`]: '/shop/a.txt' } },
+    ],
+    [
+      'Read',
+      `${tree('a1')}/secrets/prod.txt`,
+      'Read /shop/secrets/prod.txt',
+      { links: { [`${tree('a1')}/secrets`]: '/notes' } },
+    ],
     // A session in a linked worktree has its own files, and the trees still lie under the main checkout.
     ['Read', `${tree('a1')}/.env`, 'Read /trees/till/.env', { root: '/trees/till' }],
   ]
