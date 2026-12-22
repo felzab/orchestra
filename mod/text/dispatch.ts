@@ -63,6 +63,14 @@ export const holdTexts = {
    */
   heldUnkept: (who: string): string =>
     `Nothing new starts until the person goes on, so ${who} did not start, and nothing waits for it in the ledger: make the same call again once the person goes on.`,
+  /**
+   * What the person is shown where Claude Code did not start an agent for a message, since they may have typed it to the
+   * agent themselves: Claude Code shows it as sent there, and the failure nowhere.
+   */
+  undelivered: (name: string): string =>
+    `A message to ${name} was not delivered, because Claude Code could not start ${name} again. That happens once its copy ` +
+    'of the project is gone, as after its work was merged with Git. If you typed the message, write it to Claude here in ' +
+    'the main conversation instead. If you typed nothing, you need do nothing.',
   /** Where what waits could not be written down, so that nothing started. */
   unrecorded: (name: string, reason: string): string =>
     `${name} did not start, and orchestra could not write down that it waits: ${reason}`,

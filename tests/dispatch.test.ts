@@ -20,9 +20,22 @@ import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn, noteStep, onDefinition } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { startSteps } from '../mod/ops/registry.ts'
+import { holdTexts } from '../mod/text/dispatch.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
 import { findStarted } from '../mod/io/agents.ts'
-import { answerFrom, data, faultsIn, held, inProject, logged, makeCaller, me, recorded, worked } from './caller.ts'
+import {
+  answerFrom,
+  data,
+  faultsIn,
+  held,
+  inProject,
+  logged,
+  makeCaller,
+  me,
+  recorded,
+  shownIn,
+  worked,
+} from './caller.ts'
 
 const root = '/plugin'
 const shop = `${data}/shop`
@@ -440,7 +453,15 @@ async function spawn(
     agentId = 'a7',
     type = 'orchestra:writer',
     name,
-  }: { resume?: string; holds?: readonly DispatchHold[]; agentId?: string; type?: string; name?: string } = {},
+    fails = false,
+  }: {
+    resume?: string
+    holds?: readonly DispatchHold[]
+    agentId?: string
+    type?: string
+    name?: string
+    fails?: boolean
+  } = {},
 ) {
   const e = {
     tool_use_id: 'u1',
@@ -457,7 +478,7 @@ async function spawn(
   const starts: AgentSpawnInput[] = []
   const goOn = (input: AgentSpawnInput): Promise<AgentSpawnResult> => {
     starts.push(input)
-    return Promise.resolve({ model: 'claude-opus-5-5', agentId })
+    return fails ? Promise.reject(new Error('did not start')) : Promise.resolve({ model: 'claude-opus-5-5', agentId })
   }
   const run = { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined, goOn }
   return { result: await answerSpawn($, e, run, holds, startSteps($)), starts }
@@ -877,6 +898,12 @@ test('a conversation that lost the folder starts no agent, by a call or by a mes
   folder.files.delete(`${data}/started/a7.json`)
   const unindexed = await spawn(folder.$, { resume: 'a7' })
   expect([unindexed.starts, unindexed.result]).toEqual([[], { deny: takeoverStrings.noAgent }])
+})
+
+test('the person is told of a message for which Claude Code started no agent, as once its copy is gone', async () => {
+  const folder = await folderOf({ files: sentOutBy(me, me) })
+  await expect(spawn(folder.$, { resume: 'a7', fails: true })).rejects.toThrow('did not start')
+  expect(shownIn(folder)).toEqual([holdTexts.undelivered('S1-BUILD')])
 })
 
 test('a conversation that never held the folder, and the one that a clear began, start agents as before', async () => {
