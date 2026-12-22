@@ -121,7 +121,7 @@ export const removeTexts = {
       going(ownIf(goes), own ?? [], roots),
       `${stays.length === 1 ? '1 thing stays' : `${String(stays.length)} things stay`}. The whole list stands in the conversation above. What stays is named once more in the reply, with the command that deletes it where there is one.`,
       stays.some(({ isUrgent }) => isUrgent)
-        ? 'Before you delete anything, read what stays in the list above: the folder of a project is no longer where it was, and something has to be done first.'
+        ? 'Before you delete anything, read what stays in the list above: the folder of a project is no longer where it was, and something may have to be done first.'
         : null,
       mayWork(unsure, unsureShown),
     ]),
