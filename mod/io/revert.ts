@@ -22,7 +22,7 @@ export async function undoOf(
   commit: string,
   upTo = 'HEAD',
 ): Promise<string | null> {
-  const answer = await git($, folder, ['log', '-z', '--format=%H%n%B', `${commit}..${upTo}`])
+  const answer = await git($, folder, ['log', '--no-show-signature', '-z', '--format=%H%n%B', `${commit}..${upTo}`])
   if (answer === 'missing') throw new Error('git could not be started')
   if (answer.exitCode !== 0) throw new Error(`git log ended with ${String(answer.exitCode)}: ${answer.stderr.trim()}`)
   const undos = answer.stdout.split('\0').map((text) => ({
