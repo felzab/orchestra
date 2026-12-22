@@ -2,7 +2,9 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Helper, LeftBySetUp } from '../mod/core/records.ts'
+import { toHex } from '../mod/core/time.ts'
 import { runSteps } from '../mod/io/land-steps.ts'
+import { approvalTexts } from '../mod/text/command-approval.ts'
 import { agentFiles, data, landingOf, makeCaller, me, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
 
@@ -18,22 +20,33 @@ interface Case {
   readonly steps: Readonly<Record<string, { readonly paths: readonly string[]; readonly does?: Command }>>
   readonly setUp?: string
   readonly left?: LeftBySetUp['files']
-  /** The answers of the person, a yes for every command where none are given. */
+  /** The commands the person allowed before, and what they answer to the dialog that shows the others: yes, if not given. */
+  readonly allowed?: readonly string[]
   readonly answers?: readonly string[]
+}
+
+/** The person's yes to a command in this folder, as an earlier conversation kept it. */
+async function yesTo(command: string): Promise<readonly [string, string]> {
+  const digest = toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(command))))
+  const at = '2026-01-02T03:04:05+00:00'
+  const entry = { id: command, words: '', question: null, argument: null, work: 'shop', at, workspace: '/shop', digest }
+  return [`${data}/policies/${command}.json`, JSON.stringify(entry)]
 }
 
 /**
  * The tree of S1-BUILD, which changed `src/till.ts` and then merged `main`, once `land` has merged the session's branch
  * there. So the agent's last commit is a merge, and the last one of all is `land`'s.
  */
-async function makeTree({ steps, setUp, left = [], answers }: Case) {
+async function makeTree({ steps, setUp, left = [], allowed = [], answers }: Case) {
   const commands = Object.keys(steps)
+  const shown = commands.length + (setUp === undefined ? 0 : 1)
   const engine = makeCaller({
     ...worked(me),
-    answers: answers ?? commands.map(() => 'Run it'),
+    answers: answers ?? [approvalTexts.yes(shown)],
     files: {
       ...worked(me).files,
       ...agentFiles('a7', 'S1-BUILD', { state: 'reported' }),
+      ...Object.fromEntries(await Promise.all(allowed.map(yesTo))),
       '/shop/.claude/orchestra/config.json': JSON.stringify({
         'land.steps': commands.map((command) => ({ command, paths: steps[command]?.paths })),
         ...(setUp === undefined ? {} : { 'tree.setup': setUp }),
@@ -71,6 +84,7 @@ async function makeTree({ steps, setUp, left = [], answers }: Case) {
   const withCommits = withGit(engine, git)
   const $ = {
     ...withCommits.$,
+    settings: { read: () => Promise.resolve(undefined) },
     process: {
       ...withCommits.$.process,
       spawn: async function* ({ argv, cwd }: { readonly argv: readonly string[]; readonly cwd?: string }) {
@@ -105,18 +119,269 @@ async function makeTree({ steps, setUp, left = [], answers }: Case) {
     inTree: () => [...files].filter(([path]) => path.startsWith(`${tree}/`)).sort(),
   }
 }
-test('a step that may not run ends the landing, and where no pattern matches the landing goes on', async () => {
-  const made = await makeTree({ answers: [], steps: { build: { paths: ['src/**'] } } })
-  const before = made.inTree()
+type Made = Awaited<ReturnType<typeof makeTree>>
+
+const leftNew = (path: string) => ({ path, isNew: true, size: 7, mtimeMs: 0 })
+const put = (made: () => Made, path: string, text = 'new\n') => made().files.set(`${tree}/${path}`, text)
+
+test('what the steps changed is one commit under the message of the last own one, without the files of the set-up', async () => {
+  const get = (): Made => made
+  const names = ['-d.txt', 'gen/a [1].txt', 'gen/ü.txt']
+  const made = await makeTree({
+    // The set-up changed `list.json` too: what the step makes of it is the step's work.
+    left: [leftNew('cache.txt'), leftNew('touched.txt'), { ...leftNew('list.json'), isNew: false }],
+    steps: {
+      build: {
+        paths: ['src/**'],
+        does: () => {
+          for (const name of [...names, 'list.json', 'touched.txt']) put(get, name)
+          get().files.delete(`${tree}/old.txt`)
+          // A step that stages everything takes the files of the set-up with it.
+          get().run(tree, 'add', '-A')
+          return undefined
+        },
+      },
+    },
+  })
+  const paths = [...names, 'list.json', 'old.txt']
   const answer = await runSteps(made.$, made.landing)
-  const text = answer.kind === 'stops' ? answer.text : ''
-  for (const word of ['`build`', `kept on its branch ${branch}`]) expect(text).toContain(word)
-  expect(made.ran).toEqual([])
-  expect(made.inTree()).toEqual(before)
+  expect(answer).toEqual({
+    kind: 'goes',
+    said: [expect.stringContaining('`gen/ü.txt`')],
+    steps: [{ command: 'build', exitCode: 0 }],
+    paths,
+  })
+  const [commit = ''] = made.recorded().landCommits ?? []
+  expect(made.run(tree, 'log', '-1', '--format=%H %P %s')).toBe(
+    `${commit} ${made.tip} Merge branch 'main' into ${branch}`,
+  )
+  expect(
+    made.run(tree, 'diff', '--name-only', '-z', '--no-renames', made.tip, 'HEAD').split('\0').slice(0, -1),
+  ).toEqual(paths)
+  expect(made.status()).toEqual(['?? cache.txt', '?? touched.txt', ''])
   expect(made.recorded().stepsBegan).toBeUndefined()
+  // The mark before the steps, then the commit and the end of the mark in one.
+  expect(made.steps.filter((step) => step.endsWith(` ${record}`))).toHaveLength(2)
+})
+
+test('a step runs in the tree where a path of the landing matches, and one that changes nothing makes no commit', async () => {
+  const get = (): Made => made
+  const quiet: Command = () => {
+    put(get, 'list.json', 'old\n')
+    expect(get().recorded().stepsBegan).toBeDefined()
+    return { prints: 'as before\n' }
+  }
+  const made = await makeTree({
+    steps: {
+      never: { paths: ['docs/**'] },
+      first: { paths: ['src/*.ts'], does: quiet },
+    },
+  })
+  const goes = { kind: 'goes', said: [], paths: [] }
+  expect(await runSteps(made.$, made.landing)).toEqual({ ...goes, steps: [{ command: 'first', exitCode: 0 }] })
+  expect(made.ran).toEqual([`${tree}: first`])
+  expect(made.asked).toHaveLength(1)
+  expect(made.run(tree, 'rev-parse', 'HEAD')).toBe(made.tip)
+  expect(made.recorded().stepsBegan).toBeUndefined()
+  const printed = [...made.files].filter(([path]) => path.includes('/shop/shop-1/gate/'))
+  expect(printed.map(([, text]) => text)).toEqual(['as before\n'])
 
   const steps = made.steps.length
-  const other = { ...made.landing, paths: ['readme.md'] }
-  expect(await runSteps(made.$, other)).toEqual({ kind: 'goes', said: [], steps: [], paths: [] })
+  expect(await runSteps(made.$, { ...made.landing, paths: ['readme.md'] })).toEqual({ ...goes, steps: [] })
   expect(made.steps).toHaveLength(steps)
 })
+
+test('a later step runs for a file that an earlier one made', async () => {
+  const get = (): Made => made
+  const made = await makeTree({
+    steps: {
+      first: {
+        paths: ['src/**'],
+        does: () => {
+          put(get, 'gen/api.ts')
+          return undefined
+        },
+      },
+      never: { paths: ['docs/**'] },
+      third: { paths: ['gen/**'] },
+    },
+  })
+  await runSteps(made.$, made.landing)
+  expect(made.ran).toEqual([`${tree}: first`, `${tree}: third`])
+})
+
+for (const setUp of [undefined, 'npm ci']) {
+  test(`after a failed step the tree is as before, with tree.setup ${setUp ?? 'not set'}`, async () => {
+    const get = (): Made => made
+    const made = await makeTree({
+      ...(setUp === undefined ? {} : { setUp }),
+      left: [leftNew('gen/cache.txt')],
+      steps: {
+        first: {
+          paths: ['src/**'],
+          does: () => {
+            put(get, 'list.json')
+            put(get, 'staged.txt')
+            get().run(tree, 'add', '-A')
+            return undefined
+          },
+        },
+        second: {
+          paths: ['src/**'],
+          does: () => {
+            put(get, 'gen/deep/api.ts')
+            get().files.delete(`${tree}/old.txt`)
+            return { prints: 'no such package\n', code: 3 }
+          },
+        },
+        third: { paths: ['src/**'] },
+      },
+    })
+    const before = made.inTree()
+    const answer = await runSteps(made.$, made.landing)
+    expect(answer.kind).toBe('stops')
+    const text = answer.kind === 'stops' ? answer.text : ''
+    for (const word of ['`second`', 'exit code 3', '> no such package']) expect(text).toContain(word)
+    expect(text.includes('`tree.setup`')).toBe(setUp === undefined)
+    expect(made.ran).toHaveLength(2)
+    expect(made.inTree()).toEqual(before)
+    expect(made.status()).toEqual(['?? gen/cache.txt', ''])
+    expect(await made.$.fs.exists(`${tree}/gen/deep`)).toBe(false)
+    expect(made.run(tree, 'rev-parse', 'HEAD')).toBe(made.tip)
+    expect(made.recorded().stepsBegan).toBeUndefined()
+  })
+}
+
+test('where a file of a failed step cannot be taken away, it is named and the mark of the steps stays', async () => {
+  const get = (): Made => made
+  const made = await makeTree({
+    steps: {
+      build: {
+        paths: ['src/**'],
+        does: () => {
+          put(get, 'gen.txt')
+          return { code: 1 }
+        },
+      },
+    },
+  })
+  const remove = () => Promise.reject(new Error('EBUSY: resource busy or locked, unlink failed: EBUSY'))
+  const $ = { ...made.$, fs: { ...made.$.fs, remove } } as unknown as EngineInterface
+  const answer = await runSteps($, made.landing)
+  expect(answer).toEqual({ kind: 'stops', text: expect.stringContaining(`${tree}/gen.txt`) })
+  expect(made.recorded().stepsBegan).toBeDefined()
+})
+
+for (const [how, answers] of [
+  ['the person said no to', ['Do not run it']],
+  ['nobody could be asked about', []],
+] as const) {
+  test(`a step that ${how} ends the landing, and what an earlier one changed is put back`, async () => {
+    const get = (): Made => made
+    const made = await makeTree({
+      allowed: ['first'],
+      answers,
+      steps: {
+        first: {
+          paths: ['src/**'],
+          does: () => {
+            put(get, 'list.json')
+            return undefined
+          },
+        },
+        second: { paths: ['src/**'] },
+      },
+    })
+    const before = made.inTree()
+    const answer = await runSteps(made.$, made.landing)
+    const text = answer.kind === 'stops' ? answer.text : ''
+    for (const word of ['`second`', `kept on its branch ${branch}`]) expect(text).toContain(word)
+    expect(made.ran).toHaveLength(1)
+    expect(made.inTree()).toEqual(before)
+    expect(made.recorded().stepsBegan).toBeUndefined()
+  })
+}
+
+test("a hook that refuses the steps' commit is quoted, and their files and the mark stay", async () => {
+  const get = (): Made => made
+  const made = await makeTree({
+    steps: {
+      build: {
+        paths: ['src/**'],
+        does: () => {
+          put(get, 'list.json')
+          return undefined
+        },
+      },
+    },
+  })
+  made.git.hooks.set('pre-commit', 'list.json is not sorted\n')
+  const answer = await runSteps(made.$, made.landing)
+  expect(answer).toEqual({ kind: 'stops', text: expect.stringContaining('> list.json is not sorted') })
+  expect(made.status()).toEqual(['M  list.json', ''])
+  expect(made.recorded().stepsBegan).toBeDefined()
+})
+
+test('where the record cannot be written, no step runs, and behind the steps the landing ends', async () => {
+  const get = (): Made => made
+  const hold = () => {
+    get().holdFile(record, 'EBUSY', Infinity)
+    return undefined
+  }
+  const made = await makeTree({ steps: { build: { paths: ['src/**'], does: hold } } })
+  const stops = { kind: 'stops', text: expect.stringContaining(record) }
+  expect(await runSteps(made.$, made.landing)).toEqual(stops)
+  expect(made.ran).toHaveLength(1)
+  // It is held from the start now.
+  expect(await runSteps(made.$, made.landing)).toEqual(stops)
+  expect(made.ran).toHaveLength(1)
+})
+
+test('what the steps of an earlier call changed is named again, and what its merges brought is not', async () => {
+  const get = (): Made => made
+  const made = await makeTree({
+    steps: {
+      build: {
+        paths: ['src/**'],
+        does: () => {
+          put(get, 'list.json')
+          return undefined
+        },
+      },
+      check: { paths: ['list.json'] },
+    },
+  })
+  const { $, landing, tip } = made
+  await runSteps($, landing)
+  const landCommits = [tip, ...(made.recorded().landCommits ?? [])]
+  const again = { ...landing, agent: { ...landing.agent, landCommits } }
+  const answer = await runSteps($, again)
+  expect(answer).toMatchObject({ kind: 'goes', paths: ['list.json'] })
+  // Only a path of the earlier call's commit matches the second step's pattern now.
+  expect(made.ran.slice(2)).toEqual([`${tree}: build`, `${tree}: check`])
+})
+
+for (const code of [0, 1]) {
+  test(`a commit that a step makes itself counts as the landing's where a later step ends with ${String(code)}`, async () => {
+    const get = (): Made => made
+    const made = await makeTree({
+      steps: {
+        log: {
+          paths: ['src/**'],
+          does: () => {
+            put(get, 'changes.md')
+            get().run(tree, 'add', '-A')
+            get().run(tree, 'commit', '-m', 'Changes: The till')
+            return undefined
+          },
+        },
+        check: { paths: ['src/**'], does: () => ({ code }) },
+      },
+    })
+    const answer = await runSteps(made.$, made.landing)
+    const commit = made.run(tree, 'rev-parse', 'HEAD')
+    expect(made.recorded().landCommits).toEqual([commit])
+    if (code === 0) expect(answer).toMatchObject({ kind: 'goes', paths: ['changes.md'] })
+    else expect(answer).toEqual({ kind: 'stops', text: expect.stringContaining(commit) })
+  })
+}
