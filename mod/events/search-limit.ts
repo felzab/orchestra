@@ -3,6 +3,7 @@
 // `TaskStop`, which ends every process of the command. A command that does other work beside the search gets no limit,
 // since it would be cut in the middle of that work.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
+import { programName } from '../core/shell-program.ts'
 import { readShell, type ShellCommand } from '../core/shell.ts'
 import { shellCallOf } from '../core/tool-calls.ts'
 import type { Scope } from '../core/types.ts'
@@ -58,7 +59,7 @@ function onlySearches(command: string): boolean {
   // A redirect of a loop or a group is a part without a program.
   const programs = parts.filter(({ words }) => words.length > 0)
   const isBeside = (part: Part): boolean => {
-    const program = programOf(part)
+    const program = programName(part.words[0] ?? '')
     return (harmless.includes(program) && !writesFile(part)) || (part.isAfterPipe && readers.includes(program))
   }
   return faults.length === 0 && programs.some(isSearch) && programs.every((part) => isSearch(part) || isBeside(part))
@@ -68,15 +69,13 @@ function onlySearches(command: string): boolean {
 const writesFile = ({ redirects }: Part): boolean =>
   redirects.some(({ operator, target }) => operator.includes('>') && !/^(?:\d*-?|\/dev\/null)$/.test(target))
 
-const programOf = ({ words: [first = ''] }: Part): string => first.replace(/^.*[\\/]/, '').replace(/\.exe$/i, '')
-
 /**
  * Whether it walks through folders and does nothing with what it finds but print it. What only reads, as an `rg` behind a
  * pipe, may count too, since a limit does a quick command no harm.
  */
 function isSearch(part: Part): boolean {
-  const args = part.words.slice(1)
-  switch (programOf(part)) {
+  const [first = '', ...args] = part.words
+  switch (programName(first)) {
     case 'grep':
       return args.some((arg) => /^-(?:[^-]*[rR]|-(?:dereference-)?recursive$)/.test(arg))
     case 'ls':

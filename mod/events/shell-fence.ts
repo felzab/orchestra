@@ -2,7 +2,7 @@
 // security boundary: it knows five forms that change a file, and a path or a folder only where the command writes it out.
 import type { EngineInterface } from 'claude-code'
 import { liesIn } from '../core/places.ts'
-import { startedBy } from '../core/shell-program.ts'
+import { gitCallOf, startedBy } from '../core/shell-program.ts'
 import { readShell, type ShellCommand } from '../core/shell.ts'
 import type { ShellCall } from '../core/tool-calls.ts'
 import type { Scope } from '../core/types.ts'
@@ -79,7 +79,6 @@ const forms = {
   cp: { valued: 'tS', attached: '', long: ['--target-directory', '--suffix'] },
   sed: { valued: 'efl', attached: 'i', long: ['--expression', '--file', '--line-length'] },
   perl: { valued: 'eEI', attached: 'iCDFMVdmx', long: [] },
-  git: { valued: 'Cc', attached: '', long: ['--git-dir', '--work-tree'] },
   gh: { valued: 'R', attached: '', long: ['--repo'] },
 } as const satisfies Readonly<Record<string, Form>>
 
@@ -123,9 +122,10 @@ function readOptions(args: readonly string[], { valued, attached, long }: Form):
 
 /** What the part publishes, as the command that does it, or `null`. `gh` knows `new` as another name for `create`. */
 function publishedBy(part: Part): string | null {
+  const { program, args } = startedBy(part.words)
+  if (program === 'git') return gitCallOf(args).command === 'push' ? 'git push' : null
   const read = programOf(part)
   const [first = '', second = ''] = read?.operands ?? []
-  if (read?.program === 'git' && first === 'push') return 'git push'
   const isMade = read?.program === 'gh' && ['pr', 'issue'].includes(first) && ['create', 'new'].includes(second)
   return isMade ? `gh ${first} create` : null
 }

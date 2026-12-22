@@ -2,7 +2,7 @@
 // are judged, since the shell runs those.
 import type { EngineInterface } from 'claude-code'
 import { liesIn } from '../core/places.ts'
-import { startedBy } from '../core/shell-program.ts'
+import { type GitCall, gitCallOf, startedBy } from '../core/shell-program.ts'
 import { readShell, type ShellCommand } from '../core/shell.ts'
 import type { ShellCall } from '../core/tool-calls.ts'
 import type { Refusal, Scope } from '../core/types.ts'
@@ -71,26 +71,14 @@ function isBareEnv(args: readonly string[]): boolean {
 const listsAll = (program: string, args: readonly string[]): boolean =>
   /^(?:get-childitem|gci|ls|dir)$/.test(program) && args.some((arg) => /^env:[\\/]?\*?$/i.test(arg))
 
-interface Loss {
+interface Loss extends Pick<GitCall, 'folders' | 'namesCheckout'> {
   readonly kind: 'reset' | 'restore' | 'clean' | 'push'
-  /** The folders behind `-C`, each seen from the one before it. */
-  readonly folders: readonly string[]
-  /** Whether an option names the checkout, wherever the command runs. */
-  readonly namesCheckout: boolean
 }
 
 /** What a call of git throws away, by its arguments, or `null`. */
-function lossOf(args: readonly string[]): Loss | null {
-  const folders: string[] = []
-  let namesCheckout = false
-  let at = 0
-  for (; args[at]?.startsWith('-') === true; at += 1) {
-    const option = args[at] ?? ''
-    if (/^--(?:git-dir|work-tree)/.test(option)) namesCheckout = true
-    if (option === '-C') folders.push(args[at + 1] ?? '')
-    if (/^(?:-[Cc]|--(?:git-dir|work-tree|namespace|config-env))$/.test(option)) at += 1
-  }
-  const kind = lossBy(args[at] ?? '', args.slice(at + 1))
+function lossOf(words: readonly string[]): Loss | null {
+  const { command, args, folders, namesCheckout } = gitCallOf(words)
+  const kind = lossBy(command, args)
   return kind === null ? null : { kind, folders, namesCheckout }
 }
 
