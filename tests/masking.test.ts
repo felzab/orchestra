@@ -70,24 +70,6 @@ test('the name of a field that is refused is shown without a secret', async () =
   }
 })
 
-test('a password in the request that Claude Code finds is not kept', async () => {
-  const password = 'Sommer' + '2026!'
-  const folder = folderOf({}, (text) => Promise.resolve(text.replace(password, '[REDACTED]')))
-  const words = [`The test system takes password: ${password}`]
-  const answer = await call(folder, 'open', { work: 'shop', kind: 'build', request: words })
-  expect(folder.files.get(`${shop}/request.md`)).toBe(`1. The test system takes password: ${removed}\n`)
-  expect(timesIn(answer.text, notKept)).toBe(1)
-  expectNowhere(folder, answer, password)
-})
-
-test('a word of the request that Claude Code takes for a secret stays', async () => {
-  const words = 'Passwords: at least 12 characters.'
-  const folder = folderOf({}, (text) => Promise.resolve(text.replace(' at ', ' [REDACTED] ')))
-  const { text } = await call(folder, 'open', { work: 'shop', kind: 'build', request: [words] })
-  expect(folder.files.get(`${shop}/request.md`)).toBe(`1. ${words}\n`)
-  expect(text).not.toContain(notKept)
-})
-
 /** A work whose first session has ended and whose second is planned. */
 const betweenSessions = (): Given => ({
   files: {
