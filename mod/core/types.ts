@@ -280,8 +280,8 @@ export interface ChecklistRule {
 }
 
 /**
- * Asked before an agent is dispatched, before a message starts an ended one again, and before the program sends one back
- * itself. What is held waits in the ledger under the trigger.
+ * Asked before an agent is dispatched and before a message starts an ended one again. The program's own send-back and the
+ * start of an agent that waits for its own work pass it. What is held waits in the ledger under the trigger.
  */
 export interface DispatchHold {
   readonly name: string

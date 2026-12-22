@@ -159,9 +159,9 @@ export async function findRunning(
   const agents: Running[] = []
   const unreadable: Unreadable[] = []
   for (const { id, type, status } of await $.agent.list()) {
+    if (hasEnded(status)) continue
     const started = await findStarted($, id)
     if (started.kind === 'unreadable') unreadable.push(started.file)
-    if (hasEnded(status)) continue
     if (started.kind === 'missing' && isOwnType(type)) agents.push({ agentId: id, name: id })
     if (started.kind !== 'found' || started.value.work !== work) continue
     const record = await readJson($, recordFile(folder, started.value.name), asHelper)

@@ -549,7 +549,11 @@ test('after a switch the last end tells the coordinator what to do and what to t
     ['completed', withReport, null],
   ] as const
   for (const [status, files, first] of cases) {
-    const folder = folderOf({ files: { ...stoppedFiles(true), ...files }, listed: running(agentId) })
+    // The damaged file of one that ended before keeps nobody from being told.
+    const folder = folderOf({
+      files: { ...stoppedFiles(true), ...files, [`${data}/started/b9.json`]: '{' },
+      listed: [...running(agentId), { id: 'b9', status: 'completed' }],
+    })
     const { result } = await end(folder.$, endOf(status))
     expect(result.text).toEndWith(`\n${endTexts.lastEnded(stopTexts.steps)}`)
     if (first !== null) expect(result.text).toBe(`${first}\n${endTexts.lastEnded(stopTexts.steps)}`)

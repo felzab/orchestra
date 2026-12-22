@@ -82,7 +82,7 @@ function checklistRules($: EngineInterface): readonly ChecklistRule[] {
   return [appliesRule($)]
 }
 
-/** What is asked before an agent starts, is started again by a message, or is sent back. */
+/** What is asked before an agent starts or is started again by a message. */
 function dispatchHolds($: EngineInterface): readonly DispatchHold[] {
   return [stopHold($)]
 }

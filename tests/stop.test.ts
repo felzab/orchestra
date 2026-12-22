@@ -180,6 +180,11 @@ test('where a file of an agent could not be read, the reply says it may still wo
   const { text } = await stopWith(folderOf(), { finish: true })
   expect(text).toContain(stopTexts.canChange)
   expect(text).not.toContain(stopTexts.mayWork)
+  // The file of one that has ended says nothing of who works.
+  const over = folderOf({ [`${data}/started/a1.json`]: '{' }, [{ id: 'a1', status: 'completed' }])
+  const ended = await stopWith(over)
+  expect(ended.exitCode).toBe(0)
+  expect(ended.text).not.toContain(stopTexts.mayWork)
 })
 
 test('an agent Claude Code did not stop is said to work on, with what to do, also where no reason was given', async () => {
