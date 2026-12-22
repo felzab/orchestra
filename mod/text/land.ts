@@ -16,7 +16,8 @@ export const landTexts = {
     `The branch "${branch}" of ${name} is gone, and no landing of it was found. ${isLeft}`,
   treeGone: (name: string, tree: string, branch: string): string =>
     `The tree of ${name} at ${tree} is gone, or it is no checkout of its own any more. Its commits stand on the branch ` +
-    `"${branch}". ${isLeft} Take the work up by the operation "brief" with after=${name}.`,
+    `"${branch}". ${isLeft} A message to ${name} makes its tree anew on that branch, and then the same call goes on. ` +
+    `Where the message fails, order a successor by the operation "brief" and name the branch in its notes.`,
   otherBranch: (name: string, tree: string, at: string | null, recorded: string): string =>
     `The tree of ${name} at ${tree} stands on ${at === null ? 'no branch' : `the branch "${at}"`}, and its record names ` +
     `"${recorded}". ${isLeft} Bring its commits onto "${recorded}", check that branch out there and make the same call.`,
