@@ -74,6 +74,8 @@ const steps: readonly Step[] = [
   // What a program reads of the changes and of the commits.
   write(shop, 'till.txt', 'zero\none\nthree\nfour\n'),
   write(shop, 'mine.txt', 'a\0b\n'),
+  read(shop, 'ls-files', '--others', '--exclude-standard'),
+  read(shop, 'ls-files', '--others', '--exclude-standard', '-z'),
   read(shop, 'diff', '--numstat', 'HEAD'),
   read(shop, 'diff', '--numstat', '-z', 'HEAD~2', 'HEAD'),
   read(shop, 'diff', '--name-only', 'HEAD~1', 'HEAD'),
