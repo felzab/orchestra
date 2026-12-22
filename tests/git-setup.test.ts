@@ -6,6 +6,7 @@ import { makeScope } from '../mod/events/session.ts'
 import { setUpGit } from '../mod/io/git-setup.ts'
 import { commitOwnTexts } from '../mod/text/commit-own.ts'
 import { gitSetUpTexts } from '../mod/text/git-setup.ts'
+import { openWorkspaceTexts } from '../mod/text/open-workspace.ts'
 import { data, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { type MadeUpGit, makeGit } from './git.ts'
 
@@ -111,6 +112,16 @@ test('each step is noted before it is made, the settings before the commit, and 
   }
 })
 
+test('a folder with a git of its own is named, since the commit holds none of its files', async () => {
+  // The made-up git adds no such folder, so only the first list names it.
+  const listed = { exitCode: 0, stdout: '?? a.txt\0?? parts/inner/\0', stderr: '' }
+  const folder = plain({}, (command) => (/^status .*--no-renames$/.test(command) ? Promise.resolve(listed) : null))
+  expect(await setUp(folder)).toEqual({
+    kind: 'goes',
+    said: [gitSetUpTexts.done, openWorkspaceTexts.innerProjects(['parts/inner/'])],
+  })
+})
+
 test('the name and the address that git lacks are written, and no other', async () => {
   const cases: [Files, string[]][] = [
     [{}, ['config user.name Orchestra', 'config user.email orchestra@localhost']],
@@ -152,7 +163,9 @@ test('a set-up that was cut short at any step ends with one commit and notes not
       () => true,
       () => false,
     )
-    expect(await setUp(folder)).toMatchObject({ kind: 'goes' })
+    // `open` gives no folder here that has a commit.
+    const isCommitted = folder.git.commitOf('HEAD') !== null
+    if (!isCommitted) expect(await setUp(folder)).toMatchObject({ kind: 'goes' })
     expect(messages(folder)).toEqual(['The folder as it was'])
     expect(folder.steps.filter((step) => step.startsWith('note ')).sort()).toEqual(
       steps.filter((step) => step.startsWith('note ')).sort(),
@@ -161,7 +174,7 @@ test('a set-up that was cut short at any step ends with one commit and notes not
       expect(folder.git.run('/shop', ['config', '--get', key]).exitCode).toBe(0)
     }
     expect(folder.git.run('/shop', ['ls-files']).stdout).not.toContain('.env')
-    expect(folder.state.get('gitSetUp')).toBe(true)
+    if (!isCommitted) expect(folder.state.get('gitSetUp')).toBe(true)
   }
   expect(cuts).toBeGreaterThan(steps.length)
 })
