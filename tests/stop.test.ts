@@ -456,7 +456,7 @@ test('a stop that breaks prints its recipe', async () => {
 
 const item: PlannedItem = { id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: [], premises: [] }
 
-/** The files of `shop` with the order of S1-BUILD and the agent `a1` of S2-BUILD, which has ended. */
+/** The files of `shop` with the order of S1-BUILD, and the agent `a1` of S2-BUILD, which has ended, with a message to it. */
 async function ordered(session: Partial<Session> = {}) {
   const folder = folderOf(agentOf('a1', 'S2-BUILD', 'reported'), [], session)
   const order = {
@@ -478,6 +478,11 @@ async function ordered(session: Partial<Session> = {}) {
     notes: null,
   } as const
   folder.files.set(briefFile(shop, 'S1-BUILD'), await renderOrder(order, []))
+  // The message to S2-BUILD stands in its file, as SendMessage records it.
+  folder.files.set(
+    `${shop}/messages/S2-BUILD.md`,
+    `${messageTexts.heading(timeAt(now), 2, 'S2-BUILD', false)}\n\n\`\`\`\nBlue.\n\`\`\`\n`,
+  )
   return folder
 }
 
@@ -553,7 +558,7 @@ test('while the stop stands a dispatch and a message to an ended agent wait in t
   // Going on names both, and then both go out.
   const { text } = await stopWith(reloaded, { goOn: true })
   expect(text).toContain('- L-1: Dispatch S1-BUILD: make the Agent call that brief gave for it again.')
-  expect(text).toContain('- L-2: Send S2-BUILD again the message that')
+  expect(text).toContain('- L-2: Send S2-BUILD again the message of')
   expect((await startBoth(reloaded.$)).made).toHaveLength(2)
 })
 
@@ -566,11 +571,6 @@ const openIn = (files: ReadonlyMap<string, string>): unknown[] => {
 
 test('once the person goes on and each start is made, nothing waits: a dispatch with an order and one without, and a message', async () => {
   const folder = await ordered()
-  // The message to S2-BUILD stands in its file, as SendMessage records it.
-  folder.files.set(
-    `${shop}/messages/S2-BUILD.md`,
-    `${messageTexts.heading(timeAt(now), 2, 'S2-BUILD', false)}\n\n\`\`\`\nBlue.\n\`\`\`\n`,
-  )
   await stopWith(folder)
   const holds = makeRegistry(folder.$).dispatchHolds
   const starts: string[] = []
