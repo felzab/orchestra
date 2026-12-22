@@ -188,7 +188,7 @@ test('git is asked for its words untranslated', async () => {
     return $.process.run(argv)
   }
   await findWorkspace({ ...$, process: { run } } as unknown as EngineInterface, 'C:\\Shop\\Site')
-  expect(asked).toEqual([{ cwd: 'C:/Shop/Site', env: { LC_ALL: 'C' } }])
+  expect(asked).toEqual([{ cwd: 'C:/Shop/Site', env: { LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' } }])
 })
 
 test('a git that does not come back is thrown, and not taken for a folder outside git', async () => {
