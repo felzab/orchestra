@@ -38,6 +38,33 @@ export const landTexts = {
     `The Git branch "${branch}" got another commit while the landing was prepared, so nothing landed. Make the same ` +
     'call again; it starts from the new commit.',
 
+  // What waits while a landing runs
+  /** What the sender of a message reads that would have started the agent, be it the coordinator or another agent. */
+  held: (name: string): string =>
+    `The work of ${name} is being landed at this moment, so ${name} is not started and this message was not ` +
+    'delivered: send it again once the landing has ended, which can take some minutes.',
+  /** What the person is shown at the same moment, since they may have typed the message to the agent themselves. */
+  heldForPerson: (name: string): string =>
+    `A message to ${name} was not delivered, since the work of ${name} is being landed at this moment. If you typed it, ` +
+    'type it again once the landing is done.',
+  /** `kept` names each message a file keeps. `hasUnkept` is whether one was held besides that no file keeps. */
+  waited: (name: string, kept: readonly string[], hasUnkept: boolean): string =>
+    `While the work of ${name} was being landed, orchestra held back what would have started ${name}. That is over now, ` +
+    `so send again what still counts:\n` +
+    listed([
+      ...kept,
+      ...(hasUnkept
+        ? [
+            `A message to ${name} that orchestra kept no copy of, as of one from another agent or from the person. ` +
+              'Whoever sent it was told to send it again.',
+          ]
+        : []),
+    ]),
+  /** The evidence with which the entry of a message that no file keeps is closed. */
+  namedAtEnd: 'Named to the coordinator as the landing ended.',
+  heldUnread: (name: string, told: string): string =>
+    `Whether a message to ${name} was held back during the landing could not be read; "status" names what waits. ${told}`,
+
   // What landed
   landed: (name: string, branch: string, commit: string): string =>
     `The work of ${name} has landed on "${branch}" as ${commit}.`,
@@ -65,4 +92,5 @@ export const landSteps = {
   mergeLast: "merge the agent's branch",
   record: 'record the landing, which stands already',
   clear: "remove the agent's tree and branch after the landing, which stands",
+  nameHeld: 'name what waited for the end of the landing',
 }
