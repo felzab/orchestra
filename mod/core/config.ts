@@ -107,7 +107,7 @@ const entries = {
     minimum: 10,
     maximum: 600,
     default: 120,
-    description: 'The time limit of a shell command that walks through files and names no limit of its own.',
+    description: 'The time limit of a shell command that only searches files and names no limit of its own.',
     'x-owner': 'person',
   },
   base: {
