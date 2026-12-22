@@ -176,6 +176,29 @@ test('where git makes no branch the call stops with its words, and neither check
   }
 })
 
+test('beside git, which proposes to forget a merge or names a branch that stands, the answer warns of the loss', async () => {
+  const merging = shopOn('main', ['switch -c side'])
+  for (const [text, next] of [
+    ['side', 'switch main'],
+    ['main', 'branch --show-current'],
+  ] as const) {
+    merging.files.set('/shop/a.txt', text)
+    merging.call(`commit -am ${text}`)
+    merging.call(next)
+  }
+  merging.git.run('/shop', ['merge', '--no-ff', 'side'])
+  for (const [shop, reason, advice] of [
+    [merging, 'while merging', /never end it by --quit/],
+    [shopOn('main', ['shop-1', 'switch main']), "'shop-1' already exists", /delete that one only after the yes/],
+    // As in the middle of a rebase, where git refuses the branch this proposes and names `--quit` too.
+    [shopOn('main', ['switch --detach HEAD', more]), 'are on no Git branch', /never end it by --quit/],
+  ] as const) {
+    const { text } = (await shop.cut()) as { readonly text: string }
+    expect(text).toContain(reason)
+    expect(text).toMatch(advice)
+  }
+})
+
 test('a second call makes the branch that is missing, checks out the one that stands, and else does nothing', async () => {
   const cases: readonly (readonly [string, Steps, Partial<Session>, readonly string[]])[] = [
     ['it is checked out', ['switch -c shop-1'], ours('shop-1', 'main'), []],
