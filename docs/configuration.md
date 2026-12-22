@@ -62,6 +62,10 @@ two spaces, so a project that formats its JSON may reformat it after a change. T
 }
 ```
 
+In a path pattern `*` stands for any characters within one folder or file name, `**` for any folders and `?` for one
+character. A pattern that holds `{` or `[` is refused: write `src/**/*.ts` and `src/**/*.tsx` for `src/**/*.{ts,tsx}`,
+and `*` for a folder whose name holds such a character.
+
 What `tree.setup` and `land.steps` install stands in the agent's checkout alone, and `gate` runs in yours. So an
 install that your check needs belongs in `gate` as well.
 

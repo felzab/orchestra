@@ -86,7 +86,11 @@
           "command": { "type": "string", "minLength": 1, "description": "The command, as it is typed in a shell." },
           "paths": {
             "type": "array",
-            "items": { "type": "string", "minLength": 1 },
+            "items": {
+              "type": "string",
+              "pattern": "^[^{[]+$",
+              "description": "A path pattern, in which `*`, `**` and `?` stand for other characters and neither `{` nor `[` may stand."
+            },
             "description": "Path patterns from the root of the repository; the command is run where a changed path matches one."
           }
         },
@@ -104,7 +108,11 @@
           "command": { "type": "string", "minLength": 1, "description": "The command, as it is typed in a shell." },
           "paths": {
             "type": "array",
-            "items": { "type": "string", "minLength": 1 },
+            "items": {
+              "type": "string",
+              "pattern": "^[^{[]+$",
+              "description": "A path pattern, in which `*`, `**` and `?` stand for other characters and neither `{` nor `[` may stand."
+            },
             "description": "Path patterns from the root of the repository; the command is run where a changed path matches one."
           }
         },
