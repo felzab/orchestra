@@ -2,6 +2,7 @@
 // are judged, since the shell runs those.
 import type { EngineInterface } from 'claude-code'
 import { liesIn } from '../core/places.ts'
+import { startedBy } from '../core/shell-program.ts'
 import { readShell, type ShellCommand } from '../core/shell.ts'
 import type { ShellCall } from '../core/tool-calls.ts'
 import type { Refusal, Scope } from '../core/types.ts'
@@ -20,11 +21,8 @@ export async function guardShell($: EngineInterface, scope: Scope, call: ShellCa
   const reasons = new Set<string>()
   if (command.hasQuotedBacktick) reasons.add(guardTexts.backtick)
   for (const part of command.parts) {
-    const [first = '', ...args] = part.words
-    const program = first
-      .replace(/^.*[\\/]/, '')
-      .replace(/\.exe$/i, '')
-      .toLowerCase()
+    const { program: name, args } = startedBy(part.words)
+    const program = name.toLowerCase()
     if (isBash && isWindows && waitsForKeyboard(program, args, part)) reasons.add(guardTexts.python)
     if (isBash ? printsAll(program, args) : listsAll(program, args)) reasons.add(guardTexts.environment)
     const loss = program === 'git' ? lossOf(args) : null

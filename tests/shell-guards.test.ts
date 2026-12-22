@@ -132,6 +132,18 @@ test("a forced push is refused everywhere, an agent's own tree among it, and eve
   await holds([], [...plain, 'git fetch origin +a:b', 'git branch -f a', 'git stash push -f a'])
 })
 
+test('a program is judged behind each word that only starts it', async () => {
+  const starters = ['timeout 20', 'timeout -k 5 20', 'nohup', 'nice -n 5', 'stdbuf -o0', 'command', 'builtin']
+  const behind = starters.map((starter) => `${starter} git clean -fd`)
+  await holds(['clean'], [...behind, 'nohup nice timeout --signal=KILL 9 git clean -fd'])
+  await holds(['push'], ['timeout 60 git push -f'])
+  await holds(['environment'], ['timeout 3 printenv'])
+  await holds(['python'], ['timeout 3 python'], { platform: 'windows', cwd: 'C:\\shop' })
+  await holds([], ['timeout 20 git clean -nd', 'timeout 20 git status'])
+  // It asks where the program lies.
+  await holds([], ['command -v python', 'command -pV printenv'], { platform: 'windows', cwd: 'C:\\shop' })
+})
+
 test("an agent's git throws work away in its own places alone, by the checkout it acts on", async () => {
   const own = { agentId: 'a1', cwd: tree }
   await holds([], ['git reset --hard', `git -C ${tree}/src reset --hard`, 'cd src && git -C .. clean -fd'], own)
