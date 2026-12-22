@@ -11,6 +11,7 @@ import { parseAs } from '../core/segments.ts'
 import type { Form, JsonObject, JsonValue, Scope, Written } from '../core/types.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { readHeld } from './holder.ts'
+import { readTier } from './plan-tier.ts'
 import { changeJson, readJson, readLines, readText } from './store.ts'
 
 /** Something in a file that does not count. */
@@ -28,7 +29,7 @@ export interface Settings {
   readonly inForce: Values
   /** What each file alone gives: its value, or the default where it holds none that counts. */
   readonly byFile: Readonly<Record<SettingsFile, Values>>
-  /** What counts where nobody set anything. */
+  /** What counts where nobody set anything. Where a weekly stop is stored, its default is right only by `needsDefaultStop`. */
   readonly defaults: Values
   /** What somebody set and orchestra could not take. `status` says it, and the next reply says it once. */
   readonly refused: readonly PassedOver[]
@@ -50,8 +51,16 @@ export function settingsPath(scope: Scope, file: SettingsFile): string {
 /**
  * Every value in force with its source, and what in the files does not count. It writes nothing. `about` names the work
  * whose rulings count, and without it that is the one that stands in this folder.
+ *
+ * The weekly stop's default depends on the person's plan. Claude Code is asked for that only where no stop is stored, or
+ * where the caller has to name the default beside a stored one, as `config` does when it gives the default back.
  */
-export async function readSettings($: EngineInterface, scope: Scope, about: string | null = null): Promise<Settings> {
+export async function readSettings(
+  $: EngineInterface,
+  scope: Scope,
+  about: string | null = null,
+  needsDefaultStop = false,
+): Promise<Settings> {
   const [project, person, ruled, copy] = await Promise.all([
     readLayer($, scope, 'project'),
     readLayer($, scope, 'person'),
@@ -59,13 +68,15 @@ export async function readSettings($: EngineInterface, scope: Scope, about: stri
     // Its `defaultBranch` is "the line of work changes land on", by Claude Code's own declarations (`VcsWorkingCopy`).
     $.vcs.detect({ path: scope.place.workspace }),
   ])
-  const layers: Layers = {
+  const stored: Layers = {
     session: ruled.session,
     rulings: ruled.rulings,
     project: project.values,
     person: person.values,
     defaultBranch: copy?.defaultBranch ?? null,
   }
+  const isPlanAsked = needsDefaultStop || settingOf('usageStopPercent', stored).source === 'default'
+  const layers: Layers = isPlanAsked ? { ...stored, tier: await readTier($) } : stored
   return {
     inForce: valuesOf(layers),
     byFile: {
@@ -223,10 +234,15 @@ export function changeSettings(
   )
 }
 
-/** The person's file holds only what differs from a default, so that a later release can better a default. */
-function isLeftOut(file: SettingsFile, name: string, value: JsonValue): boolean {
+/**
+ * Whether a value that is set does not go into the file. The person's holds only what differs from a default, so that a
+ * later release can better a default. The weekly stop is kept all the same: its default changes with the person's plan,
+ * and a figure they named has to outlast that.
+ */
+export function isLeftOut(file: SettingsFile, name: string, value: JsonValue): boolean {
   if (value === null) return true
-  return file === 'person' && isEntry(name) && isSame(value, configSchema.properties[name].default)
+  if (file !== 'person' || name === 'usageStopPercent') return false
+  return isEntry(name) && isSame(value, configSchema.properties[name].default)
 }
 
 export const isSame = (one: JsonValue | undefined, other: JsonValue | undefined): boolean =>

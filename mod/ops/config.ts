@@ -9,7 +9,15 @@ import {
   type SettingsFile,
 } from '../core/config.ts'
 import type { Call, JsonObject, Operation, Outcome, Written } from '../core/types.ts'
-import { changeSettings, entryNames, isSame, readSettings, settingsPath, type Settings } from '../io/config.ts'
+import {
+  changeSettings,
+  entryNames,
+  isLeftOut,
+  isSame,
+  readSettings,
+  settingsPath,
+  type Settings,
+} from '../io/config.ts'
 import { logLine } from '../io/log.ts'
 import { refuse } from '../io/work.ts'
 import { configFileTexts, configPage } from '../text/config-file.ts'
@@ -53,7 +61,7 @@ export function config($: EngineInterface): Operation {
 async function runConfig($: EngineInterface, call: Call): Promise<Outcome> {
   const set = (call.input.set ?? {}) as JsonObject
   const names = Object.keys(set).filter(isEntry)
-  const before = await readSettings($, call)
+  const before = await readSettings($, call, null, set.usageStopPercent === null)
   return names.length === 0 ? { kind: 'ran', text: listOf(before) } : change($, call, set, names, before)
 }
 
@@ -88,8 +96,7 @@ async function change(
   /** The line on an entry of a file once it holds the given value, or gives its default back. */
   const told = (file: SettingsFile, name: EntryName): { readonly line: string; readonly isNew: boolean } => {
     const [old, unset, value = null] = [before.byFile[file][name], before.defaults[name], set[name]]
-    const isSet = value !== null && !(file === 'person' && isSame(value, unset.value))
-    const now: Setting = isSet ? { value, source: file } : unset
+    const now: Setting = isLeftOut(file, name, value) ? unset : { value, source: file }
     const path = settingsPath(call, file)
     return before.refused.some((passed) => passed.path === path && passed.key === name)
       ? { line: configFileTexts.mended(name, now), isNew: true }

@@ -48,7 +48,8 @@ const entries = {
     minimum: 1,
     maximum: 100,
     default: 80,
-    description: "The share of the week's allowance, in percent, at which no new agent starts; 100 runs to the limit.",
+    description:
+      "The share of the week's allowance, in percent, at which no new agent starts; 100 runs to the limit, and where nothing is chosen it is 95 on the plan Ultra.",
     'x-owner': 'person',
     'x-group': 'week',
   },
@@ -221,6 +222,8 @@ export interface Layers {
   readonly person: JsonObject
   /** The repository's default branch, where there is one. */
   readonly defaultBranch: string | null
+  /** The plan of the person's account, as `readTier` gives it. It is left out where nobody asked for it. */
+  readonly tier?: string | null
 }
 
 export interface Setting {
@@ -228,6 +231,14 @@ export interface Setting {
   readonly value: JsonValue
   /** `session` and `work` are rulings with that reach. */
   readonly source: 'session' | 'work' | SettingsFile | 'default'
+}
+
+/** What counts where nobody set a value. */
+function defaultOf(name: EntryName, { defaultBranch, tier }: Layers): JsonValue | undefined {
+  if (name === 'base') return defaultBranch
+  // Claude Code's own name for the plan Ultra.
+  if (name === 'usageStopPercent' && tier === 'max_20x') return 95
+  return properties[name].default
 }
 
 /** The value of an entry that is in force, and where it came from: the first of these that holds one. */
@@ -247,7 +258,7 @@ export function settingOf(name: EntryName, layers: Layers): Setting {
     ['work', ruled('work')],
     ['project', held('project')],
     ['person', held('person')],
-    ['default', name === 'base' ? layers.defaultBranch : properties[name].default],
+    ['default', defaultOf(name, layers)],
   ]
   for (const [source, value] of inOrder) if (value !== undefined && value !== null) return { value, source }
   return { value: null, source: 'default' }

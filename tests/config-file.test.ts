@@ -6,6 +6,7 @@ import { findMisfit } from '../mod/core/json-schema.ts'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Call, JsonObject, JsonValue } from '../mod/core/types.ts'
 import { entryNames, mayDeleteWorkingFiles, readSettings } from '../mod/io/config.ts'
+import { readTier } from '../mod/io/plan-tier.ts'
 import { config } from '../mod/ops/config.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { configFileTexts } from '../mod/text/config-file.ts'
@@ -313,6 +314,33 @@ test("the person's file holds no value that is the default", async () => {
   const desk = sit()
   await desk.run({ keepWorkingFilesDays: 7, agentModel: 'opus', publishPages: 'ask' })
   expect(parsed(desk, mine)).toEqual({ publishPages: 'ask' })
+
+  // Its default changes with the plan, so what the person named is kept.
+  const { text } = await desk.run({ usageStopPercent: 80 })
+  expect(text).toBe('usageStopPercent: was 80 (default), is now 80 (person)')
+  expect(parsed(desk, mine)).toEqual({ publishPages: 'ask', usageStopPercent: 80 })
+})
+
+test('the weekly stop is 95 where nobody chose one on Ultra, and Claude Code is asked for the plan only then', async () => {
+  const desk = sit()
+  let asked = 0
+  const run = (argv: readonly string[]) => {
+    if (argv[1] === 'auth') asked += 1
+    return Promise.resolve({ exitCode: 0, stdout: '{"planTier": "max_20x"}', stderr: '' })
+  }
+  Object.assign(desk.$, { process: { run } })
+  const answerTo = async (usageStopPercent: number | null) => (await desk.run({ usageStopPercent })).text
+  try {
+    // The plan is asked for anew, as if the program had just been loaded.
+    await readTier(desk.$, true)
+    expect(lineOf((await desk.run()).text, 'usageStopPercent')).toBe('usageStopPercent: 95 (default)')
+    expect(await answerTo(80)).toBe('usageStopPercent: was 95 (default), is now 80 (person)')
+    expect(await answerTo(null)).toBe('usageStopPercent: was 80 (person), is now 95 (default)')
+    expect(asked).toBe(1)
+  } finally {
+    Object.assign(desk.$, { process: { run: () => Promise.reject(new Error('failed to start: ENOENT')) } })
+    await readTier(desk.$, true)
+  }
 })
 
 test('one refused value or unknown name changes nothing of the whole call and is answered with what is allowed', async () => {

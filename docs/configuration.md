@@ -16,7 +16,7 @@ Nothing acts yet on `usageStopPercent`, `continueAfterReset`, `faultReports`, `p
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `usageStopPercent` | The share of the week's allowance, in percent, at which no new agent starts. 100 runs to the limit | a whole number from 1 to 100 | `80` | `person` |
+| `usageStopPercent` | The share of the week's allowance, in percent, at which no new agent starts. 100 runs to the limit. Where you chose no figure, `claude auth status` says which plan you have | a whole number from 1 to 100 | `80`, and 95 on the plan Ultra | `person` |
 | `continueAfterReset` | Whether work that was held at the weekly stop goes on by itself after the weekly reset. `false`: it waits for you | `true`, `false` | `false` | `person` |
 
 ### What leaves this computer
@@ -61,7 +61,9 @@ Say it in a conversation in which orchestra works ("keep working files for 30 da
 ```
 
 The reply gives the old value and the new one, and the new one counts from the next time it is read.
-`null` in place of a value gives the default back. `/orchestra:do config` alone prints every entry
+`null` in place of a value gives the default back. A value that is the default is not written down, so that a
+later version can better it, but for `usageStopPercent`: a figure you name stays, whatever plan you have
+then. `/orchestra:do config` alone prints every entry
 with the value in force and where it came from.
 
 The values stand in `my-settings.json`, which you can also edit by hand. It lies in the folder
@@ -206,7 +208,8 @@ The first of these that holds one:
 2. what you said for this work alone, which nothing writes down yet;
 3. the project's file;
 4. your own file;
-5. the default.
+5. the default, which for `usageStopPercent` depends on your plan. Orchestra asks Claude Code for it once while it
+   is loaded, and where no answer comes within 5 seconds 80 holds.
 
 The project's file counts for the project's entries and for `reviewFixRounds` alone, so a repository
 you cloned can change nothing else you chose. An entry in the wrong file and a name orchestra does
