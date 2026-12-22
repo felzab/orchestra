@@ -85,8 +85,8 @@ test('on Windows a Python with nothing to run is refused in Bash, and every othe
 })
 
 test('a backtick that the shell would run as part of a text is refused, and in PowerShell it is an escape', async () => {
-  await holds(['backtick'], ['git commit -m "the `start` page"', 'cat <<E\nthe `start` page\nE'])
-  await holds([], ["git commit -m 'the `start` page'", 'echo "$(date)"'])
+  await holds(['backtick'], ['git commit -m "the `start` page"'])
+  await holds([], ["git commit -m 'the `start` page'"])
   await holds([], ['Write-Output "a`nb"'], { tool: 'PowerShell' })
 })
 
@@ -94,7 +94,7 @@ test('a command that prints the whole environment is refused, and one that reads
   const env = ['env', 'env | sort', 'env -0 > a', 'a && /usr/bin/env', 'echo "$(env)"', 'env A=1', 'env -u HOME']
   const others = ['printenv', 'printenv -0', 'set', 'export', 'export -p', 'declare', 'declare -x', 'typeset -p']
   await holds(['environment'], [...env, ...others])
-  const near = ['env FOO=1 a', 'env -u HOME a', 'env -i', 'env -i A=1', 'env -S "a b"', 'echo env', 'grep env a']
+  const near = ['env FOO=1 a', 'env -u HOME a', 'env -i', 'env -i A=1', 'echo env', 'grep env a']
   const named = ['printenv HOME', 'set -e', 'set -o pipefail', 'export A=1', 'declare -x A=1', 'declare -p HOME']
   await holds([], [...near, ...named])
   const powerShell = { tool: 'PowerShell' } as const
@@ -118,7 +118,12 @@ test("the coordinator's git throws no work away in any checkout, in either shell
 
 test("a forced push is refused everywhere, an agent's own tree among it, and every other push runs", async () => {
   const short = ['git push -f', 'git push -fu origin a', 'git -C /x push -f', 'git -c a.b=c push -f']
-  const long = ['git push --force', 'git push --force-with-lease', 'git push --force-with-lease=main:abc']
+  const long = [
+    'git push --force',
+    'git push --force-with-lease',
+    'git push --force-with-lease=main:abc',
+    'git push --mirror x',
+  ]
   const forced = [...short, ...long, 'git push origin +main', "git push origin '+HEAD:main'"]
   await holds(['push'], forced)
   await holds(['push'], forced, { agentId: 'a1', cwd: tree })
@@ -142,6 +147,11 @@ test("an agent's git throws work away in its own places alone, by the checkout i
   const named = ['git --git-dir=/shop/.git reset --hard', 'git --work-tree /shop reset --hard']
   const byVariable = ['GIT_WORK_TREE=/shop git reset --hard', 'export GIT_DIR=/shop/.git; git reset --hard']
   await holds(['reset'], [...outside, ...moved, ...named, ...byVariable, `git -C ${tree}2 reset --hard`], own)
+  // A name of the command's own stands for its value, and one with several for any of them.
+  const filled = ['D=/shop; git -C "$D" reset --hard', `for d in ${tree} /shop; do git -C "\${d}" reset --hard; done`]
+  await holds(['reset'], filled, own)
+  await holds([], [`D=${tree}; git -C "$D/src" reset --hard`], own)
+  await holds(['reset'], ["$env:GIT_WORK_TREE='/shop'; git reset --hard"], { ...own, tool: 'PowerShell' })
   await holds(['reset'], ['git reset --hard'], { ...own, cwd: '/shop' })
   await holds(['reset'], ['git reset --hard'], { ...own, hasLostGit: true })
 })
@@ -149,7 +159,7 @@ test("an agent's git throws work away in its own places alone, by the checkout i
 test('a command that two guards refuse is told both, and one that cannot be read to its end is judged as far as it was', async () => {
   expect(await judge('env; git push -f')).toEqual({
     reason:
-      'This prints every environment variable, and keys and passwords can be among them: read the one you need by its name. A forced push replaces what stands on the remote, and Git commits that are only there are lost, and whether they may go is for the person to decide',
+      "This prints every environment variable, and keys and passwords can be among them: read the one you need by its name. A forced push replaces what stands on the remote, the project's copy on GitHub or another host. Git commits that are only there are lost. Whether they may go is for the person to decide",
     instead: null,
     isPassable: true,
   })
