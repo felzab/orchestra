@@ -203,6 +203,24 @@ test('a tree that holds nothing goes with its branch, what a runner without a pa
       { ...stands, discards: 1, says: name },
     ],
 
+    [
+      'its tree was deleted by hand, and its branch holds a commit',
+      (one) => {
+        withAgent(one)
+        one.commit()
+        one.does('/shop', 'worktree', 'remove', tree)
+      },
+      { hasTree: false, hasBranch: true, says: name },
+    ],
+    [
+      'a folder is left that Git no longer knows',
+      (one) => {
+        one.record('a7', name)
+        one.write('open.txt')
+      },
+      { hasTree: true, hasBranch: false, says: name },
+    ],
+
     // Of a runner
     [
       'a runner left nothing',
@@ -358,6 +376,15 @@ test('what a runner left stands on its branch, with the end of the session as th
   ])
   expect(one.does('/shop', 'diff', '--name-only', 'shop-1', branch)).toBe('found.txt')
   expect(one.standsAt(treeOf('a8'))).toBe(false)
+})
+
+test('agents whose tree and branch went long ago cost no look at the trees, of which each takes a second', async () => {
+  const one = shop()
+  one.record('a7', name)
+  const calls: (readonly string[])[] = []
+  one.beside.call = (args) => calls.push(args)
+  expect(await one.call()).toEqual({ text: ended, exitCode: 0 })
+  expect(calls.filter((args) => args.includes('worktree'))).toEqual([])
 })
 
 test('while an agent runs, or may run, nothing goes and the session stays open', async () => {

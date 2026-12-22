@@ -18,6 +18,7 @@ import { removeTree } from '../io/remove-tree.ts'
 import { changeJson, readEntries, readJson, readLines, readText } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
 import { endUnwritten, nameFile, ran, step } from '../io/work.ts'
+import { listBranches } from '../io/workspace.ts'
 import { endReason, endSteps, endTexts } from '../text/end.ts'
 import { noteByHand } from '../text/work.ts'
 import { giveUp } from './discard.ts'
@@ -173,7 +174,7 @@ async function clearTrees(
 
   // A tree that such a file names may stand unseen.
   const said = unreadable.map(nameFile)
-  for (const { tree, agent } of [...recorded, ...logged]) {
+  for (const { tree, agent } of await findStanding($, call.place.workspace, [...recorded, ...logged])) {
     const isGivenUp = agent !== null && (await wasGivenUp($, call, lines, agent.name))
     const removed = await removeTree($, call, tree, isGivenUp ? 'discarded' : 'unused')
     // It throws nothing itself, also where Claude Code has given up on the call.
@@ -185,6 +186,20 @@ async function clearTrees(
     else said.push(...(await tried($, call, endSteps.giveUp, () => giveUpFor($, call, open, agent.name), [stays])))
   }
   return said
+}
+
+/**
+ * Those of which the folder or the branch still stands. `removeTree` asks git six times and more, and most agents a work
+ * ever had lost both long ago, so one look at all branches comes first. Where git refuses it, each may stand.
+ */
+async function findStanding($: EngineInterface, workspace: string, left: readonly Left[]): Promise<readonly Left[]> {
+  const { branches, gitRefusal } = await listBranches($, workspace)
+  const standing: Left[] = []
+  for (const one of left) {
+    const { path, branch } = one.tree
+    if (gitRefusal !== null || branches.includes(branch) || (await $.fs.exists(path))) standing.push(one)
+  }
+  return standing
 }
 
 /**
