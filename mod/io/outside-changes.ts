@@ -13,22 +13,20 @@ import { findRunning, findStarted } from './agents.ts'
 import { recordFault, showFault } from './fault.ts'
 import { historyOf } from './history.ts'
 import { logLine } from './log.ts'
-import { isOwnWrite, reach, readLines } from './store.ts'
+import { inTurn, isOwnWrite, reach, readLines, type Stand } from './store.ts'
 import { readChanges, readStands } from './tree-setup.ts'
 import { spellPath } from './workspace.ts'
-
-interface Stand {
-  readonly size: number
-  readonly mtimeMs: number
-}
 
 interface Listing {
   /** When it was taken, in milliseconds. */
   readonly at: number
   /** Whether it holds the checkout, which it does where the folder has git. */
   readonly hasGit: boolean
-  /** How each file stood, by its whole path. One of the checkout is there only while git reports it as uncommitted. */
-  readonly files: Map<string, Stand>
+  /**
+   * How each file stood, by its whole path. One of the checkout is there only while git reports it as uncommitted, with
+   * `null` where git reports it as deleted.
+   */
+  readonly files: Map<string, Stand | null>
 }
 
 /** The listing of each agent that has not ended, by Claude Code's id of it. */
@@ -36,19 +34,12 @@ const listings = new Map<string, Listing>()
 /** The name of each agent that ran since the last comparison, by its id. */
 const ran = new Map<string, string>()
 
-/** The end of the last look. */
-let turn: Promise<unknown> = Promise.resolve()
-
-/** Lets the looks follow each other, so that of two ends at once the second knows what the first has named. */
-function inTurn<T>(run: () => Promise<T>): Promise<T> {
-  const mine = turn.then(run)
-  turn = mine.catch(() => undefined)
-  return mine
-}
+/** The queue of the looks, so that of two ends at once the second knows what the first has named. */
+const looks = 'looks at what changed outside'
 
 /** Takes the listing that the end of this agent is compared with: at each start of it, one by a message among them. */
 export function noteListing($: EngineInterface, scope: Scope, agentId: string): Promise<void> {
-  return inTurn(async () => {
+  return inTurn(looks, async () => {
     // One of an earlier round would name what changed before this start.
     listings.delete(agentId)
     const started = await findStarted($, agentId)
@@ -57,9 +48,12 @@ export function noteListing($: EngineInterface, scope: Scope, agentId: string): 
     if (started.kind !== 'found') return
     const { roots, workspace } = scope.place
     const at = await $.clock.now()
-    const hasGit = (await historyOf($, workspace)).git === 'yes'
+    const history = await historyOf($, workspace)
+    const hasGit = history.git === 'yes'
     const files = await listFiles($, scope, workFolder(roots, started.value.work), hasGit)
     listings.set(agentId, { at, hasGit, files })
+    // The work's folder is compared all the same, and that the checkout is not is one fault.
+    if (history.git === 'unreadable') throw new Error(history.refusal)
   })
 }
 
@@ -69,7 +63,7 @@ export function noteListing($: EngineInterface, scope: Scope, agentId: string): 
  * It names every agent that ran since the last comparison, since nobody knows which of them it was, or whether it was one.
  */
 export function nameChanges($: EngineInterface, scope: Scope, agentId: string): Promise<string | null> {
-  return inTurn(() => compare($, scope, agentId))
+  return inTurn(looks, () => compare($, scope, agentId))
 }
 
 async function compare($: EngineInterface, scope: Scope, agentId: string): Promise<string | null> {
@@ -86,8 +80,11 @@ async function compare($: EngineInterface, scope: Scope, agentId: string): Promi
   const { agents: running } = await findRunning($, work, folder)
   for (const one of running) ran.set(one.agentId, one.name)
   const agents = [...ran.values()].sort()
-  ran.clear()
-  for (const one of running) if (one.agentId !== agentId) ran.set(one.agentId, one.name)
+  ran.delete(agentId)
+  // One that ended without a comparison may have made a change that only an older listing shows.
+  if ([...listings.values()].every(({ at }) => at >= before.at)) {
+    for (const id of ran.keys()) if (!running.some((one) => one.agentId === id)) ran.delete(id)
+  }
   if (paths.length === 0) return null
   // From here on the change is part of what each other agent is compared with, so that it is named once.
   for (const { files } of listings.values()) {
@@ -97,11 +94,15 @@ async function compare($: EngineInterface, scope: Scope, agentId: string): Promi
       else files.set(path, stand)
     }
   }
-  const written = await logLine($, scope, 'changedOutside', { paths, agents }, work, conversation)
-  if (written !== null && written.kind !== 'written' && written.kind !== 'stopped') {
+  // The others will not name it any more, so it is told whatever comes of the log.
+  const failure = await logLine($, scope, 'changedOutside', { paths, agents }, work, conversation).then(
+    (written) =>
+      written === null || written.kind === 'written' || written.kind === 'stopped' ? null : new Error(written.kind),
+    (error: unknown) => error,
+  )
+  if (failure !== null) {
     const place = { event: 'agent.report', operation: null, tool: null, agentId, payload: null }
-    const error = new StepFailed(endSteps.writeLog, new Error(written.kind))
-    showFault($, place, await recordFault($, scope, error, place))
+    showFault($, place, await recordFault($, scope, new StepFailed(endSteps.writeLog, failure), place))
   }
   return outsideChangesTexts.told(agents, paths)
 }
@@ -111,30 +112,40 @@ async function leaveOutOwn(
   $: EngineInterface,
   folder: string,
   before: Listing,
-  now: ReadonlyMap<string, Stand>,
+  now: ReadonlyMap<string, Stand | null>,
 ): Promise<readonly string[]> {
   const changed = [...new Set([...before.files.keys(), ...now.keys()])]
-    .filter((path) => !isSame(before.files.get(path), now.get(path)))
+    .filter((path) => before.files.has(path) !== now.has(path) || !isSame(before.files.get(path), now.get(path)))
     .sort()
-  // Asked anew, since orchestra may have written the file after the look.
-  const isOwn = await Promise.all(changed.map(async (path) => isOwnWrite(path, await standOf($, path))))
-  const others = changed.filter((_path, index) => isOwn[index] !== true)
+  const isNamed = await Promise.all(
+    changed.map(async (path) => {
+      // Asked anew, since orchestra may have written the file after the look.
+      const stand = await standOf($, path)
+      // A file that was only committed is in the state of git no more, and stands on the disk as it did.
+      const isOnlyCommitted = before.files.has(path) && isSame(before.files.get(path), stand)
+      return !isOnlyCommitted && !isOwnWrite(path, stand)
+    }),
+  )
+  const others = changed.filter((_path, index) => isNamed[index])
   if (others.length === 0) return []
   const { items } = await readLines($, logFolder(folder), asLogLine)
   // The log's times are cut to the second.
   const since = Math.floor(before.at / 1000) * 1000
   const edits = items.flatMap((line) => (isOfKind(line, 'ownEdit') && Date.parse(line.at) >= since ? [line.path] : []))
-  const edited = new Set(await Promise.all(edits.map((path) => spellPath($, path))))
+  const edited = new Set(await Promise.all(edits.map((path) => spellPath($, path).catch(() => path))))
   return others.filter((path) => !edited.has(path))
 }
 
-const isSame = (one: Stand | undefined, other: Stand | undefined): boolean =>
+const isSame = (one: Stand | null | undefined, other: Stand | null | undefined): boolean =>
   one?.size === other?.size && one?.mtimeMs === other?.mtimeMs
 
 /** How the file stands now, as a listing gives it, or `null` where there is none or nobody can tell. */
 async function standOf($: EngineInterface, path: string): Promise<Stand | null> {
   const found = await reach($, path, $.fs.stat(path))
-  return found.kind === 'found' ? { size: found.value.size, mtimeMs: found.value.mtimeMs } : null
+  if (found.kind !== 'found') return null
+  const { isLink, size, mtimeMs } = found.value
+  // A listing gives 0 and 0 for a link, and this call what the link leads to.
+  return isLink ? { size: 0, mtimeMs: 0 } : { size, mtimeMs }
 }
 
 async function listFiles(
@@ -142,15 +153,24 @@ async function listFiles(
   scope: Scope,
   folder: string,
   hasGit: boolean,
-): Promise<Map<string, Stand>> {
-  const files = await listFolder($, folder)
-  if (!hasGit) return files
-  const { workspace } = scope.place
+): Promise<Map<string, Stand | null>> {
+  const record = await listFolder($, folder)
+  return new Map([...record, ...(hasGit ? await listCheckout($, scope.place.workspace) : [])])
+}
+
+/** Each file that git reports as uncommitted, with `null` for one that is deleted. */
+async function listCheckout($: EngineInterface, workspace: string): Promise<ReadonlyMap<string, Stand | null>> {
+  const changes = await readChanges($, workspace)
   // The agents' trees lie in the checkout too, and git reports each at most as a folder, which `readStands` leaves out.
-  for (const [path, stand] of await readStands($, workspace, await readChanges($, workspace))) {
-    files.set(`${workspace}/${path}`, stand)
-  }
-  return files
+  const stands = await readStands($, workspace, changes)
+  return new Map(
+    changes.flatMap(({ path, code }): [string, Stand | null][] => {
+      const stand = stands.get(path)
+      if (stand === undefined) return []
+      const isGone = code.includes('D') && stand.size === 0 && stand.mtimeMs === 0
+      return [[`${workspace}/${path}`, isGone ? null : stand]]
+    }),
+  )
 }
 
 /** Each file in the folder and in those below it. A link is listed as what it is, and none is followed. */

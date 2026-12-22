@@ -5,7 +5,7 @@ import { asLogLine, isOfKind, type Work } from '../core/records.ts'
 import type { Gathered, Section } from '../core/types.ts'
 import { readHeld } from '../io/holder.ts'
 import { readLines } from '../io/store.ts'
-import { changedSectionTexts } from '../text/changed-section.ts'
+import { outsideChangesTexts } from '../text/outside-changes.ts'
 
 /**
  * Each change that was named at the end of an agent, in the last session of the work this folder holds: what an earlier
@@ -22,10 +22,10 @@ export function changedSection($: EngineInterface, works: Promise<Gathered<Work>
       const { items } = await readLines($, logFolder(workFolder(scope.place.roots, work.name)), asLogLine)
       const lines = items.flatMap((line) =>
         isOfKind(line, 'changedOutside') && line.session === session.name
-          ? [changedSectionTexts.line(line.agents, line.paths)]
+          ? [outsideChangesTexts.line(line.agents, line.paths)]
           : [],
       )
-      return lines.length === 0 ? [] : [changedSectionTexts.heading, ...lines]
+      return lines.length === 0 ? [] : [outsideChangesTexts.heading, ...lines]
     },
   }
 }

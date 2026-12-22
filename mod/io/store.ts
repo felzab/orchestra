@@ -124,8 +124,11 @@ const stopped: Written = { kind: 'stopped' }
 /** The end of the last try of each path that has one under way. */
 const turns = new Map<string, Promise<unknown>>()
 
-/** Lets the tries of one path follow each other, since each reads the file before it writes it. */
-async function inTurn<T>(path: string, run: () => Promise<T>): Promise<T> {
+/**
+ * Lets the tries of one path follow each other, since each reads the file before it writes it. What is no write of a file
+ * takes a name of its own as `path`.
+ */
+export async function inTurn<T>(path: string, run: () => Promise<T>): Promise<T> {
   const mine = (turns.get(path) ?? Promise.resolve()).then(run)
   const ended = mine.catch(() => undefined)
   turns.set(path, ended)
@@ -137,7 +140,7 @@ async function inTurn<T>(path: string, run: () => Promise<T>): Promise<T> {
 }
 
 /** What a listing tells of a file, by which one change of it is told from another. */
-interface Stand {
+export interface Stand {
   readonly size: number
   readonly mtimeMs: number
 }

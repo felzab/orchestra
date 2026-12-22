@@ -7,7 +7,7 @@ import { logLine } from '../mod/io/log.ts'
 import { nameChanges, noteListing } from '../mod/io/outside-changes.ts'
 import { readEntries, removeFile, writeText } from '../mod/io/store.ts'
 import { changedSection } from '../mod/ops/changed-section.ts'
-import { agentFiles, data, faultsIn, held, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
+import { agentFiles, callOf, data, faultsIn, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
 
 const shop = `${data}/shop`
@@ -80,9 +80,11 @@ async function shopOf({ hasGit = true, holder = me }: { hasGit?: boolean; holder
   }
 }
 
+const named = (agents: string, list: string): string =>
+  `These files changed while ${agents} worked, or are new or gone since then: ${list}. Orchestra did not do this itself ` +
+  'and cannot tell who did. It can have been an agent, another program or the person.'
 const told = (agents: string, ...paths: readonly string[]): string =>
-  'Orchestra did not change these files itself and cannot tell who did; they changed while ' +
-  `${agents} worked: ${paths.map((path) => `\`${path}\``).join(', ')}`
+  named(agents, paths.map((path) => `\`${path}\``).join(', '))
 
 test("what a script changes, adds and deletes in the work's folder and in the checkout is named after the report, told and logged alike", async () => {
   const one = await shopOf()
@@ -148,9 +150,11 @@ test('what orchestra wrote and removed itself is not named, until a script chang
 
 test("a file that the log holds as the coordinator's own edit is left out where it was edited after the agent's start", async () => {
   const one = await shopOf()
-  const edit = () => logLine(one.$, one.scope, 'ownEdit', { path: '/shop/a.txt' })
   await one.start('a1')
-  await edit()
+  await logLine(one.$, one.scope, 'ownEdit', { path: '/shop/a.txt' })
+  // One that leads nowhere by now costs the look nothing.
+  one.links.set('/shop/nowhere', null)
+  await logLine(one.$, one.scope, 'ownEdit', { path: '/shop/nowhere' })
   await one.script('/shop/a.txt')
   await one.script('/shop/other.txt')
   expect(await one.end('a1')).toBe(told('S1-BUILD', '/shop/other.txt'))
@@ -170,6 +174,15 @@ test("without git the work's folder alone is compared", async () => {
   expect(faultsIn(one)).toEqual([])
 })
 
+test("where git refuses the folder, the start says so and the work's folder alone is compared", async () => {
+  const one = await shopOf()
+  const refusal = { exitCode: 128, stdout: '', stderr: 'fatal: detected dubious ownership' }
+  const refused = { ...one.$, process: { run: () => Promise.resolve(refusal) } } as unknown as typeof one.$
+  await expect(noteListing(refused, one.scope, 'a1')).rejects.toThrow('dubious ownership')
+  await one.script(plan)
+  expect(await one.end('a1')).toBe(told('S1-BUILD', plan))
+})
+
 test('a change is named once, with every agent that ran since the last comparison', async () => {
   const one = await shopOf()
   await one.start('a1')
@@ -179,7 +192,6 @@ test('a change is named once, with every agent that ran since the last compariso
   // A new change of the same file is one more, and S1-BUILD ran no longer.
   await one.script('/shop/a.txt', 'by a script again')
   expect(await one.end('a2')).toBe(told('S2-BUILD', '/shop/a.txt'))
-  expect(await one.end('a2')).toBeNull()
 
   // One whose end could not look is named at the next, and so is one that no index names, by its id.
   await one.start('a1')
@@ -190,9 +202,45 @@ test('a change is named once, with every agent that ran since the last compariso
   await expect(one.end('a1', broken)).rejects.toThrow()
   expect(await one.end('a3')).toBeNull()
   expect(await one.end('a2')).toBe(told('S1-BUILD, S2-BUILD, a3', plan))
+})
+
+test('an agent that ended without a comparison is still named where an older listing first shows the change', async () => {
+  const one = await shopOf()
   await one.start('a1')
-  await one.script(plan, 'by a script again')
-  expect(await one.end('a1')).toBe(told('S1-BUILD', plan))
+  await one.start('a3')
+  await one.script('/shop/a.txt')
+  await one.start('a2')
+  expect(await one.end('a3')).toBeNull()
+  expect(await one.end('a2')).toBeNull()
+  expect(await one.end('a1')).toBe(told('S1-BUILD, a3', '/shop/a.txt'))
+})
+
+test("a commit of the person's changes is no change of a file", async () => {
+  const one = await shopOf()
+  await one.$.fs.remove('/shop/gone.txt')
+  one.links.set('/shop/link', '/shop/a.txt')
+  await one.start('a1')
+  one.git.run('/shop', ['add', '-A'])
+  one.git.run('/shop', ['commit', '-m', "the person's"])
+  expect(await one.end('a1')).toBeNull()
+
+  // A file that git reported as deleted, and a link, are not taken for committed where a script undid them.
+  await one.$.fs.remove('/shop/a.txt')
+  one.links.set('/shop/new link', '/shop/mine.txt')
+  await one.start('a1')
+  await one.script('/shop/a.txt', '')
+  one.links.delete('/shop/new link')
+  expect(await one.end('a1')).toBe(told('S1-BUILD', '/shop/a.txt', '/shop/new link'))
+})
+
+test('of many files the coordinator is told twenty, and the log holds each', async () => {
+  const one = await shopOf()
+  await one.start('a1')
+  const paths = Array.from({ length: 22 }, (_none, index) => `/shop/out/${String(index + 10)}.txt`)
+  for (const path of paths) await one.script(path)
+  const first = paths.slice(0, 20).map((path) => `\`${path}\``)
+  expect(await one.end('a1')).toBe(named('S1-BUILD', `${first.join(', ')}, and 2 more, which \`status\` lists`))
+  expect(one.lines()).toMatchObject([{ paths }])
 })
 
 test('after a clear the end of an agent that the cleared conversation sent out is compared and logged', async () => {
@@ -244,7 +292,8 @@ test('status names each change of the last session, past a damaged line, and not
   const one = await shopOf()
   const section = async () => {
     const works = readEntries(one.$, `${data}/none`, asWork).then((none) => ({ ...none, items: [recorded] }))
-    return changedSection(one.$, works).lines(one.scope)
+    const call = { ...one.scope, ...callOf('status', 'person'), isTyped: true, notes: [] }
+    return changedSection(one.$, works).lines(call)
   }
   expect(await section()).toEqual([])
   const line = { at: recorded.createdAt, kind: 'changedOutside', session: 'shop-1', conversation: me }
@@ -256,18 +305,23 @@ test('status names each change of the last session, past a damaged line, and not
   ]
   one.files.set(log, lines.map((each) => `${JSON.stringify(each)}\n`).join(''))
   expect(await section()).toEqual([
-    'Files that orchestra did not change itself, and it cannot tell who did:',
+    'Files that are changed, new or gone, and not by orchestra. It cannot tell who did it, and it may have been you:',
     `- changed while S1-BUILD, S2-BUILD worked: \`/shop/a.txt\`, \`${plan}\``,
     '- changed while S2-BUILD worked: `/shop/b.txt`',
   ])
 })
 
 test('where the log cannot be written, the coordinator is told all the same, and one fault is kept', async () => {
-  const one = await shopOf()
-  await one.start('a1')
-  await one.script('/shop/a.txt')
-  one.holdFile(log, 'EBUSY', Infinity)
-  expect(await one.end('a1')).toBe(told('S1-BUILD', '/shop/a.txt'))
-  expect(one.files.has(held)).toBe(true)
-  expect(faultsIn(one)).toHaveLength(1)
+  for (const isHeld of [true, false]) {
+    const one = await shopOf()
+    await one.start('a1')
+    await one.script('/shop/a.txt')
+    const { write } = one.$.fs
+    const full = (path: string, text: string) =>
+      path.startsWith(log) ? Promise.reject(new Error('ENOSPC: no space left failed: ENOSPC')) : write(path, text)
+    if (isHeld) one.holdFile(log, 'EBUSY', Infinity)
+    const $ = isHeld ? one.$ : ({ ...one.$, fs: { ...one.$.fs, write: full } } as typeof one.$)
+    expect(await one.end('a1', $)).toBe(told('S1-BUILD', '/shop/a.txt'))
+    expect(faultsIn(one)).toHaveLength(1)
+  }
 })
