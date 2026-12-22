@@ -142,11 +142,17 @@ function numbered(output: string, named: string[]): string {
 test('the made-up git of the tests answers as the real one does', () => {
   const folder = mkdtempSync(join(tmpdir(), 'orchestra-git-'))
   try {
-    // No setting of the machine reaches it: an empty file stands for the person's, and the system's is not read.
+    // No setting of the machine reaches it: an empty file stands for the person's, the system's is not read, no variable
+    // of git's is handed on, and git looks for the person's ignore file in this folder, which holds none.
     const none = join(folder, 'no-settings')
     writeFileSync(none, '')
-    const env: NodeJS.ProcessEnv = { ...process.env, GIT_CONFIG_GLOBAL: none, GIT_CONFIG_NOSYSTEM: '1' }
-    for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) Reflect.deleteProperty(env, name)
+    const kept = Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith('GIT_'))
+    const env: NodeJS.ProcessEnv = {
+      ...Object.fromEntries(kept),
+      GIT_CONFIG_GLOBAL: none,
+      GIT_CONFIG_NOSYSTEM: '1',
+      XDG_CONFIG_HOME: folder,
+    }
     const root = join(folder, 'shop')
     const real = (at: string, args: readonly string[], input = '') => {
       const { status, stdout } = spawnSync('git', args, { cwd: join(root, at), env, encoding: 'utf8', input })
