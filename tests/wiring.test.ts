@@ -28,7 +28,6 @@ test('an agent starts, works, asks, is checked and ends through the mod as Claud
     return Promise.resolve(step)
   })
   on('agent.report', () => ({ text: 'beneath' }))
-  on('turn.complete', () => ({ text: 'answered' }))
   // Claude Code checks the two calls too, beneath the mod's `tool.call`.
   on('tool.check', (_$, e) => ({ decision: e.tool === 'Read' ? ('ask' as const) : ('allow' as const) }))
   // The agent is orchestra's, and its read lies in none of the places the mod allows.
@@ -57,19 +56,11 @@ test('an agent starts, works, asks, is checked and ends through the mod as Claud
     status: 'completed',
     text: 'done',
   })
-  const completed = await $.turn.complete({
-    turnId: 't1',
-    answer: 'done',
-    durationMs: 1,
-    isAborted: false,
-    reason: 'answer',
-    agentId: 'a1',
-  })
   const checked = await $.tool.check({ tool: 'Read', input: { file_path: '/shop/a.txt' }, agentId: 'a1' })
 
   expect([agent.result, sent.result, starts]).toEqual(['started', 'queued', 1])
   expect(spawned).toMatchObject({ model: 'claude-opus-5-5', agentId: 'a1' })
-  expect([reported.text, completed.text, checked.decision]).toEqual(['beneath', 'answered', 'ask'])
+  expect([reported.text, checked.decision]).toEqual(['beneath', 'ask'])
   expect(faultsIn(engine)).toEqual([])
 })
 

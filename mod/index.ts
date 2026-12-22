@@ -12,7 +12,7 @@ import type { FaultPlace } from './core/fault.ts'
 import { answerCheck } from './events/check.ts'
 import { answerCommand, isAnswered, operationTyped } from './events/command.ts'
 import { answerAgentCall, answerSpawn, noteStep, onDefinition } from './events/dispatch.ts'
-import { answerReport, answerTurnEnd } from './events/end.ts'
+import { answerReport } from './events/end.ts'
 import { answerMessage, ownPlugin } from './events/messages.ts'
 import { answerToolOffer, isOffered, setOffered } from './events/offer.ts'
 import { findHeldWork, makeScope, registerTools } from './events/session.ts'
@@ -231,16 +231,6 @@ export const register: Register = (on) => {
   ).catch(async ($, e, next) => {
     if (next.called) return undefined
     await afterFault($, placeAt('agent.report', e, e.agentId), next.error)
-    return next(e)
-  })
-
-  on('turn.complete', async ($, e, next) =>
-    guard($, placeAt('turn.complete', e, e.agentId), next.signal, (know) =>
-      answerTurnEnd($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
-    ),
-  ).catch(async ($, e, next) => {
-    if (next.called) return undefined
-    await afterFault($, placeAt('turn.complete', e, e.agentId), next.error)
     return next(e)
   })
 

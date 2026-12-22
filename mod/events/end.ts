@@ -1,17 +1,11 @@
-// The end of an agent's run and of a turn.
+// The end of an agent's run.
 //
 // At the end of an agent of orchestra's the coordinator receives the program's own account and never the agent's closing
 // text: what its stored report says, or how it ended. An agent that ends without a report is sent back once to file it,
 // and one that ends with an error is recorded as failed with no word of the error. While the person's stop stands, the
 // text says how many agents still work, and after `/orchestra:switch` the last end tells the person, by the coordinator's
 // reply and by a notification, that they can change the account now.
-import type {
-  AgentReportInput,
-  AgentReportResult,
-  EngineInterface,
-  TurnCompleteInput,
-  TurnCompleteResult,
-} from 'claude-code'
+import type { AgentReportInput, AgentReportResult, EngineInterface } from 'claude-code'
 import { type FaultPlace, StepFailed } from '../core/fault.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { planFile, reportFile, reportPage, workFile, workFolder } from '../core/paths.ts'
@@ -380,13 +374,4 @@ async function tellMissed(
   if (missed === undefined) return
   const [step, written] = missed
   showFault($, place, await recordFault($, scope, new StepFailed(step, new Error(written?.kind)), place))
-}
-
-/** The end of a turn, an agent's among them, which goes on by `goOn`. */
-export function answerTurnEnd(
-  $: EngineInterface,
-  e: TurnCompleteInput,
-  run: GoingOn<TurnCompleteInput, TurnCompleteResult>,
-): Promise<TurnCompleteResult> {
-  return run.goOn(e)
 }
