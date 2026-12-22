@@ -469,7 +469,7 @@ test('a landing that cannot be recorded is named with the file, and without its 
   }
 })
 
-/** A message that would start the ended S1-BUILD again, through the hold of a landing, and whether it went out. */
+/** A message that would start the ended S1-BUILD again, through the registry's own holds, and whether it went out. */
 async function send({ $ }: Pick<Shop, '$'>, prompt: string) {
   const e = {
     tool_use_id: 'u2',
@@ -487,7 +487,7 @@ async function send({ $ }: Pick<Shop, '$'>, prompt: string) {
     isOut = true
     return Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a7' })
   }
-  const { deny = null } = await answerSpawn($, e, { ...run, goOn }, [landHold($)], startSteps($))
+  const { deny = null } = await answerSpawn($, e, { ...run, goOn }, makeRegistry($).dispatchHolds, startSteps($))
   return { deny, isOut }
 }
 
