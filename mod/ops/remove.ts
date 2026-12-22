@@ -130,9 +130,12 @@ async function runRemove($: EngineInterface, call: Call): Promise<Outcome> {
     return { kind: 'failed', text: removeTexts.newWork }
   }
 
+  const { value: heldWork = null } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
   for (const name of names) {
     const why = await step(removeSteps.free, () => takeHeld($, call, name))
     if (why !== null) return { kind: 'failed', text: `${removeTexts.noneYet} ${why}` }
+    // Otherwise this conversation would take its folder for lost to another one.
+    if (name === heldWork) await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, null)
   }
   // It reads the records of the works, so it comes before those go.
   const said = await step(removeSteps.outside, () => takeOutside($, call, work, lines))

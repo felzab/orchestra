@@ -4,11 +4,12 @@ import { expect, test } from 'claude-code/testing'
 import { cacheFiles, dataFiles, ownFolders } from '../mod/core/files.ts'
 import type { Helper, Work } from '../mod/core/records.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
+import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { outsideTexts } from '../mod/text/remove-outside.ts'
 import { removeTexts } from '../mod/text/remove.ts'
-import { callOf, cutAt, data, held, inProject, makeCaller, recorded, run, shownIn } from './caller.ts'
+import { callOf, cutAt, data, held, inProject, makeCaller, me, recorded, run, shownIn } from './caller.ts'
 
 type Files = Readonly<Record<string, string>>
 
@@ -187,6 +188,21 @@ test('each name orchestra keeps is on the list, and each answer deletes what it 
     expect([made.files.get(exclude), text.includes(outsideTexts.lineTaken(line, exclude))]).toEqual(['', true])
     if (isAll) expect(text).toContain(removeTexts.deletedAll(answer === answers.works ? 'left' : 'deleted'))
     expect(made.files.has(noted)).toBe(!isAll)
+  }
+})
+
+test('a conversation whose own work is removed may write into an older one, and keeps a work that stays', async () => {
+  for (const [work, holds] of [
+    ['shop', null],
+    ['till', 'shop'],
+  ] as const) {
+    const mine = JSON.stringify({ conversation: me, title: null, work: 'shop' })
+    const files = { ...workOf('shop'), ...workOf('till'), [held]: mine }
+    const engine = computer({ files, answers: [answers.work] })
+    engine.state.set('heldWork', 'shop')
+    expect((await remove(engine, { work })).exitCode).toBe(0)
+    const { whatBars } = await makeScope(engine.$, run)
+    expect([work, engine.state.get('heldWork'), await whatBars()]).toEqual([work, holds, null])
   }
 })
 
