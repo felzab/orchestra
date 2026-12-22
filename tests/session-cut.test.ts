@@ -135,7 +135,11 @@ test('a session begins at the branch that was given, else at the one that is set
     const shop = shopOn(first, steps)
     if (set !== undefined) shop.files.set('/shop/.claude/orchestra/config.json', JSON.stringify({ base: set }))
     const tip = shop.git.commitOf(at)
-    expect(await shop.cut(given)).toEqual(goes)
+    const standing = shop.call('branch --show-current')
+    // What stands on another branch leaves the folder with the switch, so the answer names both.
+    const isLeft = standing !== '' && standing !== base
+    const said = isLeft ? [sessionCutTexts.leftBehind(standing, 'shop-1', base)] : []
+    expect([base, await shop.cut(given)]).toEqual([base, { kind: 'goes', said }])
     expect([shop.session(), shop.call('branch --show-current')]).toEqual([ours('shop-1', base), 'shop-1'])
     expect(shop.git.commitOf('shop-1')).toBe(tip)
     // A plain `git push` of the person's would aim at the base.
@@ -217,7 +221,10 @@ test('a file another program holds is named with the way back, and the branch st
   shop.files.set('/shop/a.txt', 'side')
   shop.call('commit -am side')
   shop.git.held.add('/shop/a.txt')
-  const text = sessionCutTexts.filesHeld("error: unable to unlink old 'a.txt': Invalid argument")
+  const text = [
+    sessionCutTexts.leftBehind('side', 'shop-1', 'main'),
+    sessionCutTexts.filesHeld("error: unable to unlink old 'a.txt': Invalid argument"),
+  ].join('\n\n')
   expect(await shop.cut()).toEqual({ kind: 'stops', text })
   expect([shop.session(), shop.call('branch --show-current')]).toEqual([ours('shop-1', 'main'), 'shop-1'])
 })

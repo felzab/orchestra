@@ -78,7 +78,10 @@ export async function cutBranch(
   const unwritten = await note({ branch: session, base: from?.name ?? null, isBranchOurs: true })
   if (unwritten !== undefined) return stops(unwritten)
   const switched = await switchTo($, workspace, ['--no-track', '-c', session, ...(from === null ? [] : [from.ref])])
-  if (switched.kind !== 'refused') return endOf(switched)
+  if (switched.kind !== 'refused') {
+    const isLeftBehind = standing !== null && from !== null && standing !== from.name
+    return endOf(switched, ...(isLeftBehind ? [sessionCutTexts.leftBehind(standing, session, from.name)] : []))
+  }
   const unemptied = await note({ branch: null, base: null, isBranchOurs: undefined })
   return stops(sessionCutTexts.notCut(session, switched.words), unemptied)
 }
@@ -91,8 +94,8 @@ type Switched =
   /** The branch is not checked out. */
   | { readonly kind: 'refused'; readonly words: string }
 
-const endOf = (switched: Exclude<Switched, { kind: 'refused' }>): Phase =>
-  switched.kind === 'done' ? goes : stops(sessionCutTexts.filesHeld(switched.words))
+const endOf = (switched: Exclude<Switched, { kind: 'refused' }>, ...said: readonly string[]): Phase =>
+  switched.kind === 'done' ? { kind: 'goes', said } : stops(...said, sessionCutTexts.filesHeld(switched.words))
 
 /** Checks a branch out by these arguments of `git switch`. */
 export async function switchTo($: EngineInterface, folder: string, args: readonly string[]): Promise<Switched> {

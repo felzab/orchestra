@@ -1,7 +1,7 @@
-// What is answered where a session does not come to stand on its branch, or not with every file.
+// What is answered where a session does not come to stand on its branch, or not with all that the folder held before.
 import { workTexts } from './work.ts'
 
-/** Git itself proposes to stash or remove a file that is in its way, which orchestra never does with one of the person's. */
+/** Git itself proposes to stash or remove a file that is in its way, which orchestra never does with the person's. */
 const spareFiles =
   'If Git names files of yours here, commit them to Git or move them to another place first. Do not stash or delete ' +
   'them, even where Git proposes it.'
@@ -22,4 +22,9 @@ export const sessionCutTexts = {
   onNoBranch:
     'The last Git commits in this folder are on no Git branch, so nothing would lead back to them after a switch. ' +
     'Keep them first by git switch -c <a new name>.',
+  /** `standing` is the branch that was checked out before the session's was cut from `base`. */
+  leftBehind: (standing: string, branch: string, base: string): string =>
+    `This folder stood on the Git branch "${standing}". This session's branch "${branch}" begins at "${base}", so what ` +
+    `only "${standing}" holds is not in this folder now; "${standing}" keeps it. If this work builds on it, merge ` +
+    `"${standing}" into "${branch}" before the first agent is sent out.`,
 }
