@@ -29,8 +29,9 @@ export async function syncedOf($: EngineInterface, path: string): Promise<Synced
 }
 
 /**
- * Whether the person has said that orchestra may build in this folder although it may be synced: `open` asked before it
- * wrote a work that builds or plans, and asked nothing for any other.
+ * Whether the person has said that orchestra may build in this folder although it may be synced: `open` asks before it
+ * writes a work that builds or plans, and asks nothing for any other. A work from before a service left its trace
+ * counts as the answer too, though nobody was asked then.
  */
 export async function isAnswered($: EngineInterface, { place }: Scope): Promise<boolean> {
   const { items } = await findAllWorks($, place.roots)
@@ -40,7 +41,8 @@ export async function isAnswered($: EngineInterface, { place }: Scope): Promise<
 /** The person's home folder in the spelling of a folder's path. */
 export async function homeOf($: EngineInterface): Promise<string> {
   const { platform } = await $.session.info()
-  const home = await $.env.get(platform === 'windows' ? 'USERPROFILE' : 'HOME')
+  // Claude Code loads no mod in which the name of a variable is anything but a literal.
+  const home = platform === 'windows' ? await $.env.get('USERPROFILE') : await $.env.get('HOME')
   if (home === undefined || home === '') throw new Error('the variable that names the home folder is not set')
   return spellPath($, home)
 }
