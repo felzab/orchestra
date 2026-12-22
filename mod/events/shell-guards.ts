@@ -121,10 +121,14 @@ async function isInOwnPlace($: EngineInterface, scope: Scope, asked: Asked): Pro
   const { agentId, cwd, call, command, part, loss } = asked
   if (loss.namesCheckout) return false
   if (['GIT_DIR', 'GIT_WORK_TREE'].some((name) => Object.hasOwn(command.variables, name))) return false
-  // The reader gives no variables of PowerShell, so one set there is looked for in the text.
-  if (call.tool === 'PowerShell' && /\$\{?env:GIT_(?:DIR|WORK_TREE)\}?\s*=/i.test(call.command)) return false
+  // The reader gives PowerShell's plain variables alone, so one of the environment is looked for in the text.
+  const isPowerShell = call.tool === 'PowerShell'
+  if (isPowerShell && /\$\{?env:GIT_(?:DIR|WORK_TREE)\}?\s*=/i.test(call.command)) return false
   const variable = /\$(?:\w+|\{\w+\})/g
-  const valuesOf = (name: string): readonly string[] => command.variables[name.replace(/\W/g, '')] ?? []
+  const valuesOf = (name: string): readonly string[] => {
+    const plain = name.replace(/\W/g, '')
+    return command.variables[isPowerShell ? plain.toLowerCase() : plain] ?? []
+  }
   // One with several values, as a loop's, may name another checkout in any round.
   const names = loss.folders.flatMap((folder) => folder.match(variable) ?? [])
   if (names.some((name) => valuesOf(name).length > 1)) return false

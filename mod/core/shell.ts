@@ -1,6 +1,7 @@
 // A shell command taken apart, for whoever has to judge what it would do. Bash is read by its manual, once from left to
 // right and first into nodes: which folder a command runs in depends on what stands behind it too, as in
-// `cd shop || exit 1`. PowerShell is only split into its commands, since three guards alone ask for its words.
+// `cd shop || exit 1`. PowerShell is only split into its commands, with the variables set to a text in quotes, since three
+// guards alone ask for its words.
 import { shellTexts } from '../text/shell.ts'
 
 /** One simple command of the whole, such as each side of a pipe. */
@@ -21,7 +22,8 @@ interface ShellPart {
    * The folder it runs in, or `null` where the command does not tell. It is written in full, with `/` between its parts
    * and every `..` resolved; it opens with `~` in the home folder, and on Windows with the drive for `/c/shop` too. A
    * `cd` is taken to succeed. In PowerShell the command does not tell it behind a change of folder that stands in a
-   * bracket or names none, nor behind one whose target holds a `$` or a pattern or, on Windows, opens with `/`.
+   * bracket or names none, nor behind one whose target holds a pattern, a variable without one written value or, on
+   * Windows, opens with `/`.
    */
   readonly folder: string | null
   /** In Bash, the variables set for it alone, as in `LC_ALL=C sort`. */
@@ -51,7 +53,8 @@ export interface ShellCommand {
   readonly joints: readonly string[]
   /**
    * In Bash, each variable set anywhere in the command, a loop's and one set for a part alone included, with the values
-   * that are written out: a loop gives several, and one the command works out gives none.
+   * that are written out: a loop gives several, and one the command works out gives none. In PowerShell, each plain
+   * `$name = ...`, its name in small letters since case tells none apart, with the values that are one text in quotes.
    */
   readonly variables: Readonly<Record<string, readonly string[]>>
   /**
@@ -826,6 +829,7 @@ function settingOf(word: Word): Setting | null {
   return { name, values: [{ ...word, text: text.slice(from), names, equalsAt: null }] }
 }
 
+const powerShellString = /'([^']*(?:''[^']*)*)'|"([^"`]*(?:(?:""|`[\s\S])[^"`]*)*)"/y
 const powerShellMove = /^(?:(?:set|push|pop)-location|cd|chdir|sl|pushd|popd)$/i
 
 /** The commands of PowerShell, told apart by what ends one, with no knowledge of its keywords. */
@@ -835,11 +839,19 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
   let words: string[] = []
   /** The pieces of the word that is read. */
   let pieces: string[] = []
+  /** What each plain variable is set to, `null` for a value the command works out. */
+  const settings = new Map<string, (string | null)[]>()
   const take = (pattern: RegExp): RegExpExecArray | null => {
     pattern.lastIndex = at
     const match = pattern.exec(text)
     if (match !== null) at += match[0].length
     return match
+  }
+  const takeString = (): string | null => {
+    const quoted = take(powerShellString)
+    if (quoted === null) return null
+    const [, single, double = ''] = quoted
+    return single?.replaceAll("''", "'") ?? double.replace(/["`]([\s\S])/g, '$1')
   }
   const endWord = (): void => {
     if (pieces.length > 0) words.push(pieces.join(''))
@@ -859,7 +871,16 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
       return null
     }
     // What a variable is set to can be a command.
-    if (isStart && words.length === 0 && take(/\$[\w:]+\s*=/y) !== null) return null
+    const setting = isStart && words.length === 0 ? take(/\$(?:(\w+)|[\w:]+)\s*=\s*/y) : null
+    if (setting !== null) {
+      const from = at
+      const value = takeString()
+      const isWhole = take(/[^\S\n]*(?=[;\n})#]|$)/y) !== null
+      at = from
+      const name = setting[1]?.toLowerCase()
+      if (name !== undefined) settings.set(name, [...(settings.get(name) ?? []), isWhole ? value : null])
+      return null
+    }
     const opener = isStart ? take(/@(['"])[^\S\n]*\n/y) : null
     if (opener !== null) {
       const end = text.indexOf(`\n${opener[1] ?? ''}@`, at - 1)
@@ -868,10 +889,9 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
       at = end + 3
       return null
     }
-    const quoted = take(/'([^']*(?:''[^']*)*)'|"([^"`]*(?:(?:""|`[\s\S])[^"`]*)*)"/y)
+    const quoted = takeString()
     if (quoted !== null) {
-      const [, single, double = ''] = quoted
-      pieces.push(single?.replaceAll("''", "'") ?? double.replace(/["`]([\s\S])/g, '$1'))
+      pieces.push(quoted)
       return null
     }
     const variable = take(/\$\{[^{}]*\}/y)
@@ -893,11 +913,20 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
     endCommand()
     if (depth > 0) fault = shellTexts.unfinished
   }
+  /** The one value of a variable, or `null`. */
+  const knownOf = (name = ''): string | null => {
+    const values = settings.get(name.toLowerCase()) ?? []
+    return values.length === 1 ? (values[0] ?? null) : null
+  }
   let folder = start
   const parts = commands.map(({ words, isInner }): ShellPart => {
     const part = { words, redirects: [], folder, variables: {}, isAfterPipe: false }
     if (powerShellMove.test(words[0] ?? '')) {
-      const [target = '', ...more] = words.slice(1).filter((word) => !/^-(?:Path|LiteralPath)$/i.test(word))
+      const [given = '', ...more] = words.slice(1).filter((word) => !/^-(?:Path|LiteralPath)$/i.test(word))
+      const target = given.replace(
+        /\$(?:(\w+)|\{(\w+)\})/g,
+        (written, plain?: string, braced?: string) => knownOf(plain ?? braced) ?? written,
+      )
       // `/shop` lies on the drive PowerShell stands on, and a `$`, a pattern and a second word are not worked out.
       // `cd -` and an option alone, as in `Pop-Location -PassThru`, name no folder.
       const isPlain = !isInner && more.length === 0 && !/^(?:$|[-+])|[$*?[]/.test(target)
@@ -905,7 +934,10 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
     }
     return part
   })
-  return { parts, joints: [], variables: {}, hasQuotedBacktick: false, faults: fault === null ? [] : [fault] }
+  const variables = Object.fromEntries(
+    [...settings].map(([name, values]) => [name, values.filter((value) => value !== null)]),
+  )
+  return { parts, joints: [], variables, hasQuotedBacktick: false, faults: fault === null ? [] : [fault] }
 }
 
 /** A folder, `null` for one the command does not tell, and `undefined` where nothing runs any more. */

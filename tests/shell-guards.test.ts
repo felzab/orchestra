@@ -168,6 +168,22 @@ test("an agent's git throws work away in its own places alone, by the checkout i
     '${Env:git_dir} = "/shop/.git"; git reset --hard',
   ]
   await holds(['reset'], ['cd ../../..; git reset --hard', ...inPowerShell], { ...own, tool: 'PowerShell' })
+  // PowerShell tells no case apart in a name. A text that is only a piece of the value is worked out.
+  const inVariable = [
+    "$D = '/shop'; git -C $D reset --hard",
+    '$Main="/shop" # a\ngit -C "${main}/src" reset --hard',
+    "$d = '/shop'; Set-Location $D; git reset --hard",
+    '$D = \'/shop\'; cd -Path "$D/src"; git -C . reset --hard',
+  ]
+  await holds(['reset'], inVariable, { ...own, tool: 'PowerShell' })
+  const passing = [
+    `$D = '${tree}'; git -C $D reset --hard`,
+    `$D = '${tree}'; cd $D; git reset --hard`,
+    '$D = Get-Item /shop; git -C $D reset --hard',
+    "$D = '/shop' + $x; git -C $D reset --hard",
+    'cd $D; git reset --hard',
+  ]
+  await holds([], passing, { ...own, tool: 'PowerShell' })
   await holds(['reset'], ['git reset --hard'], { ...own, cwd: '/shop' })
   await holds(['reset'], ['git reset --hard'], { ...own, hasLostGit: true })
 })
