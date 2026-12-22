@@ -20,6 +20,7 @@ import { briefGitTexts } from '../text/brief-git.ts'
 import { openWorkspaceTexts } from '../text/open-workspace.ts'
 import { workTexts } from '../text/work.ts'
 import { isGitNew, isTreeForeign } from './brief-git.ts'
+import { tellFault } from './sections.ts'
 
 /** What the call says of the workspace, beside the work it names. */
 export interface Wanted {
@@ -117,14 +118,37 @@ export async function makeWorkspace($: EngineInterface, call: Call, work: string
 
   const setUp: Phase = found.hasGit ? { kind: 'goes', said: [] } : await setUpGit($, call)
   if (setUp.kind === 'stops') return stop([], setUp.text)
+  const setting = { file, session, carried: found.carried, setUp: setUp.said }
+  if (setUp.said.length === 0) return cutAndRecord($, call, setting)
+  try {
+    return await cutAndRecord($, call, setting)
+  } catch (error) {
+    if (call.signal.aborted) throw error
+    return stop(setUp.said, await tellFault($, call, error, call, 'open'))
+  }
+}
+
+interface Setting {
+  /** The work's record. */
+  readonly file: string
+  readonly session: Session
+  readonly carried: readonly Change[]
+  /** What the set-up of git said. The next call finds git there and does not say it again. */
+  readonly setUp: readonly string[]
+}
+
+async function cutAndRecord(
+  $: EngineInterface,
+  call: Call,
+  { file, session, carried, setUp }: Setting,
+): Promise<Phase> {
   const cut = await cutBranch($, call, session.name, (call.input.base as string | undefined) ?? null)
-  // The next call finds git there and does not say again what the set-up said.
-  if (cut.kind === 'stops') return stop(setUp.said, cut.text)
+  if (cut.kind === 'stops') return stop(setUp, cut.text)
 
   // All that is said is reckoned before the record says that the session began, after which no call says it again.
-  const said = [...setUp.said, ...cut.said]
-  if (found.carried.length > 0) {
-    const { denied, secret, shut } = await keptOut($, call, found.carried)
+  const said = [...setUp, ...cut.said]
+  if (carried.length > 0) {
+    const { denied, secret, shut } = await keptOut($, call, carried)
     const unfit = [...denied, ...secret, ...shut].sort()
     if (unfit.length > 0) said.push(openWorkspaceTexts.keptOut(unfit))
   }
@@ -132,9 +156,7 @@ export async function makeWorkspace($: EngineInterface, call: Call, work: string
   if (await isTreeForeign($, call.place.workspace)) said.push(briefGitTexts.newSessionNeeded)
   // A second call finds both fields and leaves them, since commits of the session may stand on its branch by then.
   const isBegun = session.beganAt !== undefined
-  const began = isBegun
-    ? {}
-    : { beganAt: await findBegin($, call, session), carried: found.carried.map(({ path }) => path) }
+  const began = isBegun ? {} : { beganAt: await findBegin($, call, session), carried: carried.map(({ path }) => path) }
   const remote = await remoteOf($, call.place.workspace)
   const written = await changeJson($, call, file, asWork, (old) =>
     old === null || (isBegun && old.remote === remote)

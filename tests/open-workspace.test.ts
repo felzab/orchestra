@@ -268,6 +268,20 @@ test('the record holds what open made of each folder, and nothing of git for a w
   expect(workIn(plain)).toMatchObject({ kind: 'build', remote: null })
   expect(workIn(plain).sessions).toEqual([sessionOf('shop-1', ofSetUp)])
 
+  // A fault behind the set-up takes none of that with it, since no later call says it.
+  const broken = placeOf({ files: { 'a.txt': 'one\n', 'my.key': '-----BEGIN KEY-----\n' } })
+  const breaking: MadeUpGit = {
+    ...broken.made,
+    run: (folder, args, stdin) => {
+      if (args[0] === 'remote') throw new Error('planted')
+      return broken.made.run(folder, args, stdin)
+    },
+  }
+  const cutShort = await open(withGit(broken, alsoAbove(breaking)), asked('build'))
+  expect(cutShort.exitCode).toBe(1)
+  expect(cutShort.text).toContain('my.key')
+  expect(cutShort.text).toContain(openWorkspaceTexts.callAgain)
+
   const main = placeOf({ git: 'has' })
   main.made.run('/shop', ['worktree', 'add', '-b', 'till', '/trees/till'])
   const linked = {
