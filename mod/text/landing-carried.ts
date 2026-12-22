@@ -3,12 +3,19 @@
 const named = (paths: readonly string[]): string => paths.map((path) => JSON.stringify(path)).join(', ')
 
 export const landingCarriedTexts = {
-  /** `changed` are the files with a change of the person's, and `unsaved` those that git does not know or ignores. */
-  carried: (changed: readonly string[], unsaved: readonly string[]): string => {
+  /**
+   * `changed` are the files with a change of the person's, `unsaved` those that git does not know or ignores, and
+   * `halfStaged` those of `changed` whose staged version is not the one on the disk.
+   */
+  carried: (changed: readonly string[], unsaved: readonly string[], halfStaged: readonly string[]): string => {
     const [isOneChanged, isOneUnsaved] = [changed.length === 1, unsaved.length === 1]
     const ofChanged =
       `The person has changes in ${named(changed)} that are not saved in Git yet, and this work changes the same ` +
-      `${isOneChanged ? 'file' : 'files'}. The person's ${isOneChanged ? 'file was left as it is' : 'files were left as they are'}.`
+      `${isOneChanged ? 'file' : 'files'}. The person's ${isOneChanged ? 'file was left as it is' : 'files were left as they are'}.` +
+      (halfStaged.length === 0
+        ? ''
+        : ` Git also holds an earlier version of ${named(halfStaged)} that was marked for the next commit (staged). Commit ` +
+          'that one first, without naming the file: committing by the path would lose it.')
     const ofUnsaved =
       `The person keeps ${named(unsaved)}, which ${isOneUnsaved ? 'is' : 'are'} not saved in Git, and this work brings ` +
       'something else to the same place. What the person has there could be lost, so it was left as it is.'
