@@ -35,7 +35,6 @@ const shop: Work = {
   pluginVersion: '1.0.0',
   createdAt: '2026-01-02T02:00:00+00:00',
   confirmed: '2026-01-02T02:00:00+00:00',
-  sentOn: null,
   end: null,
   sessions: [session],
 }
@@ -97,7 +96,6 @@ const atWork: Facts = {
   yesFor: null,
   named: 'old',
   isOpen: true,
-  sentOn: null,
   lastLineAt: minutesAgo(1),
   running: [],
   isStopped: false,
@@ -111,23 +109,14 @@ test('the person is asked while the log is under five minutes old, with a helper
   expect(judge({ ...atWork, lastLineAt: null, running: ['A'] })).toBe('goesOn')
 })
 
-test('a conversation that goes on with a work joins its open session once, and what sent the person on is over', () => {
+test('a conversation that goes on with a work joins its open session once', () => {
   const me = { id: 'me', title: null, since: shop.createdAt }
   const ended: Session = { ...session, end: shop.createdAt }
   const open: Session = { ...session, number: 2, name: 'shop-2' }
   const joined = { ...open, conversations: [...open.conversations, me] }
-  const sentOn = { reason: 'git', at: shop.createdAt } as const
-
-  expect(goOnWith({ ...shop, sentOn, sessions: [ended, open] }, me, false)).toEqual({
-    sentOn: null,
-    sessions: [ended, joined],
-  })
-  expect(goOnWith({ ...shop, sessions: [ended, joined] }, me, false)).toBe(null)
-  expect(goOnWith({ ...shop, sentOn, sessions: [joined] }, me, false)).toEqual({ sentOn: null, sessions: [joined] })
-  expect(goOnWith({ ...shop, sessions: [ended] }, me, false)).toBe(null)
-  // The folder named this conversation before the record could be written, or it is the one that sent the person on.
-  expect(goOnWith({ ...shop, sentOn, sessions: [open] }, me, true)).toEqual({ sentOn: null, sessions: [joined] })
-  expect(goOnWith({ ...shop, sentOn, sessions: [joined] }, me, true)).toBe(null)
+  expect(goOnWith({ ...shop, sessions: [ended, open] }, me)).toEqual({ sessions: [ended, joined] })
+  expect(goOnWith({ ...shop, sessions: [ended, joined] }, me)).toBe(null)
+  expect(goOnWith({ ...shop, sessions: [ended] }, me)).toBe(null)
 })
 
 // The same in the files: a folder where the conversation 'old' is named for the work 'shop'
@@ -277,17 +266,6 @@ test('a no and no answer change no file, and say where the work goes on', async 
   })
 })
 
-test('no question where orchestra sent the person on, until a conversation goes on with the work', async () => {
-  for (const reason of ['git', 'outerRepository'] as const) {
-    const { $, asked } = beside({ work: { sentOn: { reason, at: shop.createdAt } } })
-    expect((await settleFolder($, callIn($), goOn)).kind).toBe('free')
-    expect(asked).toEqual([])
-    await takeFolder($, callIn($), 'shop')
-    await settleFolder($, callIn($, as('third')), goOn)
-    expect(asked.length).toBe(1)
-  }
-})
-
 test('no question to the conversation that was cleared, which any other end forgets', async () => {
   const { $, asked } = beside()
   noteEnd('old', 'clear')
@@ -421,8 +399,8 @@ test('a conversation that takes the folder is named with three keys, joins the s
   })
 })
 
-test('a conversation that is named already writes nothing anew, and its title and the mark to go on elsewhere stay', async () => {
-  const { $, steps } = beside({ work: { sentOn: { reason: 'git', at: shop.createdAt } } })
+test('a conversation that is named already writes nothing anew, and its title stays', async () => {
+  const { $, steps } = beside()
   expect(await takeFolder($, callIn($, as('old')), 'shop')).toEqual({ kind: 'written' })
   expect(steps).toEqual([])
 })

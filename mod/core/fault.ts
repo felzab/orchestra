@@ -16,7 +16,7 @@ export class StepFailed extends Error {
   }
 }
 
-/** Where an error came up. `payload` is the event's, of which the fault keeps names and types alone. */
+/** Where an error came up. */
 export interface FaultPlace {
   readonly event: string
   /** The operation, where one was running. */
@@ -24,7 +24,6 @@ export interface FaultPlace {
   readonly tool: string | null
   /** `null` for the main conversation. */
   readonly agentId: string | null
-  readonly payload: unknown
   /** Whether the sentence on the fault is itself what the person is answered, so that it is not shown as well. */
   readonly isAnswered?: boolean
 }
@@ -41,9 +40,6 @@ export interface FaultReport {
   readonly versions: { readonly plugin: string; readonly claudeCode: string; readonly system: string }
   readonly where: JsonObject
   readonly what: JsonObject
-  readonly payload: JsonObject
-  /** The kinds of the last twenty log lines, each with its count. */
-  readonly around: Readonly<Record<string, number>>
 }
 
 /** An error whose stack is lost or never was, as where Claude Code gave up on a handler. */
@@ -69,7 +65,6 @@ export async function describeFault(
   place: FaultPlace,
   asked: Asked,
   versions: FaultReport['versions'],
-  around: FaultReport['around'],
 ): Promise<FaultReport> {
   const causes = causesOf(error)
   const { name, message } = causes.at(-1) ?? { name: 'Error', message: '' }
@@ -78,7 +73,7 @@ export async function describeFault(
   const known = knownMessage(message)
   const first = frames[0] ?? known?.call ?? ''
   const steps = causes.map(({ step }) => step).filter((step) => step !== '')
-  const { event, operation, tool, agentId, payload } = place
+  const { event, operation, tool, agentId } = place
   return {
     signature: await digest([name, first, event, ...steps].join('\n')),
     versions,
@@ -91,8 +86,6 @@ export async function describeFault(
       ...(asked.permissionMode === null ? {} : { permissionMode: asked.permissionMode }),
     },
     what: { class: name, frames, ...(known === null ? {} : { message: known.text }) },
-    payload: shapeOf(payload, tool),
-    around,
   }
 }
 
@@ -186,24 +179,3 @@ function knownMessage(message: string): { readonly text: string; readonly call: 
 const ownAgent = /^orchestra:[a-z-]+$/
 
 const ownTool = /^mcp__orchestra__[a-z-]+$/
-
-/** The fields Claude Code itself puts beside the arguments of a tool, which stand in the event of `tool.call` as well. */
-const callFields: readonly string[] = ['tool', 'tool_use_id', 'agentId', 'consent', 'requestMeta', 'provider', 'for']
-
-/** The names and types of the payload's fields. Under a tool the names of its own are left out. */
-function shapeOf(payload: unknown, tool: string | null): JsonObject {
-  const fields = fieldsOf(payload)
-  if (tool === null) return Object.fromEntries(fields)
-  const own = fields.filter(([name]) => callFields.includes(name))
-  return { ...Object.fromEntries(own), ...(own.length < fields.length ? { input: 'an object' } : {}) }
-}
-
-function fieldsOf(value: unknown): readonly (readonly [string, string])[] {
-  if (typeof value !== 'object' || value === null) return []
-  return Object.entries(value).map(([name, field]) => [name, typeNameOf(field)])
-}
-
-function typeNameOf(value: unknown): string {
-  if (value === null) return 'null'
-  return Array.isArray(value) ? 'array' : typeof value
-}

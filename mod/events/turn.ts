@@ -4,7 +4,7 @@ import { noteTurn } from '../io/holder.ts'
 import { takeNote } from '../io/tree-fallback.ts'
 import type { Run } from '../ops/do.ts'
 import { stepBack, workToLose } from './holder.ts'
-import { isUnsought, makeScope, seekHeldWork } from './session.ts'
+import { makeScope } from './session.ts'
 
 /**
  * An agent's turn decides nothing about the folder, and begins with the note on its tree where that was made anew, since
@@ -30,9 +30,8 @@ export async function beginTurn($: EngineInterface, e: TurnStartInput, run: Run)
  * chat asks the state alone here, and neither the disk nor another program.
  */
 export async function takePrompt($: EngineInterface, run: Run): Promise<void> {
-  if (!(await isUnsought($)) && (await workToLose($)) === null) return
+  if ((await workToLose($)) === null) return
   const scope = await makeScope($, run)
   run.know(scope)
-  await seekHeldWork($, scope)
   await stepBack($, scope)
 }

@@ -109,9 +109,6 @@ export const workTexts = {
   unreadables: `These files cannot be read, and nothing is written over them. ${howToMend}:`,
   unreadableEntry: (path: string, line: number | null, reason: string): string =>
     `- ${path}${line === null ? '' : `, line ${String(line)}`}: ${reason}`,
-  newWork:
-    'For the coordinator: if the tools of orchestra are missing when the person says yes, change nothing and ask ' +
-    'them to type /orchestra:start with the same words once more.',
 
   // What `open` answers
   needsFields:
@@ -172,7 +169,7 @@ export const workSteps = {
   maskReason: 'take secrets out of the reason for the way of working',
   takeFolder: 'name this conversation for the folder',
   readByHand: 'read what was done by hand',
-  sweep: 'delete the results that are a day old and what ended sessions left',
+  sweep: 'delete what ended sessions left',
   seeToBranch: "check out the session's branch",
   judgeWorkspace: "look at the project's folder",
   makeWorkspace: 'set up the workspace of the session',

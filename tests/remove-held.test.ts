@@ -17,7 +17,7 @@ interface Holding {
 /** Takes what names this work from `held/` with these files, of which others hold some open, to be read or replaced. */
 async function take(
   files: Readonly<Record<string, string>>,
-  work: string | null,
+  work: string,
   { unread, kept }: { readonly unread?: string; readonly kept?: string } = {},
 ): Promise<Holding> {
   const engine = makeCaller({ files })
@@ -40,12 +40,11 @@ const both = { [shop]: naming('shop'), [till]: naming('till') }
 
 test('the file that names the removed work goes, by what it says, and every other one stays as it was', async () => {
   const damaged = { ...both, [broken]: '{"conversation": "other", "work": "sh' }
-  const cases: readonly (readonly [string, Readonly<Record<string, string>>, string | null, readonly string[]])[] = [
+  const cases: readonly (readonly [string, Readonly<Record<string, string>>, string, readonly string[]])[] = [
     ['one of two', both, 'shop', [till]],
     ['the folder works on another one by now', { [shop]: naming('till') }, 'shop', [shop]],
     ['no folder of such files', {}, 'shop', []],
     ['beside a damaged one', damaged, 'shop', [till, broken]],
-    ['everything', damaged, null, []],
   ]
   for (const [name, files, work, stays] of cases) {
     const { answer, left } = await take(files, work)

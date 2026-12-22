@@ -29,7 +29,6 @@ const work: Work = {
   pluginVersion: '1.0.0',
   createdAt: '2026-01-02T03:04:05+00:00',
   confirmed: null,
-  sentOn: null,
   end: null,
   sessions: [],
 }

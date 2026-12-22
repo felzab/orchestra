@@ -144,7 +144,7 @@ async function compare($: EngineInterface, scope: Scope, agentId: string): Promi
     (error: unknown) => error,
   )
   if (failure !== null) {
-    const place = { event: 'agent.report', operation: null, tool: null, agentId, payload: null }
+    const place = { event: 'agent.report', operation: null, tool: null, agentId }
     showFault($, place, await recordFault($, scope, new StepFailed(endSteps.writeLog, failure), place))
   }
   return outsideChangesTexts.told(agents, paths)

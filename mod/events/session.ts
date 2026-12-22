@@ -104,7 +104,7 @@ export async function registerTools($: EngineInterface): Promise<void> {
       await $.tool.register({ name, description: summary, inputSchema: { ...input } })
     } catch (error) {
       found.push({ operation: name, reason: error instanceof Error ? error.message : String(error) })
-      const place = { event: 'session.start', operation: name, tool: null, agentId: null, payload: null }
+      const place = { event: 'session.start', operation: name, tool: null, agentId: null }
       // `status` names a refused tool by the list above, and would name it twice by what is kept of refused calls.
       if (refusedCallIn(error) !== null) continue
       showFault($, place, await recordFault($, null, error, place))
@@ -115,7 +115,11 @@ export async function registerTools($: EngineInterface): Promise<void> {
 
 // The work this conversation holds
 
-/** Run at each `session.start`, whatever its source. The state is empty where a conversation is taken up again. */
+/**
+ * Run at each `session.start`, whatever its source. The state is empty where a conversation is taken up again. `/resume`,
+ * `/branch` and `/clear` in a running Claude Code raise none, so there a typed `start` finds the work again:
+ * https://code.claude.com/docs/en/plugins/mods/interface
+ */
 export async function findHeldWork($: EngineInterface, scope: Scope): Promise<void> {
   const file = await readHeld($, scope)
   // Nobody works in a folder without one, so a chat there does not wait until the record of every work has been read.
@@ -123,37 +127,18 @@ export async function findHeldWork($: EngineInterface, scope: Scope): Promise<vo
     await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, null)
     return
   }
-  // Another program holds the file. Nothing is noted, so the next turn looks again.
-  if (file.kind === 'unreadable' && file.file.cause === 'held') return
-  const { items, unreadable } = await findWorks($, scope)
+  const { items } = await findWorks($, scope)
   const { conversation } = scope.place
   // Where the file names this conversation, that work is the one. A conversation that went back to an earlier work keeps
   // its old moment there, so the moments decide among the rest alone.
   const held = file.kind === 'found' && file.value.conversation === conversation ? file.value.work : null
   const work = held ?? lastWorkOf(items, conversation)?.name ?? null
-  // A file another program holds may be the record of this conversation's own work. Nothing is noted then, so the next turn
-  // looks again. For one that does not come back each look would wait 20 seconds, so there the first answer stays.
-  const isRead = items.some(({ name }) => name === work)
-  if (!isRead && unreadable.some(({ cause }) => cause === 'held')) return
   await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, work)
   const isLive = items.some(({ name, sessions }) => name === held && sessions.some(({ end }) => end === null))
   if (!isLive || held === null) return
   await setOffered($, true)
   // It goes on with its session, maybe in a new process, in which no agent of the old one runs.
   await markGone($, scope, held)
-}
-
-/**
- * Whether no look for the work has had an answer yet. `/resume`, `/branch` and `/clear` in a running Claude Code set the
- * state back and raise no `session.start`: https://code.claude.com/docs/en/plugins/mods/interface
- */
-export async function isUnsought($: EngineInterface): Promise<boolean> {
-  return (await $.state.get({ plugin: 'orchestra', key: 'heldWork' })).value === undefined
-}
-
-/** Run before anything asks which work this conversation holds. Once a look has its answer that stays, `null` too. */
-export async function seekHeldWork($: EngineInterface, scope: Scope): Promise<void> {
-  if (await isUnsought($)) await findHeldWork($, scope)
 }
 
 /** The work a conversation went on with last, or `null`. */

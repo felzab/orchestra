@@ -354,12 +354,10 @@ test('beside the conversation that was cleared right before, a typed begin asks 
   expect(engine.files.get(held)).toContain(me)
 })
 
-for (const { what, conversation, isStarted, isInFolder, looks } of [
-  { what: 'a session that starts', conversation: me, isStarted: true, isInFolder: true, looks: 1 },
-  { what: 'a fork', conversation: 'a-fork', isStarted: true, isInFolder: true, looks: 1 },
-  // `/resume` in a running Claude Code sets the state back and raises no `session.start`.
-  { what: 'a conversation taken up again', conversation: me, isStarted: false, isInFolder: true, looks: 1 },
-  { what: 'a chat where nobody works', conversation: me, isStarted: true, isInFolder: false, looks: 0 },
+for (const { what, conversation, isInFolder, looks } of [
+  { what: 'a session that starts', conversation: me, isInFolder: true, looks: 1 },
+  { what: 'a fork', conversation: 'a-fork', isInFolder: true, looks: 1 },
+  { what: 'a chat where nobody works', conversation: me, isInFolder: false, looks: 0 },
 ]) {
   test(`${what} looks through the works ${String(looks)} times, however long it goes on`, async ($, on) => {
     const { files = {} } = worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] })
@@ -390,7 +388,7 @@ for (const { what, conversation, isStarted, isInFolder, looks } of [
       return isOffered
     }
 
-    if (isStarted) await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
+    await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
     expect(await turn('one')).toBe(conversation === me && isInFolder)
     for (let call = 0; call < 10; call += 1) await $.tool.call({ tool: 'mcp__orchestra__config' })
     await turn('two')
