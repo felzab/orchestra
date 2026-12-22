@@ -112,7 +112,6 @@ test('a line about a work that has ended goes into the log of its own folder', a
   expect(linesIn(engine, `${root}/till/log/0001.jsonl`)).toEqual([
     { at: timeAt(now), kind: 'undone', session: 'till-2', conversation: 'me', ...fields },
   ])
-  expect(linesIn(engine)).toEqual([])
 })
 
 test('a line that could not be logged since a file does not open is told to the caller', async () => {

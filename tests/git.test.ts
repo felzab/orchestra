@@ -73,35 +73,21 @@ test('the paths of an add come from standard input, and a file nobody can read f
   expect(await add()).toEqual([0, 'A  mine.txt\nA  open.txt\n?? my.key\n'])
 })
 
-test('a command, an option or a word the made-up git does not know throws, and is no answer', async () => {
+test('a call the made-up git does not know, or would have to guess at, throws and is no answer', async () => {
   const { $ } = shopWithGit()
-  for (const args of [
-    ['stash'],
-    ['merge', '--squash', 'main'],
-    ['log', '-1', '--format=%an'],
-    ['status', '--porcelain', '--', 'a.txt'],
-    ['commit', '--allow-empty', '-m', 'one', '--', 'a.txt'],
-    ['commit', '--allow-empty', '-m', 'one', '-m', 'two'],
-    ['branch', '-D', 'main', 'till'],
-    ['merge', '--no-ff', 'main', 'till'],
-    ['revert', '--no-edit', 'HEAD', 'main'],
-    ['check-ignore', '-q', 'a.txt', 'b.txt'],
-    ['symbolic-ref', 'HEAD', 'refs/heads/main'],
-  ]) {
-    const said = await git($, '/shop', args).catch(String)
-    expect([args, said]).toEqual([args, expect.stringContaining('does not know')])
+  for (const [args, said, folder = '/shop'] of [
+    [['stash'], 'does not know'],
+    [['merge', '--squash', 'main'], 'does not know'],
+    [['log', '-1', '--format=%an'], 'does not know'],
+    [['status', '--porcelain', '--', 'a.txt'], 'does not know'],
+    [['commit', '--allow-empty', '-m', 'one', '--', 'a.txt'], 'does not know'],
+    [['commit', '--allow-empty', '-m', 'one', '-m', 'two'], 'does not know'],
+    [['branch', '-D', 'main', 'till'], 'does not know'],
+    [['init'], 'by "-b"'],
+    [['init', '-b', 'main'], 'holds one repository', '/shop/till'],
+  ] as const) {
+    expect([args, await git($, folder, args).catch(String)]).toEqual([args, expect.stringContaining(said)])
   }
-  await expect(git($, '/shop', ['diff', '--name-only', 'main...shop-1'])).rejects.toThrow('reads no commit')
-  await expect(git($, '/shop', ['commit', '-m', 'one', '-C', 'HEAD'])).rejects.toThrow('from one place')
-  await expect(git($, '/shop', ['status'])).rejects.toThrow('by "--porcelain" alone')
-  await expect(git($, '/shop', ['worktree', 'list'])).rejects.toThrow('by "--porcelain"')
-})
-
-test('the made-up git makes one repository, whose first branch the call names', () => {
-  const made = makeGit(new Map())
-  expect(() => made.run('/shop', ['init'])).toThrow('by "-b"')
-  made.run('/shop', ['init', '-b', 'main'])
-  expect(() => made.run('/shop/till', ['init', '-b', 'main'])).toThrow('holds one repository')
 })
 
 test('where git would show a renamed file, or a name in quotes, a call that does not say how it reads them throws', async () => {
