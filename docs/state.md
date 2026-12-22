@@ -256,7 +256,6 @@ None of these needs mending. Delete what you like while no conversation works on
 | --- | --- | --- | --- |
 | `results/<operation>-<id>.txt` | The whole text of an answer that was too long to show | Orchestra | At the first `/orchestra:do begin` once it is a day old |
 | `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep its files | Orchestra | What lies in it, at the end of that test |
-| `trash/` | Folders on their way out: each is moved here and then deleted | Nothing yet | At once |
 | `<work>/<session>/scratch/<NAME>/` | The working files of an agent | The agent itself, which orchestra lets write there | When you delete it |
 | `<work>/<session>/scratch/agent-<id>/set-up.txt` | What the project's set-up command printed in an agent's own copy of the project | Nothing yet | When you delete it |
 | `<work>/<session>/scratch/agent-<id>/set-up.json` | [What that command left](#worksessionscratchagent-idset-upjson) in the copy that git does not ignore, so that it is not taken for the agent's work | Nothing yet | When you delete it |
