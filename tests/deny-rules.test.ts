@@ -36,9 +36,19 @@ test('where a rule can say something of files, or the rules are not known, Claud
   for (const rules of [
     [['deny', 'Read(./.env)']],
     [['ask', 'Edit(//shop/**)']],
+    [['deny', 'Read(**/.ENV)']],
+    [['deny', 'Read(.e*)']],
+    // Each of these is read by Claude Code alone.
+    [['deny', 'Read(~/**)']],
+    [['deny', 'Read(/**)']],
+    [['deny', 'Read(../**)']],
+    [['deny', 'Read([.]env)']],
+    [['deny', 'Read(\\.env)']],
+    [['deny', 'Read(.env )']],
+    [['deny', 'Read(für.txt)']],
     [['deny', 'Edit']],
     [['deny', 'NotebookEdit(*)']],
-    [['ask', 'Grep(src/**)']],
+    [['ask', 'Grep(shop/**)']],
     [['deny', '*']],
     [
       ['allow', 'Read'],
@@ -58,7 +68,7 @@ test('where a rule can say something of files, or the rules are not known, Claud
   }
 })
 
-test('without a deny or ask rule for files nothing is asked, and a rule added since counts at the next call', async () => {
+test('without a deny or ask rule that can mean the file nothing is asked, and a rule added since counts at the next call', async () => {
   const claude = asking(() => Promise.resolve(denied))
   for (const rules of [
     [],
@@ -70,6 +80,11 @@ test('without a deny or ask rule for files nothing is asked, and a rule added si
       ['deny', 'Bash(cat *)'],
       ['ask', 'WebFetch(domain:*.example.com)'],
       ['deny', 'mcp__*'],
+    ],
+    [
+      ['deny', 'Read(./secrets/keys.txt)'],
+      ['deny', 'Edit(secrets/**)'],
+      ['ask', 'Read(*.pem)'],
     ],
   ] as const) {
     claude.setRules(rules)

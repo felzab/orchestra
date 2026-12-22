@@ -1,5 +1,6 @@
 // The person's rules on their files, as Claude Code itself answers them.
 import type { EngineInterface, ToolCheckResult } from 'claude-code'
+import { isMatched } from '../core/globs.ts'
 
 /**
  * A rule whose tool is one for files, or whose tool's name holds a wildcard that may cover one, as `*` does and `mcp__*`
@@ -8,12 +9,27 @@ import type { EngineInterface, ToolCheckResult } from 'claude-code'
 const isForFiles = /^(?:(?:Read|Edit|Write|NotebookEdit|Grep|Glob)(?:\(|$)|(?!mcp__)[^(]*\*)/
 
 /**
- * Whether a rule of the person's can say anything of a file. Claude Code gives no rules where they are kept on another
- * machine or are too many, and then one may.
+ * Whether a rule of the person's can say anything of a file, or of the one at this path. Claude Code gives no rules where
+ * they are kept on another machine or are too many, and then one may.
  */
-export async function mayHoldRules($: EngineInterface): Promise<boolean> {
+export async function mayHoldRules($: EngineInterface, path: string | null = null): Promise<boolean> {
   const { value: known } = await $.state.get({ plugin: 'engine', key: 'rules' })
-  return known?.rules.some(({ behavior, rule }) => behavior !== 'allow' && isForFiles.test(rule)) ?? true
+  if (known === undefined) return true
+  const some = known.rules.filter(({ behavior, rule }) => behavior !== 'allow' && isForFiles.test(rule))
+  return some.some(({ rule }) => path === null || mayName(rule, path))
+}
+
+/**
+ * Whether the rule can mean the file at this path: the last name of its pattern that is none of `*`, `.` and `~` has to stand
+ * in the path, however the case is. A question to Claude Code takes some 20 milliseconds, which for the files of a large
+ * folder is a quarter of an hour. Whatever could be read in another way than it stands counts as a yes.
+ */
+function mayName(rule: string, path: string): boolean {
+  const pattern = /^[^(]+\((.*)\)$/.exec(rule)?.[1] ?? ''
+  const name = pattern.split('/').findLast((one) => !/^(?:\*+|\.{0,2}|~)$/.test(one))
+  if (name === undefined || /[^\x20-\x7E]|[[\]{}\\!:]|\s$/.test(name)) return true
+  const last = name.toLowerCase()
+  return isMatched([`**/${last}`, `**/${last}/**`], [path.toLowerCase()])
 }
 
 /**
@@ -25,7 +41,7 @@ export async function ruleFor(
   use: 'read' | 'change',
   original: string,
 ): Promise<'deny' | 'ask' | null> {
-  if (!(await mayHoldRules($))) return null
+  if (!(await mayHoldRules($, original))) return null
   const file = { file_path: original }
   if (use === 'read') return ruleIn(await $.tool.check({ tool: 'Read', input: file }))
   const onWrite = ruleIn(await $.tool.check({ tool: 'Write', input: { ...file, content: '' } }))
