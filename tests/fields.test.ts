@@ -35,8 +35,6 @@ test('fields are typed as name=value, and each value is read by the type of its 
     // A list or an object is JSON, also in single quotes.
     [`open request=["The shop's \\"door\\" ]", "Two."] set={"a": {"b": null}}`, input],
     [`open request='["The shop's \\"door\\" ]", "Two."]' set=' {"a": {"b": null}} '`, input],
-    // The whole input is one JSON object, whose values stay as they are.
-    ['open {"work": 3, "request": ["One."]}', { work: 3, request: ['One.'] }],
     // A field that takes a text gets one, whatever else it could be read as.
     ...['3', 'null', '[1]', '007'].map((text) => [`open work=${text}`, { work: text }] as const),
     ['open title=null', { title: null }],
@@ -78,13 +76,11 @@ test('what cannot be read is refused with its place', () => {
       'open request=["One.",] count=1',
       'the value of "request" is no valid JSON (character 22 after /orchestra:do: ] count=1)',
     ],
-    ['open {"work": shop}', 'this is no valid JSON (character 15 after /orchestra:do: shop})'],
     [
       'open request=["One.",\u00a0"Two."]',
       'the value of "request" is no valid JSON (character 22 after /orchestra:do: \u00a0"Two."])',
     ],
-    ['open {"work": "a"', 'this is no valid JSON (character 18 after /orchestra:do, at the end)'],
-    ['open {"work": "a"} count=1', 'nothing may follow the JSON object (character 20 after /orchestra:do: count=1)'],
+    ['open set={"a": 1', 'the value of "set" is no valid JSON (character 17 after /orchestra:do, at the end)'],
   ]
   for (const [args, reason] of refusals) expect(read(args)).toEqual(malformed(reason))
 })
