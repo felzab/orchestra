@@ -12,7 +12,7 @@ import type {
 } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { reportFile } from '../mod/core/paths.ts'
-import type { JsonObject } from '../mod/core/types.ts'
+import type { DispatchHold, JsonObject } from '../mod/core/types.ts'
 import { answerSpawn } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { answerMessage } from '../mod/events/messages.ts'
@@ -63,7 +63,11 @@ const going = <E, R>(goOn: (e: E) => Promise<R>) => ({
  * fields given. Claude Code lists the agent with `status`, which its start sets to running. A message Claude Code delivers
  * to an agent that has ended starts it again through the spawn's handler, as the program's own send-back does.
  */
-function folderOf(change: object = {}, session: Parameters<typeof worked>[1] = {}) {
+function folderOf(
+  change: object = {},
+  session: Parameters<typeof worked>[1] = {},
+  holds?: readonly DispatchHold[],
+) {
   const index = {
     agentId,
     workspace: '/shop',
@@ -104,7 +108,7 @@ function folderOf(change: object = {}, session: Parameters<typeof worked>[1] = {
       resume: { agentId },
     } as AgentSpawnInput
     const goOn = (): Promise<AgentSpawnResult> => Promise.resolve({ model: 'claude-opus-5-5', agentId })
-    const result = await answerSpawn($, e, going(goOn), makeRegistry($).dispatchHolds)
+    const result = await answerSpawn($, e, going(goOn), holds ?? makeRegistry($).dispatchHolds)
     spawned.push(result)
     if (result.agentId !== undefined) agent.status = 'running'
   }
@@ -239,6 +243,13 @@ test("one agent's mark that a call of report broke is its own, and another agent
 // An agent that waits for its own background work
 
 const ledger = `${shop}/ledger/0001.jsonl`
+const log = `${shop}/log/0001.jsonl`
+
+const linesOf = (folder: Folder, path: string): Record<string, unknown>[] =>
+  (folder.files.get(path) ?? '')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => JSON.parse(line) as Record<string, unknown>)
 const stoppedAt = '2026-01-02T03:10:00+00:00'
 /** How Claude Code wakes an agent whose background command is done. */
 const wake = '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>'
@@ -250,6 +261,48 @@ test('the send-back of an agent that waits for its own work is refused, and its 
   expect(folder.sent).toEqual([{ to: { agentId }, text: endTexts.callReport }])
   expect(folder.spawned).toEqual([{ deny: endTexts.waitsForItsWork('S1-BUILD') }])
   expect(recordOf(folder)).toMatchObject({ state: 'running', isSentBack: false, rounds: 1 })
+  // Nothing was sent back, so the log says nothing of it.
+  expect(linesOf(folder, log)).toEqual([])
+})
+
+test("the log's line on a send-back stands once its start went through", async () => {
+  const folder = folderOf()
+  expect(await end(folder)).toEqual({ consumed: endTexts.sentBack('S1-BUILD') })
+  expect(folder.spawned).toEqual([{ model: 'claude-opus-5-5', agentId }])
+  expect(linesOf(folder, log)).toMatchObject([{ kind: 'sentBack', agent: 'S1-BUILD', round: 1 }])
+})
+
+test('a message, the send-back and the wake of an agent that waits for its own work keep it in round 1, under a stop too', async () => {
+  for (const stopped of [null, stoppedAt]) {
+    // It reported and ended its turn while its command runs on, which Claude Code lists as waiting.
+    const folder = folderOf({}, { stoppedAt: stopped })
+    folder.agent.status = 'waiting'
+    await message(folder, 'Mind the tax.')
+    expect(folder.spawned, String(stopped)).toEqual([{ model: 'claude-opus-5-5', agentId }])
+    expect([headedRounds(folder), recordOf(folder).rounds], String(stopped)).toEqual([[1], 1])
+    expect(folder.files.get(ledger), String(stopped)).toBeUndefined()
+    folder.agent.status = 'waiting'
+    await folder.restart(wake)
+    expect(recordOf(folder).rounds, String(stopped)).toBe(1)
+    await report(folder)
+    expect(reportsOf(folder), String(stopped)).toEqual([reportFile(shop, 'S1-BUILD', 1)])
+  }
+})
+
+test('a hold that is not the stop keeps no send-back: the agent is sent back once, its start passes the hold, and no entry is written', async () => {
+  const asked: string[] = []
+  const planted = {
+    name: 'planted',
+    ask: (_scope: unknown, agent: string) => {
+      asked.push(agent)
+      return Promise.resolve({ trigger: 'go-on', sentence: 'A planted hold holds it.' })
+    },
+  }
+  const folder = folderOf({}, {}, [planted])
+  expect(await end(folder)).toEqual({ consumed: endTexts.sentBack('S1-BUILD') })
+  expect(folder.sent).toEqual([{ to: { agentId }, text: endTexts.callReport }])
+  expect(folder.spawned).toEqual([{ model: 'claude-opus-5-5', agentId }])
+  expect([asked, folder.files.get(ledger)]).toEqual([[], undefined])
 })
 
 test("Claude Code's wake of an agent that waits passes a stop and a switch, opens no round and writes no entry", async () => {

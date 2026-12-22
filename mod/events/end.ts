@@ -200,12 +200,14 @@ async function countOthers(
   const { agents, unreadable } = await findRunning($, work, folder)
   const [shut] = unreadable
   if (shut !== undefined) return { kind: 'unreadable', file: shut }
+  // One that Claude Code lists as waiting for its own background work still works, whatever its record says.
+  const waiting = new Set((await $.agent.list()).flatMap(({ id, status }) => (status === 'waiting' ? [id] : [])))
   const names: string[] = []
   for (const agent of agents) {
     if (agent.agentId === agentId) continue
     const record = await readJson($, recordFile(folder, agent.name), asHelper)
     if (record.kind === 'unreadable') return record
-    if (record.kind === 'found' && hasEnded(record.value)) continue
+    if (record.kind === 'found' && hasEnded(record.value) && !waiting.has(agent.agentId)) continue
     names.push(agent.name)
   }
   return { kind: 'count', names }
@@ -239,8 +241,6 @@ async function sendBack(
   const sent = await $.session.send({ to: { agentId }, text: endTexts.callReport })
   if (!sent.isDelivered) return fileLast()
   await noteStarted($, agentId)
-  const logged = await logLine($, scope, 'sentBack', { agent: name, round: ending.round }, null, ending.dispatcher)
-  await tellMissed($, scope, place, [[endSteps.writeLog, logged]])
   return { consumed: endTexts.sentBack(name) }
 }
 

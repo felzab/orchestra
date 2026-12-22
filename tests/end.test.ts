@@ -198,7 +198,8 @@ test('an agent that ends without a report is sent back once to call report, and 
   expect(folder.sent).toEqual([{ to: { agentId }, text: endTexts.callReport }])
   // The send-back is part of the same round.
   expect(recordOf(folder.files)).toMatchObject({ state: 'running', isSentBack: true, report: null, rounds: 1 })
-  expect(linesOf(folder.files, log).map(({ kind }) => kind)).toEqual(['sentBack'])
+  // The log's line comes with the start the send-back causes, which Claude Code may refuse.
+  expect(linesOf(folder.files, log)).toEqual([])
 })
 
 test('where the record cannot say that the agent was sent back, nothing is sent, and its last text is filed', async () => {
@@ -501,6 +502,17 @@ test('of two ends close together, where Claude Code still lists the first as run
   // S2-BUILD ends with an error, while S1-BUILD, whose end has written its record, is still listed as running.
   const second = await end(folder.$, { ...endOf('failed'), agentId: 'b2' })
   expect(second.result.text).toBe(`${endTexts.failed('S2-BUILD')}\n${endTexts.lastEnded(stopTexts.steps)}`)
+})
+
+test('under a switch an agent that reported and waits for its own work counts as at work, and nobody is notified', async () => {
+  // S2-BUILD filed its report and ended its turn while its command runs on, which Claude Code lists as waiting.
+  const others = { b2: ['S2-BUILD', 'reported'] } as const
+  const listed = [...running(agentId), { id: 'b2', status: 'waiting' }]
+  const folder = folderOf({ files: { ...stoppedFiles(true, others), ...withReport }, listed })
+  const { result } = await end(folder.$, endOf('completed'))
+  expect(result.text).toEndWith(`\n${endTexts.stillWork(['S2-BUILD'])}`)
+  expect(result.text).not.toContain(endTexts.lastEnded(stopTexts.steps))
+  expect(folder.called).toEqual([])
 })
 
 test('after a switch the last end tells the coordinator what to do and what to tell the person, whoever ended it', async () => {

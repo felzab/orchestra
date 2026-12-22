@@ -29,6 +29,7 @@ import type { DispatchHold, GoingOn, JsonValue, Refusal, Scope, Written } from '
 import { findStarted, hasEnded, hasStarted, isName, noteStarted, recordFile } from '../io/agents.ts'
 import { readSettings } from '../io/config.ts'
 import { look } from '../io/holder.ts'
+import { logLine } from '../io/log.ts'
 import { spellPath } from '../io/workspace.ts'
 import { closeEntry, type NewEntry, type Opened, openEntry, readOpen } from '../io/ledger.ts'
 import { changeJson, type Created, createText, readJson, readText, removeFile, writeJson } from '../io/store.ts'
@@ -763,7 +764,8 @@ function failOn(writes: readonly Written[], step: string = dispatchSteps.record)
 
 /**
  * A message that starts an agent again: held back where an entry of `holds` holds it, and otherwise noted. The program's
- * send-back to an agent that waits for its own background work is refused, and it and Claude Code's wake pass every hold.
+ * send-back to an agent that waits for its own background work is refused; the send-back, and any start of an agent that
+ * waits, pass every hold.
  */
 async function answerResume(
   $: EngineInterface,
@@ -790,7 +792,7 @@ async function answerResume(
   }
   return start($, e, run, {
     scope,
-    // A message waits while a hold holds; the send-back and Claude Code's own wake belong to a round under way.
+    // A message waits while a hold holds; the send-back and the start of an agent that waits belong to a round under way.
     holds: resume === 'message' ? holds : [],
     name,
     holdBack: async (held) => {
@@ -811,35 +813,33 @@ async function answerResume(
       const entry = { kind: 'message', text, holder: 'coordinator', trigger: held.trigger, agent: name }
       return holdBack($, scope, entry, { ...held, who: name }, work)
     },
-    write: ({ agentId: id }) => noteResume($, scope, { work, name, agentId: id, prompt: e.prompt, status }),
+    write: ({ agentId: id }) =>
+      noteResume($, scope, { work, name, agentId: id, prompt: e.prompt, status, dispatcher: conversation }),
   })
 }
 
-/** How Claude Code wakes an agent whose background work is done: its prompt opens so. */
-const wakeMark = '<task-notification>'
-
 /**
- * What starts an agent again: the program's own send-back, which its record marks before it sends; Claude Code's own wake
- * of an agent that waits for its background work, which never ended; or a message, which opens a round. `status` is the
- * agent's in Claude Code's list.
+ * What starts an agent again: the program's own send-back, which its record marks before it sends; a start of an agent
+ * that Claude Code lists as waiting for its own background work, by Claude Code's wake or by a message, whose round has
+ * not ended; or a message to an agent that has ended, which opens a round. `status` is the agent's in Claude Code's list.
  */
 function resumeOf(
   record: Helper | null,
   prompt: string,
   status: AgentStatus | undefined,
 ): 'sendBack' | 'wake' | 'message' {
-  if (status === 'waiting' && prompt.startsWith(wakeMark)) return 'wake'
-  return record?.isSentBack === true && prompt === endTexts.callReport ? 'sendBack' : 'message'
+  if (record?.isSentBack === true && prompt === endTexts.callReport) return 'sendBack'
+  return status === 'waiting' ? 'wake' : 'message'
 }
 
 /**
  * Writes what a start by a message gives: that this process started the agent, and in its record that it runs. Each
  * message held back for it was named to the coordinator when its hold was lifted, and its file keeps the text, so its
- * entries close.
+ * entries close. The log's line on a send-back is written here, once its start went through.
  *
  * A message starts an agent only after it has ended, since one to an agent that runs is delivered into its turn, so each
  * such start opens a round, as `roundOf` in mod/io/messages.ts heads the message: but the program's own send-back, which
- * is part of the round it ended, and Claude Code's own wake, as `resumeOf` tells them. The send-back is told apart by its
+ * is part of the round it ended, and the start of an agent that waits, as `resumeOf` tells them. The send-back is told apart by its
  * words together with the record's mark that it was sent, which `sendBack` in mod/events/end.ts writes before it sends:
  * the mark alone may stand from an end that never settled, as one a hook beneath took, and the words alone may be the
  * coordinator's. A new round starts without the last one's send-back and without the mark that a call of `report` broke
@@ -854,12 +854,14 @@ async function noteResume(
     agentId,
     prompt,
     status,
+    dispatcher,
   }: {
     readonly work: string
     readonly name: string
     readonly agentId: string
     readonly prompt: string
     readonly status: AgentStatus | undefined
+    readonly dispatcher: string
   },
 ): Promise<void> {
   await noteStarted($, agentId)
@@ -867,16 +869,21 @@ async function noteResume(
   // Its record says it runs from here on, so no first request writes it.
   await hear($, agentId, now, false)
   const path = recordFile(workFolder(scope.place.roots, work), name)
-  const opened = { round: false }
+  const resumed = { as: 'message' as ReturnType<typeof resumeOf>, round: 1 }
   const record = await changeJson($, scope, path, asHelper, (old) => {
     if (old === null) return null
     const running = { state: 'running' as const, lastEventAt: now }
-    opened.round = resumeOf(old, prompt, status) === 'message'
-    return opened.round ? { ...running, rounds: (old.rounds ?? 1) + 1, isSentBack: false } : running
+    resumed.as = resumeOf(old, prompt, status)
+    resumed.round = old.rounds ?? 1
+    return resumed.as === 'message' ? { ...running, rounds: resumed.round + 1, isSentBack: false } : running
   })
-  if (opened.round) await markReportFault($, agentId, false)
+  if (resumed.as === 'message') await markReportFault($, agentId, false)
+  const logged =
+    resumed.as === 'sendBack' && record.kind === 'written'
+      ? await logLine($, scope, 'sentBack', { agent: name, round: resumed.round }, null, dispatcher)
+      : null
   await closeWaiting($, scope, { work, name, message: prompt })
-  failOn([record])
+  failOn([record, ...(logged === null ? [] : [logged])])
 }
 
 /**
