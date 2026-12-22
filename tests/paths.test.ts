@@ -96,11 +96,15 @@ const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | '
     reportFile: paths.reportFile(work, '<NAME>', 0).replace('.0.', '.<round>.'),
     reportPage: paths.reportPage(work, '<NAME>', 0).replace('.0.', '.<round>.'),
     messagesFile: paths.messagesFile(work, '<NAME>'),
+    noteFile: paths.noteFile(work, '<session>'),
+    askedFile: paths.askedFile(work, '<page>'),
     doctorFolder: paths.doctorFolder(roots),
     sessionCacheFolder: paths.sessionCacheFolder(roots, '<work>', '<session>'),
     scratchFolder: paths.scratchFolder(paths.sessionCacheFolder(roots, '<work>', '<session>'), '<NAME>'),
     setUpFolder: paths.setUpFolder(paths.sessionCacheFolder(roots, '<work>', '<session>'), '<id>'),
     gateFolder: paths.gateFolder(paths.sessionCacheFolder(roots, '<work>', '<session>')),
+    capturesFolder: paths.capturesFolder(paths.sessionCacheFolder(roots, '<work>', '<session>')),
+    pagesFolder: paths.pagesFolder(paths.sessionCacheFolder(roots, '<work>', '<session>')),
     undoFolder: paths.undoFolder(paths.sessionCacheFolder(roots, '<work>', '<session>'), '<commit>'),
   }
 
