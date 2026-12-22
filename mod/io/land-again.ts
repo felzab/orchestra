@@ -81,9 +81,7 @@ async function findLanded($: EngineInterface, landing: Landing, tip: string | nu
  */
 async function mergeOf($: EngineInterface, folder: string, commit: string, sessionTip: string): Promise<string | null> {
   const range = `${commit}..${sessionTip}`
-  // Else git prints what gpg says among the commits, where the person has set `log.showSignature`.
-  const args = ['--no-show-signature', '--first-parent', '--merges', '--format=%H %P', range]
-  const listed = await ask($, folder, ['log', ...args])
+  const listed = await ask($, folder, ['log', '--first-parent', '--merges', '--format=%H %P', range])
   const merges = listed.split('\n').filter((line) => line !== '')
   for (const line of merges.reverse()) {
     const [merge = '', before = '', theirs = ''] = line.split(' ')
