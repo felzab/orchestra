@@ -6,7 +6,11 @@ import { notYetTexts } from '../text/not-yet.ts'
 
 interface StepsRun {
   readonly steps: readonly { readonly command: string; readonly exitCode: number }[]
-  /** Each path the steps changed and their commit holds, from the repository's root. */
+  /**
+   * Each path that a commit of the steps on this branch changed, from the repository's root. The commits of an earlier
+   * call of `land` count, which `landCommits` of the agent's record names beside its merges: there the steps ran and the
+   * landing ended behind them, so that this time they may have nothing left to change.
+   */
   readonly paths: readonly string[]
 }
 

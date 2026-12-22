@@ -392,8 +392,8 @@ export interface LandingFacts {
   /** Each path the agent's own commits change, from the repository's root. */
   readonly paths: readonly string[]
   /**
-   * Each path the project's steps changed, from the repository's root: none before they ran, and what `runSteps` gave
-   * where the checks are asked once more before the last merge.
+   * Each path that a commit of the project's steps on this branch changed, from the repository's root, as `runSteps` gives
+   * them. The first asking has those of an earlier call of `land` alone, and the one before the last merge has all.
    */
   readonly stepPaths: readonly string[]
 }
