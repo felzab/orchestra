@@ -84,7 +84,7 @@ async function judge($: EngineInterface, scope: Scope, path: string): Promise<Ju
 /** What a commit came to. */
 type Committed =
   | { readonly kind: 'committed'; readonly commit: string }
-  /** Another program holds this file, and nothing was committed. */
+  /** Another program holds this file or the account may not read it, and nothing was committed. */
   | { readonly kind: 'held'; readonly path: string }
   /** It was not made, and `text` says why, in git's own words where it refused. */
   | { readonly kind: 'failed'; readonly text: string }

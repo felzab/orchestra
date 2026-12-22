@@ -9,5 +9,6 @@ export const gitSetUpTexts = {
     'These files are in no Git commit, since they may hold a secret or may be closed to Claude by your rules. So ' +
     `orchestra cannot bring back an earlier version of them:\n${paths.map((path) => `- ${JSON.stringify(path)}`).join('\n')}`,
   held: (path: string): string =>
-    `Another program holds ${JSON.stringify(path)} open, so the first Git commit was not made. Close the file there.`,
+    `Git could not read ${JSON.stringify(path)}, since another program holds it open or this account may not read it. So ` +
+    'the first Git commit was not made. Close the file where it is open.',
 }

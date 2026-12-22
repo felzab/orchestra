@@ -59,8 +59,9 @@ test('the first commit takes every file but those a rule, a key or a line keeps 
   expect(held()).toEqual([...those('in'), 'a.txt'].sort())
 })
 
-test('what cannot be looked at stops the commit, and is named', async () => {
+test('what cannot be looked at or taken in stops the commit, and is named', async () => {
   const refused = (stderr: string) => ({ exitCode: 128, stdout: '', stderr })
+  const heldByOther = `error: open("notes/b.txt"): Permission denied\nerror: unable to index file 'notes/b.txt'\nfatal: adding files failed`
   const many = { exitCode: 0, stdout: `?? ${'a'.repeat(4 * 1024 * 1024 - 3)}`, stderr: '' }
   const { tooMany } = commitOwnTexts
   const broken = commitOwnTexts.refused('fatal: bad index')
@@ -69,8 +70,9 @@ test('what cannot be looked at stops the commit, and is named', async () => {
     Pick<Awaited<ReturnType<typeof keptOut>>, 'shut' | 'fault'>,
     object,
   ][] = [
-    // Another program holds the file: a key whose first line nobody can read.
+    // Another program holds the file: a key whose first line nobody can read, and any other that git takes in.
     [{ read: {} }, { shut: ['a.key'], fault: null }, { kind: 'held', path: 'a.key' }],
+    [{ add: refused(heldByOther) }, { shut: [], fault: null }, { kind: 'held', path: 'notes/b.txt' }],
     // More than Claude Code hands on, and a look that git refuses.
     [{ status: many }, { shut: [], fault: tooMany }, { kind: 'failed', text: tooMany }],
     [{ status: refused('fatal: bad index') }, { shut: [], fault: broken }, { kind: 'failed', text: broken }],
