@@ -11,6 +11,7 @@ import { makeGit } from './git.ts'
 
 const path = '/shop/.claude/worktrees/agent-a7'
 const branch = 'worktree-agent-a7'
+const setUp = '/home/ada/.cache/orchestra/shop/shop-1/scratch/agent-a7/set-up.txt'
 
 type Asked = (args: readonly string[]) => Promise<unknown> | null
 
@@ -18,15 +19,23 @@ interface Case {
   readonly session?: Partial<Work['sessions'][0]>
   readonly root?: string
   readonly agent?: Partial<Helper>
+  readonly hasCommand?: boolean
 }
 
 /**
- * A project in which `main` is checked out, and `shop-1` has a commit of its own.
+ * A project whose set-up command, where it has one, nobody has said yes to. `main` is checked out, and `shop-1` has a
+ * commit of its own.
  * `asked` sees each call of git first, and may answer it.
  */
-async function project({ session = {}, root = '/shop', agent }: Case = {}, asked: Asked = () => null) {
+async function project(
+  { session = {}, root = '/shop', agent, hasCommand = true }: Case = {},
+  asked: Asked = () => null,
+) {
+  const command: Readonly<Record<string, string>> = hasCommand
+    ? { '/shop/.claude/orchestra/config.json': '{"tree.setup":"pnpm install"}' }
+    : {}
   const own = agent === undefined ? {} : agentFiles('a7', 'S1-BUILD', agent)
-  const engine = makeCaller({ files: { ...worked(me, session).files, ...own } })
+  const engine = makeCaller({ files: { ...worked(me, session).files, ...command, ...own } })
   const git = makeGit(engine.files)
   git.run('/shop', ['init', '-b', 'main'])
   git.run('/shop', ['add', '--', 'a.txt'])
@@ -86,17 +95,17 @@ test("a tree of orchestra's own lies under the main checkout and starts at the s
   }
 })
 
-test('it is written down before git makes it', async () => {
+test('it is written down before git makes it, and set up only then', async () => {
   const stood: unknown[] = []
   const one = await project({}, (args) => {
-    if (args[1] === 'add') stood.push(logged(one))
+    if (args[1] === 'add') stood.push([logged(one), one.files.has(setUp)])
     return null
   })
   await makeTree(one.$, one.scope, 'a7')
-  expect(stood).toEqual([['treeMade']])
+  expect([stood, one.files.has(setUp)]).toEqual([[[['treeMade'], false]], true])
 })
 
-test('where git makes none its words are the answer, and nothing is deleted', async () => {
+test('where git makes none its words are the answer, and nothing is set up or deleted', async () => {
   const words = 'fatal: could not create leading directories'
   const late = '$.process.run(git) did not end within 600000 ms'
   const times: unknown[] = []
@@ -115,7 +124,7 @@ test('where git makes none its words are the answer, and nothing is deleted', as
         },
       },
     } as unknown as EngineInterface
-    expect(await makeTree(timed, one.scope, 'a7')).toEqual({ refusal })
+    expect([await makeTree(timed, one.scope, 'a7'), one.files.has(setUp)]).toEqual([{ refusal }, false])
   }
   expect(times).toEqual([600_000, 600_000])
 
@@ -129,8 +138,8 @@ test('where git makes none its words are the answer, and nothing is deleted', as
 })
 
 /** The project in which the agent has committed in its tree, whose folder was then deleted. */
-async function lostTree() {
-  const one = await project({ agent: {} })
+async function lostTree(given: Case = {}) {
+  const one = await project({ agent: {}, ...given })
   one.git.run('/shop', ['worktree', 'add', '-b', branch, path])
   one.files.set(`${path}/a.txt`, 'mine')
   one.git.run(path, ['commit', '-am', 'mine'])
@@ -147,7 +156,7 @@ test("a tree that is gone is made anew on the agent's branch, also under a lock 
     if (isLocked) one.git.run('/shop', ['worktree', 'lock', path])
     one.lose()
     expect(await remakeTree(one.$, one.scope, record)).toMatchObject({ path, branch })
-    expect([one.files.get(`${path}/a.txt`), one.recordNow()]).toEqual(['mine', record])
+    expect([one.files.get(`${path}/a.txt`), one.recordNow(), one.files.has(setUp)]).toEqual(['mine', record, true])
   }
 })
 
@@ -176,12 +185,13 @@ test('after a landing the tree is new at the commit the session stands on, and t
   ])
 })
 
-test("the agent's next turn begins once with a note on its new tree, and no other agent's does", async () => {
+test("the agent's next turn begins once with a note on its new tree and its set-up, and no other agent's does", async () => {
+  const command = '"pnpm install": it did not run'
   for (const [hasLanded, said] of [
-    [true, treeFallbackTexts.anew(branch)],
-    [false, treeFallbackTexts.again(branch)],
+    [true, [treeFallbackTexts.anew(branch)]],
+    [false, [treeFallbackTexts.again(branch), command]],
   ] as const) {
-    const one = await lostTree()
+    const one = await lostTree({ hasCommand: !hasLanded })
     // The cases above left a note in memory for the same id.
     await one.told('a7')
     one.lose()
@@ -192,7 +202,8 @@ test("the agent's next turn begins once with a note on its new tree, and no othe
     await remakeTree(one.$, one.scope, one.recordNow())
     expect(await one.told('a8')).toEqual([])
     const rows = (await one.told('a7')) as { agentId: string; message: { content: { text: string }[] } }[]
-    expect(rows.map(({ agentId, message }) => [agentId, message.content[0]?.text])).toEqual([['a7', said]])
+    const text = rows[0]?.message.content[0]?.text ?? ''
+    expect([rows.length, rows[0]?.agentId, said.filter((part) => !text.includes(part))]).toEqual([1, 'a7', []])
     expect(await one.told('a7')).toEqual([])
   }
 })
