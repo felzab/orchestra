@@ -1,5 +1,5 @@
 // What the set-up of a tree left there, and what changed in the tree beyond it.
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, ProcessSpawnRequest } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { LeftBySetUp } from '../mod/core/records.ts'
 import { makeScope } from '../mod/events/session.ts'
@@ -76,15 +76,17 @@ test('a command the person has not said yes to does not run, asks nobody, and is
 test('an allowed command runs in the tree, and is stopped once its ten minutes are over', async () => {
   const one = await treeOf(project, ['Run it'])
   expect(await mayRun(one.$, one.scope, command)).toBe('allowed')
-  const started: unknown[] = []
+  const started: ProcessSpawnRequest[] = []
   let hasEnded = false
   let begin: () => void = () => undefined
   const hasBegun = new Promise<void>((resolve) => {
     begin = resolve
   })
-  const spawn = (request: unknown) => {
+  const spawn = (request: ProcessSpawnRequest) => {
     started.push(request)
     begin()
+    // The one that prints what the stopped command had printed.
+    if (hasEnded) return { next: () => Promise.resolve({ done: true, value: { code: 0, signal: null } }) }
     let end: () => void = () => undefined
     const over = new Promise((resolve) => {
       end = () => {
@@ -106,7 +108,8 @@ test('an allowed command runs in the tree, and is stopped once its ten minutes a
   expect(hasEnded).toBe(false)
   await $.clock.sleep(1)
   expect(await running).toEqual({ kind: 'ran', command, exitCode: null })
-  expect(started).toEqual([{ argv: ['sh', '-c', command], cwd: tree.path }])
+  expect(started[0]?.argv.at(-1)).toBe(command)
+  expect(started.map(({ cwd }) => cwd)).toEqual([tree.path, tree.path])
 })
 
 test('where nothing can tell which session is live, no set-up is passed over in silence', async () => {
