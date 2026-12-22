@@ -2,6 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/records.ts'
+import type { Call } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { settleBranch } from '../mod/io/merged-branch.ts'
 import { branchSection } from '../mod/ops/branch-section.ts'
@@ -307,7 +308,7 @@ test('status names the branch of an ended session that stands here, and asks nei
     const work = JSON.parse(files.get(`${data}/shop/work.json`) ?? '') as Work
     const elsewhere = { ...work, workspace: '/till' }
     const works = Promise.resolve({ items: [work, elsewhere], unreadable: [] })
-    const said = await branchSection($, works).lines(await makeScope($, run))
+    const said = await branchSection($, works).lines((await makeScope($, run)) as Call)
     expect([name, said.slice(1)]).toEqual([name, lines])
     expect(calls.filter((line) => /^gh|ls-remote|push|fetch/.test(line))).toEqual([])
   }
