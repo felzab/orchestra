@@ -39,7 +39,7 @@ export function end($: EngineInterface): Operation {
     byHand: [
       "Go on only where no agent runs. Name each agent's tree that git worktree list prints, and leave it.",
       "In work.json write the time into the session's end, in the form 2026-01-02T03:04:05+01:00.",
-      'Where plan.json names the session, set its state there to "ended".',
+      'Where plan.json names the session, set its state there to "ended". The end of the work itself stays null.',
       "Leave the working files in place, and name their folder for the person: the session's, below the work's in the cache root.",
       noteByHand,
     ],

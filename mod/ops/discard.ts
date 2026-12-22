@@ -36,7 +36,7 @@ export function discard($: EngineInterface): Operation {
     byHand: [
       "Read the agent's tree and branch in its file in agents/. Go on only where the agent does not run.",
       'Where git branch --show-current in the tree does not print that branch, run git switch -c <that branch>-detached there.',
-      'On Windows delete with rm, and without a slash behind its name, each link that find <the tree> -type l prints and git ls-files in the tree does not. Git would commit what lies behind it, and empty that folder as it removes the tree.',
+      'On Windows delete with rm, and without a slash behind its name, each link that find "<the tree>" -type l prints and git ls-files in the tree does not, and stop where find ends with another exit code than 0. Git would commit what lies behind it, and empty that folder as it removes the tree.',
       "Commit in the tree what is not committed, by git add -A and git commit --no-verify, with the message Unfinished work of <the agent's name>.",
       'Remove the tree from the main folder with git worktree remove <the tree>, without --force, and leave the branch. Where Git calls it locked, run git worktree unlock <the tree> first.',
       'Name the branch, its last commit and the reason in the line below.',

@@ -107,11 +107,12 @@ export const undoSteps = {
 
 /** The work of `undo` without the program, one step an entry, before the line every recipe ends with. */
 export const undoByHand = [
-  "Find the landing: the last line of the kind landed in the work's folder log holds it as commit, with its agent and its item.",
+  "Find the landing: the last line of the kind landed in the work's folder log holds it as commit, with its agent and its item. A landing that byhand.md names later than that line is the last one.",
   'Run git log and look for a later commit that says "This reverts commit" and that name: then it is taken back already.',
-  'Run git worktree add --detach <a new folder outside the project>, and in that folder git revert --no-edit -m 1 <the landing>, without -m 1 where the commit has one parent, as an undo has. At a conflict ask the person which change to keep, and leave out the next step.',
+  "In the session's checkout run git worktree add --detach <a new folder outside the project>, and in that folder git revert --no-edit -m 1 <the landing>, without -m 1 where the commit has one parent, as an undo has. At a conflict ask the person which change to keep, settle it there and run git -c core.editor=true revert --continue.",
   "Note the commit git rev-parse HEAD names in that folder. In the session's checkout run git merge --ff-only --no-overwrite-ignore <that commit>, and no revert: one that fails there can throw away the person's changes.",
   'Run git worktree remove --force <that folder>.',
+  'Where the revert or the merge did not go through, change nothing in plan.json and tell the person that nothing was taken back.',
   'Never run git clean.',
   "In the work's plan.json take the field landed out of the item, where it holds that commit, and say that the item is open again.",
 ]

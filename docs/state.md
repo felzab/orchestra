@@ -316,8 +316,8 @@ A field inside another is written with a dot, as `end.how`, and one of each entr
 | Field | Takes | What it holds |
 | --- | --- | --- |
 | `kind` | one of `excludeLine`, `git`, `gitConfig`, `page`, `issue`, `pullRequest`, `comment` | What was made: in this order a line in Git's exclude file, a Git repository, a setting of Git, a published page, and on GitHub an issue, a pull request or a comment |
-| `target` | text | The path or the link of it |
-| `value` | any value or `null` | What was written there |
+| `target` | text | The path or the link of it, such as `C:/Users/ada/shop/.git/config` for a setting of Git |
+| `value` | any value or `null` | What was written there, such as `core.longpaths=true` or the line itself, and `null` for a Git repository |
 | `work` | text or `null` | The work it was done for |
 | `session` | text or `null` | The session it was done in |
 | `at` | a time | When |

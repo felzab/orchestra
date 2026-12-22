@@ -75,10 +75,10 @@ export function land(
     byHand: [
       "Read the writer's tree and branch in its file in agents/, and the session's branch in work.json. Land only where the writer has ended, its tree holds no change of its own that is not committed, and the session's checkout stands on the session's branch.",
       "In the writer's tree run git merge --no-ff --no-edit <the session's branch>. At a conflict run git merge --abort, land nothing and have the writer settle it.",
-      "Of land.steps in .claude/orchestra/config.json, run there each command one of whose patterns matches a path that git diff --name-only <the session's branch>...HEAD prints, once the person has said yes to it, and commit there what it changed. Where one ends with another exit code than 0, land nothing.",
+      "Of land.steps in .claude/orchestra/config.json, run there each command one of whose patterns matches a path that git -c core.quotePath=false diff --name-only <the session's branch>...HEAD prints, and commit there what it changed. A command needs the person's yes, which policies/ holds where they gave it for this folder. Where Git prints no path, or a command ends with another exit code than 0, land nothing.",
       "Look through the changed paths. Where the person's rules deny one of them to Edit, land nothing and name the path.",
       "In the writer's tree run git switch --detach <the session's branch>, then git merge --no-ff --no-edit <the writer's branch>, note the commit git rev-parse HEAD names, and run git switch <the writer's branch>.",
-      "In the session's checkout run git merge --ff-only --no-overwrite-ignore <that commit>, and no other merge: one that fails there can throw away the person's changes.",
+      "In the session's checkout run git merge --ff-only --no-overwrite-ignore <that commit>, and no other merge: one that fails there can throw away the person's changes. Where it ends with another exit code than 0, nothing has landed: tell the person what Git said, and where the branch has moved on, begin again at the second step.",
       'Write that commit into landed of the item in plan.json, and name it in the line below.',
       noteByHand,
     ],

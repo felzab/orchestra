@@ -27,7 +27,7 @@ import {
 import { maskWords, type Masked } from '../io/words.ts'
 import { findShut, findWorks } from '../io/works.ts'
 import { statusTexts } from '../text/status.ts'
-import { noteByHand, type Unplanned, workSteps, workTexts } from '../text/work.ts'
+import { noteByHand, statePage, type Unplanned, workSteps, workTexts } from '../text/work.ts'
 import { folderSection } from './folder-section.ts'
 import { printSections, tellFault } from './sections.ts'
 import { liftStop } from './stop.ts'
@@ -56,9 +56,9 @@ export function begin($: EngineInterface): Operation {
     changes: 'outside the work',
     handler: (call) => runBegin($, call),
     byHand: [
-      'Find the work whose work.json in the data root names this folder and has no end.',
+      `Find the work whose work.json in the data root names this folder and has no end. ${statePage} says at its top where the data root lies.`,
       `Read ${heldByHand}. It may name another conversation whose session has no end. If its log was written in the last five minutes, or in the last hour while an agent is running, say which one it is and ask before going on, unless the session's stoppedAt is set and no agent is recorded as running.`,
-      `Write this conversation into that file: ${mineByHand}.`,
+      `Write this conversation into that file: ${mineByHand}. In agents/ set state to stopped for each agent that is recorded as running and runs no more.`,
       'Where the open session in work.json has a branch and this folder is no linked worktree, check that branch out with git switch --no-overwrite-ignore --no-guess <branch>. Where Git refuses, change nothing and tell the person what it said.',
       'Where the person typed /orchestra:start and the open session of work.json has a stoppedAt, set it to null, and name each open entry of the ledger whose trigger is go-on or slot.',
       "Read work.json, plan.json and the last note in the work's folder.",
