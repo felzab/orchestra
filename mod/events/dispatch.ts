@@ -353,7 +353,7 @@ const standing = (reason: string): Refusal => ({ reason, instead: null, isPassab
 
 /**
  * The first entry of `holds` that holds the agent back, with its trigger and its sentence, or `null` for none. One that
- * breaks is thrown and hides those behind it, so the person's stop is the first of the list.
+ * breaks is thrown and hides those behind it, so only one that reads nothing may stand before the person's stop.
  */
 async function findHold(
   holds: readonly DispatchHold[],
