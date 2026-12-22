@@ -2,6 +2,7 @@
 
 /** A command the person copies. The folder may hold a space. */
 const inFolder = (folder: string, command: string): string => `git -C "${folder}" ${command}`
+const unlock = (folder: string, tree: string): string => inFolder(folder, `worktree unlock "${tree}"`)
 
 /** Why the excluded line stays, each behind the line and its file. */
 export const lineReasons = {
@@ -14,6 +15,12 @@ export const lineReasons = {
     'It stays, since Git could not be asked whether a copy of the project for an agent still stands under .claude/worktrees/.',
   notChangeable: (reason: string): string => `It stays, since the file cannot be changed: ${reason}.`,
 }
+
+/** Claude Code names the agent in the lock it sets. */
+const lockedBy = (reason: string): string =>
+  reason.startsWith('claude agent')
+    ? 'Git holds it locked for an agent that was cut off. To unlock it first:'
+    : `Somebody locked it${reason === '' ? ' and gave no reason' : `, for this reason: ${reason}`}. Once nobody needs it any more, unlock it first:`
 
 export const outsideTexts = {
   line: (line: string, path: string): string => `the line ${line} in ${path}`,
@@ -28,26 +35,52 @@ export const outsideTexts = {
     'Whoever deletes this folder deletes all those commits.',
   projectConfig: "It is the project's own file, so it stays. Delete it if the project is to work without its settings.",
 
+  /** `lock` is the reason of its lock, `null` where it has none. With `unlisted` nobody knows which links it holds. */
   tree: (
     folder: string,
     tree: string,
-    { isLocked, links }: { readonly isLocked: boolean; readonly links: readonly string[] },
+    {
+      isOnNone,
+      links,
+      unlisted,
+      lock,
+    }: {
+      readonly isOnNone: boolean
+      readonly links: readonly string[]
+      readonly unlisted: string | null
+      readonly lock: string | null
+    },
   ): string =>
-    'This copy of the project for an agent stays, and it may hold work that is in no Git commit. ' +
-    (links.length === 0
-      ? ''
-      : `First take away each link in it, and nothing behind the link, since on Windows Git empties the folder a link leads to: ${links.join(', ')}. `) +
-    (isLocked
-      ? `Git holds it locked for an agent that was cut off. To unlock it first: ${inFolder(folder, `worktree unlock "${tree}"`)} `
-      : '') +
-    `To delete the copy: ${inFolder(folder, `worktree remove "${tree}"`)}`,
+    [
+      'This copy of the project for an agent stays, and it may hold work that is in no Git commit.',
+      ...(isOnNone
+        ? [
+            `Its last Git commit is on no branch and would be lost with it. To keep it: ${inFolder(tree, `branch worktree-${tree.split('/').at(-1) ?? ''}-detached`)}`,
+          ]
+        : []),
+      ...(unlisted === null
+        ? [
+            ...(links.length === 0
+              ? []
+              : [
+                  `This copy holds links, which are shortcuts to folders outside it. Delete each shortcut itself first and do not open it: on Windows the command below would otherwise empty the folder it leads to. The links: ${links.join(', ')}.`,
+                ]),
+            ...(lock === null ? [] : [`${lockedBy(lock)} ${unlock(folder, tree)}`]),
+            // Windows ends a path at 260 signs otherwise, and the removal stops half way.
+            `To delete the copy: git -c core.longpaths=true -C "${folder}" worktree remove "${tree}"`,
+          ]
+        : [`${unlisted} So no command that deletes the copy is given here.`]),
+    ].join(' '),
   branchName: (branch: string): string => `the Git branch ${branch}`,
-  branch: (folder: string, branch: string, isCheckedOut: boolean): string =>
-    'It stays with its commits. ' +
-    (isCheckedOut
-      ? 'A folder still stands on it: delete that copy, or switch the folder to another branch, first. '
-      : '') +
-    `To delete the branch: ${inFolder(folder, `branch -D ${branch}`)}`,
+  /** `bar` is the sentence on what stands on it, or empty. */
+  branch: (folder: string, branch: string, bar: string): string =>
+    `It stays, with the work in its Git commits. ${bar}Deleting the branch deletes for good whatever of that work is on no other branch: ${inFolder(folder, `branch -D ${branch}`)}`,
+  copyAbove: 'Delete the copy of the project named above first. ',
+  copyGone: (folder: string, tree: string, isLocked: boolean): string =>
+    'Its folder is gone already. Tell Git so first: ' +
+    `${isLocked ? `${unlock(folder, tree)} and then ` : ''}${inFolder(folder, 'worktree prune')} `,
+  folderOn: (path: string): string =>
+    `Your project's folder ${path} is on this branch now. Switch it to another branch first; do not delete the folder. `,
   notAsked:
     'Git could not be asked here, so the copies of the project and the branches that agents left are not named.',
 
