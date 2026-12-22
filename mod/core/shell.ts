@@ -7,8 +7,8 @@ import { shellTexts } from '../text/shell.ts'
 interface ShellPart {
   /**
    * The program and its arguments, their quotes taken off. What the shell would put in stands as it is written: a
-   * variable such as `$f`, a `$(...)`, a pattern such as `*.md` or `{a,b}`. Empty where a redirect stands without a
-   * program, which one of a loop or a group does too.
+   * variable such as `$f`, a `$(...)`, a pattern such as `*.md` or `{a,b}`, a rare escape such as `$'\x41'`. Empty where
+   * a redirect stands without a program, which one of a loop or a group does too.
    */
   readonly words: readonly string[]
   /**
@@ -700,16 +700,14 @@ class BashReader {
     this.at += 1
   }
 
-  /** A `$'...'` with the escapes that are written in a message. */
+  /** A `$'...'` with the common escapes put in. Any other stays as it is written. */
   private ansiQuoted(word: Word): void {
-    this.at += 2
+    const [, text] = this.take(/\$'([^'\\]*(?:\\[\s\S][^'\\]*)*)'/y) ?? []
+    if (text === undefined) throw new Unreadable(shellTexts.unclosed("$'"))
     word.isQuoted = true
-    while (!this.takeIf("'")) {
-      word.text += this.take(/[^'\\]+/y)?.[0] ?? ''
-      const escaped = this.take(/\\([nt'"\\])/y)?.[1]
-      if (escaped !== undefined) word.text += { n: '\n', t: '\t' }[escaped] ?? escaped
-      else if (this.char !== "'") this.refuse()
-    }
+    word.text += text.replace(/\\([ntr'"\\])|\\[\s\S]/g, (written, common?: string) =>
+      common === undefined ? written : ({ n: '\n', t: '\t', r: '\r' }[common] ?? common),
+    )
   }
 
   /** Reads a `$` or a backtick with what belongs to it, or answers that none stands here. */

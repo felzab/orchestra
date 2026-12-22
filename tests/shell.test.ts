@@ -40,7 +40,7 @@ test('the quotes of Bash are taken off, and what the shell would put in stands a
       [`echo 'a b' "c d" e\\ f a'b'"c"d '' `, ['echo·a b·c d·e f·abcd·']],
       [`echo "say \\"hi\\"" 'a\\b' "a\\b" "a\\\\b" "it's"`, ['echo·say "hi"·a\\b·a\\b·a\\b·it\'s']],
       [`echo $f "$f/x" '$f' \\$f "\${f%.md}" *.md {a,b} {}`, ['echo·$f·$f/x·$f·$f·${f%.md}·*.md·{a,b}·{}']],
-      [`echo $'a\\tb\\'c'`, ["echo·a\tb'c"]],
+      [`echo $'a\\tb\\'c' $'a\\r' $'\\x41\\\\n'; b`, ["echo·a\tb'c·a\r·\\x41\\n", 'b']],
       ['echo "a\nb" c\\\nd \\\n e', ['echo·a\nb·cd·e']],
       ['echo a#b # c; rm d\necho "#e"', ['echo·a#b', 'echo·#e']],
       [`echo "\${f:-'}'}" "\${f:-"a}b"}" c`, [`echo·\${f:-'}'}·\${f:-"a}b"}·c`]],
