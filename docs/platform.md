@@ -161,7 +161,7 @@ the model's place, the row says so.
 | An agent's end held back | A handler of `agent.report` that answers `{ consumed: <reason> }` holds back the unfinished end of an agent it sends back, so that the main conversation sees the second end alone | Windows | `claude -p` with the stand-in; at the agent's first end the mod sends it a message with `$.session.send` and answers `{ consumed }`; the main conversation's requests are searched for both ends | Exit 0. Dispatched in the background: the first end 0 times, the second once; passed on, as the control, once each. In the foreground: the first end 0 times, but the waiting call returns at once with the mod's reason as its result, and the second end follows as a notice | 2.1.352 | refuted in one part, for an agent dispatched in the foreground: the reason takes the first end's place. In force: the reason the mod gives there says that the agent is still at work and that its report follows as a notice. It holds for one dispatched in the background |
 | State kept over a reload | `$.state` keeps a value through the reload that a successful `$.config.set` on the plugin's own option causes | Windows and WSL, in a terminal | `$.state.set` and a variable of the module are given one value, `$.config.set` changes the option `plan`, and both are read again. No model is asked for anything; on Windows the stand-in stood in its place | Exit 0. `session.start` is raised again with the new options. The variable is lost and `$.state` gives the value, after a second write too. A refused write reloads nothing | 2.1.352 on Windows, 2.1.346 in WSL | holds. What stands in the mod's memory alone is lost. The key has to be declared in the plugin's `types/index.d.ts`, or `claude plugin validate` exits 1. The value ends with the session and at a `/clear`, `/resume` or `/branch`, as [documented](https://code.claude.com/docs/en/plugins/mods/interface): after each of the three, typed in a terminal, it read as never written, also back in the conversation that had set one. `claude --resume` counts as a new session, so there too the value is gone although the conversation is the same. These were tried with the stand-in, at 2.1.347 and 2.1.352 on both systems; `/reload-plugins` kept the value in each |
 | A change of conversation | `session.start` is raised where the conversation changes inside a running Claude Code, at `/clear`, `/resume` and `/branch` | Windows and WSL, in a terminal | Each of the three typed in one session, with the stand-in; the probe writes a line at each `session.start` and `session.end` | `session.end` came for the conversation that was left, with the reason `clear` after `/clear` and `resume` after `/resume` and `/branch`. No `session.start` followed any of them. It came for `claude --resume`, in a new process, and after `/reload-plugins` with a changed file | 2.1.347 and 2.1.352 | refuted. In force: what a conversation needs as it begins is looked up at its next `prompt.submit`, in time for the first request (The first request of a turn). After `/branch` the tools stay offered as they were until the mod calls `$.ui.invalidate('tool.offer')` (2.1.352, on both) |
-| The conversation before a clear | After a `/clear` a mod still knows which conversation was cleared, by a variable of its module that is set at `session.end` | Windows and WSL, in a terminal | `/clear`, then a command of the mod, with the stand-in; and the same with a changed file and `/reload-plugins` between the two | `session.end` came with the reason `clear` and the id of the conversation that was cleared, and the command read that id from the variable. Where the mod was loaded anew in between, the variable was empty | 2.1.347 and 2.1.352 | holds, as long as the mod is not loaded anew between the two. Orchestra goes by it so as not to ask, right after a clear, whether to take over from the very conversation that was cleared. Where the mod was loaded anew in between, that question can come once too often |
+| The conversation before a clear | After a `/clear` a mod still knows which conversation was cleared, by a variable of its module that is set at `session.end` | Windows and WSL, in a terminal | `/clear`, then a command of the mod, with the stand-in; and the same with a changed file and `/reload-plugins` between the two | `session.end` came with the reason `clear` and the id of the conversation that was cleared, and the command read that id from the variable. Where the mod was loaded anew in between, the variable was empty | 2.1.347 and 2.1.352 | holds, as long as the mod is not loaded anew between the two. Orchestra goes by it so as not to ask, right after a clear, whether to take over from the very conversation that was cleared. |
 | One tool in an agent's list | An agent whose tool list names one tool of the mod, `report`, can call it without `ToolSearch` in that list, where a mod's tools are offered by name | Windows | `claude -p` dispatching an agent with `tools: mcp__probe__report`, with `Read, Grep, Glob` beside it, and with `ToolSearch` beside it, in the foreground and in the background, on a real model; each request read with the stand-in | Exit 0. Without `ToolSearch` in the list the request carries the tool's whole schema, and the agent calls it at once. With it the tool stands by name, and the agent searches first. `report` was called once in each of the six runs | 2.1.352 | holds. `ToolSearch` in the list costs one more request and gains nothing |
 | Reads of the plugin's pages | An agent's reads of the plugin's own pages are asked about as reads of another folder are | Windows | `claude -p --permission-mode <default, acceptEdits, dontAsk>` with the stand-in; an agent reads the pages with `Read` and with `cat`, from `--plugin-dir`, from the skills folder and from the path of an install, beside a page of another folder and one of the session's own | Exit 0. They are asked about in default and in accept-edits mode and refused in `dontAsk` mode, exactly as those of the other folder. Once the plugin's folder is an additional directory, all three modes are quiet | 2.1.352 | holds. Adding the plugin's folder as a working directory ended it here; orchestra answers `allow` at `tool.check` instead, as for [D60](#d60). An installed plugin was not tried: its page only lay at the path of one |
 | A tree by `cwd` alone | In a tree under `.claude/worktrees/` that an agent gets by `cwd` alone, calls ask no more than in the session's own folder | Windows | `git worktree add` under `.claude/worktrees/`; `agent.spawn` sets `cwd`; `claude -p --permission-mode <default, acceptEdits, dontAsk>` with the stand-in | Exit 0. Reads are quiet in all three modes. `Edit`, `Write` and `touch` are quiet in accept-edits mode, ask in default mode and are refused in `dontAsk` mode. `git add` and `git commit` ask in default and in accept-edits mode, also in a tree given by `vcs.isolate`, and are refused in `dontAsk` mode. A tree outside the working directories asks for every read and edit | 2.1.352 | holds. A commit needs an allow rule, or the mod's own `allow` at `tool.check`, which was tried and ends the question. It has to compare the whole command: the trial's handler looked at the beginning alone and would have let `git add . && rm x` through. 1.0 gives no agent its tree by `cwd` |
@@ -212,6 +212,12 @@ the model's place, the row says so.
 | The setting on how deep agents start agents | A definition's `disallowedTools: Agent` is what keeps `Agent` from an agent | Windows, headless | One dispatch of the writer with `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` at `"1"` and at `"2"`, passed by `--settings`, each with the line `disallowedTools: Agent` and, at `"2"`, once without it; at `"1"` without it alone | Exit 0. At `"1"` the writer's first request offered no `Agent`, though the line was gone. At `"2"` it offered `Agent` without the line and none with it | 2.1.354 | holds where the setting allows a second level. At `"1"` no agent is offered `Agent` whatever its definition says, so a trial of the line sets it to `"2"` |
 | A rewritten `Agent` call in auto mode | A mod's change to an `Agent` call at `tool.call` is accepted in every permission mode | Windows, headless | `scripts/candidate.sh` with one ordered dispatch, under `--permission-mode auto` and under `plan`; then under each once more, the coordinator told to do once what a refusal says | The first call was refused under both with `permission_denied`: "The server-side auto mode classifier gave no verdict for Agent: a hook changed this call's input after auto mode reviewed it, so the review does not cover what would run." Under both, the coordinator then repeated the call with the input the refusal quotes, as the hooks reference says it may ("PreToolUse `updatedInput` in auto mode"), and the agent started on the rewritten prompt, model and effort. The repeat cost the coordinator about 2,500 output tokens for a prompt of 6,339 characters. A change made at `agent.spawn` instead drew no refusal | 2.1.353; the repeat in plan mode 2.1.354 | refuted for the first call: in `auto` mode, and in plan mode with the classifier, a dispatch that orchestra rewrites is refused once, and the repeated call starts it. In `auto` mode the first call of each agent is refused, not the session's first alone. The repeat in the desktop app was not driven |
 | An ended agent in the list | `$.agent.list()` tells an agent that has ended from one at work | Windows, headless | An agent in the background, real and against the stand-in, and its listed status written out by a probe beside orchestra's own record of it, up to 46 seconds after its end | The record read `reported` or `ended`, and the list gave the agent as `idle`, not as `completed`, at 6, 8, 39 and 46 seconds after the end | 2.1.354 | holds once `idle` is read as ended, as the declaration of `AgentStatus` says: "between turns, until a message wakes it". In force: an agent runs where the list gives another status than `idle`, `completed`, `failed` and `killed` |
+| The instructions above a project | A run with a `CLAUDE_CONFIG_DIR` of its own reads no instructions of the person's | Windows, headless | Runs of the candidate in a folder below the person's home folder, against the stand-in, which kept each request | All 119 requests held the person's own `~/.claude/CLAUDE.md`, named as project instructions, since Claude Code reads the instructions in every folder above the project. In a folder without Git the agents and skills of `~/.claude` came in too. In WSL, in a folder below `/tmp`, nothing came in | 2.1.354 | refuted: a project below the home folder reads that file whatever `CLAUDE_CONFIG_DIR` says. In force: `scripts/candidate.sh` names every folder above the run in `claudeMdExcludes` |
+| The list of agents in a new process | `$.agent.list()` still names an agent that ended before the conversation was taken up again | Windows, headless | An agent that ended; then `claude -p --resume` in a new process with the stand-in, the list written out at each prompt, at each turn and around a `SendMessage` to that agent | The list was empty at both prompts and right before the message. Right after it the agent stood there as `running`, and after its turn as `idle` | 2.1.354 | refuted: an agent of an earlier process is listed once a message has started it again. In force: orchestra finds such an agent by its own records |
+| Git as a mod starts it | A Git that a mod starts keeps the person's settings, their hooks among them | Windows and WSL, headless | `git commit` and `git merge --no-ff` by `$.process.run` and by `$.process.spawn`, plain and with `-c core.hooksPath=<folder>`; and `git config --show-origin --get-regexp` with `log.showSignature=true` in the person's own settings | Plain, no hook ran and a `pre-merge-commit` that refuses was passed over; with `-c` the hooks ran. The settings held `core.hookspath` with the null device, `\\.\NUL` or `/dev/null`, and `log.showsignature=false` from the command line, behind the person's own `true` | 2.1.352 in WSL and 2.1.354 on Windows | refuted: Claude Code passes both values to each Git a mod starts. In force: orchestra names the project's hooks by `-c` where it commits and merges, and reads a log without a switch against signatures |
+| The words of a call that fails | `$.process.run` rejects with the same words on both systems for a program that is not there, and for one that outlasts `timeoutMs` | Windows and WSL, headless | From a mod's command: a program that does not exist, and a `git` that sleeps for five seconds under a limit of half a second | Rejected both times. The first reads `$.process.run(<program>) failed to start: ENOENT: `, and what follows differs by system. The second reads `$.process.run(git) aborted: still running after 500ms` | 2.1.352 in WSL and 2.1.354 on Windows | holds, for these words; no page and no declaration names them |
+| The message that starts an agent again | At `agent.spawn` with `resume` a mod can change the message | Windows, headless | A mod that puts a marker in front of `prompt` there; an agent that ended gets a message, in the same process and in a new one, with the stand-in | Exit 0 both times. The hook handed on the marked text, and the agent's transcript held the message without the marker. A note by `$.session.append` with the agent's `agentId`, awaited at its `turn.start`, stood in its first request; at `agent.spawn` and at `vcs.isolate` the same call was refused | 2.1.354 | refuted, as the declarations say: "A hook can only refuse it; a changed content key is ignored, said once." In force: what such an agent has to be told, orchestra appends at its `turn.start` |
+| A refused message to an agent | The reason of a mod's `deny` at `vcs.isolate` reaches whoever sent the message | Windows, headless | An agent's worktree deleted; in a new process the agent got a message, and the mod refused to make the worktree anew | `SendMessage` answered "This agent cannot be resumed: its worktree no longer exists, and the fallback directory is not covered by the session's isolation fences.", and the mod's reason stood nowhere. At a new dispatch the reason does arrive | 2.1.354 | refuted for a message. In force: orchestra appends its reason to the main conversation |
 | The words of an agent's API error | The main conversation hears none of the error that ended an agent | Windows, headless | An agent in the foreground and one in the background, each of whose requests the stand-in answered with status 400 and a marker word | The tool result opened with "Agent terminated early due to an API error:" and the marker, and the background agent's notice held the same in its summary. What `agent.report` may rewrite held no word of it. A single 400 was tried again and ended no agent | 2.1.354 | refuted: Claude Code tells the error beside the text a mod can change. In force: orchestra's own text, its records and its log hold none of it |
 
 ## Detail beneath the table
@@ -352,7 +358,8 @@ in every line.
   original path, asked before the file is copied, does.
 - **The call that answers.** `$.tool.check({ tool, input })` gives `{ decision, reason?, rule? }`, and agreed
   with the real call in 246 of 246 cases on each side. Asked about the path in the tree it is wrong, since it
-  judges from the session's folder.
+  judges from the session's folder. One exception: under a `Read` rule that denies a file, `Edit` and `Write` refuse
+  it themselves, and the check of a `Write` does not tell (2.1.354 on Windows).
 - **Where the rules are read.** `$.state.get({ plugin: 'engine', key: 'rules' })` gave all 220, with their
   scope. `$.settings.read` gave 183, without those from `--disallowedTools`.
 - **The conditions of the program's own reading:** rules are taken by scope; a relative rule is anchored at
@@ -674,6 +681,10 @@ unless a line says otherwise:
 
 - **It is honoured from the start.** The first agent was dispatched 0.16 to 1.1 seconds after `session.start` on
   Windows and 0.08 to 0.35 seconds after it in WSL, and each time `e.base` read `head`.
+- **When it is read.** Claude Code raises the event before `session.start`, and again only where the settings or the
+  plugins have changed. So a handler that gives no value until a session is opened later in the same conversation is not
+  asked again by then, and `e.base` reads `fresh` there. Taken up by `--resume` in a new process, it reads `head`
+  (2.1.354 on Windows).
 - **Whose worktrees it reaches.** It wins over the person's own `"fresh"`, in a local settings file and by `--settings`.
   A session started with `--worktree` still gets `fresh`, and one the `EnterWorktree` tool makes later gets `head`.
 - **Where it is not honoured**, without the handler or where the handler throws, `e.base` reads `fresh` and the
@@ -682,7 +693,8 @@ unless a line says otherwise:
   checkout, and the files `.worktreeinclude` names come from the main checkout. There `$.vcs.detect` gives the main
   checkout as `mainRoot` (2.1.354 on Windows).
 - **Names and lock.** The folder is `.claude/worktrees/agent-<agentId>`, the branch `worktree-agent-<agentId>`. The
-  worktree is locked while the agent runs and no longer once it has ended.
+  worktree is locked while the agent runs and no longer once it has ended. `git worktree list --porcelain` gives the
+  lock's reason as `claude agent agent-<agentId> (pid <number>)` (Windows).
 - **What goes at the agent's end.** Where the agent changed nothing and the set-up left only ignored files, the
   worktree and its branch are removed. A file git does not ignore keeps both. A handler of `vcs.status` that deletes
   such a file of the set-up's before it calls `next(e)` had both removed (Windows).
@@ -1670,6 +1682,10 @@ What 1.0 builds on is chosen in this order:
 | Tools offered by name without a new prompt cache ([D15](#d15)) | Nothing of orchestra's stands in a plain chat | Nobody | A cost of up to 37,889 tokens once a session |
 | Sending the answers from a published page with `sendToClaude`, where `canSendToClaude()` says that it can, and the frame they arrive in ([D38](#d38)) | One tap brings the answers into the conversation, also from the phone. Only the page tools' own description names the two calls, and nothing describes the frame | The page, where the call is missing, refuses or answers anything but `available`; the person, where the page says "Sent" and no reply comes; the session, where the frame has changed | The button copies the answers, and the person pastes them into the conversation. Where the frame has changed, the message reaches the session as it came, which records the answers from there |
 | The fence that reads a shell command's text | Windows has no sandbox | The program, which at each agent's report compares what changed with what the agent was given | A stray write is named and not stopped |
+| Giving the project's hooks back to a Git that a mod starts, by `-c core.hooksPath=<folder>` ([Git as a mod starts it](#what-was-tried-beside-the-drives)) | The declarations say only that this Git runs with the hooks off. Claude Code does it with `core.hooksPath` too, and the later value wins | Nobody by itself. Seen again at a release by that trial, with a `pre-merge-commit` that refuses | Switched off by another way, the hooks stay off: a commit or a landing passes them over, and Git ends with 0 |
+| `log.showsignature=false`, which Claude Code passes to a Git that a mod starts ([Git as a mod starts it](#what-was-tried-beside-the-drives)) | Orchestra reads commits from `git log` with a format of its own, and gives no switch against signatures | Nobody by itself. Seen again at a release by that trial: `git log` with `log.showSignature=true` in the person's settings | For a person with that setting, Git prints a line on the signature before a commit, and `land` and `undo` read it as part of their list |
+| The words `failed to start` and `aborted: still running after` in what `$.process.run` rejects with ([The words of a call that fails](#what-was-tried-beside-the-drives)) | The declarations say that it rejects in both cases, and name nothing that tells the two apart | The person, at once: orchestra names a fault. The mod's tests write these words themselves and stay green. Seen again at a release by that trial | A missing Git is told as a fault, without the command that installs it. A hook that runs too long is told as a broken call, and not as a late one |
+| The reason on Claude Code's lock of an agent's worktree, `claude agent agent-<agentId> (pid <number>)` ([D24](#d24)) | The documentation names the lock and not its words. They tell it from a lock the person set, which orchestra never opens | The person: orchestra names the copy as locked, with the lock's words. Seen again at a release by D24, with `git worktree list --porcelain` while an agent runs | The copy of an agent that was killed stays until somebody unlocks it, and nothing is lost |
 
 ## The surfaces orchestra uses
 
@@ -1783,7 +1799,7 @@ and `get_session`, which no page describes, since a title set by `sessionTitle` 
 
 | Surface | Documentation | Release | Drive |
 | --- | --- | --- | --- |
-| A plugin's agent definitions, with `model`, `effort`, `tools` and `maxTurns` | [Frontmatter fields in plugin agents](https://code.claude.com/docs/en/plugins/components) | 2.1.78 for `effort` and `maxTurns` | D14, D34, One tool in an agent's list |
+| A plugin's agent definitions, with `model`, `effort` and `tools` | [Frontmatter fields in plugin agents](https://code.claude.com/docs/en/plugins/components) | 2.1.78 for `effort` | D14, D34, One tool in an agent's list |
 | `isolation: "worktree"` on the `Agent` call | [Isolate subagents with worktrees](https://code.claude.com/docs/en/worktrees) | 2.1.49 | D24, D77, D84 |
 | `model` and `effort` on the `Agent` call | [Choose an effort level](https://code.claude.com/docs/en/sub-agents) | 2.1.72 for `model`, 2.1.292 for `effort` | D8, D20, D34 |
 | Subagents in the background and in the foreground | [Run subagents in foreground or background](https://code.claude.com/docs/en/sub-agents) | 2.0.60 for the background | D45 |
@@ -1906,3 +1922,80 @@ plugins does not name `orchestra` in a run with the plugin on, or names it in on
 **On 1.0** the first command needs no change as long as the plugin is still named `orchestra`, which was not tried.
 `--open` opens the session through 0.5.3's Python program, which 1.0 does not have, so those lines of `run()` are
 replaced by 1.0's own way to open one, and the rest stays as it is.
+
+### The cost of 1.0's fences
+
+What orchestra 1.0's fences add to each tool call of one of its own agents, taken on 2026-12-22 at commit `f109ac2`
+with Claude Code 2.1.354 on Windows and 2.1.352 in WSL. By the median a call takes 1.55 to 2.83 times as long with
+them, and Edit and Write pay most of it.
+
+One orchestra writer made the fifty calls of [the scripted session](#the-scripted-session) in its own worktree, since
+all of what is measured here runs for an agent of orchestra's alone. The stand-in took the model's place. A run
+"without the handlers" loads a copy of the plugin in which two registrations are taken out of `mod/index.ts`: the one
+for `tool.check`, and the one for `tool.call` on Edit, Write, NotebookEdit, Read and Grep. They hold the fence around a
+command, the fence around a change, the person's own rules for files, and the claim on a path that a writer changes.
+Everything else of the plugin stays in on both sides. "One" deny rule is `Read(./secret.txt)` in the person's settings;
+it names no file of the session.
+
+Each figure of a pair is the mean time of a call over the fifty calls of one run, and every time is in milliseconds:
+
+| Where | Deny rule | Each of eight pairs: without the handlers, with them | Added to each call: median (lowest to highest) | With divided by without: median (lowest to highest) |
+| --- | --- | --- | --- | --- |
+| Windows | none | 185.4, 273.2; 146.3, 260.4; 219.3, 474.5; 261.7, 219.2; 177.3, 263.8; 208.5, 335.9; 211.0, 287.6; 245.8, 429.4 | 100.9 (-42.5 to 255.2) | 1.55 (0.84 to 2.16) |
+| Windows | one | 260.3, 584.7; 430.9, 866.4; 220.8, 458.6; 155.8, 358.2; 219.5, 334.7; 190.0, 414.0; 451.3, 884.3; 210.5, 436.9 | 232.1 (115.2 to 435.5) | 2.08 (1.52 to 2.30) |
+| WSL | none | 63.4, 141.4; 66.3, 163.7; 61.9, 179.2; 65.0, 167.5; 74.5, 117.7; 63.2, 93.1; 75.5, 157.8; 80.4, 178.0 | 89.8 (29.9 to 117.3) | 2.22 (1.47 to 2.89) |
+| WSL | one | 73.0, 235.5; 74.1, 234.5; 77.6, 207.0; 84.8, 227.9; 71.0, 197.7; 63.0, 266.2; 100.5, 288.1; 86.1, 212.7 | 151.8 (126.6 to 203.2) | 2.83 (2.47 to 4.23) |
+
+The same by the kind of call, as the time added to one call of that kind, median (lowest to highest):
+
+| Call | Windows, no rule | Windows, one rule | WSL, no rule | WSL, one rule |
+| --- | --- | --- | --- | --- |
+| Read | 5.5 (0.8 to 18.2) | 168.3 (101.5 to 245.3) | 23.8 (-6.0 to 38.5) | 104.9 (80.1 to 174.9) |
+| Edit | 137.4 (52.4 to 236.5) | 325.5 (218.8 to 499.9) | 137.6 (54.4 to 160.8) | 255.6 (215.2 to 313.9) |
+| Write | 157.9 (87.9 to 382.0) | 316.9 (264.3 to 899.8) | 190.0 (81.0 to 222.3) | 311.5 (253.7 to 435.6) |
+| Bash that only reads | -24.1 (-122.2 to 74.8) | -9.5 (-78.9 to 28.1) | 16.9 (-14.2 to 26.7) | 6.9 (-24.3 to 33.4) |
+| Bash that writes | 27.2 (-63.9 to 61.8) | 108.2 (-7.4 to 309.0) | 73.2 (25.8 to 108.6) | 63.9 (34.4 to 95.9) |
+
+```text
+python fencecost.py <copies> <new folder> --pair 0 1 2 3 4 5 6 7 8
+```
+
+Each pair is made once for each rule, and the order of its two runs turns from pair to pair. Pair 0 fills the caches and
+is not counted. This script and the one below were made for these figures and do not lie in this repository.
+
+**Where the cost lies.** In the handler for `tool.call`, before the call goes on. One run without a rule was timed step by
+step, and by the median of its ten calls of each kind
+
+- the fence around a change took 31 ms on Windows and 45 ms in WSL at an Edit, and 29 and 39 ms at a Write;
+- the claim on the path took 20 and 33 ms at an Edit, and 52 and 68 ms at a Write;
+- the person's rules took under 1 ms. With one rule they took 31 to 64 ms, twice at each call on a file, at `tool.check`
+  and at `tool.call`, which is why a Read pays only then;
+- the fence around a command took 28 ms on Windows and 41 ms in WSL where the command names a file it writes, and up to
+  2 ms where it names none.
+
+Each of these steps looks up how the disk spells a path, for which it lists the folders above it.
+
+**The comparison at an agent's report**, which names what changed outside the agents' places, and the listing at the
+agent's start that it is made with. The work held 5 agents' records, which is 25 files, or 100, which is 405:
+
+| Where | Agents' records | The comparison, in each of five rounds | The comparison: median (lowest to highest) | The listing: median (lowest to highest) |
+| --- | --- | --- | --- | --- |
+| Windows | 5 | 85.0, 107.0, 118.0, 104.9, 207.7 | 107.0 (85.0 to 207.7) | 324.0 (284.1 to 1203.7) |
+| Windows | 100 | 124.2, 172.3, 319.4, 161.6, 195.7 | 172.3 (124.2 to 319.4) | 428.3 (380.4 to 846.2) |
+| WSL | 5 | 29.8, 44.8, 50.6, 24.9, 21.2 | 29.8 (21.2 to 50.6) | 71.5 (48.3 to 81.6) |
+| WSL | 100 | 49.5, 68.4, 70.8, 49.1, 53.9 | 53.9 (49.1 to 70.8) | 87.6 (55.7 to 136.4) |
+
+**A call of the coordinator's** in a live session gains 21.1 ms on Windows (8.0 to 664.9, nine of ten below 95.9) and
+11.9 ms in WSL (8.4 to 43.8, nine of ten below 19.6), by the median of 200 calls, half of them commands and half changes
+of a file: before each, orchestra reads two small files to see whether the conversation holds a session. These and the
+comparison come from one command:
+
+```text
+python asks.py <copies> <new folder> --round 0 1 2 3 4 5
+```
+
+**The machine.** One Windows 11 machine and its own WSL, one after the other, between 17:26 and 18:18, each project six
+folders below the root of the disk. Up to twelve other agents worked on it, and the processor once read 99 percent. So the
+spread is wide, one pair on Windows was even faster with the handlers, and the times do not compare with those of 0.5.3
+above, which come from the main conversation on a calmer machine. In WSL a Read without a rule gained 23.8 ms, of which the steps
+that were timed account for about 2 ms; the rest is not explained.
