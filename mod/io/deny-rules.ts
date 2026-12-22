@@ -10,5 +10,6 @@ export function ruleFor(
   original: string,
 ): Promise<'deny' | 'ask' | null>
 export function ruleFor(): Promise<'deny' | 'ask' | null> {
-  return Promise.resolve(null)
+  // No file counts as free until the rules are asked.
+  return Promise.resolve('deny')
 }

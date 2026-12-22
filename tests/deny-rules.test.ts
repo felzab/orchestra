@@ -4,7 +4,7 @@ import { makeScope } from '../mod/events/session.ts'
 import { ruleFor } from '../mod/io/deny-rules.ts'
 import { makeCaller, me, run, worked } from './caller.ts'
 
-test('no rule is asked for yet', async () => {
+test('until the rules are asked, every file counts as denied', async () => {
   const { $ } = makeCaller(worked(me))
-  expect(await ruleFor($, await makeScope($, run), 'change', '/shop/a.txt')).toEqual(null)
+  expect(await ruleFor($, await makeScope($, run), 'change', '/shop/a.txt')).toBe('deny')
 })
