@@ -14,8 +14,13 @@ export type History =
        */
       readonly commit: string | null
     }
-  /** `outer` is the repository further up that ignores the folder, where one does. */
-  | { readonly git: 'no'; readonly outer: string | null }
+  | {
+      readonly git: 'no'
+      /** The repository further up that ignores the folder, where one does. */
+      readonly outer: string | null
+      /** A repository stands there that has no commit yet, the person's own or one a set-up of orchestra's began. */
+      readonly hasRepository: boolean
+    }
   /** The computer has no git. */
   | { readonly git: 'missing' }
   /** A repository stands there and git cannot read it, so nothing is set up. `refusal` holds git's own words. */

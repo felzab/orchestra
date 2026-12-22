@@ -11,7 +11,7 @@ import type { History } from '../core/folder.ts'
  */
 export async function historyOf($: EngineInterface, folder: string): Promise<History> {
   const copy = await $.vcs.detect({ path: folder })
-  if (copy?.vcs !== 'git') return { git: 'no', outer: null }
+  if (copy?.vcs !== 'git') return { git: 'no', outer: null, hasRepository: false }
   const { root, mainRoot, branch, revision } = copy
   return { git: 'yes', mainCheckout: mainRoot === root ? null : mainRoot, branch, commit: revision }
 }
