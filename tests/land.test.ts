@@ -317,20 +317,24 @@ test('an agent that runs, is no writer, or whose record cannot be read, is not l
 
 /**
  * The agent's tree on top of the branch `shop-0` of an earlier session, which made `earlier.txt`. The agent belongs to that
- * session unless told otherwise, and `merged` says how the open session's branch came to hold the earlier one, if it does.
+ * session, or is a successor in the open one, which can have taken the work up without a commit. `merged` says how the open
+ * session's branch came to hold the earlier one, if it does.
  */
-function onEarlier(merged: 'no' | 'whole' | 'squashed', session = 'shop-0') {
+function onEarlier(merged: 'no' | 'whole' | 'squashed', whose: 'its own' | 'successor' | 'fast successor' = 'its own') {
   const made = shop()
   const { files, does, commit, record } = made
   does('/shop', 'switch', '-c', 'shop-0', 'main')
-  commit('/shop', { 'earlier.txt': 'earlier\n' })
-  // An agent of the open session began on its branch and took the earlier work up by a merge.
-  if (session === 'shop-0') does(tree, 'merge', '--ff-only', 'shop-0')
+  const end = commit('/shop', { 'earlier.txt': 'earlier\n' })
+  const began = { state: 'reported', session: 'shop-0', created: [{ kind: 'tree', path: tree, commit: end }] } as const
+  if (whose === 'its own') record(began)
   else {
+    record({ session: 'shop-1', succeeds: 'S0-BUILD' })
+    files.set(recordOf('S0-BUILD'), agentFiles('a0', 'S0-BUILD', began)[recordOf('S0-BUILD')] ?? '')
+  }
+  if (whose === 'successor') {
     commit(tree, { 'first.txt': '' })
     does(tree, 'merge', '--no-ff', '--no-edit', 'shop-0')
-  }
-  record({ session })
+  } else does(tree, 'merge', '--ff-only', 'shop-0')
   does('/shop', 'switch', 'shop-1')
   if (merged === 'whole') does('/shop', 'merge', '--no-ff', '--no-edit', 'shop-0')
   if (merged === 'squashed') commit('/shop', { 'earlier.txt': 'earlier\n' })
@@ -342,10 +346,16 @@ function onEarlier(merged: 'no' | 'whole' | 'squashed', session = 'shop-0') {
 }
 
 test("work on top of an earlier session's lands only where the session's branch has that one, merged whole or squashed", async () => {
-  for (const session of ['shop-0', 'shop-1']) {
-    const made = onEarlier('no', session)
-    await expectNoLanding(made, ['"shop-0"', 'git merge --no-ff --no-edit shop-0', `shop-0..${branch}`])
-    expect(made.asked).toEqual([])
+  for (const whose of ['its own', 'successor', 'fast successor'] as const) {
+    // GitHub has merged the earlier branch, orchestra has deleted it, and nobody has pulled yet.
+    for (const isGone of [false, true]) {
+      const made = onEarlier('no', whose)
+      const name = isGone ? made.does('/shop', 'rev-parse', 'shop-0') : 'shop-0'
+      if (isGone) made.does('/shop', 'branch', '-D', 'shop-0')
+      const take = `git cherry-pick --no-merges ${name}..${branch} ^shop-1`
+      await expectNoLanding(made, [`"${name}"`, `git merge --no-ff --no-edit ${name}`, take])
+      expect(made.asked).toEqual([])
+    }
   }
   // The agent settled a conflict with its own session's branch, and holds nothing of the other one.
   const own = shop()
@@ -373,6 +383,27 @@ test("work on top of an earlier session's lands only where the session's branch 
   }
 })
 
+test("what the agent took out of an earlier session's work is not left out behind a squashed merge", async () => {
+  for (const isGone of [false, true]) {
+    const made = onEarlier('squashed')
+    const name = isGone ? made.does('/shop', 'rev-parse', 'shop-0') : 'shop-0'
+    if (isGone) made.does('/shop', 'branch', '-D', 'shop-0')
+    made.files.delete(`${tree}/earlier.txt`)
+    made.commit(tree, {})
+    await expectNoLanding(made, ['No question to the person is needed', `git merge --no-ff --no-edit ${name}`])
+    made.does('/shop', 'merge', '--no-ff', '--no-edit', name)
+    expect((await landAs(made)).exitCode).toBe(0)
+    expect(made.files.has('/shop/earlier.txt')).toBe(false)
+  }
+  // Another agent changed the file after this one had begun, so what the squash holds is the end of that work alone.
+  const later = onEarlier('no')
+  later.does('/shop', 'switch', 'shop-0')
+  later.commit('/shop', { 'earlier.txt': 'later\n' })
+  later.does('/shop', 'switch', 'shop-1')
+  later.commit('/shop', { 'earlier.txt': 'later\n' })
+  await expectNoLanding(later, ['No question to the person is needed', 'git merge --no-ff --no-edit shop-0'])
+})
+
 test('behind a squashed merge a file counts only where the agent changed it, whatever the person has in the others', async () => {
   /** Lands beside an unsaved edit of the person's in the earlier session's file, which a rule of theirs denies too. */
   const landBeside = (made: Shop) => {
@@ -389,11 +420,10 @@ test('behind a squashed merge a file counts only where the agent changed it, wha
   expect(beside.landedLines()).toMatchObject([{ paths: ['b.txt', 'src/till.ts'] }])
   expect(beside.files.get('/shop/earlier.txt')).toBe('unsaved\n')
 
-  // The agent took it out and put it back in other words.
+  // The agent changed that work, and git joins it rightly only once it knows that the session's branch holds it.
   const same = onEarlier('squashed')
-  same.files.delete(`${tree}/earlier.txt`)
-  same.commit(tree, {})
   same.commit(tree, { 'earlier.txt': 'in other words\n' })
+  same.does('/shop', 'merge', '--no-ff', '--no-edit', 'shop-0')
   const { text, exitCode } = await landBeside(same)
   expect([exitCode, text]).toEqual([1, expect.stringContaining('earlier.txt')])
   expect(same.asked).toEqual(['open', 'checks: denied paths, carried changes'])

@@ -1235,13 +1235,15 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     },
     // What a merge of two commits would hold, with nothing written: 1 at a conflict, whose tree git builds with its signs.
     mergeTree: (at, args) => {
-      allow('merge-tree', args, ['--write-tree'], 2)
+      const from = args.find((arg) => arg.startsWith('--merge-base='))
+      allow('merge-tree', args, ['--write-tree', from ?? ''], 2)
       if (!args.includes('--write-tree')) throw new Error('The made-up git merges two trees by "--write-tree" alone.')
       const [one = '', other = ''] = wordsOf(args)
       const [ours, theirs] = [resolve(one, at), resolve(other, at)]
       if (ours === null || theirs === null)
         return ended(1, '', `merge-tree: ${one} ${other} - not something we can merge\n`)
-      const { files: result, unmerged } = mergeTrees(treeOf(baseOf(ours, theirs)), treeOf(ours), treeOf(theirs))
+      const base = from === undefined ? baseOf(ours, theirs) : resolve(from.slice('--merge-base='.length), at)
+      const { files: result, unmerged } = mergeTrees(treeOf(base), treeOf(ours), treeOf(theirs))
       return ended(unmerged.size > 0 ? 1 : 0, `${treeId(result)}\n`)
     },
     // The id of each file on the disk whose name a line of standard input gives, as "diff --raw" has it.

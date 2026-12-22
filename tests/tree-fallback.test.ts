@@ -277,7 +277,16 @@ test('the ignored files .worktreeinclude names come from the main checkout, also
       one.files.set(`/shop/${name}`, text)
     }
     await one.told('a7')
-    await (isGone ? remakeTree(one.$, one.scope, one.recordNow()) : makeTree(one.$, one.scope, 'a7'))
+    // On Windows Claude Code's own copy does it, which would take the right to be run from a script elsewhere.
+    const info = () => Promise.resolve({ transcriptPath: '', platform: 'windows' })
+    const env = { ...one.$.env, get: () => one.$.env.get('HOME') }
+    const copy = (from: string, to: string) => {
+      const text = one.files.get(from)
+      if (text === undefined) return Promise.reject(new Error(`${from} is gone`))
+      return Promise.resolve(void one.files.set(to, text))
+    }
+    const windows = { ...one.$, session: { ...one.$.session, info }, fs: { ...one.$.fs, copy }, env } as EngineInterface
+    await (isGone ? remakeTree(one.$, one.scope, one.recordNow()) : makeTree(windows, one.scope, 'a7'))
     const held = ['.env', 'a.txt', 'seen.txt'].map((name) => one.files.get(`${path}/${name}`))
     expect([held, hadSetUp, one.files.has(setUp)]).toEqual([['key', 'two', undefined], false, true])
     expect(JSON.stringify(await one.told('a7'))).toContain(treeFallbackTexts.notCopied('/shop/gone.txt is gone'))

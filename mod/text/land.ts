@@ -38,14 +38,20 @@ export const landTexts = {
     `${name} has committed nothing beyond where its tree began, and nothing is uncommitted there. There is nothing to land.`,
   isInAlready: (name: string, branch: string): string =>
     `Everything ${name} committed is on the Git branch "${branch}" already, so there is nothing to land.`,
-  /** `earlier` is the branch of another session, on whose commits the agent's branch stands. */
+  /** `earlier` is the branch of another session, or a commit of it, on which the agent's work stands. */
   onEarlier: (name: string, branch: string, earlier: string, sessionBranch: string): string =>
-    `${name} worked on top of the Git branch "${earlier}" of an earlier session, and "${sessionBranch}" does not hold the ` +
-    `work of that session. Landing ${name} would bring all of it in too, so nothing landed. Ask the person whether that ` +
-    `work belongs in "${sessionBranch}".\n\nIf it does, ${mergeApart(sessionBranch, earlier)} Then make the same call ` +
+    `${name} worked on top of an earlier session's work, which Git holds as "${earlier}", and "${sessionBranch}" does not ` +
+    `hold that work. Landing ${name} would bring all of it in too, so nothing landed. Ask the person whether that work ` +
+    `belongs in "${sessionBranch}".\n\nIf it does, ${mergeApart(sessionBranch, earlier)} Then make the same call ` +
     `again.\n\nIf it does not, give up ${name} with "discard", which keeps its commits on its Git branch for some days. ` +
     'Then order another agent for this with "brief", without "after", and write into its notes that it takes over those ' +
-    `commits, and nothing else, by git cherry-pick --no-merges ${earlier}..${branch}.`,
+    `commits, and nothing else, by git cherry-pick --no-merges ${earlier}..${branch} ^${sessionBranch}.`,
+  /** The session's branch holds that work by other commits, so nobody has to be asked. */
+  onSquashed: (name: string, earlier: string, sessionBranch: string): string =>
+    `${name} worked on top of an earlier session's work, which Git holds as "${earlier}". "${sessionBranch}" holds the same ` +
+    `work in other commits, as after a squashed merge. Git cannot tell that, and would leave out of this landing what ` +
+    `${name} took out of that work, so nothing landed. No question to the person is needed: ` +
+    `${mergeApart(sessionBranch, earlier)} Then make the same call again.`,
   uncommitted: (name: string, tree: string, paths: readonly string[]): string =>
     `${name} left changes in its copy of the project, ${tree}, that are not committed in Git, so nothing landed:\n` +
     `${listedPaths(paths)}\nHave them committed or taken away there, and make the same call.`,
