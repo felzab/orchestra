@@ -878,7 +878,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       return ok(args.includes('-q') ? '' : `${path}\n`)
     },
     status: (at, args) => {
-      allow('status', args, ['--porcelain', '-z', '-uall', '--no-renames', '--ignored=matching'], 0)
+      allow('status', args, ['--porcelain', '-z', '-uall', '-unormal', '--no-renames', '--ignored=matching'], 0)
       if (!args.includes('--porcelain')) throw new Error('The made-up git gives its status by "--porcelain" alone.')
       const changes = statusOf(at, args.includes('-uall'))
       const staged = (letter: string, tree: Tree): Tree =>
