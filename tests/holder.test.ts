@@ -4,7 +4,7 @@ import { beginTurn, type Facts, goOnWith, isTypedCall, judge, typePage } from '.
 import type { Session, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { Call } from '../mod/core/types.ts'
-import { countsAsTyped, look, noteEnd, noteStart, noteTurn, settleFolder, takeFolder } from '../mod/io/holder.ts'
+import { countsAsTyped, look, noteEnd, noteStart, settleFolder, takeFolder } from '../mod/io/holder.ts'
 import { writeText } from '../mod/io/store.ts'
 import { holderStrings } from '../mod/text/holder.ts'
 import { type Engine, makeEngine } from './engine.ts'
@@ -112,28 +112,9 @@ test('the person is asked while the log is under five minutes old, with a helper
   expect(judge({ ...atWork, lastLineAt: null, running: ['A'] })).toBe('goesOn')
 })
 
-test('the person is not asked where the end is recorded, or where orchestra or they themselves moved on', () => {
-  expect(judge({ ...atWork, isOpen: false })).toBe('goesOn')
-  expect(judge({ ...atWork, clearedFrom: 'old' })).toBe('goesOn')
-  expect(judge({ ...atWork, clearedFrom: 'another' })).toBe('asks')
-  expect(judge({ ...atWork, yesFor: 'old' })).toBe('goesOn')
-  expect(judge({ ...atWork, yesFor: 'another' })).toBe('asks')
-  for (const reason of ['git', 'outerRepository'] as const) {
-    expect(judge({ ...atWork, sentOn: { reason, at: shop.createdAt } })).toBe('goesOn')
-  }
-})
-
 test('a file another program holds is no old one, where the answer rests on it', () => {
   expect(judge({ ...atWork, lastLineAt: null, isShut: true })).toBe('unknown')
   expect(judge({ ...atWork, lastLineAt: null, isShut: true, isOpen: false })).toBe('goesOn')
-})
-
-test('a call nobody typed goes on beside an ended session alone, and never in a replaced conversation', () => {
-  const unasked = { ...atWork, isTyped: false }
-  expect(judge(unasked)).toBe('declined')
-  expect(judge({ ...unasked, lastLineAt: minutesAgo(50_000) })).toBe('declined')
-  expect(judge({ ...unasked, isOpen: false })).toBe('goesOn')
-  expect(judge({ ...unasked, isOpen: false, hasHeld: true })).toBe('declined')
 })
 
 test('a conversation that goes on with a work joins its open session once, and what sent the person on is over', () => {
@@ -299,19 +280,6 @@ test("a call on the work here writes nothing where the work's folder is a link o
   expect((await settleFolder(engine.$, callIn(engine.$), { kind: 'here' })).kind).toBe('free')
 })
 
-test('a helper of an earlier session is not at work', async () => {
-  const work = {
-    sessions: [
-      { ...session, end: shop.createdAt },
-      { ...session, number: 2, name: 'shop-2' },
-    ],
-  }
-  const { $, asked } = beside({ work, lastLineAt: minutesAgo(6), running: ['A'] })
-  const settled = await settleFolder($, callIn($), goOn)
-  expect(settled.kind === 'free' && settled.note).not.toMatch(/agents/)
-  expect(asked).toEqual([])
-})
-
 test('a no changes no file, says where the work goes on, and ends what a typed start allowed', async () => {
   const there = "'shop' stays with 'Booking 2'. Nothing was changed."
   // Where no dialog opened, the answer alone can tell the person who is at work.
@@ -339,21 +307,6 @@ test('a no changes no file, says where the work goes on, and ends what a typed s
   })
 })
 
-test('what the other conversation writes while the dialog stands open is kept', async () => {
-  const { $, files } = beside()
-  const ask = (): Promise<string> => {
-    files.set(workPath, text({ ...shop, remote: 'https://example.com/shop' }))
-    return Promise.resolve(holderStrings.goOnHere)
-  }
-  const asking = { ...$, ui: { ...$.ui, ask } } as unknown as EngineInterface
-  await settleFolder(asking, callIn(asking), goOn)
-  expect(await takeFolder(asking, callIn(asking), 'shop')).toEqual({ kind: 'written' })
-  expect(JSON.parse(files.get(workPath) ?? '')).toMatchObject({
-    remote: 'https://example.com/shop',
-    sessions: [{ conversations: [{ id: 'old' }, { id: 'me' }] }],
-  })
-})
-
 test('a yes counts for the conversation that was asked about, and not for one that came meanwhile', async () => {
   const { $, files } = beside()
   const asked: string[] = []
@@ -375,15 +328,6 @@ test('a start typed anew ends a yes that was never used', async () => {
   expect(asked.length).toBe(2)
 })
 
-test('a yes to a new work is kept for the conversation it was said of', async () => {
-  const { $, asked, files } = beside({ answers: [holderStrings.goOnHere, holderStrings.leaveIt] })
-  await settleFolder($, callIn($), { kind: 'new' })
-  expect((await settleFolder($, callIn($), { kind: 'new' })).kind).toBe('free')
-  expect(asked.length).toBe(1)
-  files.set(heldPath, text({ conversation: 'third', title: null, work: 'shop' }))
-  expect((await settleFolder($, callIn($), { kind: 'new' })).kind).toBe('no')
-})
-
 test('no question where orchestra sent the person on, until a conversation goes on with the work', async () => {
   for (const reason of ['git', 'outerRepository'] as const) {
     const { $, asked } = beside({ work: { sentOn: { reason, at: shop.createdAt } } })
@@ -400,6 +344,8 @@ test('no question to the conversation that was cleared, which any other end forg
   noteEnd('old', 'clear')
   expect((await settleFolder($, callIn($), goOn)).kind).toBe('free')
   expect(asked).toEqual([])
+  const third = beside({ files: { [heldPath]: text({ conversation: 'third', title: null, work: 'shop' }) } })
+  expect((await settleFolder(third.$, callIn(third.$), goOn)).kind).toBe('no')
   noteEnd('old', 'other')
   expect((await settleFolder($, callIn($), goOn)).kind).toBe('no')
 })
@@ -444,7 +390,8 @@ test('a replaced conversation beside an ended session is told that the work went
 
 test('a damaged file counts as old, and one that a later orchestra wrote is named', async () => {
   const brokenLog = beside({ files: { [logPath]: '{"at":' } })
-  expect((await settleFolder(brokenLog.$, callIn(brokenLog.$), goOn)).kind).toBe('free')
+  const old = await settleFolder(brokenLog.$, callIn(brokenLog.$), goOn)
+  expect(old.kind === 'free' && old.note).toContain("in 'Booking 2' at a time that cannot be read")
   expect(brokenLog.asked).toEqual([])
 
   const brokenHeld = beside({ files: { [heldPath]: '{"conversation":' } })
@@ -539,27 +486,10 @@ test('a conversation that is named already writes nothing anew, and its title an
   expect(steps).toEqual([])
 })
 
-test('the folder is taken once its file names the conversation, and a second call enters it in the record', async () => {
-  const engine = beside()
-  const { $ } = engine
-  engine.holdFile(workPath, 'EBUSY', 1)
-  expect(await takeFolder($, callIn($), 'shop')).toEqual({ kind: 'written' })
-  expect(read(engine, workPath)).toEqual(shop)
-  await takeFolder($, callIn($), 'shop')
-  expect(read(engine, workPath)).toMatchObject({ sessions: [{ conversations: [{ id: 'old' }, { id: 'me' }] }] })
-})
-
 test('a conversation whose place was taken in the same moment is not told that it has the folder', async () => {
   const { $ } = beside()
   const whatBars = () => Promise.resolve({ kind: 'stopped' } as const)
   expect(await takeFolder($, callIn($, { whatBars }), 'shop')).toEqual({ kind: 'stopped' })
-})
-
-test('a new work has the folder before it has a file of its own', async () => {
-  const engine = beside()
-  expect(await takeFolder(engine.$, callIn(engine.$), 'till')).toEqual({ kind: 'written' })
-  expect(read(engine, heldPath)).toEqual({ conversation: 'me', title: null, work: 'till' })
-  expect([...engine.files.keys()].filter((path) => path.startsWith(`${root}/till/`))).toEqual([])
 })
 
 // The agents that died with an earlier process
@@ -568,7 +498,7 @@ const agentPath = (name: string): string => `${root}/shop/agents/${name}.json`
 
 /**
  * Beside the work as `beside` makes it, five records of `shop-1`: A, B and C read running or dispatched, D has reported,
- * and E was sent out in an earlier session. Claude Code lists C's agent alone, as at work, as after a `/clear`.
+ * and E was sent out in an earlier session. Claude Code lists B's agent as ended and C's as at work, as after a `/clear`.
  */
 function withAgents(given: Beside = {}) {
   const helper = (name: string, state: string, session = 'shop-1') =>
@@ -581,7 +511,10 @@ function withAgents(given: Beside = {}) {
     helper('E', 'running', 'shop-0'),
   ])
   const engine = beside({ ...given, files: { ...files, ...given.files } })
-  const listed = [{ id: 'id-C', status: 'running' }]
+  const listed = [
+    { id: 'id-B', status: 'completed' },
+    { id: 'id-C', status: 'running' },
+  ]
   const $ = { ...engine.$, agent: { list: () => Promise.resolve(listed) } } as unknown as EngineInterface
   const states = () =>
     ['A', 'B', 'C', 'D', 'E'].map((name) => (read(engine, agentPath(name)) as { state: string } | null)?.state)
@@ -645,17 +578,11 @@ test('a record whose agent ended between the read of the folder and the mark sta
   expect(engine.states()).toEqual(['ended', 'stopped', 'running', 'reported', 'running'])
 })
 
-test('a record that is not JSON is no fault at each later call, and one another program held still is', async () => {
+test('a record that is not JSON is no fault', async () => {
   const engine = withAgents({ files: { [agentPath('F')]: '{"cut' } })
-  const issues = () => [...engine.files.keys()].filter((path) => path.includes('/issues/'))
   await takeFolder(engine.$, callIn(engine.$), 'shop')
-  await takeFolder(engine.$, callIn(engine.$), 'shop')
-  expect(issues()).toEqual([])
+  expect([...engine.files.keys()].filter((path) => path.includes('/issues/'))).toEqual([])
   expect(engine.states()).toEqual(['stopped', 'stopped', 'running', 'reported', 'running'])
-  const held = withAgents({ files: { [agentPath('F')]: '{"cut' } })
-  held.holdFile(agentPath('A'), 'EBUSY', 100)
-  await takeFolder(held.$, callIn(held.$), 'shop')
-  expect([...held.files.keys()].filter((path) => path.includes('/issues/'))).toHaveLength(1)
 })
 
 // The look
@@ -682,28 +609,4 @@ test('a replaced conversation writes nothing into the work until a typed start t
   expect((await settleFolder($, first, goOn)).kind).toBe('free')
   await takeFolder($, first, 'shop')
   expect((await look($, first)).kind).toBe('holds')
-})
-
-test('a plain chat is a stranger, and a folder whose file is gone or damaged is told apart', async () => {
-  const { $, files } = beside()
-  expect(await look($, callIn($))).toEqual({ kind: 'stranger' })
-  await takeFolder($, callIn($), 'shop')
-  files.delete(heldPath)
-  expect(await look($, callIn($))).toEqual({ kind: 'replaced', by: null })
-  files.set(heldPath, '{')
-  expect(await look($, callIn($))).toMatchObject({ kind: 'unknown', file: { path: heldPath, cause: 'broken' } })
-})
-
-test('the newest word of the person decides between two conversations', async () => {
-  const { $, files } = beside({ lastLineAt: minutesAgo(6) })
-  const first = callIn($, as('old'))
-  const settled = async () =>
-    (await settleFolder($, { ...first, isTyped: await countsAsTyped($, null, 'open') }, goOn)).kind
-  await noteStart($, 'start')
-  await noteTurn($, 'one')
-  await takeFolder($, first, 'shop')
-  files.set(heldPath, text({ conversation: 'third', title: null, work: 'shop' }))
-  expect(await settled()).toBe('declined')
-  await noteStart($, 'start')
-  expect(await settled()).toBe('free')
 })

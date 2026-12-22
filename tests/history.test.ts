@@ -25,6 +25,6 @@ test('a folder has git where Claude Code finds a checkout of it, and a linked wo
 
 test('a folder without a checkout, or with one of another system, has none', async () => {
   for (const other of [null, { ...copy, vcs: 'jj' }]) {
-    expect(await historyOf(detecting(other), '/shop')).toEqual({ git: 'no', outer: null })
+    expect(await historyOf(detecting(other), '/shop')).toEqual({ git: 'no', outer: null, hasRepository: false })
   }
 })

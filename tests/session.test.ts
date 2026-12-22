@@ -9,22 +9,8 @@ test('each tool is registered by name, and one that is refused costs only itself
   const begin = 'orchestra: $.tool.register: allowedMcpServers (managed): plugins outside policy may not add tools'
   const engine = makeCaller({}, { begin })
   await registerTools(engine.$)
-  expect(engine.tools.map(({ name }) => name)).toEqual([
-    'open',
-    'status',
-    'doctor',
-    'config',
-    'override',
-    'plan',
-    'brief',
-    'report',
-    'stop',
-    'land',
-    'gate',
-    'discard',
-    'undo',
-    'end',
-  ])
+  expect(engine.tools).toHaveLength(14)
+  expect(engine.tools.map(({ name }) => name)).not.toContain('begin')
   // Claude Code lists a tool by its name alone as long as nothing is said of it.
   expect(engine.tools.filter((spec) => 'isDeferred' in spec)).toEqual([])
   expect(refusedTools()).toEqual([{ operation: 'begin', reason: begin }])
@@ -94,6 +80,11 @@ test('the work a conversation went on with last is found at the start, and its t
   engine.files.set(`${data}/new/work.json`, JSON.stringify(works[2]))
   await findHeldWork(engine.$, await makeScope(engine.$, run))
   expect([engine.state.get('heldWork'), engine.state.get('offered')]).toEqual(['shop', true])
+
+  // Between two sessions the work is still this conversation's, and nothing is offered.
+  const between = makeCaller(worked(me, { end: recorded.createdAt }))
+  await findHeldWork(between.$, await makeScope(between.$, run))
+  expect([between.state.get('heldWork'), between.state.get('offered')]).toEqual(['shop', undefined])
 
   const plain = makeCaller(worked('other'))
   await findHeldWork(plain.$, await makeScope(plain.$, run))

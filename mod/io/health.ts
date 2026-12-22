@@ -42,6 +42,7 @@ import { storeTexts } from '../text/store.ts'
 import { readSettings, type Settings } from './config.ts'
 import { readVersions } from './fault.ts'
 import { readHeld } from './holder.ts'
+import { isSandboxed } from './sandbox.ts'
 import { readEntries, readJson, readLines } from './store.ts'
 import { findWorks } from './works.ts'
 
@@ -114,13 +115,11 @@ async function describePassedOver(settings: Promise<Settings>): Promise<readonly
 /** Claude Code's own settings that change how orchestra works. Of the variables only this one's value is shown. */
 async function describeSettings($: EngineInterface): Promise<readonly string[]> {
   const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
-  const sandbox = await $.settings.read({ key: 'sandbox' })
-  const isSandboxed =
-    typeof sandbox === 'object' && sandbox !== null && 'enabled' in sandbox && sandbox.enabled === true
+  const isOn = await isSandboxed($)
   const window = await $.env.get('CLAUDE_CODE_AUTO_COMPACT_WINDOW')
   return [
     ...(mode === undefined ? [] : [statusTexts.mode(mode)]),
-    ...(isSandboxed ? [statusTexts.sandbox] : []),
+    ...(isOn ? [statusTexts.sandbox] : []),
     ...(window === undefined || window === '' ? [] : [statusTexts.window(window)]),
   ]
 }
