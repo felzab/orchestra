@@ -1,7 +1,7 @@
 // What a person reads of `remove` about the things outside orchestra's own two folders.
 
-/** A command the person copies. The folder may hold a space. */
-const inFolder = (folder: string, command: string): string => `git -C "${folder}" ${command}`
+/** A command the person copies, marked so that its end shows between two sentences. The folder may hold a space. */
+const inFolder = (folder: string, command: string): string => `\`git -C "${folder}" ${command}\``
 const unlock = (folder: string, tree: string): string => inFolder(folder, `worktree unlock "${tree}"`)
 
 /** Why the excluded line stays, each behind the line and its file. */
@@ -45,10 +45,10 @@ export const outsideTexts = {
     'Whoever deletes this folder deletes all those commits.' +
     (borne.length === 0
       ? ''
-      : ` Its Git commits bear ${listBorne(borne)}, and new ones will too until you set your own in Git: ${setOwn(folder, borne)}`),
+      : ` Its Git commits bear ${listBorne(borne)}, and new ones will too until you set your own in Git: ${setOwn(folder, borne)}.`),
   /** The repository is the person's own. */
   settings: (folder: string, borne: readonly Borne[]): string =>
-    `Orchestra wrote ${listBorne(borne)} into this project's Git settings, and each new Git commit bears that until you set your own: ${setOwn(folder, borne)}`,
+    `Orchestra wrote ${listBorne(borne)} into this project's Git settings, and each new Git commit bears that until you set your own: ${setOwn(folder, borne)}.`,
   projectConfig:
     "It stays. It holds this project's settings for orchestra and nothing else. You can delete it if nobody uses orchestra in this project any more.",
 
@@ -72,7 +72,7 @@ export const outsideTexts = {
       'This copy of the project for an agent stays, and it may hold work that is in no Git commit.',
       ...(isOnNone
         ? [
-            `Its last Git commit is on no branch and would be lost with it. To keep it: ${inFolder(tree, `branch worktree-${tree.split('/').at(-1) ?? ''}-detached`)}`,
+            `Its last Git commit is on no branch and would be lost with it. To keep it: ${inFolder(tree, `branch worktree-${tree.split('/').at(-1) ?? ''}-detached`)}.`,
           ]
         : []),
       ...(unlisted === null
@@ -82,20 +82,20 @@ export const outsideTexts = {
               : [
                   `This copy holds links, which are shortcuts to folders outside it. Delete each shortcut itself first and do not open it: on Windows the command below would otherwise empty the folder it leads to. The links: ${links.join(', ')}.`,
                 ]),
-            ...(lock === null ? [] : [`${lockedBy(lock)} ${unlock(folder, tree)}`]),
+            ...(lock === null ? [] : [`${lockedBy(lock)} ${unlock(folder, tree)}.`]),
             // Windows ends a path at 260 signs otherwise, and the removal stops half way.
-            `To delete the copy: git -c core.longpaths=true -C "${folder}" worktree remove "${tree}"`,
+            `To delete the copy: \`git -c core.longpaths=true -C "${folder}" worktree remove "${tree}"\`.`,
           ]
         : [`${unlisted} So no command that deletes the copy is given here.`]),
     ].join(' '),
   branchName: (branch: string): string => `the Git branch ${branch}`,
   /** `bar` is the sentence on what stands on it, or empty. */
   branch: (folder: string, branch: string, bar: string): string =>
-    `It stays, with the work in its Git commits. ${bar}Deleting the branch deletes for good whatever of that work is on no other branch: ${inFolder(folder, `branch -D ${branch}`)}`,
+    `It stays, with the work in its Git commits. ${bar}Deleting the branch deletes for good whatever of that work is on no other branch: ${inFolder(folder, `branch -D ${branch}`)}.`,
   copyAbove: 'Delete the copy of the project named above first. ',
   copyGone: (folder: string, tree: string, isLocked: boolean): string =>
     'Its folder is gone already. Tell Git so first: ' +
-    `${isLocked ? `${unlock(folder, tree)} and then ` : ''}${inFolder(folder, 'worktree prune')} `,
+    `${isLocked ? `${unlock(folder, tree)} and then ` : ''}${inFolder(folder, 'worktree prune')}. `,
   folderOn: (path: string): string =>
     `Your project's folder ${path} is on this branch now. Switch it to another branch first; do not delete the folder. `,
   notAsked:

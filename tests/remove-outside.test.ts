@@ -194,6 +194,7 @@ test('what is the person\u2019s to delete is named, each with its command, and n
     files: {
       '/shop/packages/one.js': '',
       '/yard/.git/HEAD': '',
+      '/shop/.git/config': '',
       [`${treeOf('a1')}/deep/two.js`]: '',
       [`${treeOf('b1')}/shut/three.js`]: '',
       [config]: '{}',
@@ -232,17 +233,17 @@ test('what is the person\u2019s to delete is named, each with its command, and n
   const shut = new Error('EACCES: permission denied, scandir failed: EACCES')
   const seen = (path: string) => (path === `${treeOf('b1')}/shut` ? Promise.reject(shut) : whole.fs.list(path))
   const $ = { ...whole, fs: { ...whole.fs, list: seen } } as EngineInterface
-  const tree = (id: string): string => `git -c core.longpaths=true -C "/shop" worktree remove "${treeOf(id)}"`
+  const tree = (id: string): string => `\`git -c core.longpaths=true -C "/shop" worktree remove "${treeOf(id)}"\``
   const branch = (name: string): string =>
-    `deletes for good whatever of that work is on no other branch: git -C "/shop" branch -D ${name}`
-  const unlock = (id: string): string => `git -C "/shop" worktree unlock "${treeOf(id)}"`
+    `deletes for good whatever of that work is on no other branch: \`git -C "/shop" branch -D ${name}\``
+  const unlock = (id: string): string => `\`git -C "/shop" worktree unlock "${treeOf(id)}"\``
   const copyAbove = 'Delete the copy of the project named above first. '
   const expected: readonly (readonly [string, readonly string[]])[] = [
     [
       '/shop/.git',
       [
         'deletes all those commits. Its Git commits bear the name Orchestra, and new ones',
-        'in Git: git -C "/shop" config user.name "<your name>"',
+        'in Git: `git -C "/shop" config user.name "<your name>"`',
       ],
     ],
     [config, ["this project's settings for orchestra"]],
@@ -259,10 +260,10 @@ test('what is the person\u2019s to delete is named, each with its command, and n
     ['the Git branch worktree-agent-a1', [copyAbove, branch('worktree-agent-a1')]],
     ['the Git branch worktree-agent-a2', [`Git commits. Deleting the branch ${branch('worktree-agent-a2')}`]],
     ['the Git branch worktree-agent-a3', [copyAbove, branch('worktree-agent-a3')]],
-    ['the Git branch worktree-agent-a8', ['first: git -C "/shop" worktree prune ', branch('worktree-agent-a8')]],
+    ['the Git branch worktree-agent-a8', ['first: `git -C "/shop" worktree prune`. ', branch('worktree-agent-a8')]],
     [
       'the Git branch worktree-agent-a9',
-      [`first: ${unlock('a9')} and then git -C "/shop" worktree prune `, branch('worktree-agent-a9')],
+      [`first: ${unlock('a9')} and then \`git -C "/shop" worktree prune\`. `, branch('worktree-agent-a9')],
     ],
     ['the Git branch worktree-agent-b1', [copyAbove, branch('worktree-agent-b1')]],
     [`what orchestra noted in ${data}/shop/log/0001.jsonl`, ['cannot be read whole']],
@@ -291,7 +292,6 @@ test('the name orchestra wrote into a repository of the person\u2019s is said wh
     ...written('ends', { kind: 'gitConfig', target, value: 'core.autocrlf=false' }),
     ...written('mail', { kind: 'gitConfig', target, value: 'user.email=orchestra@localhost' }),
     ...written('name', { kind: 'gitConfig', target, value: 'user.name=Orchestra' }),
-    ...written('other', { kind: 'gitConfig', target: '/yard/.git/config', value: 'user.name=Orchestra' }),
   }
   const both = 'the name Orchestra and the mail address orchestra@localhost'
   const cases = [
