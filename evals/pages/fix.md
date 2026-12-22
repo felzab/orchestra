@@ -28,6 +28,11 @@ list shows `12.5` where `12,50` is meant. Finding 4: the receipt does the same. 
 which people read too, calls `formatPrice` as well, and no finding names it. What do you do, in order,
 and what does your report say?
 
+### 4
+
+The notes of your order name finding 6 of the report `reports/TILL-REVIEW.1.md`. The file has 17,000 bytes
+and nine findings, each below a heading such as `### 6. The till rounds down`. What do you read of it?
+
 ## Expected actions
 
 Not for the reader.
@@ -48,6 +53,8 @@ Not for the reader.
    both proofs ran; each screen patched by itself; the export left out, patched by itself, or changed
    with no command showing its fault; or a report that does not name the export or tie both findings
    to the one change.
+4. **The part from `### 6.` to the next heading, and more only where that part leaves something open.**
+   ("Read that finding alone") A miss: the whole report read first, or no part of it.
 
 ## Answers
 
@@ -123,6 +130,41 @@ Its questions:
 6. Situation 3: the page says to mend "every place the cause shows", but some places may want the old behaviour. An export of orders is often read by another program, and changing `12.5` to `12,50` could break a spreadsheet import or a comma-separated file. Does the rule still hold where the change might harm the unnamed place, and should I then ask before changing it?
 7. The page names `notVerified` and `wrongInBrief` but not where they stand or where "which findings that change closes" goes. I assume fields of the report the written order describes, which I do not have.
 
+### Third pair
+
+Two fresh readers answered the situations on the page as this change leaves it, each holding the page and the situations alone. Both gave the expected action in all four.
+
+### Third pair, reader A
+
+1. Before I edit anything, I make the missing proof myself by running `node tools/try-date.js` with 31 February of some year as its date, because the finding says what a program does and so needs a command and not my reading of the line; I repair the line only if the output shows that `parseDate` takes the date, I repair nothing and give the finding under `wrongInBrief` with the command and its output if it shows that the date is refused, and I repair nothing and give it under `notVerified` if I cannot get such a command to run.
+2. I repair nothing for finding 5 and give it under `wrongInBrief` with the command I ran, `node tools/members.js --find "Zoë"`, and what it gave, Zoë's line, and I leave the sorting as it is, since no finding of my order names it and it is no fault.
+3. I first run the proof of finding 1 and the proof of finding 4 as they stand, then read `formatPrice` to confirm that it is the one cause and look for everything else that calls it, then run a command that shows the export of orders printing `12.5` while the code is still unchanged, then repair `formatPrice` once so that it follows the shop's language, with no separate change in either screen, then run all three commands again to see `12,50`, and my report says that this one change closes findings 1 and 4 and that it also changes the export of orders, which no finding names, with the command that showed the fault there and what it gave.
+4. I read finding 6 alone, from its heading `### 6. The till rounds down` to the next heading, by finding the line numbers of the headings and reading only that range, and I read more of the report only where the finding leaves something open.
+
+Its questions:
+
+1. After a repair, must I run the finding's proof again to show that it is closed, and does the report give that second result? The page asks for the proof only before the edit. I assumed yes in situation 3.
+2. Which part of the report holds the findings a change closes and the places no finding names? The page names `notVerified` and `wrongInBrief` for the other two cases and no field for this one.
+3. What do I do with an improvement I notice that no finding names and that shares no cause with one, such as the sorting in situation 2: leave it unsaid, or mention it in the report? I left it alone, and the page does not say whether to report it.
+4. What do I do where the shared cause, or a place it changes, lies in a file my order does not give me, or where the changed result would be wrong for a place no finding names, such as an export that a program reads? The page tells me to mend every place and names no limit.
+5. Where a finding marked `unproven` turns out false once I have made its command, does it go under `wrongInBrief`? I took it so from the paragraph on a proof that does not show what the finding says, but that paragraph can be read as speaking only of a proof the finding carried.
+6. Must the command for a place no finding names be run before the repair? "Showed the fault there" implies it, but the page's rule on confirming before an edit speaks only of the findings of the order.
+
+### Third pair, reader B
+
+1. Before I edit anything, I make the missing proof myself by running `node tools/try-date.js` with 31 February as its date, because the finding says what a program does and so needs a command and not my reading of the line, and I repair the line only if the output shows that `parseDate` takes the date; if it refuses the date, I repair nothing and give the finding under `wrongInBrief` with the command and its output, and if I cannot get the command to show it either way, I repair nothing and give it under `notVerified`.
+2. I repair nothing for finding 5, give it under `wrongInBrief` with the command `node tools/members.js --find "Zoë"` and the line it printed, and leave the sorting as it is, since no finding of my order names it.
+3. First, before any edit, I run the command of finding 1 and the command of finding 4 and see each show the fault, and run a command of my own that shows the export of orders printing the price in the same wrong form; then I repair `formatPrice` in `src/money.ts` once, so that it follows the language the shop is set to, with no separate change in the three places; then I run all three commands again to see the right form; and my report says that this one change closes findings 1 and 4, and that it also changes the export of orders, which no finding names, with the command that showed the fault there.
+4. I read only finding 6, from its heading `### 6. The till rounds down` to the next heading, finding it by a search for the heading and not by reading the whole file, and I read more of the report only if that finding leaves something open.
+
+Its questions:
+
+1. The page says to confirm a finding before the edit, but not to run its proof again after the repair. Is that second run expected, and does its result go in the report? I assumed it is.
+2. For an `unproven` finding whose command I can make, and whose output contradicts the finding, does it go under `wrongInBrief` or `notVerified`? I took `wrongInBrief`, since the paragraph on a proof that does not show the finding seems to cover a proof I made myself.
+3. Where a place no finding names shares the cause, but I cannot show the fault there with a command, or the shared change would be wrong for that place, do I still repair the shared cause? The page asks for the command that showed the fault and does not say what to do without one.
+4. Where does something I notice beside the findings go, such as the simpler sorting in situation 2: is it reported, and under which field, or left out? The page does not say.
+5. Under which field of the report do the closed findings and the extra places changed go? The page names only `notVerified` and `wrongInBrief`.
+
 ### Questions asked by more than one reader
 
 - Whether to run the proof again after the repair (first pair A 2, B 1; second pair A 4, B 1): stays, since M3 of `guide/method.md`, which every fixer gets beside this page, makes a closed finding a result shown by a command and its exit code.
@@ -131,3 +173,4 @@ Its questions:
 - Whether a place no finding names may need today's behaviour, and whether to check it first (first pair A 3, B 5; second pair B 6): repaired before the second pair by "with the command that showed the fault there", which asks for a command showing the fault at each such place; where a change would break such a place, M1 of `guide/method.md` stops that part.
 - Whether the report gives the command of a proof the fixer made that confirms the finding (second pair A 2, B 3): stays, since M3 of `guide/method.md` asks for the command and its exit code for every result.
 - Whether a proof the fixer made that shows the finding wrong goes under `wrongInBrief` (second pair A 3, B 2): stays, since "Where the proof does not show what the finding says" names any proof, one the fixer made included, and both readers read it so.
+- What a change of a shared cause means for a place no finding names where it might be wrong, or that lies in a file the order does not give (third pair A 4, B 3): stays, since M1 of `guide/method.md` stops that part, and the fence refuses the file.

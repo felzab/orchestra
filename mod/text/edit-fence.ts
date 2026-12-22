@@ -6,6 +6,9 @@ export const editFenceTexts = {
     places.length === 0
       ? `${path} cannot be changed, since this agent may change no file now`
       : `${path} is in none of the places this agent may change now: ${places.map((place) => place.path).join(', ')}`,
+  /** For an agent with a copy of the project, where `copy` is the same file or folder in it. */
+  original: (path: string, copy: string): string =>
+    `${path} belongs to the project's own folder, and this agent works in a copy of the project: change ${copy} instead`,
   /** `copy` is the same file in the worktree the session runs in. */
   mainCheckout: (path: string, copy: string): string =>
     `${path} belongs to the project's main folder, but this session works in a separate copy of the whole project, a Git worktree: change ${copy} instead`,

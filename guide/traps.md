@@ -6,7 +6,8 @@ since a plain `grep` there can be that same search. Believe a zero only once the
 a line you know exists in that folder.
 
 **T5 · A check behind a pipe.** The exit code is the last command's, so `| tail` turns a failure into
-a success. Run a check by itself, and send a long output to a file, which keeps the exit code.
+a success. Run a check by itself, and send a long output to a file, which keeps the exit code. Then read
+back only the lines you need, since each later step pays again for what you have read.
 
 **T3 · Backslashes in a shell command.** One of two can vanish. Write such text with the Write tool and
 pass the file.
@@ -22,4 +23,5 @@ it write its own end into a file in your own tree, or in the session's scratchpa
 run with the Bash tool: `<command> > <file> 2>&1; echo "exit $?" >> <file>`. Take the result from the
 file's last line `exit <code>`, since the tool's exit code is that of `echo`. Where the command still
 moves, do the rest of your order, then read the file's end with the Read tool until that line stands,
-and only then call `report`.
+with `sleep 100` between two looks, and only then call `report`. A single wait of over five minutes costs
+more than many looks, since your whole conversation is then paid for anew.

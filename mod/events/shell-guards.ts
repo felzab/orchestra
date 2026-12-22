@@ -72,7 +72,7 @@ const listsAll = (program: string, args: readonly string[]): boolean =>
   /^(?:get-childitem|gci|ls|dir)$/.test(program) && args.some((arg) => /^env:[\\/]?\*?$/i.test(arg))
 
 interface Loss {
-  readonly kind: 'reset' | 'clean' | 'push'
+  readonly kind: 'reset' | 'restore' | 'clean' | 'push'
   /** The folders behind `-C`, each seen from the one before it. */
   readonly folders: readonly string[]
   /** Whether an option names the checkout, wherever the command runs. */
@@ -90,13 +90,33 @@ function lossOf(args: readonly string[]): Loss | null {
     if (option === '-C') folders.push(args[at + 1] ?? '')
     if (/^(?:-[Cc]|--(?:git-dir|work-tree|namespace|config-env))$/.test(option)) at += 1
   }
-  const kind = args[at]
-  const own = args.slice(at + 1)
-  const isLoss =
-    (kind === 'reset' && own.includes('--hard')) ||
-    (kind === 'clean' && !isDryRun(own)) ||
-    (kind === 'push' && own.some((arg) => /^(?:\+|-[^-o]*f|--mirror$|--force(?:-with-lease(?:=.*)?)?$)/.test(arg)))
-  return isLoss ? { kind, folders, namesCheckout } : null
+  const kind = lossBy(args[at] ?? '', args.slice(at + 1))
+  return kind === null ? null : { kind, folders, namesCheckout }
+}
+
+/** By git's manual. Behind an `s`, a `b`, a `c` or an `o` in a word of letters stands that option's own value. */
+function lossBy(command: string, args: readonly string[]): Loss['kind'] | null {
+  const has = (option: RegExp): boolean => args.some((arg) => option.test(arg))
+  // One file by its name is daily work.
+  const namesAll = has(/^(?:\.|:\/)$/)
+  switch (command) {
+    case 'reset':
+      return args.includes('--hard') ? 'reset' : null
+    case 'checkout':
+      return namesAll || has(/^(?:-[^-bB]*f|--force$)/) ? 'restore' : null
+    case 'switch':
+      return has(/^(?:-[^-cC]*f|--force$|--discard-changes$)/) ? 'restore' : null
+    case 'restore': {
+      const isIndexAlone = has(/^(?:-[^-s]*S|--staged$)/) && !has(/^(?:-[^-s]*W|--worktree$)/)
+      return namesAll && !isIndexAlone ? 'restore' : null
+    }
+    case 'clean':
+      return isDryRun(args) ? null : 'clean'
+    case 'push':
+      return has(/^(?:\+|-[^-o]*f|--mirror$|--force(?:-with-lease(?:=.*)?)?$)/) ? 'push' : null
+    default:
+      return null
+  }
 }
 
 /** Whether `git clean` only lists. What stands behind an `e` is the pattern of `-e`, in the same word or in the next. */
@@ -115,7 +135,8 @@ interface Asked {
 /**
  * Whether the checkout an agent's git acts on lies in one of the agent's places, or in a folder the command works out,
  * which nobody can tell. The checkout is asked for and not the folder: a tree that lost its `.git` is a folder of the
- * main checkout. The agent's tree is told by the shell's folder, which names one of an agent without a record too.
+ * main checkout. The look by the shell's folder is for the agent of another plugin with a worktree of its own, of which
+ * `placesOf` knows nothing.
  */
 async function isInOwnPlace($: EngineInterface, scope: Scope, asked: Asked): Promise<boolean> {
   const { agentId, cwd, call, command, part, loss } = asked

@@ -87,7 +87,7 @@ type Judged = 'free' | 'denied' | 'secret' | 'shut'
 
 async function judge($: EngineInterface, scope: Scope, { code, path }: Change): Promise<Judged> {
   const whole = `${scope.place.workspace}/${path}`
-  const isDenied = (await ruleFor($, scope, 'read', whole).catch(() => 'deny')) === 'deny'
+  const isDenied = (await ruleFor($, 'read', whole).catch(() => 'deny')) === 'deny'
   const isPrivate = code === '??' && isPrivateName(path)
   const isKey = /\.key$/i.test(path)
   // What is no UTF-8 in a name arrives as this sign, and git would leave out no file of the name with it.

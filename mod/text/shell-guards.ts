@@ -9,6 +9,8 @@ export const guardTexts = {
     'This prints every environment variable, and keys and passwords can be among them: read the one you need by its name',
   reset:
     '"git reset --hard" throws away every change to the files that is in no Git commit yet, and with an older commit named it also takes the newer Git commits off the branch. Whether that may go is for the person to decide',
+  restore:
+    'This throws away the changes to the files here that are in no Git commit yet, and whether they may go is for the person to decide',
   clean:
     '"git clean" deletes the files Git does not track, which no Git commit can bring back, and whether they may go is for the person to decide',
   push: "A forced push replaces what stands on the remote, the project's copy on GitHub or another host. Git commits that are only there are lost. Whether they may go is for the person to decide",
