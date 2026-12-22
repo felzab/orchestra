@@ -8,6 +8,7 @@ import { broken, makeCaller, me, run, worked } from './caller.ts'
 const secret = '/shop/.env'
 const read = { tool: 'Read', input: { file_path: secret } }
 const change = { tool: 'Write', input: { file_path: secret, content: '' } }
+const edit = { tool: 'Edit', input: { file_path: secret, old_string: '', new_string: '' } }
 
 /** Claude Code with these rules in force, `undefined` where it gives none, and this answer to a question on each tool. */
 function asking(answer: (tool: string) => Promise<ToolCheckResult>) {
@@ -49,9 +50,9 @@ test('where a rule can say something of files, or the rules are not known, Claud
   ] as const) {
     for (const [use, calls] of [
       ['read', [read]],
-      ['change', [change]],
+      ['change', [change, edit]],
     ] as const) {
-      const claude = asking((tool) => Promise.resolve(tool === calls.at(-1)?.tool ? denied : allowed))
+      const claude = asking((tool) => Promise.resolve(calls.some((call) => call.tool === tool) ? denied : allowed))
       claude.setRules(rules)
       expect([rules, await claude.ask(use), claude.calls]).toEqual([rules, 'deny', calls])
     }
@@ -88,6 +89,19 @@ test("an ask counts where it names the person's rule, and not where the mode or 
   ] as const) {
     const claude = asking(() => Promise.resolve(answer))
     expect([answer, await claude.ask('change')]).toEqual([answer, says])
+  }
+})
+
+test('a rule on one whole tool that changes files bars no file, and hides no rule on the path', async () => {
+  const asks: ToolCheckResult = { decision: 'ask', rule: 'Edit(./.env)' }
+  for (const [onWrite, onEdit, says] of [
+    [denied, allowed, null],
+    [allowed, denied, null],
+    [denied, asks, 'ask'],
+    [asks, denied, 'ask'],
+  ] as const) {
+    const claude = asking((tool) => Promise.resolve(tool === 'Write' ? onWrite : onEdit))
+    expect([onWrite, onEdit, await claude.ask('change')]).toEqual([onWrite, onEdit, says])
   }
 })
 

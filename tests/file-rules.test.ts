@@ -31,8 +31,8 @@ interface Setting {
   readonly root?: string
   /** Links beside the one every call has. */
   readonly links?: Readonly<Record<string, string>>
-  /** What Claude Code says of an original, by its path. */
-  readonly answer?: (path: string) => Promise<ToolCheckResult>
+  /** What Claude Code says of an original, by its path and the tool it is asked with. */
+  readonly answer?: (path: string, tool: string) => Promise<ToolCheckResult>
 }
 
 /** The person's `Read` rules on three places of the project, whichever folder the session runs in. */
@@ -68,7 +68,7 @@ async function make(
       ...engine.$.tool,
       check: (call: { readonly tool: string; readonly input: { readonly file_path: string } }) => {
         asked.push(`${call.tool} ${call.input.file_path}`)
-        return answer(call.input.file_path)
+        return answer(call.input.file_path, call.tool)
       },
     },
   } as unknown as EngineInterface
@@ -118,7 +118,7 @@ test("each tool's call on a copy of a file the person denied is refused with the
   ]
   for (const [tool, path, question, setting] of cases) {
     const { deny, asked, check } = await make(tool, path, setting)
-    expect([tool, path, asked]).toEqual([tool, path, [question]])
+    expect([tool, path, asked[0]]).toEqual([tool, path, question])
     expect(deny).toContain(`Orchestra refused "${tool}".`)
     expect(deny).toContain(`The person's own permission rules forbid this for ${question.split(' ')[1] ?? ''}, and`)
     expect(deny).not.toContain('override')
@@ -126,6 +126,20 @@ test("each tool's call on a copy of a file the person denied is refused with the
     expect([tool, path, (await check()).decision]).toEqual([tool, path, 'deny'])
   }
   expect((await make('Read', `${tree('a1')}/.env`)).lines).toEqual(['refused'])
+})
+
+test('a rule that denies a file to Read bars Edit and Write there and no NotebookEdit, and one that asks bars none', async () => {
+  const path = `${tree('a1')}/src/a.txt`
+  const barred = async (decision: 'ask' | 'deny') => {
+    const answer = (_path: string, tool: string): Promise<ToolCheckResult> =>
+      Promise.resolve(tool === 'Read' ? { decision, rule: 'Read(//shop/src/**)' } : { decision: 'allow' })
+    const calls = ['Edit', 'Write', 'NotebookEdit'].map((tool) => make(tool, path, { answer }))
+    return (await Promise.all(calls)).map(({ deny }) => deny !== null)
+  }
+  expect([await barred('deny'), await barred('ask')]).toEqual([
+    [true, true, false],
+    [false, false, false],
+  ])
 })
 
 test('a file no rule names goes through, and what is no copy, or names no file, is left to Claude Code', async () => {
