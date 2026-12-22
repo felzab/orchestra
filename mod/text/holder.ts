@@ -45,7 +45,10 @@ export const holderStrings = {
     const when = at === null ? 'at a time that cannot be read' : moment(at)
     return (
       `'${work}' was last worked on in ${inConversation(title)} ${when}. ${thenStops}` +
-      (helpers.length === 0 ? '' : ` These agents had not reported: ${helpers.join(', ')}.`)
+      (helpers.length === 0
+        ? ''
+        : ' Its agents may work on for a while longer, so close it before their work is merged with Git or given up. ' +
+          `These agents had not reported: ${helpers.join(', ')}.`)
     )
   },
 
