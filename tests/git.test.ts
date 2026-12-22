@@ -73,8 +73,60 @@ test('the paths of an add come from standard input, and a file nobody can read f
   expect(await add()).toEqual([0, 'A  mine.txt\nA  open.txt\n?? my.key\n'])
 })
 
+test('a file another program holds stays, and each command leaves what git leaves beside it', async () => {
+  const { $, made } = shopWithGit()
+  const text = (name: string): Promise<string> => $.fs.read(`/shop/${name}`).catch(() => 'gone')
+  const files = () => Promise.all(['a.txt', 'gone.txt', 'held.txt', 'new.txt'].map(text))
+  for (const name of ['a', 'gone', 'held']) await $.fs.write(`/shop/${name}.txt`, 'old')
+  const commit = async (message: string) => {
+    await git($, '/shop', ['add', '-A'])
+    await git($, '/shop', ['commit', '-m', message])
+  }
+  await commit('old')
+  await git($, '/shop', ['switch', '-c', 'side'])
+  for (const name of ['a', 'held', 'new']) await $.fs.write(`/shop/${name}.txt`, 'young')
+  await $.fs.remove('/shop/gone.txt')
+  await commit('young')
+  await git($, '/shop', ['switch', 'shop-1'])
+  made.held.add('/shop/held.txt')
+  const merge = ['merge', '--no-ff', '--no-edit', 'side']
+
+  // As the real one does, seen on Windows with a file that is open for reading alone.
+  expect(await after($, '/shop', merge)).toEqual([2, '?? new.txt\n'])
+  expect(await files()).toEqual(['old', 'old', 'old', 'young'])
+  await $.fs.remove('/shop/new.txt')
+  expect(await after($, '/shop', ['switch', 'side'])).toEqual([0, ' M held.txt\n'])
+  expect(await files()).toEqual(['young', 'gone', 'old', 'young'])
+  made.held.clear()
+  await git($, '/shop', ['checkout', '--', 'held.txt'])
+  await git($, '/shop', ['switch', 'shop-1'])
+  expect(await after($, '/shop', merge)).toEqual([0, ''])
+
+  made.held.add('/shop/held.txt')
+  const undone = await after($, '/shop', ['revert', '--no-edit', '-m', '1', 'HEAD'])
+  expect(undone).toEqual([128, ' M a.txt\n D new.txt\n?? gone.txt\n'])
+  expect(await git($, '/shop', ['revert', '--abort'])).toMatchObject({ exitCode: 128 })
+  await $.fs.write('/shop/held.txt', 'mine')
+  const back = ['restore', '--source=HEAD', '--staged', '--worktree', '--', 'a.txt', 'held.txt', 'new.txt']
+  expect(await after($, '/shop', back)).toEqual([255, ' M held.txt\n?? gone.txt\n'])
+
+  // One that cannot be read either stops a merge before anything is written, wherever it lies.
+  made.held.clear()
+  made.unreadable.add('/shop/held.txt')
+  await git($, '/shop', ['switch', '-c', 'later', 'side'])
+  await $.fs.write('/shop/b.txt', 'b')
+  await git($, '/shop', ['add', 'b.txt'])
+  await git($, '/shop', ['commit', '-m', 'b'])
+  await git($, '/shop', ['switch', 'shop-1'])
+  expect(await after($, '/shop', ['merge', '--no-ff', '--no-edit', 'later'])).toEqual([
+    128,
+    ' M held.txt\n?? gone.txt\n',
+  ])
+})
+
 test('a call the made-up git does not know, or would have to guess at, throws and is no answer', async () => {
   const { $ } = shopWithGit()
+  await $.fs.write('/shop/sub/a.txt', 'one\n')
   for (const [args, said, folder = '/shop'] of [
     [['stash'], 'does not know'],
     [['merge', '--squash', 'main'], 'does not know'],
@@ -83,6 +135,12 @@ test('a call the made-up git does not know, or would have to guess at, throws an
     [['commit', '--allow-empty', '-m', 'one', '--', 'a.txt'], 'does not know'],
     [['commit', '--allow-empty', '-m', 'one', '-m', 'two'], 'does not know'],
     [['branch', '-D', 'main', 'till'], 'does not know'],
+    [['checkout', '--', 'app/[id].txt'], '--literal-pathspecs'],
+    [['restore', 'a.txt'], '--staged --worktree'],
+    [['ls-files'], 'from the top', '/shop/sub'],
+    [['rev-parse', '--git-path', 'MERGE_HEAD'], '--verify --quiet'],
+    [['status', '--porcelain'], 'missing', '/shop/nowhere'],
+    [['checkout', 'main'], 'behind "--"'],
     [['init'], 'by "-b"'],
     [['init', '-b', 'main'], 'holds one repository', '/shop/till'],
   ] as const) {
@@ -97,7 +155,7 @@ test('where git would show a renamed file, or a name in quotes, a call that does
     ['diff', '--name-only', 'HEAD'],
     ['diff', '--numstat', 'HEAD'],
   ]
-  await $.fs.write('/shop/b.txt', await $.fs.read('/shop/a.txt'))
+  await $.fs.write('/shop/b.txt', `${await $.fs.read('/shop/a.txt')}and more\n`)
   await $.fs.remove('/shop/a.txt')
   await git($, '/shop', ['add', '-A'])
   for (const args of lists) {

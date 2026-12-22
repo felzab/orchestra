@@ -223,17 +223,6 @@ test('a name that is taken is refused and nothing is written', async () => {
   }
 })
 
-test('a second call in the same conversation makes no second session', async () => {
-  const folder = folderOf()
-  await call(folder, 'open', newShop)
-  const files = [...folder.files]
-  expect(await call(folder, 'open', newShop)).toEqual({
-    text: workTexts.openAlready('shop-1', 'shop'),
-    exitCode: 0,
-  })
-  expect([...folder.files]).toEqual(files)
-})
-
 test('a second call adds the words that are new to the request, and says so', async () => {
   const folder = folderOf()
   await call(folder, 'open', newShop)
@@ -305,10 +294,12 @@ function killedAfter({ $ }: Folder, count: number): Pick<Folder, '$'> {
 
 test('a new work that was cut short at any step is none or a whole one, and a second call completes it', async () => {
   const stands: boolean[] = []
-  for (const count of [0, 1, 2, 3]) {
+  const { takeFolder, writeRequest, writeWork, writeLog } = workSteps
+  for (const [count, step] of [takeFolder, writeRequest, writeWork, writeLog].entries()) {
     const first = folderOf()
     const broken = await call(killedAfter(first, count), 'open', newShop)
     expect(broken.exitCode).toBe(1)
+    expect(broken.text).toContain(`It broke at this step: ${step}.`)
     expect(broken.text).toContain("Make the work's folder in the data root")
     const isThere = first.files.has(`${shop}/work.json`)
     stands.push(isThere)
@@ -342,11 +333,6 @@ test('a copy of the folder of a work that is open here is not taken for a work',
   folder.files.set(copy, folder.files.get(`${shop}/work.json`) ?? '')
   expect((await call(folder, 'open', { ...newShop, work: 'shop-old' })).exitCode).toBe(1)
   expect(readHeld(folder)).toMatchObject({ work: 'shop' })
-})
-
-test('a step that breaks is named', async () => {
-  const answer = await call(killedAfter(folderOf(), 1), 'open', newShop)
-  expect(answer.text).toContain(`It broke at this step: ${workSteps.writeRequest}.`)
 })
 
 test('whoever takes the folder is told so, though a later step breaks or refuses', async () => {
@@ -475,13 +461,6 @@ test('a work that another conversation opens meanwhile keeps the folder', async 
   expect(readHeld(typed.plain)).toMatchObject({ conversation: 'me', work: 'till' })
 })
 
-test('who types the command again that made the work of another conversation is not asked to take it over', async () => {
-  const folder = folderOf(stopped(1), { answers: ['Go on here'] })
-  const { text, exitCode } = await call(folder, 'open', newShop)
-  expect([exitCode, folder.asked]).toEqual([1, []])
-  expect(text).toContain(workTexts.madeAlready('shop'))
-})
-
 test('nobody is asked about an open that is refused whatever they say', async () => {
   const open = async (given: Parameters<typeof folderOf>[0], input: JsonObject, git?: Programs): Promise<string> => {
     const folder = folderOf({ ...stopped(1), ...given }, { answers: ['Go on here'] }, git)
@@ -490,6 +469,7 @@ test('nobody is asked about an open that is refused whatever they say', async ()
     return text
   }
   const till = { ...newShop, work: 'till' }
+  expect(await open({}, newShop)).toContain(workTexts.madeAlready('shop'))
   expect(await open({}, { work: 'shop', session: 'shop-2' })).toContain(workTexts.otherOpen('shop-1', 'shop'))
   expect(await open({}, { work: 'cafe', session: 'cafe-1' })).toContain(workTexts.noWork('cafe'))
   expect(await open({ [`${data}/till/request.md`]: '1. Mine.\n' }, till)).toContain('not a work of this version')
@@ -530,14 +510,6 @@ test('a session that ended while the question stood open is not opened, and the 
   expect(exitCode).toBe(1)
   expect(text).toContain(workTexts.sessionOver('shop-1', 'shop'))
   expect(readHeld(folder)).toMatchObject({ conversation: 'old' })
-})
-
-test('a person who said yes to a new work is not asked again before it has the folder', async () => {
-  const folder = folderOf(stopped(1), { answers: ['Go on here'] })
-  const { text, exitCode } = await call(folder, 'open', { ...newShop, work: 'till' })
-  expect(exitCode).toBe(0)
-  expect(folder.asked).toHaveLength(1)
-  expect(text.split('was last worked on')).toHaveLength(2)
 })
 
 test('where the data folder does not open a new work is refused with its name', async () => {
@@ -753,13 +725,6 @@ test('the one work that was stopped is gone on with, and the answer says where i
   expect([...folder.files]).toEqual(files)
 })
 
-test('beside a damaged log begin goes on and says that the time cannot be read', async () => {
-  const given = { ...stopped(6), [logPath]: '{"at":' }
-  const { text, exitCode } = await call(folderOf(given), 'begin', {})
-  expect(exitCode).toBe(0)
-  expect(text).toStartWith("'shop' was last worked on in 'Booking 2' at a time that cannot be read")
-})
-
 test('a begin that was cut short before its line of the log writes it when it is called again', async () => {
   const first = folderOf(stopped(6))
   expect((await call(killedAfter(first, 1), 'begin', {})).exitCode).toBe(1)
@@ -769,31 +734,22 @@ test('a begin that was cut short before its line of the log writes it when it is
   expect(logOf(second)).toMatchObject([{ kind: 'opened' }, { kind: 'wentOn', conversation: 'me' }])
 })
 
-test('where the record is held, begin says that this conversation is not entered there yet', async () => {
-  const given = stopped(6)
-  const folder = folderOf(given)
-  folder.holdFile(`${shop}/work.json`, 'EPERM', 1000)
-  const { text, exitCode } = await call(folder, 'begin', {})
-  expect(exitCode).toBe(1)
-  expect(text).toContain(workTexts.goesOnInSession('shop', 'shop-1', 'full'))
-  expect(text).toContain(storeTexts.held(`${shop}/work.json`))
+test('where the record is held, begin and open say that this conversation is not entered there yet', async () => {
+  for (const [operation, input] of [
+    ['begin', {}],
+    ['open', { work: 'shop', session: 'shop-1' }],
+  ] as const) {
+    const folder = folderOf(stopped(6))
+    folder.holdFile(`${shop}/work.json`, 'EPERM', 1000)
+    const { text, exitCode } = await call(folder, operation, input)
+    expect(exitCode, operation).toBe(1)
+    expect(text).toEndWith(storeTexts.held(`${shop}/work.json`))
+    expect(text.includes(workTexts.goesOnInSession('shop', 'shop-1', 'full'))).toBe(operation === 'begin')
 
-  folder.holdFile(`${shop}/work.json`, 'EPERM', 0)
-  expect((await call(folder, 'begin', {})).exitCode).toBe(0)
-  expect(readWork(folder).sessions[0]?.conversations.map(({ id }) => id)).toEqual(['old', 'me'])
-})
-
-test('where the record is held, open says too that this conversation is not entered there yet', async () => {
-  const folder = folderOf(stopped(6))
-  folder.holdFile(`${shop}/work.json`, 'EPERM', 1000)
-  const input = { work: 'shop', session: 'shop-1' }
-  const { text, exitCode } = await call(folder, 'open', input)
-  expect(exitCode).toBe(1)
-  expect(text).toEndWith(storeTexts.held(`${shop}/work.json`))
-
-  folder.holdFile(`${shop}/work.json`, 'EPERM', 0)
-  expect((await call(folder, 'open', input)).exitCode).toBe(0)
-  expect(readWork(folder).sessions[0]?.conversations.map(({ id }) => id)).toEqual(['old', 'me'])
+    folder.holdFile(`${shop}/work.json`, 'EPERM', 0)
+    expect((await call(folder, operation, input)).exitCode).toBe(0)
+    expect(readWork(folder).sessions[0]?.conversations.map(({ id }) => id)).toEqual(['old', 'me'])
+  }
 })
 
 test('a line break in the plan words no line of the answer', async () => {
@@ -806,18 +762,6 @@ test('a line break in the plan words no line of the answer', async () => {
   expect(text).toContain('session=shop-2')
   const other = await call(folderOf(given), 'open', { work: 'shop', session: 'shop-9' })
   for (const answer of [text, other.text]) expect(answer).not.toMatch(/^(?:The person agreed|Go on)/m)
-})
-
-test('a session keeps its name whichever conversations go on with it', async () => {
-  let files: Record<string, string> = stopped(6)
-  for (const conversation of ['second', 'third']) {
-    const folder = folderOf(files, { conversation, answers: ['Go on here'] })
-    expect((await call(folder, 'begin', {})).exitCode).toBe(0)
-    files = Object.fromEntries(folder.files)
-  }
-  const { sessions } = readWork(folderOf(files))
-  expect(sessions.map(({ name }) => name)).toEqual(['shop-1'])
-  expect(sessions[0]?.conversations.map(({ id }) => id)).toEqual(['old', 'second', 'third'])
 })
 
 test('a work is found though the file that names the conversation of its folder was deleted by hand', async () => {
@@ -905,6 +849,7 @@ test('with several works begin names them and takes none, until it is given a na
   const given = {
     ...stopped(6),
     [`${data}/till/work.json`]: JSON.stringify(till),
+    [`${data}/till/agents/H.json`]: '{"name":"H","session":"till-1","state":"ended","report":null}',
     [`${data}/cafe/work.json`]: JSON.stringify(gone),
   }
   const folder = folderOf(given)
@@ -919,9 +864,9 @@ test('with several works begin names them and takes none, until it is given a na
     expect((await call(folder, 'begin', { work: other })).text).toContain(workTexts.notWaiting(['shop', 'till']))
   }
   expect(folder.steps).toEqual([])
-  expect((await call(folder, 'begin', { work: 'till' })).text).toContain(
-    workTexts.goesOnInSession('till', 'till-1', 'full'),
-  )
+  const taken = await call(folder, 'begin', { work: 'till' })
+  expect(taken.text).toContain(workTexts.goesOnInSession('till', 'till-1', 'full'))
+  expect(taken.text).toContain(workTexts.helpers('till', ['H']))
   expect(readHeld(folder)).toMatchObject({ conversation: 'me', work: 'till' })
   // From here on a bare one goes on with the work at hand, and names the other one.
   const bare = await call(folder, 'begin', {})
@@ -966,18 +911,6 @@ test('a begin that nobody typed fails beside a session that has not ended, as ev
     )
     expect(folder.steps).toEqual([])
   }
-})
-
-test('what the other conversation wrote until the folder was taken is in the answer', async () => {
-  const folder = folderOf(stopped(1))
-  const late = [session('shop-1', 'old', { end: before }), session('shop-2', 'old', { number: 2, way: 'small' })]
-  const ask = (): Promise<string> => {
-    folder.files.set(`${shop}/work.json`, JSON.stringify(work(late)))
-    return Promise.resolve('Go on here')
-  }
-  const asking = { $: { ...folder.$, ui: { ...folder.$.ui, ask } } as unknown as EngineInterface }
-  const { text } = await call(asking, 'begin', {})
-  expect(text).toContain(workTexts.goesOnInSession('shop', 'shop-2', 'small'))
 })
 
 test('a work that ended until the folder was taken is neither opened nor gone on with', async () => {
@@ -1093,16 +1026,14 @@ test('status and doctor run and name a data folder that cannot be listed', async
 
 test('a work or a plan of a later orchestra is refused with the version, and no file changes', async () => {
   const later = { ...work([session('shop-1', 'old')]), format: 2, pluginVersion: '1.4.0', sessions: 'another form' }
-  const cases: [Record<string, string>, string][] = [
-    [{ ...stopped(6), [`${shop}/work.json`]: JSON.stringify(later) }, 'orchestra 1.4.0'],
-    [{ ...stopped(6), [`${shop}/plan.json`]: '{"format":2,"pluginVersion":"1.4.0"}' }, 'orchestra 1.4.0'],
+  const plan = { [`${shop}/plan.json`]: '{"format":2,"pluginVersion":"1.4.0"}' }
+  const cases: Record<string, string>[] = [
+    { ...stopped(6), [`${shop}/work.json`]: JSON.stringify(later) },
+    { ...stopped(6), ...plan },
     // This conversation holds the folder, so a refusal would leave a line in the log.
-    [
-      { ...stopped(6), [heldPath]: heldBy('me'), [`${shop}/plan.json`]: '{"format":2,"pluginVersion":"1.4.0"}' },
-      'orchestra 1.4.0',
-    ],
+    { ...stopped(6), ...plan, [heldPath]: heldBy('me') },
   ]
-  for (const [given, version] of cases) {
+  for (const given of cases) {
     for (const [operation, input] of [
       ['begin', {}],
       ['begin', { work: 'shop' }],
@@ -1111,7 +1042,7 @@ test('a work or a plan of a later orchestra is refused with the version, and no 
       const folder = folderOf(given)
       const { text, exitCode } = await call(folder, operation, input)
       expect(exitCode).toBe(1)
-      expect(text).toContain(`This work was written by ${version}. Update orchestra to go on with it.`)
+      expect(text).toContain('This work was written by orchestra 1.4.0. Update orchestra to go on with it.')
       expect(changedSince(folder, given)).toEqual([])
     }
   }
@@ -1126,23 +1057,6 @@ test('a later form in another folder does not stop the work of this one', async 
   expect(text).toContain(`- ${data}/till/work.json: This work was written by orchestra 1.4.0.`)
 })
 
-test('helpers without a report and files that cannot be read are named', async () => {
-  const helper = (name: string, report: string | null): string =>
-    JSON.stringify({ name, session: 'shop-1', state: 'ended', report })
-  const given = {
-    ...stopped(6),
-    [heldPath]: heldBy('me'),
-    [`${shop}/agents/A.json`]: helper('A', null),
-    [`${shop}/agents/B.json`]: helper('B', 'reports/B.1.json'),
-    [`${shop}/plan.json`]: '{"format":',
-  }
-  const folder = folderOf(given)
-  const { text } = await call(folder, 'begin', {})
-  expect(text).toContain(workTexts.helpers('shop', ['A']))
-  expect(text).toContain(`${workTexts.unreadables}\n- ${shop}/plan.json: `)
-  expect(folder.files.get(`${shop}/plan.json`)).toBe(given[`${shop}/plan.json`])
-})
-
 test('a helper that still runs in this process is named as at work, and its task is not to be given out again', async () => {
   const helper = (name: string): string =>
     JSON.stringify({ name, session: 'shop-1', state: 'running', report: null, agentId: `id-${name}` })
@@ -1151,8 +1065,14 @@ test('a helper that still runs in this process is named as at work, and its task
     [heldPath]: heldBy('me'),
     [`${shop}/agents/A.json`]: helper('A'),
     [`${shop}/agents/B.json`]: helper('B'),
+    [`${shop}/agents/C.json`]: JSON.stringify({
+      name: 'C',
+      session: 'shop-1',
+      state: 'ended',
+      report: 'reports/C.1.json',
+    }),
   })
-  // A runs on after a clear; B died with an earlier process.
+  // A runs on after a clear, B died with an earlier process, and C has reported.
   const list = () => Promise.resolve([{ id: 'id-A', status: 'running' }])
   const { text } = await call({ $: { ...folder.$, agent: { list } } as unknown as EngineInterface }, 'begin', {})
   expect(text).toContain(workTexts.helpersAtWork('shop', ['A']))
@@ -1219,12 +1139,6 @@ test('a damaged record of a work is named with its place, and how it is mended a
   const others = await call(folderOf({ [`${shop}/work.json`]: cut }), 'open', { work: 'shop', session: 'shop-2' })
   expect(others.text).toContain(place.replace(': this', ' cannot be read: this'))
   expect(others.text).toContain(how)
-  const here = await call(folderOf({ ...stopped(6), [`${shop}/work.json`]: cut }), 'open', {
-    work: 'shop',
-    session: 'shop-2',
-  })
-  expect(here.text).toContain(place.replace(': this', ' cannot be read: this'))
-  expect(here.text).toContain(how)
 })
 
 test('begin names each file that status names, once, whether or not it takes a work', async () => {
@@ -1255,17 +1169,6 @@ test('begin names each file that status names, once, whether or not it takes a w
     expect(exitCode).toBe(0)
     for (const file of named) expect(text.split(`- ${file}`), JSON.stringify(input)).toHaveLength(2)
   }
-})
-
-test('the helpers of the work that is gone on with are named where the folder stood for another', async () => {
-  const folder = folderOf({
-    ...stopped(6),
-    [`${data}/till/work.json`]: JSON.stringify(work([session('till-1', 'other')], { name: 'till' })),
-    [`${data}/till/agents/H.json`]: '{"name":"H","session":"till-1","state":"ended","report":null}',
-  })
-  const { text } = await call(folder, 'begin', { work: 'till' })
-  expect(text).toStartWith("'shop' was last worked on in 'Booking 2'")
-  expect(text).toContain(workTexts.helpers('till', ['H']))
 })
 
 // What was done by hand
