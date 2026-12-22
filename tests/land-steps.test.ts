@@ -128,8 +128,8 @@ test('what the steps changed is one commit under the message of the last own one
   const get = (): Made => made
   const names = ['-d.txt', 'gen/a [1].txt', 'gen/ü.txt']
   const made = await makeTree({
-    // The set-up changed `list.json` too: what the step makes of it is the step's work.
-    left: [leftNew('cache.txt'), leftNew('touched.txt'), { ...leftNew('list.json'), isNew: false }],
+    // The set-up made `list.json`, and git tracks it by now: what the step makes of it is the step's work.
+    left: [leftNew('cache.txt'), leftNew('touched.txt'), leftNew('list.json')],
     steps: {
       build: {
         paths: ['src/**'],
@@ -191,25 +191,6 @@ test('a step runs in the tree where a path of the landing matches, and one that 
   expect(made.steps).toHaveLength(steps)
 })
 
-test('a later step runs for a file that an earlier one made', async () => {
-  const get = (): Made => made
-  const made = await makeTree({
-    steps: {
-      first: {
-        paths: ['src/**'],
-        does: () => {
-          put(get, 'gen/api.ts')
-          return undefined
-        },
-      },
-      never: { paths: ['docs/**'] },
-      third: { paths: ['gen/**'] },
-    },
-  })
-  await runSteps(made.$, made.landing)
-  expect(made.ran).toEqual([`${tree}: first`, `${tree}: third`])
-})
-
 for (const setUp of [undefined, 'npm ci']) {
   test(`after a failed step the tree is as before, with tree.setup ${setUp ?? 'not set'}`, async () => {
     const get = (): Made => made
@@ -265,11 +246,15 @@ test('where a file of a failed step cannot be taken away, it is named and the ma
       },
     },
   })
-  const remove = () => Promise.reject(new Error('EBUSY: resource busy or locked, unlink failed: EBUSY'))
-  const $ = { ...made.$, fs: { ...made.$.fs, remove } } as unknown as EngineInterface
-  const answer = await runSteps($, made.landing)
-  expect(answer).toEqual({ kind: 'stops', text: expect.stringContaining(`${tree}/gen.txt`) })
-  expect(made.recorded().stepsBegan).toBeDefined()
+  // Held by a program, or a folder that git names as one entry since it is a repository of its own.
+  for (const reason of ['EBUSY: resource busy or locked, unlink', 'ENOTEMPTY: directory not empty, rmdir']) {
+    const remove = () => Promise.reject(new Error(`${reason} failed: ${reason.split(':')[0] ?? ''}`))
+    const $ = { ...made.$, fs: { ...made.$.fs, remove } } as unknown as EngineInterface
+    const answer = await runSteps($, made.landing)
+    const text = answer.kind === 'stops' ? answer.text : ''
+    for (const words of ['exit code 1', `${tree}/gen.txt`]) expect(text).toContain(words)
+    expect(made.recorded().stepsBegan).toBeDefined()
+  }
 })
 
 for (const [how, answers] of [
@@ -357,8 +342,8 @@ test('what the steps of an earlier call changed is named again, and what its mer
   const again = { ...landing, agent: { ...landing.agent, landCommits } }
   const answer = await runSteps($, again)
   expect(answer).toMatchObject({ kind: 'goes', paths: ['list.json'] })
-  // Only a path of the earlier call's commit matches the second step's pattern now.
-  expect(made.ran.slice(2)).toEqual([`${tree}: build`, `${tree}: check`])
+  // The second step matches only what the first one made: at the first call by its files, at the next by their commit.
+  expect(made.ran.map((one) => one.slice(tree.length + 2))).toEqual(['build', 'check', 'build', 'check'])
 })
 
 for (const code of [0, 1]) {
@@ -375,11 +360,13 @@ for (const code of [0, 1]) {
             return undefined
           },
         },
-        check: { paths: ['src/**'], does: () => ({ code }) },
+        // It matches nothing but the file of that commit.
+        check: { paths: ['changes.md'], does: () => ({ code }) },
       },
     })
     const answer = await runSteps(made.$, made.landing)
     const commit = made.run(tree, 'rev-parse', 'HEAD')
+    expect(made.ran).toHaveLength(2)
     expect(made.recorded().landCommits).toEqual([commit])
     if (code === 0) expect(answer).toMatchObject({ kind: 'goes', paths: ['changes.md'] })
     else expect(answer).toEqual({ kind: 'stops', text: expect.stringContaining(commit) })

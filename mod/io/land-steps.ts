@@ -74,8 +74,9 @@ export async function runSteps($: EngineInterface, landing: Landing): Promise<Ph
       ])
     }
     steps.push({ command, exitCode: run.exitCode })
-    // A later step may match a file that this one made.
+    // A later step may match a file that this one made, or committed by itself.
     for (const { path } of await changesIn($, landing)) touched.add(path)
+    for (const path of await pathsOf($, landing, await commitsSince($, landing, start))) touched.add(path)
   }
   if (steps.length === 0) return { kind: 'goes', said: [], steps, paths: earlier }
 
@@ -117,12 +118,15 @@ async function ask($: EngineInterface, folder: string, args: readonly string[]):
 
 const entriesOf = (printed: string): readonly string[] => printed.split('\0').filter((entry) => entry !== '')
 
-/** What git reports in the tree but the new files of the set-up, which are no step's work even where a step changed one. */
+/**
+ * What git reports in the tree but the new files of the set-up, which are no step's work even where a step changed one. One
+ * that the agent has committed since is tracked like any other.
+ */
 async function changesIn($: EngineInterface, { tree, leftBySetUp }: Landing): Promise<readonly Changed[]> {
-  const left = new Set(leftBySetUp.files.flatMap(({ path, isNew }) => (isNew ? [path] : [])))
+  const left = new Set(leftBySetUp.files.map(({ path }) => path))
   return entriesOf(await ask($, tree.path, ['status', '--porcelain', '-z', '-uall', '--no-renames']))
     .map((entry) => ({ path: entry.slice(3), isNew: entry.startsWith('??') }))
-    .filter(({ path }) => !left.has(path))
+    .filter(({ path, isNew }) => !(isNew && left.has(path)))
 }
 
 /** The commits the tree's branch got behind `start`. */
@@ -201,8 +205,14 @@ async function restore(
   }
   const folders = new Set<string>()
   for (const { path } of changes.filter(({ isNew }) => isNew)) {
-    const unwritten = endUnwritten(await removeFile($, scope, `${tree.path}/${path}`))
-    if (unwritten !== null) kept.push(unwritten.text)
+    const file = `${tree.path}/${path}`
+    try {
+      const unwritten = endUnwritten(await removeFile($, scope, file))
+      if (unwritten !== null) kept.push(unwritten.text)
+    } catch (error) {
+      // As for a repository of its own, which git names as one entry and which is a folder that holds something.
+      kept.push(`${file}: ${String(error)}`)
+    }
     const parts = path.split('/').slice(0, -1)
     for (const index of parts.keys()) folders.add(parts.slice(0, index + 1).join('/'))
   }
