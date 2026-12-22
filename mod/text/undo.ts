@@ -9,6 +9,13 @@ export interface NamedCommit {
   readonly commit: string
 }
 
+/** What the dialog names. `title` is of the plan's item, `null` where the landing has none. */
+interface Asked extends NamedCommit {
+  readonly title: string | null
+  readonly work: string
+  readonly branch: string
+}
+
 export const undoTexts = {
   /** Where the log lost the line that names it. */
   someAgent: 'an agent',
@@ -17,7 +24,7 @@ export const undoTexts = {
     'back. Without it, the last landing.',
 
   // Why nothing is taken back
-  noWork: 'No session of a work has ended in this folder, so there is nothing to take back.',
+  noWork: 'Orchestra has not finished any work in this folder yet, so there is nothing to take back.',
   /** `told` is the sentence on a file that could not be read. */
   unread: (told: string): string => `${told} Nothing was taken back.`,
   noBranch:
@@ -26,15 +33,23 @@ export const undoTexts = {
   nothingLanded: (work: string): string =>
     `Nothing has landed in the work "${work}", so there is nothing to take back.`,
   unknown: (work: string): string =>
-    `The log of the work "${work}" holds no landing by that agent and none with that commit, or several commits begin ` +
-    'so. Nothing was taken back. Without "landing" the last one is taken back.',
+    `No landing in the work "${work}" fits what you gave: neither an agent's name nor the beginning of one single Git ` +
+    'commit. Nothing was taken back. Without "landing" the last one is taken back.',
   unfinished: ({ agent, commit }: NamedCommit): string =>
     `The work of ${agent} was merged as ${commit}, but its landing was cut off before it was written down, so nothing ` +
-    `was taken back. /orchestra:do land agent=${agent} finishes it. Then make the same call again.`,
+    `was taken back. /orchestra:do land agent=${agent} finishes it; then make the same call again. If that landing ` +
+    `cannot be finished, tell Claude to take back the Git commit ${commit} by hand.`,
   already: ({ agent, commit }: NamedCommit, undo: string, isLast: boolean): string =>
     `${isLast ? 'The last landing' : 'This one'}, ${commit}, with the work of ${agent}, is taken back already, by the ` +
     `Git commit ${undo}. Nothing was taken back now. To turn that undo round, type ${undoCall(undo)}.`,
-  notTakenBack: ({ agent, commit }: NamedCommit): string => `${commit}, with the work of ${agent}, was not taken back.`,
+  /** The same for the commit of an undo. */
+  backAlready: ({ agent }: NamedCommit, undo: string): string =>
+    `The work of ${agent} was brought back already, by the Git commit ${undo}, which took its undo back. Nothing was ` +
+    `changed now. To take the work back again, type ${undoCall(undo)}.`,
+  notTakenBack: ({ agent, commit }: NamedCommit): string =>
+    `The work of ${agent}, landed as ${commit}, was not taken back.`,
+  notBroughtBack: ({ agent, commit }: NamedCommit): string =>
+    `The work of ${agent} was not brought back. Its undo, the Git commit ${commit}, still stands.`,
   conflict: (paths: readonly string[]): string =>
     `A later change stands on the same or on neighbouring lines in these files:\n${listed(paths)}\n` +
     'Every file is as it was before.',
@@ -47,9 +62,15 @@ export const undoTexts = {
   askPerson: 'Ask the person which of the changes to keep, and make that change by hand.',
 
   // The dialog, where no session is open
-  question: (one: NamedCommit, work: string, branch: string, isBack: boolean): string =>
-    `${isBack ? 'Bring back' : 'Take back'} the work of ${one.agent} in "${work}"? No session of that work is open. A new Git ` +
-    `commit on the Git branch "${branch}" would take back ${one.commit}. Your other files stay as they are.`,
+  question: ({ agent, commit, title, work, branch }: Asked, isBack: boolean): string => {
+    const what = title === null ? `the work of ${agent} in "${work}"` : `"${title}"`
+    const its = title === null ? 'It was' : `It is the work of ${agent} in "${work}",`
+    const how = isBack ? `taken back by the Git commit ${commit}` : `landed as the Git commit ${commit}`
+    return (
+      `${isBack ? `Bring ${what} back into your project?` : `Take ${what} out of your project again?`} ${its} ${how}. ` +
+      `This makes a new Git commit on the Git branch "${branch}". Your other files stay as they are.`
+    )
+  },
   yes: (isBack: boolean): string => (isBack ? 'Bring it back' : 'Take it back'),
   no: 'Change nothing',
   saidNo: 'Nothing was changed.',
@@ -67,9 +88,10 @@ export const undoTexts = {
   back: ({ agent, commit }: NamedCommit, revert: string): string =>
     `The work of ${agent}, landed as ${commit}, is back, by the new Git commit ${revert}. To take it back again, type ` +
     `${undoCall(revert)}.`,
-  caughtUp: ({ agent, commit }: NamedCommit, revert: string): string =>
-    `The Git commit ${revert} had taken back ${commit}, with the work of ${agent}, already, and that was not written ` +
-    'down. It was made good now.',
+  caughtUp: ({ agent, commit }: NamedCommit, revert: string, isBack: boolean): string =>
+    isBack
+      ? `The Git commit ${revert} had brought the work of ${agent} back, and that was not written down.`
+      : `The Git commit ${revert} had taken back ${commit}, with the work of ${agent}, and that was not written down.`,
   partBroke: (part: string, told: string): string => `The part "${part}" of the undo did not finish. ${told}`,
   notNoted: (revert: string): string =>
     `The Git commit ${revert} stands, and what is missing in the plan or the log is made good by the next ` +

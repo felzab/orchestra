@@ -5,9 +5,8 @@ import { liesIn } from '../core/places.ts'
 import type { FileCall } from '../core/tool-calls.ts'
 import type { Refusal, Scope } from '../core/types.ts'
 import { git } from '../io/git.ts'
-import { historyOf } from '../io/history.ts'
-import { placesOf } from '../io/own-places.ts'
-import { spellPath } from '../io/workspace.ts'
+import { mainCheckoutOf, placesOf } from '../io/own-places.ts'
+import { spellOrNull, spellPath } from '../io/workspace.ts'
 import { editFenceSteps, editFenceTexts } from '../text/edit-fence.ts'
 
 /** Why this change is refused: an agent's outside its places, or the coordinator's beside its worktree; or `null`. */
@@ -40,7 +39,7 @@ export async function copyFor(
   const tree = changes.find(({ kind }) => kind === 'tree')
   if (tree === undefined || !isFileOf(workspace, path)) return null
   const copy = `${tree.path}${path.slice(workspace.length)}`
-  const landed = await spellPath($, copy).catch(() => null)
+  const landed = await spellOrNull($, copy)
   return landed !== null && liesIn(landed, tree.path) ? copy : null
 }
 
@@ -70,12 +69,8 @@ export async function wholePath($: EngineInterface, path: string): Promise<strin
 async function copyOf($: EngineInterface, scope: Scope, path: string): Promise<string | null> {
   const { workspace } = scope.place
   if (liesIn(path, workspace)) return null
-  const history = await historyOf($, workspace)
-  // Nobody knows then whether it is a linked worktree.
-  if (history.git === 'unreadable') throw new StepFailed(editFenceSteps.listWorktrees, new Error(history.refusal))
-  if (history.git !== 'yes' || history.mainCheckout === null) return null
-  const main = await spellPath($, history.mainCheckout)
-  if (!isFileOf(main, path)) return null
+  const main = await mainCheckoutOf($, workspace)
+  if (main === workspace || !isFileOf(main, path)) return null
   // A bare repository has worktrees too, and no checkout beside them. A worktree may stand elsewhere below the main one.
   const listed = await git($, workspace, ['worktree', 'list', '--porcelain'])
   if (listed === 'missing' || listed.exitCode !== 0) {
@@ -84,6 +79,6 @@ async function copyOf($: EngineInterface, scope: Scope, path: string): Promise<s
   if (/^bare$/m.test(listed.stdout)) return null
   const [, ...others] = [...listed.stdout.matchAll(/^worktree (.+)$/gm)].map(([, folder = '']) => folder)
   // One on a drive that is not there, or behind a link that leads nowhere, holds no file.
-  const trees = await Promise.all(others.map((folder) => spellPath($, folder).catch(() => null)))
+  const trees = await Promise.all(others.map((folder) => spellOrNull($, folder)))
   return trees.some((tree) => tree !== null && liesIn(path, tree)) ? null : `${workspace}${path.slice(main.length)}`
 }

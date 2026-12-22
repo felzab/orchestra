@@ -98,7 +98,7 @@ function lossOf(args: readonly string[]): Loss | null {
 function lossBy(command: string, args: readonly string[]): Loss['kind'] | null {
   const has = (option: RegExp): boolean => args.some((arg) => option.test(arg))
   // One file by its name is daily work.
-  const namesAll = has(/^(?:\.|:\/)$/)
+  const namesAll = has(/^(?:\.\/?|:\/|\*)$/)
   switch (command) {
     case 'reset':
       return args.includes('--hard') ? 'reset' : null

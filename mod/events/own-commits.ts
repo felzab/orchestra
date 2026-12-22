@@ -9,7 +9,7 @@ import type { Found, Scope } from '../core/types.ts'
 import { findStarted, recordFile } from '../io/agents.ts'
 import { placesOf } from '../io/own-places.ts'
 import { readJson } from '../io/store.ts'
-import { spellPath } from '../io/workspace.ts'
+import { spellOrNull, spellPath } from '../io/workspace.ts'
 
 /**
  * The options that pass, each by itself. The list says what is allowed and not what is refused, since git takes
@@ -40,7 +40,7 @@ export async function mayCommit($: EngineInterface, scope: Scope, call: ShellCal
     return merged === '--abort' ? branches.length > 0 : branches.includes(merged)
   }
   const scratch = places?.scratch ?? null
-  const spelled = await Promise.all(files.map((file) => spellPath($, file).catch(() => null)))
+  const spelled = await Promise.all(files.map((file) => spellOrNull($, file)))
   return spelled.every((file) => file !== null && scratch !== null && liesIn(file, scratch))
 }
 

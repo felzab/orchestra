@@ -4,6 +4,7 @@ import { liesIn } from '../core/places.ts'
 import type { FileCall } from '../core/tool-calls.ts'
 import type { Scope } from '../core/types.ts'
 import { mayHoldRules, ruleFor } from '../io/deny-rules.ts'
+import { mainCheckoutOf } from '../io/own-places.ts'
 import { spellPath } from '../io/workspace.ts'
 import { fileRuleTexts } from '../text/file-rules.ts'
 import { wholePath } from './edit-fence.ts'
@@ -25,9 +26,12 @@ export async function judgeFile(
   // The asked path with the links in the tree left in it, and those above the tree followed.
   const [, tree = '', below = ''] = /^(.*[\\/]agent-[^\\/]+)[\\/](.+)$/.exec(asked) ?? []
   const named = tree === '' ? [] : [`${await spellPath($, tree)}/${below.replaceAll('\\', '/')}`]
+  // Git is asked for the trees only where a path can lie in one, so that a folder it refuses shuts no other read.
+  const paths = [...new Set([await spellPath($, asked), ...named])].filter((path) => path.includes('/agent-'))
+  if (paths.length === 0) return null
   const originalOf = await findOriginals($, scope)
   let question: { readonly decision: 'ask'; readonly reason: string } | null = null
-  for (const path of new Set([await spellPath($, asked), ...named])) {
+  for (const path of paths) {
     const original = originalOf(path)
     const decision = original === null ? null : await askOf($, call, original)
     if (original === null || decision === null) continue
@@ -54,9 +58,7 @@ async function askOf($: EngineInterface, call: FileCall, original: string): Prom
  */
 async function findOriginals($: EngineInterface, scope: Scope): Promise<(path: string) => string | null> {
   const { workspace } = scope.place
-  // Asked of Claude Code alone: `historyOf` starts git several times, and this runs twice at each call on a file.
-  const main = (await $.vcs.detect({ path: workspace }))?.mainRoot ?? workspace
-  const trees = await spellPath($, `${main}/.claude/worktrees`)
+  const trees = await spellPath($, `${await mainCheckoutOf($, workspace)}/.claude/worktrees`)
   return (path) => {
     const below = liesIn(path, trees) ? /^\/agent-[^/]+(\/.+)$/.exec(path.slice(trees.length))?.[1] : undefined
     return below === undefined ? null : `${workspace}${below}`

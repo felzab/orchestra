@@ -31,7 +31,7 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   status:
     'How the round ended: done; done-with-concerns, where something stands that the coordinator should weigh; or needs-answer, where you wait on a question.',
   summary: 'What you did and found, in words a reader who saw none of your work follows, in at most 1,500 bytes.',
-  done: 'Each thing you did, with the evidence that it holds, such as a command and its exit code.',
+  done: 'Each thing you did that no entry of requirements shows, with the evidence that it holds, such as a command and its exit code.',
   requirements: 'For each requirement id your order names, and for no other: its verdict and the evidence.',
   findings:
     'Each finding: its title; class, one of important, minor and optional; place, its path and symbol; harm; likelihood; repair, the smallest repair; and proof, a command or a quoted passage, or null with unproven true.',

@@ -121,6 +121,7 @@ test('what puts every file back is refused as a reset is, and what puts back one
   const checkout = [
     'git checkout .',
     'git checkout -- .',
+    'git checkout -- *',
     'git checkout HEAD~1 -- :/',
     'git checkout -f',
     'git checkout -qf a',
@@ -131,7 +132,13 @@ test('what puts every file back is refused as a reset is, and what puts back one
     'git switch --force a',
     'git switch --discard-changes a',
   ]
-  const restore = ['git restore .', 'git restore :/', 'git restore -SW .', 'git restore --staged --worktree .']
+  const restore = [
+    'git restore .',
+    'git restore :/',
+    'git restore ./',
+    'git restore -SW .',
+    'git restore --staged --worktree .',
+  ]
   const all = [...checkout, ...others, ...restore, 'git restore -s HEAD~1 .', 'git -C /shop restore .']
   for (const tool of ['Bash', 'PowerShell'] as const) await holds(['restore'], all, { tool })
   await holds(['restore'], ['git restore .', 'git checkout -f'], { agentId: 'a1' })

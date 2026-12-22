@@ -59,7 +59,6 @@ const render = (job: Job, given: Partial<Order> = {}, parts: readonly BriefPart[
     {
       name: 'S1-BUILD',
       job,
-      round: 1,
       item,
       session,
       base: { branch: 'shop-1', commit: '0a1b2c3' },
@@ -97,7 +96,6 @@ test('an order holds its parts in their sequence', async () => {
     'Agent: S1-BUILD',
     'Job: build',
     'Item: S1 · The cart',
-    'Round: 1',
     'Succeeds: S1-BUILD',
     'Base: shop-1 at 0a1b2c3',
     briefTexts.takeUp('S1-BUILD'),

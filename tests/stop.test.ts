@@ -463,7 +463,6 @@ async function ordered(session: Partial<Session> = {}) {
   const order = {
     name: 'S1-BUILD',
     job: 'build',
-    round: 1,
     item,
     session: { ...(recordOf(folder.files).sessions[0] as Session) },
     base: null,
