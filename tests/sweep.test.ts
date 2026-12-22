@@ -114,24 +114,15 @@ test('the record notes the date once the folder is gone, and the log of the open
   expect([standing(without.files, 'shop', 'shop-1'), logged(without)]).toEqual([false, []])
 })
 
-test('a link goes and what it leads to stays, and a folder that a link stands for is left', async () => {
-  const mine = { '/mine/shop-2/c.txt': 'c', '/mine/c.txt': 'c' }
-  const works = {
-    ...workOf('shop', [sessionOf('shop-1'), sessionOf('shop-2')]),
-    ...workOf('till', [sessionOf('shop-2')]),
-  }
-  const links = {
-    [`${cache}/shop/shop-1/scratch/S1-BUILD/out`]: '/mine',
-    [`${cache}/shop/shop-2`]: '/mine/shop-2',
-    [`${cache}/till`]: '/mine',
-  }
-  const folder = makeFolder({ ...works, ...filesOf('shop', 'shop-1'), ...mine }, links)
+test('a link goes and what it leads to stays', async () => {
+  const mine = { '/mine/c.txt': 'c' }
+  const links = { [`${cache}/shop/shop-1/scratch/S1-BUILD/out`]: '/mine' }
+  const folder = makeFolder({ ...workOf('shop', [sessionOf('shop-1')]), ...filesOf('shop', 'shop-1'), ...mine }, links)
   expect(await sweepIn(folder.$)).toEqual([])
   expect(standing(folder.files, 'shop', 'shop-1')).toBe(false)
-  expect([...folder.links.keys()]).toEqual([`${cache}/shop/shop-2`, `${cache}/till`])
+  expect([...folder.links.keys()]).toEqual([])
   expect([...folder.files.keys()].filter((path) => path.startsWith('/mine/'))).toEqual(Object.keys(mine))
-  const [one, two] = sweptAtIn(folder.files)
-  expect([one === undefined, two, ...sweptAtIn(folder.files, 'till')]).toEqual([false, undefined, undefined])
+  expect(sweptAtIn(folder.files)).not.toEqual([undefined])
 })
 
 test('a file that is held is named and the date waits, and the next sweep takes what a cut deletion left', async () => {

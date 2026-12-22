@@ -1,14 +1,12 @@
 // The branch of a session once its work is merged.
 import type { EngineInterface } from 'claude-code'
-import { workFile, workFolder } from '../core/paths.ts'
-import { asWork } from '../core/records.ts'
+import type { Session } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
 import { branchReasons, branchTexts } from '../text/merged-branch.ts'
 import { sessionCutTexts } from '../text/session-cut.ts'
 import { git, type GitResult, isIn } from './git.ts'
 import { remoteName } from './remote.ts'
 import { switchTo } from './session-cut.ts'
-import { readJson } from './store.ts'
 import { commitOf } from './tree-record.ts'
 
 /**
@@ -36,13 +34,10 @@ interface Pull {
 export async function settleBranch(
   $: EngineInterface,
   scope: Scope,
-  { work, name }: { readonly work: string; readonly name: string },
+  { branch, base, end, isBranchOurs }: Session,
 ): Promise<string | null> {
-  const found = await readJson($, workFile(workFolder(scope.place.roots, work)), asWork)
-  const session = found.kind === 'found' ? found.value.sessions.find((one) => one.name === name) : undefined
   // `open` records the two names together.
-  if (session?.isBranchOurs !== true || session.branch === null || session.base === null) return null
-  const { branch, base, end } = session
+  if (isBranchOurs !== true || branch === null || base === null) return null
   const folder = scope.place.workspace
   const remote = await remoteName($, folder)
   const findTip = () => commitOf($, folder, `refs/heads/${branch}`)

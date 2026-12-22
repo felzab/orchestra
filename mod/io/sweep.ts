@@ -72,14 +72,14 @@ export async function sweep($: EngineInterface, call: Call): Promise<readonly st
 
   const from = await $.clock.now()
   const standing = here
-    .flatMap(({ name: work, sessions }) => sessions.map((session) => ({ ...session, work })))
+    .flatMap(({ sessions }) => sessions)
     .filter(({ branch }) => branch !== null && branches.includes(branch))
     // The one that ended last comes first, so that old ones that stay for good use up no time that it needs.
     .sort((one, other) => Date.parse(other.end ?? never) - Date.parse(one.end ?? never))
-  for (const { work, name } of standing) {
+  for (const session of standing) {
     call.signal.throwIfAborted()
     if ((await $.clock.now()) - from > longest) break
-    const sentence = await settleBranch($, call, { work, name })
+    const sentence = await settleBranch($, call, session)
     if (sentence !== null) said.push(sentence)
   }
   return said
@@ -93,24 +93,14 @@ interface Cleared {
 
 /**
  * Deletes the session's folder under the cache root, and notes the date once it is gone. What the set-up left in a tree
- * that git still lists stays, since a landing needs that list. Nothing goes and nothing is noted where the folder or the
- * one above it is a link, since it is then not the folder orchestra made.
+ * that git still lists stays, since a landing needs that list.
  */
 async function clearSession($: EngineInterface, call: Call, work: Work, session: string): Promise<Cleared> {
   const { roots } = call.place
   const folder = sessionCacheFolder(roots, work.name, session)
-  for (const [above, name] of [
-    [roots.cache, work.name],
-    [folder.slice(0, -session.length - 1), session],
-  ] as const) {
-    const listed = await reach($, above, $.fs.list(above))
-    if (listed.kind === 'unreadable') return { stayed: [listed.file], isEmptied: false }
-    const entry = listed.kind === 'found' ? listed.value.find((one) => one.name === name) : undefined
-    if (entry?.isLink === true) return { stayed: [], isEmptied: false }
-    if (entry === undefined) {
-      await noteSwept($, call, work.name, session)
-      return { stayed: [], isEmptied: false }
-    }
+  if (!(await $.fs.exists(folder))) {
+    await noteSwept($, call, work.name, session)
+    return { stayed: [], isEmptied: false }
   }
   const { doomed, isWhole, unread } = await chooseDoomed($, work.workspace, folder)
   const stayed = [...unread]

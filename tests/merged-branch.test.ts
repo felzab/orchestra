@@ -88,8 +88,10 @@ function makeShop({ pull, session, remotes = ['origin'], after, meanwhile, refus
   return { $, files, calls, look }
 }
 
-const settle = async ({ $ }: { readonly $: EngineInterface }) =>
-  settleBranch($, await makeScope($, run), { work: 'shop', name: 'shop-1' })
+const settle = async ({ $, files }: { readonly $: EngineInterface; readonly files: ReadonlyMap<string, string> }) => {
+  const { sessions } = JSON.parse(files.get(`${data}/shop/work.json`) ?? '') as Work
+  return settleBranch($, await makeScope($, run), sessions[0] as Work['sessions'][0])
+}
 
 const commitMore = (git: Run, files: Map<string, string>): void => {
   files.set('/shop/a.txt', 'added later')
