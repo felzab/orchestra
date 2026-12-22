@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import type { Synced } from '../core/folder.ts'
 import type { Scope } from '../core/types.ts'
-import { reach } from './store.ts'
+import { reach, readHome } from './store.ts'
 import { findAllWorks } from './works.ts'
 import { spellPath } from './workspace.ts'
 
@@ -40,11 +40,7 @@ export async function isAnswered($: EngineInterface, { place }: Scope): Promise<
 
 /** The person's home folder in the spelling of a folder's path. */
 export async function homeOf($: EngineInterface): Promise<string> {
-  const { platform } = await $.session.info()
-  // Claude Code loads no mod in which the name of a variable is anything but a literal.
-  const home = platform === 'windows' ? await $.env.get('USERPROFILE') : await $.env.get('HOME')
-  if (home === undefined || home === '') throw new Error('the variable that names the home folder is not set')
-  return spellPath($, home)
+  return spellPath($, await readHome($))
 }
 
 /**
