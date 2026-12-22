@@ -128,7 +128,7 @@ export type Picture = Taken & {
 /** Takes one picture. What goes wrong with it is its own answer, so that the pictures beside it are not lost. */
 export async function takePicture($: EngineInterface, browser: Browser, shot: Shot): Promise<Picture> {
   const profile = `${shot.folder}/profile-${randomHex()}`
-  // Where the person breaks the call off, the wait for a held file is refused to it, and to a timer it is not.
+  // Where the person breaks the call off, the removal below is cut short, and one that a timer started is not.
   const later = $.clock.after(latest, () => {
     void removeProfile($, profile).catch(() => undefined)
   })
