@@ -82,17 +82,13 @@ test("an agent's change in its own tree, its scratch folder or the session's scr
 
 test("an agent's change anywhere else is refused with the path it leads to, and nothing passes it", async () => {
   const paths: readonly (readonly [string, string, Setting?])[] = [
-    ['/shop/a.txt', '/shop/a.txt'],
     [`${data}/shop/request.md`, `${data}/shop/request.md`],
     [`${tree('a10')}/a.txt`, `${tree('a10')}/a.txt`],
     [`${scratch}/S1-BUILD-2/notes.md`, `${scratch}/S1-BUILD-2/notes.md`],
     ['/tmp/other/a.txt', '/tmp/other/a.txt'],
     [`${scratchpadDir}/a.txt`, `${scratchpadDir}/a.txt`, { hasScratchpad: false }],
-    // By `..`, by a link, from the agent's own folder and from the home folder.
-    [`${tree('a1')}/../../../a.txt`, '/shop/a.txt'],
+    // By a link in its tree, which leads out again by the tree's own path, and from the home folder.
     [`${tree('a1')}/node_modules/one/index.js`, '/shop/node_modules/one/index.js'],
-    [`${scratch}/S1-BUILD/link/new.txt`, '/shop/new.txt'],
-    ['../../../a.txt', '/shop/a.txt'],
     ['~/new.txt', '/home/ada/new.txt'],
     // One without a record has the tree that bears its id, and no other.
     [`${tree('a1')}/src/a.txt`, `${tree('a1')}/src/a.txt`, { agentId: 'a2' }],
@@ -104,6 +100,25 @@ test("an agent's change anywhere else is refused with the path it leads to, and 
       expect([tool, path, lines]).toEqual([tool, path, ['refused']])
       expect(deny).toContain(`Orchestra refused "${tool}". ${landed} is in none of the places`)
       expect(deny).toContain('message the coordinator')
+      expect(deny).not.toContain('override')
+    }
+  }
+})
+
+test("an agent's change of the project's own file is refused with the path of its copy", async () => {
+  const paths: readonly (readonly [string, string])[] = [
+    ['/shop/a.txt', 'a.txt'],
+    // By `..`, by a link and from the agent's own folder.
+    [`${tree('a1')}/../../../a.txt`, 'a.txt'],
+    [`${scratch}/S1-BUILD/link/new.txt`, 'new.txt'],
+    ['../../../src/a.txt', 'src/a.txt'],
+  ]
+  for (const tool of tools) {
+    for (const [path, name] of paths) {
+      const { deny, lines } = await change(tool, path)
+      expect([tool, path, lines]).toEqual([tool, path, ['refused']])
+      expect(deny).toContain(`/shop/${name} belongs to the project's own folder`)
+      expect(deny).toContain(`change ${tree('a1')}/${name} instead`)
       expect(deny).not.toContain('override')
     }
   }

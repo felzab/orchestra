@@ -11,6 +11,7 @@ import { below, spellPath } from '../io/workspace.ts'
 import { commandStrings } from '../text/commands.ts'
 import { editFenceTexts } from '../text/edit-fence.ts'
 import { shellFenceTexts } from '../text/shell-fence.ts'
+import { copyFor } from './edit-fence.ts'
 
 type Part = ShellCommand['parts'][number]
 
@@ -42,7 +43,11 @@ export async function fenceShell($: EngineInterface, scope: Scope, call: ShellCa
   const changes = await places.changes()
   for (const each of changed) {
     const path = await landingOf($, each)
-    if (!changes.some((place) => liesIn(path, place.path))) return refuse(editFenceTexts.outside(path, changes))
+    if (changes.some((place) => liesIn(path, place.path))) continue
+    const copy = await copyFor($, scope, path, changes)
+    if (copy !== null) return refuse(editFenceTexts.original(path, copy))
+    const reason = editFenceTexts.outside(path, changes)
+    return refuse(changes.some(({ kind }) => kind === 'scratch') ? `${reason}. ${shellFenceTexts.inScratch}` : reason)
   }
   return null
 }

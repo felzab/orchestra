@@ -35,8 +35,8 @@ interface Setting {
   readonly isWindows?: boolean
 }
 
-/** The path a refusal names, `publishes` for one of publishing, or `null` where the command goes on. */
-async function judge(command: string, setting: Setting = {}) {
+/** What the agent reads where the command is refused, or `null` where it goes on. */
+async function refusalOf(command: string, setting: Setting = {}) {
   const { tool = 'Bash', agentId = 'a1', cwd = `/shop/.claude/worktrees/agent-${agentId}`, isReadOnly } = setting
   const { isWindows = false } = setting
   // On Windows every folder stands on the drive C:.
@@ -74,9 +74,14 @@ async function judge(command: string, setting: Setting = {}) {
   expect(reason).toContain(`Orchestra refused "${tool}". `)
   expect(reason).toContain('message the coordinator')
   expect(reason).not.toContain('override')
-  return / publishes work/.test(reason)
-    ? 'publishes'
-    : (/^.*?"\. (.*) is in none of the places/.exec(reason)?.[1] ?? reason)
+  return reason
+}
+
+/** The path a refusal names, `publishes` for one of publishing, or `null` where the command goes on. */
+async function judge(command: string, setting?: Setting) {
+  const reason = await refusalOf(command, setting)
+  if (reason === null || / publishes work/.test(reason)) return reason === null ? null : 'publishes'
+  return /^.*?"\. (.*) (?:is in none of the places|belongs to the project's own folder)/.exec(reason)?.[1] ?? reason
 }
 
 type Case = readonly [command: string, path: string | null, setting?: Setting]
@@ -201,6 +206,13 @@ test('a path that is not written in full lies in the folder its part of the comm
       'cd /other && git log 2>&1',
     ]),
   ])
+})
+
+test("a refusal names the copy of the project's own file, and else the places with the way to write in the scratch folder", async () => {
+  expect(await refusalOf('cd src && echo x > ../../../../src/a.ts')).toContain(`change ${tree}/src/a.ts instead`)
+  const inScratch = 'In the scratch folder use the Write tool'
+  expect(await refusalOf('echo x > /tmp/a')).toContain(`: ${tree}, ${scratch}, ${pad}. ${inScratch}`)
+  expect(await refusalOf('echo x > /tmp/a', { agentId: 'a2' })).not.toContain(inScratch)
 })
 
 test("an agent without a tree changes nothing in the person's folder, where its shell stands", async () => {
