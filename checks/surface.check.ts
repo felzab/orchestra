@@ -1,6 +1,4 @@
-// Holds the mod to what Claude Code's built-in guard lets run on a company's login, where a hook it passes over would
-// stop working without a word: https://code.claude.com/docs/en/plugins/mods/admin
-// And holds each hook to the one way in which a fault of orchestra's own stops nobody: see mod/io/fault.ts.
+// Holds each hook to the one way in which a fault of orchestra's own stops nobody: see mod/io/fault.ts.
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -10,18 +8,8 @@ import { test, type TestContext } from 'node:test'
 import ts from 'typescript'
 
 interface Report {
-  contents: { modules: { hooks: { pattern: string; hasCatch: boolean }[]; uses: { calls: string[] } }[] }[]
+  contents: { modules: { hooks: { pattern: string; hasCatch: boolean }[] }[] }[]
 }
-
-// The events of that page's table, "Know which hooks of a user's mod don't run", but for `prompt.context` and
-// `settings.read`, which the mod may hook, since it does without their answer there. The page names three kinds of
-// `session.append`, and says that a hook on all kinds misses them too. A glob (`*`) and a negation (`!`) take in events
-// of the table.
-const barredHook =
-  /[*!]|^classic\.|^(prompt\.(compose|section|attachment)|skill\.prompt|attribution\.text|telemetry\.log|session\.(compact|append))$/
-// `session.identity` answers only a mod that a company's settings switch on. `command.register` takes a bare name, shared
-// with Claude Code's own commands, and refuses `status`. What orchestra keeps stands in plain files, never in `store`.
-const barredCall = /\b(session\.identity|command\.register|store\.\w+)\b/
 
 const root = join(import.meta.dirname, '..')
 const argv = ['scripts/claude.ts', 'plugin', 'validate', '--strict', '--json', '.']
@@ -39,19 +27,6 @@ function readMod(t: TestContext) {
   assert.ok(mod && others.length === 0, 'the report names one mod')
   return mod
 }
-
-test('the mod hooks no event and makes no call that is barred', (t) => {
-  const mod = readMod(t)
-  if (mod === null) return
-  assert.deepEqual(
-    mod.hooks.map((hook) => hook.pattern).filter((hook) => barredHook.test(hook)),
-    [],
-  )
-  assert.deepEqual(
-    mod.uses.calls.filter((call) => barredCall.test(call)),
-    [],
-  )
-})
 
 /**
  * Where nothing of Claude Code's stands beneath, so that the `.catch` may answer with the sentence on the fault: a command

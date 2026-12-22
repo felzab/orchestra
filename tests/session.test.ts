@@ -29,7 +29,7 @@ test('a tool that Claude Code does not take for a mistake of ours is a fault as 
   expect(shownIn(engine)[0]).toStartWith('Orchestra had a fault of its own in "open".')
 })
 
-test('git is asked for a folder once in a process, and once more where it refused or did not come back', async () => {
+test('git is asked about a folder once in a process, and once more where it refused or did not come back', async () => {
   const folderOf = (root: string, answers: readonly (() => Promise<unknown>)[]) => {
     let asked = 0
     const engine = makeCaller({ files: { [`${root}/a.txt`]: '' } })
@@ -45,13 +45,15 @@ test('git is asked for a folder once in a process, and once more where it refuse
     () =>
       Promise.resolve({ exitCode, stdout, stderr })
 
-  const one = folderOf('/one/below', [gives(0, '../.git\n/one\n')])
-  expect([await one.find(), await one.find(), one.asked()]).toEqual(['/one', '/one', 1])
+  // The repository does not ignore the folder.
+  const owned = gives(1, '')
+  const one = folderOf('/one/below', [gives(0, '../.git\n/one\n'), owned])
+  expect([await one.find(), await one.find(), one.asked()]).toEqual(['/one', '/one', 2])
   // The person's /cd leads to another folder.
   expect(await folderOf('/two', [gives(0, '.git\n/two\n')]).find()).toBe('/two')
 
   const refused = gives(128, '', 'fatal: detected dubious ownership in repository')
-  const three = folderOf('/three/below', [refused, gives(0, '../.git\n/three\n')])
+  const three = folderOf('/three/below', [refused, gives(0, '../.git\n/three\n'), owned])
   expect([await three.find(), await three.find()]).toEqual(['/three/below', '/three'])
 
   const four = folderOf('/four', [() => Promise.reject(new Error('still running')), gives(0, '.git\n/four\n')])

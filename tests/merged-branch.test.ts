@@ -2,6 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/records.ts'
+import type { Call } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { settleBranch } from '../mod/io/merged-branch.ts'
 import { branchSection } from '../mod/ops/branch-section.ts'
@@ -246,7 +247,13 @@ test('after the end the branch goes here where nothing on it can be lost, and th
       'the base checked out in another tree',
       { pull: 'MERGED', after: (git) => git('worktree', 'add', '/other', 'main') },
       { here: true, on: 'shop-1' },
-      'already used',
+      'already used by worktree\n\nIf Git names files of yours here',
+    ],
+    [
+      'a file that another program holds',
+      { pull: 'MERGED', after: (_git, _files, made) => made.held.add('/shop/a.txt') },
+      { here: false, on: 'main' },
+      "replace these files, since another program holds them open:\n> error: unable to unlink old 'a.txt'",
     ],
     [
       'the branch checked out in another tree',
@@ -301,7 +308,7 @@ test('status names the branch of an ended session that stands here, and asks nei
     const work = JSON.parse(files.get(`${data}/shop/work.json`) ?? '') as Work
     const elsewhere = { ...work, workspace: '/till' }
     const works = Promise.resolve({ items: [work, elsewhere], unreadable: [] })
-    const said = await branchSection($, works).lines(await makeScope($, run))
+    const said = await branchSection($, works).lines((await makeScope($, run)) as Call)
     expect([name, said.slice(1)]).toEqual([name, lines])
     expect(calls.filter((line) => /^gh|ls-remote|push|fetch/.test(line))).toEqual([])
   }

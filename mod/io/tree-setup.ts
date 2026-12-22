@@ -4,7 +4,7 @@ import { StepFailed } from '../core/fault.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { sessionCacheFolder, setUpFolder, workFile, workFolder } from '../core/paths.ts'
 import { asLeftBySetUp, asWork, type LeftBySetUp } from '../core/records.ts'
-import type { AgentTree, Approval, Scope } from '../core/types.ts'
+import type { AgentTree, Approval, Scope, Written } from '../core/types.ts'
 import { dispatchSteps } from '../text/dispatch.ts'
 import { treeSetupTexts, type Ending } from '../text/tree-setup.ts'
 import { findStarted } from './agents.ts'
@@ -104,6 +104,21 @@ export async function changedBeyondSetUp(
 }
 
 /**
+ * Writes down how the files the set-up left stand now, and lists no other. `land` calls it behind the project's steps, before
+ * which it found nothing changed beyond the set-up: so a change of such a file is a step's, and is not taken for the agent's
+ * at the next look. `null` where there was nothing to write.
+ */
+export async function keepStands($: EngineInterface, scope: Scope, tree: AgentTree): Promise<Written | null> {
+  const { files } = await leftBySetUp($, scope, tree.agentId)
+  const folder = files.length === 0 ? null : await folderOf($, scope, tree.agentId)
+  if (folder === null) return null
+  const stands = await readStands($, tree.path, await readChanges($, tree.path))
+  return writeJson($, scope, listFile(folder), {
+    files: files.map((file) => ({ ...file, ...stands.get(file.path) })),
+  })
+}
+
+/**
  * The sentence for the reply to a dispatch whose agent's tree was not set up as it should be, or `null`. It is given once,
  * in the process that set the tree up.
  */
@@ -136,13 +151,13 @@ async function folderOf($: EngineInterface, scope: Scope, agentId: string): Prom
   return session === null ? null : setUpFolder(sessionCacheFolder(roots, work, session.name), agentId)
 }
 
-/** A path that git reports, relative to the tree, with the two letters of its status. */
+/** A path that Git reports, relative to the tree, with the two letters of its status. */
 interface Changed {
   readonly path: string
   readonly code: string
 }
 
-async function readChanges($: EngineInterface, tree: string): Promise<readonly Changed[]> {
+export async function readChanges($: EngineInterface, tree: string): Promise<readonly Changed[]> {
   // Without a `.git` of its own git would answer for the checkout around the tree.
   if (!(await $.fs.exists(`${tree}/.git`))) throw new Error(treeSetupTexts.noCheckout(tree))
   // On Windows Git passes over a folder whose path is too long, with a warning and exit code 0, unless it is set so.
