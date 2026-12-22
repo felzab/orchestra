@@ -52,7 +52,11 @@ export async function mergeInTree($: EngineInterface, landing: Landing): Promise
 /** Merges the agent's branch into the session's and has the session's checkout follow. It gives the landing's commit. */
 export async function mergeLast($: EngineInterface, landing: Landing): Promise<Phase<{ readonly commit: string }>> {
   const made = await makeLanding($, landing)
-  return made.kind === 'stops' ? made : bringIn($, landing, made)
+  if (made.kind === 'stops') return made
+  const { scope, sessionBranch: branch, sessionTip: tip } = landing
+  const brought = await bringIn($, { folder: scope.place.workspace, branch, tip, commit: made.commit })
+  if (brought.kind === 'stops') return stop(landing, { reasons: [brought.text, ...made.said] })
+  return { ...made, said: [...made.said, ...brought.said] }
 }
 
 /**
@@ -116,49 +120,42 @@ export async function goBack($: EngineInterface, landing: PatchPlace & Pick<Land
 }
 
 /**
- * Has the session's checkout follow to the landing's commit by a fast-forward. Unlike a merge that has to make a commit it
- * neither stashes nor resets (git-merge, "FAST-FORWARD MERGE"), so each change of the person's stays, staged, hidden or in a
- * file that is held. Git refuses over one that the landing changes too, and with the option over an ignored file as well.
+ * Has the session's checkout follow to a commit made elsewhere on its last one, a landing's or an undo's, by a
+ * fast-forward. Unlike a merge that has to make a commit it neither stashes nor resets (git-merge, "FAST-FORWARD MERGE"), so
+ * each change of the person's stays, staged, hidden or in a file that is held. Git refuses over one that the commit changes
+ * too, and with the option over an ignored file as well. Where it stops, every file is as before but those it names.
  */
-async function bringIn(
+export async function bringIn(
   $: EngineInterface,
-  landing: Landing,
-  { commit, said }: { readonly commit: string; readonly said: readonly string[] },
-): Promise<Phase<{ readonly commit: string }>> {
-  const { scope, sessionBranch, sessionTip } = landing
-  const { workspace } = scope.place
+  { folder, branch, tip, commit }: Readonly<Record<'folder' | 'branch' | 'tip' | 'commit', string>>,
+): Promise<Phase> {
   // The hooks can have taken minutes.
-  const at = await branchAt($, workspace)
+  const at = await branchAt($, folder)
   if (at.kind === 'stops') return at
-  if (at.branch !== sessionBranch) {
-    return stop(landing, { reasons: [landingBarTexts.otherBranch(at.branch, sessionBranch)] })
+  if (at.branch !== branch) return { kind: 'stops', text: landingBarTexts.otherBranch(at.branch, branch) }
+
+  const changes = await changesOf($, folder, tip, commit)
+  const lacking = await lackingIn($, folder, changes)
+  const own = (await statusOf($, folder)).map(({ path }) => path)
+  const ended = await runAsMerge($, folder, ['--ff-only', '--no-overwrite-ignore', commit])
+  if (await isIn($, folder, commit)) {
+    return { kind: 'goes', said: (await madeOf($, folder, tip, changes)).said }
   }
 
-  const changes = await changesOf($, workspace, sessionTip, commit)
-  const lacking = await lackingIn($, workspace, changes)
-  const own = (await statusOf($, workspace)).map(({ path }) => path)
-  const ended = await runAsMerge($, workspace, ['--ff-only', '--no-overwrite-ignore', commit])
-  if (await isIn($, workspace, commit)) {
-    const made = await madeOf($, workspace, sessionTip, changes)
-    return { kind: 'goes', said: [...said, ...made.said], commit }
-  }
-
-  const { halfWay, unlike } = await putBackChanged($, workspace, changes, own)
-  const lying = await clearNew($, workspace, changes, lacking)
+  const { halfWay, unlike } = await putBackChanged($, folder, changes, own)
+  const lying = await clearNew($, folder, changes, lacking)
   if (ended.kind === 'broke') throw ended.fault
   const words = ended.kind === 'answered' ? (failureOf(ended.answer) ?? '') : null
   const held = words === null ? null : heldFileIn(words)
-  return stop(landing, {
-    reasons: [
-      words === null ? mergeTexts.late : mergeTexts.refused(words),
-      ...(held === null ? [] : [mergeTexts.held(held)]),
-      ...(/would (?:be overwritten|lose untracked)/.test(words ?? '') ? [mergeTexts.ofPerson] : []),
-      ...(halfWay.length === 0 ? [] : [mergeTexts.halfWay(halfWay)]),
-      ...(unlike.length === 0 ? [] : [mergeTexts.changedByOther(unlike)]),
-      ...(lying.length === 0 ? [] : [mergeTexts.lying(lying)]),
-      ...said,
-    ],
-  })
+  const reasons = [
+    words === null ? mergeTexts.late : mergeTexts.refused(words),
+    ...(held === null ? [] : [mergeTexts.held(held)]),
+    ...(/would (?:be overwritten|lose untracked)/.test(words ?? '') ? [mergeTexts.ofPerson] : []),
+    ...(halfWay.length === 0 ? [] : [mergeTexts.halfWay(halfWay)]),
+    ...(unlike.length === 0 ? [] : [mergeTexts.changedByOther(unlike)]),
+    ...(lying.length === 0 ? [] : [mergeTexts.lying(lying)]),
+  ]
+  return { kind: 'stops', text: reasons.join('\n\n') }
 }
 
 /**
