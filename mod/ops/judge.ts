@@ -278,6 +278,8 @@ function tell(
       return lines.length === 0 ? [] : [heading, ...lines]
     }
     const count = (all: readonly object[]): number => all.filter((one) => !shown.has(one)).length
+    const countOf = (weight: string): number => count(ofClass(weight))
+    const left = { important: countOf('important'), minor: countOf('minor'), optional: countOf('optional') }
     return [
       head,
       ...(unmet.length === 0 ? [] : [texts.unmet(unmet)]),
@@ -285,18 +287,7 @@ function tell(
       ...(count(claims) === 0 ? [] : [texts.moreWrong(count(claims), page)]),
       ...list(texts.fix, [...ofClass('important'), ...ofClass('minor')]),
       ...list(texts.fixOrTurnDown, ofClass('optional')),
-      ...(count(due) === 0
-        ? []
-        : [
-            texts.leftOut(
-              {
-                important: count(ofClass('important')),
-                minor: count(ofClass('minor')),
-                optional: count(ofClass('optional')),
-              },
-              ledger,
-            ),
-          ]),
+      ...(count(due) === 0 ? [] : [texts.leftOut(left, ledger)]),
       ...(settled.length === 0 ? [] : [texts.settled(settled)]),
       ...(besides.length === 0 ? [] : [texts.besides(besides)]),
       ...(landing === null ? [] : [landing]),

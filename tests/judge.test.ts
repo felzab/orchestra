@@ -11,6 +11,8 @@ import {
   openEntries,
 } from '../mod/core/records.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
+import { makeScope } from '../mod/events/session.ts'
+import { reopenFixed } from '../mod/io/ledger.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { briefTexts } from '../mod/text/brief.ts'
@@ -165,7 +167,8 @@ test('the landing is named only where the report is accepted, calls each id met,
     ['accepted', {}, [met], null, true],
     ['sent back', { verdict: 'sent-back', reason }, [met], null, false],
     ['built differently', {}, [met, { ...inPart, verdict: 'built-differently' }], null, false],
-    ['landed', {}, [met], ({ made }) => made.run('/shop', ['merge', '--no-ff', '--no-edit', branch]), false],
+    ['uncommitted', {}, [met], ({ files }) => files.set(`${tree}/more.ts`, 'more\n'), false],
+    ['landed', {}, [met],({ made }) => made.run('/shop', ['merge', '--no-ff', '--no-edit', branch]), false],
   ]
   for (const [state, input, requirements, prepare, isNamed] of cases) {
     const made = makeShop()
@@ -245,10 +248,17 @@ test('a report judged again, and a later round of the agent, open nothing twice 
   expect(openIds()).toEqual(['L-4', 'L-5'])
   expect(judgedIn(made).map(({ round }) => round)).toEqual([1, 2, 3])
 
+  // What `undo` opened again has another text, and is found by its place in the earlier report.
+  write({ id: 'L-5', at: recorded.createdAt, event: 'close', how: 'fixed', evidence: 'abc1234' })
+  await reopenFixed(made.$, await makeScope(made.$, run), 'abc1234')
+  report({ requirements: [met], findings }, 4)
+  await judge()
+  expect(openIds()).toEqual(['L-4', 'L-6'])
+
   // A line nobody can read may be the one that says what stands.
   files.set(`${ledger}/0001.jsonl`, `${files.get(`${ledger}/0001.jsonl`) ?? ''}no line\n`)
   const shut = await judge()
-  expect([shut.exitCode, shut.text.includes(`${ledger}/0001.jsonl`), judgedIn(made).length]).toEqual([1, true, 3])
+  expect([shut.exitCode, shut.text.includes(`${ledger}/0001.jsonl`), judgedIn(made).length]).toEqual([1, true, 4])
 })
 
 test('a report filed as text names each id of its order as not answered, and neither an entry nor a landing', async () => {
