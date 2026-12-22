@@ -1,0 +1,58 @@
+{
+  "event": "tool.call",
+  "system": "wsl",
+  "claudeCode": "2.1.352",
+  "e": {
+    "questions": [
+      {
+        "question": "Which colour?",
+        "header": "Colour",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "Red",
+            "description": "Choose red."
+          },
+          {
+            "label": "Blue",
+            "description": "Choose blue."
+          }
+        ]
+      }
+    ],
+    "tool": "AskUserQuestion",
+    "tool_use_id": "toolu_example0102"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "questions": [
+        {
+          "question": "Which colour?",
+          "header": "Colour",
+          "options": [
+            {
+              "label": "Red",
+              "description": "Choose red."
+            },
+            {
+              "label": "Blue",
+              "description": "Choose blue."
+            }
+          ],
+          "multiSelect": false
+        }
+      ],
+      "answers": {
+        "Which colour?": "None of these: \"7f3\" — grün & 日, please"
+      },
+      "annotations": {}
+    },
+    "text": "The user answered: \"Which colour?\"=\"None of these: \"7f3\" — grün & 日, please\". Read the answers carefully — they may request clarification, changes, or that you not proceed — and follow what they actually say.",
+    "isReadOnly": true
+  }
+}
