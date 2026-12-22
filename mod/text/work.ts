@@ -52,7 +52,7 @@ export interface Unplanned {
 export const workTexts = {
   // A work in a line
   work: ({ work, kind, session, way, isOpen, at, isHere, title }: LastSession): string =>
-    `"${work}" (${kind}): session "${session}", checked at the level ${way}, ${isOpen ? 'has not ended' : 'has ended'}; ` +
+    `"${work}" (${kind}): session "${session}", level of checking: ${way}, ${isOpen ? 'has not ended' : 'has ended'}; ` +
     `last worked on ${at.slice(0, 10)} at ${at.slice(11, 16)} in ${isHere ? 'this conversation' : inConversation(title)}.`,
   workWithoutSession: (work: string, kind: Work['kind']): string => `"${work}" (${kind}): no session was opened yet.`,
 
@@ -73,7 +73,7 @@ export const workTexts = {
       ? 'None waits here; /orchestra:start begins one.'
       : `These wait: ${quoted(waiting)}. Go on with one by /orchestra:do begin work=<its name>.`),
   goesOnInSession: (work: string, session: string, way: Session['way']): string =>
-    `This conversation goes on with the work "${work}", in its session "${session}", checked at the level ${way}.`,
+    `This conversation goes on with the work "${work}", in its session "${session}". Its level of checking is ${way}.`,
   /** `next` is the name of the planned session that comes next, and `null` where the plan cannot be read. */
   goesOnBetween: (work: string, next: string | Unplanned | null): string => {
     const said = `This conversation goes on with the work "${work}". No session of it is open.`
@@ -122,7 +122,13 @@ export const workTexts = {
 
   // What `open` answers
   needsFields:
-    'a new work needs "kind" and "request" beside "work", and a planned session needs "session" and neither of the two',
+    'a new work needs "kind" and "request" beside "work", a later instruction for a work that is open here needs ' +
+    '"request", and a planned session needs "session" and neither of the two',
+  /** Where a call without `kind` names a work that is not open in this conversation. */
+  notOpenHere: (work: string): string =>
+    `No session of a work "${work}" is open in this conversation, so the request was not kept. A new work needs "kind" ` +
+    `beside "request". A work of that name that waits here is gone on with by /orchestra:do begin work=${work}; then ` +
+    'make the same call again.',
   opened: (session: string, work: string, folder: string): string =>
     `Session "${session}" of the work "${work}" is open. Its files stand in ${folder}.`,
   madeAlready: (work: string): string =>
@@ -130,7 +136,13 @@ export const workTexts = {
     `kept. To go on with that work: /orchestra:do begin work=${work}. A different piece of work needs another name.`,
   openAlready: (session: string, work: string): string =>
     `Session "${session}" of the work "${work}" is open already, so no second one was made. This conversation goes on with it.`,
-  wordsAdded: (path: string): string => `The new sentences were added to the request of the work, in ${path}.`,
+  wordsAdded: (path: string, first: number, last: number): string =>
+    first === last
+      ? `Sentence ${String(first)} was added to the request of the work, in ${path}.`
+      : `Sentences ${String(first)} to ${String(last)} were added to the request of the work, in ${path}.`,
+  wordsThere:
+    'The request ends with these words already, so nothing was added. If they are meant as a new ' +
+    'instruction, word it differently.',
 
   /** The last sentence keeps the dispatch from setting a full stop behind a command that git names. */
   gitNeeded: (words: string): string =>
@@ -173,7 +185,8 @@ export const workTexts = {
       : `Planned: ${planned.join(', ')}. Open one by /orchestra:do open work=${work} session=<its name>.`),
 
   /** Before the text of a finding that is open again, since the landing that fixed it was taken back. */
-  openAgain: (id: string): string => `Open again, as the landing that closed ${id} was taken back: `,
+  openAgain: (id: string): string =>
+    `Open again, because the change that had fixed it (${id}) was taken out of the project: `,
 
   // Where something does not go through
   unreadable: (path: string, line: number | null, reason: string): string =>

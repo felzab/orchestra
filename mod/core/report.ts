@@ -28,8 +28,11 @@ export interface Filer {
   readonly round: number
   readonly at: string
   readonly isWriter: boolean
-  /** The requirement ids its order names, each of which the call gives a verdict for. */
-  readonly ids: readonly string[]
+  /**
+   * The requirement ids its order names, each of which the call gives a verdict for, or `null` where the order is not
+   * known: the verdicts are then taken as given.
+   */
+  readonly ids: readonly string[] | null
 }
 
 export type Checked =
@@ -41,7 +44,8 @@ export type Checked =
  * The report a `report` call gives, or each field at fault. Every field has to be there but the lists of `emptyLists`,
  * and a field nobody named is refused at any depth. A writer gives `notTested` and `riskiestLine` too, and an agent
  * that is no writer leaves them out or gives `null` or an empty list, and nothing of them is kept. A finding with no
- * `proof` has to be marked `unproven`. `requirements` gives a verdict for each id of the order and for no other.
+ * `proof` has to be marked `unproven`. `requirements` gives a verdict for each id of the order and for no other,
+ * where the order is known.
  */
 export function checkReport(call: JsonValue, { isWriter, ids, ...filed }: Filer): Checked {
   if (!isObject(call)) return { kind: 'refused', faults: [fieldTexts.takes('', fieldTexts.object)] }
@@ -65,7 +69,7 @@ export function checkReport(call: JsonValue, { isWriter, ids, ...filed }: Filer)
       ? [texts.blank('riskiestLine')]
       : []),
     ...(Array.isArray(call.findings) ? unproven(call.findings) : []),
-    ...(Array.isArray(call.requirements) ? offOrder(call.requirements, ids) : []),
+    ...(ids !== null && Array.isArray(call.requirements) ? offOrder(call.requirements, ids) : []),
   ]
   if (faults.length > 0) return { kind: 'refused', faults }
   // What an agent that is no writer gave of a writer's own fields holds nothing, and its page shows no section of them.
