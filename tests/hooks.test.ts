@@ -19,8 +19,8 @@ const refused: Answer = { exitCode: 1, stdout: '', stderr: 'the till has no test
  * The folder `/shop` with a git that knows these values of `core.hooksPath`, each with its scope, and answers a commit by
  * `refused`. An answer in `given` stands in for git's to that command. `commits` holds each commit it was asked for.
  */
-function shopWithHooks(values: string, given: Readonly<Record<string, Answer | 'missing'>> = {}) {
-  const engine = makeCaller({ files: { '/shop/sub/till.ts': '' } })
+function shopWithHooks(values: string, given: Readonly<Record<string, Answer | 'missing'>> = {}, files = {}) {
+  const engine = makeCaller({ files: { '/shop/sub/till.ts': '', ...files } })
   const made = makeGit(engine.files)
   made.run('/shop', ['init', '-b', 'main'])
   const commits: unknown[] = []
@@ -62,6 +62,19 @@ test('the folder the project names for its hooks is handed on as it is written, 
     const { $, commits } = shopWithHooks(`${values}${switchedOff}`)
     await gitWithHooks($, '/shop', ['merge', 'till'], { timeoutMs: 5 })
     expect(commits).toEqual([[['-c', `core.hooksPath=${hooks}`, 'merge', 'till'], '/shop', 5, undefined]])
+  }
+})
+
+test("an agent's copy that lacks the project's folder of hooks takes the one of the session's checkout", async () => {
+  const files = { '/shop/.husky/_/commit-msg': '', '/shop/.hooks/commit-msg': '', '/tree/.hooks/commit-msg': '' }
+  for (const [named, hooks] of [
+    ['.husky/_', '/shop/.husky/_'],
+    ['.hooks', '.hooks'],
+    ['nowhere', 'nowhere'],
+  ] as const) {
+    const { $, commits } = shopWithHooks(`local\t${named}\n${switchedOff}`, {}, files)
+    await gitWithHooks($, '/tree', ['commit'])
+    expect(commits).toEqual([[['-c', `core.hooksPath=${hooks}`, 'commit'], '/tree', 600_000, undefined]])
   }
 })
 
