@@ -33,8 +33,15 @@ export async function listOutside($: EngineInterface, scope: Scope, work: string
   const found = await gather($, scope, work)
   const made = await Promise.all(found.made.map(({ value }) => judgeMade($, value, found)))
   const left = await Promise.all(found.going.map((one) => listLeft($, one)))
+  const settings = found.going.map(({ work: { workspace } }) =>
+    settingsPath({ ...scope, place: { ...scope.place, workspace } }, 'project'),
+  )
+  const kept: Outside[] = []
+  for (const thing of new Set(settings)) {
+    if (await $.fs.exists(thing)) kept.push({ thing, stays: outsideTexts.projectConfig })
+  }
   return [
-    ...[...made, ...left].flat(),
+    ...[...made, kept, ...left].flat(),
     ...found.unreadable.map(judgeUnread),
     { thing: outsideTexts.online, stays: outsideTexts.onlineStays },
   ]
@@ -109,9 +116,6 @@ async function gather($: EngineInterface, scope: Scope, work: string | null): Pr
   const isGoing = ({ name }: Work): boolean => work === null || name === work
   const going = await Promise.all(works.items.filter(isGoing).map((one) => readGoing($, scope, one)))
   const others = works.items.filter((one) => !isGoing(one))
-  const configs = going.map(({ work: { workspace } }) =>
-    settingsPath({ ...scope, place: { ...scope.place, workspace } }, 'project'),
-  )
   const open = written.items.filter(({ value }) => value.takenBack === null)
   // The settings of a repository orchestra set up are named with it.
   const isOwnGit = (config: string): boolean =>
@@ -119,11 +123,9 @@ async function gather($: EngineInterface, scope: Scope, work: string | null): Pr
   // The project decides and not the work the entry names, which may have been removed while another one kept the line.
   const isMeant = ({ kind, target, value }: WrittenThing): boolean =>
     (kind === 'git' ||
-      kind === 'projectConfig' ||
       (kind === 'gitConfig' && !isOwnGit(target)) ||
       (kind === 'excludeLine' && value === treesLine)) &&
     (work === null ||
-      configs.includes(target) ||
       going.some(({ repository }) => [repository, configOf(repository), excludeOf(repository)].includes(target)))
   return {
     going,
@@ -152,7 +154,6 @@ async function judgeMade($: EngineInterface, thing: WrittenThing, found: Gathere
   const { kind, target } = thing
   if (kind === 'excludeLine') return judgeLine($, target, found)
   if (!(await $.fs.exists(target))) return []
-  if (kind === 'projectConfig') return [{ thing: target, stays: outsideTexts.projectConfig }]
   const repository = kind === 'git' ? target : target.slice(0, -configOf('').length)
   const borne = await findBorne($, repository, found.all)
   if (kind === 'git') return [{ thing: target, stays: outsideTexts.repository(checkoutOf(repository), borne) }]

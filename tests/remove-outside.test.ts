@@ -223,8 +223,6 @@ test('what is the person\u2019s to delete is named, each with its command, and n
       ...written('mail', { kind: 'gitConfig', target: '/shop/.git/config', value: 'user.email=orchestra@localhost' }),
       ...written('env', { value: '.env*' }),
       ...written('line', {}),
-      ...written('config', { kind: 'projectConfig', target: config, value: {}, work: null }),
-      ...written('again', { kind: 'projectConfig', target: config, value: {} }),
       ...written('other', { kind: 'git', target: '/yard/.git', value: null }),
       [`${data}/written/torn.json`]: '{',
       [file]: `${line}\n.env*\n`,
@@ -280,6 +278,8 @@ test('what is the person\u2019s to delete is named, each with its command, and n
   expect(said(treeOf('a1'))).not.toContain('unlock')
   for (const id of ['a1', 'a7']) expect(said(treeOf(id))).not.toContain('on no branch')
   expect(said(treeOf('b1'))).not.toContain('git -c')
+  // Two works of one project have one file of settings.
+  expect((await list($, null)).filter(({ thing }) => thing === config)).toHaveLength(1)
   // Of a project that is gone nothing is left to be named.
   expect((await list($, 'gone')).map(({ thing }) => thing)).toEqual(expected.slice(-2).map(([thing]) => thing))
 })
