@@ -8,7 +8,10 @@ export function noteListing(): Promise<void> {
   return Promise.resolve()
 }
 
-/** The line that names each change since then that orchestra did not make itself, or `null` where there is none. */
+/**
+ * The line that names each change since then that orchestra did not make itself, or `null` where there is none.
+ * `isOwnWrite` in `store.ts` tells orchestra's own, the agent's record and the log's lines written just before among them.
+ */
 export function nameChanges($: EngineInterface, scope: Scope, agentId: string): Promise<string | null>
 export function nameChanges(): Promise<string | null> {
   return Promise.resolve(null)

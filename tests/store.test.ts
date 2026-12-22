@@ -7,6 +7,7 @@ import {
   changeText,
   createText,
   findRoots,
+  isOwnWrite,
   readEntries,
   readJson,
   readLines,
@@ -69,6 +70,33 @@ test('a change replaces the fields it names, takes out one that is undefined, an
   const written = await changeJson($, makeScope(), policy, asNote, () => ({ words: 'new', gone: undefined }))
   expect(written).toEqual({ kind: 'written' })
   expect(files.get(policy)).toBe('{\n  "words": "new",\n  "later": 1\n}\n')
+})
+
+test("a file stands as orchestra left it until somebody else writes or removes it, and another's file never does", async () => {
+  const own = `${data}/shop/work.json`
+  const { $, files, changedAt } = makeEngine({ files: { [policy]: 'theirs' } })
+  const standing = async (path: string) => {
+    const now = await $.fs.stat(path).catch(() => null)
+    return isOwnWrite(path, now)
+  }
+  expect(await standing(policy)).toBe(false)
+  await writeText($, makeScope(), own, 'ours')
+  expect(await standing(own)).toBe(true)
+  // The same size at another time, another size at the same time, and none at all.
+  const wrote = changedAt.get(own) ?? 0
+  changedAt.set(own, wrote + 1)
+  expect(await standing(own)).toBe(false)
+  changedAt.set(own, wrote)
+  files.set(own, 'theirs')
+  expect(await standing(own)).toBe(false)
+  files.delete(own)
+  expect(await standing(own)).toBe(false)
+
+  await writeText($, makeScope(), own, 'ours')
+  await removeFile($, makeScope(), own)
+  expect(await standing(own)).toBe(true)
+  files.set(own, 'theirs')
+  expect(await standing(own)).toBe(false)
 })
 
 test('a file that is missing is missing, and an empty or broken one is named and never written over', async () => {
