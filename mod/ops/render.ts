@@ -80,7 +80,7 @@ async function runRender($: EngineInterface, call: Call): Promise<Outcome> {
   return {
     kind: pictures.every(({ kind }) => kind === 'taken') ? 'ran' : 'failed',
     text: [
-      renderTexts.renderedWith(browser.name),
+      renderTexts.browser(browser.name),
       ...pictures.map((picture) => tell(picture, browser.name)),
       ...pictures.flatMap(({ stayed }) => stayed.map(({ path, reason }) => renderTexts.stayed(path, reason))),
     ].join('\n'),

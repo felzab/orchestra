@@ -20,7 +20,7 @@ export const renderTexts = {
   noBrowser: (names: readonly string[]): string =>
     `No browser was found on this computer, so the page was not rendered. Looked for: ${names.join(', ')}.`,
 
-  renderedWith: (browser: string): string => `Rendered with ${browser}:`,
+  browser: (name: string): string => `The browser used was ${name}.`,
   taken: (path: string, size: Size): string => `- ${path}: ${pixels(size)}`,
   late: (width: number, browser: string): string =>
     `- Width ${String(width)} was not rendered: ${browser} had not finished after 20 seconds and was ended.`,
