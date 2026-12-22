@@ -60,9 +60,9 @@ export const landTexts = {
 
   // What landed
   landed: (name: string, branch: string, commit: string): string =>
-    `The work of ${name} has landed on "${branch}" as ${commit}.`,
+    `The work of ${name} is in your project now: it was merged into the Git branch "${branch}" as the commit ${commit}.`,
   landedBefore: (name: string, branch: string, commit: string): string =>
-    `The work of ${name} had landed on "${branch}" already, as ${commit}. It was not merged again.`,
+    `The work of ${name} was merged into the Git branch "${branch}" earlier, as the commit ${commit}. It was not merged again.`,
   ofOther:
     'It came in with the landing of another agent, so the log names that one alone. Where its line is still missing, land that agent once more.',
   stepsUnknown:
