@@ -2,6 +2,8 @@
 
 export const landingDeniedTexts = {
   denied: (paths: readonly string[]): string =>
-    `The person's rules deny Edit on ${paths.map((path) => JSON.stringify(path)).join(', ')}, which this landing ` +
-    "changes: it can go on once the agent's branch leaves each of these as the session's branch has it",
+    `The person's settings forbid Claude to change ${paths.map((path) => JSON.stringify(path)).join(', ')}, and this ` +
+    `work changes ${paths.length === 1 ? 'it' : 'them'}, so it was not landed. It can land by the same call once the ` +
+    `agent has put ${paths.length === 1 ? 'that file' : 'each of these files'} back as it stands on the session's ` +
+    'branch in Git',
 }

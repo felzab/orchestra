@@ -36,18 +36,23 @@ test("a landing is asked about by the person's rules first and their changes the
 })
 
 test('each check that has a sentence refuses, in the order of the list, and one that breaks is skipped with one fault', async () => {
-  const caller = makeCaller(worked(me))
-  // A folder in which git answers nothing but an error.
-  const engine = withGit(caller, makeGit(caller.files))
+  const engine = makeCaller(worked(me))
   const { $ } = engine
   const facts = await factsOf($, ['src/till.ts'])
-  const checks = [saying('First.', true), carriedCheck($), saying(null, true), saying('Then.', false)]
-  expect(await askChecks($, checks, facts)).toEqual([
+  const checks = [
+    saying('First.', true),
+    { ...saying(null, false), ask: broken },
+    saying(null, true),
+    saying('Then.', false),
+  ]
+  const notes: string[] = []
+  expect(await askChecks($, checks, facts, notes)).toEqual([
     { reason: 'First.', instead: null, isPassable: true },
     { reason: 'Then.', instead: null, isPassable: false },
   ])
   expect([faultsIn(engine).length, logged(engine), shownIn(engine).length]).toEqual([1, ['fault'], 1])
-  expect(await askChecks($, [saying(null, true)], facts)).toEqual([])
+  // The answer of the call says so each time, where the person is shown the fault once.
+  expect(notes).toEqual([expect.stringContaining('The check "planted" broke and was skipped.')])
 })
 
 test('a check that Claude Code broke off lets nothing land behind it, and is no fault', async () => {
@@ -55,7 +60,7 @@ test('a check that Claude Code broke off lets nothing land behind it, and is no 
   const facts = await factsOf(engine.$, ['src/till.ts'])
   const scope = { ...facts.scope, signal: AbortSignal.abort() }
   const checks = [{ ...saying(null, false), ask: broken }]
-  await expect(askChecks(engine.$, checks, { ...facts, scope })).rejects.toThrow('planted')
+  await expect(askChecks(engine.$, checks, { ...facts, scope }, [])).rejects.toThrow('planted')
   expect(faultsIn(engine)).toEqual([])
 })
 
