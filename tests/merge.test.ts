@@ -325,21 +325,34 @@ test('a new file that the set-up staged stands in the way of neither merge, and 
   const made = await project({ 'a.txt': 'a\n' })
   const { $, git, commit, files, stateOf, landing } = made
   commit('/shop', { 'other.txt': 'other\n' })
-  commit(tree, { 'a.txt': 'b\n' })
+  commit(tree, { 'a.txt': 'b\n', 'new.txt': 'new\n' })
   files.set(`${tree}/packages.txt`, 'by the set-up\n')
   git.run(tree, ['add', 'packages.txt'])
   const left = [{ path: 'packages.txt', isNew: true, size: 14, mtimeMs: 0 }]
   expect((await mergeInTree($, { ...landing, leftBySetUp: { files: left } })).kind).toBe('goes')
-  git.held.add(`${tree}/a.txt`)
   const before = stateOf('/shop')
-  const stopped = await landLast(made)
-  expect(stopped).toMatchObject({ kind: 'stops', text: expect.stringContaining(`holds ${tree}/a.txt open`) })
-  expect(stateOf('/shop')).toEqual(before)
-  expect(stateOf(tree)).toMatchObject({ branch: `${branch}\n`, status: '?? packages.txt\0' })
+  // The first is changed by the landing. The second is new, so git should take it away for the merge and only warns.
+  for (const name of ['a.txt', 'new.txt']) {
+    git.held.add(`${tree}/${name}`)
+    const stopped = await landLast(made)
+    expect(stopped).toMatchObject({ kind: 'stops', text: expect.stringContaining(`holds ${tree}/${name} open`) })
+    expect(stopped).toMatchObject({ text: expect.stringContaining("not in the person's folder") })
+    expect(stateOf('/shop')).toEqual(before)
+    expect(stateOf(tree)).toMatchObject({ branch: `${branch}\n`, status: '?? packages.txt\0' })
+    git.held.clear()
+  }
 
-  git.held.clear()
   expect((await landLast(made)).kind).toBe('goes')
   expect(files.get(`${tree}/packages.txt`)).toBe('by the set-up\n')
+})
+
+test('a file that the agent took out of Git and keeps ignored in its copy stops no landing', async () => {
+  const made = await project({ 'a.txt': 'a\n', 'kept.txt': 'kept\n' })
+  const { git, commit, files } = made
+  commit(tree, { 'kept.txt': null, '.gitignore': 'kept.txt\n' })
+  files.set(`${tree}/kept.txt`, 'kept\n')
+  expect(await landLast(made)).toMatchObject({ kind: 'goes', said: [] })
+  expect(git.run('/shop', ['ls-files']).stdout).not.toContain('kept.txt')
 })
 
 test('a revert the person has settled and not committed stays open, and the result names its two ends', async () => {

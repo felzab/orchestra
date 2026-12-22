@@ -65,7 +65,9 @@ export async function mergeLast($: EngineInterface, landing: Landing): Promise<P
  */
 async function makeLanding($: EngineInterface, landing: Landing): Promise<Phase<{ readonly commit: string }>> {
   const { tree, sessionBranch, sessionTip } = landing
-  const switched = await switchTo($, tree.path, ['--detach', sessionTip])
+  // A file that the agent took out of Git and has ignored now stands where the session's commit has it. Git may write over
+  // that one alone, since it is the copy's.
+  const switched = await switchTo($, tree.path, ['--overwrite-ignore', '--detach', sessionTip])
   // The words git would choose on the session's branch. `--into-name` says the same from git 2.35 on alone.
   const named = ['-m', `Merge branch '${tree.branch}' into ${sessionBranch}`]
   const ended = switched.kind === 'done' ? await runMerge($, tree.path, tree.branch, named) : null
@@ -80,10 +82,12 @@ async function makeLanding($: EngineInterface, landing: Landing): Promise<Phase<
   const words =
     switched.kind !== 'done' ? switched.words : ended?.kind === 'answered' ? (failureOf(ended.answer) ?? '') : null
   if (words === '') return { kind: 'stops', text: mergeTexts.nothingNew(tree.branch) }
-  const held = words === null ? null : heldFileIn(words)
+  // Nothing uncommitted stands in the way there but a file the switch could not take away, since another program holds it.
+  const left = /untracked working tree files would be overwritten by merge:\n\t(.+)$/m.exec(words ?? '')?.[1] ?? null
+  const held = heldFileIn(words ?? '') ?? left
   return stop(landing, {
     reasons: [
-      words === null ? mergeTexts.late : mergeTexts.refused(words),
+      words === null ? mergeTexts.late : `${mergeTexts.inCopy(tree.path)} ${mergeTexts.refused(words)}`,
       ...(held === null ? [] : [mergeTexts.held(`${tree.path}/${held}`)]),
       ...said,
     ],
