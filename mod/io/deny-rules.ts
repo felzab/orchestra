@@ -2,7 +2,10 @@
 import type { EngineInterface } from 'claude-code'
 import type { Scope } from '../core/types.ts'
 
-/** What a rule of the person's says of reading or changing the file at this path of the session's checkout. */
+/**
+ * What a rule of the person's says of reading or changing the file at this path of the session's checkout. It rejects where
+ * the question fails, and each caller decides what then happens: an agent's call goes on, and a commit leaves the file out.
+ */
 export function ruleFor(
   $: EngineInterface,
   scope: Scope,
