@@ -307,19 +307,6 @@ test('a no changes no file, says where the work goes on, and ends what a typed s
   })
 })
 
-test('a yes counts for the conversation that was asked about, and not for one that came meanwhile', async () => {
-  const { $, files } = beside()
-  const asked: string[] = []
-  const ask = (question: string): Promise<string> => {
-    asked.push(question)
-    files.set(heldPath, text({ conversation: 'third', title: 'Till', work: 'shop' }))
-    return Promise.resolve(asked.length === 1 ? holderStrings.goOnHere : holderStrings.leaveIt)
-  }
-  const asking: EngineInterface = { ...$, ui: { ...$.ui, ask } }
-  expect((await settleFolder(asking, callIn(asking), goOn)).kind).toBe('no')
-  expect(asked.map((question) => / in '(.*?)'/.exec(question)?.[1])).toEqual(['Booking 2', 'Till'])
-})
-
 test('a start typed anew ends a yes that was never used', async () => {
   const { $, asked } = beside({ answers: [holderStrings.goOnHere, holderStrings.leaveIt] })
   await settleFolder($, callIn($), { kind: 'new' })

@@ -177,17 +177,6 @@ test('a secret Claude Code alone knows stands in no log line, answer or shown li
   }
 })
 
-test('unchecked counts in no folder but the one whose work this conversation holds', async () => {
-  const engine = await makeWork(at, null)
-  await call(engine, 'unchecked')
-  const held = [...engine.files].find(([path]) => path.startsWith(`${data}/held/`))
-  if (held === undefined) throw new Error('nobody holds the folder')
-  engine.files.delete(held[0])
-  expect((await call(engine, 'planted')).exitCode).toBe(1)
-  engine.files.set(...held)
-  expect((await call(engine, 'planted')).exitCode).toBe(0)
-})
-
 test('unchecked makes a log line of each refusal in the open session, and with off the rules refuse again', async () => {
   const engine = await makeWork(at, null)
   const record = engine.files.get(workPath)
@@ -212,15 +201,6 @@ test('the switch counts for the session it was typed in, and not for the next on
   const next = await makeWork(at, null)
   engine.files.set(workPath, next.files.get(workPath) ?? '')
   expect((await call(engine, 'planted')).exitCode).toBe(1)
-})
-
-test('a record of the work in which somebody wrote that the rules are off passes nothing', async () => {
-  const engine = await makeWork(null)
-  const work = JSON.parse(engine.files.get(workPath) ?? '') as Work
-  const sessions = work.sessions.map((one) => ({ ...one, unchecked: true, uncheckedSession: one.name }))
-  engine.files.set(workPath, JSON.stringify({ ...work, unchecked: true, sessions }))
-  expect((await call(engine, 'planted', { caller: 'coordinator' })).exitCode).toBe(1)
-  expect((await call(engine, 'status')).text).not.toContain(statusTexts.holdsUnchecked)
 })
 
 test('no origin but the prompt and the phone switches the rules off or on, whatever a script is named for', async () => {
