@@ -40,7 +40,8 @@ export async function isAnswered($: EngineInterface, { place }: Scope): Promise<
 /** The person's home folder in the spelling of a folder's path. */
 export async function homeOf($: EngineInterface): Promise<string> {
   const { platform } = await $.session.info()
-  const home = await $.env.get(platform === 'windows' ? 'USERPROFILE' : 'HOME')
+  // Claude Code loads no mod in which the name of a variable is anything but a literal.
+  const home = platform === 'windows' ? await $.env.get('USERPROFILE') : await $.env.get('HOME')
   if (home === undefined || home === '') throw new Error('the variable that names the home folder is not set')
   return spellPath($, home)
 }
