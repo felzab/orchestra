@@ -176,6 +176,14 @@ test('a command nobody allowed is named and stands in no line, and the person is
   const answer = await half.call()
   expect([answer.exitCode, half.commands()]).toEqual([1, [till, till]])
   expect(half.line()).toMatchObject({ commands: [{ command: till, exitCode: 0 }] })
+
+  // A no from before opens no dialog, so the person is still asked about the command behind it.
+  const refused = shop({ gate: till, lines, answers: ['Do not run it', 'Run it'] })
+  await refused.call()
+  refused.files.set(settings, JSON.stringify({ gate: twoProjects }))
+  const later = await refused.call()
+  expect(later.text).toContain(gateTexts.notRun(till, 'refused'))
+  expect([later.exitCode, refused.commands()]).toEqual([1, [books]])
 })
 
 test('nothing runs on another branch or without an open session, and the answer says why', async () => {

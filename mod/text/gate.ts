@@ -11,13 +11,10 @@ export const gateTexts = {
   nothingDue:
     "None of the project's checks had to run: nothing that their paths cover has landed or was taken back since each of them last passed.",
 
-  ranOn: (commit: string): string => `The project's check ran on the Git commit ${commit}.`,
-  /** `exitCode` is `null` where the command was ended before it gave one. */
+  ranOn: (commit: string): string =>
+    `The project's check ran in the project's folder as it stands now: at the Git commit ${commit}, together with any change there that is in no commit yet.`,
   result: (command: string, exitCode: number | null, seconds: number, output: string): string =>
-    `- \`${command}\` ` +
-    (exitCode === null
-      ? 'was ended before it gave an exit code'
-      : `${exitCode === 0 ? 'passed' : 'failed'} with exit code ${String(exitCode)}`) +
+    `- \`${command}\` ${exitCode === 0 ? 'passed' : 'failed'} with exit code ${String(exitCode)}` +
     ` after ${String(seconds)} seconds. What it printed: ${output}`,
   lastLines: (tail: string): string => `Its last lines:\n${workTexts.quote(tail)}`,
   notRun: (command: string, why: Exclude<Approval, 'allowed'>): string =>
