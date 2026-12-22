@@ -115,11 +115,21 @@ test('the last landing goes and its item opens, the undo of the undo gives both 
   expect(again.text).toContain(`undo landing=${revert}`)
   expect(state()).toEqual(before)
 
+  // What goes wrong on the way back never reads as if the work stood in the project.
+  files.set('/shop/new.txt', 'mine\n')
+  const inTheWay = await undo(revert)
+  expect(inTheWay.exitCode).toBe(1)
+  expect(inTheWay.text).toContain(`S2-BUILD was not brought back. Its undo, the Git commit ${revert}, still stands.`)
+  files.delete('/shop/new.txt')
+
   const back = await undo(revert)
   const reapplied = tip()
   expect(back).toEqual({ exitCode: 0, text: expect.stringContaining(`landed as ${second}, is back`) })
   expect([texts()[2], landedOf('S2')]).toEqual(['new\n', second])
   expect(lines('undone')).toMatchObject([{}, { landing: revert, revert: reapplied }])
+  expect((await undo(revert)).text).toMatch(
+    new RegExp(`S2-BUILD was brought back already, by the Git commit ${reapplied}`),
+  )
 
   // The commit that brought it back can go too, and so can the landing, which stands again.
   expect((await undo(reapplied)).text).toContain('S2 is open again')
@@ -158,8 +168,8 @@ test('what names no landing, and a landing that was cut off, end with 1 and chan
   cutOff.land('S2-BUILD', { 'new.txt': 'new\n' })
   cutOff.land('S2-BUILD', { 'b.txt': 'till\n' }, { hasLine: false })
   const cases: readonly (readonly [typeof landed, string | undefined, string])[] = [
-    [landed, own, 'holds no landing by that agent'],
-    [landed, '--abort', 'holds no landing by that agent'],
+    [landed, own, 'fits what you gave'],
+    [landed, '--abort', 'fits what you gave'],
     [empty, undefined, 'Nothing has landed in the work "shop"'],
     [cutOff, undefined, '/orchestra:do land agent=S2-BUILD finishes it'],
     [cutOff, 'S2-BUILD', '/orchestra:do land agent=S2-BUILD finishes it'],
@@ -214,7 +224,7 @@ test('an undo that is in no line is written down by the next call, which reverts
   const undone = made.tip()
   made.git('revert', '--no-edit', undone)
   const back = made.tip()
-  expect((await made.undo('S1-BUILD')).text).toContain(`The Git commit ${back} had taken back ${undone}`)
+  expect((await made.undo('S1-BUILD')).text).toContain(`The Git commit ${back} had brought the work of S2-BUILD back`)
   expect([made.landedOf('S1'), made.landedOf('S2')]).toEqual([undefined, second])
   expect(made.lines('undone')).toMatchObject([{}, { landing: undone, revert: back }, { landing: first }])
 })
@@ -267,7 +277,7 @@ test('at a later change both landings are named, and the later one can go first'
   expect(exitCode).toBe(1)
   for (const words of [
     '- a.txt\n',
-    `${first}, with the work of S1-BUILD`,
+    `The work of S1-BUILD, landed as ${first}, was not taken back.`,
     `S2-BUILD, by /orchestra:do undo landing=`,
   ]) {
     expect(text).toContain(words)
@@ -332,7 +342,7 @@ test('where no session is open the person is asked, and a yes takes back the lan
     const { exitCode, text } = await undo()
     expect([exitCode, texts()[0]]).toEqual([0, '1\n2\n3\n'])
     expect(text).toContain(tip())
-    expect(asked).toEqual([expect.stringMatching(`S1-BUILD in "shop".*"main".*${landing}`)])
+    expect(asked).toEqual([expect.stringMatching(`^Take "The till".* S1-BUILD in "shop".* ${landing}\\..* "main"`)])
     // The older work's log gets nothing, and the line bears the session that ended.
     expect([landedOf('S1'), lines('undone')]).toMatchObject([undefined, [{ landing, session: 'shop-1' }]])
     // It is taken back already, so there is nothing to ask.

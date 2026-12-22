@@ -52,28 +52,32 @@ async function runUndo($: EngineInterface, call: Call, parts: readonly UndoPart[
 
   const said: string[] = []
   for (const one of found.missing) {
-    said.push(undoTexts.caughtUp(nameOf(found, one.landing), one.revert))
+    said.push(undoTexts.caughtUp(nameOf(found, one.landing), one.revert, isBack(found, one.landing)))
     if (!(await note($, call, parts, found, one, said))) return failed(said)
   }
   const { commit: landing, undo: earlier } = found
   const named = nameOf(found, landing)
-  if (earlier !== null) return ran([...said, undoTexts.already(named, earlier, call.input.landing === undefined)])
+  const back = isBack(found, landing)
+  if (earlier !== null) {
+    const isLast = call.input.landing === undefined
+    return ran([...said, back ? undoTexts.backAlready(named, earlier) : undoTexts.already(named, earlier, isLast)])
+  }
+  const first = { agent: named.agent, commit: leadOf(found.landings, found.undos, landing)?.landed.commit ?? landing }
+  const not = back ? undoTexts.notBroughtBack(named) : undoTexts.notTakenBack(first)
 
   const reverted = await step(undoSteps.revert, () => runBetweenLooks($, call, () => revert($, call, found, landing)))
   if (reverted.kind === 'conflict') {
     const later = laterLandings(found, landing, reverted.paths)
     return failed([
       ...said,
-      undoTexts.notTakenBack(named),
+      not,
       undoTexts.conflict(reverted.paths),
       ...(later.length === 0 ? [] : [undoTexts.later(later)]),
       call.caller === 'person' ? undoTexts.tellClaude : undoTexts.askPerson,
     ])
   }
-  if (reverted.kind === 'stops') return failed([...said, undoTexts.notTakenBack(named), reverted.text])
-  const lead = leadOf(found.landings, found.undos, landing)
-  const first = { agent: named.agent, commit: lead?.landed.commit ?? landing }
-  said.push((isBack(found, landing) ? undoTexts.back : undoTexts.undone)(first, reverted.commit), ...reverted.said)
+  if (reverted.kind === 'stops') return failed([...said, not, reverted.text])
+  said.push((back ? undoTexts.back : undoTexts.undone)(first, reverted.commit), ...reverted.said)
   const isWhole = await note($, call, parts, found, { landing, revert: reverted.commit }, said)
   return isWhole ? ran(said) : failed(said)
 }
@@ -270,8 +274,11 @@ function laterLandings(
 
 /** Asks the person first, and gives what the call ends with where they did not say yes. */
 async function askFirst($: EngineInterface, found: Found): Promise<string | null> {
-  const back = isBack(found, found.commit)
-  const question = undoTexts.question(nameOf(found, found.commit), found.work, found.branch, back)
+  const { commit, landings, undos, items, work, branch } = found
+  const back = isBack(found, commit)
+  const landed = leadOf(landings, undos, commit)?.landed
+  const title = items.find(({ id }) => id === landed?.item)?.title ?? null
+  const question = undoTexts.question({ ...nameOf(found, commit), title, work, branch }, back)
   // Every way of getting no answer arrives as a rejection: Esc, nobody to ask, and don't-ask mode.
   const words = await $.ui.ask(question, [undoTexts.yes(back), undoTexts.no]).catch(() => null)
   if (words === null) return undoTexts.unanswered(question)
