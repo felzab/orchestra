@@ -166,6 +166,8 @@ interface Passing {
    * its verdict. A tool that mod/index.ts leaves out of a hook goes red by this count alone.
    */
   readonly looks: number
+  /** Whether it is raised in a chat without a work, since in a live session orchestra's own answer is another. */
+  readonly isPlain?: true
 }
 
 const made = { path: '/trees/one', vcs: 'git', branch: 'worktree-agent-a1' }
@@ -181,6 +183,7 @@ const passing: readonly Passing[] = [
     raise: ($) => $.vcs.isolate(isolated),
     answer: made,
     looks: 0,
+    isPlain: true,
   },
   {
     event: 'vcs.release',
@@ -193,6 +196,7 @@ const passing: readonly Passing[] = [
       $.vcs.release({ ...made, name: 'agent-a1', agentId: 'a1', isDiscard: false, reason: 'the subagent ended' }),
     answer: { isReleased: true },
     looks: 0,
+    isPlain: true,
   },
   ...[
     { tool: 'Bash', command: 'git status' },
@@ -216,9 +220,9 @@ const passing: readonly Passing[] = [
   })),
 ]
 
-for (const { event, beneath, raise, answer, looks } of passing) {
+for (const { event, beneath, raise, answer, looks, isPlain = false } of passing) {
   test(`${event} goes through the mod once as Claude Code answers, and is no fault`, async ($, on) => {
-    const engine = makeCaller(worked(me))
+    const engine = makeCaller(isPlain ? {} : worked(me))
     answerFrom(engine, on, me)
     mock.env(on, { HOME: '/home/ada' })
     mock.clock(on, { now })
