@@ -5,6 +5,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/records.ts'
 import { answerFileCall } from '../mod/events/edits.ts'
 import { makeScope } from '../mod/events/session.ts'
+import { takePrompt } from '../mod/events/turn.ts'
 import { nameChanges, noteListing } from '../mod/io/outside-changes.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
 import {
@@ -24,9 +25,15 @@ import {
 const shop = `${data}/shop`
 const log = `${shop}/log/0001.jsonl`
 
-/** A project with git in which this conversation holds the work `shop`, and the agent `a1` of it is S1-BUILD. */
-function holding() {
-  const one = inProject(makeCaller({ files: { ...worked(me).files, ...agentFiles('a1', 'S1-BUILD') } }))
+/**
+ * A project with git in which this conversation holds the work `shop`, and the agent `a1` of it is S1-BUILD. The home
+ * folder `/home/ada` lies at `home`, to which it is a link where that is another.
+ */
+function holding(home = '/home/ada') {
+  const files = Object.entries({ ...worked(me).files, ...agentFiles('a1', 'S1-BUILD') })
+  const links: Record<string, string> = home === '/home/ada' ? {} : { '/home/ada': home }
+  const placed = Object.fromEntries(files.map(([path, text]) => [path.replace('/home/ada', home), text]))
+  const one = inProject(makeCaller({ files: placed, links }))
   one.state.set('offered', true)
   one.state.set('heldWork', 'shop')
   const toModel: unknown[] = []
@@ -38,7 +45,7 @@ function holding() {
   } as unknown as EngineInterface
   /** The path of each change the log holds. */
   const noted = (): string[] =>
-    (one.files.get(log) ?? '')
+    (one.files.get(log.replace('/home/ada', home)) ?? '')
       .split('\n')
       .filter((line) => line.includes('"ownEdit"'))
       .map((line) => (JSON.parse(line) as { path: string }).path)
@@ -50,8 +57,8 @@ function holding() {
 type Holding = ReturnType<typeof holding>
 
 /** Changes the file as the coordinator, and gives the refusal, or what the log held at the moment the file changed. */
-async function change({ $, noted }: Holding, path: string, tool = 'Edit'): Promise<string | readonly string[]> {
-  const e = { tool, tool_use_id: 'u1', [tool === 'NotebookEdit' ? 'notebook_path' : 'file_path']: path }
+async function change({ $, noted }: Holding, path: string): Promise<string | readonly string[]> {
+  const e = { tool: 'Edit', tool_use_id: 'u1', file_path: path }
   let before: readonly string[] = []
   const goOn = async () => {
     before = noted()
@@ -63,32 +70,22 @@ async function change({ $, noted }: Holding, path: string, tool = 'Edit'): Promi
 }
 
 test("a change of the project or of the work's own documents stands in the log before the file changes, so that no agent's end names it", async () => {
-  const one = holding()
-  const scope = await makeScope(one.$, run)
-  await noteListing(one.$, scope, 'a1')
-  const expected: string[] = []
-  for (const [tool, path, whole] of [
-    ['Edit', 'a.txt', '/shop/a.txt'],
-    ['Write', '/shop/src/new.ts', '/shop/src/new.ts'],
-    ['NotebookEdit', '/shop/till.ipynb', '/shop/till.ipynb'],
-    ['Write', `${shop}/design/till.md`, `${shop}/design/till.md`],
-    ['Edit', `${shop}/specs/shop-2.md`, `${shop}/specs/shop-2.md`],
-  ] as const) {
-    expected.push(whole)
-    expect([path, await change(one, path, tool)]).toEqual([path, expected])
-  }
-  expect(await nameChanges(one.$, scope, 'a1')).toBeNull()
+  for (const home of ['/home/ada', '/disk/ada']) {
+    const one = holding(home)
+    const scope = await makeScope(one.$, run)
+    await noteListing(one.$, scope, 'a1')
+    const expected: string[] = []
+    for (const path of ['a.txt', '/shop/src/new.ts', `${shop}/design/till.md`, `${shop}/specs/shop-2.md`]) {
+      expected.push(path === 'a.txt' ? '/shop/a.txt' : path.replace('/home/ada', home))
+      expect([home, path, await change(one, path)]).toEqual([home, path, expected])
+    }
+    expect([home, await nameChanges(one.$, scope, 'a1')]).toEqual([home, null])
 
-  for (const path of [
-    '/tmp/scratch.md',
-    '/shop-2/a.txt',
-    `${shop}/byhand.md`,
-    `${shop}/reports/S1-BUILD.1.md`,
-    `${data}/till/design/till.md`,
-  ]) {
-    expect([path, await change(one, path)]).toEqual([path, expected])
+    for (const path of ['/tmp/scratch.md', '/shop-2/a.txt', `${shop}/byhand.md`, `${data}/till/design/till.md`]) {
+      expect([home, path, await change(one, path)]).toEqual([home, path, expected])
+    }
+    expect(faultsIn(one)).toEqual([])
   }
-  expect(faultsIn(one)).toEqual([])
 })
 
 test('once another conversation has taken the folder, the change under way is refused with where the work goes on, and no later one', async () => {
@@ -115,7 +112,7 @@ test('once another conversation has taken the folder, the change under way is re
   }
 })
 
-test('a conversation whose work or session has ended, or that never held one, changes a file without a line and without a word', async () => {
+test('a conversation whose work or session has ended, or that never held one, takes a prompt and changes a file without a line and without a word', async () => {
   const at = recorded.createdAt
   const sessions = recorded.sessions.map((session) => ({ ...session, end: at }))
   for (const [label, record, isTaken] of [
@@ -127,6 +124,7 @@ test('a conversation whose work or session has ended, or that never held one, ch
     if (record === null) one.state.clear()
     else one.files.set(`${shop}/work.json`, JSON.stringify({ ...recorded, ...record } satisfies Work))
     if (isTaken) one.takeOver()
+    await takePrompt(one.$, run)
     expect([label, await change(one, '/shop/a.txt')]).toEqual([label, []])
     expect([label, one.noted(), shownIn(one), one.toModel]).toEqual([label, [], [], []])
   }

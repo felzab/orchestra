@@ -2,16 +2,14 @@
 // call itself. The coordinator's own change of the project is a line of the log first.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { type FaultPlace, StepFailed } from '../core/fault.ts'
-import { workFile, workFolder } from '../core/paths.ts'
+import { workFolder } from '../core/paths.ts'
 import { liesIn } from '../core/places.ts'
-import { asWork } from '../core/records.ts'
 import { type FileCall, fileCallOf } from '../core/tool-calls.ts'
 import type { GoingOn, Refusal, Scope } from '../core/types.ts'
 import { isOwnAgent } from '../io/agents.ts'
 import { claimPath } from '../io/claims.ts'
 import { recordFault, showFault } from '../io/fault.ts'
 import { logLine } from '../io/log.ts'
-import { readJson } from '../io/store.ts'
 import { spellPath } from '../io/workspace.ts'
 import { settleRefusal, withContext } from '../ops/do.ts'
 import { ownEditSteps } from '../text/edits.ts'
@@ -82,30 +80,28 @@ async function noteOwnEdit($: EngineInterface, scope: Scope, call: FileCall): Pr
 
 /**
  * The refusal of the coordinator's change where another conversation has taken the folder, or `null`. It comes once, since
- * the conversation is a plain chat from then on, and never where the work this one held has ended.
+ * the conversation is a plain chat from then on.
  */
 async function meetTaker($: EngineInterface, scope: Scope, call: FileCall): Promise<Refusal | null> {
-  const work = await workToLose($)
-  if (work === null || (await findWatched($, scope, call)) === null) return null
-  const record = await readJson($, workFile(workFolder(scope.place.roots, work)), asWork)
-  if (record.kind === 'found' && record.value.end !== null) return null
+  if ((await findWatched($, scope, call)) === null) return null
   const sentence = await stepBack($, scope)
   return sentence === null ? null : { reason: sentence, instead: null, isPassable: false }
 }
 
 /**
  * The whole path of the file, where it is one of the project's or a document in the `design/` or `specs/` of the work this
- * conversation holds, and else `null`. The data root may lie in the project, where that is the person's home folder.
+ * conversation holds, and else `null`.
  */
 async function findWatched($: EngineInterface, scope: Scope, call: FileCall): Promise<string | null> {
   const { roots, workspace } = scope.place
   const work = await workToLose($)
   if (work === null) return null
   const path = await spellPath($, await wholePath($, call.path))
-  const places = liesIn(path, roots.data)
-    ? ['design', 'specs'].map((name) => `${workFolder(roots, work)}/${name}`)
-    : [workspace]
-  return places.some((place) => liesIn(path, place)) ? path : null
+  if (liesIn(path, workspace)) return path
+  const folder = workFolder(roots, work)
+  // The path is spelled, so what it is compared with is too: the home folder may be reached through a link.
+  const own = await Promise.all(['design', 'specs'].map((name) => spellPath($, `${folder}/${name}`)))
+  return own.some((place) => liesIn(path, place)) ? path : null
 }
 
 /**
