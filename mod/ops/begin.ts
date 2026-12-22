@@ -33,7 +33,7 @@ import { findWorkspace } from '../io/workspace.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workSteps, workTexts } from '../text/work.ts'
 import { folderSection } from './folder-section.ts'
-import { printSections } from './sections.ts'
+import { printSections, tellFault } from './sections.ts'
 import { liftStop } from './stop.ts'
 
 export function begin($: EngineInterface): Operation {
@@ -155,12 +155,20 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   return { ...ran([shown.text, ...swept]), kind: standingShut === null ? 'ran' : 'failed' }
 }
 
-/** Deletes the long results that are a day old and what ended sessions left, and gives the sentences on the latter. */
-function sweepUp($: EngineInterface, call: Call): Promise<readonly string[]> {
-  return step(workSteps.sweep, async () => {
-    await sweepLeftovers($, call)
-    return sweep($, call)
-  })
+/**
+ * Deletes the long results that are a day old and what ended sessions left, and gives the sentences on the latter. Where
+ * that breaks, the sentence on the fault stands in their place, since the folder is taken and the rest of the answer holds.
+ */
+async function sweepUp($: EngineInterface, call: Call): Promise<readonly string[]> {
+  try {
+    return await step(workSteps.sweep, async () => {
+      await sweepLeftovers($, call)
+      return sweep($, call)
+    })
+  } catch (error) {
+    if (call.signal.aborted) throw error
+    return [await tellFault($, call, error, call, 'begin')]
+  }
 }
 
 /** `others` are the works to name beside this one, where nobody chose it by its name. */
