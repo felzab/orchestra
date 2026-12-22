@@ -106,7 +106,6 @@ interface Found extends Ground {
   readonly missing: readonly TakenBack[]
   /** The commits that a standing undo has taken back, each with that undo. */
   readonly undone: ReadonlyMap<string, string>
-  readonly agents: readonly Helper[]
   readonly items: readonly PlannedItem[]
   /** The commit to take back, and the undo that has done so already, or `null`. */
   readonly commit: string
@@ -145,7 +144,6 @@ async function prepare($: EngineInterface, call: Call): Promise<Phase<Found>> {
     undos,
     missing,
     undone,
-    agents: helpers,
     items: plan.kind === 'found' ? (plan.value.items ?? []) : [],
     commit,
     undo: undone.get(commit) ?? null,
@@ -306,7 +304,7 @@ async function note(
   { landing, revert: undo }: TakenBack,
   said: string[],
 ): Promise<boolean> {
-  const { work, folder, landings, undos, agents, items } = found
+  const { work, folder, landings, undos, items } = found
   const landed = leadOf(landings, undos, landing)?.landed
   const undone = {
     // With no session open the person was asked, and a work this conversation held before bars no write.
@@ -316,7 +314,7 @@ async function note(
     session: found.session,
     landing,
     revert: undo,
-    agent: agents.find(({ name }) => name === landed?.agent) ?? null,
+    landed: landed?.commit ?? null,
     item: items.find(({ id }) => id === landed?.item) ?? null,
     isUndoOfUndo: isBack(found, landing),
   }
