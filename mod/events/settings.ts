@@ -7,8 +7,8 @@ import { makeScope } from './session.ts'
 /**
  * Lays `"head"` over `worktree.baseRef` in a live session, so that each agent's tree starts at the session's work. A read
  * of one source is left alone, since another plugin may write what it read back into that file. Claude Code reads its
- * settings once as a conversation starts and keeps the answer, and it does so before `session.start`. So the state, which
- * names no work by then, is not asked here, and a conversation that opens its session later goes on without the value:
+ * settings before `session.start`, and again only where they or the plugins have changed. So the state, which names no
+ * work by then, is not asked here, and a conversation that opens its session later goes on without the value:
  * `answerIsolate` sees that by the event's `base`.
  */
 export async function layBaseRef(

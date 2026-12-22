@@ -67,6 +67,11 @@ test('a line that is there already is neither written nor noted as made by orche
   expect([await excludeFrom('/shop'), entries(), steps]).toEqual([[null], [], []])
 })
 
+test('a file that is not saved as UTF-8 is left as it is, since its letters would be lost', async () => {
+  const { excludeFrom, entries, steps } = project('# B\uFFFDro\n')
+  expect([await excludeFrom('/shop'), entries(), steps]).toMatchObject([[{ kind: 'unreadable' }], [], []])
+})
+
 test('of three trees at once one writes the line, in the main repository from wherever the session runs', async () => {
   for (const root of ['/shop', '/shop/src', '/trees/feat']) {
     const { excludeFrom, entries, files } = project('', { '/shop/src/till.ts': '' })

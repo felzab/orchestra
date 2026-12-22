@@ -6,9 +6,9 @@ import { git, type GitResult } from './git.ts'
 const hookLimit = 600_000
 
 /**
- * `git` for a commit or a merge in a project that had git, with the project's hooks in force. It has ten minutes. Where
- * git cannot say which folder holds the hooks, its answer to that is given back and nothing is committed, since the
- * commit would go through unchecked.
+ * `git` for each commit and merge but the first commit of a set-up, with the project's hooks in force. It has ten
+ * minutes. Where git cannot say which folder holds the hooks, its answer to that is given back and nothing is committed,
+ * since the commit would go through unchecked.
  */
 export async function gitWithHooks(
   $: EngineInterface,

@@ -119,6 +119,8 @@ async function orFault(
   try {
     await run()
   } catch (error) {
+    // Claude Code has given up on the handler, and its calls reject for that alone.
+    if (scope.signal.aborted) throw error
     const agentId = e.agentId ?? null
     const place: FaultPlace = { event: 'vcs.isolate', operation: null, tool: null, agentId, payload: e }
     showFault($, place, await recordFault($, scope, new StepFailed(step, error), place))

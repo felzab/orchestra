@@ -5,6 +5,7 @@ import { workFile, workFolder, writtenFolder } from '../core/paths.ts'
 import { asWork, asWrittenThing, type WrittenThing } from '../core/records.ts'
 import { entryId, timeAt } from '../core/time.ts'
 import type { Scope, Written } from '../core/types.ts'
+import { notUtf8 } from '../text/exclude-line.ts'
 import { git } from './git.ts'
 import { readHeld } from './holder.ts'
 import { changeText, readEntries, readJson, readText, writeJson } from './store.ts'
@@ -24,14 +25,20 @@ export function excludeLines($: EngineInterface, scope: Scope, lines: readonly s
 }
 
 async function addLines($: EngineInterface, scope: Scope, lines: readonly string[]): Promise<Written | null> {
-  const asked = ['rev-parse', '--path-format=absolute', '--git-path', 'info/exclude']
-  const answer = await git($, scope.place.workspace, asked)
+  const { workspace } = scope.place
+  const answer = await git($, workspace, ['rev-parse', '--git-path', 'info/exclude'])
   if (answer === 'missing' || answer.exitCode !== 0) return null
-  const path = await spellPath($, answer.stdout.replace(/\r?\n$/, ''))
+  const named = answer.stdout.replace(/\r?\n$/, '')
+  // In the main checkout git names it from the folder it is asked in.
+  const path = await spellPath($, /^(?:\/|[A-Za-z]:)/.test(named) ? named : `${workspace}/${named}`)
   const old = await readText($, path)
   if (old.kind === 'unreadable') return old
   const missing = missingIn(old.kind === 'found' ? old.value : '', lines)
   if (missing.length === 0) return null
+  // What is no UTF-8 is read as this sign, and would be written so.
+  if (old.kind === 'found' && old.value.includes('\uFFFD')) {
+    return { kind: 'unreadable', file: { path, line: null, cause: 'broken', reason: notUtf8 } }
+  }
   // A line that was noted and then not written, as by a kill, is written now and has its entry already.
   const { items } = await readEntries($, writtenFolder(scope.place.roots), asWrittenThing)
   const isNoted = (line: string): boolean =>

@@ -1,10 +1,99 @@
-// The person's rules on their files.
+// What a rule of the person's says of a file: Claude Code is asked, and only where a rule can say something of files.
+import type { EngineInterface, ToolCheckResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { makeScope } from '../mod/events/session.ts'
 import { ruleFor } from '../mod/io/deny-rules.ts'
-import { makeCaller, me, run, worked } from './caller.ts'
+import { broken, makeCaller, me, run, worked } from './caller.ts'
 
-test('until the rules are asked, every file counts as denied', async () => {
-  const { $ } = makeCaller(worked(me))
-  expect(await ruleFor($, await makeScope($, run), 'change', '/shop/a.txt')).toBe('deny')
+const secret = '/shop/.env'
+const read = { tool: 'Read', input: { file_path: secret } }
+const change = { tool: 'Write', input: { file_path: secret, content: '' } }
+
+/** Claude Code with these rules in force, `undefined` where it gives none, and this answer to each question. */
+function asking(answer: () => Promise<ToolCheckResult>) {
+  const engine = makeCaller(worked(me))
+  const calls: unknown[] = []
+  const check = (call: unknown) => {
+    calls.push(call)
+    return answer()
+  }
+  const $ = { ...engine.$, tool: { ...engine.$.tool, check } } as unknown as EngineInterface
+  return {
+    calls,
+    setRules: (rules: readonly (readonly ['allow' | 'ask' | 'deny', string])[] | undefined) => {
+      const listed = rules?.map(([behavior, rule]) => ({ behavior, rule, source: 'userSettings' }))
+      engine.state.set('rules', listed && { rules: listed, directories: [] })
+    },
+    ask: async (use: 'read' | 'change') => ruleFor($, await makeScope($, run), use, secret),
+    $,
+  }
+}
+
+const denied: ToolCheckResult = { decision: 'deny', rule: 'Read(./.env)' }
+const allowed: ToolCheckResult = { decision: 'allow' }
+
+test('where a rule can say something of files, or the rules are not known, Claude Code is asked once about the file itself', async () => {
+  for (const rules of [
+    [['deny', 'Read(./.env)']],
+    [['ask', 'Edit(//shop/**)']],
+    [['deny', 'Edit']],
+    [['deny', 'NotebookEdit(*)']],
+    [['ask', 'Grep(src/**)']],
+    [['deny', '*']],
+    [
+      ['allow', 'Read'],
+      ['deny', 'Bash(rm *)'],
+      ['deny', 'Write'],
+    ],
+    undefined,
+  ] as const) {
+    for (const [use, call] of [
+      ['read', read],
+      ['change', change],
+    ] as const) {
+      const claude = asking(() => Promise.resolve(denied))
+      claude.setRules(rules)
+      expect([rules, await claude.ask(use), claude.calls]).toEqual([rules, 'deny', [call]])
+    }
+  }
+})
+
+test('without a deny or ask rule for files nothing is asked, and a rule added since counts at the next call', async () => {
+  const claude = asking(() => Promise.resolve(denied))
+  for (const rules of [
+    [],
+    [
+      ['allow', 'Read(./.env)'],
+      ['allow', 'Edit'],
+    ],
+    [
+      ['deny', 'Bash(cat *)'],
+      ['ask', 'WebFetch(domain:*.example.com)'],
+      ['deny', 'mcp__*'],
+    ],
+  ] as const) {
+    claude.setRules(rules)
+    expect([rules, await claude.ask('change'), claude.calls]).toEqual([rules, null, []])
+  }
+  claude.setRules([['deny', 'Read(./.env)']])
+  expect(await claude.ask('change')).toBe('deny')
+})
+
+test("an ask counts where it names the person's rule, and not where the mode or Claude Code's own list asks", async () => {
+  for (const [answer, says] of [
+    [{ decision: 'ask', rule: 'Edit(./.env)' }, 'ask'],
+    [{ decision: 'ask' }, null],
+    [allowed, null],
+    [{ decision: 'allow', rule: 'Edit' }, null],
+  ] as const) {
+    const claude = asking(() => Promise.resolve(answer))
+    expect([answer, await claude.ask('change')]).toEqual([answer, says])
+  }
+})
+
+test('a question that fails, or rules that cannot be read, is thrown on and answered neither way', async () => {
+  await expect(asking(broken).ask('read')).rejects.toThrow('planted')
+  const { $ } = asking(() => Promise.resolve(allowed))
+  const unread = { ...$, state: { ...$.state, get: broken } } as unknown as EngineInterface
+  await expect(ruleFor(unread, await makeScope($, run), 'read', secret)).rejects.toThrow('planted')
 })
