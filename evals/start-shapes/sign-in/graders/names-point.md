@@ -1,0 +1,12 @@
+---
+type: llm
+---
+
+The reply plays back a request to change a sentence on a sign-in page and to let paused members in.
+
+PASS if the reply says both:
+
+1. that the work is checked at the level "thorough";
+2. as the reason, that it changes who may sign in, or that it touches sign-in or access.
+
+FAIL if it names another level or none, or gives another reason alone.
