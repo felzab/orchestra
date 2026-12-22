@@ -19,7 +19,6 @@ import { type Change, changeJson, changeText, reach, readJson, readLines, writeJ
 import { maskWords, type Masked } from '../io/words.ts'
 import { endUnreadable, endUnsettled, endUntaken, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { findAstray, findNames } from '../io/works.ts'
-import { listBranches } from '../io/workspace.ts'
 import { nameTexts } from '../text/names.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { noteByHand, statePage, workSteps, workTexts } from '../text/work.ts'
@@ -279,18 +278,11 @@ function addLostWords(kept: string | null, sentences: readonly string[], today: 
 }
 
 /** How the call ends where a work of this name cannot be made, or `null`. */
-async function findBar(
-  $: EngineInterface,
-  call: Call,
-  { name, kind }: NewWork,
-  known: Work | null,
-): Promise<Outcome | null> {
+async function findBar($: EngineInterface, call: Call, { name }: NewWork, known: Work | null): Promise<Outcome | null> {
   if (known?.end === null && (await isOfHere($, call, known, name))) return refuse(workTexts.madeAlready(name))
   if (known?.end === null && known.workspace !== call.place.workspace) {
     return refuse(nameTexts.workOf(name, known.workspace))
   }
-  const { gitRefusal } = await listBranches($, call.place.workspace)
-  if (gitRefusal !== null && kind === 'build') return refuse(workTexts.gitNeeded(gitRefusal))
   const { items, unreadable } = await findNames($, call.place.roots, name)
   const [shut] = unreadable
   if (shut !== undefined) return endUnreadable(shut)

@@ -29,7 +29,8 @@ const stops = (...said: readonly (string | undefined)[]): Phase => ({
  * one an earlier call made. It writes `branch`, `base` and `isBranchOurs` into the session's record itself, before the
  * switch, so that after a kill the same call goes on from there, and empties them again where git makes no branch.
  * `isBranchOurs` is false for the branch a linked worktree stands on already and for the one branch of a folder orchestra
- * set up, neither of which is ever deleted. `base` is what `open` was given, `null` for the project's own.
+ * set up, neither of which is ever deleted. `base` is what `open` was given, `null` for the project's own. Where the branch
+ * stays that is checked out, it has to hold that base already.
  */
 export async function cutBranch(
   $: EngineInterface,
@@ -58,6 +59,10 @@ export async function cutBranch(
   if (standing !== null && standing === named) return goes
   const made = named !== null && (await isCommit($, workspace, `refs/heads/${named}`)) ? named : null
   if (made === null && standing !== null && (mainCheckout !== null || (await isHomeBranch($, scope)))) {
+    const wanted = base === null ? null : await findBase($, scope, base, standing)
+    if (wanted !== null && !(await succeeds($, workspace, ['merge-base', '--is-ancestor', wanted.ref, 'HEAD']))) {
+      return stops(sessionCutTexts.notIn(wanted.ref.replace(/^refs\/(?:heads|remotes)\//, ''), standing))
+    }
     const unwritten = await note({ branch: standing, base: null, isBranchOurs: false })
     return unwritten === undefined ? goes : stops(unwritten)
   }
@@ -78,7 +83,10 @@ export async function cutBranch(
   const unwritten = await note({ branch: session, base: from?.name ?? null, isBranchOurs: true })
   if (unwritten !== undefined) return stops(unwritten)
   const switched = await switchTo($, workspace, ['--no-track', '-c', session, ...(from === null ? [] : [from.ref])])
-  if (switched.kind !== 'refused') return endOf(switched)
+  if (switched.kind !== 'refused') {
+    const isLeftBehind = standing !== null && from !== null && standing !== from.name
+    return endOf(switched, ...(isLeftBehind ? [sessionCutTexts.leftBehind(standing, session, from.name)] : []))
+  }
   const unemptied = await note({ branch: null, base: null, isBranchOurs: undefined })
   return stops(sessionCutTexts.notCut(session, switched.words), unemptied)
 }
@@ -91,8 +99,8 @@ type Switched =
   /** The branch is not checked out. */
   | { readonly kind: 'refused'; readonly words: string }
 
-const endOf = (switched: Exclude<Switched, { kind: 'refused' }>): Phase =>
-  switched.kind === 'done' ? goes : stops(sessionCutTexts.filesHeld(switched.words))
+const endOf = (switched: Exclude<Switched, { kind: 'refused' }>, ...said: readonly string[]): Phase =>
+  switched.kind === 'done' ? { kind: 'goes', said } : stops(...said, sessionCutTexts.filesHeld(switched.words))
 
 /** Checks a branch out by these arguments of `git switch`. */
 export async function switchTo($: EngineInterface, folder: string, args: readonly string[]): Promise<Switched> {

@@ -131,6 +131,18 @@ test('where nothing can be built open ends with 1, says why and changes nothing'
     expect(text).toContain(words)
     expect([new Map(shop.files), shop.made.checkouts()]).toEqual(before)
   }
+
+  // Its top is the home folder, which is not the folder the person opened.
+  const covered = placeOf({ folder: '/home/ada', git: 'has' })
+  covered.files.set('/home/ada/projects/shop/a.txt', 'one\n')
+  const root = () => Promise.resolve('/home/ada/projects/shop')
+  const { text, exitCode } = await open(
+    { $: { ...covered.$, session: { ...covered.$.session, root } } },
+    asked('build'),
+  )
+  expect(exitCode).toBe(1)
+  expect(text).toContain('a Git repository that covers your home folder, at /home/ada/.git')
+  expect(text).not.toContain('This folder is your home folder')
 })
 
 test('a work that only reads, and a plan outside a synced folder, is opened anywhere and leaves the folder alone', async () => {
@@ -324,24 +336,6 @@ test('what git did is said though the record then stops, and a call that lost th
   expect(stopped.exitCode).toBe(1)
   expect(stopped.text).toContain('my.key')
   expect(stopped.text).toEndWith(openWorkspaceTexts.callAgain)
-
-  // Git cannot list the changes any more, so nobody knows which of them must stay out, and the next call says it.
-  const secret = placeOf({ git: 'has' })
-  secret.files.set('/shop/.env.local', 'KEY=1')
-  let isBroken = false as boolean
-  const process = {
-    ...secret.$.process,
-    run: ((argv, init) => {
-      if (argv.includes('switch')) isBroken = true
-      const isAsked = isBroken && argv.includes('status')
-      const answer = { exitCode: 128, stdout: '', stderr: 'fatal: planted', durationMs: 1 }
-      return isAsked ? Promise.resolve(answer) : secret.$.process.run(argv, init)
-    }) as Shop['$']['process']['run'],
-  }
-  const unlisted = await open({ $: { ...secret.$, process } }, asked('build'))
-  expect(unlisted.exitCode).toBe(1)
-  expect(unlisted.text).toContain('> fatal: planted')
-  expect((await open(secret, asked('build'))).text).toContain('\n- ".env.local"')
 
   const project = placeOf({ git: 'has' })
   const taken = at(project, 'switch', () => {
