@@ -9,14 +9,17 @@ export const briefGitTexts = {
 
   // Why no order is written
   noGit:
-    'This folder has no git yet, so nobody can change it here: call `open` with `kind` at `build` after the ' +
+    'This folder has no Git commit yet, so nobody can change it here: call `open` with `kind` at `build` after the ' +
     "person's yes.",
-  gitMissing: `${nobody} Git is missing on this computer. \`begin\` says how to install it.`,
+  /** On Windows a program that runs already does not see one that was installed since. */
+  gitMissing:
+    `${nobody} Git is missing on this computer, or it was installed after Claude Code was started. \`begin\` says ` +
+    'how to install it. Then close Claude Code, start it again in this folder and type /orchestra:start.',
   /** The last sentence keeps the dispatch from setting a full stop behind a command that git names. */
   gitUnreadable: (words: string): string =>
     `${nobody} ${workTexts.gitRefusal(words)}\n\nOnce Git reads the folder, order the agent again.`,
   newSessionNeeded:
-    'Another Git repository further up ignores this folder, and this conversation still looks at that one, so an ' +
-    'agent here would get a copy of the wrong project. Start a new session of Claude Code in this folder, type ' +
-    '/orchestra:start there and order the agent in it.',
+    'This folder lies inside another Git repository that leaves it out, and this conversation still looks at that ' +
+    'one. An agent started here would get a copy of the wrong project. Your work is kept: start a new session of ' +
+    'Claude Code in this folder and type /orchestra:start there, and it goes on.',
 }

@@ -19,6 +19,13 @@ function folderOf(paths: readonly string[] = []): Engine {
   return makeCaller({ files: { ...worked(me).files, [`${data}/shop/plan.json`]: plan } })
 }
 const withoutGit = (engine: Engine): Engine => withGit(engine, makeGit(engine.files))
+/** On a computer that has no git, as the made-up caller stands. */
+const onNoGitAtAll = (engine: Engine): Engine => engine
+const dubious = "fatal: detected dubious ownership in repository at '/shop'"
+const whereGitRefuses = (engine: Engine): Engine => {
+  const process = { run: () => Promise.resolve({ exitCode: 128, stdout: '', stderr: dubious }) }
+  return { ...engine, $: { ...engine.$, process } as unknown as EngineInterface }
+}
 
 /** What the call answers with every reason and part of the registry, and the orders that stand behind it. */
 async function callBrief(engine: Engine, input: JsonObject) {
@@ -30,35 +37,34 @@ async function callBrief(engine: Engine, input: JsonObject) {
 }
 
 test('without git an order that would change the folder is refused and not written, and every other goes out', async () => {
-  for (const [job, itemPaths, paths, isRefused] of [
-    ['build', ['src/till.ts'], [], true],
-    ['build', [], [], true],
-    ['build', [design], [specs], false],
-    ['build', [], [design], false],
+  const { noGit, gitMissing, gitUnreadable } = briefGitTexts
+  for (const [stateOf, job, itemPaths, paths, sentence] of [
+    [withoutGit, 'build', ['src/till.ts'], [], noGit],
+    [withoutGit, 'build', [], [], noGit],
+    [withoutGit, 'build', [design], [specs], null],
+    [withoutGit, 'build', [], [design], null],
     // The project's own folder of that name is no document of the work's.
-    ['build', [design], ['/shop/design/till.md'], true],
-    ['proof', ['src/till.ts'], [], true],
-    ['proof', [], ['src/till.ts'], true],
-    ['proof', [], [], false],
-    ['check-finding', ['src/till.ts'], [], false],
-    ['review-code', ['src/till.ts'], [], false],
+    [withoutGit, 'build', [design], ['/shop/design/till.md'], noGit],
+    [withoutGit, 'proof', ['src/till.ts'], [], noGit],
+    [withoutGit, 'proof', [], ['src/till.ts'], noGit],
+    [withoutGit, 'proof', [], [], null],
+    [withoutGit, 'check-finding', ['src/till.ts'], [], null],
+    [withoutGit, 'review-code', ['src/till.ts'], [], null],
+    [onNoGitAtAll, 'build', ['src/till.ts'], [], gitMissing],
+    [whereGitRefuses, 'build', ['src/till.ts'], [], gitUnreadable(dubious)],
   ] as const) {
     const input = { job, ...(paths.length === 0 ? {} : { paths: [...paths] }) }
-    const { text, exitCode, orders } = await callBrief(withoutGit(folderOf(itemPaths)), input)
-    expect([job, itemPaths, paths, exitCode, orders.length]).toEqual([
-      job,
-      itemPaths,
-      paths,
-      ...(isRefused ? [1, 0] : [0, 1]),
-    ])
-    expect(text.includes(briefGitTexts.noGit)).toBe(isRefused)
+    const { text, exitCode, orders } = await callBrief(stateOf(folderOf(itemPaths)), input)
+    const expected = [stateOf.name, job, itemPaths, paths, ...(sentence === null ? [0, 1] : [1, 0])]
+    expect([stateOf.name, job, itemPaths, paths, exitCode, orders.length]).toEqual(expected)
+    if (sentence !== null) expect(text).toContain(sentence)
   }
 })
 
 test("in the conversation that set git up each order says so, and one whose tree would be the outer repository's is refused", async () => {
   for (const [isNew, isIgnored, job, exitCode] of [
     [true, false, 'build', 0],
-    [true, true, 'build', 1],
+    [true, true, 'check-finding', 1],
     [true, true, 'research', 0],
     // The next conversation, whose state is empty.
     [false, true, 'build', 0],

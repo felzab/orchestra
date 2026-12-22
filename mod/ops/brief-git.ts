@@ -51,7 +51,7 @@ async function areDocuments($: EngineInterface, folder: string, paths: readonly 
 }
 
 /** Whether git was set up in this conversation, below a repository that ignores the folder. */
-async function isTreeForeign($: EngineInterface, workspace: string): Promise<boolean> {
+export async function isTreeForeign($: EngineInterface, workspace: string): Promise<boolean> {
   if (!(await isGitNew($))) return false
   // The folder has a git of its own by now, so the one further up is asked from the folder above.
   const answer = await git($, workspace, ['-C', '..', 'check-ignore', '-q', workspace])
@@ -59,7 +59,7 @@ async function isTreeForeign($: EngineInterface, workspace: string): Promise<boo
 }
 
 /** Whether git was set up in this conversation, also before a compaction. A new one begins with an empty state. */
-async function isGitNew($: EngineInterface): Promise<boolean> {
+export async function isGitNew($: EngineInterface): Promise<boolean> {
   return (await $.state.get({ plugin: 'orchestra', key: 'gitSetUp' })).value === true
 }
 
