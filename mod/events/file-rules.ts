@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { liesIn } from '../core/places.ts'
 import type { FileCall } from '../core/tool-calls.ts'
 import type { Scope } from '../core/types.ts'
-import { ruleFor } from '../io/deny-rules.ts'
+import { mayHoldRules, ruleFor } from '../io/deny-rules.ts'
 import { spellPath } from '../io/workspace.ts'
 import { fileRuleTexts } from '../text/file-rules.ts'
 import { wholePath } from './edit-fence.ts'
@@ -19,6 +19,8 @@ export async function judgeFile(
   scope: Scope,
   call: FileCall,
 ): Promise<{ readonly decision: 'deny' | 'ask'; readonly reason: string } | null> {
+  // Asked before any path is looked up, since most people have no such rule and this runs twice at each call on a file.
+  if (!(await mayHoldRules($))) return null
   const asked = await wholePath($, call.path)
   // The asked path with the links in the tree left in it, and those above the tree followed.
   const [, tree = '', below = ''] = /^(.*[\\/]agent-[^\\/]+)[\\/](.+)$/.exec(asked) ?? []

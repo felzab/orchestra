@@ -9,6 +9,15 @@ import type { Scope } from '../core/types.ts'
 const isForFiles = /^(?:(?:Read|Edit|Write|NotebookEdit|Grep|Glob)(?:\(|$)|(?!mcp__)[^(]*\*)/
 
 /**
+ * Whether a rule of the person's can say anything of a file. Claude Code gives no rules where they are kept on another
+ * machine or are too many, and then one may.
+ */
+export async function mayHoldRules($: EngineInterface): Promise<boolean> {
+  const { value: known } = await $.state.get({ plugin: 'engine', key: 'rules' })
+  return known?.rules.some(({ behavior, rule }) => behavior !== 'allow' && isForFiles.test(rule)) ?? true
+}
+
+/**
  * What a rule of the person's says of reading or changing the file at this path of the session's checkout. It rejects where
  * the question fails, and each caller decides what then happens: an agent's call goes on, and a commit leaves the file out.
  */
@@ -18,10 +27,7 @@ export async function ruleFor(
   use: 'read' | 'change',
   original: string,
 ): Promise<'deny' | 'ask' | null> {
-  // Claude Code gives no rules where they are kept on another machine or are too many, and then the question is asked.
-  const { value: known } = await $.state.get({ plugin: 'engine', key: 'rules' })
-  const mayHold = known?.rules.some(({ behavior, rule }) => behavior !== 'allow' && isForFiles.test(rule)) ?? true
-  if (!mayHold) return null
+  if (!(await mayHoldRules($))) return null
   const file = { file_path: original }
   if (use === 'read') return ruleIn(await $.tool.check({ tool: 'Read', input: file }))
   const onWrite = ruleIn(await $.tool.check({ tool: 'Write', input: { ...file, content: '' } }))
