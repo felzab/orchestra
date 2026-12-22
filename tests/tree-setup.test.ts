@@ -245,7 +245,7 @@ test('a tree that git cannot read is never one without a change, and its set-up 
   await expect(one.beyond()).rejects.toThrow(`${tree.path} is no longer a copy of the project that Git knows`)
 })
 
-test('the reply names the command and how it ended, once, and says nothing of a set-up that went well', async () => {
+test('the reply names the agent, the command and how it ended, once, and says nothing of a set-up that went well', async () => {
   const one = await treeOf()
   const note = (agentId = 'a7') => setUpNote(one.$, one.scope, agentId)
   // An agent without a tree is asked about too.
@@ -266,6 +266,10 @@ test('the reply names the command and how it ended, once, and says nothing of a 
     )
     expect(await note()).toBe(null)
   }
+  // Its spawn names it once the tree stands.
+  await one.keep(ended(1))
+  for (const [path, text] of Object.entries(agentFiles('a7', 'S1-BUILD'))) one.files.set(path, text)
+  expect(await note()).toStartWith("The agent S1-BUILD's copy of the project was not set up")
   await one.keep(ended(0))
   expect(await note()).toBe(null)
 })
