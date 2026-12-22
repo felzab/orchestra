@@ -43,6 +43,8 @@ test('every program that walks through folders is a search, also beside another 
     ...['rg x', 'rg --files', 'rg x </dev/null', 'echo a | rg x src', 'find . -name a', 'du -sh .', 'tree'],
     ...['ls -R', 'ls -laR src', 'ls --recursive', '/usr/bin/find .', "'C:\\tools\\rg.exe' x", 'LC_ALL=C grep -r x .'],
     ...['find a; rg b || true', 'printf "%s" a && du b', 'echo "$(find . | wc -l) files"', '(find a; find b) > c 2>&1'],
+    // A redirect that changes no file.
+    ...['cd src 2>/dev/null && rg x', 'rg x || echo none >&2'],
     'find . | grep a | rg b | cut -c1 | tr a b | uniq | tail -1 | cat',
   ]
   expect(await limitsOf(commands)).toEqual(commands.map((command) => [command, 120_000]))
@@ -53,6 +55,8 @@ test('a command that does other work, reads what it is handed or walks through n
     // Work beside the search, before and behind it.
     ...['pnpm build && grep -r x dist', 'sleep 15; find .', '(sleep 15; echo failed) | rg failed'],
     ...["find . -name '*.ts' && sleep 15", 'grep -rl x . && pnpm build', 'cat a; grep -r x .'],
+    // An edit beside the search.
+    ...['grep -rq x . || echo x >> a', 'find .; printf a >& b'],
     // A search whose finds are handed on.
     ...['find . | xargs rm', "eslint $(find src -name '*.ts')", 'find . | while read f; do rm "$f"; done'],
     ...['-exec rm {} \\;', '-execdir rm {} +', '-ok rm {} \\;', '-okdir rm {} \\;', '-delete'].map(

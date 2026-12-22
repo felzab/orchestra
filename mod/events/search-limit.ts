@@ -12,7 +12,7 @@ import { searchTexts } from '../text/search-limit.ts'
 
 type Part = ShellCommand['parts'][number]
 
-/** What may stand anywhere beside a search. */
+/** What may stand anywhere beside a search, where it writes into no file. */
 const harmless: readonly string[] = ['cd', 'echo', 'printf', 'true']
 /** What may stand behind a pipe besides, since it only reads. */
 const readers: readonly string[] = ['sort', 'uniq', 'head', 'tail', 'wc', 'grep', 'rg', 'cut', 'tr', 'cat']
@@ -64,10 +64,14 @@ function onlySearches(command: string): boolean {
   const programs = parts.filter(({ words }) => words.length > 0)
   const isBeside = (part: Part): boolean => {
     const program = programOf(part)
-    return harmless.includes(program) || (part.isAfterPipe && readers.includes(program))
+    return (harmless.includes(program) && !writesFile(part)) || (part.isAfterPipe && readers.includes(program))
   }
   return faults.length === 0 && programs.some(isSearch) && programs.every((part) => isSearch(part) || isBeside(part))
 }
+
+/** Whether a redirect of its own changes a file. One as `2>&1` leads into another stream. */
+const writesFile = ({ redirects }: Part): boolean =>
+  redirects.some(({ operator, target }) => operator.includes('>') && !/^(?:\d*-?|\/dev\/null)$/.test(target))
 
 const programOf = ({ words: [first = ''] }: Part): string => first.replace(/^.*[\\/]/, '').replace(/\.exe$/i, '')
 
