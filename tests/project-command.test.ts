@@ -6,8 +6,6 @@ import { makeCaller, me, run, worked } from './caller.ts'
 
 test('no command of the project runs yet', async () => {
   const { $ } = makeCaller(worked(me))
-  expect(await runProject($, await makeScope($, run), 'pnpm test', { folder: '/shop', timeoutMs: null })).toEqual({
-    kind: 'notRun',
-    why: 'unasked',
-  })
+  const init = { folder: '/shop', timeoutMs: null, mayAsk: true }
+  expect(await runProject($, await makeScope($, run), 'pnpm test', init)).toEqual({ kind: 'notRun', why: 'unasked' })
 })

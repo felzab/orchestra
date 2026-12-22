@@ -49,10 +49,30 @@ test('a file the program writes is one git sees, and a merge brings it over', as
   expect(files.get('/shop/src/till.ts')).toBe('one\n')
 })
 
+test('the paths of an add come from standard input, and a file nobody can read fails it or is passed over', async () => {
+  const { $, made } = shopWithGit()
+  for (const name of ['mine.txt', 'my.key', 'open.txt']) await $.fs.write(`/shop/${name}`, `${name}\n`)
+  made.unreadable.add('/shop/open.txt')
+  const from = ['--pathspec-from-file=-', '--pathspec-file-nul']
+  const add = async (...options: readonly string[]) => {
+    const answer = await git($, '/shop', ['add', '-A', ...options, ...from], {
+      stdin: ':/\0:(exclude,top,literal)my.key\0',
+    })
+    const status = await git($, '/shop', ['status', '--porcelain'])
+    return [answer === 'missing' ? answer : answer.exitCode, status === 'missing' ? status : status.stdout]
+  }
+  // As the real one does, seen on Windows with a file this account may not read.
+  expect(await add()).toEqual([128, '?? mine.txt\n?? my.key\n?? open.txt\n'])
+  expect(await add('--ignore-errors')).toEqual([1, 'A  mine.txt\n?? my.key\n?? open.txt\n'])
+  made.unreadable.clear()
+  expect(await add()).toEqual([0, 'A  mine.txt\nA  open.txt\n?? my.key\n'])
+})
+
 test('a command the made-up git does not know throws, and is no answer', async () => {
   const { $ } = shopWithGit()
   await expect(git($, '/shop', ['stash'])).rejects.toThrow('does not know')
   await expect(git($, '/shop', ['merge', '--squash', 'main'])).rejects.toThrow('does not know')
+  await expect(git($, '/shop', ['log', '-1', '--format=%an'])).rejects.toThrow('does not know')
 })
 
 test('a link is listed as a link, read where it leads, and removed alone', async () => {

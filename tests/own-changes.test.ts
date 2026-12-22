@@ -8,7 +8,7 @@ test('nothing is committed or carried yet', async () => {
   const { $ } = makeCaller(worked(me))
   const scope = await makeScope($, run)
   for (const answer of ['commit', 'carry'] as const) {
-    expect(await settleChanges($, scope, answer)).toEqual({ kind: 'goes', said: [], carried: [] })
+    expect(await settleChanges($, scope, answer, 'main')).toEqual({ kind: 'goes', said: [], carried: [] })
   }
   expect(await unstageCarried($, scope)).toEqual({ kind: 'goes', said: [] })
 })

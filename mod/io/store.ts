@@ -6,7 +6,7 @@ import type { EngineInterface } from 'claude-code'
 import { isInWork, resultsFolder, rootsOf } from '../core/paths.ts'
 import { addLine, nextSegment, parseAs, parseLines, segmentsOf } from '../core/segments.ts'
 import { randomHex } from '../core/time.ts'
-import type { Form, Found, Gathered, JsonObject, Roots, Scope, Unreadable, Written } from '../core/types.ts'
+import type { Form, Found, Gathered, Roots, Scope, Unreadable, Written } from '../core/types.ts'
 import { storeTexts } from '../text/store.ts'
 
 // All in milliseconds.
@@ -136,11 +136,34 @@ async function inTurn<T>(path: string, run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** What a listing tells of a file, by which one change of it is told from another. */
+interface Stand {
+  readonly size: number
+  readonly mtimeMs: number
+}
+
+/** How each file stood when this process last wrote it, and `null` where this process took it away. */
+const lastLeft = new Map<string, Stand | null>()
+
+/**
+ * Whether the file at this path stands as this process left it, so that nobody else has changed it since. `now` is what
+ * a listing gives of it, or `null` where none stands there. Whoever names what others changed asks this first.
+ */
+export function isOwnWrite(path: string, now: Stand | null): boolean {
+  const left = lastLeft.get(path)
+  if (left === undefined || left === null || now === null) return left === now
+  return left.size === now.size && left.mtimeMs === now.mtimeMs
+}
+
 async function replace($: EngineInterface, path: string, text: string): Promise<Written> {
   const unfinished = `${path}.tmp-${randomHex()}`
   try {
     await $.fs.write(unfinished, text)
+    // Before the rename, which keeps both values, so that no other program's change is taken for this one.
+    const left = await $.fs.stat(unfinished).catch(() => null)
     await $.fs.rename(unfinished, path)
+    if (left === null) lastLeft.delete(path)
+    else lastLeft.set(path, { size: left.size, mtimeMs: left.mtimeMs })
     return written
   } catch (error) {
     // Where it cannot be removed either, it stays, and every reader passes it over.
@@ -153,6 +176,7 @@ async function replace($: EngineInterface, path: string, text: string): Promise<
 async function remove($: EngineInterface, path: string): Promise<Written> {
   try {
     await $.fs.remove(path)
+    lastLeft.set(path, null)
   } catch (error) {
     if (isRefusal(codeOf(error))) return { kind: 'held', path }
     if (codeOf(error) !== 'ENOENT') throw error
@@ -311,7 +335,7 @@ async function findSegment($: EngineInterface, folder: string): Promise<string |
 }
 
 /** Adds one line to the open segment of a folder, or to a single `.jsonl` file. A log's lines go through `logLine`. */
-export function appendLine($: EngineInterface, scope: Scope, path: string, line: JsonObject): Promise<Written> {
+export function appendLine($: EngineInterface, scope: Scope, path: string, line: object): Promise<Written> {
   const text = JSON.stringify(line)
   // Looked for at each try, so that a line behind the one that filled a segment goes into the next.
   return save($, scope, path, async () => {

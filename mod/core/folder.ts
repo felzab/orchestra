@@ -8,7 +8,10 @@ export type History =
       readonly mainCheckout: string | null
       /** The branch checked out, or `null` for none. */
       readonly branch: string | null
-      /** `null` for a repository that has none yet. */
+      /**
+       * `null` for a repository that has none yet, for as long as `historyOf` asks Claude Code alone. Once it asks git, such
+       * a repository is a `no`, and this is always a commit.
+       */
       readonly commit: string | null
     }
   /** `outer` is the repository further up that ignores the folder, where one does. */

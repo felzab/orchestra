@@ -8,7 +8,7 @@ import { landingOf, makeCaller, me, worked } from './caller.ts'
 test('the two checks stand in their order, and until they are asked every landing is refused, which nothing passes', async () => {
   const { $ } = makeCaller(worked(me))
   const { scope, agent, item, tree, ownCommits, paths } = await landingOf($)
-  const facts = { scope, agent, item, branch: tree.branch, commits: ownCommits, paths }
+  const facts = { scope, agent, item, branch: tree.branch, commits: ownCommits, paths, stepPaths: [] }
   const { landingChecks } = makeRegistry($)
   expect(landingChecks.map(({ name, isPassable }) => [name, isPassable])).toEqual([
     ['denied paths', false],

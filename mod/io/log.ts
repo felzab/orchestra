@@ -2,9 +2,9 @@
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { logFolder, workFile, workFolder } from '../core/paths.ts'
-import { asWork, type Held, type LogKind } from '../core/records.ts'
+import { asWork, type Held, type LogFields, type LogKind } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
-import type { JsonObject, Scope, Written } from '../core/types.ts'
+import type { Scope, Written } from '../core/types.ts'
 import { look, readHeld } from './holder.ts'
 import { appendLine, readJson } from './store.ts'
 
@@ -18,11 +18,11 @@ import { appendLine, readJson } from './store.ts'
  * answers `stopped`. `dispatcher` names the conversation that sent out the agent whose end the line tells: after a clear
  * the line is written where the folder's file still names that conversation, as the agent's record is.
  */
-export async function logLine(
+export async function logLine<K extends LogKind>(
   $: EngineInterface,
   scope: Scope,
-  kind: LogKind,
-  fields: JsonObject,
+  kind: K,
+  fields: LogFields<K>,
   about: string | null = null,
   dispatcher: string | null = null,
 ): Promise<Written | null> {

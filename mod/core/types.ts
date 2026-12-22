@@ -200,6 +200,8 @@ export interface AgentTree {
   readonly branch: string
   /** The commit it began at, `null` where nobody noted one. */
   readonly commit: string | null
+  /** Whether orchestra made it, as the log's line `treeMade` holds it. Missing where Claude Code did. */
+  readonly isOurs?: boolean
 }
 
 /** What is known of an agent whose tree is asked for. */
@@ -385,9 +387,15 @@ export interface LandingFacts {
   /** The item of the agent's order, or `null` where the plan has none. */
   readonly item: PlannedItem | null
   readonly branch: string
+  /** The agent's own commits, the newest first. */
   readonly commits: readonly string[]
-  /** Each path the branch changes, from the repository's root. */
+  /** Each path the agent's own commits change, from the repository's root. */
   readonly paths: readonly string[]
+  /**
+   * Each path the project's steps changed, from the repository's root: none before they ran, and what `runSteps` gave
+   * where the checks are asked once more before the last merge.
+   */
+  readonly stepPaths: readonly string[]
 }
 
 /** A reason for which a landing is refused before it merges anything. */
@@ -402,6 +410,9 @@ export interface LandingCheck {
 /** A landing that was just taken back. */
 interface Undone {
   readonly scope: Scope
+  /** The name of the work whose landing it was, which may have ended, and its folder. */
+  readonly work: string
+  readonly folder: string
   /** The commit that was taken back, and the one that takes it back. */
   readonly landing: string
   readonly revert: string
@@ -412,7 +423,10 @@ interface Undone {
   readonly isUndoOfUndo: boolean
 }
 
-/** What an undo takes back beside the files, once the files are taken back. */
+/**
+ * What an undo takes back beside the files, once the files are taken back. `logLine` finds the work this conversation
+ * holds alone, so the line of a work that has ended goes by `appendLine` to the log in the folder given.
+ */
 export interface UndoPart {
   readonly name: string
   /** Its sentence for the result, or `null`. */

@@ -522,8 +522,9 @@ Each precondition has a `command`, a `requirement` or both.
 | `session` | text | The name of the session |
 | `conversation` | text | The id of the conversation |
 
-Each kind has more fields of its own. Leave them as they are. These are the kinds. Nothing yet writes
-`briefed`, `dispatched`, `heldBack` and `messaged`, nor any from `treeMade` on:
+Each kind has more fields of its own. Leave them as they are. Where the list names the fields of a kind,
+orchestra reads them again, and a line of that kind that lacks one counts as damaged. These are the kinds.
+Nothing yet writes `briefed`, `dispatched`, `heldBack` and `messaged`, nor any from `treeMade` on:
 
 - `opened`: a session began.
 - `wentOn`: another conversation went on with it.
@@ -542,12 +543,17 @@ Each kind has more fields of its own. Leave them as they are. These are the kind
 - `messaged`: a message went to an agent or came from one.
 - `stopped`: you stopped the agents, or let them finish.
 - `stopLifted`: you went on after a stop.
-- `treeMade`: an agent got its own copy of the project.
-- `landed`: an agent's work came into the session's branch, with the commit, the item of the plan, the changed files and
-  each step that ran with its exit code.
-- `undone`: a landing was taken back, with the commit taken back and the new one.
-- `discarded`: an agent's work was put aside, with the last commit on its branch and the reason.
-- `gateRan`: the project's own check ran, with the commit it ran on and each command's exit code and seconds.
+- `treeMade`: an agent got its own copy of the project. `agentId` is Claude Code's id of the agent, `path` the
+  copy's folder, `branch` its branch, and `commit` the commit it began at, or `null`. `isOurs` is `true` where
+  orchestra made the copy and `false` where Claude Code did.
+- `landed`: an agent's work came into the session's branch. `agent` is the agent's name, `commit` the new commit,
+  `item` the item of the plan, or `null`, `paths` the changed files, and `steps` each step that ran, with its
+  `command` and its `exitCode`.
+- `undone`: a landing was taken back. `landing` is the commit taken back, and `revert` the new one that does it.
+- `discarded`: an agent's work was put aside. `agent` is the agent's name, `branches` each branch that was kept,
+  with its name as `branch` and its last commit as `tip`, and `reason` says why.
+- `gateRan`: the project's own check ran. `commit` is the commit it ran on, and `commands` each command that ran,
+  with its `command`, its `exitCode`, or `null`, its `seconds`, and the path of its output as `output`.
 - `changedOutside`: a file changed outside an agent's places while agents worked.
 - `swept`: the working files of an ended session were deleted.
 

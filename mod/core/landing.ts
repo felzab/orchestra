@@ -16,7 +16,7 @@ export interface Landing {
   readonly sessionTip: string
   /** Each path the agent's branch changes, from the repository's root. */
   readonly paths: readonly string[]
-  /** The agent's own commits, without those that `land` made in the tree. */
+  /** The agent's own commits, the newest first, without those that `land` made in the tree. */
   readonly ownCommits: readonly string[]
   readonly leftBySetUp: LeftBySetUp
 }

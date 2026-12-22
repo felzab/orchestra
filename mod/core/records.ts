@@ -1,8 +1,8 @@
 // The forms of orchestra's files. The page docs/state.md describes every one.
 //
 // Each file has its interface here and, below, one schema. The compiler holds the names of a schema's fields to those of
-// its interface, but for `LogLine`, which takes any name. The kinds, and which field may be empty, are held by the full
-// values in tests/records.test.ts.
+// its interface, but for `LogLine`, which takes any name beside those of its kind. The kinds, and which field may be empty,
+// are held by the full values in tests/records.test.ts.
 //
 // An empty field may stand in a file as `null` or be missing. A reader gets it in one way alone: as `null` where the
 // interface has the field always, and as missing where it has it with a `?`.
@@ -414,8 +414,9 @@ interface Finding {
 }
 
 /**
- * The kinds of the log's lines. Two carry a field of their own: `stopped` carries `finish`, true where the person let the
- * agents finish, and `ended` carries `state`, one of `ended`, `failed` and `stopped`. docs/state.md lists every kind.
+ * The kinds of the log's lines. `KindFields` names the fields of those the program reads again. Two more carry a field of
+ * their own: `stopped` carries `finish`, true where the person let the agents finish, and `ended` carries `state`, one of
+ * `ended`, `failed` and `stopped`. docs/state.md lists every kind.
  */
 export const logKinds = [
   'opened',
@@ -445,12 +446,88 @@ export const logKinds = [
 ] as const
 export type LogKind = (typeof logKinds)[number]
 
+/** An agent's tree, noted by the agent's id before its set-up starts, since no record knows it yet. */
+interface TreeMade {
+  /** Claude Code's id of the agent. */
+  readonly agentId: string
+  readonly path: string
+  readonly branch: string
+  /** The commit it began at, `null` where nobody knew it. */
+  readonly commit: string | null
+  /** Whether orchestra made it, and not Claude Code. Only such a one is removed though no agent's record names it. */
+  readonly isOurs: boolean
+}
+
+interface Landed {
+  /** The name of the agent whose work it is. */
+  readonly agent: string
+  /** The landing's own commit, by which `undone` names it. */
+  readonly commit: string
+  /** The id of the plan's item, `null` where the plan has none. */
+  readonly item: string | null
+  /** Each path it changed, from the repository's root, those the project's steps changed among them. */
+  readonly paths: readonly string[]
+  readonly steps: readonly { readonly command: string; readonly exitCode: number }[]
+}
+
+interface TakenBack {
+  /**
+   * The commit that was taken back: the `commit` of a line `landed` or, where an undo was undone, the `revert` of an
+   * earlier line `undone`. The paths, the agent and the item stand on the line `landed` this leads to.
+   */
+  readonly landing: string
+  /** The commit that takes it back. */
+  readonly revert: string
+}
+
+interface Discarded {
+  /** The name of the agent whose work was given up. */
+  readonly agent: string
+  /** Each branch that was kept, with its last commit then. The sweep takes one only while it still ends there. */
+  readonly branches: readonly { readonly branch: string; readonly tip: string }[]
+  readonly reason: string
+}
+
+interface GateRan {
+  /** The commit it ran on. */
+  readonly commit: string
+  /** Each command that ran. One that was not allowed to run stands in no line. */
+  readonly commands: readonly {
+    readonly command: string
+    /** `null` where the command was ended before it gave one. */
+    readonly exitCode: number | null
+    readonly seconds: number
+    /** The path of the file its output went into. */
+    readonly output: string
+  }[]
+}
+
+/** The fields of the lines that one module writes and another reads again, so that both name them alike. */
+interface KindFields {
+  readonly treeMade: TreeMade
+  readonly landed: Landed
+  readonly undone: TakenBack
+  readonly discarded: Discarded
+  readonly gateRan: GateRan
+}
+
+/** What a line of this kind is given beside the fields every line has. */
+export type LogFields<K extends LogKind> = K extends keyof KindFields ? KindFields[K] : JsonObject
+
 /** One line of the trace. A reader takes a kind it does not know as it stands. */
 export interface LogLine extends JsonObject {
   readonly at: string
   readonly kind: string
   readonly session: string
   readonly conversation: string
+}
+
+/** Whether a line is of this kind. `asLogLine` has then held it to the fields of the kind. */
+export function isOfKind<K extends keyof KindFields>(
+  line: LogLine,
+  kind: K,
+): line is LogLine & { readonly kind: K } & KindFields[K] {
+  return line.kind === kind
 }
 
 // The schemas
@@ -702,6 +779,39 @@ const ledgerClose = object<LedgerClose>({
 })
 
 const logLine = object<LogLine>({ at: time, kind: text, session: text, conversation: text })
+const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> } = {
+  treeMade: object<TreeMade>({
+    agentId: text,
+    path: text,
+    branch: text,
+    commit: textOrNull,
+    isOurs: { type: 'boolean' },
+  }),
+  landed: object<Landed>({
+    agent: text,
+    commit: text,
+    item: textOrNull,
+    paths: listOf(text),
+    steps: listOf(object<Landed['steps'][number]>({ command: text, exitCode: { type: 'integer' } })),
+  }),
+  undone: object<TakenBack>({ landing: text, revert: text }),
+  discarded: object<Discarded>({
+    agent: text,
+    branches: listOf(object<Discarded['branches'][number]>({ branch: text, tip: text })),
+    reason: text,
+  }),
+  gateRan: object<GateRan>({
+    commit: text,
+    commands: listOf(
+      object<GateRan['commands'][number]>({
+        command: text,
+        exitCode: orNull({ type: 'integer' }),
+        seconds: { type: 'number' },
+        output: text,
+      }),
+    ),
+  }),
+}
 
 const ruling = object<Ruling>({
   number: ordinal,
@@ -866,7 +976,18 @@ export const asHelper: Form<Helper> = formOf(helper)
 export const asLeftBySetUp: Form<LeftBySetUp> = formOf(leftBySetUp)
 export const asRuling: Form<Ruling> = formOf(ruling)
 export const asAmendment: Form<Amendment> = formOf(amendment)
-export const asLogLine: Form<LogLine> = formOf(logLine)
+
+const asAnyLine: Form<LogLine> = formOf(logLine)
+const schemaOfKind: ReadonlyMap<string, Schema> = new Map(Object.entries(kindSchemas))
+
+/** Holds a line of a kind in `KindFields` to the fields of that kind too, and takes every other kind as it stands. */
+export const asLogLine: Form<LogLine> = (value) => {
+  const read = asAnyLine(value)
+  const schema = read.kind === 'fits' ? schemaOfKind.get(read.value.kind) : undefined
+  if (read.kind !== 'fits' || schema === undefined) return read
+  const misfit = findMisfit(schema, read.value)
+  return misfit === null ? { kind: 'fits', value: settleEmpty(schema, read.value) as LogLine } : broken(misfit)
+}
 
 const asLedgerOpen = formOf(ledgerOpen)
 const asLedgerChange = formOf(ledgerChange)
