@@ -17,6 +17,15 @@ export interface TypedStart {
   turnId: string | null
 }
 
+/** An answer given before a work exists. `open` writes it as one of the work's first rulings. */
+export interface KeptAnswer {
+  question: string
+  options: string[]
+  recommended: string | null
+  answer: string
+  note: string | null
+}
+
 declare module 'claude-code' {
   interface PluginState {
     orchestra: {
@@ -59,6 +68,22 @@ declare module 'claude-code' {
        * the command here. A yes that is stored stands in `policies/` alone, and counts before a no.
        */
       refusedCommands: StateFamily<boolean>
+      /** What the person answered while a typed start counted and no work was open yet. A new start empties it. */
+      keptAnswers: KeptAnswer[]
+      /**
+       * Whether the set-up's questions were given out: true until `config` with `done`, or the next turn. Their answers
+       * are no rulings.
+       */
+      setUpOpen: boolean
+      /** What the text at a turn's end has named, each thing with its state then. */
+      toldDue: string[]
+      /** Whether the person typed `/autocompact` with a value in this conversation. */
+      choseWindow: boolean
+      /**
+       * The last share read at or above the stop, or `null` once the person has written a message since. It counts only
+       * while it is at or above the stop now in force.
+       */
+      waitsForPerson: number | null
     }
   }
 }
