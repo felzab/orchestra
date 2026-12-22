@@ -88,8 +88,10 @@ export function makeEngine(given: Given = {}): Engine {
     return text
   }
   const everything = (): readonly string[] => [...files.keys(), ...links.keys(), ...emptied]
+  /** What the path of all in a folder begins with. `/` and a drive's root end with a separator already. */
+  const inside = (folder: string): string => (folder.endsWith('/') ? folder : `${folder}/`)
   const isFolder = (path: string): boolean =>
-    emptied.has(path) || everything().some((entry) => entry.startsWith(`${path}/`))
+    emptied.has(path) || everything().some((entry) => entry.startsWith(inside(path)))
   const stat = (path: string) => {
     const isLink = links.has(path)
     const real = follow(path)
@@ -103,13 +105,13 @@ export function makeEngine(given: Given = {}): Engine {
   const list = (path: string) => {
     const folder = landed(path)
     if (!isFolder(folder)) throw missing(path)
-    const below = everything().filter((entry) => entry.startsWith(`${folder}/`))
-    const names = new Set(below.map((entry) => entry.slice(folder.length + 1).split('/')[0] ?? ''))
+    const below = everything().filter((entry) => entry.startsWith(inside(folder)))
+    const names = new Set(below.map((entry) => entry.slice(inside(folder).length).split('/')[0] ?? ''))
     // A link is listed as what it is, and not as what it leads to.
     return [...names].map((name) =>
-      links.has(`${folder}/${name}`)
+      links.has(`${inside(folder)}${name}`)
         ? { name, kind: 'other', size: 0, mtimeMs: 0, isLink: true }
-        : { name, ...stat(`${folder}/${name}`) },
+        : { name, ...stat(`${inside(folder)}${name}`) },
     )
   }
   /** Removes one name, as Claude Code does: a file, a link itself, or a folder that holds nothing. */
