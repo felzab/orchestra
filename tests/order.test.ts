@@ -86,7 +86,6 @@ const earlier: Earlier = {
   reported: null,
   open: [],
   tree: { path: 'C:/shop/.claude/worktrees/agent-a1', branch: 'worktree-agent-a1' },
-  takenUp: [],
   forerunners: [],
 }
 
@@ -113,7 +112,6 @@ test('an order holds its parts in their sequence', async () => {
     'CHECKLIST-MARK',
     'PART-MARK',
     briefTexts.report,
-    briefTexts.pageRule,
     briefTexts.question,
     'NOTES-MARK',
   ]
@@ -210,7 +208,7 @@ test("the earlier agent's own branch is merged first, and then each forerunner's
   const mergesOf = async (job: Job, given: Partial<Earlier>) =>
     (await render(job, { earlier: { ...earlier, ...given } })).split('\n').filter((line) => line.includes('git merge'))
   expect(await mergesOf('build', { forerunners })).toEqual([
-    'First run `git merge worktree-agent-a1`. Where it fails, run `git merge --abort`, say so in your report and read the files on that branch.',
+    'First run `git merge worktree-agent-a1`.',
     briefTexts.mergeThen('worktree-agent-b0'),
     briefTexts.mergeThen('worktree-agent-a0'),
   ])

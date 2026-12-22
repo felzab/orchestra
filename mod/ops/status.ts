@@ -85,7 +85,7 @@ async function describeHere(
     statusTexts.workHeading,
     `- ${describeWork(await readState($, scope, work.value), scope)}`,
     statusTexts.worksHere(title, isThisOne),
-    ...((findOpenSession(work.value)?.stoppedAt ?? null) === null ? [] : [statusTexts.stopStands(isThisOne)]),
+    ...((findOpenSession(work.value)?.stoppedAt ?? null) === null ? [] : [statusTexts.stopStands]),
     // In a conversation that lost the folder the rules refuse again.
     ...(isThisOne && (await isUnchecked($, work.value)) ? [statusTexts.holdsUnchecked] : []),
   ]

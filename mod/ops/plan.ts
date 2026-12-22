@@ -2,14 +2,13 @@
 //
 // A call is added whole or not at all: where any part of it is refused, nothing is written. Each requirement stands once in
 // the plan and an item names its own by id. The plan is read and written in one change of the file, so what stands there
-// is judged as it is written, and the fields the program does not know stay. A secret in any text the call stores, a
-// part's included, is taken out before anything is compared or written, since every order rendered from the item would
-// carry it.
+// is judged as it is written, and the fields the program does not know stay. A secret in any text the call stores is
+// taken out before anything is compared or written, since every order rendered from the item would carry it.
 import type { EngineInterface } from 'claude-code'
 import { lineBreaks } from '../core/order.ts'
 import { planFile, workFile, workFolder } from '../core/paths.ts'
 import { asPlan, asWork, type Plan, type PlannedItem } from '../core/records.ts'
-import type { Call, JsonObject, JsonValue, Operation, Outcome, PlanPart, Schema } from '../core/types.ts'
+import type { Call, JsonObject, Operation, Outcome, Schema } from '../core/types.ts'
 import { look } from '../io/holder.ts'
 import { changeJson, readJson, type Change } from '../io/store.ts'
 import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
@@ -35,7 +34,6 @@ interface GivenItem {
   readonly paths: readonly string[]
   readonly requirements: readonly GivenRequirement[]
   readonly premises: PlannedItem['premises']
-  readonly expectedChangedLines?: number
 }
 
 /** The words of a requirement beside its id, which a call gives all or none of. */
@@ -53,14 +51,10 @@ export const line: Schema = {
   description: 'A text on one line.',
 }
 
-export function plan($: EngineInterface, parts: readonly PlanPart[]): Operation {
-  const fieldsOf = (pick: (part: PlanPart) => Readonly<Record<string, Schema>>): Record<string, Schema> =>
-    Object.fromEntries(parts.flatMap((part) => Object.entries(pick(part))))
-  // A part's fields stand first, so that where one bears a name of the plan's own, the plan's wins.
+export function plan($: EngineInterface): Operation {
   const item: Schema = {
     type: 'object',
     properties: {
-      ...fieldsOf((part) => part.itemFields),
       title: { ...text, description: 'What the item is, in a few words.' },
       paths: {
         type: 'array',
@@ -97,11 +91,6 @@ export function plan($: EngineInterface, parts: readonly PlanPart[]): Operation 
         },
         description: 'What it takes as given, each claim with the place where it can be checked.',
       },
-      expectedChangedLines: {
-        type: 'integer',
-        minimum: 0,
-        description: 'How many lines it is expected to change. It may be left out.',
-      },
     },
     required: ['title', 'paths', 'requirements', 'premises'],
     additionalProperties: false,
@@ -112,7 +101,6 @@ export function plan($: EngineInterface, parts: readonly PlanPart[]): Operation 
     input: {
       type: 'object',
       properties: {
-        ...fieldsOf((part) => part.fields),
         items: {
           type: 'array',
           items: item,
@@ -124,7 +112,7 @@ export function plan($: EngineInterface, parts: readonly PlanPart[]): Operation 
     findMisfit: (input) => findPartial(itemsOf(input)),
     callers: ['coordinator'],
     changes: 'the work',
-    handler: (call) => runPlan($, call, parts),
+    handler: (call) => runPlan($, call),
     byHand: [
       `Write no key, password or other secret into byhand.md, and put "${secretStrings.removed}" in its place.`,
       'Keep the list of the items, with their requirements, paths and premises, in your reply, and write each item as one line into byhand.md.',
@@ -150,7 +138,7 @@ function findPartial(items: readonly GivenItem[]): string | null {
   return null
 }
 
-async function runPlan($: EngineInterface, call: Call, parts: readonly PlanPart[]): Promise<Outcome> {
+async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
   // The dispatch has taken the folder, unless no work stands there.
   const standing = await look($, call)
   if (standing.kind !== 'holds') return { kind: 'failed', text: statusTexts.noWork }
@@ -161,25 +149,18 @@ async function runPlan($: EngineInterface, call: Call, parts: readonly PlanPart[
   if (work.kind === 'missing') return refuse(workTexts.noWork(name))
   if (work.value.end !== null) return refuse(workTexts.workEnded(name))
 
-  for (const part of parts) {
-    const sentence = await step(planSteps.askParts, () => part.check(call))
-    if (sentence !== null) return refuse(sentence)
-  }
-  // Before the requirements are compared, so that one given again with the same secret is the one that stands, and before
-  // the paths are judged, so that those judged are those stored.
-  const stored = await step(planSteps.maskTexts, () => maskCall($, call, itemsOf(call.input), parts))
-  const misplaced = await step(planSteps.placePaths, () => findMisplaced($, folder, pathsOf(stored.items)))
-  if (misplaced !== null) return refuse(misplaced)
-  const told = [
-    stored.fields.length === 0 ? null : `${secretStrings.notKept} ${planTexts.maskedIn(stored.fields)}`,
-    stored.fault,
-  ]
+  // Before the requirements are compared, so that one given again with the same secret is the one that stands.
+  const { value, fields, fault } = await step(planSteps.maskTexts, () =>
+    maskValue($, call, call.input.items ?? [], 'items'),
+  )
+  const items = value as unknown as readonly GivenItem[]
+  const told = [fields.length === 0 ? null : `${secretStrings.notKept} ${planTexts.maskedIn(fields)}`, fault]
 
   // Asked anew at each try of the write, from the plan as it stands then.
   let made = null as Made | null
   const written = await step(planSteps.writePlan, () =>
     changeJson($, call, planFile(folder), asPlan, (old) => {
-      made = addItems(old, stored)
+      made = addItems(old, items)
       return 'refusal' in made ? null : made.fields
     }),
   )
@@ -191,61 +172,7 @@ async function runPlan($: EngineInterface, call: Call, parts: readonly PlanPart[
   return ran([added.length === 0 ? planTexts.noItem : planTexts.added(added), ...told])
 }
 
-/** What a call stores, each text in it taken through the secret patterns. */
-interface Stored {
-  readonly items: readonly GivenItem[]
-  /** What the parts store with each item, by the item's place in the call. */
-  readonly withItems: readonly JsonObject[]
-  /** What each part adds to its own list, by the part's name. */
-  readonly lists: readonly (readonly [string, readonly JsonValue[]])[]
-  /** The fields a secret was taken out of, as a misfit names a field. */
-  readonly fields: readonly string[]
-  /** The sentence where Claude Code could not look and the patterns decided alone, or `null`. */
-  readonly fault: string | null
-}
-
-/**
- * Takes every text the call stores through the secret patterns, as the person's own words are: the items' own fields,
- * their paths among them, and what each part gives. A part is handed the item and the fields as the call gave them.
- */
-async function maskCall(
-  $: EngineInterface,
-  call: Call,
-  given: readonly GivenItem[],
-  parts: readonly PlanPart[],
-): Promise<Stored> {
-  const fields: string[] = []
-  const seen = { fault: null as string | null }
-  /** Each text within a value, at any depth, with what was taken out of it gathered for the whole call. */
-  const mask = async (value: JsonValue, field: string): Promise<JsonValue> => {
-    const masked = await maskValue($, call, value, field)
-    fields.push(...masked.fields)
-    seen.fault ??= masked.fault
-    return masked.value
-  }
-  const items: GivenItem[] = []
-  const withItems: JsonObject[] = []
-  for (const [index, item] of given.entries()) {
-    const at = `items[${String(index)}]`
-    const { title, paths, requirements, premises } = item
-    const own = (await mask(
-      { title, paths, requirements, premises } as unknown as JsonObject,
-      at,
-    )) as unknown as GivenItem
-    items.push({ ...item, ...own })
-    const raw = item as unknown as JsonObject
-    const theirs = Object.fromEntries(parts.flatMap((part) => Object.entries(part.withItem(raw))))
-    withItems.push((await mask(theirs, at)) as JsonObject)
-  }
-  const lists: (readonly [string, readonly JsonValue[]])[] = []
-  for (const part of parts) {
-    const more = part.inList(call.input)
-    if (more.length > 0) lists.push([part.name, (await mask(more, part.name)) as readonly JsonValue[]])
-  }
-  return { items, withItems, lists, fields, fault: seen.fault }
-}
-
-// The paths
+// The paths of an item, which `brief` judges as it writes the order
 
 /** A path that opens with a drive and a separator, or with a separator, as Git Bash's `/c/...` does. */
 export const isAbsolute = (path: string): boolean => /^(?:[A-Za-z]:)?[\\/]/.test(path)
@@ -277,8 +204,8 @@ function leavesFolder(path: string): boolean {
 
 /**
  * The sentence on the first path that lies where no path an agent is to change may: outside the project's folder, or,
- * given absolute, outside the work's own design/ and specs/. Each path comes with its field, as a misfit names it.
- * `folder` is the work's. `brief` asks the same of its own field `paths`.
+ * given absolute, outside the work's own design/ and specs/. Each path comes with its field, as the sentence names it.
+ * `folder` is the work's.
  */
 export async function findMisplaced(
   $: EngineInterface,
@@ -286,11 +213,11 @@ export async function findMisplaced(
   given: readonly (readonly [field: string, path: string])[],
 ): Promise<string | null> {
   // Spelled as the given paths are, so that a drive's case, a separator or a link does not decide. Only once an absolute
-  // path asks for them, so that a call of relative paths alone does not hang on either folder.
+  // path asks for them, so that an order of relative paths alone does not hang on either folder.
   let folders = null as Promise<readonly [string, string]> | null
   for (const [field, path] of given) {
     if (!isAbsolute(path)) {
-      if (!isInProject(path)) return planTexts.outsideProject(field)
+      if (!isInProject(path)) return planTexts.outsideProject(field, path)
       continue
     }
     folders ??= Promise.all([spellPath($, `${folder}/design`), spellPath($, `${folder}/specs`)])
@@ -298,17 +225,11 @@ export async function findMisplaced(
     // Both folders were spelled, so a path that cannot be, as on a drive that is missing, lies in neither.
     const spelled = await spellPath($, path).catch(() => null)
     if (spelled === null || ![design, specs].some((inside) => spelled.startsWith(`${inside}/`))) {
-      return planTexts.elsewhere(field, design, specs)
+      return planTexts.elsewhere(field, path, design, specs)
     }
   }
   return null
 }
-
-/** Each path of the items, with its field. */
-const pathsOf = (items: readonly GivenItem[]): readonly (readonly [string, string])[] =>
-  items.flatMap(({ paths }, index) =>
-    paths.map((path, place) => [`items[${String(index)}].paths[${String(place)}]`, path] as const),
-  )
 
 // The plan
 
@@ -322,10 +243,8 @@ interface Known {
   readonly earlier: string | null
 }
 
-const isList = (value: JsonValue | undefined): value is readonly JsonValue[] => Array.isArray(value)
-
 /** The plan's new lists, or why the call is refused. `old` is `null` where the work has no plan yet. */
-function addItems(old: Plan | null, { items, withItems, lists }: Stored): Made {
+function addItems(old: Plan | null, items: readonly GivenItem[]): Made {
   const standing = old?.requirements ?? []
   const known = new Map<string, Known>(standing.map((one) => [one.id, { requirement: one, earlier: null }]))
   const added: Requirement[] = []
@@ -359,25 +278,14 @@ function addItems(old: Plan | null, { items, withItems, lists }: Stored): Made {
 
   const counted = (old?.items ?? []).map(({ id }) => Number(id.slice(1)))
   const first = Math.max(0, ...counted) + 1
-  // What a part stores stands first, so that where it bears a name of the plan's own, the plan's wins.
   const made = items.map((item, index): PlannedItem => ({
-    ...withItems[index],
     id: `S${String(first + index)}`,
     title: item.title,
     paths: item.paths,
-    requirements: [...new Set(item.requirements.map(({ id }) => id))],
+    requirements: item.requirements.map(({ id }) => id),
     premises: item.premises,
-    ...(item.expectedChangedLines === undefined ? {} : { expectedChangedLines: item.expectedChangedLines }),
   }))
-  // A part's own list keeps what stands in it. The form of the plan does not know it, so it is read as it stands.
-  const kept = (old ?? {}) as unknown as JsonObject
-  const longer = lists.map(([name, more]) => {
-    const before = kept[name]
-    return [name, [...(isList(before) ? before : []), ...more]] as const
-  })
   const fields: Change<Plan> = {
-    ...Object.fromEntries(longer),
-    // Written as they were read, so that no part's list takes their place.
     format: 1,
     sessions: old?.sessions ?? [],
     requirements: [...standing, ...added],

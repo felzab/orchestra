@@ -1,6 +1,5 @@
 // The jobs an agent of orchestra's is given, and the type of agent each one gets. A job's page under `jobs/` bears its
 // name; where that page is not in the tree yet, the job is briefed without one, so a page is added with no change here.
-import { agentTexts } from '../text/agents.ts'
 
 /** Orchestra's three agent types, each a definition in `agents/`. */
 export type AgentType = 'writer' | 'runner' | 'reviewer'
@@ -27,14 +26,13 @@ export type Job = keyof typeof table
 /** The twelve jobs, in the table's order. */
 export const jobs = Object.keys(table) as readonly Job[]
 
-/** A job's name as given, which is the job with its type, or no job, with the list of those there are. */
+/** A job's name as given, which is the job with its type, or no job. */
 export type JobFound =
-  | { readonly kind: 'job'; readonly job: Job; readonly type: AgentType }
-  | { readonly kind: 'unknown'; readonly jobs: readonly Job[] }
+  { readonly kind: 'job'; readonly job: Job; readonly type: AgentType } | { readonly kind: 'unknown' }
 
 export function findJob(name: string): JobFound {
   const isJob = (one: string): one is Job => Object.hasOwn(table, one)
-  return isJob(name) ? { kind: 'job', job: name, type: typeOf(name) } : { kind: 'unknown', jobs }
+  return isJob(name) ? { kind: 'job', job: name, type: typeOf(name) } : { kind: 'unknown' }
 }
 
 export function typeOf(job: Job): AgentType {
@@ -48,11 +46,4 @@ export function typeOf(job: Job): AgentType {
 export function getsTree(job: Job): boolean {
   const type = typeOf(job)
   return type === 'writer' || (type === 'runner' && job !== 'research')
-}
-
-/** The word a person reads for an agent of this job. */
-export function jobWord(job: Job): string {
-  const type = typeOf(job)
-  if (type === 'runner') return job === 'research' ? agentTexts.researcher : agentTexts.tester
-  return agentTexts[type]
 }
