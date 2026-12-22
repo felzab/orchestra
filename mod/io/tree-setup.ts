@@ -9,7 +9,7 @@ import { readSettings } from './config.ts'
 import { git } from './git.ts'
 import { findLiveSession } from './holder.ts'
 import { runProject } from './project-command.ts'
-import { reach, readJson, writeJson, writeText } from './store.ts'
+import { reach, readJson, type Stand, writeJson, writeText } from './store.ts'
 import { step } from './work.ts'
 
 /** For the command, and for Git's look at the tree of a very large project. In milliseconds. */
@@ -154,11 +154,6 @@ export async function readChanges($: EngineInterface, tree: string): Promise<rea
   // Claude Code keeps the first 4 MiB of an output, and only a whole one ends with the sign behind its last path.
   if (entries.pop() !== '') throw new Error(treeSetupTexts.cutOff)
   return entries.map((entry) => ({ code: entry.slice(0, 2), path: entry.slice(3) }))
-}
-
-interface Stand {
-  readonly size: number
-  readonly mtimeMs: number
 }
 
 /**
