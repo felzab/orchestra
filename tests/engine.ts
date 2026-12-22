@@ -44,7 +44,7 @@ export interface Engine {
   readonly steps: string[]
   /** The lines that were logged, each with where it went. */
   readonly logged: { readonly text: string; readonly to: string }[]
-  /** The next `times` renames onto a path fail with this code, as where another program holds the file. */
+  /** The next `times` writes of a path and renames onto it fail with this code, as where another program holds the file. */
   readonly holdFile: (path: string, code: 'EPERM' | 'EBUSY' | 'EACCES', times: number) => void
 }
 
@@ -129,12 +129,14 @@ export function makeEngine(given: Given = {}): Engine {
     const folder = at.slice(0, at.lastIndexOf('/'))
     if (folder !== '' && !isFolder(folder)) emptied.add(folder)
   }
+  const meetHold = (path: string, call: string): void => {
+    const hold = held.get(path)
+    if (hold === undefined || hold.left <= 0) return
+    hold.left -= 1
+    throw new Error(refusal(hold.code, `operation not permitted, ${call}`))
+  }
   const rename = (from: string, to: string): void => {
-    const hold = held.get(to)
-    if (hold && hold.left > 0) {
-      hold.left -= 1
-      throw new Error(refusal(hold.code, `operation not permitted, rename '${from}' -> '${to}'`))
-    }
+    meetHold(to, `rename '${from}' -> '${to}'`)
     const text = take(from)
     steps.push(`rename ${from} ${to}`)
     files.delete(landed(from))
@@ -148,6 +150,7 @@ export function makeEngine(given: Given = {}): Engine {
       read: (path: string) => answer(() => take(path)),
       write: (path: string, text: string) =>
         answer(() => {
+          meetHold(path, `open '${path}'`)
           steps.push(`write ${path}`)
           put(path, text)
         }),
