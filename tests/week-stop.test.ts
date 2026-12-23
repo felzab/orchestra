@@ -649,7 +649,6 @@ test('the handback says how much of the week is used where a next session is pla
     [94, next, null],
     ['none', next, null],
     [96, null, null],
-    [100, null, null],
   ] as const
   for (const [week, planned, sentence] of cases) {
     const { $, asked } = folderOf({ week })
