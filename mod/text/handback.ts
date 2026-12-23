@@ -35,8 +35,8 @@ const shownBy: Readonly<Record<Kind, string>> = {
   look: 'by your own look',
 }
 
-/** What became of a requirement, behind their number. */
-const became: Readonly<Record<RequirementState, string>> = {
+/** What became of a requirement. The table says it of one, and the handback behind their number. */
+export const became: Readonly<Record<RequirementState, string>> = {
   proven: 'shown to hold',
   built: 'built and not shown to hold',
   open: 'still open',

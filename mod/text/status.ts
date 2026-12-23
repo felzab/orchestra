@@ -75,15 +75,15 @@ export const statusTexts = {
 
   // The plan of the work at hand
   itemsHeading: 'The parts of the plan:',
-  item: ({ id, title, landed, dropped }: PlannedItem, isDone: boolean): string => {
+  item: ({ id, title, landed, dropped }: PlannedItem, progress: 'done' | 'open' | 'empty'): string => {
     const state =
       landed !== undefined
         ? `merged in Git as ${landed.slice(0, 12)}`
         : dropped !== undefined
           ? `given up: ${asOneLine(dropped)}`
-          : isDone
-            ? 'done'
-            : 'open'
+          : progress === 'empty'
+            ? 'nothing left to do here'
+            : progress
     return `- ${id} ${quoted(title)}: ${state}`
   },
 

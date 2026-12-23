@@ -346,11 +346,20 @@ test('each item of the plan has its state, and of a hundred requirements the coo
     format: 1,
     sessions: [],
     // The first is built and not proven, the second got other words since, and the third waits to be built.
-    requirements: ids.map((id, index) => ({ id, ...words, ...(index < 3 ? {} : { evidence: proven }) })),
+    requirements: [
+      ...ids.map((id, index) => ({ id, ...words, ...(index < 3 ? {} : { evidence: proven }) })),
+      { id: 'REQ-101', ...words, carried: { holder: 'cart-2', ruling: null } },
+      { id: 'REQ-102', ...words, dropped: { ruling: 1 } },
+      { id: 'REQ-103', ...words, evidence: [{ ...proven[0], landing: null }] },
+    ],
     items: [
       item('S1', ids.filter((id) => id !== 'REQ-3'), { landed: 'b2' }),
       item('S2', ['REQ-3']),
       item('S3', [], { dropped: 'Not wanted' }),
+      // Nobody built what was passed on or left out.
+      item('S4', ['REQ-101']),
+      item('S5', ['REQ-102']),
+      item('S6', ['REQ-102', 'REQ-103']),
     ],
   }
   const amended = {
@@ -368,7 +377,10 @@ test('each item of the plan has its state, and of a hundred requirements the coo
     '- S1 "Part S1": merged in Git as b2',
     '- S2 "Part S2": open',
     '- S3 "Part S3": given up: Not wanted',
-    'The requirements: 1 built, not proven; 2 open; 97 proven.',
+    '- S4 "Part S4": open',
+    '- S5 "Part S5": nothing left to do here',
+    '- S6 "Part S6": done',
+    'The requirements: 1 built and not shown to hold; 2 still open; 98 shown to hold; 1 passed on; 1 given up on your word.',
   ]
   const read = async (caller: Caller): Promise<readonly string[]> => {
     const lines = (await call(engine, 'status', caller)).text.split('\n')
@@ -376,10 +388,11 @@ test('each item of the plan has its state, and of a hundred requirements the coo
   }
   expect(await read('coordinator')).toEqual([
     ...items,
-    '- REQ-1 "It adds up.": built, not proven · S1 · cart-1',
-    '- REQ-2 "It adds up.": open · S1 · cart-1',
+    '- REQ-1 "It adds up.": built and not shown to hold · S1 · cart-1',
+    '- REQ-2 "It adds up.": still open · S1 · cart-1',
   ])
-  expect((await read('person')).slice(items.length).map((line) => line.split(' ')[1])).toEqual(ids)
+  const all = [...ids, 'REQ-101', 'REQ-102', 'REQ-103']
+  expect((await read('person')).slice(items.length).map((line) => line.split(' ')[1])).toEqual(all)
 })
 
 test('a path that a writer holds is nothing that waits, so a claim leaves what is printed as it was', async () => {

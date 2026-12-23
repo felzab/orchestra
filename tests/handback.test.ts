@@ -198,7 +198,7 @@ test('each thing of the session stands once under its heading, and last how the 
           id: 'AM-2',
           at,
           changes: [
-            { requirement: 'REQ-1', planned: words('It adds'), built: words('It adds up') },
+            { requirement: 'REQ-1', planned: words('It adds'), built: words('It adds up.') },
             { requirement: 'REQ-2', planned: words('It prints'), built: null, dropped: true },
           ],
           reason: 'Nobody prints',
@@ -360,8 +360,25 @@ test('where the person ends the work, each requirement nobody closed is named in
         requirement('REQ-2', 'It prints.'),
         requirement('REQ-3', 'It exports.', { carried: { holder: 'shop-2', ruling: null }, session: 'shop-2' }),
         requirement('REQ-4', 'It counts stock.', { session: 'shop-2' }),
+        // What landed was built to its old words.
+        requirement('REQ-5', 'It rounds up.'),
       ],
-      items: [item('S1', 'The till', ['REQ-1', 'REQ-2'], 'b1')],
+      items: [item('S1', 'The till', ['REQ-1', 'REQ-2', 'REQ-5'], 'b1')],
+    },
+    files: {
+      [`${shop}/amendments.jsonl`]: jsonLines([
+        {
+          ...{ id: 'AM-1', at, reason: 'The tax asks for it', evidence: 'Seen.', decidedBy: 'coordinator', ruling: null },
+          changes: [
+            {
+              requirement: 'REQ-5',
+              planned: { statement: 'It rounds down.', proof: 'A test' },
+              built: { statement: 'It rounds up.', proof: 'A test' },
+            },
+          ],
+          ...{ specificationLines: [], costOfReversal: 'None' },
+        },
+      ]),
     },
   })
   const tree = '/shop/.claude/worktrees/agent-a7'
@@ -372,7 +389,7 @@ test('where the person ends the work, each requirement nobody closed is named in
   for (const [path, text] of Object.entries(agentFiles('a7', 'S1-BUILD', { state: 'reported' }))) one.files.set(path, text)
   const parts = partsOf(await one.stop())
   expect(parts.get(headings.outcome)).toContain(handbackTexts.workStopped('shop'))
-  expect(parts.get(headings.outcome)).toEndWith(`${handbackTexts.unmet}\n- It exports.\n- It counts stock.`)
+  expect(parts.get(headings.outcome)).toEndWith(`${handbackTexts.unmet}\n- It exports.\n- It counts stock.\n- It rounds up.`)
   expect(parts.get(headings.checked)).toContain(`${handbackTexts.unshown}\n- It prints.\n`)
   expect(parts.get(headings.left)).toContain(handbackTexts.branch('worktree-agent-a7', true))
   expect(parts.get(headings.left)).not.toContain('shop-2')

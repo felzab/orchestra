@@ -1,16 +1,12 @@
 // What a plan leaves out: `plan-show` names it before the first agent goes out, and `end` asks for it again.
 import { laterNeeds } from './plan-change.ts'
-import type { Amendment, Plan, Ruling, Work } from './records.ts'
-import { tableOf } from './requirement-table.ts'
+import type { PlannedRequirement } from './records.ts'
+import { type TableFacts, tableOf } from './requirement-table.ts'
 import { readSource, standingRulings } from './sources.ts'
 
-export interface GapFacts {
-  readonly plan: Plan
-  readonly work: Work
+export interface GapFacts extends TableFacts {
   /** The number of each sentence of the request. */
   readonly sentences: readonly number[]
-  readonly rulings: readonly Ruling[]
-  readonly amendments: readonly Amendment[]
 }
 
 export interface PlanGaps {
@@ -30,24 +26,32 @@ export interface PlanGaps {
   readonly early: readonly (readonly [string, string])[]
 }
 
-export function findGaps({ plan, work, sentences, rulings, amendments }: GapFacts): PlanGaps {
+export function findGaps(facts: GapFacts): PlanGaps {
+  const { plan, work, sentences, rulings, amendments } = facts
   const { requirements = [], context = [] } = plan
   const items = (plan.items ?? []).filter(({ dropped }) => dropped === undefined)
-  const sources = requirements.map(({ source }) => readSource(source))
+  const standing = standingRulings(rulings)
+  const stands = (number: number): boolean => standing.some(({ numbers }) => numbers.includes(number))
+  /** Whether the person's word that let it be left out counts no more, so that what it cites is asked for again. */
+  const isWantedAgain = ({ dropped, notBuilt }: PlannedRequirement): boolean => {
+    const ruling = dropped?.ruling ?? amendments.find(({ id }) => id === notBuilt)?.ruling ?? null
+    return ruling !== null && !stands(ruling)
+  }
+  const sources = requirements.filter((one) => !isWantedAgain(one)).map(({ source }) => readSource(source))
   const citedSentences = new Set<number | string>([...context, ...sources.flatMap((source) => source?.sentences ?? [])])
-  // The ruling that let a requirement go or be passed on has had its effect too.
+  // The ruling that let a requirement be passed on has had its effect too.
   const citedRulings = new Set([
     ...sources.flatMap((source) => source?.rulings ?? []),
-    ...requirements.flatMap(({ dropped, carried }) => [dropped?.ruling, carried?.ruling]),
+    ...requirements.map(({ carried }) => carried?.ruling),
     ...amendments.map(({ ruling }) => ruling),
   ])
-  const standing = standingRulings(rulings)
   const isCited = (number: number): boolean => citedRulings.has(number) || context.includes(`ruling ${String(number)}`)
 
-  const left = tableOf(plan, work, amendments).filter(
+  const left = tableOf(facts).filter(
     ({ state }) => state !== 'dropped' && state !== 'amended' && state !== 'carried',
   )
   const idsOf = (rows: typeof left): readonly string[] => rows.map(({ requirement }) => requirement.id)
+  const unproven = new Set(idsOf(left.filter(({ state }) => state !== 'proven')))
   const placed = new Set(items.flatMap((item) => item.requirements))
   const known = new Set(requirements.map(({ id }) => id))
   return {
@@ -61,7 +65,7 @@ export function findGaps({ plan, work, sentences, rulings, amendments }: GapFact
       left.filter(({ requirement }) => {
         const source = readSource(requirement.source)
         if (source === null || source.sentences.length > 0 || source.derived !== null) return false
-        return !source.rulings.some((number) => standing.some(({ numbers }) => numbers.includes(number)))
+        return !source.rulings.some(stands)
       }),
     ),
     unplaced: idsOf(
@@ -74,6 +78,7 @@ export function findGaps({ plan, work, sentences, rulings, amendments }: GapFact
     bare: items
       .filter((item) => !item.requirements.some((id) => known.has(id)))
       .map((item) => ({ id: item.id, unknown: item.requirements })),
-    early: laterNeeds(requirements, work),
+    // One that is proven or passed on needs nothing any more.
+    early: laterNeeds(requirements, work).filter(([id]) => unproven.has(id)),
   }
 }

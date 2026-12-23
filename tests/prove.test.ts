@@ -1,7 +1,7 @@
 // Which proof counts for a requirement: on which commit it ran, what it rests on, and what a call leaves in the plan.
 import { expect, test } from 'claude-code/testing'
 import type { Plan, PlannedItem, PlannedRequirement, Session, Work } from '../mod/core/records.ts'
-import { stateOf } from '../mod/core/requirement-table.ts'
+import { tableOf } from '../mod/core/requirement-table.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { prove } from '../mod/ops/prove.ts'
@@ -89,9 +89,9 @@ function shop(change: Partial<Session> = {}) {
       answerCall(engine.$, { operations: [prove(engine.$)], holds: [] }, callOf('prove', 'coordinator', { entries }), run),
     evidence: (id: string) => read().requirements?.find((one) => one.id === id)?.evidence ?? [],
     states: () => {
-      const { requirements = [], items = [] } = read()
-      const { sessions } = JSON.parse(files.get(`${folder}/work.json`) ?? '') as Work
-      return requirements.slice(0, 4).map((one) => stateOf(one, items, sessions))
+      const work = JSON.parse(files.get(`${folder}/work.json`) ?? '') as Work
+      const rows = tableOf({ plan: read(), work, amendments: [], rulings: [] })
+      return rows.slice(0, 4).map(({ state }) => state)
     },
   }
 }
@@ -109,7 +109,9 @@ test('a proof counts on a commit of the branch that holds the landing, and on wh
   git('switch', '-c', 'aside', landing)
   const aside = commit()
   git('switch', 'shop-1')
-  const read = (what: string): JsonObject => ({ requirements: ['REQ-1'], kind: 'reading', what, result: 'Nothing found' })
+  const read = (what: string): JsonObject => ({
+    ...{ requirements: ['REQ-1'], kind: 'reading', what, result: 'Nothing found', commit: 'dead1' },
+  })
   const seen = (what: string): JsonObject => ({ requirements: ['REQ-1'], kind: 'look', what, result: 'Fits' })
   const before = (at: string): string => proveTexts.beforeLanding(at, 'S1', landing)
   const cases: readonly (readonly [string, JsonObject, string | null])[] = [
@@ -117,12 +119,16 @@ test('a proof counts on a commit of the branch that holds the landing, and on wh
     ['a later commit, by its first digits', tested('REQ-1', later.slice(0, 8)), null],
     ["the writer's own commit", tested('REQ-1', own), before(own)],
     ["the session's base", tested('REQ-1', base), before(base)],
-    ['a commit beside the branch', tested('REQ-1', aside), proveTexts.notOnBranch(aside, 'shop-1', 'S1', landing)],
+    [
+      'a commit beside the branch',
+      tested('REQ-1', aside),
+      proveTexts.notOnBranch(aside, 'shop-1', { item: 'S1', as: landing }),
+    ],
     ['one Git does not know', tested('REQ-1', 'f'.repeat(40)), proveTexts.unknownCommit('f'.repeat(40))],
     ['none', tested('REQ-1'), proveTexts.noCommit('shop-1')],
     ['an evaluation counts as one that ran', tested('REQ-1', base, { kind: 'evaluation' }), before(base)],
     ['a driven run that answers in words', { ...read('/till'), kind: 'driven', commit: later }, null],
-    ['an exit code other than 0', tested('REQ-1', later, { exitCode: 1 }), proveTexts.failedRun(1)],
+    ['an exit code other than 0', tested('REQ-1', later, { exitCode: 1 }), proveTexts.failedRun('test', 1)],
     ['an item that has not landed', tested('REQ-3', later), proveTexts.notLanded('REQ-3', 'S2')],
     ['an item that changes no file', tested('REQ-4'), null],
     ['on no item', tested('REQ-6', later), proveTexts.onNoItem('REQ-6')],
@@ -139,8 +145,14 @@ test('a proof counts on a commit of the branch that holds the landing, and on wh
     files.set(planPath, plan)
     const { text, exitCode } = await prove(entry)
     expect([name, exitCode, files.get(planPath) === plan]).toEqual([name, fault === null ? 0 : 1, fault !== null])
+    // Nothing ran on a commit that is given with a reading, so it is not kept.
+    if (name === 'a report that stands') expect(files.get(planPath)).not.toContain('dead1')
     if (fault !== null) expect([name, text]).toEqual([name, expect.stringContaining(proveTexts.refused([proveTexts.inEntry(0, fault)]))])
   }
+  // The damaged line may be the one that takes the decision back.
+  const rulings = `${folder}/rulings.jsonl`
+  files.set(rulings, `${files.get(rulings) ?? ''}{"number": 4,\n`)
+  expect((await prove(seen('ruling 1'))).text).toContain(rulings)
 })
 
 test('a call is taken whole or not at all, and what it shows holds until the item lands again', async () => {
@@ -194,7 +206,7 @@ test('without a branch a command and its exit code are enough, and of an earlier
   const later = commit()
   expect([(await prove(tested('REQ-1', later))).exitCode, states()[0]]).toEqual([0, 'proven'])
   // The branch itself is asked all the same.
-  expect((await prove(tested('REQ-1', landing))).text).toContain(proveTexts.notOnBranch(landing, 'shop-1', 'S1', landing))
+  expect((await prove(tested('REQ-1', landing))).text).toContain(proveTexts.notOnBranch(landing, 'shop-1', null))
 })
 
 test('a proof without what its kind needs is refused by the field', async () => {

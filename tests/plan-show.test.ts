@@ -81,6 +81,7 @@ const none: PlanGaps = { sentences: [], rulings: [], baseless: [], unplaced: [],
 test('each gap is named by its id with exit code 1, and what is settled elsewhere is not named', async () => {
   const both = [requirement(1), requirement(2, { session: 'shop-2' })]
   const cites = (source: string) => [...both, requirement(3, { source, session: 'shop-2' })]
+  const evidence = [{ at, kind: 'test', what: 'pnpm test', result: '0', commit: null, landing: null }] as const
   const wide = [ruling(2, { reach: 'session' }), ruling(3, { replaces: 2 })]
   const cases: readonly (readonly [string, Changed, Partial<PlanGaps>])[] = [
     ['a sound plan', {}, {}],
@@ -109,6 +110,26 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
     ['a requirement on no item', { items: [] }, { unplaced: ['REQ-1'] }],
     ['one on an item given up', { items: [item('S1', ['REQ-1'], { dropped: 'Not wanted' })] }, { unplaced: ['REQ-1'] }],
     ['one that was dropped before', { items: [], requirements: [requirement(1, { dropped: { ruling: 1 } }), ...both.slice(1)] }, {}],
+    // The person wants it after all.
+    [
+      'one dropped by a decision they took back',
+      {
+        items: [],
+        rulings: [ruling(2), ruling(3, { withdraws: 2 })],
+        requirements: [requirement(1, { source: 'sentence 1, ruling 2', dropped: { ruling: 2 } }), ...both.slice(1)],
+      },
+      { sentences: [1] },
+    ],
+    [
+      'one not built by such a decision',
+      {
+        items: [],
+        rulings: [ruling(2), ruling(3, { withdraws: 2 })],
+        amendments: [amendment({ ruling: 2 })],
+        requirements: [requirement(1, { notBuilt: 'AM-1' }), ...both.slice(1)],
+      },
+      { sentences: [1] },
+    ],
     ['one amended as not built', { items: [], requirements: [requirement(1, { notBuilt: 'AM-1' }), ...both.slice(1)] }, {}],
     [
       'one carried to the person, by a ruling for the whole work',
@@ -140,6 +161,14 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
       'a session that needs a later one',
       { requirements: [requirement(1, { needs: ['REQ-2'] }), requirement(2, { session: 'shop-2' })] },
       { early: [['REQ-1', 'REQ-2']] },
+    ],
+    [
+      'the same once it is proven',
+      {
+        requirements: [requirement(1, { needs: ['REQ-2'], evidence }), requirement(2, { session: 'shop-2' })],
+        session: { branch: null },
+      },
+      {},
     ],
   ]
   for (const [name, changed, gaps] of cases) {

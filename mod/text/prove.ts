@@ -22,7 +22,9 @@ export const proveFields = {
     'it is, such as S1-READ. For a look of the person: the ruling, such as "ruling 3".',
   exitCode: 'The exit code of the command. A driven run gives this or "result".',
   result: 'What was read or seen, on one line. A reading and a look need it.',
-  commit: 'The commit it ran on, by its digits, such as 4d5e6f7. It is needed where the session has a Git branch.',
+  commit:
+    'The commit it ran on, by its digits, such as 4d5e6f7. It is needed where the session has a Git branch, and is not ' +
+    'kept for a reading, for a look and where nothing has to be merged.',
 }
 
 export const proveTexts = {
@@ -36,16 +38,21 @@ export const proveTexts = {
   noRequirement: (id: string): string => `The plan holds no requirement ${id}.`,
   isOver: (id: string, state: RequirementState): string => `${id} is ${state} in the plan, so nothing is to be proven.`,
   onNoItem: (id: string): string => `${id} is on no item. Place it on one with \`plan\` first.`,
-  failedRun: (exitCode: number): string =>
-    `The exit code ${String(exitCode)} shows that it does not hold. Mend the cause, and give the proof that ends with 0.`,
+  failedRun: (kind: Kind, exitCode: number): string =>
+    kind === 'driven'
+      ? `A driven run with the exit code ${String(exitCode)} is not taken. Where the flow was used wrongly and refused as it ` +
+        'should, give what it answered in "result" and leave "exitCode" out. Otherwise mend the cause and prove it again.'
+      : `The exit code ${String(exitCode)} shows that it does not hold. Mend the cause, and give the proof that ends with 0.`,
   notLanded: (id: string, item: string): string =>
     `The work on ${item}, which ${id} is on, is not merged yet. Merge it with \`land\`, and prove ${id} on that commit or a later one.`,
   noCommit: (branch: string): string =>
     `"commit" is missing: name the commit of the Git branch "${branch}" on which it ran.`,
   unknownCommit: (commit: string): string => `Git knows no commit ${commit} here, or several that begin so.`,
-  notOnBranch: (commit: string, branch: string, item: string, landing: string): string =>
-    `The commit ${short(commit)} is not on the Git branch "${branch}", where ${item} was merged as ${short(landing)}. ` +
-    'Run the proof on that branch.',
+  /** `landed` is what was merged for the item in this session, and `null` where an earlier one merged it. */
+  notOnBranch: (commit: string, branch: string, landed: { readonly item: string; readonly as: string } | null): string =>
+    `The commit ${short(commit)} is not on the Git branch "${branch}", on which this session works` +
+    (landed === null ? '. ' : ` and on which ${landed.item} was merged as ${short(landed.as)}. `) +
+    'Run the proof on a commit of that branch.',
   beforeLanding: (commit: string, item: string, landing: string): string =>
     `The commit ${short(commit)} does not hold ${short(landing)}, with which ${item} was merged. Run the proof on that ` +
     'commit or a later one of the branch.',

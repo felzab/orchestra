@@ -31,10 +31,12 @@ test('a requirement that has to hold first is named with its state, and as a fai
     return (await Promise.all(parts.map((part) => part.lines({ ...scope, isTyped: false, notes: [] })))).flat()
   }
   expect((await linesAt(recorded.createdAt)).slice(1)).toEqual([
-    '- REQ-1: proven (REQ-1 holds.)',
-    '- REQ-2: dropped, so this check failed (REQ-2 holds.)',
+    '- REQ-1: shown to hold (REQ-1 holds.)',
+    '- REQ-2: given up on your word, so this check failed (REQ-2 holds.)',
     '- REQ-9: not in the plan, so this check failed (REQ-9 holds.)',
   ])
+  engine.files.set(`${data}/shop/plan.json`, '{')
+  expect((await linesAt(recorded.createdAt))[1]).toBe('- REQ-1: not known, since the plan cannot be read (REQ-1 holds.)')
   // The next session does not begin while one is open, and none of a work that only waits here.
   expect([await linesAt(null), await linesAt(recorded.createdAt, false)]).toEqual([[], []])
 })

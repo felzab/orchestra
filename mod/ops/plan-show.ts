@@ -1,9 +1,19 @@
 // Prints the plan: its items, the state of each requirement, and what the plan leaves out. `status` prints the first two,
 // and `end` asks for the last.
 import type { EngineInterface } from 'claude-code'
-import { amendmentsFile, planFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import { amendmentsFile, planFile, requestFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import { findGaps } from '../core/plan-gaps.ts'
-import { type Amendment, asAmendment, asPlan, asRuling, asWork, type Plan, type Work } from '../core/records.ts'
+import {
+  type Amendment,
+  asAmendment,
+  asPlan,
+  asRuling,
+  asWork,
+  type Plan,
+  type PlannedItem,
+  type Ruling,
+  type Work,
+} from '../core/records.ts'
 import { type TableRow, tableOf } from '../core/requirement-table.ts'
 import type { Call, Found, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
 import { readHeld } from '../io/holder.ts'
@@ -38,10 +48,10 @@ async function runPlanShow($: EngineInterface, call: Call): Promise<Outcome> {
   if (found.kind === 'unreadable') return endUnreadable(found.file)
   if (found.kind === 'missing') return { kind: 'failed', text: statusTexts.noWork }
   const { folder, work, plan } = found.value
-  const { items } = await readAmendments($, folder)
+  const rows = await readTable($, folder, work, plan)
   const gaps = await step(planShowStep, () => nameGaps($, folder, work, plan))
   const parts = [
-    describePlan(plan, tableOf(plan, work, items), 'all'),
+    describePlan(plan, rows, 'all'),
     gaps.length === 0 ? [planShowTexts.noGaps] : [planShowTexts.gapsHeading, ...gaps.map((line) => `- ${line}`)],
   ]
   const text = parts
@@ -59,8 +69,7 @@ export function tableSection($: EngineInterface): Section {
       const found = await readStanding($, call)
       if (found.kind !== 'found') return []
       const { folder, work, plan } = found.value
-      const { items } = await readAmendments($, folder)
-      return describePlan(plan, tableOf(plan, work, items), call.caller === 'coordinator' ? 'due' : 'all')
+      return describePlan(plan, await readTable($, folder, work, plan), call.caller === 'coordinator' ? 'due' : 'all')
     },
   }
 }
@@ -81,23 +90,45 @@ async function readStanding(
   return { kind: 'found', value: { folder, work: work.value, plan: plan.kind === 'found' ? plan.value : noPlan } }
 }
 
-export function readAmendments($: EngineInterface, folder: string): Promise<Gathered<Amendment>> {
-  return readLines($, amendmentsFile(folder), asAmendment)
+/** The two files beside the plan that a state is judged by. */
+async function readBeside(
+  $: EngineInterface,
+  folder: string,
+): Promise<{ readonly amendments: Gathered<Amendment>; readonly rulings: Gathered<Ruling> }> {
+  const [amendments, rulings] = await Promise.all([
+    readLines($, amendmentsFile(folder), asAmendment),
+    readLines($, rulingsFile(folder), asRuling),
+  ])
+  return { amendments, rulings }
+}
+
+/** Each requirement of the plan with its state. A file that cannot be read is named by whoever asks for the gaps. */
+export async function readTable(
+  $: EngineInterface,
+  folder: string,
+  work: Work,
+  plan: Plan,
+): Promise<readonly TableRow[]> {
+  const { amendments, rulings } = await readBeside($, folder)
+  return tableOf({ plan, work, amendments: amendments.items, rulings: rulings.items })
 }
 
 /** The items and the requirements, a line each. With `due` only the requirements that need something have one. */
 function describePlan(plan: Plan, rows: readonly TableRow[], which: 'all' | 'due'): readonly string[] {
   const { items = [] } = plan
-  const isOver = (id: string): boolean =>
-    rows.some(({ requirement, state }) => requirement.id === id && state !== 'open' && state !== 'built')
+  // Of an item whose requirements were all left out nothing is to be done, and nobody did it.
+  const progressOf = (item: PlannedItem): 'done' | 'open' | 'empty' => {
+    const held = rows.filter(({ requirement }) => item.requirements.includes(requirement.id))
+    const own = held.filter(({ state }) => state !== 'dropped' && state !== 'amended')
+    if (own.length === 0) return held.length === 0 ? 'open' : 'empty'
+    return own.every(({ state }) => state === 'proven') ? 'done' : 'open'
+  }
   const counted = [...new Set(rows.map(({ state }) => state))].map(
     (state) => [state, rows.filter((row) => row.state === state).length] as const,
   )
   return [
     ...(items.length === 0 ? [] : [statusTexts.itemsHeading]),
-    ...items.map((item) =>
-      statusTexts.item(item, item.requirements.length > 0 && item.requirements.every(isOver)),
-    ),
+    ...items.map((item) => statusTexts.item(item, progressOf(item))),
     ...(rows.length === 0 ? [] : [tableTexts.counts(counted)]),
     ...rows.filter(({ isDue }) => which === 'all' || isDue).map(tableTexts.row),
   ]
@@ -113,11 +144,8 @@ export async function nameGaps(
   work: Work,
   plan: Plan | null,
 ): Promise<readonly string[]> {
-  const [{ sentences }, rulings, amendments] = await Promise.all([
-    readNumbers($, folder),
-    readLines($, rulingsFile(folder), asRuling),
-    readAmendments($, folder),
-  ])
+  const [{ sentences }, { rulings, amendments }] = await Promise.all([readNumbers($, folder), readBeside($, folder)])
+  const request = sentences.isMissing ? planShowTexts.noRequest(requestFile(folder)) : sentences.shut
   const gaps = findGaps({
     plan: plan ?? noPlan,
     work,
@@ -126,5 +154,5 @@ export async function nameGaps(
     amendments: amendments.items,
   })
   const shut = [...rulings.unreadable, ...amendments.unreadable].map(nameFile)
-  return [...gapLines(gaps), ...(sentences.shut === null ? [] : [sentences.shut]), ...shut]
+  return [...gapLines(gaps), ...(request === null ? [] : [request]), ...shut]
 }

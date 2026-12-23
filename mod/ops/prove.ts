@@ -16,8 +16,9 @@ import {
   type PlannedRequirement,
   proofKinds,
   type Session,
+  type Work,
 } from '../core/records.ts'
-import { stateOf } from '../core/requirement-table.ts'
+import { hasToLand, type RequirementState } from '../core/requirement-table.ts'
 import { standingRulings } from '../core/sources.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, JsonObject, Operation, Outcome, Schema } from '../core/types.ts'
@@ -28,6 +29,7 @@ import { endUnreadable, endUnwritten, nameFile, ran, refuse, step } from '../io/
 import { maskValue } from '../io/words.ts'
 import { proveByHand, proveFields, proveSteps, proveTexts } from '../text/prove.ts'
 import { secretStrings } from '../text/secrets.ts'
+import { readTable } from './plan-show.ts'
 import { line } from './plan.ts'
 
 type Evidence = NonNullable<PlannedRequirement['evidence']>[number]
@@ -39,7 +41,7 @@ interface Given {
   readonly what: string
   readonly exitCode?: number
   readonly result?: string
-  readonly commit?: string
+  readonly commit?: string | undefined
 }
 
 /** The kinds whose proof is something that ran, so that it matters on which commit. */
@@ -117,14 +119,16 @@ async function runProve($: EngineInterface, call: Call): Promise<Outcome> {
   if (work.kind === 'missing' || session === null) return failed(proveTexts.noSession)
   if (plan.kind === 'missing') return refuse(proveTexts.noPlan)
 
-  const masked = await step(proveSteps.maskTexts, () => maskValue($, call, call.input, ''))
-  // A commit has its form by the schema and is no secret, whatever Claude Code takes its digits for.
-  const raw = entriesIn(call.input)
-  const entries = entriesIn(masked.value as JsonObject).map((entry, index): Given => {
-    const commit = raw[index]?.commit
-    return commit === undefined ? entry : { ...entry, commit }
-  })
-  const facts: Facts = { folder, session, sessions: work.value.sessions, plan: plan.value }
+  const given = entriesIn(call.input)
+  // A commit has its form by the schema and is no secret.
+  const texts = { entries: given.map((entry) => ({ ...entry, commit: null })) } as unknown as JsonObject
+  const masked = await step(proveSteps.maskTexts, () => maskValue($, call, texts, ''))
+  const entries = entriesIn(masked.value as JsonObject).map((entry, index) => ({
+    ...entry,
+    commit: given[index]?.commit,
+  }))
+  const states = await readStates($, folder, work.value, plan.value)
+  const facts: Facts = { folder, session, work: work.value, plan: plan.value, states }
   const at = timeAt(await $.clock.now())
   const faults: string[] = []
   const taken: { readonly id: string; readonly evidence: Evidence }[] = []
@@ -150,11 +154,8 @@ async function runProve($: EngineInterface, call: Call): Promise<Outcome> {
   )
   const unwritten = endUnwritten(written)
   if (unwritten !== null) return unwritten
-  const isProven = (id: string): boolean =>
-    after.requirements?.some((one) => one.id === id && stateOf(one, after.items ?? [], facts.sessions) === 'proven') ===
-    true
-  const ids = [...new Set(taken.map(({ id }) => id))]
-  const proven = ids.filter(isProven)
+  const now = await readStates($, folder, work.value, after)
+  const proven = [...new Set(taken.map(({ id }) => id))].filter((id) => now.get(id) === 'proven')
   return ran([
     proven.length === 0 ? null : proveTexts.proven(proven),
     ...taken.flatMap(({ id, evidence }) => {
@@ -184,13 +185,24 @@ function addTo(
 interface Facts {
   readonly folder: string
   readonly session: Session
-  readonly sessions: readonly Session[]
+  readonly work: Work
   readonly plan: Plan
+  /** The state of each requirement before the call. */
+  readonly states: ReadonlyMap<string, RequirementState>
+}
+
+async function readStates(
+  $: EngineInterface,
+  folder: string,
+  work: Work,
+  plan: Plan,
+): Promise<Facts['states']> {
+  return new Map((await readTable($, folder, work, plan)).map(({ requirement, state }) => [requirement.id, state]))
 }
 
 interface Judged {
   readonly faults: readonly string[]
-  /** Each requirement of the entry, with its item's landing and the commit by its full name. */
+  /** Each requirement of the entry, with its item's landing and the full name of the commit, where one was asked for. */
   readonly taken: readonly { readonly id: string; readonly landing: string | null; readonly commit: string | null }[]
 }
 
@@ -198,24 +210,25 @@ async function judge($: EngineInterface, call: Call, entry: Given, facts: Facts)
   const { kind, what, exitCode = 0 } = entry
   const faults: string[] = []
   const taken: { id: string; landing: string | null; commit: string | null }[] = []
-  if (exitCode !== 0) faults.push(proveTexts.failedRun(exitCode))
+  if (exitCode !== 0) faults.push(proveTexts.failedRun(kind, exitCode))
   const place = isRun(kind) ? null : await findPlaceFault($, facts.folder, kind, what)
   if (place !== null) faults.push(place)
   const { requirements = [], items = [] } = facts.plan
   for (const id of new Set(entry.requirements)) {
     const requirement = requirements.find((one) => one.id === id)
     const item = items.find((one) => one.dropped === undefined && one.requirements.includes(id))
-    const state = requirement === undefined ? null : stateOf(requirement, items, facts.sessions)
-    if (state === null) faults.push(proveTexts.noRequirement(id))
+    const state = facts.states.get(id)
+    if (requirement === undefined || state === undefined) faults.push(proveTexts.noRequirement(id))
     else if (state === 'dropped' || state === 'amended' || state === 'carried') faults.push(proveTexts.isOver(id, state))
     else if (item === undefined) faults.push(proveTexts.onNoItem(id))
     else {
       const landing = item.landed ?? null
       const { branch } = facts.session
       // Without a branch, and for an item that changes no file, nothing lands.
-      if (branch === null || item.paths.length === 0) taken.push({ id, landing, commit: entry.commit ?? null })
-      else if (landing === null) faults.push(proveTexts.notLanded(id, item.id))
-      else if (!isRun(kind)) taken.push({ id, landing, commit: entry.commit ?? null })
+      const isFree = branch === null || item.paths.length === 0
+      if (landing === null && (!isFree || hasToLand(requirement, item, facts.work))) {
+        faults.push(proveTexts.notLanded(id, item.id))
+      } else if (isFree || landing === null || !isRun(kind)) taken.push({ id, landing, commit: null })
       else {
         const found = await judgeCommit($, call, entry.commit, branch, { ...item, landed: landing }, facts)
         if ('fault' in found) faults.push(found.fault)
@@ -242,7 +255,9 @@ async function findPlaceFault(
     return names.some((name) => name.endsWith('.json') && name.split('.')[0] === what) ? null : proveTexts.noReport(what)
   }
   const [, number] = /^ruling ([1-9]\d*)$/.exec(what) ?? []
-  const { items } = await readLines($, rulingsFile(folder), asRuling)
+  const { items, unreadable } = await readLines($, rulingsFile(folder), asRuling)
+  // The line that takes it back may be the one that cannot be read.
+  if (unreadable[0] !== undefined) return nameFile(unreadable[0])
   const stands = standingRulings(items).some(({ numbers }) => numbers.includes(Number(number)))
   return stands ? null : proveTexts.noRuling(what)
 }
@@ -263,12 +278,12 @@ async function judgeCommit(
   if (named === undefined) return { fault: proveTexts.noCommit(branch) }
   const commit = await commitAt($, workspace, `${named}^{commit}`)
   if (commit === null) return { fault: proveTexts.unknownCommit(named) }
-  if (!(await isIn($, workspace, commit, branch))) {
-    return { fault: proveTexts.notOnBranch(commit, branch, id, landed) }
-  }
   const { items: lines } = await readLines($, logFolder(folder), asLogLine)
   const landing = lines.findLast((one) => isOfKind(one, 'landed') && one.commit === landed)
   const isEarlier = landing !== undefined && landing.session !== session.name
+  if (!(await isIn($, workspace, commit, branch))) {
+    return { fault: proveTexts.notOnBranch(commit, branch, isEarlier ? null : { item: id, as: landed }) }
+  }
   if (isEarlier || (await isIn($, workspace, landed, commit))) return { commit }
   return { fault: proveTexts.beforeLanding(commit, id, landed) }
 }
