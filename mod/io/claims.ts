@@ -106,6 +106,9 @@ export async function forerunnersOf(
   return line.slice(1)
 }
 
+/** Why the claims of an agent end. */
+type Reason = 'landed' | 'discarded' | 'kept' | 'ended'
+
 /**
  * Closes claims of a holder that is done with them. Where the work of an agent it followed still waits to land, they go
  * back to the nearest such agent instead, since that one's changes would otherwise lose their paths.
@@ -115,13 +118,13 @@ async function release(
   scope: Scope,
   work: string,
   claims: readonly LedgerEntry[],
-  how: 'landed' | 'discarded' | 'ended' | 'left',
+  how: Reason | 'left',
 ): Promise<void> {
   const [first] = claims
   if (first === undefined) return
   const { holder } = first
   const line = await forerunnersOf($, scope, work, holder)
-  const waiting = line.length === 0 ? [] : (await unlandedWork($, scope, work)).map(({ agent }) => agent)
+  const waiting = line.length === 0 ? [] : await findWaiting($, scope, work)
   const owner = line.find((one) => waiting.includes(one))
   for (const { id } of claims) {
     const written =
@@ -133,8 +136,9 @@ async function release(
 }
 
 /**
- * Whether an agent of the work is about to start, runs, or left work that is neither landed nor discarded. `left` gives
- * what `unlandedWork` finds, and is asked only where the first two do not settle it.
+ * Whether an agent of the work is about to start, runs, or left work that is neither landed nor discarded, and that the
+ * person did not say to keep as it is. `left` gives what `unlandedWork` finds, and is asked only where nothing before it
+ * settles it.
  */
 export async function isUnlanded(
   $: EngineInterface,
@@ -143,11 +147,24 @@ export async function isUnlanded(
 ): Promise<boolean> {
   // Its record stands before Claude Code gives it an id, and the set-up of its tree lies between.
   if ((agent.agentId ?? null) === null && isUnderWay(agent)) return true
-  return (await runs($, agent)) || (await left()).some((one) => one.agent === agent.name)
+  if (await runs($, agent)) return true
+  return !isKept(agent) && (await left()).some((one) => one.agent === agent.name)
+}
+
+const isKept = ({ keptAt }: Helper): boolean => (keptAt ?? null) !== null
+
+/** The agents whose work waits to be landed or given up. What the person keeps waits for neither. */
+async function findWaiting($: EngineInterface, scope: Scope, work: string): Promise<readonly string[]> {
+  const names: string[] = []
+  for (const { agent } of await unlandedWork($, scope, work)) {
+    const record = await readJson($, recordFile(workFolder(scope.place.roots, work), agent), asHelper)
+    if (record.kind !== 'found' || !isKept(record.value)) names.push(agent)
+  }
+  return names
 }
 
 async function hasUnlanded($: EngineInterface, scope: Scope, work: string, name: string): Promise<boolean> {
-  return (await unlandedWork($, scope, work)).some(({ agent }) => agent === name)
+  return (await findWaiting($, scope, work)).includes(name)
 }
 
 /**
@@ -160,13 +177,13 @@ async function claimsOf($: EngineInterface, scope: Scope, work: string, name: st
 }
 
 /**
- * Ends the claims of an agent whose work has landed or was discarded, and at its own end those of one whose tree and
- * branch hold nothing. The work of any other agent keeps its paths, that of one it followed among them.
+ * Ends the claims of an agent whose work has landed, was discarded or is kept as it is, and at its own end those of one
+ * whose tree and branch hold nothing. The work of any other agent keeps its paths, that of one it followed among them.
  */
 export async function endClaims(
   $: EngineInterface,
   scope: Scope,
-  { work, name, why }: { readonly work: string; readonly name: string; readonly why: 'landed' | 'discarded' | 'ended' },
+  { work, name, why }: { readonly work: string; readonly name: string; readonly why: Reason },
 ): Promise<void> {
   const claims = await claimsOf($, scope, work, name)
   if (claims.length > 0 && why === 'ended' && (await hasUnlanded($, scope, work, name))) return

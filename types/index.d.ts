@@ -67,9 +67,10 @@ declare module 'claude-code' {
       /**
        * The person's answer in this conversation to a command of the project's file, under the SHA-256 in hex of the folder's
        * path, a line break and the command: `true` for a no, and `false` for a yes that could not be stored, which allows
-       * the command here. A yes that is stored stands in `policies/` alone, and counts before a no.
+       * the command here. A yes that is stored stands in `policies/` alone, and counts before a no. `null` where a yes was
+       * taken back, so that the command is shown again.
        */
-      refusedCommands: StateFamily<boolean>
+      refusedCommands: StateFamily<boolean | null>
       /** What the person answered while a typed start counted and no work was open yet. A new start empties it. */
       keptAnswers: KeptAnswer[]
       /**

@@ -1,16 +1,17 @@
-// Gives up an agent's work: what it left stays on its branch for a time, and its tree goes.
+// Gives up an agent's work: what it left stays on its branch for a time, and its tree goes. Or notes that it is kept.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asWork, type Helper } from '../core/records.ts'
-import type { AgentTree, Call, Operation, Outcome, Scope } from '../core/types.ts'
+import { timeAt } from '../core/time.ts'
+import type { AgentTree, Call, Operation, Outcome, Phase, Scope } from '../core/types.ts'
 import { findStarted, isName, recordFile, runs } from '../io/agents.ts'
 import { endClaims } from '../io/claims.ts'
 import { look } from '../io/holder.ts'
 import { keepWork, type Kept } from '../io/keep-work.ts'
-import { logLine } from '../io/log.ts'
+import { lineInto, logLine } from '../io/log.ts'
 import { removeTree } from '../io/remove-tree.ts'
-import { readJson } from '../io/store.ts'
+import { changeJson, readJson } from '../io/store.ts'
 import { endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { discardSteps, discardTexts } from '../text/discard.ts'
@@ -20,26 +21,30 @@ import { noteByHand } from '../text/work.ts'
 export function discard($: EngineInterface): Operation {
   return {
     name: 'discard',
-    summary: "Gives up an agent's work and keeps it on its branch for a time",
+    summary: "Gives up an agent's work and keeps it on its branch for a time, or notes that its tree stays",
     input: {
       type: 'object',
       properties: {
         agent: { type: 'string', minLength: 1, description: 'The agent whose work is given up, by its name.' },
         reason: { type: 'string', minLength: 1, description: 'Why it is given up, in one sentence.' },
+        keep: { type: 'boolean', description: discardTexts.keep },
+        work: { type: 'string', minLength: 1, description: discardTexts.work },
       },
-      required: ['agent', 'reason'],
+      required: ['agent'],
       additionalProperties: false,
     },
+    findMisfit: ({ reason, keep }) => ((reason === undefined) === (keep === true) ? null : discardTexts.reasonOrKeep),
     callers: ['coordinator'],
     changes: 'the work',
     handler: (call) => runDiscard($, call),
     byHand: [
-      "Read the agent's tree and branch in its file in agents/. Go on only where the agent does not run.",
+      "Read the agent's tree and branch in its file in agents/, which lies in the folder of the agent's own work, also where that work has ended. Go on only where the agent does not run.",
+      'Where the person said to keep its tree, add the field keptAt with the present time to that file, in the form 2026-01-02T03:04:05+01:00, change nothing else, and go on with the last step.',
       'Where git branch --show-current in the tree does not print that branch, run git switch -c <that branch>-detached there.',
       'On Windows delete with rm, and without a slash behind its name, each link that find "<the tree>" -type l prints and git ls-files in the tree does not, and stop where find ends with another exit code than 0. Git would commit what lies behind it, and empty that folder as it removes the tree.',
       "Commit in the tree what is not committed, by git add -A and git commit --no-verify, with the message Unfinished work of <the agent's name>.",
       'Remove the tree from the main folder with git worktree remove <the tree>, without --force, and leave the branch. Where Git calls it locked, run git worktree unlock <the tree> first.',
-      'Name the branch, its last commit and the reason in the line below.',
+      'Name the branch, its last commit and the reason in the line below, which goes into the folder of the work that goes on.',
       noteByHand,
     ],
   }
@@ -48,53 +53,114 @@ export function discard($: EngineInterface): Operation {
 const failed = (text: string): Outcome => ({ kind: 'failed', text })
 
 async function runDiscard($: EngineInterface, call: Call): Promise<Outcome> {
-  const { agent, reason } = call.input as { readonly agent: string; readonly reason: string }
+  const { agent, reason, work: named } = call.input as {
+    readonly agent: string
+    /** Missing where `keep` stands. */
+    readonly reason?: string
+    readonly work?: string
+  }
   const standing = await look($, call)
   if (standing.kind !== 'holds') return failed(discardTexts.noSession)
   const { work } = standing.held
-  const folder = workFolder(call.place.roots, work)
+  const { roots, workspace } = call.place
+  const folder = workFolder(roots, work)
   const record = await readJson($, workFile(folder), asWork)
   if (record.kind === 'unreadable') return failed(nameFile(record.file))
   if (record.kind === 'missing' || findOpenSession(record.value) === null) return failed(discardTexts.noSession)
-  return giveUp($, call, { work, folder }, agent, reason)
+  let about: Owner = { work, folder }
+  if (named !== undefined && named !== work) {
+    const other = workFolder(roots, named)
+    const found = await readJson($, workFile(other), asWork)
+    if (found.kind === 'unreadable') return failed(nameFile(found.file))
+    // A copy of a work's folder, or a path in the name, leads to a record of another name.
+    const ended = found.kind === 'found' && found.value.name === named && found.value.end !== null ? found.value : null
+    const endedIn = ended?.sessions.at(-1)?.name
+    if (ended?.workspace !== workspace || endedIn === undefined) return failed(discardTexts.notEnded(named))
+    about = { work: named, folder: other, endedIn }
+  }
+  return reason === undefined ? keep($, call, about, agent) : giveUp($, call, about, agent, reason)
+}
+
+/** The work of an agent, with its folder. */
+interface Owner {
+  readonly work: string
+  readonly folder: string
+  /** The last session of a work that has ended, whose log takes the line though this conversation holds another work. */
+  readonly endedIn?: string
+}
+
+/** The record of the agent of this name with its tree, where it has one and does not run. `folder` is the work's. */
+async function findLeft(
+  $: EngineInterface,
+  folder: string,
+  agent: string,
+): Promise<Phase<{ readonly name: string; readonly tree: AgentTree }>> {
+  const stops = (text: string) => ({ kind: 'stops', text }) as const
+  if (!isName(agent)) return stops(discardTexts.noAgent)
+  const read = await readJson($, recordFile(folder, agent), asHelper)
+  if (read.kind === 'missing') return stops(discardTexts.noAgent)
+  if (read.kind === 'unreadable') return stops(discardTexts.unread(nameFile(read.file)))
+  // On Windows the file opens under the name in other letters too, so the record's own name counts from here on.
+  const { name } = read.value
+  const tree = treeIn(read.value)
+  if (tree === null) return stops(discardTexts.nothing(name))
+  // Without its entry nobody finds what the set-up left in the tree, and that would go into the commit.
+  const started = await findStarted($, tree.agentId)
+  if (started.kind === 'unreadable') return stops(discardTexts.unread(nameFile(started.file)))
+  if (await runs($, read.value)) return stops(discardTexts.runs(name))
+  return { kind: 'goes', said: [], name, tree }
+}
+
+/**
+ * Notes in the agent's record that the person keeps its tree, so that no start asks about it again, and ends its claims,
+ * since such work waits for no landing.
+ */
+async function keep($: EngineInterface, call: Call, { work, folder }: Owner, agent: string): Promise<Outcome> {
+  const left = await step(discardSteps.readAgent, () => findLeft($, folder, agent))
+  if (left.kind === 'stops') return failed(left.text)
+  const { name } = left
+  const keptAt = timeAt(await $.clock.now())
+  const written = await step(discardSteps.noteKept, () =>
+    changeJson($, call, recordFile(folder, name), asHelper, (old) => (old === null ? null : { keptAt })),
+  )
+  const unwritten = endUnwritten(written)
+  if (unwritten !== null) return unwritten
+  await step(discardSteps.noteKept, () => endClaims($, call, { work, name, why: 'kept' }))
+  return ran([discardTexts.stays(name)])
 }
 
 /**
  * Gives up the work of the agent of this name: commits what it left uncommitted, notes each branch that stays, ends its
  * claims and removes its tree. Each write that does not go through ends it before the removal, and the same call then goes
- * on from there. `folder` is the work's.
+ * on from there.
  */
 export async function giveUp(
   $: EngineInterface,
   scope: Scope,
-  { work, folder }: { readonly work: string; readonly folder: string },
+  owner: Owner,
   agent: string,
   reason: string,
 ): Promise<Outcome> {
-  if (!isName(agent)) return failed(discardTexts.noAgent)
-  const read = await step(discardSteps.readAgent, () => readJson($, recordFile(folder, agent), asHelper))
-  if (read.kind === 'missing') return failed(discardTexts.noAgent)
-  if (read.kind === 'unreadable') return failed(discardTexts.unread(nameFile(read.file)))
-  // On Windows the file opens under the name in other letters too, so the record's own name counts from here on.
-  const { name } = read.value
-  const tree = treeIn(read.value)
-  if (tree === null) return failed(discardTexts.nothing(name))
-  // Without its entry nobody finds what the set-up left in the tree, and that would go into the commit.
-  const started = await step(discardSteps.readAgent, () => findStarted($, tree.agentId))
-  if (started.kind === 'unreadable') return failed(discardTexts.unread(nameFile(started.file)))
-  if (await step(discardSteps.readAgent, () => runs($, read.value))) return failed(discardTexts.runs(name))
+  const { work, folder, endedIn } = owner
+  const left = await step(discardSteps.readAgent, () => findLeft($, folder, agent))
+  if (left.kind === 'stops') return failed(left.text)
+  const { name, tree } = left
 
   const kept = await step(discardSteps.keep, () => keepWork($, scope, tree, { name, folder }))
   if (kept.kind === 'stops') return failed(kept.text)
   const { branches, stand } = kept
 
   const { text: why, isMasked, fault } = await maskWords($, scope, reason)
-  const unlogged = await step(discardSteps.record, () => note($, scope, work, { agent: name, branches, reason: why }))
+  const unlogged = await step(discardSteps.record, () => note($, scope, owner, { agent: name, branches, reason: why }))
   if (unlogged !== null) return failed(discardTexts.unlogged(name, unlogged))
   await step(discardSteps.record, () => endClaims($, scope, { work, name, why: 'discarded' }))
 
   const isNothing = branches.length === 0
-  const said = [isNothing ? null : discardTexts.kept(branches), isMasked ? secretStrings.notKept : null, fault]
+  const said = [
+    isNothing ? null : discardTexts.kept(branches, endedIn !== undefined),
+    isMasked ? secretStrings.notKept : null,
+    fault,
+  ]
   const removed = await step(discardSteps.remove, () => removeTree($, scope, tree, 'discarded', stand))
   if (removed.kind === 'kept') return failed(ran([discardTexts.treeStays(name, removed.why), ...said]).text)
   // In a folder that stays nobody may have looked, so only here it is known.
@@ -110,9 +176,13 @@ export function treeIn({ agentId = null, tree = null, branch = null }: Helper): 
 async function note(
   $: EngineInterface,
   scope: Scope,
-  work: string,
+  { work, folder, endedIn }: Owner,
   fields: { readonly agent: string; readonly branches: Kept['branches']; readonly reason: string },
 ): Promise<string | null> {
+  if (endedIn !== undefined) {
+    const about = { folder, session: endedIn, conversation: scope.place.conversation }
+    return endUnwritten(await lineInto($, scope, about, 'discarded', fields))?.text ?? null
+  }
   // It answers `null` where this conversation holds no work any more.
   const written = (await logLine($, scope, 'discarded', fields, work)) ?? { kind: 'stopped' as const }
   return endUnwritten(written)?.text ?? null
