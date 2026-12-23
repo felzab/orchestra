@@ -110,13 +110,13 @@ async function lookAtPictures(check, data) {
     seen.push({ size, percent, button })
     const about = `the picture "${img.alt}" `
     const line = button.checkVisibility() ? button.textContent : null
-    check(`${about}offers its full size where it is shown clearly smaller`, line, percent < 95 ? data.words.fullSize : null)
+    check(`${about}offers its full size where it is shown clearly smaller`, line, percent < 70 ? data.words.fullSize : null)
     const target = document.elementFromPoint(left + width / 2, top + height / 2)
-    const wanted = percent < 95 ? button : (img.closest('.answer')?.querySelector('label') ?? img)
+    const wanted = percent < 70 ? button : (img.closest('.answer')?.querySelector('label') ?? img)
     check(`${about}is part of the target it belongs to`, target === wanted, true)
   }
-  const isSeen = [seen.some(({ size, percent }) => size === 1440 && percent < 95), seen.some(({ size, percent }) => size === 300 && percent >= 95)]
-  if (innerWidth === 390) check('of a picture 1440 pixels wide and one of 300 the first alone is fitted', isSeen, [true, true])
+  const isSeen = [25, 82].map((wanted) => seen.some(({ percent }) => percent === wanted))
+  if (innerWidth === 390) check('one picture is shown at 25 percent of its size and one at 82', isSeen, [true, true])
 
   const { size, button } = seen.sort((a, b) => b.size - a.size)[0]
   button.focus()
@@ -127,8 +127,10 @@ async function lookAtPictures(check, data) {
   check('the focus is on the button that closes it', document.activeElement === close, true)
   check('that button shows its focus and is large enough', visit(close), [])
   readWords(check, data)
+  await moment()
   const [picture, foot] = [box.querySelector('img'), close].map((element) => element.getBoundingClientRect())
-  check('the picture has the whole width of the box, from its first line on', [picture.left, picture.top, box.scrollWidth], [0, 0, Math.max(size, innerWidth)])
+  check('the picture has the whole width of the box, from its first line on', [picture.width, picture.top, box.scrollWidth], [size, 0, Math.max(size, innerWidth)])
+  check('it opens at the middle of its width', picture.left, Math.min(0, (innerWidth - size) / 2))
   check('the button stands at the foot of the box', [foot.top > innerHeight - 100, foot.bottom <= innerHeight], [true, true])
   box.scrollTo(box.scrollWidth, box.scrollHeight)
   const [edge, inView] = [box.querySelector('img').getBoundingClientRect().right, close.getBoundingClientRect()]

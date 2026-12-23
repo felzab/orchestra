@@ -85,6 +85,8 @@ function lookAtRow(check, row, isPictures) {
   row.scrollLeft = 0
   const [first, second, third] = options.map(boxOf)
   const scrolls = row.scrollWidth > row.clientWidth
+  const letters = options.map((option) => tidy(option.querySelector('.letter').innerText))
+  check(`the letters ${kind} bear their place where the row is swiped`, letters, scrolls ? ['A · 1/3', 'B · 2/3', 'C · 3/3'] : ['A', 'B', 'C'])
   if (innerWidth === 1440) {
     const isBeside = first.right <= second.left && second.right <= third.left && first.top === second.top && second.top === third.top
     check(`options ${kind} stand side by side inside the page`, [isBeside, first.left >= 0, third.right <= innerWidth, scrolls], [true, true, true, false])
@@ -111,7 +113,7 @@ function readWords(check, data) {
   JSON.stringify(data, (_, value) => (typeof value === 'string' && give(value), value))
   const counts = Object.values(data.words).filter((word) => word.includes('{n}'))
   const isCount = (text) => counts.includes(text.replace(/\d+/, '{n}'))
-  const isGiven = (text) => given.has(text) || /^(\d+|[A-Z])$/.test(text) || text.split(', ').every(isCount)
+  const isGiven = (text) => given.has(text) || /^(\d+|[A-Z]|· \d+\/\d+)$/.test(text) || text.split(', ').every(isCount)
 
   const texts = []
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
