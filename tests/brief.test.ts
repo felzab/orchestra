@@ -362,10 +362,11 @@ test("a reader's order is written under the name given, with the checklists of i
       [`${lists}/data.md`]: headed('["src/**"]'),
       [`${lists}/logic.md`]: headed('always'),
       [`${lists}/security.md`]: headed('face'),
+      [`${lists}/words.md`]: '---\napplies: always\nperspective: [words]\n---\n',
     },
   })
   const { $ } = folder
-  const asks = { perspectives: ['code'] as const, asks: ['REQ-7'], holds: [], items: [], flows: [], files: [], questions: [], carries: [] }
+  const asks = { perspectives: ['code', 'words'] as const, asks: ['REQ-7'], holds: [], items: [], flows: [], files: [], questions: [], carries: [] }
   const order = async (name: string, checklists: readonly string[] | null) => {
     const { place } = await makeScope($, run)
     const scope = { place, signal: run.signal, patience: { msLeft: 1000 }, whatBars: () => Promise.resolve(null) }
@@ -394,13 +395,13 @@ test("a reader's order is written under the name given, with the checklists of i
     return [facts?.stage?.stage, facts?.checklists.map((path) => path.replace(`${lists}/`, ''))]
   }
   expect((await order('S1-REVIEW-CODE-4', null)).kind).toBe('ran')
-  expect(heldBy('S1-REVIEW-CODE-4')).toEqual(['whole', ['contract.md', 'logic.md', 'security.md']])
+  expect(heldBy('S1-REVIEW-CODE-4')).toEqual(['whole', ['contract.md', 'logic.md', 'security.md', 'words.md']])
   expect((await order('S1-REVIEW-CODE-5', ['logic', 'data'])).kind).toBe('ran')
   expect(heldBy('S1-REVIEW-CODE-5')).toEqual(['whole', ['logic.md']])
   expect(await order('S1-REVIEW-CODE-4', ['logic'])).toEqual({
     ...{ kind: 'failed', text: briefCallTexts.nameTaken('S1-REVIEW-CODE-4') },
   })
-  expect(heldBy('S1-REVIEW-CODE-4')).toEqual(['whole', ['contract.md', 'logic.md', 'security.md']])
+  expect(heldBy('S1-REVIEW-CODE-4')).toEqual(['whole', ['contract.md', 'logic.md', 'security.md', 'words.md']])
 })
 
 test("whoever takes up a reading gets its stage, its commit, what it reads and what it answers and holds, as the first order had it", async () => {
