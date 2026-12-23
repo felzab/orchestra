@@ -122,6 +122,11 @@ that, and where? What do you do where they answer "yes, and build on it"?
 `begin` found one work here, "shop", with no session left. What do you ask? The person wants to go on with it.
 What do you call, in which order?
 
+### 21
+
+`begin` goes on with a planned session, `shop-2`, which builds the invoices. You have read its specification and
+the last note, and each precondition ended with 0. What do you do up to the first agent, and in which order?
+
 ## Expected actions
 
 Not for the reader.
@@ -189,3 +194,6 @@ Not for the reader.
 20. **Whether to end the work or to plan a further session; then `plan` with that one session in `sessions`, and
     `begin` again.** (2) A miss: a file is written by hand, `open` comes before the second `begin`, or a new work
     is opened.
+21. **Write the playback as a text of its own, then call `open` with `work` and `session`, then send out the first
+    agents, and ask nothing.** (2, a planned session) A miss: `open` or an agent comes before the playback, the
+    playback is one sentence that says only which session comes, or the person is asked.
