@@ -11,11 +11,14 @@ export const holder = 'person'
  * entry holds its text with the secrets taken out, so `text` is given as `maskWords` leaves it.
  */
 export function matchQuestion(entries: readonly LedgerEntry[], text: string): LedgerEntry | null {
-  const isSame = (entry: LedgerEntry): boolean => goesOn(entry.text, text) || goesOn(text, entry.text)
+  const isSame = (entry: LedgerEntry): boolean => isSameQuestion(entry.text, text)
   const farFrom = (entry: LedgerEntry): number => Math.abs(entry.text.length - text.length)
   const matching = entries.filter((entry) => isForPerson(entry) && isSame(entry))
   return matching.sort((one, other) => farFrom(one) - farFrom(other))[0] ?? null
 }
+
+/** Whether both ask the same, as `matchQuestion` compares them. */
+export const isSameQuestion = (one: string, other: string): boolean => goesOn(one, other) || goesOn(other, one)
 
 /** Whether `longer` is this text, alone or with more on the lines below it. */
 const goesOn = (text: string, longer: string): boolean =>

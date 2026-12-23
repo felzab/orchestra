@@ -37,6 +37,18 @@ const amendment = (given: Partial<Amendment>): Amendment => ({
   ...given,
 })
 
+/** The ledger with a finding the person was asked about and that this ruling answered, and with a plain question. */
+const onFinding = (number: number): Readonly<Record<string, string>> => {
+  const asked = { at, kind: 'question', text: 'Shall it print?', holder: 'person' }
+  const lines = [
+    { ...asked, id: 'L-1', event: 'open', kind: 'finding', class: 'minor', holder: 'coordinator' },
+    { ...asked, id: 'L-1', event: 'change' },
+    { ...asked, id: 'L-2', event: 'open' },
+    ...[1, 2].map((id) => ({ id: `L-${String(id)}`, at, event: 'close', how: 'answered', evidence: `ruling ${String(number + id - 1)}` })),
+  ]
+  return { [`${shop}/ledger/0001.jsonl`]: lines.map((one) => `${JSON.stringify(one)}\n`).join('') }
+}
+
 /** What one case changes in a sound plan. */
 interface Changed {
   readonly requirements?: readonly PlannedRequirement[]
@@ -91,6 +103,13 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
     ['one a requirement cites', { rulings: [ruling(2)], requirements: cites('ruling 2') }, {}],
     ['one an amendment cites', { rulings: [ruling(2)], amendments: [amendment({ ruling: 2 })] }, {}],
     ['one marked as context', { rulings: [ruling(2)], plan: { context: [3, 'ruling 2'] } }, {}],
+    [
+      'a yes to a finding, for its question alone, and one that took its place',
+      { files: onFinding(1), rulings: [ruling(2, { reach: 'question' }), ruling(3, { reach: 'question', answer: 'No', replaces: 1 })] },
+      { rulings: [3] },
+    ],
+    ['a yes to a finding, which a requirement cites', { files: onFinding(1), requirements: cites('ruling 1') }, {}],
+    ['a no to a finding, marked as context', { files: onFinding(1), plan: { context: [3, 'ruling 1'] } }, {}],
     ['one for the session', { rulings: [ruling(2, { reach: 'session' })] }, {}],
     // The program acts on both by itself.
     ['one that sets a value, and a withdrawal', { rulings: [ruling(2, { sets: { away: true } }), ruling(3, { withdraws: 2 })] }, {}],
@@ -185,7 +204,7 @@ test('an item without a requirement is named with both ways out', async () => {
 })
 
 test('what cannot be read may hold a wish, so it is named with exit code 1', async () => {
-  for (const file of ['rulings.jsonl', 'amendments.jsonl', 'plan.json']) {
+  for (const file of ['rulings.jsonl', 'amendments.jsonl', 'ledger/0001.jsonl', 'plan.json']) {
     const { text, exitCode } = await show({ files: { [`${shop}/${file}`]: '{"number": 1,\n' } })
     expect([file, text.includes(`${shop}/${file}`), exitCode]).toEqual([file, true, 1])
   }

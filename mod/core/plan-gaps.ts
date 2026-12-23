@@ -1,18 +1,21 @@
 // What a plan leaves out: `plan-show` names it before the first agent goes out, and `end` asks for it again.
 import { laterNeeds } from './plan-change.ts'
-import type { PlannedRequirement } from './records.ts'
+import type { LedgerLine, PlannedRequirement, Ruling } from './records.ts'
 import { type TableFacts, tableOf } from './requirement-table.ts'
 import { readSource, standingRulings } from './sources.ts'
+import { endedEntries } from './standing-answers.ts'
 
 export interface GapFacts extends TableFacts {
   /** The number of each sentence of the request. */
   readonly sentences: readonly number[]
+  /** Every line of the ledger. */
+  readonly ledger: readonly LedgerLine[]
 }
 
 export interface PlanGaps {
   /** The sentences no requirement cites and nobody marked as context. */
   readonly sentences: readonly number[]
-  /** The same of the rulings that hold for the whole work, each by its newest number. */
+  /** The same of the rulings that hold for the whole work or answer a finding, each by its newest number. */
   readonly rulings: readonly number[]
   /** The requirements whose source names rulings alone, none of which stands any more. */
   readonly baseless: readonly string[]
@@ -26,8 +29,19 @@ export interface PlanGaps {
   readonly early: readonly (readonly [string, string])[]
 }
 
+/**
+ * The rulings that ended a finding the person was asked about, and those that took their place. The answer closed the
+ * finding's entry, so nothing else holds what a yes asks for.
+ */
+function onFindings(ledger: readonly LedgerLine[], rulings: readonly Ruling[]): ReadonlySet<number> {
+  const asked = endedEntries(ledger).filter(({ entry }) => entry.kind === 'question' && entry.class !== undefined)
+  const numbers = new Set(asked.flatMap(({ by }) => by ?? []))
+  for (const { number, replaces } of rulings) if (replaces !== null && numbers.has(replaces)) numbers.add(number)
+  return numbers
+}
+
 export function findGaps(facts: GapFacts): PlanGaps {
-  const { plan, work, sentences, rulings, amendments } = facts
+  const { plan, work, sentences, ledger, rulings, amendments } = facts
   const { requirements = [], context = [] } = plan
   const items = (plan.items ?? []).filter(({ dropped }) => dropped === undefined)
   const standing = standingRulings(rulings)
@@ -51,6 +65,7 @@ export function findGaps(facts: GapFacts): PlanGaps {
     ({ state }) => state !== 'dropped' && state !== 'amended' && state !== 'carried',
   )
   const idsOf = (rows: typeof left): readonly string[] => rows.map(({ requirement }) => requirement.id)
+  const ofFindings = onFindings(ledger, rulings)
   const unproven = new Set(idsOf(left.filter(({ state }) => state !== 'proven')))
   const placed = new Set(items.flatMap((item) => item.requirements))
   const known = new Set(requirements.map(({ id }) => id))
@@ -58,7 +73,8 @@ export function findGaps(facts: GapFacts): PlanGaps {
     sentences: sentences.filter((number) => !citedSentences.has(number)),
     rulings: standing
       // The program acts on a value it sets and on a withdrawal by itself.
-      .filter(({ ruling: { reach, sets, withdraws } }) => reach === 'work' && sets === null && withdraws === null)
+      .filter(({ ruling: { sets, withdraws } }) => sets === null && withdraws === null)
+      .filter(({ ruling: { reach, number } }) => reach === 'work' || ofFindings.has(number))
       .filter(({ numbers }) => !numbers.some(isCited))
       .map(({ ruling }) => ruling.number),
     baseless: idsOf(

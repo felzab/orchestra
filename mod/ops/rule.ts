@@ -6,6 +6,7 @@ import { findOpenSession } from '../core/holder.ts'
 import { policiesFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import { asPolicy, asRuling, asWork, type Ruling } from '../core/records.ts'
 import { standingRulings } from '../core/sources.ts'
+import { unmarkedFor } from '../core/standing-answers.ts'
 import type { Call, JsonObject, Operation, Outcome, Schema } from '../core/types.ts'
 import { forgetYes } from '../io/command-approval.ts'
 import { isSame, readSettings } from '../io/config.ts'
@@ -107,7 +108,10 @@ async function runRule($: EngineInterface, call: Call): Promise<Outcome> {
   if (typeof withdraw === 'string') return withdrawYes($, call, words, withdraw)
   const known = number ?? withdraw
   if (known === undefined) {
-    const done = await record($, call, { ...inChat, question, answer: words, reach, sets }, sets, isOpen)
+    const given = question === null ? null : await maskWords($, call, question)
+    const replaces =
+      given === null ? null : unmarkedFor(given.text, (await readLines($, rulingsFile(folder), asRuling)).items)
+    const done = await record($, call, { ...inChat, question, answer: words, reach, sets, replaces }, sets, isOpen)
     if ('kind' in done) return done
     const { items } = await step(ruleSteps.readQuestions, () => readForPerson($, call))
     // Which of them the words answer is Claude's to say, since a guess could close one the person never answered.
