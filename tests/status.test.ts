@@ -527,6 +527,16 @@ test('the person who typed it reads first what waits for them and what goes on, 
         thePlan,
       ],
     ],
+    [
+      'another work waits in the folder',
+      typeStatus({ [`${data}/menu/work.json`]: work('menu', session('menu-1')) }),
+      [
+        idle.replace('question', 'question of the work "cart"'),
+        theWork,
+        'Waiting in this folder:\n- "menu" (build): session "menu-1", level of checking: quick, has not ended; last worked on 2026-01-02 at 03:04 in this conversation.',
+        thePlan,
+      ],
+    ],
     ['no session here', call(makeStatus(), 'status').then(({ text }) => text), [statusTexts.noWork]],
   ]
   for (const [what, text, blocks] of cases) expect([what, await text]).toEqual([what, blocks.join('\n\n')])

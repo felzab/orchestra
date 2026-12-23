@@ -27,12 +27,16 @@ export interface Running {
   readonly quiet: number | null
 }
 
-/** What waits for the person, as `waitsForYou` takes it. `isBesidePage` is whether a page was named before it. */
+/**
+ * What waits for the person, as `waitsForYou` takes it. `isBesidePage` is whether a page was named before it, and `work` the
+ * work it speaks of, `null` where no other one stands in the folder.
+ */
 interface Waits {
   readonly questions: number
   readonly steps: number
   readonly isWhole: boolean
   readonly isBesidePage: boolean
+  readonly work: string | null
 }
 
 const ago = (minutes: number): string => {
@@ -94,7 +98,7 @@ export const statusTexts = {
     ].join('\n')
   },
   /** `isWhole` is whether every file was read that could name more. */
-  waitsForYou: ({ questions, steps, isWhole, isBesidePage }: Waits): string | null => {
+  waitsForYou: ({ questions, steps, isWhole, isBesidePage, work }: Waits): string | null => {
     const parts = [
       ...(questions === 0 ? [] : [`${String(questions)} question${questions === 1 ? '' : 's'}`]),
       ...(steps === 0 ? [] : [`${String(steps)} ${steps === 1 ? 'thing' : 'things'} to do`]),
@@ -104,7 +108,7 @@ export const statusTexts = {
       return isWhole ? waits : `At least ${waits}`
     }
     if (!isWhole) return `Whether ${isBesidePage ? 'anything else' : 'a question'} waits for you is not known.`
-    return isBesidePage ? null : 'No question waits for you.'
+    return isBesidePage ? null : `No question${work === null ? '' : ` of the work "${work}"`} waits for you.`
   },
   /** `jobs` are those of the agents that run, `null` where a record names none. `isWhole` is as for `waitsForYou`. */
   atWork: (jobs: readonly (string | null)[], isWhole: boolean): string => {

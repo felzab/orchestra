@@ -117,8 +117,9 @@ async function describeHere(
       ? statusTexts.weekHolds(week.share, week.stop, week.resetsAt)
       : null
   const isPlain = scope.caller === 'person'
+  const isAlone = (await works).items.every((one) => one.name === name)
   return [
-    ...(isPlain ? [...(await openPlainly($, scope, work.value, { title, isThisOne, holds })), ''] : []),
+    ...(isPlain ? [...(await openPlainly($, scope, work.value, { title, isThisOne, isAlone, holds })), ''] : []),
     statusTexts.workHeading,
     `- ${describeWork(await readState($, scope, work.value), scope)}`,
     statusTexts.worksHere(title, isThisOne),
@@ -128,12 +129,20 @@ async function describeHere(
   ]
 }
 
+/** What a typed `status` opens with needs beside the work. `isAlone` is whether no other work stands in the folder. */
+interface Around {
+  readonly title: string | null
+  readonly isThisOne: boolean
+  readonly isAlone: boolean
+  readonly holds: string | null
+}
+
 /** What the person who typed the command reads first, with what waits for them before all else. */
 async function openPlainly(
   $: EngineInterface,
   scope: Call,
   work: Work,
-  { title, isThisOne, holds }: { readonly title: string | null; readonly isThisOne: boolean; readonly holds: string | null },
+  { title, isThisOne, isAlone, holds }: Around,
 ): Promise<readonly string[]> {
   const [waits, agents] = await Promise.all([
     findForPerson($, scope, work),
@@ -141,7 +150,10 @@ async function openPlainly(
   ])
   const { page, questions, steps } = waits
   const said = [
-    statusTexts.waitsForYou({ questions, steps, isWhole: waits.isWhole, isBesidePage: page !== null }),
+    statusTexts.waitsForYou({
+      ...{ questions, steps, isWhole: waits.isWhole, isBesidePage: page !== null },
+      work: isAlone ? null : work.name,
+    }),
     agents === null ? statusTexts.atWorkThere(work.name, title) : statusTexts.atWork(agents.jobs, agents.isWhole),
     waits.isWhole && agents?.isWhole !== false ? null : statusTexts.notAllRead,
     holds,
