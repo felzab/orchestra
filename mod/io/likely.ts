@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { type Forecast, forecastOf, minutesByJob, pointsForEach } from '../core/forecast.ts'
 import { findOpenSession } from '../core/holder.ts'
 import {
+  asTold,
   endIn,
   factorsOf,
   firstOf,
@@ -15,7 +16,6 @@ import {
   type Parts,
   partsIn,
   saidIn,
-  toldEndOf,
   wasTold,
   type WeekNeed,
 } from '../core/likely.ts'
@@ -95,6 +95,8 @@ export interface Outlook {
   readonly parts: Parts
   /** `null` where nothing measured says one. */
   readonly likely: Likely | null
+  /** The moment every answer names it by, or `null` where no likely time is known. */
+  readonly end: string | null
   /** Whether an earlier session or this one's first agents gave a figure to go by. */
   readonly hasFigures: boolean
   readonly isStopped: boolean
@@ -146,15 +148,18 @@ export async function readOutlook(
     unmeasured.includes('build') ||
     (isHeld && toCome.length > 0 && toCome.every((job) => unmeasured.includes(job))) ||
     (isLate && unmeasured.length > 0)
-  const likely = isUnknown ? null : reckoned
   const points = pointsForEach(lines)
   const { value: kept = null } = await $.state.get({ plugin: 'orchestra', key: 'saidEnd' })
   const said = saidIn(kept, lines, session.name)
   // A time that was told goes where none can be told any more, unless a stop or the end of all is why.
-  const isGone = likely === null && !isHeld && !isDone && said !== null && !said.isLeast
+  const isGone = !isHeld && !isDone && said !== null && !said.isLeast
+  const isKnown = reckoned !== null && !isUnknown
+  const move = isKnown ? moveOf(reckoned, said, now, forecast.minutes ?? 0) : isGone ? 'gone' : 'same'
+  // What a stop holds is told from its end on, and as no moment.
+  const { likely, end } = isKnown ? asTold(reckoned, isHeld ? null : said, move, now) : { likely: null, end: null }
   const outlook = {
-    ...{ session, now, forecast, parts, likely, hasFigures: factors !== null || parts.isBegun, isStopped, isHeld },
-    ...{ said, move: likely === null ? (isGone ? 'gone' : 'same') : moveOf(likely, said, now) } as const,
+    ...{ session, now, forecast, parts, likely, end, hasFigures: factors !== null || parts.isBegun, isStopped, isHeld },
+    ...{ said, move },
   }
   if (likely === null || isHeld || points === null || stand === null) return { ...outlook, tooMuch: null }
   const need: WeekNeed = {
@@ -202,11 +207,13 @@ export async function noteTold(
 }
 
 /** Keeps the end an answer in this conversation told, by which the next one says that it has moved. */
-export async function keepSaid($: EngineInterface, { session, now, parts, likely, isHeld }: Outlook): Promise<void> {
+export async function keepSaid($: EngineInterface, { session, now, parts, likely, end, said, move, isHeld }: Outlook): Promise<void> {
+  const key = { plugin: 'orchestra', key: 'saidEnd' } as const
+  // A time is taken back once. As a least it stands in front of no later answer.
+  if (likely === null && said !== null && move === 'gone') await $.state.set(key, { ...said, isLeast: true })
   if (likely === null || isHeld) return
-  const end = toldEndOf(likely, now) ?? timeAt(now + endIn(likely) * 60_000)
-  const said = { session: session.name, end, parts: parts.all, isLeast: likely.minutes.likely === null }
-  await $.state.set({ plugin: 'orchestra', key: 'saidEnd' }, said)
+  const least = timeAt(now + endIn(likely) * 60_000)
+  await $.state.set(key, { session: session.name, end: end ?? least, parts: parts.all, isLeast: end === null })
 }
 
 /** The outlook of the session this conversation works in, for the end of an agent, with its records, or `null`. */

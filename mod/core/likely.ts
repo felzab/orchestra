@@ -218,7 +218,7 @@ export const toldAt = (moment: number, minutes: number): string => {
 }
 
 /** The end an answer tells, `null` where it names the least alone, which is told as no moment. */
-export const toldEndOf = (likely: Likely, now: number): string | null =>
+const toldEndOf = (likely: Likely, now: number): string | null =>
   likely.minutes.likely === null ? null : toldAt(now + likely.minutes.likely * 60_000, likely.minutes.likely)
 
 /** The end last told in this session: as this conversation keeps it, or else the first one, which the log holds. */
@@ -233,17 +233,32 @@ export function saidIn(kept: SaidEnd | null, lines: readonly LogLine[], session:
 /** How an end differs from the one last told: `gone` where a time was told and none can be told any more. */
 export type Move = 'first' | 'same' | 'later' | 'earlier' | 'gone'
 
-/** It has moved where it lies elsewhere by a quarter of the minutes left, both ends taken as they are told. */
-export function moveOf(likely: Likely, said: SaidEnd | null, now: number): Move {
+/**
+ * It has moved where it lies elsewhere by a quarter of the minutes left, both ends taken as they are told, or where the one
+ * told lies before what is counted now, in `least` minutes.
+ */
+export function moveOf(likely: Likely, said: SaidEnd | null, now: number, least = 0): Move {
   // Behind a least alone the first time is no other time than one told before.
   if (said === null || (said.isLeast && likely.minutes.likely !== null)) return 'first'
   if (!said.isLeast && likely.minutes.likely === null) return 'gone'
   const minutes = endIn(likely)
   const end = toldEndOf(likely, now)
   const moved = ((end === null ? now + minutes * 60_000 : Date.parse(end)) - Date.parse(said.end)) / 60_000
+  const isTooEarly = moved > 0 && Date.parse(said.end) < Date.parse(toldAt(now + least * 60_000, least))
   // The nearest times that differ as they are told lie five minutes apart.
-  if (Math.abs(moved) < Math.max(5, minutes / 4)) return 'same'
+  if (Math.abs(moved) < Math.max(5, minutes / 4) && !isTooEarly) return 'same'
   return moved > 0 ? 'later' : 'earlier'
+}
+
+/**
+ * What an answer tells, with the moment it names: the end told last where it has hardly moved, so that every answer names one
+ * end. A time so near that no moment is named is told as it is reckoned.
+ */
+export function asTold(likely: Likely, said: SaidEnd | null, move: Move, now: number): { readonly likely: Likely; readonly end: string | null } {
+  const { from, likely: reckoned, to } = likely.minutes
+  const minutes = said === null || said.isLeast || move !== 'same' ? 0 : (Date.parse(said.end) - now) / 60_000
+  if (said === null || reckoned === null || to === null || Math.min(minutes, reckoned) < 5) return { likely, end: toldEndOf(likely, now) }
+  return { likely: { ...likely, minutes: { from: Math.min(from, minutes), likely: minutes, to: Math.max(to, minutes) } }, end: said.end }
 }
 
 /** How the week stands and what the agents still to come are likely to take of it, in points. */

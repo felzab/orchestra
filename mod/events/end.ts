@@ -136,7 +136,7 @@ async function closeEnd($: EngineInterface, ending: Ending, change: Change, said
   const { stands, lines, isLast } = await whileStopped($, ending)
   const own = stands === false && isContinued ? `${text} ${endTexts.continues}` : text
   const waiting = stands === false ? await waitingLine($, ending) : null
-  const end = stands === false ? await orFault($, ending, estimateSteps.nameEnd, () => estimateAtEnd($, scope, !isContinued)) : null
+  const end = stands === false ? await orFault($, ending, estimateSteps.nameEnd, () => estimateAtEnd($, scope)) : null
   // The person is notified by the program itself, and what comes of it changes nothing: the reply tells them too.
   if (isLast === true) {
     await $.tool

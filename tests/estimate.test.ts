@@ -2,7 +2,7 @@
 // into the week, the lines it leaves in the log, and the command somebody types in the conversation at work or beside it.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Reach } from '../mod/core/likely.ts'
+import { type Reach, toldAt } from '../mod/core/likely.ts'
 import type { Helper, LogLine, Plan, PlannedItem, Session, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { Caller, JsonObject } from '../mod/core/types.ts'
@@ -152,7 +152,7 @@ const twice = (count: number): Reach => ({ from: count, likely: 2 * count, to: 3
 const ends = (minutes: number, all = 5, open = 4): string =>
   estimateTexts.ends(
     { basis: 'last', minutes: twice(minutes), agents: twice(0) },
-    { parts: { all, open, planned: 0, isBegun: true }, points: null, now, pause: null },
+    { parts: { all, open, planned: 0, isBegun: true }, points: null, now, end: toldAt(now + 2 * minutes * 60_000, 2 * minutes), pause: null },
   )
 
 test('the end is twice the one the plan gives by hand, over the jobs that were measured', async () => {
@@ -304,7 +304,7 @@ test('a time is told as somebody says it', () => {
   const said = (from: number, likely: number, to: number): string => {
     const agents = { from: 0, likely: 0, to: 0 }
     const parts = { all: 6, open: 6, planned: 6, isBegun: true }
-    return estimateTexts.ends({ basis: 'last', minutes: { from, likely, to }, agents }, { parts, points: 1, now, pause: null }).split(' Based on')[0] ?? ''
+    return estimateTexts.ends({ basis: 'last', minutes: { from, likely, to }, agents }, { parts, points: 1, now, end: toldAt(now + likely * 60_000, likely), pause: null }).split(' Based on')[0] ?? ''
   }
   const done = 'This will probably be done'
   expect([said(0, 0, 0), said(1, 2, 3), said(23, 46, 69), said(500, 1000, 1500), said(1500, 3000, 4500), said(5000, 10_000, 15_000)]).toEqual([
@@ -381,7 +381,7 @@ test('that the work does not fit is told once, and again once the stop or the ex
   expect(await shop({ ...given, percent: 60 }).estimate()).not.toContain('not fit')
   expect([estimateTexts.lastOnes, ...estimateTexts.leftOut(['review-code', 'review-code', 'fix'])]).toEqual([
     'No further agent is planned after those at work now; repairs can still follow.',
-    'Not counted yet: 2 agents that read the code and 1 agent that repairs, so it will take longer.',
+    'Not counted yet: 2 agents that read the code and 1 agent that repairs, so it can take longer.',
   ])
   // Of these 156 minutes 60 fall into this week.
   expect(await shop({ ...given, percent: 88, resetsAt: at(60) }).estimate()).not.toContain('not fit')
@@ -424,3 +424,207 @@ test('typed beside the conversation at work it says the same, and that it asked 
   expect(answer?.text).toContain(ends(28 + 10 + 10 + 10))
   expect(new Map(other.files)).toEqual(files)
 })
+
+// Drawn states. What must be true in each is reckoned here once more, by hand and more simply.
+
+/** Even numbers from 0 to 1 out of a fixed seed, so that every run draws the same states. */
+function drawer(seed: number) {
+  let state = seed
+  const next = (): number => {
+    state = (state + 0x6d2b79f5) | 0
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state)
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296
+  }
+  const upTo = (most: number): number => Math.floor(next() * (most + 1))
+  const oneOf = <T>(...some: readonly T[]): T => some[upTo(some.length - 1)] as T
+  return { upTo, oneOf, is: (chance: number): boolean => next() < chance }
+}
+
+/** One state of a session, with what is true in it: how many minutes are counted, and who is still to come or at work. */
+function drawState({ upTo, oneOf, is }: ReturnType<typeof drawer>) {
+  const takes = { build: oneOf(20, 60, 100), 'review-code': oneOf(10, 20), research: 10, fix: oneOf(12, 40) }
+  type Kind = keyof typeof takes
+  const isLater = is(0.6)
+  // The coordinator built what has landed itself, so that nobody has measured a build.
+  const isByHand = !isLater && is(0.4)
+  const isRead = is(0.6)
+  const helpers: Helper[] = []
+  const lines: LogLine[] = []
+  const known = new Set<string>()
+  /** The minutes left of each agent at work, by its job. */
+  const working: { readonly job: Kind; readonly left: number }[] = []
+  const reports = (on: string, job: Kind, given: Partial<Helper> = {}): void => {
+    const name = `${on}-${job.toUpperCase()}`
+    helpers.push(agent(on, job, { name, dispatchedAt: at(-400), ...given }))
+    lines.push(line('reported', { at: at(-400 + takes[job]), agent: name, round: 1 }, given.session))
+    known.add(job)
+  }
+  const works = (on: string, job: Kind): number => {
+    const since = upTo(Math.round(1.4 * takes[job]))
+    const name = `${on}-${job.toUpperCase()}`
+    const isAgain = is(0.2)
+    helpers.push(agent(on, job, { ...running, name, dispatchedAt: at(isAgain ? -200 : -since), ...(isAgain ? { rounds: 2 } : {}) }))
+    if (isAgain) lines.push(line('messaged', { at: at(-since), agent: name, round: 2 }))
+    working.push({ job, left: takes[job] - since })
+    return takes[job] - since
+  }
+  if (isLater) {
+    const minutes = oneOf(0, 20, 60, 200)
+    lines.push(...week, line('counted', { at: at(-401), minutes, agents: 2, parts: 9 }, 'shop-1'))
+    for (const job of ['build', 'review-code', 'research', 'fix'] as const) if (job === 'research' || is(0.85)) reports('S9', job, { ...old, dispatchedAt: at(-400) })
+    if (is(0.5)) helpers.splice(helpers.findIndex(({ job }) => job === 'research'), 1)
+  }
+
+  let hasFailed = false
+  const toCome: Kind[] = []
+  const chains: (readonly [Kind, number][])[] = []
+  const count = 1 + upTo(6)
+  const items = Array.from({ length: count }, (_none, index): PlannedItem => {
+    const id = `S${String(index + 1)}`
+    if (is(0.1)) return item(id, { dropped: 'Nobody needs it.' })
+    if (is(0.1)) {
+      if (is(0.3)) works(id, 'research')
+      else toCome.push('research')
+      return item(id, { paths: [] })
+    }
+    const state = isByHand
+      ? oneOf('open', 'at work', 'by hand')
+      : oneOf('open', 'open', 'at work', 'at work', 'failed', 'built', 'read', 'landed', 'landed', 'by hand')
+    const chain: [Kind, number][] = []
+    if (state === 'at work') chain.push(['build', works(id, 'build')])
+    if (state === 'open' || state === 'failed') {
+      chain.push(['build', takes.build])
+      toCome.push('build')
+    }
+    if (state === 'failed') {
+      hasFailed = true
+      helpers.push(agent(id, 'build', { name: `${id}-BUILD`, state: 'failed', report: null, dispatchedAt: at(-200) }))
+    }
+    if (state === 'built' || state === 'read' || state === 'landed') reports(id, 'build')
+    const isDone = state === 'landed' || (state === 'by hand' && is(0.7))
+    if (isRead && isDone) reports(id, 'review-code')
+    if (isRead && !isDone) {
+      const isReading = state === 'read'
+      chain.push(['review-code', isReading ? works(id, 'review-code') : takes['review-code']])
+      if (!isReading) toCome.push('review-code')
+    }
+    chains.push(chain)
+    return item(id, state === 'landed' || state === 'by hand' ? { landed: '0a1b2c3' } : {})
+  })
+  const parts = items.filter(({ dropped }) => dropped === undefined)
+  let wholeLeft = 0
+  if (isRead && parts.filter(({ paths }) => paths.length > 0).length > 1) {
+    const isOver = toCome.length === 0 && working.length === 0
+    if (isOver && is(0.6)) wholeLeft = Math.max(0, works('W', 'review-code'))
+    else if (isOver && is(0.5)) reports('W', 'review-code')
+    else {
+      toCome.push('review-code')
+      wholeLeft = takes['review-code']
+    }
+  }
+  let fixLeft = 0
+  if (is(0.25)) fixLeft = works('F1', 'fix')
+  else if (is(0.1)) {
+    hasFailed = true
+    helpers.push(agent('F1', 'fix', { name: 'F1-FIX', state: 'failed', report: null, dispatchedAt: at(-100) }))
+  }
+
+  const measuredOnly = (job: Kind, left: number): number => (known.has(job) ? Math.max(0, left) : 0)
+  const longest = Math.max(0, ...chains.map((chain) => chain.reduce((sum, [job, left]) => sum + measuredOnly(job, left), 0)))
+  const counted = Math.max(longest + (known.has('review-code') ? wholeLeft : 0), measuredOnly('fix', fixLeft))
+
+  /** An end that is likely to have been told, to the half hour. */
+  const nearby = (): number => 30 * Math.round((counted * oneOf(0.8, 1, 1.5, 2, 3, 4, 5, 8)) / 30 + oneOf(-1, 0, 1))
+  /** The end the log holds as the first one told, with the parts there were. */
+  const told = is(0.4) ? { minutes: nearby(), parts: Math.max(1, parts.length + upTo(6) - 3) } : null
+  if (told !== null) {
+    lines.push(line('counted', { at: at(-290), minutes: 30, agents: 3, parts: Math.max(1, told.parts + upTo(6) - 3) }))
+    lines.push(line('toldEnd', { at: at(-280), end: at(told.minutes), parts: told.parts }))
+  }
+  const said = is(0.5) ? { session: 'shop-2', end: at(nearby()), parts: Math.max(1, parts.length - upTo(1)), isLeast: is(0.1) } : null
+  const isStopped = is(0.1)
+  const percent = oneOf(5, 40, 77, 78, 79, 79, 79, 85)
+  const resetIn = oneOf(2 * 60, 5 * 60, 20 * 60, 64 * 60)
+  const given: Given = {
+    ...{ plan: { items }, helpers, lines, percent, resetsAt: at(resetIn), goesOn: is(0.5) },
+    change: { way: isRead ? 'normal' : 'quick', stoppedAt: isStopped ? at(-5) : null },
+  }
+  return { given, said, told, counted, known, toCome, working, hasFailed, isLater, isHeld: isStopped || percent > 80, resetIn, all: parts.length }
+}
+
+const days = ['Friday', 'Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday']
+/** How many minutes from now the first such moment of a text lies, as `tomorrow around 08:00`, or `null`. */
+function momentIn(text: string): number | null {
+  const [, day = 'today', hours, minutes] = /(?:(yesterday|today|tomorrow|[A-Z]\w+day|\d{4}-\d\d-\d\d) )?around (\d\d):(\d\d)/.exec(text) ?? []
+  if (hours === undefined) return null
+  const apart = ['yesterday', 'today', 'tomorrow'].indexOf(day) - 1
+  const ahead = days.includes(day) ? days.indexOf(day) : apart === -2 ? Math.round((new Date(`${day}T12:00:00`).getTime() - now) / 86_400_000) : apart
+  return ahead * 1440 + (Number(hours) - 12) * 60 + Number(minutes)
+}
+/** The figures of `in about ...; it can take between ... and ...`, in minutes. */
+function spansIn(text: string): { readonly about: number; readonly range: readonly [number, number] | null } | null {
+  const inMinutes = (figure: string, unit: string): number => Number(figure) * (unit.startsWith('hour') ? 60 : 1)
+  const about = / in about ([\d.]+) (minutes|hours?)/.exec(text)
+  if (about === null) return null
+  const range = /between ([\d.]+)(?: (minutes|hours?))? and ([\d.]+) (minutes|hours?)/.exec(text)
+  const [, from = '', unit, to = '', last = ''] = range ?? []
+  return { about: inMinutes(about[1] ?? '', about[2] ?? ''), range: range === null ? null : [inMinutes(from, unit ?? last), inMinutes(to, last)] }
+}
+/** The end a text names, as `today around 14:30` or `any moment now`, and what stands in front of it. */
+const endOf = (text: string): string | null => /(?:probably be|this is) done (any moment now|in about \d+ minutes|.*? around \d\d:\d\d)/.exec(text)?.[1] ?? null
+const moveIn = (text: string): string => /(?:Later|Earlier) than I said \(.*?\)|The time I said \(.*?\) no longer holds/.exec(text)?.[0] ?? ''
+
+/** What is untrue in the answers of one state. */
+async function untruths(state: ReturnType<typeof drawState>): Promise<readonly string[]> {
+  const { given, said, counted, known, toCome, working, hasFailed, isLater, isHeld, resetIn } = state
+  const engine = shop(given)
+  if (said !== null) engine.state.set('saidEnd', said)
+  const status = async (): Promise<string> => {
+    const lines = (await answerCall(engine.$, makeRegistry(engine.$), callOf('status', 'coordinator'), run)).text.split('\n\n')[0]?.split('\n') ?? []
+    return lines.filter((one) => /done|are left/.test(one)).join('\n')
+  }
+  const before = await status()
+  const text = await engine.estimate('person')
+  const kept = engine.state.get('saidEnd')
+  const after = await status()
+  const again = await engine.estimate()
+  const end = endOf(text)
+  const clock = end === null ? null : momentIn(end)
+  const spans = spansIn(text)
+  const builds = [...toCome, ...working.map(({ job }) => job)].includes('build')
+  const isAsked = (jobs: readonly string[]): boolean => jobs.some((job) => !known.has(job))
+  const move = moveIn(text)
+  const checks: readonly (readonly [string, boolean])[] = [
+    ['status names another end', endOf(before) !== end || endOf(after) !== end],
+    ['the next answer names another end', endOf(again) !== end || JSON.stringify(engine.state.get('saidEnd')) !== JSON.stringify(kept)],
+    ['status tells the move otherwise', end !== null && moveIn(before) !== move],
+    ['a move is told twice', moveIn(after) !== '' || moveIn(again) !== ''],
+    ['status hides who is not counted', end !== null && text.includes('Not counted yet') !== before.includes('not counted yet')],
+    ['an end without the time of a build', end !== null && builds && !known.has('build')],
+    ['no end though the builds are measured', end === null && isLater && !isHeld && counted >= 1 && (!builds || known.has('build'))],
+    ['an end before what is counted', clock !== null && clock < counted - 15],
+    ['any moment now too early', end === 'any moment now' && (toCome.length > 0 || isAsked(working.map(({ job }) => job)) || working.some(({ left }) => left >= 1))],
+    ['any moment now later than said', end === 'any moment now' && move.startsWith('Later')],
+    ['a pause that ends before the end', `${before}${again}`.includes('not before') && clock !== null && resetIn <= clock],
+    ['a move to where it was', clock !== null && move !== '' && (move.startsWith('Later') ? clock <= (momentIn(move) ?? 0) : clock >= (momentIn(move) ?? 0))],
+    ['two times that do not agree', clock !== null && spans !== null && Math.abs(spans.about - clock) > (spans.about < 57.5 ? 5 : spans.about < 600 ? 30 : 45)],
+    ['a time outside its range', (spans?.range ?? null) !== null && spans !== null && (spans.about < (spans.range?.[0] ?? 0) || spans.about > (spans.range?.[1] ?? 0))],
+    ['nobody left though one is', /have reported|are left\./.test(`${before}${text}`) && (toCome.length > 0 || working.length > 0)],
+    ['all have reported though one failed', hasFailed && /have reported/.test(`${before}${text}`)],
+  ]
+  return checks.flatMap(([what, isSo]) => (isSo ? [what] : []))
+}
+
+// Several short tests, since each has five seconds.
+for (const seed of [1, 2, 3, 4]) {
+  test(`whatever the state, no answer says what is not so, and status and estimate name one end: seed ${String(seed)}`, async () => {
+    const draw = drawer(seed)
+    const found: string[] = []
+    for (let number = 0; number < 40; number += 1) {
+      const state = drawState(draw)
+      for (const what of await untruths(state)) found.push(`${what}: state ${String(number)}`)
+    }
+    expect(found).toEqual([])
+  })
+}

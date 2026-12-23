@@ -100,16 +100,15 @@ test("an agent's end names the session's end where it has moved by a quarter, an
   expect(full).toContain(estimateTexts.askFirst)
 })
 
-test('the last end says that all have reported, and one that leaves agents out names them', async () => {
+test('the last end says that nobody is planned any more, and one that leaves agents out names them', async () => {
   // S2 is at work for longer than its job takes, or for 60 more of its 100 minutes, and nobody has read yet.
   const reader = { items: ['S2'], way: 'normal' } as const
-  expect(await shop({ ...reader }).end()).toContain('the week used up. Not counted yet: 1 agent that checks the proofs, so it will take longer."')
+  expect(await shop({ ...reader }).end()).toContain('the week used up. Not counted yet: 1 agent that checks the proofs, so it can take longer."')
   expect(await shop({ ...reader, late: 130 }).end()).not.toContain(opening)
   expect(await shop({ items: ['S2'], late: 130 }).end()).toContain('any moment now')
   const last = { items: ['S2'], late: null, said: 300 }
-  expect(await shop(last).end('completed')).toContain(`${opening}${estimateTexts.nothingLeft}`)
-  // One that failed has not reported.
-  expect(await shop(last).end()).not.toContain(opening)
+  // Behind one that failed the repair is what is left.
+  for (const status of ['completed', 'failed'] as const) expect(await shop(last).end(status)).toContain(`${opening}${estimateTexts.nothingLeft}`)
 })
 
 test('an end says nothing of it while the stop stands, and goes on where the records cannot be read', async () => {
