@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession, isFromPerson } from '../core/holder.ts'
 import { byHandFile, planFile, workFile, workFolder } from '../core/paths.ts'
-import { asPlan, asWork, type PlannedSession, readByHand, type Work } from '../core/records.ts'
+import { asPlan, asWork, readByHand, type Work } from '../core/records.ts'
 import type { Call, Gathered, JsonObject, Operation, Outcome, Section, Unreadable } from '../core/types.ts'
 import { endAway } from '../events/away.ts'
 import { findUnreadable } from '../io/health.ts'
@@ -286,7 +286,7 @@ async function goOn(
   const unlogged = endUnwritten(logged)
   const said = ran([
     open === null
-      ? workTexts.goesOnBetween(name, await findNext($, planFile(folder), state, isFull))
+      ? workTexts.goesOnBetween(name, findNext(state, planFile(folder), isFull))
       : workTexts.goesOnInSession(name, open.name, open.way),
     await printSections($, call, 'begin', [...parts($, view), ...startParts($, view)]),
     others.length === 0 ? null : workTexts.waitToo(name, others),
@@ -300,25 +300,10 @@ async function goOn(
   return unlogged === null && lifted?.kind !== 'failed' ? said : { ...said, kind: 'failed' }
 }
 
-/**
- * The planned session that comes next by its name, what is to be written for one where none is planned, or `null` where
- * the plan cannot be read.
- */
-async function findNext(
-  $: EngineInterface,
-  planPath: string,
-  { work, next }: WorkState,
-  isFull: boolean,
-): Promise<string | Unplanned | null> {
+/** The planned session that comes next by its name, that none is planned, or `null` where the plan cannot be read. */
+function findNext({ next, unreadable }: WorkState, planPath: string, isFull: boolean): string | Unplanned | null {
   if (next !== null) return next.name
-  const plan = await readJson($, planPath, asPlan)
-  if (plan.kind === 'unreadable') return null
-  const known = [...work.sessions, ...(plan.kind === 'found' ? plan.value.sessions : [])]
-  const number = Math.max(0, ...known.map(({ name }) => Number(name.slice(`${work.name}-`.length)) || 0)) + 1
-  const name = `${work.name}-${String(number)}`
-  const entry: PlannedSession = { number, name, state: 'planned', specification: null, preconditions: [] }
-  const isNew = plan.kind === 'missing'
-  return { planPath, isNew, json: JSON.stringify(isNew ? { format: 1, sessions: [entry] } : entry), isFull }
+  return unreadable.some(({ path }) => path === planPath) ? null : { isFull }
 }
 
 /** The record of the work that stands in the folder where it is among the files that cannot be read, or `null`. */

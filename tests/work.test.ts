@@ -9,6 +9,7 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { folderTexts } from '../mod/text/folder.ts'
 import { nameTexts } from '../mod/text/names.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
+import { planTexts } from '../mod/text/plan.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { storeTexts } from '../mod/text/store.ts'
 import { workSteps, workTexts } from '../mod/text/work.ts'
@@ -709,9 +710,6 @@ test('a work is found though the file that names the conversation of its folder 
   // Nobody has to be told of another conversation, since none is named.
   expect(text).toStartWith(workTexts.goesOnInSession('shop', 'shop-1', 'thorough'))
   expect(readHeld(folder)).toMatchObject({ conversation: 'me', work: 'shop' })
-  // Beside an open session the one after it is named in a line of its own.
-  folder.files.set(`${shop}/plan.json`, JSON.stringify(plan(planned('shop-2'))))
-  expect((await call(folder, 'begin', {})).text).toContain(workTexts.next('shop-2'))
 })
 
 test('a planned session is named with each command, which is not run, and the one that ended is left as it was', async () => {
@@ -747,7 +745,7 @@ test('a planned session is named with each command, which is not run, and the on
   ])
 })
 
-test('between two sessions with none planned, what begin gives to write is the session the next begin opens', async () => {
+test('between two sessions with none planned begin leads to the call of plan, whose session the next begin opens', async () => {
   const path = `${shop}/plan.json`
   const dropped = plan(planned('shop-1', { state: 'ended' }), planned('shop-2', { state: 'dropped' }))
   for (const [old, name] of [
@@ -759,12 +757,15 @@ test('between two sessions with none planned, what begin gives to write is the s
     if (old === null) folder.files.delete(path)
     else folder.files.set(path, JSON.stringify(old))
     const { text, exitCode } = await call(folder, 'begin', {})
-    expect([exitCode, text.includes(path)]).toEqual([0, true])
+    // Nobody writes the plan's file by hand.
+    expect([exitCode, text.includes(path)]).toEqual([0, false])
     // The other way on is to end the work, and it comes first.
     expect(text.indexOf('end the work, by `end`')).toBeGreaterThan(-1)
     expect(text.indexOf('end the work, by `end`')).toBeLessThan(text.indexOf('call `begin` again'))
-    const json = JSON.parse(/^\{.*\}$/m.exec(text)?.[0] ?? '{}') as Plan & PlannedSession
-    folder.files.set(path, JSON.stringify(old === null ? json : { ...old, sessions: [...old.sessions, json] }))
+    // One new session, with each field the answer names and no other.
+    const fields = ['builds', 'buys', 'costs'].filter((field) => text.includes(`"${field}"`))
+    const made = await call(folder, 'plan', { sessions: [Object.fromEntries(fields.map((field) => [field, 'It is said.']))] })
+    expect([made.exitCode, made.text]).toEqual([0, planTexts.sessionsAdded([name])])
     const command = /\/orchestra:do open \S+ [^\s.]+/.exec((await call(folder, 'begin', {})).text)?.[0] ?? ''
     expect((await type(inProject(folder), command)).text).toContain(workTexts.opened(name, 'shop', shop))
   }

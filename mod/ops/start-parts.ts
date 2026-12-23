@@ -1,22 +1,21 @@
 // The parts of the answer of `begin`.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
-import { agentsFolder, ledgerFolder, logFolder, noteFile, planFile, reportsFolder, workFile, workFolder } from '../core/paths.ts'
-import { findUnjudged } from '../core/due.ts'
-import { readFacts } from '../core/order.ts'
-import { idleItems, readyItems } from '../core/ready.ts'
-import { asHelper, asLogLine, asPlan, asWork, type Helper, type LedgerEntry, type LogLine, type Work } from '../core/records.ts'
+import { agentsFolder, ledgerFolder, logFolder, noteFile, planFile, workFile, workFolder } from '../core/paths.ts'
+import { findSteps, findWaiting } from '../core/due.ts'
+import { asHelper, asLogLine, asPlan, asWork, type Helper, type LedgerEntry, type LogLine, type Session, type Work } from '../core/records.ts'
 import { composeView, type ViewPart } from '../core/start-view.ts'
 import type { Call, Scope, Section, Unreadable } from '../core/types.ts'
-import { findRunning, readOrders, runs } from '../io/agents.ts'
+import { readDue } from '../events/due.ts'
+import { runs } from '../io/agents.ts'
 import { tellWaiting } from '../io/asked.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
 import { reach, readEntries, readJson, readLines } from '../io/store.ts'
-import { unlandedAgents } from '../io/unlanded-agents.ts'
 import { describeWork, type WorkState } from '../io/work.ts'
 import type { Masked } from '../io/words.ts'
 import { commandStrings } from '../text/commands.ts'
+import { dueTexts } from '../text/due.ts'
 import { startViewTexts } from '../text/start-view.ts'
 import { workTexts } from '../text/work.ts'
 import { folderSection } from './folder-section.ts'
@@ -113,7 +112,6 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
     count: startViewTexts.entryCount(heading, items.length, ledgerFolder(folder)),
   })
   const persons: ViewPart = { lines: list(startViewTexts.persons, waiting.filter((one) => !others.includes(one))).lines }
-  const lastLine: ViewPart = { lines: state.lastLine === null ? [] : [startViewTexts.lastLine(state.lastLine.at)] }
 
   if (open !== null) {
     const page = await tellWaiting($, call, { work: state.work.name, folder, session: open })
@@ -122,7 +120,6 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
       // The open session of such a work is its plan session: whichever builds makes it another kind.
       { lines: state.work.kind === 'plan' ? [startViewTexts.plans(`${$.plugin.root}/guide/planning.md`)] : [] },
       { lines: [startViewTexts.began(open.start)] },
-      lastLine,
       { lines: await listAgents($, call, [state]) },
       persons,
       { lines: page === null ? [] : [page] },
@@ -130,8 +127,7 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
         startViewTexts.questions,
         others.filter(({ kind }) => kind === 'question'),
       ),
-      ...(await planParts($, call, state, entries)),
-      { lines: state.next === null ? [] : [workTexts.next(state.next.name)] },
+      ...(await planParts($, call, state, open)),
     ])
   }
 
@@ -156,7 +152,7 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
             ],
           },
         ]),
-    lastLine,
+    { lines: state.lastLine === null ? [] : [startViewTexts.lastLine(state.lastLine.at)] },
     persons,
     { lines: page === null ? [] : [page] },
     list(startViewTexts.inherited, others),
@@ -164,14 +160,16 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
   ])
 }
 
-/** What has landed of a session that stopped, what has not, and what goes out next. A damaged plan is named elsewhere. */
+/**
+ * What has landed of a session that stopped, what has not, and, as the end of a turn finds it, what is next and what is
+ * held. A damaged plan is named elsewhere.
+ */
 async function planParts(
   $: EngineInterface,
   call: Call,
-  state: WorkState,
-  entries: readonly LedgerEntry[],
+  { work, helpers }: WorkState,
+  open: Session,
 ): Promise<readonly ViewPart[]> {
-  const { work, helpers } = state
   const folder = workFolder(call.place.roots, work.name)
   const path = planFile(folder)
   const read = await readJson($, path, asPlan)
@@ -182,40 +180,34 @@ async function planParts(
   const landed = items.filter((item) => item.landed !== undefined)
   const left = items.filter((item) => item.landed === undefined)
 
-  const nextOf = async (agents: readonly Helper[]): Promise<readonly string[]> => {
-    const claimed = entries.filter(({ kind }) => kind === 'claim').map(({ text }) => text)
-    const reports = reportsFolder(folder)
-    const [records, filed, log, running, reported] = await Promise.all([
-      readAgents($, call, work),
-      readOrders($, folder),
-      readLog($, folder),
-      findRunning($, work.name, folder),
-      reach($, reports, $.fs.list(reports)),
-    ])
-    const session = findOpenSession(work)
-    const names = (all: readonly { readonly name: string }[]): readonly string[] => all.map(({ name }) => name)
-    const facts = { helpers: records, running: names(running.agents), filed: reported.kind === 'found' ? names(reported.value) : [], log }
-    const unjudged = session === null ? [] : findUnjudged({ session, ...facts })
-    const said = unjudged.length === 0 ? [] : [startViewTexts.unjudged(unjudged)]
-    if (left.length === 0) return [...said, startViewTexts.allLanded]
-    const orders = filed.items.map(({ name, text }) => ({ name, item: readFacts(text, name)?.item ?? null }))
-    // Those that wait to go out, as after the person's stop, are for agents that have no record yet.
-    const isHeld = (name: string): boolean => entries.some(({ kind, agent }) => kind === 'dispatch' && agent === name)
-    const given = new Set([
-      // An agent cut off before it changed a file left nothing in Git, and its item waits for its successor.
-      ...silentAmong(records, helpers).map(({ item }) => item),
-      ...orders.filter(({ name }) => isHeld(name)).map(({ item }) => item),
-      ...idleItems(plan, { work, helpers: records, log }),
-      ...unjudged.map(({ item }) => item),
-    ])
-    const ready = readyItems(plan, agents, claimed).find(({ id }) => !given.has(id))
-    return [...said, ready === undefined ? startViewTexts.noneReady : startViewTexts.ready(ready)]
-  }
   const findNext = async (): Promise<readonly string[]> => {
-    const { items: agents } = await unlandedAgents($, call, work.name)
-    const session = work.sessions.at(-1)?.name
-    const reported = agents.filter((agent) => agent.session === session && !helpers.includes(agent.name))
-    return [...(reported.length === 0 ? [] : [startViewTexts.reported(reported)]), ...(await nextOf(agents))]
+    // A line that cannot be read may be the judgement of a report.
+    await readLog($, folder)
+    // Told as it is once the person goes on. The view opens with their stop where it stands.
+    const session = { ...open, stoppedAt: null }
+    const facts = await readDue($, call, { work: work.name, folder, kind: work.kind, session })
+    const { reports, sentBack } = findSteps({ ...facts, isWeekHeld: false })
+    const { entries: held, items: canBegin } = findWaiting(facts)
+    const reported = (facts.unlanded ?? []).filter((one) => one.session === open.name && !helpers.includes(one.name))
+    const starts = [...new Set(held.flatMap(({ agent }) => agent ?? []))].map((name) => ({
+      name,
+      item: facts.orders.find((order) => order.name === name)?.item ?? null,
+    }))
+    const said = [
+      ...(reported.length === 0 ? [] : [startViewTexts.reported(reported)]),
+      ...(reports.length === 0 ? [] : [startViewTexts.unjudged(reports)]),
+    ]
+    if (left.length === 0) return [...said, startViewTexts.allLanded]
+    said.push(...sentBack.map(({ item, name }) => dueTexts.sentBack(item, name)))
+    if (starts.length > 0) said.push(startViewTexts.held(starts))
+    if (facts.unlanded === null) return [...said, startViewTexts.nextUnknown]
+    // An agent cut off before it changed a file left nothing in Git, and its item waits for its successor.
+    const silent = silentAmong(facts.helpers, helpers).map(({ item }) => item)
+    const ready = left.find(({ id }) => canBegin.includes(id) && !silent.includes(id))
+    if (ready !== undefined) return [...said, startViewTexts.ready(ready)]
+    // Of an item whose report is to be judged or was sent back, or whose start waits, the sentence would be untrue.
+    const isElse = reports.length + sentBack.length > 0 || facts.entries.some(({ kind }) => kind === 'dispatch')
+    return isElse ? said : [...said, startViewTexts.noneReady]
   }
   /** What git or a file could not say is left out, and the rest of the view stands. */
   const askGit = async (name: string, ask: () => Promise<readonly string[]>): Promise<readonly string[]> => {

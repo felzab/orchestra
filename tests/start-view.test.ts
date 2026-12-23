@@ -10,6 +10,7 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { answersTexts } from '../mod/text/answers.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { briefTexts } from '../mod/text/brief.ts'
+import { dueTexts } from '../mod/text/due.ts'
 import { folderTexts } from '../mod/text/folder.ts'
 import { startViewTexts } from '../mod/text/start-view.ts'
 import { workTexts } from '../mod/text/work.ts'
@@ -53,7 +54,7 @@ const planOf = (sessions: readonly PlannedSession[], items: readonly Partial<Pla
   })
 
 /** The ledger's lines, each an open entry with the next number. */
-const ledgerOf = (entries: readonly { kind: string; text: string; holder: string; agent?: string; item?: string }[]): string =>
+const ledgerOf = (entries: readonly { kind: string; text: string; holder: string; agent?: string; item?: string; trigger?: string }[]): string =>
   entries.map((entry, index) => `${JSON.stringify({ ...entry, id: `L-${String(index + 1)}`, at, event: 'open' })}\n`).join('')
 const logOf = (conversation: string): string =>
   `${JSON.stringify({ at, kind: 'opened', session: 'shop-1', conversation })}\n`
@@ -188,7 +189,7 @@ test('of a session that stopped the view says what landed, what is left, who lef
     engineOf({
       [held]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
       [`${shop}/plan.json`]: planOf(
-        [],
+        [planned({ name: 'shop-3' })],
         [
           { id: 'S1', landed: '4d5e6f7' },
           { id: 'S2' },
@@ -203,7 +204,7 @@ test('of a session that stopped the view says what landed, what is left, who lef
         { kind: 'step', text: 'Pay the invoice', holder: 'person' },
         { kind: 'question', text: 'Which till?', holder: 'coordinator' },
         { kind: 'finding', text: 'The till is slow', holder: 'coordinator' },
-        { kind: 'dispatch', text: 'Send S7-BUILD', holder: 'coordinator', agent: 'S7-BUILD' },
+        { kind: 'dispatch', text: 'Send S7-BUILD', holder: 'coordinator', agent: 'S7-BUILD', trigger: 'reset' },
       ]),
       [`${shop}/briefs/S7-BUILD.md`]: [
         briefTexts.agent('S7-BUILD'),
@@ -247,7 +248,6 @@ test('of a session that stopped the view says what landed, what is left, who lef
   const { text } = await begin(project)
   expect(viewIn(text).split('\n')).toEqual([
     startViewTexts.began(at),
-    startViewTexts.lastLine(at),
     left,
     workTexts.endCutOff('shop-2', 'shop-2-READ-PLAN'),
     startViewTexts.persons,
@@ -257,6 +257,7 @@ test('of a session that stopped the view says what landed, what is left, who lef
     'Not landed: S2 "the S2", S3 "the S3", S4 "the S4", S6 "the S6", S7 "the S7", S8 "the S8", S9 "the S9".',
     'Landed: S1 "the S1".',
     'These agents have reported, and their work has not landed: S2-BUILD (S2).',
+    'Held back until new agents may start: S7-BUILD (S7). Orchestra names each once it may go out.',
     'Next item that is ready: S9 "the S9".',
   ])
 
@@ -310,20 +311,38 @@ test('what Claude left half made is named as its own, and what the person change
 })
 
 test('a session that stopped with nothing to send out says why', async () => {
-  const cases: [string | null, string][] = [
+  const waits = (trigger: string): Readonly<Record<string, string>> => ({
+    [`${shop}/ledger/0001.jsonl`]: ledgerOf([
+      { kind: 'dispatch', text: 'Send it', holder: 'coordinator', agent: 'S1-BUILD', trigger },
+    ]),
+    [`${shop}/briefs/S1-BUILD.md`]: [
+      briefTexts.agent('S1-BUILD'),
+      briefTexts.job('build'),
+      briefTexts.item('S1', 'the S1'),
+    ].join('\n'),
+  })
+  const isHeld = startViewTexts.held([{ name: 'S1-BUILD', item: 'S1' }])
+  const cases: [string | null, string, Readonly<Record<string, string>>?][] = [
     [null, startViewTexts.noItem],
     [planOf([], []), startViewTexts.noItem],
     [planOf([], [{ id: 'S1', landed: '4d5e6f7' }, { id: 'S2', dropped: 'not wanted' }]), startViewTexts.allLanded],
     [planOf([], [{ id: 'S1', after: ['S2'] }, { id: 'S2', after: ['S1'] }]), startViewTexts.noneReady],
+    [planOf([], [{ id: 'S1' }]), isHeld, waits('reset')],
+    // No other one has a place either.
+    [planOf([], [{ id: 'S1' }, { id: 'S2' }]), isHeld, waits('slot')],
+    // What waited for the person's stop is named by the lift.
+    [planOf([], [{ id: 'S1' }]), startViewTexts.landed([]), waits('go-on')],
+    // Whose record it is cannot be read.
+    [planOf([], [{ id: 'S1' }, { id: 'S2' }]), startViewTexts.nextUnknown, { [`${shop}/agents/S1-BUILD.json`]: '{"cut' }],
   ]
-  for (const [plan, last] of cases) {
-    const files = { [`${shop}/work.json`]: recordOf({ sessions: [session()] }) }
+  for (const [plan, last, more = {}] of cases) {
+    const files = { [`${shop}/work.json`]: recordOf({ sessions: [session()] }), ...more }
     const { text } = await begin(engineOf(plan === null ? files : { ...files, [`${shop}/plan.json`]: plan }))
     expect(viewIn(text).split('\n').at(-1)).toBe(last)
   }
 })
 
-test('no agent is to go out again for a document whose report was accepted or is still to be judged', async () => {
+test('no agent is to go out again for a document whose report was judged or is still to be judged', async () => {
   const design = 'shop/design/inventory.md'
   const item = { state: 'reported', report: 'reports/S1-BUILD.1.json', tree: null, branch: null, created: [] } as const
   const files = {
@@ -333,11 +352,12 @@ test('no agent is to go out again for a document whose report was accepted or is
     ...agentFiles('a1', 'S1-BUILD', { ...item, session: 'shop-plan' }),
   }
   const judged = { at, kind: 'judged', session: 'shop-plan', conversation: 'other', agent: 'S1-BUILD', round: 1, reason: null }
-  for (const [verdict, next] of [['sent-back', 'S1'], ['accepted', 'S2'], [null, 'S2']] as const) {
+  for (const [verdict, next] of [['sent-back', 'S2'], ['accepted', 'S2'], [null, 'S2']] as const) {
     const log: Record<string, string> = verdict === null ? {} : { [`${shop}/log/0001.jsonl`]: `${JSON.stringify({ ...judged, verdict })}\n` }
     const { text } = await begin(engineOf({ ...files, ...log }))
     expect([verdict, viewIn(text)]).toEqual([verdict, expect.stringContaining(startViewTexts.ready({ id: next, title: `the ${next}` }))])
     expect([verdict, viewIn(text).includes('nobody has judged their reports yet: S1-BUILD (S1).')]).toEqual([verdict, verdict === null])
+    expect([verdict, viewIn(text).includes(dueTexts.sentBack('S1', 'S1-BUILD'))]).toEqual([verdict, verdict === 'sent-back'])
   }
 })
 
