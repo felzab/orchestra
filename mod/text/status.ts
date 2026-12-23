@@ -306,7 +306,7 @@ export const statusTexts = {
     `- ${asOneLine(path)}: applies reads "declared", which waits for a file of the project's, and this is that file. Give the ` +
     'paths here, such as applies: ["src/**"].',
   /** Behind the reason, for a file by which the project says where a checklist of orchestra's holds. */
-  shippedKept: 
+  shippedKept:
     "Until then it holds as if this line were not there, and a checklist that waits for a file of the project's goes to nobody " +
     'who reads a change.',
   noPerspective: (path: string): string =>
