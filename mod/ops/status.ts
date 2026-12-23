@@ -145,7 +145,7 @@ async function openPlainly(
   { title, isThisOne, isAlone, holds }: Around,
 ): Promise<readonly string[]> {
   const [waits, agents] = await Promise.all([
-    findForPerson($, scope, work),
+    findForPerson($, scope, work, isThisOne),
     isThisOne ? findJobs($, scope, work.name) : null,
   ])
   const { page, questions, steps } = waits
@@ -172,7 +172,7 @@ async function findJobs($: EngineInterface, { place }: Scope, work: string) {
  * What of this work and of those that have ended waits for the person: the page, on lines of its own, and how many questions
  * and how much else beside it. `isWhole` is whether all of it could be read; a section below names what could not.
  */
-async function findForPerson($: EngineInterface, { place }: Scope, work: Work) {
+async function findForPerson($: EngineInterface, { place }: Scope, work: Work, isHere: boolean) {
   const folder = workFolder(place.roots, work.name)
   const [ledger, left, asked] = await Promise.all([
     readLines($, ledgerFolder(folder), asLedgerLine),
@@ -197,6 +197,7 @@ async function findForPerson($: EngineInterface, { place }: Scope, work: Work) {
       page === undefined
         ? null
         : statusTexts.pageWaits(onPage.length, page.link, file, {
+            isHere,
             isWhole: ledger.unreadable.length === 0,
             // Without an entry orchestra does not know of an answer in the chat.
             mayBeAnswered: onPage.some(({ entry }) => typeof entry !== 'string'),

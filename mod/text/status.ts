@@ -66,9 +66,25 @@ const until = (trigger: string | null, isPlain: boolean): string => {
 
 /** The words of an entry without the requirement's id that orchestra itself puts behind them. */
 const withoutId = ({ text, requirement }: LedgerEntry): string => {
-  const end = ` (${requirement ?? ''})`
-  return text.endsWith(end) ? text.slice(0, -end.length) : text
+  if (requirement === undefined) return text
+  const end = [` (${requirement})`, `: ${requirement}`].find((one) => text.endsWith(one)) ?? ''
+  return text.slice(0, text.length - end.length)
 }
+
+/** The kinds of an entry as the person who typed the command reads them. Any other is a plain word as it stands. */
+const plainKinds: Readonly<Record<string, string>> = {
+  finding: 'something found',
+  action: 'to do',
+  step: 'to do',
+  upstream: 'a fault in a program this project uses',
+}
+
+/** An entry in the words of the person who typed the command. */
+const inPlainWords = <T extends LedgerEntry>(entry: T): T => ({
+  ...entry,
+  kind: plainKinds[entry.kind] ?? entry.kind,
+  text: withoutId(entry),
+})
 
 const leftWords = ({ kind, text, holder, work, note }: WaitingEntry): string => {
   const has =
@@ -80,19 +96,25 @@ export const statusTexts = {
   // What the person who typed the command reads first
   /**
    * A page with questions, on lines of its own. `link` is its address, and `file` its file where that is needed, each `null`
-   * where it is not known. `isWhole` is whether each answer in the chat that orchestra has could be read, and
-   * `mayBeAnswered` whether one could be unknown to it.
+   * where it is not known. `isHere` is whether this conversation holds the work, `isWhole` whether each answer in the chat
+   * that orchestra has could be read, and `mayBeAnswered` whether one could be unknown to it.
    */
   pageWaits: (
     count: number,
     link: string | null,
     file: string | null,
-    { isWhole, mayBeAnswered }: { readonly isWhole: boolean; readonly mayBeAnswered: boolean },
+    {
+      isHere,
+      isWhole,
+      mayBeAnswered,
+    }: { readonly isHere: boolean; readonly isWhole: boolean; readonly mayBeAnswered: boolean },
   ): string => {
     const waits = `${isWhole ? '' : 'Up to '}${String(count)} ${count === 1 ? 'question waits' : 'questions wait'} for you on`
     const place = link ?? file
     return [
-      place === null ? `${waits} a page. If you no longer find it, ask Claude for it.` : `${waits} this page: ${place}`,
+      place === null
+        ? `${waits} a page. If you no longer find it, ask Claude for it${isHere ? '' : ' in the conversation the work belongs to'}.`
+        : `${waits} this page: ${place}`,
       ...(link === null || file === null ? [] : [`If it shows older questions, open this file instead: ${file}`]),
       ...(mayBeAnswered ? [`If you have already answered ${count === 1 ? 'it' : 'them'} in the chat, leave the page as it is.`] : []),
     ].join('\n')
@@ -157,14 +179,14 @@ export const statusTexts = {
   // What waits, and what the person has settled
   waitsHeading: 'Waiting in this folder:',
   entry: (entry: LedgerEntry, isPlain = false): string => {
-    const { id, kind, text, holder, item } = entry
+    const { id, kind, text, holder, item } = isPlain ? inPlainWords(entry) : entry
     const has = holder === 'coordinator' ? 'Claude has it' : holder === 'person' ? 'waits for you' : `with: ${holder}`
     const fixed = item === undefined ? '' : `, ${isPlain ? 'a part of the plan' : item} fixes it`
-    return `${mark(isPlain ? null : id)}${quoted(isPlain ? withoutId(entry) : text)} (${kind}, ${has}${fixed})`
+    return `${mark(isPlain ? null : id)}${quoted(text)} (${kind}, ${has}${fixed})`
   },
   /** Of a work that has ended, so nobody is at it. */
   leftEntry: (entry: WaitingEntry): string => `- ${entry.work}-${entry.id}: ${leftWords(entry)}`,
-  plainLeftEntry: (entry: WaitingEntry): string => `- ${leftWords({ ...entry, text: withoutId(entry) })}`,
+  plainLeftEntry: (entry: WaitingEntry): string => `- ${leftWords(inPlainWords(entry))}`,
   policiesHeading: 'What you have said yes to, for later sessions too:',
   /**
    * A yes to a command of the project's file has its folder besides, and its question is that command alone. `here` is the
@@ -202,7 +224,7 @@ export const statusTexts = {
     `- ${shortened(statement)}: for the later session ${quoted(session)}, which has not begun`,
   /** In place of a line for each, where there are many. `builds` says what the session is for, where the plan does. */
   laterInOne: (session: string, count: number, builds: string | null): string =>
-    `- ${String(count)} for the later session ${quoted(session)}, which has not begun${builds === null ? '' : `: ${shortened(builds)}`}`,
+    `- ${String(count)} requirement${count === 1 ? '' : 's'} for the later session ${quoted(session)}, which has not begun${builds === null ? '' : `: ${shortened(builds)}`}`,
 
   // The agents of the work at hand
   agentsHeading: 'Agents of this work:',
