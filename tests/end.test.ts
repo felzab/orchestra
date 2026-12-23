@@ -73,7 +73,7 @@ function folderOf({
   readonly files?: Readonly<Record<string, string>>
   readonly delivered?: { isDelivered: true } | { isDelivered: false; reason: string }
   /** What Claude Code lists of its agents. */
-  readonly listed?: readonly { id: string; status: string }[]
+  readonly listed?: readonly { id: string; status: string; cost?: { usd: number } }[]
   /** What `$.tool.call` answers. */
   readonly push?: () => Promise<unknown>
 } = {}) {
@@ -172,6 +172,21 @@ test("an end with a stored report gives the coordinator the program's account of
   expect(recordOf(folder.files)).toMatchObject(written)
   expect(linesOf(folder.files, log).map(({ kind }) => kind)).toEqual(['reported'])
   expect(folder.sent).toEqual([])
+})
+
+test('the record of an ended agent holds what it used, over a new process too', async () => {
+  const cases = [
+    ['the first end', undefined, 3, 3],
+    ['a later end', 3, 3.4, 3.4],
+    ['the first end in a new process', 3, 0.25, 3.25],
+    ['no figure', 3, undefined, 3],
+  ] as const
+  for (const [name, use, usd, holds] of cases) {
+    const listed = [{ id: agentId, status: 'completed', ...(usd === undefined ? {} : { cost: { usd } }) }]
+    const folder = folderOf({ change: { use }, files: { [stored]: JSON.stringify(report) }, listed })
+    await end(folder.$, endOf('completed'))
+    expect([name, recordOf(folder.files)]).toMatchObject([name, { state: 'reported', use: holds }])
+  }
 })
 
 test('an agent that ends without a report is sent back once to call report, and its end is consumed', async () => {

@@ -14,6 +14,7 @@ import { asHelper, asReport, asWork, type Helper, type Report, type Unstructured
 import { renderReport } from '../core/report.ts'
 import { timeAt } from '../core/time.ts'
 import type { GoingOn, Scope, Unreadable, Written } from '../core/types.ts'
+import { useOf } from '../io/agent-use.ts'
 import { findRunning, findStarted, recordFile } from '../io/agents.ts'
 import { endClaims } from '../io/claims.ts'
 import { recordFault, showFault } from '../io/fault.ts'
@@ -288,8 +289,11 @@ async function settle($: EngineInterface, ending: Ending, change: Change): Promi
   const { scope, folder, name, round, agentId, place } = ending
   const isTaken = await orFault($, ending, endSteps.writeRecord, async () => {
     const lastEventAt = await lastEventOf($, agentId)
+    const { use } = await useOf($, agentId)
+    // Claude Code counts from nought again in a new process, so a figure below the one before comes on top of it.
+    const usedBy = ({ use: before = 0 }: Helper) => (use === undefined ? {} : { use: use < before ? before + use : use })
     const written = await changeJson($, scope, recordFile(folder, name), asHelper, (old) =>
-      old === null ? null : { ...change, isSentBack: false, ...lastEventAt },
+      old === null ? null : { ...change, isSentBack: false, ...lastEventAt, ...usedBy(old) },
     )
     await markReportFault($, agentId, false)
     if (written.kind === 'stopped') return true
