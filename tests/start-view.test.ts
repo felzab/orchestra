@@ -299,19 +299,21 @@ test('a session that stopped with nothing to send out says why', async () => {
   }
 })
 
-test('no agent is to go out again for a document whose report was accepted', async () => {
+test('no agent is to go out again for a document whose report was accepted or is still to be judged', async () => {
   const design = 'shop/design/inventory.md'
   const item = { state: 'reported', report: 'reports/S1-BUILD.1.json', tree: null, branch: null, created: [] } as const
   const files = {
     [`${shop}/work.json`]: recordOf({ kind: 'plan', sessions: [session({ name: 'shop-plan' })] }),
     [`${shop}/plan.json`]: planOf([], [{ id: 'S1', paths: [design] }, { id: 'S2', paths: ['shop/design/data.md'] }]),
+    [`${shop}/reports/S1-BUILD.1.json`]: '{}',
     ...agentFiles('a1', 'S1-BUILD', { ...item, session: 'shop-plan' }),
   }
   const judged = { at, kind: 'judged', session: 'shop-plan', conversation: 'other', agent: 'S1-BUILD', round: 1, reason: null }
-  for (const [verdict, next] of [['sent-back', 'S1'], ['accepted', 'S2']] as const) {
-    const log = { [`${shop}/log/0001.jsonl`]: `${JSON.stringify({ ...judged, verdict })}\n` }
+  for (const [verdict, next] of [['sent-back', 'S1'], ['accepted', 'S2'], [null, 'S2']] as const) {
+    const log: Record<string, string> = verdict === null ? {} : { [`${shop}/log/0001.jsonl`]: `${JSON.stringify({ ...judged, verdict })}\n` }
     const { text } = await begin(engineOf({ ...files, ...log }))
     expect([verdict, viewIn(text)]).toEqual([verdict, expect.stringContaining(startViewTexts.ready({ id: next, title: `the ${next}` }))])
+    expect([verdict, viewIn(text).includes('nobody has judged their reports yet: S1-BUILD (S1).')]).toEqual([verdict, verdict === null])
   }
 })
 
