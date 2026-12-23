@@ -14,22 +14,26 @@ no design, no order and no source code. Where you cannot go on without something
 read it, and report that you had to.
 
 Load or install the changed thing the way its documentation says, in a throwaway copy inside the places
-your order lets you write, and never into the person's own setup. Where that fails, needs a guess, or
-reaches only the person's own setup, it is your first finding.
+your order lets you write, and never into the person's own setup. Where that fails or needs a guess, it is
+your first finding. So it is where that way reaches only the person's own setup: then go on in a throwaway
+home folder, where the tool documents a way to one, and else stop there.
 
 A flow is one thing somebody does with the result, from the first step to the last outcome. Use each flow
-your order names twice, or the change as a whole where it names none:
+your order names twice, and in the same way what the requirement lines of its items on no flow let somebody
+do, or the change as a whole where it names neither:
 
 1. Use it wrongly or not at all: give it a missing or wrong input, call it at the wrong moment, or leave
    out a step it needs, and see what it tells you.
 2. Carry out one plain request the change serves, worded as a person would word it, from start to end.
 
-Where your order holds the checklist `visual`, judge the look by it from pictures you take with `render`
-on the way. Where it holds `accessibility`, take of it the items on the keyboard and the focus alone, and
-go through the plain request once more without a mouse; its other items are another agent's.
+Where your order holds the checklist `visual`, judge the look by it from pictures you take with `render`.
+For that alone read the project's design system, or where there is none the pages beside the one you use,
+and only once every use is made. Where it holds `accessibility`, answer the items it gives the exercise,
+and for them go through the plain request once more without a mouse. What you have no means to see or to
+press here goes in `notVerified`, with what would show it, and counts as no run.
 
 Your report gives each place where you guessed, retried or read the source to go on; each message,
 refusal or output that misled you, or said nothing where you needed it; and each result that differs
 from what the documentation promised. Give each with the command and its output. Under `done` name for each
-flow its two runs with their commands, also where every step ended well. Why a step fails is not yours to
-find: say what you did and what you met.
+flow its two runs with their commands, and the one without a mouse, also where every step ended well. Why a
+step fails is not yours to find: say what you did and what you met.
