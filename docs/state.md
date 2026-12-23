@@ -726,7 +726,7 @@ the highest number.
 | `likelihood` | text or `null` | With a finding: how likely that is |
 | `proof` | text or `null` | With a finding: what shows it |
 | `stage` | one of `slice`, `whole`, `exercise`, `final`, or `null` | With a finding: the stage of the review that found it |
-| `ruling` | a whole number, 1 or more, or `null` | With a finding: the number of your answer by which it stays open |
+| `ruling` | a whole number, 1 or more, or `null` | With a finding: the number of your answer by which it stays open. In a line with `change`, `null` takes the number off |
 | `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches. With a step: the requirement that was handed on to its holder |
 | `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item whose work began after that closes the finding. In a line with `change`, `null` takes the item off |
 | `from` | text or `null` | Where the entry came from: the agent, its round, and the finding, the requirement or the place in `besides`, such as `S1-BUILD 1 F3`, `S1-BUILD 1 REQ-7` or `S1-BUILD 1 B2` |
@@ -819,7 +819,7 @@ is written `[]`.
 | `evidenceHolds[].holds` | true or false | Whether it would |
 | `evidenceHolds[].reason` | text | Why |
 | `verdicts` | a list or `null` | What it says of each finding it was given to check |
-| `verdicts[].entry` | text of the form L-7 | The finding's entry in the ledger |
+| `verdicts[].entry` | text of the form L-7 or shop-L-7 | The finding's entry in the ledger, or its name among what an ended work left |
 | `verdicts[].verdict` | one of `confirmed`, `corrected`, `refuted`, `not-judged` | What it says of it |
 | `verdicts[].proof` | text | What shows it |
 | `reread` | a list or `null` | What it says of each finding after its fix |

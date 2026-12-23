@@ -54,6 +54,7 @@ const report = {
   wrongInBrief: [],
   besides: [],
   notTested: [],
+  checks: [],
   riskiestLine: 'src/cart.ts :: restore',
 }
 

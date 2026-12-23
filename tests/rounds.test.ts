@@ -46,6 +46,7 @@ const given: JsonObject = {
   wrongInBrief: [],
   besides: [],
   notTested: [],
+  checks: [],
   riskiestLine: 'src/cart.ts :: total',
 }
 
