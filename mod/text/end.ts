@@ -30,6 +30,10 @@ export const endTexts = {
   stopped: (agent: string, tree: string): string =>
     `${agent} was stopped before it was done. Its copy of the project stays at ${tree}. If you do not need it, ` +
     'tell Claude to remove it.',
+  /** Of an agent whose work the person said to keep. `tree` is `null` where its copy is gone and the branch alone is left. */
+  kept: (agent: string, branch: string, tree: string | null): string =>
+    `What the agent ${agent} left stays, as you said, ` +
+    `${tree === null ? `on its Git branch ${branch}` : `in its copy of the project at ${tree}`}.`,
   /** In front of what became of the files of a runner whose order names no path. */
   changedNothing: (agent: string): string =>
     `${agent} was to change nothing in the project, so the files it left are no part of the work.`,

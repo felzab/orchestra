@@ -405,38 +405,49 @@ test('what a runner left stands on its branch, with the end of the session as th
   expect(one.standsAt(treeOf('a8'))).toBe(false)
 })
 
-test('what the person said to keep of a runner stays at every later end, and a copy with nothing in it goes', async () => {
+test('what the person said to keep of a runner, or stopped it over, stays at every later end and is named', async () => {
   const noted = Date.parse(recorded.createdAt)
   const kept = new Date(noted + 60_000).toISOString()
   /** The work was given up at this moment, and its copy was still there. */
   const giveUpAt = (one: Shop, at: string): void => {
     one.append('discarded', { at, agent: name, branches: [{ branch, tip: one.commit() }], reason: 'Another way.' })
   }
-  const stands = [true, true]
-  const cases: readonly (readonly [string, Partial<Helper>, (one: Shop) => void, readonly boolean[]])[] = [
-    ['a file', { keptAt: kept }, (one) => one.write('found.txt'), stands],
-    ['nothing', { keptAt: kept }, () => undefined, [false, false]],
+  // Whether the copy stands, and what the answer says of the agent. The branch stands each time.
+  const inCopy = [true, endTexts.kept(name, branch, tree)] as const
+  const asks = [true, handbackTexts.stays(false)] as const
+  type Case = readonly [string, Partial<Helper>, (one: Shop) => void, readonly [boolean, string | null]]
+  const cases: readonly Case[] = [
+    ['a file', { keptAt: kept }, (one) => one.write('found.txt'), [true, handbackTexts.stays(true)]],
+    // It may hold files that Git ignores.
+    ['nothing', { keptAt: kept }, () => undefined, inCopy],
     ['given up, and then kept', { keptAt: kept }, (one) => {
       giveUpAt(one, recorded.createdAt)
-    }, stands],
+    }, inCopy],
+    ['the same, once the copy is gone', { keptAt: kept }, (one) => {
+      giveUpAt(one, recorded.createdAt)
+      one.does('/shop', 'worktree', 'remove', tree)
+    }, [false, endTexts.kept(name, branch, null)]],
     ['kept, and then given up', { keptAt: recorded.createdAt }, (one) => {
       giveUpAt(one, kept)
-    }, [false, true]],
+    }, [false, null]],
+    ['stopped by the person before the end', { state: 'stopped' }, (one) => one.write('found.txt'), asks],
+    ['not seen to end, as after a kill', { state: 'running' }, (one) => one.write('found.txt'), asks],
     // The question had said that what it wrote stays, and no start has asked about it yet.
     ['stopped for the end of an earlier session', { session: 'shop-0', state: 'stopped' }, (one) => {
       one.append('ending', { session: 'shop-0', step: askAboutAgents, words: endPartTexts.stop })
       one.write('found.txt')
-    }, stands],
+    }, asks],
   ]
-  for (const [state, change, prepare, stay] of cases) {
+  for (const [state, change, prepare, [hasCopy, says]] of cases) {
     const one = shop()
     withAgent(one, 'proof', [])
     one.record('a7', name, change)
     prepare(one)
     const before = one.discarded().length
     const { text, exitCode } = await one.call()
-    expect([state, exitCode, one.standsAt(tree), one.git.commitOf(branch) !== null]).toEqual([state, 0, ...stay])
-    expect([state, one.discarded().length, text.includes(name)]).toEqual([state, before, stay[0]])
+    expect([state, exitCode, one.standsAt(tree), one.git.commitOf(branch) !== null]).toEqual([state, 0, hasCopy, true])
+    expect([state, one.discarded().length, text.split(name).length - 1]).toEqual([state, before, says === null ? 0 : 1])
+    if (says !== null) expect([state, text]).toEqual([state, expect.stringContaining(says)])
   }
 })
 

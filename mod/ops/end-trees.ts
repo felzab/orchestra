@@ -75,8 +75,9 @@ interface ClearedTrees {
 
 /**
  * Removes each tree that holds nothing, gives up what a runner left that was to change nothing, and says what stays. An
- * agent whose record names no tree, as after a kill during its set-up, has it by the log. One that was stopped for an
- * end keeps its tree as it is, and nothing the person said to keep is given up.
+ * agent whose record names no tree, as after a kill during its set-up, has it by the log. What the person said to keep
+ * stays as it is, also with nothing in it, since Git names no file that it ignores, and so does the tree of an agent that
+ * was stopped for an end. What any agent left that did not end by itself is never given up.
  */
 export async function clearTrees(
   $: EngineInterface,
@@ -118,6 +119,11 @@ export async function clearTrees(
             name: agent.name,
             lines: lines.filter(({ at }) => !isKeptSince(agent, at)),
           })
+    if (agent?.keptAt !== undefined && givenUp === null) {
+      const path = (await $.fs.exists(tree.path)) ? tree.path : null
+      stays.push({ agent: agent.name, text: endTexts.kept(agent.name, tree.branch, path) })
+      continue
+    }
     if (agent !== null && givenUp === null && stopped.has(tree.agentId) && (await $.fs.exists(tree.path))) {
       stays.push({ agent: agent.name, text: endTexts.stopped(agent.name, tree.path) })
       continue
@@ -128,7 +134,7 @@ export async function clearTrees(
     call.signal.throwIfAborted()
     if (removed.kind === 'removed') continue
     // A removal that had begun, now or in an earlier call, found nothing in the tree, so there is nothing to give up.
-    const mayGiveUp = agent !== null && agent.keptAt === undefined && !removed.isBegun
+    const mayGiveUp = agent !== null && agent.state !== 'stopped' && !isUnderWay(agent) && !removed.isBegun
     if (!mayGiveUp || !(await changesNothing($, open.folder, agent.name))) {
       stays.push({ agent: agent?.name ?? null, text: endTexts.stays(agent?.name ?? null, removed.why) })
       continue
