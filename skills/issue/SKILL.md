@@ -14,7 +14,8 @@ $ARGUMENTS
 </typed>
 
 Where nothing was typed, take what they told you of orchestra in this conversation. Where that is nothing
-either, ask in one sentence what it is about, and go on once they have said it.
+either, ask in one sentence what it is about, and go on once they have said it. Where it is a fault
+orchestra told them of, ask for the twelve digits in that line, which you do not see.
 
 ## What goes into the text
 
@@ -77,5 +78,6 @@ anything else:
    - `https://github.com/felzab/orchestra/issues/new?template=question.yml`
    - `https://github.com/felzab/orchestra/issues/new?template=wish.yml`
 
-   Below it say that an update of orchestra may hold the repair already: in a terminal they run
-   `claude plugin update orchestra@orchestra`, and in the desktop app they say "Update orchestra" to you.
+   Below it say that an update of orchestra may hold the repair already, or what they ask for: in a terminal
+   they run `claude plugin update orchestra@orchestra`, and in the desktop app they say "Update orchestra" to
+   you. It works from their next conversation on.
