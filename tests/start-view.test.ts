@@ -277,6 +277,12 @@ test('what Claude left half made is named as its own, and what the person change
 
   files.set(`${shop}/log/0002.jsonl`, line('landed', { agent: null, commit: unrecorded, item: 'S1', paths: ['b.ts'], steps: [] }))
   expect((await begin(project)).text).not.toContain('the log holds none of them')
+
+  // A line that cannot be read may be the landing of a commit or the judgement of a report.
+  files.set(`${shop}/log/0002.jsonl`, '{"at":')
+  const cut = (await begin(project)).text
+  for (const said of ['the log holds none of them', 'Next item that is ready']) expect(cut).not.toContain(said)
+  expect(cut).toContain('Not landed: S1 "the S1".')
 })
 
 test('a session that stopped with nothing to send out says why', async () => {
