@@ -16,7 +16,7 @@ const asksForAll = `In this mode agents can change no file and run almost no com
 
 /** Typed a second time, that command ends the connection again. No built-in command ends being away. */
 const toHear =
-  'To hear on your phone when nothing goes on without you, type `/remote-control`, unless this conversation is on your phone already.'
+  'To hear on your phone when nothing goes on without you takes two steps. First type `/remote-control`, unless this conversation is on your phone already.'
 const inTerminal = 'in a terminal, type `/config` and switch on "Push when Claude decides"'
 /** This message ends being away, so it says itself that they stay. */
 const byClaude =
@@ -72,10 +72,10 @@ export const awayTexts = {
   } as Readonly<Partial<Record<string, string>>>,
   /** By where the person can change a setting of Claude Code's, since only a terminal opens `/config`. */
   phone: {
-    terminal: `${toHear} Then, ${inTerminal}.`,
-    app: `${toHear} Then ${byClaude}`,
+    terminal: `${toHear} Second, ${inTerminal}.`,
+    app: `${toHear} Second, ${byClaude}`,
     /** Where Claude Code does not say which of the two it is. */
-    either: `${toHear} Then, ${inTerminal}; in the desktop app, ${byClaude}`,
+    either: `${toHear} Second, ${inTerminal}; in the desktop app, ${byClaude}`,
   },
   stillHere:
     'For you, Claude: where a message the person sent before this call shows that they are still here, call away with "off".',
