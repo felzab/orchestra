@@ -266,7 +266,7 @@ test('at a later change a change of the coordinator stays whole, and the landing
   const made = ownChange()
   made.land('S2-BUILD', { 'a.txt': 'one\n2\nmore\n' })
   const before = made.state()
-  const { exitCode, text } = await made.undo(made.first)
+  const { exitCode, text } = await made.undo(made.second)
   expect(exitCode).toBe(1)
   expect(text).toContain(`The change Claude made itself, landed as ${made.second} and ${made.first}, was not taken back.`)
   expect(text.split('\n').filter((line) => line.startsWith('- '))).toEqual([
