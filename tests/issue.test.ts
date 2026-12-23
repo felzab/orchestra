@@ -338,6 +338,11 @@ test('a report, a question and a wish each give the seven sections and a link of
 })
 
 test('a text too long for a link is given whole, with a link that fills in the title alone', async () => {
+  // One that just fits is a link in one line, where a text of its length is cut.
+  const fits = sit()
+  await issue(fits, { kind: 'wish', ...asked, what: 'x'.repeat(1200) })
+  expect(decoded(linkIn(shownIn(fits)))).toMatchObject({ what: 'x'.repeat(1200), 'filed-by': 'a person, through orchestra' })
+
   const desk = sit()
   const what = 'Слово '.repeat(450).trim()
   const { text, exitCode } = await issue(desk, { kind: 'wish', ...asked, what })
