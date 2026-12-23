@@ -8,6 +8,7 @@ import {
   findPageMisfit,
   needsPage,
   pageInputOf,
+  type PageContent,
   type PageItem,
   pageSchema,
 } from '../core/page-input.ts'
@@ -18,8 +19,10 @@ import { findLiveSession, type Live } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
 import { buildPage, findPagesFolder, type Picture, readPicture, writePage } from '../io/page-file.ts'
 import { markAsked } from '../io/questions.ts'
+import { maskValue } from '../io/words.ts'
 import { endUnreadable, endUnwritten, ran, step } from '../io/work.ts'
 import { fixedWords } from '../text/page-input.ts'
+import { secretStrings } from '../text/secrets.ts'
 import { showSteps, showTexts } from '../text/show.ts'
 import { noteByHand } from '../text/work.ts'
 import { publishWay } from './show-publish.ts'
@@ -52,16 +55,21 @@ async function runShow($: EngineInterface, call: Call): Promise<Outcome | Passab
     if (kept === null) return { kind: 'failed', text: showTexts.otherPage(page) }
     return endUnwritten(kept) ?? ran([showTexts.linkKept(page)])
   }
-  const { items } = input
+
+  // The record stays with the work, and the page may be published. A path is masked too, and then names no file.
+  const { value, fields, fault } = await step(showSteps.maskTexts, () => maskValue($, call, call.input, ''))
+  const content = value as unknown as PageContent
+  const { items } = content
+  const masked = [fields.length === 0 ? null : secretStrings.notKept, fault]
 
   const { faults: ofPictures, pictures } = await step(showSteps.readPictures, () => readPictures($, items))
   const ofEntries = await step(showSteps.readEntries, () => judgeEntries($, call, items))
   if ('kind' in ofEntries) return ofEntries
   const alike = findAlike(items, (file) => pictures.get(file)?.digest)
   const faults = [...ofPictures, ...alike, ...ofEntries]
-  if (faults.length > 0) return { kind: 'failed', text: showTexts.faulty(faults) }
+  if (faults.length > 0) return { kind: 'failed', text: ran([showTexts.faulty(faults), ...masked]).text }
 
-  const goOn = (): Promise<Outcome> => build($, call, live, items, pictures)
+  const goOn = (): Promise<Outcome> => build($, call, live, content, pictures, masked)
   if (needsPage(items)) return goOn()
   const refusal = { reason: showTexts.noPageNeeded, instead: null, isPassable: true } as const
   return { kind: 'refused', refusal, others: [], work: live.work, goOn }
@@ -113,9 +121,11 @@ async function build(
   $: EngineInterface,
   call: Call,
   live: Live,
-  items: readonly PageItem[],
+  content: PageContent,
   pictures: ReadonlyMap<string, Picture>,
+  masked: readonly (string | null)[],
 ): Promise<Outcome> {
+  const { items } = content
   const found = await step(showSteps.readAsked, () => findPage($, live))
   if (found.kind === 'unreadable') return endUnreadable(found.file)
   const { page, round, link, unanswered } = found
@@ -130,10 +140,10 @@ async function build(
   const text = await step(showSteps.build, () =>
     buildPage($, {
       language: 'en',
-      ...call.input,
+      ...content,
       page,
       round,
-      words: { ...fixedWords, ...(call.input.words as JsonObject | undefined) },
+      words: { ...fixedWords, ...content.words },
       // A digest in the place of each path, so that no path of this computer stands in a published page.
       items: numbered('file'),
       pictures: Object.fromEntries([...pictures.values()].map(({ digest, address }) => [digest, address])),
@@ -157,5 +167,5 @@ async function build(
   if (unmarked !== null) return unmarked
   const path = `${folder}/${name}`
   const { what, told } = await step(showSteps.publish, () => publishWay($, call, { path, link }))
-  return ran([showTexts.built(page, round, path), showTexts.toDo(what), ...told])
+  return ran([showTexts.built(page, round, path), showTexts.toDo(what), ...masked, ...told])
 }

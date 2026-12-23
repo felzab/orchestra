@@ -27,16 +27,16 @@ export interface PageItem {
   readonly exhibits?: readonly Exhibit[]
 }
 
+export interface PageContent {
+  readonly page?: undefined
+  readonly title: string
+  readonly language?: string
+  readonly words?: Readonly<Record<string, string>>
+  readonly items: readonly PageItem[]
+}
+
 /** The page's content, or `page` and `link` of one that was published. */
-export type PageInput =
-  | { readonly page: string; readonly link: string }
-  | {
-      readonly page?: undefined
-      readonly title: string
-      readonly language?: string
-      readonly words?: Readonly<Record<string, string>>
-      readonly items: readonly PageItem[]
-    }
+export type PageInput = { readonly page: string; readonly link: string } | PageContent
 
 /** The fields of a call that the schema and `findPageMisfit` have let through. */
 export const pageInputOf = (input: JsonObject): PageInput => input as unknown as PageInput

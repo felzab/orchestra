@@ -27,6 +27,7 @@ export const showTexts = {
 export const showSteps = {
   findSession: 'find the open session',
   readEntries: 'look for the open questions',
+  maskTexts: 'take secrets out of the texts',
   readPictures: 'read the pictures',
   keepLink: 'keep the link of the page',
   readAsked: 'read what this session asked before',

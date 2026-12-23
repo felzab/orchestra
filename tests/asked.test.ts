@@ -8,6 +8,7 @@ import { findUnreadable } from '../mod/io/health.ts'
 import { closeByRuling, readForPerson } from '../mod/io/questions.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { show } from '../mod/ops/show.ts'
+import { secretStrings } from '../mod/text/secrets.ts'
 import { callOf, data, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const png = '\x89PNG\r\n\x1a\n'
@@ -216,4 +217,15 @@ test("what a page asked is named where it cannot be read, and no page is built t
   expect(unreadable.map((file) => file.path)).toEqual([path])
   const { exitCode, text } = await folder.ask(pageOf('L-1'))
   expect([exitCode, text.includes(path), folder.built()]).toEqual([1, true, []])
+})
+
+test('a secret in what a page is given stands neither on it nor in the record, and the answer says so', async () => {
+  // Made up and put together as the test runs, so that no scanner takes this file for a leak.
+  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  const folder = shop()
+  const items = [{ kind: 'approve', question: 'Does the mail fit?', exhibits: [{ text: `Your key is ${key}.` }] }]
+  const { exitCode, text } = await folder.ask({ title: `The mail with ${key}`, items })
+  expect([exitCode, text.includes(secretStrings.notKept)]).toEqual([0, true])
+  expect([...folder.files.values()].join('\n')).not.toContain(key)
+  expect(folder.kept()[0]?.rounds[0]?.items).toMatchObject([{ exhibits: [{ text: `Your key is ${secretStrings.removed}.` }] }])
 })
