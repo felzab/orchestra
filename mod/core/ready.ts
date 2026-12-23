@@ -37,20 +37,19 @@ export interface Sent {
   /** The record of each agent. */
   readonly helpers: readonly Helper[]
   readonly log: readonly LogLine[]
-  /** The orders written for them. */
-  readonly orders: readonly { readonly item: string | null }[]
 }
 
 /**
  * The items no agent is to be sent out for though `readyItems` may give them: each whose writer's report is accepted, since
  * its work is to be landed or was put in place without a landing, each of which nothing is left to build, and each that an
- * order names and of which nothing ever lands, as one without paths and any in a review.
+ * agent was sent out for and of which nothing ever lands, as one without paths and any in a review. An order alone is no
+ * such agent: it may never have gone out.
  */
 export function idleItems(plan: Plan, sent: Sent): ReadonlySet<string> {
   const { kind, sessions } = sent.work
   const begun = sessions.map(({ name }) => name)
   const isRead = ({ id, paths }: PlannedItem): boolean =>
-    (paths.length === 0 || kind === 'review') && sent.orders.some(({ item }) => item === id)
+    (paths.length === 0 || kind === 'review') && sent.helpers.some(({ item }) => item === id)
   const isIdle = (item: PlannedItem): boolean =>
     acceptedOf(item.id, sent) !== null || isRead(item) || hasNothingLeft(item, plan, begun)
   return new Set((plan.items ?? []).filter(isIdle).map(({ id }) => id))

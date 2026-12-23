@@ -291,7 +291,7 @@ function findReady(
   const claimed = entries.filter(({ kind }) => kind === 'claim').map(({ text }) => text)
   // One whose dispatch waits is named by that entry.
   const held = orders.filter(({ name }) => waiting.some(({ agent }) => agent === name)).map(({ item }) => item)
-  const idle = idleItems(plan, { work, helpers, log, orders })
+  const idle = idleItems(plan, { work, helpers, log })
   return readyItems(plan, unlanded, claimed)
     .filter(({ id }) => !others.has(id) && !held.includes(id) && !idle.has(id))
     .map(({ id, after = [] }) => ({ key: `ready ${[id, ...after].join(' ')}`, item: id }))

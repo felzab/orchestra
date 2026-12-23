@@ -12,7 +12,6 @@ import type {
 import { dueLine } from '../mod/events/due.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
-import { briefTexts } from '../mod/text/brief.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { agentFiles, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
@@ -131,7 +130,7 @@ test('a dispatch that waits for a free place keeps every item back, and is named
   expect(nameIn(facts, held.told).line).toBe(free)
 })
 
-test('an item is no ready work while its dispatch waits, once nothing of it is left, or once one that never lands was ordered', () => {
+test('an item is no ready work while its dispatch waits, once nothing of it is left, or once an agent had one that never lands', () => {
   const bare = planOf(item('S1', { paths: [] }))
   const holding = (...given: Partial<PlannedRequirement>[]): DueFacts['plan'] => {
     const requirements = given.map((one, index) => ({
@@ -146,9 +145,11 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
     { carried: { holder: 'shop-2', ruling: null } },
   ]
   const review = { kind: 'review' as const, sessions: [session] }
+  const reader = helper('S1-REVIEW-CODE', { type: 'orchestra:reviewer' })
   const states: readonly (readonly [string, Partial<DueFacts>, boolean])[] = [
     ['no paths, and no order', { plan: bare }, true],
-    ['no paths, and an order', { plan: bare, orders: [order('S1-REVIEW-CODE')] }, false],
+    ['no paths, and an order that never went out', { plan: bare, orders: [order('S1-REVIEW-CODE')] }, true],
+    ['no paths, and an agent', { plan: bare, helpers: [reader] }, false],
     ['an order alone', { plan: planOf(item('S1')), orders: [order('S1-BUILD')] }, true],
     [
       'an order whose dispatch waits',
@@ -169,7 +170,7 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
     // A session that has begun owes what was carried to it.
     ['carried to this session', { plan: holding({ carried: { holder: 'shop-1', ruling: null } }) }, true],
     ['a review, and no order', { work: review, plan: planOf(item('S1')) }, true],
-    ['a review, and an order', { work: review, plan: planOf(item('S1')), orders: [order('S1-READ')] }, false],
+    ['a review, and an agent', { work: review, plan: planOf(item('S1')), helpers: [reader] }, false],
     ["the work's record cannot be read", { work: null, plan: planOf(item('S1')) }, false],
   ]
   for (const [what, facts, isReady] of states) {
@@ -340,8 +341,6 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
     entry('L-5', 'action', { trigger: 'reset' }),
   ]
   const lines = (all: readonly object[]): string => all.map((one) => `${JSON.stringify(one)}\n`).join('')
-  const header = (name: string, id: string): string =>
-    `${[briefTexts.agent(name), briefTexts.job('build'), briefTexts.item(id, 'The till')].join('\n')}\n`
   const { files = {} } = worked(me)
   const folder = inProject(
     makeCaller({
@@ -350,6 +349,7 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
         ...agentFiles('a1', 'S1-BUILD', { state: 'reported' }),
         ...agentFiles('a2', 'S2-BUILD', { item: 'S2', state: 'reported', tree: null, branch: null }),
         ...agentFiles('a3', 'S3-BUILD', { item: 'S3', tree: null, branch: null }),
+        ...agentFiles('a5', 'S5-READ', { item: 'S5', state: 'reported', type: 'orchestra:reviewer', tree: null, branch: null }),
         [`${shop}/reports/S1-BUILD.1.json`]: '{}',
         [`${shop}/reports/S2-BUILD.1.json`]: '{}',
         // Its agent still runs.
@@ -359,7 +359,6 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
         ),
         [`${shop}/log/0001.jsonl`]: lines([judged('S1-BUILD', 'accepted')]),
         [`${shop}/ledger/0001.jsonl`]: lines(ledger.map((one) => ({ ...one, event: 'open' }))),
-        [`${shop}/briefs/S5-REVIEW-CODE.md`]: header('S5-REVIEW-CODE', 'S5'),
       },
     }),
   )
