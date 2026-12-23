@@ -85,7 +85,7 @@ test('only questions the dialog cannot put get a page', async () => {
     ['nine in words', several(9), true],
     ['a before and an after', page({ ...approval, exhibits: beforeAndAfter }), true],
     ['a drafted text to edit', page({ ...approval, exhibits: [{ text: 'Hi' }] }), true],
-    ['a picture on an option', page({ ...choice, options: options(2).map((one) => ({ ...one, exhibits: [picture('/shop/c.webp')] })) }), true],
+    ['a picture on an option', page({ ...choice, options: options(2).map((one, index) => (index === 0 ? one : { ...one, exhibits: [picture('/shop/c.webp')] })) }), true],
     ['five options', page({ ...choice, options: options(5) }), true],
   ] as const) {
     const folder = shop()
@@ -133,7 +133,9 @@ const whole: JsonObject = {
       recommended: 'C',
       reason: 'It is the shortest.',
       entry: 'L-1',
-      options: options(3).map((one) => ({ ...one, exhibits: [{ ...picture('/shop/a.png'), caption: 'Phone', scale: 2 }] })),
+      options: options(3).map((one, index) =>
+        index > 0 ? one : { ...one, exhibits: [{ ...picture('/shop/a.png'), caption: 'Phone', scale: 2 }] },
+      ),
     },
     { ...approval, recommended: 'fits', reason: 'It reads well.', exhibits: [{ text: 'Hi', where: 'The inbox' }] },
   ],

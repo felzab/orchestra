@@ -47,6 +47,8 @@ function shop(files: Readonly<Record<string, string>> = {}) {
       ...worked(me).files,
       '/plugin/pages/decide.html': '<script type="application/json" id="data"></script>',
       '/shop/a.png': `${png}a`,
+      '/shop/copy.png': `${png}a`,
+      '/shop/b.png': `${png}b`,
       [`${data}/my-settings.json`]: JSON.stringify({ publishPages: 'always' }),
       [`${asked}/aaaa.json`]: JSON.stringify(earlier),
       [ledger]: questions,
@@ -86,6 +88,27 @@ const pageOf = (...entries: readonly string[]): JsonObject => ({
 })
 
 const statesOf = ({ rounds }: AskedFile) => rounds.map(({ round, state }) => [round, state])
+
+test('two options of one item are refused as alike only where all their pictures are the same', async () => {
+  const shown = (...files: readonly string[]) => files.map((file) => ({ file: `/shop/${file}.png`, text: 'The header.' }))
+  for (const [name, one, other, isAlike] of [
+    ['two files of equal content', shown('a'), shown('copy'), true],
+    ['two files that differ in one byte', shown('a'), shown('b'), false],
+    ['the same on the desktop and another on the phone', shown('a', 'a'), shown('copy', 'b'), false],
+    ['the same in another order', shown('a', 'b'), shown('b', 'a'), false],
+    ['a picture beside none', shown('a'), [], false],
+  ] as const) {
+    const folder = shop()
+    const options: JsonObject[] = [
+      { name: 'Plain', line: 'No picture.' },
+      { name: 'Round', line: 'It is round.', exhibits: one },
+      { name: 'Square', line: 'It is square.', exhibits: other },
+    ]
+    const { exitCode, text } = await folder.ask({ title: 'The header', items: [{ kind: 'choose', question: 'Which?', options }] })
+    expect([name, exitCode, folder.built().length]).toEqual([name, isAlike ? 1 : 0, isAlike ? 0 : 1])
+    if (isAlike) expect(text).toContain('"items[0].options[1]" (Round) and "items[0].options[2]" (Square) show the same')
+  }
+})
 
 test('a session has one page, whose rounds follow each other under one link, and each question knows if it is put', async () => {
   const first = shop()

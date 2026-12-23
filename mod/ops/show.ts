@@ -4,6 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import {
   type Exhibit,
   exhibitsOf,
+  findAlike,
   findPageMisfit,
   needsPage,
   pageInputOf,
@@ -56,7 +57,8 @@ async function runShow($: EngineInterface, call: Call): Promise<Outcome | Passab
   const { faults: ofPictures, pictures } = await step(showSteps.readPictures, () => readPictures($, items))
   const ofEntries = await step(showSteps.readEntries, () => judgeEntries($, call, items))
   if ('kind' in ofEntries) return ofEntries
-  const faults = [...ofPictures, ...ofEntries]
+  const alike = findAlike(items, (file) => pictures.get(file)?.digest)
+  const faults = [...ofPictures, ...alike, ...ofEntries]
   if (faults.length > 0) return { kind: 'failed', text: showTexts.faulty(faults) }
 
   const goOn = (): Promise<Outcome> => build($, call, live, items, pictures)
