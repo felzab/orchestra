@@ -5,12 +5,13 @@ import { jsonFaultAt } from '../mod/core/fields.ts'
 import { findMisfit } from '../mod/core/json-schema.ts'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Call, JsonObject, JsonValue } from '../mod/core/types.ts'
-import { entryNames, mayDeleteWorkingFiles, readSettings } from '../mod/io/config.ts'
+import { changeSettings, entryNames, mayDeleteWorkingFiles, readSettings } from '../mod/io/config.ts'
 import { readTier } from '../mod/io/plan-tier.ts'
 import { config } from '../mod/ops/config.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { configFileTexts } from '../mod/text/config-file.ts'
 import { holderStrings } from '../mod/text/holder.ts'
+import { notBuilt } from '../mod/text/not-built.ts'
 import { type Engine, makeEngine } from './engine.ts'
 
 const data = '/home/ada/.local/share/orchestra'
@@ -321,6 +322,18 @@ test("the person's file holds no value that is the default", async () => {
   expect(parsed(desk, mine)).toEqual({ publishPages: 'ask', usageStopPercent: 80 })
 })
 
+test("the set-up window's answers are kept though they are defaults, and without one the file is made empty", async () => {
+  for (const [values, before, after] of [
+    [{ faultReports: 'show-first', publishPages: 'never' }, null, { faultReports: 'show-first', publishPages: 'never' }],
+    [{}, null, {}],
+    [{}, { usageStopPercent: 98 }, { usageStopPercent: 98 }],
+  ] as const) {
+    const desk = sit(before === null ? {} : { [mine]: JSON.stringify(before) })
+    await changeSettings(desk.$, desk.call, 'person', values, { isAnswered: true })
+    expect(parsed(desk, mine)).toEqual(after)
+  }
+})
+
 test('the weekly stop is 95 where nobody chose one on Ultra, and Claude Code is asked for the plan only then', async () => {
   const desk = sit()
   let asked = 0
@@ -340,6 +353,27 @@ test('the weekly stop is 95 where nobody chose one on Ultra, and Claude Code is 
   } finally {
     Object.assign(desk.$, { process: { run: () => Promise.reject(new Error('failed to start: ENOENT')) } })
     await readTier(desk.$, true)
+  }
+})
+
+test('what the set-up and a yes to commands bring is handed on, and a call that would lose a field is refused', async () => {
+  const { handler, changes, findMisfit: findWrong } = config(sit().$)
+  const { call } = sit()
+  for (const [input, touch] of [
+    [{ setup: 'questions' }, "the person's values"],
+    [{ setup: 'done', answers: { publishPages: 'ask' } }, "the person's values"],
+    [{ project: { gate: 'make' } }, 'the work'],
+  ] as const) {
+    expect([findWrong?.(input), typeof changes === 'function' && changes(input)]).toEqual([null, touch])
+    expect(await handler({ ...call, input })).toEqual({ kind: 'failed', text: notBuilt })
+  }
+  const wrong: readonly JsonObject[] = [
+    { set: {}, setup: 'done' },
+    { answers: {} },
+    { setup: 'questions', answers: {} },
+  ]
+  for (const input of wrong) {
+    expect(findWrong?.(input)).not.toBeNull()
   }
 })
 

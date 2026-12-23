@@ -217,20 +217,25 @@ async function readRulings($: EngineInterface, scope: Scope, about: string | nul
 
 /**
  * Replaces the named values of one file and keeps whatever else stands there. `null` takes an entry out. A change that
- * would leave the file as it is makes none.
+ * would leave the file as it is makes none. With `isAnswered` the values are the answers of the set-up window: each is
+ * kept though it is a default, and the file is made also where there is none of them, since that it stands there says
+ * that the person has seen the window.
  */
 export function changeSettings(
   $: EngineInterface,
   scope: Scope,
   file: SettingsFile,
   values: JsonObject,
+  { isAnswered }: { readonly isAnswered: boolean },
 ): Promise<Written> {
   const path = settingsPath(scope, file)
-  const fields = Object.entries(values).map(
-    ([name, value]) => [name, isLeftOut(file, name, value) ? undefined : value] as const,
-  )
+  const isOut = (name: string, value: JsonValue): boolean =>
+    isAnswered ? value === null : isLeftOut(file, name, value)
+  const fields = Object.entries(values).map(([name, value]) => [name, isOut(name, value) ? undefined : value] as const)
   return changeJson($, scope, path, asObject, (old) =>
-    fields.some(([name, value]) => !isSame(old?.[name], value)) ? Object.fromEntries(fields) : null,
+    (isAnswered && old === null) || fields.some(([name, value]) => !isSame(old?.[name], value))
+      ? Object.fromEntries(fields)
+      : null,
   )
 }
 
