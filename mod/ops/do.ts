@@ -413,7 +413,8 @@ function describe({ name, summary, input }: Operation): string {
       takes: allowedBy(schema),
       isJson: typesOf(schema).some((type) => type === 'array' || type === 'object'),
       isRequired: input.required?.includes(field) ?? false,
-      description: schema.description ?? '',
+      // `allowedBy` already gives the description of a text with a pattern.
+      description: schema.pattern === undefined ? (schema.description ?? '') : '',
     }),
   )
   const said = fields.length === 0 ? [commandStrings.noFields] : [commandStrings.fields, ...fields]

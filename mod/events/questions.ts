@@ -1,6 +1,7 @@
 // The ask tool: a dialog that waits for the person, and what they answered in it.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { workFile, workFolder } from '../core/paths.ts'
+import { matchQuestion } from '../core/questions.ts'
 import { asWork } from '../core/records.ts'
 import type { GoingOn, Scope } from '../core/types.ts'
 import { countsAsTyped, look } from '../io/holder.ts'
@@ -9,7 +10,6 @@ import {
   closeByRuling,
   holdForPerson,
   leaveUnanswered,
-  matchQuestion,
   type PersonQuestion,
   readForPerson,
   readQuestions,
