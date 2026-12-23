@@ -2,7 +2,7 @@
 // it is asked, and for the one who holds the intent what was asked, planned and decided.
 import type { EngineInterface } from 'claude-code'
 import { onOneLine } from '../core/order.ts'
-import { guidePages } from '../core/pages.ts'
+import { guidePages, isReaderText } from '../core/pages.ts'
 import { agentsFolder, amendmentsFile, byHandFile, logFolder, planFile, reportPage, requestFile, rulingsFile, workFile } from '../core/paths.ts'
 import { tableOf } from '../core/requirement-table.ts'
 import {
@@ -87,6 +87,8 @@ async function describeSpan($: EngineInterface, { job, item, folder, scope, read
   const { flows, items, files, checklists, carries } = reader
   const { workspace } = scope.place
   const plan = await readPlan($, folder)
+  // Only a review is cut into parts.
+  const isReview = plan.items?.some((one) => one.stage === 'slice') === true
   const pages = guidePages($.plugin.root, { job: job as Job, paths, isPlanSession: false, stage })
   const held = pages.filter((page) => /\/(?:code|writing)\.md$/.test(page))
   const rules = carries.includes('projectRules') ? await whereItStands($, `${workspace}/REVIEW.md`) : null
@@ -99,7 +101,9 @@ async function describeSpan($: EngineInterface, { job, item, folder, scope, read
   const lines = items.map((id) => {
     const { title = '', flows: of = [], paths: theirs = [] } = known.get(id) ?? {}
     const named = `${id} ${onOneLine(title)}`
-    return stage === 'slice' ? named : texts.item(named, of.map(onOneLine), theirs.map(oneWord))
+    // Whoever tries it out may be given one flow of several.
+    const own = job === 'exercise' ? of.filter((flow) => flows.includes(flow)) : of
+    return stage === 'slice' ? named : texts.item(named, own.map(onOneLine), theirs.map(oneWord))
   })
   const where =
     commit === null
@@ -110,15 +114,15 @@ async function describeSpan($: EngineInterface, { job, item, folder, scope, read
   return block(texts.before, [
     listOf([
       where,
-      // Whoever uses the result as a newcomer has no source.
-      ...(job === 'exercise' ? [texts.unopened] : commit === null ? [] : [texts.change(`${own}/change.diff`)]),
+      // Whoever uses the result as a newcomer has no source, and a text or what is in no commit is the result itself.
+      ...(job === 'exercise' ? (commit === null || paths.every(isReaderText) ? [] : [texts.unopened]) : commit === null ? [] : [texts.change(`${own}/change.diff`)]),
       // Of a part of a review nobody else says what it is for.
       ...(stage === 'slice' && item.stage !== undefined ? [texts.authors(`${own}/messages.txt`)] : []),
       ...(stage === 'slice' && held.length > 0 ? [texts.pages(held)] : []),
       ...(rules === null ? [] : [texts.projectRules(rules)]),
       ...(flows.length === 0 ? [] : [texts.flows(flows.map(onOneLine))]),
       ...(items.length === 0 ? [] : [texts.items(lines)]),
-      ...(files.length === 0 ? [] : [texts.files(files.map(oneWord))]),
+      ...(files.length === 0 ? [] : [(isReview ? texts.beside : texts.files)(files.map(oneWord))]),
       ...(forFiles.length === 0 ? [] : [texts.forFiles(forFiles)]),
       ...(readings.pages.length === 0 ? [] : [texts.readings(readings.pages)]),
       ...(readsLines && readings.unread.length > 0 ? [texts.unreadItems(readings.unread)] : []),
@@ -147,7 +151,9 @@ async function describeWriter($: EngineInterface, { folder, item, reading }: Fac
   // Its tree is gone once it has landed.
   const log = item.landed === undefined ? [] : unshut(await readLines($, logFolder(folder), asLogLine))
   const by = log.find((line) => isOfKind(line, 'landed') && line.commit === item.landed)?.agent
-  const writer = agents.find((one) => one.item === item.id && (one.agentId === id || one.name === by))
+  const own = agents.filter((one) => one.item === item.id)
+  // The work that is read now, and only where that has landed the one who brought it.
+  const writer = (id === undefined ? undefined : own.find((one) => one.agentId === id)) ?? own.find((one) => one.name === by)
   const report = writer === undefined ? null : await lastReport($, folder, writer)
   if (report === null || 'unstructured' in report) return ''
   const { riskiestLine, notTested = [] } = report

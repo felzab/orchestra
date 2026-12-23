@@ -68,10 +68,14 @@ function whyNoFix($: EngineInterface, scope: Scope, folder: string, id: string):
       if (item === undefined || rounds === 0) return null
       const { inForce } = await readSettings($, scope)
       if (rounds < Number(inForce.reviewFixRounds.value)) return null
-      // Also behind an answer, since the writer has to be free to settle a conflict of the landing.
-      if (findingsOn(id, stand).length === 0) return null
       const answer = answerTo(texts.asks(id, item.title, rounds), await readRulings($, folder))
       const isAccepted = answer !== null && isOption(answer.answer, texts.accept)
+      // Also behind an answer, since the writer has to be free to settle a conflict of the landing. A message that was held
+      // until they answered is none of those: it asks for the very fix they decided against.
+      if (findingsOn(id, stand).length === 0) {
+        const isHeld = stand.entries.some(({ trigger, agent }) => trigger === 'rounds' && stand.helpers.some((one) => one.name === agent && one.item === id))
+        return isAccepted && isHeld ? wordOn(id, answer) : null
+      }
       if (answer !== null && !isAccepted) return wordOn(id, answer)
       // A yes holds for what the person had before them, so they are asked anew for what was found since.
       const now = isAccepted ? await letStand($, scope, stand) : stand

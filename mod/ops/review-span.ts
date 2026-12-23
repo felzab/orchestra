@@ -5,49 +5,48 @@ import { findJob } from '../core/jobs.ts'
 import { lineOf } from '../core/order.ts'
 import { isReaderText } from '../core/pages.ts'
 import { liesIn } from '../core/places.ts'
-import { agentsFolder, logFolder, planFile, reportFile, reportPage, workFile } from '../core/paths.ts'
+import { reportFile, reportPage } from '../core/paths.ts'
 import { isOneOfOnePart, isStage, partsOf, type ReadersAsked } from '../core/readers.ts'
 import {
-  asHelper,
-  asLogLine,
-  asPlan,
   asReport,
-  asWork,
   type Helper,
   isOfKind,
-  type LogLine,
-  type Plan,
   type PlannedItem,
   type Report,
   type SessionStage,
-  type Work,
 } from '../core/records.ts'
 import type { Call, Outcome } from '../core/types.ts'
 import { changedPaths, countCommit } from '../io/changed-count.ts'
-import { settingsPath } from '../io/config.ts'
 import { ruleFor } from '../io/deny-rules.ts'
 import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt, git, isIn } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
 import type { Live } from '../io/holder.ts'
-import { readOpen } from '../io/ledger.ts'
-import { reach, readEntries, readJson, readLines } from '../io/store.ts'
+import {
+  FileShut,
+  findResults,
+  gapOfBranch,
+  isOfRange,
+  partsIn,
+  type Range,
+  readRange,
+  readStand as readReadings,
+  type Stand as Readings,
+} from '../io/readings.ts'
+import { reach, readJson } from '../io/store.ts'
 import { unlandedWork } from '../io/unlanded.ts'
 import { endUnreadable, nameFile } from '../io/work.ts'
 import { spellOrNull } from '../io/workspace.ts'
 import { briefCallTexts } from '../text/brief.ts'
 import { reviewAnswers as texts } from '../text/review-orders.ts'
 import { gateStand } from './gate-stand.ts'
-import { readMade } from './land-direct.ts'
-import { isStanding, type Landed, landingsIn, newestFirst, undosIn } from './undo-parts.ts'
+import { findOutside, isHeldBy } from './end-review.ts'
+import { landedHere, landingsAt, movedSince, unreadLandings } from './landing-reading.ts'
+import { newestFirst } from './undo-parts.ts'
 
-/** The files of the work as the call read them. */
-export interface Stand {
+/** The work as the call read it, and as the landing and the end see it. */
+export interface Stand extends Readings {
   readonly live: Live
-  readonly work: Work
-  readonly plan: Plan
-  readonly helpers: readonly Helper[]
-  readonly log: readonly LogLine[]
   /** The names of the agents whose start is held back. */
   readonly held: readonly string[]
 }
@@ -103,35 +102,38 @@ const nothing = {
   ...{ pathsOf: new Map<string, readonly string[]>(), results: [], lost: [], left: [], studies: [], ahead: [], later: [], replaces: [] },
 } satisfies Partial<Target>
 
-export async function readStand($: EngineInterface, call: Call, live: Live): Promise<Stand | Outcome> {
-  const { folder } = live
-  const [work, plan, agents, log, open] = await Promise.all([
-    readJson($, workFile(folder), asWork),
-    readJson($, planFile(folder), asPlan),
-    readEntries($, agentsFolder(folder), asHelper),
-    readLines($, logFolder(folder), asLogLine),
-    readOpen($, call),
-  ])
-  const shut = [work, plan].flatMap((one) => (one.kind === 'unreadable' ? [one.file] : []))
-  const [first] = [...shut, ...agents.unreadable, ...log.unreadable]
-  if (first !== undefined) return endUnreadable(first)
-  if (work.kind !== 'found') return { kind: 'failed', text: texts.noSession }
-  return {
-    ...{ live, work: work.value, helpers: agents.items.map(({ value }) => value), log: log.items },
-    plan: plan.kind === 'found' ? plan.value : { format: 1, sessions: [] },
-    held: open.items.flatMap(({ kind, agent }) => (kind === 'dispatch' && agent !== undefined ? [agent] : [])),
+export async function readStand($: EngineInterface, live: Live): Promise<Stand | Outcome> {
+  try {
+    const stand = await readReadings($, live.folder)
+    const held = stand.entries.flatMap(({ kind, agent }) => (kind === 'dispatch' && agent !== undefined ? [agent] : []))
+    return { ...stand, live, held }
+  } catch (error) {
+    if (error instanceof FileShut) return endUnreadable(error.file)
+    throw error
   }
 }
 
 /** What the call has read, or why it is refused. `kept` is the stage that goes on, whose commit stays. */
-export function findTarget($: EngineInterface, call: Call, stand: Stand, kept: SessionStage | null): Promise<Target | string> {
+export async function findTarget($: EngineInterface, call: Call, stand: Stand, kept: SessionStage | null): Promise<Target | string> {
   const { item, span } = askedIn(call)
-  if (stand.live.kind === 'review') {
-    if (item !== undefined) return Promise.resolve(texts.itemInReview)
-    return span === undefined ? Promise.resolve(texts.spanMissing) : ofRange($, call, stand, span, kept)
+  try {
+    if (stand.live.kind === 'review') {
+      if (item !== undefined) return texts.itemInReview
+      return span === undefined ? texts.spanMissing : await ofRange($, call, stand, span, kept)
+    }
+    if (span !== undefined) return texts.spanElsewhere
+    return item === undefined ? await ofSession($, call, stand, kept) : await ofItem($, call, stand, item)
+  } catch (error) {
+    if (error instanceof FileShut) return nameFile(error.file)
+    throw error
   }
-  if (span !== undefined) return Promise.resolve(texts.spanElsewhere)
-  return item === undefined ? ofSession($, call, stand, kept) : ofItem($, call, stand, item)
+}
+
+/** Whether an open stage over all of the work is the one this call means: in a review it reads the same range. */
+export async function isMeant($: EngineInterface, call: Call, { live }: Stand, stage: SessionStage): Promise<boolean> {
+  if (live.kind !== 'review') return true
+  const ends = await endsOf($, call, askedIn(call).span?.range ?? '')
+  return ends?.base != null && (await isOfRange($, call.place.workspace, stage, { base: ends.base, commit: ends.tip }))
 }
 
 const isWriter = ({ job }: Helper): boolean => {
@@ -144,14 +146,6 @@ const isBuilt = ({ live }: Stand, { paths }: PlannedItem): boolean =>
 async function mergeBase($: EngineInterface, folder: string, one: string, other: string): Promise<string | null> {
   const found = await git($, folder, ['merge-base', one, other])
   return found === 'missing' || found.exitCode !== 0 ? null : found.stdout.trim()
-}
-
-/** The landings of this session that stand, each of an item. */
-const landedHere = ({ log, live }: Stand): readonly (Landed & { readonly item: string })[] => {
-  const undos = undosIn(log)
-  return landingsIn(log).flatMap((one) =>
-    one.item !== null && one.session === live.session.name && isStanding(undos, one.commit) ? [{ ...one, item: one.item }] : [],
-  )
 }
 
 /**
@@ -171,21 +165,9 @@ export function readersOf(
     .filter(({ report, line }) => report !== null && line.some((one) => names.includes(one)))
 }
 
-/** Whether somebody read what this landing brought: at a commit that holds it, or on its writer's branch as it landed. */
-async function isLandingRead(
-  $: EngineInterface,
-  { place: { workspace } }: Call,
-  stand: Stand,
-  { commit, item }: Landed,
-): Promise<boolean> {
-  const reported = readersOf(stand, item ?? '')
-  const tip = await commitAt($, workspace, `${commit}^2`)
-  for (const { stage, item: of, commit: read, readers } of stand.work.sessions.flatMap(({ stages = [] }) => stages)) {
-    if (stage !== 'slice' || of !== item || read === null || !reported.some(({ line }) => line.some((one) => readers.includes(one)))) continue
-    if (read === tip || (await isIn($, workspace, commit, read, 'no'))) return true
-  }
-  return false
-}
+/** Whether somebody has tried out all of this item, so that one flow of it can be tried again. */
+const isTriedOut = ({ readings, plan }: Stand, id: string): boolean =>
+  readings.some(({ stage, isReread }) => stage.stage === 'exercise' && !isReread && !plan.items?.some((one) => one.id === stage.item && one.id !== id && !isStage(one)))
 
 /** The report of an agent's last round, or `null` where it has none. */
 export async function lastReport($: EngineInterface, folder: string, { name, rounds = 1 }: Helper): Promise<Report | null> {
@@ -194,7 +176,10 @@ export async function lastReport($: EngineInterface, folder: string, { name, rou
   return read.kind === 'found' ? read.value : null
 }
 
-/** One item by itself. A repair on it that has not landed counts before what landed of it, whoever had built that. */
+/**
+ * One item by itself. Work on it that has not landed counts before what landed of it, until somebody has read it and
+ * something that landed waits for a reader too.
+ */
 async function ofItem($: EngineInterface, call: Call, stand: Stand, id: string): Promise<Target | string> {
   const { workspace } = call.place
   const { live, plan, helpers } = stand
@@ -206,18 +191,36 @@ async function ofItem($: EngineInterface, call: Call, stand: Stand, id: string):
   if (item.stage !== undefined) return texts.isStage(id)
   if (branch === null || !isBuilt(stand, item)) return texts.inNoCommit(id)
   if (flow !== undefined && item.flows?.includes(flow) !== true) return texts.noFlow(id, flow, item.flows ?? [])
+  if (flow !== undefined && !isTriedOut(stand, id)) return texts.notTriedOut(id)
   const read = flow === undefined ? item : { ...item, flows: [flow] }
+  const isUse = stage === 'exercise'
+  // What an agent built was read before it landed and the coordinator's own once it had, so of what has landed only that is
+  // read alone which nobody has read yet.
+  const landings = isUse ? landedHere(stand).filter((one) => one.item === id) : await landingsToRead($, call, stand, item)
   const own = { ...nothing, on: item, item: read, items: [read], isInCommit: true, isOnePart: isOneOfOnePart(plan, item, live.kind) }
 
   const writers = helpers.filter((one) => one.item === id && isWriter(one))
   const open = writers.length === 0 ? [] : await unlandedWork($, call, live.work)
   const sentAt = ({ dispatchedAt = '' }: Helper): number => Date.parse(dispatchedAt) || 0
   const leftOf = new Map(open.map((one) => [one.agent, one]))
-  const [writer] = writers
-    .filter(({ name }) => (leftOf.get(name)?.commit ?? null) !== null || leftOf.get(name)?.isUncommitted === true)
-    .sort((one, other) => sentAt(other) - sentAt(one))
-  const left = leftOf.get(writer?.name ?? '')
-  if (writer !== undefined && left !== undefined) {
+  const unlanded = writers.flatMap((one) => {
+    const left = leftOf.get(one.name)
+    return left !== undefined && (left.commit !== null || left.isUncommitted) ? [{ writer: one, left }] : []
+  })
+  unlanded.sort((one, other) => sentAt(other.writer) - sentAt(one.writer))
+  const isRead = async ({ writer: { landCommits = [] }, left: { branch: on } }: (typeof unlanded)[number]): Promise<boolean> => {
+    if (on === null) return false
+    const gap = await gapOfBranch($, call, stand, { item, branch: on, landCommits })
+    return gap === null || (gap.kind !== 'changed' && gap.stage === 'exercise')
+  }
+  // Two fixes of one item, each for a cause of its own, stand side by side, and what one of them waits for is not to be
+  // hidden by the other: first what is ready and unread, then what landed, then what is not ready yet.
+  const isReady = ({ left: { isRunning, isUncommitted } }: (typeof unlanded)[number]): boolean => !isRunning && !isUncommitted
+  let chosen = isUse ? unlanded[0] : undefined
+  if (!isUse) for (const one of unlanded.filter(isReady)) if (chosen === undefined && !(await isRead(one))) chosen = one
+  if (chosen === undefined && landings.length === 0) chosen = unlanded.find((one) => !isReady(one)) ?? unlanded[0]
+  if (chosen !== undefined) {
+    const { writer, left } = chosen
     const { commit, tree } = left
     if (left.isRunning) return texts.stillWrites(writer.name)
     // Who reads in its tree would judge what does not land.
@@ -234,13 +237,6 @@ async function ofItem($: EngineInterface, call: Call, stand: Stand, id: string):
     }
   }
 
-  // A writer's work was read before it landed, so of what has landed only the coordinator's own is read alone, but where
-  // nobody has read what landed, as at a level that sends out no reader and was raised since.
-  const landings: Landed[] = []
-  for (const one of landedHere(stand)) {
-    if (one.item !== id) continue
-    if (stage === 'exercise' || one.agent === null || !(await isLandingRead($, call, stand, one))) landings.push(one)
-  }
   const commits = await newestFirst($, workspace, landings.map(({ commit }) => commit))
   const oldest = commits.at(-1)
   if (oldest === undefined) return texts.nothingOf(id)
@@ -256,10 +252,20 @@ async function ofItem($: EngineInterface, call: Call, stand: Stand, id: string):
   }
 }
 
+/** What landed of an item and is still to be read by itself, what a reader of it left unread included. */
+async function landingsToRead($: EngineInterface, call: Call, stand: Stand, item: PlannedItem): ReturnType<typeof landingsAt> {
+  const unread = await unreadLandings($, call, stand, item)
+  const found = unread.filter(({ missing: { gap } }) => gap.kind === 'changed' || gap.stage !== 'exercise').flatMap(({ landings }) => landings)
+  if (stand.live.session.way !== 'thorough') return found
+  const rest = stand.left.findLast(({ stage }) => stage.stage === 'slice' && stage.item === item.id && stage.endedAt === undefined)
+  const left = rest === undefined ? [] : await landingsAt($, call, stand, rest.stage)
+  return [...found, ...left.filter((one) => !found.some(({ commit }) => commit === one.commit))]
+}
+
 /** All that the session changed, or where its result is in no commit the files that hold it. */
 async function ofSession($: EngineInterface, call: Call, stand: Stand, kept: SessionStage | null): Promise<Target | string> {
   const { workspace } = call.place
-  const { live, plan, log } = stand
+  const { live, plan } = stand
   const { branch, beganAt } = live.session
   const parts = partsOf(plan, live.kind)
   const isOnePart = parts.some((one) => isOneOfOnePart(plan, one, live.kind))
@@ -268,12 +274,11 @@ async function ofSession($: EngineInterface, call: Call, stand: Stand, kept: Ses
   if (beganAt === undefined) throw new Error('the record of the session names no commit it began at')
   const commit = kept?.commit ?? (await commitAt($, workspace, `refs/heads/${branch}`))
   if (commit === null) throw new Error(`git knows no branch ${branch}`)
-  const landings: (Landed & { readonly item: string })[] = []
-  const later = new Set<string>()
-  for (const one of landedHere(stand)) {
-    if (kept === null || (await isIn($, workspace, one.commit, commit))) landings.push(one)
-    else later.add(one.item)
-  }
+  const landings: ReturnType<typeof landedHere>[number][] = []
+  for (const one of landedHere(stand)) if (kept === null || (await isIn($, workspace, one.commit, commit))) landings.push(one)
+  // What came to an item behind the commit is a repair, which whoever found the fault reads.
+  const later: string[] = []
+  for (const one of parts) if (kept !== null && !(await isHeldBy($, call, stand, one, commit))) later.push(one.id)
   const { paths: changed, changedLines } = await spanOf($, workspace, { base: beganAt, commit })
   const pathsOf = new Map(
     [...new Set(landings.map(({ item }) => item))].map((id) => {
@@ -282,21 +287,10 @@ async function ofSession($: EngineInterface, call: Call, stand: Stand, kept: Ses
     }),
   )
   const items = parts.filter(({ id, landed }) => landed !== undefined && pathsOf.has(id))
-  const undos = undosIn(log)
-  const { unrecorded } = await readMade($, call, { beganAt, branch, landings: landingsIn(log), undos })
-  // A branch that was merged by hand is in no landing, whoever's files it touched.
-  const merges = await ask($, workspace, ['rev-list', '--first-parent', '--merges', `${beganAt}..${commit}`], 'throws')
-  const named = new Set([...landingsIn(log).map((one) => one.commit), ...undos.map(({ revert }) => revert)])
-  const byHand = [...unrecorded.map(({ id }) => id), ...merges.split('\n').filter((id) => id !== '' && !named.has(id))]
-  const strays = (await Promise.all(byHand.map((id) => changedPaths($, workspace, `${id}^`, id)))).flat()
-  // What came in by a merge is in no landing either.
-  const held = landings.flatMap(({ paths }) => paths)
-  const outside = changed.filter((path) => strays.includes(path) || !held.includes(path))
-  // The program itself writes the project's settings, on the person's word, so they alone call nobody.
-  const settings = settingsPath(call, 'project').slice(workspace.length + 1)
+  const beside = await findOutside($, call, stand, beganAt, commit)
   return {
     ...{ ...nothing, on: { paths: [] }, items, commit, base: beganAt, tree: 'worktree', changed, changedLines, pathsOf },
-    ...{ outside: outside.every((path) => path === settings) ? [] : outside, isInCommit: true, isOnePart, later: [...later] },
+    ...{ outside: [...beside.outside, ...beside.passed], isInCommit: true, isOnePart, later },
     // A study beside the code is in no commit, and what was built rests on it.
     studies: parts
       .filter((one) => !isBuilt(stand, one))
@@ -324,15 +318,19 @@ const acceptedOn = ({ live, helpers, log }: Stand, id: string): readonly { reado
       return judged?.verdict === 'accepted' ? [{ name, round: judged.round }] : []
     })
 
-/** Whether a report only rests on this file of the project: Git holds it as it is, so nothing of the result is in it. */
-async function cited($: EngineInterface, workspace: string): Promise<(path: string) => Promise<boolean>> {
+/**
+ * Whether a report only rests on this file of the project: Git holds it as it was when the session began, so nothing of the
+ * result is in it.
+ */
+async function cited($: EngineInterface, workspace: string, beganAt: string | undefined): Promise<(path: string) => Promise<boolean>> {
   if ((await historyOf($, workspace)).git !== 'yes') return () => Promise.resolve(false)
   return async (path) => {
     if (!liesIn(path, workspace)) return false
     const own = ['--', path.slice(workspace.length + 1)]
     const tracked = await ask($, workspace, ['--literal-pathspecs', 'ls-files', '-z', ...own], 'throws')
     const changes = ['--literal-pathspecs', 'status', '--porcelain', '-z', '-uall', '--no-renames', ...own]
-    return tracked !== '' && (await ask($, workspace, changes, 'throws')) === ''
+    if (tracked === '' || (await ask($, workspace, changes, 'throws')) !== '') return false
+    return beganAt === undefined || (await changedPaths($, workspace, beganAt, 'HEAD', own.slice(1))).length === 0
   }
 }
 
@@ -361,18 +359,11 @@ async function ofResults(
   const pages: string[] = []
   const words = new Set<string>()
   const items: PlannedItem[] = []
-  const isSent = ({ id }: PlannedItem): boolean => helpers.some((one) => one.item === id && one.session === live.session.name)
-  for (const item of parts) {
-    // What the coordinator wrote itself stands where the plan says, and nobody reports on it.
-    if (!isSent(item) && item.paths.length > 0) {
-      items.push(item)
-      for (const path of item.paths) words.add(path)
-      continue
-    }
-    const accepted = acceptedOn(stand, item.id)
-    if (accepted.length === 0) continue
+  for (const { item } of await findResults($, call, stand)) {
     items.push(item)
     for (const path of item.paths) words.add(path)
+    // What the coordinator wrote itself stands where the plan says, and nobody reports on it.
+    const accepted = acceptedOn(stand, item.id)
     for (const { name, round } of accepted) {
       pages.push(reportPage(live.folder, name, round))
       const report = await readJson($, reportFile(live.folder, name, round), asReport)
@@ -384,12 +375,13 @@ async function ofResults(
       }
     }
   }
+  const isSent = ({ id }: PlannedItem): boolean => helpers.some((one) => one.item === id && one.session === live.session.name)
   if (items.length === 0) return parts.some(isSent) ? texts.nothingJudged : texts.nothingNamed
   const found: string[] = []
   const lost: string[] = []
   const left: string[] = []
   const planned = new Set(items.flatMap(({ paths }) => paths))
-  const isUnchanged = await cited($, workspace)
+  const isUnchanged = await cited($, workspace, live.session.beganAt)
   for (const word of words) {
     const path = await spellOrNull($, /^(?:\/|[A-Za-z]:)/.test(word) ? word : `${workspace}/${word}`)
     const stat = path === null ? null : await reach($, path, $.fs.stat(path))
@@ -408,67 +400,79 @@ async function ofResults(
   }
 }
 
+/** Where a range begins and where it ends, or `null` where git finds no commits by it. A branch that went on beside the change is no part of it. */
+async function endsOf(
+  $: EngineInterface,
+  { place: { workspace } }: Call,
+  range: string,
+): Promise<{ readonly base: string | null; readonly tip: string } | null> {
+  const [, from = '', to = ''] = /^(.*?)\.{2,3}(.*)$/s.exec(range) ?? []
+  if (from === '' && to === '') return null
+  const [begins, tip] = await Promise.all(
+    [from, to].map((one) => commitAt($, workspace, `${one === '' ? 'HEAD' : one}^{commit}`)),
+  )
+  if (typeof begins !== 'string' || typeof tip !== 'string') return null
+  return { base: await mergeBase($, workspace, begins, tip), tip }
+}
+
 /** A range that stands already: one part of it for a slice, and all of it for the stages behind. */
 async function ofRange(
   $: EngineInterface,
   call: Call,
-  { plan, live }: Stand,
+  stand: Stand,
   { range, paths: given = [], face, flows }: NonNullable<Asked['span']>,
   kept: SessionStage | null,
 ): Promise<Target | string> {
   const { workspace } = call.place
+  const { plan, live } = stand
   const { stage } = askedIn(call)
-  const [, from = '', to = ''] = /^(.*?)\.{2,3}(.*)$/s.exec(range) ?? []
-  if (from === '' && to === '') return texts.noRange(range)
-  const [begins, tip] = await Promise.all(
-    [from, to].map((one) => commitAt($, workspace, `${one === '' ? 'HEAD' : one}^{commit}`)),
-  )
-  if (typeof begins !== 'string' || typeof tip !== 'string') return texts.noRange(range)
-  // A branch that went on beside the change is no part of it.
-  const base = kept?.base ?? (await mergeBase($, workspace, begins, tip))
+  const ends = await endsOf($, call, range)
+  if (ends === null) return texts.noRange(range)
+  const base = kept?.base ?? ends.base
   if (base === null) return texts.noStart(range)
-  const commit = kept?.commit ?? tip
+  const commit = kept?.commit ?? ends.tip
   const all = await spanOf($, workspace, { base, commit })
   if (all.paths.length === 0) return texts.emptyRange(range)
-  const shared = { ...nothing, commit, base, tree: 'worktree', isInCommit: true, later: commit === tip ? [] : [texts.newer(range)] } as const
+  const shared = { ...nothing, commit, base, tree: 'worktree', isInCommit: true, later: commit === ends.tip ? [] : [texts.newer(range)] } as const
 
   // A work can review one range after the other, and each has parts of its own.
-  const read = new Map((live.session.stages ?? []).filter((one) => one.stage === 'slice').map((one) => [one.item, one]))
-  const parts = (plan.items ?? []).filter(
-    (one) => one.stage === 'slice' && one.dropped === undefined && (read.get(one.id)?.base ?? base) === base,
-  )
+  const cuts = await partsIn($, call, stand, { base, commit: ends.tip })
+  const parts = cuts.map(({ part }) => part)
   if (stage === 'slice') {
     const only = given.map((path) => path.replaceAll('\\', '/').replace(/^\.\/|\/$/g, ''))
     const strange = only.filter((path) => !all.paths.some((one) => one === path || one.startsWith(`${path}/`)))
     if (strange.length > 0) return texts.notInRange(strange, range)
     const { paths, changedLines } = only.length === 0 ? all : await spanOf($, workspace, { base, commit, paths: only })
-    const replaces: string[] = []
+    const replaced: PlannedItem[] = []
     for (const part of parts) {
       const files = all.paths.filter((path) => part.paths.includes(path))
       const both = files.filter((path) => paths.includes(path))
       if (both.length > 0 && both.length < files.length) return texts.sharedFile(part.id, both)
-      if (both.length > 0) replaces.push(part.id)
+      if (both.length > 0) replaced.push(part)
     }
     const isOnePart = paths.length === all.paths.length
     // It stands for each item of the plan whose paths it holds, and the whole range for all of them.
     const named = isOnePart ? partsOf(plan, live.kind).filter((one) => !isStage(one)).flatMap((one) => one.paths) : only
+    // A part that is read anew stays what it was said to be.
+    const isFace = face ?? replaced.some((one) => one.face === true)
+    const on = flows ?? replaced.flatMap((one) => one.flows ?? [])
     return {
-      ...{ ...shared, only, changed: paths, changedLines, isOnePart, replaces },
-      on: { paths: [...new Set([...paths, ...named])], ...(face === true ? { face } : {}), ...(flows === undefined ? {} : { flows: [...new Set(flows)] }) },
+      ...{ ...shared, only, changed: paths, changedLines, isOnePart, replaces: replaced.map(({ id }) => id) },
+      on: { paths: [...new Set([...paths, ...named])], ...(isFace ? { face: true } : {}), ...(on.length === 0 ? {} : { flows: [...new Set(on)] }) },
     }
   }
   if (parts.length === 0) return texts.noParts
-  for (const { id, paths } of parts) {
-    const seen = read.get(id)?.commit ?? commit
-    const moved = seen === commit ? [] : await changedPaths($, workspace, seen, commit, paths)
-    if (moved.length > 0) return texts.movedOn(id, moved)
+  // The commit of a stage that somebody reads at stays, whatever came since.
+  for (const { part, cut } of kept === null ? cuts : []) {
+    const moved = await movedSince($, call, stand, { part, cut }, commit)
+    if (moved.length > 0) return texts.movedOn(part.id, moved)
   }
-  const isOnePart = parts.length === 1 && partsOf(plan, live.kind).every(isStage)
+  const whole: Range = { base, commit, parts }
+  const { outside, isOnePart } = await readRange($, call, whole)
   return {
-    ...{ ...shared, on: { paths: [] }, items: parts, changed: all.paths, changedLines: all.changedLines, isOnePart },
+    ...{ ...shared, on: { paths: [] }, items: parts, changed: all.paths, changedLines: all.changedLines, isOnePart, outside },
     // Nothing lands here, so the one part is used by itself where it is used at all.
     item: stage === 'exercise' && isOnePart ? (parts[0] ?? null) : null,
-    outside: all.paths.filter((path) => !parts.some(({ paths }) => paths.includes(path))),
     pathsOf: new Map(parts.map(({ id, paths }) => [id, paths])),
   }
 }

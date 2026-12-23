@@ -134,7 +134,7 @@ test('a stage closes once each reader was judged and what one left was given to 
       (shop) => shop.files.set(`${shopFolder}/briefs/R4.md`, 'Agent: R4\nSucceeds: R2\n'),
       texts.notReported(['R4']),
     ],
-    ['what one left was given to nobody', {}, leaves, texts.notRead('whole', [{ of: 'R1', what: 'S4' }])],
+    ['what one left was given to nobody', {}, leaves, texts.notRead('whole', [{ of: 'R1', what: 'S4' }], '')],
     ['the same at "normal"', { way: 'normal' }, leaves, null],
     [
       'it was given to one who was not judged',
@@ -258,6 +258,16 @@ test('the finder is asked to read what the fix changed since it last read there,
   shop.report('R1', { commit: third }, 4)
   shop.agent('r1', 'R1', { rounds: 4 })
   expect((await shop.review({ ...reading, fix: merge })).text).toBe(texts.noFindings('whole'))
+})
+
+test('where the tree of the readers is gone, the next fix has it made anew', async () => {
+  const shop = project({ stages: [{ fixes: 1 }] })
+  shop.git('/shop', 'worktree', 'remove', tree)
+  const fix = shop.commit('/shop', 'till.txt', 'ONE\ntwo\nthree\nfour\nfive\n')
+  shop.note('landed', { agent: null, commit: fix, item: 'S1', paths: ['till.txt'], steps: [] })
+  shop.files.set(`${shopFolder}/ledger/0001.jsonl`, `${JSON.stringify({ at: recorded.createdAt, ...finding('L-1', 'R1', { item: 'S1' }) })}\n`)
+  expect((await shop.review({ ...reading, fix })).exitCode).toBe(0)
+  expect(shop.hasTree()).toBe(true)
 })
 
 test("for a fix of the coordinator's the readers' tree goes on to it, once each of them has reported", async () => {

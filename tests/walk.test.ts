@@ -1,0 +1,16 @@
+// Sessions that nobody thought up beforehand: what keeps each from ending is done as it is said, until it ends.
+import { expect, test } from 'claude-code/testing'
+import { firstFailure } from './walk.ts'
+
+// Each of these seeds came into a state of its own where an answer once led in a circle or hid what nobody had read. A walk
+// that fails is printed with the fewest of its steps that do, and a new state is kept here by its seed.
+const seeds = {
+  'that builds': [1427, 2247, 573, 31868, 12139, 5758],
+  'that reviews': [897, 1158, 1329, 2069, 508, 2722, 568, 2928, 3775, 2014, 50395],
+  'whose result is in no commit': [1304, 2896, 649],
+}
+for (const [name, own] of Object.entries(seeds)) {
+  test(`a session ${name} ends by the calls its answers name, and none hides what nobody read`, async () => {
+    expect(await firstFailure(own)).toBeNull()
+  })
+}
