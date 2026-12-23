@@ -400,6 +400,16 @@ test('a part of the registry stands in the filed order of each job its condition
   expect(folder.files.get(briefFile(shop, 'S1-PROOF'))).not.toContain('A planted part')
 })
 
+test('only a session that plans gives its build the goals of orchestra, and one that builds after all does not', async () => {
+  for (const kind of ['plan', 'build'] as const) {
+    const work = { ...recorded, kind, sessions: [{ ...session, name: 'shop-plan' }] }
+    const folder = folderOf({ files: { [`${shop}/work.json`]: JSON.stringify(work) } })
+    expect((await callBrief(folder, { item: 'S1', job: 'build' })).exitCode).toBe(0)
+    const order = folder.files.get(briefFile(shop, 'S1-BUILD')) ?? ''
+    expect([kind, order.includes(`${root}/guide/goals.md`)]).toEqual([kind, kind === 'plan'])
+  }
+})
+
 /** A folder on Windows as Claude Code there answers: a drive in any case, and either separator. */
 async function windowsOf(item: PlannedItem, scratchpadDir: string) {
   const winData = 'C:/Users/ada/.local/share/orchestra'

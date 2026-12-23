@@ -3,6 +3,7 @@
 // `end` writes the order itself, since no item of the plan is about it. The order's name tells a later call that the
 // reading went out, so what is corrected for its findings sends out no second one.
 import type { EngineInterface } from 'claude-code'
+import { isPlanning } from '../core/names.ts'
 import { readFacts } from '../core/order.ts'
 import { agentsFolder, amendmentsFile, noteFile, planFile } from '../core/paths.ts'
 import { asAmendment, asHelper, type Helper, isOfKind, type PlannedItem, type PlannedSession } from '../core/records.ts'
@@ -90,7 +91,7 @@ async function giveOut(
         input: { notes: readingTexts.notes(noteFile(folder, session.name), specification, changed.items) },
         folder,
         scope: call,
-        isPlanSession: session.name === `${work.name}-plan`,
+        isPlanSession: isPlanning(work, session.name),
         history: once(() => historyOf($, call.place.workspace)),
         orders: () => Promise.resolve({ items: orders, unreadable: [] }),
       },

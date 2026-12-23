@@ -12,6 +12,7 @@ import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { findJob, getsTree, jobs, typeOf, type Job } from '../core/jobs.ts'
 import { agentCallOf, type Ordered } from '../core/model.ts'
+import { isPlanning } from '../core/names.ts'
 import { renderOrder, type Earlier, type Order } from '../core/order.ts'
 import {
   briefFile,
@@ -310,7 +311,7 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
       input: judged,
       folder,
       scope: call,
-      isPlanSession: session.name === `${name}-plan`,
+      isPlanSession: isPlanning(work.value, session.name),
       history: once(() => historyOf($, call.place.workspace)),
       orders,
     },

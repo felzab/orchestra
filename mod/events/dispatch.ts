@@ -11,6 +11,7 @@ import type {
 import { StepFailed } from '../core/fault.ts'
 import { getsTree, typeOf, type Job } from '../core/jobs.ts'
 import { agentCallOf, modelOf } from '../core/model.ts'
+import { isPlanning } from '../core/names.ts'
 import { briefFile, messagesFile, scratchFolder, sessionCacheFolder, startedFile, workFolder } from '../core/paths.ts'
 import { type OrderFacts, readFacts } from '../core/order.ts'
 import { promptFiles, promptOf } from '../core/prompt.ts'
@@ -208,7 +209,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
   if (ordered !== type) return refuseUnordered(dispatchRefusals.otherType(name, ordered, type))
 
   const settings = await readSettings($, scope)
-  const isPlanSession = live.session.name === `${live.work}-plan`
+  const isPlanSession = isPlanning({ name: live.work, kind: live.kind }, live.session.name)
   const held = await findHold(holds, scope, name)
   if (held !== null) {
     return { deny: await holdBack($, scope, dispatchEntry(name, name, held.trigger, true), { ...held, who: name }) }

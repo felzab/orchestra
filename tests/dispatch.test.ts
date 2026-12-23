@@ -314,10 +314,15 @@ test('for each job the prompt holds the pages its order lists, the goal addition
 
 test("a plan session's build gets the goals, an order's own paths choose its pages, and a page not there is left out", async () => {
   const plan = orderOf('build', { isPlanSession: true })
-  const planned = await folderOf({ session: { name: 'shop-plan' }, orders: [plan] })
+  const planning = (kind: 'plan' | 'build') => {
+    const work = { ...recorded, kind, sessions: [{ ...recorded.sessions[0], name: 'shop-plan' }] }
+    return folderOf({ orders: [plan], files: { [`${shop}/work.json`]: JSON.stringify(work) } })
+  }
   const sources = async (folder: Awaited<ReturnType<typeof folderOf>>, order: Order) =>
     documentsOf((await dispatch(folder.$, callFor(order))).made[0]?.prompt).map(({ source }) => source)
-  expect((await sources(planned, plan))[0]).toBe(`${root}/guide/goals.md`)
+  expect((await sources(await planning('plan'), plan))[0]).toBe(`${root}/guide/goals.md`)
+  // Where the person has the plan built after all, its session keeps the name.
+  expect(await sources(await planning('build'), plan)).not.toContain(`${root}/guide/goals.md`)
   // An order whose paths name words as well as code, as where brief was given paths beside the item's.
   const both = orderOf('build', { paths: ['src/till.ts', 'docs/till.md'] })
   const words = await folderOf({ orders: [both] })
