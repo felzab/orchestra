@@ -207,6 +207,13 @@ test('a long report is answered in 1,500 bytes, with every id not met named and 
   expect(text).toContain(judgeTexts.leftOut([minor, optional], { page, ledger: `${shop}/ledger` }))
   expect(text).toContain(judgeTexts.landing(name, 'S1'))
 
+  // A minor one that would fit stands in no words where an important one has only its number.
+  const long = makeShop()
+  long.report({ findings: [finding('Slow'), finding('x'.repeat(1500), 'important'), finding('Rounds twice', 'important')] })
+  const answer = (await long.judge()).text
+  expect(answer).toContain('- L-3, important: Rounds twice')
+  expect(answer).toContain(judgeTexts.leftOut([['important', ['L-2']], ['minor', ['L-1']]], { page, ledger: `${shop}/ledger` }))
+
   // The ids not met alone pass the limit, so no finding stands with its words.
   const many = makeShop()
   const ids = Array.from({ length: 70 }, (_, index) => `REQ-${String(index + 100)}`)

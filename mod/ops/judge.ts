@@ -405,7 +405,7 @@ interface Around {
 /**
  * The answer on a report with fields. `named` begins with the ids of its entries in the order of `entriesOf`. Where it would pass
  * `mostBytes`, a finding is given by its number alone and a wrong claim is counted: the important findings are taken first, then the
- * claims, then the others.
+ * claims, then the others, and none of those where an important one is left out.
  */
 function tell(
   report: GivenReport,
@@ -450,18 +450,32 @@ function tell(
       ...tail,
     ].join('\n')
   }
-  return fit(draw, [...ofClass('important'), ...claims, ...ofClass('minor'), ...ofClass('optional')])
+  return fit(draw, ofClass('important'), claims, [...ofClass('minor'), ...ofClass('optional')])
 }
 
-/** The text with everything in it, or with as much of `all`, the first before the others, as `mostBytes` leaves room for. */
-function fit(draw: (shown: ReadonlySet<object>) => string, all: readonly object[]): string {
+/**
+ * The text with everything in it, or with as much as `mostBytes` leaves room for, the first before the others. Where one of
+ * `important` finds none, none of `lesser` is shown, so that nobody mends the lesser first.
+ */
+function fit(
+  draw: (shown: ReadonlySet<object>) => string,
+  important: readonly object[],
+  claims: readonly object[],
+  lesser: readonly object[],
+): string {
   const fits = (shown: ReadonlySet<object>): boolean => new TextEncoder().encode(draw(shown)).length <= mostBytes
-  const whole = new Set(all)
+  const whole = new Set([...important, ...claims, ...lesser])
   if (fits(whole)) return draw(whole)
   const shown = new Set<object>()
-  for (const one of all) {
-    shown.add(one)
-    if (!fits(shown)) shown.delete(one)
+  const take = (some: readonly object[]): void => {
+    for (const one of some) {
+      shown.add(one)
+      if (!fits(shown)) shown.delete(one)
+    }
   }
+  take(important)
+  const isEachShown = important.every((one) => shown.has(one))
+  take(claims)
+  if (isEachShown) take(lesser)
   return draw(shown)
 }
