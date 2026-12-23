@@ -14,6 +14,9 @@ export const extraUsageTexts = {
   // The reply
   goesOn: "Once the week's allowance is used up, this session goes on with extra usage, as the person has just chosen.",
   stops: 'New agents wait at 100 %, since the person did not choose to go on with extra usage.',
+  /** Typed in place of an option. `words` stand on one line. */
+  ownWords: (words: string): string =>
+    `New agents wait at 100 %. The person answered in their own words: "${words}". If that is a yes to extra usage, have them say "run to the limit" again and choose it.`,
   away: 'New agents wait at 100 %. Extra usage is switched on for your account: once you are back, say "run to the limit" again, and I ask whether to go on with it.',
   unread: 'I could not read whether extra usage is switched on for your account, so new agents wait at 100 %.',
 }

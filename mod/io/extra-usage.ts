@@ -2,6 +2,7 @@
 // whether they are switched on, so Claude Code's own report on the usage is asked, which calls no model:
 // https://code.claude.com/docs/en/costs, "Check your usage-credits spend"; its form is `SDKUsageReport` of the Agent SDK.
 import type { EngineInterface } from 'claude-code'
+import { asOneLine } from '../core/order.ts'
 import { workFile } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
 import type { Call, JsonObject, Scope } from '../core/types.ts'
@@ -34,7 +35,10 @@ export async function askCredits($: EngineInterface, call: Call): Promise<string
   const question = extraUsageTexts.question(week.kind === 'read' ? week.resetsAt : null)
   // A closed dialog and a run in which nobody can answer arrive as a rejection. No words but the option's are a yes.
   const words = await $.ui.ask(question, [extraUsageTexts.stop, extraUsageTexts.goOn]).catch(() => null)
-  if (words !== extraUsageTexts.goOn) return extraUsageTexts.stops
+  if (words !== extraUsageTexts.goOn) {
+    const own = words?.trim() ?? ''
+    return own === '' || own === extraUsageTexts.stop ? extraUsageTexts.stops : extraUsageTexts.ownWords(asOneLine(own))
+  }
   return (await keep($, call, live, true)) ?? extraUsageTexts.goesOn
 }
 
