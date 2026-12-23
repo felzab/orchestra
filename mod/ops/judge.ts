@@ -72,6 +72,7 @@ export function judge($: EngineInterface): Operation {
       "Read the page of the agent's last report, reports/<its name>.<round>.md in the work's folder, and of each earlier one that was not judged.",
       'Name in the line below the agent, the round, whether the report is accepted or sent back, and why.',
       'Name there too each requirement the report does not call met, each finding, each thing the agent met beside its task, and each thing it could not check that is to be tried later. They stand in no list of what is open until each is entered.',
+      'Name there each entry that the report, where it read a fix, calls closed, as closed as fixed, with the commit it read.',
       "Land a writer's work only where its report is accepted and calls each requirement met.",
       noteByHand,
     ],
@@ -161,7 +162,9 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const open = placed.flatMap(({ entry }) => (entry === null ? [] : [entry]))
   const change = placed.flatMap(({ changed }) => (changed === null ? [] : [changed]))
   // A claim that is sent back closes nothing.
-  const close = given === null || verdict === 'sent-back' ? [] : closesOf(given, ledger.items, page)
+  const reread = verdict === 'sent-back' ? null : rereadOf([report, ...earlier], ledger.items, page)
+  const met = given === null || verdict === 'sent-back' ? [] : closesOf(given, ledger.items, page)
+  const close = [...(reread?.close ?? []), ...met.filter(({ id }) => reread?.close.some((one) => one.id === id) !== true)]
   const entered = (await step(judgeSteps.enter, () => enter($, call, { open, change, close }, work))) ?? stopped
   const unentered = entered.kind === 'entered' ? null : endUnwritten(entered)
   if (unentered !== null) return unentered
@@ -186,6 +189,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
     (await hasLanding($, call, work, helper))
   const head = texts.judged(name, round, verdict === 'accepted')
   const tail = [
+    ...(reread === null ? [] : texts.reread(reread)),
     ...(late.length === 0 ? [] : [texts.earlier(late.map(({ id }) => id))]),
     ...(given === null || given.notVerified.length === 0 ? [] : [texts.untried(given.notVerified.length, page)]),
     ...(helper.isCompacted === true && /sonnet/i.test(helper.model ?? '') ? [texts.compacted(name)] : []),
@@ -233,7 +237,8 @@ function entriesOf(
   planned: readonly PlannedRequirement[],
 ): readonly Reported[] {
   const at = `${name} ${String(report.round)}`
-  const common = { kind: 'finding', holder: 'coordinator' }
+  const { stage } = report
+  const common = { kind: 'finding', holder: 'coordinator', ...(stage === undefined ? {} : { stage }) }
   return [
     ...unmetIn(report).map(({ id, verdict, evidence }) => ({
       ...common,
@@ -342,6 +347,26 @@ function closesOf({ name, requirements }: GivenReport, lines: readonly LedgerLin
   return openEntries(lines)
     .filter(({ from, requirement }) => isOf(from, name) && requirement !== undefined && met.includes(requirement))
     .map(({ id }) => ({ id, how: 'fixed', evidence: page }))
+}
+
+/**
+ * What these reports, the newest first, say of the findings whose fix was read; of an entry named twice the newest counts.
+ * One called closed closes with the commit that was read as its evidence, and `gone` holds each that stands open no more.
+ */
+function rereadOf(reports: readonly Report[], lines: readonly LedgerLine[], page: string) {
+  const open = openEntries(lines).map(({ id }) => id)
+  const said = new Map<string, { readonly isClosed: boolean; readonly evidence: string }>()
+  for (const report of reports) {
+    for (const { entry, state } of 'unstructured' in report ? [] : (report.reread ?? [])) {
+      if (!said.has(entry)) said.set(entry, { isClosed: state === 'closed', evidence: report.commit ?? page })
+    }
+  }
+  const standing = [...said].filter(([id]) => open.includes(id))
+  return {
+    close: standing.flatMap(([id, { isClosed, evidence }]) => (isClosed ? [{ id, how: 'fixed', evidence }] : [])),
+    left: standing.flatMap(([id, { isClosed }]) => (isClosed ? [] : [id])),
+    gone: [...said.keys()].filter((id) => !open.includes(id)),
+  }
 }
 
 /** Closes the findings of agents that these requirements are not met. The sentence names those that were open. */

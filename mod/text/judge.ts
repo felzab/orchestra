@@ -66,6 +66,22 @@ export const judgeTexts = {
   /** What an earlier round left whose report was not judged before the agent went on. */
   earlier: (ids: readonly string[]): string =>
     `From an earlier round of this agent whose report was not judged, and entered in the ledger: ${idsOf(ids)}.`,
+  /** What a reading of a fix says of the findings, a line for each of the three that is not empty. */
+  reread: ({
+    close,
+    left,
+    gone,
+  }: {
+    readonly close: readonly { readonly id: string }[]
+    readonly left: readonly string[]
+    readonly gone: readonly string[]
+  }): readonly string[] => [
+    ...(close.length === 0 ? [] : [`Closed as fixed, since the fix was read: ${idsOf(close.map(({ id }) => id))}.`]),
+    ...(left.length === 0 ? [] : [`Still open after the fix: ${idsOf(left)}.`]),
+    ...(gone.length === 0
+      ? []
+      : [`Named by the reading of the fix, but open in the ledger no more, so left as they are: ${idsOf(gone)}.`]),
+  ],
   untried: (count: number, page: string): string =>
     `Things the agent could not check: ${String(count)}. They stand at ${page}. Open an entry with "settle" for each that is to be tried later, so that the handback names it.`,
   compacted: (name: string): string =>

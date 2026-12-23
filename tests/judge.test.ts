@@ -359,6 +359,42 @@ test('a report judged again, and a later round of the agent, open nothing twice 
   expect([shut.exitCode, shut.text.includes(`${ledger}/0001.jsonl`), judgedIn(made).length]).toEqual([1, true, 5])
 })
 
+test('each finding a reading leaves holds its stage, and its reading of the fix closes with the commit it read what it calls closed', async () => {
+  const { judge, lines, report } = makeShop()
+  const besides = ['The footer has a wrong year.']
+  report({ stage: 'slice', commit: '4d5e6f7', requirements: [inPart], findings: [finding('Rounds twice'), finding('Slow')], besides })
+  await judge()
+  const standing = () => openEntries(lines()).map(({ id, stage }) => [id, stage])
+  expect(standing()).toEqual(['L-1', 'L-2', 'L-3', 'L-4'].map((id) => [id, 'slice']))
+
+  const said = (entry: string, state: 'closed' | 'open') => ({ entry, state, evidence: 'I read the lines.' })
+  const first = [said('L-1', 'closed'), said('L-2', 'open')]
+  report({ commit: '8e9f0a1', reread: first }, 2)
+  // Sent back, the claim closes nothing.
+  await judge({ verdict: 'sent-back', reason: 'L-1 still fails.' })
+  expect(standing()).toHaveLength(4)
+  // Two fixes were read before either round was judged. What the later one says of an entry counts.
+  report({ commit: '8e9f0a1', reread: first }, 3)
+  report({ commit: 'b2c3d4e', reread: [said('L-2', 'closed'), said('L-3', 'open'), said('L-9', 'closed')] }, 4)
+  const { text } = await judge()
+  expect(text.split('\n').slice(1, 4)).toEqual(
+    judgeTexts.reread({ close: [{ id: 'L-2' }, { id: 'L-1' }], left: ['L-3'], gone: ['L-9'] }),
+  )
+  const closes = () => lines().flatMap((line) => (line.event === 'close' ? [[line.id, line.how, line.evidence]] : []))
+  expect(closes()).toEqual([
+    ['L-2', 'fixed', 'b2c3d4e'],
+    ['L-1', 'fixed', '8e9f0a1'],
+  ])
+  const before = lines()
+  expect((await judge()).exitCode).toBe(0)
+  expect(lines()).toEqual(before)
+
+  // An order that names no stage gives its report none.
+  report({ findings: [finding('Too loud')] }, 5)
+  await judge()
+  expect(standing().at(-1)).toEqual(['L-5', undefined])
+})
+
 test('a round that was not judged before the agent went on is taken in with the next, and judged where that has no report', async () => {
   const besides = 'The footer has a wrong year.'
   const made = makeShop()
