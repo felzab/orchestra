@@ -15,6 +15,5 @@ export const reviewTexts = {
   // A call that is refused, each a clause in lower case without a full stop
   itemMissing: '"item" or "span" is missing, one of which the stage "slice" needs',
   foreign: (field: string, stage: string): string => `"${field}" is no field of the stage "${stage}"`,
-  /** `field` closes the stage or names a fix, and `beside` is another field that was given. */
   notBeside: (field: string, beside: string): string => `"${field}" and "${beside}" exclude each other`,
 }

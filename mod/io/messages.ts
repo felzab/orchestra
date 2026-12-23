@@ -125,7 +125,8 @@ export function messagesOf(file: string): readonly { readonly at: string; readon
 
 /**
  * The fix a reader was last asked to read, by a message that reached it. A later message that asks for something else,
- * such as to go on, changes nothing. Of the messages up to `since`, the time of its last report, none counts.
+ * such as to go on, changes nothing. `since` is the time of its
+ * newest report of an earlier round, up to which none counts: within one round it may file its report again.
  */
 export function newestFixReading(file: string, since: string | null): FixReading | null {
   return messagesOf(file)

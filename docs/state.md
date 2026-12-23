@@ -451,6 +451,9 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `sessions[].stages[].base` | text or `null` | The commit before the first change that was read |
 | `sessions[].stages[].tree` | one of `worktree`, `copy`, or `null` | What orchestra made for the readers: a checkout of the commit, a copy of the files, or nothing |
 | `sessions[].stages[].readers` | a list of texts | The names of the agents that were to read it |
+| `sessions[].stages[].further` | a list or `null` | Which of them read what another one had left unread |
+| `sessions[].stages[].further[].name` | text | The name of the agent that read it |
+| `sessions[].stages[].further[].of` | text | The name of the agent that had left it |
 | `sessions[].stages[].fixes` | a whole number or `null` | How many times a reader was asked to read a fix |
 | `sessions[].stages[].endedAt` | a time or `null` | When it was closed |
 | `away` | an object or `null` | That you are away. `null` while you are not |

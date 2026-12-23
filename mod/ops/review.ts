@@ -53,7 +53,6 @@ function findMisfit({ stage, item, span, fix, end }: JsonObject): string | null 
   if (end !== undefined && fix !== undefined) return texts.notBeside('end', 'fix')
   // What stands open has its span already.
   if (span !== undefined && (end ?? fix) !== undefined) return texts.notBeside(end === undefined ? 'fix' : 'end', 'span')
-  if (stage === 'final' && fix !== undefined) return texts.foreign('fix', stage)
   // The last reading has the whole work for its span.
   if (stage === 'final' && span !== undefined) return texts.foreign('span', stage)
   if ((stage === 'final' || stage === 'whole') && item !== undefined) return texts.foreign('item', stage)
