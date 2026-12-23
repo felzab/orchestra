@@ -77,12 +77,13 @@ export async function giveReading(
     orders: () => Promise.resolve({ items: orders, unreadable: [] }),
   }
   const outcome = await step(savingsSteps.writeOrder, async () => {
+    // With it gone its name is the next free one again.
     const kept = waiting === undefined ? null : endUnwritten(await removeFile($, call, waiting.path))
     if (kept !== null) return kept
     return writeBrief(
       $,
       call,
-      { kind: 'read', facts, told: [], held: work.name, job, work, requirements: [], earlier: null, handedOn: [], name: waiting?.name },
+      { kind: 'read', facts, told: [], held: work.name, job, work, requirements: [], earlier: null, handedOn: [] },
       { parts: [savingsPart($), lessonsPart($)], refusals: [], rules: [appliesRule($)] },
     )
   })

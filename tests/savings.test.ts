@@ -184,10 +184,11 @@ function shopOf({ plan = planOf(4), helpers = [], log = [], way = 'thorough', fi
 test('plan-show writes the order of the reader whole and gives its call until they are out, and the next order says what became of each proposal', async () => {
   // What was seen of a landing that was undone since shows nothing any more.
   const evidence = [{ at: at(1), kind: 'driven' as const, what: 'the till', result: 'it rang', commit: 'abc', landing: 'abc' }]
+  const seen = evidence.map((one) => ({ ...one, landing: null }))
   const plan: Plan = {
     ...{ format: 1, sessions: [] },
     requirements: [
-      ...upTo(5).map((number) => requirement(number, number === 3 ? { proof: 'a till is tried', kind: 'driven', evidence } : {})),
+      ...upTo(5).map((number) => requirement(number, number === 3 ? { proof: 'a till is tried', kind: 'driven', evidence } : number === 5 ? { kind: 'driven', evidence: seen } : {})),
       requirement(6, { kind: 'driven', dropped: { ruling: 1 } }),
     ],
     items: [
@@ -266,7 +267,7 @@ As they stood when this order was written. \`${shop}/plan.json\` holds the plan 
 
 - Writes \`src\`
 - Waits for S4, and both write \`src/4.ts\`
-- REQ-5 · It does 5. · source: sentence 1 · proof: test: pnpm test
+- REQ-5 · It does 5. · source: sentence 1 · proof: driven: pnpm test
 
 ## Merged already
 
@@ -383,7 +384,7 @@ test('the order compares what is alike, and one agent that waited, one figure or
   const cases: readonly (readonly [string, ReturnType<typeof shopWith>, string])[] = [
     ['agents alike', shopWith({}), `${said}, against 20 minutes in the session before and 1.5 times its usage.\n`],
     ['another model before', shopWith({ model: 'haiku' }), `${said}.\n`],
-    ['past the stop, where nobody knows whether the rest fits', shopWith({}, { share: 81 }), savingsOrder.week({ share: 81, stop: 80, isHeld: true })],
+    ['past the stop, where nobody knows whether the rest fits', shopWith({}, { share: 81 }), '81 % of the week is used, and from 80 % on no new agent starts.'],
     [
       'past the stop, where the rest fits',
       shopWith({}, { share: 81, log: [usage('start', 10, 0), usage('end', 10.5, 100)] }),
@@ -400,6 +401,11 @@ test('the order compares what is alike, and one agent that waited, one figure or
   const { text } = await planShow()
   expect(text).toContain(`${shop}/log/0001.jsonl, line 1,`)
   expect(text).toContain(`"name": "${reader}"`)
+  // Whether anybody reads already is not known where a record cannot be read.
+  files.set(`${shop}/agents/S9-BUILD.json`, '{')
+  const shut = await planShow()
+  expect(shut.text).toContain(`${shop}/agents/S9-BUILD.json`)
+  expect(shut.text).not.toContain('"name"')
 })
 
 test('the typed estimate makes a reading due in the conversation that holds the folder, and says so by itself', async () => {
