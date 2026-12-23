@@ -3,7 +3,7 @@
 import type { AgentInfo, EngineInterface, ToolCheckInput, ToolCheckResult } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { answerCheck } from '../mod/events/check.ts'
-import { answerFrom, data, faultsIn, makeCaller, me, worked } from './caller.ts'
+import { answerFrom, data, faultsIn, makeCaller, me, recorded, worked } from './caller.ts'
 
 const work = `${data}/shop`
 const session = '/home/ada/.cache/orchestra/shop/shop-1'
@@ -57,6 +57,8 @@ interface Checked {
   readonly listed: number
   /** How many files in `started/` were read. */
   readonly startedRead: number
+  /** How often the disk was asked for anything. */
+  readonly looks: number
 }
 
 interface Setting {
@@ -128,6 +130,7 @@ async function check(
   for (const [key, value] of Object.entries(state)) engine.state.set(key, value)
   let listed = 0
   let startedRead = 0
+  let looks = 0
   const { stat, list, read } = engine.$.fs
   // A drive's letter answers to either case, as on Windows.
   const onDisk = (path: string): string => path.replace(/^[a-z]:/, (drive) => drive.toUpperCase())
@@ -143,11 +146,16 @@ async function check(
     fs: {
       ...engine.$.fs,
       read: (path: string) => {
+        looks += 1
         if (path.includes('/started/')) startedRead += 1
         return read(onDisk(path))
       },
-      list: (path: string) => list(onDisk(path)),
+      list: (path: string) => {
+        looks += 1
+        return list(onDisk(path))
+      },
       stat: async (path: string) => {
+        looks += 1
         if (barred !== undefined && path.startsWith(barred)) throw new Error(`$.fs.stat(${path}) failed: EACCES`)
         if (refused !== undefined && (path === refused || path.startsWith(`${refused}/`))) {
           return { kind: 'other', size: 0, mtimeMs: 0, isLink: true }
@@ -170,7 +178,7 @@ async function check(
       return Promise.resolve(beneath)
     },
   })
-  return { verdict, beneath: calls, listed, startedRead }
+  return { verdict, beneath: calls, listed, startedRead, looks }
 }
 
 const allowed: ToolCheckResult = { decision: 'allow' }
@@ -268,70 +276,114 @@ test('a path that this user may not look at is left to Claude Code, and the rule
   }
 })
 
-test("a shell command, another agent's call and a plain chat's are left as Claude Code answers", async () => {
+test("a shell command, another agent's call and a chat's of any other file are left as Claude Code answers", async () => {
   const shell = await check('Bash', { command: `cat ${work}/briefs/S7-EXERCISE.md` })
   const helped = await check('Read', brief, { agents: [helper], agentId: 'a2' })
-  const chat = await check('Read', brief, { agentId: null })
+  const chat = await check('Read', { file_path: `${elsewhere}/secret.txt` }, inChat)
   expect([shell.verdict, helped.verdict, chat.verdict]).toEqual([asked, asked, asked])
   // `tool.check` runs for every call of the conversation, so one of another agent costs a look at the list and no file.
   expect([shell.listed, helped.listed, chat.listed]).toEqual([1, 1, 0])
   expect([shell.startedRead, helped.startedRead, chat.startedRead]).toEqual([0, 0, 0])
 })
 
-// The coordinator's reads
+// The reads of the main conversation
 
-/** The coordinator's own call after a typed start. */
-const afterStart: Setting = { agentId: null, state: { offered: true, startOrigin: 'composer' } }
+/** A call of the main conversation in a chat that typed no start and holds no work. */
+const inChat: Setting = { agentId: null }
 const guidePage = { file_path: `${root}/guide/method.md` }
 
-test("after a start the coordinator reads and searches orchestra's pages and its work's folder unasked, a script's run too", async () => {
-  for (const file of [guidePage.file_path, `${root}/jobs/exercise.md`, `${root}/checklists/web.md`, brief.file_path]) {
-    expect([file, (await check('Read', { file_path: file }, afterStart)).verdict]).toEqual([file, allowed])
+/** The files of a work beside `shop`, as its record names its folder and its end. */
+const workOf = (name: string, workspace: string, end: object | null = null): Readonly<Record<string, string>> => ({
+  [`${data}/${name}/work.json`]: JSON.stringify({ ...recorded, name, workspace, end }),
+})
+const ended = { at: recorded.createdAt, how: 'done' }
+const kiosk = workOf('kiosk', '/shop', ended)
+const others = workOf('other', '/bakery')
+const cache = '/home/ada/.cache/orchestra'
+
+test("in every conversation the plugin, the person's settings and each work of this project are read unasked", async () => {
+  const files = [
+    guidePage.file_path,
+    `${root}/docs/configuration.md`,
+    `${root}/schema/config.schema.json`,
+    `${root}/mod/index.ts`,
+    `${data}/my-settings.json`,
+    brief.file_path,
+    `${data}/kiosk/reports/S1-BUILD.1.md`,
+    `${cache}/kiosk/kiosk-1/scratch/S1-LOOK/home.png`,
+    `${cache}/shop/shop-1/captures/home.png`,
+    `${cache}/shop/shop-1/pages/k3f2.html`,
+  ]
+  for (const file of files) {
+    expect([file, (await check('Read', { file_path: file }, { ...inChat, files: kiosk })).verdict]).toEqual([file, allowed])
   }
-  for (const path of [work, `${root}/guide`]) {
-    expect([path, (await check('Grep', { pattern: 'till', path }, afterStart)).verdict]).toEqual([path, allowed])
-    expect([path, (await check('Glob', { pattern: '**/*.md', path }, afterStart)).verdict]).toEqual([path, allowed])
+  for (const path of [root, work, `${data}/kiosk`, `${cache}/kiosk`]) {
+    const setting = { ...inChat, files: kiosk }
+    expect([path, (await check('Grep', { pattern: 'till', path }, setting)).verdict]).toEqual([path, allowed])
+    expect([path, (await check('Glob', { pattern: '**/*.md', path }, setting)).verdict]).toEqual([path, allowed])
   }
-  const script = { ...afterStart, state: { offered: true, startOrigin: 'sdk' } }
-  expect((await check('Read', guidePage, script)).verdict).toEqual(allowed)
-  // One that was taken up again remembers no start, and holds its work.
-  const resumed = { ...afterStart, state: { offered: true, heldWork: 'shop' } }
-  expect((await check('Read', brief, resumed)).verdict).toEqual(allowed)
+  // The work another conversation holds is this project's all the same.
+  expect((await check('Read', brief, { ...inChat, files: worked('other').files })).verdict).toEqual(allowed)
 })
 
-test('any other read and any other tool of the coordinator is asked about', async () => {
+test('any other read and any other tool of the main conversation is asked about', async () => {
+  const setting = {
+    ...inChat,
+    files: { ...kiosk, ...others },
+    // Of a page of the plugin, and in a work's folder, to a work of another project.
+    linked: { [`${root}/out`]: elsewhere, [`${work}/next`]: `${data}/other` },
+  }
   for (const [tool, input] of [
     ['Read', { file_path: `${elsewhere}/secret.txt` }],
-    ['Read', { file_path: `${work}/link/secret.txt` }],
+    ['Read', { file_path: `${data}/other/request.md` }],
+    ['Read', { file_path: `${cache}/other/other-1/captures/home.png` }],
     ['Read', { file_path: `${work}/../other/request.md` }],
-    ['Read', { file_path: `${data}/my-settings.json` }],
-    ['Read', { file_path: `${root}/mod/index.ts` }],
-    ['Read', { file_path: `${session}/captures/home.png` }],
+    ['Read', { file_path: `${work}/next/request.md` }],
+    ['Read', { file_path: `${work}/link/secret.txt` }],
+    ['Read', { file_path: `${root}/out/secret.txt` }],
+    ['Read', { file_path: `${root}/../guard/index.ts` }],
+    ['Read', { file_path: `${root}-2/index.ts` }],
+    ['Read', { file_path: `${data}/policies/4f2a.json` }],
+    ['Read', { file_path: `${data}/my-settings.json.bak` }],
     ['Read', { file_path: 'guide/method.md' }],
+    ['Grep', { pattern: 'key', path: data }],
+    ['Glob', { pattern: '**/*.md', path: data }],
+    ['Grep', { pattern: 'key', path: cache }],
+    ['Glob', { pattern: '**/*.md', path: cache }],
+    ['Grep', { pattern: 'key', path: `${data}/policies` }],
     ['Grep', { pattern: 'key', path: `${work}/link` }],
     ['Grep', { pattern: 'key' }],
     ['Glob', { pattern: '../**', path: work }],
     ['Write', brief],
+    ['Edit', { file_path: `${data}/my-settings.json` }],
   ] as const) {
-    expect([tool, input, (await check(tool, input, afterStart)).verdict]).toEqual([tool, input, asked])
+    expect([tool, input, (await check(tool, input, setting)).verdict]).toEqual([tool, input, asked])
   }
 })
 
-test("a work's folder that another conversation holds is asked about, and the pages are not", async () => {
-  const other = { ...afterStart, files: worked('other').files, heldWork: 'shop' }
-  expect((await check('Read', brief, other)).verdict).toEqual(asked)
-  expect((await check('Read', guidePage, other)).verdict).toEqual(allowed)
-})
-
-test("a conversation that typed no start is asked about orchestra's pages, also where another page offers the tools", async () => {
-  for (const state of [{ offered: true }, { offered: false, startOrigin: 'composer', heldWork: 'shop' }]) {
-    expect([state, (await check('Read', guidePage, { agentId: null, state })).verdict]).toEqual([state, asked])
+test('a work whose record cannot be read, or is a copy of another, is asked about and is no fault', async () => {
+  const path = `${data}/kiosk/work.json`
+  const cases: readonly Readonly<Record<string, string>>[] = [
+    { [path]: '{' },
+    {},
+    { [path]: workOf('shop', '/shop')[`${data}/shop/work.json`] ?? '' },
+  ]
+  for (const files of cases) {
+    // A fault would be thrown here.
+    const read = await check('Read', { file_path: `${data}/kiosk/request.md` }, { ...inChat, files })
+    expect([files, read.verdict]).toEqual([files, asked])
   }
 })
 
-test("a rule of the person's keeps its say on the coordinator's read", async () => {
-  const beneath = { decision: 'ask', rule: 'Read(//plugins/orchestra/**)' } as const
-  expect((await check('Read', guidePage, { ...afterStart, beneath })).verdict).toEqual(beneath)
+test("a rule of the person's keeps its say on such a read, and one that Claude Code does not ask about costs no look", async () => {
+  for (const beneath of [
+    { decision: 'ask', rule: 'Read(//plugins/orchestra/**)' },
+    { decision: 'deny', reason: 'a deny rule', rule: 'Read(//plugins/orchestra/**)' },
+    { decision: 'allow' },
+  ] as const) {
+    const { verdict, looks } = await check('Read', guidePage, { ...inChat, beneath })
+    expect([verdict, looks]).toEqual([beneath, 0])
+  }
 })
 
 // Which agent of orchestra's, and of which work
