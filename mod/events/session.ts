@@ -135,10 +135,11 @@ export async function findHeldWork($: EngineInterface, scope: Scope): Promise<vo
   const work = held ?? lastWorkOf(items, conversation)?.name ?? null
   await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, work)
   const isLive = items.some(({ name, sessions }) => name === held && sessions.some(({ end }) => end === null))
-  if (!isLive || held === null) return
+  if (held === null) return
+  // Behind a recorded end too, since the person answers the handback here.
   await setOffered($, true)
   // It goes on with its session, maybe in a new process, in which no agent of the old one runs.
-  await markGone($, scope, held)
+  if (isLive) await markGone($, scope, held)
 }
 
 /** The work a conversation went on with last, or `null`. */
