@@ -60,7 +60,7 @@ test('readers get the commit, the change and its messages, and no later commit c
     // A part of a review has its own files alone in the change.
     ['a part', {}, { paths: ['Läden'] }, { ...frozenFiles, 'change.diff': ofShops, 'messages.txt': messagesOf }],
     // It is read where its writer works.
-    ['a slice that has not landed', { tree: null }, {}, { 'change.diff': ofShops + ofTill }],
+    ['a slice that has not landed', { tree: null }, {}, { 'change.diff': ofShops + ofTill, 'messages.txt': messagesOf }],
   ] as const) {
     const shop = project()
     expect([name, await shop.freezeIt(change, files)]).toEqual([name, { folder, tree: 'tree' in change ? null : tree }])

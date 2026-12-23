@@ -1,4 +1,8 @@
 /** The message by which a reader is asked to read the fix of what it found. */
+import { questionTexts } from './review-orders.ts'
+
+const listed = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
+
 export const fixMessageTexts = {
   heading: 'Reading of a fix',
   commit: 'Commit: ',
@@ -9,4 +13,11 @@ export const fixMessageTexts = {
     'The findings named above have been mended. Read the diff, which holds what the fix changed and nothing else, and what it touches in the tree at that commit.',
     'Then call report. In `reread` say of each of these findings whether it is closed or still open, with the evidence. File as a finding only what is wrong in what the fix wrote.',
   ].join('\n'),
+  /** Behind it, where the fix changed more than texts for readers. `checklists` are paths. */
+  ofCode: (checklists: readonly string[]): string =>
+    [
+      'The fix changes code. Hold what it wrote, and what it may break elsewhere, against these too:',
+      listed([...checklists.map((path) => `\`${path}\``), questionTexts.shown, questionTexts.misuse]),
+      'What it breaks elsewhere is a finding of the fix as well.',
+    ].join('\n'),
 }
