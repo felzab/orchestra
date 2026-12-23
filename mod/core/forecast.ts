@@ -237,10 +237,13 @@ export function toCome(stand: Stand): readonly CalledFor[] | null {
 
 // The end
 
+/** A round of more minutes than these holds a night in which the computer slept. The longest on record took 252. */
+export const longestRound = 300
+
 /**
  * The minutes an agent of each job takes: the mean from its start to its report over the agents of this session, or,
  * where none of that job has reported in it, over those of the sessions before. Only a first round counts, since a later
- * one is a repair, which is shorter.
+ * one is a repair, which is shorter. A round with a night in it measures nothing, unless its job has no other.
  */
 export function minutesByJob(
   helpers: readonly Helper[],
@@ -258,9 +261,10 @@ export function minutesByJob(
   return new Map(
     times.map(({ job }) => {
       const all = times.filter((one) => one.job === job)
-      const here = all.filter(({ isHere }) => isHere)
-      const counted = here.length > 0 ? here : all
-      return [job, counted.reduce((sum, { minutes }) => sum + minutes, 0) / counted.length]
+      const real = all.filter(({ minutes }) => minutes <= longestRound)
+      const here = real.filter(({ isHere }) => isHere)
+      const counted = here.length > 0 ? here : real
+      return [job, counted.length === 0 ? longestRound : counted.reduce((sum, { minutes }) => sum + minutes, 0) / counted.length]
     }),
   )
 }

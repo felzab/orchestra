@@ -724,6 +724,8 @@ interface Counted {
 /** The end the coordinator was first told once the plan held work of the session, by which a session's end is measured. */
 interface ToldEnd {
   readonly end: string
+  /** The parts the plan had then. A line from before this was noted holds none. */
+  readonly parts?: number
 }
 
 /**
@@ -1159,7 +1161,7 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
     agents: { type: 'integer', minimum: 0 },
     parts: { type: 'integer', minimum: 0 },
   }),
-  toldEnd: object<ToldEnd>({ end: time }),
+  toldEnd: object<ToldEnd>({ end: time, parts: { type: 'integer', minimum: 0 } }, ['parts']),
   weekFull: object<WeekFull>({
     stop: { type: 'integer', minimum: 0 },
     hasExtra: { type: 'boolean' },

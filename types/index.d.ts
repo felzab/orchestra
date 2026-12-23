@@ -28,6 +28,17 @@ export interface KeptAnswer {
   at: string
 }
 
+/** An end of a session as somebody was told it. */
+export interface SaidEnd {
+  session: string
+  /** The moment that was named, rounded as it was told. */
+  end: string
+  /** How many parts the plan held then, `null` where nobody kept it. */
+  parts: number | null
+  /** Whether no likely time was told and this is the least it can take. */
+  isLeast: boolean
+}
+
 declare module 'claude-code' {
   interface PluginState {
     orchestra: {
@@ -94,6 +105,8 @@ declare module 'claude-code' {
        * then, or once the person has written a message since.
        */
       waitsForPerson: number | null
+      /** The end that was last told in this conversation, by which the next answer says whether it has moved. */
+      saidEnd: SaidEnd
       /**
        * Whether Claude Code has brought a prompt of this conversation to `classic.UserPromptSubmit`. Where its built-in guard
        * loads, as on a Team or Enterprise sign-in, it passes over each `classic` event of orchestra's (docs/platform.md, D2).
