@@ -1,9 +1,15 @@
-// The list of what ended works left: which folder it stands in, and who still answers where git cannot say.
+// The list of what ended works left: which folder it stands in, who still answers where git cannot say, what a work that
+// ends puts there, and how an entry leaves it.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
+import type { JsonObject } from '../mod/core/types.ts'
+import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
+import { waitingSteps } from '../mod/ops/end-waiting.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { endWaitingTexts } from '../mod/text/end-waiting.ts'
+import { settleTexts } from '../mod/text/settle.ts'
 import { callOf, data, faultsIn, inProject, makeCaller, me, recorded, run } from './caller.ts'
 
 const left = {
@@ -21,14 +27,30 @@ const left = {
 async function conversationIn(folder: string, main: string, more: Readonly<Record<string, string>> = {}) {
   const list = `${data}/waiting/${await keyOf(main)}`
   const files = { [`${main}/a.txt`]: '', [`${list}/old-L-1.json`]: JSON.stringify(left), [`${list}/cut.json`]: '{"cut', ...more }
-  const { $, made, files: standing } = inProject(makeCaller({ files }), main)
+  const engine = inProject(makeCaller({ files }), main)
+  const { $, made, files: standing } = engine
   if (folder !== main) made.run(main, ['worktree', 'add', '-b', 'till', folder])
   const session = { ...$.session, root: () => Promise.resolve(folder) }
   const own = { ...$, session, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
-  const call = (operation: string, $ = own) =>
-    answerCall($, makeRegistry($), callOf(operation, 'coordinator'), { ...run })
-  return { $: own, call, damaged: `${list}/cut.json`, files: standing }
+  const call = (operation: string, $ = own, input: JsonObject = {}) =>
+    answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), { ...run })
+  const listed = () =>
+    [...standing.keys()].filter((path) => path.startsWith(`${list}/`)).map((path) => path.slice(list.length + 1))
+  return { ...engine, $: own, call, list, listed, damaged: `${list}/cut.json` }
 }
+
+const open = (id: string, kind: string, holder: string, more: object = {}) => ({
+  ...{ id, at: left.at, event: 'open', kind, text: `The ${kind} of ${holder}.`, holder, ...more },
+})
+const ledger = `${data}/shop/ledger/0001.jsonl`
+const session = { ...recorded.sessions[0], conversations: [{ id: me, title: null, since: left.at }] }
+
+/** The files of the work `shop`, which this conversation has at work in `folder`, with these entries open. */
+const shopIn = async (folder: string, entries: readonly object[]): Promise<Record<string, string>> => ({
+  [`${data}/held/${await keyOf(folder)}.json`]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
+  [`${data}/shop/work.json`]: JSON.stringify({ ...recorded, workspace: folder, sessions: [session] }),
+  [ledger]: entries.map((entry) => `${JSON.stringify(entry)}\n`).join(''),
+})
 
 test('a linked worktree and its main checkout have one list, for the status and for what cannot be read', async () => {
   for (const folder of ['/one', '/trees/till']) {
@@ -59,4 +81,76 @@ test('where git refuses the folder, status shows all else that waits, and begin 
   const { text, exitCode } = await call('begin', refused)
   expect(exitCode).toBe(0)
   expect(text).toContain('> fatal: detected dubious ownership')
+})
+
+test('what a work leaves is one file each, and any conversation of the project closes one there and in its ledger', async () => {
+  const entries = [
+    open('L-1', 'finding', 'coordinator', { class: 'minor' }),
+    open('L-2', 'claim', 'S1-BUILD'),
+    open('L-3', 'question', 'coordinator', { agent: 'S1-BUILD' }),
+    open('L-4', 'question', 'person', { options: ['Red', 'Blue'], recommended: 'Red' }),
+    open('L-5', 'step', 'person'),
+    open('L-6', 'upstream', 'https://example.org/issues/7'),
+    open('L-7', 'action', 'coordinator', { trigger: 'reset' }),
+    open('L-8', 'dispatch', 'coordinator', { trigger: 'slot', agent: 'CART' }),
+  ]
+  const { $, call, list, listed, files, holdFile } = await conversationIn('/trees/left', '/kept', {
+    ...(await shopIn('/trees/left', entries)),
+    // Another conversation is at work on another work in the main checkout.
+    [`${data}/held/${await keyOf('/kept')}.json`]: JSON.stringify({ conversation: 'other', title: null, work: 'cart' }),
+    [`${data}/cart/work.json`]: JSON.stringify({ ...recorded, name: 'cart', workspace: '/kept' }),
+  })
+  const ended = await call('end')
+  expect([ended.exitCode, ended.text]).toEqual([0, expect.stringContaining('shop-L-1, shop-L-4, shop-L-5, shop-L-6')])
+  // Another work left an entry of the same id before.
+  const all = ['cut.json', 'old-L-1.json', 'shop-L-1.json', 'shop-L-4.json', 'shop-L-5.json', 'shop-L-6.json']
+  expect(listed().sort()).toEqual(all)
+  const question = { kind: 'question', work: 'shop', options: ['Red', 'Blue'] }
+  expect(JSON.parse(files.get(`${list}/shop-L-4.json`) ?? '')).toMatchObject(question)
+
+  // It held the work before, so its own look at the folder would bar every write into the folder of a work.
+  const there = { ...$, session: { ...$.session, root: () => Promise.resolve('/kept') } }
+  const close = (...closes: readonly string[]) =>
+    call('settle', there, { close: closes.map((id) => ({ id, how: 'moot', evidence: 'It is gone.' })) })
+  const before = files.get(ledger)
+  const unknown = await close('shop-L-1', 'shop-L-9')
+  expect([unknown.exitCode, unknown.text]).toEqual([1, expect.stringContaining(settleTexts.notLeft('shop-L-9'))])
+  expect([listed().sort(), files.get(ledger)]).toEqual([all, before])
+  holdFile(ledger, 'EPERM', 1000)
+  expect((await close('shop-L-1')).exitCode).toBe(1)
+  expect(listed().sort()).toEqual(all)
+  holdFile(ledger, 'EPERM', 0)
+
+  // The record of the work `old` is gone, so its file alone goes.
+  expect((await close('shop-L-1', 'old-L-1')).exitCode).toBe(0)
+  expect(listed().sort()).toEqual(all.filter((name) => !name.endsWith('-L-1.json')))
+  const line = JSON.parse((files.get(ledger) ?? '').trim().split('\n').at(-1) ?? '') as JsonObject
+  expect(line).toMatchObject({ id: 'L-1', event: 'close', how: 'moot', evidence: 'It is gone.' })
+  const { text } = await call('status', there)
+  expect(text).toContain('- shop-L-5: "The step of person."')
+  expect(text).not.toContain('"The finding of coordinator."')
+})
+
+test('a second end adds what a first one could not write, and nothing is left where a session comes next', async () => {
+  const entries = [open('L-1', 'step', 'person'), open('L-2', 'step', 'person')]
+  const { $, files, list, listed, holdFile } = await conversationIn('/again', '/again', await shopIn('/again', entries))
+  const work = { ...recorded, workspace: '/again' }
+  const leave = async (next: object | null) => {
+    const call = { ...(await makeScope($, run)), notes: [] }
+    const facts = { call, work, next } as unknown as Parameters<ReturnType<typeof waitingSteps>[0]['run']>[0]
+    return waitingSteps($)[0]?.run(facts)
+  }
+  expect(await leave({ name: 'shop-2' })).toBeNull()
+  expect(listed()).toEqual(['old-L-1.json', 'cut.json'])
+
+  holdFile(`${list}/shop-L-1.json`, 'EPERM', 1000)
+  const half = await leave(null)
+  expect(half).toContain(endWaitingTexts.left(['shop-L-2']))
+  expect(half).toContain(endWaitingTexts.notLeft(['shop-L-1']))
+  const second = files.get(`${list}/shop-L-2.json`)
+  expect(second).toBeDefined()
+  holdFile(`${list}/shop-L-1.json`, 'EPERM', 0)
+  expect(await leave(null)).toContain('shop-L-1, shop-L-2')
+  expect(files.get(`${list}/shop-L-2.json`)).toBe(second)
+  expect(files.has(`${list}/shop-L-1.json`)).toBe(true)
 })

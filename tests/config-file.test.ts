@@ -5,11 +5,13 @@ import { jsonFaultAt } from '../mod/core/fields.ts'
 import { findMisfit } from '../mod/core/json-schema.ts'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Call, JsonObject, JsonValue } from '../mod/core/types.ts'
-import { entryNames, mayDeleteWorkingFiles, readSettings } from '../mod/io/config.ts'
+import { changeSettings, entryNames, mayDeleteWorkingFiles, readSettings } from '../mod/io/config.ts'
+import { readTier } from '../mod/io/plan-tier.ts'
 import { config } from '../mod/ops/config.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { configFileTexts } from '../mod/text/config-file.ts'
 import { holderStrings } from '../mod/text/holder.ts'
+import { notBuilt } from '../mod/text/not-built.ts'
 import { type Engine, makeEngine } from './engine.ts'
 
 const data = '/home/ada/.local/share/orchestra'
@@ -121,15 +123,17 @@ test('with no file at all the list holds every entry with its default, and nothi
   expect(text).toBe(
     [
       'Each setting with the value in force and, in brackets, where that value comes from:',
-      'usageStopPercent: 70 (default)',
-      'keepWorkingFilesDays: 7 (default)',
-      'faultReports: never (default)',
+      'usageStopPercent: 80 (default)',
+      'continueAfterReset: false (default)',
+      'faultReports: show-first (default)',
       'publishPages: never (default)',
+      'thoroughness: auto (default)',
       'reviewFixRounds: 2 (default)',
       'fixFindings: in-session (default)',
       'strongestModelFor: nothing (default)',
       'agentModel: opus (default)',
       'searchTimeLimitSeconds: 120 (default)',
+      'keepWorkingFilesDays: 7 (default)',
       'base: trunk (default)',
       'gate: none (default)',
       'land.steps: [] (default)',
@@ -307,10 +311,74 @@ test('null gives the default back and leaves no null in the file', async () => {
   expect(parsed(desk, mine)).toEqual({ usageStopPercent: 20 })
 })
 
-test("the person's file holds no value that is the default", async () => {
-  const desk = sit()
-  await desk.run({ keepWorkingFilesDays: 7, agentModel: 'opus', publishPages: 'ask' })
-  expect(parsed(desk, mine)).toEqual({ publishPages: 'ask' })
+test('a value the person names is kept though it is the default', async () => {
+  const desk = sit({ [mine]: '{"publishPages": "never"}' })
+  const named = { publishPages: 'never', keepWorkingFilesDays: 7, usageStopPercent: 80 }
+  expect((await desk.run(named)).text.split('\n')).toEqual([
+    'publishPages: was never (person), is now never (person)',
+    'keepWorkingFilesDays: was 7 (default), is now 7 (person)',
+    'usageStopPercent: was 80 (default), is now 80 (person)',
+  ])
+  expect(parsed(desk, mine)).toEqual(named)
+})
+
+test('a set-up window left without an answer makes the file empty, and changes none that stands', async () => {
+  for (const [files, after] of [
+    [{}, {}],
+    [{ [mine]: '{"usageStopPercent": 98}' }, { usageStopPercent: 98 }],
+  ] as const) {
+    const desk = sit(files)
+    await changeSettings(desk.$, desk.call, 'person', {}, { isAnswered: true })
+    expect(parsed(desk, mine)).toEqual(after)
+  }
+})
+
+test('a change of the weekly stop names 95 as the default on Ultra', async () => {
+  const run = () => Promise.resolve({ exitCode: 0, stdout: '{"planTier": "max_20x"}', stderr: '' })
+  const onUltra = (files: Readonly<Record<string, string>>) => {
+    const desk = sit(files)
+    Object.assign(desk.$, { process: { run } })
+    return desk
+  }
+  const desk = onUltra({})
+  const answerTo = async (usageStopPercent: number | null) => (await desk.run({ usageStopPercent })).text
+  try {
+    // The plan is asked for anew, as if the program had just been loaded.
+    await readTier(desk.$, true)
+    expect(lineOf((await desk.run()).text, 'usageStopPercent')).toBe('usageStopPercent: 95 (default)')
+    expect(await answerTo(80)).toBe('usageStopPercent: was 95 (default), is now 80 (person)')
+    expect(await answerTo(null)).toBe('usageStopPercent: was 80 (person), is now 95 (default)')
+    const ruled = onUltra(standing([ruling({ usageStopPercent: 100 })]))
+    expect((await ruled.run({ usageStopPercent: 90 })).text).toBe(
+      'usageStopPercent: was 95 (default), is now 90 (person), but 100 (session) comes first and stays in force',
+    )
+  } finally {
+    // The other tests of this file have no plan.
+    const none = { run: () => Promise.resolve({ exitCode: 1, stdout: '{}', stderr: '' }) }
+    Object.assign(desk.$, { process: none })
+    await readTier(desk.$, true)
+  }
+})
+
+test('what the set-up and a yes to commands bring is handed on, and a call that would lose a field is refused', async () => {
+  const { handler, changes, findMisfit: findWrong } = config(sit().$)
+  const { call } = sit()
+  for (const [input, touch] of [
+    [{ setup: 'questions' }, "the person's values"],
+    [{ setup: 'done', answers: { publishPages: 'ask' } }, "the person's values"],
+    [{ project: { gate: 'make' } }, 'the work'],
+  ] as const) {
+    expect([findWrong?.(input), typeof changes === 'function' && changes(input)]).toEqual([null, touch])
+    expect(await handler({ ...call, input })).toEqual({ kind: 'failed', text: notBuilt })
+  }
+  const wrong: readonly JsonObject[] = [
+    { set: {}, setup: 'done' },
+    { answers: {} },
+    { setup: 'questions', answers: {} },
+  ]
+  for (const input of wrong) {
+    expect(findWrong?.(input)).not.toBeNull()
+  }
 })
 
 test('one refused value or unknown name changes nothing of the whole call and is answered with what is allowed', async () => {
@@ -333,7 +401,7 @@ test('one refused value or unknown name changes nothing of the whole call and is
 
 test('a change that changes nothing makes no file', async () => {
   const desk = sit()
-  expect((await desk.run({ gate: null, keepWorkingFilesDays: 7 })).text).toBe(
+  expect((await desk.run({ gate: null, keepWorkingFilesDays: null })).text).toBe(
     'gate: was none (default), is now none (default)\nkeepWorkingFilesDays: was 7 (default), is now 7 (default)',
   )
   expect(desk.engine.steps).toEqual([])
@@ -348,8 +416,8 @@ test("where another value comes first the answer gives the changed file's own ol
   const first = ', but 3 (project) comes first and stays in force'
   expect(await answerTo(5)).toBe(`reviewFixRounds: was 4 (person), is now 5 (person)${first}`)
   expect(parsed(desk, mine)).toEqual({ reviewFixRounds: 5 })
-  expect(await answerTo(2)).toBe(`reviewFixRounds: was 5 (person), is now 2 (default)${first}`)
-  expect(await answerTo(6)).toBe(`reviewFixRounds: was 2 (default), is now 6 (person)${first}`)
+  expect(await answerTo(2)).toBe(`reviewFixRounds: was 5 (person), is now 2 (person)${first}`)
+  expect(await answerTo(6)).toBe(`reviewFixRounds: was 2 (person), is now 6 (person)${first}`)
   expect(await answerTo(null)).toBe(`reviewFixRounds: was 6 (person), is now 2 (default)${first}`)
   expect(parsed(desk, mine)).toEqual({})
 })
@@ -434,7 +502,7 @@ test("a secret in the other conversation's title does not reach the answer that 
 })
 
 test('the person is shown what the coordinator changed, and nothing of what they typed or of what stayed', async () => {
-  const set = { publishPages: 'always', gate: 'make', keepWorkingFilesDays: 7 }
+  const set = { publishPages: 'always', gate: 'make', keepWorkingFilesDays: null }
   const { text, shown } = await callBeside(null, set, {})
   const lines = [
     'gate: was none (default), is now make (project)',
@@ -444,7 +512,7 @@ test('the person is shown what the coordinator changed, and nothing of what they
   // Each by itself, since a terminal draws the beginning of a long line alone.
   expect(shown).toEqual(lines.map(configFileTexts.byClaude))
   expect((await callBeside('composer', set, {})).shown).toEqual([])
-  expect((await callBeside(null, { keepWorkingFilesDays: 7 }, {})).shown).toEqual([])
+  expect((await callBeside(null, { keepWorkingFilesDays: null }, {})).shown).toEqual([])
 })
 
 test('what the coordinator changed is shown though the next file breaks, and so is a value that did not count', async () => {
@@ -457,13 +525,16 @@ test('what the coordinator changed is shown though the next file breaks, and so 
   const set = { gate: 'make', publishPages: 'ask' }
   const shownFirst = configFileTexts.byClaude('gate: was none (default), is now make (project)')
   expect((await callIn(desk, null, set)).shown[0]).toBe(shownFirst)
-  for (const value of [7, null]) {
+  for (const [value, source] of [
+    [7, 'person'],
+    [null, 'default'],
+  ] as const) {
     const { text, shown } = await callBeside(
       null,
       { keepWorkingFilesDays: value },
       { [mine]: '{"keepWorkingFilesDays":"90"}' },
     )
-    const line = 'keepWorkingFilesDays: held a value that did not count, is now 7 (default)'
+    const line = `keepWorkingFilesDays: held a value that did not count, is now 7 (${source})`
     expect([text, shown]).toEqual([line, [configFileTexts.byClaude(line)]])
   }
 })
