@@ -90,7 +90,7 @@ async function describeAgents(
 }
 
 /** Whether the record names the report of its present round, which an end without the call leaves out. */
-const hasReportOfRound = (folder: string, { name, report, rounds = 1 }: Helper): boolean =>
+export const hasReportOfRound = (folder: string, { name, report, rounds = 1 }: Helper): boolean =>
   report === reportPage(folder, name, rounds)
 
 /**

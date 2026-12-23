@@ -18,8 +18,11 @@ import { appendLines, readJson, readLines } from './store.ts'
 /** What an entry is opened with. Its id and its time are the writer's. */
 export type NewEntry = Omit<LedgerEntry, 'id' | 'at'>
 
-/** The fields of an entry that differ from now on. `null` takes the time of `askedAt` off. */
-type Changed = Partial<Omit<NewEntry, 'askedAt'>> & { readonly askedAt?: string | null }
+/** The fields of an entry that differ from now on. `null` takes `askedAt` or `item` off. */
+type Changed = Partial<Omit<NewEntry, 'askedAt' | 'item'>> & {
+  readonly askedAt?: string | null
+  readonly item?: string | null
+}
 
 /** What one call writes into the ledger. */
 interface LedgerCall {
@@ -129,8 +132,8 @@ export async function openEntry(
 }
 
 /**
- * Gives the fields of an entry that differ from now on, as `enter` does. None but `askedAt` can be emptied: an entry that
- * waits no more is closed.
+ * Gives the fields of an entry that differ from now on, as `enter` does. None but `askedAt` and `item` can be
+ * emptied: an entry that waits no more is closed.
  */
 export async function changeEntry(
   $: EngineInterface,
@@ -184,12 +187,13 @@ export async function closeFixed(
   return asWritten(entered)
 }
 
-/** When each entry got the item it holds, by its id. A line that names the same item again gives nothing anew. */
+/** When each entry got the item it holds, by its id. A line that names the item it holds already gives nothing anew. */
 function givenItems(lines: readonly LedgerLine[]): ReadonlyMap<string, { readonly item: string; readonly at: string }> {
   const given = new Map<string, { item: string; at: string }>()
   for (const line of lines) {
     if (line.event === 'close' || line.item === undefined || given.get(line.id)?.item === line.item) continue
-    given.set(line.id, { item: line.item, at: line.at })
+    if (line.item === null) given.delete(line.id)
+    else given.set(line.id, { item: line.item, at: line.at })
   }
   return given
 }
