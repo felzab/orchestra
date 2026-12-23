@@ -1,7 +1,7 @@
 // The handback: what the last reply of a session tells the person, from the files as they stand.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Helper, Plan, Session, Work } from '../mod/core/records.ts'
+import type { Helper, LogLine, Plan, Session, Work } from '../mod/core/records.ts'
 import type { Answer, Caller, JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
@@ -22,10 +22,12 @@ interface State {
   readonly log?: readonly (JsonObject & { readonly kind: string })[]
   readonly files?: Readonly<Record<string, string>>
   readonly surfaces?: readonly string[]
+  /** What Git answers from now on to each look at its branches, a rejection where it ran out of its time. */
+  readonly listed?: () => Promise<{ readonly exitCode: number; readonly stdout: string; readonly stderr: string }>
 }
 
 /** A project in whose session `shop-1` this conversation works, on its own branch unless `session` says otherwise. */
-function project({ session, plan, log = [], files = {}, surfaces = [] }: State) {
+function project({ session, plan, log = [], files = {}, surfaces = [], listed }: State) {
   const conversations = [{ id: me, title: null, since: at }]
   const engine = inProject(
     makeCaller({
@@ -38,8 +40,13 @@ function project({ session, plan, log = [], files = {}, surfaces = [] }: State) 
     }),
   )
   engine.made.run('/shop', ['switch', '-c', 'shop-1'])
+  const { process } = engine.$
   const $ = {
     ...engine.$,
+    process: {
+      run: (...[argv, init]: Parameters<typeof process.run>) =>
+        listed !== undefined && argv.includes('for-each-ref') ? listed() : process.run(argv, init),
+    },
     agent: { list: () => Promise.resolve([]) },
     session: { ...engine.$.session, surfaces: () => Promise.resolve(surfaces) },
   } as unknown as EngineInterface
@@ -62,7 +69,10 @@ function project({ session, plan, log = [], files = {}, surfaces = [] }: State) 
         session: own,
         plan: read('plan.json') as Plan,
         next: null,
-        lines: [],
+        lines: (engine.files.get(`${shop}/log/0001.jsonl`) ?? '')
+          .split('\n')
+          .filter((line) => line !== '')
+          .map((line) => JSON.parse(line) as LogLine),
         endsWork: 'Leave it there.',
         isAgain: false,
       }
@@ -144,15 +154,41 @@ test('each thing of the session stands once under its heading, and last how the 
         requirement('REQ-3', 'It exports.', { carried: { holder: 'shop-2', ruling: null }, session: 'shop-2' }),
         requirement('REQ-4', 'It pays out.', { carried: { holder: 'the bank', ruling: 2 } }),
         requirement('REQ-5', 'It counts stock.', { session: 'shop-2' }),
+        // The step in which the insurer took it over is closed.
+        requirement('REQ-6', 'It insures.', { carried: { holder: 'the insurer', ruling: 3 } }),
       ],
-      items: [item('S1', 'The till', ['REQ-1'], 'b2'), item('S2', 'The drawer', [])],
+      items: [item('S1', 'The till', ['REQ-1'], 'b2'), item('S2', 'The drawer', []), item('S3', 'The shelf', [])],
     },
     log: [
       landing('S1', 'b1', 'src/a.ts'),
       landing('S1', 'b2', 'src/a.ts', 'src/b.ts', 'src/c.ts', 'src/d.ts'),
       landing('S2', 'c1', 'src/gone.ts'),
+      { ...landing('S3', 'a1', 'src/shelf.ts'), session: 'shop-0' },
+      { ...landing('S1', 'a2', 'src/kept.ts'), session: 'shop-0' },
+      { ...landing('S2', 'f1', 'src/old.ts'), session: 'shop-0' },
+      { kind: 'undone', landing: 'f1', revert: 'f2', session: 'shop-0' },
+      // One change of the coordinator's own, in two commits.
+      { ...landing('', 'd1', 'src/own.ts'), agent: null, item: null },
+      { ...landing('', 'd2', 'src/own.ts'), agent: null, item: null },
+      { ...landing('', 'e1', 'src/direct.ts'), agent: null, item: null },
+      {
+        kind: 'gateRan',
+        commit: 'b200000000',
+        commands: [
+          { command: 'pnpm test', exitCode: 0, seconds: 1, output: 'o' },
+          { command: 'pnpm lint', exitCode: 1, seconds: 1, output: 'o' },
+          { command: 'pnpm e2e', exitCode: null, seconds: 1, output: 'o' },
+        ],
+      },
       { kind: 'undone', landing: 'c1', revert: 'c2' },
-      { kind: 'gateRan', commit: 'b200000000', commands: [{ command: 'pnpm test', exitCode: 0, seconds: 1, output: 'o' }] },
+      { kind: 'undone', landing: 'a1', revert: 'a3' },
+      { kind: 'undone', landing: 'd1', revert: 'd3' },
+      { kind: 'undone', landing: 'd2', revert: 'd3' },
+      // Two undos that were undone, so that what they took back stands.
+      { kind: 'undone', landing: 'b2', revert: 'b3' },
+      { kind: 'undone', landing: 'b3', revert: 'b4' },
+      { kind: 'undone', landing: 'a2', revert: 'a4' },
+      { kind: 'undone', landing: 'a4', revert: 'a5' },
       { kind: 'noted', number: 1, note: 'unasked', text: 'The readme was wrong' },
       { kind: 'noted', number: 2, note: 'unasked', text: 'The readme was mended', replaces: 1 },
       { kind: 'noted', number: 3, note: 'by-hand', text: 'The branch was merged by hand' },
@@ -162,10 +198,11 @@ test('each thing of the session stands once under its heading, and last how the 
     files: {
       [`${shop}/ledger/0001.jsonl`]: jsonLines([
         entry('L-1', 'question', 'Blue or red?', 'person'),
-        entry('L-2', 'finding', 'The total rounds down', 'coordinator'),
+        entry('L-2', 'finding', 'The total rounds down', 'coordinator', { requirement: 'REQ-3' }),
         entry('L-3', 'claim', 'src/claimed.ts', 'S1-BUILD'),
         entry('L-4', 'dispatch', 'Dispatch S9-BUILD', 'coordinator'),
         entry('L-5', 'step', 'The bank opens the account', 'the bank', { requirement: 'REQ-4' }),
+        entry('L-6', 'step', 'The colours are to be picked', 'shop-2'),
       ]),
       [`${shop}/amendments.jsonl`]: jsonLines([
         {
@@ -215,33 +252,47 @@ test('each thing of the session stands once under its heading, and last how the 
   const more = [headings.amended, headings.unasked, headings.byHand, headings.next]
   expect([...parts.keys()]).toEqual([...five, ...more])
   const under = (heading: string): string => parts.get(heading) ?? ''
-  expect(under(headings.outcome)).toContain('1 shown to hold, 1 given up on your word, 1 passed on.')
+  expect(under(headings.outcome)).toStartWith('The session `shop-1` has ended.')
+  expect(under(headings.outcome)).toContain('1 shown to hold, 1 given up on your word, 2 passed on.')
   expect(under(headings.outcome)).not.toContain('It counts stock')
-  expect(under(headings.done)).toContain('- The till: `src/a.ts`, `src/b.ts`, `src/c.ts`, 1 more\n\n')
-  expect(under(headings.done)).toContain('on the Git branch `shop-1`')
-  expect(under(headings.done)).not.toContain('The drawer')
-  expect(under(headings.checked)).toContain('1 by a test')
-  expect(under(headings.checked)).toContain('b200000: `pnpm test` passed.')
-  expect(under(headings.yours)).toBe('- Blue or red?')
-  const [found, bank, exported, mine, kept, ...others] = under(headings.left).split('\n')
-  expect(found).toBe('- The total rounds down. With: Claude')
-  expect(bank).toBe('- The bank opens the account. With: the bank')
-  expect(exported).toBe('- It exports. With: shop-2')
-  expect(mine).toMatch(/^- S1-BUILD, .*agent-a7\).*`\/orchestra:start` in this folder asks/)
-  expect(kept).toMatch(/^- S2-BUILD, .*agent-a8\)\. It stays, as you said\.$/)
-  expect(others).toEqual([])
+  expect(under(headings.done)).toStartWith(
+    [
+      '- The till: `src/a.ts`, `src/b.ts`, `src/c.ts`, 1 more',
+      '- A change outside the planned work: `src/direct.ts`',
+      '- Taken back: The shelf: `src/shelf.ts`',
+      '',
+      'All of it is on the Git branch `shop-1`.\n',
+    ].join('\n'),
+  )
+  expect(under(headings.checked)).toStartWith('Shown to hold: 1 by a test.\n')
+  expect(under(headings.checked)).toEndWith(
+    'b200000: `pnpm test` passed, `pnpm lint` failed, `pnpm e2e` did not finish. ' +
+      '7 changes came after that and were not checked by them.',
+  )
+  expect(under(headings.yours)).toBe(
+    '- Blue or red?\n- The work is on the Git branch `shop-1`. ' +
+      'If it is not in `main` yet, tell Claude to merge it before the session `shop-2` begins.',
+  )
+  const [found, bank, colours, exported, mine, kept, ...others] = under(headings.left).split('\n')
+  expect(found).toBe('- The total rounds down. Claude has this.')
+  expect(bank).toBe('- The bank opens the account. The bank has this.')
+  expect(colours).toBe('- The colours are to be picked. This is for the session `shop-2`.')
+  expect(exported).toBe('- It exports. This is for the session `shop-2`.')
+  expect(mine).toMatch(/^- The agent S1-BUILD, .*agent-a7\).*`\/orchestra:start` in this folder asks/)
+  expect(kept).toMatch(/^- The agent S2-BUILD, .*agent-a8\)\. It stays, as you said\.$/)
+  expect(others).toEqual(['- The session `shop-2`. What it builds: the back office.'])
   expect(under(headings.amended)).toBe(
     '- Planned: It adds. Now: It adds up. Given up: It prints. You decided it: Nobody prints.',
   )
   expect(under(headings.unasked)).toBe('- The readme was mended.')
   expect(under(headings.byHand)).toBe('- The branch was merged by hand.')
   expect(under(headings.next)).toStartWith(
-    'Next is `shop-2`: it builds the back office. Open a new conversation in this folder and type `/orchestra:start`.\n\n' +
-      'From your phone: ',
+    'Next is `shop-2`. What it builds: the back office. ' +
+      'Open a new conversation in this folder and type `/orchestra:start`.\n\nFrom your phone: ',
   )
 })
 
-test('with nothing to name the five parts stand alone, and without a branch neither Git nor a check is named', async () => {
+test('with nothing to name the five parts stand alone, and each kind of session names what it has', async () => {
   const files = { [`${data}/barn/work.json`]: earlier }
   const one = project({ files })
   const text = (await one.end()).text
@@ -254,8 +305,12 @@ test('with nothing to name the five parts stand alone, and without a branch neit
     requirements: [requirement('REQ-1', 'It says which till fits.', shown(null))],
     items: [item('S1', 'The comparison', ['REQ-1'])],
   }
-  const reads = partsOf((await project({ files, plan, session: { branch: null, base: null } }).end()).text)
+  const reads = partsOf(
+    (await project({ files, plan, session: { branch: null, base: null, way: 'quick' } }).end()).text,
+  )
   expect(reads.get(headings.done)).toStartWith('- The comparison: `src/planned.ts`\n')
+  expect(reads.get(headings.checked)).toEndWith('No second reader looked at this work.')
+  expect(text).not.toContain('No second reader')
   expect([...reads.values()].join('\n')).not.toMatch(/branch|own checks/)
 
   // The sweep deletes the session's branch once it is merged, and the next session's plan need not say what it builds.
@@ -266,8 +321,54 @@ test('with nothing to name the five parts stand alone, and without a branch neit
     log: [landing('S1', 'b1', 'src/a.ts')],
   })
   const last = partsOf((await merged.end()).text)
-  expect(last.get(headings.done)).toContain('merged into the Git branch `main`')
+  expect(last.get(headings.done)).toContain('Its Git branch `shop-1` is gone. Orchestra deletes it only once')
+  expect(last.get(headings.yours)).toBe(handbackTexts.nothingYours)
+  expect(last.get(headings.left)).toBe('- The session `shop-2`.')
   expect(last.get(headings.next)).toStartWith('Next is `shop-2`. Open a new conversation')
+
+  const planning = project({
+    files,
+    plan: { sessions: [{ ...next, builds: 'The page.', specification: 'specs/shop-2.md' }] },
+    session: { name: 'shop-plan', branch: null, base: null },
+  })
+  const planned = partsOf((await planning.end()).text)
+  expect(planned.get(headings.done)).toStartWith(
+    `- The session \`shop-2\`. What it builds: The page. Its specification: \`${shop}/specs/shop-2.md\`.\n\n` +
+      `The design is in \`${shop}/design\`.`,
+  )
+  expect(planned.get(headings.left)).toBe('- The session `shop-2`. What it builds: The page.')
+})
+
+test('where Git does not answer, nothing is said of the branch, and what needs no Git stays named', async () => {
+  for (const listed of [
+    () => Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: planted' }),
+    () => Promise.resolve({ exitCode: 0, stdout: '', stderr: '' }),
+    () => Promise.reject(new Error('planted: out of time')),
+  ]) {
+    const one = project({
+      listed,
+      log: [landing('S1', 'b1', 'src/a.ts')],
+      files: {
+        ...agentFiles('a7', 'S1-BUILD', { state: 'reported' }),
+        [`${data}/barn/work.json`]: earlier,
+        [`${shop}/ledger/0001.jsonl`]: jsonLines([
+          entry('L-1', 'question', 'Blue or red?', 'person'),
+          entry('L-2', 'finding', 'The total rounds down', 'coordinator'),
+        ]),
+      },
+    })
+    const parts = partsOf(await one.stop())
+    expect(parts.get(headings.done)).not.toContain('Git')
+    expect(parts.get(headings.yours)).toBe('- Blue or red?')
+    expect(parts.get(headings.left)).toStartWith('- The total rounds down. Claude has this.')
+  }
+  const silent = project({
+    listed: () => Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: planted' }),
+    files: agentFiles('a7', 'S1-BUILD', { state: 'reported' }),
+  })
+  expect(partsOf(await silent.stop()).get(headings.left)).toBe(
+    "- Git could not say whether an agent's work is still unmerged.",
+  )
 })
 
 test('where the person ends the work, each requirement nobody closed is named in its words, and the branch of what stays', async () => {
@@ -294,7 +395,7 @@ test('where the person ends the work, each requirement nobody closed is named in
   expect(parts.get(headings.outcome)).toEndWith(`${handbackTexts.unmet}\n- It exports.\n- It counts stock.`)
   expect(parts.get(headings.checked)).toContain(`${handbackTexts.unshown}\n- It prints.\n`)
   expect(parts.get(headings.left)).toContain(handbackTexts.branch('worktree-agent-a7', true))
-  expect(parts.get(headings.left)).not.toContain('With: shop-2')
+  expect(parts.get(headings.left)).not.toContain('shop-2')
   expect(parts.has(headings.next)).toBe(false)
 })
 
@@ -312,4 +413,7 @@ test('the first handback on a computer alone says how updates come by themselves
   expect([updates.terminal.includes('`/plugin`'), updates.terminal.includes('autoUpdate')]).toEqual([true, false])
   const later = project({ files: { [`${data}/barn/work.json`]: earlier } })
   expect(partsOf((await later.end()).text).get(headings.yours)).toBe(handbackTexts.nothingYours)
+  // The person ends the work between two sessions, so the last one had its handback already.
+  const between = partsOf(await project({ session: { end: at } }).stop())
+  expect(between.get(headings.yours)).toBe(handbackTexts.nothingYours)
 })

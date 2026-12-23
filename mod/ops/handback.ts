@@ -16,7 +16,7 @@ import { listBranches } from '../io/workspace.ts'
 import { handbackSteps, handbackTexts } from '../text/handback.ts'
 import { unlandedTexts } from '../text/unlanded-section.ts'
 import { agentKinds } from './agents-section.ts'
-import { landingsIn, leadOf, undosIn } from './undo-parts.ts'
+import { type Landed, landingsIn, leadOf, undosIn } from './undo-parts.ts'
 
 const { headings, line, part } = handbackTexts
 
@@ -51,6 +51,9 @@ interface Judged {
 /** The person ended the work here, in this call or in the one whose handback is given again. */
 const isStopped = ({ endsWork, work }: EndFacts): boolean => endsWork !== null || work.end?.how === 'stopped'
 
+/** The person ended the work between two sessions, when the last one was handed back long ago. */
+const isBetween = ({ endsWork, session }: EndFacts): boolean => endsWork !== null && session.end !== null
+
 /**
  * Each requirement with its state. What was passed on to a session of the plan is open again where the person ended the
  * work, since that session never comes.
@@ -79,8 +82,7 @@ function outcomeOf(facts: EndFacts): string {
   const all = judge(facts)
   const own = ofSession(all, session.name)
   const lines: string[] = []
-  // The work can also be ended between two sessions, when the last one was handed back long ago.
-  if (facts.endsWork === null || session.end === null) {
+  if (!isBetween(facts)) {
     const builds = plan?.sessions.find(({ name }) => name === session.name)?.builds ?? null
     lines.push(handbackTexts.ended(session.name, builds))
     if (own.length > 0) lines.push(handbackTexts.states(count(own.map(({ state }) => state))))
@@ -93,42 +95,75 @@ function outcomeOf(facts: EndFacts): string {
   return part(headings.outcome, lines)
 }
 
-async function describeDone($: EngineInterface, facts: EndFacts): Promise<string> {
-  const { call, folder, session, plan, lines } = facts
-  const landings = landingsIn(lines)
+/** What landed in this session and stands, and what of an earlier session it took back. */
+function changesOf({ lines, session }: EndFacts): { readonly own: readonly Landed[]; readonly takenBack: readonly Landed[] } {
   const undos = undosIn(lines)
-  // A landing stands where none or an even number of undos lead back to it.
-  const stands = (commit: string): boolean =>
-    undos.filter(({ revert }) => leadOf(landings, undos, revert)?.landed.commit === commit).length % 2 === 0
-  const own = landingsIn(lines.filter((one) => one.session === session.name)).filter(({ commit }) => stands(commit))
+  // An undo of a change in several commits has a line for each of them. Two lines edited by hand may lead to one another.
+  const stands = (commit: string, passed: readonly string[] = []): boolean =>
+    passed.includes(commit) ||
+    !undos.some(({ landing, revert }) => landing === commit && stands(revert, [...passed, commit]))
+  const landings = landingsIn(lines)
+  const mine = lines.filter((one) => one.session === session.name)
+  const landed = landingsIn(mine)
+  const undone = undosIn(mine).map(({ landing }) => leadOf(landings, undos, landing)?.landed)
+  return {
+    own: landed.filter(({ commit }) => stands(commit)),
+    takenBack: landings.filter((one) => undone.includes(one) && !landed.includes(one) && !stands(one.commit)),
+  }
+}
+
+/** What Git says, or `null` where it cannot say it, so that a part still names what needs no Git. */
+async function askOrNull<T>({ signal }: EndFacts['call'], asking: Promise<T>): Promise<T | null> {
+  try {
+    return await asking
+  } catch (error) {
+    if (signal.aborted) throw error
+    return null
+  }
+}
+
+/** Whether the session's own branch stands, or `null` where it has none and where Git gave no list. The sweep has run by now. */
+async function hasBranch($: EngineInterface, { call, session }: EndFacts): Promise<boolean | null> {
+  if (session.branch === null) return null
+  const listed = await askOrNull(call, listBranches($, call.place.workspace))
+  // A repository with a session's work has a branch, so an empty list is none that Git gave.
+  if (listed === null || listed.branches.length === 0) return null
+  return listed.branches.includes(session.branch)
+}
+
+const plannedIn = ({ plan }: EndFacts): Plan['sessions'] => (plan?.sessions ?? []).filter(({ state }) => state === 'planned')
+
+async function describeDone($: EngineInterface, facts: EndFacts): Promise<string> {
+  const { folder, work, session, plan } = facts
+  const { own, takenBack } = changesOf(facts)
   const items = plan?.items ?? []
-  const titleOf = (id: string | null): string | null => items.find((item) => item.id === id)?.title ?? null
-  const changes =
-    own.length > 0
-      ? [...new Set(own.map(({ item }) => item))].map((id) =>
-          handbackTexts.change(titleOf(id), [
-            ...new Set(own.filter(({ item }) => item === id).flatMap(({ paths }) => paths)),
-          ]),
-        )
-      : session.branch === null
-        ? // Nothing lands where the session has no branch, so what was planned and proven says what was made.
-          items
-            .filter(({ requirements }) =>
-              ofSession(judge(facts), session.name).some(
-                ({ requirement, state }) => state === 'proven' && requirements.includes(requirement.id),
-              ),
-            )
-            .map(({ title, paths }) => handbackTexts.change(title, paths))
-        : []
+  const byItem = (landings: readonly Landed[], say: typeof handbackTexts.change): readonly string[] =>
+    [...new Set(landings.map(({ item }) => item))].map((id) =>
+      say(items.find((item) => item.id === id)?.title ?? null, [
+        ...new Set(landings.filter(({ item }) => item === id).flatMap(({ paths }) => paths)),
+      ]),
+    )
+  const isPlanSession = session.name === `${work.name}-plan`
+  const changes = [...byItem(own, handbackTexts.change), ...byItem(takenBack, handbackTexts.takenBack)]
+  if (isPlanSession) {
+    for (const { name, builds, specification } of plannedIn(facts)) {
+      changes.push(handbackTexts.session(name, builds, specification === null ? null : `${folder}/${specification}`))
+    }
+  } else if (session.branch === null && changes.length === 0) {
+    // Nothing lands where the session has no branch, so what was planned and proven says what was made.
+    const proven = ofSession(judge(facts), session.name).flatMap(({ requirement: { id }, state }) =>
+      state === 'proven' ? [id] : [],
+    )
+    const made = items.filter(({ requirements }) => requirements.some((id) => proven.includes(id)))
+    changes.push(...made.map(({ title, paths }) => handbackTexts.change(title, paths)))
+  }
   const where: string[] = []
   if (changes.length === 0) where.push(handbackTexts.nothingDone)
   else if (session.branch !== null) {
-    // The sweep has run by now, and it deletes the session's own branch only once all of it is merged.
-    const { branches } = await listBranches($, call.place.workspace)
-    const isMerged = session.base !== null && !branches.includes(session.branch)
-    where.push('', isMerged ? handbackTexts.merged(session.base) : handbackTexts.onBranch(session.branch))
+    const stands = await hasBranch($, facts)
+    if (stands !== null) where.push('', (stands ? handbackTexts.onBranch : handbackTexts.gone)(session.branch))
   }
-  return part(headings.done, [...changes, ...where, '', handbackTexts.files(folder)])
+  return part(headings.done, [...changes, ...where, '', handbackTexts.files(folder, isPlanSession)])
 }
 
 function checksOf(facts: EndFacts): string {
@@ -144,20 +179,34 @@ function checksOf(facts: EndFacts): string {
     said.push('', handbackTexts.unshown, ...unshown.map(({ requirement }) => line(requirement.statement)))
   }
   const gate = lines.filter((one) => isOfKind(one, 'gateRan')).findLast((one) => one.session === session.name)
-  if (gate !== undefined) said.push('', handbackTexts.gate(gate.commit, gate.commands))
+  if (gate !== undefined) {
+    const later = lines.slice(lines.indexOf(gate) + 1)
+    // One undo has a line for each commit it took back.
+    const count = landingsIn(later).length + new Set(undosIn(later).map(({ revert }) => revert)).size
+    said.push('', handbackTexts.gate(gate.commit, gate.commands) + (count === 0 ? '' : ` ${handbackTexts.sinceGate(count)}`))
+  }
   // A session without a branch builds nothing that the project's checks could look at.
   else if (session.branch !== null) said.push('', handbackTexts.noGate)
+  if (session.way === 'quick') said.push('', handbackTexts.noReader)
   return part(headings.checked, said)
 }
 
-async function describeYours($: EngineInterface, { call, work, session }: EndFacts): Promise<string> {
+async function describeYours($: EngineInterface, facts: EndFacts): Promise<string> {
+  const { call, work, session, next } = facts
   const { items, unreadable } = await readOpen($, call, work.name)
   const theirs = items.filter(({ holder }) => holder === 'person').map(({ text }) => line(text))
   const lines = [...unreadable.map(nameFile), ...theirs]
+  const { own, takenBack } = changesOf(facts)
+  const { branch, base } = session
+  if (branch !== null && base !== null && own.length + takenBack.length > 0 && (await hasBranch($, facts)) === true) {
+    lines.push(handbackTexts.toMerge(branch, base, next?.name ?? null))
+  }
   const { items: works } = await findAllWorks($, call.place.roots)
-  const isFirst = works.every((one) =>
-    one.sessions.every(({ name, end }) => end === null || (one.name === work.name && name === session.name)),
-  )
+  const isFirst =
+    !isBetween(facts) &&
+    works.every((one) =>
+      one.sessions.every(({ name, end }) => end === null || (one.name === work.name && name === session.name)),
+    )
   if (isFirst) lines.push(await updatesWay($))
   return part(headings.yours, lines.length === 0 ? [handbackTexts.nothingYours] : lines)
 }
@@ -171,30 +220,34 @@ async function updatesWay($: EngineInterface): Promise<string> {
 }
 
 async function describeLeft($: EngineInterface, facts: EndFacts): Promise<string> {
-  const { call, folder, work, next } = facts
+  const { call, folder, work, plan, next } = facts
   const [ledger, unlanded, agents, now] = await Promise.all([
     readOpen($, call, work.name),
-    unlandedWork($, call, work.name),
+    askOrNull(call, unlandedWork($, call, work.name)),
     readEntries($, agentsFolder(folder), asHelper),
     $.clock.now(),
   ])
+  const isSession = (holder: string | undefined): boolean => plan?.sessions.some(({ name }) => name === holder) === true
   const entries = ledger.items
     // An agent that waits to start, and a path an agent held, end with the session.
     .filter(({ kind, holder }) => holder !== 'person' && kind !== 'claim' && !agentKinds.includes(kind))
-    .map(({ text, holder }) => handbackTexts.held(text, holder))
-  // What the person or somebody outside took over stands in the ledger besides, as a step of theirs.
+    .map(({ text, holder }) => handbackTexts.held(text, holder, isSession(holder)))
+  // What the person or somebody outside took over is left for as long as its step in the ledger is open.
   const carried = judge(facts)
-    .filter(({ requirement: { id }, state }) => state === 'carried' && !ledger.items.some((one) => one.requirement === id))
-    .map(({ requirement: { statement, carried: to } }) => handbackTexts.held(statement, to?.holder ?? ''))
-  const trees = unlanded.map(({ at, ...one }) => {
+    .filter(({ requirement, state }) => state === 'carried' && isSession(requirement.carried?.holder))
+    .map(({ requirement: { statement, carried: to } }) => handbackTexts.held(statement, to?.holder ?? '', true))
+  const trees = unlanded?.map(({ at, ...one }) => {
     const isKept = agents.items.some(({ value }) => value.name === one.agent && value.keptAt !== undefined)
     return [
-      unlandedTexts.line({ ...one, age: at === null ? null : minutesBetween(Date.parse(at), now) }) + '.',
+      handbackTexts.agent(unlandedTexts.line({ ...one, age: at === null ? null : minutesBetween(Date.parse(at), now) })),
       handbackTexts.stays(isKept),
       ...(next === null && one.branch !== null ? [handbackTexts.branch(one.branch, one.commit !== null)] : []),
     ].join(' ')
   })
-  const lines = [...ledger.unreadable.map(nameFile), ...entries, ...carried, ...trees]
+  // None of them comes where the person ended the work.
+  const planned = next === null ? [] : plannedIn(facts).map(({ name, builds }) => handbackTexts.session(name, builds, null))
+  const left = [...entries, ...carried, ...(trees ?? [handbackTexts.unknownWork]), ...planned]
+  const lines = [...ledger.unreadable.map(nameFile), ...left]
   return part(headings.left, lines.length === 0 ? [handbackTexts.nothingLeft] : lines)
 }
 
