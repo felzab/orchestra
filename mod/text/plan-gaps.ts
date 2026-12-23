@@ -24,7 +24,8 @@ const texts: { readonly [K in keyof PlanGaps]: (found: PlanGaps[K]) => string } 
     `These items hold no requirement, so nothing shows that they are done: ` +
     `${listed(items.map(({ id, unknown }) => (unknown.length === 0 ? id : `${id} (it names ${listed(unknown)}, which the plan does not hold)`)))}. ` +
     'With `plan`, move the requirement such an item serves to it, or give it one of its own with its proof, whose source is ' +
-    'such as "derived: L-7". One that nobody needs is given up there by "dropped".',
+    'such as "derived: L-7". One that nobody needs and that has not landed is given up there by ' +
+    '"dropped".',
   early: (pairs) => `${pairs.map(([id, needed]) => planTexts.needsLater(id, needed)).join('; ')}.`,
 }
 
