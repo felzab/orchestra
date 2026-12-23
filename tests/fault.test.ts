@@ -256,12 +256,13 @@ test('a handler that throws twice leaves one file with the count 2, and the pers
   for (let round = 0; round < 2; round += 1) {
     await expect(guard($, place, whole, run)).rejects.toThrow('planted')
     const [path = ''] = issues()[0] ?? []
-    if (round === 0) files.set(path, JSON.stringify({ ...issue(), filed: 'draft' }))
+    // As a release before this one wrote the file.
+    if (round === 0) files.set(path, JSON.stringify({ ...issue(), filed: null }))
     await $.clock.sleep(60_000)
   }
-  const { signature, count, firstSeen, lastSeen, report, filed } = issue()
+  const { signature, count, firstSeen, lastSeen, report } = issue()
   expect(issues().map(([path]) => path)).toEqual([`${data}/issues/${signature}.json`])
-  expect([count, filed]).toEqual([2, 'draft'])
+  expect(count).toBe(2)
   expect(Date.parse(lastSeen) - Date.parse(firstSeen)).toBe(60_000)
   expect(report.versions).toEqual({ plugin: '1.0.0', claudeCode: '2.1.352', system: 'linux 6.6.87' })
   expect(report.where).toEqual({ event: 'turn.start', agent: 'orchestra:writer', permissionMode: 'plan' })

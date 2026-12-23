@@ -223,8 +223,7 @@ are its own.
 
 ## Under the data root
 
-"Nothing yet" in the third column means that this version knows the file and has nothing that writes it.
-"You" means that you, or Claude at your word, write it with an editor.
+"You" in the third column means that you, or Claude at your word, write it with an editor.
 
 ### Beside the works
 
@@ -241,7 +240,6 @@ repository that orchestra set up stays while that repository stands.
 | `held/<workspace>.json` | [The conversation that works in a folder](#heldworkspacejson). It locks nothing and never runs out | Orchestra, when a conversation takes the folder | When you delete it. The end of a session leaves it |
 | `started/<agentId>.json` | [Which work an agent belongs to](#startedagentidjson), by Claude Code's id of it. Where it cannot be read, orchestra does not know the agent as its own: it records none of its messages, its result is not filed, and Claude Code asks before it reads the work's files | Orchestra, when the agent starts | When you delete it, or when [the work goes](#a-work-is-to-go-altogether). Delete none of an agent that still runs |
 | `issues/<signature>.json` | [One fault of orchestra's own](#issuessignaturejson) and how often it was met | Orchestra, at each fault | When you delete it. The report of the fault goes with it, so send it first if you mean to |
-| `issues/<id>.json` | [The draft of a question or a wish](#issuesidjson) to orchestra's makers | Nothing yet | When you delete it |
 | `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep these files | Orchestra | What lies in it, at the end of that test. What a crash left there you can delete |
 
 ### In the folder of a work
@@ -324,8 +322,8 @@ A field inside another is written with a dot, as `end.how`, and one of each entr
 
 | Field | Takes | What it holds |
 | --- | --- | --- |
-| `kind` | one of `excludeLine`, `git`, `gitConfig`, `issue`, `pullRequest`, `comment` | What was made: in this order a line in Git's exclude file, a Git repository, a setting of Git, and on GitHub an issue, a pull request or a comment |
-| `target` | text | The path or the link of it, such as `C:/Users/ada/shop/.git/config` for a setting of Git |
+| `kind` | one of `excludeLine`, `git`, `gitConfig` | What was made: in this order a line in Git's exclude file, a Git repository or a setting of Git |
+| `target` | text | Its path, such as `C:/Users/ada/shop/.git/config` for a setting of Git |
 | `value` | any value or `null` | What was written there, such as `core.longpaths=true` or the line itself, and `null` for a Git repository |
 | `work` | text or `null` | The work it was done for |
 | `session` | text or `null` | The session it was done in |
@@ -398,15 +396,6 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `report.where` | an object | At which event, and in which operation, it came up |
 | `report.where.step` | text or `null` | The step of the operation that broke, where it named one |
 | `report.what` | an object | The class of the error and where in orchestra's code it arose |
-| `filed` | text or `null` | The link of the report, or the word "draft". With `null` nothing was filed |
-
-### `issues/<id>.json`
-
-| Field | Takes | What it holds |
-| --- | --- | --- |
-| `kind` | text | Whether it is a question or a wish |
-| `title` | text | Its title |
-| `sections` | an object | The text of each section under its heading |
 
 ### `<work>/work.json`
 

@@ -28,12 +28,12 @@ export interface Policy {
   readonly digest?: string
 }
 
-export const writtenKinds = ['excludeLine', 'git', 'gitConfig', 'issue', 'pullRequest', 'comment'] as const
+export const writtenKinds = ['excludeLine', 'git', 'gitConfig'] as const
 
 /** One thing orchestra made or changed outside its two roots. */
 export interface WrittenThing {
   readonly kind: (typeof writtenKinds)[number]
-  /** A path or a link. */
+  /** A path. */
   readonly target: string
   readonly value: JsonValue
   /** `null` where it was written with no work in the folder, as a project's setting can be. */
@@ -83,16 +83,6 @@ export interface Issue {
   readonly firstSeen: string
   readonly lastSeen: string
   readonly report: FaultReport
-  /** A link, `draft`, or `null` where nothing was filed. */
-  readonly filed: string | null
-}
-
-/** A draft of a question or a wish. It lies beside the faults and has no `signature`. */
-export interface IssueDraft {
-  readonly kind: string
-  readonly title: string
-  /** Each section's text by its heading. */
-  readonly sections: JsonObject
 }
 
 // In the folder of a work
@@ -921,10 +911,7 @@ const issue = object<Issue>({
     where: { type: 'object', properties: { step: takesNull(text) } },
     what: { type: 'object' },
   }),
-  filed: textOrNull,
 })
-
-const issueDraft = object<IssueDraft>({ kind: text, title: text, sections: { type: 'object' } })
 
 const work = object<Work>(
   {
@@ -1362,7 +1349,6 @@ export const fileSchemas: Readonly<Record<string, Schema>> = {
   'held/<workspace>.json': held,
   'started/<agentId>.json': started,
   'issues/<signature>.json': issue,
-  'issues/<id>.json': issueDraft,
   '<work>/work.json': work,
   '<work>/plan.json': plan,
   '<work>/rulings.jsonl': ruling,
@@ -1435,7 +1421,6 @@ export const asWaitingEntry: Form<WaitingEntry> = formOf(waitingEntry)
 export const asHeld: Form<Held> = formOf(held)
 export const asStarted: Form<Started> = formOf(started)
 export const asIssue: Form<Issue> = formOf(issue)
-export const asIssueDraft: Form<IssueDraft> = formOf(issueDraft)
 export const asWork: Form<Work> = versioned(formOf(work))
 export const asPlan: Form<Plan> = versioned((value) => {
   const read = asFilledPlan(value)

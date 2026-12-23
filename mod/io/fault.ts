@@ -182,7 +182,6 @@ async function saveIssue($: EngineInterface, scope: Scope, report: FaultReport):
     firstSeen: old?.firstSeen ?? at,
     lastSeen: at,
     report,
-    filed: old?.filed ?? null,
   }))
   return written.kind === 'written'
 }

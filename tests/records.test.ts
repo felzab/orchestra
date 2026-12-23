@@ -9,7 +9,6 @@ import {
   asStarted,
   asHelper,
   asIssue,
-  asIssueDraft,
   asLedgerLine,
   asLeftBySetUp,
   asLogLine,
@@ -32,7 +31,6 @@ import type {
   Held,
   Helper,
   Issue,
-  IssueDraft,
   LedgerChange,
   LedgerClose,
   LedgerLine,
@@ -125,9 +123,7 @@ const issue: Required<Issue> = {
   firstSeen: at,
   lastSeen: at,
   report,
-  filed: 'draft',
 }
-const draft: Required<IssueDraft> = { kind: 'wish', title: 'wish: a shorter list', sections: {} }
 const stage: Required<SessionStage> = {
   stage: 'whole',
   number: 1,
@@ -448,8 +444,7 @@ const cases: readonly Case[] = [
   },
   { file: 'held/<workspace>.json', form: asHeld, value: held, nullable: ['title'] },
   { file: 'started/<agentId>.json', form: asStarted, value: started },
-  { file: 'issues/<signature>.json', form: asIssue, value: issue, nullable: ['filed'] },
-  { file: 'issues/<id>.json', form: asIssueDraft, value: draft },
+  { file: 'issues/<signature>.json', form: asIssue, value: issue },
   {
     file: '<work>/work.json',
     form: asWork,
