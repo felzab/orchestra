@@ -135,7 +135,7 @@ class Faults(BookTest):
         self.assertEqual(controls.count, 1)
 
     def test_l(self):
-        """No text is written in the encoding of the computer: https://docs.python.org/3/library/io.html#io-encoding-warning"""
+        """No text is in the computer's own encoding: https://docs.python.org/3/library/io.html#io-encoding-warning"""
         warned = ["-X", "warn_default_encoding", "-W", "error::EncodingWarning"]
         tests = subprocess.run(
             [sys.executable, *warned, "-m", "unittest", "tests.test_holds"], cwd=PROJECT, capture_output=True
