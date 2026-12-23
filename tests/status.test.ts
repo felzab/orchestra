@@ -704,13 +704,18 @@ test('a path that a writer holds is nothing that waits, so a claim leaves what i
   expect(await printedWith('action')).toContain('src/till.ts')
 })
 
-test('a trigger this release does not know stands in quotes', async () => {
+test('a start that waits for the person to allow another round says so, and a trigger this release does not know stands in quotes', async () => {
   const path = `${data}/cart/ledger/0001.jsonl`
-  const held = { ...entry('Held'), id: 'L-2', kind: 'dispatch', agent: 'S4-BUILD', trigger: 'later' }
-  expect(await agentLines(makeAgents({ [path]: `${JSON.stringify(held)}\n` }, []))).toEqual([
-    statusTexts.agentsHeading,
-    '- L-2: S4-BUILD waits to start, until "later"',
-  ])
+  for (const [trigger, words] of [
+    ['rounds', 'until you say whether another round of fixes begins'],
+    ['later', 'until "later"'],
+  ] as const) {
+    const held = { ...entry('Held'), id: 'L-2', kind: 'dispatch', agent: 'S4-BUILD', trigger }
+    expect(await agentLines(makeAgents({ [path]: `${JSON.stringify(held)}\n` }, []))).toEqual([
+      statusTexts.agentsHeading,
+      `- L-2: S4-BUILD waits to start, ${words}`,
+    ])
+  }
 })
 
 test('a conversation that the file in held/ does not name reads of no agent, also after a clear, and leaves their records', async () => {

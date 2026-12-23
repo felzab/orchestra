@@ -125,6 +125,16 @@ test('each stage at each level gives the orders written down beforehand', () => 
         }),
       ],
     ],
+    [
+      'normal, a text outside three of code',
+      { ...normal, ...whole, items: three, outside: ['README.md'] },
+      [
+        {
+          ...{ ...fit, ...ofThree, perspectives: ['code', 'words'], checklists: ['contract', 'data', 'security', 'words'] },
+          ...{ files: ['README.md'], questions: ['ways', 'intent', 'unmentioned'], carries: ['projectRules', 'intent'] },
+        },
+      ],
+    ],
     // The plan names a folder, or not every path that changed.
     [
       'a folder of texts',
@@ -209,6 +219,16 @@ test('each stage at each level gives the orders written down beforehand', () => 
       ],
     ],
     [
+      'a text beside the only part, which is code',
+      { ...whole, ...single, ...outside, items: [item(1)], outside: ['README.md'] },
+      [
+        order({
+          ...{ job: 'review-words', perspectives: ['words'], items: ids(1), files: ['README.md'], holds: requirements(1) },
+          ...{ questions: ['intent', 'unmentioned'], carries: ['projectRules', 'intent', 'disclosure', 'messages'] },
+        }),
+      ],
+    ],
+    [
       'texts alone',
       { ...whole, items: texts },
       [{ ...intent, ...ofTexts, asks: requirements(1, 2), holds: [] }, ...allOf(ofTexts).filter(({ job }) => job !== 'review-code')],
@@ -276,6 +296,15 @@ test('each stage at each level gives the orders written down beforehand', () => 
         ),
       ],
     ],
+    [
+      'thorough, an answer that names no file',
+      { ...whole, ...noCommit, items: [item(1, { paths: [] })] },
+      [
+        { ...intent, items: ids(1), asks: requirements(1) },
+        order({ job: 'review-words', perspectives: ['words'], items: ids(1), holds: requirements(1), carries: ['words'] }),
+        order({ job: 'review-proof', perspectives: ['proof'], items: ids(1), holds: requirements(1), carries: ['proof'] }),
+      ],
+    ],
   ]
   for (const [name, given, orders] of cases) expect([name, ask(given)]).toEqual([name, orders])
 })
@@ -298,6 +327,9 @@ test('a work is one of one part whatever stages, repairs and things handed over 
   })
   const later = { number: 2, name: 'shop-2', state: 'planned', specification: null, preconditions: [] } as const
   const carriedTo = (holder: string) => row(2, { carried: { holder, ruling: 1 } })
+  /** What `review` cut the part S2 as, and the item of its repair, on the same file. */
+  const cutFrom2 = (number: number) => item(number, { stage: 'slice', paths: ['src/2.ts'] })
+  const onSame = item(1, { paths: ['src/2.ts'] })
   const cases: readonly (readonly [string, readonly PlannedItem[], readonly PlannedRequirement[], boolean, Work['kind']?])[] = [
     ['alone', [item(1)], [], true],
     ['beside a stage and one given up', [item(1), item(2, { stage: 'whole' }), item(3, { dropped: 'No.' })], [], true],
@@ -306,9 +338,10 @@ test('a work is one of one part whatever stages, repairs and things handed over 
     ['beside a repair the person asked for', [item(1), item(2)], [row(2, { source: 'sentence 1, derived: L-7' })], false],
     ['beside one the person does', [item(1), item(2)], [carriedTo('person')], true],
     ['beside one for a later session', [item(1), item(2)], [carriedTo('shop-2')], false],
-    ['the one part cut of a review', [item(1, { stage: 'slice' }), item(2)], [], true, 'review'],
-    ['one of two', [item(1, { stage: 'slice' }), item(2), item(3)], [], false, 'review'],
-    ['the repair of what a review found', [item(1), item(2, { stage: 'slice' })], [], true],
+    ['the one part cut of a review', [item(2), cutFrom2(1)], [], true, 'review'],
+    ['the one part cut of a review, planned without a path', [item(2, { paths: [] }), cutFrom2(1)], [], true, 'review'],
+    ['one of two', [item(3), item(2), cutFrom2(1)], [], false, 'review'],
+    ['the repair of what a review found', [item(2), cutFrom2(3), onSame], [], true],
   ]
   for (const [name, items, rows, isOne, kind = 'build'] of cases) {
     const plan: Plan = { format: 1, sessions: [later], items, requirements: [row(1), ...rows] }

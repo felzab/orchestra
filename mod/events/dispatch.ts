@@ -468,7 +468,8 @@ async function promptFor(
 ): Promise<string> {
   // The pages of a reader go by what it reads, since it changes nothing.
   const paths = order.reads.length > 0 ? order.reads : order.paths
-  const files = promptFiles($.plugin.root, scope.place.workspace, { job: order.job, paths, isPlanSession })
+  const read = { job: order.job, paths, isPlanSession, stage: order.stage?.stage, checklists: order.checklists }
+  const files = promptFiles($.plugin.root, scope.place.workspace, read)
   const part = async (file: string) => {
     const found = await readText($, file)
     return found.kind === 'found' ? { path: file, text: found.value } : null

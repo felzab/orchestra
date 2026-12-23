@@ -331,7 +331,7 @@ const kindFields = {
   ending: { step: 'note', words: 'Go on.' },
   counted: { minutes: 90, agents: 31, parts: 7 },
   toldEnd: { end: at },
-  weekFull: { stop: 98, agents: 31, hasExtra: false },
+  weekFull: { stop: 98, hasExtra: false },
   savings: { why: 'grown', agents: 31 },
   waste: { sign: 'dear', job: 'build', parts: 31 },
 } satisfies {

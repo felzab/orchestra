@@ -48,6 +48,7 @@ function readable(more: Readonly<Record<string, string>> = {}) {
     ].join(''),
     [`${shop}/briefs/S1-READ-PLAN.md`]: order,
     [`${shop}/agents/S1-READ-PLAN.json`]: reader('S1-READ-PLAN', 1),
+    '/plugin/checklists/words.md': '---\napplies: ["**/*.md"]\nperspective: [words]\n---\n',
     ...more,
   })
   const { $, files } = engine
@@ -85,7 +86,9 @@ test('one reader gets the note and each unread changed line, and the session sta
   expect(told.exitCode).toBe(1)
   expect(one.orders()).toHaveLength(1)
   const [order = ''] = one.orders()
-  expect(readFacts(order, 'shop-1-READ-PLAN')).toMatchObject({ job: 'read-plan', item: 'shop-1' })
+  expect(readFacts(order, 'shop-1-READ-PLAN')).toMatchObject({
+    ...{ job: 'read-plan', item: 'shop-1', checklists: ['/plugin/checklists/words.md'] },
+  })
   for (const path of [`${shop}/notes/shop-1.md`, `${shop}/specs/shop-2.md`]) expect(order).toContain(path)
   expect(order.match(/REQ-\d+/g)).toEqual(['REQ-3', 'REQ-4'])
   expect(told.text).toContain('"name": "shop-1-READ-PLAN"')

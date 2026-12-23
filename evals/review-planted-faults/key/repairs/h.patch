@@ -1,0 +1,15 @@
+diff --git a/tests/test_desk.py b/tests/test_desk.py
+index df86348..68bad7e 100644
+--- a/tests/test_desk.py
++++ b/tests/test_desk.py
+@@ -54,8 +54,8 @@ class LineTest(BookTest):
+ 
+     def test_a_tool_that_is_set_aside_is_lent_to_nobody_else(self):
+         loans.give_back(self.db, "T-1", TODAY)
+-        with self.assertRaises(Refused):
+-            loans.lend(self.db, "T-1", "1004", TODAY)
++        with self.assertRaisesRegex(Refused, "set aside for another member"):
++            loans.lend(self.db, "T-1", "1003", TODAY)
+ 
+     def test_the_desk_sees_who_is_in_line(self):
+         places.join(self.db, "T-1", "1003", TODAY, "2026-07-01")

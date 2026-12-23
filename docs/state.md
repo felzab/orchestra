@@ -684,8 +684,8 @@ orchestra reads them again, and a line of that kind that lacks one counts as dam
   `agents` how many were still needed, and `parts` how many items of the plan were open. The next session uses it to
   tell a better end.
 - `toldEnd`: Claude was first told when the session's work would be done. `end` is that time.
-- `weekFull`: Claude was told that the work will probably not fit into your week. `stop` is your weekly stop, `agents`
-  how many agents were planned then, and `hasExtra` whether extra usage was on.
+- `weekFull`: Claude was told that the work will probably not fit into your week. `stop` is your weekly stop
+  then, and `hasExtra` whether extra usage was on.
 - `savings`: a reading of the plan for savings became due. `why` is `plan` where the plan was first whole, `grown` where
   it has grown since, and `typed` where you typed the command. `agents` is how many agents were planned then. With
   `firstWriter` none became due: it holds how many were planned when the first of them went out to write.

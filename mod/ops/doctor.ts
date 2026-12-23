@@ -1,10 +1,10 @@
-// Tries on the real disk what the store rests on, with the store's own functions, names each checklist whose field
-// `applies` gives no path, and then shows the health block.
+// Tries on the real disk what the store rests on, with the store's own functions, names each checklist whose header does
+// not say where it holds or who reads by it, and then shows the health block.
 import type { EngineInterface } from 'claude-code'
 import { doctorDataFolder, doctorFolder } from '../core/paths.ts'
 import { entryId } from '../core/time.ts'
 import type { Call, Operation, Outcome, Scope, Written } from '../core/types.ts'
-import { appliesWords, unreadChecklists, type Unread } from '../io/checklists.ts'
+import { appliesWords, perspectives, unreadChecklists, type Unread } from '../io/checklists.ts'
 import { health } from '../io/health.ts'
 import { readText, removeFile, writeText } from '../io/store.ts'
 import { endUnwritten } from '../io/work.ts'
@@ -28,7 +28,7 @@ export function doctor($: EngineInterface): Operation {
     byHand: [
       `${statusTexts.readStateFiles}.`,
       'Write a file in the cache folder and rename it over another, to see that the disk lets you.',
-      statusTexts.readChecklists(appliesWords),
+      statusTexts.readChecklists(appliesWords, perspectives),
     ],
   }
 }
@@ -89,8 +89,12 @@ async function runDoctor($: EngineInterface, call: Call): Promise<Outcome> {
   return { kind: hasPassed ? 'ran' : 'failed', text: [test.join('\n'), ...checklists, block].join('\n\n') }
 }
 
-/** The line that names a checklist whose `applies` gives no path, and why. */
-function lineOf({ path, why, value }: Unread): string {
+/** The line that names a checklist some orders leave out, and why. */
+function lineOf(one: Unread): string {
+  return `${reasonFor(one)}${one.isShippedKept === true ? ` ${statusTexts.shippedKept}` : ''}`
+}
+
+function reasonFor({ path, why, value }: Unread): string {
   switch (why) {
     case 'noHeader':
       return statusTexts.noHeader(path)
@@ -102,6 +106,12 @@ function lineOf({ path, why, value }: Unread): string {
       return statusTexts.unreadGlobs(path, value)
     case 'onlyExcluded':
       return statusTexts.onlyExcluded(path, value)
+    case 'onlyDeclared':
+      return statusTexts.onlyDeclared(path)
+    case 'noPerspective':
+      return statusTexts.noPerspective(path)
+    case 'strangePerspective':
+      return statusTexts.strangePerspective(path, value, perspectives)
     case 'unreadable':
       return statusTexts.checklistUnreadable(path, value)
   }
