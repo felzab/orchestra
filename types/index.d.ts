@@ -80,7 +80,10 @@ declare module 'claude-code' {
        * `done`, or the next turn. Their answers are no rulings.
        */
       setUpOpen: boolean
-      /** What the text at a turn's end has named, each thing with its state then. */
+      /**
+       * What the text at a turn's end has named, each thing with its state then: once in each run of Claude Code, so that a
+       * new start reminds of what is still due.
+       */
       toldDue: string[]
       /** Whether the person typed `/autocompact` with a value in this conversation. */
       choseWindow: boolean

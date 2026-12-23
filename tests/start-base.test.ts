@@ -362,7 +362,8 @@ test('the work of the session before is asked about where it is not merged, and 
     if (said === null) continue
     expect(text).toContain(said)
     expect(text).toContain('call open with "base" at "shop-1"')
-    expect(text).toContain('/orchestra:start after the merge')
+    // Without a server Claude merges it on the person's answer, and nobody types the start again.
+    expect(text.includes('/orchestra:start after the merge')).toBe(given.remotes?.length !== 0)
     expect(shop.sessionsNow()).toHaveLength(sessions)
   }
 

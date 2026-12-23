@@ -107,6 +107,13 @@ function note(found: Note, size: string | null, isRefused: boolean): string {
 }
 
 export const folderTexts = {
+  /** What the coordinator left half made. `mixed` are those of them that held a change of the person's before. */
+  halfMade: (paths: readonly string[], mixed: readonly string[]): string =>
+    `- Claude was changing these files itself when the session stopped, and no commit holds it yet: ${listed(paths)}. ` +
+    (mixed.length === 0 ? '' : `Of these the person had changed ${listed(mixed)} before, so their change can stand there too. `) +
+    'Look with `git diff`, and into each new file, at what was done, and finish it by guide/own-change.md before anything ' +
+    'goes out for that item.',
+
   found:
     'The look at this folder found what follows. What it has you say and do is for work that builds something. For ' +
     'work that only reads, a question, a review or a plan, leave all of it out. There is one exception: before a plan ' +
@@ -128,6 +135,8 @@ export const folderTexts = {
         `on your computer. It lies in a hidden folder named \`.git\` inside this one${size === null ? '' : ` (${size})`}. None ` +
         'of your files changes and nothing is uploaded. From then on several agents can work at once, and you can take ' +
         'back any step with "undo".',
+      '  Where their yes stands already, as for a planned session or in the request itself, say "I set one up" in place of ' +
+        '"With your yes I set one up", and at the end of the turn that it is done.',
     ].join('\n'),
   begun:
     '  Orchestra began to set Git up here and was cut off before the first Git commit. `open` finishes that: the ' +
