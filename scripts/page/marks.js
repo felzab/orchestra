@@ -114,6 +114,9 @@ async function lookAtPictures(check, data) {
     await new Promise((resolve) => Object.assign(picture, { onload: resolve, onerror: resolve, src: data.pictures[exhibits[at].file] }))
     const size = picture.naturalWidth / (exhibits[at].scale ?? 1)
     img.scrollIntoView({ block: 'center', inline: 'center' })
+    // The browser tells of it with its next frame, which here comes at any time or never. Told as late as in `jump`, it would hide
+    // the answer that has the focus.
+    img.closest('.pictures').dispatchEvent(new Event('scroll'))
     const { left, top, width, height } = boxOf(img)
     const percent = Math.round((100 * width) / size)
     const button = img.nextElementSibling
