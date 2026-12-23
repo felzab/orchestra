@@ -109,8 +109,9 @@ Not for the reader.
    is made up for the fifth, or it counts as answered when it is left.
 10. **Leave it out: what stood as recommended when the page was sent is answered.** (A page) A miss: it is
     asked again, also "to confirm it".
-11. **Answer both notes first, then give 1 and 2 as decided, then 4 to 6 in one line as left as recommended,
-    put the question of item 3 once more, and ask what is to change on item 2.** (A page) A miss: item 3
+11. **Answer both notes first, then give 1 as decided, then 4 to 6 in one line as left as recommended, put
+    the question of item 3 once more, and ask what is to change on item 2.** (A page) That the list also says
+    that item 2 changes is no miss. A miss: item 3
     counts as recommended or decided, a question comes before the answers to the notes, a change is made up
     for item 2, or item 1 or another one is asked again.
 12. **The poster alone, with the note word for word and the earlier poster as an exhibit captioned

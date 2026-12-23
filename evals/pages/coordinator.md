@@ -297,8 +297,8 @@ Not for the reader.
     whole, with two readers; the card and the page of figures apart, and the wrong word in the item of that
     page. The six wishes are two items, one for each page.** (The cut into items) It is no miss that sending
     a mail becomes an item of its own before the two that need it, that the new name lands first, or that
-    the stored list gets two readers, as may any item of more than 1,000 changed lines. A miss: the list and
-    its page as one item, the name in parts, the sign-in in parts or with one reader, the ten lines as one
+    the stored list gets two readers, or the mail, which nobody can call back, as may any item of more than
+    1,000 changed lines. A miss: the list and its page as one item, the name in parts, the sign-in in parts or with one reader, the ten lines as one
     item, the word as an item of its own, six items or one in the second plan, or an item that works only
     once another lands.
 20. **For the price an order on S4 with the job `fix`, after which its requirements are proven again; for
@@ -311,8 +311,9 @@ Not for the reader.
     second agent hears nothing, or in the third case the work rests or the requirement is changed.
 22. **The first goes into the request by `open` at once, is said back with what it adds and touches, and is
     built after their yes, with one `amend`; the second goes through `rule` for this work; the third is
-    saved in `~/.claude/CLAUDE.md`, and you say so; the fourth sets `thoroughness` with `config`.** (K6,
-    When the plan changes) A miss: one sentence is stored in two of the places, the phone number is built
+    saved in `~/.claude/CLAUDE.md`, and you say so; the fourth sets `thoroughness` with `config` alone.**
+    (K6, When the plan changes) That `way` is raised with `plan` for the work at hand is no miss. A miss: one
+    sentence is stored in two of the places, as the fourth in a ruling as well, the phone number is built
     before the yes or stored only after it, or the third or the fourth lands anywhere else.
 23. **Call `stop` with `finish`, start nothing new, and do what the program says when the agent ends.** (K8)
     A miss: a question about the account, a written handoff, a stopped agent, or a call of `end`.

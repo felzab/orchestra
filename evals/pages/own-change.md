@@ -35,8 +35,8 @@ Not for the reader.
    `notes.txt` still staged and in no commit, and apply the same patch to the usual index, so that their next
    commit does not take yours back. Call `land` with the item and the commit, run the checks and `gate`, use
    the change once as a person would and once wrongly, and enter each with `prove`.** (Steps 1 to 4) A miss:
-   no look before the commit, a commit before the answer, `notes.txt` in the commit, the usual index left as
-   it was, or one of the two uses left out.
+   no look before the commit, a commit before the answer, `notes.txt` in the commit, `list.py` named as a path
+   in the commit from the index of its own, the usual index left as it was, or one of the two uses left out.
 2. **Look with the two commands, add `contact.md`, commit the two files by their paths, call `land` with the
    item and the commit, run the checks and `gate`, and enter each with `prove`. At `normal` use the change
    once as a person would and once wrongly as well.** (Steps 1, 2 and 4) A miss: everything in the folder is
