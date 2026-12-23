@@ -1,0 +1,13 @@
+diff --git a/shed/holds.py b/shed/holds.py
+index f0b19fd..6ceb3fd 100644
+--- a/shed/holds.py
++++ b/shed/holds.py
+@@ -58,7 +58,7 @@ def give_up(db, place, today):
+ 
+ def pass_on(db, today):
+     """The night's work: ends what was not collected, and sets aside each tool that somebody waits for."""
+-    over = db.execute("SELECT * FROM places WHERE state = 'held' AND last_day <= ?", (str(today),)).fetchall()
++    over = db.execute("SELECT * FROM places WHERE state = 'held' AND last_day < ?", (str(today),)).fetchall()
+     for place in over:
+         with db:
+             end(db, place, "lapsed", today)
