@@ -505,7 +505,7 @@ test('a session that goes on above the stop says so once, and where it takes mor
   expect(await folderOf({ ...paid, items: [item('S1')], log: measured(0.32) }).turn()).toBeNull()
 })
 
-test('a person who is away is told once that the week holds the work back, and as they leave too', async () => {
+test('a person who is away is told once that the week holds the work back', async () => {
   const away = { since: timeAt(now) }
   const folder = folderOf({ items: [item('S1')], work: { away } })
   // At the second end nothing is left to say, and the week is why nothing runs.
@@ -513,19 +513,43 @@ test('a person who is away is told once that the week holds the work back, and a
     await noteTurnEnd(folder.$, ended, run)
     expect([time, folder.submitted.length, folder.pushed]).toEqual([time, 1, [expect.stringContaining(stopped)]])
   }
-  for (const [week, says] of [
-    [96, awayTexts.goesOnHeld],
-    [94, awayTexts.goesOnKept],
-  ] as const) {
-    const { $ } = folderOf({ week })
-    const { text } = await answerCall($, makeRegistry($), callOf('away', 'coordinator', { state: 'on', words: 'Good night' }), run)
-    expect([week, text.includes(says)]).toEqual([week, true])
-  }
   // That the session goes on is no reason to call anybody.
   const goes = { week: 98, settings: { usageStopPercent: 98 }, items: [item('S1')], log: measured(0.32) }
   const on = folderOf({ ...goes, work: { away } })
   expect([await on.holdsBack(), await on.turn(), on.pushed]).toEqual([false, expect.any(String), []])
   expect(await folderOf().holdsBack()).toBe(false)
+})
+
+test('whoever leaves while the week holds the work back reads what it waits for, and of auto mode only where it goes on', async () => {
+  const holds = 'You count as away now. What runs now is finished, and your weekly stop holds the rest back.'
+  const once = 'once the week has begun anew'
+  const on = { settings: { continueAfterReset: true } }
+  const cases: readonly (readonly [string, Given, string, boolean])[] = [
+    ['off', {}, `${holds} It waits for a message of yours ${once}, on ${said(23)}.`, false],
+    [
+      'on, in 23 hours',
+      on,
+      `${holds} It goes on by itself ${once}, on ${said(23)}, if this computer is on and this conversation still open then.`,
+      true,
+    ],
+    ['on, in 25 hours', { ...on, resetsAt: inHours(25) }, `${holds} It waits for a message of yours ${once}, on ${said(25)}.`, false],
+    ['no time', { resetsAt: null }, `${holds} It waits for a message of yours ${once}.`, false],
+    [
+      'begun anew',
+      { week: 3, resetsAt: inHours(160) },
+      'You count as away now. What runs now is finished. The week has begun anew, and the rest waits for a message of yours.',
+      false,
+    ],
+    ['below the stop', { week: 94 }, awayTexts.goesOnKept, true],
+  ]
+  for (const [what, given, says, isAuto] of cases) {
+    const folder = folderOf(given)
+    folder.state.set('mode', 'default')
+    if (what === 'begun anew') folder.state.set('waitsForPerson', 96)
+    // The program answers a typed command itself, so it is no message that lets the work go on.
+    const { text } = await answerCall(folder.$, makeRegistry(folder.$), callOf('away', 'person', { state: 'on', words: 'Bye' }), run)
+    expect([what, text.split('\n\n')[0], text.includes('Switch to auto mode')]).toEqual([what, says, isAuto])
+  }
 })
 
 // The timer

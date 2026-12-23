@@ -20,7 +20,7 @@ const longest = 24 * 60 * 60_000
 const margin = 60_000
 
 /** Milliseconds from now to the reset, where it lies at most 24 hours ahead, or else `null`. */
-async function untilReset($: EngineInterface, resetsAt: string | null): Promise<number | null> {
+export async function untilReset($: EngineInterface, resetsAt: string | null): Promise<number | null> {
   const wait = Date.parse(resetsAt ?? '') - (await $.clock.now())
   return wait >= 0 && wait <= longest ? wait : null
 }

@@ -1,5 +1,6 @@
 // What the person and Claude read while the person is away: as they leave, where something is held for them, on their
 // phone, and as they are back.
+import { momentOf } from './week-stop.ts'
 
 const counted = (count: number, one: string, many: string): string =>
   count === 1 ? `1 ${one}` : `${String(count)} ${many}`
@@ -10,8 +11,7 @@ const short = (text: string): string => {
   return line.length > 80 ? `${line.slice(0, 79)}…` : line
 }
 
-const toAuto = 'Switch to auto mode before you go if the work should go on.'
-const asksForAll = `In this mode agents can change no file and run almost no command until you are back. ${toAuto}`
+const asksForAll = 'In this mode agents can change no file and run almost no command until you are back.'
 
 /** A permission prompt that was refused, with how often it came. */
 export interface RefusedPrompt {
@@ -41,7 +41,17 @@ export const awayTexts = {
   goesOnKept:
     'You count as away now. The approved plan goes on: agents keep working, and what they finish is kept for you.',
   goesOnBetween: 'You count as away now. No session is open, so nothing runs until you are back.',
-  goesOnHeld: 'You count as away now. Your weekly stop holds new work back; what runs now is finished.',
+  /** At the weekly stop. `isByItself` says that the session goes on after the reset without a message of theirs. */
+  goesOnHeld: (resetsAt: string | null, isByItself: boolean): string => {
+    const once = `once the week has begun anew${resetsAt === null ? '' : `, on ${momentOf(resetsAt, ' at ')}`}`
+    const follows = isByItself
+      ? `It goes on by itself ${once}, if this computer is on and this conversation still open then.`
+      : `It waits for a message of yours ${once}.`
+    return `You count as away now. What runs now is finished, and your weekly stop holds the rest back. ${follows}`
+  },
+  /** Below the stop, once the week has begun anew, where the command they typed is no message that lets the work go on. */
+  goesOnAnew:
+    'You count as away now. What runs now is finished. The week has begun anew, and the rest waits for a message of yours.',
   goesOnStopped: 'You count as away now. Your stop still stands, so nothing new starts until you go on.',
   /** Where Claude Code brings no permission prompt to orchestra, as on a Team or Enterprise sign-in. */
   heldQuestions:
@@ -52,8 +62,11 @@ export const awayTexts = {
   modes: {
     default: asksForAll,
     plan: asksForAll,
-    acceptEdits: `In this mode agents can change files, but a command you have not allowed, such as the project's tests, is refused until you are back. ${toAuto}`,
+    acceptEdits:
+      "In this mode agents can change files, but a command you have not allowed, such as the project's tests, is refused until you are back.",
   } as Readonly<Partial<Record<string, string>>>,
+  /** Behind one of `modes`, where new work can start before they are back. */
+  toAuto: 'Switch to auto mode before you go if the work should go on.',
   phone:
     'To hear on your phone when nothing goes on without you, connect Remote Control and switch on "Push when Claude decides" in Claude Code\'s /config.',
   stillHere:
