@@ -107,6 +107,7 @@ const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | '
     capturesFolder: paths.capturesFolder(paths.sessionCacheFolder(roots, '<work>', '<session>')),
     pagesFolder: paths.pagesFolder(paths.sessionCacheFolder(roots, '<work>', '<session>')),
     undoFolder: paths.undoFolder(paths.sessionCacheFolder(roots, '<work>', '<session>'), '<commit>'),
+    reviewFolder: paths.reviewFolder(paths.sessionCacheFolder(roots, '<work>', '<session>'), 'slice', 0).replace('slice-0', '<stage>-<n>'),
   }
 
 test('every path orchestra puts together stands in the list of its files, or is a folder of one', () => {

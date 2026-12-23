@@ -6,6 +6,10 @@ export const briefTexts = {
   /** The agent whose work this one takes up. The order's first block alone holds it, where `status` finds it. */
   succeeds: (name: string) => `Succeeds: ${name}`,
   base: (branch: string, commit: string) => `Base: ${branch} at ${commit}`,
+  /** `stage` names the stage of the review and its number, as its folder does. */
+  stage: (stage: string) => `Stage: ${stage}`,
+  /** The commit a reader reads. */
+  reads: (commit: string) => `Reads: ${commit}`,
 
   succession: 'The work you take up',
   /** The successor's first step, where both agents have a tree. These words are fixed by the specification. */
@@ -45,6 +49,9 @@ export const briefTexts = {
   premises: 'Premises',
   premise: (claim: string, source: string) => `${claim} · source: ${source}`,
   paths: 'Paths',
+  readPaths: 'What you read',
+  /** The lines of the plan that a reader knows by and gives no verdict on. */
+  heldLines: 'Requirement lines you hold as text',
   checklists: 'Checklists',
 
   always: 'How you work with this order',

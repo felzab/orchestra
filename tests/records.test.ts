@@ -43,6 +43,7 @@ import type {
   Plan,
   Policy,
   Ruling,
+  SessionStage,
   Started,
   UnstructuredReport,
   WaitingEntry,
@@ -87,7 +88,8 @@ const besideEntry = {
   harm: 'A bill is too low.',
   likelihood: 'Every cart with taxes.',
   proof: 'grep -n tax src/cart.ts',
-  stage: 'build',
+  stage: 'slice',
+  ruling: 3,
   requirement: 'REQ-4',
   from: 'S1-BUILD 1 F3',
 } as const
@@ -126,6 +128,17 @@ const issue: Required<Issue> = {
   filed: 'draft',
 }
 const draft: Required<IssueDraft> = { kind: 'wish', title: 'wish: a shorter list', sections: {} }
+const stage: Required<SessionStage> = {
+  stage: 'whole',
+  number: 1,
+  item: 'S9',
+  commit: '0123abc',
+  base: '0a1b2c3',
+  tree: 'worktree',
+  readers: ['S9-READ'],
+  fixes: 1,
+  endedAt: at,
+}
 const work: Required<Work> = {
   format: 1,
   name: 'shop',
@@ -154,6 +167,7 @@ const work: Required<Work> = {
       carried: ['src/price.ts'],
       sweptAt: at,
       mayUseCredits: true,
+      stages: [stage],
     },
   ],
   away: { since: at, told: ['waits'] },
@@ -200,6 +214,10 @@ const plan: Required<Plan> = {
       landed: '0123abc',
       after: ['S2'],
       dropped: 'It is in S2 now.',
+      stage: 'whole',
+      tier: 'high',
+      face: true,
+      flows: ['ordering'],
     },
   ],
   context: [1, 'ruling 2'],
@@ -257,12 +275,21 @@ const given: Required<GivenReport> = {
   besides: ['The price list is old.'],
   notTested: ['A cart of a thousand items.'],
   riskiestLine: 'src/cart.ts :: total',
+  stage: 'slice',
+  commit: '0123abc',
+  evidenceHolds: [{ id: 'REQ-4', holds: true, reason: 'The test was red without the line.' }],
+  verdicts: [{ entry: 'L-3', verdict: 'refuted', proof: 'src/cart.ts adds the taxes.' }],
+  reread: [{ entry: 'L-3', state: 'closed', evidence: 'npm test, exit 0' }],
+  checks: [{ check: 'npm test', exitCode: 0 }],
+  unread: [{ what: 'src/price.ts', left: 'All of it.' }],
 }
 const unstructured: Required<UnstructuredReport> = {
   name: 'CART',
   round: 2,
   at,
   unstructured: 'I am done.',
+  stage: 'slice',
+  commit: '0123abc',
 }
 /** Without the two fields whose `null` stands in a change, as tests/ledger.test.ts shows. */
 const changed: Omit<Required<LedgerChange>, 'askedAt' | 'item'> = {
@@ -300,6 +327,8 @@ const kindFields = {
   judged: { agent: 'CART', round: 1, verdict: 'sent-back', reason: 'The total is wrong.' },
   noted: { number: 2, note: 'mishap', text: 'A test was red for an hour.', replaces: 1 },
   ending: { step: 'note', words: 'Go on.' },
+  toldEnd: { end: at },
+  savings: { why: 'grown', agents: 31 },
 } satisfies {
   readonly [
     K in
@@ -314,6 +343,8 @@ const kindFields = {
       | 'judged'
       | 'noted'
       | 'ending'
+      | 'toldEnd'
+      | 'savings'
   ]: LogFields<K>
 }
 /** The fields of these lines that read as `null` where a file leaves them empty, and those that read as missing. */
@@ -415,6 +446,7 @@ const cases: readonly Case[] = [
     form: asWork,
     value: work,
     nullable: [
+      ...['commit', 'base', 'tree'].map((name) => `sessions.0.stages.0.${name}`),
       'remote',
       'confirmed',
       'end',
@@ -426,9 +458,10 @@ const cases: readonly Case[] = [
       'sessions.0.stoppedAt',
     ],
     optional: [
-      ...['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits'].map(
+      ...['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits', 'stages'].map(
         (name) => `sessions.0.${name}`,
       ),
+      ...['fixes', 'endedAt'].map((name) => `sessions.0.stages.0.${name}`),
       'away',
       'away.told',
     ],
@@ -449,7 +482,7 @@ const cases: readonly Case[] = [
       ...['kind', 'needs', 'session', 'carried', 'dropped', 'notBuilt', 'evidence'].map(
         (name) => `requirements.0.${name}`,
       ),
-      ...['landed', 'after', 'dropped'].map((name) => `items.0.${name}`),
+      ...['landed', 'after', 'dropped', 'stage', 'tier', 'face', 'flows'].map((name) => `items.0.${name}`),
     ],
   },
   {
@@ -457,9 +490,12 @@ const cases: readonly Case[] = [
     form: asReport,
     value: given,
     nullable: ['findings.0.proof'],
-    optional: ['notTested', 'riskiestLine', 'findings.0.unproven'],
+    optional: [
+      ...['notTested', 'riskiestLine', 'findings.0.unproven', 'stage', 'commit'],
+      ...['evidenceHolds', 'verdicts', 'reread', 'checks', 'unread'],
+    ],
   },
-  { file: '<work>/reports/<NAME>.<round>.json', form: asReport, value: unstructured },
+  { file: '<work>/reports/<NAME>.<round>.json', form: asReport, value: unstructured, optional: ['stage', 'commit'] },
   {
     file: '<work>/agents/<NAME>.json',
     form: asHelper,

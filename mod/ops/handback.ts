@@ -1,4 +1,4 @@
-// The parts of the handback, the reply that closes a session: five that stand together, three that stand where they have
+// The parts of the handback, the reply that closes a session: five that stand together, what follows them where it has
 // something to name, and last how the next session begins. After a small work one paragraph stands in the place of the five.
 import type { EngineInterface } from 'claude-code'
 import { isPlanning } from '../core/names.ts'
@@ -16,6 +16,8 @@ import { findAllWorks } from '../io/works.ts'
 import { listBranches } from '../io/workspace.ts'
 import { handbackSteps, handbackTexts } from '../text/handback.ts'
 import { agentKinds } from './agents-section.ts'
+import { describeFigures, describeWishes } from './end-final.ts'
+import { describeUnread } from './end-review.ts'
 import { findUnread, outlives } from './end-waiting.ts'
 import { readTable } from './plan-show.ts'
 import { isStanding, type Landed, landingsIn, leadOf, undosIn } from './undo-parts.ts'
@@ -31,7 +33,7 @@ export function handbackParts($: EngineInterface): readonly EndPart[] {
     return paragraph ?? outcomeOf($, facts)
   }
   const unlessTold =
-    (describe: (facts: EndFacts) => Promise<string>) =>
+    (describe: (facts: EndFacts) => Promise<string | null>) =>
     (facts: EndFacts): Promise<string | null> =>
       told.has(facts.call) ? Promise.resolve(null) : describe(facts)
   return [
@@ -40,6 +42,8 @@ export function handbackParts($: EngineInterface): readonly EndPart[] {
     { kind: 'section', name: handbackSteps.checked, text: unlessTold((facts) => checksOf($, facts)) },
     { kind: 'section', name: handbackSteps.yours, text: unlessTold((facts) => describeYours($, facts)) },
     { kind: 'section', name: handbackSteps.left, text: unlessTold((facts) => describeLeft($, facts)) },
+    { kind: 'section', name: handbackSteps.unread, text: (facts) => describeUnread($, facts) },
+    { kind: 'section', name: handbackSteps.wishes, text: (facts) => describeWishes($, facts) },
     { kind: 'section', name: handbackSteps.amended, text: (facts) => describeAmended($, facts) },
     {
       kind: 'section',
@@ -51,6 +55,7 @@ export function handbackParts($: EngineInterface): readonly EndPart[] {
       name: handbackSteps.byHand,
       text: (facts) => Promise.resolve(notesOf(facts, 'by-hand', headings.byHand)),
     },
+    { kind: 'section', name: handbackSteps.figures, text: unlessTold((facts) => describeFigures($, facts)) },
     { kind: 'section', name: handbackSteps.next, text: (facts) => Promise.resolve(nextOf(facts)) },
   ]
 }

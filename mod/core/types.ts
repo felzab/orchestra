@@ -6,7 +6,8 @@
 // taken out of a list. So no type here holds it: it is the first parameter of each function that needs it, and a list
 // whose entries need it is built by a function that takes it, each entry closing over it.
 import type { History } from './folder.ts'
-import type { Helper, LogLine, Plan, PlannedItem, PlannedSession, Session, Work } from './records.ts'
+import type { ReaderPlan } from './readers.ts'
+import type { Helper, LogLine, Plan, PlannedItem, PlannedSession, Session, Stage, Work } from './records.ts'
 
 export type JsonValue = string | number | boolean | null | readonly JsonValue[] | JsonObject
 export interface JsonObject {
@@ -267,6 +268,21 @@ interface OrderFacts {
   /** The name of the job's page, such as `build`. */
   readonly job: string
   readonly session: Session
+  /** What a stage of the review adds. Missing in every order that `review` did not write. */
+  readonly reading?: ReadingFacts
+}
+
+/** What `review` knows of the reading an order is for. */
+export interface ReadingFacts {
+  readonly stage: Stage
+  readonly number: number
+  readonly commit: string | null
+  /** The stage's folder, and the tree to read: the stage's own or the writer's. */
+  readonly folder: string
+  readonly tree: string | null
+  /** The paths that are read, by which its checklists and its guide pages are chosen. */
+  readonly paths: readonly string[]
+  readonly reader: ReaderPlan
 }
 
 /** Lines that every order meeting its condition holds. */
@@ -324,6 +340,12 @@ export interface ChecklistRule {
     readonly item: PlannedItem
     readonly job: string
     readonly work: Work
+    readonly stage?: Stage
+    /** What is read, in place of the item's paths. */
+    readonly paths?: readonly string[]
+    /** The names a call or a reader's plan gives, among which `applies` still chooses. */
+    readonly checklists?: readonly string[]
+    readonly isFace?: boolean
   }) => Promise<Gathered<string>>
 }
 

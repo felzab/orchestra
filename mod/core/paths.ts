@@ -1,6 +1,7 @@
 // Where orchestra's files stand: the one place that puts a path together. The list of their names is files.ts.
 import type { Place, Roots } from './types.ts'
 import { ownFolders } from './files.ts'
+import type { Stage } from './records.ts'
 import { toHex } from './time.ts'
 
 /** What decides the two roots, each `null` where it is not set. */
@@ -104,6 +105,9 @@ export const setUpFolder = (sessionFolder: string, agentId: string): string =>
   scratchFolder(sessionFolder, `agent-${agentId}`)
 /** What the project's own commands printed at `gate` and `land`. */
 export const gateFolder = (sessionFolder: string): string => `${sessionFolder}/gate`
+/** What the readers of one stage of the review read: `tree/`, `change.diff`, `messages.txt` and a `fix-<n>.diff` for each fix. */
+export const reviewFolder = (sessionFolder: string, stage: Stage, number: number): string =>
+  `${sessionFolder}/review/${stage}-${String(number)}`
 /** Pictures of what is built. */
 export const capturesFolder = (sessionFolder: string): string => `${sessionFolder}/captures`
 /** The pages the person decides on. */

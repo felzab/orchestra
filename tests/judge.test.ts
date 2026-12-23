@@ -119,7 +119,7 @@ test('what a report leaves open stands in the ledger, and the answer names it wi
   const { text, exitCode } = await made.judge()
   expect(exitCode).toBe(0)
 
-  const common = { event: 'open', kind: 'finding', holder: 'coordinator', stage: 'build' }
+  const common = { event: 'open', kind: 'finding', holder: 'coordinator' }
   const { harm, likelihood, proof } = finding('')
   const entry = (id: string, title: string, weight: string, from: string) => ({
     ...common,

@@ -229,11 +229,11 @@ const unmetIn = ({ requirements }: GivenReport): GivenReport['requirements'] =>
  */
 function entriesOf(
   report: GivenReport,
-  { name, job }: Helper,
+  { name }: Helper,
   planned: readonly PlannedRequirement[],
 ): readonly Reported[] {
   const at = `${name} ${String(report.round)}`
-  const common = { kind: 'finding', holder: 'coordinator', ...(typeof job === 'string' ? { stage: job } : {}) }
+  const common = { kind: 'finding', holder: 'coordinator' }
   return [
     ...unmetIn(report).map(({ id, verdict, evidence }) => ({
       ...common,

@@ -6,7 +6,7 @@
 import type { EngineInterface } from 'claude-code'
 import { isSessionName } from '../core/names.ts'
 import { briefFile, planFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
-import { asPlan, asRuling, asWork, type LedgerEntry, type Plan, type Work } from '../core/records.ts'
+import { asPlan, asRuling, asWork, type LedgerEntry, type Plan, stages, type Work } from '../core/records.ts'
 import { judgeRuling, standingRulings } from '../core/sources.ts'
 import type { Call, InputSchema, JsonObject, Operation, Outcome, Schema, Unreadable } from '../core/types.ts'
 import { look } from '../io/holder.ts'
@@ -91,7 +91,7 @@ const besides: Readonly<Record<string, Schema>> = {
   harm: text(settleFields.harm),
   likelihood: text(settleFields.likelihood),
   proof: text(settleFields.proof),
-  stage: text(settleFields.stage),
+  stage: { enum: stages, description: settleFields.stage },
   item: itemId,
   options,
   recommended: text(settleFields.recommended),

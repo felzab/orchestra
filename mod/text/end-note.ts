@@ -13,7 +13,10 @@ const bytes = (size: number): string => `${String(size)} bytes`
 export const endNoteTexts = {
   // The page
   title: (session: string): string => `# What ${session} leaves for the next session`,
-  /** The headings in the order of the page. What was done unasked is for the person and stands in the handback alone. */
+  /**
+   * The headings in the order of the page. What was done unasked is for the person and stands in the handback alone, and
+   * what became of a proposed saving is for the next reading of the plan for savings.
+   */
   headings: [
     ['most-important', '## Most important'],
     ['mishap', '## What went wrong'],
@@ -27,9 +30,10 @@ export const endNoteTexts = {
     rule: 'The rule it leaves',
     reason: 'Why',
     reopenedBy: 'What would reopen it',
+    fate: 'What became of it',
   } satisfies Readonly<Record<DetailField, string>>,
   detail: (label: string, text: string): string => `  - ${label}: ${text}`,
-  /** True too where something was done unasked, which stands in the handback alone. */
+  /** True too where only what stands under no heading was noted. */
   nothing: 'Nothing was noted for the next session.',
 
   // Why the session goes on

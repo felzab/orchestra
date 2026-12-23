@@ -25,6 +25,7 @@ const detailsOf: Readonly<Record<NoteKind, readonly DetailField[]>> = {
   rejected: ['reason', 'reopenedBy'],
   'by-hand': [],
   unasked: [],
+  savings: ['fate'],
 }
 export const detailFields: readonly DetailField[] = Object.values(detailsOf).flat()
 

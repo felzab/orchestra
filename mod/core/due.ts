@@ -3,6 +3,7 @@ import { isClosedByStart } from '../text/dispatch.ts'
 import { dueTexts } from '../text/due.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
 import { acceptedOf, idleItems, isElsewhere, readyItems } from './ready.ts'
+import { type SavingsLook, savingsDue } from './savings.ts'
 import {
   type Helper,
   isOfKind,
@@ -47,15 +48,21 @@ interface Due {
 const mark = 'due '
 
 /**
- * The line, or `null` where nothing is due that `told` does not hold, what `told` is from then on, and the entries to be
- * closed. A thing that is not due now, or is silent, leaves `told`, so that it is named once it is due again. A dispatch
+ * The line, or `null` where nothing is due that `told` does not hold, what `told` is from then on, the entries to be
+ * closed, and what a look at the plan for savings found, which the caller notes. A thing that is not due now, or is
+ * silent, leaves `told`, so that it is named once it is due again. A dispatch
  * with `reset` or `go-on` that no start closes is closed at the end of a turn after the one that named it: a line that did not go in
  * is named again, and an entry closed with it would be lost. An action stays open until the coordinator settles it.
  */
 export function nameDue(
   facts: DueFacts,
   told: readonly string[],
-): { readonly line: string | null; readonly told: readonly string[]; readonly closes: readonly string[] } {
+): {
+  readonly line: string | null
+  readonly told: readonly string[]
+  readonly closes: readonly string[]
+  readonly savings: SavingsLook | null
+} {
   const entries = findCome(facts)
   const { reports, accepted, sentBack, ready } = findSteps(facts)
   const questions = facts.entries.filter(({ kind }) => kind === 'question')
@@ -68,6 +75,13 @@ export function nameDue(
     .map(({ id }) => id)
   // One thing, since the sentence counts them: one that did not fit into a dialog is named again with those that are left.
   const unasked = open.length === 0 ? [] : [{ key: `unasked ${open.join(' ')}` }]
+  const savings = savingsDue(facts)
+  // Its reader is an agent, so it is named only once one may start.
+  const isSilent = facts.isWeekHeld || facts.session.stoppedAt !== null
+  const saving =
+    savings === null || savings.sentence === null || isSilent
+      ? []
+      : [{ key: `savings ${savings.key}`, sentence: savings.sentence }]
 
   const isTold = ({ key }: Due): boolean => told.includes(`${mark}${key}`)
   const fresh = <T extends Due>(all: readonly T[]): readonly T[] => all.filter((one) => !isTold(one))
@@ -80,8 +94,9 @@ export function nameDue(
     ...fresh(sentBack).map(({ item, name }) => dueTexts.sentBack(item, name)),
     ...fresh(asking).map((one) => dueTexts.question(one.id, one.agent, one.hasEnded)),
     ...fresh(unasked).map(() => dueTexts.unasked(open.length)),
+    ...fresh(saving).map(({ sentence }) => sentence),
   ]
-  const due: readonly Due[] = [...reports, ...entries, ...ready, ...accepted, ...sentBack, ...asking, ...unasked]
+  const due: readonly Due[] = [...reports, ...entries, ...ready, ...accepted, ...sentBack, ...asking, ...unasked, ...saving]
   return {
     line: sentences.length === 0 ? null : [dueTexts.opening, ...sentences].join(' '),
     told: [...told.filter((key) => !key.startsWith(mark)), ...due.map(({ key }) => `${mark}${key}`)],
@@ -89,6 +104,7 @@ export function nameDue(
       .filter((one) => isTold(one) && (one.entry.trigger === 'reset' || one.entry.trigger === 'go-on'))
       .filter(({ entry }) => entry.kind === 'dispatch' && !isClosedByStart(entry))
       .map(({ entry }) => entry.id),
+    savings,
   }
 }
 

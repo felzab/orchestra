@@ -137,7 +137,7 @@ test('a dispatch that waits for a free place keeps every item back, and is named
   expect(nameIn({ ...facts, running: ['S2-BUILD'] }).line).toBeNull()
   // Silent while the week holds, it is not told, so it is named once the week lets new agents start.
   const held = nameIn({ ...facts, isWeekHeld: true })
-  expect(held).toEqual({ line: null, told: [], closes: [] })
+  expect(held).toEqual({ line: null, told: [], closes: [], savings: null })
   expect(nameIn(facts, held.told).line).toBe(free)
 })
 

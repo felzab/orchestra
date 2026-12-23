@@ -6,9 +6,12 @@ import { nameFile, ran } from '../io/work.ts'
 import { askAboutAgents, askAboutReports, endPartTexts } from '../text/end-parts.ts'
 import { endTexts } from '../text/end.ts'
 import { stopTexts } from '../text/stop.ts'
+import { finalParts } from './end-final.ts'
 import { noteParts } from './end-note.ts'
 import { planParts } from './end-plan.ts'
 import { readingParts } from './end-reading.ts'
+import { reviewParts } from './end-review.ts'
+import { stageParts } from './end-stages.ts'
 import { findUnread } from './end-waiting.ts'
 import { weekStopParts } from './end-week-stop.ts'
 import { handbackParts } from './handback.ts'
@@ -16,13 +19,17 @@ import { handbackParts } from './handback.ts'
 /**
  * Bars and questions are asked in this order. The agents come behind what only reads, so that none is stopped for an end
  * that is declined anyway, and before the note and its reader, who is an agent too. The reports come behind the agents,
- * since one may be filed while the person thinks about the question.
+ * since one may be filed while the person thinks about the question, and what is still to be read behind them, since a report
+ * may have said that it was.
  */
 export function endParts($: EngineInterface): readonly EndPart[] {
   return [
     ...planParts($),
     ...agentParts($),
     { kind: 'bar', name: askAboutReports, ask: (facts) => askReports($, facts) },
+    ...stageParts($),
+    ...reviewParts($),
+    ...finalParts($),
     ...noteParts($),
     ...readingParts($),
     ...handbackParts($),

@@ -26,6 +26,7 @@ test('each operation touches and is called by what the design says', () => {
     ['amend', 'the work', ['coordinator'], true],
     ['brief', 'the work', ['coordinator'], true],
     ['report', 'outside the work', ['agent'], true],
+    ['review', 'the work', ['coordinator'], true],
     ['judge', 'the work', ['coordinator'], true],
     ['settle', 'the work', ['coordinator'], true],
     ['prove', 'the work', ['coordinator'], true],
@@ -42,6 +43,7 @@ test('each operation touches and is called by what the design says', () => {
     ['end', 'the work', ['coordinator'], true],
     ['remove', 'outside the work', ['person'], false],
     ['render', 'nothing', ['coordinator', 'agent'], true],
+    ['issue', 'nothing', ['coordinator'], true],
   ])
 })
 

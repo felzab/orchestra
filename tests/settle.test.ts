@@ -144,7 +144,7 @@ test('each kind is opened with its holder, listed by status and closed, and what
   ])
   const triggers = ['landed:S1', 'landed:S2', 'reported:S1-BUILD', 'slot', 'reset', 'go-on']
   const opened: readonly (JsonObject & { kind: string; text: string; holder: string })[] = [
-    { ...finding, text: 'The till is slow.', proof: 'A run.', stage: 'the gate', item: 'S1' },
+    { ...finding, text: 'The till is slow.', proof: 'A run.', stage: 'whole', item: 'S1' },
     { kind: 'step', text: 'Renew the certificate.', holder: 'person' },
     { kind: 'upstream', text: 'The printer driver stops.', holder: 'https://example.org/issues/7' },
     { kind: 'question', text: 'Which colour?', holder: 'person', options: ['Red', 'Blue'], recommended: 'Red' },

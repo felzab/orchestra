@@ -17,7 +17,7 @@ export const settleFields = {
   harm: 'For a finding: what goes wrong.',
   likelihood: 'For a finding: how likely that is, and by what evidence.',
   proof: 'For a finding: what shows it.',
-  stage: 'For a finding: the stage of the work that found it.',
+  stage: 'For a finding: the stage of the review that found it. Left out where none did.',
   item: "An item of the plan, such as S7. The item's next landing whose work begins after this call closes the finding as fixed.",
   options: 'For a question: what the person can choose from.',
   recommended: 'For a question: the one of its options that is recommended.',

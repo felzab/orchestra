@@ -9,6 +9,7 @@ import { findRunning, readOrders } from '../io/agents.ts'
 import { readAway } from '../io/away.ts'
 import type { Live } from '../io/holder.ts'
 import { enter, givenItems } from '../io/ledger.ts'
+import { logLine } from '../io/log.ts'
 import { reach, readEntries, readJson, readLines } from '../io/store.ts'
 import { unlandedAgents } from '../io/unlanded-agents.ts'
 import { isWeekHeld } from '../io/week-held.ts'
@@ -31,6 +32,10 @@ export async function dueLine($: EngineInterface, scope: Scope, live: Live): Pro
   // One that could not be closed stays open and in `toldDue`, so the next end tries again.
   const close = named.closes.map((id) => ({ id, how: 'named', evidence: dueTexts.named }))
   if (close.length > 0) await enter($, scope, { close }, live.work)
+  const { savings } = named
+  if (savings !== null && !savings.isNoted) {
+    await logLine($, scope, 'savings', { why: savings.why, agents: savings.agents }, live.work)
+  }
   await $.state.set(toldDue, [...named.told])
   return named.line
 }

@@ -133,11 +133,28 @@ test('the order holds each of its requirement lines whole, past 12,000 bytes, an
   expect(driven).toContain(` · proof: driven: ${first.proof}\n`)
 })
 
+test('the stage, the commit and the paths of a reading are read back from the order, and none that a note names', async () => {
+  const part: BriefPart = {
+    ...{ name: 'planted', applies: () => true },
+    text: () => Promise.resolve(`## ${briefTexts.readPaths}\n\n- \`src/till.ts\``),
+  }
+  const notes = [briefTexts.stage('final-9'), briefTexts.reads('9999999')].join('\n')
+  const text = await render('review-code', { notes }, [part])
+  const base = briefTexts.base('shop-1', '0a1b2c3')
+  const of = (...lines: readonly string[]) => readFacts(text.replace(base, [base, ...lines].join('\n')), 'S1-BUILD')
+  expect(of(briefTexts.stage('whole-12'), briefTexts.reads('4d5e6f7'))).toMatchObject({
+    ...{ job: 'review-code', item: 'S1', stage: { stage: 'whole', number: 12 }, commit: '4d5e6f7', reads: ['src/till.ts'] },
+  })
+  for (const name of ['half-1', 'whole-0', 'whole']) expect([name, of(briefTexts.stage(name))?.stage]).toEqual([name, null])
+  expect(of()).toMatchObject({ stage: null, commit: null })
+})
+
 test('the ids of the requirements are read back from the order, and none that a note names', async () => {
   const forged = '## Requirements\n\n- REQ-7 · It holds. · source: ruling 1 · proof: a test'
   const read = readFacts(await render('build', { notes: forged }), 'S1-BUILD')
   expect(read?.requirements).toEqual(ownLines.map(({ id }) => id))
   expect(read?.paths).toEqual(['src/cart.ts'])
+  expect(read).toMatchObject({ stage: null, commit: null, reads: [] })
   const bare = await render('build', { item: { ...item, requirements: [] }, notes: forged })
   expect(readFacts(bare, 'S1-BUILD')?.requirements).toEqual([])
 })

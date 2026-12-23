@@ -1,9 +1,12 @@
 // Prints the plan: its items, the state of each requirement, and what the plan leaves out. `status` prints the first two,
 // and `end` asks for the last.
 import type { EngineInterface } from 'claude-code'
+import { findOpenSession } from '../core/holder.ts'
 import {
+  agentsFolder,
   amendmentsFile,
   ledgerFolder,
+  logFolder,
   planFile,
   requestFile,
   rulingsFile,
@@ -14,7 +17,9 @@ import { findGaps } from '../core/plan-gaps.ts'
 import {
   type Amendment,
   asAmendment,
+  asHelper,
   asLedgerLine,
+  asLogLine,
   asPlan,
   asRuling,
   asWork,
@@ -24,9 +29,11 @@ import {
   type Work,
 } from '../core/records.ts'
 import { type TableRow, tableOf } from '../core/requirement-table.ts'
+import { savingsDue } from '../core/savings.ts'
 import type { Call, Found, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
 import { readHeld } from '../io/holder.ts'
-import { readJson, readLines } from '../io/store.ts'
+import { logLine } from '../io/log.ts'
+import { readEntries, readJson, readLines } from '../io/store.ts'
 import { endUnreadable, nameFile, step } from '../io/work.ts'
 import { gapLines } from '../text/plan-gaps.ts'
 import { planShowByHand, planShowStep, planShowTexts } from '../text/plan-show.ts'
@@ -59,15 +66,42 @@ async function runPlanShow($: EngineInterface, call: Call): Promise<Outcome> {
   const { folder, work, plan } = found.value
   const judged = await judgePlan($, folder, work, plan)
   const gaps = await step(planShowStep, () => nameGaps($, folder, judged))
+  const saving = await lookForSavings($, call, folder, work, plan)
   const parts = [
     describePlan(plan, judged.rows, 'all'),
     gaps.length === 0 ? [planShowTexts.noGaps] : [planShowTexts.gapsHeading, ...gaps.map((line) => `- ${line}`)],
+    saving === null ? [] : [saving],
   ]
   const text = parts
     .filter((lines) => lines.length > 0)
     .map((lines) => lines.join('\n'))
     .join('\n\n')
   return { kind: gaps.length === 0 ? 'ran' : 'failed', text }
+}
+
+/**
+ * Whether the plan is due to be read for savings, as the sentence that says so, or `null`. What the look found is noted in
+ * the log. Where the log or a record cannot be read nothing is said, since what was noted already is then not known.
+ */
+async function lookForSavings(
+  $: EngineInterface,
+  call: Call,
+  folder: string,
+  work: Work,
+  plan: Plan,
+): Promise<string | null> {
+  const session = findOpenSession(work)
+  if (session === null) return null
+  const [agents, log] = await Promise.all([
+    readEntries($, agentsFolder(folder), asHelper),
+    readLines($, logFolder(folder), asLogLine),
+  ])
+  if (agents.unreadable.length > 0 || log.unreadable.length > 0) return null
+  const helpers = agents.items.map(({ value }) => value)
+  const look = savingsDue({ work, session, plan, helpers, log: log.items })
+  if (look === null) return null
+  if (!look.isNoted) await logLine($, call, 'savings', { why: look.why, agents: look.agents }, work.name)
+  return look.sentence
 }
 
 /** What `status` prints of the plan. A file that cannot be read is named by the health block. */

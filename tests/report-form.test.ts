@@ -117,7 +117,10 @@ test("an agent that is no writer may give a writer's own fields as null or empty
 })
 
 test('a field the call does not know is refused naming it, at the top and inside an entry', () => {
-  expect(faultsOf({ ...call, notes: 'x' })).toEqual([fieldTexts.unknown('notes', Object.keys(reportFields))])
+  const asked = Object.keys(reportInput.properties)
+  expect(faultsOf({ ...call, notes: 'x' })).toEqual([fieldTexts.unknown('notes', asked)])
+  // What no call is asked for yet is refused too, so that no agent takes it for filed.
+  expect(faultsOf({ ...call, unread: [] })).toEqual([fieldTexts.unknown('unread', asked)])
   const [first = {}] = call.requirements as readonly JsonObject[]
   const misspelt = { ...first, evidences: 'A signed-in buyer waits' }
   expect(faultsOf({ ...call, requirements: [misspelt] }, { ...writer, ids: ['REQ-3'] })).toEqual([

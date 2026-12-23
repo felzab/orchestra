@@ -183,8 +183,8 @@ test('each name orchestra keeps is on the list, and each answer deletes what it 
     const isListed = (path: string): boolean => listed.some((one) => path === one || path.startsWith(`${one}/`))
     const own = Object.keys(files).filter((path) => path.startsWith(data) || path.startsWith(cache))
     expect(own.filter(isListed)).toEqual(own.filter((path) => isAll || isOfShop(path)))
-    // The link counts as nothing: each of the seven files in the work's cache folder holds two bytes.
-    if (!isAll) expect(asked[0]).toContain(`In ${cache}:\n- shop (14 B)`)
+    // The link counts as nothing: each of the eight files in the work's cache folder holds two bytes.
+    if (!isAll) expect(asked[0]).toContain(`In ${cache}:\n- shop (16 B)`)
     expect(asked[0]?.includes('my-settings.json')).toBe(isAll)
     // No other place holds these, and whoever wants to delete one work alone learns how.
     expect(asked[0]).toContain('first copy what you want to keep')

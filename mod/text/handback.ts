@@ -274,8 +274,11 @@ export const handbackSteps = {
   checked: 'say how it was checked',
   yours: "say what is the person's to do",
   left: 'say what is left and who has it',
+  unread: 'say what nobody read',
+  wishes: 'say what became of each wish',
   amended: 'say what was changed in the plan',
   unasked: 'say what was done unasked',
   byHand: 'say what was done by hand',
+  figures: 'say what the work took',
   next: 'say how the next session begins',
 }

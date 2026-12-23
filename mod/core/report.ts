@@ -12,6 +12,10 @@ const summaryBytes = 1500
 /** The fields only a writer gives, and a writer has to. */
 const writersOwn: readonly string[] = ['notTested', 'riskiestLine']
 
+/** The fields no call is asked for and none may give. */
+const notYetAsked: readonly string[] = ['evidenceHolds', 'verdicts', 'reread', 'checks', 'unread']
+const asked = Object.entries(reportFields).filter(([name]) => !notYetAsked.includes(name))
+
 /** The lists a call may leave out, each of which then holds nothing. */
 const emptyLists: JsonObject = {
   done: [],
@@ -49,11 +53,11 @@ export type Checked =
  */
 export function checkReport(call: JsonValue, { isWriter, ids, ...filed }: Filer): Checked {
   if (!isObject(call)) return { kind: 'refused', faults: [fieldTexts.takes('', fieldTexts.object)] }
-  const known = Object.keys(reportFields)
+  const known = asked.map(([name]) => name)
   const unknown = Object.keys(call).filter((name) => !known.includes(name))
   const faults = [
     ...unknown.map((name) => fieldTexts.unknown(name, known)),
-    ...Object.entries(reportFields).flatMap(([name, schema]) => {
+    ...asked.flatMap(([name, schema]) => {
       const value = call[name]
       if (!isWriter && writersOwn.includes(name)) {
         // An empty list says nothing either.
@@ -88,12 +92,12 @@ export function checkReport(call: JsonValue, { isWriter, ids, ...filed }: Filer)
 export const reportInput: InputSchema = {
   type: 'object',
   properties: Object.fromEntries(
-    Object.entries(reportFields).map(([name, schema]: [string, Schema]) => {
+    asked.map(([name, schema]: [string, Schema]) => {
       const field = writersOwn.includes(name) ? { ...schema, type: [...typesOf(schema), 'null' as const] } : schema
       return [name, { ...closed(field), description: texts.fields[name as keyof typeof reportFields] }]
     }),
   ),
-  required: Object.keys(reportFields).filter((name) => !writersOwn.includes(name) && !(name in emptyLists)),
+  required: asked.map(([name]) => name).filter((name) => !writersOwn.includes(name) && !(name in emptyLists)),
   additionalProperties: false,
 }
 

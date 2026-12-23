@@ -27,11 +27,13 @@ const saying = (sentence: string | null, isPassable: boolean): LandingCheck => (
   ask: () => Promise.resolve(sentence),
 })
 
-test("a landing is asked about by the person's rules first and their changes then, and nothing passes either", () => {
+test("a landing is asked about by the person's rules first and their changes then, which nothing passes, and then whether it was read", () => {
   const { landingChecks } = makeRegistry(makeCaller(worked(me)).$)
   expect(landingChecks.map(({ name, isPassable }) => [name, isPassable])).toEqual([
     ['denied paths', false],
     ['carried changes', false],
+    ['not read', true],
+    ['important finding open', true],
   ])
 })
 

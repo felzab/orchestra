@@ -42,6 +42,13 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   notTested: "A writer's alone, and a writer gives it: what its tests do not reach. Any other agent leaves it out.",
   riskiestLine:
     "A writer's alone, and a writer gives it: the line of its change it trusts least, as path and symbol. Any other agent leaves it out.",
+  evidenceHolds:
+    'For each requirement id of your order: whether its named evidence would fail if the change were taken away, with the reason.',
+  verdicts:
+    'For each finding your order names: confirmed, corrected, refuted or not-judged, with the command or the quoted passage that shows it.',
+  reread: 'For each finding the message names: whether it is closed or still open, with the evidence.',
+  checks: 'Each check of your item with its exit code, from its last run on your last commit.',
+  unread: 'Each part your order asks you to read and you did not, with what is left of it.',
 }
 
 export const reportTexts = {

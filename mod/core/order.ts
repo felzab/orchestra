@@ -5,8 +5,8 @@ import type { Setting } from './config.ts'
 import { findJob, typeOf, type Job } from './jobs.ts'
 import { guidePages } from './pages.ts'
 import type { AdmittedPlace } from './places.ts'
-import type { Plan, PlannedItem, Session } from './records.ts'
-import type { BriefPart, JsonValue } from './types.ts'
+import { type Plan, type PlannedItem, type Session, type Stage, stages } from './records.ts'
+import type { BriefPart, JsonValue, ReadingFacts } from './types.ts'
 
 /** What an order is rendered from. */
 export interface Order {
@@ -40,12 +40,14 @@ export interface Order {
   /** The paths of the checklists that apply. */
   readonly checklists: readonly string[]
   readonly notes: string | null
+  /** What a stage of the review adds. Missing in an order that `review` did not write. */
+  readonly reading?: ReadingFacts
 }
 
 /** The text of the order, each part in its place; a part with nothing to say is left out. */
 export async function renderOrder(order: Order, parts: readonly BriefPart[]): Promise<string> {
   const { name, job, item, session, base, root, notes } = order
-  const facts = { item, job, session }
+  const facts = { item, job, session, ...(order.reading === undefined ? {} : { reading: order.reading }) }
   const stands = await Promise.all(parts.map(async (part) => part.applies(facts)))
   const added = await Promise.all(parts.filter((_part, index) => stands[index]).map((part) => part.text(facts)))
   const header = [briefTexts.agent(name), briefTexts.job(job), briefTexts.item(item.id, oneLine(item.title))]
@@ -167,6 +169,11 @@ export interface OrderFacts {
   readonly paths: readonly string[]
   /** The ids of the requirements the order lists under theirs. */
   readonly requirements: readonly string[]
+  /** The stage of the review and the commit that is read. `null` in an order `brief` wrote. */
+  readonly stage: { readonly stage: Stage; readonly number: number } | null
+  readonly commit: string | null
+  /** The paths under the heading of what is read. */
+  readonly reads: readonly string[]
 }
 
 /**
@@ -177,22 +184,24 @@ export interface OrderFacts {
 export function readFacts(order: string, name: string): OrderFacts | null {
   const [first, ...lines] = headerOf(order)
   if (first !== briefTexts.agent(name)) return null
-  const prefix = briefTexts.job('')
-  const job = findJob(lines.find((one) => one.startsWith(prefix))?.slice(prefix.length) ?? '')
+  const behind = (opening: string): string | null =>
+    lines.find((one) => one.startsWith(opening))?.slice(opening.length) ?? null
+  const job = findJob(behind(briefTexts.job('')) ?? '')
   if (job.kind !== 'job') return null
   // The item's line opens with what stands before its id, and the id ends where the title's part begins.
   const [opening = '', between = ''] = briefTexts.item('\0', '').split('\0')
-  const item =
-    lines
-      .find((one) => one.startsWith(opening))
-      ?.slice(opening.length)
-      .split(between)[0] ?? null
+  const item = behind(opening)?.split(between)[0] ?? null
+  const [, named, number] = /^([a-z]+)-([1-9]\d*)$/.exec(behind(briefTexts.stage('')) ?? '') ?? []
+  const stage = stages.find((one) => one === named)
   return {
     job: job.job,
     item,
     succeeds: succeedsIn(order),
     paths: listedIn(order, briefTexts.paths, /^- `(.*)`$/),
     requirements: listedIn(order, briefTexts.requirements, /^- (REQ-\d+) · /),
+    stage: stage === undefined ? null : { stage, number: Number(number) },
+    commit: behind(briefTexts.reads('')),
+    reads: listedIn(order, briefTexts.readPaths, /^- `(.*)`$/),
   }
 }
 

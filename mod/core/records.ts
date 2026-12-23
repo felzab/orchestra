@@ -147,6 +147,32 @@ export interface Session {
   readonly sweptAt?: string
   /** Whether the person said yes to usage credits for this session, so that a stop of 100 holds nothing. */
   readonly mayUseCredits?: boolean
+  /** Each call of `review` that ordered readers, in their order. */
+  readonly stages?: readonly SessionStage[]
+}
+
+export const stages = ['slice', 'whole', 'exercise', 'final'] as const
+/** A stage of the review. */
+export type Stage = (typeof stages)[number]
+
+/** One call of `review`. Its files lie in `reviewFolder` of `mod/core/paths.ts`. */
+export interface SessionStage {
+  readonly stage: Stage
+  /** Counted over the session and the stage, from 1. */
+  readonly number: number
+  /** The item its orders are rendered on: the plan's own for a `slice`, else the item of the stage. */
+  readonly item: string
+  /** What is read, and where the span begins. `null` where the result is in no commit. */
+  readonly commit: string | null
+  readonly base: string | null
+  /** What lies in `tree/`: a worktree, a copy of the result's files, or nothing, as for a slice in its writer's tree. */
+  readonly tree: 'worktree' | 'copy' | null
+  /** The names of the agents its orders are for. */
+  readonly readers: readonly string[]
+  /** How many readings of a fix were prepared. */
+  readonly fixes?: number
+  /** When it was closed. */
+  readonly endedAt?: string
 }
 
 export interface Conversation {
@@ -218,6 +244,14 @@ export interface PlannedItem {
   readonly after?: readonly string[]
   /** Why it was given up. */
   readonly dropped?: string
+  /** A stage of the review reads through this item, so it is no work of its own. */
+  readonly stage?: Stage
+  /** It touches sign-in, payments, stored data, security or what cannot be undone. */
+  readonly tier?: 'high'
+  /** A person sees what it changes. */
+  readonly face?: true
+  /** The names of the flows that run through it. */
+  readonly flows?: readonly string[]
 }
 
 interface Premise {
@@ -363,7 +397,10 @@ export interface LedgerEntry {
   readonly harm?: string
   readonly likelihood?: string
   readonly proof?: string
-  readonly stage?: string
+  /** The stage of the review that found it. Missing where no order of `review` did. */
+  readonly stage?: Stage
+  /** The number of the ruling by which the person lets it stay open. */
+  readonly ruling?: number
   readonly requirement?: string
   /** The plan's item that mends the finding. Its next landing whose work began after that closes it. */
   readonly item?: string
@@ -459,6 +496,10 @@ interface Filed {
   readonly name: string
   readonly round: number
   readonly at: string
+  // The program writes these two from the order or from the message that began the round. No call gives them.
+  readonly stage?: Stage
+  /** The commit that was read. */
+  readonly commit?: string
 }
 
 /** The fields of a `report` call, as the agent gave them. A list it left out stands as an empty one. */
@@ -479,6 +520,20 @@ interface ReportFields {
   readonly notTested?: readonly string[]
   /** A writer's alone. */
   readonly riskiestLine?: string
+  /** At the stage `slice`: whether the named evidence of each requirement would fail without the change. */
+  readonly evidenceHolds?: readonly { readonly id: string; readonly holds: boolean; readonly reason: string }[]
+  /** On the job `check-finding`: a verdict on each entry of the ledger the order names. */
+  readonly verdicts?: readonly {
+    readonly entry: string
+    readonly verdict: 'confirmed' | 'corrected' | 'refuted' | 'not-judged'
+    readonly proof: string
+  }[]
+  /** In a round that reads a fix: whether each entry the message names is closed. */
+  readonly reread?: readonly { readonly entry: string; readonly state: 'closed' | 'open'; readonly evidence: string }[]
+  /** A writer's: the exit code of each check of its item, from the last run on the branch's tip. */
+  readonly checks?: readonly { readonly check: string; readonly exitCode: number }[]
+  /** At the stages `whole` and `final`: what the order asks to be read and was not, with what is left of it. */
+  readonly unread?: readonly { readonly what: string; readonly left: string }[]
 }
 
 export interface GivenReport extends Filed, ReportFields {}
@@ -540,6 +595,8 @@ export const logKinds = [
   'judged',
   'noted',
   'ending',
+  'toldEnd',
+  'savings',
 ] as const
 export type LogKind = (typeof logKinds)[number]
 
@@ -637,7 +694,7 @@ interface Judged {
 type Noted = JsonObject & {
   /** Counted over the work. */
   readonly number: number
-  readonly note: 'most-important' | 'mishap' | 'rejected' | 'by-hand' | 'unasked'
+  readonly note: 'most-important' | 'mishap' | 'rejected' | 'by-hand' | 'unasked' | 'savings'
   readonly text: string
   /** The number of the earlier entry it takes the place of. */
   readonly replaces?: number
@@ -649,6 +706,20 @@ interface EndStepDone {
   readonly words: string
 }
 
+/** The end the coordinator was first told once the plan held work of the session, by which a session's end is measured. */
+interface ToldEnd {
+  readonly end: string
+}
+
+/**
+ * Why a reading of the plan for savings became due, with the agents that were planned then. `firstWriter` makes none due:
+ * it is what a later growth is counted from.
+ */
+interface SavingsNoted {
+  readonly why: 'plan' | 'grown' | 'typed' | 'firstWriter'
+  readonly agents: number
+}
+
 /** The fields of the lines that one module writes and another reads again, so that both name them alike. */
 interface KindFields {
   readonly heldPrompt: HeldPrompt
@@ -656,6 +727,8 @@ interface KindFields {
   readonly judged: Judged
   readonly noted: Noted
   readonly ending: EndStepDone
+  readonly toldEnd: ToldEnd
+  readonly savings: SavingsNoted
   readonly treeMade: TreeMade
   readonly landed: Landed
   readonly undone: TakenBack
@@ -759,6 +832,7 @@ const itemId: Schema = { type: 'string', pattern: '^S[1-9]\\d*$', description: '
 const amendmentId: Schema = { type: 'string', pattern: '^AM-[1-9]\\d*$', description: 'an id such as AM-7' }
 const ledgerId: Schema = { type: 'string', pattern: '^L-[1-9]\\d*$', description: 'an id such as L-7' }
 const findingClass: Schema = { enum: ['important', 'minor', 'optional'] }
+const stageName: Schema = { enum: stages }
 
 /** The fields an entry may have beside the ones it always has. */
 const besideEntry = {
@@ -772,7 +846,8 @@ const besideEntry = {
   harm: text,
   likelihood: text,
   proof: text,
-  stage: text,
+  stage: stageName,
+  ruling: ordinal,
   requirement: requirementId,
   item: itemId,
   from: text,
@@ -832,8 +907,24 @@ const work = object<Work>(
           carried: listOf(text),
           sweptAt: time,
           mayUseCredits: { type: 'boolean' },
+          stages: listOf(
+            object<SessionStage>(
+              {
+                stage: stageName,
+                number: ordinal,
+                item: itemId,
+                commit: textOrNull,
+                base: textOrNull,
+                tree: orNull({ enum: ['worktree', 'copy'] }),
+                readers: listOf(text),
+                fixes: { type: 'integer', minimum: 0 },
+                endedAt: time,
+              },
+              ['fixes', 'endedAt'],
+            ),
+          ),
         },
-        ['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits'],
+        ['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits', 'stages'],
       ),
     ),
     away: object<Away>(
@@ -908,8 +999,12 @@ const plan = object<Plan>(
           landed: text,
           after: listOf(itemId),
           dropped: text,
+          stage: stageName,
+          tier: { enum: ['high'] },
+          face: { enum: [true] },
+          flows: listOf(text),
         },
-        ['landed', 'after', 'dropped'],
+        ['landed', 'after', 'dropped', 'stage', 'tier', 'face', 'flows'],
       ),
     ),
     context: listOf({ anyOf: [ordinal, rulingName] }),
@@ -1003,13 +1098,18 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
   noted: object<Noted>(
     {
       number: ordinal,
-      note: { enum: ['most-important', 'mishap', 'rejected', 'by-hand', 'unasked'] },
+      note: { enum: ['most-important', 'mishap', 'rejected', 'by-hand', 'unasked', 'savings'] },
       text,
       replaces: ordinal,
     },
     ['replaces'],
   ),
   ending: object<EndStepDone>({ step: text, words: text }),
+  toldEnd: object<ToldEnd>({ end: time }),
+  savings: object<SavingsNoted>({
+    why: { enum: ['plan', 'grown', 'typed', 'firstWriter'] },
+    agents: { type: 'integer', minimum: 0 },
+  }),
   treeMade: object<TreeMade>({
     agentId: text,
     path: text,
@@ -1112,7 +1212,7 @@ const amendment = object<Amendment>({
   costOfReversal: text,
 })
 
-const filed = { name: text, round: ordinal, at: time }
+const filed = { name: text, round: ordinal, at: time, stage: stageName, commit: text }
 
 /** One list of the fields of a `report` call, from which the tool's schema is built too. */
 export const reportFields = {
@@ -1147,10 +1247,45 @@ export const reportFields = {
   besides: listOf(text),
   notTested: listOf(text),
   riskiestLine: text,
+  evidenceHolds: listOf(
+    object<NonNullable<ReportFields['evidenceHolds']>[number]>({
+      id: requirementId,
+      holds: { type: 'boolean' },
+      reason: text,
+    }),
+  ),
+  verdicts: listOf(
+    object<NonNullable<ReportFields['verdicts']>[number]>({
+      entry: ledgerId,
+      verdict: { enum: ['confirmed', 'corrected', 'refuted', 'not-judged'] },
+      proof: text,
+    }),
+  ),
+  reread: listOf(
+    object<NonNullable<ReportFields['reread']>[number]>({
+      entry: ledgerId,
+      state: { enum: ['closed', 'open'] },
+      evidence: text,
+    }),
+  ),
+  checks: listOf(
+    object<NonNullable<ReportFields['checks']>[number]>({ check: text, exitCode: { type: 'integer' } }),
+  ),
+  unread: listOf(object<NonNullable<ReportFields['unread']>[number]>({ what: text, left: text })),
 } satisfies Readonly<Record<keyof ReportFields, Schema>>
 
-const givenReport = object<GivenReport>({ ...filed, ...reportFields }, ['notTested', 'riskiestLine'])
-const unstructuredReport = object<UnstructuredReport>({ ...filed, unstructured: text })
+const givenReport = object<GivenReport>({ ...filed, ...reportFields }, [
+  'stage',
+  'commit',
+  'notTested',
+  'riskiestLine',
+  'evidenceHolds',
+  'verdicts',
+  'reread',
+  'checks',
+  'unread',
+])
+const unstructuredReport = object<UnstructuredReport>({ ...filed, unstructured: text }, ['stage', 'commit'])
 
 /** The schema of each file, or of each line of it, by its name in `files.ts`, so that a check can hold a page to them. */
 export const fileSchemas: Readonly<Record<string, Schema>> = {

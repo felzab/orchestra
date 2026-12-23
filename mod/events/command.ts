@@ -28,10 +28,12 @@ const pages: readonly Page[] = [
   { command: 'orchestra:status', words: 'status ' },
   { command: 'orchestra:stop', words: 'stop ', alone: stopTexts.typeStopAlone },
   { command: 'orchestra:switch', words: 'stop finish=true ', alone: stopTexts.typeSwitchAlone },
+  { command: 'orchestra:estimate', words: 'estimate ' },
   { command: 'orchestra:remove', words: 'remove ' },
   { command: 'orchestra:start', words: null },
   { command: 'orchestra:setup', words: null },
   { command: 'orchestra:away', words: null },
+  { command: 'orchestra:gaps', words: null },
   { command: 'orchestra:issue', words: null },
 ]
 

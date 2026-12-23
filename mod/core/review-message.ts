@@ -1,0 +1,34 @@
+// The message that asks a reader to read a fix, and what the program reads back from it.
+import { fixMessageTexts as texts } from '../text/review-message.ts'
+
+export interface FixReading {
+  readonly commit: string
+  /** The tree to read, and the file with what the fix changed. */
+  readonly tree: string
+  readonly diff: string
+  /** The ids of the ledger's entries the reader answers. */
+  readonly entries: readonly string[]
+}
+
+const labels = [texts.commit, texts.tree, texts.diff, texts.findings]
+
+/** The message's text. Its first five lines are the block `fixReadingOf` reads. */
+export const fixMessage = ({ commit, tree, diff, entries }: FixReading): string =>
+  [
+    texts.heading,
+    ...[commit, tree, diff, entries.join(', ')].map((value, index) => `${labels[index] ?? ''}${value}`),
+    '',
+    texts.asks,
+  ].join('\n')
+
+/** What a message asks to be read, or `null` where it is no such message. */
+export function fixReadingOf(message: string): FixReading | null {
+  const [heading, ...lines] = message.split('\n', labels.length + 1)
+  const values = labels.map((label, index) => {
+    const line = lines[index] ?? ''
+    return line.startsWith(label) ? line.slice(label.length) : ''
+  })
+  const [commit = '', tree = '', diff = '', entries = ''] = values
+  if (heading !== texts.heading || values.includes('')) return null
+  return { commit, tree, diff, entries: entries.split(', ') }
+}
