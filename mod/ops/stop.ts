@@ -16,6 +16,7 @@ import { isClearedFrom, look, readHeld, takeFolder } from '../io/holder.ts'
 import { closeEntry, readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { changeJson, readJson } from '../io/store.ts'
+import { isWeekHeld } from '../io/week-held.ts'
 import { endUnreadable, endUntaken, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { isClosedByStart } from '../text/dispatch.ts'
 import { stopSteps, stopTexts } from '../text/stop.ts'
@@ -244,8 +245,11 @@ async function lift(
   if (!change.wasSet) return null
   const logged = endUnwritten(await logLine($, scope, 'stopLifted', {}))
   const { items } = await step(stopSteps.ledger, () => readOpen($, scope))
-  // What waited for a free place was named at no end while the stop stood.
-  const waiting = items.filter(({ trigger }) => trigger === 'go-on' || trigger === 'slot')
+  // What waited for a free place or for the week was named at no end while the stop stood, and while the week holds new
+  // agents neither may go out.
+  const isHeld = await step(stopSteps.week, () => isWeekHeld($, scope))
+  const come = isHeld ? ['go-on'] : ['go-on', 'slot', 'reset']
+  const waiting = items.filter(({ trigger = '' }) => come.includes(trigger))
   // Named now, a dispatch that no start closes waits for nothing more. An action stays open until it is settled.
   const closes: (Written | null)[] = []
   for (const { id } of waiting.filter((entry) => entry.kind === 'dispatch' && !isClosedByStart(entry))) {
