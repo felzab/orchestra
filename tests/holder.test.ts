@@ -190,7 +190,7 @@ test('beside a work gone quiet a call goes on unasked and says in one sentence w
   expect(await settleFolder(engine.$, callIn(engine.$), goOn)).toEqual({
     kind: 'free',
     work: 'shop',
-    note: `'shop' was last worked on in 'Booking 2' ${when}. If that conversation is still open, it finishes what it is doing now and then stops.`,
+    note: `'shop' was last worked on in the conversation 'Booking 2' ${when}. If that conversation is still open, it finishes what it is doing now and then stops.`,
   })
   expect(engine.asked).toEqual([])
   expect(engine.steps).toEqual([])
@@ -218,11 +218,11 @@ test('beside a work going on the person is asked once, with the helpers whose wo
   const question = (where: string, minutes: string): string =>
     `'shop' was last worked on in ${where}, ${minutes} ago. Go on here instead? If that conversation is still open, it finishes what it is doing now and then stops. Nothing it has saved is lost.`
   const cases: [Beside, string][] = [
-    [{}, question("'Booking 2'", '1 minute')],
+    [{}, question("the conversation 'Booking 2'", '1 minute')],
     [{ title: null, lastLineAt: minutesAgo(3) }, question('another conversation', '3 minutes')],
     [
       { lastLineAt: minutesAgo(6), running: ['A', 'B'] },
-      `${question("'Booking 2'", '6 minutes')} 2 of its agents are still at work: A, B. What they have not saved in git stays in their own copies and is not part of the work.`,
+      `${question("the conversation 'Booking 2'", '6 minutes')} 2 of its agents are still at work: A, B. What they have not saved in git stays in their own copies and is not part of the work.`,
     ],
   ]
   for (const [given, expected] of cases) {
@@ -243,7 +243,7 @@ test("while the person's stop stands, a fresh log asks nothing, and a helper rec
 })
 
 test('a no and no answer change no file, and say where the work goes on', async () => {
-  const there = "'shop' stays with 'Booking 2'. Nothing was changed."
+  const there = "'shop' stays with the conversation 'Booking 2'. Nothing was changed."
   const again = 'Type /orchestra:start to be asked again.'
   const cases: [readonly string[], string][] = [
     [[holderStrings.leaveIt], there],
@@ -284,7 +284,7 @@ test('a call nobody typed is declined and changes nothing', async () => {
     return settled.kind === 'declined' ? settled.refusal.reason : settled.kind
   }
   const declined =
-    "The work in this folder was last worked on in 'Booking 2'. Type /orchestra:start there or here to go on."
+    "The work in this folder was last worked on in the conversation 'Booking 2'. Type /orchestra:start there or here to go on."
   expect(await refusalOf({}, {})).toBe(declined)
   expect(await refusalOf({}, { origin: 'peer' })).toBe(declined)
   expect(await refusalOf({ title: null }, {})).toMatch(
@@ -298,7 +298,7 @@ test('a call nobody typed is declined and changes nothing', async () => {
 test('a replaced conversation beside an ended session is told that the work went on, and not that it goes on', async () => {
   const sessions = [{ ...session, end: shop.createdAt }]
   const cases: [string | null, string][] = [
-    ['Booking 2', "'Booking 2'"],
+    ['Booking 2', "the conversation 'Booking 2'"],
     [null, 'another conversation'],
   ]
   for (const [title, where] of cases) {
@@ -314,7 +314,7 @@ test('a replaced conversation beside an ended session is told that the work went
 test('a damaged file counts as old, and one that a later orchestra wrote is named', async () => {
   const brokenLog = beside({ files: { [logPath]: '{"at":' } })
   const old = await settleFolder(brokenLog.$, callIn(brokenLog.$), goOn)
-  expect(old.kind === 'free' && old.note).toContain("in 'Booking 2' at a time that cannot be read")
+  expect(old.kind === 'free' && old.note).toContain("in the conversation 'Booking 2' at a time that cannot be read")
   expect(brokenLog.asked).toEqual([])
 
   const brokenHeld = beside({ files: { [heldPath]: '{"conversation":' } })

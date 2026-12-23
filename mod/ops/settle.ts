@@ -1,19 +1,404 @@
+// Says what becomes of entries of the ledger, opens those of the coordinator's own, and hands on requirements.
+//
+// A call is done whole or not at all: everything in it is judged first, against the ledger, the plan and the rulings as
+// they stand, and the ledger's lines then go out in one write. The plan comes behind the ledger, so that a requirement
+// never reads as handed on while no entry says to whom.
 import type { EngineInterface } from 'claude-code'
-import type { Operation } from '../core/types.ts'
-import { notBuilt } from '../text/not-built.ts'
+import { isSessionName } from '../core/names.ts'
+import { briefFile, planFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import { asPlan, asRuling, asWork, type LedgerEntry, type Plan, type Work } from '../core/records.ts'
+import { readSource, standingRulings } from '../core/sources.ts'
+import type { Call, InputSchema, JsonObject, Operation, Outcome, Schema, Unreadable } from '../core/types.ts'
+import { look } from '../io/holder.ts'
+import { enter, type NewEntry, readOpen } from '../io/ledger.ts'
+import { changeJson, readJson, readLines } from '../io/store.ts'
+import { closeLeft, readLeft } from '../io/waiting.ts'
+import { endUnreadable, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
+import { maskValue } from '../io/words.ts'
+import { planTexts } from '../text/plan.ts'
+import { secretStrings } from '../text/secrets.ts'
+import { settleByHand, settleFields, settleSteps, settleTexts } from '../text/settle.ts'
+import { statusTexts } from '../text/status.ts'
+import { workTexts } from '../text/work.ts'
 
-export function settle(_$: EngineInterface): Operation {
+interface Close {
+  readonly id: string
+  readonly how: string
+  readonly evidence?: string
+}
+
+/** The call's fields. The schema has held each to its type. */
+interface Given {
+  readonly open?: readonly NewEntry[]
+  readonly fix?: readonly { readonly id: string; readonly item: string }[]
+  readonly ask?: readonly {
+    readonly id: string
+    readonly text: string
+    readonly options: readonly string[]
+    readonly recommended: string
+  }[]
+  readonly leave?: readonly { readonly id: string; readonly holder: string }[]
+  readonly close?: readonly Close[]
+  readonly carry?: readonly { readonly requirement: string; readonly holder: string; readonly ruling?: number }[]
+}
+
+const givenIn = (fields: JsonObject): Given => fields
+
+/** What the coordinator opens, each kind with the fields it needs beside those of every entry, and those it may have. */
+const kinds: Readonly<Record<string, { readonly needs: readonly string[]; readonly may: readonly string[] }>> = {
+  finding: { needs: ['class', 'harm', 'likelihood'], may: ['proof', 'stage', 'item'] },
+  action: { needs: ['trigger'], may: [] },
+  step: { needs: [], may: [] },
+  upstream: { needs: [], may: [] },
+  question: { needs: ['options', 'recommended'], may: [] },
+}
+const heldBack: readonly string[] = ['dispatch', 'message']
+/** The kinds each field takes. A claim stands in none, since without it two agents could write one file. */
+const takes: Readonly<Record<'fix' | 'ask' | 'leave' | 'close', readonly string[]>> = {
+  fix: ['finding'],
+  ask: ['finding'],
+  leave: Object.keys(kinds).filter((kind) => kind !== 'question'),
+  close: [...Object.keys(kinds), ...heldBack],
+}
+
+/** How an entry ends. "handed off" is none of them: what is not done stays open. */
+const ends: readonly string[] = ['fixed', 'not a defect', 'moot', 'ruled']
+
+const text = (description?: string): Schema => ({
+  type: 'string',
+  minLength: 1,
+  ...(description === undefined ? {} : { description }),
+})
+const formed = (pattern: string, description: string): Schema => ({ type: 'string', pattern, description })
+const entryId = formed('^L-[1-9]\\d*$', settleFields.entry)
+const itemId = formed('^S[1-9]\\d*$', settleFields.item)
+const options: Schema = { type: 'array', items: text(), minItems: 2, description: settleFields.options }
+
+const listOf = (description: string, properties: Readonly<Record<string, Schema>>, optional: string[] = []): Schema => ({
+  type: 'array',
+  description,
+  items: {
+    type: 'object',
+    properties,
+    required: Object.keys(properties).filter((name) => !optional.includes(name)),
+    additionalProperties: false,
+  },
+})
+
+const besides: Readonly<Record<string, Schema>> = {
+  trigger: formed('^(?:landed:S[1-9]\\d*|reported:[^\\s/\\\\]+|slot|reset|go-on)$', settleFields.trigger),
+  class: { enum: ['important', 'minor', 'optional'], description: settleFields.class },
+  harm: text(settleFields.harm),
+  likelihood: text(settleFields.likelihood),
+  proof: text(settleFields.proof),
+  stage: text(settleFields.stage),
+  item: itemId,
+  options,
+  recommended: text(settleFields.recommended),
+}
+
+const input: InputSchema = {
+  type: 'object',
+  properties: {
+    open: listOf(
+      settleFields.open,
+      { kind: { enum: Object.keys(kinds) }, text: text(settleFields.text), holder: text(settleFields.holder), ...besides },
+      Object.keys(besides),
+    ),
+    fix: listOf(settleFields.fix, { id: entryId, item: itemId }),
+    ask: listOf(settleFields.ask, {
+      id: entryId,
+      text: text(settleFields.text),
+      options,
+      recommended: text(settleFields.recommended),
+    }),
+    leave: listOf(settleFields.leave, { id: entryId, holder: text(settleFields.holder) }),
+    close: listOf(
+      settleFields.close,
+      {
+        id: formed('^(?:[a-z0-9-]+-)?L-[1-9]\\d*$', settleFields.left),
+        how: text(settleFields.how),
+        evidence: { type: 'string', description: settleFields.evidence },
+      },
+      // Asked for by the handler, which names the entry that lacks it.
+      ['evidence'],
+    ),
+    carry: listOf(
+      settleFields.carry,
+      {
+        requirement: formed('^REQ-[1-9]\\d*$', settleFields.requirement),
+        holder: text(settleFields.carriedTo),
+        ruling: { type: 'integer', minimum: 1, description: settleFields.ruling },
+      },
+      ['ruling'],
+    ),
+  },
+  additionalProperties: false,
+}
+
+export function settle($: EngineInterface): Operation {
   return {
     name: 'settle',
-    summary: 'Says what becomes of an entry of the ledger, or opens one',
-    input: {
-      type: 'object',
-      properties: {},
-      additionalProperties: false,
-    },
+    summary: 'Says what becomes of entries of the ledger, opens new ones, and hands on requirements',
+    input,
+    findMisfit: (given) => findMisfit(givenIn(given)),
     callers: ['coordinator'],
-    changes: 'the work',
-    handler: () => Promise.resolve({ kind: 'failed', text: notBuilt }),
-    byHand: ["Write the entry's id with what became of it, or the new entry, into byhand.md."],
+    // What an ended work left is closed from any conversation, whoever has the folder.
+    changes: (given) => ((given.close ?? []) as unknown as readonly Close[]).some(isLeft) ? 'outside the work' : 'the work',
+    handler: (call) => runSettle($, call),
+    byHand: settleByHand,
   }
+}
+
+/** Whether a close names an entry of the project's list, which bears its work's name in front of its id. */
+const isLeft = ({ id }: Close): boolean => !id.startsWith('L-')
+
+function findMisfit({ open = [], fix = [], ask = [], leave = [], close = [], carry = [] }: Given): string | null {
+  const count = [open, fix, ask, leave, close, carry].reduce((sum, { length }) => sum + length, 0)
+  if (count === 0) return settleTexts.nothingGiven
+  if (close.some(isLeft) && (count > close.length || !close.every(isLeft))) return settleTexts.apart
+  for (const [index, entry] of open.entries()) {
+    const at = (field: string): string => `open[${String(index)}].${field}`
+    const { needs, may } = kinds[entry.kind] ?? { needs: [], may: [] }
+    const lacking = needs.find((field) => !(field in entry))
+    if (lacking !== undefined) return settleTexts.needs(at(lacking), entry.kind)
+    const strange = Object.keys(besides).find((field) => field in entry && ![...needs, ...may].includes(field))
+    if (strange !== undefined) return settleTexts.notOf(at(strange), entry.kind)
+    if (entry.kind === 'question' && entry.holder !== 'person') return settleTexts.forPerson(at('holder'))
+  }
+  for (const [field, questions] of [['open', open], ['ask', ask]] as const) {
+    const index = questions.findIndex(
+      (one) => one.recommended !== undefined && one.options?.includes(one.recommended) !== true,
+    )
+    if (index >= 0) return settleTexts.notAnOption(`${field}[${String(index)}].recommended`)
+  }
+  return null
+}
+
+const failed = (said: string): Outcome => ({ kind: 'failed', text: said })
+
+async function runSettle($: EngineInterface, call: Call): Promise<Outcome> {
+  const { value, fields, fault } = await step(settleSteps.maskTexts, () => maskValue($, call, call.input, ''))
+  const given = givenIn(value as JsonObject)
+  const { close = [] } = given
+  const outcome = close.some(isLeft) ? await settleLeft($, call, close) : await settleOwn($, call, given)
+  if (outcome.kind === 'refused') return outcome
+  const masked = fields.length === 0 ? null : `${secretStrings.notKept} ${planTexts.maskedIn(fields)}`
+  return { ...outcome, text: ran([outcome.text, masked, fault]).text }
+}
+
+/** Why each of these closes is refused for what it says itself. */
+function judgeCloses(closes: readonly Close[]): readonly string[] {
+  return closes.flatMap(({ id, how, evidence = '' }) => [
+    ...(ends.includes(how) ? [] : [settleTexts.wrongWord(id, how, ends)]),
+    ...(evidence.trim() === '' ? [settleTexts.noEvidence(id)] : []),
+  ])
+}
+
+const twiceIn = (ids: readonly string[]): readonly string[] =>
+  [...new Set(ids.filter((id, index) => ids.indexOf(id) !== index))].map(settleTexts.twice)
+
+// What an ended work left
+
+async function settleLeft($: EngineInterface, call: Call, closes: readonly Close[]): Promise<Outcome> {
+  const refusals = [...twiceIn(closes.map(({ id }) => id)), ...judgeCloses(closes)]
+  const found = await Promise.all(closes.map(async (one) => ({ ...one, left: await readLeft($, call, one.id) })))
+  for (const { id, left } of found) {
+    if (left.kind === 'missing') refusals.push(settleTexts.notLeft(id))
+    if (left.kind === 'unreadable') refusals.push(nameFile(left.file))
+  }
+  if (refusals.length > 0) return refuse(refusals.join(' '))
+  const closed: Close[] = []
+  for (const { left, ...one } of found) {
+    if (left.kind !== 'found') continue
+    const unwritten = endUnwritten(
+      await step(settleSteps.closeLeft, () => closeLeft($, call, left.value, one.how, one.evidence ?? '')),
+    )
+    if (unwritten !== null) {
+      return failed(ran([unwritten.text, closed.length > 0 ? settleTexts.closed(closed) : null]).text)
+    }
+    closed.push(one)
+  }
+  return ran([settleTexts.closed(closed)])
+}
+
+// The work this conversation holds
+
+/** What a call is judged against. */
+interface Standing {
+  readonly work: Work
+  readonly entries: readonly LedgerEntry[]
+  readonly plan: Plan | null
+  /** The rulings that count. */
+  readonly rulings: ReturnType<typeof standingRulings>
+  /** The triggers of the call that name an agent without an order. */
+  readonly strangers: readonly string[]
+}
+
+async function settleOwn($: EngineInterface, call: Call, given: Given): Promise<Outcome> {
+  const held = await look($, call)
+  if (held.kind !== 'holds') return failed(statusTexts.noWork)
+  const folder = workFolder(call.place.roots, held.held.work)
+  const work = await readJson($, workFile(folder), asWork)
+  if (work.kind === 'unreadable') return endUnreadable(work.file)
+  if (work.kind === 'missing') return refuse(workTexts.noWork(held.held.work))
+  if (work.value.end !== null) return refuse(settleTexts.workEnded(work.value.name))
+
+  const [ledger, plan, rulings] = await Promise.all([
+    readOpen($, call),
+    readJson($, planFile(folder), asPlan),
+    readLines($, rulingsFile(folder), asRuling),
+  ])
+  const strangers: string[] = []
+  for (const { trigger = '' } of given.open ?? []) {
+    const [, agent] = /^reported:(.+)$/.exec(trigger) ?? []
+    if (agent !== undefined && !(await $.fs.exists(briefFile(folder, agent)))) strangers.push(trigger)
+  }
+  const standing: Standing = {
+    work: work.value,
+    entries: ledger.items,
+    plan: plan.kind === 'found' ? plan.value : null,
+    rulings: standingRulings(rulings.items),
+    strangers,
+  }
+  const refusals = judge(given, standing)
+  if (refusals.length > 0) {
+    // What a call names may stand in a line or a file that cannot be read.
+    const shut: Unreadable[] = [...ledger.unreadable, ...rulings.unreadable]
+    if (plan.kind === 'unreadable') shut.push(plan.file)
+    return refuse([...refusals, ...shut.map(nameFile)].join(' '))
+  }
+  return write($, call, folder, given, standing)
+}
+
+/** Each reason for which nothing of the call is done. */
+function judge(given: Given, standing: Standing): readonly string[] {
+  const { open = [], fix = [], ask = [], leave = [], close = [], carry = [] } = given
+  const items = new Map((standing.plan?.items ?? []).map((item) => [item.id, item]))
+  const refusals = [
+    ...twiceIn([...fix, ...ask, ...leave, ...close].map(({ id }) => id)),
+    ...twiceIn(carry.map(({ requirement }) => requirement)),
+    ...judgeCloses(close),
+    ...standing.strangers.map(settleTexts.noAgent),
+  ]
+  for (const [field, named] of Object.entries({ fix, ask, leave, close })) {
+    const allowed = takes[field as keyof typeof takes]
+    for (const { id } of named) {
+      const kind = standing.entries.find((entry) => entry.id === id)?.kind
+      if (kind === undefined) refusals.push(settleTexts.notOpen(id))
+      else if (!allowed.includes(kind)) refusals.push(settleTexts.notTaken(field, id, kind, allowed))
+      else if (heldBack.includes(kind) && close.some((one) => one.id === id && one.how !== 'moot'))
+        refusals.push(settleTexts.onlyMoot(id))
+    }
+  }
+  // A finding that is opened with its item has no id yet, so its text names it.
+  const opened = open.map((entry) => ({ id: JSON.stringify(entry.text), item: entry.item }))
+  for (const { id, item } of [...fix, ...opened]) {
+    if (item === undefined) continue
+    const planned = items.get(item)
+    if (planned === undefined) refusals.push(settleTexts.noItem(id, item))
+    else if (planned.dropped !== undefined) refusals.push(settleTexts.givenUp(id, item))
+  }
+  for (const { trigger = '' } of open) {
+    // The trigger comes too where the item was given up, so such an item is no reason.
+    const [, item] = /^landed:(.+)$/.exec(trigger) ?? []
+    if (item !== undefined && !items.has(item)) refusals.push(settleTexts.noItem(`"${trigger}"`, item))
+  }
+  return [...refusals, ...carry.flatMap((one) => judgeCarried(one, standing))]
+}
+
+function judgeCarried(
+  { requirement: id, holder, ruling }: NonNullable<Given['carry']>[number],
+  { work, plan, rulings }: Standing,
+): readonly string[] {
+  const requirement = plan?.requirements?.find((one) => one.id === id)
+  if (requirement === undefined) return [settleTexts.noRequirement(id)]
+  const refusals: string[] = []
+  if (requirement.dropped !== undefined || requirement.notBuilt !== undefined) refusals.push(settleTexts.isOver(id))
+  // A source in another form may be the person's words too.
+  const source = readSource(requirement.source)
+  const isDerived = source !== null && source.sentences.length + source.rulings.length === 0
+  if (ruling === undefined && !isDerived) refusals.push(settleTexts.needsRuling(id, requirement.source))
+  // One that was widened counts from its first number on, so that its own words, said again, allow nothing.
+  const firstOf = (number: number): number | undefined =>
+    rulings.find(({ numbers }) => numbers.includes(number))?.numbers[0]
+  const first = ruling === undefined ? undefined : firstOf(ruling)
+  if (ruling !== undefined && first === undefined) refusals.push(settleTexts.noRuling(id, ruling))
+  if (ruling !== undefined && first !== undefined && source?.rulings.some((one) => first <= (firstOf(one) ?? one)))
+    refusals.push(settleTexts.notLater(id, ruling, requirement.source))
+  const isAhead =
+    plan?.sessions.some(({ name, state }) => name === holder && state === 'planned') === true &&
+    !work.sessions.some(({ name }) => name === holder)
+  // The coordinator is the session that ends without it.
+  if (holder === 'coordinator' || (isSessionName(work.name, holder) && !isAhead))
+    refusals.push(settleTexts.notAhead(id, holder))
+  return refusals
+}
+
+async function write(
+  $: EngineInterface,
+  call: Call,
+  folder: string,
+  given: Given,
+  standing: Standing,
+): Promise<Outcome> {
+  const { open = [], fix = [], ask = [], leave = [], close = [], carry = [] } = given
+  // A requirement that no later session of this work takes outlives the work as a step alone.
+  const steps: NewEntry[] = []
+  const moved: { readonly id: string; readonly fields: { readonly holder: string } }[] = []
+  const over: { readonly id: string; readonly how: string; readonly evidence: string }[] = []
+  const statementOf = (requirement: string): string =>
+    standing.plan?.requirements?.find(({ id }) => id === requirement)?.statement ?? ''
+  for (const { requirement, holder } of carry) {
+    const opened = standing.entries.find((entry) => entry.kind === 'step' && entry.requirement === requirement)
+    if (isSessionName(standing.work.name, holder)) {
+      // Whoever was to see to it need not any more.
+      if (opened !== undefined) over.push({ id: opened.id, how: 'moot', evidence: holder })
+      continue
+    }
+    const told = settleTexts.step(requirement, statementOf(requirement))
+    if (opened === undefined) steps.push({ kind: 'step', text: told, holder, requirement })
+    else moved.push({ id: opened.id, fields: { holder } })
+  }
+  const lines = {
+    open: [...open, ...steps],
+    change: [
+      ...fix.map(({ id, item }) => ({ id, fields: { item, holder: 'coordinator' } })),
+      ...ask.map(({ id, ...question }) => ({ id, fields: { ...question, kind: 'question', holder: 'person' } })),
+      // Else the next landing of an item it had would close it as fixed.
+      ...leave.map(({ id, holder }) => ({ id, fields: { holder, item: null } })),
+      ...moved,
+    ],
+    close: [...close.map(({ id, how, evidence = '' }) => ({ id, how, evidence })), ...over],
+  }
+  const entered = await step(settleSteps.writeLedger, () => enter($, call, lines))
+  if (entered?.kind !== 'entered') return endUnwritten(entered) ?? failed(statusTexts.noWork)
+  const said = [
+    lines.open.length > 0
+      ? settleTexts.opened(lines.open.map(({ kind }, index) => ({ id: entered.ids[index] ?? '', kind })))
+      : null,
+    fix.length > 0 ? settleTexts.toBeFixed(fix) : null,
+    ask.length > 0 ? settleTexts.asked(ask.map(({ id }) => id)) : null,
+    leave.length > 0 ? settleTexts.left(leave) : null,
+    lines.close.length > 0 ? settleTexts.closed(lines.close) : null,
+  ]
+  if (carry.length === 0) return ran(said)
+
+  const written = await step(settleSteps.writePlan, () =>
+    changeJson($, call, planFile(folder), asPlan, (old) => ({
+      requirements: (old?.requirements ?? []).map((one) => {
+        const to = carry.find(({ requirement }) => requirement === one.id)
+        if (to === undefined) return one
+        const session = isSessionName(standing.work.name, to.holder) ? { session: to.holder } : {}
+        return { ...one, ...session, carried: { holder: to.holder, ruling: to.ruling ?? null } }
+      }),
+    })),
+  )
+  const unwritten = endUnwritten(written)
+  if (unwritten !== null) {
+    const alone = said.some((one) => one !== null) ? settleTexts.carryAlone : null
+    return failed(ran([unwritten.text, alone, ...said]).text)
+  }
+  const carried = carry.map((one) => ({ ...one, statement: statementOf(one.requirement) }))
+  return ran([...said, settleTexts.carried(carried)])
 }

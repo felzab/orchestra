@@ -74,8 +74,14 @@ export async function renderOrder(order: Order, parts: readonly BriefPart[]): Pr
       listOf(
         order.requirements
           .filter(({ id }) => item.requirements.includes(id))
-          .map(({ id, statement, source, proof }) =>
-            briefTexts.requirement(id, oneLine(statement), oneLine(source), oneLine(proof)),
+          .map(({ id, statement, source, kind, proof }) =>
+            briefTexts.requirement(
+              id,
+              oneLine(statement),
+              oneLine(source),
+              // As a line of a specification has it. A plan of an earlier orchestra names no kind.
+              oneLine(kind === undefined ? proof : `${kind}: ${proof}`),
+            ),
           ),
       ),
     ),
