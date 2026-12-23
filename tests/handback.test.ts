@@ -144,7 +144,13 @@ test('each thing of the session stands once under its heading, and last how the 
         requirement('REQ-7', 'It hums.', { notBuilt: 'AM-2', session: 'shop-2' }),
         requirement('REQ-8', 'It folds.', { notBuilt: 'AM-2', session: 'shop-2' }),
       ],
-      items: [item('S1', 'The till', ['REQ-1', 'REQ-7'], 'b2'), item('S2', 'The drawer.', ['REQ-2', 'REQ-8']), item('S3', 'The shelf', [])],
+      items: [
+        item('S1', 'The till', ['REQ-1', 'REQ-7'], 'b2'),
+        item('S2', 'The drawer.', ['REQ-2', 'REQ-8']),
+        item('S3', 'The shelf', []),
+        // What it was to meet went to another item before it was struck.
+        { ...item('S4', 'The rack', []), dropped: 'The shelf does it.' },
+      ],
     },
     log: [
       landing('S1', 'b1', 'src/a.ts'),
@@ -222,6 +228,7 @@ test('each thing of the session stands once under its heading, and last how the 
     for (const [agentId, name, more] of [
       ['a7', 'S1-BUILD', {}],
       ['a8', 'S2-BUILD', { item: 'S2', keptAt: at }],
+      ['a9', 'S4-BUILD', { item: 'S4' }],
     ] satisfies [string, string, Partial<Helper>][]) {
       const tree = `/shop/.claude/worktrees/agent-${agentId}`
       one.made.run('/shop', ['worktree', 'add', '-b', `worktree-agent-${agentId}`, tree])
@@ -262,7 +269,7 @@ test('each thing of the session stands once under its heading, and last how the 
     '- Blue or red?\n- The work is on the Git branch `shop-1`. ' +
       'If it is not in `main` yet, tell Claude to merge it before the session `shop-2` begins.',
   )
-  const [found, bank, colours, exported, mine, kept, ...others] = under(headings.left).split('\n')
+  const [found, bank, colours, exported, mine, kept, struck, ...others] = under(headings.left).split('\n')
   expect(found).toBe('- The total rounds down. Claude has this.')
   expect(bank).toBe('- The bank opens the account. The bank has this.')
   expect(colours).toBe('- The colours are to be picked. This is for the session `shop-2`.')
@@ -277,6 +284,7 @@ test('each thing of the session stands once under its heading, and last how the 
     `- Work on "The drawer", which was left out of the plan, is not merged (agent S2-BUILD, ${inCopy('a8')}). ` +
       'It stays, as you said. Once you no longer need it, tell Claude to remove it.',
   )
+  expect(struck).toStartWith('- Work on "The rack", which was left out of the plan, is not merged (agent S4-BUILD, ')
   // The one that comes next stands under how it goes on.
   expect(others).toEqual(['- The session `shop-3`. What it builds: the shop window.'])
   expect(under(headings.amended)).toBe(

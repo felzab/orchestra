@@ -300,11 +300,11 @@ async function describeLeft($: EngineInterface, facts: EndFacts): Promise<string
   return part(headings.left, lines.length === 0 ? [none] : lines)
 }
 
-/** Whether nothing of what the item was to meet is wanted any more. */
-function isLeftOut({ requirements }: PlannedItem, plan: Plan | null): boolean {
+/** Whether the item was given up, or nothing of what it was to meet is wanted any more. */
+function isLeftOut({ dropped, requirements }: PlannedItem, plan: Plan | null): boolean {
   const isOut = (id: string): boolean =>
     plan?.requirements?.some((one) => one.id === id && (one.dropped !== undefined || one.notBuilt !== undefined)) === true
-  return requirements.length > 0 && requirements.every(isOut)
+  return dropped !== undefined || (requirements.length > 0 && requirements.every(isOut))
 }
 
 async function findLeft($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
