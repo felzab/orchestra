@@ -240,8 +240,10 @@ async function checksOf($: EngineInterface, facts: EndFacts): Promise<string> {
     return part(headings.checked, [handbackTexts.nothingBuilt, isRead ? handbackTexts.planRead : handbackTexts.noReader])
   }
   const all = await judge($, facts)
-  const kinds = kindsIn(ofSession(all, session.name))
-  const said = [kinds.length === 0 ? handbackTexts.noneShown : handbackTexts.shown(count(kinds))]
+  const own = ofSession(all, session.name)
+  const kinds = kindsIn(own)
+  const held = own.filter(({ state }) => state === 'proven').map(({ requirement }) => requirement.statement)
+  const said = [kinds.length === 0 ? handbackTexts.noneShown : handbackTexts.shown(count(kinds), held)]
   const unshown = all.filter(({ state }) => state === 'built')
   if (unshown.length > 0) {
     said.push('', handbackTexts.unshown, ...unshown.map(({ requirement }) => line(requirement.statement)))

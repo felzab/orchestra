@@ -251,7 +251,7 @@ test('each thing of the session stands once under its heading, and last how the 
       'All of it is on the Git branch `shop-1`.\n',
     ].join('\n'),
   )
-  expect(under(headings.checked)).toStartWith('Shown to hold: 1 by a test.\n')
+  expect(under(headings.checked)).toStartWith('Shown to hold: 1 by a test.\n- It adds up.\n\n')
   expect(under(headings.checked)).toEndWith(
     'b200000: `pnpm test` passed, `pnpm lint` failed, `pnpm e2e` did not finish, `pnpm audit` did not run, since you have not said yes to it. ' +
       '7 changes came after that and were not checked by them.',
@@ -297,6 +297,13 @@ test('with nothing to name the five parts stand alone, and each kind of session 
   expect(reads.get(headings.done)).toStartWith('- The comparison: `src/planned.ts`\n')
   expect(text).not.toContain('No second reader')
   expect([...reads.values()].join('\n')).not.toMatch(/branch|own checks/)
+
+  const first = ['- It does 1.', '- It does 2.', '- It does 3.', '- It does 4.', '- It does 5.']
+  for (const [held, more] of [[5, []], [7, ['- and 2 more']]] as const) {
+    const requirements = Array.from({ length: held }, (_, at) => requirement(`REQ-${String(at + 1)}`, `It does ${String(at + 1)}`, shown(null)))
+    const many = partsOf((await project({ files, plan: { requirements }, session: { branch: null, base: null } }).end()).text)
+    expect(many.get(headings.checked)).toBe([`Shown to hold: ${String(held)} by a test.`, ...first, ...more].join('\n'))
+  }
 
   // The sweep deletes the session's branch once it is merged, and the next session's plan need not say what it builds.
   const merged = project({

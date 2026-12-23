@@ -54,6 +54,9 @@ const hasIt = (who: string): string =>
 /** Claude begins nothing once the session has ended, so this is how the person asks for more. */
 const toChange = 'If you want something changed, type `/orchestra:start` and what it is.'
 
+/** How many of the statements that were shown to hold are named. */
+const statementsShown = 5
+
 const counted = (counts: readonly (readonly [string, number])[]): string =>
   counts.map(([words, count]) => `${String(count)} ${words}`).join(', ')
 
@@ -112,8 +115,15 @@ export const handbackTexts = {
     `The plan, the reports and the log of the work are in \`${folder}\`.`,
 
   // How it was checked
-  shown: (kinds: readonly (readonly [Kind, number])[]): string =>
-    `Shown to hold: ${counted(kinds.map(([kind, count]) => [shownBy[kind], count]))}.`,
+  /** `statements` are what was shown to hold, of which the first few are named. */
+  shown: (kinds: readonly (readonly [Kind, number])[], statements: readonly string[]): string => {
+    const more = statements.length - statementsShown
+    return [
+      `Shown to hold: ${counted(kinds.map(([kind, count]) => [shownBy[kind], count]))}.`,
+      ...statements.slice(0, statementsShown).map(handbackTexts.line),
+      ...(more > 0 ? [`- and ${String(more)} more`] : []),
+    ].join('\n')
+  },
   /** The same in the paragraph of a small work. */
   shownBriefly: (kinds: readonly Kind[]): string => `It was shown to hold ${listed(kinds.map((kind) => shownBy[kind]))}.`,
   noneShown: 'There is no recorded proof that the result does what you asked for.',
