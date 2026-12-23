@@ -4,7 +4,7 @@ import { nameDue } from '../core/due.ts'
 import { readFacts } from '../core/order.ts'
 import { agentsFolder, logFolder, planFile, reportsFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asPlan } from '../core/records.ts'
-import type { Scope } from '../core/types.ts'
+import type { Scope, Unreadable } from '../core/types.ts'
 import { findRunning, readOrders } from '../io/agents.ts'
 import { readAway } from '../io/away.ts'
 import type { Live } from '../io/holder.ts'
@@ -20,7 +20,9 @@ const toldDue = { plugin: 'orchestra', key: 'toldDue' } as const
 /**
  * Names what is due, each thing once until its own state changes, or gives `null`. What it notes in `toldDue` counts as
  * told only once the text went in: `noteTurnEnd` takes the note back otherwise. A file that cannot be read is named by the
- * health block and not here, since the line would then begin a turn after each turn.
+ * health block and not here, since the line would then begin a turn after each turn. What such a file would have said is
+ * not taken for nothing: where it could show that an item is not ready or a report is judged, neither is named. A single
+ * broken line of the ledger or the log, which stays so, costs itself alone.
  */
 export async function dueLine(
   $: EngineInterface,
@@ -28,7 +30,7 @@ export async function dueLine(
   { work, folder, session }: Live,
 ): Promise<string | null> {
   const reports = reportsFolder(folder)
-  const [plan, agents, { agents: running }, filed, { items: entries }, log, orders, isHeld, away] = await Promise.all([
+  const [plan, agents, running, filed, ledger, log, orders, isHeld, away] = await Promise.all([
     readJson($, planFile(folder), asPlan),
     readEntries($, agentsFolder(folder), asHelper),
     findRunning($, work, folder),
@@ -44,6 +46,10 @@ export async function dueLine(
   const isAsked = session.stoppedAt === null && (planned?.items ?? []).length > 0
   const ask = { event: 'turn.complete', signal: scope.signal }
   const unlanded = isAsked ? await askPart($, ask, unlandedStep, () => unlandedAgents($, scope, work)) : null
+  const isCut = ({ line }: Unreadable): boolean => line === null
+  const isWhole =
+    [...agents.unreadable, ...running.unreadable, ...(unlanded?.unreadable ?? [])].length === 0 &&
+    !ledger.unreadable.some(isCut)
   const files = filed.kind === 'found' ? filed.value.map(({ name }) => name) : []
   const helpers = agents.items.map(({ value }) => value)
   const { value: told = [] } = await $.state.get(toldDue)
@@ -54,13 +60,13 @@ export async function dueLine(
       isAway: away !== null,
       plan: planned,
       helpers,
-      running: running.map(({ name }) => name),
+      running: running.agents.map(({ name }) => name),
       filed: helpers
         .filter(({ name, rounds = 1 }) => files.includes(`${name}.${String(rounds)}.json`))
         .map(({ name }) => name),
-      unlanded: unlanded?.items ?? null,
-      entries,
-      log: log.items,
+      unlanded: isWhole ? (unlanded?.items ?? null) : null,
+      entries: ledger.items,
+      log: log.unreadable.some(isCut) ? null : log.items,
       orders: orders.items.flatMap(({ name, text }) => {
         const facts = readFacts(text, name)
         return facts === null ? [] : [{ ...facts, name }]

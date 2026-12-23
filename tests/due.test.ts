@@ -158,6 +158,9 @@ test('a judged report is named until its next step has begun', () => {
   const sent = { ...base, log: [judged('S1-BUILD', 'sent-back')] }
   const next = helper('S1-FIX', { dispatchedAt: late, state: 'stopped' })
   const reader = helper('S1-REVIEW-CODE', { type: 'orchestra:reviewer' })
+  const successor = helper('S1-BUILD-2', { state: 'stopped' })
+  const waits = (agent: string) => [entry('L-1', 'dispatch', { trigger: 'go-on', agent })]
+  const mended = line('landed', { agent: null, item: 'S1', commit: '0a1b2c3', paths: [], steps: [] })
   const states: readonly (readonly [string, Partial<DueFacts>, readonly string[]])[] = [
     ['accepted', accepted, lands],
     [
@@ -170,17 +173,52 @@ test('a judged report is named until its next step has begun', () => {
       },
       lands,
     ],
+    ['accepted, while a reader reads it', { ...accepted, helpers: [work, reader], running: [reader.name] }, []],
+    [
+      'accepted, with the report of its reader to be judged',
+      { ...accepted, helpers: [work, reader], filed: ['S1-BUILD', reader.name] },
+      [dueTexts.unjudged(reader.name, 1)],
+    ],
+    [
+      'accepted, with the report of its reader sent back',
+      { ...accepted, helpers: [work, reader], log: [...accepted.log, judged(reader.name, 'sent-back')] },
+      [dueTexts.sentBack('S1', reader.name)],
+    ],
     // What it left in its tree is not what was accepted.
     ['accepted and landed', { ...accepted, log: [...accepted.log, landed] }, []],
     ['landed once, and a later round accepted', { ...accepted, log: [landed, ...accepted.log] }, lands],
-    ['accepted, with nothing left to land', { ...accepted, plan: planOf(item('S1', { landed: '1' })), unlanded: [] }, []],
+    // As a document of the plan session, which the coordinator puts in place itself.
+    ['accepted, with nothing left to land', { ...accepted, unlanded: [] }, []],
+    [
+      'landed, and taken back since',
+      { ...accepted, log: [...accepted.log, landed], unlanded: [] },
+      [dueTexts.ready(['S1'])],
+    ],
     ['accepted and at work again', { ...accepted, helpers: again, running: ['S1-BUILD'] }, []],
-    ['accepted and taken up', { ...accepted, orders: [order('S1-BUILD-2', 'S1-BUILD')] }, []],
+    ['accepted, with a successor that never went out', { ...accepted, orders: [order(successor.name, 'S1-BUILD')] }, lands],
+    [
+      'accepted, with a successor that waits to go out',
+      { ...accepted, orders: [order(successor.name, 'S1-BUILD')], entries: waits(successor.name) },
+      [],
+    ],
+    [
+      'accepted and taken up',
+      { ...accepted, helpers: [work, successor], orders: [order(successor.name, 'S1-BUILD')] },
+      [],
+    ],
     ['sent back', sent, isBack],
     ['sent back, with the older order of a reader', { ...sent, helpers: [work, reader], orders: [order(reader.name)] }, isBack],
     ['sent back and in its next round', { ...sent, helpers: again, filed: [] }, []],
     ['sent back, with an agent at work', { ...sent, helpers: [work, next], running: ['S1-FIX'] }, []],
-    ['sent back, with the order of another agent', { ...sent, orders: [order('S1-FIX')] }, []],
+    [
+      'sent back for what its reader found, whose report is then accepted',
+      { ...sent, helpers: [work, reader], filed: [], log: [...sent.log, judged(reader.name, 'accepted')] },
+      isBack,
+    ],
+    ['sent back, and accepted after all', { ...sent, log: [...sent.log, ...accepted.log] }, lands],
+    ['sent back and mended by the coordinator', { ...sent, log: [...sent.log, mended] }, []],
+    ['sent back, with an order that never went out', { ...sent, orders: [order('S1-FIX')] }, isBack],
+    ['sent back, with an order that waits to go out', { ...sent, orders: [order('S1-FIX')], entries: waits('S1-FIX') }, []],
     ['sent back, with another agent gone since', { ...sent, helpers: [work, next], orders: [order('S1-FIX')] }, []],
     [
       'sent back, with the message held',
@@ -225,6 +263,8 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
     entry('L-1', 'dispatch', { trigger: 'reset', text: unordered }),
     entry('L-2', 'dispatch', { trigger: 'reset', agent: 'S9-BUILD', text: holdTexts.dispatch('S9-BUILD') }),
     entry('L-3', 'question', { holder: 'person' }),
+    // What becomes of an action is the coordinator's to say.
+    entry('L-5', 'action', { trigger: 'reset' }),
   ]
   const lines = (all: readonly object[]): string => all.map((one) => `${JSON.stringify(one)}\n`).join('')
   const header = (name: string, id: string): string =>
@@ -255,7 +295,10 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
   folder.files.set(`${tree}/till.ts`, '')
   for (const args of [['add', 'till.ts'], ['commit', '-m', 'till']]) folder.made.run(tree, args)
   const list = () => Promise.resolve([{ id: 'a3', type: 'orchestra:writer', status: 'running' }])
-  const $ = { ...folder.$, agent: { list } } as unknown as EngineInterface
+  const shut = new Set<string>()
+  const read = (path: string): Promise<string> =>
+    shut.has(path) ? Promise.reject(new Error(`$.fs.read(${path}) failed: EBUSY`)) : folder.$.fs.read(path)
+  const $ = { ...folder.$, agent: { list }, fs: { ...folder.$.fs, read } } as unknown as EngineInterface
   const scope = await makeScope($, run)
   const end = async (): Promise<string | null> => {
     const live = await findLiveSession($, scope)
@@ -264,16 +307,28 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
   }
   const closed = (): boolean => (folder.files.get(`${shop}/ledger/0001.jsonl`) ?? '').includes('"close"')
 
-  expect(await end()).toBe(
-    said([
-      dueTexts.unjudged('S2-BUILD', 1),
-      dueTexts.entry('L-1', dueTexts.weekFree, unordered),
-      dueTexts.entry('L-2', dueTexts.weekFree, holdTexts.dispatch('S9-BUILD')),
-      dueTexts.ready(['S4']),
-      dueTexts.accepted('S1', 'S1-BUILD'),
-      dueTexts.unasked(1),
-    ]),
-  )
+  const report = dueTexts.unjudged('S2-BUILD', 1)
+  const entries = [
+    dueTexts.entry('L-1', dueTexts.weekFree, unordered),
+    dueTexts.entry('L-2', dueTexts.weekFree, holdTexts.dispatch('S9-BUILD')),
+    dueTexts.entry('L-5', dueTexts.weekFree, 'Do L-5'),
+  ]
+  const items = [dueTexts.ready(['S4']), dueTexts.accepted('S1', 'S1-BUILD')]
+  // What a file another program holds would have said is not taken for nothing, and is named at the next end.
+  const held: readonly (readonly [string, readonly string[]])[] = [
+    [`${shop}/agents/S3-BUILD.json`, [report, ...entries, dueTexts.unasked(1)]],
+    [`${shop}/ledger/0001.jsonl`, [report]],
+    [`${shop}/log/0001.jsonl`, [...entries, dueTexts.unasked(1)]],
+  ]
+  for (const [path, sentences] of held) {
+    shut.add(path)
+    expect([path, await end()]).toEqual([path, said(sentences)])
+    shut.clear()
+    folder.state.set('toldDue', [])
+  }
+  // A line that is broken for good costs itself alone.
+  folder.files.set(`${shop}/log/0001.jsonl`, `{\n${folder.files.get(`${shop}/log/0001.jsonl`) ?? ''}`)
+  expect(await end()).toBe(said([report, ...entries, ...items, dueTexts.unasked(1)]))
   expect(closed()).toBe(false)
   // While the person is away a further question is kept for their return.
   const record = JSON.parse(folder.files.get(`${shop}/work.json`) ?? '') as object
