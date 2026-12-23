@@ -1,0 +1,12 @@
+{
+  "event": "prompt.submit",
+  "system": "windows",
+  "claudeCode": "2.1.354",
+  "e": {
+    "text": "\n\n<pasted_content id=\"0001\">\norchestra answers k3f2 round 2\n1 B\n2 fits\n5 text: Grüße, “quoted” & <plain>\n6 to 18 as recommended\n</pasted_content id=\"0001\">\n\n and please be quick",
+    "wait": false,
+    "origin": {
+      "kind": "composer"
+    }
+  }
+}

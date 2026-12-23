@@ -404,6 +404,9 @@ test('the operations and the fields of one are listed', async () => {
   // A list that may be null is no list whose entries may be.
   const report = await answerTyped($, makeRegistry($), 'report ?', 'composer', run)
   expect(report.text).toContain('- notTested: a list, each a text, or null, typed as JSON')
+  // A text with a form says what it takes in its description's words, once.
+  const show = await answerTyped($, makeRegistry($), 'show ?', 'composer', run)
+  expect(show.text.match(/the id of a page/gi)).toHaveLength(1)
 })
 
 test('the fields of an operation show a list as it can be typed', async () => {
