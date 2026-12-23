@@ -267,7 +267,7 @@ test('each thing of the session stands once under its heading, and last how the 
   )
   expect(under(headings.checked)).toStartWith('Shown to hold: 1 by a test.\n')
   expect(under(headings.checked)).toEndWith(
-    'b200000: `pnpm test` passed, `pnpm lint` failed, `pnpm e2e` did not finish, `pnpm audit` did not run. ' +
+    'b200000: `pnpm test` passed, `pnpm lint` failed, `pnpm e2e` did not finish, `pnpm audit` did not run, since you have not said yes to it. ' +
       '7 changes came after that and were not checked by them.',
   )
   expect(under(headings.yours)).toBe(

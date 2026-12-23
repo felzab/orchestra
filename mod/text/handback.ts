@@ -101,7 +101,7 @@ export const handbackTexts = {
   gate: ({ commit, commands, notRun = [] }: LogFields<'gateRan'>): string => {
     const said = [
       ...commands.map(({ command, exitCode }) => [command, ended(exitCode)] as const),
-      ...notRun.map((command) => [command, 'did not run'] as const),
+      ...notRun.map((command) => [command, 'did not run, since you have not said yes to it'] as const),
     ].map(([command, how]) => `\`${asOneLine(command)}\` ${how}`)
     return `The project's own checks last ran at the Git commit ${commit.slice(0, 7)}: ${said.join(', ')}.`
   },
