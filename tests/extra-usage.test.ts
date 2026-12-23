@@ -120,3 +120,18 @@ test('the Claude Code that runs is asked for its report without a model, and eac
   const kept = [...folder.files.values(), ...folder.logged.map(({ text }) => text)].join('\n')
   expect(kept).not.toContain('is_enabled')
 })
+
+test("a stop of 100 set in the person's settings asks as their word does, and any other stop or a work without a session does not", async () => {
+  const [session] = recorded.sessions
+  const ended = session === undefined ? [] : [{ ...session, end: recorded.createdAt }]
+  const cases: readonly (readonly [string, Given, number, boolean])[] = [
+    ['100', {}, 100, true],
+    ['99', {}, 99, false],
+    ['no open session', { work: { sessions: ended } }, 100, false],
+  ]
+  for (const [what, given, usageStopPercent, asks] of cases) {
+    const folder = folderOf({ answers: [goOn], ...given })
+    const text = await folder.call('config', { set: { usageStopPercent } })
+    expect([what, folder.asked.length, text.endsWith(`\n${extraUsageTexts.goesOn}`)]).toEqual([what, asks ? 1 : 0, asks])
+  }
+})

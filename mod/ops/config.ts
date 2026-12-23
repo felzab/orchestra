@@ -10,6 +10,7 @@ import {
 } from '../core/config.ts'
 import type { Call, JsonObject, Operation, Outcome, Written } from '../core/types.ts'
 import { changeSettings, entryNames, isSame, readSettings, settingsPath, type Settings } from '../io/config.ts'
+import { askCredits } from '../io/extra-usage.ts'
 import { logLine } from '../io/log.ts'
 import { refuse } from '../io/work.ts'
 import { configTexts } from '../text/config.ts'
@@ -70,9 +71,18 @@ export function config($: EngineInterface): Operation {
       const names = typeof set === 'object' && set !== null ? Object.keys(set) : []
       return names.length === 0 ? 'nothing' : touchOf(names)
     },
-    handler: (call) => runConfig($, call),
+    handler: (call) => runAndAsk($, call),
     byHand: [...configTexts.byHand, noteByHand],
   }
+}
+
+/** A weekly stop of 100, set here or in the set-up window, is followed by the question about usage credits, as with `rule`. */
+async function runAndAsk($: EngineInterface, call: Call): Promise<Outcome> {
+  const outcome = await runConfig($, call)
+  const { set, answers } = call.input as { readonly set?: JsonObject; readonly answers?: JsonObject }
+  if (outcome.kind !== 'ran' || (set ?? answers)?.usageStopPercent !== 100) return outcome
+  const credits = await askCredits($, call)
+  return credits === null ? outcome : { ...outcome, text: `${outcome.text}\n${credits}` }
 }
 
 async function runConfig($: EngineInterface, call: Call): Promise<Outcome> {
