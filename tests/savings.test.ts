@@ -11,16 +11,17 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { weekHold } from '../mod/ops/week-hold.ts'
 import { dueTexts, opening } from '../mod/text/due.ts'
-import { savingsTexts } from '../mod/text/savings.ts'
+import { savingsOrder, savingsTexts } from '../mod/text/savings.ts'
 import { callOf, data, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const shop = `${data}/shop`
 const start = Date.parse('2026-01-02T03:00:00+00:00')
 const at = (minutes: number): string => timeAt(start + minutes * 60_000)
+const asOf = (minutes: number): string => savingsOrder.forecastAsOf(at(minutes))
 
 const [first] = recorded.sessions
 if (first === undefined) throw new Error('no session')
-const session: Session = { ...first, number: 2, name: 'shop-2', way: 'thorough' }
+const session: Session = { ...first, number: 2, name: 'shop-2', way: 'thorough', branch: 'shop-2' }
 const work: Work = { ...recorded, sessions: [{ ...first, end: at(-60) }, session] }
 
 const line = (kind: string, minutes: number, given: object): LogLine => ({
@@ -166,6 +167,7 @@ function shopOf({ plan = planOf(4), helpers = [], log = [], way = 'thorough', fi
       const held = await weekHold($).ask(await makeScope($, run), name)
       return held !== null
     },
+    wait: (minutes: number) => $.clock.sleep(minutes * 60_000),
     planShow: () => answerCall($, makeRegistry($), callOf('plan-show', 'coordinator'), run),
     /** What the command answers. What it submits goes in once its handler is over. */
     estimate: async () => {
@@ -180,10 +182,12 @@ function shopOf({ plan = planOf(4), helpers = [], log = [], way = 'thorough', fi
 }
 
 test('plan-show writes the order of the reader whole and gives its call until they are out, and the next order says what became of each proposal', async () => {
+  // What was seen of a landing that was undone since shows nothing any more.
+  const evidence = [{ at: at(1), kind: 'driven' as const, what: 'the till', result: 'it rang', commit: 'abc', landing: 'abc' }]
   const plan: Plan = {
     ...{ format: 1, sessions: [] },
     requirements: [
-      ...upTo(5).map((number) => requirement(number, number === 3 ? { proof: 'a till is tried', kind: 'driven' } : {})),
+      ...upTo(5).map((number) => requirement(number, number === 3 ? { proof: 'a till is tried', kind: 'driven', evidence } : {})),
       requirement(6, { kind: 'driven', dropped: { ruling: 1 } }),
     ],
     items: [
@@ -192,6 +196,7 @@ test('plan-show writes the order of the reader whole and gives its call until th
       part(3, { after: ['S2'], paths: ['src/2/a.ts', 'src/3.ts'] }),
       part(4, { after: ['S2'] }),
       part(5, { after: ['S4'], paths: ['src'] }),
+      part(6, { requirements: [] }),
     ],
   }
   const was = (name: string, minutes: number, use: number, given: Partial<Helper> = {}) => ({
@@ -204,10 +209,15 @@ test('plan-show writes the order of the reader whole and gives its call until th
   const [now, before] = [was('S1-BUILD', 40, 3), was('S1-BUILD-0', 20, 2, { session: 'shop-1' })]
   // Of S4 the first agent reported and nothing is merged, so its minutes belong to no merged part.
   const other = agent('S4-BUILD', 'build', { use: 9 })
-  const helpers = [now.helper, before.helper, other, agent('S4-BUILD-2', 'build', { state: 'running', report: null })]
-  const log = [...before.lines, ...now.lines, line('reported', 40, { agent: other.name, round: 1 })]
+  // The work on S6 is accepted and not merged, so its reader is still to come.
+  const accepted = agent('S6-BUILD', 'build', { type: 'orchestra:writer' })
+  const helpers = [now.helper, before.helper, other, accepted, agent('S4-BUILD-2', 'build', { state: 'running', report: null })]
+  const log = [
+    ...[...before.lines, ...now.lines, line('reported', 40, { agent: other.name, round: 1 })],
+    line('judged', 41, { agent: accepted.name, round: 1, verdict: 'accepted' }),
+  ]
   const question = { at: at(5), event: 'open', kind: 'question', holder: 'person', id: 'L-9', text: 'Which till?' }
-  const { files, planShow, linesOf, isHeld } = shopOf({
+  const { files, planShow, linesOf, isHeld, wait } = shopOf({
     ...{ plan, helpers, share: 41 },
     log: [...log, line('toldEnd', 1, { end: '2026-01-02T13:00:00+00:00' }), line('toldEnd', 2, { end: '2026-01-02T15:00:00+00:00' })],
     files: { [`${shop}/ledger/0001.jsonl`]: `${JSON.stringify(question)}\n` },
@@ -217,7 +227,9 @@ test('plan-show writes the order of the reader whole and gives its call until th
   const given = await planShow()
   expect(given.text).toContain(`\n\n${savingsTexts.goesOut}\n\n`)
   expect(given.text).toContain(`"name": "${reader}"`)
-  // Passed over, or lost with a compaction, the call is given again whole.
+  // Passed over, or lost with a compaction, the call is given again whole, and its order holds the figures of now.
+  expect(files.get(order)).toContain(asOf(60))
+  await wait(35)
   const again = await planShow()
   expect(again.text).toContain(`\n\n${savingsTexts.waits}\n\n`)
   expect(again.text).toContain(`"name": "${reader}"`)
@@ -260,15 +272,23 @@ As they stood when this order was written. \`${shop}/plan.json\` holds the plan 
 
 S1 Part 1
 
+## Not to be built any more
+
+${savingsOrder.doneAs}
+
+S6 Part 6
+
 ## The forecast
 
-8 agents are still to go out. With those at work they take 80 minutes, where each goes out as soon as what it waits for is done. \
+${asOf(95)}
+
+16 agents are still to go out. With those at work they take 80 minutes, where each goes out as soon as what it waits for is done. \
 Repairs, the time between two agents and any job without minutes below are not in it.
 
-- build: 3 to come, 40 minutes each. For each merged part 40 minutes, against 20 minutes in the session before and 1.5 times its usage.
-- exercise: 1 to come.
+- build: 3 to come, 40 minutes each. For each merged part it worked on 40 minutes, against 20 minutes in the session before and 1.5 times its usage.
+- exercise: 2 to come.
 - review-proof: 1 to come.
-- review-code: 1 to come.
+- review-code: 8 to come.
 - review-words: 1 to come.
 - review-intent: 1 to come.
 
@@ -298,8 +318,10 @@ Where in the plan does each such run have its place, and what waits for it?`)
     { ...proposal, id: 'L-7', text: 'S2 is two parts.', from: `${reader} 1 F5`, item: 'S2' },
     { ...proposal, id: 'L-8', text: 'No drive on Linux.', from: `${reader} 1 F6` },
     { ...proposal, id: 'L-10', text: 'One reader less.', from: `${old} 1 F1` },
+    { ...proposal, id: 'L-11', text: 'No tests.', from: `${reader} 1 F7` },
     { id: 'L-2', at: at(51), event: 'close', how: 'not a defect', evidence: 'applied' },
     { id: 'L-8', at: at(51), event: 'close', how: 'answered', evidence: 'ruling 1' },
+    { id: 'L-11', at: at(51), event: 'close', how: 'ruled', evidence: 'ruling 1, so refused' },
     { id: 'L-10', at: at(51), event: 'close', how: 'not a defect', evidence: 'refused: it is a check, see ruling 1' },
   ]
   const next = shopOf({
@@ -331,10 +353,53 @@ Where in the plan does each such run have its place, and what waits for it?`)
         .concat('S4 goes out with S5. · applied', 'One page more. · asked, and the person has not answered yet')
         .concat('S2 is two parts. · taken up by S2', 'No drive on Linux. · the person answered: "No, keep it."')
         .concat('One reader less. · refused: it is a check, see ruling 1')
+        .concat('No tests. · closed as ruled: ruling 1, so refused · what the person said there: "No, keep it."')
         .map((one) => `- ${one}\n`)
         .join('') +
       '\n',
   )
+})
+
+test('the order compares what is alike, and one agent that waited, one figure or one broken line decides nothing', async () => {
+  const merged = [1, 2, 3, 4]
+  const plan = planOf(8)
+  const items = (plan.items ?? []).map((one, index) => (index < merged.length ? { ...one, landed: 'abc' } : one))
+  /** Four parts are merged. One of their agents waited a night, and of one no minutes are known. */
+  const shopWith = (before: Partial<Helper>, given: Parameters<typeof shopOf>[0] = {}) => {
+    const own = merged.map((number) => agent(`S${String(number)}-BUILD`, 'build', { use: 3 }))
+    const old = agent('S1-BUILD-0', 'build', { session: 'shop-1', use: 2, ...before })
+    const landed = (number: number, name: string) => line('landed', 60, { session: name, agent: null, item: `S${String(number)}`, commit: 'abc', paths: [], steps: [] })
+    const log = [
+      ...[40, 500, 30].map((minutes, index) => line('reported', minutes, { agent: `S${String(index + 1)}-BUILD`, round: 1 })),
+      line('reported', 20, { agent: old.name, round: 1, session: 'shop-1' }),
+      ...[...merged.map((number) => landed(number, 'shop-2')), landed(1, 'shop-1')],
+      ...(given.log ?? []),
+    ]
+    return shopOf({ plan: { ...plan, items }, helpers: [...own, old], ...given, log })
+  }
+  const said = 'For each merged part it worked on 40 minutes'
+  const usage = (when: string, percent: number, agents: number) =>
+    line('usage', 0, { session: 'shop-1', when, percent, agents, resetsAt: '2026-01-01T00:00:00+00:00' })
+  const cases: readonly (readonly [string, ReturnType<typeof shopWith>, string])[] = [
+    ['agents alike', shopWith({}), `${said}, against 20 minutes in the session before and 1.5 times its usage.\n`],
+    ['another model before', shopWith({ model: 'haiku' }), `${said}.\n`],
+    ['past the stop, where nobody knows whether the rest fits', shopWith({}, { share: 81 }), savingsOrder.week({ share: 81, stop: 80, isHeld: true })],
+    [
+      'past the stop, where the rest fits',
+      shopWith({}, { share: 81, log: [usage('start', 10, 0), usage('end', 10.5, 100)] }),
+      '81 % of the week is used. The stop at 80 % is reached, and what is left of this work may still go out.',
+    ],
+  ]
+  for (const [name, { files, planShow }, says] of cases) {
+    await planShow()
+    expect([name, files.get(`${shop}/briefs/${reader}.md`)]).toEqual([name, expect.stringContaining(says)])
+  }
+  // A broken line stays, so the reading could never be given.
+  const { files, planShow } = shopWith({})
+  files.set(`${shop}/log/0001.jsonl`, `{\n${files.get(`${shop}/log/0001.jsonl`) ?? ''}`)
+  const { text } = await planShow()
+  expect(text).toContain(`${shop}/log/0001.jsonl, line 1,`)
+  expect(text).toContain(`"name": "${reader}"`)
 })
 
 test('the typed estimate makes a reading due in the conversation that holds the folder, and says so by itself', async () => {

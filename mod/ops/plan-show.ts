@@ -89,7 +89,7 @@ async function runPlanShow($: EngineInterface, call: Call): Promise<Outcome> {
 /**
  * Each sign that the session takes more than it needs, a sentence each, and where the plan is due to be read for savings the
  * call that sends its reader out, and what a reader proposed that nobody answered.
- * What the look found is noted in the log. Where the log, a record or an order cannot be read, that file alone is named,
+ * What the look found is noted in the log. Where the log, the ledger, a record or an order cannot be read, that file alone is named,
  * since what was noted or read already is then not known.
  */
 async function lookForSavings(
@@ -108,9 +108,10 @@ async function lookForSavings(
     readLines($, logFolder(folder), asLogLine),
     readOpen($, call, work.name),
   ])
-  // The gaps name the ledger already.
+  // The gaps name the ledger already. A single line that is broken stays so, and costs itself alone.
   const shut = [agents, orders, log].flatMap(({ unreadable }) => unreadable)
-  if (shut.length + ledger.unreadable.length > 0) return shut.map(nameFile)
+  const named = shut.map(nameFile)
+  if ([...shut, ...ledger.unreadable].some(({ line }) => line === null)) return named
   const helpers = agents.items.map(({ value }) => value)
   const read = orders.items.flatMap(({ name, text }) => {
     const facts = readFacts(text, name)
@@ -120,7 +121,7 @@ async function lookForSavings(
   const signs = findWaste(facts)
   for (const { sign, job, parts } of signs) await logLine($, call, 'waste', { sign, job, parts }, work.name)
   const proposed = unanswered(ledger.items, savingsReaders({ session, helpers, orders: read })).map(({ id }) => id)
-  const said = signs.flatMap(({ sentence }) => sentence ?? [])
+  const said = [...named, ...signs.flatMap(({ sentence }) => sentence ?? [])]
   if (proposed.length > 0) said.push(savingsTexts.unanswered(proposed))
   const due = savingsDue(facts)
   if (due !== null && !due.isNoted) await logLine($, call, 'savings', { why: due.why, agents: due.agents }, work.name)

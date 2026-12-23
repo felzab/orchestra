@@ -71,8 +71,8 @@ function dearSentence(job: Job, { work, plan, session, helpers, log }: WasteFact
   if (own.length < fewest || calls < fewest) return null
   const last = sessionBefore(work, session)
   const earlier = helpers.filter((one) => one.session === last?.name && isReported(one) && isAlike(one, newest))
-  const minutes = ratioOf(middle(minutesOf(own, log)), middle(minutesOf(earlier, log)))
-  const use = ratioOf(middle(usesOf(own)), middle(usesOf(earlier)))
+  const minutes = ratioOf(middle(minutesOf(own, log), fewestFigures), middle(minutesOf(earlier, log), fewestFigures))
+  const use = ratioOf(middle(usesOf(own), fewestFigures), middle(usesOf(earlier), fewestFigures))
   return minutes === null && use === null ? null : wasteTexts.dear(job, { minutes, use }, calls)
 }
 
@@ -98,8 +98,9 @@ export function minutesOf(some: readonly Helper[], log: readonly LogLine[]): rea
 /** What each took. The record of one of an earlier orchestra holds none. */
 export const usesOf = (some: readonly Helper[]): readonly number[] => some.flatMap(({ use }) => use ?? [])
 
-function middle(figures: readonly number[]): number | undefined {
-  if (figures.length < fewestFigures) return undefined
+/** The middle one, or of an even number the mean of the two there, or `undefined` where there are fewer than `fewest`. */
+export function middle(figures: readonly number[], fewest: number): number | undefined {
+  if (figures.length < fewest) return undefined
   const sorted = figures.toSorted((one, other) => one - other)
   const [low, high] = [sorted[Math.ceil(sorted.length / 2) - 1], sorted[Math.floor(sorted.length / 2)]]
   return low === undefined || high === undefined ? undefined : (low + high) / 2

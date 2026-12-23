@@ -89,6 +89,7 @@ test('a job is named once five of its agents took twice what they took before an
     'two agents before': { before: agents('shop-1', 'build', 2, 10, 1), said: null },
     'one of five that waited a night': { now: [10, 1], late: 500, said: null },
     'before a session that planned': { before: agents('shop-plan', 'build', 3, 10, 1), previous: 'shop-plan', said: null },
+    'another effort before': { before: agents('shop-1', 'build', 3, 10, 1, { effort: 'low' }), said: null },
     'another model before': { before: agents('shop-1', 'build', 3, 10, 1, { model: 'haiku' }), said: null },
     'a job that reads': { job: 'review-code', before: agents('shop-1', 'review-code', 3, 10, 1), now: [90, 9], said: null },
     'named already': { noted: [looked(10, 'dear', 'build')], said: null },

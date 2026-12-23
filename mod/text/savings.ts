@@ -20,6 +20,8 @@ export const wasteTexts = {
     'needed, or is for the person to decide, and ask them about those of the last kind.',
 }
 
+const clock = (at: string): string => `${at.slice(11, 16)} on ${at.slice(0, 10)}`
+
 const count = (number: number, one: string, more: string): string => `${String(number)} ${number === 1 ? one : more}`
 
 /** What the coordinator reads. */
@@ -78,8 +80,12 @@ export const savingsOrder = {
     return marks.length === 0 ? null : `- ${marks.join(' · ')}`
   },
   merged: 'Merged already',
-  done: 'Built or read already, and nobody goes out for it',
+  done: 'Not to be built any more',
+  /** Stands under it. */
+  doneAs: 'Each is built and accepted, or an agent has it or had it. The forecast counts the readers still to come.',
   forecast: 'The forecast',
+  /** `now` is the time as orchestra's files hold it. */
+  forecastAsOf: (now: string): string => `As it stood at ${clock(now)}, when this order was written.`,
   /** `minutes` is `null` where none was measured. */
   ahead: (toCome: number, minutes: number | null): string =>
     `${count(toCome, 'agent is', 'agents are')} still to go out. ` +
@@ -103,7 +109,7 @@ export const savingsOrder = {
       `- ${job}: ${String(toCome)} to come${minutes === null ? '' : `, ${count(minutes, 'minute', 'minutes')} each`}.` +
       (now === null
         ? ''
-        : ` For each merged part ${count(now, 'minute', 'minutes')}${against.length === 0 ? '' : `, against ${listed(against)}`}.`)
+        : ` For each merged part it worked on ${count(now, 'minute', 'minutes')}${against.length === 0 ? '' : `, against ${listed(against)}`}.`)
     )
   },
   /** `ids` are the requirements whose proof is `driven`. */
@@ -112,18 +118,26 @@ export const savingsOrder = {
     `counts no agent of its own for ${ids.length === 1 ? 'it' : 'any of them'}: ${listed(ids)}. Where in the plan does each such run have its place, ` +
     'and what waits for it?',
   /** `at` is the time as orchestra's files hold it. */
-  toldEnd: (at: string): string => `The end first told for this session: about ${at.slice(11, 16)} on ${at.slice(0, 10)}.`,
-  week: (share: number, stop: number): string => `${String(share)} % of the week is used, and from ${String(stop)} % on no new agent starts.`,
+  toldEnd: (at: string): string => `The end first told for this session: about ${clock(at)}.`,
+  /** `isHeld` is false above the stop where what is left fits. */
+  week: ({ share, stop, isHeld }: { readonly share: number; readonly stop: number; readonly isHeld: boolean }): string =>
+    share >= stop && !isHeld
+      ? `${String(share)} % of the week is used. The stop at ${String(stop)} % is reached, and what is left of this work may still go out.`
+      : `${String(share)} % of the week is used, and from ${String(stop)} % on no new agent starts.`,
   atOnce: (most: number): string => `At most ${String(most)} agents run at once.`,
   /** Each question stands on one line. */
   questions: (texts: readonly string[]): string => ['What waits for the person:', ...texts.map((text) => `- ${text}`)].join('\n'),
   earlier: 'What was proposed before',
   /** A proposal, or an entry of `note` on one, with what became of it. */
   fate: (text: string, fate: string): string => `- ${text} · ${fate}`,
-  /** `answer` is the person's, where a ruling closed it. `not a defect` is how one is closed that was applied or refused. */
+  /**
+   * `answer` is the person's, where a ruling closed it: of its own question, or with `ruled` one that the coordinator named.
+   * `not a defect` is how one is closed that was applied or refused.
+   */
   closed: (how: string, evidence: string, answer: string | null): string => {
-    if (answer !== null) return `the person answered: "${answer}"`
-    return how === 'not a defect' ? evidence : `closed as ${how}: ${evidence}`
+    if (how === 'answered' && answer !== null) return `the person answered: "${answer}"`
+    const by = how === 'not a defect' ? evidence : `closed as ${how}: ${evidence}`
+    return answer === null ? by : `${by} · what the person said there: "${answer}"`
   },
   given: (item: string): string => `taken up by ${item}`,
   asked: 'asked, and the person has not answered yet',
