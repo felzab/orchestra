@@ -120,6 +120,7 @@ test('the order stands at its path as the renderer gives it, and the call names 
     root,
     isPlanSession: false,
     hasJobPage: true,
+    goalAdditions: null,
     places: admittedPlaces({
       type: 'writer',
       tree: { path: null },
@@ -142,6 +143,12 @@ test('the order stands at its path as the renderer gives it, and the call names 
     prompt: `Your order is the file \`${path}\`.`,
     isolation: 'worktree',
   })
+  // Another model than the definition's is named, and the project's own goals are one of the order's pages.
+  const goals = '/shop/.claude/orchestra/goals.md'
+  const files = { [`${data}/my-settings.json`]: JSON.stringify({ agentModel: 'sonnet' }), [goals]: '# Our goals\n' }
+  const other = folderOf({ files })
+  expect(agentCallIn((await callBrief(other, { item: 'S1', job: 'build' })).text)).toEqual({ ...call, model: 'sonnet' })
+  expect(other.files.get(path)).toContain(`- \`${goals}\`\n- \`${root}/jobs/build.md\`\n`)
 })
 
 test('the call holds the isolation for an agent that changes files, and none for a research or without git', async () => {

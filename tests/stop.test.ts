@@ -373,6 +373,7 @@ async function ordered(session: Partial<Session> = {}) {
     root: '/plugin',
     isPlanSession: false,
     hasJobPage: false,
+    goalAdditions: null,
     places: [],
     requirements: [],
     workFolder: shop,

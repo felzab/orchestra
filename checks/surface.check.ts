@@ -74,7 +74,7 @@ test('each hook runs through guard and has a catch that lets the action go on', 
    * Where a `.catch` goes on with the call changed, the one form it may go on by, by the event and the matcher: past a
    * fault of the dispatch, an agent of orchestra's runs on the model and effort its definition names.
    */
-  const changedOnward = [["'tool.call'", "{ tool: 'Agent' }", 'next(onDefinition(e))']]
+  const changedOnward = [["'tool.call'", "{ tool: 'Agent' }", 'next(await onDefinition($, e))']]
   /**
    * Where a `.catch` may refuse past a fault, the one exception to going on: while the person's stop stands, the dispatch
    * of an agent of orchestra's and its start by a message, by the event and the matcher. It refuses by this value alone.

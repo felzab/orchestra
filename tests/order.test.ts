@@ -64,6 +64,7 @@ const render = (job: Job, given: Partial<Order> = {}, parts: readonly BriefPart[
       root,
       isPlanSession: false,
       hasJobPage: true,
+      goalAdditions: null,
       places: placesFor(job),
       requirements: [...ownLines, requirement(200)],
       workFolder,
@@ -90,7 +91,7 @@ const earlier: Earlier = {
 test('an order holds its parts in their sequence', async () => {
   const part: BriefPart = { name: 'planted', applies: () => true, text: () => Promise.resolve('PART-MARK') }
   const checklists = [`${root}/checklists/CHECKLIST-MARK.md`]
-  const text = await render('build', { earlier, checklists, notes: 'NOTES-MARK' }, [part])
+  const text = await render('build', { goalAdditions: 'GOALS-MARK', earlier, checklists, notes: 'NOTES-MARK' }, [part])
   const marks = [
     'Agent: S1-BUILD',
     'Job: build',
@@ -99,6 +100,7 @@ test('an order holds its parts in their sequence', async () => {
     'Base: shop-1 at 0a1b2c3',
     briefTexts.takeUp('S1-BUILD'),
     `\`${root}/guide/method.md\``,
+    '- `GOALS-MARK`',
     `\`${root}/jobs/build.md\``,
     `\`${scratch}\``,
     `\`${scratchpadDir}\``,

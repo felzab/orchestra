@@ -10,7 +10,7 @@ import type {
 } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { getsTree, typeOf, type Job } from '../core/jobs.ts'
-import { modelOf } from '../core/model.ts'
+import { agentCallOf, modelOf } from '../core/model.ts'
 import { briefFile, messagesFile, scratchFolder, sessionCacheFolder, startedFile, workFolder } from '../core/paths.ts'
 import { type OrderFacts, readFacts } from '../core/order.ts'
 import { promptFiles, promptOf } from '../core/prompt.ts'
@@ -101,21 +101,51 @@ async function takeSpawned(id: string): Promise<readonly string[] | null> {
 }
 
 /**
+ * Whether the session is in a permission mode in which Claude Code can refuse an `Agent` call that a hook changed after
+ * its review (docs/platform.md, "A rewritten `Agent` call in auto mode"). A mode that cannot be read counts as another
+ * one, so that this never throws.
+ */
+async function isReviewed($: EngineInterface): Promise<boolean> {
+  try {
+    const { value } = await $.state.get({ plugin: 'engine', key: 'mode' })
+    return value === 'auto' || value === 'plan'
+  } catch {
+    return false
+  }
+}
+
+/**
  * The call as it was made, but that an agent of orchestra's runs on the model and effort its definition names: for a call
  * that a refusal's pass lets through, and for one that goes on past a fault of the handler. Any other agent's call is
- * given back as it is.
+ * given back as it is, and so is each in a mode `isReviewed` names. It never throws.
  */
-export function onDefinition<E extends ToolCallInput>(e: E): E {
+export async function onDefinition<E extends ToolCallInput>($: EngineInterface, e: E): Promise<E> {
   const fields = e as unknown as Readonly<Record<string, unknown>>
-  if (!isOwnType(fields.subagent_type)) return e
+  if (!isOwnType(fields.subagent_type) || (await isReviewed($))) return e
   const left = Object.entries(fields).filter(([field]) => field !== 'model' && field !== 'effort')
   return Object.fromEntries(left) as unknown as E
 }
 
 /**
+ * Where a call is another than the one `brief` gives, each such field and the value it should have, `undefined` for none.
+ * The type and the name are the order's already, and the other fields in `kept` are free.
+ */
+function differencesOf(
+  fields: Readonly<Record<string, unknown>>,
+  given: Readonly<Record<string, unknown>>,
+): readonly (readonly [field: string, value: unknown])[] {
+  // Claude Code sets `consent` beside the arguments.
+  const free = [...kept, 'consent']
+  return Object.keys({ ...given, ...fields })
+    .filter((field) => !free.includes(field) && fields[field] !== given[field])
+    .map((field) => [field, given[field]])
+}
+
+/**
  * The answer to an `Agent` call. A call of orchestra's own types, in a conversation that holds a live session, finds its
  * order by its `name`, and goes on by `goOn` with the prompt, model, effort and isolation the order calls for. Where an
- * entry of `holds` holds it, or Claude Code's limit on agents at once, it waits in the ledger instead. Each path that lets
+ * entry of `holds` holds it, or Claude Code's limit on agents at once, it waits in the ledger instead. In a mode that
+ * `isReviewed` names it goes on as it came, and is refused where it is another than `brief` gives. Each path that lets
  * the call through calls `goOn` once, and a refusal never. Where the agent gets a tree, `steps` puts the command of its
  * set-up to the person first, for an agent of any other type too, since every tree made in a live session is set up. Such an
  * agent may get its tree by its own definition, which the call does not show, so each says what its start left to say. In
@@ -169,7 +199,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
       const who = name ?? type
       return { deny: await holdBack($, scope, dispatchEntry(name, who, held.trigger, false), { ...held, who }) }
     }
-    return goOnUnordered($, onDefinition(e), run, { scope, steps, unsaved })
+    return goOnUnordered($, await onDefinition($, e), run, { scope, steps, unsaved })
   }
   if (name === null) return refuseUnordered(dispatchRefusals.noName)
   const order = await readOrder($, live.folder, name)
@@ -183,19 +213,26 @@ export async function answerAgentCall<E extends ToolCallInput>(
   if (held !== null) {
     return { deny: await holdBack($, scope, dispatchEntry(name, name, held.trigger, true), { ...held, who: name }) }
   }
-  const { model, effort } = modelOf(settings.layers)
-  const prompt = await promptFor($, scope, { order, isPlanSession, path: briefFile(live.folder, name) })
+  const { layers } = settings
+  const path = briefFile(live.folder, name)
   const treeRoot = await treeRootFor($, scope, order.job)
-  const rewritten = {
-    ...Object.fromEntries(Object.entries(fields).filter(([field]) => kept.includes(field))),
-    prompt,
-    model,
-    effort,
-    ...(treeRoot === null ? {} : { isolation: 'worktree' }),
+  let onward = e
+  if (await isReviewed($)) {
+    const { job, item } = order
+    const given = agentCallOf({ name, job, item: item ?? '', path, hasTree: treeRoot !== null, layers })
+    const differences = differencesOf(fields, { ...given })
+    if (differences.length > 0) return deny(standing(dispatchRefusals.changed(name, differences)))
+  } else {
+    onward = {
+      ...Object.fromEntries(Object.entries(fields).filter(([field]) => kept.includes(field))),
+      prompt: await promptFor($, scope, { order, isPlanSession, path }),
+      ...modelOf(layers),
+      ...(treeRoot === null ? {} : { isolation: 'worktree' }),
+    } as unknown as E
   }
 
   if (treeRoot !== null) await askSetUp(steps, scope, settings)
-  const { claimed, sending, path } = await claimRecord($, scope, live, { name, type, order, treeRoot })
+  const { claimed, sending, path: record } = await claimRecord($, scope, live, { name, type, order, treeRoot })
   if (claimed.kind === 'taken') return deny(standing(dispatchRefusals.started(name)))
   if (claimed.kind !== 'written') return { deny: unclaimed(name, reasonOf(claimed)) }
 
@@ -206,12 +243,12 @@ export async function answerAgentCall<E extends ToolCallInput>(
    * since the call may have been abandoned, which aborts the handler's.
    */
   const release = async (): Promise<void> => {
-    const removed = await removeFile($, { ...scope, signal: new AbortController().signal }, path)
+    const removed = await removeFile($, { ...scope, signal: new AbortController().signal }, record)
     failOn([removed], dispatchSteps.release)
   }
   let result: ToolCallResult
   try {
-    result = await run.goOn(rewritten as unknown as E)
+    result = await run.goOn(onward)
   } catch (error) {
     if ((await takeSpawned(id)) === null) await release()
     throw error

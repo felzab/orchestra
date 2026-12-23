@@ -237,8 +237,8 @@ export const register: Register = (on) => {
     const type = (e as { readonly subagent_type?: unknown }).subagent_type
     const stopped = await refusalWhileStopped($, type, next, stopTexts.unheldDispatch)
     if (stopped !== null) return { deny: stopped }
-    // An agent of orchestra's then runs on the model and effort its definition names, whatever the call held.
-    return next(onDefinition(e))
+    // An agent of orchestra's then runs on the model and effort its definition names, but where a changed call is refused.
+    return next(await onDefinition($, e))
   })
 
   on('agent.spawn', async ($, e, next) =>

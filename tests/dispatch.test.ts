@@ -41,6 +41,7 @@ const root = '/plugin'
 const shop = `${data}/shop`
 const cache = '/home/ada/.cache/orchestra'
 const goalAdditions = '/shop/.claude/orchestra/goals.md'
+const personal = `${data}/my-settings.json`
 const at = '2026-01-02T03:04:05+00:00'
 /** The time the made-up engine's clock gives, as orchestra writes it. */
 const now = timeAt(Date.UTC(2026, 0, 2, 3, 4, 5))
@@ -66,6 +67,7 @@ function orderOf(job: Job, given: { paths?: readonly string[]; isPlanSession?: b
     root,
     isPlanSession: given.isPlanSession ?? false,
     hasJobPage: true,
+    goalAdditions: null,
     places: [],
     requirements: [],
     workFolder: shop,
@@ -178,7 +180,8 @@ const build = orderOf('build')
 // The order found, and the refusals
 
 test("an order found by the call's name puts its prompt, model, effort and isolation in place, and goes on once", async () => {
-  const { $ } = await folderOf({ orders: [build] })
+  const { $, values } = await folderOf({ orders: [build] })
+  values.set('mode#', 'default')
   // What brief never gives is not kept, a folder of the coordinator's choosing among it; but whether it waits.
   const given = { model: 'haiku', effort: 'low', isolation: 'remote', cwd: '/elsewhere', mode: 'plan' }
   const { result, made } = await dispatch($, { ...callFor(build), ...given, run_in_background: true })
@@ -197,6 +200,47 @@ test("an order found by the call's name puts its prompt, model, effort and isola
     effort: 'high',
     isolation: 'worktree',
   })
+})
+
+test('in auto and plan mode the call goes on untouched, and one that brief would not give now is refused naming each field', async () => {
+  const treeless = (call: object) => Object.fromEntries(Object.entries(call).filter(([field]) => field !== 'isolation'))
+  const review = orderOf('review-code')
+  const reading = treeless(callFor(review))
+  const free = { description: 'The till', run_in_background: true, requestMeta: {}, consent: {} }
+  const cases: readonly (readonly [fields: Record<string, unknown>, agentModel: string, refusal: string | null])[] = [
+    [{ ...callFor(build), ...free }, 'opus', null],
+    [reading, 'opus', null],
+    [{ ...callFor(build), model: 'sonnet' }, 'sonnet', null],
+    // As where the person changed agentModel after brief gave the call.
+    [callFor(build), 'sonnet', '"model" as "sonnet"'],
+    [{ ...callFor(build), model: 'sonnet' }, 'opus', 'no "model"'],
+    [{ ...callFor(build), prompt: 'Build the till.' }, 'opus', `"prompt" as ${JSON.stringify(callFor(build).prompt)}`],
+    [{ ...treeless(callFor(build)), cwd: '/elsewhere' }, 'opus', '"isolation" as "worktree" and no "cwd"'],
+    [callFor(review), 'opus', 'no "isolation"'],
+  ]
+  for (const mode of ['auto', 'plan']) {
+    for (const [fields, agentModel, refusal] of cases) {
+      const files = { [personal]: JSON.stringify({ agentModel }) }
+      const folder = await folderOf({ orders: [build, review], files })
+      folder.values.set('mode#', mode)
+      const { e, calls, deny } = await dispatch(folder.$, fields)
+      if (refusal === null) {
+        expect([mode, deny, calls.length]).toEqual([mode, '', 1])
+        expect(calls[0]).toBe(e)
+      } else {
+        expect([mode, calls]).toEqual([mode, []])
+        expect(deny).toContain(`make it again with ${refusal}.`)
+        expect(deny).not.toContain('override')
+      }
+    }
+    // One that the person lets through without an order keeps its model too.
+    const passed = await folderOf({ orders: [build] })
+    passed.values.set('mode#', mode)
+    passed.passOnce()
+    const { e, calls } = await dispatch(passed.$, { ...callFor(build), name: 'S9-BUILD', model: 'fable' })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toBe(e)
+  }
 })
 
 test('a call without an order, or of another type than its order, is refused naming brief, and starts nothing', async () => {
@@ -939,13 +983,18 @@ test("where the handler throws before it goes on, the call goes on once on the d
   expect(engine.files.has(`${data}/started/a8.json`)).toBe(false)
 })
 
-test("past a fault, an agent of orchestra's goes on without the call's model and effort, and any other as made", () => {
+test("past a fault, an agent of orchestra's goes on without the call's model and effort but in auto and plan mode, and any other as made", async () => {
   const made = { tool: 'Agent', tool_use_id: 'u1', ...callFor(build) }
   const own = { ...made, model: 'fable', effort: 'low' } as unknown as ToolCallInput
-  expect(onDefinition(own)).toEqual(made)
+  const inMode = (get: () => Promise<unknown>) => ({ state: { get } }) as unknown as EngineInterface
+  const known = (mode: string) => inMode(() => Promise.resolve({ value: mode, version: 1 }))
+  // A mode that cannot be read is taken for another one, and nothing is thrown.
+  const unread = inMode(() => Promise.reject(new Error('did not answer within 10000ms')))
+  for (const $ of [known('default'), unread]) expect(await onDefinition($, own)).toEqual(made)
+  for (const mode of ['auto', 'plan']) expect(await onDefinition(known(mode), own)).toBe(own)
   const other = { tool: 'Agent', tool_use_id: 'u2', subagent_type: 'general-purpose', prompt: 'Look.', model: 'haiku' }
   const given = other as unknown as ToolCallInput
-  expect(onDefinition(given)).toBe(given)
+  expect(await onDefinition(unread, given)).toBe(given)
 })
 
 // A fault at each request of an agent's loop

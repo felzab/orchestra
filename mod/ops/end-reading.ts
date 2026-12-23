@@ -8,15 +8,14 @@ import { agentsFolder, amendmentsFile, noteFile, planFile } from '../core/paths.
 import { asAmendment, asHelper, type Helper, isOfKind, type PlannedItem, type PlannedSession } from '../core/records.ts'
 import type { EndFacts, EndPart, Gathered } from '../core/types.ts'
 import { type Filed, readOrders } from '../io/agents.ts'
+import { readSettings } from '../io/config.ts'
 import { historyOf } from '../io/history.ts'
 import { readOpen } from '../io/ledger.ts'
 import { readEntries, readLines } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
-import { briefCallTexts } from '../text/brief.ts'
-import { dispatchTexts } from '../text/dispatch.ts'
 import { readingStep, readingTexts } from '../text/end-reading.ts'
 import { hasReportOfRound } from './agents-section.ts'
-import { once, writeBrief } from './brief.ts'
+import { giveCall, once, writeBrief } from './brief.ts'
 
 const job = 'read-plan'
 
@@ -46,7 +45,11 @@ async function askReading($: EngineInterface, facts: EndFacts): Promise<string |
   const mine = orders.findLast(({ name }) => name === first || name.startsWith(`${first}-`))
   if (mine === undefined) return giveOut($, facts, next, orders)
   const { name, path, agent } = mine
-  if (agent === null) return `${readingTexts.goesOut}\n\n${callOf(name, path, session.name)}`
+  if (agent === null) {
+    // Its job changes no file, so it gets no tree.
+    const { layers } = await readSettings($, call)
+    return `${readingTexts.goesOut}\n\n${giveCall({ name, job, item: session.name, path, hasTree: false, layers })}`
+  }
   // One whose last round ended without a report has read nothing for anybody.
   if (!hasReportOfRound(folder, agent)) return giveOut($, facts, next, orders)
 
@@ -60,17 +63,6 @@ async function askReading($: EngineInterface, facts: EndFacts): Promise<string |
   if (unread !== undefined) return nameFile(unread)
   const open = ledger.items.filter(({ kind, from }) => kind === 'finding' && from?.startsWith(`${name} `))
   return open.length === 0 ? null : readingTexts.openFindings(open)
-}
-
-/** The call that starts the agent of an order that stands already, as `brief` gave it. */
-const callOf = (name: string, path: string, item: string): string => {
-  const agent = {
-    subagent_type: 'orchestra:reviewer',
-    name,
-    description: briefCallTexts.description(job, item),
-    prompt: dispatchTexts.orderLine(path),
-  }
-  return `${briefCallTexts.briefed(path)}\n${JSON.stringify(agent, null, 2)}`
 }
 
 /** Writes the order and gives the call that starts its agent, or why no order was written. */

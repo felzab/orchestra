@@ -11,6 +11,7 @@
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { findJob, getsTree, jobs, typeOf, type Job } from '../core/jobs.ts'
+import { agentCallOf, type Ordered } from '../core/model.ts'
 import { renderOrder, type Earlier, type Order } from '../core/order.ts'
 import {
   briefFile,
@@ -23,6 +24,7 @@ import {
   workFolder,
 } from '../core/paths.ts'
 import { admittedPlaces } from '../core/places.ts'
+import { promptFiles } from '../core/prompt.ts'
 import {
   asHelper,
   asPlan,
@@ -50,7 +52,7 @@ import type {
 } from '../core/types.ts'
 import { type Filed, isName, nextName, readOrders, recordFile, runs } from '../io/agents.ts'
 import { checklistsOf } from '../io/checklists.ts'
-import { readSettings } from '../io/config.ts'
+import { readSettings, type Settings } from '../io/config.ts'
 import { historyOf } from '../io/history.ts'
 import { look } from '../io/holder.ts'
 import { closeEntry, readOpen } from '../io/ledger.ts'
@@ -59,7 +61,6 @@ import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { spellPath } from '../io/workspace.ts'
 import { briefCallTexts, briefSteps } from '../text/brief.ts'
-import { dispatchTexts } from '../text/dispatch.ts'
 import { planTexts } from '../text/plan.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { statusTexts } from '../text/status.ts'
@@ -218,14 +219,9 @@ interface Given {
 const givenOf = (input: JsonObject): Given => input as unknown as Given
 export const pathsOf = (input: JsonObject): readonly string[] => givenOf(input).paths ?? []
 
-/** The `Agent` call that starts the agent. `isolation` stands only where the agent gets a tree of its own. */
-interface AgentCall {
-  readonly subagent_type: string
-  readonly name: string
-  readonly description: string
-  readonly prompt: string
-  readonly isolation?: 'worktree'
-}
+/** The `Agent` call for an order that stands, as the coordinator reads it. */
+export const giveCall = (ordered: Ordered): string =>
+  `${briefCallTexts.briefed(ordered.path)}\n${JSON.stringify(agentCallOf(ordered), null, 2)}`
 
 /** What a call names, as the order is rendered from it, or the outcome that ends the call before. */
 type Read =
@@ -469,7 +465,7 @@ export async function writeBrief(
 
   const type = typeOf(job)
   const root = $.plugin.root
-  const gathered = await step(briefSteps.gather, () => gather($, call, { item, job, session, history }, paths, folder))
+  const gathered = await step(briefSteps.gather, () => gather($, call, { item, job, session, history, isPlanSession }, paths, folder))
   const found = await step(briefSteps.findChecklists, () => checklistsOf(rules, { item: gathered.item, job, work }))
   // A checklist that cannot be read would be left out of the order without a word.
   const [unreadable] = found.unreadable
@@ -485,6 +481,7 @@ export async function writeBrief(
     root,
     isPlanSession,
     hasJobPage: gathered.hasJobPage,
+    goalAdditions: gathered.goalAdditions,
     places: admittedPlaces({
       type,
       tree: hasTree ? { path: null } : null,
@@ -508,16 +505,9 @@ export async function writeBrief(
     if (made.kind === 'taken') continue
     const unwritten = endUnwritten(made)
     if (unwritten !== null) return { ...unwritten, text: ran([unwritten.text, ...told]).text }
-    const agent: AgentCall = {
-      subagent_type: `orchestra:${type}`,
-      name: found.name,
-      description: briefCallTexts.description(job, item.id),
-      prompt: dispatchTexts.orderLine(path),
-      ...(hasTree ? { isolation: 'worktree' } : {}),
-    }
     // Only once the order that carries them stands.
     const unclosed = await closeHandedOn($, call, held, handedOn, path)
-    return ran([`${briefCallTexts.briefed(path)}\n${JSON.stringify(agent, null, 2)}`, ...told, unclosed])
+    return ran([giveCall({ name: found.name, job, item: item.id, path, hasTree, layers: gathered.layers }), ...told, unclosed])
   }
 }
 
@@ -553,7 +543,9 @@ interface Gathered {
   readonly hasGit: boolean
   readonly base: Order['base']
   readonly hasJobPage: boolean
+  readonly goalAdditions: Order['goalAdditions']
   readonly treeSetup: Order['treeSetup']
+  readonly layers: Settings['layers']
   readonly info: Awaited<ReturnType<EngineInterface['session']['info']>>
 }
 
@@ -566,16 +558,19 @@ async function gather(
     job,
     session,
     history: askHistory,
-  }: Pick<RefusalFacts, 'item' | 'session' | 'history'> & { readonly job: Job },
+    isPlanSession,
+  }: Pick<RefusalFacts, 'item' | 'session' | 'history' | 'isPlanSession'> & { readonly job: Job },
   more: readonly string[],
   folder: string,
 ): Promise<Gathered> {
-  const page = `${$.plugin.root}/jobs/${job}.md`
-  const [history, settings, info, hasPage] = await Promise.all([
+  const pagesFor = { job, paths: item.paths, isPlanSession }
+  const { jobPage: page, goalAdditions: goals } = promptFiles($.plugin.root, call.place.workspace, pagesFor)
+  const [history, settings, info, hasPage, hasGoals] = await Promise.all([
     askHistory(),
     readSettings($, call),
     $.session.info(),
     reach($, page, $.fs.exists(page)),
+    reach($, goals, $.fs.exists(goals)),
   ])
   const copy = history.git === 'yes' ? history : null
   // The session's branch as its record names it, and else the one that is checked out; the tree starts at the commit.
@@ -588,7 +583,9 @@ async function gather(
     hasGit: copy !== null,
     base: copy !== null && named !== null && commit !== null ? { branch: named, commit } : null,
     hasJobPage: hasPage.kind === 'found' && hasPage.value,
+    goalAdditions: hasGoals.kind === 'found' && hasGoals.value ? goals : null,
     treeSetup: settings.inForce['tree.setup'],
+    layers: settings.layers,
     info,
   }
 }

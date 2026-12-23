@@ -22,6 +22,8 @@ export interface Order {
   readonly isPlanSession: boolean
   /** Whether the job's page stands in the plugin's `jobs/`. */
   readonly hasJobPage: boolean
+  /** The path of the project's own goals, or `null` where the project has no such file. */
+  readonly goalAdditions: string | null
   /** As `admittedPlaces` gives them. */
   readonly places: readonly AdmittedPlace[]
   /** Every requirement of the plan; the order holds the item's but those dropped or not built. */
@@ -50,6 +52,7 @@ export async function renderOrder(order: Order, parts: readonly BriefPart[]): Pr
   if (order.earlier !== null) header.push(briefTexts.succeeds(oneLine(order.earlier.name)))
   if (base !== null) header.push(briefTexts.base(base.branch, base.commit))
   const pages = guidePages(root, { job, paths: item.paths, isPlanSession: order.isPlanSession })
+  if (order.goalAdditions !== null) pages.push(order.goalAdditions)
   if (order.hasJobPage) pages.push(`${root}/jobs/${job}.md`)
   const always = [briefTexts.report]
   if (typeOf(job) !== 'reviewer') always.push(briefTexts.question)

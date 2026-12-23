@@ -80,7 +80,7 @@ const amendment = (id: string, at: string, ...ids: readonly string[]): string =>
 }
 
 test('one reader gets the note and each unread changed line, and the session stays open until its findings are closed', async () => {
-  const one = readable()
+  const one = readable({ [`${data}/my-settings.json`]: JSON.stringify({ agentModel: 'sonnet' }) })
   const told = await one.end()
   expect(told.exitCode).toBe(1)
   expect(one.orders()).toHaveLength(1)
@@ -89,7 +89,8 @@ test('one reader gets the note and each unread changed line, and the session sta
   for (const path of [`${shop}/notes/shop-1.md`, `${shop}/specs/shop-2.md`]) expect(order).toContain(path)
   expect(order.match(/REQ-\d+/g)).toEqual(['REQ-3', 'REQ-4'])
   expect(told.text).toContain('"name": "shop-1-READ-PLAN"')
-  // Its agent never began, as where a stop held it back.
+  expect(told.text).toContain('"model": "sonnet"')
+  // Its agent never began, as where a stop held it back: the call is given again whole.
   expect(await one.end()).toEqual(told)
 
   // It ended without a report, so it read nothing for the next one either.

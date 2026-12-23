@@ -1,10 +1,13 @@
-// The model and effort an agent of orchestra's runs on, which the dispatch names on its `Agent` call.
+// The `Agent` call that starts an agent of orchestra's, and the model and effort the agent runs on.
 //
-// They are set on the call and nowhere later, so that the person's own variables win as Claude Code lets them
+// The two are set on the call and nowhere later, so that the person's own variables win as Claude Code lets them
 // (docs/platform.md, D34): CLAUDE_CODE_SUBAGENT_MODEL_FORCE with CLAUDE_CODE_SUBAGENT_MODEL over the model, and
 // CLAUDE_CODE_EFFORT_LEVEL over the effort, which a step's own effort would beat.
+import { briefCallTexts } from '../text/brief.ts'
+import { dispatchTexts } from '../text/dispatch.ts'
 import type { Layers } from './config.ts'
 import { settingOf } from './config.ts'
+import { type Job, typeOf } from './jobs.ts'
 
 /** What the `Agent` call names. The model is one of Claude Code's four names, which it resolves itself. */
 export interface ModelOfCall {
@@ -13,7 +16,7 @@ export interface ModelOfCall {
 }
 
 /** The model that each definition in `agents/` names, on which an agent runs whose call names none. */
-export const definitionModel = 'opus'
+const definitionModel = 'opus'
 
 /**
  * The model and effort of one agent. The person's `agentModel` decides the model, which a project's file cannot set. The
@@ -22,4 +25,39 @@ export const definitionModel = 'opus'
 export function modelOf(layers: Layers): ModelOfCall {
   const { value } = settingOf('agentModel', layers)
   return { model: typeof value === 'string' ? value : definitionModel, effort: 'high' }
+}
+
+/** What the `Agent` call for an order is built from. */
+export interface Ordered {
+  readonly name: string
+  readonly job: Job
+  readonly item: string
+  /** The order's file. */
+  readonly path: string
+  /** Whether the agent gets a tree of its own. */
+  readonly hasTree: boolean
+  readonly layers: Layers
+}
+
+/** The `Agent` call that starts the agent of an order. `model` stands only where it is another than the definition's. */
+interface AgentCall {
+  readonly subagent_type: string
+  readonly name: string
+  readonly description: string
+  readonly prompt: string
+  readonly isolation?: 'worktree'
+  readonly model?: string
+}
+
+/** The call as `brief` gives it. In the modes `auto` and `plan` the dispatch holds the coordinator's call to it. */
+export function agentCallOf({ name, job, item, path, hasTree, layers }: Ordered): AgentCall {
+  const { model } = modelOf(layers)
+  return {
+    subagent_type: `orchestra:${typeOf(job)}`,
+    name,
+    description: briefCallTexts.description(job, item),
+    prompt: dispatchTexts.orderLine(path),
+    ...(hasTree ? { isolation: 'worktree' } : {}),
+    ...(model === definitionModel ? {} : { model }),
+  }
 }
