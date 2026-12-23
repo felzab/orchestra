@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Answer } from '../mod/core/types.ts'
-import { appliesWords } from '../mod/io/checklists.ts'
+import { appliesWords, perspectives } from '../mod/io/checklists.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { statusTexts } from '../mod/text/status.ts'
@@ -94,20 +94,31 @@ test('each step is printed in its order, then the health block, and no file is l
   expect(removed.filter((path) => /\/doctor\/[^/]+$/.test(path))).toHaveLength(2)
 })
 
-test('each checklist whose applies gives or matches no path is named with why, and one with a usable glob or a word is not', async () => {
+test('each checklist whose header names no path or no reader is named with why, and one with a usable header is not', async () => {
   const held = `${project}/held.md`
   const disk = makeDisk((fs) => ({
     read: (path: string) => (path === held ? Promise.reject(new Error('EACCES failed: EACCES')) : fs.read(path)),
   }))
-  const headed = (...lines: readonly string[]): string => ['---', ...lines, '---', '', '# A checklist', ''].join('\n')
+  const headed = (...lines: readonly string[]): string =>
+    ['---', ...lines, 'perspective: [code]', '---', '', '# A checklist', ''].join('\n')
   const files = {
+    '/plugin/checklists/cost.md': headed('applies: declared'),
+    // It declares the plugin's own, which names its reader.
+    [`${project}/cost.md`]: '---\napplies: ["src/**"]\n---\n',
+    // These two leave the plugin's as it was.
+    '/plugin/checklists/data.md': headed('applies: always'),
+    '/plugin/checklists/accessibility.md': headed('applies: declared'),
+    [`${project}/data.md`]: '---\napplies: ["src/**/*.{ts,tsx}"]\n---\n',
+    [`${project}/accessibility.md`]: '---\napplies: declared\n---\n',
+    [`${project}/nobody.md`]: '---\napplies: always\n---\n',
+    [`${project}/typo.md`]: '---\napplies: always\nperspective:\n  - code\n  - wrods\n---\n',
     '/plugin/checklists/logic.md': headed('applies: [src/**, docs/**]'),
     [`${project}/always.md`]: headed('applies: always # every order'),
     [`${project}/bare.md`]: '# No header\n',
     [`${project}/braces.md`]: headed('applies: ["src/**/*.{ts,tsx}"]'),
     [`${project}/excluded.md`]: headed('applies: ["!a/**"]'),
     [`${project}/mixed.md`]: headed('applies: ["src/**/*.{ts,tsx}", "!a/**", "src/**"]'),
-    [`${project}/blank.md`]: headed('perspective: [code]'),
+    [`${project}/blank.md`]: headed(),
     [`${project}/empty.md`]: headed('applies: []'),
     [`${project}/readme.md`]: headed('applies: README.md'),
     [`${project}/split.md`]: headed('applies: [src/**,', '  docs/**]'),
@@ -119,13 +130,17 @@ test('each checklist whose applies gives or matches no path is named with why, a
   expect(answer.exitCode).toBe(0)
   expect(testLines(answer).map((line) => line.startsWith('- passed: '))).toEqual(steps.map(() => true))
   expect(checklistLines(answer)).toEqual([
+    `${statusTexts.onlyDeclared(`${project}/accessibility.md`)} ${statusTexts.shippedKept}`,
     statusTexts.noHeader(`${project}/bare.md`),
     statusTexts.noApplies(`${project}/blank.md`),
     statusTexts.unreadGlobs(`${project}/braces.md`, 'src/**/*.{ts,tsx}'),
+    `${statusTexts.unreadGlobs(`${project}/data.md`, 'src/**/*.{ts,tsx}')} ${statusTexts.shippedKept}`,
     statusTexts.noGlob(`${project}/empty.md`, '[]', appliesWords),
     statusTexts.onlyExcluded(`${project}/excluded.md`, '!a/**'),
+    statusTexts.noPerspective(`${project}/nobody.md`),
     statusTexts.noGlob(`${project}/readme.md`, 'README.md', appliesWords),
     statusTexts.noGlob(`${project}/split.md`, '[src/**,', appliesWords),
+    statusTexts.strangePerspective(`${project}/typo.md`, 'code, wrods', perspectives),
     expect.stringContaining(`- ${held}: it could not be read`),
   ])
 })
@@ -136,9 +151,11 @@ test("a line break in a checklist's name, in its applies or in why it cannot be 
   for (const text of [
     '# No header\n',
     '---\nperspective: [code]\n---\n',
-    `---\napplies: README${forged}\n---\n`,
-    '---\napplies: ["src/{a,b}"]\n---\n',
-    '---\napplies: ["!a/**"]\n---\n',
+    `---\napplies: README${forged}\nperspective: [code]\n---\n`,
+    '---\napplies: ["src/{a,b}"]\nperspective: [code]\n---\n',
+    '---\napplies: ["!a/**"]\nperspective: [code]\n---\n',
+    '---\napplies: always\n---\n',
+    `---\napplies: always\nperspective: ${forged}\n---\n`,
     null,
   ]) {
     const disk = makeDisk((fs) => ({

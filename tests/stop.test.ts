@@ -370,7 +370,6 @@ async function ordered(session: Partial<Session> = {}) {
     name: 'S1-BUILD',
     job: 'build',
     item,
-    session: { ...(recordOf(folder.files).sessions[0] as Session) },
     base: null,
     root: '/plugin',
     isPlanSession: false,
