@@ -61,9 +61,9 @@ export const statusTexts = {
 
   // What waits, and what the person has settled
   waitsHeading: 'Waiting in this folder:',
-  entry: ({ kind, text, holder }: LedgerEntry): string => `- ${quoted(text)} (${kind}, with: ${holder})`,
-  leftEntry: ({ kind, text, holder, work }: WaitingEntry): string =>
-    `- ${quoted(text)} (${kind}, with: ${holder}, left by the work ${work})`,
+  entry: ({ id, kind, text, holder }: LedgerEntry): string => `- ${id}: ${quoted(text)} (${kind}, with: ${holder})`,
+  leftEntry: ({ id, kind, text, holder, work }: WaitingEntry): string =>
+    `- ${work}-${id}: ${quoted(text)} (${kind}, with: ${holder}, left by the work ${work})`,
   policiesHeading: 'What you have said yes to, for later sessions too:',
   /** A yes to a command of the project's file has its folder besides, and its question is that command alone. */
   policy: ({ words, question, workspace, work, at }: Policy): string => {

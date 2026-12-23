@@ -294,6 +294,7 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
   const id = fields.item
   const item = plan.kind === 'found' ? plan.value.items?.find((one) => one.id === id) : undefined
   if (item === undefined) return end(refuse(briefCallTexts.unknownItem(id)))
+  if (item.dropped !== undefined) return end(refuse(briefCallTexts.itemDropped(id, item.dropped)))
   // Judged here and not among the reasons, so that neither override nor an unchecked session passes it.
   const { after: named } = fields
   const orders = once(() => readOrders($, folder))
