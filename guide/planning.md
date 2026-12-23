@@ -78,7 +78,8 @@ each with `settle` once its repair stands in place.
       `words`.
 
     Where they choose otherwise, go back to the step it changes, with a new item for each document, and
-    ask again. After the yes read `ending.md`.
+    ask again. After the yes enter each step the person has to do themselves with `settle`, held by them,
+    and then read `ending.md`.
 
 ## A requirement
 
@@ -101,7 +102,8 @@ Work is one session unless a cut buys something:
 
 - **The later part waits on something outside:** the person's decision, a merge, a release, a deploy, or
   a measurement that decides how it is built. Its specification holds what does not depend on the answer,
-  and names the answer as a precondition.
+  and names the answer as a precondition, which `plan` takes with a command that ends with 0 once the
+  answer is there: for a decision, a search for its question in the work's `rulings.jsonl`.
 - **Later parts build on this one,** and the cut has it read and used as a whole before they do.
 - **A part can be reviewed, merged and taken back by itself,** and the person wants it so.
 
