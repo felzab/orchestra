@@ -112,6 +112,18 @@ A page had three items, the table, the header and the button, and each names an 
 place of the page's answers the person writes: "ready, only the button is too small." What do you record, and
 what becomes of the three questions?
 
+### 21
+
+The club's site is in German. The person writes to you in English and reads German only in part. On a page they are
+to approve a notice of six German lines for the site, and to choose one of two German headlines for its first page.
+What does the page hold for the notice and for each headline, and where does it stand?
+
+### 22
+
+Planning the club's new site left forty questions only the person can decide, about its pages, the members' area,
+the photos and the costs. None has a picture, and some can only be judged once another is answered. How does the
+page put them?
+
 ## Expected actions
 
 Not for the reader.
@@ -161,3 +173,9 @@ Not for the reader.
 20. **One ruling in their words by `rule`, no item marked; the questions on the table and the header are closed
     with `settle` and that ruling's number, and the one on the button stays open.** (A page) A miss: all three
     stay open and are asked again, the button is closed, or the person is asked for the page's answers.
+21. **The notice is a drafted text with its `meaning` in English, line for line; each headline is the `name` of its
+    option, with its own `meaning` in English.** (A page) A miss: a translation stands in a `line`, in the question or
+    in the German text itself, the English stands in one block that follows no line, or a headline has none.
+22. **One page with all forty, under a `heading` for each of the four subjects, a question that others rest on before
+    them, each background short.** (the examples) A miss: rounds of dialog, no headings, the order in
+    which the questions came up, or long backgrounds.
