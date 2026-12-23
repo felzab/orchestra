@@ -2,13 +2,13 @@
 import type { EngineInterface } from 'claude-code'
 import { type DueFacts, nameDue } from '../core/due.ts'
 import { readFacts } from '../core/order.ts'
-import { agentsFolder, logFolder, planFile, reportsFolder } from '../core/paths.ts'
-import { asHelper, asLogLine, asPlan } from '../core/records.ts'
+import { agentsFolder, ledgerFolder, logFolder, planFile, reportsFolder, workFile } from '../core/paths.ts'
+import { asHelper, asLedgerLine, asLogLine, asPlan, asWork, openEntries } from '../core/records.ts'
 import type { Scope, Unreadable } from '../core/types.ts'
 import { findRunning, readOrders } from '../io/agents.ts'
 import { readAway } from '../io/away.ts'
 import type { Live } from '../io/holder.ts'
-import { enter, readOpen } from '../io/ledger.ts'
+import { enter, givenItems } from '../io/ledger.ts'
 import { reach, readEntries, readJson, readLines } from '../io/store.ts'
 import { unlandedAgents } from '../io/unlanded-agents.ts'
 import { isWeekHeld } from '../io/week-held.ts'
@@ -42,12 +42,13 @@ export async function readDue(
   { work, folder, session }: Live,
 ): Promise<Omit<DueFacts, 'isWeekHeld'>> {
   const reports = reportsFolder(folder)
-  const [plan, agents, running, filed, ledger, log, orders, away] = await Promise.all([
+  const [record, plan, agents, running, filed, ledger, log, orders, away] = await Promise.all([
+    readJson($, workFile(folder), asWork),
     readJson($, planFile(folder), asPlan),
     readEntries($, agentsFolder(folder), asHelper),
     findRunning($, work, folder),
     reach($, reports, $.fs.list(reports)),
-    readOpen($, scope, work),
+    readLines($, ledgerFolder(folder), asLedgerLine),
     readLines($, logFolder(folder), asLogLine),
     readOrders($, folder),
     readAway($, scope),
@@ -63,6 +64,7 @@ export async function readDue(
     !ledger.unreadable.some(isCut)
   const helpers = agents.items.map(({ value }) => value)
   return {
+    work: record.kind === 'found' ? record.value : null,
     session,
     isAway: away !== null,
     plan: planned,
@@ -70,7 +72,8 @@ export async function readDue(
     running: running.agents.map(({ name }) => name),
     filed: filed.kind === 'found' ? filed.value.map(({ name }) => name) : [],
     unlanded: isWhole ? (unlanded?.items ?? null) : null,
-    entries: ledger.items,
+    entries: openEntries(ledger.items),
+    given: givenItems(ledger.items),
     log: log.unreadable.some(isCut) ? null : log.items,
     orders: orders.items.flatMap(({ name, text }) => {
       const facts = readFacts(text, name)

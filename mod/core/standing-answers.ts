@@ -2,9 +2,9 @@
 // round, in a later round, in the dialog or in the chat. From plain facts, so nothing is read or written here.
 import { answersTexts } from '../text/answers.ts'
 import { type AskedItem, type Given, wordsFor } from './block.ts'
-import { addNote, matchQuestion } from './questions.ts'
+import { addNote, isSameQuestion, matchQuestion } from './questions.ts'
 import { type LedgerEntry, type LedgerLine, openEntries, type Ruling } from './records.ts'
-import type { standingRulings } from './sources.ts'
+import { standingRulings } from './sources.ts'
 import type { JsonObject } from './types.ts'
 
 /** Each entry that was closed, with when, and the number of the ruling that its closing line names, or `null`. */
@@ -17,6 +17,16 @@ export function endedEntries(lines: readonly LedgerLine[]) {
     return [{ entry, at: end.at, by: by === undefined ? null : Number(by) }]
   })
 }
+
+/**
+ * The number of the standing ruling that a new answer to this question ends though nobody names it, or `null`: a page's
+ * recommendation that the person left as it was. `question` is without its secrets, as a ruling holds it.
+ */
+export const unmarkedFor = (question: string, rulings: readonly Ruling[]): number | null =>
+  standingRulings(rulings).findLast(
+    ({ ruling: { source, marked, question: asked } }) =>
+      source === 'page' && marked === false && asked !== null && isSameQuestion(asked, question),
+  )?.ruling.number ?? null
 
 interface Round {
   readonly round: number

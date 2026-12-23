@@ -41,6 +41,7 @@ import { planTexts } from '../text/plan.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workTexts } from '../text/work.ts'
+import { closeUnmet } from './judge.ts'
 import { line } from './plan.ts'
 
 /** The fields of a call, which the dispatch has held to the schema. */
@@ -216,15 +217,27 @@ async function record($: EngineInterface, call: Call, folder: string, masked: Ma
     if (unwritten !== null) return { ...unwritten, text: ran([unwritten.text, amendTexts.cutShort(id), ...told]).text }
   }
 
+  // In a session with a branch new words can be proven only once their item has landed, so the finding that the old ones
+  // are not met ends here: it would hold that landing back.
+  const over = changes
+    .filter(({ statement, notBuilt, dropped }) => statement !== undefined || notBuilt === true || dropped === true)
+    .map(({ requirement }) => ({ requirement, how: 'moot' as const, evidence: id }))
+  const unmet = await closeUnmet($, call, over)
+  if (unmet.unwritten !== null) {
+    const { unwritten } = unmet
+    return { ...unwritten, text: ran([unwritten.text, amendTexts.cutShort(id), ...told]).text }
+  }
+
   // What was added has no old words that anything could rest on.
   const changed = changes.filter(({ added }) => added !== true).map(({ requirement }) => requirement)
   const agents = await step(amendSteps.findOrders, () => findOrdered($, folder, changed))
-  const isNew = before === null || writes.length > 0
+  const isNew = before === null || writes.length > 0 || unmet.said !== null
   const ruled = rulings.items.find(({ number }) => number === ruling)
   const { text } = ran([
     isNew ? amendTexts.recorded(id, ids) : amendTexts.already(id, ids),
     ruled === undefined ? null : amendTexts.ruled(ruled.number, ruled.question, ruled.answer),
     outdated.length === 0 ? null : amendTexts.lines(outdated.map(({ path }) => path)),
+    unmet.said,
     ...[...amended.values()].flatMap((one) => findStale(one, files, old, plan, folder)),
     ...describeResting(changed, plan, files),
     agents.length === 0 ? null : amendTexts.ordered(agents),
