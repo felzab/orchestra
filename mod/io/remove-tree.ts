@@ -166,8 +166,8 @@ export async function tipOf($: EngineInterface, folder: string, branch: string):
 /**
  * Whether the branch of the agent's own session holds the commit, or that of the session that is open now, onto which
  * `land` brings work of an earlier one too. An agent that no record names, as one that is not orchestra's, counts to the
- * work this conversation holds. Where neither session records a branch, as in a session of research, what is checked out in
- * the session's checkout counts.
+ * work this conversation holds. Where no branch of theirs stands, as in a session of research or once theirs was merged and
+ * went, what is checked out in the session's checkout counts.
  */
 async function isInSession($: EngineInterface, scope: Scope, agentId: string, commit: string): Promise<boolean> {
   const { workspace, roots } = scope.place
@@ -180,13 +180,14 @@ async function isInSession($: EngineInterface, scope: Scope, agentId: string, co
   if (work.kind !== 'found') return false
   const sessions = [work.value.sessions.find((one) => one.name === own?.session), findOpenSession(work.value)]
   const recorded = sessions.map((session) => session?.branch ?? null).filter((branch) => branch !== null)
-  const branches = recorded.length > 0 ? recorded : [await checkedOut($, workspace)]
-  for (const branch of new Set(branches)) {
-    if (branch === null) continue
-    // The branch may be gone.
-    if (await isIn($, workspace, commit, `refs/heads/${branch}`, 'no')) return true
+  const isOn = (branch: string) => isIn($, workspace, commit, `refs/heads/${branch}`, 'no')
+  let isAnyThere = false
+  for (const branch of new Set(recorded)) {
+    if (await isOn(branch)) return true
+    isAnyThere ||= (await tipOf($, workspace, branch)) !== null
   }
-  return false
+  const current = isAnyThere ? null : await checkedOut($, workspace)
+  return current !== null && (await isOn(current))
 }
 
 /**
