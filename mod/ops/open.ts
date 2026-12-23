@@ -195,16 +195,14 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   const workspace = await setUp($, call, name, judged, unsaved)
   const followed = unsaved === null ? await followOpened($, call) : []
   // The request may stand by now though a later write did not go through, so what it lacks is said in either case.
-  const isOpened = unsaved === null && workspace?.kind !== 'stops'
   const { text } = ran([
     unsaved === null ? workTexts.opened(session, name, folder) : unsaved.text,
     ...followed,
     ...sayings(workspace),
     request.isMasked || reason.isMasked ? secretStrings.notKept : null,
     request.fault ?? reason.fault,
-    isOpened && call.caller === 'coordinator' ? workTexts.playbackNow : null,
   ])
-  return { kind: isOpened ? 'ran' : 'failed', text }
+  return { kind: unsaved === null && workspace?.kind !== 'stops' ? 'ran' : 'failed', text }
 }
 
 /**
