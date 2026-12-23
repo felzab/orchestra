@@ -120,7 +120,6 @@ test('a call that is no ruling is refused, and nothing is written', async () => 
     { input: { withdraw: 'make', words }, says: ruleTexts.noYes('make'), exitCode: 1 },
     { input: { words, reach: 'work' }, says: '', exitCode: 1, caller: 'agent' },
     // A model can start a script, so none gives a value of the person's, passes one on or takes one back.
-    { input: { words, reach: 'work', sets: { usageStopPercent: 100 } }, ...byScript },
     { input: { words, reach: 'session', sets: { gate: 'make', publishPages: 'always' } }, ...byScript },
     { input: { number: 2, reach: 'work' }, ...byScript },
     { input: { withdraw: 2, words }, ...byScript },

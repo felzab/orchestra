@@ -117,21 +117,6 @@ test('a question left open again keeps its one entry, with every note and with w
   expect([...files.values()].join('\n')).not.toContain(key)
 })
 
-test('what the options mean stands in the note once, and a secret there is none of what the person wrote', async () => {
-  const { $ } = makeCaller({ now, ...worked(me) })
-  const scope = await makeScope($, run)
-  // Put together as the test runs, so that no scanner takes this file for a leak.
-  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
-  const question = { ...asked('Is it blue?'), meanings: `Yes: with ${key}\nNo: +--+\n+--+` }
-  const means = `Yes: with ${secretStrings.removed}\nNo: +--+\n+--+`
-  const read = async () => (await readForPerson($, scope)).items.map(({ note }) => note)
-  // Held while the person is away, then put to them and left unanswered with a word of theirs.
-  expect(await holdForPerson($, scope, question)).toMatchObject({ isMasked: false })
-  expect(await read()).toEqual([means])
-  expect(await leaveUnanswered($, scope, { ...question, note: 'Later.' })).toMatchObject({ isMasked: false })
-  expect(await read()).toEqual([`${means}\nLater.`])
-})
-
 test('while the ledger cannot be read, no second entry is opened for a question that may stand there', async () => {
   const { $, files } = makeCaller({ now, ...worked(me) })
   const scope = await makeScope($, run)

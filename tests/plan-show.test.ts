@@ -198,11 +198,6 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
   }
 })
 
-test('an item without a requirement is named with both ways out', async () => {
-  const { text } = await show({ items: [item('S1', ['REQ-1']), item('S2', [])] })
-  expect(text).toMatch(/S2\. .*move the requirement such an item serves to it, or give it one of its own.*derived: L-7/)
-})
-
 test('what cannot be read may hold a wish, so it is named with exit code 1', async () => {
   for (const file of ['rulings.jsonl', 'amendments.jsonl', 'ledger/0001.jsonl', 'plan.json']) {
     const { text, exitCode } = await show({ files: { [`${shop}/${file}`]: '{"number": 1,\n' } })

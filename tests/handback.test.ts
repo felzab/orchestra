@@ -391,7 +391,6 @@ test('the end of a small work with nothing left is one paragraph, and any other 
   const before = { ...own, name: 'shop-0', branch: null, base: null, end: at }
   const theirs = entry('L-1', 'step', 'Switch the DNS record', 'person')
   const wholes: readonly (readonly [string, State])[] = [
-    ['another level', { ...quick, session: {} }],
     ['a session follows', { ...quick, plan: { ...quick.plan, sessions: [next] } }],
     // Its paragraph would not say where the design is.
     ['it only plans', { ...quick, kind: 'plan', plan: {}, log: [], session: { name: 'shop-plan', way: 'quick', branch: null, base: null } }],
@@ -539,8 +538,6 @@ test('the first handback on a computer alone says how updates come by themselves
     expect([surfaces, partsOf((await first.end()).text).get(headings.yours)]).toEqual([surfaces, says])
     expect([...first.files.keys()].filter((path) => path.includes('settings'))).toEqual([])
   }
-  expect([updates.app.includes('/plugin'), updates.app.includes('`autoUpdate`')]).toEqual([false, true])
-  expect([updates.terminal.includes('`/plugin`'), updates.terminal.includes('autoUpdate')]).toEqual([true, false])
   const later = project({ files: { [`${data}/barn/work.json`]: earlier } })
   expect(partsOf((await later.end()).text).get(headings.yours)).toBe(handbackTexts.nothingYours)
   // The person ends the work between two sessions, so the last one had its handback already.

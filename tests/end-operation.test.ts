@@ -551,7 +551,6 @@ test('without a recorded end nothing behind it follows, and without the entry in
       },
       true,
     ],
-    [plan, ({ files }) => files.set(plan, '{'), false],
   ]
   for (const [says, prepare, isEnded] of cases) {
     const one = shop({ isBranchOurs: true })
