@@ -9,6 +9,8 @@ export interface Exhibit {
   readonly caption?: string
   readonly scale?: 1 | 2
   readonly where?: string
+  /** Line n of it says what line n of `text` means in the reader's language. */
+  readonly meaning?: string
 }
 
 export interface PageItem {
@@ -21,6 +23,7 @@ export interface PageItem {
   readonly options?: readonly {
     readonly name: string
     readonly line: string
+    readonly meaning?: string
     readonly exhibits?: readonly Exhibit[]
   }[]
   readonly line?: string
@@ -42,11 +45,12 @@ export type PageInput = { readonly page: string; readonly link: string } | PageC
 export const pageInputOf = (input: JsonObject): PageInput => input as unknown as PageInput
 
 const text: Schema = { type: 'string', minLength: 1 }
+const oneLine: Schema = { type: 'string', pattern: '^[^\\r\\n]+$' }
 
 const exhibits: Schema = {
   type: 'array',
   description:
-    'What is shown. A picture has file, text, and where wanted caption and scale. A drafted text has text, and where wanted where.',
+    'What is shown. A picture has file, text, and where wanted caption and scale. A drafted text has text, and where wanted where and meaning.',
   items: {
     type: 'object',
     properties: {
@@ -59,6 +63,11 @@ const exhibits: Schema = {
       caption: { ...text, description: 'A few words above the picture, such as "Phone" or "Before".' },
       scale: { enum: [1, 2], description: "2 for a picture taken at twice the screen's pixels. 1 where it is left out." },
       where: { ...text, description: 'Where the drafted text appears.' },
+      meaning: {
+        ...text,
+        description:
+          "What a drafted text in another language than the reader's says in theirs, line for line, with an empty line where none is needed.",
+      },
     },
     required: ['text'],
     additionalProperties: false,
@@ -85,9 +94,9 @@ export const pageSchema: InputSchema = {
       minItems: 1,
       description:
         'The questions in their order. Each has kind and question, and where wanted heading, line, entry, and recommended with reason. ' +
-        'One of the kind choose has options, 2 to 26, each with name, line and its own exhibits. ' +
+        'One of the kind choose has options, 2 to 26, each with name, line, and where wanted meaning and its own exhibits. ' +
         'One of the kind approve needs line, exhibits or both. ' +
-        'An exhibit is a picture (file, text, caption, scale) or a drafted text (text, where).',
+        'An exhibit is a picture (file, text, caption, scale) or a drafted text (text, where, meaning).',
       items: {
         type: 'object',
         properties: {
@@ -116,10 +125,11 @@ export const pageSchema: InputSchema = {
               type: 'object',
               properties: {
                 name: text,
-                line: {
-                  type: 'string',
-                  pattern: '^[^\\r\\n]+$',
-                  description: 'What differs from the other options, on one line.',
+                line: { ...oneLine, description: 'What differs from the other options, on one line.' },
+                meaning: {
+                  ...oneLine,
+                  description:
+                    "What the name says in the reader's language, on one line, where it is itself a text to judge in another one.",
                 },
                 exhibits,
               },
@@ -181,6 +191,8 @@ export function findPageMisfit(input: JsonObject): string | null {
   return misfits.length === 0 ? null : misfits.join('; ')
 }
 
+const countLines = (lines: string): number => lines.split(/\r?\n/).length
+
 function misfitsOf(item: PageItem, at: number): readonly string[] {
   const place = `items[${String(at)}]`
   const { kind, options = [], recommended, reason } = item
@@ -201,9 +213,13 @@ function misfitsOf(item: PageItem, at: number): readonly string[] {
   if ((recommended === undefined) !== (reason === undefined)) misfits.push(pageInputTexts.pair(place))
   const shown = exhibitsOf(item, at)
   for (const { place: its, exhibit } of shown) {
-    const strange = exhibit.file === undefined ? (['caption', 'scale'] as const) : (['where'] as const)
+    const strange = exhibit.file === undefined ? (['caption', 'scale'] as const) : (['where', 'meaning'] as const)
     for (const field of strange) {
       if (exhibit[field] !== undefined) misfits.push(pageInputTexts.notForExhibit(`${its}.${field}`))
+    }
+    const { file, text: draft, meaning } = exhibit
+    if (file === undefined && meaning !== undefined && countLines(meaning) !== countLines(draft)) {
+      misfits.push(pageInputTexts.meaning(`${its}.meaning`, countLines(meaning), countLines(draft)))
     }
   }
   if (!isChoice && shown.filter(({ exhibit }) => exhibit.file === undefined).length > 1) {

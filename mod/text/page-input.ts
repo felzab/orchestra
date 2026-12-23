@@ -27,7 +27,9 @@ export const pageInputTexts = {
   titleAndItems: 'a page needs "title" and "items"; the link of a published one needs "page" and "link"',
   notFor: (field: string, kind: string): string => `"${field}" is no field of an item of the kind ${kind}`,
   notForExhibit: (field: string): string =>
-    `"${field}" does not fit there: "caption" and "scale" belong to a picture, which has a "file", and "where" to a text without one`,
+    `"${field}" does not fit there: "caption" and "scale" belong to a picture, which has a "file", and "where" and "meaning" to a text without one`,
+  meaning: (field: string, lines: number, wanted: number): string =>
+    `"${field}" needs as many lines as its "text", ${String(wanted)} and not ${String(lines)}`,
   options: (field: string): string => `"${field}" takes from 2 to 26 options`,
   nothingShown: (item: string): string => `"${item}" needs "line", "exhibits" or both, since it shows nothing to judge`,
   recommended: (field: string, answers: readonly string[]): string => `"${field}" takes ${answers.join(', ')}`,

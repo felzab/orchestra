@@ -128,10 +128,10 @@ const whole: JsonObject = {
       entry: 'L-1',
       line: 'What it rests on.',
       options: options(3).map((one, index) =>
-        index > 0 ? one : { ...one, exhibits: [{ ...picture('/shop/a.png'), caption: 'Phone', scale: 2 }] },
+        index > 0 ? { ...one, meaning: 'On the left.' } : { ...one, exhibits: [{ ...picture('/shop/a.png'), caption: 'Phone', scale: 2 }] },
       ),
     },
-    { ...approval, recommended: 'fits', reason: 'It reads well.', exhibits: [{ text: 'Hi', where: 'The inbox' }] },
+    { ...approval, recommended: 'fits', reason: 'It reads well.', exhibits: [{ text: 'Post:\r\nHallo', where: 'The inbox', meaning: '\nHi' }] },
   ],
 }
 
@@ -154,13 +154,14 @@ test('each fault of one kind is named with its place in one answer, and nothing 
     [{ ...whole, items: [] }, 2, ['"items" takes']],
     [{ page: 'K3', link: 'claude.ai/x' }, 2, ['"page" takes', '"link" takes']],
     [
-      page({ kind: 'vote', heading: '', recommended: 'a', reason: '', entry: '7', line: '' }, { ...choice, options: [{}] }),
+      page({ kind: 'vote', heading: '', recommended: 'a', reason: '', entry: '7', line: '' }, { ...choice, options: [{ meaning: 'Hi\nHo' }] }),
       2,
       [
         '"items[0].question" is missing',
         ...['kind', 'heading', 'recommended', 'reason', 'entry', 'line'].map((field) => `"items[0].${field}" takes`),
         '"items[1].options[0].name" is missing',
         '"items[1].options[0].line" is missing',
+        '"items[1].options[0].meaning" takes',
       ],
     ],
     [
@@ -203,6 +204,19 @@ test('each fault of one kind is named with its place in one answer, and nothing 
       2,
       ['"items[0].exhibits[0].scale" does not fit', '"items[0].exhibits[2].where" does not fit', '"items[0].exhibits" takes one drafted text'],
     ],
+    [
+      page(
+        { ...choice, options: options(2).map((one) => ({ ...one, exhibits: [{ text: 'Hallo\nBis bald', meaning: 'Hi' }] })) },
+        { ...approval, exhibits: [{ ...picture('/shop/a.png'), meaning: 'The top' }, { text: 'Hallo', meaning: 'Hi\n' }] },
+      ),
+      2,
+      [
+        '"items[0].options[0].exhibits[0].meaning" needs as many lines as its "text", 2 and not 1',
+        '"items[0].options[1].exhibits[0].meaning" needs as many lines',
+        '"items[1].exhibits[0].meaning" does not fit',
+        '"items[1].exhibits[1].meaning" needs as many lines as its "text", 1 and not 2',
+      ],
+    ],
     // What the files and the ledger show.
     [
       page(
@@ -243,7 +257,7 @@ test('each fault of one kind is named with its place in one answer, and nothing 
 test('the list of the fields names those inside an item too', async () => {
   const { $ } = shop()
   const { text } = await answerTyped($, makeRegistry($), 'show ?', 'composer', run)
-  const inside = 'kind question heading recommended reason entry options name line exhibits file text caption scale where'
+  const inside = 'kind question heading recommended reason entry options name line exhibits file text caption scale where meaning'
   for (const field of ['title', 'language', 'words', 'items', 'page', 'link', ...inside.split(' ')]) {
     expect([field, new RegExp(`\\b${field}\\b`).test(text)]).toEqual([field, true])
   }

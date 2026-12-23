@@ -64,11 +64,12 @@ test('a page holds each text as it was given, each picture once and no path', as
   const words = [`<img src=x onerror="alert(1)"> </script><!-- $& $1 $\` ü \uFFFD "'`, 'Before </script>'] as const
   const [question, caption] = words
   const shown = { file: '/shop/a.png', text: 'The header.', caption }
+  const translated = { text: 'Vorher\r\nDas Fenster ist offen.', meaning: '\r\nApplications are open.' }
   const folder = computer()
   const { text } = await folder.ask(
     { kind: 'approve', question, exhibits: [shown, { text: question }] },
-    { kind: 'approve', question: 'And here?', exhibits: [shown] },
-    { kind: 'choose', question: 'Which?', options: [{ name: question, line: 'New.', exhibits: [shown] }, { name: 'B', line: 'Old.' }] },
+    { kind: 'approve', question: 'And here?', exhibits: [shown, translated] },
+    { kind: 'choose', question: 'Which?', options: [{ name: question, line: 'New.', exhibits: [shown] }, { name: 'Der Kalender', line: 'Old.', meaning: 'The calendar' }] },
   )
   const [path = ''] = folder.pages()
   expect(text).toContain(path)
@@ -92,8 +93,8 @@ test('a page holds each text as it was given, each picture once and no path', as
     pictures: { [digest]: `data:image/png;base64,${btoa(`${png}a`)}` },
     items: [
       { number: 1, question, exhibits: [seen, { text: question }] },
-      { number: 2, exhibits: [seen] },
-      { number: 3, options: [{ name: question, exhibits: [seen] }, { name: 'B' }] },
+      { number: 2, exhibits: [seen, translated] },
+      { number: 3, options: [{ name: question, exhibits: [seen] }, { name: 'Der Kalender', meaning: 'The calendar' }] },
     ],
   })
 })
