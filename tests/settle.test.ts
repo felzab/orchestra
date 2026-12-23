@@ -158,7 +158,8 @@ test('each kind is opened with its holder, listed by status and closed, and what
   expect((await one.open()).slice(3)).toMatchObject(opened)
   const listed = await one.status()
   for (const [index, { text: said, kind, holder }] of opened.entries()) {
-    expect(listed).toContain(`- L-${String(index + 4)}: "${said}" (${kind}, with: ${holder})`)
+    const has = { coordinator: 'Claude has it', person: 'waits for you' }[holder] ?? `with: ${holder}`
+    expect(listed).toContain(`- L-${String(index + 4)}: "${said}" (${kind}, ${has}${index === 0 ? ', S1 fixes it' : ''})`)
   }
 
   const moved = { id: 'L-5', holder: 'shop-2' }
