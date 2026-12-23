@@ -365,7 +365,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       .some((line) => line !== '' && !line.startsWith('#') && takesIn(line, path))
 
   /** Each line of the status as its two letters and its path, what is tracked first. */
-  const statusOf = (at: Checkout, isEach: boolean): readonly (readonly [string, string])[] => {
+  const statusOf = (at: Checkout, isEach: boolean, isDirtLeftOut = false): readonly (readonly [string, string])[] => {
     const head = treeOf(headOf(at))
     const { own, inner } = diskOf(at)
     const { index } = at
@@ -378,8 +378,8 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const second = staged === undefined || staged === now ? ' ' : now === undefined ? 'D' : 'M'
       return first + second === '  ' ? [] : [[first + second, path] as const]
     })
-    const moved = submodulesOf(at.path).flatMap(({ name, isTop, isDirty }) =>
-      isTop && isDirty ? [[' M', name] as const] : [],
+    const moved = submodulesOf(at.path).flatMap(({ name, state, isTop, isDirty }) =>
+      isTop && (isDirtLeftOut ? state === 'moved' : isDirty) ? [[' M', name] as const] : [],
     )
     const changed = [...tracked, ...moved].sort(([, one], [, other]) => (one < other ? -1 : 1))
     const names = [...index.keys(), ...unmerged.keys()]
@@ -964,9 +964,11 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const names = paths?.map((path) => nameOf(at, folder, path, isLiteral))
       const isListed = ([, path]: readonly [string, string]): boolean =>
         names === undefined || names.some((name) => isBelow(path, name))
-      allow('status', args, ['--porcelain', '-z', '-uall', '-unormal', '--no-renames', '--ignored=matching'], 0)
+      const dirtLeftOut = '--ignore-submodules=dirty'
+      const known = ['--porcelain', '-z', '-uall', '-unormal', '--no-renames', '--ignored=matching', dirtLeftOut]
+      allow('status', args, known, 0)
       if (!args.includes('--porcelain')) throw new Error('The made-up git gives its status by "--porcelain" alone.')
-      const changes = statusOf(at, args.includes('-uall')).filter(isListed)
+      const changes = statusOf(at, args.includes('-uall'), args.includes(dirtLeftOut)).filter(isListed)
       const staged = (letter: string, tree: Tree): Tree =>
         new Map(
           changes.flatMap(([code, path]) =>
