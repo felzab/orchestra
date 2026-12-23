@@ -20,23 +20,24 @@ const longest = 600_000
 const stops = (...texts: readonly string[]): Phase<never> => ({ kind: 'stops', text: texts.join('\n\n') })
 
 /**
- * Reverts the landing of this commit, or the undo of one. The commit is made in a worktree of its own, so that no revert, no
- * hook and no clearing up runs beside the person's changes, and the checkout only follows to it.
+ * Reverts the landing of this commit, or the undo of one, or the commits of one change, given the newest first, in one
+ * commit. That is made in a worktree of its own, so that no revert, no hook and no clearing up runs beside the person's
+ * changes, and the checkout only follows to it.
  */
 export async function revert(
   $: EngineInterface,
   { place }: Scope,
   { work, session, branch }: Pick<Unbarred, 'work' | 'session' | 'branch'>,
-  landing: string,
+  landings: readonly [string, ...string[]],
 ): Promise<Reverted> {
   const folder = place.workspace
-  const tree = undoFolder(sessionCacheFolder(place.roots, work, session), landing)
+  const tree = undoFolder(sessionCacheFolder(place.roots, work, session), landings[0])
   const tip = await headOf($, folder)
   let made: Reverted
   // One that a kill left.
   await takeAway($, folder, tree)
   try {
-    made = await makeUndo($, { folder, tree, tip }, landing)
+    made = await makeUndo($, { folder, tree, tip }, landings)
   } finally {
     await takeAway($, folder, tree)
   }
@@ -49,26 +50,37 @@ export async function revert(
 async function makeUndo(
   $: EngineInterface,
   { folder, tree, tip }: Readonly<Record<'folder' | 'tree' | 'tip', string>>,
-  landing: string,
+  landings: readonly [string, ...string[]],
 ): Promise<Reverted> {
-  const parents = await git($, folder, ['log', '-1', '--format=%P', landing])
-  if (parents === 'missing' || parents.exitCode !== 0) return stops(mergeTexts.refused(wordsOf(parents)))
+  const [landing, ...others] = landings
+  // Of a change of several commits none is a merge, and the first of them says best what it was.
+  const oldest = others.at(-1) ?? landing
+  const shown = await git($, folder, ['log', '-1', '--format=%P%n%s', oldest])
+  if (shown === 'missing' || shown.exitCode !== 0) return stops(mergeTexts.refused(wordsOf(shown)))
+  const [parents = '', subject = ''] = shown.stdout.split('\n')
   const added = await git($, folder, [...long, 'worktree', 'add', '--detach', tree, tip], { timeoutMs: longest })
   if (added === 'missing' || added.exitCode !== 0) return stops(mergeTexts.refused(wordsOf(added)))
 
-  const isMerge = parents.stdout.trim().includes(' ')
+  const isMerge = parents.includes(' ')
   // With the person's `revert.reference` git would shorten the name by which `undoOf` finds the commit.
   const options = [...long, '-c', 'revert.reference=false']
-  const answer = await gitWithHooks($, tree, [
-    ...options,
-    'revert',
-    '--no-edit',
-    ...(isMerge ? ['-m', '1'] : []),
-    landing,
-  ]).catch((error: unknown) => {
-    if (isLate(error)) return 'late' as const
-    throw error
-  })
+  const kept =
+    others.length === 0
+      ? null
+      : await git($, tree, [...long, 'revert', '--no-commit', ...landings], { timeoutMs: longest })
+  const isStopped = kept === 'missing' || (kept !== null && kept.exitCode !== 0)
+  // Git writes the line by which `undoOf` finds a commit for one of several alone. And a revert's own commit asks neither
+  // the hook `pre-commit` nor `commit-msg`, so the commit of several leaves them out too.
+  const last =
+    kept === null
+      ? [...options, 'revert', '--no-edit', ...(isMerge ? ['-m', '1'] : []), landing]
+      : [...long, 'commit', '--no-verify', '-m', revertTexts.message(subject, landings)]
+  const answer = isStopped
+    ? kept
+    : await gitWithHooks($, tree, last).catch((error: unknown) => {
+        if (isLate(error)) return 'late' as const
+        throw error
+      })
   // One that was cut off behind its commit, as in the hook `post-commit`, is made.
   const commit = await headOf($, tree)
   if (commit !== tip) return { kind: 'goes', said: [], commit }

@@ -124,6 +124,11 @@ test('of a list each command runs whose paths cover what landed or was taken bac
     ['both passed since', [inTill, inBooks, bothPassed], []],
     ['a landing was taken back', [inTill, inBooks, bothPassed, undone('c2', 'c3')], [books]],
     ['an undo was taken back', [inBooks, undone('c2', 'c3'), bothPassed, undone('c3', 'c4')], [books]],
+    [
+      'an undo of two commits was taken back',
+      [inTill, inBooks, undone('c2', 'c3'), undone('c1', 'c3'), bothPassed, undone('c3', 'c4')],
+      [till, books],
+    ],
     ['an undo of a landing the log does not hold', [inTill, bothPassed, undone('c9', 'c3')], [till, books]],
     ['a command of another text passed', [inTill, gated({ 'make all': 0 })], [till]],
     ['it passed in an earlier session', [inTill, gated({ [till]: 0 }, 'shop-0')], []],

@@ -13,10 +13,10 @@ import { revert, standingUndo, undosBehind } from '../io/revert.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { nameFile, ran, step } from '../io/work.ts'
 import { findAllWorks } from '../io/works.ts'
-import { type NamedCommit, undoByHand, undoSteps, undoTexts } from '../text/undo.ts'
+import { type Named, undoByHand, undoSteps, undoTexts } from '../text/undo.ts'
 import { noteByHand } from '../text/work.ts'
 import { tellFault } from './sections.ts'
-import { type Landed, landingsIn, leadOf, type TakenBack, undosIn } from './undo-parts.ts'
+import { type Landed, landingsIn, leadOf, newestFirst, type TakenBack, undosIn } from './undo-parts.ts'
 
 export function undo($: EngineInterface, parts: readonly UndoPart[]): Operation {
   return {
@@ -52,20 +52,21 @@ async function runUndo($: EngineInterface, call: Call, parts: readonly UndoPart[
 
   const said: string[] = []
   for (const one of found.missing) {
-    said.push(undoTexts.caughtUp(nameOf(found, one.landing), one.revert, isBack(found, one.landing)))
-    if (!(await note($, call, parts, found, one, said))) return failed(said)
+    said.push(undoTexts.caughtUp(nameOf(found, [one.landing]), one.revert, isBack(found, one.landing)))
+    if (!(await note($, call, parts, found, [one.landing], one.revert, said))) return failed(said)
   }
-  const { commit: landing, undo: earlier } = found
-  const named = nameOf(found, landing)
+  const { commit: landing, undo: earlier, taken } = found
+  const named = nameOf(found, [landing])
   const back = isBack(found, landing)
   if (earlier !== null) {
     const isLast = call.input.landing === undefined
     return ran([...said, back ? undoTexts.backAlready(named, earlier) : undoTexts.already(named, earlier, isLast)])
   }
-  const first = { agent: named.agent, commit: leadOf(found.landings, found.undos, landing)?.landed.commit ?? landing }
+  const lead = leadOf(found.landings, found.undos, landing)?.landed.map(({ commit }) => commit) ?? [landing]
+  const first = { agent: named.agent, commits: back ? await newestFirst($, call.place.workspace, lead) : taken }
   const not = back ? undoTexts.notBroughtBack(named) : undoTexts.notTakenBack(first)
 
-  const reverted = await step(undoSteps.revert, () => runBetweenLooks($, call, () => revert($, call, found, landing)))
+  const reverted = await step(undoSteps.revert, () => runBetweenLooks($, call, () => revert($, call, found, taken)))
   if (reverted.kind === 'conflict') {
     const later = laterLandings(found, landing, reverted.paths)
     return failed([
@@ -74,7 +75,7 @@ async function runUndo($: EngineInterface, call: Call, parts: readonly UndoPart[
       undoTexts.conflict(reverted.paths),
       ...(later.length === 0
         ? []
-        : [undoTexts.later(later.map(({ agent, commit }) => ({ agent: agent ?? undoTexts.someAgent, commit })))]),
+        : [undoTexts.later(later.map(({ agent, commit }) => ({ agent, commits: [commit] })))]),
       call.caller === 'person' ? undoTexts.tellClaude : undoTexts.askPerson,
     ])
   }
@@ -84,7 +85,7 @@ async function runUndo($: EngineInterface, call: Call, parts: readonly UndoPart[
     return failed([...said, not, reverted.text, ...way])
   }
   said.push((back ? undoTexts.back : undoTexts.undone)(first, reverted.commit), ...reverted.said)
-  const isWhole = await note($, call, parts, found, { landing, revert: reverted.commit }, said)
+  const isWhole = await note($, call, parts, found, taken, reverted.commit, said)
   return isWhole ? ran(said) : failed(said)
 }
 
@@ -112,6 +113,8 @@ interface Found extends Ground {
   /** The commit to take back, and the undo that has done so already, or `null`. */
   readonly commit: string
   readonly undo: string | null
+  /** What goes with it, the newest first: of a change the coordinator made itself every commit that stands. */
+  readonly taken: readonly [string, ...string[]]
 }
 
 /** Reads all there is to know, and changes nothing. */
@@ -140,6 +143,10 @@ async function prepare($: EngineInterface, call: Call): Promise<Phase<Found>> {
   const undos = [...undosIn(log.items), ...missing]
   const commit = named === undefined ? landings.at(-1)?.commit : findNamed(landings, undos, named)
   if (commit === undefined) return stops(undoTexts.unknown(work))
+  const landed = landings.find((one) => one.commit === commit)
+  const own = landings.filter(({ agent, item }) => agent === null && landed?.agent === null && item === landed.item)
+  const standing = own.map((one) => one.commit).filter((one) => !undone.has(one))
+  const [newest = commit, ...others] = await newestFirst($, workspace, standing)
   return {
     ...ground,
     landings,
@@ -149,6 +156,7 @@ async function prepare($: EngineInterface, call: Call): Promise<Phase<Found>> {
     items: plan.kind === 'found' ? (plan.value.items ?? []) : [],
     commit,
     undo: undone.get(commit) ?? null,
+    taken: [newest, ...others],
   }
 }
 
@@ -200,7 +208,7 @@ async function findCutOff(
   folder: string,
   agents: readonly Helper[],
   landings: readonly Landed[],
-): Promise<NamedCommit | null> {
+): Promise<{ readonly agent: string; readonly commit: string } | null> {
   const answer = await git($, folder, ['log', '-z', '--first-parent', '--merges', '--format=%H %s', 'HEAD'])
   // It fails where there is no commit yet.
   const merges = answer === 'missing' || answer.exitCode !== 0 ? [] : answer.stdout.split('\0')
@@ -225,7 +233,7 @@ async function askGit($: EngineInterface, folder: string, landings: readonly Lan
       const undo = standingUndo(undos, landing)
       if (undo === null) continue
       undone.set(landing, undo)
-      if (!logged.some((one) => one.revert === undo)) fresh.push({ landing, revert: undo })
+      if (!logged.some((one) => one.revert === undo && one.landing === landing)) fresh.push({ landing, revert: undo })
     }
     missing.push(...fresh)
     // An undo that the log lacks can have been undone too.
@@ -261,10 +269,11 @@ function findNamed(landings: readonly Landed[], undos: readonly TakenBack[], wor
   return others.length === 0 ? commit : undefined
 }
 
-const nameOf = ({ landings, undos }: Found, commit: string): NamedCommit => ({
-  agent: leadOf(landings, undos, commit)?.landed.agent ?? undoTexts.someAgent,
-  commit,
-})
+/** Whose work these commits are of, which go together. */
+function nameOf({ landings, undos }: Found, commits: readonly [string, ...string[]]): Named {
+  const lead = leadOf(landings, undos, commits[0])
+  return { agent: lead === null ? undoTexts.someAgent : lead.landed[0].agent, commits }
+}
 
 /** Whether the work stands again once this commit is taken back, since it is an undo itself. */
 const isBack = ({ landings, undos }: Found, commit: string): boolean =>
@@ -272,24 +281,24 @@ const isBack = ({ landings, undos }: Found, commit: string): boolean =>
 
 /** The landings behind this commit in the log that changed one of these files and still stand, the newest first. */
 function laterLandings(
-  { landings, undos, undone }: Found,
+  { landings, undos, undone, taken }: Found,
   commit: string,
   paths: readonly string[],
 ): readonly Landed[] {
-  const first = landings.findIndex((one) => one.commit === leadOf(landings, undos, commit)?.landed.commit)
+  const first = landings.findIndex((one) => one.commit === leadOf(landings, undos, commit)?.landed[0].commit)
   return landings
     .slice(first + 1)
-    .filter((one) => !undone.has(one.commit) && one.paths.some((path) => paths.includes(path)))
+    .filter((one) => !undone.has(one.commit) && !taken.includes(one.commit) && one.paths.some((path) => paths.includes(path)))
     .reverse()
 }
 
 /** Asks the person first, and gives what the call ends with where they did not say yes. */
 async function askFirst($: EngineInterface, found: Found): Promise<string | null> {
-  const { commit, landings, undos, items, work, branch } = found
+  const { commit, taken, landings, undos, items, work, branch } = found
   const back = isBack(found, commit)
-  const landed = leadOf(landings, undos, commit)?.landed
+  const landed = leadOf(landings, undos, commit)?.landed[0]
   const title = items.find(({ id }) => id === landed?.item)?.title ?? null
-  const question = undoTexts.question({ ...nameOf(found, commit), title, work, branch }, back)
+  const question = undoTexts.question({ ...nameOf(found, taken), title, work, branch }, back)
   // Every way of getting no answer arrives as a rejection: Esc, nobody to ask, and don't-ask mode.
   const words = await $.ui.ask(question, [undoTexts.yes(back), undoTexts.no]).catch(() => null)
   if (words === null) return undoTexts.unanswered(question)
@@ -297,35 +306,38 @@ async function askFirst($: EngineInterface, found: Found): Promise<string | null
 }
 
 /**
- * Has each part write down an undo that stands in git, and adds what it says to `said`. It answers whether nothing is
- * left to do. A part that breaks is a fault, and the others go on.
+ * Has each part write down an undo that stands in git, for each commit it took back, and adds what the part says last to
+ * `said`. It answers whether nothing is left to do. A part that breaks is a fault, and the others go on.
  */
 async function note(
   $: EngineInterface,
   call: Call,
   parts: readonly UndoPart[],
   found: Found,
-  { landing, revert: undo }: TakenBack,
+  taken: readonly [string, ...string[]],
+  undo: string,
   said: string[],
 ): Promise<boolean> {
   const { work, folder, landings, undos, items } = found
-  const landed = leadOf(landings, undos, landing)?.landed
+  const [landed] = leadOf(landings, undos, taken[0])?.landed ?? []
   const undone = {
     // With no session open the person was asked, and a work this conversation held before bars no write.
     scope: found.isOver ? { ...call, whatBars: () => Promise.resolve(null) } : call,
     work,
     folder,
     session: found.session,
-    landing,
     revert: undo,
-    landed: landed?.commit ?? null,
     item: items.find(({ id }) => id === landed?.item) ?? null,
-    isUndoOfUndo: isBack(found, landing),
+    isUndoOfUndo: isBack(found, taken[0]),
   }
   let isWhole = true
   for (const { name, run } of parts) {
     try {
-      const sentence = await run(undone)
+      let sentence: string | null = null
+      for (const landing of taken) {
+        const { commit = null } = leadOf(landings, undos, landing)?.landed[0] ?? {}
+        sentence = await run({ ...undone, landing, landed: commit })
+      }
       if (sentence !== null) said.push(sentence)
     } catch (error) {
       if (call.signal.aborted) throw error
@@ -334,7 +346,9 @@ async function note(
     }
   }
   const { items: lines } = await step(undoSteps.note, () => readLines($, logFolder(folder), asLogLine))
-  if (undosIn(lines).some((one) => one.revert === undo)) return isWhole
+  const isLogged = (landing: string): boolean =>
+    undosIn(lines).some((one) => one.revert === undo && one.landing === landing)
+  if (taken.every(isLogged)) return isWhole
   said.push(undoTexts.notNoted(undo))
   return false
 }

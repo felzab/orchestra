@@ -114,10 +114,10 @@ async function findDue($: EngineInterface, folder: string, checks: readonly Chec
 
 /**
  * The paths that a landing or an undo changed, none for any other line, or `null` where no earlier line says what an undo
- * took back. One that took back another undo leads over that one to the landing.
+ * took back. One that took back another undo leads over that one to each landing it had taken back.
  */
 function pathsOf(line: LogLine, earlier: readonly LogLine[]): readonly string[] | null {
   if (isOfKind(line, 'landed')) return line.paths
   if (!isOfKind(line, 'undone')) return []
-  return leadOf(landingsIn(earlier), undosIn(earlier), line.landing)?.landed.paths ?? null
+  return leadOf(landingsIn(earlier), undosIn(earlier), line.landing)?.landed.flatMap(({ paths }) => paths) ?? null
 }
