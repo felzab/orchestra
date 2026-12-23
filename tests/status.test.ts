@@ -539,27 +539,51 @@ test('a page that waits for answers is named first, with how many of its questio
   const link = 'https://claude.ai/artifact/cart'
   const file = '/home/ada/.cache/orchestra/cart/cart-1/pages/ab12-2.html'
   const items = [{ question: 'Which colour?' }, { question: 'Which size?' }, { question: 'Which currency?', entry: 'L-1' }]
-  const asked = (address: string | null, asks: readonly object[], state = 'waiting'): Files => {
+  const asked = (address: string | null, asks: readonly object[], state = 'waiting', page = 'ab12', its = 'cart-1'): Files => {
     const rounds = [{ round: 1, at: today, state: 'replaced', items }, { round: 2, at: today, state, items: asks }]
-    return { [`${data}/cart/asked/ab12.json`]: JSON.stringify({ format: 1, page: 'ab12', session: 'cart-1', link: address, rounds }) }
+    return { [`${data}/cart/asked/${page}.json`]: JSON.stringify({ format: 1, page, session: its, link: address, rounds }) }
   }
+  const ended = { end: today }
   const question = { kind: 'question', text: 'Which currency?' }
   const onlyWork = 'No agent is at work now.'
+  const them = 'If you have already answered them in the chat, leave the page as it is.'
+  const it = them.replace('them', 'it')
   for (const [what, files, says] of [
-    ['a published page', { ...asked(link, items), ...inLedger(question) }, `3 questions wait for you on this page: ${link}\n${onlyWork}`],
+    ['a published page', { ...asked(link, items), ...inLedger(question) }, `3 questions wait for you on this page: ${link}\n${them}\n${onlyWork}`],
     [
       'beside another question',
       { ...asked(link, items), ...inLedger(question, { ...question, id: 'L-2' }) },
-      `3 questions wait for you on this page: ${link}\n1 question waits for you as well. ${onlyWork}`,
+      `3 questions wait for you on this page: ${link}\n${them}\n1 question waits for you as well. ${onlyWork}`,
     ],
-    ['one answered in the chat', asked(link, items), `2 questions wait for you on this page: ${link}\n${onlyWork}`],
-    ['a file', { ...asked(null, items.slice(0, 1)), [file]: '<html>' }, `1 question waits for you on this page: ${file}\n${onlyWork}`],
+    ['one answered in the chat', asked(link, items), `2 questions wait for you on this page: ${link}\n${them}\n${onlyWork}`],
+    [
+      'one that an answer in the chat would have closed',
+      { ...asked(link, items.slice(2)), ...inLedger(question) },
+      `1 question waits for you on this page: ${link}\n${onlyWork}`,
+    ],
+    ['a file', { ...asked(null, items.slice(0, 1)), [file]: '<html>' }, `1 question waits for you on this page: ${file}\n${it}\n${onlyWork}`],
     [
       'a file nobody finds',
       asked(null, items.slice(0, 1)),
-      `1 question waits for you on a page. If you no longer find it, ask Claude for it.\n${onlyWork}`,
+      `1 question waits for you on a page. If you no longer find it, ask Claude for it.\n${it}\n${onlyWork}`,
     ],
     ['each question answered in the chat', asked(link, items.slice(2)), idle],
+    [
+      'the newest of the earlier sessions, where nothing is open on that of this one',
+      {
+        [`${data}/cart/work.json`]: work('cart', session('cart-1', ended), session('cart-2', ended), session('cart-3')),
+        ...asked(link, items),
+        ...asked(null, items.slice(0, 1), 'waiting', 'cd34', 'cart-2'),
+        ...asked(link, items.slice(2), 'waiting', 'ef56', 'cart-3'),
+        '/home/ada/.cache/orchestra/cart/cart-2/pages/cd34-2.html': '<html>',
+      },
+      `1 question waits for you on this page: /home/ada/.cache/orchestra/cart/cart-2/pages/cd34-2.html\n${it}\n${onlyWork}`,
+    ],
+    [
+      'a part of the ledger that cannot be read',
+      { ...asked(link, items.slice(2)), [`${data}/cart/ledger/0001.jsonl`]: '{"cut\n' },
+      `Up to 1 question waits for you on this page: ${link}\nWhether anything else waits for you is not known. ${onlyWork} Something could not be read, and a line below says what.`,
+    ],
     // The session has one page alone, so what else cannot be read there hides none.
     ['an answered page', { ...asked(link, items, 'answered'), [`${data}/cart/asked/cd34.json`]: '{"cut' }, idle],
   ] as const) {

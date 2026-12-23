@@ -48,26 +48,31 @@ export async function findPage(
   return { kind: 'next', page, round: 1, link: null, unanswered: [] }
 }
 
-/** The session's page that waits for the person's answers. */
-interface WaitingPage {
+/** A session's page that waits for the person's answers. */
+export interface WaitingPage {
   readonly page: string
+  readonly session: string
   readonly round: number
   readonly link: string | null
   readonly items: readonly JsonObject[]
 }
 
-/** The session's page that waits, or `null` where none does, with each file that cannot be read and may be the session's own. */
+/** The pages of these sessions that wait, in their order, with each file that cannot be read and may be the page of one. */
 export async function findWaiting(
   $: EngineInterface,
   folder: string,
-  session: string,
-): Promise<{ readonly page: WaitingPage | null; readonly unreadable: readonly Unreadable[] }> {
+  sessions: readonly string[],
+): Promise<Gathered<WaitingPage>> {
   const { items, unreadable } = await readEntries($, askedFolder(folder), asAsked)
-  const own = items.find(({ value }) => value.session === session)?.value
-  if (own === undefined) return { page: null, unreadable }
-  const { page, link, rounds } = own
-  const waiting = rounds.find(({ state }) => state === 'waiting')
-  return { page: waiting === undefined ? null : { page, round: waiting.round, link, items: waiting.items }, unreadable: [] }
+  const own = sessions.flatMap((session) => items.find(({ value }) => value.session === session)?.value ?? [])
+  return {
+    items: own.flatMap(({ page, session, link, rounds }) => {
+      const waiting = rounds.find(({ state }) => state === 'waiting')
+      return waiting === undefined ? [] : [{ page, session, round: waiting.round, link, items: waiting.items }]
+    }),
+    // A session has one page alone.
+    unreadable: own.length === sessions.length ? [] : unreadable,
+  }
 }
 
 /**
@@ -89,8 +94,8 @@ export async function tellWaiting(
   scope: Scope,
   { work, folder, session }: Pick<Live, 'work' | 'folder' | 'session'>,
 ): Promise<string | null> {
-  const { page: own } = await findWaiting($, folder, session.name)
-  if (own === null) return null
+  const [own] = (await findWaiting($, folder, [session.name])).items
+  if (own === undefined) return null
   const { page, round, link } = own
   const count = stillOpen(own, await readOpen($, scope, work)).length
   return count === 0 ? null : answersTexts.waits({ page, round, count, link, path: askedFile(folder, page) })
