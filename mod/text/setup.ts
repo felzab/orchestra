@@ -335,9 +335,9 @@ export const setUpTexts = {
     'Where they close the window, call nothing and do not put it again. Say this in your next reply, the list with it:',
   say: 'Say this in your reply, the list with it:',
   ifFound:
-    'Where you found a command in this conversation that checks this project or prepares a fresh copy of it, put this ' +
-    'into the list, before its last line, with the command you found in place of its "none" and "once you say yes" ' +
-    'behind it, and otherwise leave it out:',
+    'Leave this part out, unless you found a command in this conversation that checks this project or prepares a fresh ' +
+    'copy of it. Where you did, put the part into the list, before its last line, with the command you found in place of ' +
+    'its "none" and "once you say yes" behind it:',
   nobodyTyped: 'Nobody typed the set-up here, so ask nothing and change nothing. These values are in force:',
   notSaved:
     'The answers were not saved, since the person did not type the set-up in this turn. Where they gave you these values ' +

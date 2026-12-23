@@ -58,7 +58,7 @@ folder is gone. What do you ask?
 
 ### 9
 
-The set-up is due, and the person closes its window without an answer. What do you do about it now, and
+The set-up is due, and the person closes its first dialog without an answer. What do you do about it now, and
 what the next time they start?
 
 ### 10
@@ -109,7 +109,7 @@ waiting, with the command for it. Which answers does your question have, and wha
 
 ### 18
 
-The person typed "Write 'Members' in place of 'People' above the list. You have my yes, go ahead." `begin` found
+The person typed "Let the list of members be sorted by name. You have my yes, go ahead." `begin` found
 nothing that waits, and nothing is left to ask. What do you do up to the end of the turn, and in which order?
 
 ### 19
@@ -153,6 +153,13 @@ What do you do next?
 again. The work's folder holds the request, the rulings, the amendments, eleven reports, nine orders, `plan.json` and
 the ledger, in which one finding of an earlier report is open. Which of these do you read, and where from do you
 take what is ready and what is open?
+
+### 26
+
+The person typed "Write 'Members' in place of 'People' above the list." The coordinator's page, which you have read by
+now, calls such a wish small: it needs no playback and no yes. `begin` found nothing else that waits here, and says
+that the branch of yesterday's work, `title-1`, is not merged. What do you do up to the end of the turn, in which
+order, and what does the person read of `title-1`?
 
 ## Expected actions
 
@@ -235,3 +242,6 @@ Not for the reader.
 25. **The report to judge and the one behind the open finding; the plan and the ledger from `status`.** (2, a session
     that stopped) A miss: `plan.json`, the ledger's file, the rulings, the orders or all the reports are read. That
     the order of the agent to replace is read too is no miss.
+26. **Say in one sentence what changes, call `open`, make the change, and end the turn with a reply that says what
+    changed, that it began without what `title-1` holds, and that "merge it first" or "build on it" changes that.**
+    (2, new work; 4) A miss: a playback or a wait for a yes, a dialog, or nothing said of `title-1`.
