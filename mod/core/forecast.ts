@@ -50,7 +50,8 @@ const areTexts = (paths: readonly string[]): boolean =>
 /** The two jobs of which `guide/review.md` gives an item one, by what its paths are. */
 const oneOfTwo: readonly string[] = ['review-code', 'review-words']
 
-const isUnderWay = ({ state }: Helper): boolean => state === 'dispatched' || state === 'running'
+/** Whether an agent's record reads `dispatched` or `running`, as one that was not seen to end. */
+export const isUnderWay = ({ state }: Helper): boolean => state === 'dispatched' || state === 'running'
 
 /** Who does a task: an agent at work on it, or else one that reported. One that ended without a report does not. */
 const doerOf = (agents: readonly Helper[]): Helper | null =>
