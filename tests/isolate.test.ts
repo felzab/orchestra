@@ -271,29 +271,58 @@ test('each of several agents that start at once is set up at the commit its own 
   expect(faultsIn(one)).toHaveLength(1)
 })
 
-test('behind a start that hangs the next ones go on without a commit, until the line is empty', async () => {
+/** A project with two commits on `main`, and the making of the tree of the agent of an id at the later one. */
+function twoCommits() {
   const one = project()
   const began = one.git.commitOf('main')
   one.git.run('/shop', ['commit', '--allow-empty', '-m', 'two'])
   const later = one.git.commitOf('main')
-  let answer = (): void => undefined
-  const hanging = startInTurn(one.$, run.signal, began, () => new Promise<void>((resolve) => (answer = resolve)))
-  const start = async (id: string, signal = run.signal): Promise<string> => {
+  /** Gives the commit the tree then stands on. */
+  const isolate = async (id: string): Promise<string> => {
     const folder = `/shop/.claude/worktrees/agent-${id}`
     const goOn = () => {
       one.git.run('/shop', ['worktree', 'add', '-b', `of-${id}`, folder])
       return Promise.resolve({ path: folder, vcs: 'git', branch: `of-${id}` })
     }
-    const e = { ...event, name: `agent-${id}`, agentId: id }
-    await startInTurn(one.$, signal, began, () => answerIsolate(one.$, e, { ...run, goOn }))
+    await answerIsolate(one.$, { ...event, name: `agent-${id}`, agentId: id }, { ...run, goOn })
     return one.git.run(folder, ['rev-parse', 'HEAD']).stdout.trim()
   }
+  return { one, began, later, isolate }
+}
+
+test('behind a start that hangs the next ones go on without a commit, until the line is empty', async () => {
+  const { one, began, later, isolate } = twoCommits()
+  let answer = (): void => undefined
+  const hanging = startInTurn(one.$, run.signal, began, () => new Promise<void>((resolve) => (answer = resolve)))
+  const start = (id: string, signal = run.signal) => startInTurn(one.$, signal, began, () => isolate(id))
   // The person stopped this one as it waited.
   expect(await start('a1', AbortSignal.abort()).catch(() => 'stopped')).toBe('stopped')
   expect([await start('a2'), await start('a3')]).toEqual([later, later])
   answer()
   await hanging
   expect(await start('a4')).toBe(began)
+})
+
+test('a start that is stopped as it waits lets no later one go on before the start ahead of both', async () => {
+  const { one, began, later, isolate } = twoCommits()
+  /** The clock of a handler whose wait ends so. */
+  const waiting = (sleep: () => Promise<void>) => ({ ...one.$, clock: { ...one.$.clock, sleep } }) as EngineInterface
+  const long = waiting(() => new Promise(() => undefined))
+  let ask = (): void => undefined
+  const asked = new Promise<void>((resolve) => (ask = resolve))
+  const slow = startInTurn(long, run.signal, null, () => asked.then(() => isolate('a1')))
+  const stopped = startInTurn(
+    waiting(() => Promise.reject(new Error('stopped'))),
+    run.signal,
+    null,
+    () => isolate('a2'),
+  )
+  await expect(stopped).rejects.toThrow('stopped')
+  // Had it gone on by now, the slow one's tree would be asked for first and get its commit.
+  const last = startInTurn(long, run.signal, began, () => asked.then(() => isolate('a3')))
+  for (let turn = 0; turn < 100; turn += 1) await Promise.resolve()
+  ask()
+  expect([await slow, await last]).toEqual([later, began])
 })
 
 test('a private file copied into a tree is not taken for the work of the agent whose commit does not ignore it', async () => {

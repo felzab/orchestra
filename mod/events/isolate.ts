@@ -62,17 +62,21 @@ export async function startInTurn<T>(
   lastStart = new Promise((resolve) => {
     arrived = resolve
   })
+  let isNext = false
   inLine += 1
   try {
     if (inLine > 1 && !isUnsure) {
       if (!(await hasCome($, before))) isUnsure = true
       signal.throwIfAborted()
     }
+    isNext = true
     onItsWay = isUnsure ? null : { commit, arrived }
     return await goOn()
   } finally {
     if (onItsWay?.arrived === arrived) onItsWay = null
-    arrived()
+    // One that was stopped as it waited hands on the turn it waited for, since the start before it is still on its way.
+    if (isNext) arrived()
+    else void before.then(arrived)
     inLine -= 1
     if (inLine === 0) isUnsure = false
   }
