@@ -129,8 +129,8 @@ const whole: JsonObject = {
       reason: 'It is the shortest.',
       entry: 'L-1',
       line: 'What it rests on.',
-      options: options(3).map((one, index) =>
-        index > 0 ? { ...one, meaning: 'On the left.' } : { ...one, exhibits: [{ ...picture('/shop/a.png'), caption: 'Phone', scale: 2 }] },
+      options: options(3).map((one, index): JsonObject =>
+        index > 0 ? { name: `Way ${String(index)}`, meaning: 'On the left.' } : { ...one, exhibits: [{ ...picture('/shop/a.png'), caption: 'Phone', scale: 2 }] },
       ),
     },
     { ...approval, recommended: 'fits', reason: 'It reads well.', exhibits: [{ text: 'Post:\r\nHallo', where: 'The inbox', meaning: '\nHi' }] },
@@ -156,14 +156,14 @@ test('each fault of one kind is named with its place in one answer, and nothing 
     [{ ...whole, items: [] }, 2, ['"items" takes']],
     [{ page: 'K3', link: 'claude.ai/x' }, 2, ['"page" takes', '"link" takes']],
     [
-      page({ kind: 'vote', short: 'x'.repeat(31), heading: '', recommended: 'a', reason: '', entry: '7', line: '' }, { ...choice, short: 'The\nfee', options: [{ meaning: 'Hi\nHo' }] }),
+      page({ kind: 'vote', short: 'x'.repeat(31), heading: '', recommended: 'a', reason: '', entry: '7', line: '' }, { ...choice, short: 'The\nfee', options: [{ line: 'Hi\nHo', meaning: 'Hi\nHo' }] }),
       2,
       [
         '"items[0].question" is missing',
         ...['kind', 'short', 'heading', 'recommended', 'reason', 'entry', 'line'].map((field) => `"items[0].${field}" takes`),
         '"items[1].short" takes',
         '"items[1].options[0].name" is missing',
-        '"items[1].options[0].line" is missing',
+        '"items[1].options[0].line" takes',
         '"items[1].options[0].meaning" takes',
       ],
     ],

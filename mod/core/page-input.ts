@@ -24,7 +24,7 @@ export interface PageItem {
   readonly entry?: string
   readonly options?: readonly {
     readonly name: string
-    readonly line: string
+    readonly line?: string
     readonly meaning?: string
     readonly exhibits?: readonly Exhibit[]
   }[]
@@ -62,7 +62,7 @@ const exhibits: Schema = {
         description: 'The absolute path of a PNG, JPEG or WebP file.',
       },
       text: { ...text, description: 'What the picture shows, in words, or the draft itself.' },
-      caption: { ...text, description: 'A few words above the picture, such as "Phone" or "Before".' },
+      caption: { ...text, description: 'A few words above the picture, such as "Before", where neither the question nor its name says them.' },
       scale: { enum: [1, 2], description: "2 for a picture taken at twice the screen's pixels. 1 where it is left out." },
       where: { ...text, description: 'Where the drafted text appears.' },
       meaning: {
@@ -96,7 +96,7 @@ export const pageSchema: InputSchema = {
       minItems: 1,
       description:
         'The questions in their order. Each has kind and question, and where wanted short, heading, line, entry, and recommended with reason. ' +
-        'One of the kind choose has options, 2 to 26, each with name, line, and where wanted meaning and its own exhibits. ' +
+        'One of the kind choose has options, 2 to 26, each with name, and where wanted line, meaning and its own exhibits. ' +
         'One of the kind approve needs line, exhibits or both. ' +
         'An exhibit is a picture (file, text, caption, scale) or a drafted text (text, where, meaning).',
       items: {
@@ -133,7 +133,11 @@ export const pageSchema: InputSchema = {
               type: 'object',
               properties: {
                 name: text,
-                line: { ...oneLine, description: 'What differs from the other options, on one line.' },
+                line: {
+                  ...oneLine,
+                  description:
+                    'What differs from the other options, on one line. Give it only where it says something that neither the name nor the picture shows.',
+                },
                 meaning: {
                   ...oneLine,
                   description:
@@ -141,7 +145,7 @@ export const pageSchema: InputSchema = {
                 },
                 exhibits,
               },
-              required: ['name', 'line'],
+              required: ['name'],
               additionalProperties: false,
             },
           },
