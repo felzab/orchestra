@@ -136,6 +136,39 @@ test('an item with its three lists empty is added under S1, and the next one und
   expect((await callPlan(folder, { items: [bare] })).text).toBe(planTexts.added([{ id: 'S2', title: 'Look around' }]))
 })
 
+test('the marks the review is divided by stand with the item, and one that is wrong is refused by its field', async () => {
+  const folder = folderOf(cut)
+  folder.files.set(`${shop}/agents/S1-BUILD.json`, agentFiles('a1', 'S1-BUILD')[`${shop}/agents/S1-BUILD.json`] ?? '')
+  folder.files.set(`${shop}/briefs/S1-BUILD.md`, 'Agent: S1-BUILD\nJob: build\nItem: S1 · A part\n')
+  const marks = { tier: 'high', face: true, flows: ['Buy tea'] }
+  // They stand in no writer's order, so none is older than the plan now.
+  expect(await callPlan(folder, { items: [{ id: 'S1', ...marks }] })).toEqual({ exitCode: 0, text: planTexts.changed(['S1']) })
+  expect(readPlan(folder).items?.[0]).toMatchObject(marks)
+  const unmarked = { id: 'S1', tier: false, face: false, flows: [] }
+  const last = { title: 'The earlier proofs', paths: [], requirements: [], premises: [], stage: 'final' }
+  expect((await callPlan(folder, { items: [unmarked, last] })).exitCode).toBe(0)
+  const [first, ...others] = readPlan(folder).items ?? []
+  expect([first?.tier, first?.face, first?.flows, others.at(-1)?.stage]).toEqual([undefined, undefined, [], 'final'])
+
+  const before = folder.files.get(planPath)
+  const wrongs: readonly (readonly [object, string])[] = [
+    [{ tier: 'urgent' }, '"items[0].tier" takes high'],
+    [{ flows: ['Buy tea', ''] }, 'items[0].flows[1]'],
+    [{ flows: ['Buy tea', 'Pay', 'Buy tea'] }, planTexts.flowTwice('items[0].flows[2]')],
+    [{ stage: 'whole' }, planTexts.stageOfReview('items[0].stage', 'whole')],
+    [{ stage: 'final' }, planTexts.stageAlone('items[0].stage')],
+    ...[{ paths: ['src/a.ts'] }, { requirements: [requirement] }].map(
+      (given) => [{ id: undefined, ...last, ...given }, planTexts.stageAlone('items[0].stage')] as const,
+    ),
+  ]
+  for (const [given, says] of wrongs) {
+    const input = JSON.parse(JSON.stringify({ items: [{ id: 'S1', ...given }] })) as JsonObject
+    const answer = await callPlan(folder, input)
+    expect([given, answer]).toEqual([given, { exitCode: 2, text: expect.stringContaining(says) }])
+  }
+  expect(folder.files.get(planPath)).toBe(before)
+})
+
 test('a requirement sits on the item that names it last, and the answer says from where it was moved', async () => {
   const folder = folderOf()
   expect((await callPlan(folder, { items: [item()] })).exitCode).toBe(0)
@@ -362,7 +395,7 @@ test('a new requirement gets the id behind the highest one and the open session,
 
   const planning = { ...sessionOf(1, null), name: 'shop-plan' }
   const early = folderOf({ [workPath]: JSON.stringify({ ...recorded, kind: 'plan', sessions: [planning] }) })
-  const review = { ...tea, source: 'derived: the review', kind: 'reading', proof: 'the reports, since no command can tell' }
+  const review = { ...tea, source: 'derived: the shop', kind: 'reading', proof: 'the look of it, since no command can tell' }
   const items = [item({ paths: [], requirements: [{ id: 'REQ-3', ...review }] })]
   expect((await callPlan(early, { requirements: [tea], items })).exitCode).toBe(0)
   expect(readPlan(early).requirements).toEqual([row(1), { id: 'REQ-3', ...review }])

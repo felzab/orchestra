@@ -1,26 +1,317 @@
 // Who reads what in a review.
+//
+// One function says it for the operation that writes the orders, for the landing and the end that wait for the reports, and
+// for the forecast, so that none of them counts another reader than the rest do.
 import type { Job } from './jobs.ts'
-import type { PlannedItem } from './records.ts'
+import { isReaderText } from './pages.ts'
+import { hasNothingLeft } from './ready.ts'
+import type { Plan, PlannedItem, PlannedRequirement, Session, Stage, Work } from './records.ts'
+import { readSource } from './sources.ts'
 
 /** Whether an item is a stage of the review and so no work. The one function that says so. */
 export const isStage = ({ stage }: Pick<PlannedItem, 'stage'>): boolean => stage !== undefined
 
+/**
+ * The items that are the parts of the work: those that are no stage. In a review each part `review` cut for the stage
+ * `slice` stands for one of them, so that one nobody cut yet still counts. The repair of what a review found is a work that
+ * builds, in whose plan the parts that were read may still stand.
+ */
+export function partsOf({ items = [] }: Pick<Plan, 'items'>, kind: Work['kind']): readonly PlannedItem[] {
+  const standing = items.filter(({ dropped }) => dropped === undefined)
+  const planned = standing.filter((one) => !isStage(one))
+  if (kind !== 'review') return planned
+  const cut = standing.filter(({ stage }) => stage === 'slice')
+  return [...cut, ...planned.slice(cut.length)]
+}
+
+/**
+ * Whether the item is the only part of its work. One that only repairs what belongs to no item is no part, and neither is
+ * one of which nothing is left to build here: what goes to a later session stays with the work. In a review the plan holds
+ * the parts cut so far, so where it named no part beforehand only the caller knows whether another follows.
+ */
+export function isOneOfOnePart(plan: Plan, item: PlannedItem, kind: Work['kind']): boolean {
+  const known = new Map((plan.requirements ?? []).map((one) => [one.id, one]))
+  const isRepair = ({ requirements }: PlannedItem): boolean =>
+    requirements.length > 0 && requirements.every((id) => comesFromLedger(known.get(id)))
+  const planned = plan.sessions.map(({ name }) => name)
+  const parts = partsOf(plan, kind).filter((one) => !isRepair(one) && !hasNothingLeft(one, plan, planned))
+  return parts.length === 1 && parts[0]?.id === item.id
+}
+
+/** Whether its source names an entry of the ledger alone, as `derived: L-7` does. */
+function comesFromLedger(requirement: PlannedRequirement | undefined): boolean {
+  const source = readSource(requirement?.source ?? '')
+  return source !== null && source.sentences.length + source.rulings.length === 0 && /^L-\d+\b/u.test(source.derived ?? '')
+}
+
+/** Whom a checklist is for, as its header names it. */
+type Perspective = 'code' | 'words' | 'intent' | 'proof' | 'exercise'
+
 /** What one agent of a stage is ordered to do. */
 export interface ReaderPlan {
   readonly job: Job
+  readonly perspectives: readonly Perspective[]
   /**
-   * The checklists it may hold, by name, or `null` for every one of its job's perspective. Of either, only those whose
-   * `applies` holds stand in its order.
+   * The checklists it may hold, by name, and beside them the project's own of its perspectives, or `null` for every one of
+   * these. Of either, only those whose `applies` holds stand in its order.
    */
   readonly checklists: readonly string[] | null
-  /** The items and the flows it follows, and the files no item changed that are left to it. */
+  /** The items and the flows it follows, and the files outside every item that are left to it. */
   readonly items: readonly string[]
   readonly flows: readonly string[]
   readonly files: readonly string[]
   /** The ids of the requirements it answers, and of those its order holds as text alone. */
   readonly asks: readonly string[]
   readonly holds: readonly string[]
-  readonly questions: readonly ('statements' | 'evidence' | 'spareTest' | 'intent' | 'unmentioned')[]
-  /** What its order holds besides, a block each. */
-  readonly carries: readonly ('words' | 'messages' | 'intent' | 'proof' | 'exercise' | 'projectRules')[]
+  /**
+   * `shown` is whether each sentence a person is shown is true wherever it shows, `misuse` what stands when the change is
+   * used wrongly, and `ways` to follow each thing somebody does with the result through its parts. `intent` are the Intent
+   * reader's three questions, for one who does not hold the checklist that asks them.
+   */
+  readonly questions: readonly (
+    'statements' | 'evidence' | 'spareTest' | 'shown' | 'misuse' | 'ways' | 'intent' | 'unmentioned'
+  )[]
+  /**
+   * What its order holds besides, a block each. `disclosure` is the look for passwords and private names over the lines it
+   * reads, and `messages` the same over the messages of the commits.
+   */
+  readonly carries: readonly ('words' | 'messages' | 'disclosure' | 'intent' | 'proof' | 'exercise' | 'projectRules')[]
+}
+
+export interface ReadersAsked {
+  readonly stage: Stage
+  readonly way: Session['way']
+  readonly kind: Work['kind']
+  /** What is read together: the landed items, or the parts of a review. */
+  readonly items: readonly PlannedItem[]
+  /** The one item that is read or used alone. */
+  readonly item: PlannedItem | null
+  /** The paths the span changes, or none where they are not known, as before the work is done. */
+  readonly changed: readonly string[]
+  /**
+   * Those of them no reader of an item saw: what a commit outside every item's landing changed, or in a review what no part
+   * holds.
+   */
+  readonly outside: readonly string[]
+  readonly changedLines: number
+  /** Whether one of them lies where the project says that its data is written. */
+  readonly isHighByPath: boolean
+  readonly isInCommit: boolean
+  readonly hasRemote: boolean
+  /** Whether the work is one of one part, as `isOneOfOnePart` says. */
+  readonly isOnePart: boolean
+  /** What one earlier reader, whose job each entry names, said it did not read. Where there is any, only that is given out. */
+  readonly left: readonly { readonly job: Job; readonly item: string | null; readonly what: string }[]
+}
+
+/** A finished change of more lines gets a second reader. */
+const mostLinesForOne = 1000
+
+/** The orders of a stage, one for each agent. */
+export function planReaders(asked: ReadersAsked): readonly ReaderPlan[] {
+  const { stage, way, kind, item, left } = asked
+  // A plan has readers of its own.
+  if (way === 'quick' || kind === 'plan') return []
+  if (stage === 'slice') return item === null || !asked.isInCommit ? [] : readersOfItem(asked, item)
+  if (stage === 'whole') return left.length > 0 ? readersOfRest(asked) : readersOfWhole(asked)
+  // The one part of a work is used by itself, so nothing is left for its end.
+  const isUsed = item === null && asked.isInCommit && asked.isOnePart
+  if (stage === 'exercise') return way === 'thorough' && !isUsed ? usersOf(asked) : []
+  // The stage `final` has its orders from `mod/ops/review-final.ts`.
+  return []
+}
+
+/**
+ * Whether the item is also used by itself, which its landing waits for, or the end where the coordinator made it. A fix is
+ * used again too, which nothing here tells.
+ */
+export const isUsedAlone = (asked: ReadersAsked): boolean =>
+  asked.way === 'thorough' && asked.isInCommit && (asked.isOnePart || isHighTier(asked))
+
+const isHighTier = ({ way, kind, item, isHighByPath }: ReadersAsked): boolean =>
+  way === 'thorough' && kind !== 'review' && (item?.tier === 'high' || isHighByPath)
+
+const idsOf = (items: readonly PlannedItem[]): readonly string[] => items.map(({ id }) => id)
+const flowsOf = (items: readonly PlannedItem[]): readonly string[] => [...new Set(items.flatMap(({ flows = [] }) => flows))]
+const requirementsOf = (items: readonly PlannedItem[]): readonly string[] => items.flatMap(({ requirements }) => requirements)
+
+/** An order over these items, whose requirements it holds as text. */
+const orderOver = (
+  items: readonly PlannedItem[],
+  job: Job,
+  perspectives: readonly Perspective[],
+  given: Partial<ReaderPlan> = {},
+): ReaderPlan => ({
+  ...{ job, perspectives, checklists: null, items: idsOf(items), flows: flowsOf(items), files: [] },
+  ...{ asks: [], holds: requirementsOf(items), questions: [], carries: [] },
+  ...given,
+})
+
+/** What is read: what changed, or as long as that is not known what the items name. */
+const pathsOf = ({ changed }: ReadersAsked, items: readonly PlannedItem[]): readonly string[] =>
+  changed.length > 0 ? changed : items.flatMap(({ paths }) => paths)
+const areTexts = (paths: readonly string[]): boolean => paths.length > 0 && paths.every(isReaderText)
+const isCode = (path: string): boolean => !isReaderText(path)
+
+/**
+ * One reader, or two who are not told of each other. Over a change that holds code the two share the questions out, so that
+ * nobody is asked the same twice: the first answers for each requirement, and the second looks at what a person is shown and
+ * at wrong use, with the requirements as text. Over texts alone there is nothing to share out, and both have one order.
+ */
+function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderPlan[] {
+  const { way, changedLines, hasRemote, isOnePart } = asked
+  const isThorough = way === 'thorough'
+  const read = pathsOf(asked, [item])
+  const isText = areTexts(read)
+  const job = isText ? 'review-words' : 'review-code'
+  const holdsCode = read.some(isCode)
+  const spareTest = holdsCode ? (['spareTest'] as const) : []
+  const shown = holdsCode ? (['shown'] as const) : []
+  const misuse = holdsCode ? (['misuse'] as const) : []
+  const disclosure = hasRemote ? (['disclosure'] as const) : []
+  const own = { asks: item.requirements, holds: [] }
+
+  if (isThorough && isOnePart) {
+    return [
+      orderOver([item], job, ['code', 'words'], {
+        ...own,
+        checklists: ['logic', 'contract', 'data', 'security', 'words'],
+        questions: ['statements', 'evidence', ...spareTest, ...shown, 'unmentioned'],
+        carries: ['projectRules', ...disclosure, 'words', 'messages'],
+      }),
+      orderOver([item], 'review-proof', ['intent', 'proof'], {
+        ...own,
+        checklists: [
+          ...['logic', 'data', 'security', 'conformance', 'essential', 'practice'],
+          ...['tests', 'operations', 'accessibility', 'sources', 'cost'],
+        ],
+        questions: ['statements', 'evidence', ...misuse, 'unmentioned'],
+        carries: ['projectRules', 'intent', 'proof'],
+      }),
+    ]
+  }
+
+  const isLast = !isThorough && isOnePart
+  const isTwice = isHighTier(asked) || (isThorough && changedLines > mostLinesForOne)
+  const reader = orderOver([item], job, isText ? ['words'] : read.some(isReaderText) ? ['code', 'words'] : ['code'], {
+    ...own,
+    questions: [
+      ...(['statements', 'evidence'] as const),
+      ...spareTest,
+      ...(isTwice ? [] : [...shown, ...misuse]),
+      ...(isLast ? (['intent'] as const) : []),
+      'unmentioned',
+    ],
+    carries: [
+      'projectRules',
+      ...(isLast ? (['intent'] as const) : []),
+      ...disclosure,
+      ...(isLast && hasRemote ? (['messages'] as const) : []),
+    ],
+  })
+  if (!isTwice) return [reader]
+  if (!holdsCode) return [reader, reader]
+  return [reader, { ...reader, asks: [], holds: item.requirements, questions: [...shown, ...misuse, 'unmentioned'] }]
+}
+
+function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
+  const { way, items, outside, isInCommit, hasRemote, isOnePart } = asked
+  // The readers of the one part saw all of it but what stands outside.
+  const isRead = isInCommit && isOnePart
+  if (outside.length === 0 && (items.length === 0 || isRead)) return []
+  const isText = areTexts(pathsOf(asked, items))
+  // A reader of an item has looked at its logic, and nobody at that of these files.
+  const lists = [...(outside.some(isCode) ? ['logic'] : []), 'contract', 'data', 'security']
+  const disclosure = hasRemote && outside.length > 0 ? (['disclosure'] as const) : []
+  const code = { checklists: lists, files: outside }
+  if (way !== 'thorough' || isRead) {
+    const intent = ['intent', 'unmentioned'] as const
+    if (!isInCommit) {
+      return [orderOver(items, 'review-proof', ['proof'], { questions: intent, carries: ['projectRules', 'intent', 'proof'] })]
+    }
+    const questions = items.length > 1 ? (['ways', ...intent] as const) : intent
+    const carries: ReaderPlan['carries'] = [
+      ...(['projectRules', 'intent'] as const),
+      ...disclosure,
+      ...(hasRemote ? (['messages'] as const) : []),
+    ]
+    return isText
+      ? [orderOver(items, 'review-words', ['words'], { files: outside, questions, carries })]
+      : [orderOver(items, 'review-code', ['code'], { ...code, questions, carries })]
+  }
+
+  const { followed, rest } = divide(asked)
+  const [first, ...others] = followed
+  // No agent goes out for such a file alone.
+  const groups: readonly Group[] =
+    first === undefined || rest.items.length > 0
+      ? [...followed, { ...rest, files: outside }]
+      : [{ ...first, files: outside }, ...others]
+  return [
+    ...groups.map(({ items: own, flows, files: left = [] }, index) => {
+      // Of an item on several flows the first of its readers answers.
+      const answered = new Set(groups.slice(0, index).flatMap((one) => idsOf(one.items)))
+      const [asks, holds] = [own.filter(({ id }) => !answered.has(id)), own.filter(({ id }) => answered.has(id))]
+      return orderOver(own, 'review-intent', ['intent'], {
+        ...{ flows, files: left, asks: requirementsOf(asks), holds: requirementsOf(holds) },
+        ...{ questions: ['unmentioned'], carries: ['projectRules', 'intent'] },
+      })
+    }),
+    ...(isText ? [] : [orderOver(items, 'review-code', ['code'], { ...code, carries: disclosure })]),
+    orderOver(items, 'review-words', ['words'], { carries: isInCommit ? ['words', 'messages'] : ['words'] }),
+    orderOver(items, 'review-proof', ['proof'], { carries: ['proof'] }),
+  ]
+}
+
+/** One more reader of the same job for what an earlier one did not read. At `normal` that goes to nobody. */
+function readersOfRest(asked: ReadersAsked): readonly ReaderPlan[] {
+  const { way, items, changed, left } = asked
+  if (way !== 'thorough') return []
+  const first = readersOfWhole(asked).find(({ job }) => left.some((one) => one.job === job))
+  if (first === undefined) return []
+  const own = items.filter(({ id }) => left.some(({ item }) => item === id))
+  const files = changed.filter((path) => left.some(({ what }) => what === path))
+  const ids = requirementsOf(own)
+  const answers = first.job === 'review-intent' ? { asks: ids, holds: [] } : { asks: [], holds: ids }
+  const areMessagesLeft = left.some(({ what }) => what.includes('messages.txt'))
+  const carries = first.carries.filter((one) => one !== 'messages' || areMessagesLeft)
+  return [{ ...first, items: idsOf(own), flows: [], files, ...answers, carries }]
+}
+
+function usersOf(asked: ReadersAsked): readonly ReaderPlan[] {
+  const { item } = asked
+  const { followed, rest } = divide(item === null ? asked : { ...asked, items: [item] })
+  return [...followed, rest]
+    .filter(({ items }) => items.length > 0)
+    .map(({ items, flows }) => orderOver(items, 'exercise', ['exercise'], { flows, carries: ['exercise'] }))
+}
+
+/** Items that one agent follows. */
+interface Group {
+  readonly items: readonly PlannedItem[]
+  readonly flows: readonly string[]
+  readonly files?: readonly string[]
+}
+
+/**
+ * The items by the flows that run through two or more of them, and the rest. A flow whose items all lie on another one goes
+ * with that one, and of several with the same items the first named leads. What is in no commit is read as one.
+ */
+function divide({ items, isInCommit }: ReadersAsked): { readonly followed: readonly Group[]; readonly rest: Group } {
+  if (!isInCommit) return { followed: [], rest: { items, flows: flowsOf(items) } }
+  const named = flowsOf(items).map((flow) => ({ flow, on: items.filter(({ flows = [] }) => flows.includes(flow)) }))
+  type Named = (typeof named)[number]
+  const isWithin = (one: Named, other: Named): boolean => one.on.every((item) => other.on.includes(item))
+  const leading = named.filter(
+    (one, index) =>
+      one.on.length > 1 &&
+      !named.some((other, place) => place !== index && isWithin(one, other) && (place < index || !isWithin(other, one))),
+  )
+  const leaderOf = (one: Named): Named | undefined => leading.find((other) => isWithin(one, other))
+  const flowsWith = (leader: Named | undefined): readonly string[] =>
+    named.filter((one) => leaderOf(one) === leader).map(({ flow }) => flow)
+  return {
+    followed: leading.map((one) => ({ items: one.on, flows: flowsWith(one) })),
+    rest: { items: items.filter((item) => !leading.some(({ on }) => on.includes(item))), flows: flowsWith(undefined) },
+  }
 }
