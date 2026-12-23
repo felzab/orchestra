@@ -107,5 +107,5 @@ async function findUnmerged(
   }
   const states = { OPEN: 'open', CLOSED: 'closed', MERGED: 'ahead' } as const
   const state = pull !== null ? states[pull.state] : remote === null ? 'noRemote' : 'unknown'
-  return { session, branch, base, state }
+  return { session, branch, base, remote, state }
 }
