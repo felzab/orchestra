@@ -443,7 +443,6 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `sessions[].mayUseCredits` | true, false or `null` | Whether you said yes to usage credits for this session, so that a stop of 100 holds nothing |
 | `away` | an object or `null` | That you are away. `null` while you are not |
 | `away.since` | a time | Since when |
-| `away.words` | text or `null` | The words by which you said so, `null` where you typed `/orchestra:away` alone |
 | `away.told` | a list of texts or `null` | Which notifications you had since: `waits` where everything waits for you, `week` at the week's stop, `ended` at the session's end |
 
 A work in its first session:
