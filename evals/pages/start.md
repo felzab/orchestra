@@ -58,7 +58,7 @@ folder is gone. What do you ask?
 
 ### 9
 
-The set-up is due, and the person closes its window without an answer. What do you do about it now, and
+The set-up is due, and the person closes its first dialog without an answer. What do you do about it now, and
 what the next time they start?
 
 ### 10
