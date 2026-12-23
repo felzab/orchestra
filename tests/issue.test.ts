@@ -340,6 +340,8 @@ test('a key stands in neither the text nor the link, a problem of security gets 
   const said = [text, JSON.stringify(decoded(linkIn(shownIn(desk))))].join('\n')
   expect([said.includes(key), said.includes(`It said ${secretStrings.removed}.`)]).toEqual([false, true])
   expect(text).toContain(secretStrings.notKept)
+  // The answer has Claude repeat nothing, so they hear of it from the program.
+  expect(shownIn(desk).at(-1)).toBe(secretStrings.notKept)
 
   const safe = await issue(desk, { kind: 'security' })
   expect(safe.exitCode).toBe(0)

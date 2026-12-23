@@ -69,11 +69,11 @@ async function writeIssue($: EngineInterface, call: Call): Promise<Outcome> {
     const found = await step(steps.readFault, () => readJson($, issueFile(call.place.roots, signature), asIssue))
     if (found.kind === 'unreadable') return endUnreadable(found.file)
     if (found.kind === 'missing') return { kind: 'failed', text: texts.noFault(signature) }
-    return give($, call, issueText(kind, sectionsOf(found.value.report)), texts.opens('report'), [])
+    return give($, call, issueText(kind, sectionsOf(found.value.report)), texts.opens('report'), null, null)
   }
 
   const { value, fields, fault } = await step(steps.maskTexts, () => maskValue($, call, call.input, ''))
-  const masked = [fields.length === 0 ? null : secretStrings.notKept, fault]
+  const notKept = fields.length === 0 ? null : secretStrings.notKept
   const versions = await step(steps.readVersions, () => readVersions($))
   const home = await step(steps.findHome, () => readHome($))
   const isWindows = versions.system.startsWith('windows')
@@ -87,9 +87,9 @@ async function writeIssue($: EngineInterface, call: Call): Promise<Outcome> {
     expected: said('expected'),
   })
   if (text.link.length > longestLink) {
-    return { kind: 'failed', text: ran([texts.tooLong(text.link.length, longestLink), ...masked]).text }
+    return { kind: 'failed', text: ran([texts.tooLong(text.link.length, longestLink), notKept, fault]).text }
   }
-  return give($, call, text, texts.opens(kind), masked)
+  return give($, call, text, texts.opens(kind), notKept, fault)
 }
 
 /**
@@ -101,9 +101,10 @@ async function give(
   { caller }: Call,
   text: IssueText,
   opening: string,
-  masked: readonly (string | null)[],
+  notKept: string | null,
+  fault: string | null,
 ): Promise<Outcome> {
-  const lines = linesOf(text, [opening], await describeLook($))
-  if (caller !== 'person') for (const one of lines) $.ui.log(one)
-  return ran([caller === 'person' ? null : texts.isShown, lines.join('\n'), ...masked])
+  const lines = [...linesOf(text, [opening], await describeLook($)), ...(notKept === null ? [] : ['', notKept])]
+  if (caller !== 'person') for (const one of lines) if (one !== '') $.ui.log(one)
+  return ran([caller === 'person' ? null : texts.isShown, lines.join('\n'), fault])
 }
