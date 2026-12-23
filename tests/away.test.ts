@@ -231,7 +231,8 @@ test('a dialog opens for who is there, for a chat beside the work, and where Cla
     [beside, asks('Which colour?')],
     [shopWith(), misshapen],
   ] as const) {
-    expect([await dialog(folder, e), folder.open()]).toEqual(['opened', []])
+    // What comes of an open dialog is recorded for a question of Claude's alone (tests/dialog.test.ts).
+    expect([await dialog(folder, e, 'another@inline'), folder.open()]).toEqual(['opened', []])
   }
 })
 
