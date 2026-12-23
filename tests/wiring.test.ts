@@ -41,6 +41,7 @@ const question = {
 }
 const typed = { origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } } as const
 const turnEnd = { answer: 'done', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as const
+const message = { role: 'user' as const, text: 'What came before.', toolUses: [] }
 const ended = { agentId: 'a1', subagentType: 'orchestra:writer', provider, status: 'completed' } as const
 
 test('an agent starts, works, asks, is checked and ends through the mod as Claude Code answers', async ($, on) => {
@@ -105,6 +106,7 @@ test("what breaks beneath a hook that goes on is Claude Code's own: it is run on
   on('classic.UserPromptSubmit', broken('classic.UserPromptSubmit'))
   on('command.run', { command: 'autocompact' }, broken('autocompact'))
   on('turn.complete', broken('turn.complete'))
+  on('session.compact', broken('session.compact'))
   on('agent.spawn', broken('agent.spawn'))
   on('agent.report', broken('agent.report'))
   // Claude Code checks the two calls too, which go through.
@@ -128,6 +130,7 @@ test("what breaks beneath a hook that goes on is Claude Code's own: it is run on
     ['classic.UserPromptSubmit', () => $.classic.UserPromptSubmit({ prompt: 'go on' })],
     ['autocompact', () => $.command.run({ ...typed, command: 'autocompact', args: '400000' })],
     ['turn.complete', () => $.turn.complete(turnEnd)],
+    ['session.compact', () => $.session.compact({ trigger: 'auto', messages: [message] })],
     ['agent.spawn', () => $.agent.spawn(spawned)],
     ['turn.step', stream],
     ['agent.report', () => $.agent.report({ ...ended, text: 'done' })],
