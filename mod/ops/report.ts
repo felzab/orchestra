@@ -137,7 +137,10 @@ async function findFix($: EngineInterface, folder: string, name: string, round: 
   if (messages.kind !== 'found') return messages
   // Most agents are asked for none, and then no older file of theirs has to be read.
   if (newestFixReading(messages.value, null) === null) return { kind: 'missing' }
-  const { items: lines } = await readLines($, logFolder(folder), asLogLine)
+  const { items: lines, unreadable } = await readLines($, logFolder(folder), asLogLine)
+  // It may hold that a report was sent back. A damaged line passes, as for `undo`.
+  const shut = unreadable.find(({ cause }) => cause !== 'broken')
+  if (shut !== undefined) return { kind: 'unreadable', file: shut }
   const judged = new Map(
     lines.flatMap((line) => (isOfKind(line, 'judged') && line.agent === name ? [[line.round, line.verdict]] : [])),
   )

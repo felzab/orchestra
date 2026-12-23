@@ -212,8 +212,9 @@ test('a report is stored with the stage and the commit of its order, or of the m
   // A report with another commit than was read would be believed.
   files.set(messagesFile(shop, 'S1-BUILD'), sent(2, fix))
   files.set(reportFile(shop, 'S1-BUILD', 1), JSON.stringify(first))
+  files.set(`${shop}/log/0001.jsonl`, `${JSON.stringify({ ...judged, verdict: 'sent-back' })}\n`)
   files.delete(data2)
-  for (const held of [messagesFile(shop, 'S1-BUILD'), orderPath]) {
+  for (const held of [messagesFile(shop, 'S1-BUILD'), orderPath, `${shop}/log/0001.jsonl`]) {
     const read = (path: string): Promise<unknown> =>
       path === held ? Promise.reject(new Error('EBUSY: resource busy, open failed: EBUSY')) : folder.$.fs.read(path)
     const $ = { ...folder.$, fs: { ...folder.$.fs, read } } as unknown as EngineInterface
