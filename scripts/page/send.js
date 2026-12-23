@@ -77,7 +77,7 @@ async function lookAtOverview(check, data) {
   document.querySelector('.look').click()
   const box = document.querySelector('dialog:modal')
   const rows = every('.rows button', box)
-  check('the overview names each question and its state', rows.map((row) => [row.querySelector('.short').textContent, row.querySelector('.state').ariaLabel]), data.items.map((item, at) => [item.short ?? item.question, word(at === 1 ? 'answered' : 'open')]))
+  check('the overview names each question and its state', rows.map((row) => [row.querySelector('.short').textContent, row.querySelector('.state').ariaLabel]), data.items.map((item, at) => [item.short ?? item.question, word(at === 1 ? 'given' : 'open')]))
   const headings = [...new Set(data.items.map((item) => item.heading))]
   const openIn = (heading) => data.items.filter((item, at) => item.heading === heading && at !== 1).length
   check('below each heading, which says how many are open', every('.part', box).map((part) => [...part.childNodes].map((part) => part.textContent)), headings.map((heading) => [heading, word('openCount', openIn(heading))]))
@@ -97,7 +97,7 @@ async function copies(check, data) {
   await lookAtOverview(check, data)
 
   const figures = () => [tidy(foot().next.textContent), ...counts()]
-  const wanted = (count) => [word('openCount', last - count), word('answeredCount', count), word('openCount', last - count)]
+  const wanted = (count) => [word('openCount', last - count), ...(count > 0 ? [word('answered', count)] : []), word('openCount', last - count)]
   check('the recommended answer counts too where the person chose it', figures(), wanted(1))
   radioOf(2, 'A').click()
   check('and no more once it is taken back', figures(), wanted(0))

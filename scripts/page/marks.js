@@ -142,8 +142,8 @@ async function lookAtPictures(check, data) {
 async function jump(check, data) {
   const { next } = foot()
   const numbers = data.items.map((item) => item.number)
-  // On a wide screen the first card stands at the top edge already, so the way begins at the one below it.
-  const open = innerWidth === 1440 ? [...numbers.slice(1), numbers[0]] : numbers
+  // The first one is read already.
+  const open = [...numbers.slice(1), numbers[0]]
   const seen = []
   scrollTo(0, 0)
   for (const _ of [...open, 'once more']) {

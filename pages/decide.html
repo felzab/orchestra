@@ -184,9 +184,9 @@ figcaption { margin-bottom: 0.5rem; }
 .bar > * { max-width: 37rem; margin-inline: auto; }
 .told:not(:empty), .by-hand { margin-bottom: 0.5rem; }
 .by-hand { max-height: 30vh; }
-.give { display: flex; gap: 0.5rem; }
+.give { display: flex; flex-wrap: wrap; justify-content: end; gap: 0.5rem; }
 .give > .look { margin-right: auto; }
-.give button { position: relative; min-height: 2.5rem; padding-inline: 1rem; }
+.give button { position: relative; min-height: 2.5rem; white-space: nowrap; }
 .next, .look { display: flex; align-items: center; justify-content: center; gap: 0.75rem; }
 .give .ready { background: var(--accent); color: var(--card); }
 /* Drawn 40 pixels high and tapped at 44. */
@@ -197,6 +197,7 @@ figcaption { margin-bottom: 0.5rem; }
   html { scroll-padding-bottom: 5rem; }
   .bar :is(button, textarea) { scroll-margin-bottom: -5rem; }
 }
+@media (width <= 22.5rem) { .bar { padding-inline: 1rem; } }
 
 /* A page in a frame is not told that a keyboard hides its lower half. So while a field is written in, the bar is away and
    the field stands below its strip at the top edge, for which the last one needs room below it. */
@@ -245,8 +246,8 @@ dialog { width: 100%; height: 100%; max-width: none; max-height: none; padding: 
   .side :is(.count, .look) { display: none; }
   .rows button { min-height: 2.25rem; }
   .side > .bar { position: static; padding: 0.75rem 1.25rem 1.25rem; background: none; }
-  .give > :last-child { flex: 1; }
-  .give .down { margin-left: auto; }
+  .side .give { flex-direction: column; }
+  .next > .down { position: absolute; right: 0.875rem; }
   main { width: 100%; max-width: 68rem; padding: 1.5rem 2rem; }
   .item { scroll-margin-top: 1.5rem; }
   .item + .item { margin-top: 1.5rem; }
@@ -541,7 +542,7 @@ function showDecision(question) {
 /** Builds the card of an item, and gives the item with its card and the controls that hold its answer. */
 function showQuestion(item, stored) {
   const options = (item.options ?? []).map((option, at) => ({ ...option, value: String.fromCharCode(65 + at) }))
-  const state = make('span', { className: 'state' })
+  const state = make('span', { className: 'state', role: 'img' })
   const question = { ...item, options, card: make('article', { className: 'item' }), radios: [], tabs: [], states: [state] }
 
   question.note = make('textarea', { name: nameOf(item, 'note') })
@@ -559,8 +560,8 @@ function showQuestion(item, stored) {
   }
   for (const field of [question.note, question.wording]) field?.addEventListener('input', () => save(question))
 
-  // A screen reader has the name and the state from the question and its answers.
-  const head = make('div', { className: 'head' }, make('p', { className: 'short' }, `${item.number} · ${item.short ?? item.question}`), state)
+  // A screen reader has the name from the question.
+  const head = make('div', { className: 'head' }, make('p', { className: 'short', ariaHidden: 'true' }, `${item.number} · ${item.short ?? item.question}`), state)
   const heading = make(item.heading === undefined ? 'h2' : 'h3', { className: 'question', id: `question-${item.number}` }, item.question)
   const about = showAbout(item)
   const ask = make('div', { className: 'ask' }, heading, about, ...showDecision(question), question.add, question.wording, question.note)
@@ -623,7 +624,7 @@ function tellAnswer(question) {
   if (isNoted || (pick !== undefined && pick !== recommended)) card.classList.remove('folded')
   for (const tab of tabs) tab.classList.toggle('chosen', tab.value === pick)
   for (const state of states) {
-    state.ariaLabel = isOpen(question) ? words.open : words.answered
+    state.ariaLabel = isOpen(question) ? words.open : words.given
     state.replaceChildren(sign(isOpen(question) ? 'ring' : 'tick'))
   }
 }
@@ -631,8 +632,8 @@ function tellAnswer(question) {
 /** Counts how many questions are answered and open, and names the button that gives the answers back by how it does. */
 function tellCounts() {
   const open = questions.filter(isOpen).length
-  const showFigure = (name, word, figure) => make('span', { className: 'figure' }, sign(name), say(word, figure))
-  count.replaceChildren(showFigure('tick', 'answeredCount', questions.length - open), showFigure('ring', 'openCount', open))
+  const figures = [['tick', 'answered', questions.length - open], ['ring', 'openCount', open]].filter(([, , figure]) => figure > 0)
+  count.replaceChildren(...figures.map(([name, word, figure]) => make('span', { className: 'figure' }, sign(name), say(word, figure))))
   for (const { place, of } of parts) {
     const openThere = of.filter(isOpen).length
     place.textContent = openThere > 0 ? say('openCount', openThere) : ''
@@ -678,10 +679,13 @@ async function copy(block, told) {
   }
 }
 
-/** Goes to a question, its strip at the top edge and the focus on its first answer, or on that of the option in view. */
+// The question last gone to, and how far the page was scrolled then. At the page's end its strip does not reach the top edge.
 let reached = null
+
+/** Goes to a question, its strip at the top edge and the focus on its first answer, or on that of the option in view. */
 function goTo(question) {
   const { card, radios } = question
+  tell('')
   card.scrollIntoView()
   const radio = card.querySelector('.current input') ?? radios[0]
   radio.focus({ preventScroll: true })
@@ -689,24 +693,16 @@ function goTo(question) {
   tellRead()
 }
 
-const topOf = ({ card }) => card.getBoundingClientRect().top
-
-/** Goes to the next open question below, and after the last one to the first. */
-function goToOpen() {
-  tell('')
-  // Where a card stands that was gone to. At the page's end one stands lower, and the next is the one below it.
-  const edge = 32
-  const last = reached ? topOf(reached.question) : 0
-  const from = last < innerHeight ? Math.max(edge, last) : edge
-  const open = questions.filter(isOpen)
-  goTo(open.find((question) => topOf(question) > from) ?? open[0])
-}
-
-/** The question that is read: the one gone to, until the page is scrolled on, and then the last that begins well in view. */
+/** The question that is read: the last whose strip has come to the uppermost part of the window, or the one just gone to. */
 function findRead() {
   if (reached?.scrolled === scrollY) return reached.question
-  const isAtEnd = scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 1
-  return questions.findLast((question) => isAtEnd || topOf(question) < innerHeight / 3) ?? questions[0]
+  return questions.findLast(({ card }) => card.getBoundingClientRect().top < innerHeight / 5) ?? questions[0]
+}
+
+/** Goes to the next open question after the one that is read, and after the last one to the first. */
+function goToOpen() {
+  const read = questions.indexOf(findRead())
+  goTo(questions.find((question, at) => at > read && isOpen(question)) ?? questions.find(isOpen))
 }
 
 /** Marks the row of the question that is read, and brings it into view. */
@@ -720,8 +716,8 @@ async function giveBack() {
   // An open question counts as recommended, so one without a recommendation has to be answered first.
   const needed = questions.find((question) => isOpen(question) && question.recommended === undefined)
   if (needed) {
-    tell(words.needsYou)
     goTo(needed)
+    tell(words.needsYou)
     return
   }
   const block = writeBlock()

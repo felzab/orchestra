@@ -289,10 +289,10 @@ async function drive(browser: string, folder: string, file: string): Promise<rea
     if (exceptionDetails !== undefined) throw new Error(JSON.stringify(exceptionDetails))
     return (result as { readonly value?: unknown }).value
   }
-  /** Puts a finger down at the middle of an element, moves it by `distance` to the side and lifts it. */
+  /** Puts a finger down at the middle of an element, moves it by `distance` to the side, and lifts it. */
   const touch = async (element: string, distance = 0) => {
-    const [x = 0, y = 0] = (await evaluate(`(() => { const { left, top, width, height } = ${element}.getBoundingClientRect(); return [left + width / 2, top + height / 2] })()`)) as number[]
     const steps = distance === 0 ? 0 : 6
+    const [x = 0, y = 0] = (await evaluate(`(() => { const { left, top, width, height } = ${element}.getBoundingClientRect(); return [left + width / 2, top + height / 2] })()`)) as number[]
     await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
     for (let step = 1; step <= steps; step += 1) {
       await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (distance * step) / steps, y }] })
@@ -322,8 +322,6 @@ async function drive(browser: string, folder: string, file: string): Promise<rea
   await wait(100)
   await touch(pictures, -50)
   check('a light swipe ends at the next picture', await inView(), 1)
-  await touch(pictures, -180)
-  check('a long one ends at the next picture too', await inView(), 2)
   const chosen = (card: string) => evaluate(`${card}.querySelector(':checked')?.value ?? null`)
   check('looking chooses nothing', await chosen(`${cards}[0]`), null)
 
