@@ -1,8 +1,10 @@
 // Opens the page a person decides on in this computer's browser, at five widths and with the network refused, answers it, and
-// ends with 0 where all it has to show stands there and what was marked is kept: node scripts/page-test.ts [<a built page>]
+// ends with 0 where all it has to show stands there, what was marked is kept and the button gives it back word for word:
+// node scripts/page-test.ts [<a built page>]
 //
 // Without an argument it fills pages/decide.html by hand, with one item for each thing the parts in scripts/page/ look at.
-// A built page has to hold such items too.
+// A built page has to hold such items too. What the button gives back is seen on a page of its own, with the items of
+// tests/blocks.ts.
 // The parts run in a copy of the page, and no test code stands in the page itself.
 
 import { spawnSync } from 'node:child_process'
@@ -11,27 +13,58 @@ import { homedir, tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { browserFlags, browserPlaces } from '../mod/core/browser.ts'
+import { block, blockCases } from '../tests/blocks.ts'
 
 /** One start of the browser on the page. Those of one width share a profile, and so what the page has stored. */
 interface Opening {
   readonly width: number
   /** Functions of the files in scripts/page/, which run in this order. */
   readonly parts: readonly string[]
-  readonly state?: 'opened again' | 'the next round' | 'without storage'
+  readonly state?: 'opened again' | 'the next round' | 'without storage' | 'a local file with answers' | 'a published page with answers'
 }
 
 const openings: readonly Opening[] = [
   ...[320, 360, 390, 768, 1440].map((width) => ({ width, parts: ['look', 'marks'] })),
   { width: 390, parts: ['kept'], state: 'opened again' },
   { width: 390, parts: ['fresh'], state: 'the next round' },
-  { width: 390, parts: ['fresh', 'marks'], state: 'without storage' },
+  { width: 390, parts: ['fresh', 'marks', 'filledIn'], state: 'without storage' },
+  // Widths whose profiles hold no marks of the second round.
+  { width: 320, parts: ['copies'], state: 'a local file with answers' },
+  { width: 360, parts: ['sends'], state: 'a published page with answers' },
 ]
-const files = ['look', 'marks']
+const files = ['look', 'marks', 'send']
 
 interface Finding {
   readonly name: string
   readonly seen: string
   readonly wanted: string
+}
+
+/** The page's fixed words, each of them a planted one. */
+function plantWords(): Readonly<Record<string, string>> {
+  const keys = 'send copy marked recommendedCount needsAnswer recommended fits change none note fullSize close sent copied copyByHand tooLong'
+  const counted = ['marked', 'recommendedCount', 'needsAnswer', 'fullSize']
+  return Object.fromEntries(keys.split(' ').map((key) => [key, counted.includes(key) ? `{n} ~${key}~` : `~${key}~`]))
+}
+
+function fillIn(template: string, items: readonly object[], more: object): string {
+  const numbered = items.map((item, at) => ({ ...item, number: at + 1 }))
+  const data = { title: 'The new website', page: 'k3f2', words: plantWords(), pictures: {}, ...more, items: numbered }
+  return template.replace('id="data"></script>', () => `id="data">${JSON.stringify(data).replaceAll('<', '\\u003c')}</script>`)
+}
+
+/** The page whose answers are the block of tests/blocks.ts. */
+function fillAnswers(template: string): string {
+  // The browser gives the line end of Windows back as another one, which is no change of the person's.
+  const items = blockCases.map(({ kind, recommended }) => ({
+    kind,
+    question: 'Is this right?',
+    ...(recommended === undefined ? {} : { recommended, reason: 'It is short.' }),
+    ...(kind === 'choose'
+      ? { options: ['One', 'Two', 'Three'].map((name) => ({ name, line: 'A line.' })) }
+      : { exhibits: [{ text: 'Your order\r\nwas sent.' }] }),
+  }))
+  return fillIn(template, items, { round: 2 })
 }
 
 function fill(template: string): string {
@@ -41,9 +74,6 @@ function fill(template: string): string {
   }
   const pictures = { aa11: draw(600), bb22: draw(1440) }
   const picture = (text: string, caption?: string) => ({ file: 'aa11', text, caption, scale: 2 })
-  const keys = 'send copy marked recommendedCount needsAnswer recommended fits change none note fullSize close sent copied copyByHand tooLong'
-  const counted = ['marked', 'recommendedCount', 'needsAnswer', 'fullSize']
-  const words = Object.fromEntries(keys.split(' ').map((key) => [key, counted.includes(key) ? `{n} ~${key}~` : `~${key}~`]))
   const items = [
     {
       kind: 'choose',
@@ -83,28 +113,22 @@ function fill(template: string): string {
     { kind: 'approve', question: 'Does the farm close in January?', line: 'The heating is repaired then.' },
     { kind: 'approve', question: 'And this answer to late guests?', exhibits: [{ text: 'We are closed.' }] },
   ]
-  const data = {
-    title: 'The new website',
-    language: 'de',
-    page: 'k3f2',
-    round: 1,
-    words,
-    pictures,
-    items: items.map((item, at) => ({ ...item, number: at + 1 })),
-  }
-  const json = JSON.stringify(data).replaceAll('<', '\\u003c')
-  return template.replace('id="data"></script>', () => `id="data">${json}</script>`)
+  return fillIn(template, items, { language: 'de', round: 1, pictures })
 }
 
 /** The page with the parts behind its own script. They write what they found into the page, as one encoded text. */
 function addParts(page: string, { parts, state }: Opening): string {
   const sources = files.map((name) => readFileSync(new URL(`page/${name}.js`, import.meta.url), 'utf8'))
   const refusal = "<script>Object.defineProperty(window, 'localStorage', { get() { throw new Error('refused') } })</script>"
+  // The calls of the page's runtime wait here for what the part answers.
+  const runtime = '<script>const asked = []; window.claude = { use: (name) => new Promise((answer) => asked.push({ name, answer })) }</script>'
   let opened = page
   if (state === 'without storage') opened = page.replace('<head>', `<head>${refusal}`)
   if (state === 'the next round') opened = page.replace(/"round":(\d+)/, (_, round) => `"round":${String(Number(round) + 1)}`)
-  return `${opened}<script>${sources.join('\n')}
-addEventListener('load', async () => {
+  if (state === 'a published page with answers') opened = page.replace('<head>', `<head>${runtime}`)
+  return `${opened}<script>const answered = ${JSON.stringify({ block, cases: blockCases }).replaceAll('<', '\\u003c')}
+${sources.join('\n')}
+addEventListener('pageshow', async () => {
   const misses = []
   let count = 0
   const check = (name, seen, wanted) => {
@@ -120,7 +144,7 @@ addEventListener('load', async () => {
     misses.push({ name: 'the parts run to their end', seen: String(error), wanted: '' })
   }
   document.body.dataset.found = encodeURIComponent(JSON.stringify({ width, count, misses }))
-})</script>`
+}, { once: true })</script>`
 }
 
 const system = ({ win32: 'windows', darwin: 'macos' } as const)[process.platform as string] ?? 'linux'
@@ -174,9 +198,10 @@ let missed = forbidden.length
 try {
   const file = join(folder, 'page.html')
   const page = built === undefined ? fill(template) : readFileSync(built, 'utf8')
+  const answers = fillAnswers(template)
   const browser = findBrowser()
   for (const opening of openings) {
-    writeFileSync(file, addParts(page, opening))
+    writeFileSync(file, addParts(opening.state?.endsWith('with answers') === true ? answers : page, opening))
     for (const { name, seen, wanted } of open(browser, folder, file, opening)) {
       missed += 1
       console.error(`${String(opening.width)} pixels: ${name}\n  seen:   ${seen}\n  wanted: ${wanted}`)

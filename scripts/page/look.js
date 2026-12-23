@@ -4,10 +4,10 @@
 const every = (selector, within = document) => [...within.querySelectorAll(selector)]
 const tidy = (text) => text.replace(/\s+/g, ' ').trim()
 
-/** The text as a screen reader gets it, without the numbers that stand there for the eye alone and without the buttons. */
+/** The text as a screen reader gets it, without the numbers that stand there for the eye alone, the buttons and the fields. */
 function read(element) {
   const copy = element.cloneNode(true)
-  for (const other of every('[aria-hidden=true], button', copy)) other.remove()
+  for (const other of every('[aria-hidden=true], button, textarea', copy)) other.remove()
   return tidy(copy.textContent)
 }
 
@@ -107,7 +107,8 @@ function readWords(check, data) {
   const given = new Set()
   JSON.stringify(data, (_, value) => (typeof value === 'string' && given.add(tidy(value)), value))
   const counts = Object.values(data.words).filter((word) => word.includes('{n}'))
-  const isGiven = (text) => given.has(text) || /^(\d+|[A-Z])$/.test(text) || counts.some((word) => word === text.replace(/\d+/, '{n}'))
+  const isCount = (text) => counts.includes(text.replace(/\d+/, '{n}'))
+  const isGiven = (text) => given.has(text) || /^(\d+|[A-Z])$/.test(text) || text.split(', ').every(isCount)
 
   const texts = []
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
