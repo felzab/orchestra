@@ -79,6 +79,20 @@ const dayOf = (at: string, now: number): string => {
   return `on ${Math.abs(Date.parse(at) - now) < 6 * 86_400_000 ? momentOf(at, ' around ') : `${day}${time}`}`
 }
 
+/**
+ * That it is done so many minutes from now, without a full stop. `told` is how many minutes before it the time is or was
+ * told, by which it is rounded.
+ */
+const doneIn = (basis: Likely['basis'], minutes: number, told: number, now: number, isPaused: boolean): string => {
+  const opening =
+    basis === 'parts'
+      ? `As a rough guess${isPaused ? ' and without the pause at your weekly stop' : ''}, this is done`
+      : `${isPaused ? 'Without the pause at your weekly stop this would' : 'This will'} probably be done`
+  if (minutes < 1) return `${opening} any moment now; it has already taken longer than usual`
+  // So close to it a time of the clock would be past before it is read.
+  return `${opening} ${minutes < 5 ? `in about ${span(minutes)}` : dayOf(toldAt(now + minutes * 60_000, told), now)}`
+}
+
 /** What has to be on top of every figure. */
 const onTop = 'Waiting for you, a computer that is off and a used-up week come on top.'
 
@@ -137,17 +151,14 @@ export const estimateTexts = {
         `A likely time comes once ${quarter === 1 ? '1 part is' : `${String(quarter)} parts are`} done.`
       )
     }
-    const isGuess = basis === 'parts'
-    const opening = isGuess
-      ? `As a rough guess${isPaused ? ' and without the pause at your weekly stop' : ''}, this is done`
-      : `${isPaused ? 'Without the pause at your weekly stop this would' : 'This will'} probably be done`
-    // So close to it a time of the clock would be past before it is read.
-    const clock = likely < 5 ? '' : `${dayOf(toldAt(now + likely * 60_000, likely), now)}, `
-    const when =
-      likely < 1 ? 'any moment now; it has already taken longer than usual.' : `${clock}in about ${span(likely)}${orBetween(from, to)}.`
-    const source = isGuess ? 'the measured times of the agents so far' : 'your last session'
-    return `${opening} ${when}${share} Based on ${source}. ${onTop}`
+    const range = likely < 1 ? '' : `${likely < 5 ? '' : `, in about ${span(likely)}`}${orBetween(from, to)}`
+    const source = basis === 'parts' ? 'the measured times of the agents so far' : 'your last session'
+    return `${doneIn(basis, likely, likely, now, isPaused)}${range}.${share} Based on ${source}. ${onTop}`
   },
+  /** The first sentence of `ends` alone, for `status`. An end that was told before is named as it was told then. */
+  end: (basis: Likely['basis'], minutes: number, told: number, now: number, isPaused: boolean): string =>
+    `${doneIn(basis, minutes, told, now, isPaused)}.`,
+  noEndYet: 'When this is done is not known yet.',
   /** In front of `ends`, how it differs from the end last told, or nothing where it does not. */
   moved: (move: Move, { end, at }: SaidEnd, now: number, hasGrown: boolean): string => {
     if (move === 'same' || move === 'first') return ''
@@ -208,7 +219,7 @@ export const estimateTexts = {
       ? `${opening}From then on what is left takes at least ${span(from)}, and repairs usually add more.`
       : `${opening}From then on what is left probably takes about ${span(likely)}${orBetween(from, to)}.`
   },
-  nothingLeft: 'All agents have reported; the ending is left.',
+  nothingLeft: 'All agents have reported; repairs, if any, and the ending are left.',
   lastOnes: 'No further agent starts after those at work now.',
   /** `unmeasured` are the jobs of the agents, one at work among them, that no time covers. */
   toCome: (jobs: readonly Job[], paid: Paid, unmeasured: readonly string[] = []): string => {

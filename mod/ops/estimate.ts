@@ -109,12 +109,37 @@ function describe(outlook: Outlook, paid: Paid, isAsked: boolean): readonly (str
 
 /** What the person is told: when it is done and how that differs from what they heard before, behind what the week does not hold. */
 function tell(outlook: Outlook, likely: Likely, isAsked: boolean, points: number | null): readonly string[] {
-  const { parts, now, tooMuch, said, move } = outlook
+  const { parts, now, tooMuch } = outlook
   const isFull = tooMuch !== null && !(isAsked && tooMuch.wasTold)
-  const hasGrown = said !== null && said.parts !== null && parts.all > said.parts
-  const moved = said === null || said.isLeast ? '' : estimateTexts.moved(move, said, now, hasGrown)
   const end = estimateTexts.ends(likely, { parts, points: isFull ? null : points, now, isPaused: tooMuch !== null })
-  return [...(isFull ? [estimateTexts.weekFull(tooMuch, likely.agents)] : []), `${moved}${end}`]
+  return [...(isFull ? [estimateTexts.weekFull(tooMuch, likely.agents)] : []), `${movedBy(outlook)}${end}`]
+}
+
+/** What stands in front of an end that differs from the one told before. */
+function movedBy({ said, move, parts, now }: Outlook): string {
+  if (said === null || said.isLeast) return ''
+  return estimateTexts.moved(move, said, now, said.parts !== null && parts.all > said.parts)
+}
+
+/**
+ * The end in one sentence, as `status` names it, or `null` where there is none to name: with no part planned, while a stop
+ * holds the work, which `status` says itself, and where a record cannot be read. One that has hardly moved is named as it
+ * was told, so that no two answers differ. It writes nothing.
+ */
+export async function endInOneLine($: EngineInterface, scope: Scope): Promise<string | null> {
+  const read = await readRecords($, scope)
+  const session = read.kind === 'read' ? findOpenSession(read.records.work) : null
+  if (read.kind !== 'read' || session === null) return null
+  const outlook = await readOutlook($, scope, read.records, session)
+  if (outlook === null || outlook.isHeld) return null
+  const { likely, forecast, said, move, now, tooMuch } = outlook
+  if (forecast.isDone) return estimateTexts.nothingLeft
+  if (likely === null || likely.minutes.likely === null) return `${movedBy(outlook)}${estimateTexts.noEndYet}`
+  const isAsTold = move === 'same' && said !== null
+  const end = isAsTold ? Date.parse(said.end) : now + likely.minutes.likely * 60_000
+  const minutes = (end - now) / 60_000
+  const told = isAsTold ? (end - Date.parse(said.at)) / 60_000 : minutes
+  return `${movedBy(outlook)}${estimateTexts.end(likely.basis, minutes, told, now, tooMuch !== null)}`
 }
 
 /** What the coordinator does about it, once. With a stop of 100 the person let the work run to the limit already. */
@@ -130,11 +155,11 @@ export async function estimateAtEnd($: EngineInterface, scope: Scope): Promise<s
   const own = await readOwn($, scope)
   if (own === null) return null
   const { records, outlook } = own
-  const { likely, isHeld, isWaiting, tooMuch, move, forecast } = outlook
+  const { likely, isHeld, tooMuch, move, forecast } = outlook
   const isTold = likely !== null && !isHeld && (move !== 'same' || (tooMuch !== null && !tooMuch.wasTold))
   // Where the line is left out, the end last told stays the one a later move is measured by.
   await noteTold($, scope, records, isTold ? outlook : { ...outlook, likely: null })
-  if (forecast.isDone && !isWaiting) return estimateTexts.nameEnd(estimateTexts.nothingLeft)
+  if (forecast.isDone && !isHeld) return estimateTexts.nameEnd(estimateTexts.nothingLeft)
   if (!isTold) return null
   await keepSaid($, outlook)
   const told = [...tell(outlook, likely, true, pointsForEach(records.lines)), ...estimateTexts.leftOut(forecast.unmeasured)].join(' ')

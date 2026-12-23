@@ -99,8 +99,6 @@ export interface Outlook {
   readonly isStopped: boolean
   /** Whether the person's stop or the week holds something back. */
   readonly isHeld: boolean
-  /** Whether something waits in the ledger that the level calls for nobody to do, as a repair. */
-  readonly isWaiting: boolean
   /** The end last told in this session, and how this one differs from it. */
   readonly said: SaidEnd | null
   readonly move: Move
@@ -147,7 +145,7 @@ export async function readOutlook(
   const { value: kept = null } = await $.state.get({ plugin: 'orchestra', key: 'saidEnd' })
   const said = saidIn(kept, lines, session.name)
   const outlook = {
-    ...{ session, now, forecast, parts, likely, hasFigures: factors !== null || parts.isBegun, isStopped, isHeld, isWaiting },
+    ...{ session, now, forecast, parts, likely, hasFigures: factors !== null || parts.isBegun, isStopped, isHeld },
     ...{ said, move: likely === null ? 'same' : moveOf(likely, said, now) } as const,
   }
   if (likely === null || isHeld || points === null || stand === null) return { ...outlook, tooMuch: null }
