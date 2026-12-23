@@ -234,7 +234,7 @@ test('the reply names what was asked with the value in force, and nothing else',
   const careful = 'I work with the careful defaults: '
   const ends = '`/orchestra:setup` changes that.'
   const closed: readonly (readonly [Has, string])[] = [
-    [{}, `${careful}n${stop}, ${faults}, and pages stay files. ${ends}`],
+    [{}, `${careful}n${stop}, ${faults} and pages stay files. ${ends}`],
     [{ plan: 'max_20x', gh: false }, `${careful}n${stop.replace('80', '95')} and pages stay files. ${ends}`],
     [{ week: 'none', pages: false }, `${texts.noLimit} ${careful}${faults}. ${ends}`],
     // Nothing is called a default where the person chose something before.
@@ -251,7 +251,7 @@ test('the reply names what was asked with the value in force, and nothing else',
     [
       {},
       { usageStopPercent: 95, publishPages: 'always' },
-      `N${stop.replace('80', '95')}, ${faults}, and pages go to your Claude account.`,
+      `N${stop.replace('80', '95')}, ${faults} and pages go to your Claude account.`,
     ],
     [{ gh: false, pages: false }, { usageStopPercent: 90 }, `N${stop.replace('80', '90')}.`],
     [

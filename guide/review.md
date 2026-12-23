@@ -33,10 +33,10 @@ can be run too, whatever its kind, yourself or by an order with the job `proof`,
 **4 · The reading of an item,** once its report is accepted and before `land`, or for a change of your
 own once `land` has recorded it. The job is `review-code`, or `review-words` where every path is text
 for readers. For an item with both, the notes of `review-code` also name `writing.md` beside this page.
-At `thorough` two readers go out, neither told of the other, where the item touches sign-in, payments or
-a price that is charged, stored data, security or what cannot be undone, or where its change holds more
-than 1,000 changed lines. In the first case one agent with the job `exercise` also uses it before it
-lands. Once the item has landed, enter with `prove` each proof that is a reading. The notes give:
+At `thorough` two readers go out, neither told of the other, where the item touches what point 2 of "The
+level" in `coordinator.md` names, or where its change holds more than 1,000 changed lines. In the first
+case one agent with the job `exercise` also uses it before it lands. Once the item has landed, enter with
+`prove` each proof that is a reading. The notes give:
 
 - the diff, the writer's tree, and in quotes what its report calls its riskiest line and not tested;
 - the questions: Does the change do each statement? Would the named evidence fail without it? Is there
@@ -73,7 +73,8 @@ look and its use by keyboard too. After a fix, only the flow it touched is used 
 
 **8 · The person.** Each change they can see is one item to approve in a call of `show`, with its before
 and after, all of one wave together. A fix that only restores what was clearly intended is told in one
-line. Their "change" goes into the ledger as a finding, in their words.
+line. At `quick`, a change they asked for in words is named in the reply, with where to see it, and gets
+no page. Their "change" goes into the ledger as a finding, in their words.
 
 **9 · The end of a work of several sessions.** Where one of them went at `thorough` and the person did
 not set the last one lower, one agent with the job `proof` first runs each earlier requirement's command

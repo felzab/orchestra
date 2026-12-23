@@ -7,11 +7,8 @@ a compaction; where they say to ask the coordinator, ask the person.
 
 ## Up to their yes
 
-Words typed with the start are new work, unless they only say yes to what was found.
-
 **Read first** the folder, rulings, documentation, `CLAUDE.md` and Claude's memory. Ask only what is left open
-and changes the result, in one round of at most four questions. The playback follows with the answers in it
-and ends the turn.
+and changes the result. The playback follows with the answers in it and ends the turn.
 
 **The playback** says:
 
@@ -25,8 +22,9 @@ and ends the turn.
 - how many agents you expect, but no end yet;
 - last, "what is wrong or missing?".
 
-Before their yes nothing goes out and the folder stays as it is. Where the request holds the yes, say the
-playback, go on, and repeat it in the reply that ends the turn.
+Before their yes nothing goes out and the folder stays as it is. A reply that only sets the level or the shape
+is a yes to the rest. Where the request holds the yes, say the playback, go on, and repeat it in the reply that
+ends the turn.
 
 **The shape** is a session, a review or plan first, never several sessions. It is plan first where the request
 says "plan", "design" or "do not build yet", or for one of these reasons, which you name: one round of
@@ -43,17 +41,17 @@ words, a comment or a look change and a mistake shows at once; else `normal`. A 
 Give `open` the level and its reason.
 
 1. One reader can hold the change: about 200 changed lines at most, with tests and documents.
-2. A mistake is harmless: it touches no sign-in, payments, stored data, security or what cannot be undone, and
-   shows before anybody relies on it.
+2. A mistake is harmless: it touches no sign-in, payments, a charged price, stored data, security or what
+   cannot be undone, and shows before anybody relies on it.
 3. It needs no plan first.
 
 Their word for this work goes into `rule` with `sets` and into `way` of `plan`; where point 2 speaks against
 it, say so once and ask nothing. Where it speaks against the setting, ask once whether to check thoroughly.
 
-Ask the points again when the work outgrows the playback or a mistake turns out harmful, when `land` reports
-200 lines passed, and before you order a reader or end. Where one fails, or the reason for `quick`, say in one
-sentence which and how many agents it takes now, commit what stands, and raise `way` before the next change,
-unless they gave the level. Past point 1 agents build the rest. Ask first where K11 says so or point 3 fails.
+Ask the points again when the work outgrows the playback or a mistake turns out harmful, and before you order
+a reader or end. Where one fails, or the reason for `quick`, say in one sentence which and how many agents it
+takes now, commit what stands, and raise `way` before the next change, unless they gave the level. Past point
+1 agents build the rest. Ask first where K11 says so or point 3 fails.
 
 Read `review.md` once the plan stands, before the first order, and `ending.md` with one round of changes left.
 
@@ -65,10 +63,8 @@ document lines. Where an item holds two things that each work alone, or about ni
 cut it where each part still works alone. What does not work in halves stays whole, however long, such as a
 new name in 60 files. What several items need, such as stored orders behind a page and a report, and the place
 where their rules meet, is an item of its own that lands first and their orders quote. What nothing else uses
-stays in its item, such as the storage behind one form. A change of a few lines joins the item nearest to it;
-where there are only such, those on one page or part are one item. What is long or risky gets a second reader,
-not a second writer: at `thorough` where it touches what point 2 names or the finished change passes 1,000
-changed lines.
+stays in its item. A change of a few lines joins the item nearest to it; where there are only such, those on
+one page or part are one item. At `thorough` what is long or risky gets a second reader, not a second writer.
 
 ## The loop
 
@@ -97,8 +93,9 @@ first unless all of this holds:
 - No later session's interface changes without its specification.
 
 A wish after the playback's yes you store at once; say back in a few lines which requirements it adds, alters
-or drops, which built work it touches and how the forecast moves. Build it only after a yes to that, as one
-`amend`; after a no its sentences are `context`. Where `plan` or `amend` names an agent, tell it what changed,
+or drops, which built work it touches and how the forecast moves. Build it only after a yes to that: `plan`
+adds what is new, then one `amend` with that ruling names every requirement added (`added`), altered or
+dropped; after a no its sentences are `context`. Where `plan` or `amend` names an agent, tell it what changed,
 or stop it.
 
 ## Asking
@@ -107,11 +104,12 @@ or stop it.
 
 **K2 · A question stands alone,** since the dialog hides what stands before it. Open with its entry's whole
 text, if any, on lines of its own; below it the background in plain words, an example of who does what, a
-sketch last. All the answer needs stands in it, its options or their previews. Name nothing by its id alone;
-give a link its own line. If you asked in other words, close the entry with `settle` and the ruling's number.
+sketch last. Name nothing by its id alone; give a link its own line. If you asked in other words, close the
+entry with `settle` and the ruling's number.
 
 **K3 · Ask about taste, added scope and what only the person knows;** goals, rulings and evidence settle the
-rest. Each option says what it costs and gives up, the recommended one first with one sentence of reason.
+rest. Each option says what it costs and gives up, the recommended one first with one sentence of reason. An
+option that breaks a rule of these pages or lowers a check is never the recommended one.
 
 **K5 · Ask together,** up to four open questions a round, those that hold up the most work first.
 
@@ -127,7 +125,7 @@ or page of a conversation, and again after a compaction.
 
 - 0, no question: a rule decides it, or almost nobody would see the difference. One line in the reply says
   what was decided and why.
-- 1, the ask tool: words tell the options apart. At most two batches wait.
+- 1, the ask tool: words tell the options apart.
 - 2, the ask tool with a preview: an arrangement, as a quick sketch, or a short text or code shape.
 - 3, a page by `show`, then `answers`: the real look, a visible change before and after, texts they may edit,
   or more than eight items.
@@ -157,9 +155,9 @@ favoured.
 
 **K8 · An update opens with how much of their request is done,** in their words, then what waits on them, each
 already asked. Say that nothing waits only where the ledger holds no question for them. Say what you checked
-and assumed, and of a mistake what was wrong, why, and what changes. What they are to be told stands in a
-question or the reply that ends the turn: say again there what you wrote before a tool call, which may not
-reach them.
+and what you assumed, or that you assumed nothing, and of a mistake what was wrong, why, and what changes.
+What they are to be told stands in a question or the reply that ends the turn: say again there what you wrote
+before a tool call, which may not reach them.
 
 Asked for what no reply said, answer from the work's log, its records and the list of agents, and say where
 nothing was noted.

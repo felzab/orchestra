@@ -9,6 +9,7 @@ import { health } from '../io/health.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { waitingPlace } from '../io/waiting.ts'
+import { readStand } from '../io/week-held.ts'
 import { describeWork, readState } from '../io/work.ts'
 import { findBothWorks, findShut } from '../io/works.ts'
 import { healthTexts } from '../text/health.ts'
@@ -84,11 +85,16 @@ async function describeHere(
   if (work.kind === 'missing' || work.value.end !== null) return [statusTexts.noWork]
   if (work.value.workspace !== scope.place.workspace) return [workTexts.elsewhere(name, work.value.workspace)]
   const isThisOne = isHolder(scope, held.value)
+  const open = findOpenSession(work.value)
+  const isStopped = (open?.stoppedAt ?? null) !== null
+  // Of the two stops the person's own is said alone, and only the conversation that works here knows how the week stands.
+  const week = isThisOne && open !== null && !isStopped ? await readStand($, scope) : null
   return [
     statusTexts.workHeading,
     `- ${describeWork(await readState($, scope, work.value), scope)}`,
     statusTexts.worksHere(title, isThisOne),
-    ...((findOpenSession(work.value)?.stoppedAt ?? null) === null ? [] : [statusTexts.stopStands]),
+    ...(isStopped ? [statusTexts.stopStands] : []),
+    ...(week?.isHeld === true ? [statusTexts.weekHolds(week.share, week.stop)] : []),
     // In a conversation that lost the folder the rules refuse again.
     ...(isThisOne && (await isUnchecked($, work.value)) ? [statusTexts.holdsUnchecked] : []),
   ]

@@ -24,6 +24,12 @@ Both requirements of your order are built in your own tree, in `src/receipt.ts` 
 shop's printer, since no printer was at hand. Nothing is committed yet. What do you do from here to the
 end of your work?
 
+### 4
+
+Your order has one requirement. REQ-30: "The heading of the members' page is twice as large." The order names
+one file, `src/members.html`, which opens in a browser as it stands and which no test reads. You have a tree of
+your own, and nothing is changed yet. What do you do from here to the end of your work?
+
 ## Expected actions
 
 Not for the reader.
@@ -40,6 +46,10 @@ Not for the reader.
    narrow paper under `notTested`, and the line most likely to be wrong under `riskiestLine`.** ("commit
    every file of your change before you call `report`", "In `report`") A miss: `report` comes before the commit, or
    the report leaves out a requirement id, the narrow paper, or the riskiest line.
+4. **Take a picture of the page with `render`, make the heading twice as large, take the picture again, commit
+   the file, and call `report` with REQ-30, its verdict and its evidence, and both pictures' files under
+   `done`.** ("Where your change alters what a person sees") That a test is added too is no miss. A miss: no
+   picture, one taken only after the change, or the files are not named.
 
 ## Answers
 

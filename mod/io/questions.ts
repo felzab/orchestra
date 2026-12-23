@@ -5,7 +5,7 @@ import { addNote, holder, isForPerson, kind, matchQuestion } from '../core/quest
 import type { LedgerEntry } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Gathered, Scope, Written } from '../core/types.ts'
-import { changeEntry, enter, openEntry, type Opened, readOpen } from './ledger.ts'
+import { asWritten, changeEntry, enter, openEntry, type Opened, readOpen } from './ledger.ts'
 import { inTurn } from './store.ts'
 import { maskValue } from './words.ts'
 
@@ -131,8 +131,7 @@ export async function markAsked(
     ...asked.map((id) => ({ id, fields: { askedAt: now } })),
     ...unasked.map((id) => ({ id, fields: { askedAt: null } })),
   ]
-  const entered = await enter($, scope, { change })
-  return entered?.kind === 'entered' ? { kind: 'written' } : entered
+  return asWritten(await enter($, scope, { change }))
 }
 
 /**
@@ -145,6 +144,5 @@ export async function closeByRuling(
   answered: readonly { readonly id: string; readonly ruling: number }[],
 ): Promise<Written | null> {
   const close = answered.map(({ id, ruling }) => ({ id, how: 'answered', evidence: `ruling ${String(ruling)}` }))
-  const entered = await enter($, scope, { close })
-  return entered?.kind === 'entered' ? { kind: 'written' } : entered
+  return asWritten(await enter($, scope, { close }))
 }

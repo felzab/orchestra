@@ -117,7 +117,7 @@ async function write(
   return written.kind === 'written' ? { kind: 'entered', ids } : written
 }
 
-const asWritten = (entered: Entered | null): Written | null =>
+export const asWritten = (entered: Entered | null): Written | null =>
   entered?.kind === 'entered' ? { kind: 'written' } : entered
 
 /** Opens one entry, as `enter` does. */

@@ -6,6 +6,7 @@
 import type { EngineInterface } from 'claude-code'
 import { type Block, findBlock, type Given, judgeBlock } from '../core/block.ts'
 import { askedFile, ledgerFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import { isFinding } from '../core/questions.ts'
 import { asAsked, asLedgerLine, asRuling, asWork, openEntries } from '../core/records.ts'
 import { standingRulings } from '../core/sources.ts'
 import { decide, type Decided, endedEntries, itemsOf, questionOf, standingOf } from '../core/standing-answers.ts'
@@ -19,6 +20,7 @@ import { closeLeft, leaveOpen, leftName, readLeft } from '../io/waiting.ts'
 import { maskValue } from '../io/words.ts'
 import { ran, step } from '../io/work.ts'
 import { answersByHand, answersSteps, answersTexts } from '../text/answers.ts'
+import { dialogTexts } from '../text/dialog.ts'
 import { ruleTexts } from '../text/rule.ts'
 import { secretStrings } from '../text/secrets.ts'
 
@@ -115,9 +117,16 @@ async function recordIn(
     const { number, question } = one.item
     return answersTexts.item({ number, question, ruling: numberOf(one) }, one.said, one.note, masked.has(number))
   })
+  const findings = decided.flatMap((one) => {
+    const ruling = numberOf(one)
+    return isOver || ruling === null || one.entry === null || !isFinding(one.entry)
+      ? []
+      : [dialogTexts.finding(one.entry.id, ruling)]
+  })
   const told = [
     lines.join('\n'),
     !isOver && decided.some((one) => numberOf(one) !== null) ? answersTexts.reach : null,
+    ...findings,
     masked.size > 0 ? secretStrings.notKept : null,
     fault ?? recorded.fault,
   ]

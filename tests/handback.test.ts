@@ -24,10 +24,12 @@ interface State {
   readonly surfaces?: readonly string[]
   /** What Git answers from now on to each look at its branches, a rejection where it ran out of its time. */
   readonly listed?: () => Promise<{ readonly exitCode: number; readonly stdout: string; readonly stderr: string }>
+  /** What Git says to each removal of an agent's tree, which then stays. */
+  readonly refusal?: string
 }
 
 /** A project in whose session `shop-1` this conversation works, on its own branch unless `session` says otherwise. */
-function project({ kind = 'build', session, plan, log = [], files = {}, surfaces = [], listed }: State) {
+function project({ kind = 'build', session, plan, log = [], files = {}, surfaces = [], listed, refusal }: State) {
   const conversations = [{ id: me, title: null, since: at }]
   const filled = (one: JsonObject): JsonObject => ({ at, session: 'shop-1', conversation: me, ...one })
   const mine = worked(me, { ...cutAt('0a1b2c3', { isBranchOurs: false }), conversations, ...session })
@@ -48,8 +50,11 @@ function project({ kind = 'build', session, plan, log = [], files = {}, surfaces
   const $ = {
     ...engine.$,
     process: {
-      run: (...[argv, init]: Parameters<typeof process.run>) =>
-        listed !== undefined && argv.includes('for-each-ref') ? listed() : process.run(argv, init),
+      run: (...[argv, init]: Parameters<typeof process.run>) => {
+        if (listed !== undefined && argv.includes('for-each-ref')) return listed()
+        const isRefused = refusal !== undefined && argv.includes('worktree') && argv.includes('remove')
+        return isRefused ? Promise.resolve({ exitCode: 128, stdout: '', stderr: refusal }) : process.run(argv, init)
+      },
     },
     agent: { list: () => Promise.resolve([]) },
     session: { ...engine.$.session, surfaces: () => Promise.resolve(surfaces) },
@@ -291,11 +296,8 @@ test('with nothing to name the five parts stand alone, and each kind of session 
     requirements: [requirement('REQ-1', 'It says which till fits.', shown(null))],
     items: [item('S1', 'The comparison', ['REQ-1'])],
   }
-  const reads = partsOf(
-    (await project({ files, plan, session: { branch: null, base: null, way: 'quick' } }).end()).text,
-  )
+  const reads = partsOf((await project({ files, plan, session: { branch: null, base: null } }).end()).text)
   expect(reads.get(headings.done)).toStartWith('- The comparison: `src/planned.ts`\n')
-  expect(reads.get(headings.checked)).toEndWith('No second reader looked at this work.')
   expect(text).not.toContain('No second reader')
   expect([...reads.values()].join('\n')).not.toMatch(/branch|own checks/)
 
@@ -346,6 +348,62 @@ test('with nothing to name the five parts stand alone, and each kind of session 
   const turned = partsOf((await project({ ...plans, kind: 'build' }).end()).text)
   expect(turned.get(headings.done)).toStartWith(handbackTexts.nothingDone)
   expect(turned.get(headings.checked)).toBe(handbackTexts.noneShown)
+})
+
+test('the end of a small work with nothing left is one paragraph, and any other at its level has the five parts', async () => {
+  const quick: State = {
+    session: { way: 'quick' },
+    plan: {
+      requirements: [requirement('REQ-1', 'It is red.', shown('b1'))],
+      items: [item('S1', 'Make the button red', ['REQ-1'], 'b1')],
+    },
+    log: [
+      landing('S1', 'b1', 'src/a.css'),
+      { kind: 'gateRan', commit: 'b100000000', commands: [{ command: 'pnpm test', exitCode: 0, seconds: 1, output: 'o' }] },
+    ],
+    files: { [`${data}/barn/work.json`]: earlier },
+  }
+  const change = 'If you want something changed, type `/orchestra:start` and what it is.'
+  const small = project(quick)
+  const paragraph =
+    'The work `shop` has ended. What was done: Make the button red: `src/a.css`. It was shown to hold by a test. ' +
+    "The project's own checks last ran in your folder as it stood then, at the Git commit b100000: `pnpm test` passed. " +
+    'No second reader looked at this work. The work is on the Git branch `shop-1`. If it is not in `main` yet, tell ' +
+    `Claude to merge it when you want it there. ${change}`
+  expect((await small.end()).text).toBe(paragraph)
+  // As it is given once more.
+  expect((await small.end()).text).toBe(paragraph)
+
+  // What nobody proved or did is said too, and what has a heading of its own keeps it.
+  const bare = { ...quick, plan: {}, log: [{ kind: 'noted', number: 1, note: 'unasked', text: 'The readme was mended' }] }
+  expect((await project(bare).end()).text).toBe(
+    `The work \`shop\` has ended. ${handbackTexts.nothingDone} ${handbackTexts.noneShown} ${handbackTexts.noGate} ` +
+      `${handbackTexts.noReader} ${handbackTexts.nothingYours} ${change}\n\n## ${headings.unasked}\n\n- The readme was mended.`,
+  )
+
+  const finding = entry('L-1', 'finding', 'The total rounds down', 'coordinator')
+  const wholes: readonly (readonly [string, State])[] = [
+    ['another level', { ...quick, session: {} }],
+    ['a session follows', { ...quick, plan: { ...quick.plan, sessions: [next] } }],
+    // Its paragraph would not say where the design is.
+    ['it only plans', { ...quick, kind: 'plan', plan: {}, log: [], session: { name: 'shop-plan', way: 'quick', branch: null, base: null } }],
+    ['something is left', { ...quick, files: { ...quick.files, [`${shop}/ledger/0001.jsonl`]: jsonLines([finding]) } }],
+  ]
+  for (const [name, state] of wholes) {
+    const { text } = await project(state).end()
+    expect([name, [...partsOf(text).keys()].slice(0, 5)]).toEqual([name, five])
+    expect([name, text.includes(change)]).toEqual([name, name !== 'a session follows'])
+  }
+  expect([...partsOf(await project(quick).stop()).keys()]).toEqual(five)
+})
+
+test('a copy of the project that Git did not remove is named with its words, each on a line of its own', async () => {
+  const refusal = "error: failed to delete 'agent-a7': Permission denied"
+  const one = project({ refusal, files: agentFiles('a7', 'S1-BUILD', { state: 'reported' }) })
+  one.made.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a7', '/shop/.claude/worktrees/agent-a7'])
+  const left = partsOf((await one.end()).text).get(headings.left)
+  expect(left).toStartWith('- A copy of the project that the agent S1-BUILD worked in is still on this computer')
+  expect(left?.split('\n').at(-1)).toBe(`  > ${refusal}`)
 })
 
 test('what an ended work leaves is named once, with who has it, where it stands and where it is answered', async () => {

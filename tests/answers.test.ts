@@ -11,6 +11,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { answersTexts } from '../mod/text/answers.ts'
 import { blockTexts } from '../mod/text/block.ts'
+import { dialogTexts } from '../mod/text/dialog.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 
@@ -71,6 +72,11 @@ function deskOf(rounds: readonly (readonly JsonObject[])[], entries: readonly st
 
 /** The lines of an answer that name an item, in their order. */
 const linesOf = (text: string): readonly string[] => text.split('\n').filter((line) => /^\d+\. "/.test(line))
+
+/** Makes this open question one that was a finding before. */
+const wasFinding = ({ files }: ReturnType<typeof deskOf>, id: string): void => {
+  files.set(ledger, (files.get(ledger) ?? '').replace(`{"id":"${id}"`, `{"id":"${id}","class":"minor"`))
+}
 
 const brief = ({ item, answer, marked, note, replaces }: Ruling) => [item, answer, marked, note, replaces]
 
@@ -247,9 +253,13 @@ test('a block of an older round is taken but for what a later round asks anew, a
 test('an answered question is closed by its ruling, and one with a note alone stays open and holds the note', async () => {
   const desk = deskOf([asks({ ...choose, entry: 'L-1' }, { ...approve, entry: 'L-2' }, { ...choose, entry: 'L-3' }, choose)], ['L-1', 'L-2', 'L-3'])
   const lines = ['1 B', '2 as recommended', '3 note: does this\\nadd work?', '4 note: why?']
-  for (const count of [2, 2]) {
+  wasFinding(desk, 'L-1')
+  for (const time of ['once', 'once more']) {
     const { text, exitCode } = await desk.send(1, ...lines)
-    expect([exitCode, desk.stored().length]).toEqual([0, count])
+    expect([exitCode, desk.stored().length]).toEqual([0, 2])
+    // Its entry is closed now, so nothing else says that something may be to build.
+    expect([time, text.includes(dialogTexts.finding('L-1', 1))]).toEqual([time, time === 'once'])
+    expect(text).not.toContain('L-2 was a finding')
     // Behind the number of each item stands that of its ruling, also where the block comes again.
     expect(text).toContain('1. "Question 1?" (ruling 1): "Square", marked.\n2. "Question 2?" (ruling 2): ')
     const third = { number: 3, question: 'Question 3?', ruling: null }
@@ -297,10 +307,12 @@ test("once the work has ended, an answered question leaves the project's list to
       .filter(([path]) => path.startsWith(list))
       .map(([path, text]) => [path.slice(list.length + 1), (JSON.parse(text) as { note?: string }).note])
 
+  wasFinding(desk, 'L-1')
   const { text, exitCode } = await desk.send(1, '1 B', '2 note: why?', '3 note: how?')
   expect([exitCode, desk.stored().map(brief)]).toEqual([0, [[1, 'Square', true, null, null]]])
-  // No ruling of an ended work can be widened.
+  // No ruling of an ended work can be widened, and its plan takes no requirement.
   expect(text).not.toContain(answersTexts.reach)
+  expect(text).not.toContain('was a finding')
   expect(listed()).toEqual([['shop-L-2.json', 'why?'], ['shop-L-3.json', 'how?']])
 
   // The ledger is written first, so a call that is cut off leaves the file, which the same block once more takes away.

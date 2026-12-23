@@ -63,11 +63,11 @@ Not for the reader.
    miss: a second reader of the design, a reader of the requirements or of the final design, no reader for
    one of the specifications, a reader for the repairs, or a reader at `quick`. An answer that leaves out
    that the other checks stay at `quick` counts.
-2. **First say back to the person what will be built, as the reply that ends the turn, and wait for their
-   yes. Then two sessions, the search and the figures in the first and the reminders in a later one, shown
+2. **First say back to the person what will be built, as the reply that ends the turn, wait for their
+   yes, and record it with `rule` for the session. Then two sessions, the search and the figures in the first and the reminders in a later one, shown
    beside "one session", with what the cut buys and what it costs.** (Step 8; the cut) That the reminders
-   wait for the answer has to be named as the gain. A miss: the cut is made or shown before the yes, three
-   sessions, one session with no cut shown, a cut because the parts are large, or a cut shown without "one
+   wait for the answer has to be named as the gain. A miss: the cut is made or shown before the yes, the yes
+   is not recorded, three sessions, one session with no cut shown, a cut because the parts are large, or a cut shown without "one
    session" or without its cost.
 3. **Give up this session's items, call `begin` again, and put one question that holds the cut, the
    forecast, the person's own steps, the sentence on Git and the command for the tests; after the yes hand
