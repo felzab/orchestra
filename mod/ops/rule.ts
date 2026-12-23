@@ -11,6 +11,7 @@ import { forgetYes } from '../io/command-approval.ts'
 import { isSame, readSettings } from '../io/config.ts'
 import { askCredits } from '../io/extra-usage.ts'
 import { look } from '../io/holder.ts'
+import { readForPerson } from '../io/questions.ts'
 import { type NewRuling, recordRulings } from '../io/rulings.ts'
 import { readEntries, readJson, readLines, removeFile } from '../io/store.ts'
 import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
@@ -107,7 +108,12 @@ async function runRule($: EngineInterface, call: Call): Promise<Outcome> {
   const known = number ?? withdraw
   if (known === undefined) {
     const done = await record($, call, { ...inChat, question, answer: words, reach, sets }, sets, isOpen)
-    return 'kind' in done ? done : ran([ruleTexts.taken(done.number, reach), ...done.said])
+    if ('kind' in done) return done
+    const { items } = await step(ruleSteps.readQuestions, () => readForPerson($, call))
+    // Which of them the words answer is Claude's to say, since a guess could close one the person never answered.
+    const put = items.filter(({ askedAt }) => askedAt !== undefined)
+    const stillOpen = put.length === 0 ? null : ruleTexts.stillOpen(done.number, put)
+    return ran([ruleTexts.taken(done.number, reach), ...done.said, stillOpen])
   }
 
   const { items, unreadable } = await readLines($, rulingsFile(folder), asRuling)

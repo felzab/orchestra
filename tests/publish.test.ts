@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { makeScope } from '../mod/events/session.ts'
 import { publishWay } from '../mod/ops/show-publish.ts'
+import { showPublishTexts } from '../mod/text/show-publish.ts'
 import { data, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 type Files = Readonly<Record<string, string>>
@@ -38,15 +39,12 @@ test('a page is published or asked about by what the person set, and otherwise s
   }
 })
 
-test('a page waits as a file while the person is away, and what was set follows once they have written', async () => {
-  for (const value of ['always', 'ask']) {
+// What follows once they are back is in asked.test.ts.
+test('a page waits while the person is away, whatever they set, and is neither published nor named', async () => {
+  for (const value of ['always', 'ask', 'never']) {
     const { what, told } = await wayOf({ ...gone, ...set(value) })
-    expect([value, what]).toEqual([value, 'file'])
-    expect(told[0]).toContain(path)
-    expect(told[0]).toContain('Once they have written again')
-    expect(told.slice(1)).toEqual((await wayOf({ ...here, ...set(value) })).told)
+    expect([value, what, told]).toEqual([value, 'wait', [showPublishTexts.away]])
   }
-  expect(await wayOf({ ...gone, ...set('never') })).toEqual(await wayOf(set('never')))
 })
 
 test('the question comes before the publish in each round, and the first alone hands over its link and declares', async () => {

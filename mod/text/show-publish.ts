@@ -4,10 +4,10 @@
 const noAnswer = 'A question they close or leave unanswered is a no: close its entry with settle as "moot".'
 
 export const showPublishTexts = {
-  /** Stands before the rest, which then waits as the page does. */
-  away: (path: string): string =>
-    `The person is away: publish nothing now, ask nothing, and name the file in your reply, ${path}. Once they have ` +
-    'written again, do what follows.',
+  /** The second call counts the questions as put, and says what is then to be done with the page. */
+  away:
+    'The person is away: publish nothing now, ask nothing, and do not name the page yet. Its questions do not count as ' +
+    'put to them. Once they have written again, call show again with the same title and items, and do what it answers.',
 
   ask:
     'Where you have the page tools, ask before you publish, through the ask tool, whether this page may go to their own ' +
