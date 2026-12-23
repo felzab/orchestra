@@ -290,9 +290,9 @@ export const statusTexts = {
     'be read:',
   readChecklists: (words: readonly string[], readers: readonly string[]): string =>
     "Read the header of each checklist in the plugin's checklists/ and the project's .claude/orchestra/checklists/, " +
-    `and name each whose field applies is no list of globs and none of the words ${words.join(', ')}, and each whose ` +
-    'globs that name paths to take all hold { or [, or which has no such glob. Name too each whose field perspective is ' +
-    `no list of the words ${readers.join(', ')}.`,
+    `and name each whose field applies is no list of globs and none of the words ${words.join(', ')}, and each with a ` +
+    'glob that holds { or [ and does not open with !, or with no glob but those that open with !. Name too each whose field ' +
+    `perspective is no list of the words ${readers.join(', ')}.`,
   // A checklist's name, and why it cannot be read, are written on one line too, as a name may hold a line break.
   noHeader: (path: string): string => `- ${asOneLine(path)}: it has no header between two lines of ---.`,
   noApplies: (path: string): string => `- ${asOneLine(path)}: its header has no field applies.`,
@@ -300,13 +300,15 @@ export const statusTexts = {
     `- ${asOneLine(path)}: applies reads ${quoted(value)}, which is no list of globs, no glob holding *, ? or /, and none of ` +
     `the words ${words.join(', ')}.`,
   unreadGlobs: (path: string, globs: string): string =>
-    `- ${asOneLine(path)}: applies gives ${quoted(globs)}, and each glob there that names paths to take holds { or [, which a ` +
-    'glob here may not hold, so it matches no path.',
+    `- ${asOneLine(path)}: applies gives ${quoted(globs)}, and a glob there that names paths to take holds { or [, which a glob ` +
+    'here may not hold, so it matches no path.',
   onlyDeclared: (path: string): string =>
     `- ${asOneLine(path)}: applies reads "declared", which waits for a file of the project's, and this is that file. Give the ` +
     'paths here, such as applies: ["src/**"].',
   /** Behind the reason, for a file by which the project says where a checklist of orchestra's holds. */
-  shippedKept: "Until then orchestra's own checklist of that name holds where it did before.",
+  shippedKept: 
+    "Until then it holds as if this line were not there, and a checklist that waits for a file of the project's goes to nobody " +
+    'who reads a change.',
   noPerspective: (path: string): string =>
     `- ${asOneLine(path)}: the lines at its top have no "perspective:", which says who reviews by it, so no agent that ` +
     'reviews gets it. Add one, such as perspective: [code].',

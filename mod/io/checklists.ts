@@ -102,8 +102,8 @@ function holds(one: Checklist, facts: Facts): boolean {
 
 /**
  * The checklists that an order leaves out for what their header says, so that `doctor` can name each with what it read:
- * those whose `applies` gives no glob and no known word, those whose globs match no path by rule, since each glob not
- * behind `!` holds `{` or `[`, or none stands so, and those whose `perspective` names no reader. `workspace` is the
+ * those whose `applies` gives no glob and no known word, those with a glob for paths to take that holds `{` or
+ * `[` and so matches none, those without a glob for paths to take, and those whose `perspective` names no reader. `workspace` is the
  * project's folder.
  */
 export async function unreadChecklists($: EngineInterface, workspace: string): Promise<readonly Unread[]> {
@@ -129,15 +129,19 @@ export async function unreadChecklists($: EngineInterface, workspace: string): P
     .concat(unread)
 }
 
-/** Whether `applies` says where a checklist holds: a word but `declared`, or a glob for paths to take that can be read. */
-const isUsable = (applies: Applies): boolean =>
-  applies.kind === 'word'
-    ? applies.word !== 'declared'
-    : applies.kind === 'globs' && applies.globs.some((glob) => !glob.startsWith('!') && isReadable(glob))
+/**
+ * Whether `applies` says where a checklist holds: a word but `declared`, or globs for paths to take, each of which can be
+ * read. One that cannot would leave its paths out without a word.
+ */
+function isUsable(applies: Applies): boolean {
+  if (applies.kind === 'word') return applies.word !== 'declared'
+  const taking = applies.kind === 'globs' ? applies.globs.filter((glob) => !glob.startsWith('!')) : []
+  return taking.length > 0 && taking.every(isReadable)
+}
 
 /**
  * A checklist whose header gives nothing, with why: no header; no `applies`, a value there that is no glob and no word,
- * globs that each hold `{` or `[`, globs that each stand behind `!`, or `declared` in a file of the project's; no
+ * a glob for paths to take that holds `{` or `[`, globs that each stand behind `!`, or `declared` in a file of the project's; no
  * `perspective`, or a value there that is not of its words alone; or a file or a folder that could not be read.
  */
 export interface Unread {
