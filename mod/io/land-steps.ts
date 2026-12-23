@@ -1,15 +1,16 @@
-// The project's own steps of a landing, run in the agent's tree.
+// The project's own steps of a landing, run in the agent's tree, or for the coordinator's own change in the session's
+// checkout.
 import type { EngineInterface } from 'claude-code'
 import { isMatched } from '../core/globs.ts'
 import type { Landing } from '../core/landing.ts'
 import { gateFolder, sessionCacheFolder } from '../core/paths.ts'
 import { asHelper, type Helper } from '../core/records.ts'
 import { entryId, timeAt } from '../core/time.ts'
-import type { Phase } from '../core/types.ts'
+import type { Phase, Scope } from '../core/types.ts'
 import { landStepsTexts } from '../text/land-steps.ts'
 import { mergeTexts } from '../text/merge.ts'
 import { recordFile } from './agents.ts'
-import { readSettings } from './config.ts'
+import { readSettings, type Settings } from './config.ts'
 import { ask, git, type GitResult } from './git.ts'
 import { gitWithHooks, isLate } from './hooks.ts'
 import { runProject } from './project-command.ts'
@@ -50,18 +51,14 @@ const byInput = ['--pathspec-from-file=-', '--pathspec-file-nul']
  */
 export async function runSteps($: EngineInterface, landing: Landing): Promise<Phase<StepsRun>> {
   const { scope, work, agent, tree } = landing
-  const { inForce, refused: passedOver, unsure } = await readSettings($, scope)
-  // The value in force is then the default, by which the work would land without what the steps make.
-  if (unsure.includes('land.steps')) {
-    const told = passedOver.filter(({ key }) => key === 'land.steps' || key === null).map(({ text }) => text)
-    return { kind: 'stops', text: landStepsTexts.unsure(told) }
-  }
+  const read = await readSteps($, scope)
+  if (read.kind === 'stops') return { kind: 'stops', text: `${read.text}\n${landStepsTexts.notMerged}` }
   /** The tree's last commit before the first step. */
   let start = ''
   const earlier = await pathsOf($, landing, agent.landCommits ?? [])
   const touched = new Set([...landing.paths, ...earlier])
   const steps: { command: string; exitCode: number }[] = []
-  for (const { command, paths } of inForce['land.steps'].value as unknown as readonly Step[]) {
+  for (const { command, paths } of read.steps) {
     if (!isMatched(paths, [...touched])) continue
     const now = await $.clock.now()
     if (steps.length === 0) {
@@ -78,7 +75,7 @@ export async function runSteps($: EngineInterface, landing: Landing): Promise<Ph
     if (run.exitCode !== 0) {
       return putBack($, landing, start, [
         landStepsTexts.failed(command, run.exitCode),
-        ...(inForce['tree.setup'].value === null ? [landStepsTexts.notSetUp] : []),
+        ...(read.inForce['tree.setup'].value === null ? [landStepsTexts.notSetUp] : []),
         landStepsTexts.lastLines(run.tail, output),
       ])
     }
@@ -100,6 +97,56 @@ export async function runSteps($: EngineInterface, landing: Landing): Promise<Ph
   if (stopped !== null) return { kind: 'stops', text: stopped }
   const paths = [...new Set([...earlier, ...(await pathsOf($, landing, made))])]
   return { kind: 'goes', said: paths.length === 0 ? [] : [landStepsTexts.changed(paths)], steps, paths }
+}
+
+/** The project's steps, or why it is not known which there are. */
+async function readSteps(
+  $: EngineInterface,
+  scope: Scope,
+): Promise<Phase<{ readonly steps: readonly Step[]; readonly inForce: Settings['inForce'] }>> {
+  const { inForce, refused, unsure } = await readSettings($, scope)
+  // The value in force is then the default, by which the work would land without what the steps make.
+  if (unsure.includes('land.steps')) {
+    const told = refused.filter(({ key }) => key === 'land.steps' || key === null).map(({ text }) => text)
+    return { kind: 'stops', text: landStepsTexts.unsure(told) }
+  }
+  return { kind: 'goes', said: [], steps: inForce['land.steps'].value as unknown as readonly Step[], inForce }
+}
+
+/**
+ * Runs each step whose patterns match one of these paths in the session's checkout, where the coordinator's own change
+ * stands. No commit is made there: it ends at the first step that changes a file, fails or may not run, and names each
+ * file that git reports since and did not before. One with a change that was in no commit yet is left as it is, unnamed.
+ */
+export async function runStepsHere(
+  $: EngineInterface,
+  scope: Scope,
+  { work, session, paths }: { readonly work: string; readonly session: string; readonly paths: readonly string[] },
+): Promise<Phase<Pick<StepsRun, 'steps'>>> {
+  const read = await readSteps($, scope)
+  if (read.kind === 'stops') return { kind: 'stops', text: `${read.text}\n${landStepsTexts.noneHere}` }
+  const { roots, workspace: folder } = scope.place
+  const steps: { command: string; exitCode: number }[] = []
+  for (const { command, paths: patterns } of read.steps) {
+    if (!isMatched(patterns, paths)) continue
+    const before = new Set((await readChanges($, folder)).map(({ path }) => path))
+    const output = `${gateFolder(sessionCacheFolder(roots, work, session))}/own-${entryId(await $.clock.now())}.txt`
+    const run = await runProject($, scope, command, { folder, output, timeoutMs: null, mayAsk: true })
+    if (run.kind === 'notRun') return { kind: 'stops', text: landStepsTexts.notRunHere(command, run.why) }
+    const { exitCode, tail } = run
+    const changed = (await readChanges($, folder)).map(({ path }) => path).filter((path) => !before.has(path))
+    if (exitCode !== 0 || changed.length > 0) {
+      const said = [
+        landStepsTexts.endedHere(command, exitCode),
+        landStepsTexts.lastLines(tail, output),
+        ...(changed.length === 0 ? [] : [landStepsTexts.changedHere(changed)]),
+        landStepsTexts.isRecorded,
+      ]
+      return { kind: 'stops', text: said.join('\n\n') }
+    }
+    steps.push({ command, exitCode })
+  }
+  return { kind: 'goes', said: [], steps }
 }
 
 /** Changes the agent's record, and gives why that was not done, or `null`. */
