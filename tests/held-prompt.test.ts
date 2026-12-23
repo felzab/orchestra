@@ -25,7 +25,7 @@ function shopWith({ isAway = true, holder = me, sentBy = me } = {}) {
   const { files = {} } = worked(holder)
   const path = `${shop}/work.json`
   const record = JSON.parse(files[path] ?? '') as object
-  const left = isAway ? { away: { since: recorded.createdAt, words: null } } : {}
+  const left = isAway ? { away: { since: recorded.createdAt } } : {}
   const engine = makeCaller({
     files: { ...files, ...agentFiles('a1', 'S1-BUILD'), ...startedBy(sentBy), [path]: JSON.stringify({ ...record, ...left }) },
   })

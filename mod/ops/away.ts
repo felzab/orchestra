@@ -6,18 +6,15 @@ import { asLogLine, asWork, isOfKind } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, JsonObject, Operation, Outcome } from '../core/types.ts'
 import { endAway } from '../events/away.ts'
+import { untilReset } from '../events/week-stop.ts'
 import { look } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { changeJson, readJson, readLines } from '../io/store.ts'
-import { isWeekHeld } from '../io/week-held.ts'
+import { readStand } from '../io/week-held.ts'
 import { endUnreadable, endUnwritten, ran, step } from '../io/work.ts'
-import { maskWords } from '../io/words.ts'
 import { awaySteps, awayTexts } from '../text/away.ts'
-import { secretStrings } from '../text/secrets.ts'
 import { noteByHand } from '../text/work.ts'
-
-/** What the page passes on where it was typed with nothing behind it. The record then holds no words. */
-const typedAlone = '/orchestra:away'
+import { findWay } from './handback.ts'
 
 type Given = JsonObject & { readonly state: 'on' | 'off'; readonly words?: string }
 
@@ -50,7 +47,7 @@ export function away($: EngineInterface): Operation {
 }
 
 async function runAway($: EngineInterface, call: Call): Promise<Outcome> {
-  const { state, words = '' } = call.input as Given
+  const { state } = call.input as Given
   // No turn of Claude's follows what the person typed, and nothing stands between its answer and them.
   const isTyped = call.caller === 'person'
   const noWork = ran([awayTexts.noWork, isTyped ? null : awayTexts.onceOpen]).text
@@ -66,8 +63,6 @@ async function runAway($: EngineInterface, call: Call): Promise<Outcome> {
   }
   if (record.kind === 'missing' || record.value.end !== null) return none
 
-  const said = await step(awaySteps.maskWords, () => maskWords($, call, words.trim()))
-  const kept = said.text === typedAlone ? null : said.text
   const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
   const { value: hearsPrompts = false } = await $.state.get({ plugin: 'orchestra', key: 'hearsClassic' })
   const { items } = await readLines($, logFolder(folder), asLogLine)
@@ -76,7 +71,7 @@ async function runAway($: EngineInterface, call: Call): Promise<Outcome> {
   // An absence that goes on keeps its beginning, so that what came before this call is named at its end too.
   const written = await step(awaySteps.write, () =>
     changeJson($, call, workFile(folder), asWork, (old) =>
-      old === null ? null : { away: { since: now, ...old.away, words: kept } },
+      old === null ? null : { away: { since: now, ...old.away } },
     ),
   )
   const unwritten = endUnwritten(written)
@@ -85,18 +80,30 @@ async function runAway($: EngineInterface, call: Call): Promise<Outcome> {
   const session = findOpenSession(record.value)
   const runs = session !== null && session.stoppedAt === null
   const plainly = session?.branch === null ? awayTexts.goesOnKept : awayTexts.goesOn
-  const goesOn = (await isWeekHeld($, call)) ? awayTexts.goesOnHeld : plainly
+  const week = await readWeek($, call)
+  const asks = awayTexts.modes[mode ?? '']
   const stands = session === null ? awayTexts.goesOnBetween : awayTexts.goesOnStopped
   return ran([
     isTyped ? null : awayTexts.tell,
-    runs ? goesOn : stands,
+    runs ? (week.text ?? plainly) : stands,
     hearsPrompts ? awayTexts.held : awayTexts.heldQuestions,
     awayTexts.endsBy,
-    runs ? (awayTexts.modes[mode ?? ''] ?? null) : null,
-    isFirst && session !== null ? awayTexts.phone : null,
-    said.isMasked ? secretStrings.notKept : null,
-    said.fault,
+    runs && asks !== undefined ? [asks, ...(week.startsNew ? [awayTexts.toAuto] : [])].join(' ') : null,
+    isFirst && session !== null ? awayTexts.phone[await findWay($)] : null,
     unlogged?.text ?? null,
     isTyped ? null : awayTexts.stillHere,
   ])
+}
+
+/** What is said where the week holds new work back, or `null`, and whether new work can start before a message of theirs. */
+async function readWeek(
+  $: EngineInterface,
+  call: Call,
+): Promise<{ readonly text: string | null; readonly startsNew: boolean }> {
+  const stand = await readStand($, call)
+  if (stand?.isHeld !== true) return { text: null, startsNew: true }
+  const { share, stop, resetsAt, continueAfterReset } = stand
+  if (share < stop) return { text: awayTexts.goesOnAnew, startsNew: false }
+  const isByItself = continueAfterReset && (await untilReset($, resetsAt)) !== null
+  return { text: awayTexts.goesOnHeld(resetsAt, isByItself), startsNew: isByItself }
 }

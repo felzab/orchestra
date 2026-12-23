@@ -4,7 +4,9 @@ export const startWeekTexts = {
   /** Where the week stands close below the person's stop. */
   near: (share: number, stop: number): string =>
     `Say in the playback: "New work stops once ${String(stop)} % of the week's allowance is used; ${String(share)} % is used now. \`/orchestra:setup\` changes it."`,
-  /** Where it stands at the stop or above it. `isHeld` says that no new agent starts. */
+  /** Where the message on the stop is due, which then comes here alone. */
+  stopped: (message: string): string => `Say in the playback: "${message}"`,
+  /** Where it stands at the stop or above it otherwise. `isHeld` says that no new agent starts. */
   reached: (share: number, stop: number, resetsAt: string | null, isHeld: boolean): string => {
     const until = resetsAt === null ? 'the week begins anew' : momentOf(resetsAt, ' at ')
     const follows = isHeld ? `so no new agent starts before ${until}` : 'but what is left of this session still goes out'

@@ -28,8 +28,8 @@ export async function readAway($: EngineInterface, scope: Scope): Promise<Away |
 
 /**
  * Notifies the person while they are away, each of the three kinds once in an absence, and never while their stop stands,
- * also where the session it stands in has just ended. One that Claude Code refused does not count as sent, so that a
- * later moment can try once more.
+ * also where the session it stands in has just ended. One that Claude Code refused or did not send does not count
+ * as sent, so that a later moment can try once more.
  */
 export async function tellWhileAway(
   $: EngineInterface,
@@ -45,6 +45,8 @@ export async function tellWhileAway(
     .call({ tool: 'PushNotification', message: sentence, status: 'proactive' })
     .catch(() => null)
   if (sent === null || sent.deny !== undefined) return
+  // Without Remote Control, or with the person at the keyboard, the call succeeds and nothing goes out (docs/platform.md, D32).
+  if ((Object(sent.result) as { readonly pushSent?: unknown }).pushSent === false) return
   await changeJson($, scope, found.path, asWork, (old) =>
     old?.away === undefined ? null : { away: { ...old.away, told: [...(old.away.told ?? []), what] } },
   )

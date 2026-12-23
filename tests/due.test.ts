@@ -496,7 +496,7 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
   expect(closed()).toBe(false)
   // While the person is away a further question is kept for their return.
   const record = JSON.parse(folder.files.get(`${shop}/work.json`) ?? '') as object
-  folder.files.set(`${shop}/work.json`, JSON.stringify({ ...record, away: { since: at, words: null } }))
+  folder.files.set(`${shop}/work.json`, JSON.stringify({ ...record, away: { since: at } }))
   const further = { ...entry('L-4', 'question', { holder: 'person' }), event: 'open' }
   folder.files.set(`${shop}/ledger/0001.jsonl`, `${folder.files.get(`${shop}/ledger/0001.jsonl`) ?? ''}${lines([further])}`)
   expect(await end()).toBeNull()

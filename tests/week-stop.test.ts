@@ -46,9 +46,12 @@ const helper = (name: string, given: Partial<Helper> = {}): Helper => ({
   ...{ item: name.split('-')[0] ?? '', agentId: `a-${name}` },
   ...given,
 })
+/** A model that no longer has the call must neither guess nor write a second order, which would leave the entry open. */
+const heldText = (agent: string): string =>
+  `Dispatch ${agent}: make the Agent call that brief gave for it again. Where you no longer have it, call Agent with that name all the same, and orchestra says what each field has to be; write no second order for it.`
 const waits = (id: string, agent: string, trigger: string, text?: string): JsonObject => ({
   ...{ id, at: timeAt(now), event: 'open', kind: 'dispatch', holder: 'coordinator', trigger, agent },
-  text: text ?? `Dispatch ${agent}: make the Agent call that brief gave for it again.`,
+  text: text ?? heldText(agent),
 })
 /** The two lines of an earlier session in which each of ten agents took so many points. */
 const measured = (rate: number): readonly LogLine[] =>
@@ -124,6 +127,7 @@ function folderOf(given: Given = {}) {
       ...engine.$.session,
       id: () => Promise.resolve(claude.id),
       turns: () => Promise.resolve(1),
+      surfaces: () => Promise.resolve([]),
       usage: () => {
         const { week, resetsAt } = claude
         const window = { kind: 'seven_day', percentUsed: week, ...(resetsAt === null ? {} : { resetsAt }) }
@@ -461,7 +465,7 @@ test('the message on the stop says what happens at the reset, once for each rese
 test('where the week begins anew before the message on the stop came, the person hears once that the work waits for them', async () => {
   const waiting = 'The week has begun anew, and what is left waits for you: write a message and I go on.'
   const given = { items: [item('S1'), item('S2')], helpers: [helper('S2-BUILD')] }
-  const away = { since: timeAt(now), words: null }
+  const away = { since: timeAt(now) }
   const folder = folderOf({ ...given, work: { away } })
   expect(await folder.turn()).toBeNull()
   folder.claude.week = 'none'
@@ -502,27 +506,86 @@ test('a session that goes on above the stop says so once, and where it takes mor
   expect(await folderOf({ ...paid, items: [item('S1')], log: measured(0.32) }).turn()).toBeNull()
 })
 
-test('a person who is away is told once that the week holds the work back, and as they leave too', async () => {
-  const away = { since: timeAt(now), words: null }
+test('a person who is away is told once that the week holds the work back', async () => {
+  const away = { since: timeAt(now) }
   const folder = folderOf({ items: [item('S1')], work: { away } })
   // At the second end nothing is left to say, and the week is why nothing runs.
   for (const time of [1, 2]) {
     await noteTurnEnd(folder.$, ended, run)
-    expect([time, folder.submitted.length, folder.pushed]).toEqual([time, 1, [expect.stringContaining(stopped)]])
-  }
-  for (const [week, says] of [
-    [96, awayTexts.goesOnHeld],
-    [94, awayTexts.goesOnKept],
-  ] as const) {
-    const { $ } = folderOf({ week })
-    const { text } = await answerCall($, makeRegistry($), callOf('away', 'coordinator', { state: 'on', words: 'Good night' }), run)
-    expect([week, text.includes(says)]).toEqual([week, true])
+    expect([time, folder.submitted.length, folder.pushed]).toEqual([
+      time,
+      1,
+      // The whole message would be cut off on a phone before what they can do.
+      ['Nothing new starts in "shop": your weekly stop of 95 % is reached. Open the conversation to say how it goes on.'],
+    ])
   }
   // That the session goes on is no reason to call anybody.
   const goes = { week: 98, settings: { usageStopPercent: 98 }, items: [item('S1')], log: measured(0.32) }
   const on = folderOf({ ...goes, work: { away } })
   expect([await on.holdsBack(), await on.turn(), on.pushed]).toEqual([false, expect.any(String), []])
   expect(await folderOf().holdsBack()).toBe(false)
+})
+
+test('at the limit itself, where the turns fail, a person who is away hears of it, and the message waits for an answer', async () => {
+  const given = { items: [item('S1')], work: { away: { since: timeAt(now) } } }
+  const folder = folderOf({ ...given, week: 100, settings: { usageStopPercent: 100 } })
+  const failed = { ...ended, reason: 'error' } as const
+  for (const time of [1, 2]) {
+    await noteTurnEnd(folder.$, failed, run)
+    expect([time, folder.submitted, folder.pushed]).toEqual([
+      time,
+      [],
+      [`Nothing new starts in "shop": this week's Claude allowance is used up. The week begins anew on ${said(23)}.`],
+    ])
+  }
+  expect(await folder.turn()).toContain('orchestra stops at 100 %')
+  // Below it the next turn that is answered says so, and what runs may still go on.
+  const below = folderOf({ ...given, week: 99 })
+  await noteTurnEnd(below.$, failed, run)
+  expect(below.pushed).toEqual([])
+})
+
+test('whoever leaves while the week holds the work back reads what it waits for, and of auto mode only where it goes on', async () => {
+  const holds = 'You count as away now. What runs now is finished, and your weekly stop holds the rest back.'
+  const once = 'once the week has begun anew'
+  const on = { settings: { continueAfterReset: true } }
+  const cases: readonly (readonly [string, Given, string, boolean])[] = [
+    ['off', {}, `${holds} It waits for a message of yours ${once}, on ${said(23)}.`, false],
+    [
+      'on, in 23 hours',
+      on,
+      `${holds} It goes on by itself ${once}, on ${said(23)}, if this computer is on and this conversation still open then.`,
+      true,
+    ],
+    ['on, in 25 hours', { ...on, resetsAt: inHours(25) }, `${holds} It waits for a message of yours ${once}, on ${said(25)}.`, false],
+    ['no time', { resetsAt: null }, `${holds} It waits for a message of yours ${once}.`, false],
+    [
+      'begun anew',
+      { week: 3, resetsAt: inHours(160) },
+      'You count as away now. What runs now is finished. The week has begun anew, and the rest waits for a message of yours.',
+      false,
+    ],
+    ['below the stop', { week: 94 }, awayTexts.goesOnKept, true],
+  ]
+  for (const [what, given, says, isAuto] of cases) {
+    const folder = folderOf(given)
+    folder.state.set('mode', 'default')
+    if (what === 'begun anew') folder.state.set('waitsForPerson', 96)
+    // The program answers a typed command itself, so it is no message that lets the work go on.
+    const { text } = await answerCall(folder.$, makeRegistry(folder.$), callOf('away', 'person', { state: 'on', words: 'Bye' }), run)
+    expect([what, text.split('\n\n')[0], text.includes('Switch to auto mode')]).toEqual([what, says, isAuto])
+  }
+})
+
+test('where the session was to go on by itself and cannot, or can after all, the message comes once more with that', async () => {
+  const folder = folderOf({ items: [item('S1')], resetsAt: inHours(25) })
+  expect(await folder.turn()).toContain(stopped)
+  folder.change(settingsFile, { continueAfterReset: true })
+  expect(await folder.turn()).toContain('That is more than a day away, so I do not go on by myself.')
+  expect(await folder.turn()).toBeNull()
+  await folder.pass(2)
+  expect(await folder.turn()).toContain('I go on by myself once the week has begun anew')
+  expect(await folder.turn()).toBeNull()
 })
 
 // The timer
@@ -559,7 +622,7 @@ test('after the reset the session goes on by itself where the person lets it and
     expect([what, folder.submitted.length, faultsIn(folder)]).toEqual([what, goesOn ? 1 : 0, []])
     if (!goesOn) continue
     const [text] = folder.submitted
-    expect(text).toContain('- L-1: Dispatch S9-BUILD: make the Agent call that brief gave for it again.')
+    expect(text).toContain(`- L-1: ${heldText('S9-BUILD')}`)
     expect(text).toContain('S1 can begin')
     // The end of this turn names it and closes it. Named twice, it would go out twice.
     expect(text).not.toContain('L-2')
@@ -609,5 +672,24 @@ test('a start names the stop from 10 points below it on, says above it what stil
     const part = startParts($, view).find(({ name }) => name === 'the week')
     const lines = await part?.lines((await makeScope($, run)) as Call)
     expect([given, lines]).toEqual([given, line === null ? [] : [line]])
+  }
+})
+
+test('a start at the stop gives the message on it in the playback, and the end of that turn does not say it again', async () => {
+  const left = { items: [item('S1'), item('S2')] }
+  const reached = 'so no new agent starts before'
+  const cases: readonly (readonly [string, Given, string])[] = [
+    ['work is left', left, `Say in the playback: "${stopped} To go on now all the same, say "run to the limit".`],
+    ['an agent runs', { ...left, helpers: [helper('S2-BUILD')] }, reached],
+    ["the person's stop", { ...left, session: { stoppedAt: timeAt(now) } }, reached],
+    ['between two sessions', { ...left, session: { end: timeAt(now) } }, reached],
+  ]
+  for (const [what, given, says] of cases) {
+    const folder = folderOf(given)
+    const view = { states: [], ended: [], goesOn: true, isUntyped: false, byHand: null, unreadable: [] }
+    const part = startParts(folder.$, view).find(({ name }) => name === 'the week')
+    const [line, ...more] = (await part?.lines((await makeScope(folder.$, run)) as Call)) ?? []
+    expect([what, line, more]).toEqual([what, expect.stringContaining(says), []])
+    expect([what, await folder.turn()]).toEqual([what, null])
   }
 })

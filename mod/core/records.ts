@@ -115,8 +115,6 @@ export interface Work {
 
 export interface Away {
   readonly since: string
-  /** The person's own words, `null` for `/orchestra:away` typed alone. */
-  readonly words: string | null
   /** Which of the three notifications this absence has had. */
   readonly told?: readonly ('waits' | 'week' | 'ended')[]
 }
@@ -841,7 +839,7 @@ const work = object<Work>(
       ),
     ),
     away: object<Away>(
-      { since: time, words: textOrNull, told: listOf({ enum: ['waits', 'week', 'ended'] }) },
+      { since: time, told: listOf({ enum: ['waits', 'week', 'ended'] }) },
       ['told'],
     ),
   },
