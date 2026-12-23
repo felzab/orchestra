@@ -2,8 +2,10 @@ import { momentOf } from './week-stop.ts'
 
 export const endWeekStopTexts = {
   /** Behind how the next session begins, where the week stands at or above the person's stop. */
-  waits: (share: number, stop: number, resetsAt: string | null): string =>
-    `The week stands at ${String(share)} %, ${share > stop ? 'above your stop of' : 'which is your stop of'} ${String(stop)} %, so new agents would wait until ${resetsAt === null ? 'it begins anew' : momentOf(resetsAt)}.`,
+  waits: (next: string, share: number, stop: number, resetsAt: string | null): string =>
+    `${String(share)} % of this week's Claude allowance is used, and your stop is ${String(stop)} %. If you start ` +
+    `\`${next}\` before ${resetsAt === null ? 'the week begins anew' : momentOf(resetsAt)}, its agents wait until then` +
+    `${share < 100 ? ', unless you say "run to the limit" there' : ''}.`,
 }
 
 /** The name of the part, as a fault gives it. */
