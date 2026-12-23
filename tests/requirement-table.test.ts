@@ -3,10 +3,12 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Amendment, Plan, PlannedItem, Session } from '../mod/core/records.ts'
 import { type RequirementState, tableOf } from '../mod/core/requirement-table.ts'
+import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { planParts } from '../mod/ops/end-plan.ts'
 import { end } from '../mod/ops/end.ts'
 import { planShow } from '../mod/ops/plan-show.ts'
+import { plan } from '../mod/ops/plan.ts'
 import { callOf, data, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 type Requirement = NonNullable<Plan['requirements']>[number]
@@ -85,12 +87,12 @@ function workOf(
   const file = `${shop}/work.json`
   const item = { id: 'S1', title: 'The till', paths: [], requirements: requirements.map(({ id }) => id), premises: [] }
   const planned = { number: 3, name: 'shop-3', state: 'planned', specification: null, preconditions: [] }
-  const plan = { format: 1, sessions: [planned], requirements: [...requirements, ...loose], items: [{ ...item, landed: 'b2' }] }
+  const recordedPlan = { format: 1, sessions: [planned], requirements: [...requirements, ...loose], items: [{ ...item, landed: 'b2' }] }
   const engine = makeCaller({
     files: {
       ...worked(me, begun).files,
       ...(sessions === undefined ? {} : { [file]: JSON.stringify({ ...recorded, sessions }) }),
-      [`${shop}/plan.json`]: JSON.stringify(plan),
+      [`${shop}/plan.json`]: JSON.stringify(recordedPlan),
       [`${shop}/request.md`]: request,
       ...(rulings.length === 0
         ? {}
@@ -99,8 +101,9 @@ function workOf(
     },
   })
   const $ = { ...engine.$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
-  const call = (name: string) =>
-    answerCall($, { operations: [planShow($), end($, planParts($))], holds: [] }, callOf(name, 'coordinator'), run)
+  const operations = [plan($), planShow($), end($, planParts($))]
+  const call = (name: string, input: JsonObject = {}) =>
+    answerCall($, { operations, holds: [] }, callOf(name, 'coordinator', input), run)
   return {
     call,
     /** What a call of `end` came to: its exit code, the requirements it names, and whether it recorded the end. */
@@ -181,4 +184,16 @@ test('a session ends only once each requirement of it and of the sessions before
   for (const [name, requirements, given, came] of cases) {
     expect([name, await workOf(requirements, given).end()]).toEqual([name, came])
   }
+})
+
+test('a wish for a later session holds the end up until `plan` has entered it there, and the end says so', async () => {
+  const { call, end } = workOf([numbered(1, shown('b2'))], { request: '1. It adds up.\n2. It prints.\n' })
+  const held = await call('end')
+  expect([held.exitCode, held.text]).toEqual([
+    1,
+    expect.stringMatching(/in a later session \(shop-3\) gets its requirement there at once, by `plan` .* the field "session"/),
+  ])
+  const wish = { statement: 'It prints.', source: 'sentence 2', proof: 'A page comes out', kind: 'test', session: 'shop-3' }
+  expect((await call('plan', { requirements: [wish] })).exitCode).toBe(0)
+  expect(await end()).toEqual([0, [], true])
 })

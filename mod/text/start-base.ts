@@ -6,6 +6,8 @@ export interface Unmerged {
   readonly session: string
   readonly branch: string
   readonly base: string
+  /** The server's name in Git, or `null` where the project has none. */
+  readonly remote: string | null
   /**
    * What became of its pull request: `ahead` where it is merged, and the branch here ends at a commit that is not of it;
    * `unknown` where none was found or GitHub could not be asked; `noRemote` where the project has no server at all.
@@ -37,37 +39,69 @@ function describeUnmerged({ session, branch, base, state }: Unmerged): string {
   }
 }
 
-/** The two answers to the question on that work, and what each of them does. */
-function answersOn({ branch, base, state }: Unmerged): string {
+/** The answers to the question on that work, and what each of them does. */
+function answersOn(unmerged: Unmerged): string {
+  const { session, branch, base, remote, state } = unmerged
   const build = `On "build" call open with "base" at ${quoted(branch)}.`
   const unanswered = 'Where the question is closed without an answer, open nothing and set nothing for later'
-  if (state === 'noRemote') {
-    // A merge that is no fast-forward overwrites an ignored file even with that option. The first switch, where it goes
-    // through, shows that none lies where a file of the branch goes. It takes the commit alone, since Git refuses a branch
-    // that another worktree has checked out.
-    return (
-      'Give two answers: to have you merge it now, or to build on the branch that is not merged. On the first run these in ' +
-      `your own shell, one after the other, and stop where one refuses: git switch --no-overwrite-ignore --detach ` +
-      `${branch}, then git switch --no-overwrite-ignore ${base}, then git merge ${branch}. Then call begin again. Where the ` +
-      'second refuses, git switch - takes the folder back to its branch. Where one refuses, or the merge stops at a ' +
-      'conflict, which git merge --abort takes back, open nothing and tell the person what Git said. ' +
-      `${build} ${unanswered}, and merge nothing.`
-    )
-  }
   if (state === 'ahead') {
     return (
       `Give two answers: to begin at ${base}, which holds the merged work, or to build on ${branch}. On the first call ` +
       `open without "base". ${build} ${unanswered}.`
     )
   }
-  const wait = {
-    open: 'to wait for the merge',
-    closed: 'to wait until the pull request is opened again and merged',
-    unknown: 'to wait for the merge',
-  }[state]
+  const wait = 'open nothing, set nothing for later, and tell the person to type /orchestra:start after the merge.'
+  // A person decided that, so nobody offers to merge it all the same.
+  if (state === 'closed') {
+    return (
+      'Give two answers: to wait until the pull request is opened again and merged, or to build on the branch that is not ' +
+      `merged. On the first ${wait} ${build} ${unanswered}: it counts as the first.`
+    )
+  }
+  const waits = remote === null ? '' : 'to wait until it is merged some other way, '
+  return [
+    `Ask it in plain words: say what "${session}" finished, that it is not yet in ${base}, the version of the project that ` +
+      'everything else builds on, and that nothing of theirs is lost by any answer. Use the word merge only behind that explanation.',
+    `Give these answers, in this order: to have you put the finished part into ${base} now and begin, which you recommend, ` +
+      `${waits}or to build on the branch that is not merged.`,
+    state === 'open' ? mergePull(branch) : mergeHere(unmerged),
+    `Then call begin again. ${remote === null ? '' : `On the second ${wait} `}${build}`,
+    `Merge on the first answer alone: a typed start is no yes to it. ${unanswered}, and merge nothing. The same holds while the ` +
+      'person is away.',
+  ].join(' ')
+}
+
+/** By GitHub, whose own rules for the branch hold then too (https://cli.github.com/manual/gh_pr_merge). */
+const mergePull = (branch: string): string =>
+  `Before you ask, run gh pr checks ${branch}: where a check has failed, leave the first answer out and say which one. ` +
+  'Where the pull request is a draft, the first answer says that you mark it as ready, which gh pr ready does. On the first ' +
+  `wait for each check that still runs, and then run gh pr merge ${branch} with --merge, --squash or --rebase, whichever the ` +
+  "project's earlier pull requests were merged by. Where a check fails or GitHub refuses, force nothing, open nothing and " +
+  'tell the person what it said.'
+
+/**
+ * On this computer. A merge that is no fast-forward overwrites an ignored file even with that option. The first switch,
+ * where it goes through, shows that none lies where a file of the branch goes. It takes the commit alone, since Git refuses
+ * a branch that another worktree has checked out. Behind the server's branch the push would be refused.
+ */
+function mergeHere({ branch, base, remote }: Unmerged): string {
+  const [asks, raises, pushes] =
+    remote === null
+      ? ['', '', '']
+      : [
+          `The first answer says that ${base} then goes to the server (${remote}) too, and names each commit that git log ` +
+            `${remote}/${base}..${base} shows before you ask, since it goes along. `,
+          `then git merge --ff-only --no-overwrite-ignore ${remote}/${base}, `,
+          ` Then run git push ${remote} ${base}. Where that is refused, force nothing: ${base} holds the finished part on ` +
+            'this computer all the same, and the session can begin. Tell the person that the server lacks it, and what Git ' +
+            'said.',
+        ]
   return (
-    `Give two answers: ${wait}, or to build on the branch that is not merged. On the first open nothing, set nothing for ` +
-    `later, and tell the person to type /orchestra:start after the merge. ${build} ${unanswered}: it counts as the first.`
+    `${asks}On the first run these in your own shell, one after the other, and stop where one refuses: git switch ` +
+    `--no-overwrite-ignore --detach ${branch}, then git switch --no-overwrite-ignore ${base}, ${raises}then git merge ` +
+    `${branch}. Where the second refuses, git switch - takes the folder back to its branch. Where one refuses, or the merge ` +
+    'stops at a conflict, which git merge --abort takes back, open nothing and tell the person what Git said.' +
+    pushes
   )
 }
 

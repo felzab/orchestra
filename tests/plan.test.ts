@@ -368,6 +368,21 @@ test('a new requirement gets the id behind the highest one and the open session,
   expect(readPlan(early).requirements).toEqual([row(1), { id: 'REQ-3', ...review }])
 })
 
+test('a new requirement stands in the session to come that the call names, and the same call once more adds none', async () => {
+  const folder = folderOf(cut)
+  const wish = { ...coffee, source: 'ruling 2' }
+  const input = { requirements: [{ ...wish, session: 'shop-3' }] }
+  const { text, exitCode } = await callPlan(folder, input)
+  expect([exitCode, text]).toEqual([0, expect.stringContaining('REQ-5 in shop-3')])
+  expect(readPlan(folder).requirements?.at(-1)).toEqual({ id: 'REQ-5', ...wish, session: 'shop-3' })
+  const before = readPlan(folder)
+  expect(await callPlan(folder, input)).toEqual({ exitCode: 0, text: expect.stringContaining('REQ-5 for "requirements[0]"') })
+  expect(readPlan(folder)).toEqual(before)
+  // Beside an id the field would move nothing, and is refused for that.
+  const moved = { requirements: [{ id: 'REQ-1', needs: [], session: 'shop-3' }] }
+  expect((await callPlan(folder, moved)).exitCode).toBe(2)
+})
+
 test('a plan session that builds by now owns what is added, and a session planned behind it is a cut', async () => {
   const turned = { ...sessionOf(1, null), name: 'shop-plan' }
   const folder = folderOf({ [workPath]: JSON.stringify({ ...recorded, kind: 'build', sessions: [turned] }) })
@@ -423,6 +438,15 @@ test('a call with one thing wrong is refused by name and changes no file', async
     [{ sessions: [{ name: 'shop-3', requirements: ['REQ-1'] }] }, 'REQ-1', '`settle`'],
     [{ sessions: [{ name: 'shop-2', way: 'quick' }] }, '"wayReason"'],
     [{ sessions: [{ name: 'shop-3', way: 'quick', wayReason: 'x' }] }, '`open` takes the level'],
+    // A new one goes into no session but one still to come, and one that stands is moved by no such field.
+    ...['shop-1', 'shop-2', 'shop-5', 'shop-9'].map(
+      (session) =>
+        [
+          { requirements: [{ ...coffee, session }] },
+          `"requirements[0].session" names "${session}", which is no session still to come: planned are shop-3, shop-4,`,
+        ] as const,
+    ),
+    [{ requirements: [{ ...tea, session: 'shop-3' }] }, 'the plan holds the same words already as REQ-1, in shop-2'],
     [{ from: 'src/list.md' }, '"from"', '"src/list.md"'],
     [{ from: `${specs}/../../other/list.md` }, '"from"'],
     [{ from: 'specs/none.md' }, `${specs}/none.md`],
