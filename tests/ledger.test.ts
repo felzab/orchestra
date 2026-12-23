@@ -1,7 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 import { timeAt } from '../mod/core/time.ts'
 import type { Scope } from '../mod/core/types.ts'
-import { changeEntry, closeEntry, openEntry, readOpen } from '../mod/io/ledger.ts'
+import { changeEntry, closeEntry, closeFixed, enter, openEntry, readOpen, reopenFixed } from '../mod/io/ledger.ts'
+import { workTexts } from '../mod/text/work.ts'
 import { type Engine, makeEngine } from './engine.ts'
 
 const root = '/data/orchestra'
@@ -17,9 +18,8 @@ const session = (number: number, end: string | null) => ({
   conversations: [],
   start: at,
   end,
-  way: 'full',
+  way: 'thorough',
   wayReason: null,
-  changedLinesAtOpen: null,
 })
 const work = (sessions: readonly object[]): string =>
   JSON.stringify({
@@ -28,7 +28,6 @@ const work = (sessions: readonly object[]): string =>
     kind: 'build',
     workspace: '/shop',
     remote: null,
-    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
     pluginVersion: '1.0.0',
     createdAt: at,
     confirmed: at,
@@ -195,4 +194,90 @@ test('with a work named, its own ledger is opened, read and closed, though the c
   expect(await closeEntry(engine.$, scope, 'L-1', 'done', 'It is done.', 'shop')).toEqual({ kind: 'written' })
   expect((await readOpen(engine.$, scope, 'shop')).items).toEqual([])
   expect([...engine.files.keys()].filter((path) => path.startsWith(`${root}/till/ledger`))).toEqual([])
+})
+
+test('one call opens, changes and closes in one write, and where one line of it is wrong none stands', async () => {
+  const first = { id: 'L-1', at, event: 'open', ...dispatch }
+  const second = { ...first, id: 'L-2' }
+  const engine = shopWith({ [`${ledger}/0001.jsonl`]: linesOf(first, second) })
+  const { $ } = engine
+  const step = { kind: 'step', text: 'Ask for the key.', holder: 'person' }
+  const call = {
+    open: [step, { ...step, text: 'Renew the certificate.' }],
+    change: [{ id: 'L-1', fields: { trigger: 'go-on' } }],
+    close: [{ id: 'L-2', how: 'done', evidence: 'By hand.' }],
+  }
+  await expect(enter($, scope, { ...call, close: [{ id: 'L2', how: 'done', evidence: '' }] })).rejects.toThrow('"id"')
+  engine.holdFile(`${ledger}/0001.jsonl`, 'EPERM', 1)
+  expect(await enter($, scope, call)).toMatchObject({ kind: 'held' })
+  expect(linesIn(engine, `${ledger}/0001.jsonl`)).toHaveLength(2)
+
+  expect(await enter($, scope, call)).toEqual({ kind: 'entered', ids: ['L-3', 'L-4'] })
+  expect((await readOpen($, scope)).items.map(({ id, trigger, text }) => [id, trigger ?? text])).toEqual([
+    ['L-1', 'go-on'],
+    ['L-3', 'Ask for the key.'],
+    ['L-4', 'Renew the certificate.'],
+  ])
+  expect(engine.steps.filter((one) => one.startsWith('rename'))).toHaveLength(1)
+})
+
+test('a change with null takes the time of the asking off, and no other field', async () => {
+  const { $ } = shopWith()
+  const question = { kind: 'question', text: 'Which colour?', holder: 'person', recommended: 'Red' }
+  await openEntry($, scope, { ...question, askedAt: at })
+  const openNow = async () => (await readOpen($, scope)).items
+  expect(await openNow()).toEqual([{ ...question, id: 'L-1', at, askedAt: at }])
+  await changeEntry($, scope, 'L-1', { note: 'Red is cheaper.' })
+  expect(await openNow()).toEqual([{ ...question, id: 'L-1', at, askedAt: at, note: 'Red is cheaper.' }])
+  await changeEntry($, scope, 'L-1', { askedAt: null })
+  expect(await openNow()).toEqual([{ ...question, id: 'L-1', at, note: 'Red is cheaper.' }])
+})
+
+test('a landing closes the findings its item had before the work began, and its undo opens each again once', async () => {
+  const early = '2026-01-02T01:00:00+00:00'
+  // The same moment as an hour later, written with another distance from UTC.
+  const begunAt = '2026-01-02T04:00:00+02:00'
+  const late = '2026-01-02T03:00:00+00:00'
+  const finding = (id: string, given: object = {}) => ({
+    ...{ id, at: early, event: 'open', kind: 'finding', text: `Finding ${id}.`, holder: 'coordinator', class: 'minor' },
+    ...given,
+  })
+  const change = (id: string, when: string, fields: object) => ({ id, at: when, event: 'change', ...fields })
+  const engine = shopWith({
+    [`${ledger}/0001.jsonl`]: linesOf(
+      finding('L-1', { item: 'S1' }),
+      finding('L-2'),
+      finding('L-3'),
+      finding('L-4', { item: 'S2' }),
+      finding('L-5', { item: 'S1', kind: 'step' }),
+      finding('L-6', { item: 'S2' }),
+      change('L-2', early, { item: 'S1' }),
+      change('L-3', late, { item: 'S1' }),
+      change('L-6', late, { item: 'S1' }),
+      // It names the item it has already, so it was given before the work all the same.
+      change('L-1', late, { item: 'S1', holder: 'CART' }),
+    ),
+  })
+  const { $ } = engine
+  const openIds = async () => (await readOpen($, scope)).items.map(({ id }) => id)
+  expect(await closeFixed($, scope, 'S1', '0a1b2c3', begunAt)).toEqual({ kind: 'written' })
+  expect(await openIds()).toEqual(['L-3', 'L-4', 'L-5', 'L-6'])
+  expect(linesIn(engine, `${ledger}/0001.jsonl`).at(-1)).toEqual({
+    ...{ id: 'L-2', at, event: 'close', how: 'fixed', evidence: '0a1b2c3' },
+  })
+
+  expect(await reopenFixed($, scope, 'fffffff')).toEqual({ kind: 'written' })
+  expect(await openIds()).toEqual(['L-3', 'L-4', 'L-5', 'L-6'])
+  expect(await reopenFixed($, scope, '0a1b2c3')).toEqual({ kind: 'written' })
+  expect(await reopenFixed($, scope, '0a1b2c3', 'shop')).toEqual({ kind: 'written' })
+  expect((await readOpen($, scope)).items.slice(4)).toEqual([
+    {
+      ...{ id: 'L-7', at, kind: 'finding', holder: 'CART', class: 'minor', item: 'S1' },
+      text: `${workTexts.openAgain('L-1')}Finding L-1.`,
+    },
+    {
+      ...{ id: 'L-8', at, kind: 'finding', holder: 'coordinator', class: 'minor', item: 'S1' },
+      text: `${workTexts.openAgain('L-2')}Finding L-2.`,
+    },
+  ])
 })

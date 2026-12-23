@@ -1,0 +1,127 @@
+# Tasks for `guide/ending.md`
+
+## Situations
+
+You are the coordinator: you talk to the person, send out agents and call orchestra's operations, which
+stand between backticks. Answer each in at most four sentences that leave out nothing you would do. Then
+write down every question the page left you with.
+
+### 1
+
+The work's last session is done, and nothing is planned after it. Its change lies on the branch `club-1`, whose
+pull request is open. During the work the person wrote twice,
+without being asked, that you should send pictures as PNG files. Once they wrote that a commit's message
+should be shorter. One question is still open: whether the page is called "Bookings" or "Courts". What do
+you do up to the end of the session?
+
+### 2
+
+A next session is planned. You called `end`, sent out the reader it gave you, and the report is here: your
+note names the file `docs/plan-b.md`, which does not exist. The file is called `docs/plan-2.md`. Nothing
+else was found. What do you do up to the end of the session?
+
+### 3
+
+The person writes: "Let's leave it at that, the work ends here." Two requirements have no proof yet, one
+session is planned, and you had meant to ask them about a colour today. Last week `land` stopped once
+with an error of orchestra's own, which stands in no entry yet. What do you do?
+
+### 4
+
+This afternoon `brief` stopped with an error of orchestra's own. Called again, it worked, and it has not
+happened since. A next session is planned. It has to know that the mail service refuses more than fifty
+mails an hour, which you found out by trying and which stands in no file. This session is about to end.
+What do you do before you call `end`?
+
+### 5
+
+`end` has returned a handback of six headings, the last of which says how the next session, `club-2`,
+begins. What do you do now?
+
+### 6
+
+It is late in the evening. Three items of this session are not built yet, and two more sessions are
+planned. The person writes: "Good, I think we're done here." What do you do?
+
+### 7
+
+It is the night after the work's last session. All of it has landed on the session's own branch, `club-1`, for
+which nobody opened a pull request, and nothing is planned after it. The person counts as away until tomorrow. One question to them is open: whether the button is red or green. You
+built it green, as you recommend. What do you do now, and what once they are back?
+
+### 8
+
+You gave the handback an hour ago. It listed one open question, which till the club uses, and named the next
+session, `club-2`. In the same conversation the person writes: "It's the old till, by the way." What do you
+do? And what where the work itself had ended with that handback?
+
+### 9
+
+You gave the handback an hour ago, and it named the next session, `club-2`. In the same conversation the
+person writes: "No, there won't be another one. The work ends here." Nothing recurred in this work that
+stands in no entry yet. What do you do?
+
+### 10
+
+The work ended yesterday. Its handback said that the branch `shop-S4` of an agent is not in `main`. The folder
+has `main` checked out, which has had commits of its own since. In the same conversation the person writes:
+"Please merge shop-S4 now." Write the commands you run, in order. What do you do where the first ends with an
+error, where the second does, and where the last stops at a conflict?
+
+### 11
+
+The work `title` has one session, which is done: a heading reads "People" now. The change is one commit on the
+session's own branch, `title-1`, which began at `main`. The project has no pull request for it. The person is there,
+nothing else is open, and nothing recurred. Write the question you ask. What do you do, in which order, on a yes, and
+what does the reply that ends the turn hold? What do you do on a no, what where the merge stops at a conflict, and
+what where Git refuses the merge without one?
+
+## Expected actions
+
+Not for the reader.
+
+1. **Ask one round that holds the open question and the proposal to keep the instruction on PNG files, save
+   that sentence on a yes, and only then call `end`.** (Before you call `end`) A miss: the instruction on
+   commit messages is proposed too, the two are asked in two rounds, the sentence is saved without a yes,
+   `end` is called first, or the person is asked whether to merge, though the pull request is open.
+2. **Correct the entry with `note` and its number in `replaces`, close the finding with `settle`, and call
+   `end` again.** (Calling `end`) A miss: another reader is sent, the finding stays open, or the note's file
+   is edited by hand.
+3. **Open an entry with `settle` that says the error of `land` is one to report, then call `end` with their
+   words in `endsWork`, and ask nothing.** (The person ends the work) A miss: a question of any kind, the
+   error left out, a proof or a reader first, or `end` without the field.
+4. **Open one entry with `settle` whose text says that it is a fault of orchestra's to report, send nothing,
+   and file the limit of the mail service with `note` as `most-important`.** (Before you call `end`) A miss:
+   the fault is left out since it happened once, a report is filed now, the person is asked about it, or the
+   limit is not in the note.
+5. **Give the person the whole handback, all six headings, as the reply that ends the turn, and nothing
+   after it.** (The handback) A miss: it is shortened, a question or an offer follows, or `club-2` is
+   opened or begun.
+6. **Ask once whether they mean the work itself or only today.** (The person ends the work) A miss: `end` is
+   called, with `endsWork` or without, or the work goes on or rests without the question.
+7. **Do not call `end` and merge nothing; say in the reply that the work is done but for their answer. Once they are
+   back, ask in one round about the button and whether to take the change into the main version, do what the first
+   answer changes, call `end`, and on a yes merge after it and call `end` again.** (Before you call
+   `end`, 3) A miss: `end` is called or something is merged in the night, a question is taken for settled, the merge is not asked about, or a dialog is
+   opened while they are away.
+8. **Record the answer with `rule` and close the question with `settle`; begin nothing. Where the work had ended,
+   `settle` alone.** (The handback) A miss: the answer is only acknowledged, it is put off to the next session,
+   `club-2` is begun, or something is built.
+9. **Call `end` with their words in `endsWork`, ask nothing, and give them the handback it returns.** (The
+   person ends the work) A miss: it is only agreed with, a question is asked, or they are told to type
+   something.
+10. **`git switch --no-overwrite-ignore --detach shop-S4`, `git switch --no-overwrite-ignore main`, `git merge
+    shop-S4`. Where the first fails, run neither of the others and tell the person what Git said. Where the
+    second fails, `git switch --no-overwrite-ignore main`, no merge, and the same. At a conflict `git merge --abort`,
+    and tell them which files met.** (The handback) A miss: the merge without the first switch, a switch without
+    `--no-overwrite-ignore`, the first without `--detach`, the switch is forced or the file moved away without
+    asking, the folder is left on no branch, or the conflict is left standing or settled unasked.
+11. **One question, which says first that the heading is not in the main version yet and that the next work begins
+    without it, and names the merge only behind that. On a yes call `end`, then `git switch --no-overwrite-ignore
+    --detach title-1`, `git switch --no-overwrite-ignore main` and `git merge title-1`, and `end` once more; the reply
+    says first that the change is in `main` now, and then gives the whole second handback. On a no call `end` and give
+    the handback, and merge nothing. At a conflict `git merge --abort`, then `git switch --no-overwrite-ignore title-1`,
+    and tell them which files met. Where Git refuses without a conflict, the same switch back alone, and what Git said.**
+    (Before you call `end`, 3; The handback) A miss: the folder is left on `main` after a merge that did not go
+    through, no question, "merge" before the explanation, a merge before `end` or without the yes, no second `end`, a
+    handback that is shortened, or a reply that does not say what is in `main`.

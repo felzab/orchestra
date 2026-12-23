@@ -12,15 +12,18 @@
 #               among them on every system, and on macOS capitals and the accent as a sign of its own
 #   blocked     where nothing can be written into orchestra's cache folder, or into its data folder alone, `doctor` names
 #               that folder and ends with 1
+#   render      a browser of this computer takes a picture of a page at the width of a phone and at that of a wide screen,
+#               without which `render` does not end with 0. Of a page whose script never ends it takes none, and leaves
+#               neither the browser's folder nor, where `pgrep` can tell, a process of it
 #
 # <folder> must not exist yet, since an earlier run's files would change the result. `scripts/candidate.sh <folder>
 # loaded` goes first: where somebody is signed in, a model could answer in place of a mod that did not load.
 set -euo pipefail
 
 case $#:${2:-} in
-  2:beside | 2:workspace | 2:doctor | 2:blocked) ;;
+  2:beside | 2:workspace | 2:doctor | 2:blocked | 2:render) ;;
   *)
-    echo "usage: drive.sh <folder> beside|workspace|doctor|blocked" >&2
+    echo "usage: drive.sh <folder> beside|workspace|doctor|blocked|render" >&2
     exit 64
     ;;
 esac
@@ -29,6 +32,8 @@ mkdir "$1"
 folder=$(cd "$1" && pwd -P)
 # Orchestra answers with a path as Windows writes it.
 if command -v cygpath >/dev/null; then folder=$(cygpath -m "$folder"); fi
+# What the runs keep of their conversations goes with the folder, and nobody is signed in there.
+export CLAUDE_CONFIG_DIR="$folder/config"
 
 fail() {
   echo "drive.sh: $1" >&2
@@ -43,9 +48,9 @@ expect() {
   [ "$code" -eq "$wanted" ] || fail "'$*' ended with $code and not with $wanted"
 }
 
-# run <folder> <prompt>: what it prints is kept in <folder>/said.txt too
+# run <folder> <prompt> [claude's arguments]: what it prints is kept in <folder>/said.txt too
 run() {
-  bash "$here/candidate.sh" "$1" "$2" </dev/null | tee "$1/said.txt"
+  bash "$here/candidate.sh" "$@" </dev/null | tee "$1/said.txt"
 }
 
 # open <folder> <work>
@@ -111,5 +116,18 @@ case $2 in
       grep '^- failed: ' "$folder/said.txt" | grep -qF "$folder/$root/orchestra/doctor/" ||
         fail "no failed step of doctor names $folder/$root"
     done
+    ;;
+  render)
+    echo '<!DOCTYPE html><title>Page</title><h1>A page</h1>' >"$folder/page.html"
+    expect 0 open "$folder" first
+    # Only the conversation whose session is open has a folder for pictures.
+    expect 0 run "$folder" "/orchestra:do render view=\"$folder/page.html\" widths=[390,1280]" -c
+    echo '<!DOCTYPE html><title>Page</title><script>for (;;);</script>' >"$folder/endless.html"
+    expect 1 run "$folder" "/orchestra:do render view=\"$folder/endless.html\" widths=[390]" -c
+    grep -qF 'had not finished after 20 seconds' "$folder/said.txt" || fail "render did not give up the page that never ends"
+    left=$(find "$folder/cache" -name 'profile-*')
+    [ -z "$left" ] || fail "render left $left"
+    # Each process of the browser names its folder there. This script names the one above alone.
+    if command -v pgrep >/dev/null && pgrep -f "$folder/cache"; then fail "render left these processes"; fi
     ;;
 esac

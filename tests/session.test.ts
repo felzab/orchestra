@@ -9,7 +9,7 @@ test('each tool is registered by name, and one that is refused costs only itself
   const begin = 'orchestra: $.tool.register: allowedMcpServers (managed): plugins outside policy may not add tools'
   const engine = makeCaller({}, { begin })
   await registerTools(engine.$)
-  expect(engine.tools).toHaveLength(14)
+  expect(engine.tools).toHaveLength(26)
   expect(engine.tools.map(({ name }) => name)).not.toContain('begin')
   // Claude Code lists a tool by its name alone as long as nothing is said of it.
   expect(engine.tools.filter((spec) => 'isDeferred' in spec)).toEqual([])
@@ -23,7 +23,7 @@ test('a tool that Claude Code does not take for a mistake of ours is a fault as 
   const open = 'orchestra: $.tool.register: inputSchema.type must be "object" (host check)'
   const engine = makeCaller({}, { open })
   await registerTools(engine.$)
-  expect(engine.tools).toHaveLength(14)
+  expect(engine.tools).toHaveLength(26)
   expect(refusedTools()).toEqual([{ operation: 'open', reason: open }])
   expect(faultsIn(engine)).toHaveLength(1)
   expect(shownIn(engine)[0]).toStartWith('Orchestra had a fault of its own in "open".')
@@ -83,10 +83,10 @@ test('the work a conversation went on with last is found at the start, and its t
   await findHeldWork(engine.$, await makeScope(engine.$, run))
   expect([engine.state.get('heldWork'), engine.state.get('offered')]).toEqual(['shop', true])
 
-  // Between two sessions the work is still this conversation's, and nothing is offered.
+  // Between two sessions the work is still this conversation's, and the person answers its handback here.
   const between = makeCaller(worked(me, { end: recorded.createdAt }))
   await findHeldWork(between.$, await makeScope(between.$, run))
-  expect([between.state.get('heldWork'), between.state.get('offered')]).toEqual(['shop', undefined])
+  expect([between.state.get('heldWork'), between.state.get('offered')]).toEqual(['shop', true])
 
   const plain = makeCaller(worked('other'))
   await findHeldWork(plain.$, await makeScope(plain.$, run))

@@ -23,10 +23,19 @@ export type History =
   /** A repository stands there and git cannot read it, so nothing is set up. `refusal` holds git's own words. */
   | { readonly git: 'unreadable'; readonly refusal: string }
 
-/** What `begin` says of a folder and `open` judges by. */
+/** From so many bytes on the first commit takes a minute or more, about one for each such part. */
+export const largeFrom = 1_100_000_000
+/** From here on it comes near the ten minutes after which a command of the program ends, so Git is not set up there. */
+export const tooLargeFrom = 7_500_000_000
+
+/** What `begin` says of a folder. */
 export interface FolderLook {
   readonly git: History['git']
+  /** Whether a repository without a commit stands there, beside a `no`. */
+  readonly hasRepository: boolean
   readonly notes: readonly FolderNote[]
+  /** How many bytes the files hold that the walk met, or `null` where there was no walk. It goes into no other project. */
+  readonly size: number | null
 }
 
 /** Where the whole folder is copied to. The program gives no command for it and copies nothing itself. */
@@ -43,8 +52,13 @@ export interface Synced {
 
 type FolderNote =
   | ({ readonly kind: 'synced' } & Synced & WayOut)
-  /** `name` holds the words that follow "This folder is", such as "your home folder". */
-  | { readonly kind: 'refusedPlace'; readonly name: string }
-  | { readonly kind: 'innerRepository'; readonly path: string }
+  /** `name` holds the words behind "This folder is" and "I do not set up Git for", such as "your home folder". */
+  | {
+      readonly kind: 'refusedPlace'
+      readonly name: string
+      /** The repository whose top this place is, where the person opened a folder further down in it, or `null`. */
+      readonly repository: string | null
+    }
+  | { readonly kind: 'innerRepository'; readonly paths: readonly string[] }
   | { readonly kind: 'ignoredByOuter'; readonly outer: string }
   | { readonly kind: 'uncommitted'; readonly paths: readonly string[] }

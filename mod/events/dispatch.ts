@@ -9,8 +9,9 @@ import type {
   TurnStepInput,
 } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
-import { getsTree, typeOf, type Job } from '../core/jobs.ts'
-import { modelOf, strongestAllows } from '../core/model.ts'
+import { typeOf } from '../core/jobs.ts'
+import { agentCallOf, modelOf } from '../core/model.ts'
+import { isPlanning } from '../core/names.ts'
 import { briefFile, messagesFile, scratchFolder, sessionCacheFolder, startedFile, workFolder } from '../core/paths.ts'
 import { type OrderFacts, readFacts } from '../core/order.ts'
 import { promptFiles, promptOf } from '../core/prompt.ts'
@@ -37,7 +38,9 @@ import {
 } from '../io/store.ts'
 import { endUnwritten } from '../io/work.ts'
 import { type Asking, passes, refuse, type Run, withContext, withUnsaved } from '../ops/do.ts'
+import { getsOwnTree } from '../ops/brief.ts'
 import { markReportFault } from '../ops/report.ts'
+import { briefGitTexts } from '../text/brief-git.ts'
 import { endTexts } from '../text/report.ts'
 import { dispatchRefusals, dispatchSteps, holdTexts, limitError, unclaimed } from '../text/dispatch.ts'
 import { takeoverStrings } from '../text/takeover.ts'
@@ -101,22 +104,26 @@ async function takeSpawned(id: string): Promise<readonly string[] | null> {
 }
 
 /**
- * The call as it was made, but that an agent of orchestra's runs on the model and effort its definition names: for a call
- * that a refusal's pass lets through, and for one that goes on past a fault of the handler. Any other agent's call is
- * given back as it is.
+ * Where a call is another than the one `brief` gives, each such field and the value it should have, `undefined` for none.
+ * The type and the name are the order's already, and the other fields in `kept` are free.
  */
-export function onDefinition<E extends ToolCallInput>(e: E): E {
-  const fields = e as unknown as Readonly<Record<string, unknown>>
-  if (!isOwnType(fields.subagent_type)) return e
-  const left = Object.entries(fields).filter(([field]) => field !== 'model' && field !== 'effort')
-  return Object.fromEntries(left) as unknown as E
+function differencesOf(
+  fields: Readonly<Record<string, unknown>>,
+  given: Readonly<Record<string, unknown>>,
+): readonly (readonly [field: string, value: unknown])[] {
+  // Claude Code sets `consent` beside the arguments.
+  const free = [...kept, 'consent']
+  return Object.keys({ ...given, ...fields })
+    .filter((field) => !free.includes(field) && fields[field] !== given[field])
+    .map((field) => [field, given[field]])
 }
 
 /**
  * The answer to an `Agent` call. A call of orchestra's own types, in a conversation that holds a live session, finds its
  * order by its `name`, and goes on by `goOn` with the prompt, model, effort and isolation the order calls for. Where an
- * entry of `holds` holds it, or Claude Code's limit on agents at once, it waits in the ledger instead. Each path that lets
- * the call through calls `goOn` once, and a refusal never. Where the agent gets a tree, `steps` puts the command of its
+ * entry of `holds` holds it, or Claude Code's limit on agents at once, it waits in the ledger instead. In the permission
+ * modes `auto` and `plan` it goes on as it came, and is refused where it is another than `brief` gives. Each path that
+ * lets the call through calls `goOn` once, and a refusal never. Where the agent gets a tree, `steps` puts the command of its
  * set-up to the person first, for an agent of any other type too, since every tree made in a live session is set up. Such an
  * agent may get its tree by its own definition, which the call does not show, so each says what its start left to say. In
  * a chat without a work it goes on after a look at the state alone.
@@ -143,7 +150,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
     // so the answer says that nothing waits.
     const name = typeof fields.name === 'string' && isName(fields.name) ? fields.name : null
     const held = await findHold(holds, scope, name ?? '')
-    return held === null ? run.goOn(e) : { deny: holdTexts.heldUnkept(name ?? type) }
+    return held === null ? run.goOn(e) : { deny: holdTexts.heldUnkept(name ?? type, held.trigger) }
   }
 
   const agentId = e.agentId ?? null
@@ -169,7 +176,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
       const who = name ?? type
       return { deny: await holdBack($, scope, dispatchEntry(name, who, held.trigger, false), { ...held, who }) }
     }
-    return goOnUnordered($, onDefinition(e), run, { scope, steps, unsaved })
+    return goOnUnordered($, e, run, { scope, steps, unsaved })
   }
   if (name === null) return refuseUnordered(dispatchRefusals.noName)
   const order = await readOrder($, live.folder, name)
@@ -178,31 +185,36 @@ export async function answerAgentCall<E extends ToolCallInput>(
   if (ordered !== type) return refuseUnordered(dispatchRefusals.otherType(name, ordered, type))
 
   const settings = await readSettings($, scope)
-  const isPlanSession = live.session.name === `${live.work}-plan`
-  // The order asks for the strongest model where the entry let the job have it, and the call's own `model` counts for
-  // nothing. The person may have lowered the entry since, so it is asked again here.
-  const { isStrongest } = order
-  if (isStrongest && !strongestAllows(settings.layers, order.job, isPlanSession)) {
-    const { value } = settings.inForce.strongestModelFor
-    return deny(standing(dispatchRefusals.strongest(JSON.stringify(value), order.job)))
-  }
+  const isPlanSession = isPlanning({ name: live.work, kind: live.kind }, live.session.name)
   const held = await findHold(holds, scope, name)
   if (held !== null) {
     return { deny: await holdBack($, scope, dispatchEntry(name, name, held.trigger, true), { ...held, who: name }) }
   }
-  const { model, effort } = modelOf(settings.layers, isStrongest)
-  const prompt = await promptFor($, scope, { order, isPlanSession, path: briefFile(live.folder, name) })
-  const treeRoot = await treeRootFor($, scope, order.job)
-  const rewritten = {
-    ...Object.fromEntries(Object.entries(fields).filter(([field]) => kept.includes(field))),
-    prompt,
-    model,
-    effort,
-    ...(treeRoot === null ? {} : { isolation: 'worktree' }),
+  const { layers } = settings
+  const path = briefFile(live.folder, name)
+  const { root: treeRoot, refusal } = await treeFor($, scope, live.folder, order)
+  // The order names a tree, and without one the agent would work in the person's own folder.
+  if (fields.isolation === 'worktree' && refusal !== null) return deny(standing(refusal))
+  let onward = e
+  // There Claude Code can refuse a call that a hook changed after its review (docs/platform.md, "A rewritten `Agent` call
+  // in auto mode").
+  const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
+  if (mode === 'auto' || mode === 'plan') {
+    const { job, item } = order
+    const given = agentCallOf({ name, job, item: item ?? '', path, hasTree: treeRoot !== null, layers })
+    const differences = differencesOf(fields, { ...given })
+    if (differences.length > 0) return deny(standing(dispatchRefusals.changed(name, differences)))
+  } else {
+    onward = {
+      ...Object.fromEntries(Object.entries(fields).filter(([field]) => kept.includes(field))),
+      prompt: await promptFor($, scope, { order, isPlanSession, path }),
+      ...modelOf(layers),
+      ...(treeRoot === null ? {} : { isolation: 'worktree' }),
+    } as unknown as E
   }
 
   if (treeRoot !== null) await askSetUp(steps, scope, settings)
-  const { claimed, sending, path } = await claimRecord($, scope, live, { name, type, order, treeRoot })
+  const { claimed, sending, path: record } = await claimRecord($, scope, live, { name, type, order, treeRoot })
   if (claimed.kind === 'taken') return deny(standing(dispatchRefusals.started(name)))
   if (claimed.kind !== 'written') return { deny: unclaimed(name, reasonOf(claimed)) }
 
@@ -213,12 +225,12 @@ export async function answerAgentCall<E extends ToolCallInput>(
    * since the call may have been abandoned, which aborts the handler's.
    */
   const release = async (): Promise<void> => {
-    const removed = await removeFile($, { ...scope, signal: new AbortController().signal }, path)
+    const removed = await removeFile($, { ...scope, signal: new AbortController().signal }, record)
     failOn([removed], dispatchSteps.release)
   }
   let result: ToolCallResult
   try {
-    result = await run.goOn(rewritten as unknown as E)
+    result = await run.goOn(onward)
   } catch (error) {
     if ((await takeSpawned(id)) === null) await release()
     throw error
@@ -293,15 +305,24 @@ async function askSetUp(steps: StartSteps, scope: Scope, { inForce }: Settings):
 }
 
 /**
- * The main checkout, under which the tree of an agent on this job is made, or `null` where the agent gets none. In a
- * linked worktree the tree lies under the main checkout (docs/platform.md, D24).
+ * `root` is the main checkout, under which the tree of the order's agent is made, or `null` where the agent gets none. In a
+ * linked worktree the tree lies under the main checkout (docs/platform.md, D24). `refusal` is the sentence on a Git that
+ * gives no answer, where the agent would get a tree. `folder` is the work's.
  */
-async function treeRootFor($: EngineInterface, scope: Scope, job: Job): Promise<string | null> {
-  if (!getsTree(job)) return null
+async function treeFor(
+  $: EngineInterface,
+  scope: Scope,
+  folder: string,
+  order: OrderRead,
+): Promise<{ readonly root: string | null; readonly refusal: string | null }> {
+  if (!(await getsOwnTree($, folder, order))) return { root: null, refusal: null }
   const { workspace } = scope.place
   const history = await historyOf($, workspace)
-  if (history.git !== 'yes') return null
-  return history.mainCheckout === null ? workspace : spellPath($, history.mainCheckout)
+  if (history.git === 'missing') return { root: null, refusal: briefGitTexts.gitMissing }
+  if (history.git === 'unreadable') return { root: null, refusal: briefGitTexts.gitUnreadable(history.refusal) }
+  if (history.git === 'no') return { root: null, refusal: null }
+  const root = history.mainCheckout === null ? workspace : await spellPath($, history.mainCheckout)
+  return { root, refusal: null }
 }
 
 /**
@@ -662,7 +683,7 @@ async function recordUnsent(
   const found = await orderedIn($, scope, name, e.subagentType)
   if (found === null) return
   const { live, order } = found
-  const treeRoot = await treeRootFor($, scope, order.job)
+  const { root: treeRoot } = await treeFor($, scope, live.folder, order)
   const { claimed, sending } = await claimRecord($, scope, live, { name, type: e.subagentType, order, treeRoot })
   if (claimed.kind === 'taken') return
   failOn([claimed])
@@ -774,7 +795,7 @@ async function answerResume(
       name,
       holdBack: async (held) => {
         // A landing ends by itself within minutes, so its message waits in no ledger and the sender sends it again.
-        if (held.trigger !== 'go-on') return held.sentence
+        if (held.trigger.startsWith('landed:')) return held.sentence
         // One that `SendMessage` recorded is the file's last, written just before it went on, and its entry names it by
         // time. Where the same text was held before and stands as not delivered, the entry names that first one, so that
         // the message held again finds its entry.
@@ -784,7 +805,9 @@ async function answerResume(
         const all = messagesOf(file)
         const last = all.at(-1)
         // One sent by a ref, or by the program itself, stands in no messages file, so an entry could point at none.
-        if (last === undefined || e.prompt === '' || last.text !== e.prompt) return holdTexts.heldUnkept(name)
+        if (last === undefined || e.prompt === '' || last.text !== e.prompt) {
+          return holdTexts.heldUnkept(name, held.trigger)
+        }
         const { at } = all.find((one) => one.text === e.prompt && isUndelivered(file, one.at)) ?? last
         const text = holdTexts.message(name, messages, at)
         const entry = { kind: 'message', text, holder: 'coordinator', trigger: held.trigger, agent: name }
@@ -856,9 +879,14 @@ async function noteResume(
     await closeWaiting($, scope, { work, name, kind: 'message' })
   }
   const logged =
-    resumed.as === 'sendBack' && record.kind === 'written'
-      ? await logLine($, scope, 'sentBack', { agent: name, round: resumed.round })
-      : null
+    record.kind !== 'written'
+      ? null
+      : resumed.as === 'sendBack'
+        ? await logLine($, scope, 'sentBack', { agent: name, round: resumed.round })
+        : resumed.as === 'message'
+          ? // `land` reads from it when the agent's last round began.
+            await logLine($, scope, 'messaged', { agent: name, round: resumed.round + 1 })
+          : null
   failOn([record, ...(logged === null ? [] : [logged])])
 }
 
@@ -892,7 +920,7 @@ async function resumeUnindexed(
     steps,
     isUnderWay,
     name: name ?? '',
-    holdBack: () => Promise.resolve(holdTexts.heldUnkept(who)),
+    holdBack: ({ trigger }) => Promise.resolve(holdTexts.heldUnkept(who, trigger)),
     write: null,
   })
 }

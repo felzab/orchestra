@@ -21,13 +21,12 @@ const standing = [
   ...drives(87, 88),
   'D91',
 ]
-// What is not tried yet says so in one of three clauses, each in the named drives alone.
-const mayWait: (string | undefined)[] = ['D76']
-const moved = ['D13', 'D32', 'D36', 'D38', 'D39', 'D44', 'D71', 'D72', 'D75', 'D87']
+// What is not tried yet says so in one of two clauses, each in the named drives alone.
+const moved = ['D13', 'D32', 'D36', 'D39', 'D44', 'D71', 'D72', 'D75', 'D87']
 const notMade = ['D13', 'D74', 'D85']
 // Of these no part is tried yet, so the clause stands in the verdict's place. In any other drive it would hide that
 // the verdict is missing.
-const untried: (string | undefined)[] = ['D39', 'D72', 'D76']
+const untried: (string | undefined)[] = ['D39', 'D72']
 
 const section = page.split(/^## /m).find((part) => /^The drives\r?\n/.test(part)) ?? ''
 // A `\|` is a pipe inside a cell, as in a command.
@@ -67,11 +66,11 @@ test('no row has an empty cell or a bare pipe', () => {
   )
 })
 
-test('only the drives that may wait do', () => {
+test('no drive waits', () => {
   // The claim, the second cell, may speak of waiting. In every other cell these words mean a part not yet
   // tried, so a wait that was seen is worded another way, such as "is held until".
   const waiting = rows.filter(
-    ([id, , ...told]) => !mayWait.includes(id) && told.some((cell) => /\bwait(s|ing)? (for|until)\b/i.test(cell)),
+    ([, , ...told]) => told.some((cell) => /\bwait(s|ing)? (for|until)\b/i.test(cell)),
   )
   assert.deepEqual(
     waiting.map(([id]) => id),

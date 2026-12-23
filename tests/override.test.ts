@@ -23,9 +23,8 @@ const session = (number: number, end: string | null): Work['sessions'][0] => ({
   conversations: [{ id: me, title: null, since: at }],
   start: at,
   end,
-  way: 'full',
+  way: 'thorough',
   wayReason: null,
-  changedLinesAtOpen: null,
   stoppedAt: null,
 })
 
@@ -37,7 +36,6 @@ async function makeWork(...ends: readonly (string | null)[]): Promise<Engine> {
     kind: 'build',
     workspace: '/shop',
     remote: null,
-    capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
     pluginVersion: '1.0.0',
     createdAt: at,
     confirmed: at,
@@ -55,7 +53,6 @@ function makeFolder(files: Readonly<Record<string, string>> = {}): Engine {
   const engine = makeEngine({ conversation: me, env: { HOME: '/home/ada' }, files: { '/shop/a.txt': '', ...files } })
   const $ = {
     ...engine.$,
-    session: { ...engine.$.session, redact: (text: string) => Promise.resolve(text) },
     process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
   } as unknown as EngineInterface
   return { ...engine, $ }

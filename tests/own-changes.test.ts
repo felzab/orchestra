@@ -119,7 +119,7 @@ test('without git that answers going on stops, and git is asked nothing for a se
     }) as unknown as EngineInterface
   const onBranch = cutAt('0a1b2c3')
   for (const [engine, ends] of [
-    [$, stops(folderTexts.install.linux)],
+    [$, stops(`${folderTexts.install.linux}\n${ownChangesTexts.goesOnAlone}`)],
     [failing(refusal), stops(workTexts.gitRefusal(refusal))],
     [
       failing('fatal: not a git repository (or any of the parent directories): .git'),

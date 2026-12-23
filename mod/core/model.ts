@@ -1,11 +1,14 @@
-// The model and effort an agent of orchestra's runs on, which the dispatch names on its `Agent` call.
+// The `Agent` call that starts an agent of orchestra's, and the model and effort the agent runs on.
 //
-// They are set on the call and nowhere later, so that the person's own variables win as Claude Code lets them
+// The two are set on the call and nowhere later, so that the person's own variables win as Claude Code lets them
 // (docs/platform.md, D34): CLAUDE_CODE_SUBAGENT_MODEL_FORCE with CLAUDE_CODE_SUBAGENT_MODEL over the model, and
-// CLAUDE_CODE_EFFORT_LEVEL over the effort, which a step's own effort would beat.
+// CLAUDE_CODE_EFFORT_LEVEL over the effort, which a step's own effort would beat. In the modes `auto` and `plan` the
+// call goes on as it came, with the model that `brief` gave, and the effort is the definition's.
+import { briefCallTexts } from '../text/brief.ts'
+import { dispatchTexts } from '../text/dispatch.ts'
 import type { Layers } from './config.ts'
 import { settingOf } from './config.ts'
-import type { Job } from './jobs.ts'
+import { type Job, typeOf } from './jobs.ts'
 
 /** What the `Agent` call names. The model is one of Claude Code's four names, which it resolves itself. */
 export interface ModelOfCall {
@@ -14,26 +17,44 @@ export interface ModelOfCall {
 }
 
 /**
- * Whether the person's `strongestModelFor` lets an agent on this job run on the strongest model: `plans-and-designs` a
- * `build` or `fix` in a plan session, `plans-designs-and-riskiest-review` besides these the four `review-` jobs, and
- * `nothing`, the default, none. A project's file cannot set it.
+ * The model and effort of one agent. The person's `agentModel` decides the model, which a project's file cannot set. The
+ * effort is always `high`.
  */
-export function strongestAllows(layers: Layers, job: Job, isPlanSession: boolean): boolean {
-  const { value } = settingOf('strongestModelFor', layers)
-  const plans = isPlanSession && (job === 'build' || job === 'fix')
-  if (value === 'plans-and-designs') return plans
-  if (value === 'plans-designs-and-riskiest-review') return plans || job.startsWith('review-')
-  return false
+export function modelOf(layers: Layers): ModelOfCall {
+  const { value } = settingOf('agentModel', layers)
+  return { model: typeof value === 'string' ? value : 'opus', effort: 'high' }
 }
 
-/**
- * The model and effort of one agent. `strongest` is whether the coordinator asked for the strongest model and
- * `strongestAllows` lets it, read again where the agent is dispatched, since the person may change the entry after the
- * order was written: where it holds, the agent runs on `fable`. Otherwise the person's `agentModel` decides, which a
- * project's file cannot set. The effort is always `high`.
- */
-export function modelOf(layers: Layers, strongest: boolean): ModelOfCall {
-  const { value } = settingOf('agentModel', layers)
-  const chosen = typeof value === 'string' ? value : 'opus'
-  return { model: strongest ? 'fable' : chosen, effort: 'high' }
+/** What the `Agent` call for an order is built from. */
+export interface Ordered {
+  readonly name: string
+  readonly job: Job
+  readonly item: string
+  /** The order's file. */
+  readonly path: string
+  /** Whether the agent gets a tree of its own. */
+  readonly hasTree: boolean
+  readonly layers: Layers
+}
+
+/** The `Agent` call that starts the agent of an order. */
+interface AgentCall {
+  readonly subagent_type: string
+  readonly name: string
+  readonly description: string
+  readonly prompt: string
+  readonly isolation?: 'worktree'
+  readonly model: string
+}
+
+/** The call as `brief` gives it. In the modes `auto` and `plan` the dispatch holds the coordinator's call to it. */
+export function agentCallOf({ name, job, item, path, hasTree, layers }: Ordered): AgentCall {
+  return {
+    subagent_type: `orchestra:${typeOf(job)}`,
+    name,
+    description: briefCallTexts.description(job, item),
+    prompt: dispatchTexts.orderLine(path),
+    ...(hasTree ? { isolation: 'worktree' } : {}),
+    model: modelOf(layers).model,
+  }
 }

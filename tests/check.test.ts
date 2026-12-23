@@ -3,7 +3,7 @@
 import type { AgentInfo, EngineInterface, ToolCheckInput, ToolCheckResult } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { answerCheck } from '../mod/events/check.ts'
-import { answerFrom, data, faultsIn, makeCaller, me, worked } from './caller.ts'
+import { answerFrom, data, faultsIn, makeCaller, me, recorded, worked } from './caller.ts'
 
 const work = `${data}/shop`
 const session = '/home/ada/.cache/orchestra/shop/shop-1'
@@ -57,6 +57,8 @@ interface Checked {
   readonly listed: number
   /** How many files in `started/` were read. */
   readonly startedRead: number
+  /** How often the disk was asked for anything. */
+  readonly looks: number
 }
 
 interface Setting {
@@ -67,6 +69,8 @@ interface Setting {
   readonly platform?: 'linux' | 'windows'
   /** A folder whose look the person's rules refuse: Claude Code answers it as unknown, with no `realPath`. */
   readonly refused?: string
+  /** A folder that this user may not look into, so that the look itself fails. */
+  readonly barred?: string
   /** Links beside those every check has. */
   readonly linked?: Readonly<Record<string, string>>
   /** Where the cache folder's files really lie, which `~/.cache` then links to. */
@@ -77,6 +81,8 @@ interface Setting {
   readonly files?: Readonly<Record<string, string>>
   /** The work this conversation held, where the folder's file names another one now. */
   readonly heldWork?: string
+  /** Values of the state beside it. */
+  readonly state?: Readonly<Record<string, unknown>>
 }
 
 /** Checks one call of the agent `a1`, a runner of orchestra's unless `agents` says otherwise, over `beneath`. */
@@ -89,11 +95,13 @@ async function check(
     agentId = 'a1',
     platform = 'linux',
     refused,
+    barred,
     linked = {},
     cacheAt,
     index = {},
     files: more = {},
     heldWork,
+    state = {},
   }: Setting = {},
 ): Promise<Checked> {
   const isWindows = platform === 'windows'
@@ -119,8 +127,10 @@ async function check(
   const env: Record<string, string> = isWindows ? { USERPROFILE: 'C:\\Users\\Ada' } : { HOME: '/home/ada' }
   const engine = makeCaller({ files, env, platform })
   if (heldWork !== undefined) engine.state.set('heldWork', heldWork)
+  for (const [key, value] of Object.entries(state)) engine.state.set(key, value)
   let listed = 0
   let startedRead = 0
+  let looks = 0
   const { stat, list, read } = engine.$.fs
   // A drive's letter answers to either case, as on Windows.
   const onDisk = (path: string): string => path.replace(/^[a-z]:/, (drive) => drive.toUpperCase())
@@ -136,11 +146,17 @@ async function check(
     fs: {
       ...engine.$.fs,
       read: (path: string) => {
+        looks += 1
         if (path.includes('/started/')) startedRead += 1
         return read(onDisk(path))
       },
-      list: (path: string) => list(onDisk(path)),
+      list: (path: string) => {
+        looks += 1
+        return list(onDisk(path))
+      },
       stat: async (path: string) => {
+        looks += 1
+        if (barred !== undefined && path.startsWith(barred)) throw new Error(`$.fs.stat(${path}) failed: EACCES`)
         if (refused !== undefined && (path === refused || path.startsWith(`${refused}/`))) {
           return { kind: 'other', size: 0, mtimeMs: 0, isLink: true }
         }
@@ -162,7 +178,7 @@ async function check(
       return Promise.resolve(beneath)
     },
   })
-  return { verdict, beneath: calls, listed, startedRead }
+  return { verdict, beneath: calls, listed, startedRead, looks }
 }
 
 const allowed: ToolCheckResult = { decision: 'allow' }
@@ -250,14 +266,124 @@ test('a place whose look is refused admits nothing and takes nothing from the ot
   expect((await check('Read', { file_path: `${elsewhere}/secret.txt` }, refused)).verdict).toEqual(asked)
 })
 
-test("a shell command, another agent's call and the coordinator's are left as Claude Code answers", async () => {
+test('a path that this user may not look at is left to Claude Code, and the rule does not break on it', async () => {
+  for (const [tool, input] of [
+    ['Glob', { pattern: '*', path: `${elsewhere}/uv` }],
+    ['Read', { file_path: `${work}/link/secret.txt` }],
+  ] as const) {
+    const { verdict } = await check(tool, input, { barred: tool === 'Glob' ? elsewhere : `${work}/link` })
+    expect([tool, verdict]).toEqual([tool, asked])
+  }
+})
+
+test("a shell command, another agent's call and a chat's of any other file are left as Claude Code answers", async () => {
   const shell = await check('Bash', { command: `cat ${work}/briefs/S7-EXERCISE.md` })
   const helped = await check('Read', brief, { agents: [helper], agentId: 'a2' })
-  const coordinator = await check('Read', brief, { agentId: null })
-  expect([shell.verdict, helped.verdict, coordinator.verdict]).toEqual([asked, asked, asked])
+  const chat = await check('Read', { file_path: `${elsewhere}/secret.txt` }, inChat)
+  expect([shell.verdict, helped.verdict, chat.verdict]).toEqual([asked, asked, asked])
   // `tool.check` runs for every call of the conversation, so one of another agent costs a look at the list and no file.
-  expect([shell.listed, helped.listed, coordinator.listed]).toEqual([1, 1, 0])
-  expect([shell.startedRead, helped.startedRead, coordinator.startedRead]).toEqual([0, 0, 0])
+  expect([shell.listed, helped.listed, chat.listed]).toEqual([1, 1, 0])
+  expect([shell.startedRead, helped.startedRead, chat.startedRead]).toEqual([0, 0, 0])
+})
+
+// The reads of the main conversation
+
+/** A call of the main conversation in a chat that typed no start and holds no work. */
+const inChat: Setting = { agentId: null }
+const guidePage = { file_path: `${root}/guide/method.md` }
+
+/** The files of a work beside `shop`, as its record names its folder and its end. */
+const workOf = (name: string, workspace: string, end: object | null = null): Readonly<Record<string, string>> => ({
+  [`${data}/${name}/work.json`]: JSON.stringify({ ...recorded, name, workspace, end }),
+})
+const ended = { at: recorded.createdAt, how: 'done' }
+const kiosk = workOf('kiosk', '/shop', ended)
+const others = workOf('other', '/bakery')
+const cache = '/home/ada/.cache/orchestra'
+
+test("in every conversation the plugin, the person's settings and each work of this project are read unasked", async () => {
+  const files = [
+    guidePage.file_path,
+    `${root}/docs/configuration.md`,
+    `${root}/schema/config.schema.json`,
+    `${root}/mod/index.ts`,
+    `${data}/my-settings.json`,
+    brief.file_path,
+    `${data}/kiosk/reports/S1-BUILD.1.md`,
+    `${cache}/kiosk/kiosk-1/scratch/S1-LOOK/home.png`,
+    `${cache}/shop/shop-1/captures/home.png`,
+    `${cache}/shop/shop-1/pages/k3f2.html`,
+  ]
+  for (const file of files) {
+    expect([file, (await check('Read', { file_path: file }, { ...inChat, files: kiosk })).verdict]).toEqual([file, allowed])
+  }
+  for (const path of [root, work, `${data}/kiosk`, `${cache}/kiosk`]) {
+    const setting = { ...inChat, files: kiosk }
+    expect([path, (await check('Grep', { pattern: 'till', path }, setting)).verdict]).toEqual([path, allowed])
+    expect([path, (await check('Glob', { pattern: '**/*.md', path }, setting)).verdict]).toEqual([path, allowed])
+  }
+  // The work another conversation holds is this project's all the same.
+  expect((await check('Read', brief, { ...inChat, files: worked('other').files })).verdict).toEqual(allowed)
+})
+
+test('any other read and any other tool of the main conversation is asked about', async () => {
+  const setting = {
+    ...inChat,
+    files: { ...kiosk, ...others },
+    // Of a page of the plugin, and in a work's folder, to a work of another project.
+    linked: { [`${root}/out`]: elsewhere, [`${work}/next`]: `${data}/other` },
+  }
+  for (const [tool, input] of [
+    ['Read', { file_path: `${elsewhere}/secret.txt` }],
+    ['Read', { file_path: `${data}/other/request.md` }],
+    ['Read', { file_path: `${cache}/other/other-1/captures/home.png` }],
+    ['Read', { file_path: `${work}/../other/request.md` }],
+    ['Read', { file_path: `${work}/next/request.md` }],
+    ['Read', { file_path: `${work}/link/secret.txt` }],
+    ['Read', { file_path: `${root}/out/secret.txt` }],
+    ['Read', { file_path: `${root}/../guard/index.ts` }],
+    ['Read', { file_path: `${root}-2/index.ts` }],
+    ['Read', { file_path: `${data}/policies/4f2a.json` }],
+    ['Read', { file_path: `${data}/my-settings.json.bak` }],
+    ['Read', { file_path: 'guide/method.md' }],
+    ['Grep', { pattern: 'key', path: data }],
+    ['Glob', { pattern: '**/*.md', path: data }],
+    ['Grep', { pattern: 'key', path: cache }],
+    ['Glob', { pattern: '**/*.md', path: cache }],
+    ['Grep', { pattern: 'key', path: `${data}/policies` }],
+    ['Grep', { pattern: 'key', path: `${work}/link` }],
+    ['Grep', { pattern: 'key' }],
+    ['Glob', { pattern: '../**', path: work }],
+    ['Write', brief],
+    ['Edit', { file_path: `${data}/my-settings.json` }],
+  ] as const) {
+    expect([tool, input, (await check(tool, input, setting)).verdict]).toEqual([tool, input, asked])
+  }
+})
+
+test('a work whose record cannot be read, or is a copy of another, is asked about and is no fault', async () => {
+  const path = `${data}/kiosk/work.json`
+  const cases: readonly Readonly<Record<string, string>>[] = [
+    { [path]: '{' },
+    {},
+    { [path]: workOf('shop', '/shop')[`${data}/shop/work.json`] ?? '' },
+  ]
+  for (const files of cases) {
+    // A fault would be thrown here.
+    const read = await check('Read', { file_path: `${data}/kiosk/request.md` }, { ...inChat, files })
+    expect([files, read.verdict]).toEqual([files, asked])
+  }
+})
+
+test("a rule of the person's keeps its say on such a read, and one that Claude Code does not ask about costs no look", async () => {
+  for (const beneath of [
+    { decision: 'ask', rule: 'Read(//plugins/orchestra/**)' },
+    { decision: 'deny', reason: 'a deny rule', rule: 'Read(//plugins/orchestra/**)' },
+    { decision: 'allow' },
+  ] as const) {
+    const { verdict, looks } = await check('Read', guidePage, { ...inChat, beneath })
+    expect([verdict, looks]).toEqual([beneath, 0])
+  }
 })
 
 // Which agent of orchestra's, and of which work

@@ -1,9 +1,6 @@
 // What a conversation says once another one has taken its folder.
 import { inConversation } from './holder.ts'
-
-/** `A`, `A and B`, `A, B and C`. */
-const listed = (names: readonly string[]): string =>
-  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`
+import { listed } from './stop.ts'
 
 export const takeoverStrings = {
   /** True whichever work the other conversation took the folder with. */
@@ -22,7 +19,7 @@ export const takeoverStrings = {
 
   /** The refusal of an agent's change of a file there. The agent reads it, unless it is stopped first. */
   noEdit:
-    'Another conversation has taken this folder and goes on with the work, so this file was not changed. Change nothing ' +
+    'Another conversation has taken this folder and goes on with the work, so this call did nothing. Change nothing ' +
     'more and end your turn: what you have written so far stays in your copy of the project.',
 
   /** The step that sets the records of agents that died with an earlier process to `stopped`. */

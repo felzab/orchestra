@@ -21,8 +21,19 @@ test('each operation touches and is called by what the design says', () => {
     ['override', 'the work', ['coordinator'], true],
     ['unchecked', 'the work', ['person'], false],
     ['plan', 'the work', ['coordinator'], true],
+    ['plan-show', 'nothing', ['coordinator'], true],
+    ['estimate', 'nothing', ['coordinator'], true],
+    ['amend', 'the work', ['coordinator'], true],
     ['brief', 'the work', ['coordinator'], true],
     ['report', 'outside the work', ['agent'], true],
+    ['judge', 'the work', ['coordinator'], true],
+    ['settle', 'the work', ['coordinator'], true],
+    ['prove', 'the work', ['coordinator'], true],
+    ['rule', 'the work', ['coordinator'], true],
+    ['show', 'the work', ['coordinator'], true],
+    ['answers', 'the work', ['coordinator'], true],
+    ['note', 'the work', ['coordinator'], true],
+    ['away', 'the work', ['coordinator'], true],
     ['stop', 'outside the work', ['coordinator'], true],
     ['land', 'the work', ['coordinator'], true],
     ['gate', 'the work', ['coordinator'], true],
@@ -30,6 +41,7 @@ test('each operation touches and is called by what the design says', () => {
     ['undo', 'the work', ['coordinator'], true],
     ['end', 'the work', ['coordinator'], true],
     ['remove', 'outside the work', ['person'], false],
+    ['render', 'nothing', ['coordinator', 'agent'], true],
   ])
 })
 

@@ -7,7 +7,6 @@ import { timeAt } from '../mod/core/time.ts'
 import type { Call, JsonObject, Operation } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { answerReport } from '../mod/events/end.ts'
-import { stepBack } from '../mod/events/holder.ts'
 import { isOffered, setOffered } from '../mod/events/offer.ts'
 import { findHeldWork, makeScope } from '../mod/events/session.ts'
 import { beginTurn, takePrompt } from '../mod/events/turn.ts'
@@ -25,6 +24,7 @@ const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const data = '/home/ada/.local/share/orchestra'
 const heldPath = `${data}/held/${await keyOf('/shop')}.json`
 const start = timeAt(now - 3_600_000)
+const typed = { text: 'go on', wait: false, origin: { kind: 'composer' } } as const
 
 const shop: Work = {
   format: 1,
@@ -32,7 +32,6 @@ const shop: Work = {
   kind: 'build',
   workspace: '/shop',
   remote: null,
-  capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
   pluginVersion: '1.0.0',
   createdAt: start,
   confirmed: start,
@@ -46,9 +45,8 @@ const shop: Work = {
       conversations: [],
       start,
       end: null,
-      way: 'full',
+      way: 'thorough',
       wayReason: null,
-      changedLinesAtOpen: null,
       stoppedAt: null,
     },
   ],
@@ -111,7 +109,6 @@ async function started({
     process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
     session: {
       ...engine.$.session,
-      redact: (text: string) => Promise.resolve(text),
       append: ({ message }: { message: { content: { text: string }[] } }) => {
         toModel.push(...message.content.map(({ text }) => text))
         return Promise.resolve({ message, uuid: 'u' })
@@ -122,7 +119,7 @@ async function started({
   const scope = await makeScope($, run)
   let turns = 0
   const turn = async () => {
-    await takePrompt($, run)
+    await takePrompt($, typed, run)
     await beginTurn($, { text: 'go on', turnId: `turn-${String((turns += 1))}` }, run)
   }
   const takeOver = (title: string | null, work = 'shop', conversation = 'new') =>
@@ -149,16 +146,12 @@ const planted: Operation = {
   byHand: ['Do nothing.'],
 }
 
-/** Asks what the hook on an edit of the coordinator's asks, and refuses the edit with the sentence. */
-const edit = async ({ $, scope }: Awaited<ReturnType<typeof holding>>): Promise<string> =>
-  (await stepBack($, scope)) ?? 'edited'
-
 const goesOn = (where: string): string =>
   `Orchestra works in ${where} now, so it writes nothing from here any more. Type /orchestra:start to go on here.`
 
 test('a replaced conversation says once where orchestra works now, whichever work took the folder', async () => {
   const cases: [title: string | null, work: string, sentence: string][] = [
-    ['Booking 2', 'shop', goesOn("'Booking 2'")],
+    ['Booking 2', 'shop', goesOn("the conversation 'Booking 2'")],
     [null, 'till', goesOn('another conversation')],
   ]
   for (const [title, work, sentence] of cases) {
@@ -175,20 +168,9 @@ test('a replaced conversation says once where orchestra works now, whichever wor
 test('the note stands before the turn, whose first request does not wait for its start', async () => {
   const old = await holding()
   old.takeOver('Booking 2')
-  await takePrompt(old.$, run)
-  expect([old.shown, old.toModel.length]).toEqual([[goesOn("'Booking 2'")], 1])
+  await takePrompt(old.$, typed, run)
+  expect([old.shown, old.toModel.length]).toEqual([[goesOn("the conversation 'Booking 2'")], 1])
   await beginTurn(old.$, { text: 'go on', turnId: 'its-turn' }, run)
-  expect([old.shown.length, old.toModel.length]).toEqual([1, 1])
-})
-
-test('from the sentence on it is a plain chat: not a word more, and its edits pass', async () => {
-  const old = await holding()
-  old.takeOver('Booking 2')
-  await old.turn()
-  await old.turn()
-  expect(await edit(old)).toBe('edited')
-  old.takeOver('Booking 3', 'shop', 'third')
-  await old.turn()
   expect([old.shown.length, old.toModel.length]).toEqual([1, 1])
 })
 
@@ -201,7 +183,7 @@ test('nothing is said where the file of the folder cannot be read or names nobod
   expect(old.shown).toEqual([])
   old.takeOver('Booking 2')
   await old.turn()
-  expect(old.shown).toEqual([goesOn("'Booking 2'")])
+  expect(old.shown).toEqual([goesOn("the conversation 'Booking 2'")])
 })
 
 test("an agent's turn and a plain chat are told nothing", async () => {
@@ -268,7 +250,7 @@ test('the look that finds the folder taken stops its agents and writes nothing, 
     const before = [...old.files]
     await old.turn()
     expect([label, old.stops]).toEqual([label, ['a1', 'a2']])
-    expect(old.shown).toEqual([`${goesOn("'Booking 2'")} ${takeoverStrings.stopped('shop', ['S1-BUILD', 'S2-BUILD'])}`])
+    expect(old.shown).toEqual([`${goesOn("the conversation 'Booking 2'")} ${takeoverStrings.stopped('shop', ['S1-BUILD', 'S2-BUILD'])}`])
     for (const agentId of ['a1', 'a2']) await endOf(old.$, agentId)
     expect([label, [...old.files]]).toEqual([label, before])
     await old.turn()
@@ -289,13 +271,25 @@ test("an agent's next change of a file finds the folder taken too: it is refused
   expect([await change(), old.shown.length]).toEqual([refused, 1])
 })
 
+test("an agent's report finds the folder taken too: it is refused with what to do, and the agents stop", async () => {
+  const old = await holding({ files: agentFiles(), listed: bothRun() })
+  old.takeOver('Booking 2')
+  const lists = { done: [], requirements: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
+  const input = { status: 'done', summary: 'It counts.', ...lists, notTested: [], riskiestLine: 'a.ts :: count' }
+  const call = { operation: 'report', input, caller: 'agent', agentId: 'a1', origin: null } as const
+  const { text, exitCode } = await answerCall(old.$, makeRegistry(old.$), call, run)
+  expect([text, exitCode]).toEqual([expect.stringContaining(takeoverStrings.noEdit), 1])
+  expect([old.stops, old.shown.length]).toEqual([['a1', 'a2'], 1])
+  expect([...old.files.keys()].filter((path) => path.includes('/reports/'))).toEqual([])
+})
+
 test('the person and the model read once which agents of which work orchestra stopped, and that their work is kept', async () => {
   const old = await holding({ files: agentFiles(), listed: bothRun() })
   old.takeOver('Till', 'till')
   await old.turn()
   const done = takeoverStrings.stopped('shop', ['S1-BUILD', 'S2-BUILD'])
   expect(done).toContain('S1-BUILD and S2-BUILD. Nothing they wrote is deleted.')
-  const sentence = `${goesOn("'Till'")} ${done}`
+  const sentence = `${goesOn("the conversation 'Till'")} ${done}`
   expect([old.shown, old.toModel]).toEqual([[sentence], [takeoverStrings.forModel(sentence)]])
   await old.turn()
   expect([old.shown.length, old.toModel.length]).toEqual([1, 1])

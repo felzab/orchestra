@@ -20,9 +20,8 @@ const session: Session = {
   conversations: [{ id: 'old', title: null, since: '2026-01-02T02:00:00+00:00' }],
   start: '2026-01-02T02:00:00+00:00',
   end: null,
-  way: 'full',
+  way: 'thorough',
   wayReason: null,
-  changedLinesAtOpen: null,
   stoppedAt: null,
 }
 const shop: Work = {
@@ -31,7 +30,6 @@ const shop: Work = {
   kind: 'build',
   workspace: '/shop',
   remote: null,
-  capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
   pluginVersion: '1.0.0',
   createdAt: '2026-01-02T02:00:00+00:00',
   confirmed: '2026-01-02T02:00:00+00:00',
@@ -192,7 +190,7 @@ test('beside a work gone quiet a call goes on unasked and says in one sentence w
   expect(await settleFolder(engine.$, callIn(engine.$), goOn)).toEqual({
     kind: 'free',
     work: 'shop',
-    note: `'shop' was last worked on in 'Booking 2' ${when}. If that conversation is still open, it finishes what it is doing now and then stops.`,
+    note: `'shop' was last worked on in the conversation 'Booking 2' ${when}. If that conversation is still open, it finishes what it is doing now and then stops.`,
   })
   expect(engine.asked).toEqual([])
   expect(engine.steps).toEqual([])
@@ -220,11 +218,11 @@ test('beside a work going on the person is asked once, with the helpers whose wo
   const question = (where: string, minutes: string): string =>
     `'shop' was last worked on in ${where}, ${minutes} ago. Go on here instead? If that conversation is still open, it finishes what it is doing now and then stops. Nothing it has saved is lost.`
   const cases: [Beside, string][] = [
-    [{}, question("'Booking 2'", '1 minute')],
+    [{}, question("the conversation 'Booking 2'", '1 minute')],
     [{ title: null, lastLineAt: minutesAgo(3) }, question('another conversation', '3 minutes')],
     [
       { lastLineAt: minutesAgo(6), running: ['A', 'B'] },
-      `${question("'Booking 2'", '6 minutes')} 2 of its agents are still at work: A, B. What they have not saved in git stays in their own copies and is not part of the work.`,
+      `${question("the conversation 'Booking 2'", '6 minutes')} 2 of its agents are still at work: A, B. What they have not saved in git stays in their own copies and is not part of the work.`,
     ],
   ]
   for (const [given, expected] of cases) {
@@ -245,7 +243,7 @@ test("while the person's stop stands, a fresh log asks nothing, and a helper rec
 })
 
 test('a no and no answer change no file, and say where the work goes on', async () => {
-  const there = "'shop' stays with 'Booking 2'. Nothing was changed."
+  const there = "'shop' stays with the conversation 'Booking 2'. Nothing was changed."
   const again = 'Type /orchestra:start to be asked again.'
   const cases: [readonly string[], string][] = [
     [[holderStrings.leaveIt], there],
@@ -269,7 +267,8 @@ test('a no and no answer change no file, and say where the work goes on', async 
 test('no question to the conversation that was cleared, which any other end forgets', async () => {
   const { $, asked } = beside()
   noteEnd('old', 'clear')
-  expect((await settleFolder($, callIn($), goOn)).kind).toBe('free')
+  const settled = await settleFolder($, callIn($), goOn)
+  expect(settled).toEqual({ kind: 'free', work: 'shop', note: holderStrings.cleared('shop', timeAt(minutesAgo(1))) })
   expect(asked).toEqual([])
   const third = beside({ files: { [heldPath]: text({ conversation: 'third', title: null, work: 'shop' }) } })
   expect((await settleFolder(third.$, callIn(third.$), goOn)).kind).toBe('no')
@@ -286,7 +285,7 @@ test('a call nobody typed is declined and changes nothing', async () => {
     return settled.kind === 'declined' ? settled.refusal.reason : settled.kind
   }
   const declined =
-    "The work in this folder was last worked on in 'Booking 2'. Type /orchestra:start there or here to go on."
+    "The work in this folder was last worked on in the conversation 'Booking 2'. Type /orchestra:start there or here to go on."
   expect(await refusalOf({}, {})).toBe(declined)
   expect(await refusalOf({}, { origin: 'peer' })).toBe(declined)
   expect(await refusalOf({ title: null }, {})).toMatch(
@@ -300,7 +299,7 @@ test('a call nobody typed is declined and changes nothing', async () => {
 test('a replaced conversation beside an ended session is told that the work went on, and not that it goes on', async () => {
   const sessions = [{ ...session, end: shop.createdAt }]
   const cases: [string | null, string][] = [
-    ['Booking 2', "'Booking 2'"],
+    ['Booking 2', "the conversation 'Booking 2'"],
     [null, 'another conversation'],
   ]
   for (const [title, where] of cases) {
@@ -316,7 +315,7 @@ test('a replaced conversation beside an ended session is told that the work went
 test('a damaged file counts as old, and one that a later orchestra wrote is named', async () => {
   const brokenLog = beside({ files: { [logPath]: '{"at":' } })
   const old = await settleFolder(brokenLog.$, callIn(brokenLog.$), goOn)
-  expect(old.kind === 'free' && old.note).toContain("in 'Booking 2' at a time that cannot be read")
+  expect(old.kind === 'free' && old.note).toContain("in the conversation 'Booking 2' at a time that cannot be read")
   expect(brokenLog.asked).toEqual([])
 
   const brokenHeld = beside({ files: { [heldPath]: '{"conversation":' } })
@@ -380,6 +379,11 @@ test('where no work stands, a call that changes the folder takes nothing', async
 test('a conversation that takes the folder is named with three keys, joins the session and has the tools', async () => {
   const engine = beside()
   const { $, state } = engine
+  // What was answered for the work of an earlier start goes with a new one, and stays at a set-up.
+  const kept = [{ question: 'Which colour?', options: [], recommended: null, answer: 'Red', note: null }]
+  state.set('keptAnswers', kept)
+  await noteStart($, 'setup')
+  expect(state.get('keptAnswers')).toEqual(kept)
   await noteStart($, 'start')
   state.set('isReplaced', true)
   expect(await takeFolder($, callIn($), 'shop')).toEqual({ kind: 'written' })
@@ -396,13 +400,17 @@ test('a conversation that takes the folder is named with three keys, joins the s
     folderYes: null,
     isReplaced: false,
     offered: true,
+    keptAnswers: [],
   })
 })
 
 test('a conversation that is named already writes nothing anew, and its title stays', async () => {
-  const { $, steps } = beside()
+  const { $, steps, state } = beside()
+  await noteStart($, 'setup')
   expect(await takeFolder($, callIn($, as('old')), 'shop')).toEqual({ kind: 'written' })
   expect(steps).toEqual([])
+  // A typed set-up is about no folder, so it still counts.
+  expect(state.get('typedStart')).toEqual({ page: 'setup', turnId: null })
 })
 
 test('a conversation whose place was taken in the same moment is not told that it has the folder', async () => {
@@ -521,7 +529,7 @@ test('a replaced conversation writes nothing into the work until a typed start t
     ...first,
     whatBars: async () => ((await look($, first)).kind === 'replaced' ? { kind: 'stopped' } : null),
   }
-  expect(await writeText($, barred, `${root}/shop/plan.md`, 'late')).toEqual({ kind: 'stopped' })
+  expect(await writeText($, barred, `${root}/shop/request.md`, 'late')).toEqual({ kind: 'stopped' })
   expect([...files]).toEqual(before)
   expect((await settleFolder($, { ...first, isTyped: false }, goOn)).kind).toBe('declined')
 

@@ -26,8 +26,6 @@ export function makeCaller(given: Given = {}, refuses: Readonly<Record<string, s
   const tools: Record<string, unknown>[] = []
   const $ = {
     ...engine.$,
-    session: { ...engine.$.session, root: () => Promise.resolve('/shop') },
-    vcs: { detect: () => Promise.resolve(null) },
     process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
     tool: {
       // No rule of the person's on any file.
@@ -138,7 +136,6 @@ export const recorded: Work = {
   kind: 'build',
   workspace: '/shop',
   remote: null,
-  capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
   pluginVersion: '1.0.0',
   createdAt: '2026-01-02T03:04:05+00:00',
   confirmed: '2026-01-02T03:04:05+00:00',
@@ -152,9 +149,8 @@ export const recorded: Work = {
       conversations: [{ id: 'other', title: 'shop-1', since: '2026-01-02T03:04:05+00:00' }],
       start: '2026-01-02T03:04:05+00:00',
       end: null,
-      way: 'full',
+      way: 'thorough',
       wayReason: null,
-      changedLinesAtOpen: null,
       stoppedAt: null,
       beganAt: '0a1b2c3',
       carried: [],
@@ -253,8 +249,14 @@ export async function landingOf($: EngineInterface, change: Partial<Landing> = {
 export const shownIn = ({ logged }: Pick<Engine, 'logged'>) =>
   logged.filter(({ to }) => to === 'transcript').map(({ text }) => text)
 
-/** Answers the mod as Claude Code would, from the files in memory. On Windows `/shop` arrives as `C:\\shop`. */
-export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, conversation: string): void {
+/** An event a test may answer itself, since each takes one answer alone. */
+type OwnEvent = 'session.root' | 'session.start' | 'session.end' | 'prompt.submit' | 'command.run'
+
+/**
+ * Answers the mod as Claude Code would, from the files in memory, but for the events of `own`. On Windows `/shop` arrives
+ * as `C:\\shop`.
+ */
+export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, conversation: string, own: readonly OwnEvent[] = []): void {
   const plain = (path = ''): string => path.replace(/^[A-Za-z]:/, '').replaceAll('\\', '/')
   const tell = <T>(call: Promise<T>) =>
     call.then(
@@ -273,13 +275,15 @@ export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, conversation: strin
   on('ui.log', () => ({ value: undefined }))
   on('session.info', () => ({ value: { transcriptPath: '', platform: 'linux' } }))
   on('session.id', () => ({ value: conversation }))
-  on('session.root', () => ({ value: '/shop' }))
+  if (!own.includes('session.root')) on('session.root', () => ({ value: '/shop' }))
   on('session.cwd', () => ({ value: '/shop' }))
-  on('session.start', () => ({ cwd: '/shop' }))
+  if (!own.includes('session.start')) on('session.start', () => ({ cwd: '/shop' }))
   on('session.measure', (_$, e) => ({ changed: e.changed }))
-  on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
-  on('prompt.submit', (_$, e) => ({ text: e.text }))
+  if (!own.includes('session.end')) on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
+  // No figure of the week yet, as before the first reply.
+  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 1_000_000 }, rateLimits: [] } }))
+  if (!own.includes('prompt.submit')) on('prompt.submit', (_$, e) => ({ text: e.text }))
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
-  on('command.run', () => ({ text: 'the page' }))
+  if (!own.includes('command.run')) on('command.run', () => ({ text: 'the page' }))
   on('tool.offer', () => ({ isOffered: true }))
 }

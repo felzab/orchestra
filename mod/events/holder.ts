@@ -1,9 +1,11 @@
 // What a conversation does when another one has taken its folder.
 import type { EngineInterface } from 'claude-code'
-import { workFolder } from '../core/paths.ts'
+import { workFile, workFolder } from '../core/paths.ts'
+import { asWork } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
 import { stopRunning } from '../io/agents.ts'
 import { countsAsTyped, look } from '../io/holder.ts'
+import { readJson } from '../io/store.ts'
 import { takeoverStrings } from '../text/takeover.ts'
 
 /**
@@ -17,14 +19,14 @@ export async function workToLose($: EngineInterface): Promise<string | null> {
 }
 
 /**
- * Run before each prompt and each turn of the main conversation, by mod/events/turn.ts, and before each change of a file by
- * a writer, by mod/io/claims.ts, which both leave the sentence unused.
+ * Run before each prompt and each turn of the main conversation, by mod/events/turn.ts, before each change of a file by a
+ * writer, by mod/io/claims.ts, and at an agent's report, by mod/ops/report.ts, which all leave the sentence unused, and
+ * before each change the coordinator makes itself,
+ * by mod/events/edits.ts, which refuses the change with it.
  * Where another conversation has taken the folder, it stops this conversation's own agents, tells the person and the
  * model, and gives the sentence, which says which agents it stopped. The tools stay, and a call that changes the work is
  * declined. Every later call gives `null`, until this conversation takes the folder back or is opened again. It writes no
- * file.
- *
- * The hook before each edit the coordinator makes is still to come: it is to refuse the edit under way with the sentence.
+ * file. Where the work this conversation held has ended and no agent of it ran, nobody is told anything.
  */
 export async function stepBack($: EngineInterface, scope: Scope): Promise<string | null> {
   const heldWork = await workToLose($)
@@ -36,6 +38,10 @@ export async function stepBack($: EngineInterface, scope: Scope): Promise<string
 
   const stopped = await stopOwn($, scope, heldWork)
   await $.state.set({ plugin: 'orchestra', key: 'isReplaced' }, true)
+  if (stopped === null) {
+    const record = await readJson($, workFile(workFolder(scope.place.roots, heldWork)), asWork)
+    if (record.kind === 'found' && record.value.end !== null) return null
+  }
   const said = takeoverStrings.goesOn(standing.by.title)
   const sentence = stopped === null ? said : `${said} ${stopped}`
   await tell($, sentence)

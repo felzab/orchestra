@@ -27,23 +27,9 @@ const ruling = (number: number, given: Pick<Ruling, 'reach' | 'sets'>): Ruling =
   answer: 'Nine rounds, please.',
   source: 'chat',
   withdraws: null,
+  note: null,
+  replaces: null,
   ...given,
-})
-
-test('the schema holds these entries, each with its owner, and no other', () => {
-  expect(owned('person')).toEqual([
-    'usageStopPercent',
-    'keepWorkingFilesDays',
-    'faultReports',
-    'publishPages',
-    'fixFindings',
-    'strongestModelFor',
-    'agentModel',
-    'searchTimeLimitSeconds',
-  ])
-  expect(owned('both')).toEqual(['reviewFixRounds'])
-  expect(owned('project')).toEqual(['base', 'gate', 'land.steps', 'tree.setup'])
-  expect(names).toHaveLength(13)
 })
 
 test('the schema knows no key of 0.5.3 that was dropped', () => {
@@ -83,7 +69,7 @@ test('a ruling gives the value it sets and none its answer names', () => {
     settingOf('reviewFixRounds', { ...nothingSet, rulings: [ruling(1, { reach: 'session', sets })] })
   expect(inForce({ reviewFixRounds: 3 })).toEqual({ value: 3, source: 'session' })
   expect(inForce(null)).toEqual({ value: 2, source: 'default' })
-  expect(inForce({ fixFindings: 'ask' })).toEqual({ value: 2, source: 'default' })
+  expect(inForce({ thoroughness: 'quick' })).toEqual({ value: 2, source: 'default' })
 })
 
 test('of two rulings the later one counts, until it is taken back', () => {
@@ -93,6 +79,18 @@ test('of two rulings the later one counts, until it is taken back', () => {
   const inForce = (rulings: Layers['rulings']) => settingOf('reviewFixRounds', { ...nothingSet, rulings }).value
   expect(inForce([first, second])).toBe(5)
   expect(inForce([first, second, takenBack])).toBe(3)
+})
+
+test('a value ruled for the session, widened to the work and then taken back is in force no more', () => {
+  const sets = { reviewFixRounds: 3 }
+  const first = ruling(1, { reach: 'session', sets })
+  const widened = { ...ruling(2, { reach: 'work', sets }), replaces: 1 }
+  const takenBack = { ...ruling(3, { reach: 'work', sets: null }), withdraws: 2 }
+  const inForce = (rulings: Layers['rulings']) =>
+    settingOf('reviewFixRounds', { ...nothingSet, session: 'shop-1', rulings }).source
+  expect(inForce([first])).toBe('session')
+  expect(inForce([first, widened])).toBe('work')
+  expect(inForce([first, widened, takenBack])).toBe('default')
 })
 
 test('a ruling for one session ends with it, and one for a question gives no value', () => {
@@ -133,12 +131,12 @@ const step = { command: 'pnpm run gate', paths: ['mod/**'] }
 const braces = { command: 'pnpm run gate', paths: ['mod/**', 'src/*.{ts,tsx}'] }
 const values: Readonly<Record<EntryName, { fit: readonly JsonValue[]; misfit: readonly JsonValue[] }>> = {
   usageStopPercent: { fit: [1, 100], misfit: [0, 101, 70.5] },
+  continueAfterReset: { fit: [true, false], misfit: ['true', 1] },
   keepWorkingFilesDays: { fit: [0, 3650], misfit: [-1, 3651, '30'] },
-  faultReports: { fit: ['show-first', 'automatic', 'never'], misfit: ['ask'] },
+  faultReports: { fit: ['show-first', 'never'], misfit: ['ask', 'automatic'] },
   publishPages: { fit: ['always', 'ask', 'never'], misfit: [true] },
+  thoroughness: { fit: ['auto', 'quick', 'normal', 'thorough'], misfit: ['full'] },
   reviewFixRounds: { fit: [1, 10], misfit: [0, 11] },
-  fixFindings: { fit: ['in-session', 'ask', 'important-only'], misfit: ['never'] },
-  strongestModelFor: { fit: ['nothing', 'plans-and-designs', 'plans-designs-and-riskiest-review'], misfit: ['all'] },
   agentModel: { fit: ['opus', 'sonnet', 'haiku', 'fable'], misfit: ['claude-opus-5-5'] },
   searchTimeLimitSeconds: { fit: [10, 600], misfit: [9, 601] },
   base: { fit: ['next'], misfit: ['', 3] },

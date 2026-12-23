@@ -1,0 +1,62 @@
+{
+  "event": "tool.call",
+  "system": "wsl",
+  "claudeCode": "2.1.352",
+  "e": {
+    "questions": [
+      {
+        "question": "Which colour?",
+        "header": "Colour",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "Red",
+            "description": "Choose red."
+          },
+          {
+            "label": "Blue",
+            "description": "Choose blue."
+          }
+        ]
+      }
+    ],
+    "tool": "AskUserQuestion",
+    "tool_use_id": "toolu_example0101"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "questions": [
+        {
+          "question": "Which colour?",
+          "header": "Colour",
+          "options": [
+            {
+              "label": "Red",
+              "description": "Choose red."
+            },
+            {
+              "label": "Blue",
+              "description": "Choose blue."
+            }
+          ],
+          "multiSelect": false
+        }
+      ],
+      "answers": {
+        "Which colour?": "Red"
+      },
+      "annotations": {
+        "Which colour?": {
+          "notes": "Only for the \"small\" sign — grün & 日"
+        }
+      }
+    },
+    "text": "The user answered: \"Which colour?\"=\"Red\" notes: Only for the \"small\" sign — grün & 日. Read the answers carefully — they may request clarification, changes, or that you not proceed — and follow what they actually say.",
+    "isReadOnly": true
+  }
+}

@@ -22,6 +22,8 @@ export default defineConfig(
       // The preset passes over strings, where such a character is as hard to see.
       'no-irregular-whitespace': ['error', { skipStrings: false }],
       '@typescript-eslint/consistent-type-imports': 'error',
+      // A function whose body is still to be written has its parameters already.
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       // Node's runner waits for its tests by itself.
       '@typescript-eslint/no-floating-promises': [
         'error',

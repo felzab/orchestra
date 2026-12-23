@@ -1,0 +1,62 @@
+{
+  "event": "tool.call",
+  "system": "wsl",
+  "claudeCode": "2.1.352",
+  "e": {
+    "questions": [
+      {
+        "question": "Which colour?",
+        "header": "Colour",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "Red",
+            "description": "Choose red."
+          },
+          {
+            "label": "Blue",
+            "description": "Choose blue."
+          }
+        ]
+      }
+    ],
+    "tool": "AskUserQuestion",
+    "tool_use_id": "toolu_example0115"
+  },
+  "origin": {
+    "plugin": "engine",
+    "tier": "core"
+  },
+  "result": {
+    "ref": 1,
+    "result": {
+      "questions": [
+        {
+          "question": "Which colour?",
+          "header": "Colour",
+          "options": [
+            {
+              "label": "Red",
+              "description": "Choose red."
+            },
+            {
+              "label": "Blue",
+              "description": "Choose blue."
+            }
+          ],
+          "multiSelect": false
+        }
+      ],
+      "answers": {
+        "Which colour?": "I wrote in the chat."
+      },
+      "annotations": {
+        "Which colour?": {
+          "unanswered": "replied_in_chat"
+        }
+      }
+    },
+    "text": "[From the app, not the user: a chat message closed these questions before their answers were submitted, nothing was refused. Chosen on the card so far: {}. The user's message follows this result. If you do not see it yet, end your turn now; it will start your next turn. Go by that message, and by these choices where it says nothing else. Do not ask the same questions again.]",
+    "isReadOnly": true
+  }
+}

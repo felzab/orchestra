@@ -1,14 +1,16 @@
 // Where an agent of orchestra's reads outside its tree and what it may change: the one answer for the verdict on a tool
-// call and for both fences.
+// call and for both fences. Beside it, what the main conversation reads there.
 import type { EngineInterface } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
-import { scratchFolder, sessionCacheFolder, workFolder } from '../core/paths.ts'
-import { admittedPlaces, type AdmittedPlace } from '../core/places.ts'
+import { scratchFolder, sessionCacheFolder, settingsFile, workFile, workFolder } from '../core/paths.ts'
+import { admittedPlaces, type AdmittedPlace, liesIn } from '../core/places.ts'
+import { asWork, type Work } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
 import { dispatchSteps } from '../text/dispatch.ts'
 import { editFenceSteps } from '../text/edit-fence.ts'
 import { findStarted, isOwnType, lookFor, ownTypeOf } from './agents.ts'
 import { historyOf } from './history.ts'
+import { findRoots, readJson } from './store.ts'
 import { treeOf } from './tree-record.ts'
 import { spellOrNull, spellPath } from './workspace.ts'
 
@@ -70,9 +72,41 @@ export async function placesOf($: EngineInterface, scope: Scope, agentId: string
     }
     return found
   }
-  const pages = ['guide', 'jobs', 'checklists'].map((folder) => `${$.plugin.root}/${folder}`)
-  const reads = kept === null ? [] : [workFolder(roots, kept.work), ...pages]
+  const reads = kept === null ? [] : [workFolder(roots, kept.work), ...ownPages($)]
   return { session, reads, scratch, changes }
+}
+
+/**
+ * Whether a path, spelled as `spellPath` does, is what the main conversation reads in every project: the plugin with all
+ * that lies in it, or the person's settings.
+ */
+export async function isForEveryProject($: EngineInterface, path: string): Promise<boolean> {
+  const [plugin, settings] = await Promise.all([
+    spellOrNull($, $.plugin.root),
+    spellOrNull($, settingsFile(await findRoots($))),
+  ])
+  return (plugin !== null && liesIn(path, plugin)) || path === settings
+}
+
+/**
+ * The work whose folder under the data root or the cache root a path is, or lies in, spelled as `spellPath` does. It is
+ * `null` for each root itself, for a folder beside the works, and where the work's record is a copy or cannot be read.
+ */
+export async function workAt($: EngineInterface, path: string): Promise<Work | null> {
+  const roots = await findRoots($)
+  for (const root of [roots.data, roots.cache]) {
+    const folder = await spellOrNull($, root)
+    if (folder === null || !path.startsWith(`${folder}/`)) continue
+    const [name = ''] = path.slice(folder.length + 1).split('/')
+    const read = await readJson($, workFile(workFolder(roots, name)), asWork)
+    return read.kind === 'found' && read.value.name === name ? read.value : null
+  }
+  return null
+}
+
+/** The folders of orchestra's own pages that an agent reads. */
+function ownPages($: EngineInterface): readonly string[] {
+  return ['guide', 'jobs', 'checklists'].map((folder) => `${$.plugin.root}/${folder}`)
 }
 
 const mainCheckouts = new Map<string, string>()

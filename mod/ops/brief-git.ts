@@ -1,12 +1,11 @@
 // What an order says and refuses because of the folder's git.
 import type { EngineInterface } from 'claude-code'
-import { findJob, getsTree, type Job, typeOf } from '../core/jobs.ts'
+import { findJob, type Job, typeOf } from '../core/jobs.ts'
 import type { BriefPart, BriefRefusal } from '../core/types.ts'
 import { git } from '../io/git.ts'
 import { briefGitTexts } from '../text/brief-git.ts'
 import { landingBarTexts } from '../text/landing-bars.ts'
-import { pathsOf } from './brief.ts'
-import { findMisplaced, isAbsolute } from './plan.ts'
+import { areDocuments, getsOwnTree, pathsOf } from './brief.ts'
 
 /** They get a tree of their own and change nothing in the folder. */
 const readers: readonly Job[] = ['review-proof', 'check-finding']
@@ -23,8 +22,10 @@ export function gitRefusal($: EngineInterface): BriefRefusal {
     isPassable: false,
     ask: async ({ job: name, item, input, session, folder, scope, history: askHistory }) => {
       const found = findJob(name)
-      if (found.kind !== 'job' || !getsTree(found.job)) return null
+      if (found.kind !== 'job') return null
       const { job } = found
+      const paths = [...item.paths, ...pathsOf(input)]
+      if (!(await getsOwnTree($, folder, { job, paths }))) return null
       const { workspace } = scope.place
       const history = await askHistory()
       if (history.git === 'yes') {
@@ -34,25 +35,12 @@ export function gitRefusal($: EngineInterface): BriefRefusal {
       }
 
       if (readers.includes(job)) return null
-      const paths = [...item.paths, ...pathsOf(input)]
-      const isFree = paths.length === 0 ? typeOf(job) !== 'writer' : await areDocuments($, folder, paths)
+      const isFree = typeOf(job) !== 'writer' && (paths.length === 0 || (await areDocuments($, folder, paths)))
       if (isFree) return null
       if (history.git === 'missing') return briefGitTexts.gitMissing
       return history.git === 'no' ? briefGitTexts.noGit : briefGitTexts.gitUnreadable(history.refusal)
     },
   }
-}
-
-/** Whether every path lies in the design/ or specs/ of the work, whose folder is given. A plan needs no git. */
-async function areDocuments($: EngineInterface, folder: string, paths: readonly string[]): Promise<boolean> {
-  if (!paths.every(isAbsolute)) return false
-  return (
-    (await findMisplaced(
-      $,
-      folder,
-      paths.map((path) => ['paths', path] as const),
-    )) === null
-  )
 }
 
 /** Whether git was set up in this conversation, below a repository that ignores the folder. */

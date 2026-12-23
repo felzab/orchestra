@@ -7,19 +7,21 @@
 // coordinator's reply and by a notification, that they can change the account now.
 import type { AgentReportInput, AgentReportResult, EngineInterface } from 'claude-code'
 import { type FaultPlace, StepFailed } from '../core/fault.ts'
+import { isUnderWay } from '../core/forecast.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { reportFile, reportPage, workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asReport, asWork, type Helper, type Report, type UnstructuredReport } from '../core/records.ts'
 import { renderReport } from '../core/report.ts'
 import { timeAt } from '../core/time.ts'
 import type { GoingOn, Scope, Unreadable, Written } from '../core/types.ts'
-import { findRunning, findStarted, isUnderWay, recordFile } from '../io/agents.ts'
+import { findRunning, findStarted, recordFile } from '../io/agents.ts'
 import { endClaims } from '../io/claims.ts'
 import { recordFault, showFault } from '../io/fault.ts'
 import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { nameChanges } from '../io/outside-changes.ts'
 import { changeJson, readJson, writeJson, writeText } from '../io/store.ts'
+import { isWeekHeld } from '../io/week-held.ts'
 import { nameFile } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { stopWords } from '../ops/registry.ts'
@@ -118,8 +120,8 @@ type Change = { readonly state: Exclude<Helper['state'], 'dispatched' | 'running
 
 /**
  * The one way an end that was not sent back goes: it writes the record, and gives `text` with what follows it, which is
- * nothing where another conversation took the folder. Where no stop of the person's stands, that is that a message
- * continues the agent where `isContinued`, and the line on the dispatches that wait for a free place; after
+ * nothing where another conversation took the folder. Where a session is open and no stop of the person's stands, that is
+ * that a message continues the agent where `isContinued`, and the line on the dispatches that wait for a free place; after
  * `/orchestra:switch`, what `whileStopped` gives; and last what changed outside the agents' places while they worked. The
  * last end after a switch notifies the person too. It throws nothing.
  */
@@ -156,7 +158,10 @@ async function orFault<T>(
   }
 }
 
-/** What an end adds while the person's stop stands: whether it stands, `null` where that is not known, and the lines. */
+/**
+ * What an end adds while the person's stop stands: whether it stands, and the lines. It is `null` where that is not known,
+ * and where no session is open, as behind the handback, since no agent is to go on or start then.
+ */
 interface WhileStopped {
   readonly stands: boolean | null
   readonly lines: readonly string[]
@@ -173,7 +178,8 @@ async function whileStopped($: EngineInterface, ending: Ending): Promise<WhileSt
   const work = await readJson($, workFile(ending.folder), asWork)
   if (work.kind === 'unreadable') return { stands: null, lines: [nameFile(work.file)] }
   const session = work.kind === 'found' ? findOpenSession(work.value) : null
-  if (session === null || session.stoppedAt === null) return { stands: false, lines: [] }
+  if (session === null) return { stands: null, lines: [] }
+  if (session.stoppedAt === null) return { stands: false, lines: [] }
   if (session.isSwitching !== true) return { stands: true, lines: [] }
   const others = await orFault($, ending, endSteps.countRunning, () => findOther($, ending))
   if (others === null) return { stands: true, lines: [endTexts.notCounted] }
@@ -309,7 +315,7 @@ async function lastEventOf($: EngineInterface, agentId: string): Promise<{ reado
 
 /**
  * The line that names every dispatch that waits for a free place among the agents that run at once, in the order in which
- * they came, so the one that has waited longest first, or `null` where none waits. It ends the text of the end itself,
+ * they came, so the one that has waited longest first, or `null` where none waits or the week holds new agents. It ends the text of the end itself,
  * since Claude Code takes no prompt from within it. A ledger that cannot be read costs the line alone, as one fault. It
  * throws nothing.
  */
@@ -325,7 +331,7 @@ function waitingLine($: EngineInterface, ending: Ending): Promise<string | null>
     const waiting = items.flatMap(({ kind, trigger, agent, id }) =>
       kind === 'dispatch' && trigger === 'slot' && agent !== undefined ? [{ agent, id }] : [],
     )
-    return waiting.length === 0 ? null : endTexts.slotFree(waiting)
+    return waiting.length === 0 || (await isWeekHeld($, scope)) ? null : endTexts.slotFree(waiting)
   })
 }
 

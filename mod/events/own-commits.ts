@@ -17,8 +17,8 @@ import { spellOrNull, spellPath } from '../io/workspace.ts'
  * `--no-veri` and `-nm` for `--no-verify`, and a commit that skips the project's hooks has to ask.
  */
 const options: ReadonlyMap<string, readonly string[]> = new Map([
-  ['add', ['-A', '-u']],
-  ['commit', ['-a', '-m', '-F']],
+  ['add', ['-A', '-u', '--']],
+  ['commit', ['-a', '-m', '-F', '--']],
 ])
 
 /** Whether the whole command is an `add`, a `commit` or the merge of its order, by an agent in its own tree. */

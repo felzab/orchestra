@@ -7,7 +7,9 @@ a line you know exists in that folder.
 
 **T5 · A check behind a pipe.** The exit code is the last command's, so `| tail` turns a failure into
 a success. Run a check by itself, and send a long output to a file, which keeps the exit code. Then read
-back only the lines you need, since each later step pays again for what you have read.
+back only the lines you need, since each later step pays again for what you have read. The shell tool
+shows no exit code 1 of `test`, `grep`, `rg` and `diff`, so one that failed looks like one that passed: put
+`|| exit 1` behind such a check.
 
 **T3 · Backslashes in a shell command.** One of two can vanish. Write such text with the Write tool and
 pass the file.

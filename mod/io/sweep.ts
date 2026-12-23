@@ -2,16 +2,17 @@
 import type { EngineInterface } from 'claude-code'
 import { settingOf } from '../core/config.ts'
 import { logFolder, sessionCacheFolder, workFile, workFolder } from '../core/paths.ts'
-import { asLogLine, asWork, isOfKind, type Session, type Work } from '../core/records.ts'
+import { asHelper, asLogLine, asWork, type Helper, isOfKind, type Session, type Work } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Unreadable } from '../core/types.ts'
 import { sweepTexts } from '../text/sweep.ts'
+import { recordFile } from './agents.ts'
 import { mayDeleteWorkingFiles, readSettings } from './config.ts'
 import { git } from './git.ts'
 import { logLine } from './log.ts'
 import { settleBranch } from './merged-branch.ts'
 import { removeFolder } from './remove-folder.ts'
-import { changeJson, reach, readLines } from './store.ts'
+import { changeJson, reach, readJson, readLines } from './store.ts'
 import { commitOf } from './tree-record.ts'
 import { listTrees } from './unlanded.ts'
 import { findAllWorks } from './works.ts'
@@ -33,9 +34,9 @@ type IsOver = (session: Session, since: string) => boolean
  * Removes the working files that are old enough and, of the works of this folder alone, the branches of discarded work,
  * and has `settleBranch` look at the branch of each of their sessions, the one that has just ended among them. It gives
  * the sentences on what stays. What a deletion cut short leaves is taken by the next one, since the session's recorded end
- * decides and not what its folder holds.
+ * decides and not what its folder holds. `isStart` is whether `begin` asks, whose reader has no handback beside it.
  */
-export async function sweep($: EngineInterface, call: Call): Promise<readonly string[]> {
+export async function sweep($: EngineInterface, call: Call, isStart = false): Promise<readonly string[]> {
   const { roots, workspace } = call.place
   const { items: works } = await findAllWorks($, roots)
   const here = works.filter((work) => work.workspace === workspace)
@@ -79,7 +80,7 @@ export async function sweep($: EngineInterface, call: Call): Promise<readonly st
   for (const session of standing) {
     call.signal.throwIfAborted()
     if ((await $.clock.now()) - from > longest) break
-    const sentence = await settleBranch($, call, session)
+    const sentence = await settleBranch($, call, session, isStart)
     if (sentence !== null) said.push(sentence)
   }
   return said
@@ -163,7 +164,14 @@ interface Discard {
   readonly tip: string
 }
 
-/** Each branch of discarded work that still stands, by the last line of the work's log that names it. */
+/** Whether the person said to keep what the agent left, then or later. */
+export const isKeptSince = ({ keptAt }: Helper, at: string): boolean =>
+  typeof keptAt === 'string' && Date.parse(keptAt) >= Date.parse(at)
+
+/**
+ * Each branch of discarded work that still stands, by the last line of the work's log that names it, but of an agent whose
+ * work the person said to keep since. A record that cannot be read may say so.
+ */
 async function readDiscards(
   $: EngineInterface,
   call: Call,
@@ -172,14 +180,24 @@ async function readDiscards(
 ): Promise<readonly Discard[]> {
   // The whole log is read for them, so only where an agent's branch stands at all.
   if (!branches.some((branch) => branch.startsWith('worktree-agent-'))) return []
-  const { items } = await readLines($, logFolder(workFolder(call.place.roots, name)), asLogLine)
-  const found = new Map<string, Discard>()
+  const folder = workFolder(call.place.roots, name)
+  const { items } = await readLines($, logFolder(folder), asLogLine)
+  const found = new Map<string, Discard & { readonly agent: string }>()
   for (const line of items) {
     const session = sessions.find((one) => one.name === line.session)
     if (!isOfKind(line, 'discarded') || session === undefined) continue
-    for (const { branch, tip } of line.branches) found.set(branch, { session, at: line.at, branch, tip })
+    for (const { branch, tip } of line.branches) {
+      found.set(branch, { session, at: line.at, branch, tip, agent: line.agent })
+    }
   }
-  return [...found.values()].filter(({ branch }) => branches.includes(branch))
+  const discards: Discard[] = []
+  for (const one of found.values()) {
+    if (!branches.includes(one.branch)) continue
+    const record = await readJson($, recordFile(folder, one.agent), asHelper)
+    const isKept = record.kind === 'unreadable' || (record.kind === 'found' && isKeptSince(record.value, one.at))
+    if (!isKept) discards.push(one)
+  }
+  return discards
 }
 
 /** Deletes a branch that still ends where it did when its work was discarded. Git refuses one that a checkout stands on. */

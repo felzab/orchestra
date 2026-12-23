@@ -11,6 +11,7 @@ import {
   typePage,
 } from '../core/holder.ts'
 import { type FaultPlace, StepFailed } from '../core/fault.ts'
+import { isUnderWay } from '../core/forecast.ts'
 import { agentsFolder, heldFile, logFolder, workFile, workFolder } from '../core/paths.ts'
 import { asHeld, asHelper, asLogLine, asWork, type Held, type Session, type Work } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
@@ -19,7 +20,7 @@ import { setOffered } from '../events/offer.ts'
 import { dispatchSteps } from '../text/dispatch.ts'
 import { holderStrings } from '../text/holder.ts'
 import { takeoverStrings } from '../text/takeover.ts'
-import { isUnderWay, recordFile, runs } from './agents.ts'
+import { recordFile, runs } from './agents.ts'
 import { recordFault, showFault } from './fault.ts'
 import { changeJson, readEntries, readJson, readLines, writeJson } from './store.ts'
 
@@ -29,10 +30,14 @@ export function readHeld($: EngineInterface, scope: Scope): Promise<Found<Held>>
 
 // Who typed a call
 
-/** Run when the person types one of the two commands after which the calls of the model count as typed. */
+/**
+ * Run when the person types one of the two commands after which the calls of the model count as typed. A `start` drops
+ * the answers kept for the work of an earlier one.
+ */
 export async function noteStart($: EngineInterface, page: 'start' | 'setup'): Promise<void> {
   const { value: old = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
   await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, typePage(old, page))
+  if (page === 'start') await $.state.set({ plugin: 'orchestra', key: 'keptAnswers' }, [])
 }
 
 /** Run at the start of each turn of the main conversation: a typed page gets its turn, and a `setup` then ends with it. */
@@ -134,12 +139,16 @@ async function settleBeside(
   }
   // Nobody steps back from a finished work.
   if (isFinished) return free(goal, null)
-  const note = holderStrings.lastWorkedOn({
-    work: held.work,
-    title: held.title,
-    at: lastLine?.at ?? null,
-    helpers: helpers.filter(hasNotReported).map((helper) => helper.name),
-  })
+  const at = lastLine?.at ?? null
+  // The window of a cleared conversation is this one, and its agents go on and report here.
+  const note = isClearedFrom(held.conversation)
+    ? holderStrings.cleared(held.work, at)
+    : holderStrings.lastWorkedOn({
+        work: held.work,
+        title: held.title,
+        at,
+        helpers: helpers.filter(hasNotReported).map((helper) => helper.name),
+      })
   return { ...free(goal, held.work), note }
 }
 
@@ -205,7 +214,9 @@ export async function takeFolder(
     if (note !== null) scope.notes?.push(note)
   }
   await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, work)
-  await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, null)
+  const { value: typed = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
+  // A set-up touches no folder, and it ends with its turn.
+  if (typed?.page === 'start') await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, null)
   await $.state.set({ plugin: 'orchestra', key: 'folderYes' }, null)
   await $.state.set({ plugin: 'orchestra', key: 'isReplaced' }, false)
   await setOffered($, true)
@@ -315,6 +326,8 @@ export interface Live {
   readonly work: string
   /** Its folder. */
   readonly folder: string
+  /** While it reads `plan` the open session is the plan session. */
+  readonly kind: Work['kind']
   readonly session: Session
 }
 
@@ -331,5 +344,5 @@ export async function findLiveSession($: EngineInterface, scope: Scope): Promise
   if (read.kind === 'unreadable') throw new StepFailed(dispatchSteps.work, new Error(read.file.cause))
   if (read.kind !== 'found' || read.value.end !== null) return null
   const session = findOpenSession(read.value)
-  return session === null ? null : { work: standing.held.work, folder, session }
+  return session === null ? null : { work: standing.held.work, folder, kind: read.value.kind, session }
 }

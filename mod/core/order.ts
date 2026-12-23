@@ -22,9 +22,11 @@ export interface Order {
   readonly isPlanSession: boolean
   /** Whether the job's page stands in the plugin's `jobs/`. */
   readonly hasJobPage: boolean
+  /** The path of the project's own goals, or `null` where the project has no such file. */
+  readonly goalAdditions: string | null
   /** As `admittedPlaces` gives them. */
   readonly places: readonly AdmittedPlace[]
-  /** Every requirement of the plan; the order holds the item's. */
+  /** Those of the plan that somebody still has to build here; the order holds the item's. */
   readonly requirements: NonNullable<Plan['requirements']>
   /** The work's folder, whose own `design/` and `specs/` hold a plan session's documents. */
   readonly workFolder: string
@@ -38,11 +40,6 @@ export interface Order {
   /** The paths of the checklists that apply. */
   readonly checklists: readonly string[]
   readonly notes: string | null
-  /**
-   * Whether the coordinator asked for the strongest model and no reason refused it, which gives the header line
-   * `Model: strongest`. Absent where it did not ask.
-   */
-  readonly isStrongest?: boolean
 }
 
 /** The text of the order, each part in its place; a part with nothing to say is left out. */
@@ -52,10 +49,10 @@ export async function renderOrder(order: Order, parts: readonly BriefPart[]): Pr
   const stands = await Promise.all(parts.map(async (part) => part.applies(facts)))
   const added = await Promise.all(parts.filter((_part, index) => stands[index]).map((part) => part.text(facts)))
   const header = [briefTexts.agent(name), briefTexts.job(job), briefTexts.item(item.id, oneLine(item.title))]
-  if (order.isStrongest === true) header.push(briefTexts.strongest)
   if (order.earlier !== null) header.push(briefTexts.succeeds(oneLine(order.earlier.name)))
   if (base !== null) header.push(briefTexts.base(base.branch, base.commit))
   const pages = guidePages(root, { job, paths: item.paths, isPlanSession: order.isPlanSession })
+  if (order.goalAdditions !== null) pages.push(order.goalAdditions)
   if (order.hasJobPage) pages.push(`${root}/jobs/${job}.md`)
   const always = [briefTexts.report]
   if (typeOf(job) !== 'reviewer') always.push(briefTexts.question)
@@ -74,8 +71,14 @@ export async function renderOrder(order: Order, parts: readonly BriefPart[]): Pr
       listOf(
         order.requirements
           .filter(({ id }) => item.requirements.includes(id))
-          .map(({ id, statement, source, proof }) =>
-            briefTexts.requirement(id, oneLine(statement), oneLine(source), oneLine(proof)),
+          .map(({ id, statement, source, kind, proof }) =>
+            briefTexts.requirement(
+              id,
+              oneLine(statement),
+              oneLine(source),
+              // As a line of a specification has it. A plan of an earlier orchestra names no kind.
+              oneLine(kind === undefined ? proof : `${kind}: ${proof}`),
+            ),
           ),
       ),
     ),
@@ -154,18 +157,16 @@ export function succeedsIn(order: string): string | null {
   return name === '' ? null : name
 }
 
-/** Whether an order's first block asks for the strongest model, by its line `Model: strongest`. */
-const asksStrongest = (order: string): boolean => headerOf(order).includes(briefTexts.strongest)
-
 /** What an order says of its agent, as its first block and its list of paths give it. */
 export interface OrderFacts {
   readonly job: Job
   readonly item: string | null
   /** As `succeedsIn` gives it. */
   readonly succeeds: string | null
-  readonly isStrongest: boolean
   /** The paths the order lists under its heading, the item's and the call's own. */
   readonly paths: readonly string[]
+  /** The ids of the requirements the order lists under theirs. */
+  readonly requirements: readonly string[]
 }
 
 /**
@@ -186,19 +187,28 @@ export function readFacts(order: string, name: string): OrderFacts | null {
       .find((one) => one.startsWith(opening))
       ?.slice(opening.length)
       .split(between)[0] ?? null
-  return { job: job.job, item, succeeds: succeedsIn(order), isStrongest: asksStrongest(order), paths: pathsIn(order) }
+  return {
+    job: job.job,
+    item,
+    succeeds: succeedsIn(order),
+    paths: listedIn(order, briefTexts.paths, /^- `(.*)`$/),
+    requirements: listedIn(order, briefTexts.requirements, /^- (REQ-\d+) · /),
+  }
 }
 
-/** The paths listed under their heading. Notes cannot open such a heading, since `renderOrder` indents their lines. */
-function pathsIn(order: string): readonly string[] {
-  const heading = `## ${briefTexts.paths}\n\n`
+/**
+ * What the pattern finds in each line under a heading of the order. Notes cannot open such a heading, since `renderOrder`
+ * indents their lines.
+ */
+function listedIn(order: string, title: string, pattern: RegExp): readonly string[] {
+  const heading = `## ${title}\n\n`
   const start = order.indexOf(`\n${heading}`)
   if (start === -1) return []
   const body = order.slice(start + heading.length + 1).split('\n\n')[0] ?? ''
   return body
     .split('\n')
-    .map((line) => /^- `(.*)`$/.exec(line)?.[1])
-    .filter((path) => path !== undefined)
+    .map((line) => pattern.exec(line)?.[1])
+    .filter((found) => found !== undefined)
 }
 
 /**

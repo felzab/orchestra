@@ -23,9 +23,9 @@ const landed = (commit: string, ...paths: readonly string[]): string =>
   lineOf('landed', { agent: 'S1-BUILD', commit, item: 'S1', paths, steps: [] })
 const undone = (landing: string, revert: string): string => lineOf('undone', { landing, revert })
 /** A gate in which these commands ended so. */
-const gated = (codes: Readonly<Record<string, number>>, session?: string): string => {
+const gated = (codes: Readonly<Record<string, number>>, session?: string, commit = 'c0'): string => {
   const commands = Object.entries(codes).map(([command, exitCode]) => ({ command, exitCode, seconds: 1, output: 'o' }))
-  return lineOf('gateRan', { commit: 'c0', commands }, session)
+  return lineOf('gateRan', { commit, commands }, session)
 }
 
 interface Shop {
@@ -124,6 +124,13 @@ test('of a list each command runs whose paths cover what landed or was taken bac
     ['both passed since', [inTill, inBooks, bothPassed], []],
     ['a landing was taken back', [inTill, inBooks, bothPassed, undone('c2', 'c3')], [books]],
     ['an undo was taken back', [inBooks, undone('c2', 'c3'), bothPassed, undone('c3', 'c4')], [books]],
+    // `land` has the coordinator record an older commit behind the newer one, on which the gate then ran.
+    ['two commits recorded the other way round', [inBooks, inTill, gated({ [till]: 0, [books]: 0 }, 'shop-1', 'c2')], []],
+    [
+      'an undo of two commits was taken back',
+      [inTill, inBooks, undone('c2', 'c3'), undone('c1', 'c3'), bothPassed, undone('c3', 'c4')],
+      [till, books],
+    ],
     ['an undo of a landing the log does not hold', [inTill, bothPassed, undone('c9', 'c3')], [till, books]],
     ['a command of another text passed', [inTill, gated({ 'make all': 0 })], [till]],
     ['it passed in an earlier session', [inTill, gated({ [till]: 0 }, 'shop-0')], []],
@@ -172,7 +179,7 @@ test('a line of minified code reaches the answer by its first 300 characters alo
   expect([...made.files.values()]).toContain(prints)
 })
 
-test('a command nobody allowed is named and stands in no line, and the person is asked once', async () => {
+test('a command nobody allowed is named, in the line only beside one that ran, and the person is asked once', async () => {
   const lines = [landed('c1', 'till/a.ts', 'books/b.ts')]
   const made = shop({ gate: twoProjects, lines, answers: [] })
   const { text, exitCode } = await made.call()
@@ -186,7 +193,7 @@ test('a command nobody allowed is named and stands in no line, and the person is
   half.files.set(log, `${lines.join('\n')}\n`)
   const answer = await half.call()
   expect([answer.exitCode, half.commands()]).toEqual([1, [till, till]])
-  expect(half.line()).toMatchObject({ commands: [{ command: till, exitCode: 0 }] })
+  expect(half.line()).toMatchObject({ commands: [{ command: till, exitCode: 0 }], notRun: [books] })
 
   // A no from before opens no dialog, so the person is still asked about the command behind it.
   const refused = shop({ gate: till, lines, answers: ['Do not run it', 'Run it'] })

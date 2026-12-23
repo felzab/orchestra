@@ -1,0 +1,269 @@
+// What the button at the foot gives back. scripts/page-test.ts runs `copies` on a page of tests/blocks.ts as a local file,
+// `sends` on the same page with the runtime of a published one, and `filledIn` where nothing can be stored.
+
+/** What stands at the page's foot: the button to the next open question, the one that gives the answers back, and what it says. */
+const foot = () => ({
+  next: document.querySelector('.next'),
+  button: document.querySelector('.give > :last-child'),
+  told: document.querySelector('[role=status]').textContent,
+  byHand: document.querySelector('.by-hand'),
+})
+
+/** Green says that all is answered. Before, the button has the ground of the one beside it. */
+const isGreen = (button) => getComputedStyle(button).backgroundColor !== getComputedStyle(foot().next).backgroundColor
+
+/** How many questions are answered and open, as the overview counts them. */
+const counts = () => every('.count > *').map((figure) => tidy(figure.textContent))
+
+/** Records what the page puts on the clipboard, as long as `isRefused` is not set. */
+function plantClipboard() {
+  const clipboard = { copied: [], isRefused: false }
+  const writeText = async (text) => {
+    if (clipboard.isRefused) throw new Error('refused')
+    clipboard.copied.push(text)
+  }
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText } })
+  return clipboard
+}
+
+/** Uses a button at the foot as from a keyboard. */
+async function tap(button = foot().button) {
+  button.focus()
+  button.click()
+  await moment()
+}
+
+const radioOf = (number, value) => cards[number - 1].querySelector(`input[value=${value}]`)
+const pickAnswer = (number, value) => {
+  // A second tap would take it back.
+  if (!radioOf(number, value).checked) radioOf(number, value).click()
+}
+const writeNote = (number, text) => write(noteOf(cards[number - 1]), text)
+
+/** Marks an item. Where the block holds no new wording, one was written on the way and taken back. */
+function markItem(number, { pick, text, note }) {
+  const field = wordingOf(cards[number - 1])
+  if (field && pick) {
+    pickAnswer(number, 'change')
+    const draft = field.value
+    write(field, text ?? 'Another wording')
+    // Put back as it was, or emptied.
+    if (pick === 'change' && !text) write(field, note ? ' ' : draft)
+  }
+  if (pick) pickAnswer(number, pick)
+  if (note) writeNote(number, `${note}\n`)
+}
+
+const wordsOf = ({ words }) => (key, count) => words[key].replace('{n}', count)
+
+/** On a long page a recommended answer stands alone until a tap on what else there is. */
+function lookAtFolded(check, data) {
+  const isFolded = (item) => item.options !== undefined && item.recommended !== undefined
+  const shown = cards.map((card) => every('.answer, .others', card).filter((row) => row.checkVisibility()).length)
+  check('of a choice with a recommendation that answer stands alone, with one line for the others', shown, data.items.map((item) => (isFolded(item) || !item.options ? 2 : item.options.length + 1)))
+  const at = data.items.findIndex(isFolded)
+  const others = cards[at].querySelector('.others')
+  const answers = every('.answer', cards[at])
+  const { options, recommended } = data.items[at]
+  const names = options.filter((_, index) => String.fromCharCode(65 + index) !== recommended).map(({ name }) => name)
+  check('that line names each of them', every('span', others).map((name) => name.textContent), [...names, data.words.none])
+  others.click()
+  check('a tap shows them', [answers.every((answer) => answer.checkVisibility()), others.checkVisibility()], [true, false])
+}
+
+/** The list of all questions, which says of each whether it is open or answered and leads to it. */
+async function lookAtOverview(check, data) {
+  const word = wordsOf(data)
+  document.querySelector('.look').click()
+  const box = document.querySelector('dialog:modal')
+  const rows = every('.rows button', box)
+  check('the overview names each question and its state', rows.map((row) => [row.querySelector('.short').textContent, row.querySelector('.state').ariaLabel]), data.items.map((item, at) => [item.short ?? item.question, word(at === 1 ? 'given' : 'open')]))
+  const headings = [...new Set(data.items.map((item) => item.heading))]
+  const openIn = (heading) => data.items.filter((item, at) => item.heading === heading && at !== 1).length
+  check('below each heading, which says how many are open', every('.part', box).map((part) => [...part.childNodes].map((part) => part.textContent)), headings.map((heading) => [heading, word('openCount', openIn(heading))]))
+  check('and marks the one that is read, with the focus on the sheet and not on a row', [rows.map((row) => row.ariaCurrent).indexOf('true'), document.activeElement.matches('.sheet')], [0, true])
+  check('each row is large enough and shows its focus', rows.flatMap(visit), [])
+  // Its card is folded and shows its second answer alone, which is recommended.
+  rows[2].click()
+  check('a tap on one closes it and leads to the answer that is shown there', [box.open, Math.round(boxOf(cards[2]).top), document.activeElement === radioOf(3, 'B')], [false, 0, true])
+}
+
+async function copies(check, data) {
+  const word = wordsOf(data)
+  const clipboard = plantClipboard()
+  const open = answered.cases.findIndex(({ recommended }) => recommended === undefined) + 1
+  const last = answered.cases.length
+  lookAtFolded(check, data)
+  pickAnswer(2, 'A')
+  await lookAtOverview(check, data)
+
+  const figures = () => [tidy(foot().next.textContent), ...counts()]
+  const wanted = (count) => [word('openCount', last - count), ...(count > 0 ? [word('answered', count)] : []), word('openCount', last - count)]
+  check('the recommended answer counts too where the person chose it', figures(), wanted(1))
+  radioOf(2, 'A').click()
+  check('and no more once it is taken back', figures(), wanted(0))
+  check('both buttons stand there, and none is green', [foot().next.checkVisibility(), foot().button.checkVisibility(), isGreen(foot().button)], [true, true, false])
+  await tap()
+  check('without an answer where nothing is recommended, giving goes there, says why and copies nothing', [cards[open - 1].contains(document.activeElement), foot().told, clipboard.copied], [true, word('needsYou'), []])
+  readWords(check, data)
+  await tap(foot().next)
+  check('the next tap takes the words away', foot().told, '')
+
+  const { note } = answered.cases[open - 1].mark
+  writeNote(open, note)
+  check('a note alone is enough there, and counts as an answer', [stateOf(cards[open - 1]), figures()], ['answered', wanted(1)])
+  await tap()
+  const lines = [`1 to ${open - 1} as recommended`, `${open} note: ${note}`, `${open + 1} to ${last} as recommended`]
+  check('and the others are given as recommended', clipboard.copied.pop()?.split('\n').slice(1), lines)
+
+  const marks = answered.cases.map(({ mark }, at) => ({ number: at + 1, mark })).filter(({ mark }) => mark)
+  for (const { number, mark } of marks) markItem(number, mark)
+  await tap()
+  check('the button copies the whole block, byte for byte', clipboard.copied, [answered.block])
+  check('it says so and keeps the focus', [foot().told, document.activeElement === foot().button], [word('copied'), true])
+  check('the button shows its focus and is large enough', visit(foot().button), [])
+  readWords(check, data)
+  pickAnswer(1, 'A')
+  check('with the next change that no longer stands there', foot().told, '')
+  pickAnswer(1, 'B')
+
+  clipboard.isRefused = true
+  // As in a browser where selecting a field does not move the focus there.
+  HTMLTextAreaElement.prototype.select = function () {
+    this.setSelectionRange(0, this.value.length)
+  }
+  await tap()
+  const { byHand, told } = foot()
+  const selected = byHand.value.slice(byHand.selectionStart, byHand.selectionEnd)
+  check('where copying is refused, the block stands selected in a field', [byHand.checkVisibility(), selected, told], [true, answered.block, word('copyByHand')])
+  check('a key can copy it there at once', document.activeElement === byHand, true)
+  readWords(check, data)
+  check('the bar does not make the page scroll sideways', document.documentElement.scrollWidth, innerWidth)
+}
+
+async function sends(check, data) {
+  const word = wordsOf(data)
+  const clipboard = plantClipboard()
+  const sent = []
+  const never = new Promise(() => {})
+  let answer = () => new Promise((resolve) => setTimeout(resolve, 2000, 'available'))
+  let send = async () => {}
+  const comments = {
+    canSendToClaude: () => answer(),
+    anchorFor: async (element) => ({ on: element.textContent }),
+    sendToClaude: (...given) => {
+      sent.push(given)
+      return send()
+    },
+  }
+  const comeBack = async () => {
+    for (const state of ['hidden', 'visible']) {
+      Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    await moment()
+  }
+  /** What a tap does: the button's name before it, how many blocks it sent and copied, and what the page says then. */
+  const use = async () => {
+    const before = [sent.length, clipboard.copied.length]
+    const name = tidy(foot().button.textContent)
+    await tap()
+    const isFocused = document.activeElement === foot().button
+    return [name, sent.length - before[0], clipboard.copied.length - before[1], foot().told, isFocused]
+  }
+  const copying = [word('copy'), 0, 1, word('copied'), true]
+  const sending = [word('send'), 1, 0, word('sent'), true]
+
+  const states = [asked.map(({ name }) => name), tidy(foot().button.textContent)]
+  check('at load the page asks for the comments and waits for nothing', states, [['comments'], word('copy')])
+  for (const [at, { mark }] of answered.cases.entries()) if (mark) markItem(at + 1, mark)
+  check('while the runtime has not answered, every item can be answered and the button copies', await use(), copying)
+  asked.pop().answer(null)
+  await moment()
+  check('so it does where the runtime gives no comments', await use(), copying)
+
+  await comeBack()
+  asked.pop().answer(comments)
+  await moment()
+  check('and until it is known whether the page can send', await use(), copying)
+  await new Promise((resolve) => setTimeout(resolve, 2000))
+  check('then one tap sends', await use(), sending)
+  check('the block and nothing else', sent, [[{ anchor: { on: data.title }, text: answered.block }]])
+
+  let allow
+  send = () => new Promise((resolve) => (allow = resolve))
+  await tap()
+  check('while a sending waits, the page says so, and the button what the next tap does', [foot().told, tidy(foot().button.textContent)], [word('sending'), word('copy')])
+  readWords(check, data)
+  await tap()
+  check('a second tap then copies and sends nothing twice', [sent.length, clipboard.copied.at(-1), foot().told], [2, answered.block, word('copied')])
+  allow()
+  await moment()
+  check('once it went through, the page says so', foot().told, word('sent'))
+  readWords(check, data)
+  await tap()
+  pickAnswer(1, 'A')
+  allow()
+  await moment()
+  check('but not where an answer changed meanwhile, and the button can send again', [foot().told, tidy(foot().button.textContent)], ['', word('send')])
+  pickAnswer(1, 'B')
+  send = async () => {}
+
+  answer = () => never
+  await comeBack()
+  check('back in view, the button sends as before until another answer is there', await use(), sending)
+  for (const [name, other] of [
+    ['"writers_only"', async () => 'writers_only'],
+    ['"no_session"', async () => 'no_session'],
+    ['"off"', async () => 'off'],
+    ['an unknown answer', async () => 'soon'],
+    ['a rejected question', async () => Promise.reject(new Error('unavailable'))],
+  ]) {
+    answer = other
+    await comeBack()
+    check(`back in view with ${name}, the button copies`, await use(), copying)
+  }
+  answer = async () => 'available'
+  await comeBack()
+  send = async () => Promise.reject(new Error('consent_required'))
+  check('a refused sending copies', await use(), [word('send'), 1, 1, word('copied'), true])
+  check('and the button is no longer called "Send"', tidy(foot().button.textContent), word('copy'))
+  await comeBack()
+  let refuse
+  send = () => new Promise((_, reject) => (refuse = reject))
+  await tap()
+  pickAnswer(1, 'A')
+  refuse(new Error('consent_required'))
+  await moment()
+  check('with an answer that changed meanwhile', [clipboard.copied.at(-1), foot().told], [answered.block.replace('1 B', '1 A'), word('copied')])
+  pickAnswer(1, 'B')
+  send = async () => {}
+
+  await comeBack()
+  for (const note of ['x'.repeat(4100), 'ü'.repeat(2100)]) {
+    writeNote(1, note)
+    check(`a block with ${note.length} letters "${note[0]}" is copied and not sent`, await use(), [word('send'), 0, 1, word('tooLong'), true])
+    check('whole', clipboard.copied.at(-1).includes(`1 B: ${note}\n`), true)
+  }
+  readWords(check, data)
+}
+
+/**
+ * What the page does with what a browser fills in where it goes back to it: without an event, before `pageshow`. The part
+ * fills it in itself, so that a browser does so is not shown here.
+ */
+async function filledIn(check, data) {
+  const clipboard = plantClipboard()
+  const other = data.items.find((item) => item.options && item.recommended)
+  const written = data.items.find((item) => draftOf(item) !== undefined)
+  const [first, second] = [other, written].map((item) => cards[item.number - 1])
+  first.querySelector('[value=none]').checked = true
+  noteOf(first).value = 'Filled in'
+  second.querySelector('[value=change]').checked = true
+  wordingOf(second).value = 'Filled in too'
+  dispatchEvent(new PageTransitionEvent('pageshow'))
+  await tap()
+  const lines = clipboard.copied.pop()?.split('\n') ?? []
+  const wanted = [`${other.number} none: Filled in`, `${written.number} text: Filled in too`]
+  check('without storage the block says what the browser filled in', wanted.filter((line) => !lines.includes(line)), [])
+}

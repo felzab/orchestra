@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { renderOrder, type Order } from '../mod/core/order.ts'
+import { readFacts, renderOrder, type Order } from '../mod/core/order.ts'
 import { briefFile, keyOf } from '../mod/core/paths.ts'
 import { admittedPlaces } from '../mod/core/places.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
@@ -58,10 +58,9 @@ function folderOf({ hasGit = true, files = {} }: { hasGit?: boolean; files?: Rea
   return withEngine(project)
 }
 
-/** The engine with Claude Code's look for secrets, which finds none, the plugin's folder and what is given besides. */
+/** The engine with the plugin's folder and what is given besides. */
 function withEngine(engine: Engine, more: Readonly<Record<string, unknown>> = {}): Engine {
-  const session = { ...engine.$.session, redact: (text: string) => Promise.resolve(text) }
-  const $ = { ...engine.$, session, plugin: { root }, ...more } as unknown as EngineInterface
+  const $ = { ...engine.$, plugin: { root }, ...more } as unknown as EngineInterface
   return { ...engine, $ }
 }
 
@@ -120,6 +119,7 @@ test('the order stands at its path as the renderer gives it, and the call names 
     root,
     isPlanSession: false,
     hasJobPage: true,
+    goalAdditions: null,
     places: admittedPlaces({
       type: 'writer',
       tree: { path: null },
@@ -141,18 +141,30 @@ test('the order stands at its path as the renderer gives it, and the call names 
     description: 'build of S1',
     prompt: `Your order is the file \`${path}\`.`,
     isolation: 'worktree',
+    model: 'opus',
   })
+  // The person's own model is named, and the project's own goals are one of the order's pages.
+  const goals = '/shop/.claude/orchestra/goals.md'
+  const files = { [`${data}/my-settings.json`]: JSON.stringify({ agentModel: 'sonnet' }), [goals]: '# Our goals\n' }
+  const other = folderOf({ files })
+  expect(agentCallIn((await callBrief(other, { item: 'S1', job: 'build' })).text)).toEqual({ ...call, model: 'sonnet' })
+  expect(other.files.get(path)).toContain(`- \`${goals}\`\n- \`${root}/jobs/build.md\`\n`)
 })
 
-test('the call holds the isolation for an agent that changes files, and none for a research or without git', async () => {
+test('the call holds the isolation for an agent that changes the project, and none for a research, for documents of the work or without git', async () => {
   for (const [item, job, hasGit, isolation] of [
     ['S1', 'proof', true, 'worktree'],
     ['S1', 'research', true, undefined],
+    ['S2', 'build', true, undefined],
+    ['S2', 'proof', true, 'worktree'],
     // On the work's own documents alone, since without git nobody is sent out to change the folder.
     ['S2', 'build', false, undefined],
   ] as const) {
-    const answer = await callBrief(folderOf({ hasGit }), { item, job })
-    expect([job, agentCallIn(answer.text).isolation]).toEqual([job, isolation])
+    const folder = folderOf({ hasGit })
+    const { isolation: given } = agentCallIn((await callBrief(folder, { item, job })).text)
+    expect([item, job, given]).toEqual([item, job, isolation])
+    const order = folder.files.get(briefFile(shop, `${item}-${job.toUpperCase()}`)) ?? ''
+    expect([item, job, order.includes(briefTexts.tree)]).toEqual([item, job, isolation !== undefined])
   }
 })
 
@@ -161,10 +173,41 @@ test('a job, an item or a session that is not there is refused, and no order is 
   // By the form of the call.
   expect((await callBrief(folder, { item: 'S1', job: 'review' })).exitCode).toBe(2)
   expect((await callBrief(folder, { item: 'S9', job: 'build' })).exitCode).toBe(1)
+  const files = { [`${shop}/plan.json`]: planOf([{ ...till, dropped: 'The shelf does it.' }]) }
+  const struck = folderOf({ files })
+  const refused = await callBrief(struck, { item: 'S1', job: 'build' })
+  expect([refused.exitCode, briefed(struck)]).toEqual([1, []])
+  expect(refused.text).toContain('"The shelf does it."')
   const ended = { ...session, end: recorded.createdAt }
   const over = folderOf({ files: worked(me, ended).files })
   expect((await callBrief(over, { item: 'S1', job: 'build' })).exitCode).toBe(1)
   expect([...briefed(folder), ...briefed(over)]).toEqual([])
+})
+
+test('an order holds the requirements somebody still has to build here, and an item with none left gets no order', async () => {
+  const line = (id: string, more: object) => ({ ...requirement, id, ...more })
+  const gone = [
+    line('REQ-1', { dropped: { ruling: 1 } }),
+    line('REQ-2', { notBuilt: 'AM-1' }),
+    line('REQ-3', { carried: { holder: 'shop-2', ruling: null } }),
+  ]
+  // One that was carried to a session is that session's own once it began.
+  const open = [requirement, line('REQ-4', { carried: { holder: 'shop-1', ruling: null } })]
+  const folderWith = (requirements: readonly { id: string }[]) => {
+    const items = [{ ...till, requirements: requirements.map(({ id }) => id) }]
+    const plan = JSON.stringify({ format: 1, sessions: [], requirements, items })
+    return folderOf({ files: { [`${shop}/plan.json`]: plan } })
+  }
+  const some = folderWith([...gone, ...open])
+  expect((await callBrief(some, { item: 'S1', job: 'build' })).exitCode).toBe(0)
+  const order = some.files.get(briefFile(shop, 'S1-BUILD')) ?? ''
+  expect(readFacts(order, 'S1-BUILD')?.requirements).toEqual(['REQ-7', 'REQ-4'])
+  const none = folderWith(gone)
+  passBoth(none)
+  const { exitCode, text } = await callBrief(none, { item: 'S1', job: 'build' })
+  expect([exitCode, briefed(none)]).toEqual([1, []])
+  expect(text).toContain('/orchestra:do plan')
+  expect(text).not.toContain('override')
 })
 
 // The refusals
@@ -225,48 +268,6 @@ test('a refused path is briefed once after override, and in an unchecked session
   unchecked.state.set('uncheckedSession', 'shop-1')
   expect((await callBrief(unchecked, outside)).exitCode).toBe(0)
   expect(briefed(unchecked)).toEqual([briefFile(shop, 'S1-BUILD')])
-})
-
-/** A folder whose open session bears this name, with the person's `strongestModelFor` at this value, or at its default. */
-function strongestOf(session: string, value: string | null) {
-  const settings: Record<string, string> =
-    value === null ? {} : { [`${data}/my-settings.json`]: JSON.stringify({ strongestModelFor: value }) }
-  const named = worked(me, { name: session, conversations: [{ id: me, title: null, since: recorded.createdAt }] })
-  return folderOf({ files: { ...named.files, ...settings } })
-}
-
-test("the strongest model is briefed only where the person's strongestModelFor allows the job in that session", async () => {
-  for (const [session, value, shown] of [
-    ['shop-1', null, 'nothing'],
-    ['shop-1', 'plans-and-designs', 'plans-and-designs'],
-    ['shop-plan', 'plans-and-designs', null],
-  ] as const) {
-    const folder = strongestOf(session, value)
-    const { text, exitCode } = await callBrief(folder, { item: 'S1', job: 'build', strongest: true })
-    expect([session, value, exitCode]).toEqual([session, value, shown === null ? 0 : 1])
-    if (shown === null) {
-      // The order's first block holds the ask, where the dispatch reads it, and the call names no model.
-      const [header = ''] = (folder.files.get(briefFile(shop, 'S1-BUILD')) ?? '').split('\n\n')
-      expect(header.split('\n')).toContain('Model: strongest')
-      expect(agentCallIn(text)).not.toHaveProperty('model')
-    } else {
-      expect(text).toContain(`strongestModelFor reads "${shown}"`)
-      expect(briefed(folder)).toEqual([])
-    }
-  }
-})
-
-test('neither override nor an unchecked session passes the strongest model, refused alone and naming no override', async () => {
-  const folder = strongestOf('shop-1', null)
-  passBoth(folder)
-  // The path beside it is one that override passes.
-  const strongest = { item: 'S1', job: 'build', paths: ['../outside.md'], strongest: true }
-  const { text, exitCode } = await callBrief(folder, strongest)
-  expect(exitCode).toBe(1)
-  expect(text).toContain('strongestModelFor')
-  expect(text).not.toContain('override')
-  expect(text).not.toContain('outside.md')
-  expect(briefed(folder)).toEqual([])
 })
 
 test('where the paths cannot be judged, the call stays refused, and only override passes it', async () => {
@@ -402,6 +403,16 @@ test('a part of the registry stands in the filed order of each job its condition
   }
   expect(folder.files.get(briefFile(shop, 'S1-BUILD'))).toContain('A planted part for S1.')
   expect(folder.files.get(briefFile(shop, 'S1-PROOF'))).not.toContain('A planted part')
+})
+
+test('only a session that plans gives its build the goals of orchestra, and one that builds after all does not', async () => {
+  for (const kind of ['plan', 'build'] as const) {
+    const work = { ...recorded, kind, sessions: [{ ...session, name: 'shop-plan' }] }
+    const folder = folderOf({ files: { [`${shop}/work.json`]: JSON.stringify(work) } })
+    expect((await callBrief(folder, { item: 'S1', job: 'build' })).exitCode).toBe(0)
+    const order = folder.files.get(briefFile(shop, 'S1-BUILD')) ?? ''
+    expect([kind, order.includes(`${root}/guide/goals.md`)]).toEqual([kind, kind === 'plan'])
+  }
 })
 
 /** A folder on Windows as Claude Code there answers: a drive in any case, and either separator. */

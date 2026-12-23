@@ -1,29 +1,205 @@
-// What `begin` says of the project's folder. The coordinator reads it and asks the person by it.
-import type { FolderLook } from '../core/folder.ts'
+// What `begin` says of the project's folder. The coordinator reads it. What stands behind a `>` goes to the person.
+import { type FolderLook, largeFrom } from '../core/folder.ts'
+import { openWorkspaceTexts } from './open-workspace.ts'
 
-const isMissing = 'Git is missing on this computer.'
-const install = (command: string): string =>
-  `${isMissing} This command installs it. Run it once the person has said yes: ${command}`
+type Note = FolderLook['notes'][number]
 
-/** Rounded down, since it follows "at least". */
-const sizeOf = (bytes: number): string =>
-  bytes < 1_000_000_000
-    ? `${String(Math.floor(bytes / 1_000_000))} MB`
-    : `${String(Math.floor(bytes / 100_000_000) / 10)} GB`
+/** Rounded down behind "at least", and up behind "about", where even an empty folder gets 1 MB. */
+const figureOf = (bytes: number, isCut: boolean): string => {
+  const round = (value: number): number => (isCut ? Math.floor(value) : Math.max(1, Math.ceil(value)))
+  return bytes < 1_000_000_000
+    ? `${String(round(bytes / 1_000_000))} MB`
+    : `${String(round(bytes / 100_000_000) / 10)} GB`
+}
+/** What stands before a figure of a walk that stopped early, or of one that went to the end. */
+const amount = (isCut: boolean): string => (isCut ? 'at least' : 'about')
+
+/** Each path in quotes, so that a line break in a name words no line of its own. */
+const listed = (paths: readonly string[]): string => paths.map((path) => JSON.stringify(path)).join(', ')
+
+const install = (how: string): string =>
+  `Building here needs Git, which this computer lacks. ${how}\n` +
+  'Then end the reply with: "When the installation has finished, close the app, open it again in this folder and type ' +
+  '`/orchestra:start` with your request." After a no, where the command failed, or where Git may not be installed, end ' +
+  'it with the address https://git-scm.com/downloads.'
+const installBy = (command: string): string =>
+  install(
+    'Ask first: "Orchestra needs Git, a free program. May I install it?" Install nothing without a yes, and after ' +
+      `it run this command:\n${command}`,
+  )
+
+const damage = 'and that can damage what Git keeps there.'
+
+/** What follows a yes to the copy of a synced folder. */
+const copying = [
+  '  After a yes to the copy look first whether something stands at that place. Where it does, call `begin` again for a ' +
+    'free one. Then copy the whole folder in your own shell:',
+  '  - Windows: `robocopy "<from>" "<to>" /E /XJ /R:2 /W:2`, in Git Bash with `MSYS_NO_PATHCONV=1` in front. An exit ' +
+    'code of 8 or more means that something failed; a lower one is no failure.',
+  '  - Elsewhere: `mkdir -p "<the folder above to>" && cp -Rp "<from>" "<to>"`. Any exit code but 0 means that ' +
+    'something failed.',
+  '  Then delete from the copy, and never from the old folder, what the service left at its top, or the copy counts as ' +
+    'synced too: `.stfolder`, `.dropbox.cache`, `.sync_*.db*`, `._sync_*.db*`, `.shortcut-targets-by-id`, ' +
+    '`.tmp.driveupload` and `.tmp.drivedownload`. Of the two with `sync_` delete only those that hold nothing but digits ' +
+    'and the letters a to f between `_` and `.db`.',
+  '  Open no work here. Where the copy went through, the reply is this:',
+  '> Your copy is ready. Open the folder `<to>` in a new session and send this: `/orchestra:start <the request, word for ' +
+    'word>`. In a terminal you can stay in this conversation: type `/cd <to>` first.',
+  '  Where something failed, name in its place each file that is missing. The text above comes once nothing is missing, ' +
+    'or once the person says that it does not matter.',
+]
+
+/** Where the folder is refused too, work that builds has ended already, and a plan alone is asked about. */
+function synced(
+  { service, isCertain, copyTo }: Extract<Note, { readonly kind: 'synced' }>,
+  size: string | null,
+  isRefused: boolean,
+): string {
+  if (copyTo === null) return `- ${service} syncs this whole drive, or may. A plan needs a folder that no service syncs.`
+  const figure = size === null ? '' : `${size}; `
+  const copy =
+    `Your folder stays as it is, and the copy holds everything in it (${figure}files that are only online are ` +
+    `downloaded for it). ${service} does not back up the copy or bring it to your other devices; when the work is ` +
+    'done, I can copy the result back.'
+  const ask = isRefused ? 'For a plan alone, ask this before the playback' : 'Ask this before the playback'
+  if (isCertain) {
+    return [
+      `- ${service} syncs this folder. ${ask}, and open no work here, whatever the answer:`,
+      `> ${service} syncs this folder, and orchestra does not work in synced folders. Shall I copy it to \`${copyTo}\`? ` +
+        'Several agents make and delete many files while they work. The service would upload and delete them all, ' +
+        damage,
+      `> - Yes, copy it (recommended). ${copy}`,
+      '> - No. Then I stop here, and nothing is changed. Claude itself works here as before: just write what you ' +
+        'want, without `/orchestra:start`.',
+      ...copying,
+    ].join('\n')
+  }
+  const whereToLook =
+    service === 'iCloud'
+      ? ' On a Mac you find the switch in System Settings, under your name, iCloud, Drive: "Desktop & Documents Folders".'
+      : ''
+  return [
+    `- ${service} may sync this folder. ${ask}:`,
+    `> Your folder may be in ${service}. Is it? Orchestra does not work in synced folders: the service would upload and ` +
+      `delete the many files its agents make, ${damage}${whereToLook}`,
+    `> - Yes, or I am not sure: copy it to \`${copyTo}\` (recommended). ${copy}`,
+    '> - No, it is not synced. I work here.',
+    '  Open no work here before that no, and then call `open` with `place` at `stay`.',
+    ...copying,
+  ].join('\n')
+}
+
+function note(found: Note, size: string | null, isRefused: boolean): string {
+  switch (found.kind) {
+    case 'synced':
+      return synced(found, size, isRefused)
+    case 'refusedPlace':
+      if (found.repository !== null) {
+        const why = openWorkspaceTexts.insideRefused(found.name, found.repository)
+        return `- A start for work that builds ends here. ${why}`
+      }
+      return [
+        '- A start for work that builds ends here with this, and asks nothing else:',
+        `> I do not set up Git for ${found.name}. Open the folder you mean, or a new one. For tidying up here, Claude ` +
+          'works as before without `/orchestra:start`.',
+        '  Where the start came with no words, its question says that building needs a folder of its own.',
+      ].join('\n')
+    case 'innerRepository':
+      return (
+        `- These folders in this one are Git projects of their own: ${listed(found.paths)}. The playback names each by ` +
+        'its path as a project of its own, and not as left out. Where the request concerns one, that is the folder to ' +
+        'open.'
+      )
+    case 'ignoredByOuter':
+      return (
+        `- This folder lies in the Git repository ${JSON.stringify(found.outer)}, which ignores it, so it gets Git of ` +
+        'its own. After that the person starts a new session in this folder, where the work waits, and the reply asks ' +
+        'for it.'
+      )
+    case 'uncommitted':
+      return (
+        `- These files hold changes of the person that are in no Git commit yet: ${listed(found.paths)}. The playback ` +
+        'says in one sentence that they come along uncommitted, and that agents do not see them, since each starts from ' +
+        'the last commit. Before an order goes out that would change one of them, commit that file alone by its path in ' +
+        'your own shell. One that Git does not know yet you move or rename instead, and one that `open` names as fit ' +
+        'for no commit you never commit.'
+      )
+  }
+}
 
 export const folderTexts = {
-  found: 'The look at this folder found:',
-  git: (git: FolderLook['git']): string => `- git: ${git}`,
-  /** The values as JSON, since a path may hold any sign. */
-  note: ({ kind, ...values }: FolderLook['notes'][number]): string => `- ${kind}: ${JSON.stringify(values)}`,
+  /** What the coordinator left half made. `mixed` are those of them that held a change of the person's before. */
+  halfMade: (paths: readonly string[], mixed: readonly string[]): string =>
+    `- Claude was changing these files itself when the session stopped, and no commit holds it yet: ${listed(paths)}. ` +
+    (mixed.length === 0 ? '' : `Of these the person had changed ${listed(mixed)} before, so their change can stand there too. `) +
+    'The person can have changed them since as well. Where a change there does not plainly belong to an item of the plan, ' +
+    'ask them whose it is before you commit it. Look with `git diff`, and into each new file, at what was done, and finish ' +
+    'it by guide/own-change.md before anything goes out for that item.',
+
+  found:
+    'The look at this folder found what follows. What it has you say and do is for work that builds something. For ' +
+    'work that only reads, a question, a review or a plan, leave all of it out. There is one exception: before a plan ' +
+    'in a synced folder, ask the question on that folder.',
+  git: (git: FolderLook['git']): string =>
+    ({
+      yes: '- This folder has Git.',
+      no: '- This folder has no Git commit yet.',
+      missing: '- Git is missing on this computer.',
+      unreadable: '- Git cannot read this folder, so nothing can be built in it as it is.',
+    })[git],
+
+  // How a folder gets Git, behind the sentence that it has no commit
+  /** `size` is the figure of the walk, or `null` where it broke. */
+  setUp: (size: string | null): string =>
+    [
+      '  The playback holds this word for word, and puts no question of its own about it:',
+      '> This folder has no version history yet. With your yes I set one up, with Git, a free program that is already ' +
+        `on your computer. It lies in a hidden folder named \`.git\` inside this one${size === null ? '' : ` (${size})`}. None ` +
+        'of your files changes and nothing is uploaded. From then on several agents can work at once, and you can take ' +
+        'back each part with "undo".',
+      '  Where their yes to Git stands already, in the request itself or in the approval of the plan, say "I set one up" in ' +
+        'place of "With your yes I set one up", and at the end of the turn that it is done. For a planned session look in ' +
+        "the work's `rulings.jsonl` whether that approval says that Git is set up in this folder. Where it does " +
+        'not, the typed start is no yes to Git: ask for it before you call `open`.',
+      '  After a no to that playback the reply is this:',
+      '> Then I stop here; nothing in your folder was changed. Orchestra needs Git so that several agents can work ' +
+        "without getting in each other's way and each part can be undone. Claude itself works here as before: just " +
+        'write what you want, without `/orchestra:start`.',
+    ].join('\n'),
+  begun:
+    '  Orchestra began to set Git up here and was cut off before the first Git commit. `open` finishes that: the ' +
+    'playback says so in one sentence, and asks the person for no commit.',
+  firstCommit:
+    '  A Git repository of the person stands here that has no commit. The playback says in one sentence that their ' +
+    'first Git commit is needed before anything is built here, and does not offer to set Git up.',
+  /** The size once for Git, and once more for each agent's copy. */
+  large: (bytes: number, isCut: boolean): string => {
+    const minutes = Math.round(bytes / largeFrom)
+    return [
+      '  The playback holds this too:',
+      `> Setting Git up here takes ${amount(isCut)} ${String(minutes)} ${minutes === 1 ? 'minute' : 'minutes'} and ` +
+        `${folderTexts.size(bytes, isCut)} of space, and the copy each agent works in takes as much again. If you mean ` +
+        'only a part of this folder, open that subfolder instead. With your yes I take the whole folder.',
+    ].join('\n')
+  },
+  tooLarge: (size: string): string =>
+    [
+      '  Git is not set up here. The start ends with this, and offers nothing else:',
+      `> This folder holds ${size}, which is too much for Git to take in at once. Open the subfolder you mean, and type ` +
+        '`/orchestra:start` there.',
+    ].join('\n'),
+
+  size: (bytes: number, isCut: boolean): string => `${amount(isCut)} ${figureOf(bytes, isCut)}`,
+  /** `size` is the figure for the question on a synced folder, or `null` where none is known. */
+  note,
   /** Whether the limit by size or the one by time ended the walk. */
   cut: (bytes: number): string =>
-    `I stopped looking before the end of this folder, which holds at least ${sizeOf(bytes)}. There may be another Git project inside it that I did not find.`,
+    `I stopped looking before the end of this folder, which holds ${folderTexts.size(bytes, true)}. There may be another Git project inside it that I did not find.`,
   /** Behind git's words, which over a `.git` that is half made are those of a folder without one. */
   damaged: (path: string): string => `A damaged Git folder stands at ${path}, and Git cannot use it.`,
   install: {
-    windows: install('winget install --id Git.Git -e --source winget'),
-    macos: install('xcode-select --install'),
-    linux: `${isMissing} The person installs it with the package program of their own system.`,
+    windows: installBy('winget install --id Git.Git -e --source winget'),
+    macos: installBy('xcode-select --install'),
+    linux: install('The person installs it with the package program of their own system.'),
   },
 }

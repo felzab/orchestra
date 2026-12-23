@@ -1,9 +1,10 @@
 // The work of agents that is neither landed nor discarded.
 import type { EngineInterface } from 'claude-code'
+import { isUnderWay } from '../core/forecast.ts'
 import { agentsFolder, logFolder, workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asWork, type Helper, isOfKind } from '../core/records.ts'
 import type { AgentTree, Scope } from '../core/types.ts'
-import { isUnderWay, runs } from './agents.ts'
+import { runs } from './agents.ts'
 import { git } from './git.ts'
 import { isHolder, readHeld } from './holder.ts'
 import { checkedOut } from './merged-branch.ts'

@@ -270,6 +270,20 @@ test('a handler that throws twice leaves one file with the count 2, and the pers
   expect([...files.values(), ...shown].join('\n').includes('planted')).toBe(false)
 })
 
+test('a fault that comes up in several handlers at once is told once', async () => {
+  const { $, issue, shown } = makeFaultEngine()
+  // Within one pass over its tools Claude Code answers each read of the state as it stood before the pass.
+  const passing = { ...$, state: { ...$.state, get: () => Promise.resolve({ value: undefined }) } } as unknown as EngineInterface
+  const error = new Error('x')
+  const run = (know: (scope: Scope) => void): Promise<never> => {
+    know(makeScope())
+    return Promise.reject(error)
+  }
+  await Promise.allSettled([1, 2, 3].map(() => guard(passing, event, whole, run)))
+  expect(issue().count).toBe(3)
+  expect(shown).toEqual([faultTexts.recorded(null, issue().signature)])
+})
+
 test('a .catch is given the sentence of a throw, and records a handler that ran out of time', async () => {
   const { $, issue, issues, shown } = makeFaultEngine()
   const error = new Error('seen by guard')
@@ -346,12 +360,11 @@ const work = {
   kind: 'build',
   workspace: '/shop',
   remote: null,
-  capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
   pluginVersion: '1.0.0',
   createdAt: at,
   confirmed: at,
   end: null,
-  sessions: [{ ...session, way: 'full', wayReason: null, changedLinesAtOpen: null }],
+  sessions: [{ ...session, way: 'thorough', wayReason: null }],
 }
 
 /** A folder where `conversation` is named for the work 'shop', and the faults logged there. */

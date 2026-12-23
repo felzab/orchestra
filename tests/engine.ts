@@ -147,7 +147,12 @@ export function makeEngine(given: Given = {}): Engine {
   const answer = <T>(work: () => T): Promise<T> => Promise.resolve().then(work)
   const engine = {
     fs: {
-      read: (path: string) => answer(() => take(path)),
+      /** As bytes too, where each sign of a file stands for one. */
+      read: (path: string, options: { readonly as?: 'bytes'; readonly offset?: number; readonly length?: number } = {}) =>
+        answer(() => {
+          const { as, offset = 0, length = Infinity } = options
+          return as === 'bytes' ? { base64: btoa(take(path).slice(offset, offset + length)) } : take(path)
+        }),
       write: (path: string, text: string) =>
         answer(() => {
           meetHold(path, `open '${path}'`)
@@ -207,6 +212,8 @@ export function makeEngine(given: Given = {}): Engine {
       id: () => answer(() => given.conversation ?? 'this-conversation'),
       cwd: () => answer(() => given.cwd ?? '/shop'),
       root: () => answer(() => given.root ?? '/shop'),
+      // No figure of the week yet, as before the first reply.
+      usage: () => answer(() => ({ startedAt: 0, context: { window: 1_000_000 }, rateLimits: [] })),
       // Claude Code's own look for secrets, which finds none.
       redact: (text: string) => answer(() => text),
     },

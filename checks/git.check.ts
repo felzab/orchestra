@@ -445,6 +445,9 @@ const locking: readonly Step[] = [
 
 const writing = ['diff', '--binary', '--no-ext-diff', '--no-textconv'] as const
 
+/** The status of one path alone. */
+const one = (path: string): Step => read(shop, 'status', '--porcelain', '-z', '-uall', '--no-renames', '--', path)
+
 /** How paths are read. */
 const naming: readonly Step[] = [
   ...['app/[id].txt', 'app/i.txt', 'app/deep/a.txt', 'b.txt', 'c.txt', '-d.txt', 'same.txt'].map((file) =>
@@ -460,6 +463,21 @@ const naming: readonly Step[] = [
     call(shop, '--literal-pathspecs', ...writing, '--output=/shop/.git/kept.patch', '--', ...paths),
   ),
   call(shop, '--literal-pathspecs', ...writing, '--output=/shop/.git/nowhere/kept.patch', '--', 'b.txt'),
+  // One path alone: unknown to git, and then beside a staged one, refused by a hook, taken, and with nothing new.
+  write(shop, 'one.txt', 'one\n'),
+  write(shop, 'staged.txt', 'staged\n'),
+  call(shop, 'commit', '-m', 'one', '--', 'one.txt'),
+  ...['one.txt', 'nowhere.txt'].map(one),
+  call(shop, 'add', '--', 'one.txt', 'staged.txt'),
+  write(shop, 'one.txt', 'newer\n'),
+  one('one.txt'),
+  refuse('pre-commit', 'not clean'),
+  call(shop, 'commit', '-m', 'one', '--', 'one.txt'),
+  refuse('pre-commit', null),
+  call(shop, 'commit', '-m', 'one', '--', 'one.txt'),
+  call(shop, 'commit', '-m', 'one', '--', 'one.txt'),
+  call(shop, 'reset'),
+  lose('staged.txt'),
   // Names taken literally, behind "--" and from standard input.
   call(shop, '--literal-pathspecs', 'checkout', '--', 'app/[id].txt'),
   write(shop, 'app/[id].txt', 'newer\n'),
@@ -608,6 +626,30 @@ const following: readonly Step[] = [
 
 const place = '.claude/worktrees/agent'
 
+/** Several commits taken back together, whose one commit follows apart, and what a conflict on the way leaves. */
+const undoing: readonly Step[] = [
+  ...['one\ntwo\nthree\n', 'ONE\ntwo\nthree\n', 'ONE\ntwo\nTHREE\n'].flatMap((text, index) => [
+    write(shop, 'till.txt', text),
+    ...(index === 2 ? [write(shop, 'new.txt', 'new\n')] : []),
+    call(shop, 'add', '-A'),
+    call(shop, 'commit', '-m', `till ${String(index)}`),
+  ]),
+  call(shop, 'revert', '--no-commit', 'HEAD', 'HEAD~1'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'REVERT_HEAD'),
+  refuse('pre-commit', 'not asked'),
+  call(shop, 'commit', '--no-verify', '-m', 'both\n\nWith a body.'),
+  read(shop, 'log', '-1', '--format=%B'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'REVERT_HEAD'),
+  // One of them took another one back, and goes with it.
+  call(shop, 'revert', '--no-commit', 'HEAD', 'HEAD~1'),
+  call(shop, 'commit', '--no-verify', '--allow-empty', '-m', 'none'),
+  write(shop, 'till.txt', 'uno\ntwo\nthree\n'),
+  call(shop, 'add', '-A'),
+  refuse('pre-commit', null),
+  call(shop, 'commit', '-m', 'later'),
+  call(shop, 'revert', '--no-commit', 'HEAD~3', 'HEAD~4'),
+]
+
 /** A worktree that is locked, lost its `.git`, was deleted, or lacks a file. */
 const losing: readonly Step[] = [
   ...forked,
@@ -695,6 +737,26 @@ const reading: readonly Step[] = [
   call(shop, 'update-ref', '-d', 'refs/heads/moved', 'side'),
   call(shop, 'update-ref', '-d', 'refs/remotes/origin/feature/side', 'feature/side'),
   read(shop, 'for-each-ref', '--format=%(refname)'),
+  // A branch fetched from the remote, and one moved here by a fast-forward alone.
+  call(shop, 'update-ref', '-d', 'refs/remotes/origin/main', 'main'),
+  call(shop, 'fetch', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main'),
+  call(shop, 'fetch', '--no-tags', 'origin', '+refs/heads/none:refs/remotes/origin/none'),
+  call(shop, 'fetch', '--no-tags', 'hub', '+refs/heads/main:refs/remotes/hub/main'),
+  call(shop, 'fetch', '.', 'refs/remotes/origin/main:refs/heads/main'),
+  call(shop, 'switch', '-c', 'lagging', 'main'),
+  call(shop, 'switch', '-c', 'ahead', 'main'),
+  call(shop, 'commit', '--allow-empty', '-m', 'ahead'),
+  call(shop, 'push', 'origin', 'ahead'),
+  call(shop, 'fetch', '.', 'refs/remotes/origin/ahead:refs/heads/lagging'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'refs/heads/lagging'),
+  call(shop, 'fetch', '.', 'refs/remotes/origin/main:refs/heads/lagging'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'refs/heads/lagging'),
+  call(shop, 'fetch', '.', 'refs/remotes/origin/none:refs/heads/lagging'),
+  call(shop, 'switch', 'main'),
+  call(shop, 'branch', '-D', 'lagging'),
+  call(shop, 'branch', '-D', 'ahead'),
+  call(shop, 'push', 'origin', '--delete', 'ahead'),
   // What a new branch follows.
   call(shop, 'switch', '-c', 'own', 'origin/main'),
   read(shop, 'config', '--get', 'branch.own.remote'),
@@ -873,7 +935,7 @@ function compare(steps: readonly Step[]): void {
   }
 }
 
-const parts = { steps, overwriting, opening, locking, naming, comparing, following, losing, reading }
+const parts = { steps, overwriting, opening, locking, naming, comparing, following, undoing, losing, reading }
 for (const [name, part] of Object.entries(parts)) {
   test(`the made-up git of the tests answers as the real one does: ${name}`, () => {
     compare(part)
@@ -922,6 +984,7 @@ test('a submodule in a worktree is listed, shown as changed and in the way as th
       madeUp.submodules.set('/shop/tree/lib', state)
       for (const [at, ...args] of [
         ['', 'status', '--porcelain', '-z'],
+        ['', 'status', '--porcelain', '-z', '--ignore-submodules=dirty'],
         ['/lib', 'status', '--porcelain'],
         ['', ...list],
         ['/..', 'worktree', 'remove', 'tree'],

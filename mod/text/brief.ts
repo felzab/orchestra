@@ -3,8 +3,6 @@ export const briefTexts = {
   agent: (name: string) => `Agent: ${name}`,
   job: (job: string) => `Job: ${job}`,
   item: (id: string, title: string) => `Item: ${id} · ${title}`,
-  /** That the coordinator asked for the strongest model. The order's first block alone holds it, where the dispatch reads it. */
-  strongest: 'Model: strongest',
   /** The agent whose work this one takes up. The order's first block alone holds it, where `status` finds it. */
   succeeds: (name: string) => `Succeeds: ${name}`,
   base: (branch: string, commit: string) => `Base: ${branch} at ${commit}`,
@@ -67,6 +65,13 @@ export const briefCallTexts = {
     `No session of the work "${work}" is open, and an order belongs to one. /orchestra:do begin work=${work} says ` +
     'how the next one opens.',
   unknownItem: (item: string): string => `The plan holds no item ${item}. /orchestra:do plan adds one.`,
+  /** `reason` is what `plan` was given with it. */
+  itemDropped: (item: string, reason: string): string =>
+    `The item ${item} was given up, with the reason ${quoted(reason)}, so nobody is sent out for it. /orchestra:do plan ` +
+    'adds a new one.',
+  nothingLeft: (item: string): string =>
+    `Each requirement of the item ${item} was given up, is not built or was carried to somebody else, so nobody is sent ` +
+    'out for it. /orchestra:do plan gives the item up, or gives it another requirement.',
   /** `name` is the caller's `after`. */
   unknownAfter: (name: string, work: string): string =>
     `No agent of the work "${work}" bears the name ${quoted(name)}, so "after" names nobody whose work could be taken ` +
@@ -84,10 +89,6 @@ export const briefCallTexts = {
   /** `check` is the name of the reason that could not be asked, and `told` the sentence on the fault. */
   unjudged: (check: string, told: string): string =>
     `The check "${check}" of the order broke, so no order was written. ${told}`,
-  /** `value` is the entry's value in force, which only the person sets. */
-  notStrongest: (job: string, value: string): string =>
-    `The person's setting strongestModelFor reads "${value}", which does not let an agent on the job "${job}" run on ` +
-    'the strongest model: brief it without "strongest".',
 
   // What it answers
   /** The `Agent` call follows it, as JSON. */

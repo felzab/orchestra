@@ -1,0 +1,385 @@
+// The parts of the handback, the reply that closes a session: five that stand together, three that stand where they have
+// something to name, and last how the next session begins. After a small work one paragraph stands in the place of the five.
+import type { EngineInterface } from 'claude-code'
+import { isPlanning } from '../core/names.ts'
+import { standingNotes } from '../core/noted.ts'
+import { agentsFolder, amendmentsFile, reportPage } from '../core/paths.ts'
+import { asAmendment, asHelper, type Helper, isOfKind, type Plan, type PlannedItem } from '../core/records.ts'
+import type { RequirementState } from '../core/requirement-table.ts'
+import type { Call, EndFacts, EndPart } from '../core/types.ts'
+import { readOpen } from '../io/ledger.ts'
+import { readEntries, readLines } from '../io/store.ts'
+import { unlandedWork } from '../io/unlanded.ts'
+import { leftName } from '../io/waiting.ts'
+import { nameFile } from '../io/work.ts'
+import { findAllWorks } from '../io/works.ts'
+import { listBranches } from '../io/workspace.ts'
+import { handbackSteps, handbackTexts } from '../text/handback.ts'
+import { agentKinds } from './agents-section.ts'
+import { findUnread, outlives } from './end-waiting.ts'
+import { readTable } from './plan-show.ts'
+import { isStanding, type Landed, landingsIn, leadOf, undosIn } from './undo-parts.ts'
+
+const { headings, line, part } = handbackTexts
+
+export function handbackParts($: EngineInterface): readonly EndPart[] {
+  /** The calls whose first part said all that the four behind it would. */
+  const told = new WeakSet<Call>()
+  const outcome = async (facts: EndFacts): Promise<string> => {
+    const paragraph = await inShort($, facts)
+    if (paragraph !== null) told.add(facts.call)
+    return paragraph ?? outcomeOf($, facts)
+  }
+  const unlessTold =
+    (describe: (facts: EndFacts) => Promise<string>) =>
+    (facts: EndFacts): Promise<string | null> =>
+      told.has(facts.call) ? Promise.resolve(null) : describe(facts)
+  return [
+    { kind: 'section', name: handbackSteps.outcome, text: outcome },
+    { kind: 'section', name: handbackSteps.done, text: unlessTold((facts) => describeDone($, facts)) },
+    { kind: 'section', name: handbackSteps.checked, text: unlessTold((facts) => checksOf($, facts)) },
+    { kind: 'section', name: handbackSteps.yours, text: unlessTold((facts) => describeYours($, facts)) },
+    { kind: 'section', name: handbackSteps.left, text: unlessTold((facts) => describeLeft($, facts)) },
+    { kind: 'section', name: handbackSteps.amended, text: (facts) => describeAmended($, facts) },
+    {
+      kind: 'section',
+      name: handbackSteps.unasked,
+      text: (facts) => Promise.resolve(notesOf(facts, 'unasked', headings.unasked)),
+    },
+    {
+      kind: 'section',
+      name: handbackSteps.byHand,
+      text: (facts) => Promise.resolve(notesOf(facts, 'by-hand', headings.byHand)),
+    },
+    { kind: 'section', name: handbackSteps.next, text: (facts) => Promise.resolve(nextOf(facts)) },
+  ]
+}
+
+type Requirement = NonNullable<Plan['requirements']>[number]
+interface Judged {
+  readonly requirement: Requirement
+  readonly state: RequirementState
+}
+
+/** The person ended the work here, in this call or in the one whose handback is given again. */
+const isStopped = ({ endsWork, work }: EndFacts): boolean => endsWork !== null || work.end?.how === 'stopped'
+
+/** The person ended the work between two sessions, when the last one was handed back long ago. */
+const isBetween = ({ endsWork, session }: EndFacts): boolean => endsWork !== null && session.end !== null
+
+/**
+ * Each requirement with its state. What was passed on to a session of the plan is open again where the person ended the
+ * work, since that session never comes.
+ */
+async function judge($: EngineInterface, facts: EndFacts): Promise<readonly Judged[]> {
+  const { folder, plan, work } = facts
+  if (plan === null) return []
+  const isLost = ({ carried }: Requirement): boolean =>
+    isStopped(facts) && plan.sessions.some(({ name }) => name === carried?.holder)
+  return (await readTable($, folder, work, plan)).map(({ requirement, state }) => ({
+    requirement,
+    state: state === 'carried' && isLost(requirement) ? 'open' : state,
+  }))
+}
+
+/** Those of one session. A requirement that names none is from a plan that has no sessions, so it is this one's. */
+const ofSession = (all: readonly Judged[], session: string): readonly Judged[] =>
+  all.filter(({ requirement }) => (requirement.session ?? session) === session)
+
+/** How often each value stands in the list, in the order they first come. */
+function count<T>(values: readonly T[]): readonly (readonly [T, number])[] {
+  return [...new Set(values)].map((one) => [one, values.filter((value) => value === one).length] as const)
+}
+
+async function outcomeOf($: EngineInterface, facts: EndFacts): Promise<string> {
+  const { work, session, plan, next } = facts
+  const all = await judge($, facts)
+  const own = ofSession(all, session.name)
+  const lines: string[] = []
+  if (!isBetween(facts)) {
+    const builds = plan?.sessions.find(({ name }) => name === session.name)?.builds ?? null
+    lines.push(handbackTexts.ended(session.name, builds))
+    if (own.length > 0) lines.push(handbackTexts.states(count(own.map(({ state }) => state))))
+  }
+  if (isStopped(facts)) lines.push(handbackTexts.workStopped(work.name))
+  else if (next === null) lines.push(handbackTexts.workDone(work.name))
+  // In every other case an open requirement has kept the session open.
+  const unmet = isStopped(facts) ? all.filter(({ state }) => state === 'open') : []
+  if (unmet.length > 0) lines.push('', handbackTexts.unmet, ...unmet.map(({ requirement }) => line(requirement.statement)))
+  return part(headings.outcome, lines)
+}
+
+/**
+ * What the five parts say, in one paragraph, where the work was small: one session at the level `quick`, none behind it,
+ * nothing left and nothing that the person holds. Else `null`, as where the person ended the work, since what was not built
+ * is to be named then.
+ */
+async function inShort($: EngineInterface, facts: EndFacts): Promise<string | null> {
+  const { call, work, session, next } = facts
+  const isAlone = work.sessions.length === 1 && next === null
+  const isSmall = session.way === 'quick' && isAlone && !isStopped(facts) && !isPlanning(work, session.name)
+  if (!isSmall || (await findLeft($, facts)).length > 0) return null
+  const { items } = await readOpen($, call, work.name)
+  if (items.some(({ holder }) => holder === 'person')) return null
+  const { changes, stands } = await findDone($, facts)
+  const kinds = [...new Set(kindsIn(ofSession(await judge($, facts), session.name)))]
+  const yours = await findYours($, facts)
+  const rest = [
+    // Where it stands, it is named with what is the person's to do.
+    ...(stands === false && session.branch !== null ? [handbackTexts.gone(session.branch)] : []),
+    kinds.length === 0 ? handbackTexts.noneShown : handbackTexts.shownBriefly(kinds),
+    ...sayGate(facts),
+    handbackTexts.noReader,
+    ...(yours.length === 0 ? [handbackTexts.nothingYours] : yours),
+  ]
+  return handbackTexts.short(work.name, changes, rest, await findUpdates($, facts))
+}
+
+/** What landed in this session and stands, and what of an earlier session it took back. */
+function changesOf({ lines, session }: EndFacts): { readonly own: readonly Landed[]; readonly takenBack: readonly Landed[] } {
+  const undos = undosIn(lines)
+  const landings = landingsIn(lines)
+  const mine = lines.filter((one) => one.session === session.name)
+  const landed = landingsIn(mine)
+  const undone = undosIn(mine).map(({ landing }) => leadOf(landings, undos, landing)?.landed)
+  return {
+    own: landed.filter(({ commit }) => isStanding(undos, commit)),
+    takenBack: landings.filter((one) => undone.includes(one) && !landed.includes(one) && !isStanding(undos, one.commit)),
+  }
+}
+
+/** What Git says, or `null` where it cannot say it, so that a part still names what needs no Git. */
+async function askOrNull<T>({ signal }: EndFacts['call'], asking: Promise<T>): Promise<T | null> {
+  try {
+    return await asking
+  } catch (error) {
+    if (signal.aborted) throw error
+    return null
+  }
+}
+
+/** Whether the session's own branch stands, or `null` where it has none and where Git gave no list. The sweep has run by now. */
+async function hasBranch($: EngineInterface, { call, session }: EndFacts): Promise<boolean | null> {
+  if (session.branch === null) return null
+  const listed = await askOrNull(call, listBranches($, call.place.workspace))
+  // A repository with a session's work has a branch, so an empty list is none that Git gave.
+  if (listed === null || listed.branches.length === 0) return null
+  return listed.branches.includes(session.branch)
+}
+
+const plannedIn = ({ plan }: EndFacts): Plan['sessions'] => (plan?.sessions ?? []).filter(({ state }) => state === 'planned')
+
+/** The lines on what was done, and whether the session's branch stands, as `hasBranch` gives it, where any was. */
+async function findDone(
+  $: EngineInterface,
+  facts: EndFacts,
+): Promise<{ readonly changes: readonly string[]; readonly stands: boolean | null }> {
+  const { folder, work, session, plan } = facts
+  const { own, takenBack } = changesOf(facts)
+  const items = plan?.items ?? []
+  const byItem = (landings: readonly Landed[], say: typeof handbackTexts.change): readonly string[] =>
+    [...new Set(landings.map(({ item }) => item))].map((id) =>
+      say(items.find((item) => item.id === id)?.title ?? null, [
+        ...new Set(landings.filter(({ item }) => item === id).flatMap(({ paths }) => paths)),
+      ]),
+    )
+  const changes = [...byItem(own, handbackTexts.change), ...byItem(takenBack, handbackTexts.takenBack)]
+  if (isPlanning(work, session.name)) {
+    for (const { name, builds, specification } of plannedIn(facts)) {
+      changes.push(handbackTexts.session(name, builds, specification === null ? null : `${folder}/${specification}`))
+    }
+  } else if (session.branch === null && changes.length === 0) {
+    // Nothing lands where the session has no branch, so what was planned and proven says what was made.
+    const proven = ofSession(await judge($, facts), session.name).flatMap(({ requirement: { id }, state }) =>
+      state === 'proven' ? [id] : [],
+    )
+    const made = items.filter(({ requirements }) => requirements.some((id) => proven.includes(id)))
+    changes.push(...made.map(({ title, paths }) => handbackTexts.change(title, paths)))
+  }
+  return { changes, stands: changes.length === 0 ? null : await hasBranch($, facts) }
+}
+
+async function describeDone($: EngineInterface, facts: EndFacts): Promise<string> {
+  const { folder, work, session } = facts
+  const { changes, stands } = await findDone($, facts)
+  const where = changes.length === 0 ? [handbackTexts.nothingDone] : []
+  if (stands !== null && session.branch !== null) {
+    where.push('', (stands ? handbackTexts.onBranch : handbackTexts.gone)(session.branch))
+  }
+  return part(headings.done, [...changes, ...where, '', handbackTexts.files(folder, isPlanning(work, session.name))])
+}
+
+/** How each requirement was shown to hold that was. */
+const kindsIn = (judged: readonly Judged[]) =>
+  judged.flatMap(({ requirement: { kind, evidence = [] }, state }) => {
+    const shown = kind ?? evidence.at(-1)?.kind
+    return state === 'proven' && shown !== undefined ? [shown] : []
+  })
+
+/** What the project's own checks said, or nothing in a session without a branch, which builds nothing they could look at. */
+function sayGate({ lines, session }: EndFacts): readonly string[] {
+  const gate = lines.filter((one) => isOfKind(one, 'gateRan')).findLast((one) => one.session === session.name)
+  if (gate === undefined) return session.branch === null ? [] : [handbackTexts.noGate]
+  const later = lines.slice(lines.indexOf(gate) + 1)
+  // One undo has a line for each commit it took back.
+  const count = landingsIn(later).length + new Set(undosIn(later).map(({ revert }) => revert)).size
+  return [handbackTexts.gate(gate) + (count === 0 ? '' : ` ${handbackTexts.sinceGate(count)}`)]
+}
+
+async function checksOf($: EngineInterface, facts: EndFacts): Promise<string> {
+  const { folder, work, session } = facts
+  if (isPlanning(work, session.name)) {
+    const { items } = await readEntries($, agentsFolder(folder), asHelper)
+    // The one that reads the note has read no plan. Its item is the session.
+    const isRead = items.some(
+      ({ value: { session: own, item, job, report } }) =>
+        own === session.name && item !== own && job === 'read-plan' && report !== null,
+    )
+    return part(headings.checked, [handbackTexts.nothingBuilt, isRead ? handbackTexts.planRead : handbackTexts.noReader])
+  }
+  const all = await judge($, facts)
+  const own = ofSession(all, session.name)
+  const kinds = kindsIn(own)
+  const held = own.filter(({ state }) => state === 'proven').map(({ requirement }) => requirement.statement)
+  const said = [kinds.length === 0 ? handbackTexts.noneShown : handbackTexts.shown(count(kinds), held)]
+  const unshown = all.filter(({ state }) => state === 'built')
+  if (unshown.length > 0) {
+    said.push('', handbackTexts.unshown, ...unshown.map(({ requirement }) => line(requirement.statement)))
+  }
+  said.push(...sayGate(facts).flatMap((one) => ['', one]))
+  if (session.way === 'quick') said.push('', handbackTexts.noReader)
+  return part(headings.checked, said)
+}
+
+async function describeYours($: EngineInterface, facts: EndFacts): Promise<string> {
+  const lines = [...(await findYours($, facts)), ...(await findUpdates($, facts))]
+  return part(headings.yours, lines.length === 0 ? [handbackTexts.nothingYours] : lines)
+}
+
+async function findYours($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
+  const { call, work, session, next } = facts
+  const { items, unreadable } = await readOpen($, call, work.name)
+  const theirs = items
+    .filter(({ holder }) => holder === 'person')
+    .map((entry) =>
+      next === null && outlives(entry)
+        ? handbackTexts.listedYours(entry.text, entry.kind === 'question', leftName(work.name, entry.id))
+        : line(entry.text),
+    )
+  const lines = [...unreadable.map(nameFile), ...theirs]
+  const { own, takenBack } = changesOf(facts)
+  const { branch, base } = session
+  if (branch !== null && base !== null && own.length + takenBack.length > 0 && (await hasBranch($, facts)) === true) {
+    lines.push(handbackTexts.toMerge(branch, base, next?.name ?? null))
+  }
+  return lines
+}
+
+/** How updates come by themselves, at the first handback on this computer alone. */
+async function findUpdates($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
+  const { call, work, session } = facts
+  const { items: works } = await findAllWorks($, call.place.roots)
+  const isFirst =
+    !isBetween(facts) &&
+    works.every((one) =>
+      one.sessions.every(({ name, end }) => end === null || (one.name === work.name && name === session.name)),
+    )
+  return isFirst ? [handbackTexts.updates[await findWay($)]] : []
+}
+
+/** Where the person can change a setting of Claude Code's, by what this session is drawn on. */
+export async function findWay($: EngineInterface): Promise<'app' | 'terminal' | 'either'> {
+  const surfaces = await $.session.surfaces()
+  if (surfaces.includes('desktop')) return 'app'
+  return surfaces.includes('terminal') ? 'terminal' : 'either'
+}
+
+async function describeLeft($: EngineInterface, facts: EndFacts): Promise<string> {
+  const lines = await findLeft($, facts)
+  const none = facts.next === null ? handbackTexts.nothingLeft : handbackTexts.nothingBeside
+  return part(headings.left, lines.length === 0 ? [none] : lines)
+}
+
+/** Whether the item was given up, or nothing of what it was to meet is wanted any more. */
+function isLeftOut({ dropped, requirements }: PlannedItem, plan: Plan | null): boolean {
+  const isOut = (id: string): boolean =>
+    plan?.requirements?.some((one) => one.id === id && (one.dropped !== undefined || one.notBuilt !== undefined)) === true
+  return dropped !== undefined || (requirements.length > 0 && requirements.every(isOut))
+}
+
+async function findLeft($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
+  const { call, folder, work, session, plan, next } = facts
+  const [ledger, unlanded, agents, unread] = await Promise.all([
+    readOpen($, call, work.name),
+    askOrNull(call, unlandedWork($, call, work.name)),
+    readEntries($, agentsFolder(folder), asHelper),
+    findUnread($, { folder, work: work.name, session }),
+  ])
+  const isSession = (holder: string | undefined): boolean => plan?.sessions.some(({ name }) => name === holder) === true
+  const entries = ledger.items
+    // An agent that waits to start, and a path an agent held, end with the session.
+    .filter(({ kind, holder }) => holder !== 'person' && kind !== 'claim' && !agentKinds.includes(kind))
+    // Once the work has ended, nobody waits for an action or for an agent's question any more.
+    .filter((entry) => next !== null || outlives(entry))
+    .map(({ id, text, holder }) => {
+      const isOutside = holder !== 'coordinator' && !isSession(holder)
+      return next === null
+        ? handbackTexts.listed(text, isOutside ? holder : null, leftName(work.name, id))
+        : handbackTexts.held(text, holder, isSession(holder))
+    })
+  // What the person or somebody outside took over is left for as long as its step in the ledger is open.
+  const carried = (await judge($, facts))
+    .filter(({ requirement, state }) => state === 'carried' && isSession(requirement.carried?.holder))
+    .map(({ requirement: { statement, carried: to } }) => handbackTexts.held(statement, to?.holder ?? '', true))
+  const recordOf = (agent: string | null): Helper | undefined => agents.items.find(({ value }) => value.name === agent)?.value
+  const itemOf = (agent: string | null): Parameters<typeof handbackTexts.agent>[1] => {
+    const item = plan?.items?.find(({ id }) => id === recordOf(agent)?.item)
+    if (item === undefined) return null
+    return { title: item.title, isLeftOut: isLeftOut(item, plan), hasLanded: item.landed !== undefined }
+  }
+  const trees = unlanded?.map((one) =>
+    [
+      handbackTexts.agent(one, itemOf(one.agent)),
+      handbackTexts.stays(recordOf(one.agent)?.keptAt !== undefined),
+      ...(next === null && one.branch !== null ? [handbackTexts.branch(one.branch, one.commit !== null)] : []),
+    ].join(' '),
+  )
+  // The next one stands under how it goes on, and in a session that only plans each stands under what was done.
+  const planned =
+    next === null || isPlanning(work, session.name)
+      ? []
+      : plannedIn(facts)
+          .filter(({ name }) => name !== next.name)
+          .map(({ name, builds }) => handbackTexts.session(name, builds, null))
+  const stays = (facts.stays ?? [])
+    .filter(({ agent }) => unlanded?.some((one) => one.agent === agent) !== true)
+    // Orchestra's own sentences, where Git's words or a list may stand on lines below, which belong to the same entry.
+    .map(({ agent, text }) => handbackTexts.copy(itemOf(agent), text.replaceAll('\n', '\n  ')))
+  const reports = unread.items.map(({ name, round }) => handbackTexts.notLookedAt(name, reportPage(folder, name, round)))
+  const left = [...entries, ...reports, ...carried, ...(trees ?? [handbackTexts.unknownWork]), ...stays, ...planned]
+  return [...[...ledger.unreadable, ...unread.unreadable].map(nameFile), ...left]
+}
+
+async function describeAmended($: EngineInterface, { folder, work, session }: EndFacts): Promise<string | null> {
+  const { items, unreadable } = await readLines($, amendmentsFile(folder), asAmendment)
+  const from = Date.parse(session.start)
+  const to = session.end === null ? Infinity : Date.parse(session.end)
+  // Those of a session that only plans repaired drafts, before the person approved the plan as it stands.
+  const own = isPlanning(work, session.name)
+    ? []
+    : items.filter(({ at }) => Date.parse(at) >= from && Date.parse(at) <= to)
+  const lines = [...unreadable.map(nameFile), ...own.map(handbackTexts.amended)]
+  return lines.length === 0 ? null : part(headings.amended, lines)
+}
+
+/** The session's entries of one kind that nothing replaced, or `null` where it has none. */
+function notesOf({ lines, session }: EndFacts, kind: 'unasked' | 'by-hand', heading: string): string | null {
+  const noted = standingNotes(lines, session.name).filter(({ note }) => note === kind)
+  return noted.length === 0 ? null : part(heading, noted.map(({ text }) => line(text)))
+}
+
+function nextOf({ call, next }: EndFacts): string | null {
+  if (next === null) return null
+  const folder = call.place.workspace.split('/').at(-1) ?? ''
+  return part(headings.next, [handbackTexts.next(next.name, next.builds ?? null), '', handbackTexts.fromPhone(folder)])
+}

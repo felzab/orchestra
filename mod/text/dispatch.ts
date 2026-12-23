@@ -30,15 +30,26 @@ export const dispatchRefusals = {
     `The order of "${name}" is for the type ${ordered}, and the call names ${given}: make the Agent call that brief gave, as it stands.`,
   started: (name: string): string =>
     `The agent "${name}" has started already: send it more work with SendMessage, or call brief with after="${name}" for a successor that takes its work up.`,
-  /** `value` as JSON, in quotes where it is a text. */
-  strongest: (value: string, job: string): string =>
-    `The person's entry strongestModelFor stands at ${value}, which does not let an agent on the job "${job}" run on the strongest model: call brief again without "strongest", and make the Agent call it gives as it stands.`,
+  /** For the modes `auto` and `plan`: each field that differs, with the value `brief` gives, `undefined` for none. */
+  changed: (name: string, fields: readonly (readonly [field: string, value: unknown])[]): string => {
+    const right = fields.map(([field, value]) =>
+      value === undefined ? `no "${field}"` : `"${field}" as ${JSON.stringify(value)}`,
+    )
+    return `In this permission mode the call goes on just as it is made, so it has to be the one brief gives for "${name}" now: make it again with ${right.join(' and ')}.`
+  },
+}
+
+/** What a hold waits for: the person, the week, or, for any other trigger, a landing. */
+const eventOf = (trigger: string): string => {
+  if (trigger === 'go-on') return 'the person goes on'
+  return trigger === 'reset' ? 'the week lets new agents start again' : 'the merge with Git that runs at this moment ends'
 }
 
 /** What the coordinator reads where a dispatch, or a message that would start an agent again, waits. */
 export const holdTexts = {
-  /** The ledger entry of a dispatch that waits. */
-  dispatch: (name: string): string => `Dispatch ${name}: make the Agent call that brief gave for it again.`,
+  /** The ledger entry of a dispatch that waits, often past a compaction that takes the call out of the conversation. */
+  dispatch: (name: string): string =>
+    `Dispatch ${name}: make the Agent call that brief gave for it again. Where you no longer have it, call Agent with that name and the type \`orchestra:writer\` all the same, and orchestra says what each field has to be; write no second order for it.`,
   /**
    * The ledger entry of a dispatch that waits though a pass let it go on without an order of its own. `what` is the call's
    * name, or its type where it gives no name.
@@ -59,10 +70,10 @@ export const holdTexts = {
   /**
    * The answer to a call that a hold holds and that no ledger keeps: an `Agent` call in a conversation that holds no live
    * session of orchestra's, and a message of which no messages file holds a copy. `who` is the agent's name, or, where
-   * the call gives none, its type for an `Agent` call and its id for a message.
+   * the call gives none, its type for an `Agent` call and its id for a message. `trigger` is the hold's.
    */
-  heldUnkept: (who: string): string =>
-    `Nothing new starts until the person goes on, so ${who} did not start, and nothing waits for it in the ledger: make the same call again once the person goes on.`,
+  heldUnkept: (who: string, trigger: string): string =>
+    `${who} did not start: it has to wait until ${eventOf(trigger)}. Nothing waits for it in the ledger, so make the same call again then.`,
   /**
    * What the person is shown where Claude Code did not start an agent for a message, since they may have typed it to the
    * agent themselves: Claude Code shows it as sent there, and the failure nowhere.
@@ -78,8 +89,8 @@ export const holdTexts = {
 
 /**
  * Whether a start of its agent closes this entry of the ledger (`closeWaiting` in mod/events/dispatch.ts): the entry of
- * an ordered dispatch, and of a message. Any other one that waits, as of a dispatch a pass let out without an order,
- * waits for nothing once the person goes on, which names it and closes it.
+ * an ordered dispatch, and of a message. A dispatch a pass let out without an order waits for nothing once it is named,
+ * so whoever names it closes it. An action stays open until the coordinator settles it.
  */
 export function isClosedByStart({
   kind,

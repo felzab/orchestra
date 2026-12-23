@@ -1,0 +1,122 @@
+// The state of each requirement, worked out from the plan each time it is asked for and stored nowhere.
+import { findOpenSession } from './holder.ts'
+import { isPlanning } from './names.ts'
+import type { Amendment, Plan, PlannedItem, Ruling, Work } from './records.ts'
+import { standingRulings } from './sources.ts'
+
+/** The first four close a requirement. `built` is one whose item has landed and that nothing has shown to hold since. */
+export type RequirementState = 'dropped' | 'amended' | 'carried' | 'proven' | 'built' | 'open'
+
+type Requirement = NonNullable<Plan['requirements']>[number]
+type Evidence = NonNullable<Requirement['evidence']>[number]
+
+/** Everything a state is judged by. */
+export interface TableFacts {
+  readonly plan: Plan
+  readonly work: Work
+  readonly amendments: readonly Amendment[]
+  readonly rulings: readonly Ruling[]
+}
+
+/** What an amendment changed the words of may have landed by the old ones, so it is open until it is shown to hold. */
+function stateOf(requirement: Requirement, facts: TableFacts): RequirementState {
+  const { id, carried, dropped, notBuilt } = requirement
+  const { plan, work, amendments } = facts
+  if (dropped !== undefined) return 'dropped'
+  if (notBuilt !== undefined) return 'amended'
+  // A session that has begun owes what was carried to it.
+  if (carried !== undefined && !work.sessions.some(({ name }) => name === carried.holder)) return 'carried'
+  if (proofOf(requirement, facts) !== undefined) return 'proven'
+  return landingOf(id, plan) === null || newWords(id, amendments) !== undefined ? 'open' : 'built'
+}
+
+const itemOf = (id: string, { items = [] }: Plan): PlannedItem | undefined =>
+  items.find(({ requirements }) => requirements.includes(id))
+
+const landingOf = (id: string, plan: Plan): string | null => itemOf(id, plan)?.landed ?? null
+
+/** Whether its item has to land before anything shows that it holds: it changes files, and its session has a branch. */
+export function hasToLand(requirement: Requirement, item: PlannedItem | undefined, work: Work): boolean {
+  const owner = ownerOf(requirement, work)
+  const branch = work.sessions.find(({ name }) => name === owner)?.branch ?? null
+  return branch !== null && item !== undefined && item.paths.length > 0
+}
+
+/**
+ * The newest evidence that proves it. Evidence counts for its own landing alone, and one of another kind than the plan names
+ * proves nothing by itself. A look counts for as long as the person's word it names does.
+ */
+function proofOf(requirement: Requirement, { plan, work, amendments, rulings }: TableFacts): Evidence | undefined {
+  const { id, statement, kind, evidence = [] } = requirement
+  // `amend` was cut off before the plan had the new words, so what stands there showed the old ones.
+  if ((newWords(id, amendments) ?? statement) !== statement) return undefined
+  const landing = landingOf(id, plan)
+  if (landing === null && hasToLand(requirement, itemOf(id, plan), work)) return undefined
+  const looks = standingRulings(rulings).flatMap(({ numbers }) => numbers.map((number) => `ruling ${String(number)}`))
+  return evidence.findLast(
+    (one) =>
+      one.landing === landing &&
+      (kind === undefined || one.kind === kind) &&
+      (one.kind !== 'look' || looks.includes(one.what)),
+  )
+}
+
+/** What the last amendment that changed its statement or its proof made of the statement, where one did. */
+const newWords = (id: string, amendments: readonly Amendment[]): string | undefined =>
+  amendments
+    .flatMap(({ changes }) => changes)
+    .findLast(({ requirement, planned, built }) => requirement === id && planned !== null && built !== null)?.built
+    ?.statement
+
+/**
+ * The session that owns a requirement. One that names none, as in a work of a single session, is the open session's or
+ * the last one's, and nobody's where that session plans for others.
+ */
+function ownerOf({ session }: Requirement, work: Work): string | null {
+  if (session !== undefined) return session
+  const own = (findOpenSession(work) ?? work.sessions.at(-1))?.name ?? null
+  return own !== null && isPlanning(work, own) ? null : own
+}
+
+/** One line of the requirement table. */
+export interface TableRow {
+  readonly requirement: Requirement
+  readonly state: RequirementState
+  readonly item: string | null
+  readonly session: string | null
+  /** Whether it is open and its session has not begun, which cuts its work into items only then. */
+  readonly isAhead: boolean
+  /** Whether it was passed on to a session of the plan. */
+  readonly isToSession: boolean
+  /** The newest evidence that proves it, where one does. */
+  readonly proof: Evidence | undefined
+  /** Whether it is built and not proven, or amended and open again. */
+  readonly isDue: boolean
+}
+
+export function tableOf(facts: TableFacts): readonly TableRow[] {
+  const { plan, work, amendments } = facts
+  return (plan.requirements ?? []).map((requirement) => {
+    const { id } = requirement
+    const state = stateOf(requirement, facts)
+    const session = ownerOf(requirement, work)
+    return {
+      requirement,
+      state,
+      item: itemOf(id, plan)?.id ?? null,
+      session,
+      isAhead: state === 'open' && session !== null && !work.sessions.some(({ name }) => name === session),
+      isToSession: plan.sessions.some(({ name }) => name === requirement.carried?.holder),
+      proof: state === 'proven' ? proofOf(requirement, facts) : undefined,
+      isDue: state === 'built' || (state === 'open' && newWords(id, amendments) !== undefined),
+    }
+  })
+}
+
+/** Those a session that has begun still owes, so that nobody may call the work done. */
+export function owedIn(rows: readonly TableRow[], work: Work): readonly TableRow[] {
+  const begun = work.sessions.map(({ name }) => name)
+  return rows.filter(
+    ({ state, session }) => (state === 'open' || state === 'built') && (session === null || begun.includes(session)),
+  )
+}

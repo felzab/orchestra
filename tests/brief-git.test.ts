@@ -30,8 +30,7 @@ const whereGitRefuses = (engine: Engine): Engine => {
 
 /** What the call answers with every reason and part of the registry, and the orders that stand behind it. */
 async function callBrief(engine: Engine, input: JsonObject) {
-  const session = { ...engine.$.session, redact: (text: string) => Promise.resolve(text) }
-  const $ = { ...engine.$, session, plugin: { root: '/plugin' } } as unknown as EngineInterface
+  const $ = { ...engine.$, plugin: { root: '/plugin' } } as unknown as EngineInterface
   const answer = await answerCall($, makeRegistry($), callOf('brief', 'coordinator', { item: 'S1', ...input }), run)
   const orders = [...engine.files].filter(([path]) => path.startsWith(`${data}/shop/briefs/`)).map(([, text]) => text)
   return { ...answer, orders }

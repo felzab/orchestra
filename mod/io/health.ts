@@ -6,18 +6,19 @@ import { countFaults, releaseIn, isOlder } from '../core/health.ts'
 import {
   agentsFolder,
   amendmentsFile,
+  askedFolder,
   issuesFolder,
   ledgerFolder,
   logFolder,
   planFile,
   policiesFolder,
   reportsFolder,
-  waitingFolder,
   workFolder,
   writtenFolder,
 } from '../core/paths.ts'
 import {
   asAmendment,
+  asAsked,
   asHelper,
   asIssue,
   asIssueDraft,
@@ -41,6 +42,7 @@ import { readVersions } from './fault.ts'
 import { readHeld } from './holder.ts'
 import { isSandboxed } from './sandbox.ts'
 import { readEntries, readJson, readLines } from './store.ts'
+import { waitingPlace } from './waiting.ts'
 import { findWorks } from './works.ts'
 
 /** `status` hands over the works and the settings, which it reads for its other sections too. */
@@ -147,11 +149,20 @@ export async function findUnreadable(
     works.then(({ items }) => readWaiting($, scope, items, standing)),
     readEntries($, policiesFolder(roots), asPolicy),
     readEntries($, writtenFolder(roots), asWrittenThing),
-    readEntries($, waitingFolder(scope.place), asWaitingEntry),
+    readWaitingList($, scope),
     readEntries($, issuesFolder(roots), asAnyIssue),
     ...(standing === null ? [] : readWorkFiles($, workFolder(roots, standing))),
   ])
   return [...(held.kind === 'unreadable' ? [held.file] : []), ...gathered.flatMap(({ unreadable }) => unreadable)]
+}
+
+/**
+ * What ended works left for this project. Where git cannot say which project it is, none is read, and nobody has to hear
+ * of it here: `begin` shows git's words, and so does `status` in the place of the list.
+ */
+async function readWaitingList($: EngineInterface, { place }: Scope): Promise<Gathered<unknown>> {
+  const folder = await waitingPlace($, place).catch(() => null)
+  return folder === null ? { items: [], unreadable: [] } : readEntries($, folder, asWaitingEntry)
 }
 
 /** The files of the works that wait in this folder, beside the one at hand. */
@@ -176,6 +187,7 @@ function readWorkFiles($: EngineInterface, folder: string): readonly Promise<Gat
     readEntries($, agentsFolder(folder), asHelper),
     // The page beside each report is no `.json` file, so it stays out.
     readEntries($, reportsFolder(folder), asReport),
+    readEntries($, askedFolder(folder), asAsked),
     readLines($, amendmentsFile(folder), asAmendment),
     readLines($, ledgerFolder(folder), asLedgerLine),
     readLines($, logFolder(folder), asIs),

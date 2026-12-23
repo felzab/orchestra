@@ -22,6 +22,8 @@ import { noteEnd } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry, startSteps, stopWords } from '../mod/ops/registry.ts'
 import { stop } from '../mod/ops/stop.ts'
+import { briefTexts } from '../mod/text/brief.ts'
+import { holdTexts } from '../mod/text/dispatch.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { ownChangesTexts } from '../mod/text/own-changes.ts'
 import { endTexts } from '../mod/text/report.ts'
@@ -373,6 +375,7 @@ async function ordered(session: Partial<Session> = {}) {
     root: '/plugin',
     isPlanSession: false,
     hasJobPage: false,
+    goalAdditions: null,
     places: [],
     requirements: [],
     workFolder: shop,
@@ -485,7 +488,7 @@ test('while the stop stands a dispatch with an order, one without and a message 
 
 // Going on by a typed start, which begin uses up where it takes the folder
 
-/** The work `shop` with its stop set, a dispatch that waited for it and one for a free place, held by `holder`. */
+/** The work `shop` with its stop set, a dispatch and an action that waited for it and a dispatch for a free place, held by `holder`. */
 function stoppedIn(holder: string) {
   const folder = folderOf({}, [], { stoppedAt: timeAt(now) })
   folder.files.set(held, JSON.stringify({ conversation: holder, title: 'shop-1', work: 'shop' }))
@@ -494,12 +497,13 @@ function stoppedIn(holder: string) {
     at: timeAt(now),
     event: 'open',
     kind: 'dispatch',
-    text: `Dispatch ${agent}: make the Agent call that brief gave for it again.`,
+    text: holdTexts.dispatch(agent),
     holder: 'coordinator',
     trigger,
     agent,
   })
-  const lines = [entry('L-1', 'S1-BUILD', 'go-on'), entry('L-2', 'S2-BUILD', 'slot')]
+  const queued = { ...entry('L-3', '', 'go-on'), kind: 'action', text: 'Tag the release.', agent: undefined }
+  const lines = [entry('L-1', 'S1-BUILD', 'go-on'), entry('L-2', 'S2-BUILD', 'slot'), queued]
   folder.files.set(ledger, lines.map((line) => `${JSON.stringify(line)}\n`).join(''))
   return folder
 }
@@ -519,7 +523,34 @@ test('a typed start lifts the stop where begin takes the folder, from another co
     // What waited for a free place was named at no end while the stop stood.
     expect(text).toContain('- L-1: Dispatch S1-BUILD: make the Agent call that brief gave for it again.')
     expect(text).toContain('- L-2: Dispatch S2-BUILD: make the Agent call that brief gave for it again.')
+    expect(text).toContain('- L-3: Tag the release.')
+    // Only what no start closes and is no work of its own is closed as it is named.
+    expect(openIn(folder.files)).toEqual(['L-1', 'L-2', 'L-3'])
     expect(logged(folder)).toContain('stopLifted')
+  }
+})
+
+test('what waited for a free place or for the week is named as the stop is lifted only where the week lets it start', async () => {
+  for (const [percentUsed, named] of [
+    [12, ['L-1', 'L-2', 'L-3', 'L-4', 'L-5']],
+    // Made again now, a start would be held once more and stand in the ledger twice, but for the reader a session's end needs.
+    [96, ['L-3', 'L-5']],
+  ] as const) {
+    const folder = stoppedIn(me)
+    const reset = { id: 'L-4', at: timeAt(now), event: 'open', kind: 'dispatch', text: 'Make it.', holder: 'coordinator' }
+    const reader = 'shop-1-READ-PLAN'
+    const lines = [
+      { ...reset, trigger: 'reset', agent: 'S4-BUILD' },
+      { ...reset, id: 'L-5', trigger: 'go-on', agent: reader },
+    ].map((line) => `${JSON.stringify(line)}\n`)
+    folder.files.set(ledger, `${folder.files.get(ledger) ?? ''}${lines.join('')}`)
+    const order = [briefTexts.agent(reader), briefTexts.job('read-plan'), briefTexts.item('shop-1', 'What it leaves')]
+    folder.files.set(briefFile(shop, reader), `${order.join('\n')}\n`)
+    const usage = () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed }] })
+    const $ = { ...folder.$, session: { ...folder.$.session, usage } } as unknown as EngineInterface
+    const { text } = await stopWith({ $ }, { goOn: true })
+    expect([percentUsed, [...text.matchAll(/^- (L-\d):/gm)].map(([, id]) => id)]).toEqual([percentUsed, named])
+    expect([percentUsed, text.includes(stopTexts.lifted)]).toEqual([percentUsed, percentUsed < 95])
   }
 })
 
@@ -535,7 +566,7 @@ test('a sweep that breaks leaves the rest of the answer of begin standing, and i
   const $ = { ...folder.$, fs: { ...folder.$.fs, list } } as unknown as EngineInterface
   const { text, exitCode } = await beginAfterStart({ ...folder, $ })
   expect(exitCode).toBe(0)
-  expect(text).toContain(workTexts.goesOnInSession('shop', 'shop-1', 'full'))
+  expect(text).toContain(workTexts.goesOnInSession('shop', 'shop-1', 'thorough'))
   expect(text).toContain(stopTexts.lifted)
   const [fault = '', ...others] = faultsIn(folder)
   expect(others).toEqual([])

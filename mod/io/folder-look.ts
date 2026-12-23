@@ -1,6 +1,6 @@
 // The look at a project's folder: what `begin` says of it. It changes nothing there.
 import type { EngineInterface } from 'claude-code'
-import type { FolderLook } from '../core/folder.ts'
+import { type FolderLook, tooLargeFrom } from '../core/folder.ts'
 import type { Scope } from '../core/types.ts'
 import { wayOut } from '../core/way-out.ts'
 import { git } from './git.ts'
@@ -8,22 +8,20 @@ import { historyOf } from './history.ts'
 import { refusedPlaceOf } from './refused-places.ts'
 import { reach } from './store.ts'
 import { homeOf, isAnswered, syncedOf } from './synced.ts'
-import { below } from './workspace.ts'
+import { below, spellPath } from './workspace.ts'
 
 type Notes = FolderLook['notes']
 
 /**
- * The walk stops once the files it met pass so many bytes together, 7.5 GB, or once it has taken so many milliseconds:
+ * The walk stops once the files it met hold `tooLargeFrom` bytes together, or once it has taken so many milliseconds:
  * `begin` has 40 seconds, and a walk through some hundred thousand small files takes most of them.
  */
-const mostBytes = 7_500_000_000
 const mostTime = 15_000
 /** How many folders the walk lists side by side. */
 const atOnce = 128
 
-interface Walk {
-  readonly notes: Notes
-  /** How many bytes the files hold that the walk met, where it stopped before the end, and otherwise `null`. */
+interface Walk extends Pick<FolderLook, 'notes' | 'size'> {
+  /** The same as `size` where it stopped before the end, and otherwise `null`. */
   readonly cutAt: number | null
 }
 
@@ -55,13 +53,15 @@ export async function lookAtFolder(
   const ignored: Notes = outer === null ? [] : [{ kind: 'ignoredByOuter', outer }]
   return {
     git: history.git,
+    hasRepository: history.git === 'no' && history.hasRepository,
     notes: [...ignored, ...refused, ...synced, ...uncommitted, ...walk.notes],
+    size: walk.size,
     cutAt: walk.cutAt,
     refusal: history.git === 'unreadable' ? history.refusal : null,
   }
 }
 
-const unwalked: Walk = { notes: [], cutAt: null }
+const unwalked: Walk = { notes: [], size: null, cutAt: null }
 
 async function noteSynced($: EngineInterface, scope: Scope): Promise<Notes> {
   const { workspace } = scope.place
@@ -75,13 +75,17 @@ async function noteSynced($: EngineInterface, scope: Scope): Promise<Notes> {
 
 async function noteRefused($: EngineInterface, folder: string): Promise<Notes> {
   const name = await refusedPlaceOf($, folder)
-  return name === null ? [] : [{ kind: 'refusedPlace', name }]
+  if (name === null) return []
+  // The top of a repository counts as the folder, and the person may have opened one further down.
+  const isOpened = (await spellPath($, await $.session.root())) === folder
+  return [{ kind: 'refusedPlace', name, repository: isOpened ? null : below(folder, '.git') }]
 }
 
 async function noteUncommitted($: EngineInterface, folder: string): Promise<Notes> {
   // Without `-z` git writes a name with a space or a letter outside ASCII in quotes, and without `-unormal` a setting of
-  // the person's can leave the new files out.
-  const answer = await git($, folder, ['status', '--porcelain', '-z', '-unormal'])
+  // the person's can leave the new files out. A project further down is a link to one of its commits here, so what is
+  // changed inside it is no file of this folder's to commit. Once it stands at another commit, that is.
+  const answer = await git($, folder, ['status', '--porcelain', '-z', '-unormal', '--ignore-submodules=dirty'])
   // One that is longer than a call gives back ends in the middle of a path.
   if (answer === 'missing' || answer.exitCode !== 0 || answer.isCut) {
     throw new Error(answer === 'missing' ? answer : answer.stderr)
@@ -104,7 +108,7 @@ async function noteInner($: EngineInterface, { place, signal }: Scope): Promise<
   const found: string[] = []
   const waiting = [top]
   let bytes = 0
-  while (waiting.length > 0 && bytes <= mostBytes && !signal.aborted && (await $.clock.now()) < end) {
+  while (waiting.length > 0 && bytes < tooLargeFrom && !signal.aborted && (await $.clock.now()) < end) {
     const list = async (folder: string) => ({ folder, listed: await reach($, folder, $.fs.list(folder)) })
     for (const { folder, listed } of await Promise.all(waiting.splice(0, atOnce).map(list))) {
       // One that nobody may list, or that is gone by now, is passed over.
@@ -121,7 +125,8 @@ async function noteInner($: EngineInterface, { place, signal }: Scope): Promise<
     }
   }
   return {
-    notes: found.map((path) => ({ kind: 'innerRepository', path })),
+    notes: found.length === 0 ? [] : [{ kind: 'innerRepository', paths: found }],
+    size: bytes,
     cutAt: waiting.length > 0 ? bytes : null,
   }
 }

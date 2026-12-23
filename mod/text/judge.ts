@@ -1,0 +1,84 @@
+/** What `judge` answers, and the words of the ledger's entries it opens. */
+import type { GivenReport } from '../core/records.ts'
+import { verdictWords } from './report.ts'
+
+type Verdict = GivenReport['requirements'][number]['verdict']
+
+const unchanged = 'Nothing was judged.'
+
+const idsOf = (ids: readonly string[]): string => ids.join(', ')
+
+export const judgeTexts = {
+  summary: 'Judges the report of an agent and enters in the ledger what it leaves open',
+  // The fields
+  agent: 'The agent whose last report is judged, by its name.',
+  verdict: 'Give sent-back where the agent has to work on it again.',
+  reason: 'Why, in one sentence. A report that is sent back needs it.',
+  /** A clause, as the dispatch takes it. */
+  needsReason: '"reason" is missing, and a report that is sent back needs one',
+
+  // Why nothing is judged
+  noSession: `No session of a work is open in this conversation. ${unchanged} Call "begin": it goes on with a session that is open, or says how the operation "open" begins one.`,
+  noAgent: `No agent of this name has started in this work. ${unchanged} Give the name as the agent's order has it.`,
+  otherSession: (name: string, session: string): string =>
+    `${name} belongs to the session "${session}", which has ended. ${unchanged} Read its report in the reports folder of the work, and enter what is still open with "settle".`,
+  runs: (name: string): string => `${name} still runs. ${unchanged} Make the same call once it has ended.`,
+  noReport: (name: string, round: number): string =>
+    `No report of ${name} is filed for its round ${String(round)}. ${unchanged}`,
+
+  // The entries
+  /** The person reads it, to whom an id alone says nothing. `statement` is `null` where the plan could not be read. */
+  unmetEntry: (id: string, statement: string | null): string =>
+    statement === null ? `Not yet met as planned: ${id}` : `Not yet met as planned: ${statement} (${id})`,
+  unmetProof: (verdict: Verdict, evidence: string): string => `The agent calls it ${verdictWords[verdict]}: ${evidence}`,
+  finding: (title: string, place: string): string => `${title} (${place})`,
+  /** Before the text of what a later round names again. */
+  openAgain: (id: string): string => `Open again, since a later report names it although ${id} was closed: `,
+
+  // The answer
+  judged: (name: string, round: number, isAccepted: boolean): string =>
+    `The report of ${name}, round ${String(round)}, is ${isAccepted ? 'accepted' : 'sent back'}.`,
+  unmet: (unmet: readonly { readonly id: string; readonly verdict: Verdict; readonly entry: string }[]): string =>
+    `Requirements not met: ${unmet.map(({ id, verdict, entry }) => `${id} (${verdictWords[verdict]}, ${entry})`).join(', ')}.`,
+  /** For a report filed as text. */
+  unanswered: (ids: readonly string[], page: string): string =>
+    `The agent filed no report, so only its last text was kept. ${ids.length === 0 ? '' : `It does not say whether these requirements are met: ${idsOf(ids)}. `}The text stands at ${page}.`,
+  wrong: 'Wrong in the order, to put right in the item before anything more is ordered on it:',
+  moreWrong: (count: number, page: string): string =>
+    `Claims of the order that were wrong and are not named here: ${String(count)}. They stand at ${page}.`,
+  fix: 'Findings to fix in this session:',
+  /** In a work that only reviews something, for all three classes. */
+  result: 'Findings, which are the result of this review. Nothing is fixed before the person says so:',
+  fixOrTurnDown: 'Optional findings, to fix in this session or to turn down:',
+  /** `left` holds each class with those of it that are left out, by the number `settle` takes. */
+  leftOut: (
+    left: readonly (readonly [weight: string, ids: readonly string[]])[],
+    places: { readonly page: string; readonly ledger: string },
+  ): string => {
+    const classes = left.filter(([, ids]) => ids.length > 0).map(([weight, ids]) => `${idsOf(ids)} (${weight})`)
+    return (
+      `Findings not named here, those of each class in the order of the report: ${classes.join(', ')}. ` +
+      `They stand at ${places.page}, and by these numbers in ${places.ledger}.`
+    )
+  },
+  settled: (ids: readonly string[]): string => `Findings that were settled before: ${idsOf(ids)}.`,
+  besides: (ids: readonly string[]): string => `Met beside its task and entered in the ledger: ${idsOf(ids)}.`,
+  /** What an earlier round left whose report was not judged before the agent went on. */
+  earlier: (ids: readonly string[]): string =>
+    `From an earlier round of this agent whose report was not judged, and entered in the ledger: ${idsOf(ids)}.`,
+  untried: (count: number, page: string): string =>
+    `Things the agent could not check: ${String(count)}. They stand at ${page}. Open an entry with "settle" for each that is to be tried later, so that the handback names it.`,
+  compacted: (name: string): string =>
+    `${name} ran on Sonnet and its conversation was compacted, so it has mostly not read its rules again. Look at its work more closely.`,
+  landing: (name: string, item: string | null): string =>
+    `Ready to land: the work of ${name}${item === null ? '' : ` on ${item}`}.`,
+}
+
+/** The names of the steps, as the answer gives them where one breaks. */
+export const judgeSteps = {
+  readReport: "read the agent's report",
+  readLedger: 'read the ledger',
+  enter: 'enter in the ledger what the report leaves open',
+  close: 'close in the ledger what is settled',
+  record: 'write the judgement into the log',
+}

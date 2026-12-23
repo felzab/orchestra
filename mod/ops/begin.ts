@@ -1,18 +1,18 @@
 // Finds what waits in the folder and goes on with it. Nothing read before the folder was taken is used after it.
 import type { EngineInterface } from 'claude-code'
-import { findOpenSession } from '../core/holder.ts'
-import { byHandFile, planFile, workFile, workFolder } from '../core/paths.ts'
-import { asHelper, asPlan, asWork, type PlannedSession, readByHand, type Work } from '../core/records.ts'
-import type { Call, Gathered, JsonObject, Operation, Outcome, Scope, Section, Unreadable } from '../core/types.ts'
-import { recordFile, runs } from '../io/agents.ts'
+import { findOpenSession, isFromPerson } from '../core/holder.ts'
+import { byHandFile, planFile, requestFile, workFile, workFolder } from '../core/paths.ts'
+import { asPlan, asWork, readByHand, type Work } from '../core/records.ts'
+import type { Call, Gathered, JsonObject, Operation, Outcome, Section, Unreadable } from '../core/types.ts'
+import { endAway } from '../events/away.ts'
 import { findUnreadable } from '../io/health.ts'
-import { isHolder, look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
+import { look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
+import { bringHere, findMoved, isGone, lastDayOf } from '../io/moved-folder.ts'
 import { seeToBranch } from '../io/own-changes.ts'
 import { readJson, readText } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
 import {
-  describeWork,
   endUnreadable,
   endUnsettled,
   endUntaken,
@@ -24,13 +24,17 @@ import {
   step,
   type WorkState,
 } from '../io/work.ts'
-import { maskWords, type Masked } from '../io/words.ts'
-import { findShut, findWorks } from '../io/works.ts'
+import { maskWords } from '../io/words.ts'
+import { findBothWorks, findShut, hasEndedHere } from '../io/works.ts'
+import { awayTexts } from '../text/away.ts'
+import { movedFolderSteps, movedFolderTexts } from '../text/moved-folder.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, statePage, type Unplanned, workSteps, workTexts } from '../text/work.ts'
-import { folderSection } from './folder-section.ts'
+import { browserSection } from './render.ts'
 import { printSections, tellFault } from './sections.ts'
+import { type ByHand, parts, startParts, type View } from './start-parts.ts'
 import { liftStop } from './stop.ts'
+import { tookWork } from './taken.ts'
 
 /** Which file in `held/` is the folder's, for the recipes. */
 export const heldByHand =
@@ -46,7 +50,7 @@ export function begin($: EngineInterface): Operation {
     input: {
       type: 'object',
       properties: {
-        work: { type: 'string', description: 'The work to go on with, where several wait.' },
+        work: { type: 'string', description: 'The work to go on with, where several wait or its folder was moved here.' },
         new: { type: 'boolean', description: 'True for a new work.' },
       },
       additionalProperties: false,
@@ -57,37 +61,29 @@ export function begin($: EngineInterface): Operation {
     handler: (call) => runBegin($, call),
     byHand: [
       `Find the work whose work.json in the data root names this folder and has no end. ${statePage} says at its top where the data root lies.`,
+      movedFolderTexts.byHand,
       `Read ${heldByHand}. It may name another conversation whose session has no end. If its log was written in the last five minutes, or in the last hour while an agent is running, say which one it is and ask before going on, unless the session's stoppedAt is set and no agent is recorded as running.`,
       `Write this conversation into that file: ${mineByHand}. In agents/ set state to stopped for each agent that is recorded as running and runs no more.`,
       'Where the open session in work.json has a branch and this folder is no linked worktree, check that branch out with git switch --no-overwrite-ignore --no-guess <branch>. Where Git refuses, change nothing and tell the person what it said.',
-      'Where the person typed /orchestra:start and the open session of work.json has a stoppedAt, set it to null, and name each open entry of the ledger whose trigger is go-on or slot.',
-      "Read work.json, plan.json and the last note in the work's folder.",
+      'Where the person typed /orchestra:start and the open session of work.json has a stoppedAt, set it to null, and, where the week lets new agents start, name each open entry of the ledger whose trigger is go-on, slot or reset.',
+      'Where the person typed /orchestra:start and work.json has the field away, take that field out.',
+      "Read work.json, plan.json, the open entries in ledger/ and the last note in notes/ in the work's folder, and say what waits for the person.",
+      'Where a session in work.json that has an end names this conversation, begin no planned one here: a new conversation in this folder does, or this one after /clear.',
       'Run the precondition commands of the next session and say what was found.',
+      'Where no session of the work is open and the project has a remote, run git fetch origin <base> before the next one begins, and tell the person where it fails. Where the work of the session before is not merged, ask them first whether you merge it now, they wait, or you build on its branch. Recommend the merge only where its pull request was surely not closed, leave it out where it was, and say it where that can put the project online.',
       noteByHand,
     ],
   }
 }
 
-/** What an answer of `begin` shows. */
-interface View {
-  /** The works that wait in this folder, or the one that is gone on with. */
-  readonly states: readonly WorkState[]
-  /** Whether one is gone on with. The answer opens with the sentences on it, so its line would say the same again. */
-  readonly goesOn: boolean
-  readonly byHand: ByHand | null
-  /** Every file that concerns this folder and cannot be read. */
-  readonly unreadable: readonly Unreadable[]
-}
-
-/** The parts of the answer, in their order. A later session adds a line here for a part of its own. */
-function parts($: EngineInterface, view: View): readonly Section[] {
-  return [
-    { name: 'works', lines: (scope) => Promise.resolve(listWorks(scope, view)) },
-    { name: 'helpers', lines: (scope) => listHelpers($, scope, view) },
-    { name: 'by hand', lines: () => Promise.resolve(listByHand(view)) },
-    folderSection($),
-    { name: 'unreadable files', lines: () => Promise.resolve(listUnreadable(view)) },
-  ]
+/** What a call of `begin` found before it took anything. */
+interface Findings {
+  /** The works that wait in this folder. */
+  readonly here: Gathered<Work>
+  readonly all: Gathered<Work>
+  /** Those of this folder that have ended. */
+  readonly ended: readonly Work[]
+  readonly isUntyped: boolean
 }
 
 async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
@@ -96,38 +92,46 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
     readonly new?: boolean
   }
 
-  const found = await step(workSteps.findWorks, () => findWorks($, call))
-  const { items: waiting, unreadable } = found
+  const both = await step(workSteps.findWorks, () => findBothWorks($, call))
+  const { items: waiting, unreadable } = both.here
+  const ended = both.all.items.filter(({ workspace, end }) => workspace === call.place.workspace && end !== null)
   // Whether a work waits behind that file is not known, and a second wait would pass the time a call has. Where the data
   // root cannot be listed nothing is known of any work.
   const shut = unreadable.find(({ path, cause }) => cause === 'slow' || path === call.place.roots.data)
   if (shut !== undefined) return endUnreadable(shut)
 
-  /** The answer where no work is gone on with. */
-  const show = async (before: readonly string[]): Promise<ReturnType<typeof ran>> => {
+  const standing = await look($, call)
+  const { value: origin = null } = await $.state.get({ plugin: 'orchestra', key: 'startOrigin' })
+  const isUntyped = call.caller === 'coordinator' && !call.isTyped && origin !== null && !isFromPerson(origin)
+  const found: Findings = { ...both, ended, isUntyped }
+
+  /** The answer where no work is gone on with. `first` stand before the other sections. */
+  const show = async (before: readonly string[], first: readonly Section[] = []): Promise<ReturnType<typeof ran>> => {
     // Side by side, so that a file that does not come back costs the wait of one.
     const [states, files] = await Promise.all([
       Promise.all(waiting.map((work) => readState($, call, work))),
-      findUnreadable($, call, found),
+      findUnreadable($, call, both.here),
     ])
-    const view: View = { states, goesOn: false, byHand: null, unreadable: files }
-    return ran([...before, await printSections($, call, 'begin', parts($, view))])
+    const view: View = { states, ended, goesOn: false, isUntyped, byHand: null, unreadable: files }
+    const sections = [...first, ...parts($, view), ...startParts($, view)]
+    return ran([...before, await printSections($, call, 'begin', sections)])
   }
   if (isNew) {
     const settled = await settleFolder($, call, { kind: 'new' })
     if (settled.kind !== 'free') return endUnsettled(settled)
     const swept = await sweepUp($, call)
     // The note says that the other conversation steps back, which it does at `open`.
-    return ran([(await show([])).text, ...swept])
+    return ran([(await show([], [browserSection($)])).text, ...swept])
   }
 
   if (name !== undefined) {
-    return waiting.some((work) => work.name === name)
-      ? goOn($, call, name, found)
+    if (waiting.some((work) => work.name === name)) return goOn($, call, name, found)
+    const moved = both.all.items.find((work) => work.name === name && work.end === null)
+    return moved !== undefined && (await isGone($, moved.workspace, call.place.workspace))
+      ? takeMoved($, call, moved, both.all)
       : refuse(whyNotWaiting(call, name, waiting, unreadable))
   }
   // Who works in the folder already is not asked which of its works they mean.
-  const standing = await look($, call)
   if (standing.kind === 'holds' && waiting.some((work) => work.name === standing.held.work)) {
     const others = waiting.map((work) => work.name).filter((other) => other !== standing.held.work)
     return goOn($, call, standing.held.work, found, others)
@@ -142,23 +146,63 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
     return goOn($, call, first.name, found)
   }
   const swept = await sweepUp($, call)
-  const shown = await show([
-    standingShut !== null
-      ? statusTexts.workNotKnown(standingShut)
-      : first === undefined
-        ? workTexts.noneWaits
-        : workTexts.severalWait,
-  ])
+  const shown = await show(
+    [
+      standingShut !== null
+        ? statusTexts.workNotKnown(standingShut)
+        : first === undefined
+          ? workTexts.noneWaits
+          : workTexts.severalWait,
+    ],
+    standingShut === null && first === undefined ? [offerMoved($, both.all.items), browserSection($)] : [],
+  )
   return { ...ran([shown.text, ...swept]), kind: standingShut === null ? 'ran' : 'failed' }
 }
 
+/** The works whose folder is gone, one of which may be this one. */
+function offerMoved($: EngineInterface, works: readonly Work[]): Section {
+  return {
+    name: 'works whose folder is gone',
+    lines: async (scope) => {
+      const moved = await findMoved($, scope, works)
+      if (moved.length === 0) return []
+      return [movedFolderTexts.offer, ...moved.map((work) => movedFolderTexts.moved(work, lastDayOf(work)))]
+    },
+  }
+}
+
+/** Brings a work whose folder is gone, and every other one of that folder, to this one, and goes on with it. */
+async function takeMoved($: EngineInterface, call: Call, work: Work, all: Gathered<Work>): Promise<Outcome> {
+  // Asked before anything is written. A yes is kept, so nobody is asked twice.
+  const settled = await settleFolder($, call, { kind: 'named', work: work.name })
+  if (settled.kind !== 'free') return endUnsettled(settled)
+  const brought = await step(movedFolderSteps.bring, () => bringHere($, call, work, all))
+  if (brought.kind === 'stops') {
+    return { kind: 'failed', text: ran([brought.text, movedFolderTexts.cutShort(work.name)]).text }
+  }
+  // Its record names that folder now. In this one the work waits, and `begin` takes it as any other.
+  return brought.folder === call.place.workspace
+    ? runBegin($, call)
+    : { kind: 'failed', text: workTexts.elsewhere(work.name, brought.folder) }
+}
+
+/** Deletes what ended sessions left, and gives the sentences on it. */
+function sweepUp($: EngineInterface, call: Call): Promise<readonly string[]> {
+  return follow($, call, workSteps.sweep, () => sweep($, call, true))
+}
+
 /**
- * Deletes what ended sessions left, and gives the sentences on it. Where that breaks, the sentence on the fault stands in
- * their place, since the folder is taken and the rest of the answer holds.
+ * Runs what follows beside the answer, and gives its sentences. Where it breaks, the sentence on the fault stands in their
+ * place, since the folder is taken and the rest of the answer holds.
  */
-async function sweepUp($: EngineInterface, call: Call): Promise<readonly string[]> {
+async function follow(
+  $: EngineInterface,
+  call: Call,
+  name: string,
+  run: () => Promise<readonly string[]>,
+): Promise<readonly string[]> {
   try {
-    return await step(workSteps.sweep, () => sweep($, call))
+    return await step(name, run)
   } catch (error) {
     if (call.signal.aborted) throw error
     return [await tellFault($, call, error, call, 'begin')]
@@ -170,13 +214,24 @@ async function goOn(
   $: EngineInterface,
   call: Call,
   name: string,
-  found: Gathered<Work>,
+  { here, all, ended, isUntyped }: Findings,
   others: readonly string[] = [],
 ): Promise<Outcome> {
   const folder = workFolder(call.place.roots, name)
   // Looked at first, so that nobody is asked about a folder that is not taken then.
   const plan = await readJson($, planFile(folder), asPlan)
   if (plan.kind === 'unreadable' && plan.file.cause === 'slow') return endUnreadable(plan.file)
+  const known = here.items.find((work) => work.name === name)
+  const isFull = hasEndedHere(all.items, call.place.conversation)
+  if (known !== undefined && findOpenSession(known) === null && isFull) {
+    const { next } = await readState($, call, known)
+    if (next !== null) {
+      // The start is used up, as where the folder is taken: one that still counted would take it back unasked from the
+      // conversation that begins the session.
+      await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, null)
+      return { kind: 'failed', text: workTexts.beginsElsewhere(next.name) }
+    }
+  }
   const settled = await settleFolder($, call, { kind: 'named', work: name })
   if (settled.kind !== 'free') return endUnsettled(settled)
 
@@ -184,12 +239,18 @@ async function goOn(
   const isHolder = standing.kind === 'holds' && standing.held.work === name
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name, settled.note)))
   if (taken !== null) return taken
+  // This conversation held no work as the person's prompt came, so nothing has ended their being away yet.
+  if (call.isTyped) {
+    const back = await follow($, call, workSteps.endAway, async () => [(await endAway($, call)) ?? ''])
+    const said = back.filter((text) => text !== '')
+    if (said.length > 0) call.notes.unshift(...(call.caller === 'person' ? [] : [awayTexts.tell]), ...said)
+  }
   const work = await readJson($, workFile(folder), asWork)
   if (work.kind === 'missing') return refuse(workTexts.noWork(name))
   if (work.kind === 'unreadable') return endUnreadable(work.file)
   if (work.value.end !== null) return refuse(workTexts.workEnded(name))
 
-  const [state, files] = await Promise.all([readState($, call, work.value), findUnreadable($, call, found)])
+  const [state, files] = await Promise.all([readState($, call, work.value), findUnreadable($, call, here)])
   const byHand = await step(workSteps.readByHand, () => findByHand($, call, byHandFile(folder)))
   // The folder's file names this conversation before the log does, so a call that was cut short left the line out.
   const logged =
@@ -208,16 +269,38 @@ async function goOn(
   }
 
   const open = findOpenSession(work.value)
-  const view: View = { states: [state], goesOn: true, byHand, unreadable: [...files, ...byHand.unreadable] }
+  const prepared =
+    open === null
+      ? []
+      : await follow($, call, workSteps.takeWork, async () => {
+          await tookWork($, call)
+          return []
+        })
+  const view: View = {
+    states: [state],
+    ended,
+    goesOn: true,
+    isUntyped,
+    byHand,
+    unreadable: [...files, ...byHand.unreadable],
+  }
   const unlogged = endUnwritten(logged)
   const said = ran([
-    open === null
-      ? workTexts.goesOnBetween(name, await findNext($, planFile(folder), state))
-      : workTexts.goesOnInSession(name, open.name, open.way),
-    await printSections($, call, 'begin', parts($, view)),
+    [
+      open === null
+        ? workTexts.goesOnBetween(name, findNext(state, planFile(folder), isFull))
+        : workTexts.goesOnInSession(name, open.name, open.way),
+      workTexts.request(requestFile(folder)),
+    ].join('\n'),
+    await printSections($, call, 'begin', [
+      ...parts($, view),
+      ...startParts($, view),
+      ...(open === null ? [browserSection($)] : []),
+    ]),
     others.length === 0 ? null : workTexts.waitToo(name, others),
     byHand.fault,
     lifted?.text ?? null,
+    ...prepared,
     ...branch.said,
     ...(await sweepUp($, call)),
     unlogged?.text ?? null,
@@ -225,24 +308,10 @@ async function goOn(
   return unlogged === null && lifted?.kind !== 'failed' ? said : { ...said, kind: 'failed' }
 }
 
-/**
- * The planned session that comes next by its name, what is to be written for one where none is planned, or `null` where
- * the plan cannot be read.
- */
-async function findNext(
-  $: EngineInterface,
-  planPath: string,
-  { work, next }: WorkState,
-): Promise<string | Unplanned | null> {
+/** The planned session that comes next by its name, that none is planned, or `null` where the plan cannot be read. */
+function findNext({ next, unreadable }: WorkState, planPath: string, isFull: boolean): string | Unplanned | null {
   if (next !== null) return next.name
-  const plan = await readJson($, planPath, asPlan)
-  if (plan.kind === 'unreadable') return null
-  const known = [...work.sessions, ...(plan.kind === 'found' ? plan.value.sessions : [])]
-  const number = Math.max(0, ...known.map(({ name }) => Number(name.slice(`${work.name}-`.length)) || 0)) + 1
-  const session = `${work.name}-${String(number)}`
-  const entry: PlannedSession = { number, name: session, state: 'planned', specification: null, preconditions: [] }
-  const isNew = plan.kind === 'missing'
-  return { planPath, isNew, json: JSON.stringify(isNew ? { format: 1, sessions: [entry] } : entry), session }
+  return unreadable.some(({ path }) => path === planPath) ? null : { isFull }
 }
 
 /** The record of the work that stands in the folder where it is among the files that cannot be read, or `null`. */
@@ -282,12 +351,6 @@ async function findNewer(
 
 // What was done by hand
 
-interface ByHand extends Omit<Masked, 'text'> {
-  readonly path: string
-  readonly lines: readonly string[]
-  readonly unreadable: readonly Unreadable[]
-}
-
 /**
  * Reads the lines and leaves the file as it is: it is the reminder until the coordinator has entered each. The text is
  * masked as a whole, since a private key runs over several lines.
@@ -302,63 +365,4 @@ async function findByHand($: EngineInterface, call: Call, path: string): Promise
     isMasked,
     fault,
   }
-}
-
-// The parts
-
-function listWorks(scope: Scope, { states, goesOn }: View): readonly string[] {
-  const list = (state: WorkState): readonly string[] => {
-    const { next } = state
-    const described = goesOn ? [] : [describeWork(state, scope)]
-    if (next === null) return described
-    const conditions = next.preconditions.map(workTexts.precondition)
-    return [
-      ...described,
-      // The sentence on a work that is gone on with between two sessions has named the next one.
-      ...(goesOn && findOpenSession(state.work) === null ? [] : [workTexts.next(next.name)]),
-      ...(conditions.length === 0 ? [] : [workTexts.preconditions, ...conditions]),
-    ]
-  }
-  return states.flatMap(list)
-}
-
-/**
- * The agents that have not reported, those that still run by `runs` apart, as after a `/clear` in this process: their
- * tasks are not to be given out again. A record that cannot be read counts as not at work. Of a work that another
- * conversation works on, whose agents this process does not list, none is said to run or not.
- */
-async function listHelpers($: EngineInterface, scope: Scope, { states }: View): Promise<readonly string[]> {
-  const held = await readHeld($, scope)
-  const lines: string[] = []
-  for (const { work, helpers } of states) {
-    if (helpers.length === 0) continue
-    if (held.kind === 'found' && held.value.work === work.name && !isHolder(scope, held.value)) {
-      lines.push(workTexts.helpersElsewhere(work.name, helpers))
-      continue
-    }
-    const folder = workFolder(scope.place.roots, work.name)
-    const atWork: string[] = []
-    for (const name of helpers) {
-      const record = await readJson($, recordFile(folder, name), asHelper)
-      if (record.kind === 'found' && (await runs($, record.value))) atWork.push(name)
-    }
-    const left = helpers.filter((name) => !atWork.includes(name))
-    if (atWork.length > 0) lines.push(workTexts.helpersAtWork(work.name, atWork))
-    if (left.length > 0) lines.push(workTexts.helpers(work.name, left))
-  }
-  return lines
-}
-
-function listByHand({ byHand }: View): readonly string[] {
-  if (byHand === null || byHand.lines.length === 0) return []
-  const { path, lines, isMasked } = byHand
-  return [workTexts.byHand(path), ...lines.map(workTexts.quote), ...(isMasked ? [workTexts.byHandSecret(path)] : [])]
-}
-
-function listUnreadable({ unreadable }: View): readonly string[] {
-  if (unreadable.length === 0) return []
-  return [
-    workTexts.unreadables,
-    ...unreadable.map(({ path, line, reason }) => workTexts.unreadableEntry(path, line, reason)),
-  ]
 }

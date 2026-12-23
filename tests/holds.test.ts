@@ -9,6 +9,7 @@ import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
+import { holdTexts } from '../mod/text/dispatch.ts'
 import { messageTexts } from '../mod/text/messages.ts'
 import { data, makeCaller, me, recorded, worked } from './caller.ts'
 
@@ -18,14 +19,14 @@ const item: PlannedItem = { id: 'S1', title: 'The till', paths: ['src/till.ts'],
 const sentence = 'The person has stopped the work: it waits until they go on.'
 
 /** A planted entry that holds every agent back, and says which it was asked about. */
-function stopping(): DispatchHold & { readonly asked: string[] } {
+function stopping(trigger = 'go-on'): DispatchHold & { readonly asked: string[] } {
   const asked: string[] = []
   return {
     name: 'planted',
     asked,
     ask: (_scope, agent) => {
       asked.push(agent)
-      return Promise.resolve({ trigger: 'go-on', sentence })
+      return Promise.resolve({ trigger, sentence })
     },
   }
 }
@@ -42,6 +43,7 @@ async function folderOf(files: Readonly<Record<string, string>> = {}) {
     root: '/plugin',
     isPlanSession: false,
     hasJobPage: false,
+    goalAdditions: null,
     places: [],
     requirements: [],
     workFolder: shop,
@@ -161,7 +163,7 @@ test("a held dispatch starts no agent, stands in the ledger under its trigger, a
       trigger: 'go-on',
       agent: 'S1-BUILD',
       holder: 'coordinator',
-      text: 'Dispatch S1-BUILD: make the Agent call that brief gave for it again.',
+      text: holdTexts.dispatch('S1-BUILD'),
     }),
   ])
   // A dispatch that waits is an entry, and no record of an agent that runs.
@@ -317,8 +319,8 @@ test("a message to an agent of a type that is not orchestra's is asked of no ent
 })
 
 /** What answers a held call that no ledger keeps. */
-const unkept = (who: string): string =>
-  `Nothing new starts until the person goes on, so ${who} did not start, and nothing waits for it in the ledger: make the same call again once the person goes on.`
+const unkept = (who: string, event = 'the person goes on'): string =>
+  `${who} did not start: it has to wait until ${event}. Nothing waits for it in the ledger, so make the same call again then.`
 
 test("a held message to an agent of orchestra's type that has no record starts nothing, and its answer says to send it again", async () => {
   // The last name could be no order's, so the hold is not given it and the answer names the id.
@@ -361,13 +363,28 @@ test('a held message that no messages file holds, as one sent by a ref, opens no
   }
 })
 
-test('a message held by anything but the stop opens no entry, though its file keeps it, and is answered in the words of its hold', async () => {
+test('a message held until the limit resets waits in the ledger, and one that no file keeps is answered with what it waits for', async () => {
   const messages = { [`${shop}/messages/S1-BUILD.md`]: kept('2026-01-02T03:04:05+00:00', 'Blue.') }
   const folder = await folderOf({ ...ended, ...messages })
-  const landing: DispatchHold = {
-    name: 'planted',
-    ask: () => Promise.resolve({ trigger: 'landed:S1-BUILD', sentence }),
+  const { result, starts } = await resume(folder.$, [stopping('reset')])
+  expect([starts, result]).toEqual([[], { deny: sentence }])
+  expect(linesOf(folder.files)).toEqual([expect.objectContaining({ kind: 'message', trigger: 'reset' })])
+
+  for (const [trigger, files, event] of [
+    ['reset', ended, 'the week lets new agents start again'],
+    ['reset', {}, 'the week lets new agents start again'],
+    // One whose record is gone, while an agent of its name lands.
+    ['landed:S1-BUILD', {}, 'the merge with Git that runs at this moment ends'],
+  ] as const) {
+    const without = await folderOf(files)
+    const answer = await resume(without.$, [stopping(trigger)], { name: 'S1-BUILD' })
+    expect([trigger, answer]).toEqual([trigger, { result: { deny: unkept('S1-BUILD', event) }, starts: [] }])
   }
-  const { result, starts } = await resume(folder.$, [landing])
+})
+
+test('a message held by a landing opens no entry, though its file keeps it, and is answered in the words of its hold', async () => {
+  const messages = { [`${shop}/messages/S1-BUILD.md`]: kept('2026-01-02T03:04:05+00:00', 'Blue.') }
+  const folder = await folderOf({ ...ended, ...messages })
+  const { result, starts } = await resume(folder.$, [stopping('landed:S1-BUILD')])
   expect([starts, result, linesOf(folder.files)]).toEqual([[], { deny: sentence }, []])
 })

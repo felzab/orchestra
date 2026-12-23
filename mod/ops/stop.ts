@@ -7,7 +7,7 @@
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { workFile, workFolder } from '../core/paths.ts'
-import { asWork, type Session } from '../core/records.ts'
+import { asWork, type LedgerEntry, type Session } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, DispatchHold, JsonObject, Operation, Outcome, Scope, Unreadable, Written } from '../core/types.ts'
 import { makeScope } from '../events/session.ts'
@@ -16,10 +16,12 @@ import { isClearedFrom, look, readHeld, takeFolder } from '../io/holder.ts'
 import { closeEntry, readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { changeJson, readJson } from '../io/store.ts'
+import { isWeekHeld } from '../io/week-held.ts'
 import { endUnreadable, endUntaken, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { isClosedByStart } from '../text/dispatch.ts'
 import { stopSteps, stopTexts } from '../text/stop.ts'
 import type { Run } from './do.ts'
+import { weekHold } from './week-hold.ts'
 
 /** What the registry's entry of `stop` says, from which its reply and the page of commands take it. */
 export interface StopWords {
@@ -244,16 +246,24 @@ async function lift(
   if (!change.wasSet) return null
   const logged = endUnwritten(await logLine($, scope, 'stopLifted', {}))
   const { items } = await step(stopSteps.ledger, () => readOpen($, scope))
-  // What waited for a free place was named at no end while the stop stood.
-  const waiting = items.filter(({ trigger }) => trigger === 'go-on' || trigger === 'slot')
-  // Named now, an entry that no start closes waits for nothing more.
+  // What waited for a free place or for the week was named at no end while the stop stood. While the week holds new agents
+  // a start is named only where the week's own hold lets that one through: any other, made again now, would be held once
+  // more and stand in the ledger twice. The end of a turn names it once the week is free.
+  const isHeld = await step(stopSteps.week, () => isWeekHeld($, scope))
+  const come = isHeld ? ['go-on'] : ['go-on', 'slot', 'reset']
+  const waiting: LedgerEntry[] = []
+  for (const entry of items.filter(({ trigger = '' }) => come.includes(trigger))) {
+    const isFree = !isHeld || entry.kind === 'action'
+    if (isFree || (await step(stopSteps.week, () => weekHold($).ask(scope, entry.agent ?? ''))) === null) waiting.push(entry)
+  }
+  // Named now, a dispatch that no start closes waits for nothing more. An action stays open until it is settled.
   const closes: (Written | null)[] = []
-  for (const { id } of waiting.filter((entry) => !isClosedByStart(entry))) {
+  for (const { id } of waiting.filter((entry) => entry.kind === 'dispatch' && !isClosedByStart(entry))) {
     closes.push(await step(stopSteps.ledger, () => closeEntry($, scope, id, 'named', stopTexts.namedAtGoOn)))
   }
   const unclosed = closes.map(endUnwritten).find((one) => one !== null)
   const answer = ran([
-    stopTexts.lifted,
+    isHeld ? stopTexts.liftedWhileHeld : stopTexts.lifted,
     waiting.length === 0 ? null : stopTexts.waited(waiting),
     logged?.text ?? null,
     unclosed?.text ?? null,

@@ -1,9 +1,15 @@
 /** What a person reads of `status`, of `doctor` and of the operations that pass a refusal. */
 import type { FaultCount } from '../core/health.ts'
 import { asOneLine, onOneLine } from '../core/order.ts'
-import type { LedgerEntry, Policy, WaitingEntry } from '../core/records.ts'
+import type { LedgerEntry, PlannedItem, PlannedRequirement, Policy, WaitingEntry } from '../core/records.ts'
+import type { RequirementState } from '../core/requirement-table.ts'
 import type { Unreadable } from '../core/types.ts'
+import { doing } from './estimate.ts'
+import { became } from './handback.ts'
 import { inConversation, moment } from './holder.ts'
+import { shortened } from './requirement-table.ts'
+import { listed } from './stop.ts'
+import { momentOf } from './week-stop.ts'
 import { statePage, workTexts } from './work.ts'
 
 const day = (at: string): string => at.slice(0, 10)
@@ -21,6 +27,18 @@ export interface Running {
   readonly quiet: number | null
 }
 
+/**
+ * What waits for the person, as `waitsForYou` takes it. `isBesidePage` is whether a page was named before it, and `work` the
+ * work it speaks of, `null` where no other one stands in the folder.
+ */
+interface Waits {
+  readonly questions: number
+  readonly steps: number
+  readonly isWhole: boolean
+  readonly isBesidePage: boolean
+  readonly work: string | null
+}
+
 const ago = (minutes: number): string => {
   if (minutes === 0) return 'less than a minute ago'
   if (minutes === 1) return '1 minute ago'
@@ -30,19 +48,116 @@ const ago = (minutes: number): string => {
 /** The job of an agent behind its name, or nothing where its record names none. */
 const inBrackets = (job: string | null): string => (job === null ? '' : ` (${job})`)
 
-/** What a dispatch or a message waits for, by its ledger entry's trigger. */
-const until = (trigger: string | null): string => {
+/** What stands before a line on an entry. `id` is `null` for the person who typed the command, who reads no id. */
+const mark = (id: string | null): string => (id === null ? '- ' : `- ${id}: `)
+
+/** What a dispatch or a message waits for, by its ledger entry's trigger. `isPlain` leaves out the names in it. */
+const until = (trigger: string | null, isPlain: boolean): string => {
   if (trigger === null) return ''
   if (trigger === 'slot') return ', until a place among the agents at work is free'
   if (trigger === 'go-on') return ', until you go on'
-  if (trigger === 'reset') return ', until your usage limit resets'
+  if (trigger === 'reset') return ', held at your weekly stop'
   const [, event = '', name = ''] = /^(landed|reported):(.+)$/s.exec(trigger) ?? []
+  if (isPlain && event !== '') return `, until ${event === 'landed' ? 'the work before it is merged' : 'another agent has reported'}`
   if (event === 'landed') return `, until ${name}'s work is merged`
   if (event === 'reported') return `, until ${name} has reported`
   return `, until ${quoted(trigger)}`
 }
 
+/** The words of an entry without the requirement's id that orchestra itself puts behind them. */
+const withoutId = ({ text, requirement }: LedgerEntry): string => {
+  if (requirement === undefined) return text
+  const end = [` (${requirement})`, `: ${requirement}`].find((one) => text.endsWith(one)) ?? ''
+  return text.slice(0, text.length - end.length)
+}
+
+/** The kinds of an entry as the person who typed the command reads them. Any other is a plain word as it stands. */
+const plainKinds: Readonly<Record<string, string>> = {
+  finding: 'something found',
+  action: 'to do',
+  step: 'to do',
+  upstream: 'a fault in a program this project uses',
+}
+
+/** An entry in the words of the person who typed the command. */
+const inPlainWords = <T extends LedgerEntry>(entry: T): T => ({
+  ...entry,
+  kind: plainKinds[entry.kind] ?? entry.kind,
+  text: withoutId(entry),
+})
+
+const leftWords = ({ kind, text, holder, work, note }: WaitingEntry): string => {
+  const has =
+    holder === 'coordinator' ? 'for Claude, once you say so' : holder === 'person' ? 'waits for you' : `with: ${holder}`
+  return `${quoted(text)} (${kind}, ${has}, left by the work ${work})${note === undefined ? '' : `, with the note ${quoted(note)}`}`
+}
+
 export const statusTexts = {
+  // What the person who typed the command reads first
+  /**
+   * A page with questions, on lines of its own. `link` is its address, and `file` its file where that is needed, each `null`
+   * where it is not known. `isHere` is whether this conversation holds the work, `isOfEarlier` whether another session than the
+   * newest one built the page, `isWhole` whether each answer in the chat that orchestra has could be read, and
+   * `mayBeAnswered` whether one could be unknown to it.
+   */
+  pageWaits: (
+    count: number,
+    link: string | null,
+    file: string | null,
+    {
+      isHere,
+      isOfEarlier,
+      isWhole,
+      mayBeAnswered,
+    }: { readonly isHere: boolean; readonly isOfEarlier: boolean; readonly isWhole: boolean; readonly mayBeAnswered: boolean },
+  ): string => {
+    const [noun, verb] = count === 1 ? ['question', 'waits'] : ['questions', 'wait']
+    const questions = `${String(count)} ${noun}${isOfEarlier ? ' from an earlier session' : ''}`
+    const waits = `${isWhole ? '' : 'Up to '}${questions} ${verb} for you on`
+    const place = link ?? file
+    return [
+      place === null
+        ? `${waits} a page. If you no longer find it, ask Claude for it${isHere ? '' : ' in the conversation the work belongs to'}.`
+        : `${waits} this page: ${place}`,
+      ...(link === null || file === null ? [] : [`If it shows older questions, open this file on your computer instead: ${file}`]),
+      ...(mayBeAnswered ? [`If you have already answered ${count === 1 ? 'it' : 'them'} in the chat, leave the page as it is.`] : []),
+      ...(mayBeAnswered && count > 1 ? ['If you have answered only some of them there, tell Claude the others there too.'] : []),
+    ].join('\n')
+  },
+  /** `isWhole` is whether every file was read that could name more. */
+  waitsForYou: ({ questions, steps, isWhole, isBesidePage, work }: Waits): string | null => {
+    const parts = [
+      ...(questions === 0 ? [] : [`${String(questions)} question${questions === 1 ? '' : 's'}`]),
+      ...(steps === 0 ? [] : [`${String(steps)} ${steps === 1 ? 'thing' : 'things'} to do`]),
+    ]
+    if (parts.length > 0) {
+      const waits = `${listed(parts)} ${questions + steps === 1 ? 'waits' : 'wait'} for you${isBesidePage ? ' as well' : ''}.`
+      return isWhole ? waits : `At least ${waits}`
+    }
+    if (!isWhole) return `Whether ${isBesidePage ? 'anything else' : 'a question'} waits for you is not known.`
+    return isBesidePage ? null : `No question${work === null ? '' : ` of the work "${work}"`} waits for you.`
+  },
+  /** `jobs` are those of the agents that run, `null` where a record names none. `isWhole` is as for `waitsForYou`. */
+  atWork: (jobs: readonly (string | null)[], isWhole: boolean): string => {
+    if (jobs.length === 0) return isWhole ? 'No agent is at work now.' : 'Whether an agent is at work is not known.'
+    const known = jobs.filter((job) => job !== null)
+    const each = [...new Set(known)].map((job) => {
+      const count = known.filter((one) => one === job).length
+      return `${jobs.length === 1 ? 'it' : String(count)} ${doing(job, count)}`
+    })
+    const who = jobs.length === 1 ? 'one agent is' : `${String(jobs.length)} agents are`
+    return `${isWhole ? who.replace(/^one/, 'One') : `At least ${who}`} at work${known.length < jobs.length ? '' : `: ${listed(each)}`}.`
+  },
+  /** Only the conversation that works here knows its agents. */
+  atWorkThere: (work: string, title: string | null): string =>
+    `The work "${work}" belongs to ${inConversation(title)}. To see whether an agent is at work, type /orchestra:status there.`,
+  /** Behind a sentence that says "at least" or "not known". */
+  notAllRead: 'Something could not be read, and a line below says what.',
+  anotherAgent: 'another agent',
+  /** An agent by what it does and for which part of the plan, in place of its name, with a verb to follow. */
+  agentFor: (job: string | null, title: string | null): string =>
+    `an agent${job === null ? '' : ` that ${doing(job, 1)}`}${title === null ? '' : `, for ${quoted(title)},`}`,
+
   // Without the program. The page does not lie in the person's folder.
   readStateFiles: `Read the state files that docs/state.md names (${statePage})`,
 
@@ -54,24 +169,67 @@ export const statusTexts = {
   worksHere: (title: string | null, isThisOne: boolean): string =>
     `- Conversation that works here: ${isThisOne ? 'this one' : `${inConversation(title)}. To go on in this one, type /orchestra:start.`}`,
   /** That the person's stop stands. */
-  stopStands: '- Nothing new starts until you go on: type /orchestra:start.',
+  stopStands: 'Nothing new starts until you go on: type /orchestra:start.',
+  /** That the week holds new agents back: at the stop, or once it has begun anew. Nothing can go on past 100. */
+  weekHolds: (share: number, stop: number, resetsAt: string | null): string => {
+    if (share < stop) return 'The week has begun anew, and what is left waits for you: write Claude a message and it goes on.'
+    const anew = resetsAt === null ? '' : ` The week begins anew on ${momentOf(resetsAt, ' at ')}, and a message of yours then lets the work go on.`
+    const way = share < 100 ? ' To go on now all the same, tell Claude "run to the limit".' : ''
+    return `New agents wait: ${String(share)} % of this week's Claude allowance is used, and your stop is ${String(stop)} %.${anew}${way}`
+  },
   holdsPass: '- The next refusal by rule is passed, once, since the operation "override" was called.',
   holdsUnchecked:
     '- The rules do not refuse in this session; each refusal is only a line in the log. Type /orchestra:do unchecked state=off to let them refuse again.',
 
   // What waits, and what the person has settled
   waitsHeading: 'Waiting in this folder:',
-  entry: ({ kind, text, holder }: LedgerEntry): string => `- ${quoted(text)} (${kind}, with: ${holder})`,
-  leftEntry: ({ kind, text, holder, work }: WaitingEntry): string =>
-    `- ${quoted(text)} (${kind}, with: ${holder}, left by the work ${work})`,
+  entry: (entry: LedgerEntry, isPlain = false): string => {
+    const { id, kind, text, holder, item } = isPlain ? inPlainWords(entry) : entry
+    const has = holder === 'coordinator' ? 'Claude has it' : holder === 'person' ? 'waits for you' : `with: ${holder}`
+    const fixed = item === undefined ? '' : `, ${isPlain ? 'a part of the plan' : item} fixes it`
+    return `${mark(isPlain ? null : id)}${quoted(text)} (${kind}, ${has}${fixed})`
+  },
+  /** Of a work that has ended, so nobody is at it. */
+  leftEntry: (entry: WaitingEntry): string => `- ${entry.work}-${entry.id}: ${leftWords(entry)}`,
+  plainLeftEntry: (entry: WaitingEntry): string => `- ${leftWords(inPlainWords(entry))}`,
   policiesHeading: 'What you have said yes to, for later sessions too:',
-  /** A yes to a command of the project's file has its folder besides, and its question is that command alone. */
-  policy: ({ words, question, workspace, work, at }: Policy): string => {
-    const folder = workspace === undefined ? '' : `, for the folder ${workspace}`
+  /**
+   * A yes to a command of the project's file has its folder besides, and its question is that command alone. `here` is the
+   * folder the person typed the command in, `null` where Claude called.
+   */
+  policy: ({ words, question, workspace, work, at }: Policy, here: string | null = null): string => {
+    const named = here === null ? `the folder ${workspace ?? ''}` : workspace === here ? 'this folder' : 'another folder'
+    const folder = workspace === undefined ? '' : `, for ${named}`
     const to = workspace === undefined ? 'to the question' : 'for the command'
     const asked = question === null ? '' : `, ${to} ${quoted(question)}`
     return `- ${quoted(words)} (${day(at)}, in the work ${work}${folder})${asked}`
   },
+
+  // The plan of the work at hand
+  itemsHeading: 'The parts of the plan:',
+  item: ({ id, title, landed, dropped }: PlannedItem, progress: 'done' | 'open' | 'empty', isPlain = false): string => {
+    const state =
+      landed !== undefined
+        ? `merged in Git${isPlain ? '' : ` as ${landed.slice(0, 12)}`}`
+        : dropped !== undefined
+          ? `given up: ${asOneLine(dropped)}`
+          : progress === 'empty'
+            ? 'nothing left to do here'
+            : progress
+    return `- ${isPlain ? '' : `${id} `}${quoted(title)}: ${state}`
+  },
+  /** How many requirements are in each state, those of a session still to come apart, since nobody has begun them. */
+  plainCounts: (counted: readonly (readonly [RequirementState, number])[], later: number): string =>
+    `The requirements: ${[
+      ...counted.map(([state, count]) => `${String(count)} ${became[state]}`),
+      ...(later === 0 ? [] : [`${String(later)} for a later session`]),
+    ].join('; ')}.`,
+  unmet: ({ statement }: PlannedRequirement, state: RequirementState): string => `- ${shortened(statement)}: ${became[state]}`,
+  later: ({ statement }: PlannedRequirement, session: string): string =>
+    `- ${shortened(statement)}: for the later session ${quoted(session)}, which has not begun`,
+  /** In place of a line for each, where there are many. `builds` says what the session is for, where the plan does. */
+  laterInOne: (session: string, count: number, builds: string | null): string =>
+    `- ${String(count)} requirement${count === 1 ? '' : 's'} for the later session ${quoted(session)}, which has not begun${builds === null ? '' : `: ${shortened(builds)}`}`,
 
   // The agents of the work at hand
   agentsHeading: 'Agents of this work:',
@@ -80,14 +238,14 @@ export const statusTexts = {
     (model === null ? '' : ` on ${model}`) +
     (effort === null ? '' : ` at effort ${effort}`) +
     `, at work${quiet === null ? '' : `; last heard from ${ago(quiet)}`}`,
-  waitsToStart: (name: string | null, trigger: string | null): string =>
-    `- ${name ?? 'An agent without a name'} waits to start${until(trigger)}`,
-  messageWaits: (name: string | null, trigger: string | null): string =>
-    `- A message to ${name ?? 'an agent without a name'} waits${until(trigger)}`,
-  startsAgain: (name: string | null): string =>
-    `- ${name ?? 'An agent without a name'} waits to be started again, since your stop was lifted`,
-  sentAgain: (name: string | null): string =>
-    `- A message to ${name ?? 'an agent without a name'} waits to be sent again, since your stop was lifted`,
+  waitsToStart: (id: string | null, name: string | null, trigger: string | null): string =>
+    `${mark(id)}${name ?? 'An agent without a name'} waits to start${until(trigger, id === null)}`,
+  messageWaits: (id: string | null, name: string | null, trigger: string | null): string =>
+    `${mark(id)}A message to ${name ?? 'an agent without a name'} waits${until(trigger, id === null)}`,
+  startsAgain: (id: string | null, name: string | null): string =>
+    `${mark(id)}${name ?? 'An agent without a name'} was held by your stop, which is lifted now, and starts once new agents may`,
+  sentAgain: (id: string | null, name: string | null): string =>
+    `${mark(id)}A message to ${name ?? 'an agent without a name'} was held by your stop, which is lifted now, and is sent once new agents may start`,
   stoppedAgent: (name: string, job: string | null, successor: string | null): string =>
     `- ${name}${inBrackets(job)} was stopped before it reported` +
     (successor === null ? '' : `; ${successor} takes its work up`),
@@ -164,8 +322,9 @@ export const statusTexts = {
 
   // The health block
   health: 'Health:',
+  versionsAre: '- Versions: ',
   versions: (plugin: string, claudeCode: string, system: string): string =>
-    `- Versions: orchestra ${plugin}, Claude Code ${claudeCode}, ${system}`,
+    `${statusTexts.versionsAre}orchestra ${plugin}, Claude Code ${claudeCode}, ${system}`,
   tooOld: (version: string, floor: string): string =>
     `- Claude Code ${version} is older than ${floor}, the first release orchestra works with. Update Claude Code.`,
   folders: (data: string, cache: string): readonly string[] => [`- Data folder: ${data}`, `- Cache folder: ${cache}`],

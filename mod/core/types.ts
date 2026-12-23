@@ -6,7 +6,7 @@
 // taken out of a list. So no type here holds it: it is the first parameter of each function that needs it, and a list
 // whose entries need it is built by a function that takes it, each entry closing over it.
 import type { History } from './folder.ts'
-import type { Helper, PlannedItem, Session, Work } from './records.ts'
+import type { Helper, LogLine, Plan, PlannedItem, PlannedSession, Session, Work } from './records.ts'
 
 export type JsonValue = string | number | boolean | null | readonly JsonValue[] | JsonObject
 export interface JsonObject {
@@ -416,8 +416,6 @@ interface Undone {
   /** The commit that was taken back, and the one that takes it back. */
   readonly landing: string
   readonly revert: string
-  /** The landing's own commit, also where an undo was taken back, or `null` where the log has lost its line. */
-  readonly landed: string | null
   /** The item whose work it was, or `null` where the plan holds none. */
   readonly item: PlannedItem | null
   /** Whether what was taken back is itself an undo, so that the work stands again. */
@@ -432,4 +430,44 @@ export interface UndoPart {
   readonly name: string
   /** Its sentence for the result, or `null`. */
   readonly run: (undone: Undone) => Promise<string | null>
+}
+
+/** What an end of a session is judged by and told from, as the files stood before this call changed anything. */
+export interface EndFacts {
+  readonly call: Call
+  /** The work's folder. */
+  readonly folder: string
+  readonly work: Work
+  /** Where none is open, the one that ended last. */
+  readonly session: Session
+  /** `null` where none stands. One that cannot be read keeps the session open, and no part is asked. */
+  readonly plan: Plan | null
+  /** `null` too where `endsWork` is set, so that no part needs a rule of its own. */
+  readonly next: PlannedSession | null
+  readonly lines: readonly LogLine[]
+  /** The person's words that the work ends here. */
+  readonly endsWork: string | null
+  /** Whether the end stands recorded already and this call gives the handback again. */
+  readonly isAgain: boolean
+  /**
+   * What the clearing of the agents' trees left, one sentence each, with the agent's name, `null` where only the log knows
+   * of the tree. Only a section is given it.
+   */
+  readonly stays?: readonly { readonly agent: string | null; readonly text: string }[]
+}
+
+/**
+ * What `end` asks before it changes anything, or prints behind its own sentences. A bar gives the sentence that keeps the
+ * session open, or `null`.
+ */
+export type EndPart =
+  | { readonly kind: 'bar'; readonly name: string; readonly ask: (facts: EndFacts) => Promise<string | null> }
+  | { readonly kind: 'section'; readonly name: string; readonly text: (facts: EndFacts) => Promise<string | null> }
+  | { readonly kind: 'question'; readonly name: string; readonly ask: (facts: EndFacts) => Promise<EndQuestion | null> }
+
+interface EndQuestion {
+  readonly question: string
+  readonly options: readonly string[]
+  /** A text keeps the session open. */
+  readonly settle: (words: string) => Promise<string | null>
 }

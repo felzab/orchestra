@@ -4,7 +4,7 @@ import type { LedgerEntry } from '../core/records.ts'
 import { inConversation } from './holder.ts'
 
 /** `A`, `A and B`, `A, B and C`. */
-const listed = (names: readonly string[]): string =>
+export const listed = (names: readonly string[]): string =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`
 
 const agents = (count: number): string => (count === 1 ? '1 agent' : `${String(count)} agents`)
@@ -65,13 +65,18 @@ export const stopTexts = {
 
   // Going on
   lifted: 'The stop is lifted: new agents can start again.',
+  /** In place of `lifted` while the week holds new agents. The person who typed the command reads it, or Claude. */
+  liftedWhileHeld:
+    'The stop is lifted, but the week still holds new agents back. They start once the week has begun anew and a message ' +
+    'comes from the person, or before that by the words "run to the limit", as long as less than 100 % of the week is ' +
+    'used. Orchestra then names each agent that waits.',
   /** Shown to the person where the coordinator lifted a stop that stood, as a pass of `override` is. */
-  liftedByClaude: "Claude lifted your stop, so orchestra's agents can start again.",
+  liftedByClaude: 'Claude lifted your stop.',
   noStop: 'No stop stood, so nothing changed.',
   /** The entries that waited for the person to go on, which the coordinator makes again now. */
   waited: (entries: readonly LedgerEntry[]): string =>
     [
-      'These waited for the stop to be lifted, or for a free place; make each again now:',
+      'These waited for the stop to be lifted, for a free place or for the week to begin anew; make each again now:',
       ...entries.map(({ id, text }) => `- ${id}: ${text}`),
     ].join('\n'),
 
@@ -110,4 +115,5 @@ export const stopSteps = {
   write: 'write the stop into work.json',
   agents: "find orchestra's agents that run",
   ledger: 'read the ledger',
+  week: 'read whether the week holds new agents',
 }

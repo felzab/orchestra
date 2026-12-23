@@ -184,9 +184,18 @@ A merge commit's subject is `Merge <name> into <branch>`. Give your own merge th
 
 ## Evaluations
 
-Run no evaluation today, whatever you change. A change is evaluated by the cases under `evals/` that are
-written for 1.0, and none exists yet. The one case there, `evals/notes-tags/`, drives release 0.5.3,
-says nothing about this tree and is run for no change.
+A change to what a start says, on `skills/start/SKILL.md`, `guide/coordinator.md` or `guide/planning.md`, is
+evaluated by the four cases in `evals/start-shapes/`. Each run plays a start with a real model, takes some
+minutes and counts against your own Claude allowance. Run it on Linux or in WSL, from the root of your tree:
+
+```sh
+claude plugin eval . --eval-dir evals --case 'start-shapes-*' --runs 3 --scaffold --ablation none \
+  --allow-tools Bash --model claude-opus-5-6 --judge-model claude-opus-5-6 --trust-plugin --no-publish
+```
+
+Name the judge: the small model that judges by default failed four of twelve starts that were right.
+`evals/notes-tags/` drives release 0.5.3, says nothing about this tree and is run for no change. If you cannot
+run an evaluation, say so in the pull request under "Left undone".
 
 A change to a page in `guide/` or `jobs/`, or to a definition in `agents/`, needs the two-reader test,
 which is no evaluation. [`.claude/rules/pages.md`](.claude/rules/pages.md) says how it goes, and its

@@ -5,7 +5,7 @@ import type { FileCall } from '../core/tool-calls.ts'
 import type { Scope } from '../core/types.ts'
 import { mayHoldRules, ruleFor } from '../io/deny-rules.ts'
 import { mainCheckoutOf } from '../io/own-places.ts'
-import { spellPath } from '../io/workspace.ts'
+import { spellOrNull, spellPath } from '../io/workspace.ts'
 import { fileRuleTexts } from '../text/file-rules.ts'
 import { wholePath } from './edit-fence.ts'
 
@@ -25,10 +25,11 @@ export async function judgeFile(
   const asked = await wholePath($, call.path)
   // The asked path with the links in the tree left in it, and those above the tree followed.
   const [, tree = '', below = ''] = /^(.*[\\/]agent-[^\\/]+)[\\/](.+)$/.exec(asked) ?? []
-  const [real, top] = await Promise.all([spellPath($, asked), tree === '' ? null : spellPath($, tree)])
+  const [real, top] = await Promise.all([spellOrNull($, asked), tree === '' ? null : spellPath($, tree)])
   const named = top === null ? [] : [`${top}/${below.replaceAll('\\', '/')}`]
+  // A path that this user may not look at is Claude Code's to answer for, and is judged as it was asked alone.
   // Git is asked for the trees only where a path can lie in one, so that a folder it refuses shuts no other read.
-  const paths = [...new Set([real, ...named])].filter((path) => path.includes('/agent-'))
+  const paths = [...new Set([...(real === null ? [] : [real]), ...named])].filter((path) => path.includes('/agent-'))
   if (paths.length === 0) return null
   const originalOf = await findOriginals($, scope)
   let question: { readonly decision: 'ask'; readonly reason: string } | null = null

@@ -1,15 +1,17 @@
 // The section `Agents` of `status`: which agents of the work at hand run, which wait and why, and which were stopped or
 // failed and were not taken up. It goes by events alone, as the records and `$.state` hold them, and writes nothing.
 import type { EngineInterface } from 'claude-code'
+import { isUnderWay } from '../core/forecast.ts'
 import { findOpenSession, minutesBetween } from '../core/holder.ts'
 import { modelOf } from '../core/model.ts'
-import { agentsFolder, ledgerFolder, reportPage, workFolder } from '../core/paths.ts'
-import { asHelper, asLedgerLine, type Helper, type LedgerEntry, openEntries, type Work } from '../core/records.ts'
-import type { Gathered, Scope, Section } from '../core/types.ts'
-import { isUnderWay, readOrders, runs } from '../io/agents.ts'
+import { readFacts } from '../core/order.ts'
+import { agentsFolder, ledgerFolder, planFile, reportPage, workFolder } from '../core/paths.ts'
+import { asHelper, asLedgerLine, asPlan, type Helper, type LedgerEntry, openEntries, type Work } from '../core/records.ts'
+import type { Call, Gathered, Section } from '../core/types.ts'
+import { readOrders, runs } from '../io/agents.ts'
 import type { Settings } from '../io/config.ts'
 import { readHeld } from '../io/holder.ts'
-import { readEntries, readLines } from '../io/store.ts'
+import { readEntries, readJson, readLines } from '../io/store.ts'
 import { statusTexts } from '../text/status.ts'
 
 /** The kinds of ledger entry this section names, as agents that wait; the section `waiting` names every other. */
@@ -20,7 +22,7 @@ export function agentsSection(
   works: Promise<Gathered<Work>>,
   settings: Promise<Settings>,
 ): Section {
-  return { name: 'agents', lines: (scope) => describeAgents($, scope, works, settings) }
+  return { name: 'agents', lines: (call) => describeAgents($, call, works, settings) }
 }
 
 /**
@@ -30,35 +32,40 @@ export function agentsSection(
  */
 async function describeAgents(
   $: EngineInterface,
-  scope: Scope,
+  call: Call,
   works: Promise<Gathered<Work>>,
   settings: Promise<Settings>,
 ): Promise<readonly string[]> {
-  const [held, { items }] = await Promise.all([readHeld($, scope), works])
-  if (held.kind !== 'found' || held.value.conversation !== scope.place.conversation) return []
+  const [held, { items }] = await Promise.all([readHeld($, call), works])
+  if (held.kind !== 'found' || held.value.conversation !== call.place.conversation) return []
   const work = items.find(({ name }) => name === held.value.work)
   if (work === undefined) return []
-  const folder = workFolder(scope.place.roots, work.name)
-  const [records, ledger, orders, { layers }, now] = await Promise.all([
+  const folder = workFolder(call.place.roots, work.name)
+  const isPlain = call.caller === 'person'
+  const [records, ledger, orders, { layers }, now, nameOf] = await Promise.all([
     readEntries($, agentsFolder(folder), asHelper),
     readLines($, ledgerFolder(folder), asLedgerLine),
     readOrders($, folder),
     settings,
     $.clock.now(),
+    isPlain ? readNames($, folder) : (name: string) => name,
   ])
   // An order that cannot be read names nobody. Of two that take up one agent's work, the newest is named.
   const successors = new Map(
     orders.items.flatMap(({ name, succeeds }) => (succeeds === null ? [] : [[succeeds, name]])),
   )
-  const named = modelOf(layers, false).effort
+  const named = modelOf(layers).effort
   const isStopped = (findOpenSession(work)?.stoppedAt ?? null) !== null
   const running: string[] = []
   const ended: string[] = []
   /** Whether a line names an agent that no longer runs and that nobody took up. */
   let isLeft = false
   for (const { value: record } of records.items) {
-    const { name, job = null } = record
-    const successor = successors.get(name) ?? null
+    // What the person reads in place of the name says the job already.
+    const name = isPlain ? atStart(nameOf(record.name)) : record.name
+    const job = isPlain ? null : (record.job ?? null)
+    const taker = successors.get(record.name) ?? null
+    const successor = taker !== null && isPlain ? statusTexts.anotherAgent : taker
     if (await runs($, record)) {
       const last = await lastHeard($, record)
       const { model = null, effort = null } = record
@@ -83,29 +90,57 @@ async function describeAgents(
       isLeft = true
     }
   }
-  const waiting = openEntries(ledger.items).flatMap((entry) => describeEntry(entry, isStopped))
+  const waiting = openEntries(ledger.items).flatMap((entry) => describeEntry(entry, isStopped, isPlain ? nameOf : null))
   // While the stop stands the section on the work says how to go on.
   const lines = [...running, ...waiting, ...ended, ...(isLeft && !isStopped ? [statusTexts.goOnWithLeft] : [])]
   return lines.length === 0 ? [] : [statusTexts.agentsHeading, ...lines]
 }
 
+const atStart = (words: string): string => `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`
+
+/**
+ * What the person who typed `status` reads in place of an agent's name: what it does and for which part of the plan, by its
+ * record or, where it has not started, by its order.
+ */
+export async function readNames($: EngineInterface, folder: string): Promise<(name: string) => string> {
+  const [records, orders, plan] = await Promise.all([
+    readEntries($, agentsFolder(folder), asHelper),
+    readOrders($, folder),
+    readJson($, planFile(folder), asPlan),
+  ])
+  const items = plan.kind === 'found' ? (plan.value.items ?? []) : []
+  const ordered = new Map(orders.items.map(({ name, text }) => [name, readFacts(text, name)]))
+  return (name) => {
+    const known = records.items.find(({ value }) => value.name === name)?.value ?? ordered.get(name)
+    return statusTexts.agentFor(known?.job ?? null, items.find(({ id }) => id === known?.item)?.title ?? null)
+  }
+}
+
 /** Whether the record names the report of its present round, which an end without the call leaves out. */
-const hasReportOfRound = (folder: string, { name, report, rounds = 1 }: Helper): boolean =>
+export const hasReportOfRound = (folder: string, { name, report, rounds = 1 }: Helper): boolean =>
   report === reportPage(folder, name, rounds)
 
 /**
- * A dispatch or a message that waits, with what it waits for. One held for the stop waits for nobody once the stop is
- * lifted, until the coordinator makes it again. Each other entry is the section `waiting`'s.
+ * A dispatch or a message that waits, with what it waits for. Once the stop is lifted, one held for it waits for the week
+ * or for nobody, until the coordinator makes it again. Each other entry is the section `waiting`'s. `plainly` gives what
+ * the person who typed the command reads for a name, and is `null` where Claude called.
  */
-function describeEntry(entry: LedgerEntry, isStopped: boolean): readonly string[] {
+function describeEntry(
+  entry: LedgerEntry,
+  isStopped: boolean,
+  plainly: ((name: string) => string) | null,
+): readonly string[] {
   const { kind } = entry
-  const agent = entry.agent ?? null
+  const id = plainly === null ? entry.id : null
+  const inside = plainly === null ? (entry.agent ?? null) : plainly(entry.agent ?? '')
+  // The line of a dispatch begins with it.
+  const agent = plainly !== null && kind === 'dispatch' ? atStart(plainly(entry.agent ?? '')) : inside
   const trigger = entry.trigger ?? null
   const isLifted = trigger === 'go-on' && !isStopped
   if (kind === 'dispatch') {
-    return [isLifted ? statusTexts.startsAgain(agent) : statusTexts.waitsToStart(agent, trigger)]
+    return [isLifted ? statusTexts.startsAgain(id, agent) : statusTexts.waitsToStart(id, agent, trigger)]
   }
-  if (kind === 'message') return [isLifted ? statusTexts.sentAgain(agent) : statusTexts.messageWaits(agent, trigger)]
+  if (kind === 'message') return [isLifted ? statusTexts.sentAgain(id, agent) : statusTexts.messageWaits(id, agent, trigger)]
   return []
 }
 

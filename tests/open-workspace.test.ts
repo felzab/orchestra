@@ -183,9 +183,8 @@ const sessionOf = (name: string, change: Partial<Session> = {}): Session => ({
   conversations: [{ id: me, title: null, since: at }],
   start: at,
   end: null,
-  way: 'full',
+  way: 'thorough',
   wayReason: null,
-  changedLinesAtOpen: null,
   stoppedAt: null,
   ...change,
 })
@@ -443,5 +442,84 @@ test('a second call leaves where the session began, and one that was cut short f
     shop.files.set(`${data}/shop/work.json`, JSON.stringify({ ...before, sessions: [cut] }))
     expect((await open(shop, asked('build'))).exitCode).toBe(0)
     expect([remote, workIn(shop).sessions]).toEqual([remote, [{ ...cut, beganAt: tip, carried: ['b.txt'] }]])
+  }
+})
+
+test('open brings the base up to what was fetched before it cuts the branch, and nowhere else', async () => {
+  const written = { kind: 'git', target: '/shop/.git', value: null, work: 'shop', session: 'shop-1' }
+  const own = JSON.stringify({ ...written, at: recorded.createdAt, takenBack: null })
+  const cut = sessionOf('shop-1', { branch: 'shop-1', base: 'main', isBranchOurs: true })
+  const begun = JSON.stringify({ ...recorded, sessions: [cut] })
+  const cases: readonly {
+    readonly name: string
+    readonly input?: JsonObject
+    readonly records?: Readonly<Record<string, string>>
+    /** Whether the base here has a commit of its own. */
+    readonly isApart?: true
+    readonly folder?: string
+    readonly moves?: true
+    readonly said: string | null
+    /** Where the session begins. */
+    readonly at?: 'main' | 'origin/main'
+  }[] = [
+    { name: 'new work', moves: true, said: 'was 2 commits behind origin/main', at: 'origin/main' },
+    {
+      name: 'a planned session',
+      input: { session: 'shop-1' },
+      records: planned('/shop'),
+      moves: true,
+      said: 'was 2 commits behind origin/main',
+      at: 'origin/main',
+    },
+    { name: 'a commit of its own', isApart: true, said: 'does not have those 2 commits', at: 'main' },
+    { name: 'the person said no', input: { ...asked('build'), base: 'main' }, said: null, at: 'origin/main' },
+    { name: 'a session that has its branch in the record', records: { [`${data}/shop/work.json`]: begun }, said: null },
+    { name: 'it only reads', input: asked('research'), said: null },
+    {
+      name: 'a folder orchestra set up',
+      records: { [`${data}/written/0001.json`]: own },
+      moves: true,
+      said: 'was 2 commits behind origin/main',
+    },
+    {
+      name: 'a no in a folder orchestra set up',
+      records: { [`${data}/written/0001.json`]: own },
+      input: { ...asked('build'), base: 'main' },
+      said: null,
+    },
+    { name: 'a linked worktree', folder: '/till', said: null },
+  ]
+  for (const { name, input = asked('build'), records, isApart, folder = '/shop', moves, said, at } of cases) {
+    const shop = placeOf({ git: 'has', records })
+    const git = (...args: readonly string[]) => {
+      expect([args, shop.made.run('/shop', args).exitCode]).toEqual([args, 0])
+    }
+    const commit = (text: string) => {
+      shop.files.set('/shop/a.txt', text)
+      git('commit', '-am', text)
+    }
+    git('remote', 'add', 'origin', 'https://example.com/a.git')
+    for (const text of ['two\n', 'three\n']) commit(text)
+    git('push', 'origin', 'main')
+    for (const words of ['switch --detach main~2', 'branch -D main', 'switch -c main']) git(...words.split(' '))
+    if (isApart) commit('mine\n')
+    if (folder !== '/shop') git('worktree', 'add', '-b', 'till', folder)
+    const before = shop.made.commitOf('refs/heads/main')
+    const calls: string[] = []
+    const run = ((argv, init) => {
+      calls.push(argv.join(' '))
+      return shop.$.process.run(argv, init)
+    }) as Shop['$']['process']['run']
+    const root = () => Promise.resolve(folder)
+    const $ = { ...shop.$, session: { ...shop.$.session, root }, process: { ...shop.$.process, run } }
+    const { text, exitCode } = await open({ $ }, input)
+    expect([name, exitCode, text.includes('origin/main')]).toEqual([name, 0, said !== null])
+    expect(text).toContain(said ?? '')
+    expect([name, shop.made.commitOf('refs/heads/main')]).toEqual([
+      name,
+      moves ? shop.made.commitOf('refs/remotes/origin/main') : before,
+    ])
+    if (at !== undefined) expect([name, shop.made.commitOf('shop-1')]).toEqual([name, shop.made.commitOf(at)])
+    expect(calls.filter((words) => words.startsWith('git fetch'))).toEqual([])
   }
 })

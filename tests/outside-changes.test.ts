@@ -2,6 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { asWork } from '../mod/core/records.ts'
+import type { Caller } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { logLine } from '../mod/io/log.ts'
 import { nameChanges, noteListing, runBetweenLooks } from '../mod/io/outside-changes.ts'
@@ -82,7 +83,7 @@ async function shopOf({ hasGit = true, holder = me }: { hasGit?: boolean; holder
 
 const named = (agents: string, list: string): string =>
   `These files changed while ${agents} worked, or are new or gone since then: ${list}. Orchestra did not do this itself ` +
-  'and cannot tell who did. It can have been an agent, another program or the person.'
+  'and cannot tell who did. It can have been an agent, a command you ran yourself, another program or the person.'
 const told = (agents: string, ...paths: readonly string[]): string =>
   named(agents, paths.map((path) => `\`${path}\``).join(', '))
 
@@ -164,7 +165,7 @@ test('what orchestra wrote and removed itself is not named, until a script chang
   await writeText(one.$, one.scope, plan, 'a new plan')
   await writeText(one.$, one.scope, `${shop}/briefs/S3-BUILD.md`, 'an order')
   await removeFile(one.$, one.scope, `${shop}/request.md`)
-  await logLine(one.$, one.scope, 'briefed', {})
+  await logLine(one.$, one.scope, 'reported', {})
   // A file that is about to be put in place.
   await one.script(`${plan}.tmp-0a1b2c3d`)
   expect(await one.end('a1')).toBeNull()
@@ -187,7 +188,7 @@ test("a file that orchestra writes at the moment of the look is not taken for so
       await new Promise<void>((resolve) => (heard = resolve))
     }
     const written =
-      write === 'a file' ? writeText(one.$, one.scope, plan, 'a new plan') : logLine(one.$, one.scope, 'briefed', {})
+      write === 'a file' ? writeText(one.$, one.scope, plan, 'a new plan') : logLine(one.$, one.scope, 'reported', {})
     for (let turn = 0; turn < 500; turn += 1) await Promise.resolve()
     one.$.fs.rename = rename
     const ended = one.end('a1')
@@ -373,24 +374,36 @@ test('two ends at the same moment name one change once', async () => {
 
 test('status names each change of the last session, past a damaged line, and nothing without one', async () => {
   const one = await shopOf()
-  const section = async () => {
+  const item = { id: 'S1', title: 'The receipt', paths: [], requirements: [], premises: [] }
+  one.files.set(plan, JSON.stringify({ format: 1, sessions: [], items: [item] }))
+  const reads = { job: 'review-code', item: undefined }
+  for (const [path, text] of Object.entries(agentFiles('a2', 'S2-READ', reads))) one.files.set(path, text)
+  const section = async (caller: Caller) => {
     const works = readEntries(one.$, `${data}/none`, asWork).then((none) => ({ ...none, items: [recorded] }))
-    const call = { ...one.scope, ...callOf('status', 'person'), isTyped: true, notes: [] }
+    const call = { ...one.scope, ...callOf('status', caller), isTyped: caller === 'person', notes: [] }
     return changedSection(one.$, works).lines(call)
   }
-  expect(await section()).toEqual([])
+  expect(await section('person')).toEqual([])
   const line = { at: recorded.createdAt, kind: 'changedOutside', session: 'shop-1', conversation: me }
   const lines = [
     { ...line, session: 'shop-0', agents: ['S0-BUILD'], paths: ['/shop/old.txt'] },
-    { ...line, agents: ['S1-BUILD', 'S2-BUILD'], paths: ['/shop/a.txt', plan] },
+    { ...line, agents: ['S1-BUILD', 'S2-READ'], paths: ['/shop/a.txt', plan] },
     { ...line, agents: 'damaged' },
-    { ...line, agents: ['S2-BUILD'], paths: ['/shop/b.txt'] },
+    { ...line, agents: ['S2-READ'], paths: ['/shop/b.txt'] },
   ]
   one.files.set(log, lines.map((each) => `${JSON.stringify(each)}\n`).join(''))
-  expect(await section()).toEqual([
-    'Files that are changed, new or gone, and not by orchestra. It cannot tell who did it, and it may have been you:',
-    `- changed while S1-BUILD, S2-BUILD worked: \`/shop/a.txt\`, \`${plan}\``,
-    '- changed while S2-BUILD worked: `/shop/b.txt`',
+  const heading =
+    'Files that are changed, new or gone, and not by orchestra. It cannot tell who did it, and it may have been you:'
+  expect(await section('coordinator')).toEqual([
+    heading,
+    `- changed while S1-BUILD, S2-READ worked: \`/shop/a.txt\`, \`${plan}\``,
+    '- changed while S2-READ worked: `/shop/b.txt`',
+  ])
+  // The person reads what each agent does, and no name.
+  expect(await section('person')).toEqual([
+    heading,
+    `- changed while an agent that builds, for "The receipt", and an agent that reads the code worked: \`/shop/a.txt\`, \`${plan}\``,
+    '- changed while an agent that reads the code worked: `/shop/b.txt`',
   ])
 })
 

@@ -9,20 +9,26 @@
 // leaves it out, since orchestra's own code runs there after `next`.
 import type { Register } from 'claude-code'
 import type { FaultPlace } from './core/fault.ts'
+import { holdPrompt } from './events/away.ts'
 import { answerCheck } from './events/check.ts'
 import { answerCommand, isAnswered, operationTyped } from './events/command.ts'
-import { answerAgentCall, answerSpawn, noteStep, onDefinition } from './events/dispatch.ts'
+import { answerAgentCall, answerSpawn, noteStep } from './events/dispatch.ts'
 import { answerFileCall } from './events/edits.ts'
 import { answerReport } from './events/end.ts'
 import { isolatePastFault } from './events/isolate-fault.ts'
 import { answerIsolate } from './events/isolate.ts'
 import { answerMessage, ownPlugin } from './events/messages.ts'
 import { answerToolOffer, isOffered, setOffered } from './events/offer.ts'
+import { noteOwnWindow } from './events/own-window.ts'
+import { answerAsk } from './events/questions.ts'
 import { answerRelease } from './events/release.ts'
+import { answerCompact } from './events/seam.ts'
 import { findHeldWork, makeScope, registerTools } from './events/session.ts'
 import { layBaseRef } from './events/settings.ts'
 import { answerShellCall } from './events/shell.ts'
+import { noteTitleEnd, titleOf } from './events/title.ts'
 import { answerTool } from './events/tool.ts'
+import { noteTurnEnd } from './events/turn-end.ts'
 import { beginTurn, takePrompt } from './events/turn.ts'
 import { noteUsage } from './events/usage.ts'
 import { isOwnType } from './io/agents.ts'
@@ -91,13 +97,24 @@ export const register: Register = (on) => {
   })
 
   on('prompt.submit', async ($, e, next) => {
-    await guard($, placeAt('prompt.submit'), next.signal, (know) =>
-      takePrompt($, { signal: next.signal, budget: next.budget, know }),
+    const changed = await guard($, placeAt('prompt.submit'), next.signal, (know) =>
+      takePrompt($, e, { signal: next.signal, budget: next.budget, know }),
     )
-    return next(e)
+    return changed === null ? next(e) : next({ ...e, ...changed })
   }).catch(async ($, e, next) => {
     if (next.called) return undefined
     await afterFault($, placeAt('prompt.submit'), next.error)
+    return next(e)
+  })
+
+  on('classic.UserPromptSubmit', async ($, e, next) => {
+    const sessionTitle = await guard($, placeAt('classic.UserPromptSubmit'), next.signal, (know) =>
+      titleOf($, e, { signal: next.signal, budget: next.budget, know }),
+    )
+    return sessionTitle === null ? next(e) : { ...(await next(e)), sessionTitle }
+  }).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeAt('classic.UserPromptSubmit'), next.error)
     return next(e)
   })
 
@@ -109,6 +126,38 @@ export const register: Register = (on) => {
   }).catch(async ($, e, next) => {
     if (next.called) return undefined
     await afterFault($, placeAt('turn.start', e.agentId), next.error)
+    return next(e)
+  })
+
+  on('turn.complete', async ($, e, next) => {
+    await guard($, placeAt('turn.complete', e.agentId), next.signal, (know) =>
+      noteTurnEnd($, e, { signal: next.signal, budget: next.budget, know }),
+    )
+    return next(e)
+  }).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeAt('turn.complete', e.agentId), next.error)
+    return next(e)
+  })
+
+  on('session.compact', async ($, e, next) =>
+    guard($, placeAt('session.compact', e.agentId), next.signal, (know) =>
+      answerCompact($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+    ),
+  ).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeAt('session.compact', e.agentId), next.error)
+    return next(e)
+  })
+
+  on('command.run', { command: 'autocompact' }, async ($, e, next) => {
+    await guard($, placeAt('command.run'), next.signal, (know) =>
+      noteOwnWindow($, e.args, { signal: next.signal, budget: next.budget, know }),
+    )
+    return next(e)
+  }).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeAt('command.run'), next.error)
     return next(e)
   })
 
@@ -188,8 +237,7 @@ export const register: Register = (on) => {
     const type = (e as { readonly subagent_type?: unknown }).subagent_type
     const stopped = await refusalWhileStopped($, type, next, stopTexts.unheldDispatch)
     if (stopped !== null) return { deny: stopped }
-    // An agent of orchestra's then runs on the model and effort its definition names, whatever the call held.
-    return next(onDefinition(e))
+    return next(e)
   })
 
   on('agent.spawn', async ($, e, next) =>
@@ -241,6 +289,27 @@ export const register: Register = (on) => {
   ).catch(async ($, e, next) => {
     if (next.called) return undefined
     await afterFault($, placeOfCall(e), next.error)
+    return next(e)
+  })
+
+  on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) =>
+    guard($, placeOfCall(e), next.signal, (know) =>
+      answerAsk($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }, next.origin),
+    ),
+  ).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeOfCall(e), next.error)
+    return next(e)
+  })
+
+  on('classic.PermissionRequest', async ($, e, next) => {
+    const message = await guard($, placeAt('classic.PermissionRequest', e.agent_id), next.signal, (know) =>
+      holdPrompt($, e, { signal: next.signal, budget: next.budget, know }),
+    )
+    return message === null ? next(e) : { decision: { behavior: 'deny', message } }
+  }).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeAt('classic.PermissionRequest', e.agent_id), next.error)
     return next(e)
   })
 
@@ -310,6 +379,7 @@ export const register: Register = (on) => {
   on('session.end', async ($, e, next) => {
     await guard($, placeAt('session.end'), next.signal, () => {
       noteEnd(e.sessionId, e.reason)
+      noteTitleEnd(e.sessionId, e.reason)
       return setOffered($, false)
     })
     return next(e)

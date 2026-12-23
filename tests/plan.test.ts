@@ -1,17 +1,30 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Plan, PlannedSession } from '../mod/core/records.ts'
+import { readyItems } from '../mod/core/ready.ts'
+import type { Plan, PlannedSession, Work } from '../mod/core/records.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall, answerTyped } from '../mod/ops/do.ts'
 import { plan } from '../mod/ops/plan.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { planSteps, planTexts } from '../mod/text/plan.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { callOf, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { workTexts } from '../mod/text/work.ts'
+import { agentFiles, callOf, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
 
 const shop = `${data}/shop`
 const planPath = `${shop}/plan.json`
+const workPath = `${shop}/work.json`
+const rulingOf = (number: number): string =>
+  JSON.stringify({
+    ...{ number, at: recorded.createdAt, session: 'shop-1', question: null, options: [], recommended: null },
+    ...{ answer: 'Yes', reach: 'work', source: 'chat', withdraws: null, sets: null },
+  })
+/** A request of three sentences, and three rulings. */
+const said = {
+  [`${shop}/request.md`]: '1. I want a tea shop.\n2. Tea is sold by the cup.\n\n## 2026-01-03\n\n3. It is a small one.\n',
+  [`${shop}/rulings.jsonl`]: `${[1, 2, 3].map(rulingOf).join('\n')}\n`,
+}
 
 /**
  * A folder in which this conversation works on `shop`, with the files given beside. Claude Code's own look for secrets
@@ -22,7 +35,7 @@ function folderOf(
   redact = (text: string): Promise<string> => Promise.resolve(text),
 ): Engine {
   const mine = worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] })
-  const engine = makeCaller({ files: { ...mine.files, ...files } })
+  const engine = makeCaller({ files: { ...mine.files, ...said, ...files } })
   const session = { ...engine.$.session, redact }
   return { ...engine, $: { ...engine.$, session } }
 }
@@ -37,9 +50,12 @@ const readPlan = ({ files }: Pick<Engine, 'files'>): Plan & JsonObject =>
 const requirement = {
   id: 'REQ-7',
   statement: 'The shop sells tea.',
-  source: 'request, sentence 1',
-  proof: 'by test, a cup is sold',
+  source: 'sentence 1',
+  proof: 'a cup is sold',
+  kind: 'test',
 }
+/** The same as the plan holds it, the open session's own. */
+const stored = { ...requirement, session: 'shop-1' }
 const premise = { claim: 'Tea is sold by the cup.', source: 'request, sentence 2' }
 const item = (over: JsonObject = {}): JsonObject => ({
   title: 'The till',
@@ -56,21 +72,25 @@ const planned = (name: string, state: PlannedSession['state']): PlannedSession =
   specification: `specs/${name}.md`,
   preconditions: [{ text: 'The tests pass.', command: ['node', 'check.js'] }],
 })
-/** A plan as S2 writes it, with a field this orchestra does not know. */
+/** A plan before its first item. */
 const sessionsOnly = { format: 1, sessions: [planned('shop-1', 'running'), planned('shop-2', 'planned')] }
-const withUnknown = { ...sessionsOnly, laterField: { by: 'a later orchestra', count: 2 } }
 
 // The items
 
 test('an item that is wrong is refused with its field named, and the right one beside it is not added', async () => {
   const wrongs: readonly (readonly [JsonObject, string, number])[] = [
     [
-      item({ requirements: [{ id: 'REQ-8', statement: 'A cup costs 2.', source: 'ruling 3' }] }),
-      'requirements[0].proof',
+      item({ requirements: [{ id: 'REQ-8', statement: 'A cup costs 2.', source: 'ruling 3', proof: 'it does' }] }),
+      'requirements[0].kind',
       2,
     ],
     [item({ requirements: [{ id: 'REQ-9' }] }), 'requirements[0].id', 1],
-    [item({ tag: 'till' }), 'tag', 2],
+    // Whether an item has landed stands in one field, which a landing writes.
+    [item({ isLanded: true }), 'isLanded', 2],
+    [{ paths: [], requirements: [], premises: [] }, 'title', 2],
+    [{ id: 'S1', requirements: [{ id: 'REQ-7', kind: 'test' }] }, 'requirements[0].statement', 2],
+    [item({ requirements: [{}] }), 'requirements[0].statement', 2],
+    [item({ requirements: [{ statement: 'x', source: '3', proof: 'x', kind: 'test' }] }), 'requirements[0].source', 1],
   ]
   for (const [wrong, field, exitCode] of wrongs) {
     const folder = folderOf({ [planPath]: JSON.stringify(sessionsOnly) })
@@ -116,44 +136,68 @@ test('an item with its three lists empty is added under S1, and the next one und
   expect((await callPlan(folder, { items: [bare] })).text).toBe(planTexts.added([{ id: 'S2', title: 'Look around' }]))
 })
 
-test('a second item that names a requirement of the first by its id alone is added and leaves it as it was', async () => {
+test('a requirement sits on the item that names it last, and the answer says from where it was moved', async () => {
   const folder = folderOf()
   expect((await callPlan(folder, { items: [item()] })).exitCode).toBe(0)
   const shelf = item({ title: 'The shelf', requirements: [{ id: 'REQ-7' }], paths: [] })
-  expect(await callPlan(folder, { items: [shelf] })).toEqual({
-    text: planTexts.added([{ id: 'S2', title: 'The shelf' }]),
-    exitCode: 0,
-  })
-  const { requirements, items } = readPlan(folder)
-  expect(requirements).toEqual([requirement])
-  expect(items?.map((one) => [one.id, one.requirements])).toEqual([
-    ['S1', ['REQ-7']],
+  const moved = await callPlan(folder, { items: [shelf] })
+  expect(moved.exitCode).toBe(0)
+  expect(moved.text).toBe(
+    [
+      planTexts.added([{ id: 'S2', title: 'The shelf' }]),
+      planTexts.moved([{ id: 'REQ-7', from: 'S1', to: 'S2' }]),
+    ].join('\n\n'),
+  )
+  expect(readPlan(folder).requirements).toEqual([stored])
+  const placed = () => readPlan(folder).items?.map((one) => [one.id, one.requirements])
+  expect(placed()).toEqual([
+    ['S1', []],
     ['S2', ['REQ-7']],
   ])
+  // Named by two items of one call, the last one has it. What the call does not name of an item stays.
+  const before = readPlan(folder).items?.[0]
+  const items: readonly JsonObject[] = [{ id: 'S1', requirements: [{ id: 'REQ-7' }] }, { ...shelf, title: 'The door' }]
+  expect((await callPlan(folder, { items })).text).toContain('REQ-7 from S2 to S1, REQ-7 from S1 to S3')
+  expect(placed()?.at(-1)).toEqual(['S3', ['REQ-7']])
+  expect(readPlan(folder).items?.[0]).toEqual(before)
 })
 
 test('one call adds two items, the first naming by id alone what the second gives whole', async () => {
   const folder = folderOf()
-  const items = [item({ title: 'B', requirements: [{ id: 'REQ-7' }] }), item()]
+  const items = [item({ title: 'B', requirements: [{ id: 'REQ-7' }], after: ['S2'] }), item()]
   expect((await callPlan(folder, { items })).exitCode).toBe(0)
   const plan = readPlan(folder)
-  expect(plan.requirements).toEqual([requirement])
+  expect(plan.requirements).toEqual([stored])
   expect(plan.items?.map(({ id, title, requirements }) => [id, title, requirements])).toEqual([
-    ['S1', 'B', ['REQ-7']],
+    ['S1', 'B', []],
     ['S2', 'The till', ['REQ-7']],
   ])
 })
 
-// The stored part
-
-test('adding an item keeps the sessions and a field this orchestra does not know as they stood', async () => {
-  const folder = folderOf({ [planPath]: JSON.stringify(withUnknown) })
-  expect((await callPlan(folder, { items: [item()] })).exitCode).toBe(0)
-  const after = readPlan(folder)
-  expect(JSON.stringify(after.sessions)).toBe(JSON.stringify(withUnknown.sessions))
-  expect(JSON.stringify(after.laterField)).toBe(JSON.stringify(withUnknown.laterField))
-  expect(after.items?.map(({ id }) => id)).toEqual(['S1'])
+test('a new requirement inside an item gets its id from the program, behind each that names its own', async () => {
+  const folder = folderOf()
+  const items = [
+    item({ requirements: [tea, coffee] }),
+    item({ title: 'The shelf', requirements: [{ ...requirement, source: 'sentence 3' }] }),
+  ]
+  const { text, exitCode } = await callPlan(folder, { requirements: [{ ...tea, statement: 'It is small.' }], items })
+  expect(exitCode).toBe(0)
+  expect(text).toContain(planTexts.requirementsAdded(['REQ-8', 'REQ-9']))
+  const plan = readPlan(folder)
+  expect(plan.requirements?.map(({ id, statement }) => [id, statement])).toEqual([
+    ['REQ-1', 'It is small.'],
+    ['REQ-7', requirement.statement],
+    ['REQ-8', tea.statement],
+    ['REQ-9', coffee.statement],
+  ])
+  expect(plan.items?.map(({ requirements }) => requirements)).toEqual([['REQ-8', 'REQ-9'], ['REQ-7']])
+  // The same words once more are the one that stands, as in the field `requirements`.
+  const again = await callPlan(folder, { items: [{ id: 'S2', requirements: [tea] }] })
+  expect(again.text).toContain(planTexts.matched([{ id: 'REQ-8', place: '"items[0].requirements[0]"' }]))
+  expect(readPlan(folder).items?.map(({ requirements }) => requirements)).toEqual([['REQ-9'], ['REQ-8']])
 })
+
+// The stored part
 
 test('an id given a second time with another statement is refused, with both statements shown', async () => {
   const folder = folderOf()
@@ -172,26 +216,33 @@ test('an id given a second time with another statement is refused, with both sta
   const both = await callPlan(fresh, { items: [item(), item({ requirements: [coffee] })] })
   expect(both.exitCode).toBe(1)
   expect(both.text).toContain('"items[0].requirements[0]" gives REQ-7')
+  // A kind that the plan lacks is a difference too, and none that is passed over.
+  const old = folderOf({ [planPath]: JSON.stringify({ format: 1, sessions: [], requirements: [{ ...stored, kind: null }], items: [] }) })
+  expect((await callPlan(old, { items: [item()] })).text).toContain('"items[0].requirements[0].kind"')
   expect(fresh.files.has(planPath)).toBe(false)
   expect((await callPlan(folder, { items: [item()] })).exitCode).toBe(0)
-  expect(readPlan(folder).requirements).toEqual([requirement])
+  expect(readPlan(folder).requirements).toEqual([stored])
 })
 
 test('opening a planned session keeps the requirements, the items and a field this orchestra does not know', async () => {
   const kept = {
-    laterField: withUnknown.laterField,
+    laterField: { by: 'a later orchestra', count: 2 },
     requirements: [requirement],
     items: [{ id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: ['REQ-7'], premises: [premise] }],
   }
-  const stored = { format: 1, sessions: [planned('shop-1', 'ended'), planned('shop-2', 'planned')], ...kept }
+  const plan = { format: 1, sessions: [planned('shop-1', 'ended'), planned('shop-2', 'planned')], ...kept }
   const ended = { ...recorded.sessions[0], conversations: [{ id: me, title: null, since: recorded.createdAt }] }
   const folder = folderOf({
     [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions: [{ ...ended, end: recorded.createdAt }] }),
-    [planPath]: JSON.stringify(stored),
+    [planPath]: JSON.stringify(plan),
   })
   const { $ } = inProject(folder)
   const input = { work: 'shop', session: 'shop-2' }
-  expect((await answerCall($, makeRegistry($), callOf('open', 'person', input), run)).exitCode).toBe(0)
+  const open = ($: EngineInterface) => answerCall($, makeRegistry($), callOf('open', 'person', input), run)
+  // The conversation that ended the session before has the tools still, and would carry all of it along.
+  expect(await open($)).toEqual({ exitCode: 1, text: expect.stringContaining(workTexts.beginsElsewhere('shop-2')) })
+  expect(readPlan(folder)).toEqual(plan)
+  expect((await open({ ...$, session: { ...$.session, id: () => Promise.resolve('new-conversation') } })).exitCode).toBe(0)
   const { format, sessions, ...rest } = readPlan(folder)
   expect([format, sessions.map(({ state }) => state)]).toEqual([1, ['ended', 'running']])
   expect(rest).toEqual(kept)
@@ -207,7 +258,7 @@ const toldOf = (...fields: readonly string[]): string => `${secretStrings.notKep
 
 test("a secret in an item's texts is stored as removed, the person is told once where, and it is given again alike", async () => {
   const folder = folderOf()
-  const leaky = { ...requirement, statement: `Log in with ${secret}.`, proof: `by test, ${secret} works` }
+  const leaky = { ...requirement, statement: `Log in with ${secret}.`, proof: `${secret} works` }
   const input = {
     items: [
       item({
@@ -229,7 +280,7 @@ test("a secret in an item's texts is stored as removed, the person is told once 
     paths: ['src/till.ts', `docs/${removed}.md`],
     premises: [{ claim: removed, source: removed }],
   })
-  expect(requirements).toEqual([{ ...leaky, statement: `Log in with ${removed}.`, proof: `by test, ${removed} works` }])
+  expect(requirements).toEqual([{ ...stored, statement: `Log in with ${removed}.`, proof: `${removed} works` }])
   expect(folder.files.get(planPath)).not.toContain(secret)
   // The same words a second time stand as the first did, so they are no other requirement.
   expect((await callPlan(folder, input)).exitCode).toBe(0)
@@ -252,6 +303,430 @@ test('where Claude Code cannot look for secrets, the answer says so once and the
   expect(exitCode).toBe(0)
   expect(text.split('Orchestra had a fault of its own')).toHaveLength(2)
   expect(folder.files.get(planPath)).not.toContain(secret)
+})
+
+// The requirements, the edges and the sessions
+
+const tea = { statement: 'It sells tea.', source: 'sentence 1', proof: 'a cup is sold', kind: 'test' }
+const coffee = { ...tea, statement: 'It sells coffee.' }
+const row = (number: number, change: JsonObject = {}): JsonObject => ({ id: `REQ-${String(number)}`, ...tea, ...change })
+const box = (number: number, change: JsonObject = {}): JsonObject => ({
+  ...{ id: `S${String(number)}`, title: 'A part', paths: [], requirements: [], premises: [] },
+  ...change,
+})
+const sessionOf = (number: number, end: string | null): Work['sessions'][number] => ({
+  ...(recorded.sessions[0] as Work['sessions'][number]),
+  ...{ number, name: `shop-${String(number)}`, end },
+  conversations: [{ id: me, title: null, since: recorded.createdAt }],
+})
+/** The second session of a work is open, two more are planned and a fifth was given up. */
+const cut = {
+  [workPath]: JSON.stringify({ ...recorded, sessions: [sessionOf(1, recorded.createdAt), sessionOf(2, null)] }),
+  [planPath]: JSON.stringify({
+    format: 1,
+    sessions: [
+      planned('shop-1', 'ended'),
+      planned('shop-2', 'running'),
+      ...[planned('shop-3', 'planned'), planned('shop-4', 'planned'), planned('shop-5', 'dropped')],
+    ],
+    requirements: [
+      row(1, { session: 'shop-2' }),
+      row(2, { session: 'shop-2' }),
+      row(3, { session: 'shop-3' }),
+      row(4, { session: 'shop-4', needs: ['REQ-3'] }),
+    ],
+    items: [
+      box(1, { requirements: ['REQ-1'] }),
+      box(2, { requirements: ['REQ-2'], after: ['S1'] }),
+      ...[box(3, { after: ['S2'] }), box(4, { landed: '4d5e6f7' })],
+    ],
+  }),
+}
+
+test('a new requirement gets the id behind the highest one and the open session, and in a session that plans none', async () => {
+  const folder = folderOf()
+  const first = await callPlan(folder, { requirements: [tea, { ...coffee, needs: [] }] })
+  expect(first).toEqual({ text: planTexts.requirementsAdded(['REQ-1', 'REQ-2']), exitCode: 0 })
+  expect(readPlan(folder).requirements).toEqual([row(1, { session: 'shop-1' }), row(2, { ...coffee, session: 'shop-1' })])
+
+  const plan = readPlan(folder)
+  const [one, two] = plan.requirements ?? []
+  folder.files.set(planPath, JSON.stringify({ ...plan, requirements: [two, { ...one, id: 'REQ-7', dropped: { ruling: 1 } }] }))
+  const whole = { ...tea, source: 'sentence 1, ruling 2, derived: the shop, part 2', needs: ['REQ-2'] }
+  expect((await callPlan(folder, { requirements: [whole] })).exitCode).toBe(0)
+  expect(readPlan(folder).requirements?.at(-1)).toEqual({ id: 'REQ-8', ...whole, session: 'shop-1' })
+  // What it needs is set by its id, once the other has one too. Two that need each other are built in one session.
+  expect((await callPlan(folder, { requirements: [{ id: 'REQ-2', needs: ['REQ-8'] }] })).exitCode).toBe(0)
+  expect(readPlan(folder).requirements?.[0]).toEqual(row(2, { ...coffee, session: 'shop-1', needs: ['REQ-8'] }))
+  expect((await callPlan(folder, { requirements: [{ ...tea, id: 'REQ-2' }] })).exitCode).toBe(2)
+
+  const planning = { ...sessionOf(1, null), name: 'shop-plan' }
+  const early = folderOf({ [workPath]: JSON.stringify({ ...recorded, kind: 'plan', sessions: [planning] }) })
+  const review = { ...tea, source: 'derived: the review', kind: 'reading', proof: 'the reports, since no command can tell' }
+  const items = [item({ paths: [], requirements: [{ id: 'REQ-3', ...review }] })]
+  expect((await callPlan(early, { requirements: [tea], items })).exitCode).toBe(0)
+  expect(readPlan(early).requirements).toEqual([row(1), { id: 'REQ-3', ...review }])
+})
+
+test('a new requirement stands in the session to come that the call names, and the same call once more adds none', async () => {
+  const folder = folderOf(cut)
+  const wish = { ...coffee, source: 'ruling 2' }
+  const input = { requirements: [{ ...wish, session: 'shop-3' }] }
+  const { text, exitCode } = await callPlan(folder, input)
+  expect([exitCode, text]).toEqual([0, expect.stringContaining('REQ-5 in shop-3. Write each with its id into the specification')])
+  expect(readPlan(folder).requirements?.at(-1)).toEqual({ id: 'REQ-5', ...wish, session: 'shop-3' })
+  const before = readPlan(folder)
+  expect(await callPlan(folder, input)).toEqual({ exitCode: 0, text: expect.stringContaining('REQ-5 for "requirements[0]"') })
+  expect(readPlan(folder)).toEqual(before)
+  // Beside an id the field would move nothing, and is refused for that.
+  const moved = { requirements: [{ id: 'REQ-1', needs: [], session: 'shop-3' }] }
+  expect((await callPlan(folder, moved)).exitCode).toBe(2)
+
+  // Nothing of the request is due in a session that plans, so a sentence needs no ruling there.
+  const planning = { ...sessionOf(1, null), name: 'shop-plan' }
+  const early = folderOf({ ...cut, [workPath]: JSON.stringify({ ...recorded, kind: 'plan', sessions: [planning] }) })
+  const asked = { ...tea, statement: 'It pours.' }
+  const placed = await callPlan(early, { requirements: [{ ...asked, session: 'shop-3' }] })
+  expect(placed).toEqual({ exitCode: 0, text: expect.stringMatching(/REQ-5 in shop-3\. Write each .* reads that\.$/m) })
+  expect(readPlan(early).requirements?.at(-1)).toEqual({ id: 'REQ-5', ...asked, session: 'shop-3' })
+})
+
+test('what the person asked for goes to a later session only on their word, whichever way a call gives it there', async () => {
+  const cutAnew = { builds: 'Printing.', buys: 'A look.', costs: 'A day.', requirements: ['REQ-5'] }
+  const wish = { statement: 'It prints.', proof: 'a page comes out', kind: 'test' }
+  const asItem = (source: string) => ({ items: [item({ requirements: [{ id: 'REQ-5', ...wish, source }] })] })
+  const ways: readonly (readonly [string, (source: string) => JsonObject])[] = [
+    ['shop-3', (source) => ({ requirements: [{ ...wish, source, session: 'shop-3' }] })],
+    ['shop-3', (source) => ({ ...asItem(source), sessions: [{ name: 'shop-3', requirements: ['REQ-5'] }] })],
+    ['shop-6', (source) => ({ ...asItem(source), sessions: [cutAnew] })],
+    ['shop-6', (source) => ({ requirements: [{ ...wish, source }], sessions: [cutAnew] })],
+  ]
+  for (const [session, inputOf] of ways) {
+    const folder = folderOf(cut)
+    const refused = await callPlan(folder, inputOf('sentence 2'))
+    expect(refused).toEqual({ exitCode: 1, text: expect.stringContaining('the source of "It prints." is "sentence 2"') })
+    expect(folder.files.get(planPath)).toBe(cut[planPath])
+    const agreed = await callPlan(folder, inputOf('sentence 2, ruling 1'))
+    expect(agreed).toEqual({ exitCode: 0, text: expect.stringContaining(`so this one ends without it: REQ-5 in ${session}.`) })
+    expect(readPlan(folder).requirements?.at(-1)).toMatchObject({ id: 'REQ-5', session })
+  }
+
+  // The open session owes what an earlier one left open too, and what names no session.
+  for (const session of ['shop-1', undefined]) {
+    const folder = folderOf(cut)
+    const plan = readPlan(folder)
+    const [one, two, ...others] = plan.requirements ?? []
+    const requirements = [{ ...one, session }, { ...two, session, source: 'derived: the till' }, ...others]
+    const before = JSON.stringify({ ...plan, requirements })
+    folder.files.set(planPath, before)
+    const move = (id: string): Promise<Answer> => callPlan(folder, { sessions: [{ name: 'shop-3', requirements: [id] }] })
+    expect(await move('REQ-1')).toEqual({ exitCode: 1, text: expect.stringContaining('`settle` carries it there') })
+    expect(folder.files.get(planPath)).toBe(before)
+    const from = session ?? 'shop-2'
+    expect(await move('REQ-2')).toEqual({ exitCode: 0, text: expect.stringContaining(`REQ-2 from ${from} to shop-3`) })
+  }
+})
+
+test('a plan session that builds by now owns what is added, and a session planned behind it is a cut', async () => {
+  const turned = { ...sessionOf(1, null), name: 'shop-plan' }
+  const folder = folderOf({ [workPath]: JSON.stringify({ ...recorded, kind: 'build', sessions: [turned] }) })
+  expect((await callPlan(folder, { requirements: [tea] })).exitCode).toBe(0)
+  expect(readPlan(folder).requirements).toEqual([row(1, { session: 'shop-plan' })])
+  const later = { builds: 'The shelf.' }
+  expect((await callPlan(folder, { sessions: [later] })).text).toContain('"sessions[0].buys"')
+  expect((await callPlan(folder, { sessions: [{ ...later, buys: 'A look.', costs: 'A day.' }] })).exitCode).toBe(0)
+  // The file is still one the next call can read.
+  expect((await callPlan(folder, { requirements: [coffee] })).exitCode).toBe(0)
+  expect(readPlan(folder).sessions.map(({ name, state }) => [name, state])).toEqual([
+    ['shop-plan', 'running'],
+    ['shop-1', 'planned'],
+  ])
+})
+
+test('a call with one thing wrong is refused by name and changes no file', async () => {
+  const cutOf = (over: JsonObject): JsonObject => ({ builds: 'The till.', buys: 'A look.', costs: 'A day.', ...over })
+  const specs = `${shop}/specs`
+  const wrongs: readonly (readonly [JsonObject, ...string[]])[] = [
+    [{ requirements: [{ statement: 'x' }] }, '"requirements[0].source" is missing', '"requirements[0].proof" is missing'],
+    [{ requirements: [{ ...tea, source: '3' }] }, '"requirements[0].source" is "3"', '"sentence 3"', '"ruling 2"'],
+    [{ requirements: [{ ...tea, source: 'sentence 9' }] }, '"requirements[0].source" names sentence 9'],
+    [{ requirements: [{ ...tea, source: 'derived: tea, sentence 1' }, { ...tea, source: 'ruling 4' }] }, 'ruling 4'],
+    [{ requirements: [{ statement: 'x', source: 'ruling 1', proof: 'x' }] }, 'test, command, driven, evaluation'],
+    [{ requirements: [{ ...tea, kind: 'reading' }] }, '"no command can decide whether the tone is right"'],
+    [{ requirements: [{ ...tea, needs: ['REQ-9'] }] }, '"requirements[0].needs" names "REQ-9"'],
+    // An id that this very call gives is known to nobody yet.
+    [{ requirements: [tea, { ...tea, needs: ['REQ-5'] }] }, '"requirements[1].needs" names "REQ-5"'],
+    [{ requirements: [{ id: 'REQ-3', needs: ['REQ-4'] }] }, 'REQ-3 needs REQ-4'],
+    [{ requirements: [{ id: 'REQ-9', needs: ['REQ-8'] }] }, '"requirements[0].id" names "REQ-9"', '"requirements[0].needs" names "REQ-8"'],
+    [{ items: [item({ requirements: [{ ...requirement, source: 'request, sentence 1' }] })] }, 'requirements[0].source'],
+    [{ requirements: [tea], items: [{ id: 'S1', after: ['S3'] }] }, '"items[0].after"', 'S1, S3, S2, S1'],
+    [{ items: [{ id: 'S1', after: ['S1'] }] }, 'S1, S1'],
+    [{ items: [{ id: 'S1', after: ['S9'] }] }, '"items[0].after" names S9'],
+    [{ items: [{ id: 'S9', title: 'x' }] }, '"items[0].id" names S9'],
+    [{ items: [{ id: 'S1', dropped: 'nobody wants it' }] }, 'S1', 'REQ-1'],
+    [{ items: [{ id: 'S4', dropped: 'nobody wants it' }] }, 'S4', '`undo`'],
+    [{ context: [1, 9] }, '"context[1]" names sentence 9'],
+    [{ context: ['ruling 2', 'ruling 4'] }, '"context[1]" names ruling 4'],
+    [{ sessions: [{}] }, '"sessions[0].builds"', '"sessions[0].buys"', '"sessions[0].costs"'],
+    [{ sessions: [cutOf({ preconditions: [{ text: 'It rains.' }] })] }, '"sessions[0].preconditions[0]"'],
+    [{ sessions: [cutOf({ preconditions: [{ text: 'x', requirement: 'REQ-9' }] })] }, '[0].requirement" names "REQ-9"'],
+    [{ sessions: [cutOf({ specification: 'src/shop-6.md' })] }, '"sessions[0].specification"', '"src/shop-6.md"'],
+    [{ sessions: [{ name: 'shop-2', requirements: ['REQ-4'] }] }, 'REQ-4 needs REQ-3'],
+    [{ sessions: [{ name: 'shop-3', requirements: ['REQ-9'] }] }, '"sessions[0].requirements" names "REQ-9"'],
+    [{ sessions: [{ name: 'shop-1', requirements: ['REQ-1'] }] }, '"shop-1", which has ended'],
+    [{ sessions: [{ name: 'shop-5', requirements: ['REQ-1'] }] }, '"shop-5", which has ended or was given up'],
+    [{ sessions: [{ name: 'shop-9', builds: 'x' }] }, '"shop-9"', 'shop-3, shop-4'],
+    [{ sessions: [{ name: 'shop-2', builds: 'x' }] }, '"shop-2", which has begun'],
+    [{ sessions: [{ name: 'shop-3', state: 'dropped' }] }, 'shop-3', 'REQ-3'],
+    // The person asked for it in this session, so it is no edit of the plan to put it off.
+    [{ sessions: [{ name: 'shop-3', requirements: ['REQ-1'] }] }, 'REQ-1', '`settle`'],
+    [{ sessions: [{ name: 'shop-2', way: 'quick' }] }, '"wayReason"'],
+    [{ sessions: [{ name: 'shop-3', way: 'quick', wayReason: 'x' }] }, '`open` takes the level'],
+    // A new one goes into no session but one still to come, and one that stands is moved by no such field.
+    ...['shop-1', 'shop-2', 'shop-5', 'shop-9'].map(
+      (session) =>
+        [
+          { requirements: [{ ...coffee, session }] },
+          `"requirements[0].session" names "${session}", which is no session still to come: planned are shop-3, shop-4,`,
+        ] as const,
+    ),
+    [{ requirements: [{ ...tea, session: 'shop-3' }] }, 'the plan holds the same words already as REQ-1, in shop-2'],
+    [{ from: 'src/list.md' }, '"from"', '"src/list.md"'],
+    [{ from: `${specs}/../../other/list.md` }, '"from"'],
+    [{ from: 'specs/none.md' }, `${specs}/none.md`],
+  ]
+  for (const [input, ...parts] of wrongs) {
+    const folder = folderOf(cut)
+    const answer = await callPlan(folder, input)
+    for (const part of parts) expect(answer.text).toContain(part)
+    expect([input, answer.exitCode]).toEqual([input, 1])
+    for (const path of [planPath, workPath] as const) expect(folder.files.get(path)).toBe(cut[path])
+  }
+  // Without the request no number of a sentence can be checked.
+  const lost = folderOf(cut)
+  lost.files.delete(`${shop}/request.md`)
+  expect((await callPlan(lost, { context: [1] })).text).toContain(`${shop}/request.md is missing`)
+})
+
+test('a call is judged by the plan it leaves, in whatever order its entries stand', async () => {
+  const planning = { ...sessionOf(1, null), name: 'shop-plan' }
+  const files = {
+    [workPath]: JSON.stringify({ ...recorded, kind: 'plan', sessions: [planning] }),
+    [planPath]: JSON.stringify({
+      ...{ format: 1, sessions: [planned('shop-1', 'planned')], items: [], requirements: [] },
+    }),
+  }
+  const instead: readonly JsonObject[] = [{ builds: 'All of it.' }, { name: 'shop-1', state: 'dropped' }]
+  for (const isTurned of [false, true]) {
+    const inOrder = <T>(list: readonly T[]): readonly T[] => (isTurned ? [...list].reverse() : list)
+    const folder = folderOf(files)
+    expect(await callPlan(folder, { sessions: inOrder(instead) })).toMatchObject({ exitCode: 0 })
+  }
+})
+
+test('the answer names what a change of an item leaves without one, and who works on by its old order', async () => {
+  const order = (id: string): string => `Agent: ${id}-BUILD\nJob: build\nItem: ${id} · A part\n\n## Paths\n\n- \`x\`\n`
+  const folder = folderOf({ ...cut, ...agentFiles('a3', 'S3-BUILD'), [`${shop}/briefs/S3-BUILD.md`]: order('S3') })
+  const lost = await callPlan(folder, { items: [{ id: 'S1', requirements: [] }, { id: 'S2', requirements: [{ id: 'REQ-3' }] }] })
+  expect(lost.exitCode).toBe(0)
+  expect(lost.text).toContain('On no item now: REQ-1, REQ-2.')
+  expect(lost.text).not.toContain('S3-BUILD')
+  // An item without a requirement, as a study or a document of a plan session.
+  expect((await callPlan(folder, { items: [{ id: 'S3', paths: ['docs/'] }] })).text).toContain('S3-BUILD')
+  const placed = await callPlan(folder, { items: [{ id: 'S4', requirements: [{ id: 'REQ-1' }] }] })
+  expect(placed.text).not.toContain('On no item now')
+})
+
+test('an item is given up once it holds nothing that is open, and what waited for it can begin', async () => {
+  const order = ['Agent: S1-BUILD\nJob: build\nItem: S1 · A part', '## Requirements', '- REQ-1 · It sells tea. · source: x\n']
+  const writer = agentFiles('a1', 'S1-BUILD', { state: 'reported', report: 'reports/S1-BUILD.1.json' })
+  const folder = folderOf({ ...cut, ...writer, [`${shop}/briefs/S1-BUILD.md`]: order.join('\n\n') })
+  expect(readyItems(readPlan(folder), [], []).map(({ id }) => id)).toEqual(['S1'])
+  const items: readonly JsonObject[] = [
+    { id: 'S1', dropped: 'the shelf does it' },
+    { id: 'S3', requirements: [{ id: 'REQ-1' }], after: [] },
+  ]
+  const { text, exitCode } = await callPlan(folder, { items })
+  expect(exitCode).toBe(0)
+  expect(text).toContain(planTexts.oldOrders(['S1-BUILD']))
+  const plan = readPlan(folder)
+  expect(plan.items?.[0]).toEqual(box(1, { dropped: 'the shelf does it' }))
+  expect(text).toContain(`${planTexts.changed(['S3'])}\n\n${planTexts.struck(['S1'])}`)
+  expect(readyItems(plan, [], []).map(({ id }) => id)).toEqual(['S2', 'S3'])
+  // Neither a requirement the person holds nor one that is not built keeps its item, and no number is given twice.
+  const [one, two, ...others] = plan.requirements ?? []
+  const settled = [{ ...one, carried: { holder: 'person', ruling: 1 } }, { ...two, notBuilt: 'AM-1' }, ...others]
+  folder.files.set(planPath, JSON.stringify({ ...plan, requirements: settled }))
+  const struck = ['S2', 'S3'].map((id) => ({ id, dropped: 'nobody wants it' }))
+  const left = await callPlan(folder, { items: [...struck, item({ requirements: [] })] })
+  expect([left.exitCode, readPlan(folder).items?.at(-1)?.id]).toEqual([0, 'S5'])
+})
+
+test('context keeps each sentence and each ruling once, whatever was marked before', async () => {
+  const folder = folderOf()
+  expect((await callPlan(folder, { context: [3, 'ruling 2', 3] })).exitCode).toBe(0)
+  expect((await callPlan(folder, { context: ['ruling 2', 1] })).exitCode).toBe(0)
+  expect(readPlan(folder).context).toEqual([3, 'ruling 2', 1])
+})
+
+test('a session is added under the next number with what it owns, and struck once that is moved', async () => {
+  const folder = folderOf()
+  const told = {
+    ...{ builds: 'The shelf.', buys: 'A look.', costs: 'An ending.' },
+    preconditions: [{ text: 'It works.', requirement: 'REQ-1' }],
+  }
+  const shelf = { ...told, requirements: ['REQ-2'], specification: `${shop}/specs/shop-2.md` }
+  // The second goes to a later session at once, on their word.
+  const wished = [tea, { ...coffee, source: 'sentence 1, ruling 1' }, { ...tea, source: 'derived: the till' }]
+  const opened = await callPlan(folder, { requirements: wished, sessions: [shelf] })
+  expect(opened.exitCode).toBe(0)
+  // What the call adds itself has left no session.
+  expect(opened.text).not.toContain('from shop-1')
+  const [first, second] = readPlan(folder).sessions
+  expect(first).toEqual({ number: 1, name: 'shop-1', state: 'running', specification: null, preconditions: [] })
+  const named = { number: 2, name: 'shop-2', state: 'planned', specification: 'specs/shop-2.md' } as const
+  expect(second).toEqual({ ...told, ...named })
+  expect(readPlan(folder).requirements?.map(({ session }) => session)).toEqual(['shop-1', 'shop-2', 'shop-1'])
+  const later = await callPlan(folder, { sessions: [{ name: 'shop-2', requirements: ['REQ-3'] }] })
+  expect(later.exitCode).toBe(0)
+  expect(later.text).toContain('REQ-3 from shop-1 to shop-2')
+  expect(later.text).toContain(planTexts.changed(['shop-2']))
+
+  // One that was carried to it is its own too, and goes with its new session as its holder.
+  const plan = readPlan(folder)
+  const carried = { holder: 'shop-2', ruling: null }
+  const requirements = plan.requirements?.map((one) => (one.id === 'REQ-2' ? { ...one, carried } : one))
+  folder.files.set(planPath, JSON.stringify({ ...plan, requirements }))
+  const strike = { name: 'shop-2', state: 'dropped' }
+  expect((await callPlan(folder, { sessions: [strike] })).text).toContain('REQ-2')
+  const third = { builds: 'All of it.', buys: 'Less.', costs: 'An ending.', requirements: ['REQ-2', 'REQ-3'] }
+  const cutAnew = await callPlan(folder, { sessions: [strike, third] })
+  expect([cutAnew.exitCode, cutAnew.text]).toEqual([0, expect.stringContaining(planTexts.struck(['shop-2']))])
+  expect(readPlan(folder).sessions.map(({ name, state }) => [name, state])).toEqual([
+    ['shop-1', 'running'],
+    ['shop-2', 'dropped'],
+    ['shop-3', 'planned'],
+  ])
+  expect(readPlan(folder).requirements?.[1]).toMatchObject({ session: 'shop-3', carried: { holder: 'shop-3' } })
+
+  // One session alone is no cut, so its boundary is asked for from the second on, and the one that plans is not entered.
+  const planning = { ...sessionOf(1, null), name: 'shop-plan' }
+  const early = folderOf({ [workPath]: JSON.stringify({ ...recorded, kind: 'plan', sessions: [planning] }) })
+  expect((await callPlan(early, { sessions: [{ builds: 'The till.' }] })).exitCode).toBe(0)
+  expect(readPlan(early).sessions.map(({ name }) => name)).toEqual(['shop-1'])
+  expect((await callPlan(early, { sessions: [{ builds: 'The shelf.' }] })).text).toContain('"sessions[0].buys"')
+})
+
+test('the level of the open session stands in its record with the reason', async () => {
+  const folder = folderOf()
+  const input = { sessions: [{ name: 'shop-1', way: 'quick', wayReason: 'Words alone.' }] }
+  expect(await callPlan(folder, input)).toEqual({ text: planTexts.waySet('quick'), exitCode: 0 })
+  const [session] = (JSON.parse(folder.files.get(workPath) ?? '') as Work).sessions
+  expect(session).toMatchObject({ name: 'shop-1', way: 'quick', wayReason: 'Words alone.' })
+  // A damaged record is written anew from the log.
+  const log = folder.files.get(`${shop}/log/0001.jsonl`) ?? ''
+  expect(log.split('\n').filter((line) => line.includes('"configured"'))).toHaveLength(1)
+  expect(log).toContain('"way":"quick","wayReason":"Words alone."')
+})
+
+test('where a step behind the plan breaks, the answer says what stands, and the same call adds no requirement twice', async () => {
+  const input = {
+    ...{ requirements: [tea, coffee], from: listPath },
+    sessions: [{ name: 'shop-1', way: 'quick', wayReason: 'Words alone.' }],
+  }
+  for (const broken of [listPath, workPath]) {
+    const engine = folderOf({ [listPath]: '- It is small. · source: sentence 3 · proof: test: it is\n' })
+    const write = (path: string, text: string): Promise<unknown> =>
+      path.startsWith(broken) ? Promise.reject(new Error('the disk is full')) : engine.$.fs.write(path, text)
+    const $ = { ...engine.$, fs: { ...engine.$.fs, write } } as unknown as EngineInterface
+    const { text, exitCode } = await callPlan({ $ }, input)
+    expect([broken, exitCode]).toEqual([broken, 1])
+    expect(text).toContain('REQ-1, REQ-2, REQ-3')
+    expect(text).toContain(broken === listPath ? planTexts.idsNotWritten(listPath) : planTexts.wayNotWritten)
+    expect(text).not.toContain('make the same call once more')
+    expect(faultsIn(engine)).toHaveLength(1)
+
+    const again = await callPlan(engine, input)
+    expect(again.exitCode).toBe(0)
+    expect(again.text).toContain('REQ-1 for "requirements[0]", REQ-2 for "requirements[1]"')
+    expect(readPlan(engine).requirements?.map(({ id }) => id)).toEqual(['REQ-1', 'REQ-2', 'REQ-3'])
+    // The same words with another kind of proof are another requirement.
+    expect((await callPlan(engine, { requirements: [{ ...tea, kind: 'command' }] })).text).toContain('REQ-4')
+  }
+  // What `wayNotWritten` says to call.
+  const [named] = input.sessions
+  expect((await callPlan(folderOf(), { sessions: [named as JsonObject] })).exitCode).toBe(0)
+})
+
+// The requirements of a file
+
+const listPath = `${shop}/design/list.md`
+/** Three lines without an id, one with an id, a premise with neither part, and text around them. */
+const listOf = (...ids: readonly string[]): string => {
+  const [one = '', two = '', three = ''] = ids.map((id) => `${id} · `)
+  return [
+    '# What it does',
+    '',
+    `- ${one}It sells tea.  · source: sentence 1 · proof: test: a cup is sold`,
+    '- REQ-40 · It was here before. · source: old · proof: old',
+    '- Tea grows in the hills.',
+    `- ${two}It says "proof: none" · at 2. · source: ruling 1, derived: the till · proof: look: no command can tell`,
+    `- ${three}It is small. · source: sentence 3 · proof: command: \`wc -l\` · at most 9`,
+    'The end',
+  ].join('\n')
+}
+
+test('the lines of a file without an id are added, each gets its id, and every other byte stays', async () => {
+  for (const end of ['\n', '\r\n']) {
+    const typed = (text: string): string => text.replaceAll('\n', end)
+    const folder = folderOf({ [listPath]: typed(listOf()) })
+    const { text, exitCode } = await callPlan(folder, { from: 'design/list.md' })
+    expect([exitCode, text]).toEqual([
+      0,
+      [
+        planTexts.requirementsAdded(['REQ-41', 'REQ-42', 'REQ-43']),
+        planTexts.notHeld([{ id: 'REQ-40', line: 4 }]),
+        planTexts.idsWritten(listPath),
+      ].join('\n\n'),
+    ])
+    expect(folder.files.get(listPath)).toBe(typed(listOf('REQ-41', 'REQ-42', 'REQ-43')))
+    expect(readPlan(folder).requirements?.[1]).toEqual({
+      ...{ id: 'REQ-42', statement: 'It says "proof: none" · at 2.', source: 'ruling 1, derived: the till' },
+      ...{ proof: 'no command can tell', kind: 'look', session: 'shop-1' },
+    })
+    const again = await callPlan(folder, { from: listPath })
+    expect(again.text).toBe([planTexts.notHeld([{ id: 'REQ-40', line: 4 }]), planTexts.noNewLine(listPath)].join('\n\n'))
+
+    // One line that is wrong, and none is taken.
+    const wrong = typed(listOf().replace(' · proof: command: `wc -l` · at most 9', ''))
+    const other = folderOf({ [listPath]: wrong })
+    const refused = await callPlan(other, { from: listPath })
+    expect(refused.exitCode).toBe(1)
+    expect(refused.text).toContain('the proof in line 7 of the file is missing')
+    expect([other.files.get(listPath), other.files.has(planPath)]).toEqual([wrong, false])
+  }
+})
+
+test('a call with a file that was cut off behind either write is made good by the same call', async () => {
+  const leaky = listOf().replace('It is small.', `It is small, ${secret}.`)
+  const whole = listOf('REQ-41', 'REQ-42', 'REQ-43').replace('It is small.', `It is small, ${secret}.`)
+  for (const cutOff of [planPath, listPath]) {
+    const folder = folderOf({ [listPath]: leaky })
+    folder.holdFile(cutOff, 'EPERM', 1000)
+    const { text, exitCode } = await callPlan(folder, { from: listPath })
+    expect([cutOff, exitCode]).toEqual([cutOff, 1])
+    expect(text.includes(planTexts.idsNotWritten(listPath))).toBe(cutOff === listPath)
+    expect(folder.files.get(listPath)).toBe(leaky)
+    folder.holdFile(cutOff, 'EPERM', 0)
+    const again = await callPlan(folder, { from: listPath })
+    expect(again.exitCode).toBe(0)
+    expect(again.text.includes('REQ-41 for line 3, REQ-42 for line 6')).toBe(cutOff === listPath)
+    expect(readPlan(folder).requirements?.map(({ id }) => id)).toEqual(['REQ-41', 'REQ-42', 'REQ-43'])
+    expect(folder.files.get(planPath)).not.toContain(secret)
+    expect(folder.files.get(listPath)).toBe(whole)
+    // The file is read by agents, and orchestra takes the secret out of its own copy alone.
+    expect(text + again.text).toContain(planTexts.stillIn(listPath))
+  }
 })
 
 // Typed, and broken

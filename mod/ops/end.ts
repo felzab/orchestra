@@ -1,215 +1,277 @@
 // Ends the session: what it no longer needs goes, and its record says when it ended.
 //
-// The trees go first, while the session is open, since whether one may go is asked of the open session's branch. The
-// session's own branch and the working files go last, since both stay for as long as the record names no end.
+// The order is: what keeps the session open, the trees, what a work leaves for its project, the recorded end, the plan,
+// the sweep, and last the handback, which reads all as it stands then. The trees go first, while the session is open,
+// since whether one may go is asked of the open session's branch. The session's own branch and the working files go
+// behind the recorded end, since both stay for as long as the record names none. Each step does nothing twice, so a call
+// that was cut off is taken up by the next one.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
-import { typeOf } from '../core/jobs.ts'
-import { readFacts } from '../core/order.ts'
-import { agentsFolder, briefFile, logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
-import { asHelper, asLogLine, asPlan, asWork, isOfKind, type Helper } from '../core/records.ts'
+import { agentsFolder, logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
+import { asHelper, asLogLine, asPlan, asWork, type Work } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
-import type { AgentTree, Call, Operation, Outcome } from '../core/types.ts'
-import { setOffered } from '../events/offer.ts'
-import { findRunning, hasEnded, runs } from '../io/agents.ts'
-import { look } from '../io/holder.ts'
-import { findGivenUp } from '../io/keep-work.ts'
-import { removeTree } from '../io/remove-tree.ts'
-import { changeJson, readEntries, readJson, readLines, readText } from '../io/store.ts'
+import type { Call, EndFacts, EndPart, Operation, Outcome } from '../core/types.ts'
+import { findRunning } from '../io/agents.ts'
+import { tellWhileAway } from '../io/away.ts'
+import { look, readHeld, takeFolder } from '../io/holder.ts'
+import { logLine } from '../io/log.ts'
+import { changeJson, readEntries, readJson, readLines } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
-import { endUnwritten, nameFile, ran, step } from '../io/work.ts'
-import { listBranches } from '../io/workspace.ts'
-import { endReason, endSteps, endTexts } from '../text/end.ts'
+import { noteWeek } from '../io/week-log.ts'
+import { takeWindowBack } from '../io/window.ts'
+import { endUnwritten, nameFile, ran, readState, step } from '../io/work.ts'
+import { maskWords } from '../io/words.ts'
+import { endWaitingStep } from '../text/end-waiting.ts'
+import { endSteps, endTexts } from '../text/end.ts'
+import { estimateSteps } from '../text/estimate.ts'
+import { handbackSteps } from '../text/handback.ts'
+import { secretStrings } from '../text/secrets.ts'
 import { noteByHand } from '../text/work.ts'
-import { giveUp, treeIn } from './discard.ts'
-import { tellFault } from './sections.ts'
+import { clearTrees, type Open, tried } from './end-trees.ts'
+import { leaveForProject } from './end-waiting.ts'
 
-export function end($: EngineInterface): Operation {
+/** `parts` are asked and printed in their order. */
+export function end($: EngineInterface, parts: readonly EndPart[]): Operation {
   return {
     name: 'end',
-    summary: 'Ends the session and removes what it no longer needs',
+    summary: 'Ends the session, and with the last one the work, and says what came of it and what is left',
     input: {
       type: 'object',
-      properties: {},
+      properties: {
+        endsWork: {
+          type: 'string',
+          minLength: 1,
+          description:
+            "The person's own words that the whole work ends here, though something of it is not done. Only where they said so.",
+        },
+      },
       additionalProperties: false,
     },
     callers: ['coordinator'],
     changes: 'the work',
-    handler: (call) => runEnd($, call),
+    handler: (call) => runEnd($, call, parts),
     byHand: [
-      "Go on only where no agent runs. Name each agent's tree that git worktree list prints, and leave it.",
+      'Go on only where no agent runs, or once the person said to stop those that do and you stopped each with TaskStop.',
+      'Name each requirement in plan.json that has no evidence and was neither carried, dropped nor amended as not built. Go on only where there is none, or where the person said that the work ends here.',
+      "Name each agent's tree that git worktree list prints, and leave it.",
+      "Where a next session is planned, write what was noted in this one, the lines of the kind noted in the log, into notes/<session>.md in the work's folder.",
+      "Where none is, name each finding, step, fault of a dependency and question to the person that the ledger holds open, and say that no later start shows them.",
       "In work.json write the time into the session's end, in the form 2026-01-02T03:04:05+01:00.",
-      'Where plan.json names the session, set its state there to "ended". The end of the work itself stays null.',
+      'Where plan.json names the session, set its state there to "ended". Where the person ended the work, set each session that is still "planned" to "dropped".',
+      'Where no planned session is left, write into the end of the work itself in work.json the same time as "at", and as "how" "done", or "stopped" where the person ended it.',
       "Leave the working files in place, and name their folder for the person: the session's, below the work's in the cache root.",
+      "Tell the person what came of it, what was done and where, how it was checked, what is theirs to do and what is left, each open entry of the ledger and each agent's tree among it, and which session comes next.",
       noteByHand,
     ],
   }
 }
 
-/** The open session, by the name of its work and its own, and the work's folder. */
-interface Open {
-  readonly work: string
-  readonly session: string
-  readonly folder: string
-}
-
 const failed = (text: string): Outcome => ({ kind: 'failed', text })
 
-async function runEnd($: EngineInterface, call: Call): Promise<Outcome> {
+async function runEnd($: EngineInterface, call: Call, parts: readonly EndPart[]): Promise<Outcome> {
   const standing = await look($, call)
-  if (standing.kind !== 'holds') return failed(endTexts.noSession)
-  const { work } = standing.held
-  const folder = workFolder(call.place.roots, work)
+  const name = standing.kind === 'holds' ? standing.held.work : await takeFinished($, call)
+  if (name === null) return failed(endTexts.noSession)
+  const folder = workFolder(call.place.roots, name)
   const record = await readJson($, workFile(folder), asWork)
   if (record.kind === 'unreadable') return failed(nameFile(record.file))
-  const last = record.kind === 'found' ? record.value.sessions.at(-1) : undefined
-  if (record.kind === 'missing' || last === undefined) return failed(endTexts.noSession)
-  const session = findOpenSession(record.value)?.name
-  if (session === undefined) {
-    // The call before it may have been cut short, or could not write the plan.
-    const { isChanged, why } = await endInPlan($, call, folder, last.name)
-    const plan = why === null ? endTexts.plan(isChanged) : endTexts.notInPlan(why)
-    return failed(`${endTexts.endedAlready(last.name)} ${plan}`)
-  }
-  const open: Open = { work, session, folder }
+  const work = record.kind === 'found' ? record.value : null
+  const session = work === null ? undefined : (findOpenSession(work) ?? work.sessions.at(-1))
+  if (work === null || session === undefined) return failed(endTexts.noSession)
+  const open: Open = { work: name, session: session.name, folder }
 
-  const agents = await readEntries($, agentsFolder(folder), asHelper)
-  const records = agents.items.map(({ value }) => value)
-  const running = await findRunning($, work, folder)
-  const names = new Set(running.agents.map(({ name }) => name))
-  for (const one of records) if (await runs($, one)) names.add(one.name)
-  const files = new Set([...agents.unreadable, ...running.unreadable].map(nameFile))
-  const bars = [...files].map((told) => endTexts.notKnown(session, told))
-  if (names.size > 0) bars.unshift(endTexts.running(session, [...names]))
-  if (bars.length > 0) return failed(ran(bars).text)
-
-  const said = await clearTrees($, call, open, records)
-  const at = timeAt(await $.clock.now())
-  const unended = endUnwritten(
-    await changeJson($, call, workFile(folder), asWork, (old) =>
-      old === null ? null : { sessions: old.sessions.map((one) => (one.name === session ? { ...one, end: at } : one)) },
-    ),
-  )
-  if (unended !== null) return failed(ran([endTexts.notEnded(session, unended.text), ...said]).text)
-  await setOffered($, false)
-
-  const { why } = await endInPlan($, call, folder, session)
-  const { text } = ran([
-    endTexts.ended(session),
-    ...said,
-    why === null ? null : endTexts.notInPlan(why),
-    // It deletes the session's own branch too, where that is merged.
-    ...(await tried($, call, endSteps.sweep, () => sweep($, call))),
+  const [state, plan, lines, agents, running] = await Promise.all([
+    readState($, call, work),
+    readJson($, planFile(folder), asPlan),
+    readLines($, logFolder(folder), asLogLine),
+    readEntries($, agentsFolder(folder), asHelper),
+    findRunning($, name, folder),
   ])
-  return { kind: why === null ? 'ran' : 'failed', text }
+  const { endsWork: given } = call.input as { readonly endsWork?: string }
+  // A work that has ended keeps the end it has.
+  const words =
+    given === undefined || work.end !== null ? null : await step(endSteps.maskWords, () => maskWords($, call, given))
+  const next = words !== null || work.end !== null ? null : state.next
+  const facts: EndFacts = {
+    call,
+    folder,
+    work,
+    session,
+    plan: plan.kind === 'found' ? plan.value : null,
+    next,
+    lines: lines.items,
+    endsWork: words?.text ?? null,
+    // Where the last planned session fell away since, the end of the work is still to be recorded.
+    isAgain: session.end !== null && words === null && (work.end !== null || next !== null),
+  }
+  const { isAgain } = facts
+
+  /** What stands in front of the handback. */
+  const said: (string | null)[] = [words?.isMasked === true ? secretStrings.notKept : null, words?.fault ?? null]
+  const unlogged: string[] = []
+  /** Writes down what the person said. */
+  const note = async (name: string, words: string): Promise<void> => {
+    // A file that another program holds is waited for, so it is not tried for each answer.
+    if (unlogged.length > 0) return
+    const told = await tried($, call, endSteps.note, async () => [
+      endUnwritten(await logLine($, call, 'ending', { step: name, words }, open.work))?.text ?? null,
+    ])
+    unlogged.push(...told.filter((one) => one !== null))
+  }
+
+  const bars: string[] = []
+  if (!isAgain) {
+    const files = new Set([...agents.unreadable, ...running.unreadable].map(nameFile))
+    bars.push(...[...files].map((told) => endTexts.notKnown(session.name, told)))
+    // The note for the next session would lack what stands there.
+    if (next !== null) bars.push(...lines.unreadable.map(nameFile))
+  }
+  // Where only the look for the next session failed, the work would end with one still planned.
+  const shut = plan.kind === 'unreadable' ? plan.file : state.unreadable.find(({ path }) => path === planFile(folder))
+  if (shut !== undefined) bars.push(nameFile(shut))
+  if (bars.length === 0 && words !== null) await note(endSteps.endsWork, words.text)
+  // None is asked once anything keeps the session open, since a later one may write, as the note is written for a reader
+  // who goes out once. One that breaks ends the call and so keeps the session open too, on purpose.
+  for (const part of isAgain ? [] : parts) {
+    if (bars.length > 0) break
+    if (part.kind === 'section' || (part.kind === 'bar' && words !== null)) continue
+    const { why, answer } = await step(part.name, () => ask($, part, facts))
+    if (answer !== undefined) await note(part.name, answer)
+    if (why !== null) bars.push(why)
+  }
+  if (bars.length > 0) return failed(ran([...bars, ...said, ...unlogged]).text)
+
+  // Read again, since the person may have answered, and agents may have ended, since this call began.
+  const [records, { items: told }] = await Promise.all([
+    readEntries($, agentsFolder(folder), asHelper),
+    readLines($, logFolder(folder), asLogLine),
+  ])
+  // A tree that such a file names may stand unseen.
+  said.push(...[...lines.unreadable, ...records.unreadable].map(nameFile))
+  const cleared = await clearTrees($, call, open, { records: records.items.map(({ value }) => value), lines: told })
+  const { stays } = cleared
+  /** The answer where the end is not recorded after all. */
+  const stop = (why: string): Outcome =>
+    failed(ran([...said, why, ...stays.map(({ text }) => text), ...unlogged]).text)
+  said.push(...cleared.said)
+
+  // Before the end of the work is recorded, since nobody would call again for what is missing in the list.
+  if (next === null) {
+    const list = { isWhole: false }
+    const leave = async (): Promise<readonly (string | null)[]> => {
+      const { text, isWhole } = await leaveForProject($, facts)
+      list.isWhole = isWhole
+      return [text]
+    }
+    said.push(...(await tried($, call, endWaitingStep, leave)))
+    if (!list.isWhole) {
+      if (!isAgain) return stop(endTexts.listNotWhole(session.name))
+      said.push(endTexts.listStillNotWhole)
+    }
+  }
+  if (!isAgain) {
+    const at = timeAt(await $.clock.now())
+    const ending = { at, how: words === null ? ('done' as const) : ('stopped' as const) }
+    const unended = endUnwritten(
+      await changeJson($, call, workFile(folder), asWork, (old) =>
+        old === null
+          ? null
+          : {
+              sessions: old.sessions.map((one) => (one.name === session.name ? { ...one, end: one.end ?? at } : one)),
+              end: old.end ?? (next === null ? ending : null),
+            },
+      ),
+    )
+    if (unended !== null) return stop(endTexts.notEnded(session.name, unended.text))
+  }
+
+  const isStopped = words !== null || work.end?.how === 'stopped'
+  const why = await endInPlan($, call, open, work, isStopped)
+  if (why !== null) said.push(endTexts.notInPlan(why))
+  // It deletes the session's own branch too, where that is merged.
+  said.push(...(await tried($, call, endSteps.sweep, () => sweep($, call))))
+  const ended = isStopped ? endTexts.workEnded(name) : endTexts.ended(session.name)
+  const tell = async (): Promise<readonly string[]> => {
+    await tellWhileAway($, call, 'ended', `${ended} ${endTexts.readReply}`)
+    return []
+  }
+  said.push(...(await tried($, call, endSteps.tell, tell)))
+
+  const handback: (string | null)[] = []
+  const outcome = { isTold: false }
+  for (const part of parts) {
+    if (part.kind !== 'section') continue
+    const write = async (): Promise<readonly (string | null)[]> => {
+      const text = await part.text({ ...facts, stays })
+      // It says itself that the session or the work has ended.
+      if (part.name === handbackSteps.outcome) outcome.isTold = true
+      return [text]
+    }
+    handback.push(...(await tried($, call, part.name, write)))
+  }
+  const share = async (): Promise<readonly string[]> => {
+    await noteWeek($, call, 'end')
+    return []
+  }
+  const unset = async (): Promise<readonly string[]> => {
+    await takeWindowBack($)
+    return []
+  }
+  handback.push(...(await tried($, call, estimateSteps.noteWeek, share)))
+  handback.push(...(await tried($, call, endSteps.unsetWindow, unset)))
+  return { kind: 'ran', text: ran([outcome.isTold ? null : ended, ...said, ...unlogged, ...handback]).text }
 }
 
-/** Sets the state of a planned session to `ended`, and says whether that changed the plan and why it could not. */
+/**
+ * Takes the folder for the finished work whose handback the person asks for by a typed `end` in another conversation than
+ * the one that ended it, and gives the work's name. `null` where there is none. As in that one, nothing else then finds
+ * an open session.
+ */
+async function takeFinished($: EngineInterface, call: Call): Promise<string | null> {
+  if (call.caller !== 'person') return null
+  const held = await readHeld($, call)
+  if (held.kind !== 'found') return null
+  const { work } = held.value
+  const record = await readJson($, workFile(workFolder(call.place.roots, work)), asWork)
+  if (record.kind !== 'found' || record.value.end === null) return null
+  return (await takeFolder($, call, work)).kind === 'written' ? work : null
+}
+
+/**
+ * Asks a bar, or puts a question to the person: why the session stays open, or `null`, and the answer where one was given.
+ * No answer, as after Esc, in a headless run and while the person is away, reaches `settle` as an empty text.
+ */
+async function ask(
+  $: EngineInterface,
+  part: Exclude<EndPart, { readonly kind: 'section' }>,
+  facts: EndFacts,
+): Promise<{ readonly why: string | null; readonly answer?: string }> {
+  if (part.kind === 'bar') return { why: await part.ask(facts) }
+  const asked = await part.ask(facts)
+  if (asked === null) return { why: null }
+  const words = await $.ui.ask(asked.question, [...asked.options]).catch(() => '')
+  const why = await asked.settle(words)
+  return words === '' ? { why } : { why, answer: (await maskWords($, facts.call, words)).text }
+}
+
+/**
+ * Sets the state of each session that has ended to `ended` and, where the person ended the work, of each that never began
+ * to `dropped`. It gives why the plan could not be written, or `null`.
+ */
 async function endInPlan(
   $: EngineInterface,
   call: Call,
-  folder: string,
-  session: string,
-): Promise<{ readonly isChanged: boolean; readonly why: string | null }> {
-  let isChanged = false
+  { folder }: Open,
+  { sessions: opened }: Work,
+  isStopped: boolean,
+): Promise<string | null> {
   const written = await changeJson($, call, planFile(folder), asPlan, (old) => {
-    isChanged = old?.sessions.some(({ name, state }) => name === session && state !== 'ended') === true
-    return old === null || !isChanged
-      ? null
-      : { sessions: old.sessions.map((one) => (one.name === session ? { ...one, state: 'ended' } : one)) }
+    if (old === null) return null
+    const sessions = old.sessions.map((one) => {
+      if (opened.some(({ name }) => name === one.name)) return { ...one, state: 'ended' as const }
+      return isStopped && one.state === 'planned' ? { ...one, state: 'dropped' as const } : one
+    })
+    return sessions.every(({ state }, at) => state === old.sessions[at]?.state) ? null : { sessions }
   })
-  return { isChanged, why: endUnwritten(written)?.text ?? null }
-}
-
-/**
- * What a step says. Where it breaks, the sentence on the fault stands in its place behind `ahead`, which says what stays
- * then, since the session ends all the same.
- */
-async function tried(
-  $: EngineInterface,
-  call: Call,
-  name: string,
-  run: () => Promise<readonly string[]>,
-  ahead: readonly string[] = [],
-): Promise<readonly string[]> {
-  try {
-    return await step(name, run)
-  } catch (error) {
-    if (call.signal.aborted) throw error
-    return [...ahead, await tellFault($, call, error, call, 'end')]
-  }
-}
-
-/** A tree that may stand, and the agent whose record names it, or `null` where the log alone does. */
-interface Left {
-  readonly tree: AgentTree
-  readonly agent: Helper | null
-}
-
-/**
- * Removes each tree that holds nothing, gives up what a runner left that was to change nothing, and says what stays. An
- * agent whose record names no tree, as after a kill during its set-up, has it by the log.
- */
-async function clearTrees(
-  $: EngineInterface,
-  call: Call,
-  open: Open,
-  records: readonly Helper[],
-): Promise<readonly string[]> {
-  const { items: lines, unreadable } = await readLines($, logFolder(open.folder), asLogLine)
-  const recorded = records.flatMap((agent): Left[] => {
-    const tree = treeIn(agent)
-    return tree === null ? [] : [{ agent, tree }]
-  })
-  // An agent of another type runs on beside the end, and its tree with it.
-  const listed = (await $.agent.list()).filter(({ status }) => !hasEnded(status))
-  const passed = new Set([...recorded.map(({ tree }) => tree.agentId), ...listed.map(({ id }) => id)])
-  // Of several lines on one agent the last counts.
-  const noted = new Map(lines.flatMap((line) => (isOfKind(line, 'treeMade') ? [[line.agentId, line] as const] : [])))
-  const logged = [...noted.values()]
-    .filter(({ agentId, isOurs }) => isOurs && !passed.has(agentId))
-    .map(({ agentId, path, branch, commit }): Left => ({ agent: null, tree: { agentId, path, branch, commit } }))
-
-  // A tree that such a file names may stand unseen.
-  const said = unreadable.map(nameFile)
-  for (const { tree, agent } of await findStanding($, call.place.workspace, [...recorded, ...logged])) {
-    // A branch that was kept then stays for its days, and nobody has to hear of it again.
-    const givenUp = agent === null ? null : await findGivenUp($, call, tree, { name: agent.name, lines })
-    const reason = givenUp === null ? 'unused' : 'discarded'
-    const removed = await removeTree($, call, tree, reason, givenUp?.stand)
-    // It throws nothing itself, also where Claude Code has given up on the call.
-    call.signal.throwIfAborted()
-    if (removed.kind === 'removed') continue
-    const stays = agent === null ? removed.why : endTexts.stays(agent.name, removed.why)
-    // A removal that had begun, now or in an earlier call, found nothing in the tree, so there is nothing to give up.
-    if (agent === null || removed.isBegun || !(await changesNothing($, open.folder, agent.name))) said.push(stays)
-    else said.push(...(await tried($, call, endSteps.giveUp, () => giveUpFor($, call, open, agent.name), [stays])))
-  }
-  return said
-}
-
-/**
- * Those of which the folder or the branch still stands. `removeTree` asks git six times and more, and most agents a work
- * ever had lost both long ago, so one look at all branches comes first. Where git refuses it, each may stand.
- */
-async function findStanding($: EngineInterface, workspace: string, left: readonly Left[]): Promise<readonly Left[]> {
-  const { branches, gitRefusal } = await listBranches($, workspace)
-  const standing: Left[] = []
-  for (const one of left) {
-    const { path, branch } = one.tree
-    if (gitRefusal !== null || branches.includes(branch) || (await $.fs.exists(path))) standing.push(one)
-  }
-  return standing
-}
-
-/** Whether the agent is a runner whose order names no path to change. One whose order cannot be read may have one. */
-async function changesNothing($: EngineInterface, folder: string, name: string): Promise<boolean> {
-  const order = await readText($, briefFile(folder, name))
-  const facts = order.kind === 'found' ? readFacts(order.value, name) : null
-  return facts !== null && typeOf(facts.job) === 'runner' && facts.paths.length === 0
-}
-
-async function giveUpFor($: EngineInterface, call: Call, open: Open, name: string): Promise<readonly string[]> {
-  const outcome = await giveUp($, call, open, name, endReason(open.session))
-  return [endTexts.changedNothing(name), outcome.kind === 'refused' ? outcome.refusal.reason : outcome.text]
+  return endUnwritten(written)?.text ?? null
 }

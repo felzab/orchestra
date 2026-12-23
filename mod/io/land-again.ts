@@ -62,7 +62,12 @@ async function findLanded($: EngineInterface, landing: Landing, { tip, shared }:
   const { workspace } = scope.place
   const lines = await readLines($, logFolder(folder), asLogLine)
   const landingsOf = (names: ReadonlySet<string>): readonly string[] =>
-    lines.items.flatMap((line) => (isOfKind(line, 'landed') && names.has(line.agent) ? [line.commit] : [])).reverse()
+    lines.items
+      .flatMap((line) =>
+        // A change the coordinator made itself bears no name and has no branch to land again.
+        isOfKind(line, 'landed') && line.agent !== null && names.has(line.agent) ? [line.commit] : [],
+      )
+      .reverse()
   const own = landingsOf(new Set([agent.name]))
   // The landing of a successor takes the branch away too, once it holds all of it, and logs the successor's name alone.
   const logged = tip === null && own.length === 0 ? landingsOf(await followersOf($, folder, agent.name)) : own
