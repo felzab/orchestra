@@ -47,7 +47,7 @@ function readable(more: Readonly<Record<string, string>> = {}) {
       amendment('AM-3', '2026-01-02T00:00:00+00:00', 'REQ-1', 'REQ-4'),
     ].join(''),
     [`${shop}/briefs/S1-READ-PLAN.md`]: order,
-    [`${shop}/agents/S1-READ-PLAN.json`]: reader('S1-READ-PLAN', 'reports/S1-READ-PLAN.1.md'),
+    [`${shop}/agents/S1-READ-PLAN.json`]: reader('S1-READ-PLAN', 1),
     ...more,
   })
   const { $, files } = engine
@@ -61,9 +61,16 @@ function readable(more: Readonly<Record<string, string>> = {}) {
   }
 }
 
-/** An agent on the job `read-plan` that began on the third of December and has ended. */
-const reader = (name: string, report: string | null): string =>
-  JSON.stringify({ name, session: 'shop-1', state: 'ended', report, dispatchedAt: '2025-12-03T00:00:00+00:00' })
+/** An agent on the job `read-plan` that began on the third of December, and in which round it last filed a report. */
+const reader = (name: string, reported: number | null, rounds = 1): string =>
+  JSON.stringify({
+    name,
+    session: 'shop-1',
+    state: 'ended',
+    report: reported === null ? null : `${shop}/reports/${name}.${String(reported)}.md`,
+    rounds,
+    dispatchedAt: '2025-12-03T00:00:00+00:00',
+  })
 
 const amendment = (id: string, at: string, ...ids: readonly string[]): string => {
   const words = { statement: 'It adds up.', proof: 'A test' }
@@ -90,11 +97,26 @@ test('one reader gets the note and each unread changed line, and the session sta
   expect((await one.end()).text).toContain('"name": "shop-1-READ-PLAN-2"')
   expect(one.orders().map((text) => text.match(/REQ-\d+/g)?.length)).toEqual([2, 2])
 
-  const name = 'shop-1-READ-PLAN-2'
-  one.files.set(`${shop}/agents/${name}.json`, reader(name, `reports/${name}.1.md`))
+  const judge = (agent: string, round: number, verdict: string): void => {
+    const line = { at: recorded.createdAt, kind: 'judged', session: 'shop-1', conversation: me, agent, round, verdict }
+    one.append(`${shop}/log/0001.jsonl`, `${JSON.stringify(line)}\n`)
+  }
+  // Sent back, it owes a round more, and where that one ends without a report a new reader goes out.
+  const second = 'shop-1-READ-PLAN-2'
+  one.files.set(`${shop}/agents/${second}.json`, reader(second, 1))
+  expect(await one.end()).toEqual({ exitCode: 1, text: readingTexts.notJudged(second) })
+  judge(second, 1, 'sent-back')
+  expect(await one.end()).toEqual({ exitCode: 1, text: expect.stringContaining('`SendMessage`') })
+  one.files.set(`${shop}/agents/${second}.json`, reader(second, 1, 2))
+  expect((await one.end()).text).toContain('"name": "shop-1-READ-PLAN-3"')
+  expect(one.orders().map((text) => text.match(/REQ-\d+/g)?.length)).toEqual([2, 2, 2])
+
+  // What was accepted is the report of the round before.
+  const name = 'shop-1-READ-PLAN-3'
+  judge(name, 1, 'accepted')
+  one.files.set(`${shop}/agents/${name}.json`, reader(name, 2, 2))
   expect(await one.end()).toEqual({ exitCode: 1, text: readingTexts.notJudged(name) })
-  const judged = { at: recorded.createdAt, kind: 'judged', session: 'shop-1', conversation: me, agent: name, round: 1 }
-  one.append(`${shop}/log/0001.jsonl`, `${JSON.stringify({ ...judged, verdict: 'accepted' })}\n`)
+  judge(name, 2, 'accepted')
   const ledger = `${shop}/ledger/0001.jsonl`
   one.append(ledger, `${JSON.stringify({ ...finding, event: 'open', from: `${name} 1 F1` })}\n`)
   one.append(ledger, `${JSON.stringify({ ...finding, id: 'L-2', event: 'open', from: 'S1-BUILD 1 F1' })}\n`)
@@ -105,7 +127,7 @@ test('one reader gets the note and each unread changed line, and the session sta
   const close = { id: 'L-1', at: recorded.createdAt, event: 'close', how: 'fixed', evidence: 'The note.' }
   one.append(ledger, `${JSON.stringify(close)}\n`)
   expect((await one.end()).exitCode).toBe(0)
-  expect(one.orders()).toHaveLength(2)
+  expect(one.orders()).toHaveLength(3)
 })
 
 test('a line that was read is read again once a later amendment changed it, and with none left the note alone is', async () => {

@@ -15,6 +15,7 @@ import { nameFile } from '../io/work.ts'
 import { briefCallTexts } from '../text/brief.ts'
 import { dispatchTexts } from '../text/dispatch.ts'
 import { readingStep, readingTexts } from '../text/end-reading.ts'
+import { hasReportOfRound } from './agents-section.ts'
 import { once, writeBrief } from './brief.ts'
 
 const job = 'read-plan'
@@ -43,13 +44,17 @@ async function askReading($: EngineInterface, facts: EndFacts): Promise<string |
   )
   const first = `${session.name}-${job.toUpperCase()}`
   const mine = orders.findLast(({ name }) => name === first || name.startsWith(`${first}-`))
-  // One that ended without a report has read nothing for anybody.
-  if (mine === undefined || mine.agent?.report === null) return giveOut($, facts, next, orders)
-  const { name, path } = mine
-  if (mine.agent === null) return `${readingTexts.goesOut}\n\n${callOf(name, path, session.name)}`
+  if (mine === undefined) return giveOut($, facts, next, orders)
+  const { name, path, agent } = mine
+  if (agent === null) return `${readingTexts.goesOut}\n\n${callOf(name, path, session.name)}`
+  // One whose last round ended without a report has read nothing for anybody.
+  if (!hasReportOfRound(folder, agent)) return giveOut($, facts, next, orders)
 
-  const verdict = lines.findLast((line) => isOfKind(line, 'judged') && line.agent === name)?.verdict
-  if (verdict !== 'accepted') return readingTexts.notJudged(name)
+  const verdict = lines
+    .filter((line) => isOfKind(line, 'judged'))
+    .findLast((line) => line.agent === name && line.round === (agent.rounds ?? 1))?.verdict
+  if (verdict === undefined) return readingTexts.notJudged(name)
+  if (verdict === 'sent-back') return readingTexts.sentBack(name)
   const ledger = await readOpen($, call, work.name)
   const [unread] = ledger.unreadable
   if (unread !== undefined) return nameFile(unread)
@@ -113,7 +118,8 @@ async function giveOut(
 
 /**
  * The ids of the next session's requirements that an amendment of any session changed and no reader has read since: one
- * counts as read where the order of a reader with a report names it and no amendment came after that reader began.
+ * counts as read where the order of a reader whose last round has its report names it and no amendment came after that
+ * reader began.
  */
 async function findChanged(
   $: EngineInterface,
@@ -123,7 +129,7 @@ async function findChanged(
 ): Promise<Gathered<string>> {
   const { items: amendments, unreadable } = await readLines($, amendmentsFile(folder), asAmendment)
   const readings = orders.flatMap(({ name, text, agent }) =>
-    agent !== null && agent.report !== null && readFacts(text, name)?.job === job
+    agent !== null && hasReportOfRound(folder, agent) && readFacts(text, name)?.job === job
       ? [{ ids: [...text.matchAll(/\bREQ-\d+\b/g)].map(([id]) => id), at: Date.parse(agent.dispatchedAt ?? '') }]
       : [],
   )
