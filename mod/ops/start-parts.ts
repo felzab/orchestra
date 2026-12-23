@@ -4,6 +4,7 @@ import { findOpenSession } from '../core/holder.ts'
 import { agentsFolder, ledgerFolder, logFolder, noteFile, planFile, workFile, workFolder } from '../core/paths.ts'
 import { findSteps, findWaiting } from '../core/due.ts'
 import { asHelper, asLogLine, asPlan, asWork, type Helper, type LedgerEntry, type LogLine, type Session, type Work } from '../core/records.ts'
+import { isStage } from '../core/readers.ts'
 import { composeView, type ViewPart } from '../core/start-view.ts'
 import type { Call, Scope, Section, Unreadable } from '../core/types.ts'
 import { readDue } from '../events/due.ts'
@@ -175,7 +176,7 @@ async function planParts(
   const read = await readJson($, path, asPlan)
   if (read.kind === 'unreadable') return []
   const plan = read.kind === 'found' ? read.value : null
-  const items = plan?.items?.filter(({ dropped }) => dropped === undefined) ?? []
+  const items = plan?.items?.filter((item) => item.dropped === undefined && !isStage(item)) ?? []
   const landed = items.filter((item) => item.landed !== undefined)
   const left = items.filter((item) => item.landed === undefined)
 

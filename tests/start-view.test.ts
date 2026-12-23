@@ -339,6 +339,7 @@ test('a session that stopped with nothing to send out says why', async () => {
     // As the reader the end sends out.
     [planOf([], []), [began, isHeld, startViewTexts.noItem], waits('reset')],
     [over, [isOver, startViewTexts.allLanded]],
+    [planOf([], [{ id: 'S1', landed: '4d5e6f7' }, { id: 'S2', stage: 'whole' }]), [isOver, startViewTexts.allLanded]],
     [over, [isOver, isHeld, startViewTexts.allLanded], waits('reset')],
     [planOf([], [{ id: 'S1', after: ['S2'] }, { id: 'S2', after: ['S1'] }]), [none, startViewTexts.noneReady]],
     [planOf([], [{ id: 'S1' }]), [none, isHeld], waits('reset')],

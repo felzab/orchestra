@@ -15,6 +15,7 @@ import {
   workFolder,
 } from '../core/paths.ts'
 import { findGaps } from '../core/plan-gaps.ts'
+import { isStage } from '../core/readers.ts'
 import {
   type Amendment,
   asAmendment,
@@ -176,11 +177,11 @@ export async function readTable(
 }
 
 /**
- * The items and the requirements, a line each. With `due` only the requirements that need something have one. With `plain`,
+ * The items of work and the requirements, a line each. With `due` only the requirements that need something have one. With `plain`,
  * for the person who typed the command, `describePlainly` gives the requirements, and no line has an id or a commit.
  */
 function describePlan(plan: Plan, rows: readonly TableRow[], which: 'all' | 'due' | 'plain'): readonly string[] {
-  const { items = [] } = plan
+  const items = (plan.items ?? []).filter((item) => !isStage(item))
   // Of an item whose requirements were all left out or passed on nothing is to be done, and nobody did it. By these states
   // `hasNothingLeft` in `mod/core/ready.ts` judges too.
   const progressOf = (item: PlannedItem): 'done' | 'open' | 'empty' => {

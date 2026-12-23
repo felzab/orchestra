@@ -174,6 +174,7 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
       { items: [item('S1', ['REQ-1']), item('S2', []), item('S3', ['REQ-9']), item('S4', [], { dropped: 'Done' })] },
       { bare: [{ id: 'S2', unknown: [] }, { id: 'S3', unknown: ['REQ-9'] }] },
     ],
+    ['the item of a stage of the review', { items: [item('S1', ['REQ-1']), item('S2', [], { stage: 'whole', paths: [] })] }, {}],
     // As `open` leaves a small work: its plan names no session.
     ['a work of one session', { plan: { sessions: [] }, requirements: [loose(1, 'sentence 1, sentence 2')] }, {}],
     [
