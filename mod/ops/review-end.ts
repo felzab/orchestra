@@ -1,7 +1,7 @@
 // Closes a stage of the review: what its readers read goes once each of them has been judged.
 import type { EngineInterface } from 'claude-code'
 import { findUnjudged } from '../core/due.ts'
-import { agentsFolder, briefsFolder, logFolder, reportFile, reportsFolder } from '../core/paths.ts'
+import { agentsFolder, logFolder, reportFile, reportsFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asReport, type SessionStage } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Outcome, Unreadable } from '../core/types.ts'
@@ -106,8 +106,9 @@ export async function lookAtReaders(
   }
   const chains = stage.readers.map(chainOf)
   const all = new Set(chains.flat())
-  const files = [briefsFolder(folder), agentsFolder(folder), ...[...all].map((name) => recordFile(folder, name))]
-  const shut = [...orders.unreadable, ...records.unreadable].filter(({ path }) => files.includes(path))
+  const files = [agentsFolder(folder), ...[...all].map((name) => recordFile(folder, name))]
+  // An order that cannot be read may be one that takes the work of one of them up.
+  const shut = [...orders.unreadable, ...records.unreadable.filter(({ path }) => files.includes(path))]
   const helpers = records.items.map(({ value }) => value).filter(({ name }) => all.has(name))
   const atWork = running.agents.map(({ name }) => name)
   const hasBegun = (name: string): boolean => helpers.some((one) => one.name === name)

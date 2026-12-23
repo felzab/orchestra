@@ -299,16 +299,19 @@ test("for a fix of the coordinator's the readers' tree goes on to it, once each 
 })
 
 test('a file that cannot be read stops the call, and no tree goes or moves on', async () => {
-  const [started, log] = [`${data}/started/r2.json`, `${shopFolder}/log/0001.jsonl`]
+  const [started, log, order] = [`${data}/started/r2.json`, `${shopFolder}/log/0001.jsonl`, `${shopFolder}/briefs/R4.md`]
   for (const [isEnd, path] of [
     // Who runs behind it may be the reader.
     [true, started],
     [false, started],
+    // It may be for who took up the work of a reader and is at it.
+    [true, order],
     // It may hold an earlier commit of the fix.
     [false, log],
   ] as const) {
     const shop = project({ ledger: ofFix })
     const fix = shop.commit('/shop', 'till.txt', 'ONE\n')
+    if (path === order) shop.files.set(order, 'Agent: R4\nSucceeds: R2\n')
     if (path === started) shop.running.push({ id: 'r2', status: 'running', type: 'orchestra:reviewer' })
     const { fs } = shop.$
     const read = (one: string) => (one === path ? Promise.reject(new Error('EBUSY: failed: EBUSY')) : fs.read(one))
