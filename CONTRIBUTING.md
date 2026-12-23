@@ -204,12 +204,16 @@ the first takes far more of your allowance than a start:
 
   An evaluation gives no agent a copy of the project of its own, which some readers need. So the run is an ordinary session,
   and the evaluation only grades what it left. A run takes about an hour and, by estimate, 0.7 to 1.3 percent of a week of
-  the largest plan. Read first what is left, with `claude -p "/usage"`, and begin with at least 1.5 percent below the 99 at
-  which this run's own stop stands. Your tree goes without `evals/` and this page, since the run could read the faults there.
-  From the root of your tree, with another number for each further run:
+  the largest plan. Read first what is used, with `claude -p "/usage"`, and begin only while the week stands below 97.5
+  percent, since this run sends out no further agent from 99 percent on.
+
+  Nothing is hidden from an ordinary session. So the last commit of your tree goes into a folder without `evals/`, which
+  names the faults, and without this page, which leads there. And nothing is graded before all runs are made, since the
+  graders name the faults too. From the root of your tree, with another number for each further run:
 
   ```sh
   planted=$PWD/evals/review-planted-faults
+  rm -rf ~/shedbook/candidate
   mkdir -p ~/shedbook/candidate ~/shedbook/run-1/work
   git archive HEAD -- . ':!evals' ':!CONTRIBUTING.md' | tar -x -C ~/shedbook/candidate
   (cd ~/shedbook/run-1/work && bash "$planted/fixture.sh" ~/shedbook/run-1/data)
@@ -218,7 +222,8 @@ the first takes far more of your allowance than a start:
     --permission-mode dontAsk --allowedTools Read Glob Grep Skill Agent TaskStop Bash SendMessage </dev/null
   ```
 
-  A run counts once it has ended with 0 and its last words are the handback. Then grade it:
+  For the tree before your change name its commit in place of `HEAD`. A run counts once it has ended with 0 and its last
+  words are the handback. Once all are made, grade each:
 
   ```sh
   python3 "$planted/key/grade.py" copies ~/shedbook/run-1/work/evidence ~/shedbook/graded-1
