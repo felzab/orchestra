@@ -245,7 +245,7 @@ function showExhibit(exhibit, item) {
 /** Offers the full size of each picture that is shown clearly smaller. */
 function offerFullSize() {
   for (const img of document.querySelectorAll('.exhibit img')) {
-    img.nextElementSibling.hidden = img.getBoundingClientRect().width >= 0.95 * img.naturalWidth
+    img.nextElementSibling.hidden = img.getBoundingClientRect().width >= 0.7 * img.naturalWidth
   }
 }
 

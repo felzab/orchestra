@@ -105,7 +105,7 @@ function draw(folder: string, width: number, height: number): string {
 
 function planItems(folder: string): readonly PageItem[] {
   // `show` refuses options with the same picture, so each has a height of its own.
-  const picture = (text: string, caption: string, height = 400) => ({ file: draw(folder, 600, height), text, caption, scale: 2 }) as const
+  const picture = (text: string, caption: string, height = 400) => ({ file: draw(folder, 720, height), text, caption, scale: 2 }) as const
   return [
     {
       kind: 'choose',

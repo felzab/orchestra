@@ -110,13 +110,13 @@ async function lookAtPictures(check, data) {
     seen.push({ size, percent, button })
     const about = `the picture "${img.alt}" `
     const line = button.checkVisibility() ? button.textContent : null
-    check(`${about}offers its full size where it is shown clearly smaller`, line, percent < 95 ? data.words.fullSize : null)
+    check(`${about}offers its full size where it is shown clearly smaller`, line, percent < 70 ? data.words.fullSize : null)
     const target = document.elementFromPoint(left + width / 2, top + height / 2)
-    const wanted = percent < 95 ? button : (img.closest('.answer')?.querySelector('label') ?? img)
+    const wanted = percent < 70 ? button : (img.closest('.answer')?.querySelector('label') ?? img)
     check(`${about}is part of the target it belongs to`, target === wanted, true)
   }
-  const isSeen = [seen.some(({ size, percent }) => size === 1440 && percent < 95), seen.some(({ size, percent }) => size === 300 && percent >= 95)]
-  if (innerWidth === 390) check('of a picture 1440 pixels wide and one of 300 the first alone is fitted', isSeen, [true, true])
+  const isSeen = [25, 82].map((wanted) => seen.some(({ percent }) => percent === wanted))
+  if (innerWidth === 390) check('one picture is shown at 25 percent of its size and one at 82', isSeen, [true, true])
 
   const { size, button } = seen.sort((a, b) => b.size - a.size)[0]
   button.focus()
