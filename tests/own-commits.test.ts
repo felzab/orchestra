@@ -94,6 +94,8 @@ test('an agent adds and commits in its own tree without a question', async () =>
     ['git add .'],
     ['git add -A'],
     ['git add -u src'],
+    ['git add -- a.ts'],
+    ['git commit -m "x" -- a.ts'],
     ['git commit -m "x"'],
     ['git commit -a -m "x" -m "- one; two && three > four\nfive"'],
     ['git commit \\\n  -m "x"'],
