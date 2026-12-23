@@ -6,7 +6,7 @@ import { findJob, typeOf, type Job } from './jobs.ts'
 import { guidePages } from './pages.ts'
 import type { AdmittedPlace } from './places.ts'
 import { type Plan, type PlannedItem, type Session, type Stage, stages } from './records.ts'
-import type { BriefPart, JsonValue, ReadingFacts } from './types.ts'
+import type { BriefPart, OrderFacts as AskedWith, JsonValue, ReadingFacts } from './types.ts'
 
 /** What an order is rendered from. */
 export interface Order {
@@ -44,12 +44,18 @@ export interface Order {
   readonly reading?: ReadingFacts
 }
 
-/** The text of the order, each part in its place; a part with nothing to say is left out. */
-export async function renderOrder(order: Order, parts: readonly BriefPart[]): Promise<string> {
-  const { name, job, item, session, base, root, notes } = order
-  const facts = { item, job, session, ...(order.reading === undefined ? {} : { reading: order.reading }) }
+/** The lines each part adds whose condition the order meets, in the order of the parts. */
+export async function askParts(parts: readonly BriefPart[], facts: AskedWith): Promise<readonly string[]> {
   const stands = await Promise.all(parts.map(async (part) => part.applies(facts)))
-  const added = await Promise.all(parts.filter((_part, index) => stands[index]).map((part) => part.text(facts)))
+  return Promise.all(parts.filter((_part, index) => stands[index]).map((part) => part.text(facts)))
+}
+
+/** The text of the order, each part in its place; a part with nothing to say is left out. `added` is from `askParts`. */
+export async function renderOrder(
+  order: Order,
+  added: readonly string[] | Promise<readonly string[]>,
+): Promise<string> {
+  const { name, job, item, base, root, notes } = order
   const header = [briefTexts.agent(name), briefTexts.job(job), briefTexts.item(item.id, oneLine(item.title))]
   if (order.earlier !== null) header.push(briefTexts.succeeds(oneLine(order.earlier.name)))
   if (base !== null) header.push(briefTexts.base(base.branch, base.commit))
@@ -90,7 +96,7 @@ export async function renderOrder(order: Order, parts: readonly BriefPart[]): Pr
     ),
     section(briefTexts.paths, listOf(item.paths.map((path) => quoted(oneLine(path))))),
     section(briefTexts.checklists, listOf(order.checklists.map((path) => quoted(oneLine(path))))),
-    ...added,
+    ...(await added),
     section(briefTexts.always, always.join('\n\n')),
     // Every line indented, the notes are one block of text, in which no line is a heading, a list or a header line, so
     // they cannot open a section that grants a place.
@@ -169,6 +175,8 @@ export interface OrderFacts {
   readonly paths: readonly string[]
   /** The ids of the requirements the order lists under theirs. */
   readonly requirements: readonly string[]
+  /** The paths of its checklists. */
+  readonly checklists: readonly string[]
   /** The stage of the review and the commit that is read. `null` in an order `brief` wrote. */
   readonly stage: { readonly stage: Stage; readonly number: number } | null
   readonly commit: string | null
@@ -199,6 +207,7 @@ export function readFacts(order: string, name: string): OrderFacts | null {
     succeeds: succeedsIn(order),
     paths: listedIn(order, briefTexts.paths, /^- `(.*)`$/),
     requirements: listedIn(order, briefTexts.requirements, /^- (REQ-\d+) · /),
+    checklists: listedIn(order, briefTexts.checklists, /^- `(.*)`$/),
     stage: stage === undefined ? null : { stage, number: Number(number) },
     commit: behind(briefTexts.reads('')),
     reads: listedIn(order, briefTexts.readPaths, /^- `(.*)`$/),

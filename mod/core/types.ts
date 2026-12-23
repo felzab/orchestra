@@ -262,14 +262,23 @@ export interface Hold {
   readonly ask: (operation: Operation, call: Call) => Promise<Refusal | null>
 }
 
-/** What an order is rendered from. */
-interface OrderFacts {
+/** What a part of an order is asked with. */
+export interface OrderFacts {
   readonly item: PlannedItem
   /** The name of the job's page, such as `build`. */
   readonly job: string
   readonly session: Session
   /** What a stage of the review adds. Missing in every order that `review` did not write. */
   readonly reading?: ReadingFacts
+  /**
+   * The call's fields, with `notes` and `paths` as the order holds them: each with its secrets taken out, and each
+   * absolute path spelled.
+   */
+  readonly input: JsonObject
+  /** The work's folder. */
+  readonly folder: string
+  /** The call's, by which an entry reads a setting or the project's folder. */
+  readonly scope: Scope
 }
 
 /** What `review` knows of the reading an order is for. */
@@ -306,15 +315,6 @@ export interface BriefRefusal {
 
 /** What an entry of `BriefRefusal` is asked with. */
 export interface RefusalFacts extends OrderFacts {
-  /**
-   * The call's fields, with `notes` and `paths` as the order holds them: each with its secrets taken out, and each
-   * absolute path spelled.
-   */
-  readonly input: JsonObject
-  /** The work's folder. */
-  readonly folder: string
-  /** The call's, by which an entry reads a setting or the project's folder. */
-  readonly scope: Scope
   /** Whether the session is the work's plan session, the one named `<work>-plan`. */
   readonly isPlanSession: boolean
   /** Whether the project's folder has git. It is asked at the first need, and once for the whole call. */

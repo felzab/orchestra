@@ -39,9 +39,10 @@ export const dispatchRefusals = {
   },
 }
 
-/** What a hold waits for: the person, the week, or, for any other trigger, a landing. */
+/** What a hold waits for: the person, the week, or, for any other trigger, a landing. `rounds` is the limit on fixes. */
 const eventOf = (trigger: string): string => {
   if (trigger === 'go-on') return 'the person goes on'
+  if (trigger === 'rounds') return 'the person has answered whether another round of fixes begins'
   return trigger === 'reset' ? 'the week lets new agents start again' : 'the merge with Git that runs at this moment ends'
 }
 

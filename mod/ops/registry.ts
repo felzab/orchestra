@@ -57,6 +57,7 @@ import { prove } from './prove.ts'
 import { remove } from './remove.ts'
 import { render } from './render.ts'
 import { report } from './report.ts'
+import { readerParts } from './review-orders.ts'
 import { review } from './review.ts'
 import { rule } from './rule.ts'
 import { settle } from './settle.ts'
@@ -84,7 +85,7 @@ function operations($: EngineInterface): readonly Operation[] {
     amend($),
     brief($, briefParts($), briefRefusals($), checklistRules($)),
     report($),
-    review($),
+    review($, { parts: briefParts($), rules: checklistRules($) }),
     judge($),
     settle($),
     prove($),
@@ -120,7 +121,7 @@ function holds(): readonly Hold[] {
 
 /** What every order meeting a part's condition holds besides. */
 function briefParts($: EngineInterface): readonly BriefPart[] {
-  return [gitSincePart($), findingsPart($), savingsPart($)]
+  return [gitSincePart($), findingsPart($), savingsPart($), ...readerParts($)]
 }
 
 /** The reasons for which `brief` refuses an order. */

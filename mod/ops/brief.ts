@@ -13,7 +13,7 @@ import { findOpenSession } from '../core/holder.ts'
 import { findJob, getsTree, jobs, typeOf, type Job } from '../core/jobs.ts'
 import { agentCallOf, type Ordered } from '../core/model.ts'
 import { isPlanning } from '../core/names.ts'
-import { renderOrder, type Earlier, type Order } from '../core/order.ts'
+import { askParts, renderOrder, type Earlier, type Order } from '../core/order.ts'
 import {
   briefFile,
   messagesFile,
@@ -525,7 +525,7 @@ export async function writeBrief(
     const found = await step(briefSteps.findName, () => nextName($, folder, item.id, job))
     if (found.kind === 'unreadable') return endUnreadable(found.file)
     const path = briefFile(folder, found.name)
-    const text = await renderOrder(order(found.name), parts)
+    const text = await renderOrder(order(found.name), askParts(parts, { ...facts, item: gathered.item }))
     const made = await step(briefSteps.writeOrder, () => createText($, call, path, text))
     if (made.kind === 'taken') continue
     const unwritten = endUnwritten(made)

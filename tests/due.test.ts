@@ -50,7 +50,7 @@ const line = (kind: string, given: object): LogLine => ({
 const judged = (agent: string, verdict: 'accepted' | 'sent-back', round = 1): LogLine =>
   line('judged', { agent, round, verdict, reason: null })
 const order = (name: string, succeeds: string | null = null): DueFacts['orders'][number] => ({
-  ...{ name, item: name.split('-')[0] ?? '', succeeds },
+  ...{ name, item: name.split('-')[0] ?? '', succeeds, checklists: [] },
 })
 const planOf = (...items: PlannedItem[]): DueFacts['plan'] => ({ format: 1, sessions: [], items })
 

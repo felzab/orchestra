@@ -54,10 +54,12 @@ export async function gateStand(
     if (ran === undefined) return { kind: 'due', commands: [value] }
     return ran.exitCode === 0 ? { kind: 'passed' } : { kind: 'failed', command: value, exitCode: ran.exitCode }
   }
+  const checks = value as unknown as readonly Check[]
   const newest = runs.at(-1)
-  const red = newest?.commands.find(({ exitCode }) => exitCode !== 0)
+  // One the setting no longer names never runs again, so nothing could take its failure back.
+  const red = newest?.commands.find((ran) => ran.exitCode !== 0 && checks.some(({ command }) => command === ran.command))
   if (red !== undefined && newest?.commit === commit) return { kind: 'failed', command: red.command, exitCode: red.exitCode }
-  const commands = await findDue($, folder, value as unknown as readonly Check[])
+  const commands = await findDue($, folder, checks)
   if (commands.length > 0) return { kind: 'due', commands }
   return red === undefined ? { kind: 'passed' } : { kind: 'failed', command: red.command, exitCode: red.exitCode }
 }

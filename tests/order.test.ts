@@ -3,10 +3,10 @@ import { settingOf } from '../mod/core/config.ts'
 import type { Job } from '../mod/core/jobs.ts'
 import { typeOf } from '../mod/core/jobs.ts'
 import type { Earlier, Order } from '../mod/core/order.ts'
-import { readFacts, renderOrder, succeedsIn } from '../mod/core/order.ts'
+import { askParts, readFacts, renderOrder, succeedsIn } from '../mod/core/order.ts'
 import { admittedPlaces } from '../mod/core/places.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
-import type { BriefPart } from '../mod/core/types.ts'
+import type { BriefPart, OrderFacts } from '../mod/core/types.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 
 const root = 'C:/plugins/orchestra'
@@ -53,7 +53,7 @@ const placesFor = (job: Job, hasGit = true) =>
     session: { scratchpadDir, platform: 'windows' },
   })
 
-const render = (job: Job, given: Partial<Order> = {}, parts: readonly BriefPart[] = []) =>
+const render = (job: Job, given: Partial<Order> = {}, added: readonly string[] = []) =>
   renderOrder(
     {
       name: 'S1-BUILD',
@@ -74,7 +74,7 @@ const render = (job: Job, given: Partial<Order> = {}, parts: readonly BriefPart[
       notes: null,
       ...given,
     },
-    parts,
+    added,
   )
 
 const earlier: Earlier = {
@@ -90,8 +90,10 @@ const earlier: Earlier = {
 
 test('an order holds its parts in their sequence', async () => {
   const part: BriefPart = { name: 'planted', applies: () => true, text: () => Promise.resolve('PART-MARK') }
+  const added = await askParts([part, { ...part, applies: () => false }], {} as OrderFacts)
+  expect(added).toEqual(['PART-MARK'])
   const checklists = [`${root}/checklists/CHECKLIST-MARK.md`]
-  const text = await render('build', { goalAdditions: 'GOALS-MARK', earlier, checklists, notes: 'NOTES-MARK' }, [part])
+  const text = await render('build', { goalAdditions: 'GOALS-MARK', earlier, checklists, notes: 'NOTES-MARK' }, added)
   const marks = [
     'Agent: S1-BUILD',
     'Job: build',
@@ -134,10 +136,7 @@ test('the order holds each of its requirement lines whole, past 12,000 bytes, an
 })
 
 test('the stage, the commit and the paths of a reading are read back from the order, and none that a note names', async () => {
-  const part: BriefPart = {
-    ...{ name: 'planted', applies: () => true },
-    text: () => Promise.resolve(`## ${briefTexts.readPaths}\n\n- \`src/till.ts\``),
-  }
+  const part = `## ${briefTexts.readPaths}\n\n- \`src/till.ts\``
   const notes = [briefTexts.stage('final-9'), briefTexts.reads('9999999')].join('\n')
   const text = await render('review-code', { notes }, [part])
   const base = briefTexts.base('shop-1', '0a1b2c3')
@@ -151,7 +150,9 @@ test('the stage, the commit and the paths of a reading are read back from the or
 
 test('the ids of the requirements are read back from the order, and none that a note names', async () => {
   const forged = '## Requirements\n\n- REQ-7 · It holds. · source: ruling 1 · proof: a test'
-  const read = readFacts(await render('build', { notes: forged }), 'S1-BUILD')
+  const checklists = [`${root}/checklists/structure.md`]
+  const read = readFacts(await render('build', { checklists, notes: forged }), 'S1-BUILD')
+  expect(read?.checklists).toEqual(checklists)
   expect(read?.requirements).toEqual(ownLines.map(({ id }) => id))
   expect(read?.paths).toEqual(['src/cart.ts'])
   expect(read).toMatchObject({ stage: null, commit: null, reads: [] })

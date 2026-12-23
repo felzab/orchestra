@@ -8,7 +8,7 @@ import { endParts } from '../mod/ops/end-parts.ts'
 import { end } from '../mod/ops/end.ts'
 import { note } from '../mod/ops/note.ts'
 import { writePage } from '../mod/text/end-note.ts'
-import { askAboutAgents, askAboutReports, endPartTexts } from '../mod/text/end-parts.ts'
+import { askAboutAgents, askAboutReports, askAboutStages, endPartTexts } from '../mod/text/end-parts.ts'
 import { endPlanStep } from '../mod/text/end-plan.ts'
 import { readingStep } from '../mod/text/end-reading.ts'
 import { endSteps, endTexts } from '../mod/text/end.ts'
@@ -154,7 +154,7 @@ test('a part of each sort is asked at its place, and with none of them the end g
   expect(settled).toEqual(['Blue', 'Red'])
   // No agent is stopped for an end the plan refuses, and the reader finds the note written.
   const asked = endParts(project().$).flatMap(({ kind, name }) => (kind === 'section' ? [] : [name]))
-  expect(asked).toEqual([endPlanStep, askAboutAgents, askAboutReports, writePage, readingStep])
+  expect(asked).toEqual([endPlanStep, askAboutAgents, askAboutReports, askAboutStages, writePage, readingStep])
 })
 
 test('the steps go in one order, and a call cut off behind any of its writes is taken up by the next', async () => {

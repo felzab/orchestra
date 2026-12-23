@@ -15,7 +15,7 @@ export interface SavingsLook {
   readonly sentence: string | null
 }
 
-export type SavingsFacts = Pick<DueFacts, 'work' | 'session' | 'plan' | 'helpers' | 'log'>
+export type SavingsFacts = Pick<DueFacts, 'work' | 'session' | 'plan' | 'helpers' | 'orders' | 'log'>
 
 /** `null` where nothing is due and nothing is to be noted. */
 export function savingsDue(_facts: SavingsFacts): SavingsLook | null {

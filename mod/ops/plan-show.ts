@@ -2,6 +2,7 @@
 // and `end` asks for the last.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
+import { readFacts } from '../core/order.ts'
 import {
   agentsFolder,
   amendmentsFile,
@@ -31,7 +32,8 @@ import {
 import { type TableRow, tableOf } from '../core/requirement-table.ts'
 import { savingsDue } from '../core/savings.ts'
 import type { Call, Found, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
-import { readHeld } from '../io/holder.ts'
+import { readOrders } from '../io/agents.ts'
+import { look, readHeld } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { endUnreadable, nameFile, step } from '../io/work.ts'
@@ -91,17 +93,23 @@ async function lookForSavings(
   plan: Plan,
 ): Promise<string | null> {
   const session = findOpenSession(work)
-  if (session === null) return null
-  const [agents, log] = await Promise.all([
+  // Another conversation can neither send the reader out nor note that it was asked for.
+  if (session === null || (await look($, call)).kind !== 'holds') return null
+  const [agents, orders, log] = await Promise.all([
     readEntries($, agentsFolder(folder), asHelper),
+    readOrders($, folder),
     readLines($, logFolder(folder), asLogLine),
   ])
-  if (agents.unreadable.length > 0 || log.unreadable.length > 0) return null
+  if ([agents, orders, log].some(({ unreadable }) => unreadable.length > 0)) return null
   const helpers = agents.items.map(({ value }) => value)
-  const look = savingsDue({ work, session, plan, helpers, log: log.items })
-  if (look === null) return null
-  if (!look.isNoted) await logLine($, call, 'savings', { why: look.why, agents: look.agents }, work.name)
-  return look.sentence
+  const read = orders.items.flatMap(({ name, text }) => {
+    const facts = readFacts(text, name)
+    return facts === null ? [] : [{ ...facts, name }]
+  })
+  const found = savingsDue({ work, session, plan, helpers, orders: read, log: log.items })
+  if (found === null) return null
+  if (!found.isNoted) await logLine($, call, 'savings', { why: found.why, agents: found.agents }, work.name)
+  return found.sentence
 }
 
 /** What `status` prints of the plan. A file that cannot be read is named by the health block. */
@@ -117,7 +125,7 @@ export function tableSection($: EngineInterface): Section {
   }
 }
 
-/** The plan of the work this folder names, whichever conversation works there: nothing here is written. */
+/** The plan of the work this folder names, whichever conversation works there. */
 async function readStanding(
   $: EngineInterface,
   scope: Scope,

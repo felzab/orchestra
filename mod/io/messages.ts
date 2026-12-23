@@ -4,6 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import { messagesFile, workFile, workFolder } from '../core/paths.ts'
 import { fenceOf } from '../core/report.ts'
 import { asHelper, asWork, type Helper } from '../core/records.ts'
+import { type FixReading, fixReadingOf } from '../core/review-message.ts'
 import type { Found, Gathered, Scope, Written } from '../core/types.ts'
 import { messageTexts } from '../text/messages.ts'
 import { findStarted, isName, recordFile, runs } from './agents.ts'
@@ -120,6 +121,17 @@ export function messagesOf(file: string): readonly { readonly at: string; readon
     at,
     text,
   }))
+}
+
+/**
+ * The fix a reader was last asked to read, by a message that reached it. A later message that asks for something else,
+ * such as to go on, changes nothing. Of the messages up to `since`, the time of its last report, none counts.
+ */
+export function newestFixReading(file: string, since: string | null): FixReading | null {
+  return messagesOf(file)
+    .filter(({ at }) => (since === null || Date.parse(at) > Date.parse(since)) && !isUndelivered(file, at))
+    .map(({ text }) => fixReadingOf(text))
+    .reduce<FixReading | null>((last, one) => one ?? last, null)
 }
 
 /** Whether the file marks the message of `at` as not delivered, by the line `undeliveredLine` words, whatever its reason. */

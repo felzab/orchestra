@@ -166,6 +166,12 @@ test('the check has passed on a commit where its newest run there did, or where 
     ['a list of which one is due', twoProjects, [gated({ [till]: 0, [books]: 0 }), landing], due],
     ['a list of which one failed here', twoProjects, [landing, gated({ [till]: 1 })], failed],
     ['a list of which one failed on another commit', twoProjects, [elsewhere, landing], due],
+    [
+      'a list that names the failed one no longer',
+      twoProjects.filter(({ command }) => command === books),
+      [landing, gated({ [till]: 1 })],
+      { kind: 'passed' },
+    ],
     ['a list of which nothing is due', twoProjects, [landing, gated({ [till]: 0 })], { kind: 'passed' }],
     ['a log that cannot be read', till, [gated({ [till]: 0 }), '{'], { kind: 'unsure', told: [expect.stringContaining(log)] }],
   ]

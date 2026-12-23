@@ -7,7 +7,7 @@ import { noteByHand } from '../text/work.ts'
 import { endStage } from './review-end.ts'
 import { orderFinal } from './review-final.ts'
 import { readFix } from './review-fix.ts'
-import { orderReaders } from './review-orders.ts'
+import { type OrderLists, orderReaders } from './review-orders.ts'
 
 const input: InputSchema = {
   type: 'object',
@@ -33,7 +33,7 @@ const input: InputSchema = {
   additionalProperties: false,
 }
 
-export function review($: EngineInterface): Operation {
+export function review($: EngineInterface, lists: OrderLists): Operation {
   return {
     name: 'review',
     summary: 'Has the work read by agents that wrote none of it, a stage at a time',
@@ -41,7 +41,7 @@ export function review($: EngineInterface): Operation {
     findMisfit,
     callers: ['coordinator'],
     changes: 'the work',
-    handler: (call) => runReview($, call),
+    handler: (call) => runReview($, call, lists),
     byHand: [
       'Send out a reader that wrote none of the work, with the commit to read and the lines it has to meet.',
       noteByHand,
@@ -50,19 +50,20 @@ export function review($: EngineInterface): Operation {
 }
 
 function findMisfit({ stage, item, span, fix, end }: JsonObject): string | null {
-  const given = Object.entries({ item, span, fix }).flatMap(([name, value]) => (value === undefined ? [] : [name]))
-  const [first] = given
-  if (end !== undefined) return first === undefined ? null : texts.notBeside('end', first)
-  if (fix !== undefined) return span === undefined ? null : texts.notBeside('fix', 'span')
-  // Its span is read at a whole; the last reading has the whole work for its span.
-  if (stage === 'final' && first !== undefined) return texts.foreign(first, stage)
-  if (stage === 'whole' && item !== undefined) return texts.foreign('item', stage)
-  return stage === 'slice' && item === undefined ? texts.itemMissing : null
+  if (end !== undefined && fix !== undefined) return texts.notBeside('end', 'fix')
+  // What stands open has its span already.
+  if (span !== undefined && (end ?? fix) !== undefined) return texts.notBeside(end === undefined ? 'fix' : 'end', 'span')
+  if (stage === 'final' && fix !== undefined) return texts.foreign('fix', stage)
+  // The last reading has the whole work for its span.
+  if (stage === 'final' && span !== undefined) return texts.foreign('span', stage)
+  if ((stage === 'final' || stage === 'whole') && item !== undefined) return texts.foreign('item', stage)
+  if (item !== undefined && span !== undefined) return texts.notBeside('item', 'span')
+  return stage === 'slice' && [item, span, fix, end].every((one) => one === undefined) ? texts.itemMissing : null
 }
 
-function runReview($: EngineInterface, call: Call): Promise<Outcome | Passable> {
+function runReview($: EngineInterface, call: Call, lists: OrderLists): Promise<Outcome | Passable> {
   const { stage, fix, end } = call.input
   if (end !== undefined) return endStage($, call)
   if (fix !== undefined) return readFix($, call)
-  return stage === 'final' ? orderFinal($, call) : orderReaders($, call)
+  return stage === 'final' ? orderFinal($, call, lists) : orderReaders($, call, lists)
 }

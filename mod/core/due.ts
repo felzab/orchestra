@@ -36,7 +36,7 @@ export interface DueFacts {
   readonly given: ReadonlyMap<string, { readonly item: string; readonly at: string }>
   /** `null` where a part of it could not be read, since what was judged is then unknown. */
   readonly log: readonly LogLine[] | null
-  readonly orders: readonly (Pick<OrderFacts, 'item' | 'succeeds'> & { readonly name: string })[]
+  readonly orders: readonly (Pick<OrderFacts, 'item' | 'succeeds' | 'checklists'> & { readonly name: string })[]
 }
 
 /** One thing that is due. `key` holds its state, so that a thing whose state has changed is another one. */
