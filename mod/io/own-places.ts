@@ -1,5 +1,5 @@
 // Where an agent of orchestra's reads outside its tree and what it may change: the one answer for the verdict on a tool
-// call and for both fences.
+// call and for both fences. Beside it, what the coordinator reads there.
 import type { EngineInterface } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { scratchFolder, sessionCacheFolder, workFolder } from '../core/paths.ts'
@@ -9,6 +9,7 @@ import { dispatchSteps } from '../text/dispatch.ts'
 import { editFenceSteps } from '../text/edit-fence.ts'
 import { findStarted, isOwnType, lookFor, ownTypeOf } from './agents.ts'
 import { historyOf } from './history.ts'
+import { look } from './holder.ts'
 import { treeOf } from './tree-record.ts'
 import { spellOrNull, spellPath } from './workspace.ts'
 
@@ -70,9 +71,23 @@ export async function placesOf($: EngineInterface, scope: Scope, agentId: string
     }
     return found
   }
-  const pages = ['guide', 'jobs', 'checklists'].map((folder) => `${$.plugin.root}/${folder}`)
-  const reads = kept === null ? [] : [workFolder(roots, kept.work), ...pages]
+  const reads = kept === null ? [] : [workFolder(roots, kept.work), ...ownPages($)]
   return { session, reads, scratch, changes }
+}
+
+/**
+ * The folders the coordinator reads outside the project: orchestra's own pages, and the folder of the work this
+ * conversation holds, which `begin` takes before `open`. Whoever compares a path spells them.
+ */
+export async function coordinatorReads($: EngineInterface, scope: Scope): Promise<readonly string[]> {
+  const standing = await look($, scope)
+  const works = standing.kind === 'holds' ? [workFolder(scope.place.roots, standing.held.work)] : []
+  return [...works, ...ownPages($)]
+}
+
+/** The folders of orchestra's own pages. */
+function ownPages($: EngineInterface): readonly string[] {
+  return ['guide', 'jobs', 'checklists'].map((folder) => `${$.plugin.root}/${folder}`)
 }
 
 const mainCheckouts = new Map<string, string>()

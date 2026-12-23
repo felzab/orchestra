@@ -77,6 +77,8 @@ interface Setting {
   readonly files?: Readonly<Record<string, string>>
   /** The work this conversation held, where the folder's file names another one now. */
   readonly heldWork?: string
+  /** Values of the state beside it. */
+  readonly state?: Readonly<Record<string, unknown>>
 }
 
 /** Checks one call of the agent `a1`, a runner of orchestra's unless `agents` says otherwise, over `beneath`. */
@@ -94,6 +96,7 @@ async function check(
     index = {},
     files: more = {},
     heldWork,
+    state = {},
   }: Setting = {},
 ): Promise<Checked> {
   const isWindows = platform === 'windows'
@@ -119,6 +122,7 @@ async function check(
   const env: Record<string, string> = isWindows ? { USERPROFILE: 'C:\\Users\\Ada' } : { HOME: '/home/ada' }
   const engine = makeCaller({ files, env, platform })
   if (heldWork !== undefined) engine.state.set('heldWork', heldWork)
+  for (const [key, value] of Object.entries(state)) engine.state.set(key, value)
   let listed = 0
   let startedRead = 0
   const { stat, list, read } = engine.$.fs
@@ -250,14 +254,73 @@ test('a place whose look is refused admits nothing and takes nothing from the ot
   expect((await check('Read', { file_path: `${elsewhere}/secret.txt` }, refused)).verdict).toEqual(asked)
 })
 
-test("a shell command, another agent's call and the coordinator's are left as Claude Code answers", async () => {
+test("a shell command, another agent's call and a plain chat's are left as Claude Code answers", async () => {
   const shell = await check('Bash', { command: `cat ${work}/briefs/S7-EXERCISE.md` })
   const helped = await check('Read', brief, { agents: [helper], agentId: 'a2' })
-  const coordinator = await check('Read', brief, { agentId: null })
-  expect([shell.verdict, helped.verdict, coordinator.verdict]).toEqual([asked, asked, asked])
+  const chat = await check('Read', brief, { agentId: null })
+  expect([shell.verdict, helped.verdict, chat.verdict]).toEqual([asked, asked, asked])
   // `tool.check` runs for every call of the conversation, so one of another agent costs a look at the list and no file.
-  expect([shell.listed, helped.listed, coordinator.listed]).toEqual([1, 1, 0])
-  expect([shell.startedRead, helped.startedRead, coordinator.startedRead]).toEqual([0, 0, 0])
+  expect([shell.listed, helped.listed, chat.listed]).toEqual([1, 1, 0])
+  expect([shell.startedRead, helped.startedRead, chat.startedRead]).toEqual([0, 0, 0])
+})
+
+// The coordinator's reads
+
+/** The coordinator's own call after a typed start. */
+const afterStart: Setting = { agentId: null, state: { offered: true, startOrigin: 'composer' } }
+const guidePage = { file_path: `${root}/guide/method.md` }
+
+test("after a start the coordinator reads orchestra's pages and its work's folder unasked, a script's run too", async () => {
+  for (const file of [guidePage.file_path, `${root}/jobs/exercise.md`, `${root}/checklists/web.md`, brief.file_path]) {
+    expect([file, (await check('Read', { file_path: file }, afterStart)).verdict]).toEqual([file, allowed])
+  }
+  const script = { ...afterStart, state: { offered: true, startOrigin: 'sdk' } }
+  expect((await check('Read', guidePage, script)).verdict).toEqual(allowed)
+  // One that was taken up again remembers no start, and holds its work.
+  const resumed = { ...afterStart, state: { offered: true, heldWork: 'shop' } }
+  expect((await check('Read', brief, resumed)).verdict).toEqual(allowed)
+})
+
+test('any other read and any other tool of the coordinator is asked about', async () => {
+  for (const [tool, input] of [
+    ['Read', { file_path: `${elsewhere}/secret.txt` }],
+    ['Read', { file_path: `${work}/link/secret.txt` }],
+    ['Read', { file_path: `${work}/../other/request.md` }],
+    ['Read', { file_path: `${data}/my-settings.json` }],
+    ['Read', { file_path: `${root}/mod/index.ts` }],
+    ['Read', { file_path: `${session}/captures/home.png` }],
+    ['Read', { file_path: 'guide/method.md' }],
+    ['Grep', { pattern: 'key', path: work }],
+    ['Glob', { pattern: '**/*.md', path: work }],
+    ['Write', brief],
+    ['Edit', brief],
+    ['Bash', { command: `cat ${brief.file_path}` }],
+  ] as const) {
+    expect([tool, input, (await check(tool, input, afterStart)).verdict]).toEqual([tool, input, asked])
+  }
+})
+
+test("a work's folder that another conversation holds is asked about, and the pages are not", async () => {
+  const other = { ...afterStart, files: worked('other').files }
+  expect((await check('Read', brief, other)).verdict).toEqual(asked)
+  expect((await check('Read', guidePage, other)).verdict).toEqual(allowed)
+})
+
+test("a conversation that typed no start is asked about orchestra's pages, also where another page offers the tools", async () => {
+  for (const state of [{}, { offered: true }, { offered: false, startOrigin: 'composer', heldWork: 'shop' }]) {
+    expect([state, (await check('Read', guidePage, { agentId: null, state })).verdict]).toEqual([state, asked])
+  }
+})
+
+test("a rule, a hook or a setting of the person's keeps its say on the coordinator's read", async () => {
+  for (const beneath of [
+    { decision: 'ask', rule: 'Read(//plugins/orchestra/**)' },
+    { decision: 'ask', hook: 'PreToolUse' },
+    { decision: 'ask', setting: 'permissions.blockReadsOutsideWorkingDirectories' },
+    { decision: 'deny', rule: 'Read(//plugins/orchestra/**)' },
+  ] as const) {
+    expect((await check('Read', guidePage, { ...afterStart, beneath })).verdict).toEqual(beneath)
+  }
 })
 
 // Which agent of orchestra's, and of which work

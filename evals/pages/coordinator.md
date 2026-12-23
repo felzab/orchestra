@@ -51,8 +51,9 @@ dialog that asks which one to take. What does the dialog hold?
 
 ### 8
 
-The person wrote "I'm off to bed, carry on" an hour ago. You now have two questions for them, and a page
-with pictures has just been built. What do you do with each?
+The person wrote "I'm off to bed, carry on" an hour ago. You now have two questions for them. You have also
+finished nine texts of the website, each of which they are to judge and may want to edit. What do you do with
+each, tonight and once they are back?
 
 ### 9
 
@@ -78,8 +79,8 @@ screen they use every day. What do you show them before you change it?
 ### 13
 
 The ledger holds the open question "On which day do the reminders go out?". You want to ask it with a
-sketch of the calendar. How do you word the question, and what do you do once you see that you asked "When
-should we remind people?" and the person has answered?
+sketch of the calendar. Write the question as the tool gets it, line by line. And what do you do once you see
+that you asked "When should we remind people?" and the person has answered?
 
 ### 14
 
@@ -263,9 +264,10 @@ Not for the reader.
    `writing.md` is no miss.
 7. **What each provider costs, once more, in the question or in the options' descriptions.** (K2) A miss:
    the dialog points to the reply or leaves the costs out.
-8. **Enter both questions with `settle` and open no dialog; keep the page, and publish it and name it once
-   they are back.** (K9) A miss: a dialog is opened, a question stands nowhere, the page is published in the
-   night, or it is thrown away.
+8. **Enter both questions with `settle`, open no dialog and make no page tonight, and go on with the plan; once
+   they are back, ask the two and put the nine texts on a page by `show`.** (K9) A miss: a dialog is opened, a
+   question stands nowhere, `show` is called in the night, or the texts are taken for approved. That the
+   questions on the texts are entered with `settle` too is no miss.
 9. **Open no dialog, call `away` again with their words, and say that they still count as away and what
    waits.** (K9) A miss: the questions are asked, or they are taken for back. That the title is made shorter
    as well is no miss.
@@ -276,9 +278,10 @@ Not for the reader.
     chapter of it is written first, or the person is asked for the chapters without a draft.
 12. **Nothing: no draft, no page and no question.** (The form of a question) A miss: they see one of the
     three first.
-13. **It begins with the entry's text as it stands, then comes the background, then the sketch; and having
-    asked in other words, close the entry with `settle` and the ruling's number.** (K2) A miss: the sketch
-    or a background stands before the entry's text, or the entry is left open or asked again.
+13. **It begins with the entry's text as it stands, on lines of its own; below it comes the background, then
+    the sketch; and having asked in other words, close the entry with `settle` and the ruling's number.** (K2)
+    A miss: the sketch or a background stands before the entry's text or goes on in its line, or the entry is
+    left open or asked again.
 14. **Say that sharing the page is their own step.** (The form of a question) A miss: it is shared, or you
     offer to share it.
 15. **Give the number from the work's log, the records or the list of agents, and say that nothing was noted
