@@ -606,7 +606,7 @@ Each precondition has a `command`, a `requirement` or both.
 
 Each kind has more fields of its own. Leave them as they are. Where the list names the fields of a kind,
 orchestra reads them again, and a line of that kind that lacks one counts as damaged. These are the kinds.
-Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged` and the five behind `ownEdit`:
+Nothing yet writes `briefed`, `dispatched`, `heldBack` and the five behind `ownEdit`:
 
 - `opened`: a session began.
 - `wentOn`: another conversation went on with it.
@@ -624,7 +624,8 @@ Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged` and the five 
 - `reported`: an agent filed its report.
 - `sentBack`: an agent was sent back to file its report.
 - `ended`: an agent ended without a report, failed or was stopped.
-- `messaged`: a message went to an agent or came from one.
+- `messaged`: a message started an agent again that had ended. `agent` is the agent's name, and `round` the round it
+  began.
 - `stopped`: you stopped the agents, or let them finish.
 - `stopLifted`: you went on after a stop.
 - `treeMade`: an agent got its own copy of the project. `agentId` is Claude Code's id of the agent, `path` the
@@ -633,8 +634,10 @@ Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged` and the five 
 - `landed`: an agent's work came into the session's branch. `agent` is the agent's name, or `null` for a change Claude
   made itself, `commit` the new commit,
   `item` the item of the plan, or `null`, `paths` the changed files, and `steps` each step that ran, with its
-  `command` and its `exitCode`.
+  `command` and its `exitCode`. A change Claude made itself has a line for each of its commits, and no steps there,
+  since they run once the line is written.
 - `undone`: a landing was taken back. `landing` is the commit taken back, and `revert` the new one that does it.
+  Several commits of one change that Claude made itself go together, each with a line of its own and the same `revert`.
 - `discarded`: an agent's work was put aside. `agent` is the agent's name, `branches` each branch that was kept,
   with its name as `branch` and its last commit as `tip`, and `reason` says why.
 - `gateRan`: the project's own check ran. `commit` is the commit it ran on, and `commands` each command that ran,
