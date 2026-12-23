@@ -2,7 +2,6 @@
 // Claude Code's page tools.
 import type { EngineInterface } from 'claude-code'
 import type { Scope } from '../core/types.ts'
-import { readAway } from '../io/away.ts'
 import { readSettings } from '../io/config.ts'
 import { showPublishTexts as texts } from '../text/show-publish.ts'
 
@@ -29,6 +28,5 @@ export async function publishWay(
     ...(link === null ? [texts.first(path), texts.handOver, texts.declare] : [texts.later(path, link), texts.newPage]),
     texts.reply,
   ]
-  if ((await readAway($, scope)) !== null) return { what: 'file', told: [texts.away(path), ...told] }
   return { what: value === 'ask' ? 'ask' : 'publish', told }
 }

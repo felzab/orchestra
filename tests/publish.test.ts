@@ -1,13 +1,12 @@
 import { expect, test } from 'claude-code/testing'
 import { makeScope } from '../mod/events/session.ts'
 import { publishWay } from '../mod/ops/show-publish.ts'
-import { data, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { data, makeCaller, me, run, worked } from './caller.ts'
 
 type Files = Readonly<Record<string, string>>
 
 const path = '/tmp/scratchpad/pages/shop-1-1.html'
 const link = 'https://claude.ai/artifact/shop'
-const record = `${data}/shop/work.json`
 
 async function wayOf(files: Files, earlier: string | null = null) {
   const { $ } = makeCaller({ files })
@@ -16,8 +15,6 @@ async function wayOf(files: Files, earlier: string | null = null) {
 }
 const set = (value: string): Files => ({ [`${data}/my-settings.json`]: JSON.stringify({ publishPages: value }) })
 const { files: here = {} } = worked(me)
-const away = { ...(JSON.parse(here[record] ?? '') as object), away: { since: recorded.createdAt, words: 'Back at six.' } }
-const gone: Files = { ...here, [record]: JSON.stringify(away) }
 
 test('a page is published or asked about by what the person set, and otherwise stays a file that is named', async () => {
   const cases: readonly (readonly [Files, string, string])[] = [
@@ -36,17 +33,6 @@ test('a page is published or asked about by what the person set, and otherwise s
     // Nothing of how a page is published reaches the coordinator where it stays a file.
     expect(way.text.includes('page tools')).toBe(what !== 'file')
   }
-})
-
-test('a page waits as a file while the person is away, and what was set follows once they have written', async () => {
-  for (const value of ['always', 'ask']) {
-    const { what, told } = await wayOf({ ...gone, ...set(value) })
-    expect([value, what]).toEqual([value, 'file'])
-    expect(told[0]).toContain(path)
-    expect(told[0]).toContain('Once they have written again')
-    expect(told.slice(1)).toEqual((await wayOf({ ...here, ...set(value) })).told)
-  }
-  expect(await wayOf({ ...gone, ...set('never') })).toEqual(await wayOf(set('never')))
 })
 
 test('the question comes before the publish in each round, and the first alone hands over its link and declares', async () => {
