@@ -190,6 +190,9 @@ test('begin says how a folder without a commit gets Git, and offers none where n
     const said = (await linesIn({ ...$, session })).join('\n')
     expect([name, said]).toEqual([name, expect.stringContaining(says)])
     expect([name, said.includes(offer)]).toEqual([name, isOffered])
+    // What to do after the person's answer comes with its question, and with no other folder.
+    expect([name, said.includes('> Then I stop here; nothing in your folder')]).toEqual([name, isOffered])
+    expect([name, said.includes('`robocopy "<from>"')]).toEqual([name, said.includes('copy it to `')])
   }
 })
 

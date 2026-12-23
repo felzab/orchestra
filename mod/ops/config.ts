@@ -10,7 +10,7 @@ import {
 } from '../core/config.ts'
 import type { Call, JsonObject, Operation, Outcome, Written } from '../core/types.ts'
 import { commandsIn, commandsOf, withoutYes } from '../io/command-approval.ts'
-import { changeSettings, entryNames, isSame, readSettings, settingsPath, type Settings } from '../io/config.ts'
+import { changeSettings, entryNames, findWrongIn, isSame, readSettings, settingsPath, type Settings } from '../io/config.ts'
 import { askCredits } from '../io/extra-usage.ts'
 import { logLine } from '../io/log.ts'
 import { refuse } from '../io/work.ts'
@@ -22,10 +22,6 @@ import { storeTexts } from '../text/store.ts'
 import { noteByHand } from '../text/work.ts'
 import { holdKey, saveProject } from './config-project.ts'
 import { answerSetUp } from './config-setup.ts'
-
-/** The schemas of these entries, as fields of an object. */
-const schemasOf = (names: readonly EntryName[]) =>
-  Object.fromEntries(names.map((name) => [name, configSchema.properties[name]] as const))
 
 /** What `set` takes, so that a wrong name or value is refused before anybody's folder is taken. */
 const settable = Object.fromEntries(
@@ -46,24 +42,18 @@ export function config($: EngineInterface): Operation {
           additionalProperties: false,
         },
         setup: { type: 'string', enum: ['questions', 'done'], description: configTexts.setup },
-        answers: {
-          type: 'object',
-          description: configTexts.answers,
-          properties: schemasOf(['usageStopPercent', 'faultReports', 'publishPages']),
-          additionalProperties: false,
-        },
-        project: {
-          type: 'object',
-          description: configTexts.project,
-          properties: schemasOf(['gate', 'land.steps', 'tree.setup']),
-          additionalProperties: false,
-        },
+        answers: { type: 'object', description: configTexts.answers },
+        project: { type: 'object', description: configTexts.project },
         words: { type: 'string', minLength: 1, description: configTexts.words },
       },
       additionalProperties: false,
     },
     // What is passed over in silence would read as saved.
     findMisfit: ({ set, setup, answers, project, words }) => {
+      const wrong =
+        findWrongIn('answers', answers, ['usageStopPercent', 'faultReports', 'publishPages']) ??
+        findWrongIn('project', project, ['gate', 'land.steps', 'tree.setup'])
+      if (wrong !== null) return wrong
       if ([set, setup, project].filter((field) => field !== undefined).length > 1) return configTexts.oneAlone
       if (words !== undefined && project === undefined) return configTexts.wordsAlone
       return answers !== undefined && setup !== 'done' ? configTexts.answersAlone : null

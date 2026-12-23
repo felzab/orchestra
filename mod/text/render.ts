@@ -26,7 +26,12 @@ export const renderTexts = {
     'No browser was found on this computer, so no picture was taken of the page. Looked for: ' +
     `${names.join(', ')}. Install one of them, and make the same call again.`,
 
-  browser: (name: string): string => `The browser used was ${name}.`,
+  browser: (name: string, path: string): string => `The browser used was ${name}, at ${path}.`,
+  // What `begin` says of it for new work
+  willUse: (name: string, path: string): string =>
+    `The browser with which \`render\` takes pictures of a page here is ${name}, at ${path}. Look for no other.`,
+  noneHere: (names: readonly string[]): string =>
+    `This computer has no browser with which \`render\` takes pictures of a page. Looked for: ${names.join(', ')}.`,
   taken: (path: string, size: Size): string => `- ${path}: ${pixels(size)}`,
   late: (width: number, browser: string): string =>
     `- No picture at width ${String(width)}: ${browser} had not finished after 20 seconds and was ended. That happens ` +

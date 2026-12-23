@@ -20,7 +20,9 @@ export const ruleTexts = {
     'What it holds for: what was asked alone, this session or this work. What they want from now on is no ruling: a ' +
     "setting goes to config, and anything else into Claude's memory or a CLAUDE.md.",
   number: 'A ruling that stands, by its number: with "reach" alone it gets that reach, and its words stay.',
-  sets: 'The settings those words give a value for this session or this work, such as {"reviewFixRounds": 3}.',
+  sets:
+    'The settings those words give a value for this session or this work, by the names and values of "set" in config, such ' +
+    'as {"thoroughness": "quick"}.',
   withdraw:
     'What those words take back: a ruling by its number, or the yes to a command by the command as it stands in the settings.',
 

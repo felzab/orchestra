@@ -30,6 +30,25 @@ const installBy = (command: string): string =>
 
 const damage = 'and that can damage what Git keeps there.'
 
+/** What follows a yes to the copy of a synced folder. */
+const copying = [
+  '  After a yes to the copy look first whether something stands at that place. Where it does, call `begin` again for a ' +
+    'free one. Then copy the whole folder in your own shell:',
+  '  - Windows: `robocopy "<from>" "<to>" /E /XJ /R:2 /W:2`, in Git Bash with `MSYS_NO_PATHCONV=1` in front. An exit ' +
+    'code of 8 or more means that something failed; a lower one is no failure.',
+  '  - Elsewhere: `mkdir -p "<the folder above to>" && cp -Rp "<from>" "<to>"`. Any exit code but 0 means that ' +
+    'something failed.',
+  '  Then delete from the copy, and never from the old folder, what the service left at its top, or the copy counts as ' +
+    'synced too: `.stfolder`, `.dropbox.cache`, `.sync_*.db*`, `._sync_*.db*`, `.shortcut-targets-by-id`, ' +
+    '`.tmp.driveupload` and `.tmp.drivedownload`. Of the two with `sync_` delete only those that hold nothing but digits ' +
+    'and the letters a to f between `_` and `.db`.',
+  '  Open no work here. Where the copy went through, the reply is this:',
+  '> Your copy is ready. Open the folder `<to>` in a new session and send this: `/orchestra:start <the request, word for ' +
+    'word>`. In a terminal you can stay in this conversation: type `/cd <to>` first.',
+  '  Where something failed, name in its place each file that is missing. The text above comes once nothing is missing, ' +
+    'or once the person says that it does not matter.',
+]
+
 /** Where the folder is refused too, work that builds has ended already, and a plan alone is asked about. */
 function synced(
   { service, isCertain, copyTo }: Extract<Note, { readonly kind: 'synced' }>,
@@ -52,6 +71,7 @@ function synced(
       `> - Yes, copy it (recommended). ${copy}`,
       '> - No. Then I stop here, and nothing is changed. Claude itself works here as before: just write what you ' +
         'want, without `/orchestra:start`.',
+      ...copying,
     ].join('\n')
   }
   const whereToLook =
@@ -65,6 +85,7 @@ function synced(
     `> - Yes, or I am not sure: copy it to \`${copyTo}\` (recommended). ${copy}`,
     '> - No, it is not synced. I work here.',
     '  Open no work here before that no, and then call `open` with `place` at `stay`.',
+    ...copying,
   ].join('\n')
 }
 
@@ -140,6 +161,10 @@ export const folderTexts = {
         'place of "With your yes I set one up", and at the end of the turn that it is done. For a planned session look in ' +
         "the work's `rulings.jsonl` whether that approval says that Git is set up in this folder. Where it does " +
         'not, the typed start is no yes to Git: ask for it before you call `open`.',
+      '  After a no to that playback the reply is this:',
+      '> Then I stop here; nothing in your folder was changed. Orchestra needs Git so that several agents can work ' +
+        "without getting in each other's way and every step can be undone. Claude itself works here as before: just " +
+        'write what you want, without `/orchestra:start`.',
     ].join('\n'),
   begun:
     '  Orchestra began to set Git up here and was cut off before the first Git commit. `open` finishes that: the ' +
@@ -151,7 +176,7 @@ export const folderTexts = {
   large: (bytes: number, isCut: boolean): string => {
     const minutes = Math.round(bytes / largeFrom)
     return [
-      '  It holds this too:',
+      '  The playback holds this too:',
       `> Setting Git up here takes ${amount(isCut)} ${String(minutes)} ${minutes === 1 ? 'minute' : 'minutes'} and ` +
         `${folderTexts.size(bytes, isCut)} of space, and the copy each agent works in takes as much again. If you mean ` +
         'only a part of this folder, open that subfolder instead. With your yes I take the whole folder.',

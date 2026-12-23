@@ -30,6 +30,7 @@ import { awayTexts } from '../text/away.ts'
 import { movedFolderSteps, movedFolderTexts } from '../text/moved-folder.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, statePage, type Unplanned, workSteps, workTexts } from '../text/work.ts'
+import { browserSection } from './render.ts'
 import { printSections, tellFault } from './sections.ts'
 import { type ByHand, parts, startParts, type View } from './start-parts.ts'
 import { liftStop } from './stop.ts'
@@ -120,7 +121,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
     if (settled.kind !== 'free') return endUnsettled(settled)
     const swept = await sweepUp($, call)
     // The note says that the other conversation steps back, which it does at `open`.
-    return ran([(await show([])).text, ...swept])
+    return ran([(await show([], [browserSection($)])).text, ...swept])
   }
 
   if (name !== undefined) {
@@ -153,7 +154,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
           ? workTexts.noneWaits
           : workTexts.severalWait,
     ],
-    standingShut === null && first === undefined ? [offerMoved($, both.all.items)] : [],
+    standingShut === null && first === undefined ? [offerMoved($, both.all.items), browserSection($)] : [],
   )
   return { ...ran([shown.text, ...swept]), kind: standingShut === null ? 'ran' : 'failed' }
 }

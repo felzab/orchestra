@@ -198,6 +198,19 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
   }
 })
 
+test('only a requirement that is still to be built here is said to be on no part of the plan', async () => {
+  const cases: readonly (readonly [Partial<PlannedRequirement>, string])[] = [
+    [{}, 'still open · not yet given to any part of the plan · shop-1'],
+    [{ dropped: { ruling: 1 } }, 'given up on your word · shop-1'],
+    [{ notBuilt: 'AM-1' }, 'left out by a change of the plan · shop-1'],
+    [{ carried: { holder: 'person', ruling: 1 } }, 'passed on to you · shop-1'],
+  ]
+  for (const [change, says] of cases) {
+    const { text } = await show({ items: [], requirements: [requirement(1, change)] })
+    expect(text).toContain(`- REQ-1 "The till adds up.": ${says}\n`)
+  }
+})
+
 test('what cannot be read may hold a wish, so it is named with exit code 1', async () => {
   for (const file of ['rulings.jsonl', 'amendments.jsonl', 'ledger/0001.jsonl', 'plan.json']) {
     const { text, exitCode } = await show({ files: { [`${shop}/${file}`]: '{"number": 1,\n' } })

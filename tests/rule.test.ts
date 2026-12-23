@@ -116,6 +116,7 @@ test('a call that is no ruling is refused, and nothing is written', async () => 
     { input: { words, sets: days, reach: 'question' }, says: '"keepWorkingFilesDays" is changed', exitCode: 2 },
     { input: { number: 2, reach: 'question' }, says: '"reviewFixRounds" is changed', exitCode: 1 },
     { input: { words, sets: { keepWorkingFilesDays: -1 }, reach: 'work' }, says: 'sets.keepWorkingFilesDays', exitCode: 2 },
+    { input: { words, sets: { colour: 'red' }, reach: 'work' }, says: 'there is no field "sets.colour"', exitCode: 2 },
     { input: { number: 7, reach: 'work' }, says: ruleTexts.notStanding(7), exitCode: 1 },
     { input: { withdraw: 'make', words }, says: ruleTexts.noYes('make'), exitCode: 1 },
     { input: { words, reach: 'work' }, says: '', exitCode: 1, caller: 'agent' },

@@ -1,7 +1,7 @@
 // Records what the person decided in the chat, gives a ruling another reach, or takes something back on their word. No
 // line of the record is changed: each of the three adds one, and the words are recorded before anything else is done.
 import type { EngineInterface } from 'claude-code'
-import { configSchema, countsIn, isEntry } from '../core/config.ts'
+import { countsIn, isEntry } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { policiesFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import { asPolicy, asRuling, asWork, type Ruling } from '../core/records.ts'
@@ -9,7 +9,7 @@ import { standingRulings } from '../core/sources.ts'
 import { unmarkedFor } from '../core/standing-answers.ts'
 import type { Call, JsonObject, Operation, Outcome, Schema } from '../core/types.ts'
 import { forgetYes } from '../io/command-approval.ts'
-import { isSame, readSettings } from '../io/config.ts'
+import { findWrongIn, isSame, readSettings } from '../io/config.ts'
 import { askCredits } from '../io/extra-usage.ts'
 import { look } from '../io/holder.ts'
 import { readForPerson } from '../io/questions.ts'
@@ -47,18 +47,13 @@ export function rule($: EngineInterface): Operation {
         words: { ...text, description: ruleTexts.words },
         question: { ...text, description: ruleTexts.question },
         reach: { enum: ['question', 'session', 'work'], description: ruleTexts.reach },
-        sets: {
-          type: 'object',
-          properties: configSchema.properties,
-          additionalProperties: false,
-          description: ruleTexts.sets,
-        },
+        sets: { type: 'object', description: ruleTexts.sets },
         number: { ...ordinal, description: ruleTexts.number },
         withdraw: { anyOf: [ordinal, text], description: ruleTexts.withdraw },
       },
       additionalProperties: false,
     },
-    findMisfit: (input) => findWrong(input),
+    findMisfit: (input) => findWrongIn('sets', input.sets) ?? findWrong(input),
     callers: ['coordinator'],
     changes: 'the work',
     handler: (call) => runRule($, call),

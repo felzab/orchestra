@@ -89,7 +89,9 @@ test('the coordinator, a writer and a runner get a picture in their own folder, 
     const path = `${cache}/${folder ?? ''}/home-390.png`
     expect([exitCode, shop.started.length, shop.pictures()]).toEqual(folder === null ? [1, 0, []] : [0, 1, [path]])
     expect(faultsIn(shop)).toEqual([])
-    if (folder !== null) expect(text).toContain(`${path}: 390 by 900 pixels`)
+    if (folder === null) continue
+    expect(text).toContain(`${path}: 390 by 900 pixels`)
+    expect(text).toContain('Chrome, at /usr/bin/google-chrome.')
   }
 })
 

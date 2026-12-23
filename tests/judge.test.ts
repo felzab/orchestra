@@ -183,7 +183,7 @@ test('the landing is named only where the report is accepted, calls each id met,
   }
 })
 
-test('a long report is answered in 1,500 bytes, with every id not met named and every other finding counted', async () => {
+test('a long report is answered in 1,500 bytes, with every id not met named and every other finding by its number', async () => {
   const titles = Array.from({ length: 40 }, (_, index) => `Größenänderung überschreibt die Prüfsumme Nr. ${String(index)}`)
   // The important ones stand last in the report.
   const findings = titles.map((title, index) => finding(title, index >= 37 ? 'important' : index < 5 ? 'optional' : 'minor'))
@@ -194,13 +194,17 @@ test('a long report is answered in 1,500 bytes, with every id not met named and 
   expect(made.lines()).toHaveLength(40)
   expect(titles.slice(37).filter((title) => !text.includes(title))).toEqual([])
   expect(text).toContain('src/till.ts does not exist')
-  const named = (weight: string): number => text.split('\n').filter((line) => line.includes(`, ${weight}: `)).length
-  const left = { important: 0, minor: 32 - named('minor'), optional: 5 - named('optional') }
-  expect(left.minor).toBeLessThan(32)
-  expect(text).toContain(judgeTexts.leftOut(left, ledger))
+  // The optional ones stand first in the report, and an entry has the number of its place there.
+  const idsFrom = (first: number, count: number) => Array.from({ length: count }, (_, index) => `L-${String(first + index)}`)
+  const left = (weight: string, ids: readonly string[]) =>
+    [weight, ids.filter((id) => !text.includes(`- ${id}, ${weight}: `))] as const
+  const [minor, optional] = [left('minor', idsFrom(6, 32)), left('optional', idsFrom(1, 5))]
+  expect(minor[1].length).toBeLessThan(32)
+  const page = reportPage(shop, name, 1)
+  expect(text).toContain(judgeTexts.leftOut([minor, optional], page))
   expect(text).toContain(judgeTexts.landing(name, 'S1'))
 
-  // The ids alone pass the limit, so everything else is a count.
+  // The ids not met alone pass the limit, so no finding stands with its words.
   const many = makeShop()
   const ids = Array.from({ length: 70 }, (_, index) => `REQ-${String(index + 100)}`)
   many.report({
@@ -211,9 +215,11 @@ test('a long report is answered in 1,500 bytes, with every id not met named and 
   })
   const crowded = (await many.judge()).text
   expect(ids.filter((id) => !crowded.includes(`${id} (`))).toEqual([])
-  expect(crowded).toContain(judgeTexts.moreWrong(2, reportPage(shop, name, 1)))
-  expect(crowded).toContain(judgeTexts.untried(1, reportPage(shop, name, 1)))
-  expect(crowded).toContain(judgeTexts.leftOut({ important: 3, minor: 32, optional: 5 }, ledger))
+  expect(crowded).toContain(judgeTexts.moreWrong(2, page))
+  expect(crowded).toContain(judgeTexts.untried(1, page))
+  // Those of the ids not met come first.
+  const all = [['important', idsFrom(108, 3)], ['minor', idsFrom(76, 32)], ['optional', idsFrom(71, 5)]] as const
+  expect(crowded).toContain(judgeTexts.leftOut(all, page))
 })
 
 test('an id not met stands in the words of the plan, in one entry also once they were amended, and a review orders no repair', async () => {

@@ -38,6 +38,11 @@ interface GivenItem extends Partial<Omit<PlannedItem, 'requirements' | 'landed'>
   readonly requirements?: readonly GivenRequirement[]
 }
 
+/** The same as the call has it, where a new requirement may stand without an id. */
+interface CalledItem extends Omit<GivenItem, 'requirements'> {
+  readonly requirements?: readonly Partial<GivenRequirement>[]
+}
+
 /** A new session, or by its name a standing one with what changes. */
 interface GivenSession extends Partial<Omit<PlannedSession, 'number' | 'state'>> {
   readonly state?: 'dropped'
@@ -50,7 +55,7 @@ interface GivenSession extends Partial<Omit<PlannedSession, 'number' | 'state'>>
 /** The fields of a call, each text without its secrets. */
 export interface PlanCall {
   readonly requirements?: readonly AddedRequirement[]
-  readonly items?: readonly GivenItem[]
+  readonly items?: readonly CalledItem[]
   readonly context?: readonly (number | string)[]
   readonly sessions?: readonly GivenSession[]
 }
@@ -123,8 +128,7 @@ export function changePlan(
     said: [],
   }
   const lineIds = addRequirements(draft, call.requirements ?? [], facts)
-  addWhole(draft, call.items ?? [], facts)
-  changeItems(draft, call.items ?? [], facts.work)
+  changeItems(draft, addWhole(draft, call.items ?? [], facts), facts.work)
   changeSessions(draft, call.sessions ?? [], facts.work)
   tellLosses(draft, old, facts)
 
@@ -198,20 +202,10 @@ function addRequirements(draft: Draft, given: readonly AddedRequirement[], facts
   const added: string[] = []
   const matched: { id: string; place: string }[] = []
   const take = (one: AddedRequirement | NewLine, place: string, nameOf: (part: string) => string): string => {
-    draft.faults.push(...faultsIn(one, nameOf, facts), ...unknownIn(one.needs ?? [], nameOf('needs'), standing))
-    // A call that was cut short behind the plan left its requirements here, and the same call finds them by their words.
-    const same = draft.requirements.find((each) => words.every((word) => (each[word] ?? null) === (one[word] ?? null)))
-    if (same !== undefined) {
-      matched.push({ id: same.id, place })
-      return same.id
-    }
-    // An id that stands in the file alone is taken too.
-    const id = `REQ-${String(highest([...draft.requirements, ...facts.met]) + 1)}`
-    const { statement = '', source, proof, kind, needs = [] } = one
-    // A requirement with a fault is never written, so what it lacks may stand as empty.
-    const whole = { id, statement, source: source ?? '', proof: proof ?? '', ...(kind ? { kind } : {}) }
-    draft.requirements = [...draft.requirements, owned(whole, facts.work, needs)]
-    added.push(id)
+    const { id, isNew } = addOne(draft, one, nameOf, facts)
+    draft.faults.push(...unknownIn(one.needs ?? [], nameOf('needs'), standing))
+    if (isNew) added.push(id)
+    else matched.push({ id, place })
     return id
   }
   const changed: string[] = []
@@ -230,14 +224,43 @@ function addRequirements(draft: Draft, given: readonly AddedRequirement[], facts
   const lineIds = facts.lines.map((line) =>
     take(line, planTexts.line(line.number), (part) => planTexts.inLine(part, line.number)),
   )
-  if (added.length > 0) draft.said.push(planTexts.requirementsAdded(added))
-  if (matched.length > 0) draft.said.push(planTexts.matched(matched))
+  tellAdded(draft, added, matched)
   if (changed.length > 0) draft.said.push(planTexts.needsSet(changed))
   return lineIds
 }
 
-/** Adds those that `items` gives whole, each once, so that an item may name by its id one that a later item gives. */
-function addWhole(draft: Draft, items: readonly GivenItem[], facts: PlanFacts): void {
+type Matched = Parameters<typeof planTexts.matched>[0][number]
+
+function tellAdded(draft: Draft, added: readonly string[], matched: readonly Matched[]): void {
+  if (added.length > 0) draft.said.push(planTexts.requirementsAdded(added))
+  if (matched.length > 0) draft.said.push(planTexts.matched(matched))
+}
+
+/** Adds a requirement without an id under the next one, or finds it by its words, and gives the id. */
+function addOne(
+  draft: Draft,
+  one: AddedRequirement | NewLine,
+  nameOf: (part: string) => string,
+  facts: PlanFacts,
+): { readonly id: string; readonly isNew: boolean } {
+  draft.faults.push(...faultsIn(one, nameOf, facts))
+  // A call that was cut short behind the plan left its requirements here, and the same call finds them by their words.
+  const same = draft.requirements.find((each) => words.every((word) => (each[word] ?? null) === (one[word] ?? null)))
+  if (same !== undefined) return { id: same.id, isNew: false }
+  // An id that stands in the file alone is taken too.
+  const id = `REQ-${String(highest([...draft.requirements, ...facts.met]) + 1)}`
+  const { statement = '', source, proof, kind, needs = [] } = one
+  // A requirement with a fault is never written, so what it lacks may stand as empty.
+  const whole = { id, statement, source: source ?? '', proof: proof ?? '', ...(kind ? { kind } : {}) }
+  draft.requirements = [...draft.requirements, owned(whole, facts.work, needs)]
+  return { id, isNew: true }
+}
+
+/**
+ * Adds those that `items` gives whole, each once, so that an item may name by its id one that a later item gives. Those
+ * without an id come behind all that have one, whose ids are taken. It gives the items with each requirement's id.
+ */
+function addWhole(draft: Draft, items: readonly CalledItem[], facts: PlanFacts): readonly GivenItem[] {
   /** The field of the call that gave a requirement first. One that is missing here stands in the plan. */
   const givenIn = new Map<string, string>()
   const given = items.flatMap(({ requirements = [] }, index) =>
@@ -245,7 +268,7 @@ function addWhole(draft: Draft, items: readonly GivenItem[], facts: PlanFacts): 
   )
   for (const { one, field } of given) {
     const { id, statement, source, proof, kind } = one
-    if (statement === undefined || source === undefined || proof === undefined || kind === undefined) continue
+    if (id === undefined || statement === undefined || source === undefined || proof === undefined || kind === undefined) continue
     const before = draft.requirements.find((each) => each.id === id)
     if (before === undefined) {
       draft.faults.push(...faultsIn(one, (part) => `"${field}.${part}"`, facts))
@@ -260,10 +283,24 @@ function addWhole(draft: Draft, items: readonly GivenItem[], facts: PlanFacts): 
     }
   }
   for (const { one, field } of given) {
-    if (!draft.requirements.some(({ id }) => id === one.id)) {
+    if (one.id !== undefined && !draft.requirements.some(({ id }) => id === one.id)) {
       draft.faults.push(planTexts.unknownRequirement(`${field}.id`, one.id))
     }
   }
+  const added: string[] = []
+  const matched: Matched[] = []
+  const ids = new Map<Partial<GivenRequirement>, string>()
+  for (const { one, field } of given.filter(({ one: { id } }) => id === undefined)) {
+    const { id, isNew } = addOne(draft, one, (part) => `"${field}.${part}"`, facts)
+    ids.set(one, id)
+    if (isNew) added.push(id)
+    else matched.push({ id, place: `"${field}"` })
+  }
+  tellAdded(draft, added, matched)
+  return items.map(({ requirements, ...item }) => ({
+    ...item,
+    ...(requirements && { requirements: requirements.map((one) => ({ ...one, id: one.id ?? ids.get(one) ?? '' })) }),
+  }))
 }
 
 /** The requirement as the open session's own, or in a session that plans as nobody's until a cut gives it one. */

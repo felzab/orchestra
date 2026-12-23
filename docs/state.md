@@ -604,8 +604,7 @@ Each precondition has a `command`, a `requirement` or both.
 | `conversation` | text | The id of the conversation |
 
 Each kind has more fields of its own. Leave them as they are. Where the list names the fields of a kind,
-orchestra reads them again, and a line of that kind that lacks one counts as damaged. These are the kinds.
-Nothing yet writes `briefed`, `dispatched` and `heldBack`:
+orchestra reads them again, and a line of that kind that lacks one counts as damaged. These are the kinds:
 
 - `opened`: a session began.
 - `wentOn`: another conversation went on with it.
@@ -618,9 +617,6 @@ Nothing yet writes `briefed`, `dispatched` and `heldBack`:
 - `usage`: how much of the week's allowance is used. The line at a session's start and the one at its end hold three
   fields more: `when`, which is `start` or `end`, `agents`, the number of agents sent out, and `stop`, the share at
   which no new agent starts.
-- `briefed`: an agent's order was written.
-- `dispatched`: an agent was sent out.
-- `heldBack`: an agent's start or a message had to wait.
 - `reported`: an agent filed its report.
 - `sentBack`: an agent was sent back to file its report.
 - `ended`: an agent ended without a report, failed or was stopped.
