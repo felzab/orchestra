@@ -2,11 +2,14 @@
 import { onOneLine } from '../core/order.ts'
 import type { Helper, LedgerEntry, PlannedItem } from '../core/records.ts'
 import { moment } from './holder.ts'
+import { listedCommits } from './land-direct.ts'
 
 type Item = Pick<PlannedItem, 'id' | 'title'>
 
 const named = ({ id, title }: Item): string => `${id} ${onOneLine(title)}`
 const listed = (items: readonly Item[]): string => items.map(named).join(', ')
+const byAgent = (agents: readonly Pick<Helper, 'name' | 'item'>[]): string =>
+  agents.map(({ name, item }) => (typeof item === 'string' ? `${name} (${item})` : name)).join(', ')
 const counted = (count: number, path: string): string => `${String(count)}, named in ${path}`
 
 export const startViewTexts = {
@@ -25,10 +28,16 @@ export const startViewTexts = {
   stopStands:
     'Nothing new starts until the person goes on, since their stop stands. They go on by typing /orchestra:start, or by ' +
     'telling you so: then call `stop` with `goOn`.',
-  planned: (session: string, specification: string | null): string =>
-    `Next session: "${session}"${specification === null ? '' : `, with its specification in ${onOneLine(specification)}`}.`,
+  /** `builds` is the plan's sentence on it, which is said where no specification says more. */
+  planned: (session: string, specification: string | null, builds: string | null = null): string => {
+    if (specification !== null) return `Next session: "${session}", with its specification in ${onOneLine(specification)}.`
+    return `Next session: "${session}"${builds === null ? '' : `. It builds, in the plan's words: ${onOneLine(builds)}`}.`
+  },
   began: (start: string): string => `The session began ${moment(start)}.`,
   lastLine: (at: string): string => `The last line of the work's log was written ${moment(at)}.`,
+  /** In the plan session of a work that still plans. `page` is the guide's, by its whole path. */
+  plans: (page: string): string =>
+    `This session plans: read ${page} and go on at its first step whose result does not stand yet.`,
   note: (path: string): string => `The last session left a note: ${path}`,
 
   // The plan of a session that stopped
@@ -39,18 +48,30 @@ export const startViewTexts = {
   left: (items: readonly Item[]): string => `Not landed: ${listed(items)}.`,
   leftCount: (count: number, path: string): string => `Not landed: ${counted(count, path)}.`,
   allLanded: 'Every item has landed or was given up, so none is ready to go out.',
+  /** Commits on the session's branch that nobody has recorded, as where Claude made one and was cut off before `land`. */
+  unrecorded: (commits: Parameters<typeof listedCommits>[0]): string =>
+    `These commits came onto the branch since the session began, and the log holds none of them:\n${listedCommits(commits, 5)}\n` +
+    'Record each that is your own change by `land`, with the item it is for, before anything goes out for that item. ' +
+    "Record none that the person made, and none by which you stored a change of the person's.",
   /** Those that have not reported stand in a sentence of their own. */
   reported: (agents: readonly Pick<Helper, 'name' | 'item'>[]): string =>
-    'These agents have reported, and their work has not landed: ' +
-    `${agents.map(({ name, item }) => (typeof item === 'string' ? `${name} (${item})` : name)).join(', ')}.`,
-  ready: (item: Item): string => `Next item that is ready to go out: ${named(item)}.`,
-  noneReady: 'No item is ready to go out: each that is left waits for another one, or an agent works on it or its paths.',
+    `These agents have reported, and their work has not landed: ${byAgent(agents)}.`,
+  unjudged: (agents: readonly Pick<Helper, 'name' | 'item'>[]): string =>
+    `These agents have reported, and nobody has judged their reports yet: ${byAgent(agents)}. Judge each before ` +
+    'anything goes out for its item.',
+  ready: (item: Item): string => `Next item that is ready: ${named(item)}.`,
+  noneReady:
+    'No item is ready: each that is left waits for another one, or an agent works on it or its paths, or nothing of it is ' +
+    'left to send an agent out for.',
 
   // The open entries
   persons: 'The person has these to do or to answer:',
   questions: 'Other open questions:',
   inherited: 'Left open by earlier sessions:',
-  entry: ({ id, kind, text, holder }: LedgerEntry): string =>
-    `- ${id} (${kind}${holder === 'person' ? '' : `, with: ${holder}`}): ${onOneLine(text)}`,
+  /** The person's stand under a heading that says so. */
+  entry: ({ id, kind, text, holder, item }: LedgerEntry): string => {
+    const has = holder === 'person' ? '' : holder === 'coordinator' ? ', Claude has it' : `, with: ${holder}`
+    return `- ${id} (${kind}${has}${item === undefined ? '' : `, ${item} fixes it`}): ${onOneLine(text)}`
+  },
   entryCount: (heading: string, count: number, folder: string): string => `${heading} ${counted(count, folder)}.`,
 }
