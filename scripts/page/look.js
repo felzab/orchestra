@@ -64,13 +64,14 @@ function lookAtItem(check, words, item, group) {
     return [pack([line && value, name, isRecommended && words.recommended, line, ...texts, isRecommended && item.reason]), pictures]
   })
   check(`${about}each answer shows all it has, the recommended one its mark and reason`, every('.answer', group).map((answer) => tell([answer])), wanted)
-  if (options) return
   const { texts, pictures } = tellExhibits(item.exhibits)
-  const judged = every('.about, .exhibits', group)
-  check(`${about}what is to be judged is shown whole`, tell(judged), [pack([item.line, ...texts]), pictures])
+  const judged = every('.about, .approve > .exhibits', group)
+  check(`${about}what it rests on is shown whole`, tell(judged), [pack([item.line, ...texts]), pictures])
   if (!item.line) return
-  const isBelow = judged[0].getBoundingClientRect().top >= group.querySelector('legend').getBoundingClientRect().bottom
-  check(`${about}its line begins below the question`, isBelow, true)
+  const [question, line, answer] = ['legend', '.about', '.answer'].map((selector) => group.querySelector(selector).getBoundingClientRect())
+  check(`${about}its line stands between the question and the answers`, [line.top >= question.bottom, line.bottom <= answer.top], [true, true])
+  const links = item.line.split('\n').filter((text) => /^https:\S+$/.test(text))
+  check(`${about}an address on a line of its own is a link, and no other`, every('.about a', group).map((a) => [a.href, a.target]), links.map((text) => [text, '_blank']))
 }
 
 /** How three options stand, at the width of a phone and at that of a wide screen. */
@@ -105,7 +106,9 @@ function lookAtRow(check, row, isPictures) {
 /** Each text and each control's name, which another part asks for again in a state that shows further words. */
 function readWords(check, data) {
   const given = new Set()
-  JSON.stringify(data, (_, value) => (typeof value === 'string' && given.add(tidy(value)), value))
+  // A text with a link in it stands there in its lines.
+  const give = (text) => [text, ...text.split('\n')].forEach((part) => given.add(tidy(part)))
+  JSON.stringify(data, (_, value) => (typeof value === 'string' && give(value), value))
   const counts = Object.values(data.words).filter((word) => word.includes('{n}'))
   const isCount = (text) => counts.includes(text.replace(/\d+/, '{n}'))
   const isGiven = (text) => given.has(text) || /^(\d+|[A-Z])$/.test(text) || text.split(', ').every(isCount)

@@ -110,6 +110,7 @@ function planItems(folder: string): readonly PageItem[] {
     {
       kind: 'choose',
       question: 'Which start page?',
+      line: 'Most guests come from a search.\nA guest who looks for a price finds it on the second page today: https://example.org/prices, or\nhttps://example.org/prices?from=search&to=rooms',
       recommended: 'B',
       reason: 'It names the prices.',
       options: [
@@ -134,13 +135,13 @@ function planItems(folder: string): readonly PageItem[] {
       line: 'Eight entries became three.',
       recommended: 'fits',
       reason: 'Five were never opened.',
-      exhibits: [{ file: draw(folder, 1440, 400), text: 'The old menu', caption: 'Before' }, picture('The new menu', 'After')],
+      exhibits: [{ file: draw(folder, 1440, 400), text: 'The old menu', caption: 'Before' }, picture('The new menu', 'After <img src=x onerror=x()>')],
     },
     {
       kind: 'approve',
       heading: 'W'.repeat(120),
       question: 'Does the letter say it right?',
-      exhibits: [{ text: 'Dear neighbours,\n\nplease leave your gate open.', where: 'The letter' }],
+      exhibits: [{ text: 'Dear neighbours </script>,\n\nplease leave your gate open.', where: 'The letter' }],
     },
     { kind: 'approve', question: 'Does the farm close in January?', line: 'The heating is repaired then.' },
     { kind: 'approve', question: 'And this answer to late guests?', exhibits: [{ text: 'We are closed.' }] },

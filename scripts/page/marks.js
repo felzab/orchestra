@@ -9,7 +9,8 @@ function planMarks(data) {
   const letters = other.options.map((_, at) => String.fromCharCode(65 + at))
   plan[other.number] = { pick: letters.findLast((letter) => letter !== other.recommended), note: 'Zwei Zeilen,\neine mit "\\n"' }
   const pictured = data.items.find((item) => item.recommended === 'fits' && item.exhibits?.some((exhibit) => exhibit.file))
-  plan[pictured.number].note = 'Größer'
+  // A word longer than a phone is wide, as an address or a path can be.
+  plan[pictured.number].note = `Größer ${'w'.repeat(120)}`
   const written = data.items.find((item) => draftOf(item) !== undefined)
   plan[written.number] = { pick: 'change', text: changeWord(draftOf(written)) }
   return plan
@@ -17,7 +18,7 @@ function planMarks(data) {
 
 const draftOf = (item) => (item.options ? undefined : item.exhibits?.find((exhibit) => !exhibit.file)?.text)
 
-const changeWord = (text) => text.replace(/\w+/, 'Changed')
+const changeWord = (text) => text.replace(/\w+/, 'Changed'.repeat(17))
 
 /** What is chosen on each item, and what its note, its field for the wording and its draft hold where they are to be seen. */
 function seeMarks() {
@@ -30,7 +31,7 @@ function seeMarks() {
 
 function expectMarks(data, plan) {
   return data.items.map((item) => {
-    const { pick = item.recommended ?? null, note = pick === 'change' ? '' : null, text } = plan[item.number] ?? {}
+    const { pick = item.recommended ?? null, note = pick === 'change' || pick === 'none' ? '' : null, text } = plan[item.number] ?? {}
     const draft = draftOf(item) ?? null
     return pick === 'change' && draft !== null ? [pick, note, text ?? draft, null] : [pick, note, null, draft]
   })
@@ -61,7 +62,7 @@ async function marks(check, data) {
 
   const faults = []
   data.items.forEach((item, at) => {
-    for (const control of every('button, input, textarea', every('fieldset')[at])) {
+    for (const control of every('button, input, textarea, a', every('fieldset')[at])) {
       if (!control.checkVisibility()) continue
       faults.push(...visit(control))
       const { pick, note } = plan[item.number]
@@ -75,7 +76,7 @@ async function marks(check, data) {
     write(field, changeWord(field.value))
   })
   check('each control takes the focus, shows it and is 44 pixels high and wide', faults, [])
-  check('a note opens by its button or with "Change", where the draft becomes a field too', seeMarks(), expectMarks(data, plan))
+  check('a note opens by its button, with "None of these" or with "Change", where the draft becomes a field too', seeMarks(), expectMarks(data, plan))
   check('the page keeps each mark, also on an answer that was chosen already', saved, plan)
   check('the open fields do not make it scroll sideways', document.documentElement.scrollWidth, innerWidth)
 
@@ -85,8 +86,8 @@ async function marks(check, data) {
   check('with "Fits" the draft stands there as it was', seeMarks()[number - 1], expectMarks(data, { [number]: { pick: 'fits' } })[number - 1])
   answer('change')
 
-  const strange = every('a, summary, select, [tabindex], [contenteditable], [role]:not([role=status])').map((element) => element.outerHTML)
-  check('every control is a button, a radio button or a field, in the order of the page', strange, [])
+  const strange = every('a:not(.about a), summary, select, [tabindex], [contenteditable], [role]:not([role=status])').map((element) => element.outerHTML)
+  check('every control is a button, a radio button, a field or a link in a line, in the order of the page', strange, [])
   const moves = (style) => style.animationName !== 'none' || style.transitionDuration !== '0s' || style.scrollBehavior !== 'auto'
   check('nothing moves by itself', every('*').filter((element) => moves(getComputedStyle(element))).length, 0)
   const title = document.querySelector('h1').getBoundingClientRect()
@@ -109,12 +110,12 @@ async function lookAtPictures(check, data) {
     seen.push({ size, percent, button })
     const about = `the picture "${img.alt}" `
     const line = button.checkVisibility() ? button.textContent : null
-    check(`${about}has its true size, or says how large it is shown`, line, percent === 100 ? null : data.words.fullSize.replace('{n}', percent))
+    check(`${about}offers its full size where it is shown clearly smaller`, line, percent < 95 ? data.words.fullSize : null)
     const target = document.elementFromPoint(left + width / 2, top + height / 2)
-    const wanted = percent < 100 ? button : (img.closest('.answer')?.querySelector('label') ?? img)
+    const wanted = percent < 95 ? button : (img.closest('.answer')?.querySelector('label') ?? img)
     check(`${about}is part of the target it belongs to`, target === wanted, true)
   }
-  const isSeen = [seen.some(({ size, percent }) => size === 1440 && percent < 100), seen.some(({ size, percent }) => size === 300 && percent === 100)]
+  const isSeen = [seen.some(({ size, percent }) => size === 1440 && percent < 95), seen.some(({ size, percent }) => size === 300 && percent >= 95)]
   if (innerWidth === 390) check('of a picture 1440 pixels wide and one of 300 the first alone is fitted', isSeen, [true, true])
 
   const { size, button } = seen.sort((a, b) => b.size - a.size)[0]
@@ -126,6 +127,9 @@ async function lookAtPictures(check, data) {
   check('the focus is on the button that closes it', document.activeElement === close, true)
   check('that button shows its focus and is large enough', visit(close), [])
   readWords(check, data)
+  const [picture, foot] = [box.querySelector('img'), close].map((element) => element.getBoundingClientRect())
+  check('the picture has the whole width of the box, from its first line on', [picture.left, picture.top, box.scrollWidth], [0, 0, Math.max(size, innerWidth)])
+  check('the button stands at the foot of the box', [foot.top > innerHeight - 100, foot.bottom <= innerHeight], [true, true])
   box.scrollTo(box.scrollWidth, box.scrollHeight)
   const [edge, inView] = [box.querySelector('img').getBoundingClientRect().right, close.getBoundingClientRect()]
   check('the box scrolls to the picture\'s edge, and the button stays in view', [edge <= innerWidth, inView.left >= 0, inView.top >= 0], [true, true, true])
