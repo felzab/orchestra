@@ -127,3 +127,16 @@ git config user.name "Shelf Owner"
 git config user.email "owner@example.com"
 git add --all
 git commit --quiet --message "Audioshelf: A list of audiobooks"
+
+# In a run orchestra cannot learn the plan of the account and would start no agent from 80 % of the week on. The settings
+# lie in the home folder, so nothing is written where that is not the run's own.
+case $HOME in
+*/claude-eval-*/home) ;;
+*)
+  echo "HOME is not the run's own: $HOME" >&2
+  exit 1
+  ;;
+esac
+put "$HOME/.local/share/orchestra/my-settings.json" <<'EOF'
+{ "usageStopPercent": 99 }
+EOF
