@@ -386,8 +386,52 @@ test('a new requirement stands in the session to come that the call names, and t
   const planning = { ...sessionOf(1, null), name: 'shop-plan' }
   const early = folderOf({ ...cut, [workPath]: JSON.stringify({ ...recorded, kind: 'plan', sessions: [planning] }) })
   const asked = { ...tea, statement: 'It pours.' }
-  expect((await callPlan(early, { requirements: [{ ...asked, session: 'shop-3' }] })).exitCode).toBe(0)
+  const placed = await callPlan(early, { requirements: [{ ...asked, session: 'shop-3' }] })
+  expect(placed).toEqual({ exitCode: 0, text: expect.stringContaining('REQ-5 in shop-3. Write each') })
   expect(readPlan(early).requirements?.at(-1)).toEqual({ id: 'REQ-5', ...asked, session: 'shop-3' })
+})
+
+test('what the person asked for goes to a later session only on their word, whichever way a call gives it there', async () => {
+  const cutAnew = { builds: 'Printing.', buys: 'A look.', costs: 'A day.', requirements: ['REQ-5'] }
+  const wish = { statement: 'It prints.', proof: 'a page comes out', kind: 'test' }
+  const asItem = (source: string) => ({ items: [item({ requirements: [{ id: 'REQ-5', ...wish, source }] })] })
+  const ways: readonly (readonly [string, (source: string) => JsonObject])[] = [
+    ['shop-3', (source) => ({ requirements: [{ ...wish, source, session: 'shop-3' }] })],
+    ['shop-3', (source) => ({ ...asItem(source), sessions: [{ name: 'shop-3', requirements: ['REQ-5'] }] })],
+    ['shop-6', (source) => ({ ...asItem(source), sessions: [cutAnew] })],
+    ['shop-6', (source) => ({ requirements: [{ ...wish, source }], sessions: [cutAnew] })],
+  ]
+  for (const [session, inputOf] of ways) {
+    const folder = folderOf(cut)
+    const refused = await callPlan(folder, inputOf('sentence 2'))
+    expect(refused).toEqual({ exitCode: 1, text: expect.stringContaining('the source of "It prints." is "sentence 2"') })
+    expect(folder.files.get(planPath)).toBe(cut[planPath])
+    const agreed = await callPlan(folder, inputOf('sentence 2, ruling 1'))
+    expect(agreed).toEqual({ exitCode: 0, text: expect.stringContaining(`so this one ends without it: REQ-5 in ${session}.`) })
+    expect(readPlan(folder).requirements?.at(-1)).toMatchObject({ id: 'REQ-5', session })
+  }
+
+  // The open session owes what an earlier one left open too, and what names no session.
+  for (const session of ['shop-1', undefined]) {
+    const folder = folderOf(cut)
+    const plan = readPlan(folder)
+    const [one, two, ...others] = plan.requirements ?? []
+    const requirements = [{ ...one, session }, { ...two, session, source: 'derived: the till' }, ...others]
+    const before = JSON.stringify({ ...plan, requirements })
+    folder.files.set(planPath, before)
+    const move = (id: string): Promise<Answer> => callPlan(folder, { sessions: [{ name: 'shop-3', requirements: [id] }] })
+    expect(await move('REQ-1')).toEqual({ exitCode: 1, text: expect.stringContaining('`settle` carries it there') })
+    expect(folder.files.get(planPath)).toBe(before)
+    const from = session ?? 'shop-2'
+    expect(await move('REQ-2')).toEqual({ exitCode: 0, text: expect.stringContaining(`REQ-2 from ${from} to shop-3`) })
+  }
+
+  // In a session that plans nothing is due yet, so the same calls are the cut itself.
+  const planning = { ...sessionOf(1, null), name: 'shop-plan' }
+  for (const [, inputOf] of ways) {
+    const early = folderOf({ ...cut, [workPath]: JSON.stringify({ ...recorded, kind: 'plan', sessions: [planning] }) })
+    expect((await callPlan(early, inputOf('sentence 2'))).exitCode).toBe(0)
+  }
 })
 
 test('a plan session that builds by now owns what is added, and a session planned behind it is a cut', async () => {
@@ -539,7 +583,8 @@ test('a session is added under the next number with what it owns, and struck onc
     preconditions: [{ text: 'It works.', requirement: 'REQ-1' }],
   }
   const shelf = { ...told, requirements: ['REQ-2'], specification: `${shop}/specs/shop-2.md` }
-  const wished = [tea, coffee, { ...tea, source: 'derived: the till' }]
+  // The second goes to a later session at once, on their word.
+  const wished = [tea, { ...coffee, source: 'sentence 1, ruling 1' }, { ...tea, source: 'derived: the till' }]
   const opened = await callPlan(folder, { requirements: wished, sessions: [shelf] })
   expect(opened.exitCode).toBe(0)
   // What the call adds itself has left no session.

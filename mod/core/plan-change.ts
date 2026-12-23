@@ -108,6 +108,8 @@ interface Draft {
   requirements: readonly PlannedRequirement[]
   items: readonly PlannedItem[]
   way: PlanChange['way']
+  /** The new ones that the call gives to a session to come by a field of their own. */
+  readonly sent: Set<string>
   readonly faults: string[]
   readonly said: string[]
 }
@@ -126,6 +128,7 @@ export function changePlan(
     requirements: old?.requirements ?? [],
     items: old?.items ?? [],
     way: null,
+    sent: new Set(),
     faults: [],
     said: [],
   }
@@ -161,8 +164,9 @@ export function changePlan(
 
 /**
  * Says what the call leaves that nobody asked for by name: a line with an id nobody knows, a requirement on no item any
- * more, and one that left its session. Out of the open session none goes that the person asked for: `settle` asks for
- * their word.
+ * more, and one that left its session or is built in a later one from the start. While a session builds, all that the person
+ * asked for is due in it, what an earlier one left open too, since `end` holds it up for that. So none of it goes to a
+ * later one without their word: for one that stands `settle` asks for it, and a new one names it in its source.
  */
 function tellLosses(draft: Draft, old: Plan | null, { work, met }: PlanFacts): void {
   const unheld = met.filter(({ id }) => !draft.requirements.some((one) => one.id === id))
@@ -175,15 +179,29 @@ function tellLosses(draft: Draft, old: Plan | null, { work, met }: PlanFacts): v
   if (left.length > 0) draft.said.push(planTexts.onNoItem(left))
 
   const open = findOpenSession(work)
+  const building = open === null || isPlanning(work, open.name) ? undefined : open.name
+  const standing = new Map((old?.requirements ?? []).map((one) => [one.id, one]))
   const moved: { id: string; from: string; to: string }[] = []
-  for (const { id, session: from, source } of old?.requirements ?? []) {
-    const to = draft.requirements.find((one) => one.id === id)?.session
-    if (from === undefined || to === undefined || from === to) continue
-    moved.push({ id, from, to })
-    const cited = readSource(source)
-    const isAsked = cited !== null && (cited.sentences.length > 0 || cited.rulings.length > 0)
-    if (from === open?.name && isAsked) draft.faults.push(planTexts.carriedBySettle(id, from))
+  const later: { id: string; session: string }[] = []
+  for (const { id, statement, source, session: to } of draft.requirements) {
+    const before = standing.get(id)
+    // One that names no session is the open one's.
+    const from = before?.session ?? building
+    if (to === undefined || to === from) continue
+    const { sentences, rulings } = readSource(source) ?? { sentences: [], rulings: [] }
+    const isPutOff = building !== undefined && to !== building
+    if (before === undefined) {
+      if (isPutOff || draft.sent.has(id)) later.push({ id, session: to })
+      if (isPutOff && sentences.length > 0 && rulings.length === 0) {
+        draft.faults.push(planTexts.laterNeedsRuling(statement, source))
+      }
+    } else if (from !== undefined) {
+      moved.push({ id, from, to })
+      const isAsked = sentences.length > 0 || rulings.length > 0
+      if (isPutOff && isAsked && hasBegun(work, from)) draft.faults.push(planTexts.carriedBySettle(id, from))
+    }
   }
+  if (later.length > 0) draft.said.push(planTexts.addedLater(later))
   if (moved.length > 0) draft.said.push(planTexts.sessionLeft(moved))
 }
 
@@ -202,15 +220,12 @@ function addRequirements(draft: Draft, given: readonly AddedRequirement[], facts
   // What the call itself adds has no id its caller could know.
   const standing = new Set(draft.requirements.map(({ id }) => id))
   const added: string[] = []
-  const later: { id: string; session: string }[] = []
   const matched: { id: string; place: string }[] = []
   const take = (one: AddedRequirement | NewLine, place: string, nameOf: (part: string) => string): string => {
     const { id, isNew } = addOne(draft, one, nameOf, facts)
     draft.faults.push(...unknownIn(one.needs ?? [], nameOf('needs'), standing))
-    if (isNew) {
-      added.push(id)
-      if ('session' in one && one.session !== undefined) later.push({ id, session: one.session })
-    } else matched.push({ id, place })
+    if (isNew) added.push(id)
+    else matched.push({ id, place })
     return id
   }
   const changed: string[] = []
@@ -230,7 +245,6 @@ function addRequirements(draft: Draft, given: readonly AddedRequirement[], facts
     take(line, planTexts.line(line.number), (part) => planTexts.inLine(part, line.number)),
   )
   tellAdded(draft, added, matched)
-  if (later.length > 0) draft.said.push(planTexts.addedLater(later))
   if (changed.length > 0) draft.said.push(planTexts.needsSet(changed))
   return lineIds
 }
@@ -268,11 +282,7 @@ function addOne(
   // A requirement with a fault is never written, so what it lacks may stand as empty.
   const whole = { id, statement, source: source ?? '', proof: proof ?? '', ...(kind ? { kind } : {}) }
   const own = owned(whole, facts.work, needs)
-  // While a session builds, what the request asks for is due now, and `end` would let it go to a later one unsaid.
-  const cited = session === undefined || own.session === undefined ? null : readSource(whole.source)
-  if (cited !== null && cited.sentences.length > 0 && cited.rulings.length === 0) {
-    draft.faults.push(planTexts.laterNeedsRuling(nameOf('source'), whole.source))
-  }
+  if (session !== undefined) draft.sent.add(id)
   draft.requirements = [...draft.requirements, session === undefined ? own : { ...own, session }]
   return { id, isNew: true }
 }
