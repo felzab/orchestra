@@ -3,7 +3,14 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { type DueFacts, nameDue } from '../mod/core/due.ts'
 import { idleItems } from '../mod/core/ready.ts'
-import type { Helper, LedgerEntry, LogLine, PlannedItem } from '../mod/core/records.ts'
+import type {
+  Helper,
+  LedgerEntry,
+  LogLine,
+  Plan,
+  PlannedItem,
+  PlannedRequirement,
+} from '../mod/core/records.ts'
 import { dueLine } from '../mod/events/due.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
@@ -146,24 +153,44 @@ test('an item is no ready work while its dispatch waits, or once an agent was or
   }
 })
 
-test('no agent is to be sent out for an item whose writer is accepted, nor for an ordered one without paths', () => {
-  const plan = { format: 1 as const, sessions: [], items: [item('S1')] }
-  const sent = { helpers: [helper('S1-BUILD')], log: [judged('S1-BUILD', 'accepted')], orders: [] }
+test('no agent is to be sent out for an item that waits for its landing, has nothing left to build or was ordered to be read', () => {
+  const work = { kind: 'build' as const, sessions: [session] }
+  const requirement = (id: string, given: Partial<PlannedRequirement>): PlannedRequirement => ({
+    ...{ id, statement: 'It adds up.', source: 'sentence 1', proof: 'A test' },
+    ...given,
+  })
+  const planned = (paths: readonly string[], ...given: Partial<PlannedRequirement>[]): Plan => {
+    const requirements = given.map((one, index) => requirement(`REQ-${String(index + 1)}`, one))
+    return { format: 1, sessions: [], requirements, items: [item('S1', { paths, requirements: requirements.map(({ id }) => id) })] }
+  }
+  const plan = planned(['src/till.ts'], {})
+  const sent = { work, helpers: [helper('S1-BUILD')], log: [judged('S1-BUILD', 'accepted')], orders: [] }
+  const ordered = { ...sent, log: [], orders: [order('S1-READ')] }
   const landed = line('landed', { agent: 'S1-BUILD', item: 'S1', commit: '0a1b2c3', paths: [], steps: [] })
+  const left: Partial<PlannedRequirement>[] = [
+    { dropped: { ruling: 1 } },
+    { notBuilt: 'AM-1' },
+    { carried: { holder: 'person', ruling: 1 } },
+    { carried: { holder: 'shop-2', ruling: null } },
+  ]
+  const unsent = { ...sent, log: [] }
   const cases: readonly (readonly [string, Parameters<typeof idleItems>, boolean])[] = [
     ['accepted', [plan, sent], true],
-    ['not judged', [plan, { ...sent, log: [] }], false],
+    ['not judged', [plan, unsent], false],
     ['sent back since', [plan, { ...sent, log: [...sent.log, judged('S1-BUILD', 'sent-back')] }], false],
     ['a reader accepted', [plan, { ...sent, helpers: [helper('S1-BUILD', { type: 'orchestra:reviewer' })] }], false],
     ['in its next round', [plan, { ...sent, helpers: [helper('S1-BUILD', { rounds: 2 })] }], false],
     // As once that landing was undone.
     ['landed since', [plan, { ...sent, log: [...sent.log, landed] }], false],
-    ['an order alone', [plan, { helpers: [], log: [], orders: [order('S1-BUILD')] }], false],
-    [
-      'an order of one without paths',
-      [{ ...plan, items: [item('S1', { paths: [] })] }, { helpers: [], log: [], orders: [order('S1-STUDY')] }],
-      true,
-    ],
+    ['an order alone', [plan, ordered], false],
+    ['an order of one without paths', [planned([]), ordered], true],
+    ['an order in a review', [plan, { ...ordered, work: { ...work, kind: 'review' } }], true],
+    ['no order in a review', [plan, { ...unsent, work: { ...work, kind: 'review' } }], false],
+    ['each requirement left out', [planned(['src/till.ts'], ...left), unsent], true],
+    ['one still to be built', [planned(['src/till.ts'], ...left, {}), unsent], false],
+    // A session that has begun owes what was carried to it.
+    ['carried to this session', [planned(['src/till.ts'], { carried: { holder: 'shop-1', ruling: null } }), unsent], false],
+    ['no requirement', [planned(['src/till.ts']), unsent], false],
   ]
   for (const [what, given, isIdle] of cases) expect([what, idleItems(...given).has('S1')]).toEqual([what, isIdle])
 })
