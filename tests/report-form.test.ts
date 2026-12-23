@@ -1,7 +1,8 @@
 import { expect, test } from 'claude-code/testing'
+import { type Job, jobs, typeOf } from '../mod/core/jobs.ts'
 import { allowedBy } from '../mod/core/json-schema.ts'
 import { reportFile, reportPage, workFile, workFolder } from '../mod/core/paths.ts'
-import { type GivenReport, reportFields, type Work } from '../mod/core/records.ts'
+import { type GivenReport, reportFields, type Stage, stages, type Work } from '../mod/core/records.ts'
 import { checkReport, type Filer, renderReport, reportInput } from '../mod/core/report.ts'
 import type { JsonObject, JsonValue, Scope } from '../mod/core/types.ts'
 import { findUnreadable } from '../mod/io/health.ts'
@@ -71,13 +72,29 @@ const report: GivenReport = {
   besides: ['The checkout page loads a font twice'],
   notTested: ['A reload during a payment'],
   riskiestLine: 'src/cart.ts :: restore',
+  checks: [{ check: 'pnpm test cart', exitCode: 0 }],
 }
+
+/** What only a reader or a checker gives. */
+const readers = {
+  evidenceHolds: [
+    { id: 'REQ-3', holds: true, reason: 'The test reads the store' },
+    { id: 'REQ-4', holds: false, reason: 'It passes with an empty cart' },
+  ],
+  verdicts: [{ entry: 'L-5', verdict: 'not-judged', proof: 'The shop has no such page' }],
+  reread: [
+    { entry: 'L-6', state: 'closed', evidence: 'It sums in cents' },
+    { entry: 'L-7', state: 'open', evidence: 'The save still races' },
+  ],
+  unread: [{ what: 'src/pay.ts', left: 'Its second half' }],
+} as const satisfies Partial<GivenReport>
 
 // The call
 
 const { name, round, at, ...fields } = report
 const call = JSON.parse(JSON.stringify(fields)) as JsonObject
-const writer: Filer = { name, round, at, isWriter: true, ids: ['REQ-3', 'REQ-4'] }
+const order: Filer['order'] = { job: 'build', requirements: ['REQ-3', 'REQ-4'], stage: null, commit: null }
+const writer: Filer = { name, round, at, isWriter: true, order, fix: null, plan: null }
 
 /** The call without these fields. */
 const without = (...names: readonly string[]): JsonObject =>
@@ -99,31 +116,83 @@ test('a list a call leaves out is taken as empty, and any other field it leaves 
   })
   const required = ['status', 'summary', 'requirements'] as const
   expect(reportInput.required).toEqual([...required])
-  expect(faultsOf(without(...required, 'notTested', 'riskiestLine'))).toEqual(
-    [...required, 'notTested' as const, 'riskiestLine' as const].map(missing),
-  )
+  const writers = ['notTested', 'riskiestLine', 'checks'] as const
+  expect(faultsOf(without(...required, ...writers))).toEqual([...required, ...writers].map(missing))
   expect(faultsOf({ ...call, riskiestLine: ' \n' })).toEqual([reportTexts.blank('riskiestLine')])
 })
 
-test("an agent that is no writer may give a writer's own fields as null or empty, and nothing else", () => {
-  const other: Filer = { ...writer, isWriter: false }
-  const plain = Object.fromEntries(
-    Object.entries(report).filter(([field]) => !['notTested', 'riskiestLine'].includes(field)),
+/** The fields that are not asked of everybody, in the order a refusal names them. */
+const special = ['notTested', 'riskiestLine', 'evidenceHolds', 'verdicts', 'reread', 'checks', 'unread'] as const
+type Special = (typeof special)[number]
+const specials = JSON.parse(
+  JSON.stringify({ notTested: report.notTested, riskiestLine: report.riskiestLine, checks: report.checks, ...readers }),
+) as Readonly<Record<Special, JsonValue>>
+const plain = without(...special)
+
+const everywhere = [null, ...stages] as const
+const reading = ['review-code', 'review-words', 'review-intent', 'review-proof'] as const
+const others = ['research', 'exercise', 'proof', 'measure', 'read-plan'] as const
+/** Of which jobs, at which stages of their order, which of the special fields are asked: in a plain round, and where a fix is read. */
+const table: readonly (readonly [readonly Job[], readonly (Stage | null)[], readonly Special[], readonly Special[]])[] = [
+  [['build', 'fix'], everywhere, ['notTested', 'riskiestLine', 'checks'], ['notTested', 'riskiestLine', 'reread', 'checks']],
+  [['check-finding'], everywhere, ['verdicts'], ['verdicts', 'reread']],
+  [reading, ['slice'], ['evidenceHolds'], ['evidenceHolds', 'reread']],
+  [reading, ['whole', 'final'], ['unread'], ['reread']],
+  [reading, [null, 'exercise'], [], ['reread']],
+  [others, everywhere, [], ['reread']],
+]
+
+test('each job is asked at each stage, and in the reading of a fix, for its own fields, gives no other, and is stored with them', () => {
+  const fix = { commit: '8e9f0a1', entries: ['L-6', 'L-7'] }
+  const rows = table.flatMap(([some, at, plainly, onFix]) =>
+    some.flatMap((job) =>
+      at.flatMap((stage) => [
+        { job, stage, fix: null, owed: plainly },
+        { job, stage, fix, owed: onFix },
+      ]),
+    ),
   )
-  // Nothing of them is kept, so its page shows no section of a writer's.
-  const taken = checkReport({ ...call, riskiestLine: null, notTested: [] }, other)
-  expect(taken).toEqual({ kind: 'taken', report: plain })
-  expect(faultsOf(call, other)).toEqual([reportTexts.writersOwn('notTested'), reportTexts.writersOwn('riskiestLine')])
+  expect(rows).toHaveLength(jobs.length * everywhere.length * 2)
+  for (const { owed, ...row } of rows) {
+    const { job, stage } = row
+    const read = stage === null ? { stage, commit: null } : { stage: { stage, number: 1 }, commit: '4d5e6f7' }
+    const filer: Filer = {
+      ...{ ...writer, isWriter: typeOf(job) === 'writer', fix: row.fix },
+      order: { job, requirements: ['REQ-3', 'REQ-4'], ...read },
+    }
+    const own = Object.fromEntries(owed.map((field) => [field, specials[field]]))
+    const strange = special.filter((field) => !owed.includes(field))
+    expect([row, faultsOf(plain, filer)]).toEqual([row, owed.length === 0 ? 'taken' : owed.map(missing)])
+    expect([row, faultsOf({ ...plain, ...specials }, filer)]).toEqual([row, strange.map(reportTexts.notAsked)])
+    // What one gives empty is not kept, so its page shows no section of it.
+    const unsaid = Object.fromEntries(strange.map((field, index) => [field, index % 2 === 0 ? null : []]))
+    const commit = row.fix?.commit ?? read.commit
+    expect([row, checkReport({ ...plain, ...own, ...unsaid }, filer)]).toEqual([
+      row,
+      {
+        kind: 'taken',
+        report: {
+          ...{ ...plain, ...own, name, round, at },
+          ...(stage === null ? {} : { stage }),
+          ...(commit === null ? {} : { commit }),
+        },
+      },
+    ])
+  }
+  // Where the order is gone nobody can tell, so what it alone asks for is taken as given.
+  const unknown: Filer = { ...writer, isWriter: false, order: null }
+  const { evidenceHolds, verdicts, unread } = specials
+  for (const given of [plain, { ...plain, evidenceHolds, verdicts, unread }]) expect(faultsOf(given, unknown)).toBe('taken')
 })
 
 test('a field the call does not know is refused naming it, at the top and inside an entry', () => {
   const asked = Object.keys(reportInput.properties)
   expect(faultsOf({ ...call, notes: 'x' })).toEqual([fieldTexts.unknown('notes', asked)])
-  // What no call is asked for yet is refused too, so that no agent takes it for filed.
-  expect(faultsOf({ ...call, unread: [] })).toEqual([fieldTexts.unknown('unread', asked)])
+  // The program alone says which commit was read.
+  expect(faultsOf({ ...call, commit: '4d5e6f7' })).toEqual([fieldTexts.unknown('commit', asked)])
   const [first = {}] = call.requirements as readonly JsonObject[]
   const misspelt = { ...first, evidences: 'A signed-in buyer waits' }
-  expect(faultsOf({ ...call, requirements: [misspelt] }, { ...writer, ids: ['REQ-3'] })).toEqual([
+  expect(faultsOf({ ...call, requirements: [misspelt] }, { ...writer, order: { ...order, requirements: ['REQ-3'] } })).toEqual([
     fieldTexts.unknown('requirements[0].evidences', ['id', 'verdict', 'evidence']),
   ])
 })
@@ -135,13 +204,56 @@ test('a summary of 1,501 bytes is refused naming the field, and one of 1,500 is 
   expect(faultsOf({ ...call, summary: summary(1500) })).toBe('taken')
 })
 
-test('a call that leaves out an id of the order is refused naming each such id, and so is one of an id it lacks', () => {
-  const [met = {}, inPart = {}] = call.requirements as readonly JsonObject[]
-  expect(faultsOf({ ...call, requirements: [] })).toEqual([reportTexts.noVerdict(['REQ-3', 'REQ-4'])])
-  const stranger = { ...met, id: 'REQ-9' }
-  expect(faultsOf({ ...call, requirements: [inPart, stranger, met] })).toEqual([
-    reportTexts.notOnOrder('requirements[1].id', 'REQ-9'),
-  ])
+/** An item of the plan with these requirements. */
+const planned = (id: string, ...requirements: readonly string[]) => ({ id, title: id, paths: [], requirements, premises: [] })
+
+test('an answer an id is owed and lacks is refused naming the field and each such id, and so is one nobody asked for', () => {
+  const slice: Filer = {
+    ...{ ...writer, isWriter: false, fix: { commit: '8e9f0a1', entries: ['L-6', 'L-7'] } },
+    order: { ...order, job: 'review-code', stage: { stage: 'slice', number: 1 } },
+  }
+  const { evidenceHolds, reread } = specials
+  const given: JsonObject = { ...plain, evidenceHolds, reread }
+  for (const [field, key, ids, stranger] of [
+    ['requirements', 'id', ['REQ-3', 'REQ-4'], 'REQ-9'],
+    ['evidenceHolds', 'id', ['REQ-3', 'REQ-4'], 'REQ-9'],
+    ['reread', 'entry', ['L-6', 'L-7'], 'L-9'],
+  ] as const) {
+    const [first = {}, second = {}] = given[field] as readonly JsonObject[]
+    expect(faultsOf({ ...given, [field]: [] }, slice)).toEqual([reportTexts.noAnswer(field, ids)])
+    expect(faultsOf({ ...given, [field]: [second, { ...first, [key]: stranger }, first] }, slice)).toEqual([
+      reportTexts.notNamed(`${field}[1].${key}`, stranger),
+    ])
+  }
+
+  // Of an item it did not read a reader owes no verdict.
+  const plan = { items: [planned('S1', 'REQ-3'), planned('S2', 'REQ-4')] }
+  const whole: Filer = {
+    ...{ ...writer, isWriter: false, plan },
+    order: { ...order, job: 'review-intent', stage: { stage: 'whole', number: 1 } },
+  }
+  const unread = (what: string): JsonObject => ({
+    ...plain,
+    requirements: (plain.requirements as readonly JsonObject[]).slice(0, 1),
+    unread: [{ what, left: 'All of it' }],
+  })
+  expect(faultsOf(unread('S2'), whole)).toBe('taken')
+  expect(faultsOf(unread('S1'), whole)).toEqual([reportTexts.noAnswer('requirements', ['REQ-4'])])
+})
+
+test('a writer names no check only where no proof of its item is a test or a command', () => {
+  const proven = (kind: 'test' | 'command' | 'look') => ({
+    requirements: ['REQ-3', 'REQ-9'].map((id) => ({
+      ...{ id, statement: 'It holds.', source: 'ruling 1', proof: 'As said.' },
+      // One of another item asks this writer for nothing.
+      kind: id === 'REQ-9' ? ('test' as const) : kind,
+    })),
+  })
+  const unchecked = { ...call, checks: [] }
+  const refused = [reportTexts.noChecks(['REQ-3'])]
+  expect(faultsOf(unchecked, { ...writer, plan: proven('test') })).toEqual(refused)
+  expect(faultsOf(unchecked, { ...writer, plan: proven('command') })).toEqual(refused)
+  for (const plan of [proven('look'), null]) expect(faultsOf(unchecked, { ...writer, plan })).toBe('taken')
 })
 
 test('a finding with neither proof nor unproven is refused naming the field, and one marked unproven is not', () => {
@@ -179,22 +291,29 @@ function contentOf(value: JsonValue | undefined): readonly string[] {
   return Object.entries(value).flatMap(([field, inner]) => (inWords.has(field) ? [] : contentOf(inner)))
 }
 
-test("the page of a report holds every field's content, and one line for each requirement id", () => {
-  const page = renderReport(report)
-  const content = contentOf(JSON.parse(JSON.stringify(report)) as JsonValue)
+test("the page of a report holds every field's content, and one line for each id in each list of answers", () => {
+  const whole: GivenReport = { ...report, ...readers, stage: 'slice', commit: '4d5e6f7' }
+  const page = renderReport(whole)
+  const content = contentOf(JSON.parse(JSON.stringify(whole)) as JsonValue)
   expect(content.filter((text) => !page.includes(text))).toEqual([])
   const lines = page.split('\n')
   expect(lines[0]).toBe(reportTexts.title(report.name, report.round))
-  for (const verdict of report.requirements) {
-    expect(lines.filter((line) => line.includes(verdict.id))).toEqual([reportTexts.verdict(verdict)])
+  for (const [index, verdict] of report.requirements.entries()) {
+    const holds = readers.evidenceHolds[index] ?? { id: '', holds: false, reason: '' }
+    expect(lines.filter((line) => line.includes(verdict.id))).toEqual([
+      reportTexts.verdict(verdict),
+      reportTexts.holds(holds),
+    ])
   }
+  const answers = [...readers.verdicts.map(reportTexts.judged), ...readers.reread.map(reportTexts.reads)]
+  expect(answers.filter((line) => !lines.includes(line))).toEqual([])
   const worded = [reportTexts.filed(report.at, report.status), ...report.findings.map(reportTexts.findingClass)]
   expect(worded.filter((line) => !lines.includes(line))).toEqual([])
   expect(lines).toContain(reportTexts.unproven)
 })
 
 test('the page says "Nothing." under each list given empty, and leaves out what only a writer gives', () => {
-  const { notTested, riskiestLine, ...plain } = report
+  const { notTested, riskiestLine, checks, ...rest } = report
   const lists = ['done', 'requirements', 'findings', 'questions', 'notVerified', 'wrongInBrief', 'besides'] as const
   const empty = {
     done: [],
@@ -205,10 +324,13 @@ test('the page says "Nothing." under each list given empty, and leaves out what 
     wrongInBrief: [],
     besides: [],
   }
-  const page = renderReport({ ...plain, ...empty })
+  const page = renderReport({ ...rest, ...empty })
   for (const list of lists) expect(page, list).toContain(`${reportTexts[list]}\n\n${reportTexts.none}\n`)
-  const writers = [reportTexts.notTested, reportTexts.riskiestLine, ...(notTested ?? []), riskiestLine]
-  expect(writers.filter((text) => text === undefined || page.includes(text))).toEqual([])
+  const asked = [
+    ...[reportTexts.notTested, reportTexts.riskiestLine, reportTexts.checks, reportTexts.evidenceHolds],
+    ...[reportTexts.verdicts, reportTexts.reread, reportTexts.unread, 'Read at'],
+  ]
+  expect([...asked, ...(notTested ?? []), riskiestLine, checks?.[0]?.check].filter((text) => page.includes(text ?? ''))).toEqual([])
 })
 
 /**
@@ -259,6 +381,7 @@ test('what an agent wrote adds no heading, list item, table or HTML block to the
     reportTexts.notVerified,
     reportTexts.wrongInBrief,
     reportTexts.besides,
+    reportTexts.checks,
     reportTexts.notTested,
     reportTexts.riskiestLine,
   ]
@@ -327,7 +450,7 @@ test('prose of several lines stands as paragraphs, indented into its item, and n
   expect(page).toContain(lines(reportTexts.harm, '  '))
   expect(page).toContain(lines(reportTexts.repair, '  '))
   const given = blocksOf(page)
-  expect(given.headings).toHaveLength(12)
+  expect(given.headings).toHaveLength(13)
   expect([...given.inItems, ...given.others]).toEqual([])
 })
 

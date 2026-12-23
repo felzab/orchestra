@@ -275,7 +275,7 @@ test("an agent's report finds the folder taken too: it is refused with what to d
   const old = await holding({ files: agentFiles(), listed: bothRun() })
   old.takeOver('Booking 2')
   const lists = { done: [], requirements: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
-  const input = { status: 'done', summary: 'It counts.', ...lists, notTested: [], riskiestLine: 'a.ts :: count' }
+  const input = { status: 'done', summary: 'It counts.', ...lists, notTested: [], riskiestLine: 'a.ts :: count', checks: [] }
   const call = { operation: 'report', input, caller: 'agent', agentId: 'a1', origin: null } as const
   const { text, exitCode } = await answerCall(old.$, makeRegistry(old.$), call, run)
   expect([text, exitCode]).toEqual([expect.stringContaining(takeoverStrings.noEdit), 1])

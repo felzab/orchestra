@@ -6,14 +6,16 @@
 // the call takes no folder; each write asks what bars it, as every write into a work does.
 import type { EngineInterface } from 'claude-code'
 import { readFacts } from '../core/order.ts'
-import { briefFile, reportFile, reportPage, workFolder } from '../core/paths.ts'
-import { asHelper } from '../core/records.ts'
+import { briefFile, messagesFile, planFile, reportFile, reportPage, workFolder } from '../core/paths.ts'
+import { asHelper, asPlan, asReport } from '../core/records.ts'
 import { checkReport, renderReport, reportInput } from '../core/report.ts'
+import type { FixReading } from '../core/review-message.ts'
 import { timeAt } from '../core/time.ts'
-import type { Call, Operation, Outcome } from '../core/types.ts'
+import type { Call, Found, Operation, Outcome } from '../core/types.ts'
 import { stepBack } from '../events/holder.ts'
 import { scopeFor } from '../events/session.ts'
 import { findStarted, lookFor, recordFile } from '../io/agents.ts'
+import { newestFixReading } from '../io/messages.ts'
 import { readJson, readText, writeJson, writeText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { maskValue } from '../io/words.ts'
@@ -34,7 +36,7 @@ export function report($: EngineInterface): Operation {
     changes: 'outside the work',
     handler: (call) => runMarked($, call),
     byHand: [
-      'End your turn with your report as your final text, each field of the report under a heading of its own: status, summary, done, requirements, findings, questions, notVerified, wrongInBrief and besides, and for a writer notTested and riskiestLine.',
+      'End your turn with your report as your final text, each field of the report under a heading of its own: status, summary, done, requirements, findings, questions, notVerified, wrongInBrief and besides, and for a writer notTested, riskiestLine and checks. A reader adds evidenceHolds at the stage slice and unread at the stages whole and final, the job check-finding verdicts, and who was asked to read a fix reread.',
       'Write no file under reports/ yourself: orchestra or the coordinator files that text.',
     ],
   }
@@ -88,9 +90,14 @@ async function runReport($: EngineInterface, call: Call): Promise<Outcome> {
   if (record.kind === 'missing') return refuse(reportTexts.noRecord(name, work))
   const { rounds: round = 1 } = record.value
   // The order the agent was given and not the plan, which may have moved a requirement since. Where it is gone or cannot
-  // be read, the verdicts are taken as given, so that no agent is kept from filing its report.
-  const order = await step(reportSteps.readOrder, () => readText($, briefFile(folder, name)))
-  const ids = order.kind === 'found' ? (readFacts(order.value, name)?.requirements ?? null) : null
+  // be read, what it asks for is taken as given, so that no agent is kept from filing its report.
+  const [brief, plan] = await step(reportSteps.readOrder, () =>
+    Promise.all([readText($, briefFile(folder, name)), readJson($, planFile(folder), asPlan)]),
+  )
+  const order = brief.kind === 'found' ? readFacts(brief.value, name) : null
+  const fix = await step(reportSteps.readFix, () => findFix($, folder, name, round))
+  // Without it the report would be stored with the wrong commit.
+  if (fix.kind === 'unreadable') return endUnreadable(fix.file)
 
   // The report is a file the coordinator reads and its page is shown, so a secret in it is not kept, as in a plan.
   const masked = await step(reportSteps.maskTexts, () => maskValue($, call, call.input, ''))
@@ -99,7 +106,11 @@ async function runReport($: EngineInterface, call: Call): Promise<Outcome> {
     masked.fault,
   ]
   const at = timeAt(await $.clock.now())
-  const checked = checkReport(masked.value, { name, round, at, isWriter: type === 'orchestra:writer', ids })
+  const checked = checkReport(masked.value, {
+    ...{ name, round, at, isWriter: type === 'orchestra:writer', order },
+    fix: fix.kind === 'found' ? fix.value : null,
+    plan: plan.kind === 'found' ? plan.value : null,
+  })
   // Not a refusal by rule: the agent mends the fields and calls again.
   if (checked.kind === 'refused') return { kind: 'failed', text: reportTexts.notFiled(checked.faults) }
   // Each written whole, so a later call of the round replaces both.
@@ -113,4 +124,21 @@ async function runReport($: EngineInterface, call: Call): Promise<Outcome> {
   const unshown = endUnwritten(shown)
   if (unshown !== null) return { ...unshown, text: ran([unshown.text, ...told]).text }
   return ran([reportTexts.stored(round, page), ...told])
+}
+
+/**
+ * The fix this agent was asked to read since the last report of an earlier round. The present round's own is passed over,
+ * since a further call replaces it, and so is the last text of a round that ended without the call, which answers nothing.
+ */
+async function findFix($: EngineInterface, folder: string, name: string, round: number): Promise<Found<FixReading>> {
+  const messages = await readText($, messagesFile(folder, name))
+  if (messages.kind !== 'found') return messages
+  let since: string | null = null
+  for (let one = round - 1; one > 0 && since === null; one -= 1) {
+    const earlier = await readJson($, reportFile(folder, name, one), asReport)
+    if (earlier.kind === 'unreadable') return earlier
+    if (earlier.kind === 'found' && !('unstructured' in earlier.value)) since = earlier.value.at
+  }
+  const fix = newestFixReading(messages.value, since)
+  return fix === null ? { kind: 'missing' } : { kind: 'found', value: fix }
 }

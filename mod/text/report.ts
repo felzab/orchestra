@@ -4,6 +4,8 @@
  */
 import type { GivenReport, reportFields } from '../core/records.ts'
 
+type Answer<K extends 'evidenceHolds' | 'verdicts' | 'reread'> = NonNullable<GivenReport[K]>[number]
+
 type Finding = GivenReport['findings'][number]
 type Verdict = GivenReport['requirements'][number]
 
@@ -43,12 +45,15 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   riskiestLine:
     "A writer's alone, and a writer gives it: the line of its change it trusts least, as path and symbol. Any other agent leaves it out.",
   evidenceHolds:
-    'For each requirement id of your order: whether its named evidence would fail if the change were taken away, with the reason.',
+    "A slice reader's alone, whose order names the stage slice, and it gives it: for each requirement id of the order, whether its named evidence would fail if the change were taken away, with the reason. Any other agent leaves it out.",
   verdicts:
-    'For each finding your order names: confirmed, corrected, refuted or not-judged, with the command or the quoted passage that shows it.',
-  reread: 'For each finding the message names: whether it is closed or still open, with the evidence.',
-  checks: 'Each check of your item with its exit code, from its last run on your last commit.',
-  unread: 'Each part your order asks you to read and you did not, with what is left of it.',
+    'Given on the job check-finding alone: for each finding your order names, its ledger id and confirmed, corrected, refuted or not-judged, with the command or the quoted passage that shows it. Any other agent leaves it out.',
+  reread:
+    'Given alone where a message asked you to read a fix: for each ledger id the message names, closed or open, with the evidence. Any other agent leaves it out.',
+  checks:
+    "A writer's alone, and a writer gives it: each check your item names, which are the proofs of its requirements that are a test or a command, with the exit code of its last run on your last commit. Any other agent leaves it out.",
+  unread:
+    "A reader's alone, whose order names the stage whole or final, and it gives it, but not where it reads a fix: each thing the order asks it to read and it did not, such as a step, a file, a sentence or a ruling, with what is left of it. What you know only from a name, a title or another's report is unread. Name an item by its id alone, such as S7, and give no verdict on its requirements. An empty list says that you read all of it. Any other agent leaves it out.",
 }
 
 export const reportTexts = {
@@ -77,6 +82,21 @@ export const reportTexts = {
   notVerified: '## Not verified',
   wrongInBrief: '## Wrong in the brief',
   besides: '## Met beside the task',
+  /** Each is `null` where the report has none. */
+  read: (stage: string | null, commit: string | null) =>
+    `Read${stage === null ? '' : ` at the stage ${stage}`}${commit === null ? '' : `, commit ${commit}`}.`,
+  evidenceHolds: '## Whether the evidence would fail without the change',
+  holds: ({ id, holds }: Answer<'evidenceHolds'>) => `- ${id}: ${holds ? 'yes' : 'no'}`,
+  why: '  - Reason: ',
+  verdicts: '## Findings it checked',
+  judged: ({ entry, verdict }: Answer<'verdicts'>) =>
+    `- ${entry}: ${verdict === 'not-judged' ? 'not judged' : verdict}`,
+  reread: '## Findings after the fix',
+  reads: ({ entry, state }: Answer<'reread'>) => `- ${entry}: ${state === 'closed' ? 'closed' : 'still open'}`,
+  checks: '## Checks',
+  exitCode: (code: number) => `  - Exit code: ${String(code)}`,
+  unread: '## Not read',
+  left: '  - What is left: ',
   notTested: '## Not tested',
   riskiestLine: '## The line it trusts least',
   /** Under a heading whose list was given empty. */
@@ -104,11 +124,14 @@ export const reportTexts = {
   noProof: (finding: string) =>
     `"${finding}.proof" is missing or blank; a finding without one is marked "unproven": true`,
   blank: (field: string) => `"${field}" is blank, and takes a text with something in it`,
-  writersOwn: (field: string) => `"${field}" is a writer's alone; leave it out or give null`,
+  notAsked: (field: string) => `"${field}" is not asked of you in this round; leave it out or give null`,
   /** `field` names the place of the id, as `requirements[2].id`. */
-  notOnOrder: (field: string, id: string) => `"${field}" is ${id}, which your order does not name`,
-  noVerdict: (ids: readonly string[]) =>
-    `"requirements" gives no verdict for ${ids.length === 1 ? '' : 'each of '}${ids.join(', ')}, which your order names`,
+  notNamed: (field: string, id: string) =>
+    `"${field}" is ${id}, which your ${field.startsWith('reread') ? 'message' : 'order'} does not name`,
+  noAnswer: (field: string, ids: readonly string[]) =>
+    `"${field}" gives no answer for ${ids.length === 1 ? '' : 'each of '}${ids.join(', ')}, which your ${field === 'reread' ? 'message' : 'order'} names`,
+  noChecks: (ids: readonly string[]) =>
+    `"checks" is empty, and the proof of ${ids.join(', ')} is a test or a command; name each such check with the exit code of its last run`,
 
   // The page of an agent that ended with no report filed
   unstructured: '## Its last text',
@@ -231,6 +254,7 @@ export const reportSteps = {
   findAgent: 'read which work the agent belongs to',
   readRecord: "read the agent's record",
   readOrder: 'read the order of the agent',
+  readFix: 'read which fix the agent was asked to read',
   maskTexts: 'take secrets out of the report',
   writeReport: 'write the report',
   writePage: "write the report's page",
