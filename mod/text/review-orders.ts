@@ -1,0 +1,190 @@
+/** What stands in the order of a reader or of somebody who tries the work out, and what `review` answers with it. */
+
+const quoted = (words: string): string => JSON.stringify(words)
+const listed = (names: readonly string[]): string => names.join(', ')
+const inBackticks = (paths: readonly string[]): string => paths.map((path) => `\`${path}\``).join(', ')
+
+/** What a reader is asked beside its checklists, one place for the orders and for the message that has a fix read. */
+export const questionTexts = {
+  statements: '"Does the change do each statement?"',
+  evidence: '"Would the named evidence fail without the change?"',
+  spareTest:
+    '"Which test here holds nothing of its own, because another test, the types or the tool itself holds it already?" ' +
+    'File one finding for each such test, and name in it what holds the same thing.',
+  shown:
+    '"Read each sentence the change shows a person, as somebody who writes no code, or gives a model: is it true in every ' +
+    'state that shows it, and do they learn what happened and what they can do?"',
+  misuse:
+    '"Use it wrongly: what stands if it is left half-way and taken up again, if it is called or pressed twice or from two ' +
+    'places at once, if something it reads is missing, half written or from an earlier version, if what it depends on is ' +
+    'slow or fails, or on another system than this one?"',
+  ways:
+    '"Which things does somebody do with the result that run through two or more parts? Follow each from its first step to ' +
+    'its last, also stopped half-way and taken up again, and begun in another state than the usual one."',
+  intent:
+    '"What is missing of what was asked? What is there that nobody asked for? What differs from the plan with no amendment ' +
+    'that records it?"',
+  unmentioned: 'What the request does not mention, judge by what a reasonable person using it expects.',
+} as const
+
+/** The blocks of an order. A text of somebody's comes as one line in quotes, or stands in a fence behind its heading. */
+export const readerTexts = {
+  before: 'What lies before you',
+  tree: (path: string): string => `The project as it stands at the commit you read: \`${path}\``,
+  ownTree: 'Your own tree stands at the commit you read.',
+  copies: (path: string): string => `The result, which is in no Git commit, as copies of its files: \`${path}\``,
+  change: (path: string): string => `What was changed, as one file: \`${path}\``,
+  pages: (paths: readonly string[]): string =>
+    `Hold the change against ${inBackticks(paths)} as a checklist too: a departure from it is a finding.`,
+  projectRules: (path: string): string =>
+    `The project's own rules for a review: \`${path}\`. What the change breaks of them is a finding that quotes the rule.`,
+  flows: (flows: readonly string[]): string =>
+    `Flows, each one thing somebody does with the result from the first step to the last outcome: ${listed(flows)}`,
+  items: (items: readonly string[]): string => `Items of the plan: ${listed(items)}`,
+  files: (paths: readonly string[]): string => `Files that no item changed, which are yours too: ${inBackticks(paths)}`,
+  /** The look at the logic of what no reader of an item saw. */
+  logicOfFiles: 'Work the checklist `logic` on these files alone, since the readers of the items held it against the rest.',
+  readings: (pages: readonly string[]): string =>
+    `Each item was read line by line before, and nobody asks you to do that again. The reports: ${inBackticks(pages)}`,
+
+  writer: 'What its writer says of it',
+  riskiest: (words: string): string => `The line it trusts least: ${words}`,
+  notTested: (words: string): string => `Not tested: ${words}`,
+
+  questions: 'What you are asked',
+  forEach: 'For each requirement under "Requirements":',
+  besides: 'Of the change as a whole:',
+
+  intent: 'What was asked, planned and decided',
+  goals: (path: string): string => `The goals: \`${path}\``,
+  byHand: (path: string): string => `What was done by hand, without the program: \`${path}\``,
+  request: 'The request, in the words of the person:',
+  table: 'The requirements, as they stand:',
+  amendments: 'The amendments of this session:',
+  amendment: (id: string, changes: string, reason: string): string => `${id} · ${changes} · reason: ${reason}`,
+  /** `built` is `null` where it was given up, and `planned` where it is new. */
+  amended: (id: string, planned: string | null, built: string | null): string =>
+    `${id} from ${planned ?? 'nothing'} to ${built ?? 'nothing'}`,
+  noAmendment: 'No amendment was made in this session.',
+  rulings: 'What the person decided:',
+  ruling: (number: number, question: string | null, answer: string): string =>
+    `ruling ${String(number)} · ${question === null ? '' : `asked: ${question} · `}answer: ${answer}`,
+
+  published: 'What gets published',
+  words: 'All that a person reads in the change is yours, also what stands in code. Hold it against every item of the checklist `words`.',
+  messages: (file: string, list: string): string =>
+    `Read each commit message in \`${file}\`, and hold them against the items of \`${list}\` under "What is published": a ` +
+    "private person, machine or project, somebody's words quoted without their leave, a private record, and a password.",
+  disclosure: "Look in the lines you read for a password, a private name and somebody's private words too.",
+
+  /** Notes of an order, which stand indented. */
+  left: (all: readonly { readonly what: string; readonly left: string }[]): string =>
+    [
+      'An earlier reader did not read the following, and it alone is yours. Beside each stands what is left of it.',
+      ...all.map(({ what, left }) => `${what}: ${left}`),
+    ].join('\n'),
+  results: (found: readonly string[], lost: readonly string[]): string =>
+    [
+      `The result was taken from what the accepted reports and the plan name. Copied for you: ${listed(found)}.`,
+      ...(lost.length === 0 ? [] : [`Named there, but no file bears the name: ${listed(lost)}.`]),
+    ].join('\n'),
+}
+
+const again = 'Then make the same call again.'
+const exitCode = (code: number | null): string => (code === null ? 'was ended before it gave an exit code' : `ended with exit code ${String(code)}`)
+
+/** What the coordinator reads. */
+export const reviewAnswers = {
+  noSession: 'No session of a work is open in this conversation, so there is nothing to give to readers.',
+
+  // Nobody is ordered, and that is right
+  atQuick:
+    'At the level "quick" nobody is sent out to read, so no order was written. Read the change yourself. Where the project ' +
+    'has a remote, look through it and its commit messages before a push, for passwords, private names and somebody\'s ' +
+    'private words.',
+  ofPlan: 'A plan has readers of its own, which `guide/planning.md` names, so no order was written.',
+  noExercise: 'Somebody tries the work out at the level "thorough" alone, so no order was written.',
+  oneRead:
+    'The work has one item, whose readers saw all of it, and no commit outside it changed a file. So no order was written, ' +
+    'and nobody has to read it once more.',
+  oneUsed: (id: string): string =>
+    `The work has the one item ${id}, which is tried out by itself: call this stage with "item" as "${id}". No order was written.`,
+  nothingLanded: 'No item has landed in this session, so there is nothing to read together. No order was written.',
+  nobody: 'No checklist holds for what was changed, so nobody would have anything to look for. No order was written.',
+
+  // Why a call is refused
+  itemInReview: 'Nothing is built in a review, so no item of the plan can be read. Give "span" with the range in place of "item".',
+  spanMissing: 'A review of a change that exists needs "span" at every stage, with its Git range in "range".',
+  spanElsewhere:
+    'Only a review of a change that exists is read by "span". This work builds something, so name an item for the stage ' +
+    '"slice", and nothing for "whole".',
+  isStage: (id: string): string => `${id} stands for a stage of the review and is no work anybody could read. Name an item that was built.`,
+  inNoCommit: (id: string): string =>
+    `What ${id} gives is in no Git commit, so it is not read by itself. Once its report is judged, call the stage "whole".`,
+  stillWrites: (name: string): string => `${name} still works on it. Make the same call once it has reported and you have judged that.`,
+  notReported: (name: string): string =>
+    `The last round of ${name} has no report, so nothing says that its work is finished. Have it report. ${again}`,
+  nothingOf: (id: string): string =>
+    `Nothing of ${id} waits for a reader: no agent has work on it that has not landed, and \`land\` has recorded no change of ` +
+    `your own for it. Where you changed it yourself, record that with \`land\`. ${again}`,
+  nothingJudged: 'No accepted report says what the result of this work is. Judge the reports first. Then make the same call again.',
+  noRange: (range: string): string =>
+    `Git finds no commits by the range ${quoted(range)}. Give it as two names with two dots between them, such as main..feature.`,
+  emptyRange: (range: string): string => `The range ${quoted(range)} changes no file, so there is nothing to read.`,
+  notInRange: (paths: readonly string[], range: string): string =>
+    `The range ${quoted(range)} does not change ${paths.map(quoted).join(', ')}. Name files it changes, each from the project's folder.`,
+  noParts: 'No part of this review has been given to a reader. Call the stage "slice" first, once for each part of the range.',
+  stillOut: (stage: string, names: readonly string[]): string =>
+    `The stage ${stage} is being read by ${listed(names)}. Nothing was changed. Make the same call once a report is there, or have ` +
+    'an agent that broke off replaced by `brief` with "after".',
+  nothingLeft: (stage: string): string =>
+    `No report of the stage ${stage} names anything as unread that nobody was given yet, so no order was written. Once each ` +
+    'report is judged, close the stage with "end".',
+  leftToNobody: (stage: string): string =>
+    `The stage ${stage} was read. At the level "normal" nobody else is sent out for what its reader left, so no order was ` +
+    'written. Close the stage with "end".',
+
+  // Why nobody may read yet, which `override` passes
+  noChecks: (name: string): string =>
+    `The report of ${name} does not say how its checks ended, and nobody reads work before they pass. Send it back for that.`,
+  checkFailed: (name: string, check: string, code: number): string =>
+    `The check ${quoted(check)} ${exitCode(code)} in the report of ${name}, and nobody reads work before its checks pass. Send it back.`,
+  gateFailed: (command: string, code: number | null, commit: string): string =>
+    `The project's gate ${quoted(command)} ${exitCode(code)} on the Git commit ${commit}, and nobody reads a state it does not ` +
+    `pass on. Repair what it found, and call \`gate\`. ${again}`,
+  gateDue: (commands: readonly string[], commit: string): string =>
+    `The project's gate has not run on the Git commit ${commit}: ${commands.map(quoted).join(', ')}. Nobody reads a state it has ` +
+    `not passed on. Call \`gate\`. ${again}`,
+  gateUnsure: (told: readonly string[]): string =>
+    `Whether the project's gate has passed cannot be told, so nobody was given anything to read. ${told.join(' ')}`,
+
+  // The orders
+  written: (stage: string, count: number): string =>
+    `The stage ${stage} has ${count === 1 ? 'one order' : `${String(count)} orders`}. Nobody was sent out: make each call of ` +
+    'Agent below as it stands.',
+  takenBack: 'The orders written for it before are gone, since nobody had gone out with them.',
+  ahead: (ids: readonly string[]): string => `Not landed yet, and so in none of these orders: ${listed(ids)}.`,
+  reader: (
+    { name, type, job }: { readonly name: string; readonly type: string; readonly job: string },
+    given: Readonly<Record<'checklists' | 'items' | 'flows' | 'files', readonly string[]>>,
+  ): string =>
+    [
+      `${name}: ${type}, on the job ${job}`,
+      `checklists: ${given.checklists.length === 0 ? 'none' : listed(given.checklists)}`,
+      ...(given.items.length === 0 ? [] : [`items: ${listed(given.items)}`]),
+      ...(given.flows.length === 0 ? [] : [`flows: ${given.flows.map(quoted).join(', ')}`]),
+      ...(given.files.length === 0 ? [] : [`files that no item changed: ${listed(given.files)}`]),
+    ].join('\n- '),
+}
+
+/** Each step, as the log and the stored report of a fault name it. */
+export const orderSteps = {
+  look: 'see what is to be read',
+  gate: 'see whether the checks have passed',
+  choose: 'choose who reads what',
+  noteItem: 'note the stage in the plan',
+  clear: 'take back orders nobody went out with',
+  writeOrder: 'write the orders',
+  noteStage: 'note the stage in the record of the session',
+  freeze: 'make what the readers read',
+}

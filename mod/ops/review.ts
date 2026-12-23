@@ -54,6 +54,9 @@ function findMisfit({ stage, item, span, fix, end }: JsonObject): string | null 
   if (stage === 'final' && span !== undefined) return texts.foreign('span', stage)
   if ((stage === 'final' || stage === 'whole') && item !== undefined) return texts.foreign('item', stage)
   if (item !== undefined && span !== undefined) return texts.notBeside('item', 'span')
+  // The stages behind take the parts as they were cut.
+  const part = Object.keys((span ?? {}) as JsonObject).find((field) => field !== 'range')
+  if (stage !== 'slice' && part !== undefined) return texts.foreign(`span.${part}`, stage as string)
   return stage === 'slice' && [item, span, fix, end].every((one) => one === undefined) ? texts.itemMissing : null
 }
 

@@ -1,0 +1,362 @@
+// What a call of `review` has read: the branch of a writer, a change of the coordinator's own, what the session changed, a
+// range of commits that stands already, or files in no commit.
+import type { EngineInterface } from 'claude-code'
+import { findJob } from '../core/jobs.ts'
+import { agentsFolder, logFolder, planFile, reportFile, reportPage, workFile } from '../core/paths.ts'
+import { isOneOfOnePart, partsOf, type ReadersAsked } from '../core/readers.ts'
+import {
+  asHelper,
+  asLogLine,
+  asPlan,
+  asReport,
+  asWork,
+  type Helper,
+  isOfKind,
+  type LogLine,
+  type Plan,
+  type PlannedItem,
+  type Report,
+  type SessionStage,
+  type Work,
+} from '../core/records.ts'
+import type { Call, Outcome } from '../core/types.ts'
+import { changedPaths, countCommit } from '../io/changed-count.ts'
+import { settingsPath } from '../io/config.ts'
+import { spanOf } from '../io/frozen-copy.ts'
+import { commitAt, git, isIn } from '../io/git.ts'
+import type { Live } from '../io/holder.ts'
+import { reach, readEntries, readJson, readLines } from '../io/store.ts'
+import { unlandedWork } from '../io/unlanded.ts'
+import { endUnreadable, nameFile } from '../io/work.ts'
+import { spellOrNull } from '../io/workspace.ts'
+import { briefCallTexts } from '../text/brief.ts'
+import { reviewAnswers as texts } from '../text/review-orders.ts'
+import { gateStand } from './gate-stand.ts'
+import { readMade } from './land-direct.ts'
+import { isStanding, type Landed, landingsIn, newestFirst, undosIn } from './undo-parts.ts'
+
+/** The files of the work as the call read them. */
+export interface Stand {
+  readonly live: Live
+  readonly work: Work
+  readonly plan: Plan
+  readonly helpers: readonly Helper[]
+  readonly log: readonly LogLine[]
+}
+
+/** What is read, and what `planReaders` is asked with. */
+export interface Target
+  extends Pick<ReadersAsked, 'items' | 'item' | 'changed' | 'outside' | 'changedLines' | 'isInCommit' | 'isOnePart'>,
+    Pick<SessionStage, 'commit' | 'base' | 'tree'> {
+  /** The plan's own item the orders are rendered on, or what the item of the stage is made of. */
+  readonly on: PlannedItem | Pick<PlannedItem, 'paths' | 'face' | 'flows'>
+  /** The tree of the writer whose work is read there. */
+  readonly writersTree: string | null
+  /** The only paths of the span that are read, or none for all of them. */
+  readonly only: readonly string[]
+  /** What each item changed, by its id. */
+  readonly pathsOf: ReadonlyMap<string, readonly string[]>
+  /** The files that hold a result in no commit, and those a report names as such and that are not there. */
+  readonly results: readonly string[]
+  readonly lost: readonly string[]
+  /** For work that stands on no merged state: who wrote it and what its checks ended with, `null` where nothing says it. */
+  readonly checks?: { readonly of: string; readonly ran: Checks | null }
+  /** The ids of the items that are not built yet. */
+  readonly ahead: readonly string[]
+}
+
+type Checks = readonly { readonly check: string; readonly exitCode: number }[]
+
+/** What a call of a stage may say of what is read. */
+interface Asked {
+  readonly stage: 'slice' | 'whole' | 'exercise'
+  readonly item?: string
+  readonly span?: {
+    readonly range: string
+    readonly paths?: readonly string[]
+    readonly face?: boolean
+    readonly flows?: readonly string[]
+  }
+}
+export const askedIn = ({ input }: Call): Asked => input as unknown as Asked
+
+/** What every target but one of an item alone has in common. */
+const nothing = {
+  ...{ item: null, items: [], changed: [], outside: [], changedLines: 0, writersTree: null, only: [] },
+  ...{ pathsOf: new Map<string, readonly string[]>(), results: [], lost: [], ahead: [] },
+} satisfies Partial<Target>
+
+export async function readStand($: EngineInterface, live: Live): Promise<Stand | Outcome> {
+  const { folder } = live
+  const [work, plan, agents, log] = await Promise.all([
+    readJson($, workFile(folder), asWork),
+    readJson($, planFile(folder), asPlan),
+    readEntries($, agentsFolder(folder), asHelper),
+    readLines($, logFolder(folder), asLogLine),
+  ])
+  const shut = [work, plan].flatMap((one) => (one.kind === 'unreadable' ? [one.file] : []))
+  const [first] = [...shut, ...agents.unreadable, ...log.unreadable]
+  if (first !== undefined) return endUnreadable(first)
+  if (work.kind !== 'found') return { kind: 'failed', text: texts.noSession }
+  return {
+    ...{ live, work: work.value, helpers: agents.items.map(({ value }) => value), log: log.items },
+    plan: plan.kind === 'found' ? plan.value : { format: 1, sessions: [] },
+  }
+}
+
+/** What the call has read, or why it is refused. `kept` is the stage that goes on, whose commit stays. */
+export function findTarget($: EngineInterface, call: Call, stand: Stand, kept: SessionStage | null): Promise<Target | string> {
+  const { item, span } = askedIn(call)
+  if (stand.live.kind === 'review') {
+    if (item !== undefined) return Promise.resolve(texts.itemInReview)
+    return span === undefined ? Promise.resolve(texts.spanMissing) : ofRange($, call, stand, span)
+  }
+  if (span !== undefined) return Promise.resolve(texts.spanElsewhere)
+  return item === undefined ? ofSession($, call, stand, kept) : ofItem($, call, stand, item)
+}
+
+const isWriter = ({ job }: Helper): boolean => {
+  const found = findJob(job ?? '')
+  return found.kind === 'job' && found.type === 'writer'
+}
+const isBuilt = ({ live }: Stand, { paths }: PlannedItem): boolean =>
+  live.kind === 'build' && live.session.branch !== null && paths.length > 0
+
+async function mergeBase($: EngineInterface, folder: string, one: string, other: string): Promise<string | null> {
+  const found = await git($, folder, ['merge-base', one, other])
+  return found === 'missing' || found.exitCode !== 0 ? null : found.stdout.trim()
+}
+
+/** The landings of this session that stand, each of an item. */
+const landedHere = ({ log, live }: Stand): readonly (Landed & { readonly item: string })[] => {
+  const undos = undosIn(log)
+  return landingsIn(log).flatMap((one) =>
+    one.item !== null && one.session === live.session.name && isStanding(undos, one.commit) ? [{ ...one, item: one.item }] : [],
+  )
+}
+
+/** The report of an agent's last round, or `null` where it has none. */
+export async function lastReport($: EngineInterface, folder: string, { name, rounds = 1 }: Helper): Promise<Report | null> {
+  const read = await readJson($, reportFile(folder, name, rounds), asReport)
+  if (read.kind === 'unreadable') throw new Error(nameFile(read.file))
+  return read.kind === 'found' ? read.value : null
+}
+
+/** One item by itself. A repair on it that has not landed counts before what landed of it, whoever had built that. */
+async function ofItem($: EngineInterface, call: Call, stand: Stand, id: string): Promise<Target | string> {
+  const { workspace } = call.place
+  const { live, plan, helpers } = stand
+  const { stage } = askedIn(call)
+  const { branch } = live.session
+  const item = plan.items?.find((one) => one.id === id)
+  if (item === undefined) return briefCallTexts.unknownItem(id)
+  if (item.dropped !== undefined) return briefCallTexts.itemDropped(id, item.dropped)
+  if (item.stage !== undefined) return texts.isStage(id)
+  if (branch === null || !isBuilt(stand, item)) return texts.inNoCommit(id)
+  const own = { ...nothing, on: item, item, items: [item], isInCommit: true, isOnePart: isOneOfOnePart(plan, item, live.kind) }
+
+  const writers = helpers.filter((one) => one.item === id && isWriter(one))
+  const open = writers.length === 0 ? [] : await unlandedWork($, call, live.work)
+  const sentAt = ({ dispatchedAt = '' }: Helper): number => Date.parse(dispatchedAt) || 0
+  const [writer] = writers
+    .filter(({ name }) => open.some(({ agent, commit }) => agent === name && commit !== null))
+    .sort((one, other) => sentAt(other) - sentAt(one))
+  const left = open.find(({ agent }) => agent === writer?.name)
+  if (writer !== undefined && typeof left?.commit === 'string') {
+    const { commit, tree } = left
+    if (left.isRunning) return texts.stillWrites(writer.name)
+    const report = await lastReport($, live.folder, writer)
+    if (report === null) return texts.notReported(writer.name)
+    const base = await mergeBase($, workspace, `refs/heads/${branch}`, commit)
+    const span = await spanOf($, workspace, { base: base ?? commit, commit })
+    const ran = 'unstructured' in report ? null : (report.checks ?? null)
+    return {
+      ...{ ...own, commit, base, tree: tree === null ? 'worktree' : null, writersTree: tree },
+      ...{ changed: span.paths, changedLines: span.changedLines, pathsOf: new Map([[id, span.paths]]) },
+      checks: { of: writer.name, ran },
+    }
+  }
+
+  // Its writer's work was read before it landed, so of what has landed only the coordinator's own is read alone.
+  const landings = landedHere(stand).filter((one) => one.item === id && (stage === 'exercise' || one.agent === null))
+  const commits = await newestFirst($, workspace, landings.map(({ commit }) => commit))
+  const oldest = commits.at(-1)
+  if (oldest === undefined) return texts.nothingOf(id)
+  // The end of the branch, since the project's gate runs nowhere else.
+  const [commit, base] = await Promise.all([`refs/heads/${branch}`, `${oldest}^`].map((one) => commitAt($, workspace, one)))
+  if (typeof commit !== 'string' || typeof base !== 'string') throw new Error(`git knows no commit before ${oldest}`)
+  const only = [...new Set(landings.flatMap(({ paths }) => paths))]
+  const { paths } = await spanOf($, workspace, { base, commit, paths: only })
+  const counts = stage === 'slice' ? await Promise.all(commits.map((one) => countCommit($, workspace, one))) : []
+  return {
+    ...{ ...own, commit, base, tree: 'worktree', only, changed: paths, pathsOf: new Map([[id, paths]]) },
+    changedLines: counts.reduce((sum, count) => sum + count, 0),
+  }
+}
+
+/** All that the session changed, or where its result is in no commit the files that hold it. */
+async function ofSession($: EngineInterface, call: Call, stand: Stand, kept: SessionStage | null): Promise<Target | string> {
+  const { workspace } = call.place
+  const { live, plan, log } = stand
+  const { branch, beganAt } = live.session
+  const parts = partsOf(plan, live.kind)
+  const isOnePart = parts.some((one) => isOneOfOnePart(plan, one, live.kind))
+  if (branch === null || !parts.some((one) => isBuilt(stand, one))) return ofResults($, call, stand, parts, isOnePart)
+
+  if (beganAt === undefined) throw new Error('the record of the session names no commit it began at')
+  const commit = kept?.commit ?? (await commitAt($, workspace, `refs/heads/${branch}`))
+  if (commit === null) throw new Error(`git knows no branch ${branch}`)
+  const landings: (Landed & { readonly item: string })[] = []
+  for (const one of landedHere(stand)) if (kept === null || (await isIn($, workspace, one.commit, commit))) landings.push(one)
+  const { paths: changed, changedLines } = await spanOf($, workspace, { base: beganAt, commit })
+  const pathsOf = new Map(
+    [...new Set(landings.map(({ item }) => item))].map((id) => {
+      const own = landings.filter(({ item }) => item === id).flatMap(({ paths }) => paths)
+      return [id, changed.filter((path) => own.includes(path))] as const
+    }),
+  )
+  const items = parts.filter(({ id, landed }) => landed !== undefined && pathsOf.has(id))
+  const undos = undosIn(log)
+  const { unrecorded } = await readMade($, call, { beganAt, branch, landings: landingsIn(log), undos })
+  const strays = (await Promise.all(unrecorded.map(({ id }) => changedPaths($, workspace, `${id}^`, id)))).flat()
+  // What came in by a merge is in no landing either.
+  const held = landings.flatMap(({ paths }) => paths)
+  const outside = changed.filter((path) => strays.includes(path) || !held.includes(path))
+  // The program itself writes the project's settings, on the person's word, so they alone call nobody.
+  const settings = settingsPath(call, 'project').slice(workspace.length + 1)
+  return {
+    ...{ ...nothing, on: { paths: [] }, items, commit, base: beganAt, tree: 'worktree', changed, changedLines, pathsOf },
+    ...{ outside: outside.every((path) => path === settings) ? [] : outside, isInCommit: true, isOnePart },
+    ahead: parts.filter((one) => isBuilt(stand, one) && one.landed === undefined && isOfSession(stand, one)).map(({ id }) => id),
+  }
+}
+
+/** Whether the item is this session's: one of its requirements is, or none names a session. */
+function isOfSession({ plan, live }: Stand, { requirements }: PlannedItem): boolean {
+  const owners = (plan.requirements ?? []).filter(({ id }) => requirements.includes(id)).flatMap(({ session }) => session ?? [])
+  return owners.length === 0 || owners.includes(live.session.name)
+}
+
+/** A path as a report can name one: in backticks or as a word, with an ending. */
+const named = /`([^`\n]+\.\w+)`|(?<![\w`/\\.:-])((?:[A-Za-z]:)?[\w.~/\\-]*[/\\][\w./\\-]*\.\w+)/gu
+
+/**
+ * The result of a work that is in no commit: for each item the last accepted report of who worked on it, whose own page is a
+ * part of it, and each file that report or the item names.
+ */
+async function ofResults(
+  $: EngineInterface,
+  call: Call,
+  { live, helpers, log }: Stand,
+  parts: readonly PlannedItem[],
+  isOnePart: boolean,
+): Promise<Target | string> {
+  const { workspace } = call.place
+  const pages: string[] = []
+  const words = new Set<string>()
+  const items: PlannedItem[] = []
+  for (const item of parts) {
+    const accepted = helpers
+      .filter((one) => one.item === item.id && one.session === live.session.name)
+      .flatMap((one) => {
+        const judged = log.filter((line) => isOfKind(line, 'judged')).findLast((line) => line.agent === one.name)
+        return judged?.verdict === 'accepted' ? [{ name: one.name, round: judged.round }] : []
+      })
+    if (accepted.length === 0) continue
+    items.push(item)
+    for (const path of item.paths) words.add(path)
+    for (const { name, round } of accepted) {
+      pages.push(reportPage(live.folder, name, round))
+      const report = await readJson($, reportFile(live.folder, name, round), asReport)
+      if (report.kind === 'unreadable') return nameFile(report.file)
+      if (report.kind === 'missing' || 'unstructured' in report.value) continue
+      const { summary, done } = report.value
+      for (const text of [summary, ...done.map(({ what }) => what)]) {
+        for (const [, quoted, plain] of text.matchAll(named)) words.add(quoted ?? plain ?? '')
+      }
+    }
+  }
+  if (items.length === 0) return texts.nothingJudged
+  const found: string[] = []
+  const lost: string[] = []
+  for (const word of words) {
+    const path = await spellOrNull($, /^(?:\/|[A-Za-z]:)/.test(word) ? word : `${workspace}/${word}`)
+    const stat = path === null ? null : await reach($, path, $.fs.stat(path))
+    if (path !== null && stat?.kind === 'found' && stat.value.kind === 'file') found.push(path)
+    else lost.push(word)
+  }
+  return {
+    ...{ ...nothing, on: { paths: [] }, items, commit: null, base: null, tree: 'copy', isInCommit: false, isOnePart },
+    ...{ results: [...new Set([...pages, ...found])], lost },
+    pathsOf: new Map(items.map(({ id, paths }) => [id, paths])),
+  }
+}
+
+/** A range that stands already: one part of it for a slice, and all of it for the stages behind. */
+async function ofRange(
+  $: EngineInterface,
+  call: Call,
+  { plan, live }: Stand,
+  { range, paths: given, face, flows }: NonNullable<Asked['span']>,
+): Promise<Target | string> {
+  const { workspace } = call.place
+  const { stage } = askedIn(call)
+  const [, from = '', to = ''] = /^(.*?)\.{2,3}(.*)$/s.exec(range) ?? []
+  if (from === '' && to === '') return texts.noRange(range)
+  const [begins, commit] = await Promise.all(
+    [from, to].map((one) => commitAt($, workspace, `${one === '' ? 'HEAD' : one}^{commit}`)),
+  )
+  if (typeof begins !== 'string' || typeof commit !== 'string') return texts.noRange(range)
+  // A branch that went on beside the change is no part of it.
+  const base = await mergeBase($, workspace, begins, commit)
+  if (base === null) return texts.noRange(range)
+  const all = await spanOf($, workspace, { base, commit })
+  if (all.paths.length === 0) return texts.emptyRange(range)
+  const shared = { ...nothing, commit, base, tree: 'worktree', isInCommit: true } as const
+
+  if (stage === 'slice') {
+    const only = (given ?? []).map((path) => path.replaceAll('\\', '/').replace(/^\.\/|\/$/g, ''))
+    const strange = only.filter((path) => !all.paths.some((one) => one === path || one.startsWith(`${path}/`)))
+    if (strange.length > 0) return texts.notInRange(strange, range)
+    const { paths, changedLines } = only.length === 0 ? all : await spanOf($, workspace, { base, commit, paths: only })
+    return {
+      ...{ ...shared, only, changed: paths, changedLines, isOnePart: given === undefined },
+      on: { paths, ...(face === true ? { face } : {}), ...(flows === undefined ? {} : { flows: [...new Set(flows)] }) },
+    }
+  }
+  const parts = (plan.items ?? []).filter((one) => one.stage === 'slice' && one.dropped === undefined)
+  if (parts.length === 0) return texts.noParts
+  const isOnePart = parts.some((one) => isOneOfOnePart(plan, one, live.kind))
+  return {
+    ...{ ...shared, on: { paths: [] }, items: parts, changed: all.paths, changedLines: all.changedLines, isOnePart },
+    // Nothing lands here, so the one part is used by itself where it is used at all.
+    item: stage === 'exercise' && isOnePart ? (parts[0] ?? null) : null,
+    outside: all.paths.filter((path) => !parts.some(({ paths }) => paths.includes(path))),
+    pathsOf: new Map(parts.map(({ id, paths }) => [id, paths])),
+  }
+}
+
+/** Why nobody may read this yet, or `null`: what a tool reports comes before the judgement of a reader. */
+export async function gateRefusal($: EngineInterface, call: Call, { live }: Stand, target: Target): Promise<string | null> {
+  const { commit, checks } = target
+  if (checks !== undefined) {
+    if (checks.ran === null) return texts.noChecks(checks.of)
+    // A check may be named once for each run, and the last one is that of the finished work.
+    const last = new Map(checks.ran.map(({ check, exitCode }) => [check, exitCode]))
+    const red = [...last].find(([, exitCode]) => exitCode !== 0)
+    return red === undefined ? null : texts.checkFailed(checks.of, ...red)
+  }
+  if (commit === null) return null
+  const stand = await gateStand($, call, { folder: live.folder, kind: live.kind, commit })
+  switch (stand.kind) {
+    case 'notAsked':
+    case 'passed':
+      return null
+    case 'failed':
+      return texts.gateFailed(stand.command, stand.exitCode, commit)
+    case 'due':
+      return texts.gateDue(stand.commands, commit)
+    case 'unsure':
+      return texts.gateUnsure(stand.told)
+  }
+}

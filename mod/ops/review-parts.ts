@@ -1,0 +1,207 @@
+// What the order of a reader holds beside its requirement lines and its checklists: where it reads, what its writer says, what
+// it is asked, and for the one who holds the intent what was asked, planned and decided.
+import type { EngineInterface } from 'claude-code'
+import { onOneLine } from '../core/order.ts'
+import { guidePages } from '../core/pages.ts'
+import { agentsFolder, amendmentsFile, byHandFile, planFile, reportPage, requestFile, rulingsFile, workFile } from '../core/paths.ts'
+import { tableOf } from '../core/requirement-table.ts'
+import {
+  type Amendment,
+  asAmendment,
+  asHelper,
+  asPlan,
+  asRuling,
+  asWork,
+  type Plan,
+  type Session,
+} from '../core/records.ts'
+import { fenceOf } from '../core/report.ts'
+import { typeOf, type Job } from '../core/jobs.ts'
+import { standingRulings } from '../core/sources.ts'
+import type { BriefPart, OrderFacts, ReadingFacts, Unreadable } from '../core/types.ts'
+import { reach, readEntries, readJson, readLines, readText } from '../io/store.ts'
+import { questionTexts, readerTexts as texts } from '../text/review-orders.ts'
+import { tableTexts } from '../text/requirement-table.ts'
+import { lastReport } from './review-span.ts'
+
+/** What a part throws where a file it needs cannot be read, which ends the call that names the file and is no fault. */
+export class PartShut extends Error {
+  readonly file: Unreadable
+  constructor(file: Unreadable) {
+    super(file.reason)
+    this.file = file
+  }
+}
+
+type Facts = OrderFacts & { readonly reading: ReadingFacts }
+type Carried = ReadingFacts['reader']['carries'][number]
+
+/** What the order of a reader of a stage holds besides. An order that `review` did not write meets no condition here. */
+export function readerParts($: EngineInterface): readonly BriefPart[] {
+  const part = (name: string, isIn: (facts: Facts) => boolean, text: (facts: Facts) => Promise<string>): BriefPart => ({
+    name,
+    applies: ({ reading, ...facts }) => reading !== undefined && isIn({ ...facts, reading }),
+    text: ({ reading, ...facts }) => (reading === undefined ? Promise.resolve('') : text({ ...facts, reading })),
+  })
+  const carries = (one: Carried) => ({ reading }: Facts): boolean => reading.reader.carries.includes(one)
+  return [
+    part('what is read', () => true, (facts) => describeSpan($, facts)),
+    part('its writer', isInWritersTree, (facts) => describeWriter($, facts)),
+    part('intent', carries('intent'), (facts) => describeIntent($, facts)),
+    part(
+      'published',
+      (facts) => (['words', 'messages', 'disclosure'] as const).some((one) => carries(one)(facts)),
+      (facts) => Promise.resolve(describePublished($.plugin.root, facts)),
+    ),
+    part('questions', ({ reading }) => reading.reader.questions.length > 0, (facts) => Promise.resolve(describeQuestions(facts))),
+  ]
+}
+
+const block = (heading: string, lines: readonly string[]): string => `## ${heading}\n\n${lines.join('\n\n')}`
+const listOf = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
+/** A text of somebody's as it stands, in which nothing opens a heading or a list of the order. */
+const fenced = (text: string): string => `${fenceOf(text)}\n${text.trimEnd()}\n${fenceOf(text)}`
+
+/** A slice of a writer's is read where the writer worked, and everything else from the folder of the stage. */
+const isInWritersTree = ({ reading: { stage, tree, folder } }: Facts): boolean =>
+  stage === 'slice' && tree !== null && !tree.startsWith(`${folder}/`)
+
+/** The order would lack what such a file holds without a word. */
+function unshut<T>({ items, unreadable: [shut] }: { readonly items: readonly T[]; readonly unreadable: readonly Unreadable[] }) {
+  if (shut !== undefined) throw new PartShut(shut)
+  return items
+}
+
+/** The path where the file stands, or `null`. */
+async function whereItStands($: EngineInterface, path: string): Promise<string | null> {
+  const found = await reach($, path, $.fs.exists(path))
+  if (found.kind === 'unreadable') throw new PartShut(found.file)
+  return found.kind === 'found' && found.value ? path : null
+}
+
+async function readPlan($: EngineInterface, folder: string): Promise<Plan> {
+  const plan = await readJson($, planFile(folder), asPlan)
+  if (plan.kind === 'unreadable') throw new PartShut(plan.file)
+  return plan.kind === 'found' ? plan.value : { format: 1, sessions: [] }
+}
+
+async function describeSpan($: EngineInterface, { job, session, folder, scope, reading }: Facts): Promise<string> {
+  const { stage, commit, tree, paths, reader, folder: own } = reading
+  const { flows, items, files, checklists, carries } = reader
+  const { workspace } = scope.place
+  const plan = await readPlan($, folder)
+  const pages = guidePages($.plugin.root, { job: job as Job, paths, isPlanSession: false, stage })
+  const held = pages.filter((page) => /\/(?:code|writing)\.md$/.test(page))
+  const rules = carries.includes('projectRules') ? await whereItStands($, `${workspace}/REVIEW.md`) : null
+  const readings = stage === 'whole' ? await findReadings($, folder, session, items) : []
+  const titles = new Map((plan.items ?? []).map(({ id, title }) => [id, title]))
+  const where =
+    commit === null
+      ? texts.copies(tree ?? own)
+      : typeOf(job as Job) === 'runner' || tree === null
+        ? texts.ownTree
+        : texts.tree(tree)
+  return block(texts.before, [
+    listOf([
+      where,
+      ...(commit === null ? [] : [texts.change(`${own}/change.diff`)]),
+      ...(stage === 'slice' && held.length > 0 ? [texts.pages(held)] : []),
+      ...(rules === null ? [] : [texts.projectRules(rules)]),
+      ...(flows.length === 0 ? [] : [texts.flows(flows.map(onOneLine))]),
+      ...(items.length === 0 ? [] : [texts.items(items.map((id) => `${id} ${onOneLine(titles.get(id) ?? '')}`))]),
+      ...(files.length === 0 ? [] : [texts.files(files.map(oneWord))]),
+      ...(files.length > 0 && job === 'review-code' && checklists?.includes('logic') === true ? [texts.logicOfFiles] : []),
+      ...(readings.length === 0 ? [] : [texts.readings(readings)]),
+    ]),
+  ])
+}
+
+/** A path cannot hold a line break in the order. */
+const oneWord = (path: string): string => path.replace(/\s*[\r\n]+\s*/g, ' ')
+
+/** The pages of the last reports of those who read these items by themselves. */
+async function findReadings($: EngineInterface, folder: string, { stages = [] }: Session, items: readonly string[]) {
+  const names = stages.filter(({ stage, item }) => stage === 'slice' && items.includes(item)).flatMap(({ readers }) => readers)
+  if (names.length === 0) return []
+  const agents = unshut(await readEntries($, agentsFolder(folder), asHelper))
+  return agents.flatMap(({ value: { name, rounds = 1, report } }) =>
+    names.includes(name) && report !== null ? [reportPage(folder, name, rounds)] : [],
+  )
+}
+
+async function describeWriter($: EngineInterface, { folder, item, reading }: Facts): Promise<string> {
+  const agents = unshut(await readEntries($, agentsFolder(folder), asHelper)).map(({ value }) => value)
+  const id = /\/agent-([^/]+)$/.exec(reading.tree ?? '')?.[1]
+  const writer = agents.find((one) => one.item === item.id && one.agentId === id)
+  const report = writer === undefined ? null : await lastReport($, folder, writer)
+  if (report === null || 'unstructured' in report) return ''
+  const { riskiestLine, notTested = [] } = report
+  const said = [
+    ...(riskiestLine === undefined ? [] : [texts.riskiest(onOneLine(riskiestLine))]),
+    ...notTested.map((one) => texts.notTested(onOneLine(one))),
+  ]
+  return said.length === 0 ? '' : block(texts.writer, [listOf(said)])
+}
+
+function describeQuestions({ reading: { reader } }: Facts): string {
+  const { questions } = reader
+  const ofEach = (['statements', 'evidence'] as const).filter((one) => questions.includes(one))
+  const others = (['spareTest', 'shown', 'misuse', 'ways', 'intent'] as const).filter((one) => questions.includes(one))
+  return block(texts.questions, [
+    ...(ofEach.length === 0 ? [] : [`${texts.forEach}\n${listOf(ofEach.map((one) => questionTexts[one]))}`]),
+    ...(others.length === 0 ? [] : [`${texts.besides}\n${listOf(others.map((one) => questionTexts[one]))}`]),
+    ...(questions.includes('unmentioned') ? [questionTexts.unmentioned] : []),
+  ])
+}
+
+function describePublished(root: string, { reading: { reader, folder } }: Facts): string {
+  const { carries } = reader
+  return block(texts.published, [
+    listOf([
+      ...(carries.includes('words') ? [texts.words] : []),
+      ...(carries.includes('messages') ? [texts.messages(`${folder}/messages.txt`, `${root}/checklists/words.md`)] : []),
+      ...(carries.includes('disclosure') ? [texts.disclosure] : []),
+    ]),
+  ])
+}
+
+async function describeIntent($: EngineInterface, { job, session, folder }: Facts): Promise<string> {
+  const [plan, work, filedAmendments, filedRulings, request, byHand] = await Promise.all([
+    readPlan($, folder),
+    readJson($, workFile(folder), asWork),
+    readLines($, amendmentsFile(folder), asAmendment),
+    readLines($, rulingsFile(folder), asRuling),
+    readText($, requestFile(folder)),
+    whereItStands($, byHandFile(folder)),
+  ])
+  for (const one of [work, request]) if (one.kind === 'unreadable') throw new PartShut(one.file)
+  const [amendments, rulings] = [unshut(filedAmendments), unshut(filedRulings)]
+  const rows = work.kind === 'found' ? tableOf({ plan, work: work.value, amendments, rulings }) : []
+  const own = amendments.filter(({ at }) => Date.parse(at) >= Date.parse(session.start))
+  const standing = standingRulings(rulings).filter(({ ruling }) => ruling.reach === 'work' || ruling.session === session.name)
+  // The Intent reader has the goals among its pages.
+  const goals = job === 'review-intent' ? [] : [texts.goals(`${$.plugin.root}/guide/goals.md`)]
+  const files = [...goals, ...(byHand === null ? [] : [texts.byHand(byHand)])]
+  return block(texts.intent, [
+    ...(files.length === 0 ? [] : [listOf(files)]),
+    ...(request.kind === 'found' ? [texts.request, fenced(request.value)] : []),
+    ...(rows.length === 0 ? [] : [`${texts.table}\n${rows.map(tableTexts.row).join('\n')}`]),
+    own.length === 0 ? texts.noAmendment : `${texts.amendments}\n${listOf(own.map(describeAmendment))}`,
+    ...(standing.length === 0
+      ? []
+      : [
+          `${texts.rulings}\n${listOf(
+            standing.map(({ ruling: { number, question, answer } }) =>
+              texts.ruling(number, question === null ? null : onOneLine(question), onOneLine(answer)),
+            ),
+          )}`,
+        ]),
+  ])
+}
+
+function describeAmendment({ id, changes, reason }: Amendment): string {
+  const wordsOf = (one: Amendment['changes'][number]['planned']): string | null =>
+    one === null ? null : `${onOneLine(one.statement)}, proof ${onOneLine(one.proof)}`
+  const changed = changes.map(({ requirement, planned, built }) => texts.amended(requirement, wordsOf(planned), wordsOf(built)))
+  return texts.amendment(id, changed.join('; '), onOneLine(reason))
+}

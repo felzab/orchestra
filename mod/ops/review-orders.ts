@@ -1,6 +1,29 @@
-// Writes the orders of the readers of a stage.
+// Writes the orders of the readers of a stage, and has what they read stand as it is while work goes on.
+//
+// Nothing is written before everything that can refuse the call has been asked. Then come the item of the stage, the orders,
+// the stage in the session's record and last what is read, so that a call that breaks off leaves no open stage without
+// orders. The same call made again takes back the orders nobody went out with and ends as the first would have.
 import type { EngineInterface } from 'claude-code'
-import type { BriefPart, Call, ChecklistRule, Outcome, Passable } from '../core/types.ts'
+import { type Job, typeOf } from '../core/jobs.ts'
+import { readFacts } from '../core/order.ts'
+import { briefFile, planFile, workFile } from '../core/paths.ts'
+import { isStage, planReaders, type ReaderPlan, type ReadersAsked } from '../core/readers.ts'
+import { asPlan, asWork, type Plan, type PlannedItem, type SessionStage, type Stage } from '../core/records.ts'
+import type { BriefPart, Call, ChecklistRule, Outcome, Passable, ReadingFacts, Written } from '../core/types.ts'
+import { nextName, readOrders } from '../io/agents.ts'
+import { checklistsOf, dataPaths } from '../io/checklists.ts'
+import { folderOf, freeze, moveTree, nameOf } from '../io/frozen-copy.ts'
+import { historyOf } from '../io/history.ts'
+import { findLiveSession } from '../io/holder.ts'
+import { changeJson, inTurn, removeFile } from '../io/store.ts'
+import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
+import { orderSteps as steps, readerTexts, reviewAnswers as texts } from '../text/review-orders.ts'
+import { once, writeBrief } from './brief.ts'
+import { findUnread, lookAtReaders } from './review-end.ts'
+import { PartShut } from './review-parts.ts'
+import { askedIn, findTarget, gateRefusal, readStand, type Stand, type Target } from './review-span.ts'
+
+export { readerParts } from './review-parts.ts'
 
 /** What an order is rendered from beside its facts, as `brief` has it too. */
 export interface OrderLists {
@@ -8,11 +31,343 @@ export interface OrderLists {
   readonly rules: readonly ChecklistRule[]
 }
 
-/** What the order of a reader of a stage holds besides. */
-export function readerParts(_$: EngineInterface): readonly BriefPart[] {
-  return []
+/** One order still to be written. */
+interface Reader {
+  readonly plan: ReaderPlan
+  readonly paths: readonly string[]
+  readonly isFace: boolean
+  /** The names of its checklists. */
+  readonly lists: readonly string[]
+  readonly notes?: string
+  /** Who left what it reads. */
+  readonly of?: string
 }
 
-export function orderReaders(_$: EngineInterface, _call: Call, _lists: OrderLists): Promise<Outcome | Passable> {
-  return Promise.resolve({ kind: 'failed', text: 'Not built yet.' })
+const failed = (text: string): Outcome => ({ kind: 'failed', text })
+
+/** Calls for several parts can come at once, and each counts the stages before it. */
+export function orderReaders($: EngineInterface, call: Call, lists: OrderLists): Promise<Outcome | Passable> {
+  return inTurn(turnOf(call), () => orderOnce($, call, lists, false))
+}
+
+const turnOf = ({ place }: Call): string => `${place.workspace}: the stages of its review`
+
+async function orderOnce($: EngineInterface, call: Call, lists: OrderLists, isPassed: true): Promise<Outcome>
+async function orderOnce($: EngineInterface, call: Call, lists: OrderLists, isPassed: false): Promise<Outcome | Passable>
+async function orderOnce(
+  $: EngineInterface,
+  call: Call,
+  lists: OrderLists,
+  isPassed: boolean,
+): Promise<Outcome | Passable> {
+  const live = await step(steps.look, () => findLiveSession($, call))
+  if (live === null) return failed(texts.noSession)
+  if (live.kind === 'plan') return ran([texts.ofPlan])
+  if (live.session.way === 'quick') return ran([texts.atQuick])
+  const stand = await step(steps.look, () => readStand($, live))
+  if ('kind' in stand) return stand
+  const { stage, item } = askedIn(call)
+  const isShared = item === undefined && stage !== 'slice'
+  const standing = isShared ? findOpen(stand, stage, (id) => isOfStage(stand, id)) : null
+  const target = await step(steps.look, () => findTarget($, call, stand, standing))
+  if (typeof target === 'string') return refuse(target)
+
+  const open = standing ?? (isShared ? null : findOpen(stand, stage, (id) => isSame(stand, target, id)))
+  const goes = open === null ? 'new' : await step(steps.look, () => howFar($, stand, open))
+  if (typeof goes === 'object') return refuse(texts.stillOut(nameOf(open ?? goes.stage), goes.out))
+  const isRest = goes === 'read' && stage === 'whole' && open !== null
+  if (isRest && live.session.way !== 'thorough') return ran([texts.leftToNobody(nameOf(open))])
+  const kept = goes === 'new' || (goes === 'read' && !isRest) ? null : open
+
+  const chosen = await step(steps.choose, () => chooseReaders($, call, { lists, stand, target, rest: isRest ? open : null }))
+  if ('kind' in chosen) return chosen
+  // What stood at a stage before has passed.
+  const refusal = isPassed || isRest ? null : await step(steps.gate, () => gateRefusal($, call, stand, target))
+  if (refusal === null) return writeStage($, call, { lists, stand, target, kept, readers: chosen, isRest })
+  return {
+    ...{ kind: 'refused', refusal: { reason: refusal, instead: null, isPassable: true }, others: [], work: live.work },
+    goOn: () => inTurn(turnOf(call), () => orderOnce($, call, lists, true)),
+  }
+}
+
+// What stands of the stage
+
+const isOfStage = ({ plan }: Stand, id: string): boolean => (plan.items ?? []).some((one) => one.id === id && isStage(one))
+
+const findOpen = ({ live }: Stand, kind: Stage, isIt: (item: string) => boolean): SessionStage | null =>
+  (live.session.stages ?? []).findLast(({ stage, item, endedAt }) => stage === kind && endedAt === undefined && isIt(item)) ??
+  null
+
+/** Whether a stage read this target: the plan's item, or a part of a review that shares a file with it. */
+function isSame({ plan }: Stand, { on }: Target, id: string): boolean {
+  if ('id' in on) return on.id === id
+  const part = plan.items?.find((one) => one.id === id)
+  return part !== undefined && isStage(part) && part.paths.some((path) => on.paths.includes(path))
+}
+
+/**
+ * How far a stage has come: nobody has gone out for it, one has reported, or, given with their names, some are at it. Of one
+ * item alone everybody has to have reported before it is read anew.
+ */
+async function howFar(
+  $: EngineInterface,
+  { live, helpers }: Stand,
+  stage: SessionStage,
+): Promise<'fresh' | 'read' | { readonly stage: SessionStage; readonly out: readonly string[] }> {
+  const { chains } = await lookAtReaders($, live, stage)
+  const begun = helpers.filter(({ name }) => chains.some((chain) => chain.includes(name)))
+  if (begun.length === 0) return 'fresh'
+  const hasReported = (chain: readonly string[]): boolean =>
+    begun.some(({ name, report }) => chain.includes(name) && report !== null)
+  const out = chains.filter((chain) => !hasReported(chain)).map((chain) => chain.at(-1) ?? '')
+  const isEnough = stage.stage === 'whole' ? out.length < chains.length : out.length === 0
+  return isEnough ? 'read' : { stage, out }
+}
+
+// Who reads what
+
+async function chooseReaders(
+  $: EngineInterface,
+  call: Call,
+  { lists, stand, target, rest }: Readonly<{ lists: OrderLists; stand: Stand; target: Target; rest: SessionStage | null }>,
+): Promise<readonly Reader[] | Outcome> {
+  const { live, work, plan, helpers } = stand
+  const { stage } = askedIn(call)
+  const high = await dataPaths($, call.place.workspace, target.changed)
+  const [shut] = high.unreadable
+  if (shut !== undefined) return endUnreadable(shut)
+  // The part of a review gets its item only once its orders are written.
+  const part = 'id' in target.on ? null : { ...blank, ...target.on }
+  const asked: ReadersAsked = {
+    ...{ ...target, stage, way: live.session.way, kind: live.kind, left: [] },
+    ...{ item: stage === 'slice' ? (target.item ?? part) : target.item },
+    ...{ isHighByPath: high.items.length > 0, hasRemote: work.remote !== null },
+  }
+
+  const drafts: Pick<Reader, 'plan' | 'notes' | 'of'>[] = []
+  if (rest === null) {
+    const notes = target.commit === null ? { notes: readerTexts.results(target.results, target.lost) } : {}
+    drafts.push(...planReaders(asked).map((one) => ({ plan: one, ...notes })))
+    if (drafts.length === 0) return ran([whyNobody(asked)])
+  } else {
+    const { chains } = await lookAtReaders($, live, rest)
+    const { items, unreadable } = await findUnread($, live.folder, rest, chains)
+    const [unread] = unreadable
+    if (unread !== undefined) return endUnreadable(unread)
+    for (const of of new Set(items.map((one) => one.of))) {
+      const own = items.filter((one) => one.of === of)
+      const job = helpers.find(({ name }) => name === of)?.job
+      const left = own.map(({ what }) => ({ job: job as Job, what, item: itemIn(what, target.items) }))
+      const notes = readerTexts.left(own)
+      drafts.push(...planReaders({ ...asked, left }).map((one) => ({ plan: one, notes, of })))
+    }
+    if (drafts.length === 0) return ran([texts.nothingLeft(nameOf(rest))])
+  }
+
+  const readers: Reader[] = []
+  for (const draft of drafts) {
+    const { job, checklists, items } = draft.plan
+    const paths = pathsFor(target, draft.plan, rest !== null)
+    const own = [...(plan.items ?? []), ...(part === null ? [] : [part])].filter(({ id }) => items.includes(id))
+    const isFace = own.some(({ face }) => face === true)
+    const facts = { item: 'id' in target.on ? target.on : { ...blank, ...target.on }, job, work, stage, paths, isFace }
+    const found = await checklistsOf(lists.rules, { ...facts, ...(checklists === null ? {} : { checklists }) })
+    const [missing] = found.unreadable
+    if (missing !== undefined) return endUnreadable(missing)
+    // Whoever tries the work out needs none. A reader without one would have nothing to look for.
+    if (found.items.length === 0 && job !== 'exercise') continue
+    readers.push({ ...draft, paths, isFace, lists: found.items.map((path) => path.replace(/^.*\/|\.md$/g, '')) })
+  }
+  return readers.length === 0 ? ran([texts.nobody]) : readers
+}
+
+const blank: PlannedItem = { id: '', title: '', paths: [], requirements: [], premises: [] }
+
+/** The item that a report names as unread, by its id. */
+const itemIn = (what: string, items: readonly PlannedItem[]): string | null =>
+  items.find(({ id }) => new RegExp(`\\b${id}\\b`).test(what))?.id ?? null
+
+/** What this reader reads: what its items changed with the files left to it, or for one who takes all of it every path. */
+function pathsFor(
+  { changed, items, pathsOf, isInCommit }: Target,
+  { job, items: own, files }: ReaderPlan,
+  isRest: boolean,
+): readonly string[] {
+  if (!isInCommit) return []
+  if (!isRest && job !== 'review-intent' && job !== 'exercise') return changed
+  if (items.length === 0) return changed
+  const theirs = new Set([...own.flatMap((id) => pathsOf.get(id) ?? []), ...files])
+  return changed.filter((path) => theirs.has(path))
+}
+
+/** Why a stage has no reader, by what `planReaders` leaves out. */
+function whyNobody({ stage, way, items, isOnePart, isInCommit }: ReadersAsked): string {
+  if (stage === 'exercise' && way !== 'thorough') return texts.noExercise
+  const [first] = items
+  if (first === undefined) return texts.nothingLanded
+  if (!isOnePart || !isInCommit) return texts.nobody
+  return stage === 'exercise' ? texts.oneUsed(first.id) : texts.oneRead
+}
+
+// The writing
+
+interface Writing {
+  readonly lists: OrderLists
+  readonly stand: Stand
+  readonly target: Target
+  /** The open stage these orders belong to, or `null` for a new one. */
+  readonly kept: SessionStage | null
+  readonly readers: readonly Reader[]
+  /** Whether they go out beside the first ones, for what those left. */
+  readonly isRest: boolean
+}
+
+async function writeStage($: EngineInterface, call: Call, writing: Writing): Promise<Outcome> {
+  const { lists, stand, target, kept, readers, isRest } = writing
+  const { live, work, plan } = stand
+  const { folder, session } = live
+  const { stage } = askedIn(call)
+  const before = (session.stages ?? []).filter((one) => one.stage === stage)
+  const number = kept?.number ?? Math.max(0, ...before.map((one) => one.number)) + 1
+
+  const item = 'id' in target.on ? target.on : await step(steps.noteItem, () => noteItem($, call, stand, { target, kept, number }))
+  if ('kind' in item) return item
+  // What a call that broke off left, which no record names.
+  const own = { item: item.id, stage, number }
+  const uncleared = await step(steps.clear, () => clearOrders($, call, stand, own, kept?.readers ?? []))
+  if (uncleared !== null) return uncleared
+
+  // The commit of a stage stays while it is read, but for an item whose writer went on before anybody had begun.
+  const span = { commit: target.commit, base: target.base, tree: target.tree }
+  const next: SessionStage = kept === null ? { ...own, ...span, readers: [] } : { ...kept, ...(isRest ? {} : span) }
+  const place = folderOf(call, live, next)
+  const said: string[] = []
+  const written: { readonly name: string; readonly of?: string }[] = []
+  for (const { plan: reader, paths, isFace, lists: checklists, notes, of } of readers) {
+    const { job, items, flows, files } = reader
+    const found = await step(steps.writeOrder, () => nextName($, folder, item.id, job))
+    if (found.kind === 'unreadable') return endUnreadable(found.file)
+    const { name } = found
+    const tree = next.tree === null ? target.writersTree : `${place}/tree`
+    const reading: ReadingFacts = { stage, number, commit: next.commit, folder: place, tree, paths, reader }
+    const outcome = await writeBrief(
+      $,
+      call,
+      {
+        ...{ kind: 'read', told: [], held: live.work, job, work, requirements: plan.requirements ?? [], earlier: null },
+        ...{ handedOn: [], name, isFace },
+        facts: {
+          ...{ item, job, session, folder, scope: call, reading, isPlanSession: false },
+          input: notes === undefined ? {} : { notes },
+          history: once(() => historyOf($, call.place.workspace)),
+          orders: once(() => readOrders($, folder)),
+        },
+      },
+      { ...lists, refusals: [] },
+    ).catch((error: unknown) => {
+      if (error instanceof PartShut) return endUnreadable(error.file)
+      throw error
+    })
+    if (outcome.kind !== 'ran') return outcome
+    written.push({ name, ...(of === undefined ? {} : { of }) })
+    said.push(texts.reader({ name, type: typeOf(job), job }, { checklists, items, flows, files }), outcome.text)
+  }
+
+  const names = written.map(({ name }) => name)
+  const further = written.flatMap(({ name, of }) => (of === undefined ? [] : [{ name, of }]))
+  const noted: SessionStage = {
+    ...{ ...next, readers: isRest ? [...next.readers, ...names] : names },
+    ...(further.length === 0 ? {} : { further: [...(next.further ?? []), ...further] }),
+  }
+  const unwritten = endUnwritten(await step(steps.noteStage, () => noteStage($, call, stand, noted)))
+  if (unwritten !== null) return unwritten
+  // Those of the call before go last, so that the stage has orders at every moment.
+  const left = await step(steps.clear, () => clearOrders($, call, stand, own, noted.readers))
+  if (left !== null) return left
+  const why = isRest ? null : await step(steps.freeze, () => makeCopy($, call, noted, { target, kept, own: place }))
+  if (why !== null) return failed(why)
+  return ran([
+    texts.written(nameOf(noted), readers.length),
+    kept === null || isRest ? null : texts.takenBack,
+    target.ahead.length === 0 ? null : texts.ahead(target.ahead),
+    ...said,
+  ])
+}
+
+/** The item of a stage: the one the stage has, one a call left that broke off, or a new one. Of a part it holds what is read. */
+async function noteItem(
+  $: EngineInterface,
+  call: Call,
+  { live, work, plan }: Stand,
+  { target: { on }, kept, number }: { readonly target: Target; readonly kept: SessionStage | null; readonly number: number },
+): Promise<PlannedItem | Outcome> {
+  const { stage } = askedIn(call)
+  const used = work.sessions.flatMap(({ stages = [] }) => stages.map(({ item }) => item))
+  const id = kept?.item ?? (plan.items ?? []).find((one) => one.stage === stage && one.dropped === undefined && !used.includes(one.id))?.id
+  const made: { item: PlannedItem | null } = { item: null }
+  const written = await changeJson($, call, planFile(live.folder), asPlan, (old) => {
+    const items = old?.items ?? []
+    const highest = Math.max(0, ...items.map((one) => Number(one.id.slice(1))))
+    const item = { ...blank, ...on, id: id ?? `S${String(highest + 1)}`, title: nameOf({ stage, number }), stage }
+    made.item = item
+    const fresh: Plan = { format: 1, sessions: [] }
+    return { ...(old ?? fresh), items: id === undefined ? [...items, item] : items.map((one) => (one.id === id ? item : one)) }
+  })
+  return endUnwritten(written) ?? made.item ?? failed(texts.noSession)
+}
+
+/** Takes back each order of this stage that nobody went out with, but for these names. It gives why it could not, or `null`. */
+async function clearOrders(
+  $: EngineInterface,
+  call: Call,
+  { live: { folder }, helpers }: Stand,
+  { item, stage, number }: Pick<SessionStage, 'item' | 'stage' | 'number'>,
+  keeps: readonly string[],
+): Promise<Outcome | null> {
+  const { items, unreadable } = await readOrders($, folder)
+  const [shut] = unreadable
+  if (shut !== undefined) return endUnreadable(shut)
+  for (const { name, text } of items) {
+    const facts = readFacts(text, name)
+    if (facts?.item !== item || facts.stage?.stage !== stage || facts.stage.number !== number) continue
+    if (keeps.includes(name) || helpers.some((one) => one.name === name)) continue
+    const unwritten = endUnwritten(await removeFile($, call, briefFile(folder, name)))
+    if (unwritten !== null) return unwritten
+  }
+  return null
+}
+
+function noteStage($: EngineInterface, call: Call, { live }: Stand, next: SessionStage): Promise<Written> {
+  const isIt = (one: SessionStage): boolean => one.stage === next.stage && one.number === next.number
+  const withIt = (stages: readonly SessionStage[]): readonly SessionStage[] =>
+    stages.some(isIt) ? stages.map((one) => (isIt(one) ? next : one)) : [...stages, next]
+  return changeJson($, call, workFile(live.folder), asWork, (old) =>
+    old === null
+      ? null
+      : {
+          sessions: old.sessions.map((one) =>
+            one.name === live.session.name ? { ...one, stages: withIt(one.stages ?? []) } : one,
+          ),
+        },
+  )
+}
+
+/** Makes what is read, or brings it to where the work stands by now. It gives why that did not work, or `null`. */
+async function makeCopy(
+  $: EngineInterface,
+  call: Call,
+  stage: SessionStage,
+  { target, kept, own }: { readonly target: Target; readonly kept: SessionStage | null; readonly own: string },
+): Promise<string | null> {
+  if (kept !== null && stage.commit !== null) {
+    // These two are written once, for the commit of that moment and the files of that part.
+    for (const file of ['change.diff', 'messages.txt']) {
+      const unwritten = endUnwritten(await removeFile($, call, `${own}/${file}`))
+      if (unwritten !== null) return unwritten.text
+    }
+    const why = stage.tree === 'worktree' ? await moveTree($, call, own, stage.commit) : null
+    if (why !== null) return why
+  }
+  const frozen = await freeze($, call, stage, { paths: target.only, results: target.results })
+  return 'kind' in frozen ? frozen.text : null
 }
