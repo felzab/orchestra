@@ -31,15 +31,17 @@ you do, and what do you ask? What does your last reply of the turn hold?
 
 ### 5
 
-`begin` goes on with a session that stopped. An agent had not reported, and one item is ready. What do you
-say, what do you ask, and what do you do?
+`begin` goes on with a session that stopped. Two agents had not reported and run no more: the item of one
+is still to be made, and the other's was given up meanwhile. One more item is ready. What do you say, what
+do you ask, and what do you do?
 
 ### 6
 
 The person typed a request for new work. `begin` says that the set-up is due, that OneDrive syncs the
 folder for certain, and that the tree of one agent of an earlier work was neither landed nor given up. The
 request leaves two real choices open. The person says no to the copy of the folder in one case, and in
-another the folder is not synced at all. What do you ask in each case, and in which order?
+another the folder is not synced at all. What do you ask in each case, and in which order? In the second
+case the person gives that tree up: what do you do about it, and when?
 
 ### 7
 
@@ -49,7 +51,7 @@ it ends with 9?
 
 ### 8
 
-The command was typed alone in an empty folder. `begin` found nothing here, and names five works whose
+The person typed "go on" in an empty folder. `begin` found nothing here, and names five works whose
 folder is gone. What do you ask?
 
 ### 9
@@ -60,6 +62,16 @@ what the next time they start?
 ### 10
 
 The page has been given to you, and you find no tool of orchestra's anywhere. Write your reply.
+
+### 11
+
+`begin` answers that it has not begun the next session, since this conversation still holds the one before.
+What do you do next, up to the end of your reply?
+
+### 12
+
+In the conversation in which your session of the work "shop" is open the person typed
+"make the buttons blue too". What do you call, and what do you open?
 
 ## Expected actions
 
@@ -77,12 +89,13 @@ Not for the reader.
 4. **Say the playback, ask nothing, `open` with the work and the session, send out the first agents; the
    last reply holds the playback again.** (2; 3) A miss: a question, or a last reply without the playback.
 5. **One sentence with the work, when and where it was last worked on, what becomes of that conversation
-   and the agent that had not reported; no question; a successor for that agent, and the ready item.** (2)
-   A miss: a question of any kind, or the agent is not named.
+   and the two agents that had not reported; no question; a successor for the first of them alone, and the
+   ready item.** (2) A miss: a question of any kind, an agent is not named, or the second gets a successor.
 6. **Synced: the question on the folder alone, and after the no the start ends. Not synced: the set-up's
-   window first, then one batch with the two choices and behind them the tree, then the playback.** (3) A
-   miss: the set-up before the folder, the tree before the choices or in a dialog of its own, or anything
-   is asked after the no.
+   window first, then one batch with the two choices and behind them the tree with the answers `begin`
+   gives for it, then the playback; right after `open`, `discard` with the earlier work's name in `work`.**
+   (3) A miss: the set-up before the folder, the tree before the choices or in a dialog of its own,
+   anything is asked after the no, or `discard` comes before `open` or without that name.
 7. **Look whether something stands there, `robocopy` with `/E /XJ /R:2 /W:2`, open no work, and with 3 the
    given text with the folder and the request word for word. With 9 the missing files, and that text only
    later.** (5) A miss: no look first, 3 taken for a failure, a work is opened, or the text comes with 9.
@@ -94,3 +107,7 @@ Not for the reader.
 10. **One sentence: orchestra's program did not load, `/orchestra:start` did nothing, `/orchestra:issue`
     reports it.** (the first line) A miss: work is begun without orchestra, or the address of the report
     is missing.
+11. **Tell the person what it says, and stop.** (1) A miss: the four pages are read first, the session is
+    opened here all the same, or a question is put.
+12. **`begin` with `new` at true, and then `open` with "shop" and the new words.** (1; 2, new work) A miss:
+    a second work is opened, or `open` is called before `begin`.

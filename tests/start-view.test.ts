@@ -273,14 +273,20 @@ test('a planned session does not begin in the conversation that holds a whole on
       false,
     ],
     ['none is planned', { [`${shop}/work.json`]: recordOf({ sessions: [ended] }) }, {}, false],
+    [
+      'none is planned, and it ended in another',
+      { [`${shop}/work.json`]: recordOf({ sessions: [{ ...ended, ...inOther }] }) },
+      {},
+      false,
+    ],
   ]
   for (const [name, files, input, isElsewhere] of cases) {
     const folder = engineOf(files)
     const { text, exitCode } = await begin(folder, input)
-    expect([name, text.includes('Nothing was begun'), exitCode]).toEqual([name, isElsewhere, isElsewhere ? 1 : 0])
-    if (!isElsewhere) continue
-    expect(text).toBe(says)
-    expect(folder.steps).toEqual([])
+    expect([name, text === says, exitCode]).toEqual([name, isElsewhere, isElsewhere ? 1 : 0])
+    // Said before the person chooses the next session, so that they know what it takes.
+    expect([name, text.includes('the next one needs a new conversation')]).toEqual([name, name === 'none is planned'])
+    if (isElsewhere) expect(folder.steps).toEqual([])
   }
 })
 

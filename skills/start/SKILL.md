@@ -22,6 +22,9 @@ Call `begin` before any other tool of orchestra's:
 - **Any other words, also where you are not sure:** with `new` at true. It takes nothing yet, so nothing
   is lost where the words meant a work that waits: then call it again with that work's name in `work`.
 
+Where `begin` refuses, or says that it has not begun the session, tell the person what it says and stop
+there.
+
 Then read these four whole, before you say or ask anything:
 
 - `${CLAUDE_PLUGIN_ROOT}/guide/coordinator.md`
@@ -31,8 +34,7 @@ Then read these four whole, before you say or ask anything:
 
 ## 2. Do what fits what it found
 
-Where `begin` refuses, or says that nothing was begun, tell the person what it says and stop there. Where
-it says that nobody typed the start, what it orders stands above this page.
+Where `begin` says that nobody typed the start, what it orders stands above this page.
 
 - **A planned session.** Read its specification and the last note, and run the command of each
   precondition in your own shell, each in a call of its own. One that fails, that a rule of the person's
@@ -47,36 +49,38 @@ it says that nobody typed the start, what it orders stands above this page.
     branch in `base`.
 - **A session that stopped.** Go on at once and ask nothing. Say in one sentence which work it is, when
   and where it was last worked on, what `begin` says of that conversation, and which agents had not
-  reported. Then give each of those that runs no more a successor, and send out the next item that is
-  ready.
+  reported. Then give each of those that runs no more, and whose work is still needed, a successor, and
+  send out the next item that is ready.
 - **A work with no session left.** Say so in one sentence and ask which it is to be: end the work, or open
   its next session. For the second, write the plan's entry as `begin` says and call `begin` again, which
   says whether that session may begin in this conversation.
 - **Several works, and none was taken.** Name each and ask which one. Then call `begin` with it in `work`.
-- **Nothing, and nothing was typed.** Ask what to make, with two or three things that suit this folder as
+- **Nothing, and no request was typed.** Ask what to make, with two or three things that suit this folder as
   answers. Where `begin` names works whose folder is gone, ask in the same question whether this folder is
   one of theirs: the first of them as answers, four answers in all at most, the others by name in the
   question. A yes is `begin` with that work in `work`.
 - **New work.** Name in one sentence each work that goes on waiting here. Then follow the coordinator's
   page: what you must ask, the playback, and `open` after the yes. A yes in the request itself counts; say
-  the playback all the same.
+  the playback all the same. Where a session is open in this very conversation and the words change what
+  it makes, hand them to `open` with that work's name instead.
 
 ## 3. Ask in this order
 
 Leave out what does not apply. `begin` has asked by itself whether to go on beside a conversation at work
 here.
 
-1. What to make, where nothing was typed.
+1. What to make, where no request was typed.
 2. What can end the start: a folder that a service syncs, or a missing Git, in the words of `begin`.
 3. The set-up, where `begin` says that it is due: `config` with `setup` at `questions` gives the
    questions. Put them unchanged into one dialog and hand the answers back with `setup` at `done`. Where
    the person closes it, leave that call out and say in your next reply which values hold, as `config`
    prints them. The set-up does not come back by itself.
 4. The choices of the work, in one batch of at most four questions.
-5. The trees that `begin` lists as neither landed nor given up: land, give up or keep. They take the
-   places left in that batch, the oldest first; before a planned session, which has no batch, they get
-   one dialog of at most four before the playback. The next start asks about the rest. Carry the answers
-   out right after `open`: `land`, `discard`, or `discard` with `keep`.
+5. The trees that `begin` lists as neither landed nor given up, with the answers `begin` gives for
+   each. They take the places left in that batch, the oldest first; before a planned session, which has
+   no batch, they get one dialog of at most four before the playback. The next start asks about the rest.
+   Carry the answers out right after `open`: `land`, `discard`, or `discard` with `keep`, and `discard`
+   with the other work's name in `work` where the tree is of another work.
 
 The playback comes after all answers and holds them. Where it waits for a yes, it ends the turn.
 Where work follows it in the same turn, the reply that ends the turn holds it again, since what you
@@ -92,10 +96,11 @@ write before a tool call may not reach the person.
 - **The project's own commands,** where the session gets a branch. For each of `gate`, which checks the
   work, and `tree.setup`, which prepares a fresh copy, that the project's settings leave out, read the
   command from the lockfile, the scripts and the CI workflow, and name it: "To prepare a fresh copy I will
-  run `npm ci`, and to check the work `npm test`. Your yes also saves both in the project's file." Name
-  too each command those settings hold that has no yes yet. Where the tests read a file that Git ignores,
-  name `.worktreeinclude`, which lists what a fresh copy brings along. Where you find none, say nothing.
-  Right after `open` hand those the person's yes covered, and no other, to `config` in the field
+  run `npm ci`, and to check the work `npm test`. Your yes also writes both into the file
+  `.claude/orchestra/config.json` in this project, as a Git commit of its own." Name too each command
+  those settings hold that has no yes yet. Where the tests read a file that Git ignores, name
+  `.worktreeinclude`, which lists what a fresh copy brings along. Where you find none, say nothing. Right
+  after `open` hand those the person's yes covered, and no other, to `config` in the field
   `project`. For a planned session these are the ones the plan's approval named.
 
 ## 5. A folder that has to be copied, or a no
@@ -103,9 +108,9 @@ write before a tool call may not reach the person.
 **After "Yes, copy it"** look first whether something stands at the place `begin` named. Where it does,
 call `begin` again for a free one. Then copy the whole folder in your own shell:
 
-- Windows: `robocopy <from> <to> /E /XJ /R:2 /W:2`, in Git Bash with `MSYS_NO_PATHCONV=1` in front. An
+- Windows: `robocopy "<from>" "<to>" /E /XJ /R:2 /W:2`, in Git Bash with `MSYS_NO_PATHCONV=1` in front. An
   exit code of 8 or more means that something failed; a lower one is no failure.
-- Elsewhere: `cp -Rp <from> <to>`. Any exit code but 0 means that something failed.
+- Elsewhere: `cp -Rp "<from>" "<to>"`. Any exit code but 0 means that something failed.
 
 Open no work here. Where the copy went through, the reply is this:
 

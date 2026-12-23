@@ -747,7 +747,7 @@ test('a planned session is named with each command, which is not run, and the on
   ])
 })
 
-test('between two sessions with none planned, what begin gives to write and to type opens the next one', async () => {
+test('between two sessions with none planned, what begin gives to write is the session the next begin opens', async () => {
   const path = `${shop}/plan.json`
   const dropped = plan(planned('shop-1', { state: 'ended' }), planned('shop-2', { state: 'dropped' }))
   for (const [old, name] of [
@@ -762,10 +762,10 @@ test('between two sessions with none planned, what begin gives to write and to t
     expect([exitCode, text.includes(path)]).toEqual([0, true])
     // The other way on is to end the work, and it comes first.
     expect(text.indexOf('end the work, by `end`')).toBeGreaterThan(-1)
-    expect(text.indexOf('end the work, by `end`')).toBeLessThan(text.indexOf('/orchestra:do open'))
+    expect(text.indexOf('end the work, by `end`')).toBeLessThan(text.indexOf('call `begin` again'))
     const json = JSON.parse(/^\{.*\}$/m.exec(text)?.[0] ?? '{}') as Plan & PlannedSession
     folder.files.set(path, JSON.stringify(old === null ? json : { ...old, sessions: [...old.sessions, json] }))
-    const command = /\/orchestra:do open \S+ \S+/.exec(text)?.[0] ?? ''
+    const command = /\/orchestra:do open \S+ [^\s.]+/.exec((await call(folder, 'begin', {})).text)?.[0] ?? ''
     expect((await type(inProject(folder), command)).text).toContain(workTexts.opened(name, 'shop', shop))
   }
 })

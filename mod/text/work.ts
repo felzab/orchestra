@@ -53,8 +53,8 @@ export interface Unplanned {
   readonly isNew: boolean
   /** The whole file where it is new, and otherwise the entry for its list, as JSON on one line. */
   readonly json: string
-  /** The session's name in it. */
-  readonly session: string
+  /** Whether this conversation has the whole of an ended session in it, so that the next one begins in another. */
+  readonly isFull: boolean
 }
 
 /** What a person or Claude reads where a work is opened or gone on with. */
@@ -90,20 +90,25 @@ export const workTexts = {
     if (next === null) return said
     if (typeof next === 'string')
       return `${said} The next one begins by /orchestra:do open work=${work} session=${next}.`
-    const { planPath, isNew, json, session } = next
+    const { planPath, isNew, json, isFull } = next
     const where = isNew
       ? `make the file ${planPath} with this line`
       : `add this entry to the end of the list "sessions" in ${planPath}`
     return (
       `${goesOn} Its sessions have all ended, and none is planned. There are two ways on, and the person says which: ` +
       'end the work, by `end` with their words in the field "endsWork", or open its next session. ' +
-      `For that, ${where}:\n${json}\nThen /orchestra:do open work=${work} session=${session} begins it.`
+      (isFull
+        ? 'This conversation still holds everything from the session before, so the next one needs a new conversation ' +
+          'in this folder, or /clear here: say so in the question. '
+        : '') +
+      `For that session, ${where}:\n${json}\nThen call \`begin\` again, which says whether it may begin here.`
     )
   },
   /** In a conversation that has the whole of an ended session in it. */
   beginsElsewhere: (session: string): string =>
-    `Nothing was begun: this conversation still holds a whole session that has ended, and "${session}" would carry all ` +
-    'of it along. To begin it, open a new conversation in this folder or type /clear here, and then type ' +
+    `I have not begun "${session}" yet. This conversation still holds everything from the session before, and Claude ` +
+    'would read all of it again at every step, which uses up your allowance faster. Open a new conversation in this ' +
+    'folder, or type /clear here, which empties this conversation and leaves your files as they are. Then type ' +
     '/orchestra:start.',
   next: (session: string): string => `  Next planned session: ${JSON.stringify(session)}.`,
   preconditions:

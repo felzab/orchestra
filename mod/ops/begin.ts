@@ -184,7 +184,8 @@ async function goOn(
   const plan = await readJson($, planFile(folder), asPlan)
   if (plan.kind === 'unreadable' && plan.file.cause === 'slow') return endUnreadable(plan.file)
   const known = here.items.find((work) => work.name === name)
-  if (known !== undefined && findOpenSession(known) === null && hasEndedHere(all.items, call.place.conversation)) {
+  const isFull = hasEndedHere(all.items, call.place.conversation)
+  if (known !== undefined && findOpenSession(known) === null && isFull) {
     const { next } = await readState($, call, known)
     if (next !== null) return { kind: 'failed', text: workTexts.beginsElsewhere(next.name) }
   }
@@ -242,7 +243,7 @@ async function goOn(
   const unlogged = endUnwritten(logged)
   const said = ran([
     open === null
-      ? workTexts.goesOnBetween(name, await findNext($, planFile(folder), state))
+      ? workTexts.goesOnBetween(name, await findNext($, planFile(folder), state, isFull))
       : workTexts.goesOnInSession(name, open.name, open.way),
     await printSections($, call, 'begin', [...parts($, view), ...startParts($, view)]),
     others.length === 0 ? null : workTexts.waitToo(name, others),
@@ -264,16 +265,17 @@ async function findNext(
   $: EngineInterface,
   planPath: string,
   { work, next }: WorkState,
+  isFull: boolean,
 ): Promise<string | Unplanned | null> {
   if (next !== null) return next.name
   const plan = await readJson($, planPath, asPlan)
   if (plan.kind === 'unreadable') return null
   const known = [...work.sessions, ...(plan.kind === 'found' ? plan.value.sessions : [])]
   const number = Math.max(0, ...known.map(({ name }) => Number(name.slice(`${work.name}-`.length)) || 0)) + 1
-  const session = `${work.name}-${String(number)}`
-  const entry: PlannedSession = { number, name: session, state: 'planned', specification: null, preconditions: [] }
+  const name = `${work.name}-${String(number)}`
+  const entry: PlannedSession = { number, name, state: 'planned', specification: null, preconditions: [] }
   const isNew = plan.kind === 'missing'
-  return { planPath, isNew, json: JSON.stringify(isNew ? { format: 1, sessions: [entry] } : entry), session }
+  return { planPath, isNew, json: JSON.stringify(isNew ? { format: 1, sessions: [entry] } : entry), isFull }
 }
 
 /** The record of the work that stands in the folder where it is among the files that cannot be read, or `null`. */
