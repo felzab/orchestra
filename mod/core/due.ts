@@ -43,10 +43,8 @@ export function nameDue(
   facts: DueFacts,
   told: readonly string[],
 ): { readonly line: string | null; readonly told: readonly string[]; readonly closes: readonly string[] } {
-  const reports = findUnjudged(facts)
   const entries = findCome(facts)
-  const { accepted, sentBack, done } = findJudged(facts, reports)
-  const ready = findReady(facts, new Set([...[...reports, ...sentBack].map(({ item }) => item), ...done]))
+  const { reports, accepted, sentBack, ready } = findSteps(facts)
   const questions = facts.entries.filter(({ kind }) => kind === 'question')
   const asking = questions
     .filter(({ holder }) => holder === 'coordinator')
@@ -76,6 +74,29 @@ export function nameDue(
       .filter((one) => isTold(one) && one.entry.trigger === 'reset')
       .filter(({ entry }) => entry.kind === 'dispatch' && !isClosedByStart(entry))
       .map(({ entry }) => entry.id),
+  }
+}
+
+/** What of the work has a next step: a report to judge, one that was judged, and an item that can begin. */
+function findSteps(facts: DueFacts) {
+  const reports = findUnjudged(facts)
+  const { accepted, sentBack, done } = findJudged(facts, reports)
+  const ready = findReady(facts, new Set([...[...reports, ...sentBack].map(({ item }) => item), ...done]))
+  return { reports, accepted, sentBack, ready }
+}
+
+/** What an agent goes out for as soon as the week lets one start. */
+export interface Waiting {
+  readonly entries: readonly LedgerEntry[]
+  /** The ids of the items that can begin. */
+  readonly items: readonly string[]
+}
+
+/** The starts that wait for the week or, silent while it holds, for a free place, and the items that can begin. */
+export function findWaiting(facts: Omit<DueFacts, 'isWeekHeld'>): Waiting {
+  return {
+    entries: facts.entries.filter(({ trigger }) => trigger === 'reset' || trigger === 'slot'),
+    items: findSteps({ ...facts, isWeekHeld: false }).ready.map(({ item }) => item),
   }
 }
 

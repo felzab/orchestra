@@ -104,7 +104,7 @@ test('what is due is submitted after an answer alone, waits for no answer of its
     session: {
       ...whole.session,
       turns: () => Promise.resolve(1),
-      usage: () => Promise.resolve({ context: {} }),
+      usage: () => Promise.resolve({ context: {}, rateLimits: [] }),
     },
   } as unknown as EngineInterface
   const end = (reason: 'answer' | 'aborted' | 'error'): Promise<void> =>

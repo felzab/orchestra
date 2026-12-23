@@ -1,19 +1,125 @@
-// Whether the week holds new work back. Whoever has to know asks here alone.
+// Whether the week holds new work back, and what waits for it. Whoever has to know asks here alone.
 import type { EngineInterface } from 'claude-code'
+import { findWaiting, type Waiting } from '../core/due.ts'
+import { dearestRate, toCome } from '../core/forecast.ts'
+import { type OrderFacts, readFacts } from '../core/order.ts'
+import { agentsFolder, briefFile, logFolder, planFile, workFile } from '../core/paths.ts'
+import { asHelper, asLogLine, asPlan, asWork } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
+import { endAbove, isHeld, type WeekFacts } from '../core/week-stop.ts'
+import { readDue } from '../events/due.ts'
+import { findRunning, isUnderWay } from './agents.ts'
+import { readSettings } from './config.ts'
+import { findLiveSession, type Live } from './holder.ts'
+import { readEntries, readJson, readLines, readText } from './store.ts'
+import { readUsage } from './usage.ts'
+
+/** How the week stands towards the person's stop. */
+export interface WeekStand {
+  readonly share: number
+  readonly stop: number
+  /** `null` where Claude Code gives none. */
+  readonly resetsAt: string | null
+  readonly continueAfterReset: boolean
+  readonly isHeld: boolean
+  /** Above the stop, the share at which what is left ends at most, or `null` where it does not fit. */
+  readonly end: number | null
+}
+
+const waitsForPerson = { plugin: 'orchestra', key: 'waitsForPerson' } as const
+
+/**
+ * How the week stands now, or `null` where no share of it is known: before the first reply, and on an account without a
+ * weekly window. Claude Code drops the window at the reset, so where the week held new agents before, none means that it
+ * has begun anew. `agent` is the one somebody wants to start, `''` for one without a name, and is left out where nobody does.
+ */
+export async function readStand($: EngineInterface, scope: Scope, agent?: string): Promise<WeekStand | null> {
+  const [week, { value: waits = null }] = await Promise.all([readUsage($), $.state.get(waitsForPerson)])
+  if (week.kind !== 'read' && waits === null) return null
+  const { percent: share, resetsAt } = week.kind === 'read' ? week : { percent: 0, resetsAt: null }
+  const { inForce } = await readSettings($, scope)
+  const stop = Number(inForce.usageStopPercent.value)
+  const continueAfterReset = inForce.continueAfterReset.value === true
+  const rest = share < stop ? unknown : await readRest($, scope, { percent: share, resetsAt }, agent)
+  const facts: WeekFacts = { share, stop, continueAfterReset, waitsForPerson: waits, ...rest }
+  const end = share < stop || stop === 100 ? null : endAbove(facts)
+  return { share, stop, resetsAt, continueAfterReset, isHeld: isHeld(facts), end }
+}
+
+type Rest = Pick<WeekFacts, 'running' | 'toCome' | 'rate' | 'mayUseCredits'>
+
+const unknown: Rest = { running: 0, toCome: null, rate: null, mayUseCredits: false }
+
+/** What is left of the session. What rests on a file that cannot be read is not known. */
+async function readRest(
+  $: EngineInterface,
+  scope: Scope,
+  now: { readonly percent: number; readonly resetsAt: string | null },
+  agent: string | undefined,
+): Promise<Rest> {
+  const live = await findLiveSession($, scope)
+  if (live === null) return unknown
+  const { work: name, folder, session } = live
+  const [work, plan, agents, log, listed] = await Promise.all([
+    readJson($, workFile(folder), asWork),
+    readJson($, planFile(folder), asPlan),
+    readEntries($, agentsFolder(folder), asHelper),
+    readLines($, logFolder(folder), asLogLine),
+    findRunning($, name, folder),
+  ])
+  const helpers = agents.items.map(({ value }) => value)
+  const isWhole = agents.unreadable.length + listed.unreadable.length === 0
+  const called =
+    isWhole && work.kind === 'found'
+      ? toCome({ kind: work.value.kind, plan: plan.kind === 'found' ? plan.value : null, session, helpers })
+      : null
+
+  // Of several calls in one message, one that was let through has its record before Claude Code lists it.
+  const starting = helpers.filter((one) => one.session === session.name && one.state === 'dispatched')
+  const running = new Set([...listed.agents, ...starting].map((one) => one.name))
+  const own = helpers.find((one) => one.name === agent)
+  // A place of the plan that this agent fills already is not among those to come.
+  const isPlaced = own !== undefined && (isUnderWay(own) || own.report !== null)
+  const order = agent === undefined ? null : await orderOf($, live, agent)
+  const isCounted =
+    agent === undefined ||
+    (!isPlaced && called?.some(({ item, job }) => item === order?.item && job === order.job) === true)
+  if (agent !== undefined) running.delete(agent)
+  return {
+    running: running.size,
+    toCome: called === null ? null : called.length + (isCounted ? 0 : 1),
+    rate: isWhole && log.unreadable.length === 0 ? dearestRate(log.items, helpers, session.name, now) : null,
+    mayUseCredits: session.mayUseCredits === true,
+  }
+}
+
+/** What the order of this agent says, or `null` where it has none that can be read. */
+export async function orderOf($: EngineInterface, { folder }: Live, agent: string): Promise<OrderFacts | null> {
+  const order = await readText($, briefFile(folder, agent))
+  return order.kind === 'found' ? readFacts(order.value, agent) : null
+}
+
+/**
+ * Keeps, at or above the stop, whether the week held new agents: they then wait for the person once it has begun anew. A
+ * session that goes on above the stop waits for nobody.
+ */
+export async function noteStand($: EngineInterface, stand: WeekStand): Promise<void> {
+  if (stand.share >= stand.stop) await $.state.set(waitsForPerson, stand.isHeld ? stand.share : null)
+}
 
 /**
  * Whether new agents are held now. An entry of the ledger with the trigger `reset` is due exactly where this gives
- * `false`. Not built yet: nothing is held.
+ * `false`.
  */
-export function isWeekHeld(_$: EngineInterface, _scope: Scope): Promise<boolean> {
-  return Promise.resolve(false)
+export async function isWeekHeld($: EngineInterface, scope: Scope): Promise<boolean> {
+  return (await readStand($, scope))?.isHeld === true
 }
 
-/**
- * Whether the week holds and something waits for its end: an entry with the trigger `reset`, or an item that is ready.
- * Not built yet: nothing waits.
- */
-export function holdsWorkBack(_$: EngineInterface, _scope: Scope): Promise<boolean> {
-  return Promise.resolve(false)
+/** Whether the week holds and something waits for its end: a start that was held, or an item that is ready. */
+export async function holdsWorkBack($: EngineInterface, scope: Scope): Promise<boolean> {
+  if (!(await isWeekHeld($, scope))) return false
+  const live = await findLiveSession($, scope)
+  return live !== null && isAny(findWaiting(await readDue($, scope, live)))
 }
+
+export const isAny = ({ entries, items }: Waiting): boolean => entries.length + items.length > 0

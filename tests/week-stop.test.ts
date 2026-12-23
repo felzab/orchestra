@@ -1,10 +1,538 @@
+// The person's stop for the week: when it holds new agents, what is said of it, and what goes on after the reset. The
+// ledger's part of a hold stands in tests/holds.test.ts, and the yes to usage credits in tests/extra-usage.test.ts.
+import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import { renderOrder } from '../mod/core/order.ts'
+import { briefFile, keyOf } from '../mod/core/paths.ts'
+import type { Helper, LogLine, PlannedItem, PlannedSession, Session, Work } from '../mod/core/records.ts'
+import { timeAt } from '../mod/core/time.ts'
+import type { Call, EndFacts, JsonObject } from '../mod/core/types.ts'
+import { isHeld, type WeekFacts } from '../mod/core/week-stop.ts'
 import { makeScope } from '../mod/events/session.ts'
-import { holdsWorkBack, isWeekHeld } from '../mod/io/week-held.ts'
-import { makeCaller, run } from './caller.ts'
+import { noteTurnEnd } from '../mod/events/turn-end.ts'
+import { takePrompt } from '../mod/events/turn.ts'
+import { weekLine } from '../mod/events/week-stop.ts'
+import { findLiveSession } from '../mod/io/holder.ts'
+import { holdsWorkBack } from '../mod/io/week-held.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { endParts } from '../mod/ops/end-parts.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
+import { startParts } from '../mod/ops/start-parts.ts'
+import { awayTexts } from '../mod/text/away.ts'
+import { endWeekStopStep } from '../mod/text/end-week-stop.ts'
+import { callOf, data, faultsIn, held, inProject, makeCaller, me, recorded, run } from './caller.ts'
 
-test('no new work is held back by the week', async () => {
-  const { $ } = makeCaller()
-  const scope = await makeScope($, run)
-  expect([await isWeekHeld($, scope), await holdsWorkBack($, scope)]).toEqual([false, false])
+const now = Date.UTC(2026, 0, 2, 3, 4, 5)
+const hour = 60 * 60_000
+/** The reset so many hours from now, as Claude Code gives it. */
+const inHours = (hours: number): string => new Date(now + hours * hour).toISOString()
+/** The day and the time of that reset as a person reads it, by another way than the program's. */
+const said = (hours: number, between = ' at '): string => {
+  const at = new Date(Math.round((now + hours * hour) / 60_000) * 60_000)
+  const [day, time] = [{ weekday: 'long' }, { hour: '2-digit', minute: '2-digit', hour12: false }].map((form) =>
+    at.toLocaleString('en-GB', form as Intl.DateTimeFormatOptions),
+  )
+  return `${day ?? ''}${between}${time ?? ''}`
+}
+
+const shop = `${data}/shop`
+const settingsFile = `${data}/my-settings.json`
+const item = (id: string, given: Partial<PlannedItem> = {}): PlannedItem => ({
+  ...{ id, title: id, paths: [`src/${id}.ts`], requirements: [], premises: [] },
+  ...given,
+})
+const helper = (name: string, given: Partial<Helper> = {}): Helper => ({
+  ...{ name, session: 'shop-1', state: 'running', report: null, type: 'orchestra:writer', job: 'build', rounds: 1 },
+  ...{ item: name.split('-')[0] ?? '', agentId: `a-${name}` },
+  ...given,
+})
+const waits = (id: string, agent: string, trigger: string, text?: string): JsonObject => ({
+  ...{ id, at: timeAt(now), event: 'open', kind: 'dispatch', holder: 'coordinator', trigger, agent },
+  text: text ?? `Dispatch ${agent}: make the Agent call that brief gave for it again.`,
+})
+/** The two lines of an earlier session in which each of ten agents took so many points. */
+const measured = (rate: number): readonly LogLine[] =>
+  (['start', 'end'] as const).map((when) => ({
+    ...{ at: timeAt(now - hour), kind: 'usage', session: `before-${String(rate)}`, conversation: me, when, stop: 80 },
+    ...{ resetsAt: 'then', percent: when === 'start' ? 10 : 10 + 10 * rate, agents: when === 'start' ? 0 : 10 },
+  }))
+const linesOf = (lines: readonly object[]): string => lines.map((line) => `${JSON.stringify(line)}\n`).join('')
+
+interface Given {
+  /** `none` is an account without a weekly window, and `unread` the time before the first reply. */
+  readonly week?: number | 'none' | 'unread'
+  /** `null` for a window that names no reset. */
+  readonly resetsAt?: string | null
+  readonly settings?: JsonObject
+  readonly session?: Partial<Session>
+  readonly work?: Partial<Work>
+  readonly items?: readonly PlannedItem[]
+  readonly helpers?: readonly Helper[]
+  readonly entries?: readonly JsonObject[]
+  readonly log?: readonly LogLine[]
+  readonly files?: Readonly<Record<string, string>>
+}
+
+/** The work `shop`, held by this conversation in a project with git, at the level quick, with a stop of 95. */
+function folderOf(given: Given = {}) {
+  const { settings = {}, items = [], helpers = [], entries = [], log = [], session = {} } = given
+  const work = {
+    ...recorded,
+    ...given.work,
+    sessions: recorded.sessions.map((one) => ({ ...one, way: 'quick', ...session })),
+  }
+  const engine = inProject(
+    makeCaller({
+      now,
+      files: {
+        [held]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
+        [`${shop}/work.json`]: JSON.stringify(work),
+        [`${shop}/plan.json`]: JSON.stringify({ format: 1, sessions: [], items }),
+        ...(log.length === 0 ? {} : { [`${shop}/log/0001.jsonl`]: linesOf(log) }),
+        ...(entries.length === 0 ? {} : { [`${shop}/ledger/0001.jsonl`]: linesOf(entries) }),
+        [settingsFile]: JSON.stringify({ usageStopPercent: 95, ...settings }),
+        ...Object.fromEntries(
+          helpers.flatMap((one) => [
+            [`${shop}/agents/${one.name}.json`, JSON.stringify(one)],
+            [
+              `${data}/started/a-${one.name}.json`,
+              JSON.stringify({
+                ...{ agentId: `a-${one.name}`, workspace: '/shop', work: 'shop', name: one.name, conversation: me },
+                ...{ type: 'orchestra:writer', session: 'shop-1', dispatchedAt: timeAt(now) },
+              }),
+            ],
+          ]),
+        ),
+        ...given.files,
+      },
+    }),
+  )
+  engine.state.set('heldWork', 'shop')
+  /** What Claude Code says, which a test changes as the session goes on. */
+  const claude = { week: given.week ?? 96, resetsAt: given.resetsAt === undefined ? inHours(23) : given.resetsAt, id: me }
+  const submitted: string[] = []
+  const pushed: string[] = []
+  const $ = {
+    ...engine.$,
+    agent: {
+      list: () =>
+        Promise.resolve(
+          helpers.filter(({ state }) => state === 'running').map(({ name }) => ({ id: `a-${name}`, status: 'running' })),
+        ),
+    },
+    session: {
+      ...engine.$.session,
+      id: () => Promise.resolve(claude.id),
+      turns: () => Promise.resolve(1),
+      usage: () => {
+        const { week, resetsAt } = claude
+        const window = { kind: 'seven_day', percentUsed: week, ...(resetsAt === null ? {} : { resetsAt }) }
+        return Promise.resolve({
+          context: {},
+          rateLimits: typeof week === 'number' ? [window] : [],
+          ...(week === 'unread' ? {} : { promptCache: {} }),
+        })
+      },
+    },
+    prompt: { submit: ({ text }: { text: string }) => (submitted.push(text), Promise.resolve({ text })) },
+    tool: {
+      ...engine.$.tool,
+      call: ({ message }: { message: string }) => (pushed.push(message), Promise.resolve({ result: null })),
+    },
+  } as unknown as EngineInterface
+  const folder = { ...engine, $, claude, submitted, pushed }
+  return {
+    ...folder,
+    /** Changes a JSON file of the folder. */
+    change: (path: string, fields: JsonObject) =>
+      folder.files.set(path, JSON.stringify({ ...(JSON.parse(folder.files.get(path) ?? '{}') as object), ...fields })),
+    /** The first of the registry's holds that keeps this agent back, asked in their order as the dispatch does. */
+    ask: async (agent = 'S9-BUILD') => {
+      const scope = await makeScope($, run)
+      for (const hold of makeRegistry($).dispatchHolds) {
+        const answer = await hold.ask(scope, agent)
+        if (answer !== null) return answer
+      }
+      return null
+    },
+    /** What the text on the week is after a turn that ended so. */
+    turn: async (isAnswered = true) => {
+      const scope = await makeScope($, run)
+      const live = await findLiveSession($, scope)
+      return live === null ? null : weekLine($, scope, live, isAnswered)
+    },
+    holdsBack: async () => holdsWorkBack($, await makeScope($, run)),
+    /** Moves the clock, and lets what a timer began come to its end. */
+    pass: async (hours: number) => {
+      await engine.$.clock.sleep(hours * hour)
+      // What it does waits for a digest too, which no number of settled promises lets through.
+      for (let round = 0; round < 20; round += 1) {
+        await keyOf('/shop')
+        for (let turns = 0; turns < 200; turns += 1) await Promise.resolve()
+      }
+    },
+  }
+}
+
+const orderOf = (name: string, job: 'build' | 'read-plan', of: PlannedItem) =>
+  renderOrder(
+    {
+      ...{ name, job, item: of, session: recorded.sessions[0] as Session, base: null, root: '/plugin' },
+      ...{ isPlanSession: false, hasJobPage: false, places: [], requirements: [], workFolder: shop },
+      ...{ treeSetup: { value: null, source: 'default' }, earlier: null, checklists: [], notes: null },
+    },
+    [],
+  )
+
+const ended = { answer: 'done', durationMs: 1, isAborted: false, turnId: 'one', reason: 'answer' } as const
+
+/** The person writes a message. */
+const write = ({ $ }: { readonly $: EngineInterface }) =>
+  takePrompt($, { text: 'go on', wait: false, origin: { kind: 'composer' } }, run)
+
+// The hold
+
+test('what is left goes out above the stop where it ends at most 2 points above it and at most at 100', () => {
+  const facts: WeekFacts = {
+    ...{ share: 98, stop: 98, running: 0, toCome: 1, rate: 0.32 },
+    ...{ mayUseCredits: false, continueAfterReset: false, waitsForPerson: null },
+  }
+  const cases: readonly (readonly [Partial<WeekFacts>, boolean])[] = [
+    [{ share: 97.9, toCome: null }, false],
+    [{ running: 2, toCome: 2 }, false],
+    [{ share: 99, running: 1, toCome: 1 }, false],
+    [{ running: 7, toCome: 12 }, true],
+    [{ share: 99, running: 2, toCome: 1 }, true],
+    [{ share: 99.5, stop: 99 }, true],
+    [{ share: 95, stop: 95, running: 2, toCome: 2 }, false],
+    [{ share: 95, stop: 95, running: 3, toCome: 2 }, true],
+    [{ toCome: null }, true],
+    [{ rate: null }, true],
+    // Somebody wants to start one, so one is to come also where the plan names none.
+    [{ share: 99.5, toCome: 0 }, true],
+    [{ share: 99.9, stop: 100, running: 9 }, false],
+    [{ share: 100, stop: 100, rate: 0 }, true],
+    [{ share: 100, stop: 100, mayUseCredits: true }, false],
+    // Once the week has begun anew.
+    [{ share: 3, waitsForPerson: 98 }, true],
+    [{ share: 3, waitsForPerson: 98, continueAfterReset: true }, false],
+    [{ share: 96, stop: 100, waitsForPerson: 96 }, false],
+  ]
+  for (const [given, answer] of cases) expect([given, isHeld({ ...facts, ...given })]).toEqual([given, answer])
+})
+
+test('a dispatch is held from the stop in force on, by the figure Claude Code gives the session and nothing else', async () => {
+  const ruling = {
+    ...{ number: 1, at: timeAt(now), session: 'shop-1', question: null, options: [], recommended: null, note: null },
+    ...{ answer: 'to the limit', source: 'chat', reach: 'session', withdraws: null, replaces: null },
+    sets: { usageStopPercent: 100 },
+  }
+  const toTheLimit = { files: { [`${shop}/rulings.jsonl`]: linesOf([ruling]) } }
+  const cases: readonly (readonly [Given, string | null])[] = [
+    [{ week: 94.9 }, null],
+    [{ week: 95 }, 'reset'],
+    // Nobody can say which plan the account has, so 80 holds.
+    [{ week: 79, settings: { usageStopPercent: null } }, null],
+    [{ week: 80, settings: { usageStopPercent: null } }, 'reset'],
+    [{ week: 99.9, ...toTheLimit }, null],
+    [{ week: 100, ...toTheLimit }, 'reset'],
+    [{ week: 100, ...toTheLimit, session: { mayUseCredits: true } }, null],
+    [{ week: 'unread' }, null],
+    [{ week: 'none' }, null],
+    // The person's stop is asked first and answers alone.
+    [{ week: 96, session: { stoppedAt: timeAt(now) } }, 'go-on'],
+  ]
+  for (const [given, trigger] of cases) {
+    const folder = folderOf(given)
+    expect([given, (await folder.ask())?.trigger ?? null, faultsIn(folder)]).toEqual([given, trigger, []])
+  }
+  const [first] = [await folderOf({ week: 95.5 }).ask()]
+  expect(first?.sentence).toContain("95.5 % of the week is used and the person's stop is 95 %, so S9-BUILD waits")
+  expect(first?.sentence).toContain(`reset on ${said(23)}`)
+})
+
+test('at each dispatch the agents that run, those to come and the dearest rate decide, and one the plan does not hold is one more', async () => {
+  const three = [item('S1'), item('S2'), item('S3')]
+  const orders = Object.fromEntries(
+    await Promise.all(
+      three.map(async (one) => [briefFile(shop, `${one.id}-BUILD`), await orderOf(`${one.id}-BUILD`, 'build', one)]),
+    ),
+  ) as Record<string, string>
+  // The last session was the cheaper one.
+  const base: Given = {
+    ...{ week: 99, settings: { usageStopPercent: 98 }, items: three, files: orders },
+    log: [...measured(0.32), ...measured(0.17)],
+  }
+  const done = helper('S1-BUILD', { state: 'reported', report: 'a.md' })
+  const [one, two] = [helper('S1-BUILD'), helper('S2-BUILD')]
+  const cases: readonly (readonly [string, Given, string, boolean])[] = [
+    ['two run and one is to come', { helpers: [one, two] }, 'S3-BUILD', true],
+    ['the same, let through and not listed yet', { helpers: [one, { ...two, state: 'dispatched' }] }, 'S3-BUILD', true],
+    ['one runs and one is to come', { helpers: [done, two] }, 'S3-BUILD', false],
+    // As at its spawn, once the dispatch has written its record.
+    ['the same one, under way', { helpers: [done, two, helper('S3-BUILD', { state: 'dispatched' })] }, 'S3-BUILD', false],
+    ['one the plan does not hold', { helpers: [done, two] }, 'S9-BUILD', true],
+    ['a message to one whose report is in', { helpers: [done, two] }, 'S1-BUILD', true],
+    ['no item', { items: [], log: measured(0.01) }, 'S3-BUILD', true],
+    ['no rate', { helpers: [done, two], log: [] }, 'S3-BUILD', true],
+    ['a plan that cannot be read', { files: { ...orders, [`${shop}/plan.json`]: '{' }, log: measured(0.01) }, 'S3-BUILD', true],
+    ['a record that cannot be read', { files: { ...orders, [`${shop}/agents/S4-BUILD.json`]: '{' }, log: measured(0.01) }, 'S3-BUILD', true],
+  ]
+  for (const [what, given, agent, isBack] of cases) {
+    expect([what, (await folderOf({ ...base, ...given }).ask(agent)) !== null]).toEqual([what, isBack])
+  }
+})
+
+test('the reader of what a session leaves for the next passes the stop below 100, and no other reader of a plan does', async () => {
+  const files = {
+    [briefFile(shop, 'shop-1-READ-PLAN')]: await orderOf('shop-1-READ-PLAN', 'read-plan', item('shop-1', { paths: [] })),
+    [briefFile(shop, 'S2-READ-PLAN')]: await orderOf('S2-READ-PLAN', 'read-plan', item('S2')),
+  }
+  const cases = [
+    [{ week: 99 }, 'shop-1-READ-PLAN', null],
+    [{ week: 99 }, 'S2-READ-PLAN', 'reset'],
+    [{ week: 100 }, 'shop-1-READ-PLAN', 'reset'],
+    [{ week: 99, session: { stoppedAt: timeAt(now) } }, 'shop-1-READ-PLAN', 'go-on'],
+  ] as const
+  for (const [given, agent, trigger] of cases) {
+    const answer = await folderOf({ ...given, files }).ask(agent)
+    expect([given, agent, answer?.trigger ?? null]).toEqual([given, agent, trigger])
+  }
+})
+
+// Once the week has begun anew
+
+test('what the week held waits below the stop until the person writes, and what it never held waits for nobody', async () => {
+  const folder = folderOf()
+  expect((await folder.ask())?.trigger).toBe('reset')
+  // Between the reset and the next reply Claude Code gives no window at all.
+  for (const week of ['none', 3] as const) {
+    folder.claude.week = week
+    const answer = await folder.ask()
+    expect([week, answer?.trigger, answer?.sentence]).toEqual([
+      week,
+      'reset',
+      'The week has begun anew, and new agents go out once the person has written a message, so S9-BUILD waits in the ledger; orchestra names it then.',
+    ])
+  }
+  await write(folder)
+  // It counts for every later turn, whoever begins it.
+  for (const time of [1, 2]) expect([time, await folder.ask()]).toEqual([time, null])
+
+  // A stop they raise ends the wait too, without another message.
+  const raised = folderOf()
+  await write(raised)
+  expect((await raised.ask())?.trigger).toBe('reset')
+  raised.change(settingsFile, { usageStopPercent: 100 })
+  expect(await raised.ask()).toBeNull()
+
+  const on = folderOf({ settings: { continueAfterReset: true } })
+  await on.ask()
+  on.claude.week = 3
+  expect(await on.ask()).toBeNull()
+
+  // Seen by the turn's end alone, also of a turn the person broke off, with nobody trying to start one.
+  const seen = folderOf()
+  await seen.turn(false)
+  seen.claude.week = 3
+  expect((await seen.ask())?.trigger).toBe('reset')
+
+  // It was going on above the stop as the week began anew.
+  const fits = folderOf({ week: 98, settings: { usageStopPercent: 98 }, items: [item('S1')], log: measured(0.32) })
+  fits.state.set('waitsForPerson', 98)
+  await fits.turn()
+  fits.claude.week = 3
+  expect(await fits.ask()).toBeNull()
+})
+
+test('one that was held is named once the week lets it start, by the figure and not by the time of the reset', async () => {
+  const entries = [waits('L-1', 'S9-BUILD', 'reset')]
+  // In a second conversation, three days before the reset it waited for.
+  const other = folderOf({ week: 12, resetsAt: inHours(72), entries })
+  await noteTurnEnd(other.$, ended, run)
+  expect(other.submitted).toEqual([expect.stringContaining('L-1 waits no longer')])
+
+  // Five agents ran as it was held, and have ended since. Nobody has written.
+  const five = ['S1', 'S2', 'S3', 'S4', 'S5'].map((id) => helper(`${id}-BUILD`))
+  const plan = [...five.map((one) => item(one.item ?? '')), item('S9')]
+  const base: Given = { week: 98, settings: { usageStopPercent: 98 }, items: plan, log: measured(0.32), entries }
+  const files = { [briefFile(shop, 'S9-BUILD')]: await orderOf('S9-BUILD', 'build', item('S9')) }
+  const before = folderOf({ ...base, files, helpers: five })
+  expect(await before.ask()).not.toBeNull()
+  const reported = five.map((one): Helper => ({ ...one, state: 'reported', report: 'a.md' }))
+  const after = folderOf({ ...base, files, helpers: reported })
+  after.state.set('waitsForPerson', before.state.get('waitsForPerson'))
+  await noteTurnEnd(after.$, ended, run)
+  expect(after.submitted).toEqual([expect.stringContaining('L-1 waits no longer')])
+  expect(await after.ask()).toBeNull()
+})
+
+// What is said of the stop
+
+const passOn = (message: string): string =>
+  `Orchestra wrote this for Claude, not the person, who need do nothing. Tell the person, in these words: "${message}"`
+const stopped = '96 % of the week is used, and your stop is 95 %, so no new agent starts, and what is left waits.'
+
+test('the message on the stop says what happens at the reset, once for each reset, and only where something is left to start', async () => {
+  const ready = { items: [item('S1')] }
+  const start = 'Type `/orchestra:start` once the week has begun anew'
+  const on = { settings: { continueAfterReset: true } }
+  const cases: readonly (readonly [string, Given, string | null])[] = [
+    ['off, in 23 hours', ready, `${start}, on ${said(23)}, or say now that I should go on by myself then.`],
+    [
+      'on, in 23 hours',
+      { ...ready, ...on },
+      `I go on by myself once the week has begun anew, on ${said(23)}. Say "wait for me" if you do not want that.`,
+    ],
+    ['on, in 25 hours', { ...ready, ...on, resetsAt: inHours(25) }, `${start}, on ${said(25)}.`],
+    ['no time', { ...ready, ...on, resetsAt: null }, `${start}.`],
+    ['a held start', { entries: [waits('L-1', 'S9-BUILD', 'reset')] }, `${start}, on ${said(23)}, or say now that I should go on by myself then.`],
+    ['nothing left', { items: [item('S1', { landed: '0a1b2c3' })] }, null],
+    // Nothing of a document that was accepted is left to land, and no agent goes out for it any more.
+    [
+      'an accepted document',
+      {
+        ...ready,
+        helpers: [helper('S1-BUILD', { state: 'reported', report: 'a.md' })],
+        log: [{ at: timeAt(now), kind: 'judged', session: 'shop-1', conversation: me, agent: 'S1-BUILD', round: 1, verdict: 'accepted', reason: null }],
+      },
+      null,
+    ],
+    ['an agent runs', { items: [item('S1'), item('S2')], helpers: [helper('S2-BUILD')] }, null],
+    [
+      "the person's stop",
+      { entries: [waits('L-1', 'S9-BUILD', 'reset')], session: { stoppedAt: timeAt(now) } },
+      null,
+    ],
+    ['below the stop', { ...ready, week: 94 }, null],
+  ]
+  for (const [what, given, follows] of cases) {
+    const folder = folderOf(given)
+    expect([what, await folder.turn(false)]).toEqual([what, null])
+    expect([what, await folder.turn()]).toEqual([what, follows === null ? null : passOn(`${stopped} ${follows}`)])
+    expect([what, await folder.turn(), folder.asked, faultsIn(folder)]).toEqual([what, null, [], []])
+    if (what !== 'off, in 23 hours') continue
+    // The next week's stop is another one.
+    folder.claude.resetsAt = inHours(23 + 168)
+    expect(await folder.turn()).toContain(stopped)
+  }
+})
+
+test('a session that goes on above the stop says so once, and where it takes more after all the message opens with that', async () => {
+  const folder = folderOf({ week: 98, settings: { usageStopPercent: 98 }, items: [item('S1')], log: measured(0.32) })
+  expect(await folder.turn()).toBe(
+    passOn('98 % of the week is used, and your stop is 98 %. What is left should end at 99 % at the most, so I finish it.'),
+  )
+  expect(await folder.turn()).toBeNull()
+  folder.change(`${shop}/plan.json`, { items: [item('S1'), item('S2'), item('S3'), item('S4')] as unknown as JsonObject[] })
+  const message = await folder.turn()
+  expect(message).toContain('"What is left takes more of the week than I reckoned. 98 % of the week is used, and your')
+  expect(await folder.turn()).toBeNull()
+  // By the person's yes to usage credits it goes on without a reckoning, so nothing is promised.
+  const paid = { week: 100, settings: { usageStopPercent: 100 }, session: { mayUseCredits: true } }
+  expect(await folderOf({ ...paid, items: [item('S1')], log: measured(0.32) }).turn()).toBeNull()
+})
+
+test('a person who is away is told once that the week holds the work back, and as they leave too', async () => {
+  const away = { since: timeAt(now), words: null }
+  const folder = folderOf({ items: [item('S1')], work: { away } })
+  // At the second end nothing is left to say, and the week is why nothing runs.
+  for (const time of [1, 2]) {
+    await noteTurnEnd(folder.$, ended, run)
+    expect([time, folder.submitted.length, folder.pushed]).toEqual([time, 1, [expect.stringContaining(stopped)]])
+  }
+  for (const [week, says] of [
+    [96, awayTexts.goesOnHeld],
+    [94, awayTexts.goesOn],
+  ] as const) {
+    const { $ } = folderOf({ week })
+    const { text } = await answerCall($, makeRegistry($), callOf('away', 'coordinator', { state: 'on', words: 'Good night' }), run)
+    expect([week, text.includes(says)]).toEqual([week, true])
+  }
+  // That the session goes on is no reason to call anybody.
+  const goes = { week: 98, settings: { usageStopPercent: 98 }, items: [item('S1')], log: measured(0.32) }
+  const on = folderOf({ ...goes, work: { away } })
+  expect([await on.holdsBack(), await on.turn(), on.pushed]).toEqual([false, expect.any(String), []])
+  expect(await folderOf().holdsBack()).toBe(false)
+})
+
+// The timer
+
+test('after the reset the session goes on by itself where the person lets it and something is left, and else not', async () => {
+  const on = { continueAfterReset: true }
+  const left: Given = {
+    settings: on,
+    items: [item('S1')],
+    entries: [waits('L-1', 'S9-BUILD', 'reset'), waits('L-2', 'S8-BUILD', 'reset', 'Dispatch S8-BUILD: make the same call.')],
+  }
+  type Folder = ReturnType<typeof folderOf>
+  const cases: readonly (readonly [string, Given, (folder: Folder) => unknown, boolean])[] = [
+    ['on, in 23 hours', left, () => null, true],
+    ['on, in 25 hours', { ...left, resetsAt: inHours(25) }, () => null, false],
+    ['never turned on', { ...left, settings: {} }, () => null, false],
+    ['turned on later', { ...left, settings: {} }, (one) => one.change(settingsFile, on), true],
+    ['turned off since', left, (one) => one.change(settingsFile, { continueAfterReset: false }), false],
+    ["the person's stop", left, (one) => one.change(`${shop}/work.json`, { sessions: [{ ...recorded.sessions[0], stoppedAt: timeAt(now) }] as unknown as JsonObject[] }), false],
+    ['nothing left', { settings: on }, () => null, false],
+    ['a clear', left, (one) => ((one.claude.id = 'after-the-clear'), one.change(held, { conversation: 'after-the-clear' })), false],
+    ['another conversation', left, (one) => one.change(held, { conversation: 'other' }), false],
+    ['the stop raised, and a turn since', left, (one) => (one.change(settingsFile, { usageStopPercent: 99 }), one.turn()), false],
+    ['a second turn at the stop', left, (one) => one.turn(), true],
+  ]
+  for (const [what, given, then, goesOn] of cases) {
+    const folder = folderOf(given)
+    await folder.turn(false)
+    await then(folder)
+    await folder.pass(22.9)
+    expect([what, folder.submitted]).toEqual([what, []])
+    folder.claude.week = 'none'
+    await folder.pass(3)
+    expect([what, folder.submitted.length, faultsIn(folder)]).toEqual([what, goesOn ? 1 : 0, []])
+    if (!goesOn) continue
+    const [text] = folder.submitted
+    expect(text).toContain('- L-1: Dispatch S9-BUILD: make the Agent call that brief gave for it again.')
+    expect(text).toContain('S1 can begin')
+    // The end of this turn names it and closes it. Named twice, it would go out twice.
+    expect(text).not.toContain('L-2')
+  }
+})
+
+// The handback and the start
+
+test('the handback says how the week stands where a next session is planned and new agents would wait', async () => {
+  const next: PlannedSession = { number: 2, name: 'shop-2', state: 'planned', specification: null, preconditions: [] }
+  const cases = [
+    [96, next, `The week stands at 96 %, above your stop of 95 %, so new agents would wait until ${said(23, ' ')}.`],
+    [95, next, `The week stands at 95 %, which is your stop of 95 %, so new agents would wait until ${said(23, ' ')}.`],
+    [94, next, null],
+    ['none', next, null],
+    [96, null, null],
+  ] as const
+  for (const [week, planned, sentence] of cases) {
+    const { $, asked } = folderOf({ week })
+    const part = endParts($).find(({ name }) => name === endWeekStopStep)
+    const call = await makeScope($, run)
+    const facts = { call, next: planned } as unknown as EndFacts
+    expect([week, part?.kind === 'section' ? await part.text(facts) : part, asked]).toEqual([week, sentence, []])
+  }
+})
+
+test('a start names the stop from 10 points below it on, and says where no limit can be read', async () => {
+  const near = (week: number): string =>
+    `Say in the playback: "New work stops once 90 % of the week's allowance is used; ${String(week)} % is used now. \`/orchestra:setup\` changes it."`
+  const cases = [
+    [84, near(84)],
+    [80, near(80)],
+    [79.9, null],
+    [91, near(91)],
+    ['none', expect.stringContaining('"No usage limit is read on this account, so nothing stops by itself; a spending limit is set with your provider." Give there how many agents')],
+    ['unread', null],
+  ] as const
+  for (const [week, line] of cases) {
+    const { $ } = folderOf({ week, settings: { usageStopPercent: 90 } })
+    const view = { states: [], ended: [], goesOn: true, isUntyped: false, byHand: null, unreadable: [] }
+    const part = startParts($, view).find(({ name }) => name === 'the week')
+    const lines = await part?.lines((await makeScope($, run)) as Call)
+    expect([week, lines]).toEqual([week, line === null ? [] : [line]])
+  }
 })

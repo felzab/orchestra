@@ -48,7 +48,7 @@ function shopWith({ away: absence = isAway, session, work = {}, holder = me, fil
     session: {
       ...engine.$.session,
       turns: () => Promise.resolve(1),
-      usage: () => Promise.resolve({ context: {} }),
+      usage: () => Promise.resolve({ context: {}, rateLimits: [] }),
     },
     agent: { list: () => Promise.resolve(agents) },
     tool: { ...engine.$.tool, call: push },
