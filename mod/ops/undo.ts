@@ -8,11 +8,13 @@ import type { Call, Operation, Outcome, Phase, UndoPart } from '../core/types.ts
 import { commitAt, git, whatHolds } from '../io/git.ts'
 import { look } from '../io/holder.ts'
 import { barOf, branchAt } from '../io/landing-bars.ts'
+import { pathsWith, statusOf } from '../io/merge.ts'
 import { runBetweenLooks } from '../io/outside-changes.ts'
 import { revert, standingUndo, undosBehind } from '../io/revert.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { nameFile, ran, step } from '../io/work.ts'
 import { findAllWorks } from '../io/works.ts'
+import { mergeTexts } from '../text/merge.ts'
 import { type Named, undoByHand, undoSteps, undoTexts } from '../text/undo.ts'
 import { noteByHand } from '../text/work.ts'
 import { type Made, readMade } from './land-direct.ts'
@@ -84,15 +86,24 @@ async function runUndo($: EngineInterface, call: Call, parts: readonly UndoPart[
     ])
   }
   if (reverted.kind === 'stops') {
+    if (call.caller !== 'person') return failed([...said, not, reverted.text])
     // Its words are for Claude, and no Claude stands between where the person typed the command.
-    const way = call.caller === 'person' ? [undoTexts.claudeCan(back)] : []
-    return failed([...said, not, reverted.text, ...way])
+    const own = reverted.text.includes(mergeTexts.ofPerson) ? await findOwn($, call.place.workspace, found) : []
+    const first = own.length === 0 ? [] : [undoTexts.ownChange(own)]
+    return failed([...said, not, ...first, reverted.text, undoTexts.claudeCan(back)])
   }
   said.push((back ? undoTexts.back : undoTexts.undone)(first, reverted.commit), ...reverted.said)
   const isWhole = await note($, call, parts, found, taken, reverted.commit, said)
   const left = back ? null : undoTexts.unrecorded(found.unrecorded)
   if (left !== null) said.push(left)
   return isWhole ? ran(said) : failed(said)
+}
+
+/** The files of what is taken back in which the person has a change that is in no commit. One Git does not know is none. */
+async function findOwn($: EngineInterface, folder: string, { landings, undos, commit, taken }: Found) {
+  const lead = leadOf(landings, undos, commit)?.all ?? []
+  const paths = landings.filter((one) => taken.includes(one.commit) || lead.includes(one)).flatMap((one) => one.paths)
+  return pathsWith(/[^?]/, await statusOf($, folder)).filter((path) => paths.includes(path))
 }
 
 /** The work whose landing is taken back. */

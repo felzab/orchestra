@@ -74,6 +74,9 @@ export const undoTexts = {
     listed(landings.map((named) => `${workOf(named)}, by ${undoCall(named.commits[0] ?? '')}`)),
   /** For the person who typed the command. */
   tellClaude: 'You can tell Claude which of the changes to keep.',
+  /** Before Git's words, for the person who typed the command: those speak to Claude about "the person". */
+  ownChange: (paths: readonly string[]): string =>
+    `Your own change in ${paths.join(', ')} is in no Git commit yet. Commit it, or ask Claude to, and type the same command again.`,
   /** The same behind every other reason, whose text tells Claude what to do. */
   claudeCan: (isBack: boolean): string =>
     `You can tell Claude to put this right and then to ${isBack ? 'bring the work back' : 'take the work back'}.`,
