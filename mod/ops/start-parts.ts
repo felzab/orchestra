@@ -176,13 +176,10 @@ async function planParts(
   if (read.kind === 'unreadable') return []
   const plan = read.kind === 'found' ? read.value : null
   const items = plan?.items?.filter(({ dropped }) => dropped === undefined) ?? []
-  if (plan === null || items.length === 0) return [{ lines: [startViewTexts.noItem] }]
   const landed = items.filter((item) => item.landed !== undefined)
   const left = items.filter((item) => item.landed === undefined)
 
   const findNext = async (): Promise<readonly string[]> => {
-    // A line that cannot be read may be the judgement of a report.
-    await readLog($, folder)
     // Told as it is once the person goes on. The view opens with their stop where it stands.
     const session = { ...open, stoppedAt: null }
     const facts = await readDue($, call, { work: work.name, folder, kind: work.kind, session })
@@ -197,16 +194,19 @@ async function planParts(
       ...(reported.length === 0 ? [] : [startViewTexts.reported(reported)]),
       ...(reports.length === 0 ? [] : [startViewTexts.unjudged(reports)]),
     ]
-    if (left.length === 0) return [...said, startViewTexts.allLanded]
     said.push(...sentBack.map(({ item, name }) => dueTexts.sentBack(item, name)))
     if (starts.length > 0) said.push(startViewTexts.held(starts))
-    if (facts.unlanded === null) return [...said, startViewTexts.nextUnknown]
+    if (items.length === 0) return [...said, startViewTexts.noItem]
+    if (left.length === 0) return [...said, startViewTexts.allLanded]
+    if (facts.unlanded === null || facts.log === null) return [...said, startViewTexts.nextUnknown]
     // An agent cut off before it changed a file left nothing in Git, and its item waits for its successor.
     const silent = silentAmong(facts.helpers, helpers).map(({ item }) => item)
     const ready = left.find(({ id }) => canBegin.includes(id) && !silent.includes(id))
     if (ready !== undefined) return [...said, startViewTexts.ready(ready)]
     // Of an item whose report is to be judged or was sent back, or whose start waits, the sentence would be untrue.
-    const isElse = reports.length + sentBack.length > 0 || facts.entries.some(({ kind }) => kind === 'dispatch')
+    const isElse =
+      reports.length + sentBack.length > 0 ||
+      facts.entries.some(({ kind }) => kind === 'dispatch' || kind === 'message')
     return isElse ? said : [...said, startViewTexts.noneReady]
   }
   /** What git or a file could not say is left out, and the rest of the view stands. */
@@ -218,6 +218,8 @@ async function planParts(
       return [commandStrings.sectionLeftOut(name, await tellFault($, call, error, call, 'begin'))]
     }
   }
+  const nextPart = { lines: await askGit('next item', findNext) }
+  if (items.length === 0) return [nextPart]
   return [
     // Where not both lists fit, what is still to be done stands whole.
     left.length === 0
@@ -225,7 +227,7 @@ async function planParts(
       : { lines: [startViewTexts.left(left)], count: startViewTexts.leftCount(left.length, path) },
     { lines: [startViewTexts.landed(landed)], count: startViewTexts.landedCount(landed.length, path) },
     { lines: await askGit('unrecorded commits', () => listUnrecorded($, call, work)) },
-    { lines: await askGit('next item', findNext) },
+    nextPart,
   ]
 }
 

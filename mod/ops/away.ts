@@ -81,29 +81,23 @@ async function runAway($: EngineInterface, call: Call): Promise<Outcome> {
   const runs = session !== null && session.stoppedAt === null
   const plainly = session?.branch === null ? awayTexts.goesOnKept : awayTexts.goesOn
   const week = await readWeek($, call)
-  const asks = awayTexts.modes[mode ?? '']
   const stands = session === null ? awayTexts.goesOnBetween : awayTexts.goesOnStopped
   return ran([
     isTyped ? null : awayTexts.tell,
-    runs ? (week.text ?? plainly) : stands,
+    runs ? (week ?? plainly) : stands,
     hearsPrompts ? awayTexts.held : awayTexts.heldQuestions,
     awayTexts.endsBy,
-    runs && asks !== undefined ? [asks, ...(week.startsNew ? [awayTexts.toAuto] : [])].join(' ') : null,
+    runs ? (awayTexts.modes[mode ?? ''] ?? null) : null,
     isFirst && session !== null ? awayTexts.phone[await findWay($)] : null,
     unlogged?.text ?? null,
     isTyped ? null : awayTexts.stillHere,
   ])
 }
 
-/** What is said where the week holds new work back, or `null`, and whether new work can start before a message of theirs. */
-async function readWeek(
-  $: EngineInterface,
-  call: Call,
-): Promise<{ readonly text: string | null; readonly startsNew: boolean }> {
+/** What is said at the weekly stop, or `null`. Once the week has begun anew, the person's leaving is their word to go on. */
+async function readWeek($: EngineInterface, call: Call): Promise<string | null> {
   const stand = await readStand($, call)
-  if (stand?.isHeld !== true) return { text: null, startsNew: true }
-  const { share, stop, resetsAt, continueAfterReset } = stand
-  if (share < stop) return { text: awayTexts.goesOnAnew, startsNew: false }
-  const isByItself = continueAfterReset && (await untilReset($, resetsAt)) !== null
-  return { text: awayTexts.goesOnHeld(resetsAt, isByItself), startsNew: isByItself }
+  if (stand?.isHeld !== true || stand.share < stand.stop) return null
+  const { resetsAt, continueAfterReset } = stand
+  return awayTexts.goesOnHeld(resetsAt, continueAfterReset && (await untilReset($, resetsAt)) !== null)
 }

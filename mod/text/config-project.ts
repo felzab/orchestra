@@ -23,8 +23,8 @@ export const configProjectTexts = {
     'A script may not say yes to a command for the person, since Claude can start one. Nothing was saved. Orchestra asks ' +
     'them itself before the command first runs.',
   holdsKey:
-    'This command holds what looks like a key or a password, and saving it would put it into a Git commit. Put the value ' +
-    'into an environment variable, name that in the command, and make the same call again.',
+    'This command holds what looks like a key or a password, and saving it would put it into a Git commit, so nothing was ' +
+    'saved. Put the value into an environment variable, name that in the command, and make the same call again.',
   /** What the person is shown of each yes, since the coordinator alone reads the answer. */
   noted: (command: string): string =>
     `Claude noted your yes to this command, which orchestra now runs in this folder when the work needs it: ` +
@@ -41,7 +41,8 @@ export const configProjectTexts = {
 
   committed: (branch: string): string => `A Git commit on \`${branch}\` holds ${file}, and no other file.`,
   /** Behind it, where the file was changed before the call. */
-  alsoHeld: 'It also holds what had been changed in that file before and was in no Git commit yet.',
+  alsoHeld:
+    'It holds that file as it stood on the disk, with what had been changed there before and was in no Git commit yet.',
   already: `${file} holds all of it already and has no change that is not in a Git commit.`,
   ignored:
     `Git ignores ${file} in this project, so the file was written and not committed. Tell the person: the commands count ` +

@@ -86,7 +86,7 @@ test('the line names each thing that is due in one order, and what is held back 
       ...['L-7', 'L-8', 'L-9', 'L-10', 'L-11'].map((id) => entry(id, 'question', { holder: 'person' })),
       // Put to the person already.
       entry('L-12', 'question', { holder: 'person', askedAt: at }),
-      // Of no trigger, of one that is named elsewhere, and of ones that have not come.
+      // Of no trigger, and of ones that have not come.
       entry('L-13', 'action'),
       entry('L-14', 'dispatch', { trigger: 'go-on', agent: 'S9-FIX' }),
       entry('L-15', 'action', { trigger: 'landed:S3' }),
@@ -101,11 +101,14 @@ test('the line names each thing that is due in one order, and what is held back 
     dueTexts.entry('L-3', dueTexts.reported('S7-BUILD'), 'Do L-3'),
     dueTexts.entry('L-4', dueTexts.unreported('S7-OLDER'), 'Do L-4'),
   ]
-  const reset = dueTexts.entry('L-5', dueTexts.weekFree, 'Do L-5')
+  const starts = [
+    dueTexts.entry('L-5', dueTexts.weekFree, 'Do L-5'),
+    dueTexts.entry('L-14', dueTexts.wentOn, 'Do L-14'),
+  ]
   const ready = dueTexts.ready(['S3', 'S4'])
   const judgements = [dueTexts.accepted('S5', 'S5-BUILD'), dueTexts.sentBack('S6', 'S6-BUILD')]
   const question = dueTexts.question('L-6', 'S6-BUILD', true)
-  const all = [report, ...actions, reset, ready, ...judgements, question, dueTexts.unasked(5)]
+  const all = [report, ...actions, ...starts, ready, ...judgements, question, dueTexts.unasked(5)]
   const states: readonly (readonly [string, Partial<DueFacts>, readonly string[]])[] = [
     ['nothing', nothing, []],
     ['everything', full, all],
@@ -164,7 +167,16 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
       {
         plan: planOf(item('S1')),
         orders: [order('S1-BUILD')],
-        entries: [entry('L-1', 'dispatch', { trigger: 'go-on', agent: 'S1-BUILD' })],
+        entries: [entry('L-1', 'dispatch', { trigger: 'landed:S9-FIX', agent: 'S1-BUILD' })],
+      },
+      false,
+    ],
+    [
+      'an order whose agent a message waits for',
+      {
+        plan: planOf(item('S1')),
+        orders: [order('S1-BUILD')],
+        entries: [entry('L-1', 'message', { trigger: 'landed:S9-FIX', agent: 'S1-BUILD' })],
       },
       false,
     ],
@@ -200,7 +212,7 @@ test('a judged report is named until its next step has begun', () => {
   const next = helper('S1-FIX', { dispatchedAt: late, state: 'stopped' })
   const reader = helper('S1-REVIEW-CODE', { type: 'orchestra:reviewer' })
   const successor = helper('S1-BUILD-2', { state: 'stopped' })
-  const waits = (agent: string) => [entry('L-1', 'dispatch', { trigger: 'go-on', agent })]
+  const waits = (agent: string) => [entry('L-1', 'dispatch', { trigger: 'landed:S9-FIX', agent })]
   const mended = line('landed', { agent: null, item: 'S1', commit: '0a1b2c3', paths: [], steps: [] })
   const important = (from: string, given: Partial<LedgerEntry> = {}) =>
     entry('L-4', 'finding', { class: 'important', from, at: late, ...given })
@@ -236,7 +248,7 @@ test('a judged report is named until its next step has begun', () => {
     ['accepted, with a finding on another item', { ...accepted, entries: [important('S2-BUILD 1 F1')] }, lands],
     [
       'accepted, with a message held',
-      { ...accepted, entries: [entry('L-1', 'message', { trigger: 'go-on', agent: 'S1-BUILD' })] },
+      { ...accepted, entries: [entry('L-1', 'message', { trigger: 'landed:S9-FIX', agent: 'S1-BUILD' })] },
       [],
     ],
     [
@@ -293,7 +305,7 @@ test('a judged report is named until its next step has begun', () => {
     ['sent back, with another agent gone since', { ...sent, helpers: [work, next], orders: [order('S1-FIX')] }, []],
     [
       'sent back, with the message held',
-      { ...sent, entries: [entry('L-1', 'message', { trigger: 'go-on', agent: 'S1-BUILD' })] },
+      { ...sent, entries: [entry('L-1', 'message', { trigger: 'landed:S9-FIX', agent: 'S1-BUILD' })] },
       [],
     ],
     ['sent back and given up', { ...sent, log: [...sent.log, discarded] }, []],
@@ -362,7 +374,6 @@ test('an important finding holds the landing of its item while it is asked about
   const $ = {
     ...folder.$,
     plugin: { name: 'orchestra', root: '/plugin' },
-    session: { ...folder.$.session, redact: (text: string) => Promise.resolve(text) },
     agent: { list: () => Promise.resolve([]) },
   } as unknown as EngineInterface
   const scope = await makeScope($, run)
@@ -431,6 +442,7 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
     entry('L-3', 'question', { holder: 'person' }),
     // What becomes of an action is the coordinator's to say.
     entry('L-5', 'action', { trigger: 'reset' }),
+    entry('L-6', 'dispatch', { trigger: 'go-on', text: unordered }),
   ]
   const lines = (all: readonly object[]): string => all.map((one) => `${JSON.stringify(one)}\n`).join('')
   const { files = {} } = worked(me)
@@ -476,6 +488,7 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
     dueTexts.entry('L-1', dueTexts.weekFree, unordered),
     dueTexts.entry('L-2', dueTexts.weekFree, holdTexts.dispatch('S9-BUILD')),
     dueTexts.entry('L-5', dueTexts.weekFree, 'Do L-5'),
+    dueTexts.entry('L-6', dueTexts.wentOn, unordered),
   ]
   const items = [dueTexts.ready(['S4']), dueTexts.accepted('S1', 'S1-BUILD')]
   // What a file another program holds would have said is not taken for nothing, and is named at the next end.
@@ -501,5 +514,7 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
   folder.files.set(`${shop}/ledger/0001.jsonl`, `${folder.files.get(`${shop}/ledger/0001.jsonl`) ?? ''}${lines([further])}`)
   expect(await end()).toBeNull()
   const last = (folder.files.get(`${shop}/ledger/0001.jsonl`) ?? '').trim().split('\n').slice(ledger.length + 1)
-  expect(last.map((one) => JSON.parse(one) as object)).toMatchObject([{ id: 'L-1', event: 'close', how: 'named' }])
+  expect(last.map((one) => JSON.parse(one) as object)).toMatchObject(
+    ['L-1', 'L-6'].map((id) => ({ id, event: 'close', how: 'named' })),
+  )
 })
