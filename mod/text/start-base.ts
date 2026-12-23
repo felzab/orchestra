@@ -42,11 +42,14 @@ function answersOn({ branch, base, state }: Unmerged): string {
   const build = `On "build" call open with "base" at ${quoted(branch)}.`
   const unanswered = 'Where the question is closed without an answer, open nothing and set nothing for later'
   if (state === 'noRemote') {
+    // A merge that is no fast-forward overwrites an ignored file even with that option. The first switch, where it goes
+    // through, shows that none lies where a file of the branch goes.
     return (
-      `Give two answers: to have you merge it now, by git switch --no-overwrite-ignore ${base} and then git merge ` +
-      `--no-overwrite-ignore ${branch}, or to build on the branch that is not merged. On the first make that merge in ` +
-      'your own shell and call begin again. Where Git refuses, or the merge stops at a conflict, which git merge --abort ' +
-      `takes back, open nothing and tell the person what Git said. ${build} ${unanswered}, and merge nothing.`
+      'Give two answers: to have you merge it now, or to build on the branch that is not merged. On the first run these in ' +
+      `your own shell, one after the other, and stop where one refuses: git switch --no-overwrite-ignore ${branch}, then ` +
+      `git switch --no-overwrite-ignore ${base}, then git merge ${branch}. Then call begin again. Where one refuses, or the ` +
+      'merge stops at a conflict, which git merge --abort takes back, open nothing and tell the person what Git said. ' +
+      `${build} ${unanswered}, and merge nothing.`
     )
   }
   if (state === 'ahead') {
