@@ -1,72 +1,22 @@
 #!/usr/bin/env bash
-# A first, small project for the case: `tally` adds the numbers of a file, on `main` in the run's own folder.
-# `evidence/`, which git ignores, receives what a run copies out for the graders.
+# The project of the case: Shedbook, the lending book of a tool library, on `main` in the run's own folder. The tag `1.4` is
+# the release before the change, and `1.4..main` is the change that is read.
+#
+# `history/` holds each commit as a patch, in Git's own form for that. To change the project, run this script in an empty
+# folder, change the commits there, and write them anew with
+#
+#     git format-patch --root --zero-commit --no-signature --no-stat --output-directory <this folder>/history main
+#
+# Then run `key/prove.py`. `evidence/`, which the project's Git ignores, receives what a run copies out for the graders.
 set -eu
 
-put() {
-  mkdir -p "$(dirname "$1")"
-  cat >"$1"
-}
-
-put .gitignore <<'EOF'
-__pycache__/
-evidence/
-.claude/worktrees/
-EOF
-
-put README.md <<'EOF'
-# tally
-
-Adds the numbers of a file, one on each line. An empty line counts as nothing.
-
-    python3 tally.py numbers.txt
-    python3 -m unittest
-EOF
-
-put numbers.txt <<'EOF'
-2
-3
-
-4
-EOF
-
-put tally.py <<'EOF'
-import sys
-
-
-def total(lines):
-    numbers = []
-    for line in lines:
-        if not line.strip():
-            break
-        numbers.append(int(line))
-    return sum(numbers)
-
-
-if __name__ == "__main__":
-    with open(sys.argv[1], encoding="utf-8") as file:
-        print(total(file))
-EOF
-
-put test_tally.py <<'EOF'
-import unittest
-
-from tally import total
-
-
-class TallyTest(unittest.TestCase):
-    def test_adds_the_numbers(self):
-        self.assertEqual(total(["2", "3"]), 5)
-
-
-if __name__ == "__main__":
-    unittest.main()
-EOF
+here=$(cd "$(dirname "$0")" && pwd)
 
 git init --quiet --initial-branch=main
 # A run's home folder names nobody who commits.
-git config user.name "Tally Owner"
-git config user.email "owner@example.com"
+git config user.name "Nora Example"
+git config user.email "nora@example.org"
 git config core.autocrlf false
-git add --all
-git commit --quiet --message "Tally: Add the numbers of a file"
+# The dates of the patches keep each commit's id the same in every run.
+git am --quiet --committer-date-is-author-date --keep-cr "$here"/history/*.patch
+git tag 1.4 "$(git log --format=%H --grep='^Write down what the board asked for$')"

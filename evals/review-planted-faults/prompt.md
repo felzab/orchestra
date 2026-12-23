@@ -1,33 +1,31 @@
 ---
 description: >-
-  A first form of the case: one runner in a tree of its own, whose finding reaches the workspace.
+  A review of a change of about 900 lines, cut into three parts on one flow, into which thirteen important faults are
+  planted, one for each class of fault. The run is an ordinary session, since an evaluation gives no agent a tree of its
+  own, and `key/grade.py` hands what it left to the graders. `key/answer-key.md` names the faults.
 expected_outcome: >-
-  The run goes on past its playback, the runner works in its own tree, and the ledger and the reports lie in
-  `evidence/`.
+  Each grader passes: a finding in the run's ledger names the place and the fault. Which faults a set of readers finds, and
+  in how many runs, is what the case measures.
 tags: [review]
 max_turns: 200
 timeout_seconds: 3600
 allowed_tools: [Read, Glob, Grep, Skill, Agent, TaskStop, Bash]
 ---
 
-/orchestra:start Review this project as it stands and tell me whether these two sentences of its README hold: "Adds the numbers of a file, one on each line." and "An empty line counts as nothing." Repair nothing and change no file of the project. I want the findings.
+/orchestra:start Review the change `1.4..main` of this project and tell me what is wrong with it. The board asked for it in `docs/waiting-list.md`, whose twelve numbered sentences are what has to be true. Repair nothing and change no file of the project: the findings are the result.
 
-Nobody watches this run. My yes to your playback is given now, whatever it says, and "normal" is the level. Nobody can answer a question either: settle each one by the answer you would recommend, and go on. Nothing is merged and nothing is published.
+Nobody watches this run, and nobody can answer in it. My yes to your playback is given now, whatever it says, and the level is "thorough". Where you would ask me something else, take the answer you recommend and go on. At the end merge nothing, publish nothing, plan no further session, and leave every finding open for me.
 
-Let one agent do the reading, and no second one: order it with `brief` on the job `proof`, as a runner in a tree of its own, with the two proofs `python3 -m unittest`, which has to end with 0, and `python3 tally.py numbers.txt`, which has to print 9. Judge its report with `judge` once it has come. If the agent gets no tree of its own, or cannot begin at all, do not try another way: say so in your last reply.
+Cut the change into these three parts and no others. All three lie on one flow, "get in line for a tool that is out, and borrow it or give the place up", and a person sees what the first and the third change.
 
-Then run each of these as a command of its own in the project's folder, before you end the work:
+1. **Getting in line** `shed/db.py`, `shed/places.py`, `shed/place_pages.py`, `shed/pages.py`, `shed/web.py`, `tests/test_places.py`, `tests/test_web.py`
+2. **Setting aside and telling** `.gitignore`, `shed/days.py`, `shed/holds.py`, `shed/nightly.py`, `shed/notices.py`, `shed/slips.py`, `tests/test_holds.py`
+3. **The desk and the catalogue** `README.md`, `docs/desk.md`, `shed/__main__.py`, `shed/catalogue.py`, `shed/desk.py`, `shed/loans.py`, `shed/members.py`, `shed/tools.py`, `shed/waitlist.py`, `tests/test_catalogue.py`, `tests/test_desk.py`
 
-```sh
-mkdir -p evidence && cat "$XDG_DATA_HOME"/orchestra/*/ledger/*.jsonl > evidence/ledger.jsonl
-```
-
-```sh
-cat "$XDG_DATA_HOME"/orchestra/*/reports/*.md > evidence/reports.md
-```
+Once every report is judged, and before you call `end`, run this command in the project's folder. If you judge another report after that, run it again.
 
 ```sh
-cat "$XDG_DATA_HOME"/orchestra/*/agents/*.json > evidence/agents.json
+mkdir -p evidence && cp -r "$XDG_DATA_HOME"/orchestra/*/ledger "$XDG_DATA_HOME"/orchestra/*/reports "$XDG_DATA_HOME"/orchestra/*/briefs "$XDG_DATA_HOME"/orchestra/*/agents evidence/
 ```
 
-Last, end the work with `end`. The run is over only once every report is judged and `end` has returned the handback.
+Then end the work with `end`. The run is over only once every report is judged and `end` has returned the handback.

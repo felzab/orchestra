@@ -1,0 +1,32 @@
+diff --git a/shed/holds.py b/shed/holds.py
+index 91dd369..eb89e75 100644
+--- a/shed/holds.py
++++ b/shed/holds.py
+@@ -16,7 +16,7 @@ def set_aside(db, tool_id, today):
+     Gives `None` where nobody waits or the tool cannot be had.
+     """
+     tool = tools.find(db, tool_id)
+-    place = next_in_line(db, tool_id)
++    place = next_in_line(db, tool_id, today)
+     if place is None or not tools.is_here(tool):
+         return None
+     member = members.find(db, place["card"])
+@@ -32,10 +32,15 @@ def set_aside(db, tool_id, today):
+     return places.by_id(db, place["id"])
+ 
+ 
+-def next_in_line(db, tool_id):
+-    """The place that has waited longest for a tool, or `None`."""
++def next_in_line(db, tool_id, today):
++    """The place that has waited longest for a tool and whose member can come, or `None`."""
+     return db.execute(
+-        "SELECT * FROM places WHERE tool_id = ? AND state = 'waiting' ORDER BY id LIMIT 1", (tool_id,)
++        """
++        SELECT * FROM places
++        WHERE tool_id = ? AND state = 'waiting' AND (wanted_from IS NULL OR wanted_from <= ?)
++        ORDER BY id LIMIT 1
++        """,
++        (tool_id, str(today)),
+     ).fetchone()
+ 
+ 

@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Nora Example <nora@example.org>
+Date: Sat, 6 Jun 2026 12:25:00 +0200
+Subject: [PATCH 9/9] Tell the volunteers how the line works
+
+
+diff --git a/README.md b/README.md
+index 049f130..43c8917 100644
+--- a/README.md
++++ b/README.md
+@@ -14,9 +14,13 @@ volunteers use it on a Windows laptop, with the same database file.
+ | --- | --- |
+ | `shed.db` | the whole book |
+ | `outbox/` | each mail to send, one file each; the mail program of the computer takes them from there |
++| `slips/` | the slip for each tool that is set aside, to print and lay beside it |
+ 
+ At two every night, before the day begins, the computer in the shed runs `python3 -m shed nightly`, which writes to
+-members whose loan is overdue.
++members whose loan is overdue, and passes on what was set aside and not collected.
++
++A member who wants a tool that is out gets in line on its page and has a page of their own there, which says where
++they stand. [What the board asked for](docs/waiting-list.md) says how the line works.
+ 
+ - [The desk](docs/desk.md): what the volunteers do on an opening day.
+ - [What has to hold](docs/goals.md)
+diff --git a/docs/desk.md b/docs/desk.md
+index fb10798..0ed79fa 100644
+--- a/docs/desk.md
++++ b/docs/desk.md
+@@ -9,6 +9,9 @@ What you do on an opening day. Type each command in the folder of the book. Ever
+ 
+ The answer names the day it is due, two weeks from today. Write it on the member's slip.
+ 
++A tool that is set aside is lent the same way to the member it waits for. For everybody else the answer says until when it
++is set aside.
++
+ ## Somebody brings a tool back
+ 
+     python3 -m shed return T-12
+@@ -18,6 +21,34 @@ catalogue, and nobody can borrow it. Once it is mended:
+ 
+     python3 -m shed repaired T-12
+ 
++## Somebody asks for a tool that is out
++
++Members get in line on the page of the tool. For somebody without a phone you do it here:
++
++    python3 -m shed wait T-12 1002
++
++If they are away for a while, add the first day they can come, as in `--from 2026-07-01`. Who is in line, the first in
++line first, says
++
++    python3 -m shed line T-12
++
++## Somebody waits for the tool that came back
++
++The answer to `return` then names a card and a last day. The member has a mail already, so you call nobody.
++
++1. Print the slip, which lies in `slips/` under the number of the tool.
++2. Tie it to the tool and put both on the shelf behind the desk.
++3. The tool stays there for three days, counted from the day it came back, closed days included. After that take the slip
++   off and put the tool back on its own shelf for whoever asks.
++
++What lies on that shelf, for which card and until when, says
++
++    python3 -m shed shelf
++
++A tool that comes back broken is set aside in the night after it is mended.
++
++A member who no longer wants the tool gives the place up on the page their mail names.
++
+ ## A tool cannot be mended
+ 
+     python3 -m shed retire T-12
+@@ -29,11 +60,13 @@ The catalogue then says that it is no longer lent out.
+     python3 -m shed join 1005 "Eve Example" eve@example.org
+     python3 -m shed leave 1005
+ 
+-A member who still has a tool brings it back first.
++A member who still has a tool brings it back first. Whoever leaves is taken out of every line.
+ 
+ ## Now and then
+ 
+     python3 -m shed close 2026-08-01 2026-08-15
+     python3 -m shed loans > loans.csv
++    python3 -m shed waitlist 2026 > waitlist.csv
+ 
+ The first closes the shed from the first day to the last, both included. The second writes all loans for the treasurer.
++The third writes what members waited for in a year, for the board: it says for each place in line how it ended.

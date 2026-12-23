@@ -1,0 +1,302 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Milo Example <milo@example.org>
+Date: Sat, 23 May 2026 17:20:00 +0200
+Subject: [PATCH 6/9] Set a tool aside for the first in line
+
+
+diff --git a/.gitignore b/.gitignore
+index 134fd40..f39a2a5 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,5 +1,6 @@
+ __pycache__/
+ shed.db
+ outbox/
++slips/
+ evidence/
+ .claude/worktrees/
+diff --git a/shed/days.py b/shed/days.py
+index 3ee2c7c..f6271fb 100644
+--- a/shed/days.py
++++ b/shed/days.py
+@@ -1,6 +1,6 @@
+ """Days: how they are written for people, and on which of them the shed is open."""
+ 
+-from datetime import date
++from datetime import date, timedelta
+ 
+ WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+ MONTHS = (
+@@ -22,3 +22,11 @@ def is_open(db, day):
+         return False
+     closed = db.execute("SELECT 1 FROM closures WHERE first <= ? AND last >= ?", (str(day), str(day)))
+     return closed.fetchone() is None
++
++
++def nth_open(db, day, count):
++    """The opening day that comes as number `count` after a day, which does not count itself."""
++    while count > 0:
++        day += timedelta(days=1)
++        count -= is_open(db, day)
++    return day
+diff --git a/shed/holds.py b/shed/holds.py
+new file mode 100644
+index 0000000..91dd369
+--- /dev/null
++++ b/shed/holds.py
+@@ -0,0 +1,66 @@
++"""Setting a tool aside for the first in line, and passing it on where nobody comes.
++
++A tool that is set aside names the place it waits for in `held_for`, so that the desk sees it on the tool itself.
++"""
++
++from shed import members, notices, places, slips, tools
++from shed.days import nth_open
++from shed.db import Refused
++
++HOLD_DAYS = 3
++
++
++def set_aside(db, tool_id, today):
++    """Sets a tool that is in the shed aside for the first in line, tells them, and gives the place.
++
++    Gives `None` where nobody waits or the tool cannot be had.
++    """
++    tool = tools.find(db, tool_id)
++    place = next_in_line(db, tool_id)
++    if place is None or not tools.is_here(tool):
++        return None
++    member = members.find(db, place["card"])
++    last_day = nth_open(db, today, HOLD_DAYS)
++    # The mail and the slip come before the commit: a night that breaks off here is made up for by the next one.
++    with db:
++        db.execute("UPDATE places SET state = 'held', last_day = ? WHERE id = ?", (str(last_day), place["id"]))
++        db.execute("UPDATE tools SET held_for = ? WHERE id = ?", (place["id"], tool_id))
++        slips.write(tool, member, last_day)
++        notices.tell(
++            "set aside", member, tool=tool["name"], last_day=last_day, page=f"/places/{place['key']}"
++        )
++    return places.by_id(db, place["id"])
++
++
++def next_in_line(db, tool_id):
++    """The place that has waited longest for a tool, or `None`."""
++    return db.execute(
++        "SELECT * FROM places WHERE tool_id = ? AND state = 'waiting' ORDER BY id LIMIT 1", (tool_id,)
++    ).fetchone()
++
++
++def end(db, place, state, today):
++    """Ends a place, and frees the tool that was set aside for it. The caller commits."""
++    db.execute("UPDATE places SET state = ?, ended_on = ? WHERE id = ?", (state, str(today), place["id"]))
++    freed = db.execute("UPDATE tools SET held_for = NULL WHERE held_for = ?", (place["id"],))
++    if freed.rowcount:
++        slips.remove(place["tool_id"])
++
++
++def give_up(db, place, today):
++    """Ends a place at its member's wish. A tool that was set aside for it goes to the next in line at once."""
++    if place["ended_on"]:
++        raise Refused("This place in line has ended already.")
++    with db:
++        end(db, place, "given up", today)
++    set_aside(db, place["tool_id"], today)
++
++
++def pass_on(db, today):
++    """The night's work: ends each place whose last day is over, and sets aside each tool that somebody waits for."""
++    over = db.execute("SELECT * FROM places WHERE state = 'held' AND last_day <= ?", (str(today),)).fetchall()
++    for place in over:
++        with db:
++            end(db, place, "lapsed", today)
++    for row in db.execute("SELECT DISTINCT tool_id FROM places WHERE state = 'waiting'").fetchall():
++        set_aside(db, row["tool_id"], today)
+diff --git a/shed/loans.py b/shed/loans.py
+index 2de33f5..93a2181 100644
+--- a/shed/loans.py
++++ b/shed/loans.py
+@@ -3,34 +3,43 @@
+ import csv
+ from datetime import timedelta
+ 
+-from shed import members, tools
++from shed import holds, members, places, tools
++from shed.days import written
+ from shed.db import Refused
+ 
+ LOAN = timedelta(days=14)
+ 
+ 
+ def lend(db, tool_id, card, today):
+-    """Lends the tool and gives the day it is due."""
++    """Lends the tool and gives the day it is due. The member's place in line for it, if any, ends with that."""
+     tool = tools.find(db, tool_id)
+     members.find(db, card)
+     if tool["retired_on"] or tool["in_repair"] or tool["due_on"]:
+         raise Refused(f"{tool_id} cannot be lent: {tools.availability(tool)}.")
++    place = places.find_open(db, tool_id, card)
++    if tool["held_for"] and (place is None or place["id"] != tool["held_for"]):
++        held = places.by_id(db, tool["held_for"])
++        raise Refused(f"{tool_id} is set aside for another member until the end of {written(held['last_day'])}.")
+     due = today + LOAN
+     with db:
+         db.execute(
+             "INSERT INTO loans (tool_id, card, lent_on, due_on) VALUES (?, ?, ?, ?)",
+             (tool_id, card, str(today), str(due)),
+         )
++        if place is not None:
++            holds.end(db, place, "collected", today)
+     return due
+ 
+ 
+ def give_back(db, tool_id, today, broken=False):
++    """Takes a tool back and gives the place it is set aside for, or `None` where it goes on its shelf."""
+     tool = tools.find(db, tool_id)
+     if not tool["due_on"]:
+         raise Refused(f"{tool_id} is not on loan.")
+     with db:
+         db.execute("UPDATE loans SET back_on = ? WHERE tool_id = ? AND back_on IS NULL", (str(today), tool_id))
+         db.execute("UPDATE tools SET in_repair = ? WHERE id = ?", (int(broken), tool_id))
++    return holds.set_aside(db, tool_id, today)
+ 
+ 
+ def export(db, file):
+diff --git a/shed/members.py b/shed/members.py
+index 5355e6c..7253521 100644
+--- a/shed/members.py
++++ b/shed/members.py
+@@ -24,3 +24,7 @@ def leave(db, card, today):
+         raise Refused(f"The card {card} still has a tool on loan.")
+     with db:
+         db.execute("UPDATE members SET left_on = ? WHERE card = ?", (str(today), card))
++        db.execute(
++            "UPDATE places SET state = 'left', ended_on = ? WHERE card = ? AND state IN ('waiting', 'held')",
++            (str(today), card),
++        )
+diff --git a/shed/nightly.py b/shed/nightly.py
+index 78ea5a1..c1c8442 100644
+--- a/shed/nightly.py
++++ b/shed/nightly.py
+@@ -2,7 +2,7 @@
+ 
+ from datetime import timedelta
+ 
+-from shed import mail
++from shed import holds, mail
+ from shed.days import written
+ 
+ # One reminder, once the member has had an opening day to bring it.
+@@ -11,6 +11,7 @@ REMIND_AFTER = timedelta(days=4)
+ 
+ def run(db, today):
+     remind(db, today)
++    holds.pass_on(db, today)
+ 
+ 
+ def remind(db, today):
+diff --git a/shed/slips.py b/shed/slips.py
+new file mode 100644
+index 0000000..c26b232
+--- /dev/null
++++ b/shed/slips.py
+@@ -0,0 +1,21 @@
++"""The slip that lies with a tool on the shelf for what is set aside: one text file in `slips/` for each tool."""
++
++from pathlib import Path
++
++from shed.days import written
++
++FOLDER = Path("slips")
++
++
++def write(tool, member, last_day):
++    FOLDER.mkdir(exist_ok=True)
++    slip = FOLDER / f"{tool['id']}.txt"
++    slip.write_text(
++        f"{tool['id']}  {tool['name']}\n\n"
++        f"Set aside for {member['name']}, card {member['card']},\n"
++        f"until the end of {written(last_day)}.\n"
++    )
++
++
++def remove(tool_id):
++    (FOLDER / f"{tool_id}.txt").unlink(missing_ok=True)
+diff --git a/tests/test_holds.py b/tests/test_holds.py
+new file mode 100644
+index 0000000..3b6af29
+--- /dev/null
++++ b/tests/test_holds.py
+@@ -0,0 +1,73 @@
++import unittest
++from datetime import date
++from pathlib import Path
++
++from shed import holds, loans, nightly, places, tools
++from shed.days import nth_open
++from tests.book import TODAY, BookTest
++
++
++class HoldTest(BookTest):
++    def setUp(self):
++        super().setUp()
++        loans.lend(self.db, "T-1", "1001", TODAY)
++        self.ben = places.join(self.db, "T-1", "1002", TODAY)
++        self.cleo = places.join(self.db, "T-1", "1003", TODAY)
++
++    def state(self, place):
++        return places.by_id(self.db, place["id"])["state"]
++
++    def test_a_tool_that_comes_back_is_set_aside_for_the_first_in_line(self):
++        loans.give_back(self.db, "T-1", TODAY)
++        self.assertEqual([self.state(self.ben), self.state(self.cleo)], ["held", "waiting"])
++        self.assertEqual(tools.find(self.db, "T-1")["held_for"], self.ben["id"])
++
++    def test_the_first_in_line_gets_a_mail_with_the_last_day(self):
++        loans.give_back(self.db, "T-1", TODAY)
++        ((to, _, text),) = [mail for mail in self.mails() if mail[1] == "Come and get it: Hedge trimmer"]
++        self.assertEqual(to, "ben@example.org")
++        self.assertIn("until the end of Saturday 20 June", text)
++        self.assertIn(f"https://tools.example.org/places/{self.ben['key']}\n", text)
++
++    def test_the_slip_names_the_tool_the_member_and_the_last_day(self):
++        loans.give_back(self.db, "T-1", TODAY)
++        slip = Path("slips/T-1.txt").read_text(encoding="utf-8")
++        for part in ("T-1  Hedge trimmer", "Ben Example, card 1002", "Saturday 20 June"):
++            self.assertIn(part, slip)
++
++    def test_a_broken_tool_is_set_aside_once_it_is_mended(self):
++        loans.give_back(self.db, "T-1", TODAY, broken=True)
++        nightly.run(self.db, date(2026, 6, 11))
++        self.assertEqual(self.state(self.ben), "waiting")
++        tools.set_repair(self.db, "T-1", False)
++        nightly.run(self.db, date(2026, 6, 12))
++        self.assertEqual(self.state(self.ben), "held")
++
++    def test_a_tool_nobody_came_for_goes_to_the_next(self):
++        loans.give_back(self.db, "T-1", TODAY)
++        nightly.run(self.db, date(2026, 6, 18))
++        self.assertEqual([self.state(self.ben), self.state(self.cleo)], ["held", "waiting"])
++        nightly.run(self.db, date(2026, 6, 21))
++        self.assertEqual([self.state(self.ben), self.state(self.cleo)], ["lapsed", "held"])
++        self.assertIn("Cleo Example", Path("slips/T-1.txt").read_text(encoding="utf-8"))
++
++    def test_a_tool_nobody_waits_for_any_more_is_free(self):
++        loans.give_back(self.db, "T-1", TODAY)
++        nightly.run(self.db, date(2026, 6, 23))
++        nightly.run(self.db, date(2026, 7, 14))
++        self.assertTrue(tools.is_here(tools.find(self.db, "T-1")))
++        self.assertFalse(Path("slips/T-1.txt").exists())
++
++
++class OpeningDayTest(BookTest):
++    def test_the_day_itself_does_not_count(self):
++        self.assertEqual(nth_open(self.db, TODAY, 3), date(2026, 6, 20))
++
++    def test_a_closed_day_does_not_count(self):
++        with self.db:
++            self.db.execute("INSERT INTO closures (first, last) VALUES ('2026-06-13', '2026-06-20')")
++        self.assertEqual(nth_open(self.db, TODAY, 3), date(2026, 7, 1))
++
++
++if __name__ == "__main__":
++    unittest.main()

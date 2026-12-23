@@ -1,0 +1,13 @@
+diff --git a/shed/tools.py b/shed/tools.py
+index 95732d1..9ff1d61 100644
+--- a/shed/tools.py
++++ b/shed/tools.py
+@@ -23,6 +23,8 @@ def availability(tool):
+     """Where a tool of `find` or of the catalogue is, in the words every page shows."""
+     if tool["retired_on"]:
+         return "No longer lent out"
++    if tool["in_repair"]:
++        return "In repair"
+     if tool["due_on"]:
+         return f"On loan, due back on {written(tool['due_on'])}"
+     if tool["held_for"]:
